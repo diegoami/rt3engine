@@ -350,6 +350,7 @@ fn handle_connection(
             "text/plain",
             b"too large",
         );
+        drain(&mut stream);
         return;
     }
     let body_start = header_end + 4;

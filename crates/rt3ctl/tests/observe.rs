@@ -196,6 +196,38 @@ fn observer_rejects_an_oversized_header() {
 }
 
 #[test]
+fn observer_rejects_an_oversized_body() {
+    let (Some(home), Some(track_save)) = (env_path("RT3_HOME"), env_path("RT3_TRACK_SAVE")) else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping observer body check");
+        return;
+    };
+    let (mut child, port) = spawn(&home, &track_save);
+    let body = "a".repeat(70_000);
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connect");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .expect("timeout");
+    write!(
+        stream,
+        "POST /api/control HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+    .expect("write request");
+    let mut response = Vec::new();
+    stream.read_to_end(&mut response).expect("read response");
+    let head = String::from_utf8_lossy(&response);
+    assert!(
+        head.starts_with("HTTP/1.1 413"),
+        "oversized body accepted: {}",
+        head.chars().take(80).collect::<String>()
+    );
+    let (status, _) = request(port, "GET", "/api/state", "");
+    assert_eq!(status, 200, "a normal request must still work");
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+#[test]
 fn observer_rejects_a_track_save_for_another_map() {
     let (Some(home), Some(track_save)) = (env_path("RT3_HOME"), env_path("RT3_TRACK_SAVE")) else {
         eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping observer mismatch check");
