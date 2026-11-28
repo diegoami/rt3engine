@@ -44,11 +44,12 @@ compensates for absent engine mechanics.
    checkpoints (PR #68), and the scripted company cash flow with the
    competitor v0 (PR #69). The round-1 C5 wording was corrected as a
    claim-was-wrong correction at `f7cc1ed`; the simulation results are
-   unchanged. Milestone 7 (observer) has its scope fixed in
-   `docs/milestones.md` (PR #72, claims C1–C4 and the bounded acceptance run);
-   it starts when the owner calls it. The M6 reviewer's documentation notes
-   are tracked in [#73](https://github.com/diegoami/rt3engine/issues/73). The
-   rail field decode remains open in
+   unchanged. **Milestone 7 (observer) implementation is landed** (PR #74,
+   claims C1–C4): the live session and loopback browser observer with the
+   automated 720-tick acceptance run. The owner's browser session (C4) and the
+   milestone review remain before any version. The M6 reviewer's documentation
+   notes are tracked in [#73](https://github.com/diegoami/rt3engine/issues/73).
+   The rail field decode remains open in
    [#62](https://github.com/diegoami/rt3engine/issues/62).
 3. The prior-art survey [#3](https://github.com/diegoami/rt3engine/issues/3) is
    closed by the 2026-11-25 web/forum survey recorded in

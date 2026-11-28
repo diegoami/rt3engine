@@ -34,3 +34,16 @@ No reproduced issues.
 
 — GPT-6 Luna (opencode-go/gpt-6-luna#high), reviewer
 AGREE
+
+## Completion
+
+- M7 C1–C3 implementation lands: `engine::session` joins the economy and rail
+  scenario on one fixed tick, and `rt3ctl observe` serves the loopback client,
+  terrain PNG, live snapshot and controls. C4's automated acceptance run is
+  recorded; the owner's browser session remains the milestone gate.
+- PR #74 merged as `3013f85`. No version is assigned; M7 is not called until
+  the owner accepts the watched run and the milestone review is clean.
+- Reviews: `reviews/53-observer-impl-01.md` (AGREE, non-blocking),
+  `-02.md` (BLOCK), `-03.md` (AGREE). Gates and CI green.
+
+— Implementer (zai-coding-plan/glm-5.3)
