@@ -149,6 +149,52 @@ not recovered.
 cash flow in the joint run with the AI competitor v0 active, and byte-identical
 command-log replay.
 
+## Milestone 7 — observer (scope proposed 2026-11-28)
+
+**Promise:** a local browser observer over a live headless session — one joined
+fixed-tick state advances the declared economy and the rail company; the
+observer serves the map, train and economy state over loopback, with documented
+run controls; a scripted control sequence replays to the same state hashes; the
+owner watches the bounded campaign run and the session is recorded.
+
+Claims, each naming the check that proves it:
+
+- **C1 — Observer server and client.** `rt3ctl observe <map>` serves a static
+  browser client and read-only endpoints over loopback only, including the
+  loaded world's terrain PNG. It never writes to the installation and adds no
+  runtime web-server dependency to the shipped binary. Check: CLI integration
+  tests that start the server on an ephemeral loopback port and fetch the client
+  and the PNG, plus bind and malformed-request tests.
+- **C2 — Joined live session.** A new `engine::session` advances one fixed tick:
+  the M5 economy steps on its declared month boundary, the M6 rail scenario
+  (path, schedule, consist, player and competitor v0) advances on the movement
+  model, and completed trips credit revenue and costs. The observer's state
+  endpoint returns the month, tick, cargo prices, train positions, company cash
+  and a canonical hash. Check: engine tests on a synthetic scenario and the
+  private fixture, plus an HTTP snapshot-schema test.
+- **C3 — Run controls and deterministic replay.** Start, pause, step, reset and a
+  speed setting are the declared controls; state-reading requests never mutate
+  the session; a scripted control sequence plus the seeded scenario reproduces
+  byte-identical snapshot hashes. Check: engine and HTTP integration tests that
+  apply the control sequence and compare the hashes, including a read-only
+  request interleaved with the sequence.
+- **C4 — Browser panels and owner acceptance.** The client renders the map, train
+  and economy panels and the run controls. The owner watches a full bounded
+  campaign run (the declared scenario and horizon), and the session, endpoints,
+  snapshot schema and acceptance are recorded in
+  `docs/evidence/observer-v1.md`. Check: a static-asset smoke test, the recorded
+  owner session and the replay hash.
+
+**Not in this release:** the 3D client and rendering-route decision (milestone
+9), player build/command surfaces (milestone 9), original-save entry (milestone
+8), campaign objectives and breadth (milestone 10), MCP surfaces (milestones
+11–12), original observer UI fidelity, authentication or multi-user access,
+recording/export, original AI beyond the declared v0 policy, and any original
+constant reverse engineering has not recovered.
+
+**Gate:** C1–C4 met on the candidate, including the owner's watched bounded run
+and byte-identical control replay.
+
 ## Selection and completion rules
 
 1. Work proceeds milestone by milestone in the order above unless the owner
