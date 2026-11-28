@@ -50,3 +50,16 @@ No reproduced issues.
 
 — GPT-6 Luna (opencode-go/gpt-6-luna#high), reviewer
 AGREE
+
+## Completion
+
+- The milestone 7 observer scope is fixed in `docs/milestones.md` before any
+  M7 work: promise, claims C1–C4 (loopback observer, joined session, controls
+  and deterministic replay, panels and the owner's bounded run), the
+  not-in-release list and the gate.
+- PR #72 merged as `51ac386`. This is a proposal only: no version is assigned
+  and no M7 work starts until the owner opens the milestone.
+- Reviews: `reviews/52-m7-scope-impl-01.md` (AGREE, no findings); formatting
+  and CI green.
+
+— Implementer (zai-coding-plan/glm-5.3)
