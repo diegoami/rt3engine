@@ -41,7 +41,8 @@ impl Default for CompanyRules {
 }
 
 impl CompanyRules {
-    fn valid(&self) -> bool {
+    /// True when every rule is finite and non-negative.
+    pub fn valid(&self) -> bool {
         [
             self.fare_per_car_trip,
             self.cost_per_tick,
@@ -82,7 +83,8 @@ pub struct Company {
 }
 
 impl Company {
-    fn new(name: &str, initial_cash: f64) -> Company {
+    /// Creates a company with its starting cash and zero totals.
+    pub fn new(name: &str, initial_cash: f64) -> Company {
         Company {
             name: name.to_string(),
             cash: initial_cash,
@@ -93,21 +95,26 @@ impl Company {
         }
     }
 
-    fn apply(&mut self, trip: TripFigures, trip_number: u64) -> bool {
-        let revenue = self.revenue + trip.revenue;
-        let costs = self.costs + trip.costs;
-        let cash = self.cash + trip.revenue - trip.costs;
-        if !(revenue.is_finite() && costs.is_finite() && cash.is_finite()) {
+    /// Credits one completed trip, rejecting a non-finite result.
+    pub fn credit(&mut self, revenue: f64, costs: f64) -> bool {
+        let total_revenue = self.revenue + revenue;
+        let total_costs = self.costs + costs;
+        let cash = self.cash + revenue - costs;
+        if !(total_revenue.is_finite() && total_costs.is_finite() && cash.is_finite()) {
             return false;
         }
-        self.revenue = revenue;
-        self.costs = costs;
+        self.revenue = total_revenue;
+        self.costs = total_costs;
         self.cash = cash;
         self.trips += 1;
         if self.cash > 0.0 && self.first_profitable_trip.is_none() {
-            self.first_profitable_trip = Some(trip_number);
+            self.first_profitable_trip = Some(self.trips);
         }
         true
+    }
+
+    fn apply(&mut self, trip: TripFigures, _trip_number: u64) -> bool {
+        self.credit(trip.revenue, trip.costs)
     }
 }
 

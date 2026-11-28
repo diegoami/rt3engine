@@ -18,12 +18,13 @@
 //! cargo supply, demand and prices), `movement` (declared consist motion on
 //! the decoded track graph), `schedule` (consists, station references and
 //! scheduled stops), `orders` (declared headless player commands and their
-//! canonical state) and `company` (scripted company finance and the declared
-//! competitor v0).
+//! canonical state), `company` (scripted company finance and the declared
+//! competitor v0) and `session` (the joined live run for the observer).
 
 pub mod company;
 pub mod economy;
 pub mod movement;
 pub mod orders;
 pub mod schedule;
+pub mod session;
 pub mod world;

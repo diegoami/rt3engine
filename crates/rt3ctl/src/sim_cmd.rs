@@ -206,14 +206,14 @@ where
     })
 }
 
-fn file_label(path: &Path) -> String {
+pub(crate) fn file_label(path: &Path) -> String {
     path.file_name()
         .and_then(|s| s.to_str())
         .unwrap_or("file")
         .to_string()
 }
 
-fn resolve_map(root: &Path, name: &str) -> Result<PathBuf, String> {
+pub(crate) fn resolve_map(root: &Path, name: &str) -> Result<PathBuf, String> {
     let direct = PathBuf::from(name);
     if direct.is_file() {
         return Ok(direct);
