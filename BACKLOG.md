@@ -38,14 +38,13 @@ compensates for absent engine mechanics.
    PR #57, and the v0.6.0 reviewer's non-blocking comparison-coverage finding
    #59 is closed by PR #60. **Milestone 5 is released as `v0.6.0`** (issue
    #51, AGREE by MiniMax-M3): the headless economy kernel over loaded maps.
-   Milestone 6 is open by the owner's call (2026-11-27); its scope is fixed in
-   `docs/milestones.md` (claims C1–C6 including the AI competitor v0). C1, the
-   declared track graph, is landed (PR #65), C2, declared consist movement
-   over it, is landed (PR #66), C3, stations/consists/schedules, is landed
-   (PR #67), C4, headless orders with an order log and checkpoints, is landed
-   (PR #68), and C5/C6, the scripted company cash flow and competitor v0, is
-   landed (PR #69). All M6 claims C1–C6 are implemented; the milestone gate and
-   version are the owner's call. The rail field decode remains open in
+   **Milestone 6 is released as `v0.7.0`** (issue #70, AGREE round 2 by
+   MiniMax-M3): the declared track graph (PR #65), consist movement (PR #66),
+   stations/consists/schedules (PR #67), headless orders with an order log and
+   checkpoints (PR #68), and the scripted company cash flow with the
+   competitor v0 (PR #69). The round-1 C5 wording was corrected as a
+   claim-was-wrong correction at `f7cc1ed`; the simulation results are
+   unchanged. The rail field decode remains open in
    [#62](https://github.com/diegoami/rt3engine/issues/62).
 3. The prior-art survey [#3](https://github.com/diegoami/rt3engine/issues/3) is
    closed by the 2026-11-25 web/forum survey recorded in
