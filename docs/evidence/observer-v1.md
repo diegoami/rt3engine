@@ -61,9 +61,12 @@ At tick 720 (month 24) the headless acceptance run reports:
 - state hash
   `8c97f524dd83d1900c0191a8283ba4c656421ae895dec1969e62d831573e9d58`.
 
-The owner watches the same run in the browser from the printed loopback URL,
-starting it and observing the map, train and economy panels; the owner's
-recorded session is appended here when the milestone gate is called.
+The owner watched the same run in the browser on 2026-11-28 from the printed
+loopback URL, starting it from the client and observing the map, train and
+economy panels to tick 720 / month 24; the final hash was
+`8c97f524dd83d1900c0191a8283ba4c656421ae895dec1969e62d831573e9d58`. The
+owner's confirmation in conversation is the acceptance act; this record names
+it.
 
 ## Tests
 
