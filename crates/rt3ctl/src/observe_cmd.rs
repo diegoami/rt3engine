@@ -8,7 +8,7 @@
 
 use std::fs;
 use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
@@ -312,9 +312,6 @@ fn handle_connection(
             Ok(0) => return,
             Ok(count) => {
                 buffer.extend_from_slice(&chunk[..count]);
-                if let Some(index) = find(&buffer, b"\r\n\r\n") {
-                    break index;
-                }
                 if buffer.len() > 64 * 1024 {
                     respond(
                         &mut stream,
@@ -322,7 +319,11 @@ fn handle_connection(
                         "text/plain",
                         b"too large",
                     );
+                    drain(&mut stream);
                     return;
+                }
+                if let Some(index) = find(&buffer, b"\r\n\r\n") {
+                    break index;
                 }
             }
             Err(_) => return,
@@ -496,6 +497,18 @@ fn train_json(train: &Option<engine::schedule::Train>) -> Value {
 fn respond_json(stream: &mut TcpStream, status: &str, value: &Value) {
     let body = serde_json::to_vec(value).unwrap_or_default();
     respond(stream, status, "application/json", &body);
+}
+
+fn drain(stream: &mut TcpStream) {
+    let _ = stream.shutdown(Shutdown::Write);
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
+    let mut sink = [0u8; 4096];
+    loop {
+        match stream.read(&mut sink) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {}
+        }
+    }
 }
 
 fn respond(stream: &mut TcpStream, status: &str, content_type: &str, body: &[u8]) {

@@ -167,6 +167,35 @@ fn observer_serves_the_client_state_and_replays_controls() {
 }
 
 #[test]
+fn observer_rejects_an_oversized_header() {
+    let (Some(home), Some(track_save)) = (env_path("RT3_HOME"), env_path("RT3_TRACK_SAVE")) else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping observer header check");
+        return;
+    };
+    let (mut child, port) = spawn(&home, &track_save);
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connect");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .expect("timeout");
+    write!(
+        stream,
+        "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Pad: {}\r\nConnection: close\r\n\r\n",
+        "a".repeat(70_000)
+    )
+    .expect("write request");
+    let mut response = Vec::new();
+    stream.read_to_end(&mut response).expect("read response");
+    let head = String::from_utf8_lossy(&response);
+    assert!(
+        head.starts_with("HTTP/1.1 413"),
+        "oversized header accepted: {}",
+        head.chars().take(80).collect::<String>()
+    );
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+#[test]
 fn observer_rejects_a_track_save_for_another_map() {
     let (Some(home), Some(track_save)) = (env_path("RT3_HOME"), env_path("RT3_TRACK_SAVE")) else {
         eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping observer mismatch check");
