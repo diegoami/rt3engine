@@ -1,0 +1,189 @@
+//! Install-backed HTTP checks for the M7 observer: server/client, snapshot,
+//! read-only reads, controls and deterministic replay.
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc;
+use std::time::Duration;
+
+use serde_json::Value;
+
+fn env_path(name: &str) -> Option<PathBuf> {
+    let path = PathBuf::from(std::env::var_os(name)?);
+    if path.is_absolute() {
+        return Some(path);
+    }
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let candidate = repo.join(&path);
+    Some(if candidate.exists() { candidate } else { path })
+}
+
+fn exe() -> &'static str {
+    env!("CARGO_BIN_EXE_rt3ctl")
+}
+
+fn spawn(home: &std::path::Path, track_save: &std::path::Path) -> (Child, u16) {
+    let mut child = Command::new(exe())
+        .args(["observe", "British Isles", "--track-save"])
+        .arg(track_save)
+        .args(["--path"])
+        .arg(home)
+        .args(["--port", "0"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn rt3ctl observe");
+    let stdout = child.stdout.take().expect("stdout");
+    let (sender, receiver) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut reader = BufReader::new(stdout);
+        let mut line = String::new();
+        let _ = reader.read_line(&mut line);
+        let _ = sender.send(line);
+    });
+    let line = receiver
+        .recv_timeout(Duration::from_secs(60))
+        .expect("server startup");
+    let port = line
+        .trim()
+        .rsplit(':')
+        .next()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or_else(|| {
+            let _ = child.kill();
+            panic!("no listening address: {line:?}");
+        });
+    (child, port)
+}
+
+fn request(port: u16, method: &str, path: &str, body: &str) -> (u16, Vec<u8>) {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connect");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .expect("timeout");
+    write!(
+        stream,
+        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+    .expect("write request");
+    let mut response = Vec::new();
+    stream.read_to_end(&mut response).expect("read response");
+    let split = response
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .expect("headers");
+    let head = String::from_utf8_lossy(&response[..split]);
+    let status = head
+        .split_whitespace()
+        .nth(1)
+        .and_then(|value| value.parse().ok())
+        .expect("status");
+    (status, response[split + 4..].to_vec())
+}
+
+fn state(port: u16) -> Value {
+    let (status, body) = request(port, "GET", "/api/state", "");
+    assert_eq!(status, 200);
+    serde_json::from_slice(&body).expect("state JSON")
+}
+
+fn control(port: u16, body: &str) -> Value {
+    let (status, response) = request(port, "POST", "/api/control", body);
+    assert_eq!(
+        status,
+        200,
+        "control failed: {}",
+        String::from_utf8_lossy(&response)
+    );
+    serde_json::from_slice(&response).expect("control JSON")
+}
+
+#[test]
+fn observer_serves_the_client_state_and_replays_controls() {
+    let (Some(home), Some(track_save)) = (env_path("RT3_HOME"), env_path("RT3_TRACK_SAVE")) else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping observer check");
+        return;
+    };
+    let (mut child, port) = spawn(&home, &track_save);
+
+    let (status, root) = request(port, "GET", "/", "");
+    assert_eq!(status, 200);
+    let root = String::from_utf8(root).expect("HTML");
+    assert!(root.contains("RT3 Observer"));
+    assert!(root.contains("id=\"map\""));
+    assert!(root.contains("id=\"trains\""));
+    assert!(root.contains("id=\"economy\""));
+
+    let (status, png) = request(port, "GET", "/api/map.png", "");
+    assert_eq!(status, 200);
+    assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"), "not a PNG");
+
+    let initial = state(port);
+    assert_eq!(initial["tick"], 0);
+    assert_eq!(initial["month"], 0);
+    assert_eq!(initial["horizon_ticks"], 720);
+    assert!(!initial["cargo"].as_array().expect("cargo").is_empty());
+    let initial_hash = initial["state_sha256"].as_str().expect("hash").to_string();
+
+    let stepped = control(port, r#"{"action":"step","ticks":5}"#);
+    assert_eq!(stepped["tick"], 5);
+    let after_step = state(port);
+    assert_eq!(after_step["tick"], 5);
+
+    let read_again = state(port);
+    assert_eq!(read_again["tick"], 5, "state reads must not mutate");
+    assert_eq!(read_again["state_sha256"], after_step["state_sha256"]);
+
+    control(port, r#"{"action":"reset"}"#);
+    assert_eq!(state(port)["state_sha256"], initial_hash);
+
+    control(port, r#"{"action":"step","ticks":5}"#);
+    control(port, r#"{"action":"step","ticks":5}"#);
+    let split_hash = state(port)["state_sha256"]
+        .as_str()
+        .expect("hash")
+        .to_string();
+    control(port, r#"{"action":"reset"}"#);
+    control(port, r#"{"action":"step","ticks":10}"#);
+    assert_eq!(state(port)["state_sha256"], split_hash, "control replay");
+
+    control(port, r#"{"action":"start"}"#);
+    assert_eq!(state(port)["running"], true);
+    control(port, r#"{"action":"pause"}"#);
+    assert_eq!(state(port)["running"], false);
+    control(port, r#"{"action":"speed","value":20}"#);
+    assert_eq!(state(port)["speed"], 20);
+
+    let (status, _) = request(port, "GET", "/missing", "");
+    assert_eq!(status, 404);
+    let (status, _) = request(port, "POST", "/api/control", "not json");
+    assert_eq!(status, 400);
+
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+#[test]
+fn observer_rejects_a_track_save_for_another_map() {
+    let (Some(home), Some(track_save)) = (env_path("RT3_HOME"), env_path("RT3_TRACK_SAVE")) else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping observer mismatch check");
+        return;
+    };
+    let output = Command::new(exe())
+        .args(["observe", "California Island", "--track-save"])
+        .arg(&track_save)
+        .args(["--path"])
+        .arg(&home)
+        .args(["--port", "0"])
+        .output()
+        .expect("run rt3ctl observe");
+    assert!(!output.status.success());
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("track save is for"),
+        "unexpected error: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}

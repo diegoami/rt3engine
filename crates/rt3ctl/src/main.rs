@@ -17,6 +17,7 @@
 mod company_cmd;
 mod inventory;
 mod map_cmd;
+mod observe_cmd;
 mod orders_cmd;
 mod pk4_cmd;
 mod save_cmd;
@@ -44,6 +45,7 @@ Usage:
   rt3ctl sim assign-schedule --checkpoint <file> --log <file> [--dwell <ticks>]
   rt3ctl sim replay --checkpoint <file> --log <file> [--json]
   rt3ctl sim company --track-save <file> [--path <install-root>] [--trips <n>] [--dwell <ticks>] [--competitor-start <tick>] [--competitor-interval <ticks>] [--json]
+  rt3ctl observe <map> --track-save <file> [--path <install-root>] [--port <n>] [--months <n>] [--seed <n>] [--dwell <ticks>]
   rt3ctl save inspect --path <save-file> [--json]
   rt3ctl save diff --path-a <first-save> --path-b <second-save> [--json]
   rt3ctl --help
@@ -65,6 +67,7 @@ enum Command {
     SimOrder(orders_cmd::OrderCommand),
     SimReplay(orders_cmd::Replay),
     SimCompany(company_cmd::CompanyRun),
+    Observe(observe_cmd::Observe),
     SaveInspect(save_cmd::SaveInspect),
     SaveDiff(save_diff::SaveDiff),
     Help,
@@ -168,6 +171,7 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
             }
             Some(other) => Err(format!("unknown map subcommand: {other}")),
         },
+        "observe" => Ok(Command::Observe(observe_cmd::parse(it)?)),
         "sim" => match it.next().map(String::as_str) {
             Some("inspect") => Ok(Command::SimInspect(sim_cmd::parse(it)?)),
             Some("run") => Ok(Command::SimRun(sim_cmd::parse_run(it)?)),
@@ -319,6 +323,7 @@ fn main() -> ExitCode {
         Command::SimOrder(o) => orders_cmd::run_order(o),
         Command::SimReplay(r) => orders_cmd::run_replay(r),
         Command::SimCompany(c) => company_cmd::run(c),
+        Command::Observe(o) => observe_cmd::run(o),
         Command::SaveInspect(s) => save_cmd::run(s),
         Command::SaveDiff(s) => save_diff::run(s),
     }

@@ -217,7 +217,7 @@ fn company_json(company: &engine::company::Company) -> serde_json::Value {
     })
 }
 
-fn catalogue_consist(root: &std::path::Path) -> Result<Consist, String> {
+pub(crate) fn catalogue_consist(root: &std::path::Path) -> Result<Consist, String> {
     let data = root.join("Data/EngineTypes");
     let locomotives = scan_family(&data, "lco", Locomotive::parse);
     let cars = scan_family(&data, "car", CarType::parse);

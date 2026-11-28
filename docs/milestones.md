@@ -149,7 +149,7 @@ not recovered.
 cash flow in the joint run with the AI competitor v0 active, and byte-identical
 command-log replay.
 
-## Milestone 7 — observer (scope proposed 2026-11-28)
+## Milestone 7 — observer (scope fixed 2026-11-28; opened by the owner 2026-11-28)
 
 **Promise:** a local browser observer over a live headless session — one joined
 fixed-tick state advances the declared economy and the rail company; the

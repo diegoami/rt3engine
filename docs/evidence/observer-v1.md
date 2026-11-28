@@ -1,0 +1,95 @@
+# Browser observer over a live session (v1)
+
+Claim level: **declared observer**. The local server, client, controls and the
+bounded run are a declared v0; original observer UI and campaign breadth are
+not recovered. Established 2026-11-28, milestone 7, claims C1–C4.
+
+## Endpoints
+
+`rt3ctl observe <map> --track-save <save>` binds `127.0.0.1` only. The save's
+source map must match the loaded map.
+
+| Endpoint | Method | Content |
+|---|---|---|
+| `/` | GET | static HTML/JS client |
+| `/api/map.png` | GET | north-up terrain PNG from the loaded world |
+| `/api/state` | GET | live snapshot JSON (read-only) |
+| `/api/control` | POST | `step`, `reset`, `start`, `pause`, `speed` |
+
+The server is single-threaded and uses only the standard library plus
+`serde_json`; it adds no runtime web dependency. It serves fixed endpoints
+only, never the filesystem, and never writes to the installation.
+
+## Session
+
+One `engine::session` joins the released models on one clock:
+
+- one tick is one simulated second;
+- the economy steps one month every 30 ticks;
+- the player's trips are sequential from tick 0;
+- the competitor v0 starts at tick 300 and repeats every 300 ticks;
+- completed trips credit the declared fare and operating costs.
+
+The bounded acceptance run is British Isles with the private populated save,
+the typed `PlanetL` consist, default 5-tick dwell, seed 0, 24 months (720
+ticks) and the default competitor policy.
+
+## Snapshot
+
+`/api/state` returns the tick, month, horizon, running flag, speed, both
+companies (cash, revenue, costs, trips, first profitable trip), both trains
+(active, movement tick, distance, speed, piece, x/y/z, stopped), the 41 cargo
+states (name, stock, price) and a canonical SHA-256. The hash covers the
+session state only; the UI flags are not part of the simulation hash.
+
+## Controls and determinism
+
+`start`/`pause` set the server's wall-clock stepping flag, `speed` sets ticks
+per second (1–120), `step` advances exactly `ticks` (1–1000), and `reset`
+returns to tick 0. State reads never mutate the session. While paused, a
+scripted sequence of `step`/`reset` controls reproduces byte-identical state
+hashes; the HTTP check compares split steps (5 + 5) with one 10-tick step.
+
+## Acceptance run result
+
+At tick 720 (month 24) the headless acceptance run reports:
+
+- player: 3 completed trips, revenue 3,000.0, costs 602.2163704034828, cash
+  2,397.7836295965176, first profitable trip 1, one trip in progress;
+- competitor: 1 completed trip, revenue 1,000.0, costs 200.73879013449425,
+  cash 799.2612098655057, first profitable trip 1, one trip in progress;
+- state hash
+  `8c97f524dd83d1900c0191a8283ba4c656421ae895dec1969e62d831573e9d58`.
+
+The owner watches the same run in the browser from the printed loopback URL,
+starting it and observing the map, train and economy panels; the owner's
+recorded session is appended here when the milestone gate is called.
+
+## Tests
+
+- `crates/engine/tests/session.rs` — stepping, month boundary, cash accrual,
+  competitor policy, reset/replay determinism, invalid rules and a golden
+  session digest.
+- `crates/rt3ctl/tests/observe.rs` — loopback server start, client HTML, PNG
+  signature, snapshot schema, read-only state reads, step/reset replay and
+  start/pause/speed controls; a save for another map is refused.
+
+## Open / divergences
+
+- The UI is a declared v0, not the original observer; the map is a terrain
+  image without train position overlays, and the panels are text.
+- No player build/command surface, save entry, campaign objectives, MCP, 3D
+  client, authentication or recording/export is included.
+- The run is the bounded declared scenario above; it is not campaign breadth.
+- Station labels and the station-to-path link remain declared and open in
+  [#62](https://github.com/diegoami/rt3engine/issues/62).
+
+## Reproduce
+
+```sh
+export RT3_HOME="${RT3_HOME:?set RT3_HOME to the installation root}"
+export RT3_TRACK_SAVE="review-tmp/saves/b1.gms"
+cargo test -p engine --test session
+cargo test -p rt3ctl --test observe
+target/debug/rt3ctl observe "British Isles" --track-save "$RT3_TRACK_SAVE"
+```
