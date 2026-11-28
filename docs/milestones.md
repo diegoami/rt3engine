@@ -159,29 +159,34 @@ owner watches the bounded campaign run and the session is recorded.
 
 Claims, each naming the check that proves it:
 
-- **C1 — Observer server and client.** `rt3ctl observe <map>` serves a static
-  browser client and read-only endpoints over loopback only, including the
-  loaded world's terrain PNG. It never writes to the installation and adds no
-  runtime web-server dependency to the shipped binary. Check: CLI integration
-  tests that start the server on an ephemeral loopback port and fetch the client
-  and the PNG, plus bind and malformed-request tests.
+- **C1 — Observer server and client.** `rt3ctl observe <map> --track-save
+  <save>` serves a static browser client and read-only endpoints over loopback
+  only, including the loaded world's terrain PNG and the save's declared track
+  scenario; the save's source map must match the loaded map. It never writes to
+  the installation and adds no runtime web-server dependency to the shipped
+  binary. Check: CLI integration tests that start the server on an ephemeral
+  loopback port and fetch the client and the PNG, plus bind, mismatched-map and
+  malformed-request tests.
 - **C2 — Joined live session.** A new `engine::session` advances one fixed tick:
   the M5 economy steps on its declared month boundary, the M6 rail scenario
-  (path, schedule, consist, player and competitor v0) advances on the movement
-  model, and completed trips credit revenue and costs. The observer's state
-  endpoint returns the month, tick, cargo prices, train positions, company cash
-  and a canonical hash. Check: engine tests on a synthetic scenario and the
-  private fixture, plus an HTTP snapshot-schema test.
+  (path, schedule, typed-catalogue consist, player and competitor v0) advances
+  on the movement model, and completed trips credit revenue and costs. The
+  observer's state endpoint returns the month, tick, cargo prices, train
+  positions, company cash and a canonical hash. Check: engine tests on a
+  synthetic scenario and the private fixture, plus an HTTP snapshot-schema test.
 - **C3 — Run controls and deterministic replay.** Start, pause, step, reset and a
-  speed setting are the declared controls; state-reading requests never mutate
-  the session; a scripted control sequence plus the seeded scenario reproduces
-  byte-identical snapshot hashes. Check: engine and HTTP integration tests that
-  apply the control sequence and compare the hashes, including a read-only
-  request interleaved with the sequence.
+  speed setting are the declared controls; speed changes wall-clock pacing only,
+  state-reading requests never mutate the session, and a scripted control
+  sequence plus the seeded scenario reproduces byte-identical snapshot hashes.
+  Check: engine and HTTP integration tests that apply the control sequence and
+  compare the hashes, including a read-only request interleaved with the
+  sequence.
 - **C4 — Browser panels and owner acceptance.** The client renders the map, train
   and economy panels and the run controls. The owner watches a full bounded
-  campaign run (the declared scenario and horizon), and the session, endpoints,
-  snapshot schema and acceptance are recorded in
+  campaign run: British Isles with the private populated save, the typed
+  `PlanetL` consist and default dwell, seed 0, 24 simulated months (720 ticks at
+  the declared 30 ticks/month), competitor v0 at its default policy. The
+  session, endpoints, snapshot schema and acceptance are recorded in
   `docs/evidence/observer-v1.md`. Check: a static-asset smoke test, the recorded
   owner session and the replay hash.
 
