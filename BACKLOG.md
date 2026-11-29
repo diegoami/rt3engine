@@ -53,9 +53,10 @@ compensates for absent engine mechanics.
    documentation notes are fixed (PR #82, issue #73).
    The rail field decode remains open in
    [#62](https://github.com/diegoami/rt3engine/issues/62). Milestone 8
-   (original-save entry) is open: the scope is fixed in
-   [`docs/milestones.md`](docs/milestones.md) (PR #83, AGREE round 3) and the
-   owner opened it on 2026-11-29. No version is assigned yet.
+   (original-save entry) is open and its implementation is landed (PR #85,
+   claims C1–C4; AGREE round 2): `rt3ctl sim boot` continues a bounded original
+   save and reports its capability gaps. The milestone review and version
+   remain; the round-1 finding #86 is closed.
 3. The prior-art survey [#3](https://github.com/diegoami/rt3engine/issues/3) is
    closed by the 2026-11-25 web/forum survey recorded in
    [`docs/prior-art.md`](docs/prior-art.md); new candidates are added there as
