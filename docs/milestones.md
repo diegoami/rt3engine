@@ -200,6 +200,88 @@ constant reverse engineering has not recovered.
 **Gate:** C1–C4 met on the candidate, including the owner's watched bounded run
 and byte-identical control replay.
 
+## Milestone 8 — original-save entry (scope proposed 2026-11-29)
+
+**Promise:** an original version-9701 save boots the native headless
+simulation — the run's world and rail scenario come from the save's own proven
+sections, the declared economy and companies advance from that state, and the
+command reports exactly which state it took from the save, which it declared
+and which it could not recover, so that a bounded continuation of the original
+save is visible and its gaps are documented. The ladder row names an original
+`.sav`; the game writes version-9701 `.gms` saves (the supplied fixture is a
+`.gmc`), and all three are the same container.
+
+Claims, each naming the check that proves it:
+
+- **C1 — Save entry and refused inputs.** `rt3ctl sim boot --save <file>
+  [--path <install-root>] --months <n> [--seed <n>] [--json]` loads a
+  version-9701 original save through `rt3-kit::save`
+  (`crates/rt3-kit/src/save.rs:61-97`) and resolves the save's `source_map`
+  basename under `<install-root>/maps`. It refuses, with a named reason: a save
+  of another version or with an unproven section; a source map absent from the
+  installation or not a readable version-9701 map; a save whose track section
+  yields no path (the two control saves carry none); and a zero-month horizon.
+  It never writes to the installation or the save. Check: CLI integration tests
+  over the private populated save and the two control saves, and synthetic
+  inputs that isolate each refusal — a version-9701 save whose source map names
+  a map absent from the installation; a version-9701 save whose source map names
+  a present file that is not a readable version-9701 map; a save whose container
+  version is not 9701; a truncated copy of the private save; and a zero-month
+  horizon — each asserting its named refusal reason, and the save file's SHA-256
+  compared before and after the run.
+- **C2 — World and scenario from the save.** A new session entry builds the
+  run from the `SaveGame`: the world's terrain and city and building counts
+  come from the save's own collections, the cargo catalogue from the
+  installation (`crates/engine/src/world.rs:53-64`, `:97-129`), the path from
+  the save's track graph (`TrackGraph::from_collection`,
+  `crates/rt3-kit/src/rail.rs:135`; `Path::from_graph`,
+  `crates/engine/src/movement.rs:46`), the two-stop schedule from the save's
+  station records (`Schedule::between`, `crates/engine/src/schedule.rs:110-137`)
+  and the consist from the declared `PlanetL` locomotive and four catalogue
+  cars, cross-checked by count against the save's car and train records.
+  Station slots, labels and the station-to-path link, the consist types, the
+  economy seed, the companies' cash and the competitor policy are declared,
+  not decoded. The session exposes a canonical start digest and a per-field
+  origin report. Check: an engine test over the private fixture asserting
+  cities, buildings, stations, track pieces, cars and trains against
+  `rt3-kit`'s own parsers, a golden start digest, and a synthetic save built in
+  the test for a second count set.
+- **C3 — Bounded continuation and determinism.** The session advances the
+  declared number of months from the save's start state: the economy steps on
+  its month boundary, the player and competitor trips credit revenue and costs,
+  and the command emits one line per month plus the final state digest, stopping
+  at the horizon with an explicit reason. Two runs of the same save and seed
+  emit byte-identical output, a changed seed changes the economy's monthly
+  output, and the input save is unchanged. Check: a CLI replay test comparing
+  the two outputs byte for byte, a seed-change case, the horizon stop, and the
+  save's SHA-256 before and after.
+- **C4 — Capability and gaps report.** The `--json` report is a stable schema:
+  `source_map` and the save's SHA-256; `used`, naming each field taken from the
+  save with its count or value; `declared`, naming each field the command
+  declares and why; `missing`, naming each field the save carries but the
+  engine cannot yet read, with its cause and open issue; and the start and end
+  digests. `docs/evidence/save-entry-v1.md` records one bounded run of the
+  private fixture and lists every gap with its cause, including that the
+  save-specific calendar date, company finance and cargo/economy state are not
+  decoded, and that the rail record fields remain open
+  ([#62](https://github.com/diegoami/rt3engine/issues/62)). Check: a report
+  schema test over the fixture and a control save, and the evidence doc's
+  figures reproduced by the command under `make evidence-check`.
+
+**Not in this release:** the client and rendering-route decision (milestone 9),
+player build and command surfaces (milestone 9), campaign objectives and
+breadth (milestone 10), MCP surfaces (milestones 11–12), original save writing
+(milestone 13), serving a booted save through the observer, decodable
+save-specific date, finance, cargo and campaign state, the rail record fields
+and station-to-path link open in #62, original AI beyond the declared v0
+policy, bit-exact original fidelity, and any constant reverse engineering has
+not recovered.
+
+**Gate:** C1–C4 met on the candidate — the bounded continuation of the private
+original save runs to its declared horizon twice with byte-identical output
+while the input save and the installation stay unmodified, and the capability
+and gaps report and the evidence doc name every field not taken from the save.
+
 ## Selection and completion rules
 
 1. Work proceeds milestone by milestone in the order above unless the owner
