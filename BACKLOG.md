@@ -50,7 +50,7 @@ compensates for absent engine mechanics.
    `docs/evidence/observer-v1.md`. The round-1 findings #76–#79 are closed;
    the non-blocking month-boundary assertion found in round 2 is fixed (PR #81,
    issue #80). The M6 reviewer's
-   documentation notes are in [#73](https://github.com/diegoami/rt3engine/issues/73).
+   documentation notes are fixed (PR #82, issue #73).
    The rail field decode remains open in
    [#62](https://github.com/diegoami/rt3engine/issues/62).
 3. The prior-art survey [#3](https://github.com/diegoami/rt3engine/issues/3) is
