@@ -222,12 +222,13 @@ Claims, each naming the check that proves it:
   installation or not a readable version-9701 map; a save whose track section
   yields no path (the two control saves carry none); and a zero-month horizon.
   It never writes to the installation or the save. Check: CLI integration tests
-  over the private populated save and the two control saves, with synthetic
-  saves whose source map is absent or renamed and whose container version is not
-  9701, a present source-map file that is not a readable version-9701 map, a
-  truncated copy of the private save, and a zero-month horizon — each asserting
-  its named refusal reason — and the save file's SHA-256 compared before and
-  after the run.
+  over the private populated save and the two control saves, and synthetic
+  inputs that isolate each refusal — a version-9701 save whose source map names
+  a map absent from the installation; a version-9701 save whose source map names
+  a present file that is not a readable version-9701 map; a save whose container
+  version is not 9701; a truncated copy of the private save; and a zero-month
+  horizon — each asserting its named refusal reason, and the save file's SHA-256
+  compared before and after the run.
 - **C2 — World and scenario from the save.** A new session entry builds the
   run from the `SaveGame`: the world's terrain and city and building counts
   come from the save's own collections, the cargo catalogue from the
