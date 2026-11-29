@@ -28,11 +28,13 @@ bridge or tunnel), the 61 origins form three contiguous runs in record order:
 2. `piece_length` is the median consecutive-origin step within the runs.
 3. Join the ends of any two runs whose origins are within one `piece_length`.
 
-On the fixture this yields `piece_length ≈ 33`, two joins (piece 4 ↔ 10 and
-60 ↔ 5) and **60 edges over 61 pieces** — a single path from the Bath end to
-the Gloucester end. That is a declared reading of the measured origins; the
-owner's ground truth (one line, no branch) agrees, but the game's own
-connectivity is not claimed.
+On the fixture the median step, and therefore `piece_length`, is **34.234776**
+(≈ 34.2; the join check asserts the range `30.0..36.0` and the join set, not
+this printed value). It yields two joins — piece 4 ↔ 10 at 32.241863 and
+60 ↔ 5 at 33.210583, both within one `piece_length` — and **60 edges over 61
+pieces**: a single path from the Bath end to the Gloucester end. That is a
+declared reading of the measured origins; the owner's ground truth (one line,
+no branch) agrees, but the game's own connectivity is not claimed.
 
 ## Open
 

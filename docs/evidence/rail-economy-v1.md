@@ -11,7 +11,7 @@ graph in [rail-v1.md](rail-v1.md).
 | Rule | Value | Meaning |
 |---|---|---|
 | `fare_per_car_trip` | 250.0 | revenue per car for one completed one-way trip |
-| `cost_per_tick` | 0.5 | operating cost per simulated tick, including dwell |
+| `cost_per_tick` | 0.5 | operating cost per tick of a trip, including the origin dwell |
 | `cost_per_unit` | 0.05 | operating cost per track-world unit travelled |
 | `initial_cash` | 0.0 | cash before the first trip |
 
@@ -20,6 +20,11 @@ consist dwells at the origin, runs the path and stops at the destination. Each
 trip is independent; the consist is reset at Bath rather than returning along
 the line. Cash is `initial_cash + revenue - costs` after every trip; the first
 1-based trip with positive cash is recorded.
+
+Costs are charged per trip, over the ticks **within** that trip (origin dwell,
+run and destination stop): a company pays nothing for the ticks it waits
+between trips, so a competitor idle for 3,000 ticks pays no `cost_per_tick`
+for them, and a trip's cost does not depend on the tick at which it starts.
 
 The C5 scenario uses the populated fixture's declared track and stations and
 the typed `PlanetL` consist (first four catalogue car display names `242 A1`,
@@ -31,7 +36,7 @@ competitor's trip or horizon tick arithmetic is not representable in `u64`.
 ## Competitor v0 (C6)
 
 One declared competitor company runs the same path, schedule, consist and
-rules. Its fixed policy is:
+per-trip rules. Its fixed policy is:
 
 | Rule | Value |
 |---|---|
