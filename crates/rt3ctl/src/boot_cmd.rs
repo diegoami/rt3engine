@@ -1,0 +1,440 @@
+//! `rt3ctl sim boot` — start the native session from an original save
+//! (milestone 8, claims C1–C4).
+//!
+//! The run takes the world's terrain and city/building counts, the track graph
+//! and the station records from the save, declares the rest (seed, cash,
+//! consist, station labels and competitor policy), continues the joined
+//! economy and rail scenario for a bounded number of months, and reports what
+//! it used, what it declared and what the save carries that the engine cannot
+//! read yet. The rules and gaps are recorded in `docs/evidence/save-entry-v1.md`.
+
+use std::fs;
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use engine::company::{CompanyRules, CompetitorPolicy};
+use engine::movement::Path;
+use engine::session::{save_matches_consist, SaveStart, Session, SessionRules};
+use engine::world;
+use rt3_kit::rail::TrackGraph;
+use rt3_kit::save;
+use serde_json::{json, Value};
+
+use crate::company_cmd::catalogue_consist;
+use crate::sim_cmd::file_label;
+
+/// Declared ticks per simulated month, as in the M5–M7 runs.
+const TICKS_PER_MONTH: u32 = 30;
+
+/// Arguments of `rt3ctl sim boot`.
+pub struct Boot {
+    pub save: PathBuf,
+    pub path: Option<PathBuf>,
+    pub months: u32,
+    pub seed: u64,
+    /// Station-DB slots used as the origin and destination, in stop order.
+    pub stations: Vec<(usize, String)>,
+    pub json: bool,
+}
+
+/// Parses the arguments after `sim boot`.
+pub fn parse<'a, I>(args: I) -> Result<Boot, String>
+where
+    I: Iterator<Item = &'a String>,
+{
+    let command = "sim boot";
+    let mut save = None;
+    let mut path = None;
+    let mut months = None;
+    let mut seed = 0u64;
+    let mut stations: Vec<(usize, String)> = Vec::new();
+    let mut json = false;
+    let mut rest = args;
+    while let Some(arg) = rest.next() {
+        match arg.as_str() {
+            "--json" => json = true,
+            "--save" => {
+                let value = rest
+                    .next()
+                    .filter(|value| !value.starts_with("--"))
+                    .ok_or_else(|| format!("{command}: --save needs a value"))?;
+                save = Some(PathBuf::from(value));
+            }
+            "--path" => {
+                let value = rest
+                    .next()
+                    .filter(|value| !value.starts_with("--"))
+                    .ok_or_else(|| format!("{command}: --path needs a value"))?;
+                path = Some(PathBuf::from(value));
+            }
+            "--months" => {
+                let value = rest
+                    .next()
+                    .filter(|value| !value.starts_with("--"))
+                    .ok_or_else(|| format!("{command}: --months needs a value"))?;
+                let parsed = value.parse::<u32>().map_err(|_| {
+                    format!("{command}: --months needs a whole number, got {value}")
+                })?;
+                if parsed == 0 {
+                    return Err(format!("{command}: --months must be at least 1"));
+                }
+                months = Some(parsed);
+            }
+            "--seed" => {
+                let value = rest
+                    .next()
+                    .filter(|value| !value.starts_with("--"))
+                    .ok_or_else(|| format!("{command}: --seed needs a value"))?;
+                seed = value
+                    .parse::<u64>()
+                    .map_err(|_| format!("{command}: --seed needs a whole number, got {value}"))?;
+            }
+            "--station" => {
+                let value = rest
+                    .next()
+                    .filter(|value| !value.starts_with("--"))
+                    .ok_or_else(|| format!("{command}: --station needs <slot>:<label>"))?;
+                let Some((slot, label)) = value.split_once(':') else {
+                    return Err(format!(
+                        "{command}: --station needs <slot>:<label>, got {value}"
+                    ));
+                };
+                let slot = slot.parse::<usize>().map_err(|_| {
+                    format!("{command}: --station slot must be a whole number, got {slot}")
+                })?;
+                if label.is_empty() {
+                    return Err(format!("{command}: --station {slot}: needs a label"));
+                }
+                if stations.iter().any(|(used, _)| *used == slot) {
+                    return Err(format!("{command}: --station slot {slot} is given twice"));
+                }
+                if stations.len() == 2 {
+                    return Err(format!("{command}: at most two --station options are used"));
+                }
+                stations.push((slot, label.to_string()));
+            }
+            other if other.starts_with("--") => {
+                return Err(format!("{command}: unknown option {other}"));
+            }
+            other => return Err(format!("{command}: unexpected argument {other}")),
+        }
+    }
+    let save = save.ok_or_else(|| format!("{command} needs --save <file>"))?;
+    let months = months.ok_or_else(|| format!("{command} needs --months <n>"))?;
+    Ok(Boot {
+        save,
+        path,
+        months,
+        seed,
+        stations,
+        json,
+    })
+}
+
+/// Runs `rt3ctl sim boot`.
+pub fn run(boot: Boot) -> ExitCode {
+    let Some(root) = crate::install_root(boot.path.clone()) else {
+        eprintln!("rt3ctl: no installation root: pass --path or set RT3_HOME");
+        return ExitCode::from(2);
+    };
+    let label = file_label(&boot.save);
+    let bytes = match fs::read(&boot.save) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            eprintln!("rt3ctl: cannot read {label}: {error}");
+            return ExitCode::from(1);
+        }
+    };
+    let Some(save) = save::from_bytes(&bytes) else {
+        eprintln!("rt3ctl: {label}: not a supported version-9701 save with all proven sections");
+        return ExitCode::from(1);
+    };
+    let map = root.join("maps").join(&save.source_map);
+    if !map.is_file() {
+        eprintln!(
+            "rt3ctl: {label}: source map {} is not in the installation",
+            save.source_map
+        );
+        return ExitCode::from(1);
+    }
+    if world::load_map(&map).is_err() {
+        eprintln!(
+            "rt3ctl: {label}: source map {} is not a readable version-9701 map",
+            save.source_map
+        );
+        return ExitCode::from(1);
+    }
+    let has_path = TrackGraph::from_collection(&save.track)
+        .and_then(|graph| Path::from_graph(&graph))
+        .is_some();
+    if !has_path {
+        eprintln!("rt3ctl: {label}: the save's track section yields no path");
+        return ExitCode::from(1);
+    }
+    let stops = match declared_stops(&boot.stations) {
+        Ok(stops) => stops,
+        Err(detail) => {
+            eprintln!("rt3ctl: {label}: {detail}");
+            return ExitCode::from(1);
+        }
+    };
+    let cargo = match world::load_cargo(&root) {
+        Ok(cargo) => cargo,
+        Err(error) => {
+            eprintln!("rt3ctl: {error}");
+            return ExitCode::from(1);
+        }
+    };
+    let consist = match catalogue_consist(&root) {
+        Ok(consist) => consist,
+        Err(detail) => {
+            eprintln!("rt3ctl: {detail}");
+            return ExitCode::from(1);
+        }
+    };
+    if !save_matches_consist(&save, &consist) {
+        eprintln!(
+            "rt3ctl: {label}: the save carries {} car and {} train records; the declared consist is {} cars on one train",
+            save.cars.records.len(),
+            save.trains.records.len(),
+            consist.car_count()
+        );
+        return ExitCode::from(1);
+    }
+    let rules = SessionRules {
+        ticks_per_month: TICKS_PER_MONTH,
+        months: boot.months,
+        seed: boot.seed,
+        company: CompanyRules::default(),
+        policy: CompetitorPolicy::default(),
+    };
+    let Some((mut session, start)) = Session::from_save(&save, cargo, consist, stops, rules) else {
+        eprintln!(
+            "rt3ctl: {label}: cannot start a session from this save with the declared stations and consist"
+        );
+        return ExitCode::from(1);
+    };
+
+    let start_digest = hex(&session.state_digest());
+    let mut monthly = Vec::new();
+    for month in 1..=boot.months {
+        let target = u64::from(month) * u64::from(TICKS_PER_MONTH);
+        while session.tick < target && !session.finished() {
+            session.step();
+        }
+        monthly.push((month, session.tick, hex(&session.state_digest())));
+    }
+    let end = EndState {
+        tick: session.tick,
+        month: session.month(),
+        digest: hex(&session.state_digest()),
+        finished: session.finished(),
+    };
+
+    if boot.json {
+        let report = report_json(&save, &start, &start_digest, &monthly, &end, boot.months);
+        match serde_json::to_string_pretty(&report) {
+            Ok(text) => println!("{text}"),
+            Err(error) => {
+                eprintln!("rt3ctl: cannot render the report: {error}");
+                return ExitCode::from(1);
+            }
+        }
+    } else {
+        println!("boot {label}");
+        println!(
+            "source_map {} save_sha256 {}",
+            start.source_map,
+            save.sha256_hex()
+        );
+        println!(
+            "used terrain {}x{} cities {} buildings {} companies {} players {} stations {} cars {} trains {} track_pieces {} track_edges {}",
+            start.terrain_cols,
+            start.terrain_rows,
+            start.cities,
+            start.buildings,
+            start.companies,
+            start.players,
+            start.stations,
+            start.cars,
+            start.trains,
+            start.track_pieces,
+            start.track_edges
+        );
+        println!(
+            "declared seed {} months {} ticks_per_month {} initial_cash {} station {}:{} station {}:{} consist {} [{}]",
+            start.declared.seed,
+            start.declared.months,
+            start.declared.ticks_per_month,
+            start.declared.initial_cash,
+            start.declared.station_slots[0],
+            start.declared.station_labels[0],
+            start.declared.station_slots[1],
+            start.declared.station_labels[1],
+            start.declared.locomotive,
+            start.declared.cars.join(", ")
+        );
+        println!("start tick 0 state_sha256 {start_digest}");
+        for (month, tick, digest) in &monthly {
+            println!("month {month} tick {tick} state_sha256 {digest}");
+        }
+        println!("state_sha256 {}", end.digest);
+        if end.finished {
+            println!("stop horizon {} ticks reached", session.horizon_ticks);
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+struct EndState {
+    tick: u64,
+    month: u32,
+    digest: String,
+    finished: bool,
+}
+
+fn declared_stops(stations: &[(usize, String)]) -> Result<[(usize, &str); 2], String> {
+    let mut stops: [(usize, &str); 2] = [(0, "station 0"), (1, "station 1")];
+    for (slot, label) in stations {
+        let index = match slot {
+            0 => 0,
+            1 => 1,
+            other => {
+                return Err(format!(
+                    "station slot {other} is out of the declared 0 and 1 slots"
+                ))
+            }
+        };
+        stops[index].1 = label.as_str();
+    }
+    if stops[0].0 == stops[1].0 {
+        return Err("the two stops must use different station slots".to_string());
+    }
+    Ok(stops)
+}
+
+fn report_json(
+    save: &save::SaveGame,
+    start: &SaveStart,
+    start_digest: &str,
+    monthly: &[(u32, u64, String)],
+    end: &EndState,
+    months: u32,
+) -> Value {
+    json!({
+        "command": "sim boot",
+        "save": {
+            "source_map": save.source_map,
+            "sha256": save.sha256_hex(),
+            "bytes": save.file_bytes,
+        },
+        "used": {
+            "terrain_rows": start.terrain_rows,
+            "terrain_cols": start.terrain_cols,
+            "cities": start.cities,
+            "buildings": start.buildings,
+            "companies": start.companies,
+            "players": start.players,
+            "stations": start.stations,
+            "cars": start.cars,
+            "trains": start.trains,
+            "track_pieces": start.track_pieces,
+            "track_edges": start.track_edges,
+        },
+        "declared": {
+            "station_slots": start.declared.station_slots,
+            "station_labels": start.declared.station_labels,
+            "locomotive": start.declared.locomotive,
+            "cars": start.declared.cars,
+            "seed": start.declared.seed,
+            "ticks_per_month": start.declared.ticks_per_month,
+            "months": start.declared.months,
+            "initial_cash": start.declared.initial_cash,
+            "competitor": {
+                "start_tick": start.declared.competitor_start,
+                "interval_ticks": start.declared.competitor_interval,
+            },
+        },
+        "missing": missing_fields(),
+        "start": {
+            "tick": 0,
+            "month": 0,
+            "state_sha256": start_digest,
+        },
+        "monthly": monthly.iter().map(|(month, tick, digest)| json!({
+            "month": month,
+            "tick": tick,
+            "state_sha256": digest,
+        })).collect::<Vec<_>>(),
+        "end": {
+            "tick": end.tick,
+            "month": end.month,
+            "state_sha256": end.digest,
+            "finished": end.finished,
+        },
+        "months": months,
+    })
+}
+
+/// Every save field the engine cannot read yet, with its cause.
+///
+/// The list is fixed: it names what the report's `declared` block stands in
+/// for. A gap leaves this list only when its field is decoded.
+fn missing_fields() -> Value {
+    json!([
+        {
+            "field": "calendar_date",
+            "cause": "the save's date fields are not decoded; the run starts at month 0",
+            "issue": Value::Null,
+        },
+        {
+            "field": "company_finance",
+            "cause": "company records expose only names and founding years; cash, revenue and costs start from the declared rules",
+            "issue": Value::Null,
+        },
+        {
+            "field": "company_binding",
+            "cause": "the save's companies are not bound to the player or competitor; both start from the declared rules",
+            "issue": Value::Null,
+        },
+        {
+            "field": "cargo_state",
+            "cause": "the save's cargo stocks and prices are not decoded; the economy starts from the declared initial stock and seed",
+            "issue": Value::Null,
+        },
+        {
+            "field": "consist_types",
+            "cause": "car and train record fields are not decoded; the consist is declared and matched to the save's record counts",
+            "issue": 62,
+        },
+        {
+            "field": "station_identity",
+            "cause": "station record names, positions and the station-to-path link are not decoded; the slots, labels and stop distances are declared",
+            "issue": 62,
+        },
+        {
+            "field": "rail_fields",
+            "cause": "piece orientation and endpoint fields remain open; the path comes from the declared track-graph rule",
+            "issue": 62,
+        },
+        {
+            "field": "player_state",
+            "cause": "player records expose only names; the run's player is the declared player company",
+            "issue": Value::Null,
+        },
+        {
+            "field": "ai_state",
+            "cause": "the save's AI state is not decoded; the competitor runs the declared v0 policy",
+            "issue": Value::Null,
+        },
+        {
+            "field": "campaign_state",
+            "cause": "the save's campaign objectives and progress are not decoded",
+            "issue": Value::Null,
+        },
+    ])
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}

@@ -126,3 +126,23 @@ pub fn load(map: &Path, home: &Path) -> Result<World, WorldError> {
     world.cargo = load_cargo(home)?;
     Ok(world)
 }
+
+/// Builds the world from an original save's own state (milestone 8, claim C2).
+///
+/// The terrain, city and placed-building records come from the save, which is
+/// the state the game was in when it saved; the source map only names the
+/// scenario. The cargo catalogue still comes from the installation.
+pub fn from_save(save: &rt3_kit::save::SaveGame, cargo: Vec<CargoType>) -> World {
+    let map_name = Path::new(&save.source_map)
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or_default()
+        .to_string();
+    World {
+        map_name,
+        terrain: save.terrain.clone(),
+        city_records: save.cities.records.len(),
+        building_records: save.buildings.records.len(),
+        cargo,
+    }
+}

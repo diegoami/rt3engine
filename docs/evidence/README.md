@@ -27,6 +27,7 @@ Checks self-skip without `RT3_HOME` (CI).
 | `save-inventory-v1.json` | One owner-supplied version-9701 `.gmc` save: identity, source-map basename, framed terrain and tile/city/building/event and rail (stations/cars/trains/track/track-lines) structural inventory; optional `RT3_SAVE` fixture | `rt3ctl save inspect --path "$RT3_SAVE" --json` |
 | `controlled-save-inventory-v1.json` | One independently generated and read-back-verified version-9701 `.gms` save at a recorded scenario/company start; optional `RT3_CONTROL_SAVE` fixture | `rt3ctl save inspect --path "$RT3_CONTROL_SAVE" --json` |
 | `controlled-save-diff-v1.json` | Structural section/actor comparison of two independently generated British Isles saves; optional `RT3_CONTROL_SAVE` + `RT3_CONTROL_SAVE_2` fixtures | `rt3ctl save diff --path-a "$RT3_CONTROL_SAVE" --path-b "$RT3_CONTROL_SAVE_2" --json` |
+| `save-entry-v1.json` | One bounded run booted from the populated British Isles save (`RT3_TRACK_SAVE`): what the save supplied, what the command declared, the known gaps and every monthly digest; optional `RT3_TRACK_SAVE` fixture | `rt3ctl sim boot --save "$RT3_TRACK_SAVE" --months 24 --station 0:Bath --station 1:Gloucester --json` |
 
 Format findings with method and provenance live beside them:
 [pk4-format-v1.md](pk4-format-v1.md) (PK4 layout; claim level: parse) and
@@ -45,8 +46,10 @@ the declared stations/consists/schedules model is in
 [schedule-v1.md](schedule-v1.md), the declared headless orders, order log
 and checkpoints are in [orders-v1.md](orders-v1.md), the scripted company
 cash flow with the competitor v0 is in
-[rail-economy-v1.md](rail-economy-v1.md), and the browser observer and its
-live session are in [observer-v1.md](observer-v1.md).
+[rail-economy-v1.md](rail-economy-v1.md), the browser observer and its
+live session are in [observer-v1.md](observer-v1.md), and the declared
+original-save entry, its capability/gaps report and its bounded run are in
+[save-entry-v1.md](save-entry-v1.md).
 Milestone 3 adds map findings; later milestones add save
 findings, each with its producer command and method note (Ghidra address,
 oracle session, or both).

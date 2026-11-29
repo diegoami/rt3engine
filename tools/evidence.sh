@@ -218,6 +218,11 @@ if [ -n "$RT3_CONTROL_SAVE" ]; then
 else
     echo "RT3_CONTROL_SAVE unset; skipping optional controlled-save-inventory-$mode"
 fi
+if [ -n "$RT3_TRACK_SAVE" ]; then
+    process --release docs/evidence/save-entry-v1.json sim boot --save "$RT3_TRACK_SAVE" --months 24 --station 0:Bath --station 1:Gloucester --json || status=$?
+else
+    echo "RT3_TRACK_SAVE unset; skipping optional save-entry-$mode"
+fi
 if [ -n "$RT3_CONTROL_SAVE" ] && [ -n "$RT3_CONTROL_SAVE_2" ]; then
     process --release docs/evidence/controlled-save-diff-v1.json save diff --path-a "$RT3_CONTROL_SAVE" --path-b "$RT3_CONTROL_SAVE_2" --json || status=$?
 else

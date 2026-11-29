@@ -1,0 +1,112 @@
+# Original-save entry (v1 — declared boot)
+
+Claim level: **declared save entry**. The run starts from an original
+version-9701 save's own terrain, city and placed-building collections, track
+graph and station records; the economy seed, the companies' cash, the consist,
+the station labels and the competitor policy are declared, and every field the
+engine cannot read yet is reported. Established 2026-11-29, milestone 8,
+claims C1–C4, over the save container in [gmc-save-v1.md](gmc-save-v1.md), the
+declared track graph in [rail-v1.md](rail-v1.md), the economy in
+[economy-v1.md](economy-v1.md) and the joined session in
+[observer-v1.md](observer-v1.md).
+
+## The command
+
+```sh
+rt3ctl sim boot --save <file> --months <n> [--seed <n>] \
+    [--station <slot>:<label>]... [--path <install-root>] [--json]
+```
+
+The save is read only. Its `source_map` basename must resolve to a readable
+version-9701 map under `<install-root>/maps`; the map names the scenario, while
+the terrain and the city and building records come from the save. The run is
+refused, with a named reason, for a save of another version or with an unproven
+section, a source map that is absent from the installation or unreadable, a
+save whose track yields no path, a save whose car and train records do not match
+the declared consist (one train carrying the declared cars — the consist is
+declared, not decoded), and a zero-month horizon.
+
+## Fixture and run
+
+The populated private fixture (`RT3_TRACK_SAVE`, `b1.gms`, British Isles,
+SHA-256 `2a8f6e723fffcdd7cf9d82fbcc5e9f5b309918108687f8ae985093803830a27a`),
+saved after one month with Great Republic and a Bath–Gloucester line:
+
+| Taken from the save | Value |
+| --- | ---: |
+| Source map | `British Isles.gmp` |
+| Terrain | 321 × 513 |
+| Cities | 68 |
+| Placed buildings | 515 |
+| Companies | 3 |
+| Players | 3 |
+| Station records | 3 |
+| Car records | 4 |
+| Train records | 1 |
+| Track pieces / edges | 61 / 60 |
+
+Declared: station slots 0 and 1 labelled `Bath` and `Gloucester`, the stops at
+the path start and end, the typed `PlanetL` locomotive with the first four
+catalogue cars, seed 0, 30 ticks per month, 24 months, initial cash 0.0, and
+the competitor v0 policy (first trip tick 300, interval 300).
+
+The bounded run starts at digest
+`ccaa6a2ab28ebfb5475d48850878676be700c63d6e985499db34ae7927d9501d` and ends
+at **tick 720 / month 24** with digest
+`f29f3e81312fd560abf3fb07ba5fc3ff2c5e5e25472310a1454bdb0cd18e2bea`.
+`docs/evidence/save-entry-v1.json` holds the full report, including each
+month's digest; a second run of the same save and seed reproduces the report
+byte for byte, and a changed seed changes the run.
+
+## Capability and gaps report
+
+`--json` emits the report with `save` (source map, SHA-256, size), `used` (each
+field above), `declared` (every input the command supplied), `missing` (each
+field the save carries that the engine cannot read yet), and the start, monthly
+and end digests. The gaps are fixed by the report's own list:
+
+| Field | Cause | Issue |
+| --- | --- | --- |
+| `calendar_date` | the save's date fields are not decoded; the run starts at month 0 | — |
+| `company_finance` | company records expose only names and founding years; cash, revenue and costs start from the declared rules | — |
+| `company_binding` | the save's companies are not bound to the player or competitor | — |
+| `cargo_state` | cargo stocks and prices are not decoded; the economy starts from the declared initial stock and seed | — |
+| `consist_types` | car and train record fields are not decoded; the consist is declared and matched to the record counts (4 cars, 1 train) | [#62](https://github.com/diegoami/rt3engine/issues/62) |
+| `station_identity` | station record names, positions and the station-to-path link are not decoded; slots, labels and stop distances are declared | [#62](https://github.com/diegoami/rt3engine/issues/62) |
+| `rail_fields` | piece orientation and endpoint fields remain open; the path comes from the declared track-graph rule | [#62](https://github.com/diegoami/rt3engine/issues/62) |
+| `player_state` | player records expose only names; the run's player is the declared player company | — |
+| `ai_state` | the save's AI state is not decoded; the competitor runs the declared v0 policy | — |
+| `campaign_state` | the save's campaign objectives and progress are not decoded | — |
+
+## Divergences from the saved state
+
+- The economy runs on the save's **515 placed buildings**, not the map's zero:
+  the British Isles map carries no placed building records, so a map-grounded
+  run and this save-grounded run are different economies. That is the point of
+  the entry, and it is why the end digest differs from the M7 observer's map-
+  grounded run.
+- The save's own cash, date, cargo state and train composition are not used;
+  they are declared instead and listed above.
+- The two station slots and their labels are chosen by the command, not read
+  from the records; the stops sit at the path start and end, not at decoded
+  station positions.
+
+## Reproduce
+
+```sh
+export RT3_HOME="/mnt/c/Program Files/GOG Galaxy/Games/Railroad Tycoon 3"
+export RT3_TRACK_SAVE="review-tmp/saves/b1.gms"
+cargo run -q --release -p rt3ctl -- sim boot --save "$RT3_TRACK_SAVE" \
+    --months 24 --station 0:Bath --station 1:Gloucester --json
+cargo test -p engine --test session
+cargo test -p rt3ctl --test boot
+make evidence-check
+```
+
+## Open
+
+- Save-specific date, company finance, cargo/economy and campaign fields
+  ([gmc-save-v1.md](gmc-save-v1.md), *Open*).
+- The rail record fields and the station-to-path link
+  ([#62](https://github.com/diegoami/rt3engine/issues/62)).
+- Save writing is milestone 13 and is not claimed here.
