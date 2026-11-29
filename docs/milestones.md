@@ -220,15 +220,29 @@ Claims, each naming the check that proves it:
   basename under `<install-root>/maps`. It refuses, with a named reason: a save
   of another version or with an unproven section; a source map absent from the
   installation or not a readable version-9701 map; a save whose track section
-  yields no path (the two control saves carry none); and a zero-month horizon.
+  yields no path (the two control saves carry none); a save whose car and train
+  records do not match the declared consist (the consist is declared, not
+  decoded); and a zero-month horizon.
   It never writes to the installation or the save. Check: CLI integration tests
-  over the private populated save and the two control saves, and synthetic
-  inputs that isolate each refusal — a version-9701 save whose source map names
+  over the private populated save and the two control saves, and CLI cases
+  for a version-9701 save whose source map names
   a map absent from the installation; a version-9701 save whose source map names
   a present file that is not a readable version-9701 map; a save whose container
   version is not 9701; a truncated copy of the private save; and a zero-month
-  horizon — each asserting its named refusal reason, and the save file's SHA-256
-  compared before and after the run.
+  horizon. Each refusal asserts its named reason. The engine test covers the
+  mismatched car count and missing train. The CLI run compares the save file's
+  SHA-256 before and after.
+  Corrected 2026-11-29, post-tag, issues
+  [#89](https://github.com/diegoami/rt3engine/issues/89) and
+  [#90](https://github.com/diegoami/rt3engine/issues/90), the claim was wrong
+  in two places. As shipped in v0.9.0, the check covered only the first
+  control save; explicit `RT3_CONTROL_SAVE_2` coverage — both control saves
+  run under `--json`, each refused with the named reason and an empty
+  stdout — is added in the post-tag change. The earlier refusal list named
+  four refusals where the candidate refused five: it omitted the
+  consist-count refusal the shipped command implements and the engine tests
+  (`save_start_refuses_a_consist_the_save_does_not_carry`), now named in the
+  list above. — Implementer (zai-coding-plan/glm-5.3)
 - **C2 — World and scenario from the save.** A new session entry builds the
   run from the `SaveGame`: the world's terrain and city and building counts
   come from the save's own collections, the cargo catalogue from the
@@ -265,8 +279,16 @@ Claims, each naming the check that proves it:
   save-specific calendar date, company finance and cargo/economy state are not
   decoded, and that the rail record fields remain open
   ([#62](https://github.com/diegoami/rt3engine/issues/62)). Check: a report
-  schema test over the fixture and a control save, and the evidence doc's
-  figures reproduced by the command under `make evidence-check`.
+  schema test over the fixture — a control save is refused before any report
+  is produced, so only the populated fixture yields the schema — and the
+  evidence doc's figures reproduced by the command under `make evidence-check`.
+  Corrected 2026-11-29, post-tag, issue
+  [#89](https://github.com/diegoami/rt3engine/issues/89), the claim was wrong:
+  the earlier check named a report schema test over the fixture and a control
+  save, but only the populated fixture produces a report, because the command
+  refuses a control save at the no-path check before a report exists; the
+  control saves' refusal under `--json` (named reason, empty stdout) is
+  asserted in the C1 tests instead. — Implementer (zai-coding-plan/glm-5.3)
 
 **Not in this release:** the client and rendering-route decision (milestone 9),
 player build and command surfaces (milestone 9), campaign objectives and
