@@ -260,11 +260,10 @@ fn serve(observe: Observe) -> Result<(), String> {
     listener
         .set_nonblocking(true)
         .map_err(|error| format!("cannot configure the listener: {error}"))?;
-    let port = listener
+    let address = listener
         .local_addr()
-        .map_err(|error| format!("cannot read the bound address: {error}"))?
-        .port();
-    println!("listening on http://127.0.0.1:{port}");
+        .map_err(|error| format!("cannot read the bound address: {error}"))?;
+    println!("listening on http://{address}");
     let _ = std::io::stdout().flush();
 
     let mut running = false;

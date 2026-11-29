@@ -1,14 +1,17 @@
 //! Live session checks for milestone 7 claims C2 and C3.
 
+use std::fs;
+use std::path::PathBuf;
+
 use engine::company::{CompanyRules, CompetitorPolicy};
 use engine::movement::Path;
 use engine::schedule::{Consist, Schedule, Station, Stop};
 use engine::session::{Session, SessionRules};
-use engine::world::World;
-use rt3_kit::rail::{TrackGraph, TrackPiece};
+use engine::world::{self, World};
+use rt3_kit::rail::{self, TrackGraph, TrackPiece};
 use rt3_kit::save::sha256;
 use rt3_kit::terrain::HeightGrid;
-use rt3_kit::typed::CargoType;
+use rt3_kit::typed::{scan_family, CarType, CargoType, Locomotive};
 
 fn cargo(name: &str, price: f32, index: i32) -> CargoType {
     CargoType {
@@ -199,5 +202,102 @@ fn session_digest_is_stable() {
     assert_eq!(
         hex(&session.state_digest()),
         "097702ed1c0bc6808298563aa5003697d3b69662516f64de82e1177e1245947f"
+    );
+}
+
+fn fixture() -> Option<(PathBuf, PathBuf)> {
+    let home = PathBuf::from(std::env::var_os("RT3_HOME")?);
+    let track = PathBuf::from(std::env::var_os("RT3_TRACK_SAVE")?);
+    let track = if track.is_absolute() {
+        track
+    } else {
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let candidate = repo.join(&track);
+        if candidate.exists() {
+            candidate
+        } else {
+            track
+        }
+    };
+    Some((home, track))
+}
+
+fn catalogue_consist(home: &std::path::Path) -> Consist {
+    let data = home.join("Data/EngineTypes");
+    let locomotives = scan_family(&data, "lco", Locomotive::parse);
+    let cars = scan_family(&data, "car", CarType::parse);
+    let (_, planet) = locomotives
+        .records
+        .iter()
+        .find(|(_, record)| record.name.starts_with("Planet"))
+        .expect("Planet locomotive");
+    let typed_cars: Vec<CarType> = cars
+        .records
+        .iter()
+        .take(4)
+        .map(|(_, record)| record.clone())
+        .collect();
+    Consist::new(planet, &typed_cars)
+}
+
+#[test]
+fn private_fixture_acceptance_run_matches_the_golden() {
+    let Some((home, track_path)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping fixture session check");
+        return;
+    };
+    let map_path = home.join("maps/British Isles.gmp");
+    let world = world::load(&map_path, &home).expect("world");
+    let bytes = fs::read(&track_path).expect("save");
+    let track = rail::track(&bytes).expect("track");
+    let graph = TrackGraph::from_collection(&track).expect("graph");
+    let path = Path::from_graph(&graph).expect("path");
+    let stations = rail::stations(&bytes).expect("stations");
+    let from = Station::from_record(&stations, 0, "Bath").expect("origin");
+    let to = Station::from_record(&stations, 1, "Gloucester").expect("destination");
+    let schedule = Schedule::new(
+        vec![
+            Stop {
+                station: from,
+                distance: 0.0,
+                dwell_ticks: 5,
+            },
+            Stop {
+                station: to,
+                distance: path.length(),
+                dwell_ticks: 0,
+            },
+        ],
+        path.length(),
+    )
+    .expect("schedule");
+    let rules = SessionRules {
+        ticks_per_month: 30,
+        months: 24,
+        seed: 0,
+        company: CompanyRules::default(),
+        policy: CompetitorPolicy::default(),
+    };
+    let mut session =
+        Session::new(world, path, schedule, catalogue_consist(&home), rules).expect("session");
+    session.step_ticks(720);
+    assert_eq!(session.tick, 720);
+    assert_eq!(session.month(), 24);
+    assert_eq!(
+        hex(&session.state_digest()),
+        "8c97f524dd83d1900c0191a8283ba4c656421ae895dec1969e62d831573e9d58"
+    );
+    assert_eq!(session.player.cash, 2_397.783_629_596_517_6);
+    assert_eq!(session.player.trips, 3);
+    assert_eq!(session.competitor.cash, 799.261_209_865_505_7);
+    assert_eq!(session.competitor.trips, 1);
+
+    let digest = session.state_digest();
+    session.reset();
+    session.step_ticks(720);
+    assert_eq!(
+        session.state_digest(),
+        digest,
+        "the fixture run must replay"
     );
 }

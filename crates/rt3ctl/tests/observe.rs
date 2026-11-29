@@ -46,6 +46,10 @@ fn spawn(home: &std::path::Path, track_save: &std::path::Path) -> (Child, u16) {
     let line = receiver
         .recv_timeout(Duration::from_secs(60))
         .expect("server startup");
+    assert!(
+        line.trim().starts_with("listening on http://127.0.0.1:"),
+        "the observer must report its loopback address: {line:?}"
+    );
     let port = line
         .trim()
         .rsplit(':')
@@ -113,9 +117,14 @@ fn observer_serves_the_client_state_and_replays_controls() {
     assert_eq!(status, 200);
     let root = String::from_utf8(root).expect("HTML");
     assert!(root.contains("RT3 Observer"));
-    assert!(root.contains("id=\"map\""));
-    assert!(root.contains("id=\"trains\""));
-    assert!(root.contains("id=\"economy\""));
+    for id in [
+        "map", "trains", "economy", "cash", "start", "pause", "step", "reset", "speed",
+    ] {
+        assert!(
+            root.contains(&format!("id=\"{id}\"")),
+            "missing client control {id}"
+        );
+    }
 
     let (status, png) = request(port, "GET", "/api/map.png", "");
     assert_eq!(status, 200);
@@ -154,8 +163,39 @@ fn observer_serves_the_client_state_and_replays_controls() {
     assert_eq!(state(port)["running"], true);
     control(port, r#"{"action":"pause"}"#);
     assert_eq!(state(port)["running"], false);
+    let before_speed = state(port);
     control(port, r#"{"action":"speed","value":20}"#);
-    assert_eq!(state(port)["speed"], 20);
+    let after_speed = state(port);
+    assert_eq!(after_speed["speed"], 20);
+    assert_eq!(
+        after_speed["state_sha256"], before_speed["state_sha256"],
+        "speed must change pacing only"
+    );
+    assert_eq!(after_speed["tick"], before_speed["tick"]);
+
+    control(port, r#"{"action":"reset"}"#);
+    control(port, r#"{"action":"step","ticks":720}"#);
+    let accepted = state(port);
+    assert_eq!(accepted["tick"], 720);
+    assert_eq!(accepted["month"], 24);
+    assert_eq!(
+        accepted["state_sha256"],
+        "8c97f524dd83d1900c0191a8283ba4c656421ae895dec1969e62d831573e9d58"
+    );
+    assert_eq!(
+        accepted["companies"]["player"]["cash"],
+        2_397.783_629_596_517_6
+    );
+    assert_eq!(accepted["companies"]["player"]["trips"], 3);
+    assert_eq!(
+        accepted["companies"]["competitor"]["cash"],
+        799.261_209_865_505_7
+    );
+    assert_eq!(accepted["companies"]["competitor"]["trips"], 1);
+
+    control(port, r#"{"action":"reset"}"#);
+    control(port, r#"{"action":"step","ticks":720}"#);
+    assert_eq!(state(port)["state_sha256"], accepted["state_sha256"]);
 
     let (status, _) = request(port, "GET", "/missing", "");
     assert_eq!(status, 404);

@@ -71,11 +71,15 @@ it.
 ## Tests
 
 - `crates/engine/tests/session.rs` — stepping, month boundary, cash accrual,
-  competitor policy, reset/replay determinism, invalid rules and a golden
-  session digest.
-- `crates/rt3ctl/tests/observe.rs` — loopback server start, client HTML, PNG
-  signature, snapshot schema, read-only state reads, step/reset replay and
-  start/pause/speed controls; a save for another map is refused.
+  competitor policy, reset/replay determinism, invalid rules, a golden
+  synthetic digest, and the install-backed private-fixture acceptance run with
+  its golden hash and company figures.
+- `crates/rt3ctl/tests/observe.rs` — the printed loopback address, client HTML
+  and all control ids, PNG signature, snapshot schema, read-only state reads,
+  step/reset replay, start/pause/speed (including a hash-neutral speed change),
+  the 720-tick golden acceptance hash, and refusal of a save for another map.
+  Oversized headers and bodies are rejected with `413` and the connection is
+  drained before closing.
 
 ## Open / divergences
 
