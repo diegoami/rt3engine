@@ -14,7 +14,7 @@ use std::process::ExitCode;
 
 use engine::company::{CompanyRules, CompetitorPolicy};
 use engine::movement::Path;
-use engine::session::{SaveStart, Session, SessionRules};
+use engine::session::{save_matches_consist, SaveStart, Session, SessionRules};
 use engine::world;
 use rt3_kit::rail::TrackGraph;
 use rt3_kit::save;
@@ -192,6 +192,15 @@ pub fn run(boot: Boot) -> ExitCode {
             return ExitCode::from(1);
         }
     };
+    if !save_matches_consist(&save, &consist) {
+        eprintln!(
+            "rt3ctl: {label}: the save carries {} car and {} train records; the declared consist is {} cars on one train",
+            save.cars.records.len(),
+            save.trains.records.len(),
+            consist.car_count()
+        );
+        return ExitCode::from(1);
+    }
     let rules = SessionRules {
         ticks_per_month: TICKS_PER_MONTH,
         months: boot.months,

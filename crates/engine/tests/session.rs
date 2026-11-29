@@ -381,6 +381,11 @@ fn save_start_reads_the_fixture_state() {
         (513, 321)
     );
 
+    assert!(engine::session::save_matches_consist(
+        &save,
+        &catalogue_consist(&home)
+    ));
+
     assert_eq!(
         hex(&session.state_digest()),
         "ccaa6a2ab28ebfb5475d48850878676be700c63d6e985499db34ae7927d9501d"
@@ -464,4 +469,45 @@ fn save_world_takes_its_counts_from_the_save() {
     assert!(
         Session::from_save(&save, Vec::new(), consist(), [(0, "A"), (1, "B")], rules()).is_none()
     );
+}
+
+#[test]
+fn save_start_refuses_a_consist_the_save_does_not_carry() {
+    let Some((home, track_path)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping fixture consist check");
+        return;
+    };
+    let bytes = fs::read(&track_path).expect("save");
+    let save = save::from_bytes(&bytes).expect("save container");
+    let consist = catalogue_consist(&home);
+    assert!(engine::session::save_matches_consist(&save, &consist));
+
+    // A save whose car records do not match the declared consist is refused,
+    // not reinterpreted.
+    let mut fewer_cars = save::from_bytes(&bytes).expect("save container again");
+    fewer_cars.cars.records.pop();
+    assert!(!engine::session::save_matches_consist(
+        &fewer_cars,
+        &consist
+    ));
+    assert!(Session::from_save(
+        &fewer_cars,
+        world::load_cargo(&home).expect("cargo"),
+        consist.clone(),
+        [(0, "Bath"), (1, "Gloucester")],
+        rules()
+    )
+    .is_none());
+
+    let mut no_train = save::from_bytes(&bytes).expect("save container again");
+    no_train.trains.records.clear();
+    assert!(!engine::session::save_matches_consist(&no_train, &consist));
+    assert!(Session::from_save(
+        &no_train,
+        world::load_cargo(&home).expect("cargo"),
+        consist,
+        [(0, "Bath"), (1, "Gloucester")],
+        rules()
+    )
+    .is_none());
 }

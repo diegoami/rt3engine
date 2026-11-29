@@ -22,7 +22,9 @@ version-9701 map under `<install-root>/maps`; the map names the scenario, while
 the terrain and the city and building records come from the save. The run is
 refused, with a named reason, for a save of another version or with an unproven
 section, a source map that is absent from the installation or unreadable, a
-save whose track yields no path, and a zero-month horizon.
+save whose track yields no path, a save whose car and train records do not match
+the declared consist (one train carrying the declared cars — the consist is
+declared, not decoded), and a zero-month horizon.
 
 ## Fixture and run
 

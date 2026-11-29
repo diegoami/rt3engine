@@ -107,6 +107,15 @@ pub struct DeclaredStart {
     pub competitor_interval: u64,
 }
 
+/// True when the save's car and train records match the declared consist: the
+/// declared scenario boots one train carrying exactly the consist's cars.
+///
+/// The consist itself is declared, not decoded, so a save with a different
+/// number of car or train records is refused rather than reinterpreted.
+pub fn save_matches_consist(save: &SaveGame, consist: &Consist) -> bool {
+    save.cars.records.len() == consist.car_count() && save.trains.records.len() == 1
+}
+
 /// One live headless run over a loaded world and a declared rail line.
 #[derive(Debug, Clone)]
 pub struct Session {
@@ -177,7 +186,9 @@ impl Session {
     /// path from the save's track graph, and the two-stop schedule from the
     /// save's station records. The station slots and labels, the consist, the
     /// cargo catalogue, the seed, the companies' cash and the competitor policy
-    /// are declared by the caller. Returns the session and its start report.
+    /// are declared by the caller; the save's car and train records must match
+    /// the declared consist by count (see [`save_matches_consist`]) or the
+    /// start is refused. Returns the session and its start report.
     pub fn from_save(
         save: &SaveGame,
         cargo: Vec<CargoType>,
@@ -185,6 +196,11 @@ impl Session {
         stops: [(usize, &str); 2],
         rules: SessionRules,
     ) -> Option<(Session, SaveStart)> {
+        // The consist is declared, not decoded, so it may only stand in for a
+        // save whose car and train records it matches.
+        if !save_matches_consist(save, &consist) {
+            return None;
+        }
         let graph = TrackGraph::from_collection(&save.track)?;
         let path = Path::from_graph(&graph)?;
         let schedule = Schedule::between(
