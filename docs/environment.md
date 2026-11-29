@@ -12,9 +12,10 @@ installation reachable through the Windows mount.
   `RT3_CONTROL_SAVE` optionally names the first independently generated `.gms`
   control fixture; `RT3_CONTROL_SAVE_2` optionally names the second for the
   differential producer; `RT3_TRACK_SAVE` optionally names a save from a run
-  with built track and at least one train, used only by the rail-section
-  check. Both are read-only inputs to their inventory/diff
-  producers and tests, normally in the gitignored working area. Save bytes
+  with built track and at least one train, used by the rail-section check and
+  by the save-entry producer and run. All are read-only inputs to their
+  inventory/diff/boot producers and tests, normally in the gitignored working
+  area. Save bytes
   never enter Git. CI self-skips them when unset, just as install-backed
   checks self-skip without `RT3_HOME`.
 - Verified content (2026-11-21): `RT3.exe` (PE32, 2.3 MB), `Data/` with
