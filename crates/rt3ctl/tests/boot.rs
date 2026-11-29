@@ -1,0 +1,362 @@
+//! Install-backed CLI checks for `sim boot` (milestone 8, claims C1–C4):
+//! the bounded run from an original save, its deterministic replay and the
+//! named refusals.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use rt3_kit::save::sha256;
+use serde_json::Value;
+
+fn env_path(name: &str) -> Option<PathBuf> {
+    let path = PathBuf::from(std::env::var_os(name)?);
+    if path.is_absolute() {
+        return Some(path);
+    }
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let candidate = repo.join(&path);
+    Some(if candidate.exists() { candidate } else { path })
+}
+
+fn exe() -> &'static str {
+    env!("CARGO_BIN_EXE_rt3ctl")
+}
+
+fn boot(args: &[&std::ffi::OsStr]) -> Output {
+    let mut command = Command::new(exe());
+    command.arg("sim").arg("boot");
+    for arg in args {
+        command.arg(arg);
+    }
+    command.output().expect("run rt3ctl sim boot")
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+struct Temp {
+    path: PathBuf,
+}
+
+impl Temp {
+    fn new(tag: &str) -> Temp {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let path = std::env::temp_dir().join(format!(
+            "rt3-boot-{}-{}-{tag}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).expect("temp dir");
+        Temp { path }
+    }
+}
+
+impl Drop for Temp {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.path);
+    }
+}
+
+fn copy_with(bytes: &[u8], temp: &Temp, name: &str) -> PathBuf {
+    let path = temp.path.join(name);
+    std::fs::write(&path, bytes).expect("write copy");
+    path
+}
+
+const SOURCE_MAP_OFFSET: usize = 0x73d0;
+const SOURCE_MAP_REGION_LEN: usize = 0x7403 - SOURCE_MAP_OFFSET;
+
+fn with_source_map(mut bytes: Vec<u8>, name: &str) -> Vec<u8> {
+    let field = &mut bytes[SOURCE_MAP_OFFSET..SOURCE_MAP_OFFSET + SOURCE_MAP_REGION_LEN];
+    field.fill(0);
+    field[..name.len()].copy_from_slice(name.as_bytes());
+    bytes
+}
+
+fn fixture() -> Option<(PathBuf, PathBuf)> {
+    let home = env_path("RT3_HOME")?;
+    let save = env_path("RT3_TRACK_SAVE")?;
+    Some((home, save))
+}
+
+#[test]
+fn boot_runs_the_fixture_save_deterministically() {
+    let Some((home, save)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping save-entry run");
+        return;
+    };
+    let bytes = std::fs::read(&save).expect("fixture save");
+    let before = hex(&sha256(&bytes));
+    let run = |seed: &str| {
+        boot(&[
+            "--save".as_ref(),
+            save.as_os_str(),
+            "--path".as_ref(),
+            home.as_os_str(),
+            "--months".as_ref(),
+            "24".as_ref(),
+            "--seed".as_ref(),
+            seed.as_ref(),
+            "--station".as_ref(),
+            "0:Bath".as_ref(),
+            "--station".as_ref(),
+            "1:Gloucester".as_ref(),
+            "--json".as_ref(),
+        ])
+    };
+
+    let first = run("0");
+    assert!(
+        first.status.success(),
+        "sim boot failed: {}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let second = run("0");
+    assert_eq!(
+        first.stdout, second.stdout,
+        "the same save and seed must reproduce the report byte for byte"
+    );
+
+    let report: Value = serde_json::from_slice(&first.stdout).expect("report json");
+    assert_eq!(report["command"], "sim boot");
+    assert_eq!(report["save"]["source_map"], "British Isles.gmp");
+    assert_eq!(report["save"]["sha256"], before);
+    assert_eq!(report["used"]["terrain_rows"], 513);
+    assert_eq!(report["used"]["terrain_cols"], 321);
+    assert_eq!(report["used"]["cities"], 68);
+    assert_eq!(report["used"]["buildings"], 515);
+    assert_eq!(report["used"]["companies"], 3);
+    assert_eq!(report["used"]["players"], 3);
+    assert_eq!(report["used"]["stations"], 3);
+    assert_eq!(report["used"]["cars"], 4);
+    assert_eq!(report["used"]["trains"], 1);
+    assert_eq!(report["used"]["track_pieces"], 61);
+    assert_eq!(report["used"]["track_edges"], 60);
+    assert_eq!(report["declared"]["seed"], 0);
+    assert_eq!(report["declared"]["months"], 24);
+    assert_eq!(report["declared"]["ticks_per_month"], 30);
+    assert_eq!(report["declared"]["initial_cash"], 0.0);
+    assert_eq!(
+        report["declared"]["station_slots"],
+        serde_json::json!([0, 1])
+    );
+    assert_eq!(
+        report["declared"]["station_labels"],
+        serde_json::json!(["Bath", "Gloucester"])
+    );
+    assert_eq!(report["declared"]["locomotive"], "PlanetL");
+    assert_eq!(
+        report["declared"]["cars"],
+        serde_json::json!(["242 A1", "242 A1", "2-D-2", "E-88"])
+    );
+    assert_eq!(report["declared"]["competitor"]["start_tick"], 300);
+    assert_eq!(report["declared"]["competitor"]["interval_ticks"], 300);
+    assert_eq!(report["start"]["tick"], 0);
+    assert_eq!(report["start"]["month"], 0);
+    assert_eq!(report["end"]["tick"], 720);
+    assert_eq!(report["end"]["month"], 24);
+    assert_eq!(report["end"]["finished"], true);
+    assert_eq!(
+        report["end"]["state_sha256"],
+        "f29f3e81312fd560abf3fb07ba5fc3ff2c5e5e25472310a1454bdb0cd18e2bea"
+    );
+    let monthly = report["monthly"].as_array().expect("monthly array");
+    assert_eq!(monthly.len(), 24);
+    assert_eq!(monthly[0]["month"], 1);
+    assert_eq!(monthly[0]["tick"], 30);
+    assert_eq!(monthly[23]["tick"], 720);
+    assert_eq!(monthly[23]["state_sha256"], report["end"]["state_sha256"]);
+
+    let missing = report["missing"].as_array().expect("missing array");
+    let fields: Vec<&str> = missing
+        .iter()
+        .map(|entry| entry["field"].as_str().expect("field"))
+        .collect();
+    for field in [
+        "calendar_date",
+        "company_finance",
+        "cargo_state",
+        "consist_types",
+        "station_identity",
+        "ai_state",
+    ] {
+        assert!(fields.contains(&field), "the report must name {field}");
+    }
+    let rail = missing
+        .iter()
+        .find(|entry| entry["field"] == "station_identity")
+        .expect("station gap");
+    assert_eq!(rail["issue"], 62);
+
+    let after = std::fs::read(&save).expect("fixture save again");
+    assert_eq!(
+        hex(&sha256(&after)),
+        before,
+        "the run must not touch the save"
+    );
+
+    let seeded = run("1");
+    assert!(seeded.status.success(), "seeded run failed");
+    let other: Value = serde_json::from_slice(&seeded.stdout).expect("seeded json");
+    assert_ne!(
+        other["end"]["state_sha256"], report["end"]["state_sha256"],
+        "a changed seed must change the economy"
+    );
+}
+
+#[test]
+fn boot_refuses_a_zero_month_horizon() {
+    let run = boot(&[
+        "--save".as_ref(),
+        "unused.gms".as_ref(),
+        "--months".as_ref(),
+        "0".as_ref(),
+    ]);
+    assert_eq!(run.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&run.stderr).contains("--months must be at least 1"),
+        "stderr: {}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+}
+
+#[test]
+fn boot_refuses_a_wrong_version_save() {
+    let Some((home, save)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping refusal check");
+        return;
+    };
+    let temp = Temp::new("version");
+    let mut bytes = std::fs::read(&save).expect("fixture save");
+    bytes[..4].copy_from_slice(&9609u32.to_le_bytes());
+    let copy = copy_with(&bytes, &temp, "wrong-version.gms");
+    let run = boot(&[
+        "--save".as_ref(),
+        copy.as_os_str(),
+        "--path".as_ref(),
+        home.as_os_str(),
+        "--months".as_ref(),
+        "1".as_ref(),
+    ]);
+    assert_eq!(run.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&run.stderr)
+            .contains("not a supported version-9701 save with all proven sections"),
+        "stderr: {}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+}
+
+#[test]
+fn boot_refuses_a_truncated_save() {
+    let Some((home, save)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping refusal check");
+        return;
+    };
+    let temp = Temp::new("truncated");
+    let bytes = std::fs::read(&save).expect("fixture save");
+    let copy = copy_with(&bytes[..4096], &temp, "truncated.gms");
+    let run = boot(&[
+        "--save".as_ref(),
+        copy.as_os_str(),
+        "--path".as_ref(),
+        home.as_os_str(),
+        "--months".as_ref(),
+        "1".as_ref(),
+    ]);
+    assert_eq!(run.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&run.stderr)
+            .contains("not a supported version-9701 save with all proven sections"),
+        "stderr: {}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+}
+
+#[test]
+fn boot_refuses_a_missing_source_map() {
+    let Some((home, save)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping refusal check");
+        return;
+    };
+    let temp = Temp::new("missing-map");
+    std::fs::create_dir_all(temp.path.join("maps")).expect("maps dir");
+    let bytes = with_source_map(
+        std::fs::read(&save).expect("fixture save"),
+        "Absent Map.gmp",
+    );
+    let copy = copy_with(&bytes, &temp, "absent-map.gms");
+    let run = boot(&[
+        "--save".as_ref(),
+        copy.as_os_str(),
+        "--path".as_ref(),
+        temp.path.as_os_str(),
+        "--months".as_ref(),
+        "1".as_ref(),
+    ]);
+    assert_eq!(run.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("source map Absent Map.gmp is not in the installation"),
+        "stderr: {stderr}"
+    );
+    // The installation still resolves the fixture; this refusal is the copy's.
+    assert!(home.join("maps/British Isles.gmp").is_file());
+}
+
+#[test]
+fn boot_refuses_an_unreadable_source_map() {
+    let Some((_home, save)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping refusal check");
+        return;
+    };
+    let temp = Temp::new("unreadable-map");
+    std::fs::create_dir_all(temp.path.join("maps")).expect("maps dir");
+    std::fs::write(temp.path.join("maps/Broken.gmp"), b"not a map").expect("broken map");
+    let bytes = with_source_map(std::fs::read(&save).expect("fixture save"), "Broken.gmp");
+    let copy = copy_with(&bytes, &temp, "broken-map.gms");
+    let run = boot(&[
+        "--save".as_ref(),
+        copy.as_os_str(),
+        "--path".as_ref(),
+        temp.path.as_os_str(),
+        "--months".as_ref(),
+        "1".as_ref(),
+    ]);
+    assert_eq!(run.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("source map Broken.gmp is not a readable version-9701 map"),
+        "stderr: {stderr}"
+    );
+}
+
+#[test]
+fn boot_refuses_a_save_without_a_track() {
+    let Some(home) = env_path("RT3_HOME") else {
+        eprintln!("RT3_HOME unset; skipping refusal check");
+        return;
+    };
+    let Some(control) = env_path("RT3_CONTROL_SAVE") else {
+        eprintln!("RT3_CONTROL_SAVE unset; skipping refusal check");
+        return;
+    };
+    assert!(Path::new(&control).is_file());
+    let run = boot(&[
+        "--save".as_ref(),
+        control.as_os_str(),
+        "--path".as_ref(),
+        home.as_os_str(),
+        "--months".as_ref(),
+        "1".as_ref(),
+    ]);
+    assert_eq!(run.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("the save's track section yields no path"),
+        "stderr: {stderr}"
+    );
+}

@@ -8,9 +8,13 @@ use engine::movement::Path;
 use engine::schedule::{Consist, Schedule, Station, Stop};
 use engine::session::{Session, SessionRules};
 use engine::world::{self, World};
+use rt3_kit::cities::CityCollection;
+use rt3_kit::fixed::FixedBlobCollection;
 use rt3_kit::rail::{self, TrackGraph, TrackPiece};
-use rt3_kit::save::sha256;
+use rt3_kit::save::{self, sha256, SaveGame};
+use rt3_kit::sparse::SparseBlobCollection;
 use rt3_kit::terrain::HeightGrid;
+use rt3_kit::tiles::TileSections;
 use rt3_kit::typed::{scan_family, CarType, CargoType, Locomotive};
 
 fn cargo(name: &str, price: f32, index: i32) -> CargoType {
@@ -324,5 +328,140 @@ fn private_fixture_acceptance_run_matches_the_golden() {
         session.state_digest(),
         digest,
         "the fixture run must replay"
+    );
+}
+
+#[test]
+fn save_start_reads_the_fixture_state() {
+    let Some((home, track_path)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping fixture save-start check");
+        return;
+    };
+    let bytes = fs::read(&track_path).expect("save");
+    let save = save::from_bytes(&bytes).expect("save container");
+    let cargo = world::load_cargo(&home).expect("cargo");
+    let rules = SessionRules {
+        ticks_per_month: 30,
+        months: 24,
+        seed: 0,
+        company: CompanyRules::default(),
+        policy: CompetitorPolicy::default(),
+    };
+    let (mut session, start) = Session::from_save(
+        &save,
+        cargo,
+        catalogue_consist(&home),
+        [(0, "Bath"), (1, "Gloucester")],
+        rules,
+    )
+    .expect("save session");
+
+    assert_eq!(start.source_map, "British Isles.gmp");
+    assert_eq!((start.terrain_rows, start.terrain_cols), (513, 321));
+    assert_eq!(start.cities, 68);
+    assert_eq!(start.buildings, 515);
+    assert_eq!(start.companies, 3);
+    assert_eq!(start.players, 3);
+    assert_eq!(start.stations, 3);
+    assert_eq!(start.cars, 4);
+    assert_eq!(start.trains, 1);
+    assert_eq!(start.track_pieces, 61);
+    assert_eq!(start.track_edges, 60);
+    assert_eq!(start.declared.station_slots, [0, 1]);
+    assert_eq!(start.declared.station_labels, ["Bath", "Gloucester"]);
+    assert_eq!(start.declared.months, 24);
+    assert_eq!(start.declared.initial_cash, 0.0);
+
+    // The world's counts are the save's own, not the map's: the British Isles
+    // map carries no placed buildings, the save carries 515.
+    assert_eq!(session.world.building_records, 515);
+    assert_eq!(session.world.city_records, 68);
+    assert_eq!(
+        (session.world.terrain.rows, session.world.terrain.cols),
+        (513, 321)
+    );
+
+    assert_eq!(
+        hex(&session.state_digest()),
+        "ccaa6a2ab28ebfb5475d48850878676be700c63d6e985499db34ae7927d9501d"
+    );
+    session.step_ticks(720);
+    assert_eq!(session.tick, 720);
+    assert_eq!(session.month(), 24);
+    assert_eq!(
+        hex(&session.state_digest()),
+        "f29f3e81312fd560abf3fb07ba5fc3ff2c5e5e25472310a1454bdb0cd18e2bea"
+    );
+}
+
+fn empty_blobs() -> SparseBlobCollection {
+    SparseBlobCollection {
+        section_offset: 0,
+        capacity: 0,
+        records: Vec::new(),
+        end_offset: 0,
+        trailer: Vec::new(),
+    }
+}
+
+fn empty_fixed() -> FixedBlobCollection {
+    FixedBlobCollection {
+        section_offset: 0,
+        capacity: 0,
+        records: Vec::new(),
+        end_offset: 0,
+        trailer: Vec::new(),
+    }
+}
+
+#[test]
+fn save_world_takes_its_counts_from_the_save() {
+    // A synthetic save built here, not parsed: no cities, no buildings and a
+    // 4x5 terrain, so any map-derived count would show.
+    let save = SaveGame {
+        file_bytes: 0,
+        sha256: [0; 32],
+        source_map: "British Isles.gmp".to_string(),
+        terrain: HeightGrid {
+            offset: 0,
+            rows: 4,
+            cols: 5,
+            heights: vec![0.0; 20],
+            nan_cells: 0,
+            zero_cells: 20,
+        },
+        tiles: TileSections {
+            section_offset: 0,
+            cell_data_offset: 0,
+            cell_arrays: [Vec::new(), Vec::new(), Vec::new(), Vec::new()],
+            records_offset: 0,
+            records: Vec::new(),
+            end_offset: 0,
+        },
+        cities: CityCollection {
+            section_offset: 0,
+            capacity: 0,
+            records: Vec::new(),
+            end_offset: 0,
+        },
+        buildings: empty_blobs(),
+        companies: empty_fixed(),
+        players: empty_fixed(),
+        events: empty_blobs(),
+        stations: empty_fixed(),
+        cars: empty_blobs(),
+        trains: empty_fixed(),
+        track: empty_blobs(),
+        track_lines: empty_fixed(),
+    };
+    let cargo = vec![cargo("Grain", 10.0, 0)];
+    let w = world::from_save(&save, cargo);
+    assert_eq!(w.map_name, "British Isles");
+    assert_eq!(w.city_records, 0);
+    assert_eq!(w.building_records, 0);
+    assert_eq!((w.terrain.rows, w.terrain.cols), (4, 5));
+    assert_eq!(w.cargo.len(), 1);
+    assert!(
+        Session::from_save(&save, Vec::new(), consist(), [(0, "A"), (1, "B")], rules()).is_none()
     );
 }

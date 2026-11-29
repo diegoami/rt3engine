@@ -200,7 +200,7 @@ constant reverse engineering has not recovered.
 **Gate:** C1–C4 met on the candidate, including the owner's watched bounded run
 and byte-identical control replay.
 
-## Milestone 8 — original-save entry (scope proposed 2026-11-29)
+## Milestone 8 — original-save entry (scope fixed 2026-11-29; opened by the owner 2026-11-29)
 
 **Promise:** an original version-9701 save boots the native headless
 simulation — the run's world and rail scenario come from the save's own proven

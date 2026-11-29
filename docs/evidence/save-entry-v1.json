@@ -1,0 +1,232 @@
+{
+  "command": "sim boot",
+  "declared": {
+    "cars": [
+      "242 A1",
+      "242 A1",
+      "2-D-2",
+      "E-88"
+    ],
+    "competitor": {
+      "interval_ticks": 300,
+      "start_tick": 300
+    },
+    "initial_cash": 0.0,
+    "locomotive": "PlanetL",
+    "months": 24,
+    "seed": 0,
+    "station_labels": [
+      "Bath",
+      "Gloucester"
+    ],
+    "station_slots": [
+      0,
+      1
+    ],
+    "ticks_per_month": 30
+  },
+  "end": {
+    "finished": true,
+    "month": 24,
+    "state_sha256": "f29f3e81312fd560abf3fb07ba5fc3ff2c5e5e25472310a1454bdb0cd18e2bea",
+    "tick": 720
+  },
+  "missing": [
+    {
+      "cause": "the save's date fields are not decoded; the run starts at month 0",
+      "field": "calendar_date",
+      "issue": null
+    },
+    {
+      "cause": "company records expose only names and founding years; cash, revenue and costs start from the declared rules",
+      "field": "company_finance",
+      "issue": null
+    },
+    {
+      "cause": "the save's companies are not bound to the player or competitor; both start from the declared rules",
+      "field": "company_binding",
+      "issue": null
+    },
+    {
+      "cause": "the save's cargo stocks and prices are not decoded; the economy starts from the declared initial stock and seed",
+      "field": "cargo_state",
+      "issue": null
+    },
+    {
+      "cause": "car and train record fields are not decoded; the consist is declared and matched to the save's record counts",
+      "field": "consist_types",
+      "issue": 62
+    },
+    {
+      "cause": "station record names, positions and the station-to-path link are not decoded; the slots, labels and stop distances are declared",
+      "field": "station_identity",
+      "issue": 62
+    },
+    {
+      "cause": "piece orientation and endpoint fields remain open; the path comes from the declared track-graph rule",
+      "field": "rail_fields",
+      "issue": 62
+    },
+    {
+      "cause": "player records expose only names; the run's player is the declared player company",
+      "field": "player_state",
+      "issue": null
+    },
+    {
+      "cause": "the save's AI state is not decoded; the competitor runs the declared v0 policy",
+      "field": "ai_state",
+      "issue": null
+    },
+    {
+      "cause": "the save's campaign objectives and progress are not decoded",
+      "field": "campaign_state",
+      "issue": null
+    }
+  ],
+  "monthly": [
+    {
+      "month": 1,
+      "state_sha256": "311000d6ea71907a5c8d96eddb4559013a3cc923af93996d177e94a5eb47b165",
+      "tick": 30
+    },
+    {
+      "month": 2,
+      "state_sha256": "c1d56895013f2379435639b1dd11e7f3f62f713faaaff5608d7a072acfea2c59",
+      "tick": 60
+    },
+    {
+      "month": 3,
+      "state_sha256": "a4ebf5db743cbe10578232cfa3fb6e6d7df728e9107f85ee816128f4539e067c",
+      "tick": 90
+    },
+    {
+      "month": 4,
+      "state_sha256": "96b33e691a83c36869c7aeaad34c67ec841162d31065cb02ae6cebc1aa9988ca",
+      "tick": 120
+    },
+    {
+      "month": 5,
+      "state_sha256": "b24785aa3b1db1139d9e41d64031138a765c07b6308443c052afe90350c85f72",
+      "tick": 150
+    },
+    {
+      "month": 6,
+      "state_sha256": "12a1925b8cdf5a4c807b1efb9ddf252b221a18a870ff91cc1c8b0ee6de93fd55",
+      "tick": 180
+    },
+    {
+      "month": 7,
+      "state_sha256": "ae6cc6426bdd438ffe7e8cf67bb7484a5953f81155926f3aaf286e94d03c4f50",
+      "tick": 210
+    },
+    {
+      "month": 8,
+      "state_sha256": "50f109b269e7f652065f5f4b8d03028259c03cae896ebfe0fa444858e7fefa86",
+      "tick": 240
+    },
+    {
+      "month": 9,
+      "state_sha256": "cc02e3fc57af13e60460a83d6835d4b05fa7788acfc8111e8794c272ceea0a24",
+      "tick": 270
+    },
+    {
+      "month": 10,
+      "state_sha256": "b0b7f3606952666d75a0341257ee077b02609a2a0c505f06d77e05f7c6772429",
+      "tick": 300
+    },
+    {
+      "month": 11,
+      "state_sha256": "daf09c74fa17723ec96370ae8127f9ec9c604fcdeee06bdb24ab6b1949658a9e",
+      "tick": 330
+    },
+    {
+      "month": 12,
+      "state_sha256": "96b38addce2ae7b13b80014accc6af3eafaec15b110097f880b9b45186a1f4fc",
+      "tick": 360
+    },
+    {
+      "month": 13,
+      "state_sha256": "d5b2205aaaf352f6c4de92da97487eddbb6745136e8c01b185ac40b0c1db590b",
+      "tick": 390
+    },
+    {
+      "month": 14,
+      "state_sha256": "4687de860ff57d039836e84a838edafcea85cf069cadc72ebf8bb0a23ac647e1",
+      "tick": 420
+    },
+    {
+      "month": 15,
+      "state_sha256": "3343e908739ab78bebf3d42dd2a895e7424aa3f0b94b656fb1cf2f869d271909",
+      "tick": 450
+    },
+    {
+      "month": 16,
+      "state_sha256": "104c8aad35b1e21140f3bdd653e8313f7e656c0ccbf97b5ed20538cc48ac3c98",
+      "tick": 480
+    },
+    {
+      "month": 17,
+      "state_sha256": "f3b2e3c66621a2962bd61dcc5338b385e25c9ca585f0c44e92fb58d9705b161d",
+      "tick": 510
+    },
+    {
+      "month": 18,
+      "state_sha256": "16a93c56fbf19e06ebf2f5126a44ba216ccb333607bcd7b73774ab01d53eb6de",
+      "tick": 540
+    },
+    {
+      "month": 19,
+      "state_sha256": "176bdfa6522eaf13a3cbc5791c1606a6b164a6e24db530f2209ca26e3010b943",
+      "tick": 570
+    },
+    {
+      "month": 20,
+      "state_sha256": "361e17bd4c5eada94f5ac58e1d7501eeade6572e7eaaab0a26dc44007f874461",
+      "tick": 600
+    },
+    {
+      "month": 21,
+      "state_sha256": "9f7f4cf082b65c6439d90f25492eb4f524a48fde23ba47262096eff0efc58f1f",
+      "tick": 630
+    },
+    {
+      "month": 22,
+      "state_sha256": "276eee918024a0b957eeca79926a84eeb20309ba1ff1e3e4a6b0b0bf4a0a09c1",
+      "tick": 660
+    },
+    {
+      "month": 23,
+      "state_sha256": "780a0adb3c300500a9f80579867a2de64e3d96d188e506cc629e88ffc3b960b6",
+      "tick": 690
+    },
+    {
+      "month": 24,
+      "state_sha256": "f29f3e81312fd560abf3fb07ba5fc3ff2c5e5e25472310a1454bdb0cd18e2bea",
+      "tick": 720
+    }
+  ],
+  "months": 24,
+  "save": {
+    "bytes": 10323174,
+    "sha256": "2a8f6e723fffcdd7cf9d82fbcc5e9f5b309918108687f8ae985093803830a27a",
+    "source_map": "British Isles.gmp"
+  },
+  "start": {
+    "month": 0,
+    "state_sha256": "ccaa6a2ab28ebfb5475d48850878676be700c63d6e985499db34ae7927d9501d",
+    "tick": 0
+  },
+  "used": {
+    "buildings": 515,
+    "cars": 4,
+    "cities": 68,
+    "companies": 3,
+    "players": 3,
+    "stations": 3,
+    "terrain_cols": 321,
+    "terrain_rows": 513,
+    "track_edges": 60,
+    "track_pieces": 61,
+    "trains": 1
+  }
+}

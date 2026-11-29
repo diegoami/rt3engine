@@ -14,6 +14,7 @@
 //! The installation root resolves from `--path`, else `RT3_HOME`. The
 //! installation is treated read-only.
 
+mod boot_cmd;
 mod company_cmd;
 mod inventory;
 mod map_cmd;
@@ -44,6 +45,7 @@ Usage:
   rt3ctl sim buy-train --checkpoint <file> --log <file> --locomotive <name> [--car <name>]...
   rt3ctl sim assign-schedule --checkpoint <file> --log <file> [--dwell <ticks>]
   rt3ctl sim replay --checkpoint <file> --log <file> [--json]
+  rt3ctl sim boot --save <file> --months <n> [--seed <n>] [--station <slot>:<label>]... [--path <install-root>] [--json]
   rt3ctl sim company --track-save <file> [--path <install-root>] [--trips <n>] [--dwell <ticks>] [--competitor-start <tick>] [--competitor-interval <ticks>] [--json]
   rt3ctl observe <map> --track-save <file> [--path <install-root>] [--port <n>] [--months <n>] [--seed <n>] [--dwell <ticks>]
   rt3ctl save inspect --path <save-file> [--json]
@@ -66,6 +68,7 @@ enum Command {
     SimInit(orders_cmd::Init),
     SimOrder(orders_cmd::OrderCommand),
     SimReplay(orders_cmd::Replay),
+    SimBoot(boot_cmd::Boot),
     SimCompany(company_cmd::CompanyRun),
     Observe(observe_cmd::Observe),
     SaveInspect(save_cmd::SaveInspect),
@@ -183,10 +186,11 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
                 Ok(Command::SimOrder(orders_cmd::parse_assign_schedule(it)?))
             }
             Some("replay") => Ok(Command::SimReplay(orders_cmd::parse_replay(it)?)),
+            Some("boot") => Ok(Command::SimBoot(boot_cmd::parse(it)?)),
             Some("company") => Ok(Command::SimCompany(company_cmd::parse(it)?)),
             Some("--help") | Some("help") | None => Err(
                 "sim needs a subcommand: inspect, run, compare, init, build-track, buy-train, \
-                 assign-schedule, replay, company"
+                 assign-schedule, replay, boot, company"
                     .to_string(),
             ),
             Some(other) => Err(format!("unknown sim subcommand: {other}")),
@@ -322,6 +326,7 @@ fn main() -> ExitCode {
         Command::SimInit(i) => orders_cmd::run_init(i),
         Command::SimOrder(o) => orders_cmd::run_order(o),
         Command::SimReplay(r) => orders_cmd::run_replay(r),
+        Command::SimBoot(b) => boot_cmd::run(b),
         Command::SimCompany(c) => company_cmd::run(c),
         Command::Observe(o) => observe_cmd::run(o),
         Command::SaveInspect(s) => save_cmd::run(s),

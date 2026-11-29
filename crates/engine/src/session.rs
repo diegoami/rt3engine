@@ -6,6 +6,10 @@
 //! tick at a time; the observer server drives it and exposes a snapshot. The
 //! rules and divergences are recorded in `docs/evidence/observer-v1.md`.
 
+use rt3_kit::rail::TrackGraph;
+use rt3_kit::save::SaveGame;
+use rt3_kit::typed::CargoType;
+
 use crate::company::{Company, CompanyRules, CompetitorPolicy};
 use crate::economy::{CargoState, Economy, ModelRules};
 use crate::movement::Path;
@@ -40,6 +44,67 @@ impl Default for SessionRules {
             policy: CompetitorPolicy::default(),
         }
     }
+}
+
+/// What a save-backed run took from the save, and what it declared
+/// (milestone 8, claim C2).
+///
+/// The counts are read from the `SaveGame`'s own proven collections; the
+/// `declared` block names every input the engine supplied because the save's
+/// field is not decoded.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SaveStart {
+    /// The save's source-map basename, as recorded in the save.
+    pub source_map: String,
+    /// Coarse-terrain rows from the save.
+    pub terrain_rows: usize,
+    /// Coarse-terrain columns from the save.
+    pub terrain_cols: usize,
+    /// City records in the save.
+    pub cities: usize,
+    /// Placed building records in the save.
+    pub buildings: usize,
+    /// Company records in the save.
+    pub companies: usize,
+    /// Player records in the save.
+    pub players: usize,
+    /// Station records in the save.
+    pub stations: usize,
+    /// Car records in the save.
+    pub cars: usize,
+    /// Train records in the save.
+    pub trains: usize,
+    /// Track pieces in the declared graph.
+    pub track_pieces: usize,
+    /// Track edges in the declared graph.
+    pub track_edges: usize,
+    /// Inputs declared by the command rather than read from the save.
+    pub declared: DeclaredStart,
+}
+
+/// The declared inputs of a save-backed run.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeclaredStart {
+    /// The two station-DB slots used as the origin and destination.
+    pub station_slots: [usize; 2],
+    /// Their declared labels.
+    pub station_labels: [String; 2],
+    /// The declared locomotive name.
+    pub locomotive: String,
+    /// The declared car names, in train order.
+    pub cars: Vec<String>,
+    /// The economy seed.
+    pub seed: u64,
+    /// Ticks per simulated month.
+    pub ticks_per_month: u32,
+    /// Simulated months in the bounded run.
+    pub months: u32,
+    /// Starting cash for both companies.
+    pub initial_cash: f64,
+    /// The competitor's first trip tick.
+    pub competitor_start: u64,
+    /// The competitor's trip interval.
+    pub competitor_interval: u64,
 }
 
 /// One live headless run over a loaded world and a declared rail line.
@@ -104,6 +169,66 @@ impl Session {
             tick: 0,
             horizon_ticks,
         })
+    }
+
+    /// Starts a run from an original save (milestone 8, claim C2).
+    ///
+    /// The world's terrain and city and building counts come from the save, the
+    /// path from the save's track graph, and the two-stop schedule from the
+    /// save's station records. The station slots and labels, the consist, the
+    /// cargo catalogue, the seed, the companies' cash and the competitor policy
+    /// are declared by the caller. Returns the session and its start report.
+    pub fn from_save(
+        save: &SaveGame,
+        cargo: Vec<CargoType>,
+        consist: Consist,
+        stops: [(usize, &str); 2],
+        rules: SessionRules,
+    ) -> Option<(Session, SaveStart)> {
+        let graph = TrackGraph::from_collection(&save.track)?;
+        let path = Path::from_graph(&graph)?;
+        let schedule = Schedule::between(
+            &save.stations,
+            stops[0].0,
+            stops[0].1,
+            stops[1].0,
+            stops[1].1,
+            path.length(),
+        )?;
+        let start = SaveStart {
+            source_map: save.source_map.clone(),
+            terrain_rows: save.terrain.rows,
+            terrain_cols: save.terrain.cols,
+            cities: save.cities.records.len(),
+            buildings: save.buildings.records.len(),
+            companies: save.companies.records.len(),
+            players: save.players.records.len(),
+            stations: save.stations.records.len(),
+            cars: save.cars.records.len(),
+            trains: save.trains.records.len(),
+            track_pieces: graph.pieces.len(),
+            track_edges: graph.edges().len(),
+            declared: DeclaredStart {
+                station_slots: [stops[0].0, stops[1].0],
+                station_labels: [stops[0].1.to_string(), stops[1].1.to_string()],
+                locomotive: consist.locomotive.clone(),
+                cars: consist.cars.clone(),
+                seed: rules.seed,
+                ticks_per_month: rules.ticks_per_month,
+                months: rules.months,
+                initial_cash: rules.company.initial_cash,
+                competitor_start: rules.policy.start_tick,
+                competitor_interval: rules.policy.interval_ticks,
+            },
+        };
+        let session = Session::new(
+            crate::world::from_save(save, cargo),
+            path,
+            schedule,
+            consist,
+            rules,
+        )?;
+        Some((session, start))
     }
 
     /// Resets to tick 0 with the same world, scenario, seed and rules.
