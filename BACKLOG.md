@@ -53,8 +53,9 @@ compensates for absent engine mechanics.
    documentation notes are fixed (PR #82, issue #73).
    The rail field decode remains open in
    [#62](https://github.com/diegoami/rt3engine/issues/62). Milestone 8
-   (original-save entry) has a scope proposal in
-   [`docs/milestones.md`](docs/milestones.md), awaiting the owner's call.
+   (original-save entry) scope is fixed in
+   [`docs/milestones.md`](docs/milestones.md) (PR #83, AGREE round 3), awaiting
+   the owner's call; no version is assigned and no work has started.
 3. The prior-art survey [#3](https://github.com/diegoami/rt3engine/issues/3) is
    closed by the 2026-11-25 web/forum survey recorded in
    [`docs/prior-art.md`](docs/prior-art.md); new candidates are added there as
