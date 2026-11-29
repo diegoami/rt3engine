@@ -114,9 +114,20 @@ fn hex(bytes: &[u8]) -> String {
 #[test]
 fn session_steps_the_run_and_accrues_cash() {
     let mut session = session();
-    session.step_ticks(50);
+    session.step_ticks(49);
+    assert_eq!(session.tick, 49);
+    assert_eq!(
+        session.month(),
+        0,
+        "month 1 must not start before the declared boundary tick"
+    );
+    session.step_ticks(1);
     assert_eq!(session.tick, 50);
-    assert_eq!(session.month(), 1);
+    assert_eq!(
+        session.month(),
+        1,
+        "month 1 starts on the declared boundary tick"
+    );
     assert!(session.finished());
     assert!(session.player.trips > 0);
     assert!(session.player.cash > 0.0);
@@ -280,7 +291,21 @@ fn private_fixture_acceptance_run_matches_the_golden() {
     };
     let mut session =
         Session::new(world, path, schedule, catalogue_consist(&home), rules).expect("session");
-    session.step_ticks(720);
+    session.step_ticks(29);
+    assert_eq!(session.tick, 29);
+    assert_eq!(
+        session.month(),
+        0,
+        "month 1 must not start before the declared boundary tick"
+    );
+    session.step_ticks(1);
+    assert_eq!(session.tick, 30);
+    assert_eq!(
+        session.month(),
+        1,
+        "month 1 starts on the declared boundary tick"
+    );
+    session.step_ticks(690);
     assert_eq!(session.tick, 720);
     assert_eq!(session.month(), 24);
     assert_eq!(
