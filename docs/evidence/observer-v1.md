@@ -70,10 +70,11 @@ it.
 
 ## Tests
 
-- `crates/engine/tests/session.rs` — stepping, month boundary, cash accrual,
-  competitor policy, reset/replay determinism, invalid rules, a golden
-  synthetic digest, and the install-backed private-fixture acceptance run with
-  its golden hash and company figures.
+- `crates/engine/tests/session.rs` — stepping, the exact month-boundary tick
+  (month 0 just before it, month 1 on it, in both the synthetic and the
+  fixture session), cash accrual, competitor policy, reset/replay determinism,
+  invalid rules, a golden synthetic digest, and the install-backed
+  private-fixture acceptance run with its golden hash and company figures.
 - `crates/rt3ctl/tests/observe.rs` — the printed loopback address, client HTML
   and all control ids, PNG signature, snapshot schema, read-only state reads,
   step/reset replay, start/pause/speed (including a hash-neutral speed change),
