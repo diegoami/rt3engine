@@ -49,16 +49,15 @@ compensates for absent engine mechanics.
    claims C1–C4), with the owner's 720-tick browser acceptance recorded in
    `docs/evidence/observer-v1.md`. The round-1 findings #76–#79 are closed;
    the non-blocking month-boundary assertion found in round 2 is fixed (PR #81,
-   issue #80). The M6 reviewer's
-   documentation notes are fixed (PR #82, issue #73).
-   The rail field decode remains open in
-   [#62](https://github.com/diegoami/rt3engine/issues/62). **Milestone 8 is released as `v0.9.0`** (issue #87, AGREE round 1
+   issue #80), and the M6 reviewer's documentation notes are fixed (PR #82,
+   issue #73). **Milestone 8 is released as `v0.9.0`** (issue #87, AGREE round 1
    by MiniMax-M3): `rt3ctl sim boot` continues a bounded original save from its
    own terrain, city/building counts, track graph and station records, and
    reports its capability gaps (PR #85, claims C1–C4). The implementation
-   finding #86 is closed; the three non-blocking milestone findings #88 (gap
-   list unpinned), #89 (plan control-save coverage) and #90 (plan refusal list)
-   are fixed after the tag.
+   finding #86 is closed; the three non-blocking milestone findings — #88 (gap
+   list unpinned), #89 (plan control-save coverage) and #90 (plan refusal
+   list) — are tracked for one post-tag change. The rail field decode remains
+   open in [#62](https://github.com/diegoami/rt3engine/issues/62).
 3. The prior-art survey [#3](https://github.com/diegoami/rt3engine/issues/3) is
    closed by the 2026-11-25 web/forum survey recorded in
    [`docs/prior-art.md`](docs/prior-art.md); new candidates are added there as
