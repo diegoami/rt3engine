@@ -48,8 +48,8 @@ compensates for absent engine mechanics.
    by MiniMax-M3): the live session and loopback browser observer (PR #74,
    claims C1–C4), with the owner's 720-tick browser acceptance recorded in
    `docs/evidence/observer-v1.md`. The round-1 findings #76–#79 are closed;
-   the non-blocking month-boundary assertion is tracked in
-   [#80](https://github.com/diegoami/rt3engine/issues/80). The M6 reviewer's
+   the non-blocking month-boundary assertion found in round 2 is fixed (PR #81,
+   issue #80). The M6 reviewer's
    documentation notes are in [#73](https://github.com/diegoami/rt3engine/issues/73).
    The rail field decode remains open in
    [#62](https://github.com/diegoami/rt3engine/issues/62).
