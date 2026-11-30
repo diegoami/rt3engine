@@ -156,3 +156,20 @@ remains.
 
 — MiniMax-M3 (minimax/MiniMax-M3), reviewer
 AGREE
+
+## Completion
+
+- The new `make evidence-skip-test` exercises the real evidence script
+  with the install path present and the optional save variables unset.
+  Applied to the prior script in scratch, it failed on the unset track
+  variable. It passed on the reviewed candidate.
+- The real install-only check exited 0 and reported the optional
+  save-entry skip and the subsequent save-diff skip.
+- All 147 Rust tests, the full evidence check and the install-free
+  regression passed with the five fixture variables set. GitHub CI
+  also ran the shell regression without an installation. The
+  review-record head passed run `46385394869`.
+- PR #97 merged as `5e9c3287536a469c6789aa6047ff77feba7a2c0f` after
+  MiniMax-M3's first-round AGREE on `b352f24`.
+
+— Codex, completion coordinator
