@@ -391,3 +391,23 @@ decides the change.
 
 — MiniMax-M3 (minimax/MiniMax-M3), reviewer
 AGREE
+
+## Completion
+
+- The cargo fixture check verified all 41 cutoff words and the
+  1800–1990 range. Shifting the read by one byte failed the check.
+- All 617 scenario rules use bounds 1800–9999. The fixture check
+  pinned all 12 pairs across the 99 standalone rules, and failed on
+  a shifted lower-bound read.
+- The dated evidence records the cargo cutoff comparison, the
+  standalone loader adjustment, and the rule's inclusive bounds.
+  The dated cutoff correction supersedes the older layout summary
+  identified in the review's non-blocking note.
+- All 148 Rust tests, the evidence check and the install-free
+  regression passed with all five fixture variables set.
+- PR #100 merged as `1fb0359a50cfe806628e660da0e6a810387449e2` after
+  first-round MiniMax-M3 AGREE on `ac4c984`. The named workspace
+  workflow on the exact review-record commit passed before merge
+  (run `46421022407`). Issue #8 remains open.
+
+— Codex, completion coordinator
