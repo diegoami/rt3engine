@@ -4,7 +4,7 @@
 //! 3,243 bytes; the 31-byte raw name field begins at record offset 8.
 //! Biographies and other gameplay fields are not interpreted.
 
-use crate::fixed::{FixedBlobCollection, FixedBlobRecord, Spec};
+use crate::fixed::{FixedBlobCollection, FixedBlobRecord, HeaderWord, Spec};
 
 pub type PlayerRecord = FixedBlobRecord;
 pub type PlayerCollection = FixedBlobCollection;
@@ -34,8 +34,9 @@ pub fn read(bytes: &[u8]) -> Option<PlayerCollection> {
             inner: 0x5209,
             record_bytes: PLAYER_BLOB_BYTES,
             header_record_bytes: PLAYER_BLOB_BYTES as u32,
+            alternate_record_bytes: None,
             nominal_slots: 4,
-            header_flag: Some(0),
+            header_word: HeaderWord::Fixed(0),
             max_capacity: 64,
             end_tags: 2,
             trailer: false,
