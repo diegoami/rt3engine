@@ -170,3 +170,54 @@ collection at both limits and rejects either limit exceeded by one.
 The existing sparse-reader test covers the default slot limit.
 
 — Implementer (zai-coding-plan/glm-5.3), with bounded-reader refinement by Codex
+
+## Station trailer framing
+
+The station collection reader now admits up to 70 slots, the largest
+capacity in the 43 shipped maps. Six maps have more than the former
+16-slot cap. The collection stores a 1,549-byte fixed record per active
+slot. After the collection's `0x4a3a` tag, each active record has one
+trailer entry in record order. The entry begins with `0x4e21` and a
+little-endian 32-bit count, followed by the groups below and `0x4e24`.
+The collection's `0x4a3b` follows the last entry.
+
+| Count source | Bytes read |
+| --- | ---: |
+| Trailer count, also stored at record `+0x462` in the fixtures | 6 × count |
+| Record `+0x30` | Three groups of 5 × count |
+| Five record words at `+0x590` through `+0x5a0` | 8 × count for each group |
+| Record `+0x38` | 12 × count |
+
+The original station collection reader calls `0x47d8e0` at `0x4812d6`
+for each active record. The entry reader seeks `0x4e21` at `0x47d8f5`,
+reads the count at `0x47d909`, and uses the four byte-size rules at
+`0x47d94e`, `0x47d972`, `0x47d9bc`, and `0x47d9f2`. It seeks
+`0x4e24` at `0x47da2e`. The matching writer at `0x47da40` emits
+the same tags, count and groups.
+
+The framing accounts for 222 entries across nine shipped maps and all
+three entries in the populated save. The other 34 shipped maps have
+empty station trailers. The five eight-byte-group counts were zero in
+these fixtures. The executable establishes their size rule. Station
+positions, names, and the groups' payload semantics remain open.
+
+| Shipped map | Capacity | Active records | Trailer bytes |
+| --- | ---: | ---: | ---: |
+| East Coast, USA | 10 | 8 | 3,111 |
+| Eastern Canada | 10 | 1 | 318 |
+| Greenland Growing | 70 | 54 | 13,662 |
+| Japan Trembles | 30 | 23 | 8,487 |
+| Poland | 30 | 14 | 4,200 |
+| Rhodes Unfinished | 10 | 1 | 318 |
+| Southern Pacific | 50 | 38 | 9,174 |
+| Tutorial_2 | 30 | 20 | 8,652 |
+| War Effort | 70 | 63 | 24,228 |
+
+The populated save's entry lengths are 261, 228 and 378 bytes. Set
+`RT3_HOME` and `RT3_TRACK_SAVE` to run the corpus and save checks.
+
+```sh
+cargo test -p rt3-kit rail::tests
+objdump -d --no-show-raw-insn --start-address=0x481210 --stop-address=0x481305 "$RT3_HOME/RT3.exe"
+objdump -d --no-show-raw-insn --start-address=0x47d8e0 --stop-address=0x47db2e "$RT3_HOME/RT3.exe"
+```
