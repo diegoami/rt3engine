@@ -7,6 +7,8 @@ from the rail readers landed in PR #63 and the field decode in
 
 [The 2026-11-30 correction](#measured-track-footprint-correction) revises
 the original record below.
+[The track capacity correction](#track-capacity-correction) lifts the
+track reader’s slot and trailer bounds.
 
 ## Proven layout
 
@@ -108,9 +110,10 @@ A shared edge has two identical three-component endpoints, in either order.
 Edges shared by three pieces require further evidence to determine original
 junction routing. The map results corroborate the geometry seen in the save.
 
-The existing reader covers the five map fixtures in this check. Five
-other shipped version-9701 maps include track collections with capacities
-of 2,000–6,500, above the sparse reader's current 1,024-slot limit.
+At the time of the footprint check, the reader accepted the five map
+fixtures in the table. Five other shipped version-9701 maps include track collections with capacities
+of 2,000–6,500, above the reader’s former 1,024-slot limit. See the
+[track capacity correction](#track-capacity-correction) for the current bounds.
 
 ### Remaining questions
 
@@ -141,3 +144,29 @@ The save and shipped-map checks require `RT3_TRACK_SAVE` and `RT3_HOME`,
 respectively.
 
 — Implementer (zai-coding-plan/glm-5.3), with shipped-map verification by Codex
+
+## Track capacity correction
+
+Correction dated 2026-11-30. The track reader accepts up to **6,500 slots**
+and **112,280 trailer bytes**, the largest values measured in the shipped
+maps. War Effort reaches both limits. The trailer search includes the
+four-byte ending tag beyond the trailer payload. Other sparse collections
+use the 1,024-slot limit and 64 KiB search window.
+
+The five previously rejected collections now parse to the measured end
+and trailer tags.
+
+| Shipped map | Capacity | Active records | Trailer bytes |
+| --- | ---: | ---: | ---: |
+| Japan Trembles | 2,000 | 1,533 | 37,575 |
+| Poland | 2,000 | 1,666 | 9,648 |
+| Southern Pacific | 2,500 | 2,055 | 13,910 |
+| Greenland Growing | 6,000 | 5,626 | 49,331 |
+| War Effort | 6,500 | 6,269 | 112,280 |
+
+With `RT3_HOME` set, run `cargo test -p rt3-kit rail::tests`. The fixture
+test checks every row of the table. The synthetic regression accepts a
+collection at both limits and rejects either limit exceeded by one.
+The existing sparse-reader test covers the default slot limit.
+
+— Implementer (zai-coding-plan/glm-5.3), with bounded-reader refinement by Codex
