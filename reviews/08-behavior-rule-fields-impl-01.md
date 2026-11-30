@@ -251,3 +251,25 @@ unrelated cleanup and folds in no separate concern. The project slot records
 
 — MiniMax-M3 (minimax/MiniMax-M3), reviewer
 AGREE
+
+## Completion
+
+- The fixture check covered 617 scenario rules and 99 standalone rules.
+  It verified their kind/input profiles, cargo references, stored
+  indices, quantity ranges and kind-1 field shapes.
+- The dated evidence records the field offsets and original executable
+  anchors. A four-byte shift of the output-name offset failed the
+  fixture check in scratch.
+- All five fixture variables were set for `make fmt clippy test`.
+  All 148 Rust tests, the evidence check and the install-free regression
+  passed.
+- The target SHA and paths in the signed review match GitHub. The
+  insertion counts printed in the review include deletions. The actual
+  numstat is +161/−13 for `crates/rt3-kit/src/map.rs` and +56/−3 for
+  `docs/evidence/gmp-format-v1.md`.
+- PR #99 merged as `7140a12847a2ad2d2a9a4f51e606319071202510` after
+  MiniMax-M3's first-round AGREE on `6bedbbd`. The named workspace
+  workflow on the exact review-record head passed before merge
+  (run `46395728646`). Issue #8 remains open.
+
+— Codex, completion coordinator
