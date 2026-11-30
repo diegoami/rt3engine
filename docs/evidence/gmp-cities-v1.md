@@ -148,7 +148,8 @@ ASCII name in its first 30 bytes and a finite little-endian f32 in the final
 four, observed in 0.01..=1.0 across the corpus. Comparing the names
 case-insensitively with the 30-byte names at `+4` in the installed
 `.bca` headers matches 26,260 records. The other 605 use 20 distinct keys.
-Their provenance and the original generation rules remain open.
+The [numbered behavior follow-up](#numbered-behavior-names) below traces
+the generator for the names that this comparison left unmatched.
 
 ### Provenance
 
@@ -186,11 +187,62 @@ and 20 distinct unmatched keys out of 26,865.
 
 — Implementer (zai-coding-plan/glm-5.3), with corpus-check refinement by Codex
 
+## Numbered behavior names
+
+Follow-up dated 2026-11-30. The 605 literal misses fall into the numbered
+families below. All 20 distinct names fit the executable's generated
+name range of 00–11 for each family. [#8](https://github.com/diegoami/rt3engine/issues/8)
+
+| Family | Observed suffixes | Records |
+| --- | --- | ---: |
+| Port | 00–08 and 11 | 269 |
+| Warehouse | 00–09 | 336 |
+
+In the `.bca` loader `0x004120b0`, the prefix branches at
+`0x00412448..0x004124ca` put the base name in a stack buffer. The loader
+uses that buffer to search the table at `0x005ed338` and stores the
+resulting classification index at behavior `+0x798`. The stored name
+at behavior `+4` remains the lookup key.
+
+After the file loop, the directory loader `0x00412fb0` calls
+`0x00412d70` at `0x00413068`. This routine returns early when
+`0x006cec78` is null. Its outer loop has two passes, each iterating 12
+slots with stride `0x4e1` and limit `0x3a8c`. It finds or allocates a
+behavior entry and formats its name at `+4`. At `0x00412f3b` the
+entry's `+0xba` flag selects `Warehouse%02d` (`0x005c93d8`) or
+`Port%02d` (`0x005c93e8`). The format call is at `0x00412f59`.
+
+The city routine calls `0x00412b70`. Its inner lookup `0x00412af0`
+compares the full name case-insensitively against behavior `+4` at
+`0x00412b34`. This allows numbered names to match entries populated
+by the generator. Scenario-specific slot population and the gameplay
+of the individual caller modes remain open.
+
+### Reproduce the follow-up
+
+Set `RT3_HOME` to the original installation and run from the checkout.
+
+```sh
+cargo test -p rt3-kit reads_all_shipped_city_marker_streams
+objdump -d --no-show-raw-insn --start-address=0x412448 --stop-address=0x41250e "$RT3_HOME/RT3.exe"
+objdump -d --no-show-raw-insn --start-address=0x41305f --stop-address=0x413074 "$RT3_HOME/RT3.exe"
+objdump -d --no-show-raw-insn --start-address=0x412d70 --stop-address=0x412fa4 "$RT3_HOME/RT3.exe"
+objdump -d --no-show-raw-insn --start-address=0x412af0 --stop-address=0x412b70 "$RT3_HOME/RT3.exe"
+```
+
+The fixture check keeps the 605 literal misses and requires the exact
+20-name set. A scratch copy with a single changed suffix fails even
+though the totals still match.
+
+— Implementer (zai-coding-plan/glm-5.3), with fixture-check refinement by Codex
+
 ## Open in the original city collection record
 
 The 2026-11-30 [marker correction](#per-city-marker-stream-correction) and
 [nested-record follow-up](#nested-record-names-and-tail-floats) update the
-status of the second and third items below.
+status of the second and third items below. The
+[numbered behavior follow-up](#numbered-behavior-names) documents how the
+remaining literal-miss names are formed.
 
 - Meanings of the six prefix bytes and other blob fields.
 - Per-entry virtual-read data between `0x520a` and `0x520b`.
