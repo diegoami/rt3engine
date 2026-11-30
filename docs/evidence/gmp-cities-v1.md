@@ -116,8 +116,9 @@ at `+482/+486/+490` in the corresponding 905-byte city blob in all
 which stores them in consecutive object fields. This identifies a
 position anchor in both serialized views. The latter three f32 values
 are zero in every group and go to `0x00530720`. Axis calibration,
-population, the remaining marker fields, and the nested records' roles
-remain open. [#8](https://github.com/diegoami/rt3engine/issues/8)
+population, and the remaining marker fields remain open. The dated
+[nested-record follow-up](#nested-record-names-and-tail-floats) below
+identifies both nested fields and traces their use. [#8](https://github.com/diegoami/rt3engine/issues/8)
 
 ### Reproduce the correction
 
@@ -136,7 +137,60 @@ records and stops exactly at the city section's closing tag in every map.
 
 — Implementer (zai-coding-plan/glm-5.3), with coordinate verification by Codex
 
-## Open
+## Nested record names and tail floats
+
+Follow-up dated 2026-11-30. This extends the marker correction with the
+contents of the nested records between `0x520a` and `0x520b`. See the
+[original open list](#open-in-the-original-city-collection-record).
+
+Each of the 26,865 nested 34-byte records holds a nonempty NUL-terminated
+ASCII name in its first 30 bytes and a finite little-endian f32 in the final
+four, observed in 0.01..=1.0 across the corpus. Comparing the names
+case-insensitively with the 30-byte names at `+4` in the installed
+`.bca` headers matches 26,260 records. The other 605 use 20 distinct keys.
+Their provenance and the original generation rules remain open.
+
+### Provenance
+
+- `RT3.exe 0x0041fac0` reads a nested entry from the city wrapper's `+0x37f`
+  collection, copies the name byte-by-byte up to its NUL, and returns the
+  four-byte value at `+0x1e` through an output pointer.
+- The city routine calls the lookup `0x00412b70` on the name with
+  `this = [0x0062b268]` (for example at `0x00420463`). The initializer stores
+  the result of `0x004131f0` in `0x0062b268`, and `0x004131f0` invokes the
+  `.bca` loading driver `0x00412fb0`; the lookup itself iterates the DB and
+  compares names — the original executable's counterpart of the `.bca`
+  cross-check above.
+- At `0x00423aeb` the city routine retrieves both fields. When the mode at
+  `0x00423af0` is greater than 1, `0x00423afe` draws through `0x00518be0`
+  with an upper argument of 1000 and `0x00423b13` divides by the PE constant
+  1000.0 (the f64 at `0x5c87f8`); the getter's float is compared with the
+  normalized draw before the behavior lookup at `0x00423b35`. This identifies
+  the threshold used by that branch. The role of each caller mode remains open.
+
+### Reproduce the follow-up
+
+Set `RT3_HOME` to the original installation and run from the checkout.
+
+```sh
+cargo test -p rt3-kit cities::tests -- --nocapture
+objdump -d --no-show-raw-insn --start-address=0x41fac0 --stop-address=0x41fb00 "$RT3_HOME/RT3.exe"
+objdump -d --no-show-raw-insn --start-address=0x423aeb --stop-address=0x423b40 "$RT3_HOME/RT3.exe"
+```
+
+`reads_all_shipped_city_marker_streams` now inspects every nested record —
+nonempty NUL-terminated ASCII name and finite f32 within 0.01..=1.0 — and
+cross-checks the normalized names against the `.bca` header names parsed by
+`BuildingBehavior::parse`, asserting 26,260 matches, 605 unmatched records
+and 20 distinct unmatched keys out of 26,865.
+
+— Implementer (zai-coding-plan/glm-5.3), with corpus-check refinement by Codex
+
+## Open in the original city collection record
+
+The 2026-11-30 [marker correction](#per-city-marker-stream-correction) and
+[nested-record follow-up](#nested-record-names-and-tail-floats) update the
+status of the second and third items below.
 
 - Meanings of the six prefix bytes and other blob fields.
 - Per-entry virtual-read data between `0x520a` and `0x520b`.
