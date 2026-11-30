@@ -144,10 +144,36 @@ references hold zero before the loader resolves their names.
 Set `RT3_HOME` and run
 `cargo test -p rt3-kit checks_behavior_rules_in_maps_and_catalogue` to
 check both corpora. The test verifies the measured profiles, names,
-indices and quantity ranges. Quantity units, text execution, rule
-activation and the remaining fields are open.
+indices and quantity ranges. Quantity units, text execution and the remaining fields are open. The
+[rule-bounds follow-up](#behavior-rule-bounds) traces one eligibility check.
 
 — Implementer (zai-coding-plan/glm-5.3), with independent corpus measurements by Codex
+
+## Behavior rule bounds
+
+Follow-up dated 2026-11-30. The executable reads little-endian i16
+bounds at rule `+32/+34` (`0x20/0x22`). At `0x00412585..0x00412597`,
+the predicate compares the scenario word at object `+0x0d` against
+both bounds. It rejects values below the lower bound or above the upper
+bound. The endpoints are inclusive. [#8](https://github.com/diegoami/rt3engine/issues/8)
+
+The standalone loader raises the lower bound when a named cargo's
+[availability cutoff](typed-formats-v1.md#cargo-availability-cutoff)
+is greater. It reads cargo object `+0x21` in the output branch at
+`0x0041222f` and in the input loop at `0x0041228c`.
+
+All 617 selected scenario rules hold the pair **1800–9999**. The 99
+standalone rules contain 12 distinct pairs, with 85 rules using
+1800–9999. Standalone lower bounds span 1800–1950 and upper bounds
+span 1876–9999. These measurements are of the file fields before
+runtime adjustment.
+
+With `RT3_HOME` set, run
+`cargo test -p rt3-kit checks_behavior_rules_in_maps_and_catalogue`.
+It checks the exact scenario pair and standalone pair histogram.
+The other predicates and their gameplay effects remain open.
+
+— Implementer (zai-coding-plan/glm-5.3), with executable and corpus checks by Codex
 
 ## Open
 

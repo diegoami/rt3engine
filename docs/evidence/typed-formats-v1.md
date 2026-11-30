@@ -27,6 +27,34 @@ The loader (Ghidra `0x0041ede0`) uppercases `car_type`, special-cases
 through two era-dependent constants. Observed: price 1e4..2.35e5, factor
 0.1..0.3, category 0..11, icon 0x708..0x776, index 1..42 (file order).
 
+#### Cargo availability cutoff
+
+Correction dated 2026-11-30. The u32 historically labeled `icon` at
+file `+33` is used as a cargo availability cutoff. Across the 41
+installed cargo files, the observed range is **1800–1990**. The public
+`CargoType::icon` field exposes this value under its historical name.
+This corrects the label and the earlier reported upper bound.
+
+The loader reads the word into the temporary record at
+`0x0041f08a..0x0041f091`. At `0x0041f15b..0x0041f162` it passes
+that record into the cargo database's insertion slot
+(`0x005c9980` → `0x00518900`). The copy at `0x00518961` carries the
+word to cargo object `+0x21`. The predicate at `0x0041e220` compares
+this word with scenario `+0x05` or `+0x0d`, selected by the flag at
+scenario `+0x46c38`, and rejects values below the cutoff. The caller
+at `0x0046b92e` passes scenario `+0x0d` to the calendar conversion at
+`0x0051d3c0`, which multiplies the first u16 by 12 before incorporating
+the month. Both scenario words contain 1829 in the two control saves
+recorded at January 1829. The flag's gameplay meaning remains open.
+
+The standalone behavior loader also uses this cutoff when resolving
+cargo names. See [rule bounds](gmp-format-v1.md#behavior-rule-bounds).
+With `RT3_HOME` set, run
+`cargo test -p rt3-kit parses_every_shipped_typed_file` to verify the
+exact distribution of the cutoff word.
+
+— Implementer (zai-coding-plan/glm-5.3), with executable and corpus checks by Codex
+
 ### `BuildingTypes/*.bty` — 190 files, version 1004
 
 ```text
