@@ -28,6 +28,19 @@ pub const MAP_RECORD_LEN: usize = 20_268;
 /// Offset of the scenario text inside the map record.
 pub const TEXT_OFFSET: usize = 0x78;
 
+pub(crate) const SCENARIO_FRAME_AT: usize = 974;
+pub(crate) const SCENARIO_PAYLOAD_AT: usize = SCENARIO_FRAME_AT + 4;
+pub(crate) const SCENARIO_CLOSE_AT: usize = SCENARIO_PAYLOAD_AT + MAP_RECORD_LEN;
+
+pub(crate) fn scenario_payload(bytes: &[u8]) -> Option<&[u8]> {
+    if bytes.get(SCENARIO_FRAME_AT..SCENARIO_PAYLOAD_AT)? != 0x32c8u32.to_le_bytes()
+        || bytes.get(SCENARIO_CLOSE_AT..SCENARIO_CLOSE_AT + 4)? != 0x32c9u32.to_le_bytes()
+    {
+        return None;
+    }
+    bytes.get(SCENARIO_PAYLOAD_AT..SCENARIO_CLOSE_AT)
+}
+
 /// An error raised while reading a `.gmp` map.
 #[derive(Debug)]
 pub struct MapError {
@@ -171,32 +184,15 @@ mod tests {
         assert!(GmpMap::from_bytes(Path::new("t.gmp"), &d[..100]).is_err());
     }
 
-    const SCENARIO_FRAME_AT: usize = 974;
-    const SCENARIO_PAYLOAD_AT: usize = SCENARIO_FRAME_AT + 4;
-    const SCENARIO_CLOSE_AT: usize = SCENARIO_PAYLOAD_AT + MAP_RECORD_LEN;
     const SCENARIO_SLOT_BYTES: usize = 0x4e1;
-
-    fn scenario_payload<'a>(name: &str, bytes: &'a [u8]) -> &'a [u8] {
-        assert!(
-            bytes.get(SCENARIO_FRAME_AT..SCENARIO_PAYLOAD_AT)
-                == Some(0x32c8u32.to_le_bytes().as_slice()),
-            "{name}: missing opening tag at byte {SCENARIO_FRAME_AT}"
-        );
-        assert!(
-            bytes.get(SCENARIO_CLOSE_AT..SCENARIO_CLOSE_AT + 4)
-                == Some(0x32c9u32.to_le_bytes().as_slice()),
-            "{name}: missing closing tag at byte {SCENARIO_CLOSE_AT}"
-        );
-
-        &bytes[SCENARIO_PAYLOAD_AT..SCENARIO_CLOSE_AT]
-    }
 
     fn scenario_slots<'a>(map: &str, bytes: &'a [u8]) -> &'a [[u8; SCENARIO_SLOT_BYTES]] {
         const SLOT_TABLE_AT: usize = 0x0fe3;
         const SLOT_COUNT: usize = 12;
 
         // The payload starts at object +4. The slot table starts at object +0xfe7.
-        let payload = scenario_payload(map, bytes);
+        let payload =
+            scenario_payload(bytes).unwrap_or_else(|| panic!("{map}: invalid tagged frame"));
         let table = &payload[SLOT_TABLE_AT..SLOT_TABLE_AT + SLOT_COUNT * SCENARIO_SLOT_BYTES];
         table.as_chunks::<SCENARIO_SLOT_BYTES>().0
     }
@@ -223,37 +219,19 @@ mod tests {
         }
     }
 
-    fn check_date(name: &str, bytes: &[u8; 8]) -> [u16; 5] {
-        let [low, high, month, day_group, day, hour, minute, hour_group] = *bytes;
-        assert!(
-            (1..=12).contains(&month) && (1..=28).contains(&day) && hour < 24 && minute < 60,
-            "{name}: date fields out of range"
-        );
-        assert_eq!(day_group, 1 + day / 7, "{name}: derived day group");
-        assert_eq!(hour_group, 1 + hour / 6, "{name}: derived hour group");
-        [
-            u16::from_le_bytes([low, high]),
-            month.into(),
-            day.into(),
-            hour.into(),
-            minute.into(),
-        ]
-    }
-
     fn check_calendar(name: &str, bytes: &[u8]) -> ([u16; 5], [u16; 5]) {
-        let payload = scenario_payload(name, bytes);
-        // The payload starts at object +4. The two dates start at +5 and +13.
-        let start = check_date(name, payload[1..9].try_into().unwrap());
-        let current = check_date(name, payload[9..17].try_into().unwrap());
-        let [year, month, day, hour, minute] = current.map(u64::from);
-        let minutes = ((year * 12 + month) * 28 + day - 29) * 1440 + hour * 60 + minute;
-        let stored = u32::from_le_bytes(payload[17..21].try_into().unwrap());
-        assert_eq!(
-            u64::from(stored),
-            minutes,
-            "{name}: stored minutes disagree with the current date"
-        );
-        (start, current)
+        let calendar = crate::calendar::read(bytes)
+            .unwrap_or_else(|| panic!("{name}: invalid scenario calendar"));
+        let parts = |date: crate::calendar::Date| {
+            [
+                date.year,
+                date.month.into(),
+                date.day.into(),
+                date.hour.into(),
+                date.minute.into(),
+            ]
+        };
+        (parts(calendar.start), parts(calendar.current))
     }
 
     #[test]

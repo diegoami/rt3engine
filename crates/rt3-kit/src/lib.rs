@@ -34,6 +34,7 @@
 //! families land with their milestones.
 
 pub mod buildings;
+pub mod calendar;
 pub mod cities;
 pub mod companies;
 pub mod events;

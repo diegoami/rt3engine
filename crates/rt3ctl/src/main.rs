@@ -48,7 +48,7 @@ Usage:
   rt3ctl sim boot --save <file> --months <n> [--seed <n>] [--station <slot>:<label>]... [--path <install-root>] [--json]
   rt3ctl sim company --track-save <file> [--path <install-root>] [--trips <n>] [--dwell <ticks>] [--competitor-start <tick>] [--competitor-interval <ticks>] [--json]
   rt3ctl observe <map> --track-save <file> [--path <install-root>] [--port <n>] [--months <n>] [--seed <n>] [--dwell <ticks>]
-  rt3ctl save inspect --path <save-file> [--json]
+  rt3ctl save inspect --path <save-file> [--calendar] [--json]
   rt3ctl save diff --path-a <first-save> --path-b <second-save> [--json]
   rt3ctl --help
 
@@ -200,6 +200,7 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
                 Some("inspect") => {
                     let mut path = None;
                     let mut json = false;
+                    let mut calendar = false;
                     while let Some(arg) = it.next() {
                         match arg.as_str() {
                             "--path" => {
@@ -209,12 +210,17 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
                                 path = Some(PathBuf::from(value));
                             }
                             "--json" => json = true,
+                            "--calendar" => calendar = true,
                             other => return Err(format!("save inspect: unknown option {other}")),
                         }
                     }
                     let path =
                         path.ok_or_else(|| "save inspect needs --path <save-file>".to_string())?;
-                    Ok(Command::SaveInspect(save_cmd::SaveInspect { path, json }))
+                    Ok(Command::SaveInspect(save_cmd::SaveInspect {
+                        path,
+                        json,
+                        calendar,
+                    }))
                 }
                 Some("diff") => {
                     let mut left = None;
