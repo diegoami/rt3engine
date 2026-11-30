@@ -5,7 +5,7 @@
 //!
 //! | Family | Files | Layout |
 //! | --- | --- | --- |
-//! | `CargoTypes/*.cty` | 41 | 62-byte records: version 1002, name[20], price f32, factor f32, category u8, icon u32, car-type name[21], index i32 |
+//! | `CargoTypes/*.cty` | 41 | 62-byte records: version 1002, name[20], price f32, factor f32, category u8, availability cutoff u32, car-type name[21], index i32 |
 //! | `BuildingTypes/*.bty` | 190 | version 1004: 6 × name[30], dims u8×3, u32×4, u16×2, `w·h·t·t/2` blob, version-gated extras |
 //! | `BuildingTypes/*.bca` | 67 | version 1010: name[30], fields, count u32 @0x33, `count × 188`-byte subrecords (cargo rules with `{...}` scripts), 169-byte tail |
 //! | `EngineTypes/*.lco` | 66 | version 2005: name[30], 4 × f32 (speed/power/price/reliability), u8, u32×7, u8×4, 2 × clamped i32 |
@@ -91,7 +91,8 @@ pub struct CargoType {
     pub factor: f32,
     /// Category byte; observed 0..11 (semantics open).
     pub category: u8,
-    /// Icon-related id; observed 0x708..0x776 (semantics open).
+    /// Cargo availability cutoff used in the executable's year comparisons.
+    /// Shipped values span 1800 to 1990. This field retains its historical name.
     pub icon: u32,
     /// Required car type name, e.g. `Reefer` (uppercased by the loader).
     pub car_type: String,
@@ -689,6 +690,29 @@ mod tests {
             "{:?} of {} failed",
             cargo.failures.first(),
             cargo.failures.len()
+        );
+
+        let mut cutoffs = std::collections::BTreeMap::new();
+        for (_, cargo_type) in &cargo.records {
+            *cutoffs.entry(cargo_type.icon).or_insert(0) += 1;
+        }
+        assert_eq!(
+            cutoffs,
+            std::collections::BTreeMap::from([
+                (1800, 22),
+                (1848, 3),
+                (1856, 1),
+                (1860, 1),
+                (1880, 3),
+                (1890, 1),
+                (1900, 3),
+                (1905, 2),
+                (1910, 2),
+                (1935, 1),
+                (1950, 1),
+                (1990, 1),
+            ]),
+            "cargo availability cutoffs"
         );
 
         let buildings = scan_family(&data.join("BuildingTypes"), "bty", BuildingType::parse);

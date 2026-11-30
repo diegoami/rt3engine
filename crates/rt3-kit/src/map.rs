@@ -299,7 +299,7 @@ mod tests {
         cargo: &[Vec<u8>],
         source: RuleSource,
         bins: &mut [[usize; 6]; 2],
-    ) {
+    ) -> (i16, i16) {
         let u32_at = |offset| u32::from_le_bytes(rule[offset..offset + 4].try_into().unwrap());
         let f32_at = |offset| f32::from_bits(u32_at(offset));
         let kind = u32_at(0) as usize;
@@ -338,6 +338,10 @@ mod tests {
             let quantity = f32::from_le_bytes(input[24..28].try_into().unwrap());
             assert!(input_range.contains(&quantity), "input amount");
         }
+        (
+            i16::from_le_bytes(rule[32..34].try_into().unwrap()),
+            i16::from_le_bytes(rule[34..36].try_into().unwrap()),
+        )
     }
 
     #[test]
@@ -382,7 +386,8 @@ mod tests {
                     let count = u32::from_le_bytes(slot[61..65].try_into().unwrap()) as usize;
                     assert!(count <= 5, "{map}: scenario rule count");
                     for rule in slot[65..65 + 188 * count].as_chunks::<188>().0 {
-                        check_rule(rule, &cargo, RuleSource::Scenario, &mut map_bins);
+                        let bounds = check_rule(rule, &cargo, RuleSource::Scenario, &mut map_bins);
+                        assert_eq!(bounds, (1800, 9999), "{map}: scenario rule bounds");
                     }
                 }
             }
@@ -391,6 +396,7 @@ mod tests {
         assert_eq!(map_bins, [[202, 88, 0, 0, 0, 0], [0, 327, 0, 0, 0, 0]]);
 
         let mut bca_bins = [[0; 6]; 2];
+        let mut bca_bounds = std::collections::BTreeMap::new();
         let mut catalogue = 0;
         for entry in fs::read_dir(home.join("Data/BuildingTypes")).expect("building directory") {
             let path = entry.expect("building directory entry").path();
@@ -408,10 +414,29 @@ mod tests {
                 .as_chunks::<188>()
                 .0
             {
-                check_rule(rule, &cargo, RuleSource::Catalogue, &mut bca_bins);
+                let bounds = check_rule(rule, &cargo, RuleSource::Catalogue, &mut bca_bins);
+                *bca_bounds.entry(bounds).or_insert(0) += 1;
             }
         }
         assert_eq!(catalogue, 67);
         assert_eq!(bca_bins, [[20, 38, 6, 0, 0, 0], [0, 35, 0, 0, 0, 0]]);
+        assert_eq!(
+            bca_bounds,
+            std::collections::BTreeMap::from([
+                ((1800, 1876), 3),
+                ((1800, 1910), 2),
+                ((1800, 1950), 1),
+                ((1800, 1955), 1),
+                ((1800, 9999), 85),
+                ((1856, 1928), 1),
+                ((1856, 1935), 1),
+                ((1905, 9999), 1),
+                ((1910, 9999), 1),
+                ((1935, 9999), 1),
+                ((1945, 9999), 1),
+                ((1950, 9999), 1),
+            ]),
+            "standalone rule bounds"
+        );
     }
 }
