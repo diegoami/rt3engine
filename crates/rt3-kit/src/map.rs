@@ -171,8 +171,49 @@ mod tests {
         assert!(GmpMap::from_bytes(Path::new("t.gmp"), &d[..100]).is_err());
     }
 
-    /// Install-backed check: parses every shipped map. Self-skips without
-    /// `RT3_HOME`.
+    fn count_scenario_slots(map: &str, bytes: &[u8], bins: &mut [usize; 6]) {
+        const FRAME_AT: usize = 974;
+        const SLOT_TABLE_AT: usize = 0x0fe3;
+        const SLOT_BYTES: usize = 0x4e1;
+        const SLOT_COUNT: usize = 12;
+
+        let payload_at = FRAME_AT + 4;
+        let close_at = payload_at + MAP_RECORD_LEN;
+        assert!(
+            bytes.get(FRAME_AT..payload_at) == Some(0x32c8u32.to_le_bytes().as_slice()),
+            "{map}: missing opening tag at byte {FRAME_AT}"
+        );
+        assert!(
+            bytes.get(close_at..close_at + 4) == Some(0x32c9u32.to_le_bytes().as_slice()),
+            "{map}: missing closing tag at byte {close_at}"
+        );
+
+        // The payload starts at object +4. The slot table starts at object +0xfe7.
+        let payload = &bytes[payload_at..close_at];
+        let table = &payload[SLOT_TABLE_AT..SLOT_TABLE_AT + SLOT_COUNT * SLOT_BYTES];
+        let (slots, _) = table.as_chunks::<SLOT_BYTES>();
+        for (index, slot) in slots.iter().enumerate() {
+            let label_field = &slot[..61];
+            let end = label_field
+                .iter()
+                .position(|&byte| byte == 0)
+                .unwrap_or_else(|| panic!("{map}: slot {index} label lacks a NUL terminator"));
+            assert!(
+                end > 0 && label_field[..end].is_ascii(),
+                "{map}: slot {index} label must be nonempty ASCII"
+            );
+            let count = u32::from_le_bytes(slot[61..65].try_into().unwrap()) as usize;
+            assert!(count < bins.len(), "{map}: slot {index} rule count {count}");
+            let word = f32::from_le_bytes(slot[1005..1009].try_into().unwrap());
+            assert!(
+                (3.0..=50.0).contains(&word),
+                "{map}: slot {index} word outside the observed range"
+            );
+            bins[count] += 1;
+        }
+    }
+
+    /// Checks the inventory view and tagged scenario frame across the shipped maps.
     #[test]
     fn parses_every_shipped_map() {
         let Ok(home) = std::env::var("RT3_HOME") else {
@@ -199,8 +240,11 @@ mod tests {
         assert_eq!(maps.len(), 43, "maps/ + tutorial maps");
         let mut parsed = 0;
         let mut legacy = 0;
+        let mut bins = [0usize; 6];
         for path in &maps {
             let bytes = fs::read(path).unwrap();
+            let map_name = path.file_name().unwrap().to_string_lossy();
+            count_scenario_slots(&map_name, &bytes, &mut bins);
             match GmpMap::peek_version(&bytes) {
                 Some(v @ 9609..=9610) => {
                     assert!((9609..=9610).contains(&v), "{}", path.display());
@@ -215,5 +259,11 @@ mod tests {
             }
         }
         assert_eq!((parsed, legacy), (40, 3), "current + legacy maps");
+        // 43 maps x 12 slots; exact histogram over rule counts 0..=5.
+        assert_eq!(
+            bins,
+            [340, 30, 17, 20, 52, 57],
+            "tagged-frame rule counts 0..=5 across all shipped maps"
+        );
     }
 }
