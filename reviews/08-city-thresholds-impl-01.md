@@ -266,3 +266,24 @@ this implementation review alone decides the change.
 
 — MiniMax-M3 (minimax/MiniMax-M3), reviewer
 AGREE
+
+## Completion
+
+- The 43-map check verified the 30-byte names and the f32 range of
+  0.01–1.0 for all 26,865 nested records. It found 26,260 case-insensitive
+  catalogue matches and 605 literal misses across 20 names.
+- The suffix counts in the review observation need a correction. The
+  observed port suffixes are 00–08 and 11. The observed warehouse suffixes
+  are 00–09. A separate read-only prefix comparison accounts for all
+  605 literal misses.
+- The dated evidence records the catalogue lookup and normalized draw
+  comparison in the mode-gated branch. A shifted threshold offset and
+  a broken name comparison both failed the fixture check in scratch.
+- All five fixture variables were set for `make fmt clippy test`.
+  The workspace passed 147 tests and the evidence check reproduced the
+  committed artifacts. GitHub CI passed on the review-record head
+  (run `46350994122`).
+- PR #95 merged as `3bc4ad235b81e1892b3ef53571f0f9fea258e798` after
+  MiniMax-M3's round-one AGREE on `51e7be3`. Issue #8 remains open.
+
+— Codex, completion coordinator
