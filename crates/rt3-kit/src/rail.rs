@@ -14,6 +14,10 @@ pub const STATION_RECORD_BYTES: usize = 1549;
 pub const TRAIN_RECORD_BYTES: usize = 473;
 pub const TRACK_LINE_RECORD_BYTES: usize = 36;
 
+// War Effort has the largest shipped track collection and trailer.
+const TRACK_MAX_SLOTS: usize = 6_500;
+const MAX_TRACK_TRAILER_BYTES: usize = 112_280;
+
 pub fn stations(bytes: &[u8]) -> Option<FixedBlobCollection> {
     fixed::read(
         bytes,
@@ -67,7 +71,7 @@ pub fn trains(bytes: &[u8]) -> Option<FixedBlobCollection> {
 }
 
 pub fn track(bytes: &[u8]) -> Option<SparseBlobCollection> {
-    sparse::read(
+    sparse::read_with_limits(
         bytes,
         SparseSpec {
             outer: 0x32cf,
@@ -79,6 +83,8 @@ pub fn track(bytes: &[u8]) -> Option<SparseBlobCollection> {
             header2: None,
             header3: None,
         },
+        TRACK_MAX_SLOTS,
+        MAX_TRACK_TRAILER_BYTES + size_of::<u32>(),
     )
 }
 
@@ -585,6 +591,75 @@ mod tests {
                 edge_counts.values().filter(|&&count| count == 3).count(),
                 triple_edges,
                 "{map}: count of edges shared by three track pieces"
+            );
+        }
+    }
+
+    /// A complete, otherwise-valid track collection framing with every
+    /// slot absent: header, level table, full absent-slot mask, ending
+    /// tag, trailer and trailer end tag.
+    fn track_framing_with_absent_slots(capacity: u32, trailer_bytes: usize) -> Vec<u8> {
+        let mut bytes = vec![0u8; 0x3000];
+        for word in [0x32cf, 0x38a5, 0, 6, 0, 0, capacity, 0, 0] {
+            push_u32(&mut bytes, word);
+        }
+        for level in 0..4 {
+            push_u32(&mut bytes, u32::from(level == 0));
+            push_u32(&mut bytes, 0);
+            push_u32(&mut bytes, 0);
+        }
+        // (capacity + 8) >> 3 mask bytes, as the original reader allocates.
+        let mask_bytes = (capacity as usize + 8) >> 3;
+        bytes.resize(bytes.len() + mask_bytes, 0xff);
+        push_u32(&mut bytes, 0x38a6);
+        bytes.resize(bytes.len() + trailer_bytes, 0);
+        push_u32(&mut bytes, 0x38a7);
+        bytes
+    }
+
+    #[test]
+    fn reads_large_track_collections_from_shipped_maps() {
+        let Some(home) = std::env::var_os("RT3_HOME") else {
+            eprintln!("RT3_HOME unset; skipping large track collection check");
+            return;
+        };
+        let home = std::path::PathBuf::from(home);
+        // Measured on the shipped maps: (capacity, active records, trailer
+        // bytes). All five sit above the sparse reader's former 1,024-slot
+        // cap, and a parse that stopped at a wrong end or trailer tag
+        // would miss these sizes.
+        for (map, capacity, active, trailer_bytes) in [
+            ("maps/Japan Trembles.gmp", 2000, 1533, 37_575),
+            ("maps/Poland.gmp", 2000, 1666, 9_648),
+            ("maps/Southern Pacific.gmp", 2500, 2055, 13_910),
+            ("maps/Greenland Growing.gmp", 6000, 5626, 49_331),
+            ("maps/War Effort.gmp", 6500, 6269, 112_280),
+        ] {
+            let bytes = fs::read(home.join(map)).unwrap_or_else(|_| panic!("read {map}"));
+            let collection = track(&bytes).unwrap_or_else(|| panic!("{map}: track collection"));
+            assert_eq!(collection.capacity, capacity, "{map}: capacity");
+            assert_eq!(collection.records.len(), active, "{map}: active records");
+            assert_eq!(
+                collection.trailer.len(),
+                trailer_bytes,
+                "{map}: trailer bytes"
+            );
+        }
+    }
+
+    #[test]
+    fn enforces_track_slot_and_trailer_limits() {
+        let at_limit = track_framing_with_absent_slots(6_500, 112_280);
+        let collection = track(&at_limit).expect("track collection at both limits");
+        assert_eq!(collection.capacity, 6_500);
+        assert!(collection.records.is_empty());
+        assert_eq!(collection.trailer.len(), 112_280);
+
+        for (capacity, trailer_bytes) in [(6_501, 112_280), (6_500, 112_281)] {
+            let bytes = track_framing_with_absent_slots(capacity, trailer_bytes);
+            assert!(
+                track(&bytes).is_none(),
+                "accepted {capacity} slots and {trailer_bytes} trailer bytes"
             );
         }
     }

@@ -4,6 +4,8 @@ pub const LABEL_TAIL_BYTES: usize = 51;
 pub const LABEL_BYTES: usize = 48;
 const MAX_SLOTS: usize = 1024;
 
+const TRAILER_SCAN_BYTES: usize = 64 * 1024;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct SparseBlobRecord {
     pub slot: usize,
@@ -57,7 +59,13 @@ fn take<'a>(bytes: &'a [u8], off: &mut usize, len: usize) -> Option<&'a [u8]> {
     Some(out)
 }
 
-fn parse_candidate(bytes: &[u8], section: usize, spec: Spec) -> Option<SparseBlobCollection> {
+fn parse_candidate(
+    bytes: &[u8],
+    section: usize,
+    spec: Spec,
+    max_capacity: usize,
+    trailer_scan_bytes: usize,
+) -> Option<SparseBlobCollection> {
     let inner = section.checked_add(4)?;
     let mut header = inner.checked_add(4)?;
     if u32_at(bytes, section)? != spec.outer || u32_at(bytes, inner)? != spec.inner {
@@ -83,7 +91,7 @@ fn parse_candidate(bytes: &[u8], section: usize, spec: Spec) -> Option<SparseBlo
     }
     let capacity = u32_at(bytes, header + 16)? as usize;
     let active = u32_at(bytes, header + 20)? as usize;
-    if capacity > MAX_SLOTS || active > capacity {
+    if capacity > max_capacity || active > capacity {
         return None;
     }
     let level_offset = header.checked_add(28)?;
@@ -139,7 +147,7 @@ fn parse_candidate(bytes: &[u8], section: usize, spec: Spec) -> Option<SparseBlo
     if let Some(end_tag) = spec.trailer_end {
         let start = off.checked_add(4)?;
         let window = bytes.get(start..)?;
-        let limit = window.len().min(64 * 1024);
+        let limit = window.len().min(trailer_scan_bytes);
         let tag = end_tag.to_le_bytes();
         let pos = window[..limit].windows(4).position(|w| w == tag)?;
         trailer.extend_from_slice(&window[..pos]);
@@ -154,10 +162,23 @@ fn parse_candidate(bytes: &[u8], section: usize, spec: Spec) -> Option<SparseBlo
 }
 
 pub(crate) fn read(bytes: &[u8], spec: Spec) -> Option<SparseBlobCollection> {
+    read_with_limits(bytes, spec, MAX_SLOTS, TRAILER_SCAN_BYTES)
+}
+
+/// Reads the first collection matching `spec` with section-specific limits.
+/// The trailer search budget includes the four-byte ending tag.
+pub(crate) fn read_with_limits(
+    bytes: &[u8],
+    spec: Spec,
+    max_capacity: usize,
+    trailer_scan_bytes: usize,
+) -> Option<SparseBlobCollection> {
     let mut off = 0x3000usize.min(bytes.len());
     while off <= bytes.len().saturating_sub(4) {
         if u32_at(bytes, off) == Some(spec.outer) {
-            if let Some(collection) = parse_candidate(bytes, off, spec) {
+            if let Some(collection) =
+                parse_candidate(bytes, off, spec, max_capacity, trailer_scan_bytes)
+            {
                 return Some(collection);
             }
         }
