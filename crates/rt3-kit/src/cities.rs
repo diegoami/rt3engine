@@ -417,5 +417,14 @@ mod tests {
             "nested records without a .bca header match"
         );
         assert_eq!(unmatched_names.len(), 20, "distinct unmatched names");
+        let numbered_names: HashSet<_> = (0..=8)
+            .chain([11])
+            .map(|index| format!("port{index:02}").into_bytes())
+            .chain((0..=9).map(|index| format!("warehouse{index:02}").into_bytes()))
+            .collect();
+        assert!(
+            unmatched_names == numbered_names,
+            "distinct unmatched names must match the measured numbered-name set"
+        );
     }
 }
