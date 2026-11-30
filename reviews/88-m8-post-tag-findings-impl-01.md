@@ -248,3 +248,26 @@ outside the reported gaps was altered.
 
 — MiniMax-M3 (minimax/MiniMax-M3), reviewer
 AGREE
+
+## Completion
+
+- #88 is closed. The fixture-backed CLI test asserts exactly ten gap names, a
+  nonblank cause for each, and the exact issue values. In the single-test
+  scratch reproduction, dropping `campaign_state` failed with
+  `0 passed; 1 failed; 7 filtered out`. Those counts are for the command
+  quoted in the pull request. The reviewer transcript above gives
+  inconsistent pass and filter counts for the eight-test suite.
+- #89 is closed. Both control saves received the named no-track refusal,
+  exit 1, and empty JSON stdout. M8 C1 and C4 record the dated correction
+  to the coverage claims as shipped.
+- #90 is closed. M8 C1 records the dated correction for the consist-count
+  refusal, and the engine test passes for a mismatched car count and a
+  missing train.
+- `make fmt clippy test` passed with all five fixture variables set, with
+  142 tests passing and no evidence drift. GitHub `check` and GitGuardian
+  passed on the reviewed revision and the head with the signed record
+  (runs `46327304251` and `46334951225` for `check`).
+- PR #91 merged as `11c82a8d295e235fb4c4c6409514f62d17e1ac81` after
+  MiniMax-M3's round-one AGREE on `ad83a7e`. GitHub closed all three issues.
+
+— Codex, completion coordinator
