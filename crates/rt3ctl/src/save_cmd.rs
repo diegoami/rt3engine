@@ -6,12 +6,14 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use rt3_kit::calendar::{self, Calendar};
+use rt3_kit::rail::{self, SavedVehicle};
 use rt3_kit::save::{self, SaveGame};
 
 pub struct SaveInspect {
     pub path: PathBuf,
     pub json: bool,
     pub calendar: bool,
+    pub consist: bool,
 }
 
 pub fn run(command: SaveInspect) -> ExitCode {
@@ -41,6 +43,18 @@ pub fn run(command: SaveInspect) -> ExitCode {
     } else {
         None
     };
+    let consists = if command.consist {
+        let Some(consists) = rail::train_consists(&save.trains, &save.cars) else {
+            eprintln!(
+                "rt3ctl: {}: invalid train consist links or type key",
+                command.path.display()
+            );
+            return ExitCode::from(1);
+        };
+        Some(consists)
+    } else {
+        None
+    };
     if !command.json {
         println!(
             "{}: {} bytes, source {}, terrain {}x{}, tiles {}, cities {}, buildings {}, companies {}, players {}, events {}, stations {}, cars {}, trains {}, track {}, track lines {}",
@@ -67,6 +81,22 @@ pub fn run(command: SaveInspect) -> ExitCode {
                 calendar.start, calendar.current, calendar.minutes
             );
         }
+        if let Some(consists) = consists {
+            if consists.is_empty() {
+                println!("  no train consists");
+            }
+            for (index, vehicles) in consists.iter().enumerate() {
+                println!("  consist {index}");
+                for vehicle in vehicles {
+                    println!(
+                        "    car slot {} type {:?} stored type slot {}",
+                        vehicle.car_slot,
+                        String::from_utf8_lossy(vehicle.type_id),
+                        vehicle.stored_type_slot
+                    );
+                }
+            }
+        }
         return ExitCode::SUCCESS;
     }
     let name = command
@@ -74,7 +104,7 @@ pub fn run(command: SaveInspect) -> ExitCode {
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("save.gmc");
-    match render_json(&save, name, calendar) {
+    match render_json(&save, name, calendar, consists.as_deref()) {
         Ok(json) => {
             print!("{json}");
             ExitCode::SUCCESS
@@ -90,6 +120,7 @@ fn render_json(
     save: &SaveGame,
     name: &str,
     calendar: Option<Calendar>,
+    consists: Option<&[Vec<SavedVehicle<'_>>]>,
 ) -> Result<String, &'static str> {
     let (Some(company_names), Some(player_names)) = (
         save.companies
@@ -136,6 +167,25 @@ fn render_json(
             "minutes": calendar.minutes,
         });
         writeln!(out, "  \"calendar\": {value},").unwrap();
+    }
+    if let Some(consists) = consists {
+        let value: Vec<_> = consists
+            .iter()
+            .map(|vehicles| {
+                vehicles
+                    .iter()
+                    .map(|vehicle| {
+                        serde_json::json!({
+                            "car_slot": vehicle.car_slot,
+                            "type_id": String::from_utf8_lossy(vehicle.type_id),
+                            "stored_type_slot": vehicle.stored_type_slot,
+                        })
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        let value = serde_json::Value::from(value);
+        writeln!(out, "  \"consists\": {value},").unwrap();
     }
     writeln!(
         out,
@@ -271,7 +321,7 @@ mod tests {
         };
         let bytes = fs::read(path).unwrap();
         let save = save::from_bytes(&bytes).unwrap();
-        let json = render_json(&save, "control.gms", None).unwrap();
+        let json = render_json(&save, "control.gms", None, None).unwrap();
         assert!(json.contains("Great Republic"));
         assert!(json.contains("George Hudson"));
         assert!(json.contains("\"stations\""));
@@ -292,7 +342,7 @@ mod tests {
         let mut save = save::from_bytes(&bytes).unwrap();
         save.companies.records[2].data[4] = 0xff;
         assert_eq!(
-            render_json(&save, "control.gms", None),
+            render_json(&save, "control.gms", None, None),
             Err("invalid company/player name field")
         );
     }

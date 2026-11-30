@@ -48,7 +48,7 @@ Usage:
   rt3ctl sim boot --save <file> --months <n> [--seed <n>] [--station <slot>:<label>]... [--path <install-root>] [--calendar] [--json]
   rt3ctl sim company --track-save <file> [--path <install-root>] [--trips <n>] [--dwell <ticks>] [--competitor-start <tick>] [--competitor-interval <ticks>] [--json]
   rt3ctl observe <map> --track-save <file> [--path <install-root>] [--port <n>] [--months <n>] [--seed <n>] [--dwell <ticks>]
-  rt3ctl save inspect --path <save-file> [--calendar] [--json]
+  rt3ctl save inspect --path <save-file> [--calendar] [--consist] [--json]
   rt3ctl save diff --path-a <first-save> --path-b <second-save> [--json]
   rt3ctl --help
 
@@ -201,6 +201,7 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
                     let mut path = None;
                     let mut json = false;
                     let mut calendar = false;
+                    let mut consist = false;
                     while let Some(arg) = it.next() {
                         match arg.as_str() {
                             "--path" => {
@@ -211,6 +212,7 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
                             }
                             "--json" => json = true,
                             "--calendar" => calendar = true,
+                            "--consist" => consist = true,
                             other => return Err(format!("save inspect: unknown option {other}")),
                         }
                     }
@@ -220,6 +222,7 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
                         path,
                         json,
                         calendar,
+                        consist,
                     }))
                 }
                 Some("diff") => {
