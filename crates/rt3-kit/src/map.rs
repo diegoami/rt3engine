@@ -176,23 +176,27 @@ mod tests {
     const SCENARIO_CLOSE_AT: usize = SCENARIO_PAYLOAD_AT + MAP_RECORD_LEN;
     const SCENARIO_SLOT_BYTES: usize = 0x4e1;
 
-    fn scenario_slots<'a>(map: &str, bytes: &'a [u8]) -> &'a [[u8; SCENARIO_SLOT_BYTES]] {
-        const SLOT_TABLE_AT: usize = 0x0fe3;
-        const SLOT_COUNT: usize = 12;
-
+    fn scenario_payload<'a>(name: &str, bytes: &'a [u8]) -> &'a [u8] {
         assert!(
             bytes.get(SCENARIO_FRAME_AT..SCENARIO_PAYLOAD_AT)
                 == Some(0x32c8u32.to_le_bytes().as_slice()),
-            "{map}: missing opening tag at byte {SCENARIO_FRAME_AT}"
+            "{name}: missing opening tag at byte {SCENARIO_FRAME_AT}"
         );
         assert!(
             bytes.get(SCENARIO_CLOSE_AT..SCENARIO_CLOSE_AT + 4)
                 == Some(0x32c9u32.to_le_bytes().as_slice()),
-            "{map}: missing closing tag at byte {SCENARIO_CLOSE_AT}"
+            "{name}: missing closing tag at byte {SCENARIO_CLOSE_AT}"
         );
 
+        &bytes[SCENARIO_PAYLOAD_AT..SCENARIO_CLOSE_AT]
+    }
+
+    fn scenario_slots<'a>(map: &str, bytes: &'a [u8]) -> &'a [[u8; SCENARIO_SLOT_BYTES]] {
+        const SLOT_TABLE_AT: usize = 0x0fe3;
+        const SLOT_COUNT: usize = 12;
+
         // The payload starts at object +4. The slot table starts at object +0xfe7.
-        let payload = &bytes[SCENARIO_PAYLOAD_AT..SCENARIO_CLOSE_AT];
+        let payload = scenario_payload(map, bytes);
         let table = &payload[SLOT_TABLE_AT..SLOT_TABLE_AT + SLOT_COUNT * SCENARIO_SLOT_BYTES];
         table.as_chunks::<SCENARIO_SLOT_BYTES>().0
     }
@@ -216,6 +220,70 @@ mod tests {
                 "{map}: slot {index} word outside the observed range"
             );
             bins[count] += 1;
+        }
+    }
+
+    fn check_date(name: &str, bytes: &[u8; 8]) -> [u16; 5] {
+        let [low, high, month, day_group, day, hour, minute, hour_group] = *bytes;
+        assert!(
+            (1..=12).contains(&month) && (1..=28).contains(&day) && hour < 24 && minute < 60,
+            "{name}: date fields out of range"
+        );
+        assert_eq!(day_group, 1 + day / 7, "{name}: derived day group");
+        assert_eq!(hour_group, 1 + hour / 6, "{name}: derived hour group");
+        [
+            u16::from_le_bytes([low, high]),
+            month.into(),
+            day.into(),
+            hour.into(),
+            minute.into(),
+        ]
+    }
+
+    fn check_calendar(name: &str, bytes: &[u8]) -> ([u16; 5], [u16; 5]) {
+        let payload = scenario_payload(name, bytes);
+        // The payload starts at object +4. The two dates start at +5 and +13.
+        let start = check_date(name, payload[1..9].try_into().unwrap());
+        let current = check_date(name, payload[9..17].try_into().unwrap());
+        let [year, month, day, hour, minute] = current.map(u64::from);
+        let minutes = ((year * 12 + month) * 28 + day - 29) * 1440 + hour * 60 + minute;
+        let stored = u32::from_le_bytes(payload[17..21].try_into().unwrap());
+        assert_eq!(
+            u64::from(stored),
+            minutes,
+            "{name}: stored minutes disagree with the current date"
+        );
+        (start, current)
+    }
+
+    #[test]
+    fn checks_calendar_in_private_saves() {
+        use std::io::Read;
+
+        let january = [1829, 1, 1, 0, 0];
+        for (name, expected) in [
+            ("RT3_SAVE", None),
+            ("RT3_CONTROL_SAVE", Some(january)),
+            ("RT3_CONTROL_SAVE_2", Some(january)),
+            ("RT3_TRACK_SAVE", Some([1829, 2, 13, 3, 0])),
+        ] {
+            let Some(path) = std::env::var_os(name) else {
+                eprintln!("{name} unset; skipping private calendar check");
+                continue;
+            };
+            let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../..")
+                .join(path);
+            let mut prefix = vec![0; SCENARIO_CLOSE_AT + 4];
+            fs::File::open(path)
+                .and_then(|mut save| save.read_exact(&mut prefix))
+                .unwrap_or_else(|_| panic!("read tagged frame from {name}"));
+            assert_eq!(GmpMap::peek_version(&prefix), Some(9701), "{name}");
+            let (start, current) = check_calendar(name, &prefix);
+            if let Some(expected) = expected {
+                assert_eq!(start, january, "{name}: start date");
+                assert_eq!(current, expected, "{name}: current date");
+            }
         }
     }
 
@@ -246,11 +314,14 @@ mod tests {
         assert_eq!(maps.len(), 43, "maps/ + tutorial maps");
         let mut parsed = 0;
         let mut legacy = 0;
+        let mut distinct_dates = 0;
         let mut bins = [0usize; 6];
         for path in &maps {
             let bytes = fs::read(path).unwrap();
             let map_name = path.file_name().unwrap().to_string_lossy();
             count_scenario_slots(&map_name, &bytes, &mut bins);
+            let (start, current) = check_calendar(&map_name, &bytes);
+            distinct_dates += usize::from(start != current);
             match GmpMap::peek_version(&bytes) {
                 Some(v @ 9609..=9610) => {
                     assert!((9609..=9610).contains(&v), "{}", path.display());
@@ -265,6 +336,10 @@ mod tests {
             }
         }
         assert_eq!((parsed, legacy), (40, 3), "current + legacy maps");
+        assert_eq!(
+            distinct_dates, 17,
+            "maps with distinct start and current dates"
+        );
         // 43 maps x 12 slots; exact histogram over rule counts 0..=5.
         assert_eq!(
             bins,

@@ -175,6 +175,49 @@ The other predicates and their gameplay effects remain open.
 
 — Implementer (zai-coding-plan/glm-5.3), with executable and corpus checks by Codex
 
+## Scenario calendar
+
+Evidence dated 2026-11-30. The tagged record carries two eight-byte
+dates and a stored minute counter. These are object-relative offsets.
+Subtract four for offsets relative to the `0x32c8` payload.
+
+| Object offset | Field |
+| --- | --- |
+| `+0x05` | Start date |
+| `+0x0d` | Current date |
+| `+0x15` | Little-endian u32 current minute counter |
+
+Each date starts with a little-endian u16 year. Its month, day, hour
+and minute are bytes `+2`, `+4`, `+5` and `+6`, respectively.
+The inverse routine at `0x0051d460` also writes the derived bytes
+`1 + day / 7` at `+3` and `1 + hour / 6` at `+7`, using integer
+division.
+
+At `0x0040741e` the executable converts the start date and subtracts
+the result from the stored counter. At `0x0046b92e` it passes
+the current date to the same converter, `0x0051d3c0`. For valid
+fields the calculation is:
+
+```text
+((12 * year + month) * 28 + day - 29) * 1440 + hour * 60 + minute
+```
+
+This is a 28-day-month game calendar. The converter reproduces the
+stored counter in all 43 shipped maps and all four private saves.
+Seventeen maps and one private save have distinct start and current
+dates. The two January 1829 control saves carry 1829-01-01 00:00 in
+both records. The populated save carries that start date and
+1829-02-13 03:00 as its current date.
+[Save fixture evidence](gmc-save-v1.md)
+
+Run `cargo test -p rt3-kit parses_every_shipped_map` with `RT3_HOME`
+set. Run `cargo test -p rt3-kit checks_calendar_in_private_saves`
+with the available `RT3_SAVE`, `RT3_CONTROL_SAVE`,
+`RT3_CONTROL_SAVE_2` and `RT3_TRACK_SAVE` fixture variables.
+Both checks verify the date fields and minute conversion directly.
+
+— Implementer (zai-coding-plan/glm-5.3), with executable and corpus checks by Codex
+
 ## Open
 
 - The map-specific tail: terrain encoding — step 1 (the coarse
