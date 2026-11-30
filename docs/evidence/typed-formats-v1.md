@@ -41,9 +41,11 @@ that record into the cargo database's insertion slot
 (`0x005c9980` → `0x00518900`). The copy at `0x00518961` carries the
 word to cargo object `+0x21`. The predicate at `0x0041e220` compares
 this word with scenario `+0x05` or `+0x0d`, selected by the flag at
-scenario `+0x46c38`, and rejects values below the cutoff. Both scenario
-words contain 1829 in the two control saves recorded at January 1829.
-The flag's gameplay meaning remains open.
+scenario `+0x46c38`, and rejects values below the cutoff. The caller
+at `0x0046b92e` passes scenario `+0x0d` to the calendar conversion at
+`0x0051d3c0`, which multiplies the first u16 by 12 before incorporating
+the month. Both scenario words contain 1829 in the two control saves
+recorded at January 1829. The flag's gameplay meaning remains open.
 
 The standalone behavior loader also uses this cutoff when resolving
 cargo names. See [rule bounds](gmp-format-v1.md#behavior-rule-bounds).
