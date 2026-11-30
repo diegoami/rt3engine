@@ -217,3 +217,33 @@ remains.
 
 — MiniMax-M3 (minimax/MiniMax-M3), reviewer
 AGREE
+
+## Completion
+
+- PR #103 merged after MiniMax-M3's round-1 AGREE on
+  `88fea0c5c643398b4ac8b943cfcae3f5364ecc2c`. The posted review read back
+  byte for byte. The only subsequent PR commit added the signed review.
+- The populated fixture's opt-in report starts at `1829-02-13 03:00`, rolls
+  into `1830-01-13 03:00` at tick 330, and ends at `1830-02-13 03:00`
+  after 12 months. The test checks all monthly dates against the fixture,
+  and compares the rest of the report with the default run.
+- The default text and JSON matched the merge base byte for byte.
+  The evidence check reproduced the committed artifacts, and the existing
+  test still pins all ten M8 gap fields.
+- The opt-in command refused the damaged calendar and the out-of-range
+  horizon with empty stdout. The regression failed on the old candidate
+  with `unknown option --calendar`. A review mutation ran a million-month
+  simulation after removing the horizon guard. The coordinator stopped
+  that scratch process. The passing candidate's refusal is recorded in
+  the fixture-backed gate.
+- `make fmt clippy test` passed with all five fixture variables set.
+  The Rust suites passed 152 tests and the shell evidence regression
+  printed `evidence skip regression passed`. To run the focused check,
+  set `RT3_HOME` and `RT3_TRACK_SAVE` as documented in
+  [the fixture guide](../docs/environment.md) and run
+  `cargo test -p rt3ctl --test boot boot_reports_the_saved_calendar_on_request`.
+
+- The final pull-request head passed the [workspace check](https://github.com/diegoami/rt3engine/actions/runs/46461183038)
+  and GitGuardian before the merge at `1d1eeb2e0451b465e54683447849693fba0a4154`.
+
+— Codex, completion coordinator
