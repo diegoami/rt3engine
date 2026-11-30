@@ -87,14 +87,67 @@ The table starts at payload `+0x0fe3`, object `+0x0fe7` or file byte
 | `+1009` | 240 remaining bytes |
 
 Across 516 slots, the count histogram for 0–5 rules is
-`[340, 30, 17, 20, 52, 57]`, totaling 617 selected rule records.
-The rule fields, label use, meaning of the float and activation of slots
-in gameplay remain open.
+`[340, 30, 17, 20, 52, 57]`, totaling 617 selected rule records. The
+[dated cargo-fields section](#cargo-fields-in-behavior-rules) measures
+their kinds, quantities, names and cargo indices. The slot labels,
+the word at slot `+1005` and runtime slot activation remain open.
 
 With `RT3_HOME` set, run `cargo test -p rt3-kit parses_every_shipped_map`
 to verify the frame boundaries, slot fields and histogram.
 
 — Implementer (zai-coding-plan/glm-5.3), with fixture-check refinement by Codex
+
+## Cargo fields in behavior rules
+
+Follow-up dated 2026-11-30. The corpus contains 617 selected scenario
+rules and 99 standalone `.bca` rules. Both use 188-byte records.
+[#8](https://github.com/diegoami/rt3engine/issues/8)
+
+| Record offset | Measured field |
+| --- | --- |
+| `+0` | Little-endian u32 kind, observed 0 or 1 |
+| `+4` | Little-endian f32 quantity |
+| `+8` | 20-byte output-name or text field |
+| `+28` | Little-endian u32 output cargo index for kind 0 |
+| `+44` | Little-endian u32 input count |
+| `+48` | Five 28-byte positions, selected by the input count |
+
+Each selected input position holds a 20-byte cargo name, a u32 cargo
+index at input `+20`, and an f32 quantity at input `+24`. The named
+fields are NUL-terminated and match the installed `.cty` headers
+case-insensitively.
+
+The standalone loader reads the full record at `0x004121f3`. For kind
+0 it looks up the output name and writes the returned cargo index at
+`+28` (`0x00412209..0x00412215`). It uses the input count and a
+28-byte stride to look up each selected input and write its index
+(`0x00412245..0x004122b1`). The lookup at `0x0041e9f0` compares
+names in the cargo catalogue. The path at `0x00412700` loads the input
+quantity as f32. The kind-0 path without inputs loads the output
+quantity at `0x004127dc`.
+
+| Source | Kind 0 with 0, 1, 2 inputs | Kind 1 with 1 input | Kind-1 field at `+8` |
+| --- | --- | ---: | --- |
+| 43 maps | 202, 88, 0 | 327 | Empty |
+| 67 standalone `.bca` files | 20, 38, 6 | 35 | NUL-terminated braced text |
+
+The map quantities span 1.0–26.0 for kind-0 outputs and 1.0–36.0 for
+inputs. The standalone ranges are 0.06–3.0 and 0.01–6.0, respectively.
+Both corpora store zero at `+4` for kind 1.
+
+The 705 named map references use a stable index per cargo name across
+the corpus. Each index equals the one-based position in the installed
+catalogue sorted by case-insensitive name. The `.cty` files' stored
+indices represent a different ordering. All 149 named standalone
+references hold zero before the loader resolves their names.
+
+Set `RT3_HOME` and run
+`cargo test -p rt3-kit checks_behavior_rules_in_maps_and_catalogue` to
+check both corpora. The test verifies the measured profiles, names,
+indices and quantity ranges. Quantity units, text execution, rule
+activation and the remaining fields are open.
+
+— Implementer (zai-coding-plan/glm-5.3), with independent corpus measurements by Codex
 
 ## Open
 

@@ -171,28 +171,34 @@ mod tests {
         assert!(GmpMap::from_bytes(Path::new("t.gmp"), &d[..100]).is_err());
     }
 
-    fn count_scenario_slots(map: &str, bytes: &[u8], bins: &mut [usize; 6]) {
-        const FRAME_AT: usize = 974;
+    const SCENARIO_FRAME_AT: usize = 974;
+    const SCENARIO_PAYLOAD_AT: usize = SCENARIO_FRAME_AT + 4;
+    const SCENARIO_CLOSE_AT: usize = SCENARIO_PAYLOAD_AT + MAP_RECORD_LEN;
+    const SCENARIO_SLOT_BYTES: usize = 0x4e1;
+
+    fn scenario_slots<'a>(map: &str, bytes: &'a [u8]) -> &'a [[u8; SCENARIO_SLOT_BYTES]] {
         const SLOT_TABLE_AT: usize = 0x0fe3;
-        const SLOT_BYTES: usize = 0x4e1;
         const SLOT_COUNT: usize = 12;
 
-        let payload_at = FRAME_AT + 4;
-        let close_at = payload_at + MAP_RECORD_LEN;
         assert!(
-            bytes.get(FRAME_AT..payload_at) == Some(0x32c8u32.to_le_bytes().as_slice()),
-            "{map}: missing opening tag at byte {FRAME_AT}"
+            bytes.get(SCENARIO_FRAME_AT..SCENARIO_PAYLOAD_AT)
+                == Some(0x32c8u32.to_le_bytes().as_slice()),
+            "{map}: missing opening tag at byte {SCENARIO_FRAME_AT}"
         );
         assert!(
-            bytes.get(close_at..close_at + 4) == Some(0x32c9u32.to_le_bytes().as_slice()),
-            "{map}: missing closing tag at byte {close_at}"
+            bytes.get(SCENARIO_CLOSE_AT..SCENARIO_CLOSE_AT + 4)
+                == Some(0x32c9u32.to_le_bytes().as_slice()),
+            "{map}: missing closing tag at byte {SCENARIO_CLOSE_AT}"
         );
 
         // The payload starts at object +4. The slot table starts at object +0xfe7.
-        let payload = &bytes[payload_at..close_at];
-        let table = &payload[SLOT_TABLE_AT..SLOT_TABLE_AT + SLOT_COUNT * SLOT_BYTES];
-        let (slots, _) = table.as_chunks::<SLOT_BYTES>();
-        for (index, slot) in slots.iter().enumerate() {
+        let payload = &bytes[SCENARIO_PAYLOAD_AT..SCENARIO_CLOSE_AT];
+        let table = &payload[SLOT_TABLE_AT..SLOT_TABLE_AT + SLOT_COUNT * SCENARIO_SLOT_BYTES];
+        table.as_chunks::<SCENARIO_SLOT_BYTES>().0
+    }
+
+    fn count_scenario_slots(map: &str, bytes: &[u8], bins: &mut [usize; 6]) {
+        for (index, slot) in scenario_slots(map, bytes).iter().enumerate() {
             let label_field = &slot[..61];
             let end = label_field
                 .iter()
@@ -265,5 +271,147 @@ mod tests {
             [340, 30, 17, 20, 52, 57],
             "tagged-frame rule counts 0..=5 across all shipped maps"
         );
+    }
+
+    #[derive(Clone, Copy)]
+    enum RuleSource {
+        Scenario,
+        Catalogue,
+    }
+
+    fn check_cargo_reference(field: &[u8], cargo: &[Vec<u8>], source: RuleSource) {
+        let end = field[..20]
+            .iter()
+            .position(|&byte| byte == 0)
+            .expect("cargo name terminator");
+        let name = field[..end].to_ascii_lowercase();
+        let position = cargo.binary_search(&name).expect("installed cargo name");
+        let stored = u32::from_le_bytes(field[20..24].try_into().unwrap());
+        let expected = match source {
+            RuleSource::Scenario => position as u32 + 1,
+            RuleSource::Catalogue => 0,
+        };
+        assert_eq!(stored, expected, "stored cargo index");
+    }
+
+    fn check_rule(
+        rule: &[u8; 188],
+        cargo: &[Vec<u8>],
+        source: RuleSource,
+        bins: &mut [[usize; 6]; 2],
+    ) {
+        let u32_at = |offset| u32::from_le_bytes(rule[offset..offset + 4].try_into().unwrap());
+        let f32_at = |offset| f32::from_bits(u32_at(offset));
+        let kind = u32_at(0) as usize;
+        let count = u32_at(44) as usize;
+        assert!(
+            kind < bins.len() && count < bins[kind].len(),
+            "rule kind and input count"
+        );
+        bins[kind][count] += 1;
+
+        let (output_range, input_range) = match source {
+            RuleSource::Scenario => (1.0..=26.0, 1.0..=36.0),
+            RuleSource::Catalogue => (0.06..=3.0, 0.01..=6.0),
+        };
+        if kind == 0 {
+            check_cargo_reference(&rule[8..32], cargo, source);
+            assert!(output_range.contains(&f32_at(4)), "output amount");
+        } else {
+            assert_eq!(f32_at(4), 0.0, "kind-1 output word");
+            let field = &rule[8..28];
+            let end = field
+                .iter()
+                .position(|&byte| byte == 0)
+                .expect("kind-1 field terminator");
+            let text = &field[..end];
+            match source {
+                RuleSource::Scenario => assert!(text.is_empty(), "scenario kind-1 field"),
+                RuleSource::Catalogue => assert!(
+                    text.starts_with(b"{") && text.ends_with(b"}") && text.is_ascii(),
+                    "catalogue kind-1 field"
+                ),
+            }
+        }
+        for input in rule[48..48 + 28 * count].as_chunks::<28>().0 {
+            check_cargo_reference(input, cargo, source);
+            let quantity = f32::from_le_bytes(input[24..28].try_into().unwrap());
+            assert!(input_range.contains(&quantity), "input amount");
+        }
+    }
+
+    #[test]
+    fn checks_behavior_rules_in_maps_and_catalogue() {
+        use crate::typed::{scan_family, BuildingBehavior, CargoType};
+        use std::io::Read;
+
+        let Some(home) = std::env::var_os("RT3_HOME") else {
+            eprintln!("RT3_HOME unset; skipping behavior rule check");
+            return;
+        };
+        let home = std::path::PathBuf::from(home);
+        let scan = scan_family(&home.join("Data/CargoTypes"), "cty", CargoType::parse);
+        assert!(scan.failures.is_empty(), "cargo types must parse");
+        let mut cargo: Vec<_> = scan
+            .records
+            .iter()
+            .map(|(_, cargo)| cargo.name.as_bytes().to_ascii_lowercase())
+            .collect();
+        cargo.sort_unstable();
+        assert_eq!(cargo.len(), 41);
+
+        let mut map_bins = [[0; 6]; 2];
+        let mut maps = 0;
+        for folder in ["maps", "Data/Tutorial"] {
+            for entry in fs::read_dir(home.join(folder)).expect("maps directory") {
+                let path = entry.expect("map directory entry").path();
+                if !path
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("gmp"))
+                {
+                    continue;
+                }
+                maps += 1;
+                let map = path.file_name().unwrap().to_string_lossy();
+                let mut bytes = vec![0; SCENARIO_CLOSE_AT + 4];
+                fs::File::open(&path)
+                    .expect("map")
+                    .read_exact(&mut bytes)
+                    .expect("tagged frame");
+                for slot in scenario_slots(&map, &bytes) {
+                    let count = u32::from_le_bytes(slot[61..65].try_into().unwrap()) as usize;
+                    assert!(count <= 5, "{map}: scenario rule count");
+                    for rule in slot[65..65 + 188 * count].as_chunks::<188>().0 {
+                        check_rule(rule, &cargo, RuleSource::Scenario, &mut map_bins);
+                    }
+                }
+            }
+        }
+        assert_eq!(maps, 43);
+        assert_eq!(map_bins, [[202, 88, 0, 0, 0, 0], [0, 327, 0, 0, 0, 0]]);
+
+        let mut bca_bins = [[0; 6]; 2];
+        let mut catalogue = 0;
+        for entry in fs::read_dir(home.join("Data/BuildingTypes")).expect("building directory") {
+            let path = entry.expect("building directory entry").path();
+            if !path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("bca"))
+            {
+                continue;
+            }
+            catalogue += 1;
+            let data = fs::read(&path).expect("behavior file");
+            let behavior = BuildingBehavior::parse(&path, &data)
+                .unwrap_or_else(|_| panic!("behavior file framing"));
+            for rule in data[55..55 + 188 * behavior.count as usize]
+                .as_chunks::<188>()
+                .0
+            {
+                check_rule(rule, &cargo, RuleSource::Catalogue, &mut bca_bins);
+            }
+        }
+        assert_eq!(catalogue, 67);
+        assert_eq!(bca_bins, [[20, 38, 6, 0, 0, 0], [0, 35, 0, 0, 0, 0]]);
     }
 }
