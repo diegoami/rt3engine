@@ -4,7 +4,9 @@ Claim level: **structural parse and raw label extraction for all 43
 shipped maps**. Established 2026-11-24, milestone 3b, issue
 [#8](https://github.com/diegoami/rt3engine/issues/8). Implemented as
 `rt3_kit::cities`; per-map summaries are the `cities` objects in
-[terrain-scan-v1.json](terrain-scan-v1.json).
+[terrain-scan-v1.json](terrain-scan-v1.json). The
+[2026-11-30 correction](#per-city-marker-stream-correction) extends the
+record with the per-city marker and coordinate evidence.
 
 ## Provenance
 
@@ -55,6 +57,84 @@ Germantown, plus South Bend and Louisville in Mississippi Valley. The
 parser does not silently trim or normalize them. A regression checks
 this exact count as well as Dublin, Manchester, all map totals and every
 blob size.
+
+## Per-city marker stream correction
+
+Correction dated 2026-11-30. The original open item below named an
+unparsed region between `0x520a` and `0x520b`. A forward walk identifies
+one marker and one nested collection for each active city. The marker
+starts at `0x55f1` and ends at `0x55f3`. The stream is byte-packed, so the
+first word-aligned survey undercounted its tags. [#58](https://github.com/diegoami/rt3engine/issues/58)
+
+### Provenance
+
+- The city DB reader `RT3.exe 0x00421510` ends the fixed collection at
+  `0x520a` and dispatches once per active city through vtable slot `+0x40`.
+- The city wrapper's vtable at `0x005c9a28` resolves `+0x40` to `0x0041f5c0`
+  and `+0x48` to `0x00455870`.
+- `0x0041f5c0` calls the marker reader `0x00455fc0`, then initializes and
+  reads a nested fixed collection with `0x00518b90` and `0x00518680` — the
+  generic collection reader the city collection itself uses.
+- `0x00455fc0` parses the `0x55f2` payload through slot `+0x48`, that is
+  `0x00455870`, which reads six consecutive four-byte values.
+
+### Measured framing
+
+Method: a read-only sweep of the 43 installed maps, walking forward from
+each city collection's `0x520a` end tag. One marker group per active city:
+
+```text
+u32 0x520a
+repeat once per active city:
+    u32 0x55f1
+    3 × (u8 length + bytes)      observed lengths below 0x80
+    u32 0x55f2
+    26 payload bytes: 6 × finite f32 + u16 1
+    u32 0x55f3
+    u32 1, 34, 2, 2
+    u32 nested capacity, nested active, 0
+    u32 level[4][3] = (1,0,0), (0,0,0), (0,0,0), (0,0,0)
+    u8 absent[(nested capacity + 8) >> 3]
+    34 × nested active record bytes
+u32 0x520b
+```
+
+Across the 43 maps: **3,726 marker groups** — exactly one per active city,
+matching every map's city active count — and **26,865 nested records**, with
+nested capacities from 2 to 90. The walk lands on `0x520b` exactly in every
+map. The clear bits of the absence mask over the declared nested capacity
+equal the nested active count. In 114 groups the capacity is divisible by
+eight, which exercises the extra byte in `(capacity + 8) >> 3`. The first
+length-prefixed field is nine ASCII bytes beginning `Marker` in every
+group. The other two fields are empty.
+
+### City coordinate cross-check
+
+The first three f32 values after `0x55f2` are byte-identical to the group
+at `+482/+486/+490` in the corresponding 905-byte city blob in all
+3,726 records. The reader passes these three values to `0x0052e8b0`,
+which stores them in consecutive object fields. This identifies a
+position anchor in both serialized views. The latter three f32 values
+are zero in every group and go to `0x00530720`. Axis calibration,
+population, the remaining marker fields, and the nested records' roles
+remain open. [#8](https://github.com/diegoami/rt3engine/issues/8)
+
+### Reproduce the correction
+
+Set `RT3_HOME` to the original installation and run from the checkout.
+
+```sh
+cargo test -p rt3-kit cities::tests -- --nocapture
+objdump -d --no-show-raw-insn --start-address=0x41f5c0 --stop-address=0x41f648 "$RT3_HOME/RT3.exe"
+objdump -d --no-show-raw-insn --start-address=0x455870 --stop-address=0x455923 "$RT3_HOME/RT3.exe"
+```
+
+`reads_all_shipped_city_marker_streams` checks a marker and nested collection
+for each active record and verifies the coordinate group before consuming
+the payload. It asserts totals of 3,726 marker groups and 26,865 nested
+records and stops exactly at the city section's closing tag in every map.
+
+— Implementer (zai-coding-plan/glm-5.3), with coordinate verification by Codex
 
 ## Open
 
