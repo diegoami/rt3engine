@@ -135,6 +135,117 @@ mod tests {
         data
     }
 
+    /// The 43 shipped `.gmp` maps behind `RT3_HOME`.
+    fn installed_map_paths(home: &str) -> Vec<std::path::PathBuf> {
+        let mut paths = Vec::new();
+        for dir in ["maps", "Data/Tutorial"] {
+            paths.extend(
+                fs::read_dir(std::path::Path::new(home).join(dir))
+                    .unwrap()
+                    .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+                    .filter(|path| path.extension().and_then(|e| e.to_str()) == Some("gmp")),
+            );
+        }
+        paths.sort();
+        paths
+    }
+
+    /// Forward structural walk of the per-city marker stream that issue
+    /// [#58](https://github.com/diegoami/rt3engine/issues/58) measures between
+    /// the city collection's `0x520a` end tag and the `0x520b` terminator.
+    /// One marker group per active city: a `0x55f1` tag, three
+    /// one-byte-length fields, a `0x55f2` tag with a 26-byte payload (six
+    /// f32 values and a trailing u16), the `0x55f3` end tag, and then a
+    /// separate nested fixed collection. Returns the nested-record count.
+    fn walk_city_markers(bytes: &[u8], collection: &CityCollection) -> Option<usize> {
+        if u32_at(bytes, collection.end_offset)? != 0x520a {
+            return None;
+        }
+        let mut off = collection.end_offset.checked_add(4)?;
+        let mut nested = 0;
+        for city in &collection.records {
+            if u32_at(bytes, off)? != 0x55f1 {
+                return None;
+            }
+            off = off.checked_add(4)?;
+            // Three one-byte-length fields. The corpus never sets the high
+            // bit, which the original blob reader treats as a continuation.
+            for _ in 0..3 {
+                let length = take(bytes, &mut off, 1)?[0];
+                if length >= 0x80 {
+                    return None;
+                }
+                take(bytes, &mut off, usize::from(length))?;
+            }
+            if u32_at(bytes, off)? != 0x55f2 {
+                return None;
+            }
+            off = off.checked_add(4)?;
+            // The first three f32 values also occur at +482 in the base city blob.
+            if bytes.get(off..off.checked_add(12)?)? != city.data.get(482..494)? {
+                return None;
+            }
+            // 26-byte payload: six f32 values (finite across the corpus),
+            // then one trailing u16.
+            for _ in 0..6 {
+                let value: [u8; 4] = take(bytes, &mut off, 4)?.try_into().ok()?;
+                if !f32::from_le_bytes(value).is_finite() {
+                    return None;
+                }
+            }
+            let tail: [u8; 2] = take(bytes, &mut off, 2)?.try_into().ok()?;
+            if u16::from_le_bytes(tail) != 1 {
+                return None;
+            }
+            // `0x55f3` terminates the marker; a separate nested fixed
+            // collection follows it.
+            if u32_at(bytes, off)? != 0x55f3 {
+                return None;
+            }
+            off = off.checked_add(4)?;
+            // Nested header: 19 words (76 bytes) — 1, 34, 2, 2, capacity,
+            // active, 0 — then four level triples with only level 0 set.
+            // The 34 matches the record byte stride below; no field meaning
+            // is inferred from the match.
+            let mut header = [0u32; 19];
+            for (index, word) in header.iter_mut().enumerate() {
+                *word = u32_at(bytes, off.checked_add(index * 4)?)?;
+            }
+            if header[..4] != [1, 34, 2, 2] || header[6] != 0 {
+                return None;
+            }
+            let (capacity, active) = (header[4] as usize, header[5] as usize);
+            if active > capacity {
+                return None;
+            }
+            for level in 0..4 {
+                let triple = 7 + level * 3;
+                if header[triple] != u32::from(level == 0)
+                    || header[triple + 1] != 0
+                    || header[triple + 2] != 0
+                {
+                    return None;
+                }
+            }
+            off = off.checked_add(76)?;
+            // Absence mask: (capacity + 8) >> 3 bytes, with clear bits over
+            // the declared capacity counting the active records.
+            let mask = take(bytes, &mut off, capacity.checked_add(8)? >> 3)?;
+            let mut clear = 0;
+            for slot in 0..capacity {
+                if mask[slot / 8] & (1 << (slot % 8)) == 0 {
+                    clear += 1;
+                }
+            }
+            if clear != active {
+                return None;
+            }
+            take(bytes, &mut off, active.checked_mul(34)?)?;
+            nested += active;
+        }
+        (u32_at(bytes, off)? == 0x520b).then_some(nested)
+    }
+
     #[test]
     fn reads_sparse_city_slots_and_raw_labels() {
         let mut bytes = vec![0u8; 0x3000];
@@ -190,16 +301,7 @@ mod tests {
             eprintln!("RT3_HOME unset; skipping install-backed city check");
             return;
         };
-        let mut paths = Vec::new();
-        for dir in ["maps", "Data/Tutorial"] {
-            paths.extend(
-                fs::read_dir(std::path::Path::new(&home).join(dir))
-                    .unwrap()
-                    .filter_map(|e| e.ok().map(|e| e.path()))
-                    .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("gmp")),
-            );
-        }
-        paths.sort();
+        let paths = installed_map_paths(&home);
         assert_eq!(paths.len(), 43);
         let mut total = 0;
         let mut control_prefixed = 0;
@@ -236,5 +338,27 @@ mod tests {
         assert_eq!(total, 3_726);
         assert_eq!(control_prefixed, 3);
         assert!(dublin && manchester);
+    }
+
+    #[test]
+    fn reads_all_shipped_city_marker_streams() {
+        let Ok(home) = std::env::var("RT3_HOME") else {
+            eprintln!("RT3_HOME unset; skipping install-backed city-marker check");
+            return;
+        };
+        let paths = installed_map_paths(&home);
+        assert_eq!(paths.len(), 43);
+        let mut groups = 0;
+        let mut nested = 0;
+        for path in paths {
+            let map = path.file_name().unwrap().to_string_lossy();
+            let bytes = fs::read(&path).unwrap_or_else(|_| panic!("read {map}"));
+            let collection = read(&bytes).unwrap_or_else(|| panic!("{map}: no city collection"));
+            nested += walk_city_markers(&bytes, &collection)
+                .unwrap_or_else(|| panic!("{map}: city-marker framing or coordinate mismatch"));
+            groups += collection.records.len();
+        }
+        assert_eq!(groups, 3_726);
+        assert_eq!(nested, 26_865);
     }
 }
