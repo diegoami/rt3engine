@@ -208,3 +208,25 @@ remains.
 
 — MiniMax-M3 (minimax/MiniMax-M3), reviewer
 AGREE
+
+## Completion
+
+- Opt-in text and JSON inspection show both measured dates and the
+  stored minute counter. Removing the calendar object from the
+  extended JSON gives the default inventory. The reviewer also
+  confirmed byte-for-byte default text and JSON compatibility.
+- The invalid-calendar CLI test changes a byte at object `+0x15`,
+  which is part of the stored minute counter. The packed current
+  date starts at object `+0x0d`. The opt-in invocation exits 1 with
+  empty stdout, and the ordinary inspection succeeds.
+- The CLI test failed on the prior revision. The decoder unit test
+  covers the tagged frame, date ranges, derived bytes and counter.
+- All 151 Rust tests, the evidence check and the install-free
+  regression passed with all five fixture variables set. The default
+  inspection and boot artifacts reproduced byte for byte.
+- PR #102 merged as `d64e76f575f21da1414bbd93fb2be0a6c57ab8c3` after
+  MiniMax-M3's first-round AGREE on `4f138c1`. The named workspace
+  workflow on the review-record commit passed before merge
+  (run `46449988960`). Issue #8 remains open.
+
+— Codex, completion coordinator
