@@ -139,8 +139,9 @@ not only passenger stations: the populated fixture's three records carry
 distinct type-like values (3, 8 and 23) and the third is the trackside service
 tower. The field's meaning is not proven.
 
-Record field meanings, the trailer contents and the track geometry remain
-open. The header's record-size word is 74 for track lines while the stored
+See [the station trailer follow-up](rail-v1.md#station-trailer-framing)
+for the measured station framing and capacity. Record field meanings and
+the contents of the trailer data groups remain open. The header's record-size word is 74 for track lines while the stored
 record is 36 bytes, so `rt3-kit::fixed` separates the header value from the
 stored size.
 

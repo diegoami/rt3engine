@@ -28,7 +28,7 @@ pub fn stations(bytes: &[u8]) -> Option<FixedBlobCollection> {
             header_record_bytes: STATION_RECORD_BYTES as u32,
             nominal_slots: 10,
             header_flag: Some(0),
-            max_capacity: 16,
+            max_capacity: 70,
             end_tags: 2,
             trailer: true,
             end: [0x4a3a, 0x4a3b],
@@ -419,10 +419,124 @@ mod tests {
         assert_eq!(track.records.len(), 61);
         assert_eq!(track_lines.records.len(), 5);
         assert_eq!(stations.trailer.len(), 867);
+        assert_eq!(
+            check_station_trailer_framing("populated save", &stations),
+            [261, 228, 378]
+        );
         assert_eq!(cars.trailer.len(), 718);
         assert_eq!(trains.trailer.len(), 110);
         assert_eq!(track.trailer.len(), 339);
         assert!(track_lines.trailer.is_empty());
+    }
+
+    // Offsets of the counts the executable takes from each station record.
+    fn check_station_trailer_framing(label: &str, collection: &FixedBlobCollection) -> Vec<usize> {
+        fn word(bytes: &[u8], offset: usize) -> u32 {
+            u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap())
+        }
+
+        let mut trailer = collection.trailer.as_slice();
+        let mut sizes = Vec::new();
+        for (index, record) in collection.records.iter().enumerate() {
+            assert!(trailer.len() >= 12, "{label}: station trailer {index}");
+            assert_eq!(word(trailer, 0), 0x4e21, "{label}: station trailer {index}");
+            let count = word(trailer, 4);
+            assert_eq!(word(&record.data, 0x462), count, "{label}: six-byte count");
+
+            let five_byte_count = word(&record.data, 0x30) as usize;
+            let eight_byte_counts = (0..5)
+                .map(|group| word(&record.data, 0x590 + 4 * group) as usize)
+                .sum::<usize>();
+            let twelve_byte_count = word(&record.data, 0x38) as usize;
+            let close = 8
+                + 6 * count as usize
+                + 15 * five_byte_count
+                + 8 * eight_byte_counts
+                + 12 * twelve_byte_count;
+            assert!(
+                close + 4 <= trailer.len(),
+                "{label}: station trailer {index} length"
+            );
+            assert_eq!(
+                word(trailer, close),
+                0x4e24,
+                "{label}: station trailer {index}"
+            );
+            sizes.push(close + 4);
+            trailer = &trailer[close + 4..];
+        }
+        assert!(trailer.is_empty(), "{label}: surplus station trailer bytes");
+        sizes
+    }
+
+    #[test]
+    fn reads_station_framing_in_shipped_maps() {
+        let Some(home) = std::env::var_os("RT3_HOME") else {
+            eprintln!("RT3_HOME unset; skipping shipped station trailer check");
+            return;
+        };
+        let home = std::path::PathBuf::from(home);
+        let mut populated = Vec::new();
+        let mut maps = 0;
+        for directory in ["maps", "Data/Tutorial"] {
+            for entry in fs::read_dir(home.join(directory)).expect("map directory") {
+                let path = entry.expect("map directory entry").path();
+                if !path
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("gmp"))
+                {
+                    continue;
+                }
+                maps += 1;
+                let name = path.file_stem().unwrap().to_string_lossy();
+                let bytes = fs::read(&path).unwrap_or_else(|_| panic!("read {name}"));
+                let stations =
+                    stations(&bytes).unwrap_or_else(|| panic!("{name}: station collection"));
+                check_station_trailer_framing(&name, &stations);
+                if !stations.records.is_empty() {
+                    populated.push((
+                        name.into_owned(),
+                        stations.capacity,
+                        stations.records.len(),
+                        stations.trailer.len(),
+                    ));
+                }
+            }
+        }
+        assert_eq!(maps, 43);
+        populated.sort_unstable();
+        let measured: Vec<_> = populated
+            .iter()
+            .map(|(name, slots, records, length)| (name.as_str(), *slots, *records, *length))
+            .collect();
+        assert_eq!(
+            measured,
+            [
+                ("East Coast, USA", 10, 8, 3111),
+                ("Eastern Canada", 10, 1, 318),
+                ("Greenland Growing", 70, 54, 13662),
+                ("Japan Trembles", 30, 23, 8487),
+                ("Poland", 30, 14, 4200),
+                ("Rhodes Unfinished", 10, 1, 318),
+                ("Southern Pacific", 50, 38, 9174),
+                ("Tutorial_2", 30, 20, 8652),
+                ("War Effort", 70, 63, 24228),
+            ]
+        );
+    }
+
+    #[test]
+    fn enforces_station_slot_limit() {
+        let make = |capacity| {
+            let mut bytes = vec![0; 0x3000];
+            header(&mut bytes, 0x332a, 0x4a9d, 1549, 10, capacity, 0);
+            bytes.resize(bytes.len() + ((capacity + 8) >> 3) as usize, 0xff);
+            push_u32(&mut bytes, 0x4a3a);
+            push_u32(&mut bytes, 0x4a3b);
+            bytes
+        };
+        assert_eq!(stations(&make(70)).expect("70 station slots").capacity, 70);
+        assert!(stations(&make(71)).is_none());
     }
 
     #[test]
