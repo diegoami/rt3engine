@@ -5,6 +5,9 @@ model, not a recovered game semantic. Established 2026-11-27, milestone 6,
 from the rail readers landed in PR #63 and the field decode in
 [#62](https://github.com/diegoami/rt3engine/issues/62).
 
+[The 2026-11-30 correction](#measured-track-footprint-correction) revises
+the original record below.
+
 ## Proven layout
 
 Each track record is a sparse blob of **599 bytes**. The first 12 bytes are a
@@ -36,7 +39,11 @@ pieces**: a single path from the Bath end to the Gloucester end. That is a
 declared reading of the measured origins; the owner's ground truth (one line,
 no branch) agrees, but the game's own connectivity is not claimed.
 
-## Open
+## Open in the original v1 record
+
+The 2026-11-30 correction supersedes the first two bullets about blob
+layout. See [remaining questions](#remaining-questions) for the current
+status of those fields and the station link.
 
 - The axis order and meaning of the three origin components.
 - The piece orientation/endpoint fields at `+24` … `+60` and the `-131072`
@@ -52,3 +59,85 @@ export RT3_HOME="${RT3_HOME:?set RT3_HOME to the installation root}"
 export RT3_TRACK_SAVE="review-tmp/saves/b1.gms"
 cargo test -p rt3-kit rail
 ```
+
+## Measured track footprint correction
+
+Correction dated 2026-11-30. The original layout grouped `+20` with
+`+12/+16` as an origin triple. Measurements for [#62](https://github.com/diegoami/rt3engine/issues/62)
+identify the following little-endian f32 fields at offsets inside each blob.
+
+| Offsets | Measured role |
+| --- | --- |
+| `+12/+16` | Two-component anchor |
+| `+20/+32/+44/+56` | Starts of four three-component corners |
+
+The anchor matches the centroid of corner components 0 and 2. In all 61
+599-byte records of the populated save, the distance from the anchor to
+that centroid is below **0.002 units** (maximum observed **0.001092**).
+Matching the edge at `+20/+32` to the reversed edge at `+56/+44` on other
+pieces yields 60 exact matches, including **4→10** and
+**60→5** between the runs above. Pieces 0 and 9 each have degree 1. The
+other 59 pieces each have degree 2.
+
+The executable confirms where the base records end. The section reader
+`0x493be0` calls the generic collection reader `0x518680` at `0x493c10`
+before seeking `0x38a6`. It calls `0x48dcf0` at `0x493c7e` within the
+per-piece trailer loop before seeking `0x38a7`. The original description
+attributed the base record read to the trailer routine. Separately,
+`0x489e90` calls `0x5394b0`, which copies four triples from in-memory
+offsets `0x14/0x20/0x2c/0x38`. Those offsets coincide with the serialized
+positions measured in the fixtures. The measurements establish the blob
+layout independently of the in-memory copy.
+
+### Shipped-map corroboration
+
+The same offsets fit 1,548 track pieces from five shipped maps. The midpoint
+of the four corners in components 0 and 2 is within 0.003 units of the
+`+12/+16` pair in every record. The `RT3_HOME` fixture check verifies the
+observed blob sizes and counts.
+
+| Shipped map | Version | Records | Bytes per record | Edges shared by three pieces |
+| --- | ---: | ---: | ---: | ---: |
+| Dutchlantis | 9701 | 50 | 599 | 0 |
+| East Coast, USA | 9701 | 555 | 599 | 2 |
+| Eastern Canada | 9701 | 36 | 599 | 0 |
+| Rhodes Unfinished | 9701 | 75 | 600 | 1 |
+| Tutorial_2 | 9609 | 832 | 599 | 2 |
+
+A shared edge has two identical three-component endpoints, in either order.
+Edges shared by three pieces require further evidence to determine original
+junction routing. The map results corroborate the geometry seen in the save.
+
+The existing reader covers the five map fixtures in this check. Five
+other shipped version-9701 maps include track collections with capacities
+of 2,000–6,500, above the sparse reader's current 1,024-slot limit.
+
+### Remaining questions
+
+- The corner triples occupy `+20` through `+64`. Their fixture geometry
+  establishes the horizontal anchor and shared edges. The exact axis
+  semantics, any separate orientation field, and the purpose of the
+  `-131072` sentinel observed at `+68` remain open.
+- The original junction routing, station positions, and station-to-path
+  links remain open.
+
+The engine's declared graph uses the values at `+12/+16/+20`. The first
+two form the anchor and the third is the first corner's first component.
+The footprint check lives in the rail test module.
+
+### Reproduce the correction
+
+Set `RT3_HOME` to the original installation and run this from the checkout.
+
+```sh
+export RT3_TRACK_SAVE=review-tmp/saves/b1.gms
+cargo test -p rt3-kit rail::tests -- --nocapture
+objdump -d --no-show-raw-insn --start-address=0x493be0 --stop-address=0x493ce0 "$RT3_HOME/RT3.exe"
+objdump -d --no-show-raw-insn --start-address=0x489e90 --stop-address=0x489f33 "$RT3_HOME/RT3.exe"
+objdump -d --no-show-raw-insn --start-address=0x5394b0 --stop-address=0x539521 "$RT3_HOME/RT3.exe"
+```
+
+The save and shipped-map checks require `RT3_TRACK_SAVE` and `RT3_HOME`,
+respectively.
+
+— Implementer (zai-coding-plan/glm-5.3), with shipped-map verification by Codex
