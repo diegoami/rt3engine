@@ -244,6 +244,54 @@ mod tests {
         }
     }
 
+    /// Measured corner geometry of one track record: the anchor pair at blob
+    /// offsets `+12/+16` and the four corner triples at `+20/+32/+44/+56`.
+    ///
+    /// This is the measured framing of the [#62] geometry decode; the
+    /// production graph keeps reading its declared origin triple at `+12`.
+    ///
+    /// [#62]: https://github.com/diegoami/rt3engine/issues/62
+    struct PieceCorners {
+        anchor: [f32; 2],
+        corners: [[f32; 3]; 4],
+    }
+
+    impl PieceCorners {
+        fn horizontal_center_error(&self) -> f64 {
+            let [center_x, center_y] = [0, 2].map(|axis| {
+                let sum: f64 = self
+                    .corners
+                    .iter()
+                    .map(|point| f64::from(point[axis]))
+                    .sum();
+                sum / 4.0
+            });
+            (f64::from(self.anchor[0]) - center_x).hypot(f64::from(self.anchor[1]) - center_y)
+        }
+    }
+
+    fn piece_corners(data: &[u8]) -> Option<PieceCorners> {
+        fn word(data: &[u8], offset: usize) -> Option<f32> {
+            let value = f32::from_le_bytes(data.get(offset..offset + 4)?.try_into().ok()?);
+            value.is_finite().then_some(value)
+        }
+        fn triple(data: &[u8], offset: usize) -> Option<[f32; 3]> {
+            Some([
+                word(data, offset)?,
+                word(data, offset + 4)?,
+                word(data, offset + 8)?,
+            ])
+        }
+        let mut corners = [[0.0f32; 3]; 4];
+        for (corner, offset) in corners.iter_mut().zip([20, 32, 44, 56]) {
+            *corner = triple(data, offset)?;
+        }
+        Some(PieceCorners {
+            anchor: [word(data, 12)?, word(data, 16)?],
+            corners,
+        })
+    }
+
     #[test]
     fn reads_fixed_framing_with_a_raw_trailer() {
         let mut bytes = vec![0u8; 0x3000];
@@ -425,5 +473,119 @@ mod tests {
         assert!(graph.joins.contains(&(4, 10)));
         assert!(graph.joins.contains(&(60, 5)));
         assert_eq!(graph.edges().len(), 60);
+    }
+
+    #[test]
+    fn decodes_piece_corner_geometry_from_the_populated_fixture() {
+        let Ok(path) = std::env::var("RT3_TRACK_SAVE") else {
+            eprintln!("RT3_TRACK_SAVE unset; skipping populated track geometry check");
+            return;
+        };
+        let path = std::path::PathBuf::from(path);
+        let path = if path.is_absolute() {
+            path
+        } else {
+            let repo = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+            let candidate = repo.join(&path);
+            if candidate.exists() {
+                candidate
+            } else {
+                path
+            }
+        };
+        let bytes = fs::read(&path).expect("track fixture");
+        let track = track(&bytes).expect("track collection");
+        assert_eq!(track.records.len(), 61);
+        let mut pieces = Vec::new();
+        for record in &track.records {
+            assert_eq!(record.data.len(), 599);
+            let piece = piece_corners(&record.data).expect("piece corners");
+            let error = piece.horizontal_center_error();
+            assert!(
+                error < 0.002,
+                "slot {}: centroid error {error}",
+                record.slot
+            );
+            pieces.push(piece);
+        }
+
+        // A piece's front edge (the corner pair at +20/+32) that exactly
+        // equals another piece's back edge (the corner pair at +56/+44,
+        // reversed) links the two pieces. The comparison is exact: this
+        // fixture serializes a shared edge as identical f32 values.
+        let mut links = Vec::new();
+        for (i, piece) in pieces.iter().enumerate() {
+            for (j, other) in pieces.iter().enumerate() {
+                if i != j
+                    && piece.corners[0] == other.corners[3]
+                    && piece.corners[1] == other.corners[2]
+                {
+                    links.push((i, j));
+                }
+            }
+        }
+        let mut expected: Vec<(usize, usize)> = Vec::new();
+        for run in [0..5, 5..10, 10..61] {
+            for piece in run.start..run.end - 1 {
+                expected.push((piece, piece + 1));
+            }
+        }
+        expected.extend([(4, 10), (60, 5)]);
+        links.sort_unstable();
+        expected.sort_unstable();
+        assert_eq!(links, expected);
+
+        // The links form one path: degree 1 only at the endpoint pieces 0
+        // and 9, degree 2 everywhere else.
+        let mut degrees = vec![0usize; pieces.len()];
+        for &(a, b) in &links {
+            degrees[a] += 1;
+            degrees[b] += 1;
+        }
+        let endpoints: Vec<usize> = (0..degrees.len())
+            .filter(|&piece| degrees[piece] == 1)
+            .collect();
+        assert_eq!(endpoints, vec![0, 9]);
+        assert!(degrees.iter().all(|&degree| matches!(degree, 1 | 2)));
+    }
+
+    #[test]
+    fn corroborates_track_footprints_in_shipped_maps() {
+        let Some(home) = std::env::var_os("RT3_HOME") else {
+            eprintln!("RT3_HOME unset; skipping shipped track footprint check");
+            return;
+        };
+        let home = std::path::PathBuf::from(home);
+        for (map, record_count, blob_size, triple_edges) in [
+            ("maps/Dutchlantis.gmp", 50, 599, 0),
+            ("maps/East Coast, USA.gmp", 555, 599, 2),
+            ("maps/Eastern Canada.gmp", 36, 599, 0),
+            ("maps/Rhodes Unfinished.gmp", 75, 600, 1),
+            ("Data/Tutorial/Tutorial_2.gmp", 832, 599, 2),
+        ] {
+            let bytes = fs::read(home.join(map)).unwrap_or_else(|_| panic!("read {map}"));
+            let collection = track(&bytes).unwrap_or_else(|| panic!("{map}: track collection"));
+            assert_eq!(collection.records.len(), record_count, "{map}");
+            let mut edge_counts = std::collections::BTreeMap::new();
+            for record in &collection.records {
+                assert_eq!(record.data.len(), blob_size, "{map}, slot {}", record.slot);
+                let piece = piece_corners(&record.data).expect("piece corners");
+                assert!(
+                    piece.horizontal_center_error() < 0.003,
+                    "{map}, slot {}: track center must match the corners",
+                    record.slot
+                );
+                for indices in [[0, 1], [2, 3]] {
+                    let mut edge = indices.map(|index| piece.corners[index].map(f32::to_bits));
+                    edge.sort_unstable();
+                    *edge_counts.entry(edge).or_insert(0) += 1;
+                }
+            }
+            assert_eq!(
+                edge_counts.values().filter(|&&count| count == 3).count(),
+                triple_edges,
+                "{map}: count of edges shared by three track pieces"
+            );
+        }
     }
 }
