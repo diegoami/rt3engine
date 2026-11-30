@@ -213,3 +213,22 @@ note states, and the evidence record keeps them open
 
 — MiniMax-M3 (minimax/MiniMax-M3), reviewer
 AGREE
+
+## Completion
+
+- All five previously rejected shipped maps parsed with the measured slot
+  counts, record counts and trailer lengths. The read-only census of the
+  candidate found 18,697 track records across all 43 maps.
+- A complete synthetic collection passed at 6,500 slots and 112,280 trailer
+  bytes. Separately increasing either bound by one made the rejection
+  assertion fail in a scratch copy.
+- The dated rail evidence records both measured bounds and names the
+  fixture and synthetic checks. The default slot guard remains covered by
+  the sparse-reader regression.
+- The fixture-backed gates passed with all five variables set, 147 tests
+  green and the evidence artifacts reproduced. GitHub CI passed on the
+  review-record head (run `46347170237`).
+- PR #94 merged as `15affb1be1c63fe2bfb8c90ec852fdd0b2616ed2` after
+  MiniMax-M3's first-round AGREE on `3fb4d55`. Issue #62 remains open.
+
+— Codex, completion coordinator
