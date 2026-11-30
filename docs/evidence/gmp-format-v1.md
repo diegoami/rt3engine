@@ -7,6 +7,10 @@ issues [#8](https://github.com/diegoami/rt3engine/issues/8) and
 [maps-inventory-v1.json](maps-inventory-v1.json) (43 maps: 40 current,
 3 legacy).
 
+The original inventory view and provenance notes below are historical.
+The [dated correction](#tagged-scenario-record) records the tagged payload
+used by the loader, including its file offset and read address.
+
 ## Proven layout (version 9701)
 
 ```text
@@ -49,6 +53,48 @@ map-specific tail (terrain + objects; grammar open — see below)
   - `u32` at **record offset 0x3008** (file offset 0x300C): 0 in every
     shipped map — the value my original check (mis-labeled as file+0x3008)
     actually measured.
+
+## Tagged scenario record
+
+Correction dated 2026-11-30. The original inventory reader slices a view
+starting at file byte 4. The tagged payload used by the executable begins
+at byte **978** in all 43 shipped maps, including the three legacy maps.
+The opening u32 `0x32c8` is at byte 974. The payload is **20,268 bytes**
+and the closing u32 `0x32c9` is at byte 21,246.
+[#8](https://github.com/diegoami/rt3engine/issues/8)
+
+At `0x00445b30` the caller passes the object at `[0x006cec78]` to
+`0x00443a50`. That loader seeks the opening tag at `0x00443dc9`.
+Its call at `0x00443de3` copies `0x4f2c` bytes into object `+4`.
+The writer at `0x00444dd0` writes the matching frame at
+`0x00444f83..0x00444fa0`. For byte positions inside the payload, object
+offsets equal file offsets measured from the opening tag.
+
+The [numbered-behavior generator](gmp-cities-v1.md#numbered-behavior-names)
+uses this same object. It reads the rule count at object `+0x1024`
+plus the slot stride, copies that many 188-byte records from
+`+0x1028`, and copies the word at `+0x13d4` to behavior `+0x2a`.
+
+The table starts at payload `+0x0fe3`, object `+0x0fe7` or file byte
+5045. It contains 12 slots of 1,249 bytes (`0x4e1`) each.
+
+| Slot offset | Measured shape |
+| --- | --- |
+| `+0` | 61-byte label field with a nonempty, NUL-terminated ASCII name |
+| `+61` | Little-endian u32 count selecting 0–5 of the rule positions |
+| `+65` | Five consecutive 188-byte positions |
+| `+1005` | Four-byte word, observed as f32 values from 3.0 to 50.0 |
+| `+1009` | 240 remaining bytes |
+
+Across 516 slots, the count histogram for 0–5 rules is
+`[340, 30, 17, 20, 52, 57]`, totaling 617 selected rule records.
+The rule fields, label use, meaning of the float and activation of slots
+in gameplay remain open.
+
+With `RT3_HOME` set, run `cargo test -p rt3-kit parses_every_shipped_map`
+to verify the frame boundaries, slot fields and histogram.
+
+— Implementer (zai-coding-plan/glm-5.3), with fixture-check refinement by Codex
 
 ## Open
 
