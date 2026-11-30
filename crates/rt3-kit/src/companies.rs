@@ -5,7 +5,7 @@
 //! founding/creation year is at offset 67. Other gameplay fields and mask
 //! semantics remain open.
 
-use crate::fixed::{FixedBlobCollection, FixedBlobRecord, Spec};
+use crate::fixed::{FixedBlobCollection, FixedBlobRecord, HeaderWord, Spec};
 
 pub type CompanyRecord = FixedBlobRecord;
 pub type CompanyCollection = FixedBlobCollection;
@@ -47,8 +47,9 @@ pub fn read(bytes: &[u8]) -> Option<CompanyCollection> {
             inner: 0x61a9,
             record_bytes: COMPANY_BLOB_BYTES,
             header_record_bytes: COMPANY_BLOB_BYTES as u32,
+            alternate_record_bytes: None,
             nominal_slots: 5,
-            header_flag: None,
+            header_word: HeaderWord::ActiveCount,
             max_capacity: 64,
             end_tags: 2,
             trailer: false,

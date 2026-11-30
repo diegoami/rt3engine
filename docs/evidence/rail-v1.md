@@ -264,3 +264,61 @@ corresponding collections. They also verify the seven absent reverse
 links and the populated save's exact triples. The decoder exposes the
 links to library callers. Simulation stop placement uses its declared
 rule, and station names and positions remain open.
+
+## Train destinations
+
+The train collection uses fixed records with a stored width of 469 or
+473 bytes. The previous reader accepted only 473. The 469-byte width
+occurs in twelve shipped maps, including Poland's three active records.
+The other 31 shipped maps and the populated save use 473 bytes.
+
+The train header word at section `+0x20` is a serial counter. The
+collection writer stores the database object's `+0x1c` word there
+(`0x517df1`). The allocation path increments the counter and uses it to
+derive an identifier (`0x5189b5`–`0x5189bf`). The deletion path decrements
+the separate active count (`0x518a89`). In the measured maps, Greenland
+Growing has one active train and serial counter 2, Tutorial_2 has 12 and
+13, and War Effort has five and 17. The reader uses the active count
+and checks collection capacity independently.
+
+Between the collection's `0x520a` and `0x520b`, each active train has one
+trailer entry in record order. The entry begins with `0x5dc1`, contains
+51 bytes per destination, and ends with `0x5dc2`. The train record's
+`+0x04` word is the destination count. Its signed `+0x08` word gives
+the current zero-based destination index. The executable treats negative
+indices as absent. The fixtures use `-1` for no index.
+
+The collection reader `0x4b2700` calls the entry reader at `0x4b2765`.
+The entry reader `0x4a84b0` scales the count by 51 at `0x4a84de` and
+the writer `0x4a7030` emits the same framed bytes. The lookup at
+`0x4b2bd0` uses the index and the same stride to select a destination.
+
+At `0x4a83c8`, the executable checks bit 7 of the destination's
+`+0x28` byte. When clear, it reads a little-endian u16 station slot at
+`+0x29` (`0x4a8402`) and looks up the station database. When set, it
+returns the little-endian u32 track waypoint slot at `+0x2b`
+(`0x4a83fa`). The station branch can resolve the selected station's
+attached track using its `+0x08` field (`0x4a844a`). The track-waypoint
+branch is established by the executable and exercised with a synthetic
+entry. The checked original routes use station destinations.
+
+| Fixture | Width | Trains | Trailer bytes | Destinations |
+| --- | ---: | ---: | ---: | ---: |
+| East Coast, USA | 473 | 4 | 440 | 8 |
+| Greenland Growing | 473 | 1 | 161 | 3 |
+| Japan Trembles | 473 | 4 | 440 | 8 |
+| Poland | 469 | 3 | 534 | 10 |
+| Tutorial_2 | 473 | 12 | 1,422 | 26 |
+| War Effort | 473 | 5 | 40 | 0 |
+| Populated save | 473 | 1 | 110 | 2 |
+
+The other 37 shipped maps have empty train collections. All 57
+destination slots resolve to station records. The populated save
+orders station slots 1 and 2. War Effort's five trains have empty
+routes and index `-1`.
+
+`rt3_kit::rail::train_routes` reads destinations and the current index
+from a parsed train collection. It checks the entry lengths and tags,
+index bounds and complete consumption of the trailer. Train route
+execution and loading settings remain open. With `RT3_HOME` and
+`RT3_TRACK_SAVE` set, run `cargo test -p rt3-kit rail::tests`.

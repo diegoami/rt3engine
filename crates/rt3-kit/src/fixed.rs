@@ -24,6 +24,13 @@ pub struct FixedBlobCollection {
 }
 
 #[derive(Clone, Copy)]
+pub(crate) enum HeaderWord {
+    Fixed(u32),
+    ActiveCount,
+    SerialCounter,
+}
+
+#[derive(Clone, Copy)]
 pub(crate) struct Spec {
     pub outer: u32,
     pub inner: u32,
@@ -31,9 +38,11 @@ pub(crate) struct Spec {
     /// Record size written in the header; differs from the stored size for
     /// track lines, whose reader argument is 36 but whose header says 74.
     pub header_record_bytes: u32,
+    /// Another observed width, used both in the header and on disk.
+    pub alternate_record_bytes: Option<u32>,
     pub nominal_slots: u32,
-    /// A fixed header flag, or `None` when the company header repeats active.
-    pub header_flag: Option<u32>,
+    /// Interpretation of the header word after the active count.
+    pub header_word: HeaderWord,
     pub max_capacity: usize,
     /// Number of ending tags: one, or two with an optional raw trailer.
     pub end_tags: usize,
@@ -57,20 +66,28 @@ fn parse_candidate(bytes: &[u8], section: usize, spec: Spec) -> Option<FixedBlob
     if u32_at(bytes, section)? != spec.outer
         || u32_at(bytes, section + 4)? != spec.inner
         || u32_at(bytes, section + 8)? != 1
-        || u32_at(bytes, section + 12)? != spec.header_record_bytes
         || u32_at(bytes, section + 16)? != spec.nominal_slots
     {
         return None;
     }
+    let width = u32_at(bytes, section + 12)?;
+    let record_bytes = if width == spec.header_record_bytes {
+        spec.record_bytes
+    } else if spec.alternate_record_bytes == Some(width) {
+        width as usize
+    } else {
+        return None;
+    };
     let capacity = u32_at(bytes, section + 24)? as usize;
     let active = u32_at(bytes, section + 28)? as usize;
     if capacity > spec.max_capacity || active > capacity {
         return None;
     }
-    let header_flag = u32_at(bytes, section + 32)?;
-    if match spec.header_flag {
-        Some(expected) => header_flag != expected,
-        None => header_flag != active as u32,
+    let header_word = u32_at(bytes, section + 32)?;
+    if match spec.header_word {
+        HeaderWord::Fixed(expected) => header_word != expected,
+        HeaderWord::ActiveCount => header_word != active as u32,
+        HeaderWord::SerialCounter => false,
     } {
         return None;
     }
@@ -99,9 +116,9 @@ fn parse_candidate(bytes: &[u8], section: usize, spec: Spec) -> Option<FixedBlob
     let mut records = Vec::new();
     records.try_reserve_exact(active).ok()?;
     for _ in 0..active {
-        let raw = take(bytes, &mut off, spec.record_bytes)?;
+        let raw = take(bytes, &mut off, record_bytes)?;
         let mut data = Vec::new();
-        data.try_reserve_exact(spec.record_bytes).ok()?;
+        data.try_reserve_exact(record_bytes).ok()?;
         data.extend_from_slice(raw);
         records.push(FixedBlobRecord { data });
     }
@@ -159,8 +176,9 @@ mod tests {
             inner: 0x5209,
             record_bytes: 3243,
             header_record_bytes: 3243,
+            alternate_record_bytes: None,
             nominal_slots: 4,
-            header_flag: Some(0),
+            header_word: HeaderWord::Fixed(0),
             max_capacity: 64,
             end_tags: 2,
             trailer: false,

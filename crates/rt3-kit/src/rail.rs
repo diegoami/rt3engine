@@ -26,8 +26,9 @@ pub fn stations(bytes: &[u8]) -> Option<FixedBlobCollection> {
             inner: 0x4a9d,
             record_bytes: STATION_RECORD_BYTES,
             header_record_bytes: STATION_RECORD_BYTES as u32,
+            alternate_record_bytes: None,
             nominal_slots: 10,
-            header_flag: Some(0),
+            header_word: fixed::HeaderWord::Fixed(0),
             max_capacity: 70,
             end_tags: 2,
             trailer: true,
@@ -77,6 +78,9 @@ pub fn cars(bytes: &[u8]) -> Option<SparseBlobCollection> {
     )
 }
 
+const SHORT_TRAIN_RECORD_BYTES: usize = 469;
+const TRAIN_DESTINATION_BYTES: usize = 51;
+
 pub fn trains(bytes: &[u8]) -> Option<FixedBlobCollection> {
     fixed::read(
         bytes,
@@ -85,14 +89,84 @@ pub fn trains(bytes: &[u8]) -> Option<FixedBlobCollection> {
             inner: 0x5209,
             record_bytes: TRAIN_RECORD_BYTES,
             header_record_bytes: TRAIN_RECORD_BYTES as u32,
+            alternate_record_bytes: Some(SHORT_TRAIN_RECORD_BYTES as u32),
             nominal_slots: 50,
-            header_flag: None,
+            header_word: fixed::HeaderWord::SerialCounter,
             max_capacity: 64,
             end_tags: 2,
             trailer: true,
             end: [0x520a, 0x520b],
         },
     )
+}
+
+/// A train destination is a station slot or a direct track waypoint.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrainDestination {
+    Station(u16),
+    Track(u32),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrainRoute {
+    /// Index into destinations. A negative stored value has no destination index.
+    pub current_destination: Option<usize>,
+    pub destinations: Vec<TrainDestination>,
+}
+
+/// Decodes one route per active train, in record order.
+///
+/// The caller provides a train collection from [trains]. The decoder checks
+/// the route boundaries and destination index. Database slots can be resolved
+/// separately against the station and track collections.
+pub fn train_routes(collection: &FixedBlobCollection) -> Option<Vec<TrainRoute>> {
+    let mut trailer = collection.trailer.as_slice();
+    let mut routes = Vec::with_capacity(collection.records.len());
+    for record in &collection.records {
+        if !matches!(
+            record.data.len(),
+            SHORT_TRAIN_RECORD_BYTES | TRAIN_RECORD_BYTES
+        ) {
+            return None;
+        }
+        let count = usize::try_from(slot_word(&record.data, 4)?).ok()?;
+        let current = slot_word(&record.data, 8)? as i32;
+        let current_destination = if current < 0 {
+            None
+        } else {
+            let index = usize::try_from(current).ok()?;
+            if index >= count {
+                return None;
+            }
+            Some(index)
+        };
+        trailer = trailer.strip_prefix(&0x5dc1u32.to_le_bytes())?;
+        let bytes = count.checked_mul(TRAIN_DESTINATION_BYTES)?;
+        let entries = trailer
+            .get(..bytes)?
+            .as_chunks::<TRAIN_DESTINATION_BYTES>()
+            .0;
+        trailer = trailer
+            .get(bytes..)?
+            .strip_prefix(&0x5dc2u32.to_le_bytes())?;
+        let destinations = entries
+            .iter()
+            .map(|entry| {
+                if entry[0x28] & 0x80 == 0 {
+                    TrainDestination::Station(u16::from_le_bytes([entry[0x29], entry[0x2a]]))
+                } else {
+                    TrainDestination::Track(u32::from_le_bytes(
+                        entry[0x2b..0x2f].try_into().unwrap(),
+                    ))
+                }
+            })
+            .collect();
+        routes.push(TrainRoute {
+            current_destination,
+            destinations,
+        });
+    }
+    trailer.is_empty().then_some(routes)
 }
 
 pub fn track(bytes: &[u8]) -> Option<SparseBlobCollection> {
@@ -144,8 +218,9 @@ pub fn track_lines(bytes: &[u8]) -> Option<FixedBlobCollection> {
             inner: 0x396d,
             record_bytes: TRACK_LINE_RECORD_BYTES,
             header_record_bytes: 74,
+            alternate_record_bytes: None,
             nominal_slots: 100,
-            header_flag: Some(0),
+            header_word: fixed::HeaderWord::Fixed(0),
             max_capacity: 128,
             end_tags: 1,
             trailer: false,
@@ -361,8 +436,9 @@ mod tests {
             inner: 0x4a9d,
             record_bytes: 4,
             header_record_bytes: 4,
+            alternate_record_bytes: None,
             nominal_slots: 10,
-            header_flag: Some(0),
+            header_word: fixed::HeaderWord::Fixed(0),
             max_capacity: 16,
             end_tags: 2,
             trailer: true,
@@ -493,8 +569,152 @@ mod tests {
         );
         assert_eq!(cars.trailer.len(), 718);
         assert_eq!(trains.trailer.len(), 110);
+        let routes = train_routes(&trains).expect("populated save train routes");
+        assert_eq!(routes.len(), 1);
+        assert!(routes[0].current_destination.is_some());
+        assert_eq!(
+            routes[0].destinations,
+            [TrainDestination::Station(1), TrainDestination::Station(2)]
+        );
         assert_eq!(track.trailer.len(), 339);
         assert!(track_lines.trailer.is_empty());
+    }
+
+    #[test]
+    fn decodes_train_destination_kinds_and_rejects_bad_routes() {
+        let make = |record_bytes, serial: u32| {
+            let mut bytes = vec![0; 0x3000];
+            header(&mut bytes, 0x32cd, 0x5209, record_bytes, 50, 50, 1);
+            // This serial counter may exceed both the active count and capacity.
+            bytes[0x3020..0x3024].copy_from_slice(&serial.to_le_bytes());
+            bytes.extend_from_slice(&[0xfd, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]);
+            let mut record = vec![0; record_bytes as usize];
+            record[4..8].copy_from_slice(&2u32.to_le_bytes());
+            bytes.extend_from_slice(&record);
+            push_u32(&mut bytes, 0x520a);
+            push_u32(&mut bytes, 0x5dc1);
+            let mut station = [0; TRAIN_DESTINATION_BYTES];
+            station[0x29..0x2b].copy_from_slice(&5u16.to_le_bytes());
+            bytes.extend_from_slice(&station);
+            let mut way = [0; TRAIN_DESTINATION_BYTES];
+            way[0x28] = 0x80;
+            way[0x2b..0x2f].copy_from_slice(&123u32.to_le_bytes());
+            bytes.extend_from_slice(&way);
+            push_u32(&mut bytes, 0x5dc2);
+            push_u32(&mut bytes, 0x520b);
+            bytes
+        };
+        for (width, serial) in [(469, 1), (473, 200)] {
+            let mut collection = trains(&make(width, serial)).expect("train collection");
+            assert_eq!(collection.records[0].data.len(), width as usize);
+            assert_eq!(
+                train_routes(&collection),
+                Some(vec![TrainRoute {
+                    current_destination: Some(0),
+                    destinations: vec![TrainDestination::Station(5), TrainDestination::Track(123)],
+                }])
+            );
+            let mut short = collection.clone();
+            short.trailer.pop();
+            assert!(train_routes(&short).is_none());
+            let mut surplus = collection.clone();
+            surplus.trailer.push(0);
+            assert!(train_routes(&surplus).is_none());
+            let mut bad_frame = collection.clone();
+            bad_frame.trailer[0] ^= 1;
+            assert!(train_routes(&bad_frame).is_none());
+            let mut overcount = collection.clone();
+            overcount.records[0].data[4..8].fill(0xff);
+            assert!(train_routes(&overcount).is_none());
+            collection.records[0].data[8..12].copy_from_slice(&2u32.to_le_bytes());
+            assert!(train_routes(&collection).is_none());
+        }
+        assert!(trains(&make(470, 1)).is_none());
+    }
+
+    #[test]
+    fn decodes_train_routes_in_shipped_maps() {
+        let Some(home) = std::env::var_os("RT3_HOME") else {
+            eprintln!("RT3_HOME unset; skipping shipped train route check");
+            return;
+        };
+        let home = std::path::PathBuf::from(home);
+        let mut widths = [0; 2];
+        let mut populated = Vec::new();
+        for directory in ["maps", "Data/Tutorial"] {
+            for entry in fs::read_dir(home.join(directory)).expect("map directory") {
+                let path = entry.expect("map directory entry").path();
+                if !path
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("gmp"))
+                {
+                    continue;
+                }
+                let name = path.file_stem().unwrap().to_string_lossy();
+                let bytes = fs::read(&path).unwrap_or_else(|_| panic!("read {name}"));
+                let collection =
+                    trains(&bytes).unwrap_or_else(|| panic!("{name}: train collection"));
+                let width = slot_word(&bytes, collection.section_offset + 12).unwrap();
+                widths[usize::from(width == 473)] += 1;
+                let routes =
+                    train_routes(&collection).unwrap_or_else(|| panic!("{name}: train routes"));
+                if routes.is_empty() {
+                    continue;
+                }
+                let stations =
+                    stations(&bytes).unwrap_or_else(|| panic!("{name}: station collection"));
+                let station_ids: Vec<_> = stations
+                    .records
+                    .iter()
+                    .map(|record| station_links(record).expect("station links").station_slot)
+                    .collect();
+                for route in &routes {
+                    assert_eq!(
+                        route.current_destination.is_none(),
+                        route.destinations.is_empty(),
+                        "{name}: current destination"
+                    );
+                    for destination in &route.destinations {
+                        let TrainDestination::Station(slot) = destination else {
+                            panic!("{name}: expected station destination");
+                        };
+                        assert!(
+                            station_ids.contains(&u32::from(*slot)),
+                            "{name}: station destination {slot}"
+                        );
+                    }
+                }
+                populated.push((
+                    name.into_owned(),
+                    width,
+                    routes.len(),
+                    collection.trailer.len(),
+                    routes
+                        .iter()
+                        .map(|route| route.destinations.len())
+                        .sum::<usize>(),
+                ));
+            }
+        }
+        assert_eq!(widths, [12, 31]);
+        populated.sort_unstable();
+        let actual: Vec<_> = populated
+            .iter()
+            .map(|(name, width, trains, trailer, stops)| {
+                (name.as_str(), *width, *trains, *trailer, *stops)
+            })
+            .collect();
+        assert_eq!(
+            actual,
+            [
+                ("East Coast, USA", 473, 4, 440, 8),
+                ("Greenland Growing", 473, 1, 161, 3),
+                ("Japan Trembles", 473, 4, 440, 8),
+                ("Poland", 469, 3, 534, 10),
+                ("Tutorial_2", 473, 12, 1422, 26),
+                ("War Effort", 473, 5, 40, 0),
+            ]
+        );
     }
 
     fn check_station_links(

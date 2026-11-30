@@ -123,7 +123,7 @@ prefixed blobs, and may end with an opaque trailer between two tags.
 |---|---|---|---|
 | Stations | `0x332a` / `0x4a9d` | fixed 1,549 B | `0x4a3a` … `0x4a3b` |
 | Cars | `0x332b` / `0x4a39` | 6-byte prefix + u16 length + blob | `0x4a3a` … `0x4a3b` |
-| Trains | `0x32cd` / `0x5209` | fixed 473 B; level-1 payload `capacity × 12` | `0x520a` … `0x520b` |
+| Trains | `0x32cd` / `0x5209` | fixed 469 or 473 B; level-1 payload `capacity × 12` when present | `0x520a` … `0x520b` |
 | Track | `0x32cf` / `0x38a5` | 6-byte prefix + u16 length + blob | `0x38a6` … `0x38a7` |
 | Track lines | `0x32d3` / `0x396d` | fixed 36 B (reader argument) | `0x396e` |
 
@@ -148,6 +148,9 @@ for the measured station framing and capacity. The trailer data groups'
 payload meanings remain open. The header's record-size word is 74 for
 track lines while the stored record is 36 bytes, so `rt3-kit::fixed`
 separates the header value from the stored size.
+
+[Train destinations](rail-v1.md#train-destinations) documents the two
+observed train record widths and the per-train trailer.
 
 ## Optional calendar inspection
 
