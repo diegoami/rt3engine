@@ -330,3 +330,42 @@ from a parsed train collection. It checks the entry lengths and tags,
 index bounds and complete consumption of the trailer. Train route
 execution and loading settings remain open. With `RT3_HOME` and
 `RT3_TRACK_SAVE` set, run `cargo test -p rt3-kit rail::tests`.
+
+## Saved consists
+
+The train record holds the first car slot at `+0x41` and the last
+at `+0x45`. Each car record holds its previous and next slots at
+`+0x34e` and `+0x352`. A slot is a car database index and `-1` marks
+the end of a link. The train routine reads the first slot at
+`0x4a824b`, resolves it through the car database at `0x4a825b`, and
+walks the next slots at `0x4a82b5`. The loader identifies that database
+at `0x444522`–`0x44452b` after tag `0x332b`. When appending a car,
+the original stores the old last slot as its predecessor at
+`0x4a9d11`, sets the old last car's next slot at `0x4a9d26`, and
+updates the train's last slot at `0x4a9d2c`.
+
+A car's NUL-terminated type key occupies a 30-byte field at `+0x36a`.
+The original per-car load routine `0x41cd10` calls the catalogue
+lookup at `0x41cd45`. That lookup clears the stored type slot at
+`+0x388` (`0x41ac6c`), compares the key with the installed type
+(`0x41ac83`–`0x41acbf`), and stores the matched slot at `0x41acd5`.
+In the fixtures, the keys match the installed `.car` identifiers
+exposed by `CarType.id_name`. The stored type slot records the save's
+catalogue index. The type key is the value the loader uses to rebind it.
+
+All 29 trains in the shipped maps and the one train in the populated
+save have bounded chains with matching endpoints and previous links.
+The chains account for 110 car records in the maps and four in the save.
+The save's slots 1 through 4 use the keys `PlanetL`, `PlanetT`, `FlatA`
+and `BoxA` in order, and carry stored catalogue slots 107, 108, 71 and 20.
+The two former keys are the Planet locomotive and tender. The four
+database records therefore include those two vehicles as well as the
+two freight cars.
+
+`rt3_kit::rail::train_consists` exposes the chains to library callers.
+It refuses truncated referenced records, missing slots, cycles, shared
+vehicles and inconsistent links. The default simulation continues to use
+its declared consist. With `RT3_HOME` and `RT3_TRACK_SAVE` set, run
+`cargo test -p rt3-kit rail::tests`. The map test resolves all 110 saved
+type keys against the installed catalogue and the save test pins the
+exact four slots and keys.

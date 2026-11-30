@@ -169,6 +169,71 @@ pub fn train_routes(collection: &FixedBlobCollection) -> Option<Vec<TrainRoute>>
     trailer.is_empty().then_some(routes)
 }
 
+/// A vehicle in the saved train's front-to-back order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SavedVehicle<'a> {
+    pub car_slot: usize,
+    /// NUL-trimmed type key used to look up the installed catalogue entry.
+    pub type_id: &'a [u8],
+    /// The serialized type-database slot, which the original loader rebinds by key.
+    pub stored_type_slot: u32,
+}
+
+/// Reads the vehicle chain for each train in active record order.
+///
+/// Checks the endpoints and both links of each referenced vehicle. Missing
+/// slots, cycles and shared vehicles fail decoding. Unreferenced cars may
+/// remain in the collection.
+pub fn train_consists<'a>(
+    trains: &FixedBlobCollection,
+    cars: &'a SparseBlobCollection,
+) -> Option<Vec<Vec<SavedVehicle<'a>>>> {
+    let mut available = std::collections::BTreeMap::new();
+    for car in &cars.records {
+        if available.insert(car.slot, &car.data).is_some() {
+            return None;
+        }
+    }
+
+    let mut consists = Vec::with_capacity(trains.records.len());
+    for train in &trains.records {
+        if !matches!(
+            train.data.len(),
+            SHORT_TRAIN_RECORD_BYTES | TRAIN_RECORD_BYTES
+        ) {
+            return None;
+        }
+        let mut next = decode_optional_slot(slot_word(&train.data, 0x41)?)?;
+        let tail = decode_optional_slot(slot_word(&train.data, 0x45)?)?;
+        let mut previous = None;
+        let mut vehicles = Vec::new();
+        while let Some(slot) = next {
+            let car_slot = usize::try_from(slot).ok()?;
+            let car = available.remove(&car_slot)?;
+            if decode_optional_slot(slot_word(car, 0x34e)?)? != previous {
+                return None;
+            }
+            let key = car.get(0x36a..0x388)?;
+            let nul = key.iter().position(|&byte| byte == 0)?;
+            if nul == 0 {
+                return None;
+            }
+            vehicles.push(SavedVehicle {
+                car_slot,
+                type_id: &key[..nul],
+                stored_type_slot: slot_word(car, 0x388)?,
+            });
+            previous = next;
+            next = decode_optional_slot(slot_word(car, 0x352)?)?;
+        }
+        if previous != tail {
+            return None;
+        }
+        consists.push(vehicles);
+    }
+    Some(consists)
+}
+
 pub fn track(bytes: &[u8]) -> Option<SparseBlobCollection> {
     sparse::read_with_limits(
         bytes,
@@ -567,6 +632,32 @@ mod tests {
             check_station_trailer_framing("populated save", &stations),
             [261, 228, 378]
         );
+        let consists = train_consists(&trains, &cars).expect("populated save consist");
+        assert_eq!(
+            consists,
+            [vec![
+                SavedVehicle {
+                    car_slot: 1,
+                    type_id: b"PlanetL",
+                    stored_type_slot: 107
+                },
+                SavedVehicle {
+                    car_slot: 2,
+                    type_id: b"PlanetT",
+                    stored_type_slot: 108
+                },
+                SavedVehicle {
+                    car_slot: 3,
+                    type_id: b"FlatA",
+                    stored_type_slot: 71
+                },
+                SavedVehicle {
+                    car_slot: 4,
+                    type_id: b"BoxA",
+                    stored_type_slot: 20
+                },
+            ]]
+        );
         assert_eq!(cars.trailer.len(), 718);
         assert_eq!(trains.trailer.len(), 110);
         let routes = train_routes(&trains).expect("populated save train routes");
@@ -633,7 +724,72 @@ mod tests {
     }
 
     #[test]
-    fn decodes_train_routes_in_shipped_maps() {
+    fn reads_consists_in_link_order_and_rejects_bad_links() {
+        let car = |slot, previous: u32, next: u32| {
+            let mut data = vec![0; 980];
+            data[0x34e..0x352].copy_from_slice(&previous.to_le_bytes());
+            data[0x352..0x356].copy_from_slice(&next.to_le_bytes());
+            data[0x36a..0x36e].copy_from_slice(b"key\0");
+            data[0x388..0x38c].copy_from_slice(&18u32.to_le_bytes());
+            SparseBlobRecord {
+                slot,
+                prefix: [0; 6],
+                data,
+            }
+        };
+        let mut data = vec![0; SHORT_TRAIN_RECORD_BYTES];
+        data[0x41..0x45].copy_from_slice(&9u32.to_le_bytes());
+        data[0x45..0x49].copy_from_slice(&2u32.to_le_bytes());
+        let mut trains = FixedBlobCollection {
+            section_offset: 0,
+            capacity: 10,
+            records: vec![FixedBlobRecord { data }],
+            end_offset: 0,
+            trailer: Vec::new(),
+        };
+        let mut cars = SparseBlobCollection {
+            section_offset: 0,
+            capacity: 10,
+            records: vec![car(2, 9, u32::MAX), car(9, u32::MAX, 2)],
+            end_offset: 0,
+            trailer: Vec::new(),
+        };
+        let slots = |vehicles: &[SavedVehicle<'_>]| {
+            vehicles
+                .iter()
+                .map(|vehicle| vehicle.car_slot)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(slots(&train_consists(&trains, &cars).unwrap()[0]), [9, 2]);
+
+        let mut broken = cars.clone();
+        broken.records[0].data[0x352..0x356].copy_from_slice(&9u32.to_le_bytes());
+        assert!(train_consists(&trains, &broken).is_none());
+        let mut broken = cars.clone();
+        broken.records[0].data[0x34e..0x352].fill(0xff);
+        assert!(train_consists(&trains, &broken).is_none());
+        let mut broken = cars.clone();
+        broken.records[0].data[0x36a..0x388].fill(b'x');
+        assert!(train_consists(&trains, &broken).is_none());
+        let mut broken = cars.clone();
+        broken.records[0].data.truncate(0x38b);
+        assert!(train_consists(&trains, &broken).is_none());
+        let mut broken = cars.clone();
+        broken.records.pop();
+        assert!(train_consists(&trains, &broken).is_none());
+
+        trains.records.push(trains.records[0].clone());
+        assert!(train_consists(&trains, &cars).is_none());
+        trains.records.pop();
+        trains.records[0].data[0x45..0x49].copy_from_slice(&9u32.to_le_bytes());
+        assert!(train_consists(&trains, &cars).is_none());
+        trains.records[0].data[0x41..0x49].fill(0xff);
+        cars.records.clear();
+        assert!(train_consists(&trains, &cars).unwrap()[0].is_empty());
+    }
+
+    #[test]
+    fn decodes_train_routes_and_consists_in_shipped_maps() {
         let Some(home) = std::env::var_os("RT3_HOME") else {
             eprintln!("RT3_HOME unset; skipping shipped train route check");
             return;
@@ -641,6 +797,12 @@ mod tests {
         let home = std::path::PathBuf::from(home);
         let mut widths = [0; 2];
         let mut populated = Vec::new();
+        let catalogue = crate::typed::scan_family(
+            &home.join("Data/EngineTypes"),
+            "car",
+            crate::typed::CarType::parse,
+        );
+        assert!(catalogue.failures.is_empty());
         for directory in ["maps", "Data/Tutorial"] {
             for entry in fs::read_dir(home.join(directory)).expect("map directory") {
                 let path = entry.expect("map directory entry").path();
@@ -658,6 +820,24 @@ mod tests {
                 widths[usize::from(width == 473)] += 1;
                 let routes =
                     train_routes(&collection).unwrap_or_else(|| panic!("{name}: train routes"));
+                let cars = cars(&bytes).unwrap_or_else(|| panic!("{name}: car collection"));
+                let consists = train_consists(&collection, &cars)
+                    .unwrap_or_else(|| panic!("{name}: consists"));
+                let vehicles = consists.iter().flatten();
+                assert_eq!(
+                    vehicles.clone().count(),
+                    cars.records.len(),
+                    "{name}: linked cars"
+                );
+                for vehicle in vehicles {
+                    assert!(
+                        catalogue.records.iter().any(|(_, car)| {
+                            car.id_name.as_bytes().eq_ignore_ascii_case(vehicle.type_id)
+                        }),
+                        "{name}: unresolved car type in slot {}",
+                        vehicle.car_slot
+                    );
+                }
                 if routes.is_empty() {
                     continue;
                 }
@@ -693,6 +873,7 @@ mod tests {
                         .iter()
                         .map(|route| route.destinations.len())
                         .sum::<usize>(),
+                    cars.records.len(),
                 ));
             }
         }
@@ -700,19 +881,19 @@ mod tests {
         populated.sort_unstable();
         let actual: Vec<_> = populated
             .iter()
-            .map(|(name, width, trains, trailer, stops)| {
-                (name.as_str(), *width, *trains, *trailer, *stops)
+            .map(|(name, width, trains, trailer, stops, cars)| {
+                (name.as_str(), *width, *trains, *trailer, *stops, *cars)
             })
             .collect();
         assert_eq!(
             actual,
             [
-                ("East Coast, USA", 473, 4, 440, 8),
-                ("Greenland Growing", 473, 1, 161, 3),
-                ("Japan Trembles", 473, 4, 440, 8),
-                ("Poland", 469, 3, 534, 10),
-                ("Tutorial_2", 473, 12, 1422, 26),
-                ("War Effort", 473, 5, 40, 0),
+                ("East Coast, USA", 473, 4, 440, 8, 8),
+                ("Greenland Growing", 473, 1, 161, 3, 9),
+                ("Japan Trembles", 473, 4, 440, 8, 4),
+                ("Poland", 469, 3, 534, 10, 6),
+                ("Tutorial_2", 473, 12, 1422, 26, 75),
+                ("War Effort", 473, 5, 40, 0, 8),
             ]
         );
     }
