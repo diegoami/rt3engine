@@ -169,6 +169,22 @@ counter. A malformed calendar produces an error before any inventory
 output. The default inspection invocation uses the v1 inventory
 schema exercised by the evidence gate.
 
+## Optional consist inspection
+
+`rt3ctl save inspect --path <save-file> --consist` reports the
+[saved vehicle chains](rail-v1.md#saved-consists). Text labels each
+consist by its zero-based position in the active train records.
+With `--json`, `consists` is an array in that same order, with
+vehicles listed front to back. Each vehicle has a `car_slot`,
+`type_id`, and `stored_type_slot`. The ID is the saved catalogue key.
+Output replaces invalid UTF-8 bytes in the key with replacement
+characters. The stored slot is the original numeric field.
+
+A save with no active trains produces an empty array in JSON.
+Invalid links, empty type keys and keys without a terminator cause
+exit status 1 before the command prints inventory. The flag works with `--calendar` and uses only the save.
+The default inventory keeps its v1 schema.
+
 ## Open in the original inventory record
 
 The [dated calendar follow-up](#optional-calendar-inspection) resolves
