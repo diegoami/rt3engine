@@ -272,21 +272,28 @@ The train collection uses fixed records with a stored width of 469 or
 occurs in twelve shipped maps, including Poland's three active records.
 The other 31 shipped maps and the populated save use 473 bytes.
 
-The train header word at section `+0x20` is a serial counter. The
-collection writer stores the database object's `+0x1c` word there
-(`0x517df1`). The allocation path increments the counter and uses it to
-derive an identifier (`0x5189b5`–`0x5189bf`). The deletion path decrements
-the separate active count (`0x518a89`). In the measured maps, Greenland
-Growing has one active train and serial counter 2, Tutorial_2 has 12 and
-13, and War Effort has five and 17. The reader uses the active count
+The train wrapper emits the inner `0x5209` tag at `0x4b27b0` before it
+calls the generic collection writer at `0x4b27bd`. The generic writer
+then emits seven header words at section offsets `+0x08` through
+`+0x20`. Its write at `0x517dea` sends the active count from object
+`+0x18` to section `+0x1c`. Its write at `0x517df8` sends the serial
+counter from object `+0x1c` to section `+0x20`. The following write
+at `0x517e10` begins the level table at section `+0x24`.
+
+Allocation increments the serial counter and uses it to derive an
+identifier (`0x5189b5`–`0x5189bf`). Deletion decrements the separate
+active count (`0x518a89`). In the measured maps, Greenland Growing
+has one active train and serial counter 2, Tutorial_2 has 12 and 13,
+and War Effort has five and 17. The reader uses the active count
 and checks collection capacity independently.
 
 Between the collection's `0x520a` and `0x520b`, each active train has one
 trailer entry in record order. The entry begins with `0x5dc1`, contains
 51 bytes per destination, and ends with `0x5dc2`. The train record's
 `+0x04` word is the destination count. Its signed `+0x08` word gives
-the current zero-based destination index. The executable treats negative
-indices as absent. The fixtures use `-1` for no index.
+the current zero-based destination index. The indexed lookup at
+`0x4b2bd0` returns no destination when its signed test branches at
+`0x4b2bd5`. The fixtures use `-1` for no index.
 
 The collection reader `0x4b2700` calls the entry reader at `0x4b2765`.
 The entry reader `0x4a84b0` scales the count by 51 at `0x4a84de` and
@@ -312,10 +319,11 @@ entry. The checked original routes use station destinations.
 | War Effort | 473 | 5 | 40 | 0 |
 | Populated save | 473 | 1 | 110 | 2 |
 
-The other 37 shipped maps have empty train collections. All 57
-destination slots resolve to station records. The populated save
-orders station slots 1 and 2. War Effort's five trains have empty
-routes and index `-1`.
+The other 37 shipped maps have empty train collections. All 55
+destinations in the shipped maps and both destinations in the
+populated save resolve to station records. The save orders station
+slots 1 and 2. War Effort's five trains have empty routes and
+index `-1`.
 
 `rt3_kit::rail::train_routes` reads destinations and the current index
 from a parsed train collection. It checks the entry lengths and tags,
