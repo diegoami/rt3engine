@@ -39,7 +39,11 @@ pieces**: a single path from the Bath end to the Gloucester end. That is a
 declared reading of the measured origins; the owner's ground truth (one line,
 no branch) agrees, but the game's own connectivity is not claimed.
 
-## Open
+## Open in the original v1 record
+
+The 2026-11-30 correction supersedes the first two bullets about blob
+layout. See [remaining questions](#remaining-questions) for the current
+status of those fields and the station link.
 
 - The axis order and meaning of the three origin components.
 - The piece orientation/endpoint fields at `+24` … `+60` and the `-131072`
@@ -107,8 +111,18 @@ junction routing. The map results corroborate the geometry seen in the save.
 The existing reader covers the five map fixtures in this check. Five
 other shipped version-9701 maps include track collections with capacities
 of 2,000–6,500, above the sparse reader's current 1,024-slot limit.
-The original junction routing, station positions and station-to-path
-links remain open. The engine currently uses the declared graph above.
+
+### Remaining questions
+
+- The corner triples occupy `+20` through `+64`. Their fixture geometry
+  establishes the horizontal anchor and shared edges. The exact axis
+  semantics, any separate orientation field, and the purpose of the
+  `-131072` sentinel observed at `+68` remain open.
+- The original junction routing, station positions, and station-to-path
+  links remain open.
+
+The engine's declared graph uses the values at `+12/+16/+20`. The first
+two form the anchor and the third is the first corner's first component.
 The footprint check lives in the rail test module.
 
 ### Reproduce the correction
