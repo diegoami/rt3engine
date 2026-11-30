@@ -5,11 +5,13 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use rt3_kit::calendar::{self, Calendar};
 use rt3_kit::save::{self, SaveGame};
 
 pub struct SaveInspect {
     pub path: PathBuf,
     pub json: bool,
+    pub calendar: bool,
 }
 
 pub fn run(command: SaveInspect) -> ExitCode {
@@ -26,6 +28,18 @@ pub fn run(command: SaveInspect) -> ExitCode {
             command.path.display()
         );
         return ExitCode::from(1);
+    };
+    let calendar = if command.calendar {
+        let Some(calendar) = calendar::read(&bytes) else {
+            eprintln!(
+                "rt3ctl: {}: invalid scenario calendar",
+                command.path.display()
+            );
+            return ExitCode::from(1);
+        };
+        Some(calendar)
+    } else {
+        None
     };
     if !command.json {
         println!(
@@ -47,6 +61,12 @@ pub fn run(command: SaveInspect) -> ExitCode {
             save.track.records.len(),
             save.track_lines.records.len()
         );
+        if let Some(calendar) = calendar {
+            println!(
+                "  calendar: start {}, current {}, stored minutes {}",
+                calendar.start, calendar.current, calendar.minutes
+            );
+        }
         return ExitCode::SUCCESS;
     }
     let name = command
@@ -54,7 +74,7 @@ pub fn run(command: SaveInspect) -> ExitCode {
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("save.gmc");
-    match render_json(&save, name) {
+    match render_json(&save, name, calendar) {
         Ok(json) => {
             print!("{json}");
             ExitCode::SUCCESS
@@ -66,7 +86,11 @@ pub fn run(command: SaveInspect) -> ExitCode {
     }
 }
 
-fn render_json(save: &SaveGame, name: &str) -> Result<String, &'static str> {
+fn render_json(
+    save: &SaveGame,
+    name: &str,
+    calendar: Option<Calendar>,
+) -> Result<String, &'static str> {
     let (Some(company_names), Some(player_names)) = (
         save.companies
             .records
@@ -105,6 +129,14 @@ fn render_json(save: &SaveGame, name: &str) -> Result<String, &'static str> {
         crate::map_cmd::json_escape(&save.sha256_hex())
     )
     .unwrap();
+    if let Some(calendar) = calendar {
+        let value = serde_json::json!({
+            "start": calendar.start.to_string(),
+            "current": calendar.current.to_string(),
+            "minutes": calendar.minutes,
+        });
+        writeln!(out, "  \"calendar\": {value},").unwrap();
+    }
     writeln!(
         out,
         "  \"terrain\": {{\"grid_offset\": {}, \"rows\": {}, \"cols\": {}, \"min_height_m\": {lo:.1}, \"max_height_m\": {hi:.1}}},",
@@ -239,7 +271,7 @@ mod tests {
         };
         let bytes = fs::read(path).unwrap();
         let save = save::from_bytes(&bytes).unwrap();
-        let json = render_json(&save, "control.gms").unwrap();
+        let json = render_json(&save, "control.gms", None).unwrap();
         assert!(json.contains("Great Republic"));
         assert!(json.contains("George Hudson"));
         assert!(json.contains("\"stations\""));
@@ -260,7 +292,7 @@ mod tests {
         let mut save = save::from_bytes(&bytes).unwrap();
         save.companies.records[2].data[4] = 0xff;
         assert_eq!(
-            render_json(&save, "control.gms"),
+            render_json(&save, "control.gms", None),
             Err("invalid company/player name field")
         );
     }

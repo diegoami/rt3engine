@@ -144,7 +144,25 @@ open. The header's record-size word is 74 for track lines while the stored
 record is 36 bytes, so `rt3-kit::fixed` separates the header value from the
 stored size.
 
-## Open
+## Optional calendar inspection
+
+Follow-up dated 2026-11-30. Use `rt3ctl save inspect --path <save-file> --calendar` to display the
+start date, current date, and stored minute counter. With `--json`,
+the command includes a `calendar` object with `start`, `current` and
+`minutes`. Dates use the readable form `YYYY-MM-DD HH:MM` in the
+game's 28-day-month calendar.
+[Tagged calendar layout](gmp-format-v1.md#scenario-calendar)
+
+The calendar option checks the frame tags, both date records and
+their derived bytes, and the current date's agreement with the minute
+counter. A malformed calendar produces an error before any inventory
+output. The default inspection invocation uses the v1 inventory
+schema exercised by the evidence gate.
+
+## Open in the original inventory record
+
+The [dated calendar follow-up](#optional-calendar-inspection) resolves
+the tagged dates mentioned in the first item below.
 
 - Save-specific date, economy and campaign fields; rail record fields, the
   trailer contents and the track geometry.
