@@ -171,25 +171,48 @@ fn boot_runs_the_fixture_save_deterministically() {
     assert_eq!(monthly[23]["state_sha256"], report["end"]["state_sha256"]);
 
     let missing = report["missing"].as_array().expect("missing array");
-    let fields: Vec<&str> = missing
+    let mut fields: Vec<&str> = missing
         .iter()
         .map(|entry| entry["field"].as_str().expect("field"))
         .collect();
-    for field in [
-        "calendar_date",
-        "company_finance",
-        "cargo_state",
-        "consist_types",
-        "station_identity",
+    fields.sort_unstable();
+    let promised = [
         "ai_state",
-    ] {
-        assert!(fields.contains(&field), "the report must name {field}");
+        "calendar_date",
+        "campaign_state",
+        "cargo_state",
+        "company_binding",
+        "company_finance",
+        "consist_types",
+        "player_state",
+        "rail_fields",
+        "station_identity",
+    ];
+    assert_eq!(
+        fields, promised,
+        "the report must name exactly the ten promised gaps"
+    );
+    for entry in missing {
+        let field = entry["field"].as_str().expect("field");
+        let cause = entry["cause"].as_str().unwrap_or_default();
+        assert!(
+            !cause.trim().is_empty(),
+            "gap {field} needs a nonblank cause"
+        );
+        if matches!(field, "consist_types" | "station_identity" | "rail_fields") {
+            assert_eq!(
+                entry.get("issue"),
+                Some(&serde_json::json!(62)),
+                "gap {field} must point at issue 62"
+            );
+        } else {
+            assert!(
+                matches!(entry.get("issue"), Some(Value::Null)),
+                "gap {field} must carry an explicit null issue, got {:?}",
+                entry.get("issue")
+            );
+        }
     }
-    let rail = missing
-        .iter()
-        .find(|entry| entry["field"] == "station_identity")
-        .expect("station gap");
-    assert_eq!(rail["issue"], 62);
 
     let after = std::fs::read(&save).expect("fixture save again");
     assert_eq!(
@@ -359,4 +382,47 @@ fn boot_refuses_a_save_without_a_track() {
         stderr.contains("the save's track section yields no path"),
         "stderr: {stderr}"
     );
+}
+
+/// C1's check names the two control saves; this exercises both under `--json`
+/// (#89): each is refused with the named reason and prints no report, so
+/// stdout stays empty — a control save never reaches the report schema.
+#[test]
+fn boot_refuses_each_control_save_under_json() {
+    let Some(home) = env_path("RT3_HOME") else {
+        eprintln!("RT3_HOME unset; skipping refusal check");
+        return;
+    };
+    for name in ["RT3_CONTROL_SAVE", "RT3_CONTROL_SAVE_2"] {
+        let Some(control) = env_path(name) else {
+            eprintln!("{name} unset; skipping refusal check");
+            continue;
+        };
+        assert!(Path::new(&control).is_file(), "{name} must name a save");
+        let run = boot(&[
+            "--save".as_ref(),
+            control.as_os_str(),
+            "--path".as_ref(),
+            home.as_os_str(),
+            "--months".as_ref(),
+            "1".as_ref(),
+            "--json".as_ref(),
+        ]);
+        assert_eq!(
+            run.status.code(),
+            Some(1),
+            "{name} must be refused, stderr: {}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+        let stderr = String::from_utf8_lossy(&run.stderr);
+        assert!(
+            stderr.contains("the save's track section yields no path"),
+            "{name} stderr: {stderr}"
+        );
+        assert!(
+            run.stdout.is_empty(),
+            "{name} refused under --json must print no report, stdout: {}",
+            String::from_utf8_lossy(&run.stdout)
+        );
+    }
 }
