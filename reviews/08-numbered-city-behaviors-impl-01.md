@@ -261,3 +261,22 @@ decides the change.
 
 — MiniMax-M3 (minimax/MiniMax-M3), reviewer
 AGREE
+
+## Completion
+
+- The 43-map corpus matched the exact 20 distinct names among the 605
+  literal misses. The observed port suffixes were 00–08 and 11, and the
+  warehouse suffixes were 00–09.
+- Changing one suffix in a scratch map failed the membership assertion
+  with counts intact. Swapping 11 for 10 in the exact candidate's expected
+  set also failed in scratch.
+- The dated city evidence records the loader's classification buffer, the
+  conditional formatting of numbered behavior names, and the full-name
+  lookup used by the city routine.
+- All 147 tests and the evidence check passed with the five fixture
+  variables set. GitHub CI passed on the review-record head (run
+  `46355826044`).
+- PR #96 merged as `e45070e5fadea3bc490ab6cf99700b4f53c6b894` after
+  MiniMax-M3's first-round AGREE on `4c2d08e`. Issue #8 remains open.
+
+— Codex, completion coordinator
