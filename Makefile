@@ -1,4 +1,4 @@
-.PHONY: test rust fmt clippy evidence-regen evidence-check
+.PHONY: test rust fmt clippy evidence-regen evidence-check evidence-skip-test
 
 # prefer cargo on PATH, fall back to the rustup default location
 CARGO := $(shell command -v cargo 2>/dev/null || echo $$HOME/.cargo/bin/cargo)
@@ -23,5 +23,9 @@ evidence-regen:
 evidence-check:
 	RT3_HOME="$(RT3_HOME)" CARGO="$(CARGO)" sh tools/evidence.sh check
 
+# Install-free regression for the optional save-entry skip.
+evidence-skip-test:
+	sh tools/evidence-skip-test.sh
+
 # Full local suite: Rust workspace + evidence verification.
-test: rust evidence-check
+test: rust evidence-check evidence-skip-test

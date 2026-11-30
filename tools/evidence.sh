@@ -16,6 +16,7 @@ RT3_HOME="${RT3_HOME:-}"
 RT3_SAVE="${RT3_SAVE:-}"
 RT3_CONTROL_SAVE="${RT3_CONTROL_SAVE:-}"
 RT3_CONTROL_SAVE_2="${RT3_CONTROL_SAVE_2:-}"
+RT3_TRACK_SAVE="${RT3_TRACK_SAVE:-}"
 CARGO="${CARGO:-cargo}"
 
 if [ "$mode" != "check" ] && [ "$mode" != "regen" ]; then
