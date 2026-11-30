@@ -151,6 +151,8 @@ separates the header value from the stored size.
 
 [Train destinations](rail-v1.md#train-destinations) documents the two
 observed train record widths and the per-train trailer.
+[Saved consists](rail-v1.md#saved-consists) documents the ordered car
+chain and the catalogue type keys stored in the save.
 
 ## Optional calendar inspection
 
