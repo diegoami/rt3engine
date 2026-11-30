@@ -123,6 +123,8 @@ pub fn read(bytes: &[u8]) -> Option<CityCollection> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::typed::{scan_family, BuildingBehavior};
+    use std::collections::HashSet;
     use std::fs;
 
     fn push_u32(out: &mut Vec<u8>, value: u32) {
@@ -156,13 +158,17 @@ mod tests {
     /// One marker group per active city: a `0x55f1` tag, three
     /// one-byte-length fields, a `0x55f2` tag with a 26-byte payload (six
     /// f32 values and a trailing u16), the `0x55f3` end tag, and then a
-    /// separate nested fixed collection. Returns the nested-record count.
-    fn walk_city_markers(bytes: &[u8], collection: &CityCollection) -> Option<usize> {
+    /// separate nested fixed collection. Returns the raw nested 34-byte
+    /// records; their contents are inspected by the caller.
+    fn walk_city_markers<'a>(
+        bytes: &'a [u8],
+        collection: &CityCollection,
+    ) -> Option<Vec<&'a [u8]>> {
         if u32_at(bytes, collection.end_offset)? != 0x520a {
             return None;
         }
         let mut off = collection.end_offset.checked_add(4)?;
-        let mut nested = 0;
+        let mut records = Vec::new();
         for city in &collection.records {
             if u32_at(bytes, off)? != 0x55f1 {
                 return None;
@@ -240,10 +246,10 @@ mod tests {
             if clear != active {
                 return None;
             }
-            take(bytes, &mut off, active.checked_mul(34)?)?;
-            nested += active;
+            let block = take(bytes, &mut off, active.checked_mul(34)?)?;
+            records.extend(block.chunks_exact(34));
         }
-        (u32_at(bytes, off)? == 0x520b).then_some(nested)
+        (u32_at(bytes, off)? == 0x520b).then_some(records)
     }
 
     #[test]
@@ -346,19 +352,69 @@ mod tests {
             eprintln!("RT3_HOME unset; skipping install-backed city-marker check");
             return;
         };
+        let behaviors = scan_family(
+            &std::path::Path::new(&home).join("Data/BuildingTypes"),
+            "bca",
+            BuildingBehavior::parse,
+        );
+        assert!(
+            behaviors.failures.is_empty(),
+            "{} .bca files failed to parse",
+            behaviors.failures.len()
+        );
+        let behavior_names: HashSet<_> = behaviors
+            .records
+            .iter()
+            .map(|(_, behavior)| behavior.name.as_bytes().to_ascii_lowercase())
+            .collect();
+
         let paths = installed_map_paths(&home);
         assert_eq!(paths.len(), 43);
         let mut groups = 0;
         let mut nested = 0;
+        let mut matched = 0;
+        let mut unmatched_names = HashSet::new();
         for path in paths {
             let map = path.file_name().unwrap().to_string_lossy();
             let bytes = fs::read(&path).unwrap_or_else(|_| panic!("read {map}"));
             let collection = read(&bytes).unwrap_or_else(|| panic!("{map}: no city collection"));
-            nested += walk_city_markers(&bytes, &collection)
+            let records = walk_city_markers(&bytes, &collection)
                 .unwrap_or_else(|| panic!("{map}: city-marker framing or coordinate mismatch"));
             groups += collection.records.len();
+            nested += records.len();
+
+            for record in records {
+                let field = &record[..30];
+                let nul = field
+                    .iter()
+                    .position(|&byte| byte == 0)
+                    .unwrap_or_else(|| panic!("{map}: nested name lacks a NUL terminator"));
+                let name = &field[..nul];
+                assert!(
+                    !name.is_empty() && name.is_ascii(),
+                    "{map}: invalid nested name"
+                );
+                let threshold = f32::from_le_bytes(record[30..].try_into().unwrap());
+                assert!(
+                    (0.01..=1.0).contains(&threshold),
+                    "{map}: nested threshold outside 0.01..=1.0"
+                );
+                let key = name.to_ascii_lowercase();
+                if behavior_names.contains(&key) {
+                    matched += 1;
+                } else {
+                    unmatched_names.insert(key);
+                }
+            }
         }
         assert_eq!(groups, 3_726);
         assert_eq!(nested, 26_865);
+        assert_eq!(matched, 26_260, "nested names matching .bca headers");
+        assert_eq!(
+            nested - matched,
+            605,
+            "nested records without a .bca header match"
+        );
+        assert_eq!(unmatched_names.len(), 20, "distinct unmatched names");
     }
 }
