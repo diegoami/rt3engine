@@ -83,9 +83,17 @@ outlives deletions, as the section now says.
 57 destination slots", which mixed the shipped maps with the populated save —
 is corrected: the section now says "All 55 destinations in the shipped maps
 and both destinations in the populated save resolve to station records". I
-measured 55 in the shipped maps, all station-kind; the round-one run measured
-the save's two as station slots 1 and 2. The two sets are now named
-separately, and no claim is false.
+measured 55 in the shipped maps, all station-kind. I also located and
+measured the populated save itself — the British Isles fixture whose SHA-256
+`2a8f6e72…` is the one `docs/evidence/gmc-save-v1.md` records — and it holds
+**one** train at width 473, destination count **2**, both of station kind, in
+the order station slots **1 and 2**, with the signed `+0x08` index at **+1**
+and a **110-byte** trailer between the `0x520a` and `0x520b` end tags. Its
+`+0x20` word is 1, equal to its active count, which is the coincidence the
+section's independence claim predicts when no deletion has occurred. That
+reproduces the fixture table's populated-save row and every sentence the
+section makes about the save. The two sets are now named separately, and no
+claim is false.
 
 **The signed index test.** At `0x4b2bd0..0x4b2be2`: `mov 0x8(%ecx),%eax` loads
 the index, `test %eax,%eax` at `0x4b2bd3`, and `jl 0x4b2bdf` at `0x4b2bd5` is a
