@@ -14,7 +14,7 @@ declared track graph in [rail-v1.md](rail-v1.md), the economy in
 
 ```sh
 rt3ctl sim boot --save <file> --months <n> [--seed <n>] \
-    [--station <slot>:<label>]... [--path <install-root>] [--json]
+    [--station <slot>:<label>]... [--path <install-root>] [--calendar] [--json]
 ```
 
 The save is read only. Its `source_map` basename must resolve to a readable
@@ -77,6 +77,25 @@ and end digests. The gaps are fixed by the report's own list:
 | `player_state` | player records expose only names; the run's player is the declared player company | — |
 | `ai_state` | the save's AI state is not decoded; the competitor runs the declared v0 policy | — |
 | `campaign_state` | the save's campaign objectives and progress are not decoded | — |
+
+## Optional report dates
+
+`--calendar` uses the save's validated
+[scenario calendar](gmp-format-v1.md#scenario-calendar) to date the run. The
+saved current date labels tick 0. Each 30-tick month boundary advances that
+date by one month of the game's 28-day-month calendar, preserving the day and
+time. For the populated fixture, tick 0 is `1829-02-13 03:00`, tick 30 is
+`1829-03-13 03:00`, and tick 330 is `1830-01-13 03:00`.
+
+With both flags, `calendar.scenario_start`, `calendar.saved_current` and
+`calendar.stored_minutes` give the saved values, and `start`, each `monthly`
+entry and `end` carry a `date`. Text output labels the start and each monthly
+digest and displays the three saved values. An invalid calendar or a horizon
+past year 65535 stops the opt-in run before it emits a report.
+
+The engine still starts at elapsed month 0, so the `calendar_date` gap stays
+with an updated cause in opt-in output. The calendar affects report dates
+only. The default report and simulation digests are identical to v1.
 
 ## Divergences from the saved state
 
