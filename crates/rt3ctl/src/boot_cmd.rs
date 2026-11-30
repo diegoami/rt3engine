@@ -16,6 +16,7 @@ use engine::company::{CompanyRules, CompetitorPolicy};
 use engine::movement::Path;
 use engine::session::{save_matches_consist, SaveStart, Session, SessionRules};
 use engine::world;
+use rt3_kit::calendar::{self, Calendar};
 use rt3_kit::rail::TrackGraph;
 use rt3_kit::save;
 use serde_json::{json, Value};
@@ -34,6 +35,7 @@ pub struct Boot {
     pub seed: u64,
     /// Station-DB slots used as the origin and destination, in stop order.
     pub stations: Vec<(usize, String)>,
+    pub calendar: bool,
     pub json: bool,
 }
 
@@ -48,10 +50,12 @@ where
     let mut months = None;
     let mut seed = 0u64;
     let mut stations: Vec<(usize, String)> = Vec::new();
+    let mut calendar = false;
     let mut json = false;
     let mut rest = args;
     while let Some(arg) = rest.next() {
         match arg.as_str() {
+            "--calendar" => calendar = true,
             "--json" => json = true,
             "--save" => {
                 let value = rest
@@ -127,6 +131,7 @@ where
         months,
         seed,
         stations,
+        calendar,
         json,
     })
 }
@@ -148,6 +153,22 @@ pub fn run(boot: Boot) -> ExitCode {
     let Some(save) = save::from_bytes(&bytes) else {
         eprintln!("rt3ctl: {label}: not a supported version-9701 save with all proven sections");
         return ExitCode::from(1);
+    };
+    let calendar = if boot.calendar {
+        let Some(calendar) = calendar::read(&bytes) else {
+            eprintln!("rt3ctl: {label}: invalid scenario calendar");
+            return ExitCode::from(1);
+        };
+        if calendar.current.checked_add_months(boot.months).is_none() {
+            eprintln!(
+                "rt3ctl: {label}: calendar horizon exceeds year {}",
+                u16::MAX
+            );
+            return ExitCode::from(1);
+        }
+        Some(calendar)
+    } else {
+        None
     };
     let map = root.join("maps").join(&save.source_map);
     if !map.is_file() {
@@ -232,7 +253,7 @@ pub fn run(boot: Boot) -> ExitCode {
     };
 
     if boot.json {
-        let report = report_json(&save, &start, &start_digest, &monthly, &end, boot.months);
+        let report = report_json(&save, &start, &start_digest, &monthly, &end, calendar);
         match serde_json::to_string_pretty(&report) {
             Ok(text) => println!("{text}"),
             Err(error) => {
@@ -274,9 +295,23 @@ pub fn run(boot: Boot) -> ExitCode {
             start.declared.locomotive,
             start.declared.cars.join(", ")
         );
-        println!("start tick 0 state_sha256 {start_digest}");
+        if let Some(calendar) = calendar {
+            println!(
+                "calendar scenario_start {} saved_current {} stored_minutes {}",
+                calendar.start, calendar.current, calendar.minutes
+            );
+        }
+        let date_label = |month| {
+            calendar.map_or_else(String::new, |calendar| {
+                format!(" date {}", projected_date(calendar, month))
+            })
+        };
+        println!("start tick 0{} state_sha256 {start_digest}", date_label(0));
         for (month, tick, digest) in &monthly {
-            println!("month {month} tick {tick} state_sha256 {digest}");
+            println!(
+                "month {month} tick {tick}{} state_sha256 {digest}",
+                date_label(*month)
+            );
         }
         println!("state_sha256 {}", end.digest);
         if end.finished {
@@ -319,9 +354,9 @@ fn report_json(
     start_digest: &str,
     monthly: &[(u32, u64, String)],
     end: &EndState,
-    months: u32,
+    calendar: Option<Calendar>,
 ) -> Value {
-    json!({
+    let mut report = json!({
         "command": "sim boot",
         "save": {
             "source_map": save.source_map,
@@ -355,7 +390,7 @@ fn report_json(
                 "interval_ticks": start.declared.competitor_interval,
             },
         },
-        "missing": missing_fields(),
+        "missing": missing_fields(calendar.is_some()),
         "start": {
             "tick": 0,
             "month": 0,
@@ -372,19 +407,53 @@ fn report_json(
             "state_sha256": end.digest,
             "finished": end.finished,
         },
-        "months": months,
-    })
+        "months": start.declared.months,
+    });
+    if let Some(calendar) = calendar {
+        add_calendar(&mut report, calendar, monthly, end.month);
+    }
+    report
+}
+
+fn add_calendar(
+    report: &mut Value,
+    calendar: Calendar,
+    monthly: &[(u32, u64, String)],
+    end_month: u32,
+) {
+    report["calendar"] = json!({
+        "scenario_start": calendar.start.to_string(),
+        "saved_current": calendar.current.to_string(),
+        "stored_minutes": calendar.minutes,
+    });
+    report["start"]["date"] = json!(projected_date(calendar, 0));
+    for (index, (month, _, _)) in monthly.iter().enumerate() {
+        report["monthly"][index]["date"] = json!(projected_date(calendar, *month));
+    }
+    report["end"]["date"] = json!(projected_date(calendar, end_month));
+}
+
+fn projected_date(calendar: Calendar, month: u32) -> String {
+    calendar
+        .current
+        .checked_add_months(month)
+        .expect("the calendar horizon was validated")
+        .to_string()
 }
 
 /// Every save field the engine cannot read yet, with its cause.
 ///
-/// The list is fixed: it names what the report's `declared` block stands in
-/// for. A gap leaves this list only when its field is decoded.
-fn missing_fields() -> Value {
+/// The list is fixed: it names the original state the simulation cannot restore.
+fn missing_fields(has_calendar: bool) -> Value {
+    let calendar_cause = if has_calendar {
+        "the saved date anchors the report; the simulation still starts at elapsed month 0"
+    } else {
+        "the save's date fields are not decoded; the run starts at month 0"
+    };
     json!([
         {
             "field": "calendar_date",
-            "cause": "the save's date fields are not decoded; the run starts at month 0",
+            "cause": calendar_cause,
             "issue": Value::Null,
         },
         {

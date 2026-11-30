@@ -231,6 +231,113 @@ fn boot_runs_the_fixture_save_deterministically() {
 }
 
 #[test]
+fn boot_reports_the_saved_calendar_on_request() {
+    let Some((home, save)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping save-entry calendar");
+        return;
+    };
+    let run = |file: &Path, options: &[&str], months: &str| {
+        let mut args = vec![
+            "--save".as_ref(),
+            file.as_os_str(),
+            "--path".as_ref(),
+            home.as_os_str(),
+            "--months".as_ref(),
+            months.as_ref(),
+            "--station".as_ref(),
+            "0:Bath".as_ref(),
+            "--station".as_ref(),
+            "1:Gloucester".as_ref(),
+        ];
+        args.extend(options.iter().map(std::ffi::OsStr::new));
+        boot(&args)
+    };
+
+    let output = run(&save, &["--calendar", "--json"], "12");
+    assert!(
+        output.status.success(),
+        "calendar boot failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let mut report: Value = serde_json::from_slice(&output.stdout).expect("report JSON");
+    assert_eq!(
+        report.as_object_mut().unwrap().remove("calendar").unwrap(),
+        serde_json::json!({
+            "scenario_start": "1829-01-01 00:00",
+            "saved_current": "1829-02-13 03:00",
+            "stored_minutes": 885_001_140,
+        })
+    );
+    let start = report["start"].as_object_mut().unwrap();
+    assert_eq!(start.remove("date").unwrap(), "1829-02-13 03:00");
+    let months = report["monthly"].as_array_mut().unwrap();
+    for (month, date) in months.iter_mut().zip([
+        "1829-03-13 03:00",
+        "1829-04-13 03:00",
+        "1829-05-13 03:00",
+        "1829-06-13 03:00",
+        "1829-07-13 03:00",
+        "1829-08-13 03:00",
+        "1829-09-13 03:00",
+        "1829-10-13 03:00",
+        "1829-11-13 03:00",
+        "1829-12-13 03:00",
+        "1830-01-13 03:00",
+        "1830-02-13 03:00",
+    ]) {
+        assert_eq!(month.as_object_mut().unwrap().remove("date").unwrap(), date);
+    }
+    let end = report["end"].as_object_mut().unwrap();
+    assert_eq!(end.remove("date").unwrap(), "1830-02-13 03:00");
+
+    let default = run(&save, &["--json"], "12");
+    assert!(default.status.success());
+    let default: Value = serde_json::from_slice(&default.stdout).expect("default JSON");
+    let gap = report["missing"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|gap| gap["field"] == "calendar_date")
+        .expect("calendar simulation gap");
+    assert_eq!(
+        gap["cause"],
+        "the saved date anchors the report; the simulation still starts at elapsed month 0"
+    );
+    let default_gap = default["missing"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|gap| gap["field"] == "calendar_date")
+        .unwrap();
+    gap["cause"] = default_gap["cause"].clone();
+    assert_eq!(report, default, "calendar only changes report metadata");
+
+    let text = run(&save, &["--calendar"], "12");
+    assert!(text.status.success());
+    let text = String::from_utf8(text.stdout).expect("calendar text");
+    assert!(text.contains("start tick 0 date 1829-02-13 03:00 state_sha256 "));
+    assert!(text.contains("month 11 tick 330 date 1830-01-13 03:00 state_sha256 "));
+
+    let temp = Temp::new("calendar");
+    let mut bytes = std::fs::read(&save).expect("fixture save");
+    // Flip a byte of the scenario's stored current minute counter.
+    bytes[978 + 17] ^= 1;
+    let damaged = copy_with(&bytes, &temp, "bad-calendar.gms");
+    let refused = run(&damaged, &["--calendar", "--json"], "1");
+    assert_eq!(refused.status.code(), Some(1));
+    assert!(refused.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("invalid scenario calendar"));
+    assert!(run(&damaged, &["--json"], "1").status.success());
+
+    let refused = run(&save, &["--calendar", "--json"], "1000000");
+    assert_eq!(refused.status.code(), Some(1));
+    assert!(refused.stdout.is_empty());
+    assert!(
+        String::from_utf8_lossy(&refused.stderr).contains("calendar horizon exceeds year 65535")
+    );
+}
+
+#[test]
 fn boot_refuses_a_zero_month_horizon() {
     let run = boot(&[
         "--save".as_ref(),

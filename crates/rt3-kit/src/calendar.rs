@@ -14,6 +14,22 @@ pub struct Date {
     pub minute: u8,
 }
 
+impl Date {
+    /// Advances by whole months, preserving the day and time.
+    pub fn checked_add_months(self, elapsed_months: u32) -> Option<Self> {
+        let month = u64::from(self.month.checked_sub(1)?);
+        if month >= 12 {
+            return None;
+        }
+        let index = u64::from(self.year) * 12 + month + u64::from(elapsed_months);
+        Some(Self {
+            year: u16::try_from(index / 12).ok()?,
+            month: (index % 12) as u8 + 1,
+            ..self
+        })
+    }
+}
+
 impl fmt::Display for Date {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
