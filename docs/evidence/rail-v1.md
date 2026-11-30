@@ -121,8 +121,9 @@ of 2,000–6,500, above the reader’s former 1,024-slot limit. See the
   establishes the horizontal anchor and shared edges. The exact axis
   semantics, any separate orientation field, and the purpose of the
   `-131072` sentinel observed at `+68` remain open.
-- The original junction routing, station positions, and station-to-path
-  links remain open.
+- The original junction routing and station positions remain open.
+  [Station database links](#station-database-links) records the decoded
+  attachment. Mapping that attachment to a simulation stop remains open.
 
 The engine's declared graph uses the values at `+12/+16/+20`. The first
 two form the anchor and the third is the first corner's first component.
@@ -221,3 +222,45 @@ cargo test -p rt3-kit rail::tests
 objdump -d --no-show-raw-insn --start-address=0x481210 --stop-address=0x481305 "$RT3_HOME/RT3.exe"
 objdump -d --no-show-raw-insn --start-address=0x47d8e0 --stop-address=0x47db2e "$RT3_HOME/RT3.exe"
 ```
+
+## Station database links
+
+The first three little-endian words in a 1,549-byte station record are
+the station database slot at `+0x00`, the building slot at `+0x04`,
+and the attached track slot at `+0x08`. The track record's reverse
+station slot is at `+0x222`. The two attachment fields use `-1` for
+an absent link. Database lookup rejects slot zero.
+
+The allocation wrapper at `0x481390` calls the station constructor
+`0x480210` with the newly allocated station slot. The constructor writes
+the station and building slots at `0x480227` and `0x480221`. It looks
+up the building at `0x48027f` in the same database the loader reads
+after tag `0x3315` at `0x444467`. At `0x480475` the constructor
+stores the selected track slot. Unless the slot is `-1`, it looks up
+that track at `0x480481` and calls `0x48abc0`, which writes the station
+slot to the track record's `+0x222` field. The map loader reads that
+track database at `0x444623` after tag `0x32cf`. The shared lookup
+at `0x518140` checks the slot and the absence mask.
+
+`rt3_kit::rail::station_links` and `rt3_kit::rail::track_station_slot`
+read these fields from the existing record types. The station slot is
+stored independently of its index in the active records. Greenland
+Growing has gaps in the active slots. The gaps agree with the
+collection's absence mask.
+
+All 222 station records in the shipped maps and all three in the
+populated save point to occupied building and track slots. The save's
+station, building and track slot triples are `(1, 511, 3)`,
+`(2, 512, 8)` and `(3, 513, 23)`. Of the 225 forward links,
+218 have matching reverse links. Seven entries in War Effort point to
+occupied track slots with `-1` in the reverse field. The affected
+station–track pairs are `(1, 3)`, `(2, 171)`, `(3, 399)`,
+`(4, 484)`, `(5, 609)`, `(7, 1507)` and `(8, 2667)`.
+
+With `RT3_HOME` and `RT3_TRACK_SAVE` set, run
+`cargo test -p rt3-kit rail::tests`. The checks compare station IDs
+with the mask order and resolve the forward links against the
+corresponding collections. They also verify the seven absent reverse
+links and the populated save's exact triples. The decoder exposes the
+links to library callers. Simulation stop placement uses its declared
+rule, and station names and positions remain open.

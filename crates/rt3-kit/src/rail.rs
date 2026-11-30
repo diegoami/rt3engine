@@ -7,8 +7,8 @@
 //! the sparse blob collection. Each section may carry an opaque trailer block
 //! between its ending tags; its meaning is not inferred.
 
-use crate::fixed::{self, FixedBlobCollection, Spec as FixedSpec};
-use crate::sparse::{self, SparseBlobCollection, Spec as SparseSpec};
+use crate::fixed::{self, FixedBlobCollection, FixedBlobRecord, Spec as FixedSpec};
+use crate::sparse::{self, SparseBlobCollection, SparseBlobRecord, Spec as SparseSpec};
 
 pub const STATION_RECORD_BYTES: usize = 1549;
 pub const TRAIN_RECORD_BYTES: usize = 473;
@@ -34,6 +34,31 @@ pub fn stations(bytes: &[u8]) -> Option<FixedBlobCollection> {
             end: [0x4a3a, 0x4a3b],
         },
     )
+}
+
+/// The on-disk database slots associated with a station record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StationLinks {
+    pub station_slot: u32,
+    pub building_slot: u32,
+    pub track_slot: Option<u32>,
+}
+
+/// Decodes the station record's forward links. Slots are database indices.
+/// The referenced building and track collections can be checked separately.
+pub fn station_links(record: &FixedBlobRecord) -> Option<StationLinks> {
+    let bytes = &record.data;
+    if bytes.len() != STATION_RECORD_BYTES {
+        return None;
+    }
+    let station_slot = decode_optional_slot(slot_word(bytes, 0)?).flatten()?;
+    let building_slot = decode_optional_slot(slot_word(bytes, 4)?).flatten()?;
+    let track_slot = decode_optional_slot(slot_word(bytes, 8)?)?;
+    Some(StationLinks {
+        station_slot,
+        building_slot,
+        track_slot,
+    })
 }
 
 pub fn cars(bytes: &[u8]) -> Option<SparseBlobCollection> {
@@ -86,6 +111,29 @@ pub fn track(bytes: &[u8]) -> Option<SparseBlobCollection> {
         TRACK_MAX_SLOTS,
         MAX_TRACK_TRAILER_BYTES + size_of::<u32>(),
     )
+}
+
+/// Decodes the track record's reverse station link at byte offset `0x222`.
+///
+/// `Some(None)` denotes the stored `-1` sentinel. `None` denotes a
+/// missing field or invalid zero slot. A forward link can exist on a
+/// station record even when the reverse link is absent.
+pub fn track_station_slot(record: &SparseBlobRecord) -> Option<Option<u32>> {
+    decode_optional_slot(slot_word(&record.data, 0x222)?)
+}
+
+fn slot_word(bytes: &[u8], offset: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(
+        bytes.get(offset..offset + 4)?.try_into().ok()?,
+    ))
+}
+
+fn decode_optional_slot(slot: u32) -> Option<Option<u32>> {
+    match slot {
+        0 => None,
+        u32::MAX => Some(None),
+        slot => Some(Some(slot)),
+    }
 }
 
 pub fn track_lines(bytes: &[u8]) -> Option<FixedBlobCollection> {
@@ -418,6 +466,26 @@ mod tests {
         assert_eq!(trains.records.len(), 1);
         assert_eq!(track.records.len(), 61);
         assert_eq!(track_lines.records.len(), 5);
+        assert_eq!(
+            check_station_links("populated save", &bytes, &stations, &track, &[]),
+            [
+                StationLinks {
+                    station_slot: 1,
+                    building_slot: 511,
+                    track_slot: Some(3),
+                },
+                StationLinks {
+                    station_slot: 2,
+                    building_slot: 512,
+                    track_slot: Some(8),
+                },
+                StationLinks {
+                    station_slot: 3,
+                    building_slot: 513,
+                    track_slot: Some(23),
+                },
+            ]
+        );
         assert_eq!(stations.trailer.len(), 867);
         assert_eq!(
             check_station_trailer_framing("populated save", &stations),
@@ -427,6 +495,103 @@ mod tests {
         assert_eq!(trains.trailer.len(), 110);
         assert_eq!(track.trailer.len(), 339);
         assert!(track_lines.trailer.is_empty());
+    }
+
+    fn check_station_links(
+        label: &str,
+        bytes: &[u8],
+        stations: &FixedBlobCollection,
+        track: &SparseBlobCollection,
+        expected_missing_backlinks: &[(u32, u32)],
+    ) -> Vec<StationLinks> {
+        let buildings = crate::buildings::read(bytes).expect("building collection");
+        let links: Vec<_> = stations
+            .records
+            .iter()
+            .map(|record| station_links(record).expect("station links"))
+            .collect();
+        let mask_len = (stations.capacity + 8) >> 3;
+        let mask_end = stations.end_offset - STATION_RECORD_BYTES * links.len();
+        let mask = &bytes[mask_end - mask_len..mask_end];
+        let active_slots: Vec<_> = (1..stations.capacity)
+            .filter(|&slot| mask[slot / 8] & (1 << (slot % 8)) == 0)
+            .map(|slot| slot as u32)
+            .collect();
+        assert_eq!(
+            links
+                .iter()
+                .map(|link| link.station_slot)
+                .collect::<Vec<_>>(),
+            active_slots,
+            "{label}: saved station slots"
+        );
+
+        let mut missing_backlinks = Vec::new();
+        for link in &links {
+            assert!(
+                buildings
+                    .records
+                    .iter()
+                    .any(|building| building.slot == link.building_slot as usize),
+                "{label}: missing building slot {}",
+                link.building_slot
+            );
+            let track_slot = link.track_slot.expect("occupied track slot");
+            let piece = track
+                .records
+                .iter()
+                .find(|piece| piece.slot == track_slot as usize)
+                .unwrap_or_else(|| panic!("{label}: missing track slot {track_slot}"));
+            match track_station_slot(piece).expect("track station field") {
+                Some(station_slot) => {
+                    assert_eq!(station_slot, link.station_slot, "{label}: reverse link")
+                }
+                None => missing_backlinks.push((link.station_slot, track_slot)),
+            }
+        }
+        assert_eq!(
+            missing_backlinks, expected_missing_backlinks,
+            "{label}: missing reverse links"
+        );
+        links
+    }
+
+    #[test]
+    fn decodes_station_links_and_missing_slots() {
+        let mut record = FixedBlobRecord {
+            data: vec![0; STATION_RECORD_BYTES],
+        };
+        let mut header = Vec::new();
+        for value in [7, 45, u32::MAX] {
+            push_u32(&mut header, value);
+        }
+        record.data[..12].copy_from_slice(&header);
+        assert_eq!(
+            station_links(&record),
+            Some(StationLinks {
+                station_slot: 7,
+                building_slot: 45,
+                track_slot: None,
+            })
+        );
+        record.data[8..12].fill(0);
+        assert_eq!(station_links(&record), None);
+        record.data.truncate(11);
+        assert_eq!(station_links(&record), None);
+
+        let mut piece = SparseBlobRecord {
+            slot: 1,
+            prefix: [0; 6],
+            data: vec![0; 599],
+        };
+        piece.data[0x222..0x226].copy_from_slice(&7u32.to_le_bytes());
+        assert_eq!(track_station_slot(&piece), Some(Some(7)));
+        piece.data[0x222..0x226].fill(0xff);
+        assert_eq!(track_station_slot(&piece), Some(None));
+        piece.data[0x222..0x226].fill(0);
+        assert_eq!(track_station_slot(&piece), None);
+        piece.data.truncate(0x225);
+        assert_eq!(track_station_slot(&piece), None);
     }
 
     // Offsets of the counts the executable takes from each station record.
@@ -494,6 +659,21 @@ mod tests {
                     stations(&bytes).unwrap_or_else(|| panic!("{name}: station collection"));
                 check_station_trailer_framing(&name, &stations);
                 if !stations.records.is_empty() {
+                    let track = track(&bytes).unwrap_or_else(|| panic!("{name}: track collection"));
+                    let missing = if name == "War Effort" {
+                        &[
+                            (1, 3),
+                            (2, 171),
+                            (3, 399),
+                            (4, 484),
+                            (5, 609),
+                            (7, 1507),
+                            (8, 2667),
+                        ][..]
+                    } else {
+                        &[]
+                    };
+                    check_station_links(&name, &bytes, &stations, &track, missing);
                     populated.push((
                         name.into_owned(),
                         stations.capacity,
