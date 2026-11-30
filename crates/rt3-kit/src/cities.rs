@@ -163,7 +163,7 @@ mod tests {
     fn walk_city_markers<'a>(
         bytes: &'a [u8],
         collection: &CityCollection,
-    ) -> Option<Vec<&'a [u8]>> {
+    ) -> Option<Vec<&'a [u8; 34]>> {
         if u32_at(bytes, collection.end_offset)? != 0x520a {
             return None;
         }
@@ -247,7 +247,8 @@ mod tests {
                 return None;
             }
             let block = take(bytes, &mut off, active.checked_mul(34)?)?;
-            records.extend(block.chunks_exact(34));
+            let (entries, _) = block.as_chunks::<34>();
+            records.extend(entries);
         }
         (u32_at(bytes, off)? == 0x520b).then_some(records)
     }
