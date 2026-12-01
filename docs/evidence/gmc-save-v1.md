@@ -198,6 +198,23 @@ An empty station collection yields an empty array in JSON. Invalid
 slots, empty names or missing terminators produce exit status 1
 before an inventory is printed.
 
+## Optional route inspection
+
+`rt3ctl save inspect --path <save-file> --routes` shows the saved
+routes in active train order and their destinations in route order.
+The current destination is a zero-based index into that route.
+JSON adds a `routes` array with `current_destination` and
+`destinations` per route. Station entries carry `kind: "station"`,
+`station_slot`, `name`, and `track_slot`. Track waypoints carry
+`kind: "track"` and `track_slot`. An absent current index or
+station attachment appears as JSON null. Text shows the same slots
+and names. Invalid UTF-8 bytes in a name display as replacement characters.
+
+An empty train collection produces an empty route list. Invalid
+trailer framing or an unresolved reference produces exit status 1
+before an inventory is printed. The other inspection flags can be
+combined with this view.
+
 ## Open in the original inventory record
 
 The [dated calendar follow-up](#optional-calendar-inspection) resolves

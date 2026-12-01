@@ -77,12 +77,16 @@ pub fn station_links(record: &FixedBlobRecord) -> Option<StationLinks> {
     let station_slot = station_slot(record)?;
     let bytes = &record.data;
     let building_slot = decode_optional_slot(slot_word(bytes, 4)?).flatten()?;
-    let track_slot = decode_optional_slot(slot_word(bytes, 8)?)?;
+    let track_slot = station_track_slot(record)?;
     Some(StationLinks {
         station_slot,
         building_slot,
         track_slot,
     })
+}
+
+fn station_track_slot(record: &FixedBlobRecord) -> Option<Option<u32>> {
+    decode_optional_slot(slot_word(&record.data, 8)?)
 }
 
 pub fn cars(bytes: &[u8]) -> Option<SparseBlobCollection> {
@@ -190,6 +194,79 @@ pub fn train_routes(collection: &FixedBlobCollection) -> Option<Vec<TrainRoute>>
         });
     }
     trailer.is_empty().then_some(routes)
+}
+
+/// A saved destination with its database references resolved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResolvedTrainDestination<'a> {
+    Station {
+        station: StationName<'a>,
+        track_slot: Option<u32>,
+    },
+    Track {
+        track_slot: u32,
+    },
+}
+
+/// A resolved route in active train order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResolvedTrainRoute<'a> {
+    pub current_destination: Option<usize>,
+    pub destinations: Vec<ResolvedTrainDestination<'a>>,
+}
+
+/// Resolves route targets against saved database slots and station names.
+///
+/// A station can have no attached track. Any referenced track slot must be
+/// occupied. Missing or ambiguous station targets fail resolution.
+pub fn resolved_train_routes<'a>(
+    trains: &FixedBlobCollection,
+    stations: &'a FixedBlobCollection,
+    track: &SparseBlobCollection,
+) -> Option<Vec<ResolvedTrainRoute<'a>>> {
+    let tracks: std::collections::BTreeSet<_> =
+        track.records.iter().map(|record| record.slot).collect();
+    let occupied = |slot: u32| {
+        !matches!(slot, 0 | u32::MAX)
+            && usize::try_from(slot).is_ok_and(|slot| tracks.contains(&slot))
+    };
+    let resolve = |destination| match destination {
+        TrainDestination::Track(track_slot) => {
+            occupied(track_slot).then_some(ResolvedTrainDestination::Track { track_slot })
+        }
+        TrainDestination::Station(slot) => {
+            let mut matches = stations
+                .records
+                .iter()
+                .filter(|record| station_slot(record) == Some(u32::from(slot)));
+            let record = matches.next()?;
+            if matches.next().is_some() {
+                return None;
+            }
+            let station = station_name(record)?;
+            let track_slot = station_track_slot(record)?;
+            track_slot
+                .is_none_or(occupied)
+                .then_some(ResolvedTrainDestination::Station {
+                    station,
+                    track_slot,
+                })
+        }
+    };
+    train_routes(trains)?
+        .into_iter()
+        .map(|route| {
+            let destinations = route
+                .destinations
+                .into_iter()
+                .map(resolve)
+                .collect::<Option<_>>()?;
+            Some(ResolvedTrainRoute {
+                current_destination: route.current_destination,
+                destinations,
+            })
+        })
+        .collect()
 }
 
 /// A vehicle in the saved train's front-to-back order.
@@ -750,6 +827,53 @@ mod tests {
                     destinations: vec![TrainDestination::Station(5), TrainDestination::Track(123)],
                 }])
             );
+            let mut station = vec![0; STATION_RECORD_BYTES];
+            station[..4].copy_from_slice(&5u32.to_le_bytes());
+            station[8..12].fill(0xff);
+            station[0x46b..0x471].copy_from_slice(b"Depot\0");
+            let mut stations = FixedBlobCollection {
+                section_offset: 0,
+                capacity: 6,
+                records: vec![FixedBlobRecord { data: station }],
+                end_offset: 0,
+                trailer: Vec::new(),
+            };
+            let mut track = SparseBlobCollection {
+                section_offset: 0,
+                capacity: 124,
+                records: vec![SparseBlobRecord {
+                    slot: 123,
+                    prefix: [0; 6],
+                    data: Vec::new(),
+                }],
+                end_offset: 0,
+                trailer: Vec::new(),
+            };
+            assert_eq!(
+                resolved_train_routes(&collection, &stations, &track),
+                Some(vec![ResolvedTrainRoute {
+                    current_destination: Some(0),
+                    destinations: vec![
+                        ResolvedTrainDestination::Station {
+                            station: StationName {
+                                station_slot: 5,
+                                name_bytes: b"Depot"
+                            },
+                            track_slot: None,
+                        },
+                        ResolvedTrainDestination::Track { track_slot: 123 },
+                    ],
+                }])
+            );
+            stations.records.push(stations.records[0].clone());
+            assert!(resolved_train_routes(&collection, &stations, &track).is_none());
+            stations.records.pop();
+            stations.records[0].data[8..12].copy_from_slice(&u32::from(122u16).to_le_bytes());
+            assert!(resolved_train_routes(&collection, &stations, &track).is_none());
+            stations.records[0].data[8..12].fill(0xff);
+            track.records.clear();
+            assert!(resolved_train_routes(&collection, &stations, &track).is_none());
+
             let mut short = collection.clone();
             short.trailer.pop();
             assert!(train_routes(&short).is_none());
@@ -888,24 +1012,42 @@ mod tests {
                 }
                 let stations =
                     stations(&bytes).unwrap_or_else(|| panic!("{name}: station collection"));
-                let station_ids: Vec<_> = stations
-                    .records
-                    .iter()
-                    .map(|record| station_links(record).expect("station links").station_slot)
-                    .collect();
-                for route in &routes {
+                let track = track(&bytes).unwrap_or_else(|| panic!("{name}: track collection"));
+                let resolved = resolved_train_routes(&collection, &stations, &track)
+                    .unwrap_or_else(|| panic!("{name}: resolved train routes"));
+                assert_eq!(routes.len(), resolved.len(), "{name}: resolved route count");
+                for (route, resolved) in routes.iter().zip(resolved) {
                     assert_eq!(
                         route.current_destination.is_none(),
                         route.destinations.is_empty(),
                         "{name}: current destination"
                     );
-                    for destination in &route.destinations {
-                        let TrainDestination::Station(slot) = destination else {
-                            panic!("{name}: expected station destination");
+                    assert_eq!(
+                        route.current_destination, resolved.current_destination,
+                        "{name}"
+                    );
+                    assert_eq!(
+                        route.destinations.len(),
+                        resolved.destinations.len(),
+                        "{name}"
+                    );
+                    for (target, destination) in
+                        route.destinations.iter().zip(resolved.destinations)
+                    {
+                        let (
+                            TrainDestination::Station(slot),
+                            ResolvedTrainDestination::Station {
+                                station,
+                                track_slot: Some(_),
+                            },
+                        ) = (target, destination)
+                        else {
+                            panic!("{name}: expected attached station destination");
                         };
-                        assert!(
-                            station_ids.contains(&u32::from(*slot)),
-                            "{name}: station destination {slot}"
+                        assert_eq!(
+                            station.station_slot,
+                            u32::from(*slot),
+                            "{name}: saved station slot"
                         );
                     }
                 }

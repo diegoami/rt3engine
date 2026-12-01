@@ -391,3 +391,29 @@ The longest is 48 bytes. The populated save's station slots 1, 2 and
 check pins the three names and their slots. With `RT3_HOME` and
 `RT3_TRACK_SAVE` set, run `cargo test -p rt3-kit rail::tests`
 and `cargo test -p rt3ctl --test save_consist`.
+
+## Resolved train destinations
+
+`rt3_kit::rail::resolved_train_routes` combines the saved train
+destination trailer with the station and track databases. A station
+destination selects the saved database slot at station record
+`+0x00`, yielding its name and attached track slot. A direct track
+waypoint selects its occupied track slot. An absent station
+attachment is retained as such. A missing or ambiguous station
+reference, an invalid name or a reference to an unoccupied track
+slot stops resolution. The index and both record orders come from
+the saved route.
+
+The corpus check resolves the 55 shipped-map station destinations
+and their track attachments. The populated save's two targets
+resolve to Bath (station slot 1, track slot 3) and Gloucester
+(station slot 2, track slot 8). The saved current destination is
+index 1. The declared boot path runs between track slots 1 and 10
+on that fixture, with the two saved attachments in its interior.
+
+The view is available through
+[optional route inspection](gmc-save-v1.md#optional-route-inspection).
+With the fixture variables set, run `cargo test -p rt3-kit rail::tests`
+and `cargo test -p rt3ctl --test save_consist`. The library covers
+direct track waypoints with synthetic records. The populated-save
+CLI check pins the exact route, names, slots and current index.
