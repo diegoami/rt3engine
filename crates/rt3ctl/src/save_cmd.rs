@@ -6,7 +6,9 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use rt3_kit::calendar::{self, Calendar};
-use rt3_kit::rail::{self, SavedVehicle, StationName};
+use rt3_kit::rail::{
+    self, ResolvedTrainDestination, ResolvedTrainRoute, SavedVehicle, StationName,
+};
 use rt3_kit::save::{self, SaveGame};
 
 pub struct SaveInspect {
@@ -15,6 +17,7 @@ pub struct SaveInspect {
     pub calendar: bool,
     pub consist: bool,
     pub station_names: bool,
+    pub routes: bool,
 }
 
 pub fn run(command: SaveInspect) -> ExitCode {
@@ -74,6 +77,19 @@ pub fn run(command: SaveInspect) -> ExitCode {
     } else {
         None
     };
+    let routes = if command.routes {
+        let Some(routes) = rail::resolved_train_routes(&save.trains, &save.stations, &save.track)
+        else {
+            eprintln!(
+                "rt3ctl: {}: invalid train route or destination",
+                command.path.display()
+            );
+            return ExitCode::from(1);
+        };
+        Some(routes)
+    } else {
+        None
+    };
     if !command.json {
         println!(
             "{}: {} bytes, source {}, terrain {}x{}, tiles {}, cities {}, buildings {}, companies {}, players {}, events {}, stations {}, cars {}, trains {}, track {}, track lines {}",
@@ -128,6 +144,9 @@ pub fn run(command: SaveInspect) -> ExitCode {
                 );
             }
         }
+        if let Some(routes) = routes.as_deref() {
+            print_routes(routes);
+        }
         return ExitCode::SUCCESS;
     }
     let name = command
@@ -141,6 +160,7 @@ pub fn run(command: SaveInspect) -> ExitCode {
         calendar,
         consists.as_deref(),
         station_names.as_deref(),
+        routes.as_deref(),
     ) {
         Ok(json) => {
             print!("{json}");
@@ -159,6 +179,7 @@ fn render_json(
     calendar: Option<Calendar>,
     consists: Option<&[Vec<SavedVehicle<'_>>]>,
     station_names: Option<&[StationName<'_>]>,
+    routes: Option<&[ResolvedTrainRoute<'_>]>,
 ) -> Result<String, &'static str> {
     let (Some(company_names), Some(player_names)) = (
         save.companies
@@ -237,6 +258,10 @@ fn render_json(
             .collect();
         let value = serde_json::Value::from(value);
         writeln!(out, "  \"station_names\": {value},").unwrap();
+    }
+    if let Some(routes) = routes {
+        let value = routes_json(routes);
+        writeln!(out, "  \"routes\": {value},").unwrap();
     }
     writeln!(
         out,
@@ -349,6 +374,69 @@ fn render_json(
     Ok(out)
 }
 
+fn print_routes(routes: &[ResolvedTrainRoute<'_>]) {
+    if routes.is_empty() {
+        println!("  no train routes");
+    }
+    for (index, route) in routes.iter().enumerate() {
+        let current = route
+            .current_destination
+            .map_or_else(|| "none".to_string(), |index| index.to_string());
+        println!("  route {index} current destination {current}");
+        for destination in &route.destinations {
+            match destination {
+                ResolvedTrainDestination::Station {
+                    station,
+                    track_slot,
+                } => {
+                    let track =
+                        track_slot.map_or_else(|| "none".to_string(), |slot| slot.to_string());
+                    println!(
+                        "    station slot {} name {:?} track slot {track}",
+                        station.station_slot,
+                        String::from_utf8_lossy(station.name_bytes)
+                    );
+                }
+                ResolvedTrainDestination::Track { track_slot } => {
+                    println!("    track waypoint slot {track_slot}");
+                }
+            }
+        }
+    }
+}
+
+fn routes_json(routes: &[ResolvedTrainRoute<'_>]) -> serde_json::Value {
+    let values: Vec<_> = routes
+        .iter()
+        .map(|route| {
+            let destinations: Vec<_> = route
+                .destinations
+                .iter()
+                .map(|destination| match destination {
+                    ResolvedTrainDestination::Station {
+                        station,
+                        track_slot,
+                    } => serde_json::json!({
+                        "kind": "station",
+                        "station_slot": station.station_slot,
+                        "name": String::from_utf8_lossy(station.name_bytes),
+                        "track_slot": track_slot,
+                    }),
+                    ResolvedTrainDestination::Track { track_slot } => serde_json::json!({
+                        "kind": "track",
+                        "track_slot": track_slot,
+                    }),
+                })
+                .collect();
+            serde_json::json!({
+                "current_destination": route.current_destination,
+                "destinations": destinations,
+            })
+        })
+        .collect();
+    serde_json::Value::from(values)
+}
+
 fn json_strings(values: &[&str]) -> String {
     format!(
         "[{}]",
@@ -372,7 +460,7 @@ mod tests {
         };
         let bytes = fs::read(path).unwrap();
         let save = save::from_bytes(&bytes).unwrap();
-        let json = render_json(&save, "control.gms", None, None, None).unwrap();
+        let json = render_json(&save, "control.gms", None, None, None, None).unwrap();
         assert!(json.contains("Great Republic"));
         assert!(json.contains("George Hudson"));
         assert!(json.contains("\"stations\""));
@@ -393,7 +481,7 @@ mod tests {
         let mut save = save::from_bytes(&bytes).unwrap();
         save.companies.records[2].data[4] = 0xff;
         assert_eq!(
-            render_json(&save, "control.gms", None, None, None),
+            render_json(&save, "control.gms", None, None, None, None),
             Err("invalid company/player name field")
         );
     }

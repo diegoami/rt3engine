@@ -95,11 +95,15 @@ fn consist_inspection_handles_a_save_without_trains() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .join(path);
-    let output = inspect(&path, &["--consist", "--station-names", "--json"]);
+    let output = inspect(
+        &path,
+        &["--consist", "--station-names", "--routes", "--json"],
+    );
     assert!(output.status.success());
     let json: Value = serde_json::from_slice(&output.stdout).expect("empty consist inventory");
     assert_eq!(json.get("consists"), Some(&json!([])));
     assert_eq!(json.get("station_names"), Some(&json!([])));
+    assert_eq!(json.get("routes"), Some(&json!([])));
 }
 
 #[test]
@@ -163,5 +167,68 @@ fn station_names_combine_with_consist_output() {
     assert_eq!(invalid.status.code(), Some(1));
     assert!(invalid.stdout.is_empty());
     assert!(String::from_utf8_lossy(&invalid.stderr).contains("invalid station name or slot"));
+    assert!(inspect(&copy.0, &["--json"]).status.success());
+}
+
+#[test]
+fn route_inspection_resolves_saved_destinations() {
+    let Some(path) = std::env::var_os("RT3_TRACK_SAVE") else {
+        eprintln!("RT3_TRACK_SAVE unset; skipping route inspection check");
+        return;
+    };
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(path);
+    let ordinary = inspect(&path, &["--station-names", "--json"]);
+    let extended = inspect(&path, &["--routes", "--station-names", "--json"]);
+    assert!(ordinary.status.success());
+    assert!(
+        extended.status.success(),
+        "{}",
+        String::from_utf8_lossy(&extended.stderr)
+    );
+    let ordinary: Value = serde_json::from_slice(&ordinary.stdout).expect("station names report");
+    let mut extended: Value = serde_json::from_slice(&extended.stdout).expect("route report");
+    assert_eq!(
+        extended.as_object_mut().unwrap().remove("routes"),
+        Some(json!([{
+            "current_destination": 1,
+            "destinations": [
+                {"kind": "station", "station_slot": 1, "name": "Bath", "track_slot": 3},
+                {"kind": "station", "station_slot": 2, "name": "Gloucester", "track_slot": 8}
+            ]
+        }]))
+    );
+    assert_eq!(extended, ordinary);
+
+    let text = inspect(&path, &["--routes"]);
+    assert!(text.status.success());
+    assert!(String::from_utf8(text.stdout).unwrap().ends_with(concat!(
+        "  route 0 current destination 1\n",
+        "    station slot 1 name \"Bath\" track slot 3\n",
+        "    station slot 2 name \"Gloucester\" track slot 8\n",
+    )));
+
+    let mut bytes = std::fs::read(&path).expect("save fixture");
+    let save = rt3_kit::save::from_bytes(&bytes).expect("parse fixture");
+    let first_station_slot = save.trains.end_offset + 8 + 0x29;
+    assert_eq!(
+        &bytes[first_station_slot..first_station_slot + 2],
+        &1u16.to_le_bytes()
+    );
+    bytes[first_station_slot..first_station_slot + 2].fill(0xff);
+    let copy = std::env::temp_dir().join(format!("rt3-bad-route-{}.gms", std::process::id()));
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&copy)
+        .expect("create scratch save");
+    let copy = ScratchSave(copy);
+    file.write_all(&bytes).expect("write scratch save");
+    drop(file);
+    let invalid = inspect(&copy.0, &["--routes", "--json"]);
+    assert_eq!(invalid.status.code(), Some(1));
+    assert!(invalid.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("invalid train route or destination"));
     assert!(inspect(&copy.0, &["--json"]).status.success());
 }
