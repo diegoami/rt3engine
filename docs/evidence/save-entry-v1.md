@@ -14,7 +14,7 @@ declared track graph in [rail-v1.md](rail-v1.md), the economy in
 
 ```sh
 rt3ctl sim boot --save <file> --months <n> [--seed <n>] \
-    [--station <slot>:<label>]... [--path <install-root>] [--calendar] [--json]
+    [--station <slot>:<label>]... [--path <install-root>] [--calendar] [--saved-consist] [--json]
 ```
 
 The save is read only. Its `source_map` basename must resolve to a readable
@@ -97,6 +97,31 @@ The engine still starts at elapsed month 0, so the `calendar_date` gap stays
 with an updated cause in opt-in output. The calendar affects report dates
 only. The default report and simulation digests are identical to v1.
 
+## Optional saved consist
+
+`--saved-consist` uses the [saved vehicle chain](rail-v1.md#saved-consists)
+to build the session's consist. It matches each saved type key against
+the installed `.car` identifiers and resolves the lead locomotive's
+`.lco` reference by filename stem. The supported chain has one
+locomotive (kind 2), an optional immediately following tender (kind 3),
+and ordinary cars (kind 1). The flag requires exactly one train that
+accounts for every vehicle record. Unsupported chains and missing or
+ambiguous catalogue references are refused before a report is printed.
+
+On the populated fixture, the keys are `PlanetL`, `PlanetT`, `FlatA`
+and `BoxA`. The session uses the `PlanetL` locomotive and two ordinary
+cars, Flatbed and Boxcar. The existing per-car fare rule uses those two
+cars. The locomotive and tender account for the other two vehicle
+records. The competitor's declared policy uses the same composition
+as the player, as in the v1 run.
+
+The JSON report moves the locomotive and ordinary car names from
+`declared` into `consist`, which also reports the saved vehicle type IDs
+in order and the optional tender ID. The `consist_types` gap drops from
+this opt-in report. Text output gives the same locomotive, ordinary
+cars and vehicle order. The flag works alongside `--calendar`.
+The engine keeps its declared station placement and movement rules.
+
 ## Divergences from the saved state
 
 - The economy runs on the save's **515 placed buildings**, not the map's zero:
@@ -104,8 +129,9 @@ only. The default report and simulation digests are identical to v1.
   run and this save-grounded run are different economies. That is the point of
   the entry, and it is why the end digest differs from the M7 observer's map-
   grounded run.
-- The save's own cash, date, cargo state and train composition are not used;
-  they are declared instead and listed above.
+- The default run uses declared cash, relative time, cargo state and train
+  composition. The optional report dates and saved consist are described
+  above.
 - The two station slots and their labels are chosen by the command, not read
   from the records; the stops sit at the path start and end, not at decoded
   station positions.

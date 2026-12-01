@@ -196,11 +196,41 @@ impl Session {
         stops: [(usize, &str); 2],
         rules: SessionRules,
     ) -> Option<(Session, SaveStart)> {
-        // The consist is declared, not decoded, so it may only stand in for a
-        // save whose car and train records it matches.
         if !save_matches_consist(save, &consist) {
             return None;
         }
+        Self::start_from_save(save, cargo, consist, stops, rules)
+    }
+
+    /// Starts with the caller's resolved saved locomotive and ordinary cars.
+    ///
+    /// The caller resolves the saved chain against the installed catalogue.
+    /// The locomotive and optional tender have vehicle records but do not
+    /// count as ordinary cars in the fare calculation.
+    pub fn from_save_with_resolved_consist(
+        save: &SaveGame,
+        cargo: Vec<CargoType>,
+        consist: Consist,
+        has_tender: bool,
+        stops: [(usize, &str); 2],
+        rules: SessionRules,
+    ) -> Option<(Session, SaveStart)> {
+        let vehicle_count = consist
+            .car_count()
+            .checked_add(1 + usize::from(has_tender))?;
+        if save.trains.records.len() != 1 || save.cars.records.len() != vehicle_count {
+            return None;
+        }
+        Self::start_from_save(save, cargo, consist, stops, rules)
+    }
+
+    fn start_from_save(
+        save: &SaveGame,
+        cargo: Vec<CargoType>,
+        consist: Consist,
+        stops: [(usize, &str); 2],
+        rules: SessionRules,
+    ) -> Option<(Session, SaveStart)> {
         let graph = TrackGraph::from_collection(&save.track)?;
         let path = Path::from_graph(&graph)?;
         let schedule = Schedule::between(

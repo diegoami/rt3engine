@@ -399,6 +399,47 @@ fn save_start_reads_the_fixture_state() {
     );
 }
 
+#[test]
+fn resolved_saved_consist_earns_fares_for_ordinary_cars() {
+    let Some((home, track_path)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping resolved consist check");
+        return;
+    };
+    let bytes = fs::read(&track_path).expect("save");
+    let save = save::from_bytes(&bytes).expect("save container");
+    let cargo = world::load_cargo(&home).expect("cargo");
+    let rules = SessionRules {
+        ticks_per_month: 30,
+        months: 24,
+        seed: 0,
+        company: CompanyRules::default(),
+        policy: CompetitorPolicy::default(),
+    };
+    // These are the already resolved inputs for the fixture's locomotive,
+    // tender and two ordinary cars.
+    let consist = Consist {
+        locomotive: "PlanetL".to_string(),
+        cars: vec!["Flatbed".to_string(), "Boxcar".to_string()],
+    };
+    let (mut session, start) = Session::from_save_with_resolved_consist(
+        &save,
+        cargo,
+        consist,
+        true,
+        [(0, "Bath"), (1, "Gloucester")],
+        rules,
+    )
+    .expect("resolved save session");
+    assert_eq!(start.cars, 4);
+    assert_eq!(session.consist.car_count(), 2);
+    session.step_ticks(720);
+    assert!(session.finished());
+    assert_eq!(session.player.trips, 3);
+    assert_eq!(session.player.revenue, 1500.0);
+    assert_eq!(session.competitor.trips, 1);
+    assert_eq!(session.competitor.revenue, 500.0);
+}
+
 fn empty_blobs() -> SparseBlobCollection {
     SparseBlobCollection {
         section_offset: 0,

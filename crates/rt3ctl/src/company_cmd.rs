@@ -15,7 +15,7 @@ use engine::company::{CompanyRules, CompetitorPolicy, JointRun};
 use engine::movement::Path;
 use engine::schedule::{Consist, Schedule, Station, Stop};
 use rt3_kit::rail::{self, TrackGraph};
-use rt3_kit::typed::{scan_family, CarType, Locomotive};
+use rt3_kit::typed::{scan_family, CarType, FamilyScan, Locomotive};
 use serde_json::json;
 
 /// Arguments of `rt3ctl sim company`.
@@ -217,13 +217,23 @@ fn company_json(company: &engine::company::Company) -> serde_json::Value {
     })
 }
 
-pub(crate) fn catalogue_consist(root: &std::path::Path) -> Result<Consist, String> {
+pub(crate) struct ConsistCatalogue {
+    pub locomotives: FamilyScan<Locomotive>,
+    pub cars: FamilyScan<CarType>,
+}
+
+pub(crate) fn load_consist_catalogue(root: &std::path::Path) -> Result<ConsistCatalogue, String> {
     let data = root.join("Data/EngineTypes");
     let locomotives = scan_family(&data, "lco", Locomotive::parse);
     let cars = scan_family(&data, "car", CarType::parse);
     if !locomotives.failures.is_empty() || !cars.failures.is_empty() {
         return Err("the typed EngineTypes catalogue did not parse".into());
     }
+    Ok(ConsistCatalogue { locomotives, cars })
+}
+
+pub(crate) fn catalogue_consist(root: &std::path::Path) -> Result<Consist, String> {
+    let ConsistCatalogue { locomotives, cars } = load_consist_catalogue(root)?;
     let (_, planet) = locomotives
         .records
         .iter()

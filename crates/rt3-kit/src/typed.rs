@@ -330,7 +330,7 @@ impl Locomotive {
 /// A car/engine type record (`EngineTypes/*.car`, version 1002, 272 bytes).
 #[derive(Debug, Clone, PartialEq)]
 pub struct CarType {
-    /// Flag u32; 1 means the record references a `.lco` by name.
+    /// Catalogue kind. Shipped locomotive descriptors use 2 and reference an installed `.lco` file.
     pub flag: u32,
     pub string_id: u32,
     /// Display name (`242 A1`).
@@ -728,6 +728,19 @@ mod tests {
         assert!(locos.failures.is_empty());
 
         let cars = scan_family(&data.join("EngineTypes"), "car", CarType::parse);
+        for (_, car) in &cars.records {
+            let reference = format!("{}.lco", car.lco_name);
+            let resolves = locos
+                .records
+                .iter()
+                .any(|(file, _)| file.eq_ignore_ascii_case(&reference));
+            assert_eq!(
+                resolves,
+                car.flag == 2,
+                "locomotive binding for {}",
+                car.id_name
+            );
+        }
         assert_eq!(cars.records.len(), 145, "car types");
         assert!(cars.failures.is_empty());
 

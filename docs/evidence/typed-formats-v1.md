@@ -100,9 +100,13 @@ char id[30]; char short[30]; char tail_name[60]; u32; u8; u8; u32; u8; u8;
 u32; u32
 ```
 
-Loader: Ghidra `0x0041d7c0`; when `flag == 1` it opens the `.lco` named by
-`lco_ref` and reads a 4+21-byte header from it. `EngineTypes` also holds
-48 further files (`.cgo`, `.cct`, …) not covered by this milestone.
+The original record cited the loader at `0x0041d7c0` and attributed the
+`.lco` reference to stored `flag == 1`. Correction dated 2026-12-01.
+In the installed catalogue, all 66 `.car` files whose `lco_ref` matches
+an installed `.lco` filename stem use stored kind 2. The other 79
+`.car` records have no matching `.lco` reference. The typed catalogue
+test checks both directions. `EngineTypes` also holds 48 further files
+(`.cgo`, `.cct`, …).
 
 ### Text families
 
