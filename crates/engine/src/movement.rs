@@ -109,7 +109,7 @@ impl Path {
                 f64::from(origin[2]),
             ]);
         }
-        Some(Self::from_ordered_points(order, points))
+        Self::from_ordered_points(order, points)
     }
 
     /// Takes the inclusive path segment between two point indices, in travel order.
@@ -124,21 +124,61 @@ impl Path {
             pieces.reverse();
             points.reverse();
         }
-        Some(Self::from_ordered_points(pieces, points))
+        Self::from_ordered_points(pieces, points)
     }
 
-    fn from_ordered_points(pieces: Vec<usize>, points: Vec<[f64; 3]>) -> Self {
-        let mut cumulative = Vec::with_capacity(points.len());
+    /// Joins path legs in the given anchor order and returns their anchor
+    /// offsets in the joined path. A shared endpoint appears once at each turn.
+    pub fn through_points(&self, anchors: &[usize]) -> Option<(Self, Vec<usize>)> {
+        if anchors.len() < 2
+            || anchors
+                .iter()
+                .any(|&point| point >= self.pieces.len() || point >= self.points.len())
+        {
+            return None;
+        }
+        let count = anchors.windows(2).try_fold(1usize, |count, pair| {
+            let leg = pair[0].abs_diff(pair[1]);
+            if leg == 0 {
+                return None;
+            }
+            count.checked_add(leg)
+        })?;
+        let mut pieces = Vec::new();
+        pieces.try_reserve_exact(count).ok()?;
+        let mut points = Vec::new();
+        points.try_reserve_exact(count).ok()?;
+        let mut offsets = Vec::with_capacity(anchors.len());
+        pieces.push(self.pieces[anchors[0]]);
+        points.push(self.points[anchors[0]]);
+        offsets.push(0);
+        for pair in anchors.windows(2) {
+            let [from, to] = [pair[0], pair[1]];
+            if from < to {
+                pieces.extend_from_slice(&self.pieces[from + 1..=to]);
+                points.extend_from_slice(&self.points[from + 1..=to]);
+            } else {
+                pieces.extend(self.pieces[to..from].iter().rev().copied());
+                points.extend(self.points[to..from].iter().rev().copied());
+            }
+            offsets.push(points.len() - 1);
+        }
+        Some((Self::from_ordered_points(pieces, points)?, offsets))
+    }
+
+    fn from_ordered_points(pieces: Vec<usize>, points: Vec<[f64; 3]>) -> Option<Self> {
+        let mut cumulative = Vec::new();
+        cumulative.try_reserve_exact(points.len()).ok()?;
         cumulative.push(0.0);
         for pair in points.windows(2) {
             cumulative.push(cumulative[cumulative.len() - 1] + distance(pair[0], pair[1]));
         }
 
-        Self {
+        Some(Self {
             pieces,
             points,
             cumulative,
-        }
+        })
     }
 
     /// Total path length in track-world units.

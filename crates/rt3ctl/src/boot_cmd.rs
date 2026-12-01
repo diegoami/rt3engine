@@ -273,7 +273,7 @@ pub fn run(boot: Boot) -> ExitCode {
     };
     let Some((mut session, start)) = started else {
         if boot.saved_route {
-            eprintln!("rt3ctl: {label}: cannot start session from saved route (expected station endpoints and targets in travel order on one path)");
+            eprintln!("rt3ctl: {label}: cannot start session from saved route (expected attached station endpoints and ordered waypoints within each leg)");
             return ExitCode::from(1);
         }
         let inputs = if saved.is_some() {

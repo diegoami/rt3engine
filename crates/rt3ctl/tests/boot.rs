@@ -643,16 +643,121 @@ fn boot_runs_and_dwells_at_an_intermediate_saved_station() {
     );
     assert_eq!(reverse["route"]["path_pieces"], 57);
 
-    // Move the middle stop past the destination to require a reversal.
-    bytes[second + 0x29..second + 0x2b].copy_from_slice(&2u16.to_le_bytes());
-    bytes[second + 51 + 0x29..second + 51 + 0x2b].copy_from_slice(&3u16.to_le_bytes());
-    let broken = copy_with(&bytes, &temp, "backtracking.gms");
+    assert_eq!(
+        reverse["route"]["station_slots"],
+        serde_json::json!([2, 3, 1])
+    );
+}
+
+#[test]
+fn boot_runs_a_saved_return_leg() {
+    let Some((home, save)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping return leg check");
+        return;
+    };
+    let temp = Temp::new("return-leg");
+    let mut bytes = std::fs::read(&save).expect("fixture save");
+    let middle = insert_saved_intermediate(&mut bytes, |entry| {
+        entry[0x29..0x2b].copy_from_slice(&2u16.to_le_bytes());
+    });
+    let parsed = rt3_kit::save::from_bytes(&bytes).expect("parse three-target route");
+    let count = parsed.trains.end_offset - parsed.trains.records[0].data.len() + 4;
+    assert_eq!(&bytes[count..count + 4], &3u32.to_le_bytes());
+    bytes[count..count + 4].copy_from_slice(&4u32.to_le_bytes());
+    let waypoint = middle + 51;
+    let last = waypoint + 51;
+    let mut entry = bytes[middle..waypoint].to_vec();
+    entry[0x28] |= 0x80;
+    entry[0x2b..0x2f].copy_from_slice(&23u32.to_le_bytes());
+    bytes.splice(waypoint..waypoint, entry);
+    bytes[last + 0x29..last + 0x2b].copy_from_slice(&1u16.to_le_bytes());
+    let copy = copy_with(&bytes, &temp, "return-leg.gms");
+    let run = |path: &Path| {
+        boot(&[
+            "--save".as_ref(),
+            path.as_os_str(),
+            "--path".as_ref(),
+            home.as_os_str(),
+            "--months".as_ref(),
+            "24".as_ref(),
+            "--saved-route".as_ref(),
+            "--saved-consist".as_ref(),
+            "--json".as_ref(),
+        ])
+    };
+
+    let output = run(&copy);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: Value = serde_json::from_slice(&output.stdout).expect("return report");
+    assert_eq!(
+        report["route"]["station_slots"],
+        serde_json::json!([1, 2, 1])
+    );
+    assert_eq!(report["route"]["track_slots"], serde_json::json!([3, 8, 3]));
+    assert_eq!(report["route"]["path_pieces"], 113);
+    assert_eq!(
+        report["route"]["track_waypoints"],
+        serde_json::json!([
+            {"destination_index": 2, "track_slot": 23}
+        ])
+    );
+    assert_eq!(report["end"]["finished"], true);
+
+    use engine::schedule::{Consist, DEFAULT_DWELL_TICKS};
+    use engine::session::{SaveConsistMode, Session, SessionRules};
+    let parsed = rt3_kit::save::from_bytes(&bytes).expect("parse return route");
+    let cargo = engine::world::load_cargo(&home).expect("cargo");
+    let (mut session, _) = Session::from_save_with_saved_route(
+        &parsed,
+        cargo,
+        Consist {
+            locomotive: "PlanetL".to_string(),
+            cars: vec!["Flatbed".to_string(), "Boxcar".to_string()],
+        },
+        SaveConsistMode::Resolved { has_tender: true },
+        SessionRules {
+            ticks_per_month: 30,
+            months: 24,
+            seed: 0,
+            company: engine::company::CompanyRules::default(),
+            policy: engine::company::CompetitorPolicy::default(),
+        },
+    )
+    .expect("return session");
+    assert_eq!(session.path.points.first(), session.path.points.last());
+    let outbound = session.schedule.stops[1].distance;
+    assert!((session.path.length() - 2.0 * outbound).abs() < 1e-8);
+    assert_eq!(report["route"]["path_length"], session.path.length());
+    let mut saw_turn = false;
+    while session.player.trips == 0 && !session.finished() {
+        session.step();
+        if let Some(record) = session
+            .player_train
+            .as_ref()
+            .and_then(|train| train.stops.get(1))
+        {
+            if let Some(departure) = record.departure {
+                assert_eq!(record.slot, 2);
+                assert_eq!(departure - record.arrival, DEFAULT_DWELL_TICKS);
+                saw_turn = true;
+            }
+        }
+    }
+    assert!(saw_turn);
+    assert_eq!(session.player.trips, 1, "the return trip must finish");
+    session.step_ticks(session.horizon_ticks - session.tick);
+    assert_eq!(report["end"]["state_sha256"], hex(&session.state_digest()));
+
+    // Two consecutive station destinations on the same piece have no leg.
+    bytes[last + 0x29..last + 0x2b].copy_from_slice(&2u16.to_le_bytes());
+    let broken = copy_with(&bytes, &temp, "zero-leg.gms");
     let refused = run(&broken);
     assert_eq!(refused.status.code(), Some(1));
     assert!(refused.stdout.is_empty());
-    assert!(
-        String::from_utf8_lossy(&refused.stderr).contains("cannot start session from saved route")
-    );
 }
 
 #[test]

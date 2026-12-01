@@ -232,3 +232,18 @@ fn crops_and_rebases_a_path_in_either_direction() {
     assert!(path.between_points(2, 2).is_none());
     assert!(path.between_points(1, 4).is_none());
 }
+
+#[test]
+fn joins_return_legs_without_duplicating_the_shared_endpoint() {
+    let path = Path {
+        pieces: vec![7, 3, 11, 5],
+        points: [0.0, 2.0, 5.0, 9.0].map(|x| [x, 0.0, 0.0]).to_vec(),
+        cumulative: vec![0.0, 2.0, 5.0, 9.0],
+    };
+    let (route, stops) = path.through_points(&[1, 3, 0]).expect("joined legs");
+    assert_eq!(route.pieces, [3, 11, 5, 11, 3, 7]);
+    assert_eq!(route.cumulative, [0.0, 3.0, 7.0, 11.0, 14.0, 16.0]);
+    assert_eq!(stops, [0, 2, 5]);
+    assert!(path.through_points(&[1, 1]).is_none());
+    assert!(path.through_points(&[3, 4]).is_none());
+}
