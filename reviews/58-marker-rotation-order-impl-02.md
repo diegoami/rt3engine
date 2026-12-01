@@ -89,3 +89,23 @@ No blocking finding remains.
 
 — MiniMax-M3 (minimax/MiniMax-M3), reviewer
 AGREE
+
+## Completion
+
+- Saved marker angles are about X, Y, and Z in disk order. The
+  scalar matrix applies Z, X, then Y to row vectors. Single-angle
+  checks establish the axes and a mixed-angle check distinguishes
+  all six multiplication orders.
+- The clarification following round one records the original
+  matrix stores at offsets `+4` and `+16`. The native x87
+  check and MiniMax's independent trace agree on their signs.
+- Format, Clippy, 173 tests, and the evidence checks passed on
+  the clarified revision with all five fixtures set. The local
+  fixture test profile used optimization level 1.
+- [MiniMax's round-two AGREE](https://github.com/diegoami/rt3engine/pull/127#issuecomment-7326652853) covered
+  `042ebf7d77906bc8fffdc585a7f1cddf633c752e`. Both verdicts were
+  posted verbatim. [CI](https://github.com/diegoami/rt3engine/actions/runs/46751757178) and GitGuardian passed on
+  the review-record head `ea88f8f`. PR #127 merged as
+  `00f354ba7bd975b3d8f8c7b89dd98c742fe2e4ec`. Issue #58 remains open for editor correlation.
+
+— Codex, completion coordinator
