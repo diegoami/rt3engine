@@ -333,8 +333,10 @@ cargo test -p rt3-kit reads_all_shipped_city_marker_streams
 ## Rotation axis and application order
 
 Follow-up dated 2026-12-01. The three stored rotation angles are about
-X, Y and Z respectively. For row vectors the scalar rotation matrix is
-`Rz * Rx * Ry`, which applies the Z rotation first, then X, then Y.
+X, Y and Z respectively. Read the stored rotation block by rows and
+apply it as `v' = v * M`. In that convention the block is
+`Rz * Rx * Ry`. Each `R` uses the row-vector direction shown in the
+single-axis table below.
 
 - The reader passes the three stored angles to `0x0052e8b0` in disk
   order. The setter assigns them to object offsets `+0x4b`, `+0x4f`
@@ -347,9 +349,14 @@ X, Y and Z respectively. For row vectors the scalar rotation matrix is
   `0x0056e7ea`. The latter uses half-angle sine and cosine and
   produces `qY * qX * qZ` in Hamilton quaternion notation.
 - The scalar converter `0x0056e098` writes the quaternion's rotation
-  matrix. Tracing the floating-point stack with one input set to
-  `π/2` and the others zero gives the following row-vector results.
-  Each result is rounded to the nearest integer.
+  matrix, with element `M[i,j]` at byte offset `16*i + 4*j`.
+  For a quaternion `(qx, qy, qz, qw)`, the stores at `0x0056e108`
+  and `0x0056e11d` put `2*qx*qy + 2*qz*qw` at offset `+4`
+  and `2*qx*qy - 2*qz*qw` at offset `+16`, respectively.
+  For a positive quarter turn about Z, these are approximately
+  `+1` and `-1`. The two offsets distinguish the stored block from
+  its transpose. The table gives the row-vector result of setting
+  one saved input to `π/2` and the others to zero, rounded to integers.
 
 | Saved angle slot | Basis vector held fixed | Another basis vector after rotation |
 | --- | --- | --- |
@@ -359,8 +366,17 @@ X, Y and Z respectively. For row vectors the scalar rotation matrix is
 
 As a mixed-angle check, use saved angles `(0.3, -0.6, 0.8)` radians.
 The quaternion in X, Y, Z, W order is approximately
-`(0.01770533, -0.32473052, 0.40852401, 0.85284513)`. Using the scalar
-conversion gives a 3×3 rotation block within `10⁻⁶` of `Rz * Rx * Ry`
+`(0.01770533, -0.32473052, 0.40852401, 0.85284513)`. The scalar
+converter stores the following 3×3 block, shown by rows and rounded
+to six decimal places.
+
+```text
++0.455316 +0.685317 +0.568356
+-0.708314 +0.665589 -0.235121
+-0.539424 -0.295520 +0.788473
+```
+
+Before rounding, the block is within `10⁻⁶` of `Rz * Rx * Ry`
 entry by entry. Each of the other five multiplication orders differs
 by at least 0.119 in one entry. The 3,726 shipped markers all have
 zero angles. The nonzero examples are synthetic and trace the
