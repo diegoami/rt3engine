@@ -253,10 +253,25 @@ no trailer result. The base collection remains available through
 
 The synthetic check verifies two city groups with sparse city slots
 and a nested capacity divisible by eight. It rejects truncation,
-extended length prefixes, invalid masks and a mismatched anchor.
+aligned extended length prefixes, non-finite marker floats, a changed
+trailer word, invalid masks and a mismatched anchor.
 The shipped-map check uses the library reader and retains the
 installed behavior-name and threshold checks. Set `RT3_HOME` and
 run `cargo test -p rt3-kit cities::tests`.
+
+## Inspecting marker groups
+
+`rt3ctl map markers <map-file>` prints the city slot, position values,
+raw string fields and nested behavior records from a supported map.
+With `--json`, the `city_markers` array keeps the saved city order and
+the `behaviors` array keeps the nested slot order. Invalid UTF-8 bytes
+in string fields display as replacement characters. The command accepts
+versions 9609, 9610 and 9701 with the measured city framing.
+
+Malformed city framing or marker groups cause exit status 1 before
+output. `cargo test -p rt3ctl --test map_markers` compares the British
+Isles output with the parsed records and exercises the refusal on a
+scratch copy. Set `RT3_HOME` to run the check.
 
 ## Open in the original city collection record
 

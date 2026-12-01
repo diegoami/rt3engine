@@ -374,6 +374,7 @@ mod tests {
             end_offset: 0,
         };
         let mut masks = Vec::new();
+        let mut payloads = Vec::new();
         for (slot, x) in [(2, 1.0f32), (6, 8.0)] {
             let position = [x, 2.0, 3.0];
             let mut data = blob(b"Example");
@@ -393,6 +394,7 @@ mod tests {
             push_u32(&mut bytes, 0x55f1);
             bytes.extend_from_slice(b"\x04Demo\0\x01x");
             push_u32(&mut bytes, 0x55f2);
+            payloads.push(bytes.len());
             for value in position.into_iter().chain([0.0, 0.0, 0.0]) {
                 bytes.extend_from_slice(&value.to_le_bytes());
             }
@@ -432,10 +434,29 @@ mod tests {
             );
         }
         let mut bad = bytes.clone();
-        bad[8] |= 0x80;
+        // Keep the rest of the frame aligned if 0x80 is treated as length 128.
+        let mut extended = vec![b'x'; 129];
+        extended[0] = 0x80;
+        bad.splice(8..13, extended);
         assert!(
             read_markers(&bad, &collection).is_none(),
             "extended marker string"
+        );
+
+        let mut bad = bytes.clone();
+        let secondary = payloads[0] + 12;
+        bad[secondary..secondary + 4].copy_from_slice(&f32::NAN.to_le_bytes());
+        assert!(
+            read_markers(&bad, &collection).is_none(),
+            "non-finite marker float"
+        );
+
+        let mut bad = bytes.clone();
+        let tail = payloads[0] + 24;
+        bad[tail..tail + 2].copy_from_slice(&2u16.to_le_bytes());
+        assert!(
+            read_markers(&bad, &collection).is_none(),
+            "unexpected marker trailer word"
         );
         let mut bad = bytes.clone();
         bad[masks[0]] &= !1;

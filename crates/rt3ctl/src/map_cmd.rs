@@ -31,6 +31,86 @@ pub struct MapTerrain {
     pub png: Option<PathBuf>,
 }
 
+/// Arguments of `rt3ctl map markers`.
+pub struct MapMarkers {
+    pub path: PathBuf,
+    pub json: bool,
+}
+
+/// Reports the tagged city trailer from one supported map image.
+pub fn run_markers(command: MapMarkers) -> ExitCode {
+    let label = crate::sim_cmd::file_label(&command.path);
+    let bytes = match fs::read(&command.path) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            eprintln!("rt3ctl: cannot read {label}: {error}");
+            return ExitCode::from(1);
+        }
+    };
+    let Some(version @ (9609 | 9610 | 9701)) = GmpMap::peek_version(&bytes) else {
+        eprintln!("rt3ctl: {label}: unsupported map version");
+        return ExitCode::from(1);
+    };
+    let Some(collection) = cities::read(&bytes) else {
+        eprintln!("rt3ctl: {label}: invalid city collection");
+        return ExitCode::from(1);
+    };
+    let Some(markers) = cities::read_markers(&bytes, &collection) else {
+        eprintln!("rt3ctl: {label}: invalid city marker trailer");
+        return ExitCode::from(1);
+    };
+
+    if command.json {
+        let groups: Vec<_> = markers
+            .iter()
+            .map(|marker| {
+                let behaviors: Vec<_> = marker
+                    .behaviors
+                    .iter()
+                    .map(|behavior| {
+                        serde_json::json!({
+                            "slot": behavior.slot,
+                            "name": String::from_utf8_lossy(behavior.name_bytes),
+                            "value": behavior.value,
+                        })
+                    })
+                    .collect();
+                serde_json::json!({
+                    "city_slot": marker.city_slot,
+                    "fields": marker.fields.map(String::from_utf8_lossy),
+                    "position": marker.position,
+                    "secondary": marker.secondary,
+                    "behaviors": behaviors,
+                })
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::json!({"version": version, "city_markers": groups})
+        );
+    } else {
+        println!("city markers {}", markers.len());
+        for marker in markers {
+            println!(
+                "  city slot {} position {:?} secondary {:?} fields {:?}",
+                marker.city_slot,
+                marker.position,
+                marker.secondary,
+                marker.fields.map(String::from_utf8_lossy),
+            );
+            for behavior in marker.behaviors {
+                println!(
+                    "    behavior slot {} name {:?} value {}",
+                    behavior.slot,
+                    String::from_utf8_lossy(behavior.name_bytes),
+                    behavior.value,
+                );
+            }
+        }
+    }
+    ExitCode::SUCCESS
+}
+
 /// Parses the arguments after `map list`.
 pub fn parse<'a, I>(args: I) -> MapList
 where
