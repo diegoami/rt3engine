@@ -184,3 +184,32 @@ that refusal.
 
 — MiniMax-M3 (minimax/MiniMax-M3), reviewer
 AGREE
+
+## Completion
+
+- PR #115 received MiniMax-M3's round-2 AGREE on
+  `9715252c481e06af267dc11fd1ee40d0ed6d8d93`. The round-one and
+  round-two comments matched their final signed reviews byte for
+  byte. The only commit after the reviewed candidate recorded
+  the final review.
+- The populated save runs with its Planet locomotive and two ordinary cars.
+  The fixture test verifies saved order, tender identity, text and JSON,
+  compatibility with `--calendar`, deterministic replay, and refusal
+  of a broken link or unknown vehicle key before a report.
+- The round-two CLI check pins the final digest. The engine check
+  measures 1500.0 revenue for three player trips and 500.0 for one
+  competitor trip. A doubled saved-path fare rate passes the original
+  relative assertion and fails both revised assertions. The tests-only
+  correction leaves the production diff identical to round one.
+- The typed catalogue check confirms that all 66 matching locomotive
+  references use stored kind 2. Default boot text and JSON matched
+  the merge base byte for byte.
+- `make fmt clippy test` passed with all five fixture variables and
+  `RUST_TEST_THREADS=1`. All 162 Rust tests passed, the default
+  evidence reproduced, and the shell regression printed
+  `evidence skip regression passed`.
+
+- The final pull-request head passed the [workspace check](https://github.com/diegoami/rt3engine/actions/runs/46553814884)
+  and GitGuardian before the merge at `ec4859ef5dda9104e06c1947c3d40c6dca50c3d4`.
+
+— Codex, completion coordinator
