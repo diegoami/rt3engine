@@ -218,3 +218,28 @@ None.
 
 — MiniMax-M3 (minimax/MiniMax-M3), reviewer
 AGREE
+
+## Completion
+
+- PR #121 received MiniMax-M3's round-1 AGREE on
+  `d07b56b0f71b6b9d54764c5f6127f457d58953dd`. The posted comment
+  matched the final signed review byte for byte. The only later
+  PR commit added the review record.
+- The Bath–Gloucester–Bath scratch route dwells at Gloucester,
+  visits the return waypoint, and completes a return trip. Its
+  joined path visits 113 pieces and covers twice the outbound
+  distance. The CLI's end digest matches the exercised session.
+- The joined-path test checks the shared endpoint and rebased
+  distances. A duplicated endpoint makes it fail. The old command
+  refuses the valid return route. The current command refuses a
+  zero-length station leg and a waypoint requiring backtracking.
+- Default and outbound-only text and JSON matched the merge base
+  byte for byte. `make fmt clippy test` passed with all five fixture
+  variables set and `RUST_TEST_THREADS=1`. All 171 Rust tests passed,
+  the committed evidence reproduced, and the shell regression
+  printed `evidence skip regression passed`.
+
+- The final pull-request head passed the [workspace check](https://github.com/diegoami/rt3engine/actions/runs/46651348174)
+  and GitGuardian before the merge at `f59f2e870a1567d85f4d2c5c9c2912a2b6612c49`.
+
+— Codex, completion coordinator
