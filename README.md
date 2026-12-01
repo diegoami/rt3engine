@@ -26,14 +26,19 @@ staged MCP agent interface · enhanced playing (opt-in QoL).
 
 ## Status
 
-Milestone 1 (PK4 asset archives) is **released to main** (PR #4, merge
-`ab827b5`, two independent AGREE reviews): the format is decoded from
-`RT3.exe` ([pk4-format-v1.md](docs/evidence/pk4-format-v1.md)),
-`rt3-kit::pk4` reads and extracts all 18 shipped archives (8,375 entries,
-raw payloads), and `rt3ctl pk4 list` produces the aggregate evidence
-artifact. Current work: milestone 2 — typed data tables (`.cty/.bty/.bca/
-.car/.lco`), `RT3.lng`, `Configuration/*.cfg`. Simulation and clients come
-later; ladder and next steps in [milestones](docs/milestones.md).
+The CLI reads PK4 archives and can run a bounded headless simulation from the
+documented British Isles save. With `RT3_HOME` pointing to your original
+installation and `RT3_TRACK_SAVE` to the populated British Isles save, run:
+
+```sh
+cargo run --release -p rt3ctl -- sim boot --save "$RT3_TRACK_SAVE" --months 24 --saved-route --json
+```
+
+The example follows the saved Bath–Gloucester route. Integration tests extend
+it with an intermediate stop, a track waypoint and a return leg. Movement and
+dwell use the engine's declared rules. The [save-entry report](docs/evidence/save-entry-v1.md)
+lists the reconstructed fields, fixture requirements and simulation limits.
+See the [milestones](docs/milestones.md) for the wider compatibility work.
 
 ## Development
 
