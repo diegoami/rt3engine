@@ -139,7 +139,8 @@ pub struct CityMarker<'a> {
     /// The `[x, y, z]` position anchor shared with the base city record.
     /// `x / 92` is the terrain column, `z / 92` is the row, and `y` is elevation.
     pub position: [f32; 3],
-    /// The three saved rotation angles in radians, in disk order.
+    /// Saved X, Y, Z rotation angles in radians, in disk order.
+    /// The original scalar transform applies Z, X, then Y to row vectors.
     pub secondary: [f32; 3],
     pub behaviors: Vec<CityBehavior<'a>>,
 }

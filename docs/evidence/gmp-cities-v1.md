@@ -272,7 +272,8 @@ The corpus test checks zero rotations across all 3,726 groups. The
 synthetic reader test checks distinct nonzero values in disk order.
 Coordinate calibration, the rotation axis order, and the gameplay
 meaning of the flag bits remain open. See the [position calibration](#position-on-the-terrain-grid)
-for a later measurement of the position axes.
+for a later measurement of the position axes. The [rotation axis follow-up](#rotation-axis-and-application-order) traces
+the three angles through the scalar transform.
 
 ```sh
 objdump -d --no-show-raw-insn "$RT3_HOME/RT3.exe" \
@@ -319,7 +320,7 @@ height. Keep the saved elevation when reproducing a marker position.
 The library corpus test uses `terrain::read_framed` to validate the
 same bounds and match totals. The check identifies the position axes and
 pitch. The rotation axis order, editor interactions and reasons for the
-elevation differences remain open.
+elevation differences remain open. See the [rotation axis follow-up](#rotation-axis-and-application-order) below.
 
 ```sh
 objdump -d --no-show-raw-insn "$RT3_HOME/RT3.exe" \
@@ -327,6 +328,51 @@ objdump -d --no-show-raw-insn "$RT3_HOME/RT3.exe" \
 objdump -d --no-show-raw-insn "$RT3_HOME/RT3.exe" \
   --start-address=0x534490 --stop-address=0x5345b7
 cargo test -p rt3-kit reads_all_shipped_city_marker_streams
+```
+
+## Rotation axis and application order
+
+Follow-up dated 2026-12-01. The three stored rotation angles are about
+X, Y and Z respectively. For row vectors the scalar rotation matrix is
+`Rz * Rx * Ry`, which applies the Z rotation first, then X, then Y.
+
+- The reader passes the three stored angles to `0x0052e8b0` in disk
+  order. The setter assigns them to object offsets `+0x4b`, `+0x4f`
+  and `+0x53` and clears bit 7 of object byte `+0x20`, selecting the
+  angle branch at `0x0052f192`.
+- At `0x0052f194..0x0052f1a5` that branch passes the fields to
+  `0x0056e1a8` in argument order `(+0x4f, +0x4b, +0x53)`,
+  after the output matrix pointer. The scalar dispatch forwards those
+  arguments through `0x0056f882` to the quaternion builder
+  `0x0056e7ea`. The latter uses half-angle sine and cosine and
+  produces `qY * qX * qZ` in Hamilton quaternion notation.
+- The scalar converter `0x0056e098` writes the quaternion's rotation
+  matrix. Tracing the floating-point stack with one input set to
+  `π/2` and the others zero gives the following row-vector results.
+  Each result is rounded to the nearest integer.
+
+| Saved angle slot | Basis vector held fixed | Another basis vector after rotation |
+| --- | --- | --- |
+| First | +X | +Y → +Z |
+| Second | +Y | +Z → +X |
+| Third | +Z | +X → +Y |
+
+As a mixed-angle check, use saved angles `(0.3, -0.6, 0.8)` radians.
+The quaternion in X, Y, Z, W order is approximately
+`(0.01770533, -0.32473052, 0.40852401, 0.85284513)`. Using the scalar
+conversion gives a 3×3 rotation block within `10⁻⁶` of `Rz * Rx * Ry`
+entry by entry. Each of the other five multiplication orders differs
+by at least 0.119 in one entry. The 3,726 shipped markers all have
+zero angles. The nonzero examples are synthetic and trace the
+executable's scalar path. The original editor interactions remain open.
+
+```sh
+objdump -d -Mintel --no-show-raw-insn "$RT3_HOME/RT3.exe" \
+  --start-address=0x52f192 --stop-address=0x52f1c9
+objdump -d -Mintel --no-show-raw-insn "$RT3_HOME/RT3.exe" \
+  --start-address=0x56e7ea --stop-address=0x56e8c3
+objdump -d -Mintel --no-show-raw-insn "$RT3_HOME/RT3.exe" \
+  --start-address=0x56e098 --stop-address=0x56e17a
 ```
 
 ## Library marker reader
