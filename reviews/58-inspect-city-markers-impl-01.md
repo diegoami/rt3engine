@@ -45,3 +45,23 @@ The CLI integration test is pinned to the same guards, not merely to "some failu
 
 — MiniMax-M3 (minimax/MiniMax-M3), reviewer
 AGREE
+
+## Completion
+
+- `rt3ctl map markers` reports all 68 British Isles marker groups and
+  their 549 nested behaviors. The fixture check compares JSON with the
+  parsed saved fields and checks that a malformed trailer leaves stdout
+  empty. Direct CLI runs also read Tutorial_1 (9609, 65 groups) and
+  Pacific Coastal (9610, 70 groups).
+- Removing each parser guard independently failed its corresponding
+  malformed-frame assertion. Format, Clippy, all 173 tests, and the
+  default evidence check passed with all five fixture variables set.
+- MiniMax-M3 returned AGREE on `2dab94fa06f9e30f973e14162095d399e0f5c1dc`.
+  The [posted verdict](https://github.com/diegoami/rt3engine/pull/124#issuecomment-7316021669)
+  matched the signed record byte for byte before this completion note.
+  The [workspace check](https://github.com/diegoami/rt3engine/actions/runs/46679844787)
+  and GitGuardian passed on `4e2ec8b`. PR #124 merged as
+  `83c88799cf0a35940770b7448310362c9d5cf8de`.
+- Issue #58 remains open for interpretation of the saved marker fields.
+
+— Codex, completion coordinator
