@@ -521,6 +521,133 @@ fn boot_runs_between_saved_route_attachments() {
 }
 
 #[test]
+fn boot_runs_and_dwells_at_an_intermediate_saved_station() {
+    let Some((home, save)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping intermediate stop check");
+        return;
+    };
+    let temp = Temp::new("intermediate-stop");
+    let mut bytes = std::fs::read(&save).expect("fixture save");
+    let parsed = rt3_kit::save::from_bytes(&bytes).expect("parse fixture");
+    assert_eq!(parsed.trains.records.len(), 1);
+    let count = parsed.trains.end_offset - parsed.trains.records[0].data.len() + 4;
+    assert_eq!(&bytes[count..count + 4], &2u32.to_le_bytes());
+    bytes[count..count + 4].copy_from_slice(&3u32.to_le_bytes());
+    let first = parsed.trains.end_offset + 8;
+    let second = first + 51;
+    let mut waypoint = bytes[first..second].to_vec();
+    waypoint[0x29..0x2b].copy_from_slice(&3u16.to_le_bytes());
+    bytes.splice(second..second, waypoint);
+
+    let run = |path: &Path| {
+        boot(&[
+            "--save".as_ref(),
+            path.as_os_str(),
+            "--path".as_ref(),
+            home.as_os_str(),
+            "--months".as_ref(),
+            "24".as_ref(),
+            "--saved-route".as_ref(),
+            "--saved-consist".as_ref(),
+            "--json".as_ref(),
+        ])
+    };
+    let copy = copy_with(&bytes, &temp, "intermediate.gms");
+    let output = run(&copy);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: Value = serde_json::from_slice(&output.stdout).expect("route report");
+    assert_eq!(
+        report["route"]["station_slots"],
+        serde_json::json!([1, 3, 2])
+    );
+    assert_eq!(
+        report["route"]["station_labels"],
+        serde_json::json!(["Bath", "Bath Service Tower", "Gloucester"])
+    );
+    assert_eq!(
+        report["route"]["track_slots"],
+        serde_json::json!([3, 23, 8])
+    );
+    assert_eq!(report["route"]["path_pieces"], 57);
+    assert_eq!(report["end"]["finished"], true);
+
+    use engine::schedule::{Consist, DEFAULT_DWELL_TICKS};
+    use engine::session::{SaveConsistMode, Session, SessionRules};
+    let parsed = rt3_kit::save::from_bytes(&bytes).expect("parse three-stop save");
+    let cargo = engine::world::load_cargo(&home).expect("cargo");
+    let (mut session, _) = Session::from_save_with_saved_route(
+        &parsed,
+        cargo,
+        Consist {
+            locomotive: "PlanetL".to_string(),
+            cars: vec!["Flatbed".to_string(), "Boxcar".to_string()],
+        },
+        SaveConsistMode::Resolved { has_tender: true },
+        SessionRules {
+            ticks_per_month: 30,
+            months: 24,
+            seed: 0,
+            company: engine::company::CompanyRules::default(),
+            policy: engine::company::CompetitorPolicy::default(),
+        },
+    )
+    .expect("three-stop session");
+    let middle = loop {
+        session.step();
+        assert!(
+            !session.finished(),
+            "the train must leave the middle stop before the horizon"
+        );
+        if let Some(record) = session
+            .player_train
+            .as_ref()
+            .and_then(|train| train.stops.get(1))
+        {
+            if record.departure.is_some() {
+                break record.clone();
+            }
+        }
+    };
+    assert_eq!(middle.slot, 3);
+    assert_eq!(
+        middle.departure.unwrap() - middle.arrival,
+        DEFAULT_DWELL_TICKS
+    );
+    assert!(middle.distance > 0.0 && middle.distance < session.path.length());
+    session.step_ticks(session.horizon_ticks - session.tick);
+    assert_eq!(report["end"]["state_sha256"], hex(&session.state_digest()));
+
+    let last = second + 51;
+    let mut reversed = bytes.clone();
+    reversed[first + 0x29..first + 0x2b].copy_from_slice(&2u16.to_le_bytes());
+    reversed[last + 0x29..last + 0x2b].copy_from_slice(&1u16.to_le_bytes());
+    let reverse = copy_with(&reversed, &temp, "reverse-route.gms");
+    let output = run(&reverse);
+    assert!(output.status.success());
+    let reverse: Value = serde_json::from_slice(&output.stdout).expect("reverse route report");
+    assert_eq!(
+        reverse["route"]["track_slots"],
+        serde_json::json!([8, 23, 3])
+    );
+    assert_eq!(reverse["route"]["path_pieces"], 57);
+
+    // Move the middle stop past the destination to require a reversal.
+    bytes[second + 0x29..second + 0x2b].copy_from_slice(&2u16.to_le_bytes());
+    bytes[second + 51 + 0x29..second + 51 + 0x2b].copy_from_slice(&3u16.to_le_bytes());
+    let broken = copy_with(&bytes, &temp, "backtracking.gms");
+    let refused = run(&broken);
+    assert_eq!(refused.status.code(), Some(1));
+    assert!(refused.stdout.is_empty());
+    assert!(
+        String::from_utf8_lossy(&refused.stderr).contains("cannot start session from saved route")
+    );
+}
+
+#[test]
 fn boot_refuses_a_zero_month_horizon() {
     let run = boot(&[
         "--save".as_ref(),

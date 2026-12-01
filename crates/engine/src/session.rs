@@ -86,7 +86,7 @@ pub struct SaveStart {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SavedRouteStart {
-    pub track_slots: [u32; 2],
+    pub track_slots: Vec<u32>,
     pub current_destination: Option<usize>,
 }
 
@@ -236,10 +236,11 @@ impl Session {
         Self::start_from_save(save, cargo, consist, Some(stops), rules)
     }
 
-    /// Starts at the first saved station and runs to the second attachment.
+    /// Starts at the first saved station and runs through the remaining stops.
     ///
-    /// The route must have exactly two distinct attached station targets
-    /// on a single declared path. The current destination is report data.
+    /// The route must have at least two attached station targets in strict
+    /// travel order along a single declared path. The current destination is
+    /// report data.
     pub fn from_save_with_saved_route(
         save: &SaveGame,
         cargo: Vec<CargoType>,
@@ -276,6 +277,8 @@ impl Session {
             let (path, schedule, route) = saved_route_path(save, &path)?;
             (path, schedule, Some(route))
         };
+        let first = &schedule.stops.first()?.station;
+        let last = &schedule.stops.last()?.station;
         let start = SaveStart {
             source_map: save.source_map.clone(),
             terrain_rows: save.terrain.rows,
@@ -291,14 +294,8 @@ impl Session {
             track_edges: graph.edges().len(),
             saved_route,
             declared: DeclaredStart {
-                station_slots: [
-                    schedule.stops[0].station.slot,
-                    schedule.stops[1].station.slot,
-                ],
-                station_labels: [
-                    schedule.stops[0].station.label.clone(),
-                    schedule.stops[1].station.label.clone(),
-                ],
+                station_slots: [first.slot, last.slot],
+                station_labels: [first.label.clone(), last.label.clone()],
                 locomotive: consist.locomotive.clone(),
                 cars: consist.cars.clone(),
                 seed: rules.seed,
@@ -527,43 +524,64 @@ fn saved_route_path(save: &SaveGame, path: &Path) -> Option<(Path, Schedule, Sav
     let [route] = routes.as_slice() else {
         return None;
     };
-    let [ResolvedTrainDestination::Station {
-        station: from,
-        track_slot: Some(first),
-    }, ResolvedTrainDestination::Station {
-        station: to,
-        track_slot: Some(last),
-    }] = route.destinations.as_slice()
-    else {
+    if route.destinations.len() < 2 {
         return None;
-    };
-    let point = |slot: u32| {
-        let slot = usize::try_from(slot).ok()?;
-        path.pieces
+    }
+    let mut stations = Vec::with_capacity(route.destinations.len());
+    let mut track_slots = Vec::with_capacity(route.destinations.len());
+    let mut points = Vec::with_capacity(route.destinations.len());
+    for destination in &route.destinations {
+        let ResolvedTrainDestination::Station {
+            station,
+            track_slot: Some(track_slot),
+        } = destination
+        else {
+            return None;
+        };
+        let slot = usize::try_from(*track_slot).ok()?;
+        let point = path
+            .pieces
             .iter()
-            .position(|&piece| save.track.records[piece].slot == slot)
-    };
-    let segment = path.between_points(point(*first)?, point(*last)?)?;
-    let length = segment.length();
-    let stops = [(from, 0.0, DEFAULT_DWELL_TICKS), (to, length, 0)]
+            .position(|&piece| save.track.records[piece].slot == slot)?;
+        stations.push(Station {
+            slot: usize::try_from(station.station_slot).ok()?,
+            label: String::from_utf8_lossy(station.name_bytes).into_owned(),
+        });
+        track_slots.push(*track_slot);
+        points.push(point);
+    }
+    let first = points[0];
+    let last = *points.last()?;
+    let forward = first < last;
+    if points.windows(2).any(|pair| {
+        if forward {
+            pair[0] >= pair[1]
+        } else {
+            pair[0] <= pair[1]
+        }
+    }) {
+        return None;
+    }
+    let segment = path.between_points(first, last)?;
+    let stops = stations
         .into_iter()
-        .map(|(station, distance, dwell_ticks)| {
-            Some(Stop {
-                station: Station {
-                    slot: usize::try_from(station.station_slot).ok()?,
-                    label: String::from_utf8_lossy(station.name_bytes).into_owned(),
-                },
-                distance,
-                dwell_ticks,
-            })
+        .zip(points)
+        .map(|(station, point)| Stop {
+            station,
+            distance: segment.cumulative[point.abs_diff(first)],
+            dwell_ticks: if point == last {
+                0
+            } else {
+                DEFAULT_DWELL_TICKS
+            },
         })
-        .collect::<Option<_>>()?;
-    let schedule = Schedule::new(stops, length)?;
+        .collect();
+    let schedule = Schedule::new(stops, segment.length())?;
     Some((
         segment,
         schedule,
         SavedRouteStart {
-            track_slots: [*first, *last],
+            track_slots,
             current_destination: route.current_destination,
         },
     ))
