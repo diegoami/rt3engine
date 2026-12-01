@@ -211,3 +211,24 @@ fn builds_and_runs_the_populated_fixture_path() {
         "fixture movement state hash changed"
     );
 }
+
+#[test]
+fn crops_and_rebases_a_path_in_either_direction() {
+    let path = Path {
+        pieces: vec![7, 3, 11, 5],
+        points: [0.0, 2.0, 5.0, 9.0].map(|x| [x, 0.0, 0.0]).to_vec(),
+        cumulative: vec![0.0, 2.0, 5.0, 9.0],
+    };
+    let forward = path.between_points(1, 3).expect("forward segment");
+    assert_eq!(forward.pieces, [3, 11, 5]);
+    assert_eq!(forward.cumulative, [0.0, 3.0, 7.0]);
+    let reverse = path.between_points(3, 1).expect("reverse segment");
+    assert_eq!(reverse.pieces, [5, 11, 3]);
+    assert_eq!(
+        reverse.points,
+        [[9.0, 0.0, 0.0], [5.0, 0.0, 0.0], [2.0, 0.0, 0.0]]
+    );
+    assert_eq!(reverse.cumulative, [0.0, 4.0, 7.0]);
+    assert!(path.between_points(2, 2).is_none());
+    assert!(path.between_points(1, 4).is_none());
+}

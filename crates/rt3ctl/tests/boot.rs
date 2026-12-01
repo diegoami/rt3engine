@@ -440,6 +440,87 @@ fn boot_uses_the_saved_consist_on_request() {
 }
 
 #[test]
+fn boot_runs_between_saved_route_attachments() {
+    let Some((home, save)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping saved route boot");
+        return;
+    };
+    let run = |path: &Path, flags: &[&str]| {
+        let mut args = vec![
+            "--save".as_ref(),
+            path.as_os_str(),
+            "--path".as_ref(),
+            home.as_os_str(),
+            "--months".as_ref(),
+            "24".as_ref(),
+        ];
+        args.extend(flags.iter().map(std::ffi::OsStr::new));
+        boot(&args)
+    };
+    let flags = ["--saved-route", "--saved-consist", "--calendar", "--json"];
+    let result = run(&save, &flags);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let report: Value = serde_json::from_slice(&result.stdout).expect("route report");
+    assert_eq!(report["route"]["station_slots"], serde_json::json!([1, 2]));
+    assert_eq!(
+        report["route"]["station_labels"],
+        serde_json::json!(["Bath", "Gloucester"])
+    );
+    assert_eq!(report["route"]["track_slots"], serde_json::json!([3, 8]));
+    assert_eq!(report["route"]["saved_current_destination"], 1);
+    assert_eq!(report["route"]["path_pieces"], 57);
+    assert!(report["route"]["path_length"].as_f64().unwrap() > 0.0);
+    assert!(report["declared"].get("station_slots").is_none());
+    assert!(report["declared"].get("station_labels").is_none());
+    assert_eq!(report["consist"]["source"], "save");
+    assert_eq!(report["calendar"]["saved_current"], "1829-02-13 03:00");
+    assert_eq!(report["end"]["finished"], true);
+    assert_eq!(
+        report["start"]["state_sha256"],
+        "defbb6080a185cdd41f1653d8470c02d28d45613b8db95d2d10463a2e2953bd5"
+    );
+    assert_eq!(
+        report["end"]["state_sha256"],
+        "9bcd9d46892ba9f291eb5f1d40d8010b0db12f94fec4486a3ef80fde6ae037b5"
+    );
+    assert!(report["missing"].as_array().unwrap().iter().any(|gap| {
+        gap["field"] == "station_identity"
+            && gap["cause"] == "saved names and track attachments place stops at declared piece origins. Native station positions remain open"
+    }));
+
+    let result = run(&save, &["--saved-route"]);
+    assert!(result.status.success());
+    assert!(String::from_utf8(result.stdout).unwrap().contains(
+        "saved route station 1:\"Bath\" track 3 station 2:\"Gloucester\" track 8 path_pieces 57"
+    ));
+    let conflict = run(&save, &["--saved-route", "--station", "0:Bath", "--json"]);
+    assert_eq!(conflict.status.code(), Some(2));
+    assert!(conflict.stdout.is_empty());
+
+    let temp = Temp::new("saved-route");
+    let mut bytes = std::fs::read(&save).expect("fixture save");
+    let parsed = rt3_kit::save::from_bytes(&bytes).expect("parse fixture");
+    let first_station_slot = parsed.trains.end_offset + 8 + 0x29;
+    assert_eq!(
+        &bytes[first_station_slot..first_station_slot + 2],
+        &1u16.to_le_bytes()
+    );
+    bytes[first_station_slot..first_station_slot + 2].fill(0xff);
+    let broken = copy_with(&bytes, &temp, "bad-route.gms");
+    let refused = run(&broken, &["--saved-route", "--json"]);
+    assert_eq!(refused.status.code(), Some(1));
+    assert!(refused.stdout.is_empty());
+    assert!(
+        String::from_utf8_lossy(&refused.stderr).contains("cannot start session from saved route")
+    );
+    assert!(run(&broken, &["--json"]).status.success());
+}
+
+#[test]
 fn boot_refuses_a_zero_month_horizon() {
     let run = boot(&[
         "--save".as_ref(),

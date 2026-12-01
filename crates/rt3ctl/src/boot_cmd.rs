@@ -15,7 +15,7 @@ use std::process::ExitCode;
 use engine::company::{CompanyRules, CompetitorPolicy};
 use engine::movement::Path;
 use engine::schedule::Consist;
-use engine::session::{save_matches_consist, SaveStart, Session, SessionRules};
+use engine::session::{save_matches_consist, SaveConsistMode, SaveStart, Session, SessionRules};
 use engine::world;
 use rt3_kit::calendar::{self, Calendar};
 use rt3_kit::rail::{self, TrackGraph};
@@ -38,6 +38,7 @@ pub struct Boot {
     pub stations: Vec<(usize, String)>,
     pub calendar: bool,
     pub saved_consist: bool,
+    pub saved_route: bool,
     pub json: bool,
 }
 
@@ -54,12 +55,14 @@ where
     let mut stations: Vec<(usize, String)> = Vec::new();
     let mut calendar = false;
     let mut saved_consist = false;
+    let mut saved_route = false;
     let mut json = false;
     let mut rest = args;
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--calendar" => calendar = true,
             "--saved-consist" => saved_consist = true,
+            "--saved-route" => saved_route = true,
             "--json" => json = true,
             "--save" => {
                 let value = rest
@@ -129,6 +132,11 @@ where
     }
     let save = save.ok_or_else(|| format!("{command} needs --save <file>"))?;
     let months = months.ok_or_else(|| format!("{command} needs --months <n>"))?;
+    if saved_route && !stations.is_empty() {
+        return Err(format!(
+            "{command}: --saved-route cannot be combined with --station"
+        ));
+    }
     Ok(Boot {
         save,
         path,
@@ -137,6 +145,7 @@ where
         stations,
         calendar,
         saved_consist,
+        saved_route,
         json,
     })
 }
@@ -197,11 +206,15 @@ pub fn run(boot: Boot) -> ExitCode {
         eprintln!("rt3ctl: {label}: the save's track section yields no path");
         return ExitCode::from(1);
     }
-    let stops = match declared_stops(&boot.stations) {
-        Ok(stops) => stops,
-        Err(detail) => {
-            eprintln!("rt3ctl: {label}: {detail}");
-            return ExitCode::from(1);
+    let stops = if boot.saved_route {
+        None
+    } else {
+        match declared_stops(&boot.stations) {
+            Ok(stops) => Some(stops),
+            Err(detail) => {
+                eprintln!("rt3ctl: {label}: {detail}");
+                return ExitCode::from(1);
+            }
         }
     };
     let cargo = match world::load_cargo(&root) {
@@ -239,19 +252,30 @@ pub fn run(boot: Boot) -> ExitCode {
         company: CompanyRules::default(),
         policy: CompetitorPolicy::default(),
     };
-    let started = if let Some(saved) = &saved {
-        Session::from_save_with_resolved_consist(
+    let started = match (stops, &saved) {
+        (Some(stops), Some(saved)) => Session::from_save_with_resolved_consist(
             &save,
             cargo,
             consist,
             saved.tender_type_id.is_some(),
             stops,
             rules,
-        )
-    } else {
-        Session::from_save(&save, cargo, consist, stops, rules)
+        ),
+        (Some(stops), None) => Session::from_save(&save, cargo, consist, stops, rules),
+        (None, saved) => {
+            let mode = saved.as_ref().map_or(SaveConsistMode::Declared, |saved| {
+                SaveConsistMode::Resolved {
+                    has_tender: saved.tender_type_id.is_some(),
+                }
+            });
+            Session::from_save_with_saved_route(&save, cargo, consist, mode, rules)
+        }
     };
     let Some((mut session, start)) = started else {
+        if boot.saved_route {
+            eprintln!("rt3ctl: {label}: cannot start session from saved route (expected two distinct attached station targets on one path)");
+            return ExitCode::from(1);
+        }
         let inputs = if saved.is_some() {
             "declared stations and saved consist"
         } else {
@@ -282,6 +306,7 @@ pub fn run(boot: Boot) -> ExitCode {
         if let Some(saved) = &saved {
             add_saved_consist(&mut report, &start, saved);
         }
+        add_saved_route(&mut report, &start, &session.path);
         match serde_json::to_string_pretty(&report) {
             Ok(text) => println!("{text}"),
             Err(error) => {
@@ -311,16 +336,21 @@ pub fn run(boot: Boot) -> ExitCode {
             start.track_edges
         );
         print!(
-            "declared seed {} months {} ticks_per_month {} initial_cash {} station {}:{} station {}:{}",
+            "declared seed {} months {} ticks_per_month {} initial_cash {}",
             start.declared.seed,
             start.declared.months,
             start.declared.ticks_per_month,
             start.declared.initial_cash,
-            start.declared.station_slots[0],
-            start.declared.station_labels[0],
-            start.declared.station_slots[1],
-            start.declared.station_labels[1],
         );
+        if start.saved_route.is_none() {
+            print!(
+                " station {}:{} station {}:{}",
+                start.declared.station_slots[0],
+                start.declared.station_labels[0],
+                start.declared.station_slots[1],
+                start.declared.station_labels[1],
+            );
+        }
         if let Some(saved) = &saved {
             println!();
             println!(
@@ -334,6 +364,18 @@ pub fn run(boot: Boot) -> ExitCode {
                 " consist {} [{}]",
                 start.declared.locomotive,
                 start.declared.cars.join(", ")
+            );
+        }
+        if let Some(route) = &start.saved_route {
+            println!(
+                "saved route station {}:{:?} track {} station {}:{:?} track {} path_pieces {}",
+                start.declared.station_slots[0],
+                start.declared.station_labels[0],
+                route.track_slots[0],
+                start.declared.station_slots[1],
+                start.declared.station_labels[1],
+                route.track_slots[1],
+                session.path.pieces.len(),
             );
         }
         if let Some(calendar) = calendar {
@@ -544,6 +586,30 @@ fn report_json(
         add_calendar(&mut report, calendar, monthly, end.month);
     }
     report
+}
+
+fn add_saved_route(report: &mut Value, start: &SaveStart, path: &Path) {
+    let Some(route) = &start.saved_route else {
+        return;
+    };
+    report["route"] = json!({
+        "station_slots": start.declared.station_slots,
+        "station_labels": start.declared.station_labels,
+        "track_slots": route.track_slots,
+        "saved_current_destination": route.current_destination,
+        "path_length": path.length(),
+        "path_pieces": path.pieces.len(),
+    });
+    if let Some(declared) = report["declared"].as_object_mut() {
+        declared.remove("station_slots");
+        declared.remove("station_labels");
+    }
+    if let Some(gap) = report["missing"].as_array_mut().and_then(|gaps| {
+        gaps.iter_mut()
+            .find(|gap| gap["field"] == "station_identity")
+    }) {
+        gap["cause"] = json!("saved names and track attachments place stops at declared piece origins. Native station positions remain open");
+    }
 }
 
 fn add_saved_consist(report: &mut Value, start: &SaveStart, saved: &SavedComposition) {

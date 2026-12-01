@@ -45,7 +45,7 @@ Usage:
   rt3ctl sim buy-train --checkpoint <file> --log <file> --locomotive <name> [--car <name>]...
   rt3ctl sim assign-schedule --checkpoint <file> --log <file> [--dwell <ticks>]
   rt3ctl sim replay --checkpoint <file> --log <file> [--json]
-  rt3ctl sim boot --save <file> --months <n> [--seed <n>] [--station <slot>:<label>]... [--path <install-root>] [--calendar] [--saved-consist] [--json]
+  rt3ctl sim boot --save <file> --months <n> [--seed <n>] [--station <slot>:<label>]... [--path <install-root>] [--calendar] [--saved-consist] [--saved-route] [--json]
   rt3ctl sim company --track-save <file> [--path <install-root>] [--trips <n>] [--dwell <ticks>] [--competitor-start <tick>] [--competitor-interval <ticks>] [--json]
   rt3ctl observe <map> --track-save <file> [--path <install-root>] [--port <n>] [--months <n>] [--seed <n>] [--dwell <ticks>]
   rt3ctl save inspect --path <save-file> [--calendar] [--consist] [--station-names] [--routes] [--json]
