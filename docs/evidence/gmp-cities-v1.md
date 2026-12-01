@@ -110,6 +110,9 @@ group. The other two fields are empty.
 
 ### City coordinate cross-check
 
+The [2026-12-01 correction](#marker-transform-and-flag-bytes) below
+corrects the setter call attribution in this cross-check.
+
 The first three f32 values after `0x55f2` are byte-identical to the group
 at `+482/+486/+490` in the corresponding 905-byte city blob in all
 3,726 records. The reader passes these three values to `0x0052e8b0`,
@@ -235,6 +238,52 @@ The fixture check keeps the 605 literal misses and requires the exact
 though the totals still match.
 
 — Implementer (zai-coding-plan/glm-5.3), with fixture-check refinement by Codex
+
+## Marker transform and flag bytes
+
+Correction dated 2026-12-01. The [coordinate cross-check](#city-coordinate-cross-check)
+assigned the first and second triples to the wrong setters. The position
+anchor and the shipped-map measurements still hold.
+
+- The city vtable at `0x005c9a28` dispatches the six-float reader
+  `0x00455870` at slot `+0x48`. Its first three reads go to
+  `0x00530720` and land at object offsets `+0x1e2/+0x1e6/+0x1ea`.
+  That setter uses the first and third values for spatial bucket lookup.
+  The next three reads go to `0x0052e8b0` and land at `+0x4b/+0x4f/+0x53`.
+- The writer at slot `+0x4c` (`0x00455930`) calls the position getter
+  `0x0052e720` and then the rotation getter `0x0052e880`. It writes
+  the two triples in that order. The transform builder at
+  `0x0052f194..0x0052f1c4` passes the latter fields to `0x0056e1a8`
+  before composing the result with the position and scale matrix.
+  The scalar dispatch table copied by `0x00571493` resolves this call
+  to `0x0056f882`, which builds a quaternion and converts it to a
+  matrix. The scalar quaternion path at `0x0056e7ea` uses each
+  angle's half-angle sine and cosine. The increment routine at
+  `0x0052e8e0` uses the full-turn constant (approximately 2π) at
+  `0x005c8768` when wrapping those three fields. This identifies the
+  second triple as radian rotation inputs in disk order.
+- The two bytes previously recorded as a little-endian word are
+  written separately by `0x0052ec50` after the float writer and read
+  by `0x0052ebd0` after the float reader. They carry bits 5 and 6
+  of object byte `+0x20`, in that order. The shipped pair is `(1, 0)`.
+
+The library and JSON report expose the rotation values as `secondary`.
+The corpus test checks zero rotations across all 3,726 groups. The
+synthetic reader test checks distinct nonzero values in disk order.
+Coordinate calibration, the rotation axis order, and the gameplay
+meaning of the flag bits remain open.
+
+```sh
+objdump -d --no-show-raw-insn "$RT3_HOME/RT3.exe" \
+  --start-address=0x455870 --stop-address=0x455a36
+objdump -d --no-show-raw-insn "$RT3_HOME/RT3.exe" \
+  --start-address=0x52ebd0 --stop-address=0x52ec94
+objdump -d --no-show-raw-insn "$RT3_HOME/RT3.exe" \
+  --start-address=0x52f194 --stop-address=0x52f1c9
+cargo test -p rt3-kit cities::tests
+```
+
+— Implementer (zai-coding-plan/glm-5.3), with executable verification by Codex
 
 ## Library marker reader
 
