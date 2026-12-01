@@ -45,14 +45,37 @@ pub struct StationLinks {
     pub track_slot: Option<u32>,
 }
 
+/// The station's saved database slot and the bytes before its name terminator.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StationName<'a> {
+    pub station_slot: u32,
+    pub name_bytes: &'a [u8],
+}
+
+/// Reads a nonempty name bounded by the next known field in the station record.
+/// The saved bytes are returned directly so callers can choose an encoding.
+pub fn station_name(record: &FixedBlobRecord) -> Option<StationName<'_>> {
+    let station_slot = station_slot(record)?;
+    let field = &record.data[0x46b..0x4a8];
+    let end = field.iter().position(|&byte| byte == 0)?;
+    (end > 0).then_some(StationName {
+        station_slot,
+        name_bytes: &field[..end],
+    })
+}
+
+fn station_slot(record: &FixedBlobRecord) -> Option<u32> {
+    if record.data.len() != STATION_RECORD_BYTES {
+        return None;
+    }
+    decode_optional_slot(slot_word(&record.data, 0)?).flatten()
+}
+
 /// Decodes the station record's forward links. Slots are database indices.
 /// The referenced building and track collections can be checked separately.
 pub fn station_links(record: &FixedBlobRecord) -> Option<StationLinks> {
+    let station_slot = station_slot(record)?;
     let bytes = &record.data;
-    if bytes.len() != STATION_RECORD_BYTES {
-        return None;
-    }
-    let station_slot = decode_optional_slot(slot_word(bytes, 0)?).flatten()?;
     let building_slot = decode_optional_slot(slot_word(bytes, 4)?).flatten()?;
     let track_slot = decode_optional_slot(slot_word(bytes, 8)?)?;
     Some(StationLinks {
@@ -627,6 +650,28 @@ mod tests {
                 },
             ]
         );
+        assert_eq!(
+            stations
+                .records
+                .iter()
+                .map(station_name)
+                .collect::<Option<Vec<_>>>()
+                .unwrap(),
+            [
+                StationName {
+                    station_slot: 1,
+                    name_bytes: b"Bath"
+                },
+                StationName {
+                    station_slot: 2,
+                    name_bytes: b"Gloucester"
+                },
+                StationName {
+                    station_slot: 3,
+                    name_bytes: b"Bath Service Tower"
+                },
+            ]
+        );
         assert_eq!(stations.trailer.len(), 867);
         assert_eq!(
             check_station_trailer_framing("populated save", &stations),
@@ -1036,6 +1081,32 @@ mod tests {
     }
 
     #[test]
+    fn reads_station_name_bytes_within_the_record_boundary() {
+        let mut record = FixedBlobRecord {
+            data: vec![0; STATION_RECORD_BYTES],
+        };
+        record.data[..4].copy_from_slice(&12u32.to_le_bytes());
+        assert_eq!(station_name(&record), None);
+        record.data[0x46b..0x46e].copy_from_slice(&[b'A', 0xe9, 0]);
+        assert_eq!(
+            station_name(&record),
+            Some(StationName {
+                station_slot: 12,
+                name_bytes: &[b'A', 0xe9]
+            })
+        );
+        record.data[0x46b..0x4a8].fill(b'x');
+        assert_eq!(station_name(&record), None);
+        record.data[0x4a7] = 0;
+        assert_eq!(station_name(&record).unwrap().name_bytes.len(), 60);
+        let mut invalid_slot = record.clone();
+        invalid_slot.data[..4].fill(0);
+        assert_eq!(station_name(&invalid_slot), None);
+        record.data.truncate(0x4a8);
+        assert_eq!(station_name(&record), None);
+    }
+
+    #[test]
     fn reads_station_framing_in_shipped_maps() {
         let Some(home) = std::env::var_os("RT3_HOME") else {
             eprintln!("RT3_HOME unset; skipping shipped station trailer check");
@@ -1044,6 +1115,7 @@ mod tests {
         let home = std::path::PathBuf::from(home);
         let mut populated = Vec::new();
         let mut maps = 0;
+        let mut longest_name = 0;
         for directory in ["maps", "Data/Tutorial"] {
             for entry in fs::read_dir(home.join(directory)).expect("map directory") {
                 let path = entry.expect("map directory entry").path();
@@ -1074,7 +1146,21 @@ mod tests {
                     } else {
                         &[]
                     };
-                    check_station_links(&name, &bytes, &stations, &track, missing);
+                    let links = check_station_links(&name, &bytes, &stations, &track, missing);
+                    for (record, link) in stations.records.iter().zip(links) {
+                        let decoded = station_name(record).unwrap_or_else(|| {
+                            panic!("{name}: station name in slot {}", link.station_slot)
+                        });
+                        assert_eq!(decoded.station_slot, link.station_slot, "{name}");
+                        assert!(
+                            decoded
+                                .name_bytes
+                                .iter()
+                                .all(|byte| (32..127).contains(byte)),
+                            "{name}"
+                        );
+                        longest_name = longest_name.max(decoded.name_bytes.len());
+                    }
                     populated.push((
                         name.into_owned(),
                         stations.capacity,
@@ -1085,6 +1171,7 @@ mod tests {
             }
         }
         assert_eq!(maps, 43);
+        assert_eq!(longest_name, 48);
         populated.sort_unstable();
         let measured: Vec<_> = populated
             .iter()

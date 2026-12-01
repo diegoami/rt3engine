@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use rt3_kit::calendar::{self, Calendar};
-use rt3_kit::rail::{self, SavedVehicle};
+use rt3_kit::rail::{self, SavedVehicle, StationName};
 use rt3_kit::save::{self, SaveGame};
 
 pub struct SaveInspect {
@@ -14,6 +14,7 @@ pub struct SaveInspect {
     pub json: bool,
     pub calendar: bool,
     pub consist: bool,
+    pub station_names: bool,
 }
 
 pub fn run(command: SaveInspect) -> ExitCode {
@@ -52,6 +53,24 @@ pub fn run(command: SaveInspect) -> ExitCode {
             return ExitCode::from(1);
         };
         Some(consists)
+    } else {
+        None
+    };
+    let station_names = if command.station_names {
+        let Some(names) = save
+            .stations
+            .records
+            .iter()
+            .map(rail::station_name)
+            .collect::<Option<Vec<_>>>()
+        else {
+            eprintln!(
+                "rt3ctl: {}: invalid station name or slot",
+                command.path.display()
+            );
+            return ExitCode::from(1);
+        };
+        Some(names)
     } else {
         None
     };
@@ -97,6 +116,18 @@ pub fn run(command: SaveInspect) -> ExitCode {
                 }
             }
         }
+        if let Some(names) = station_names {
+            if names.is_empty() {
+                println!("  no station names");
+            }
+            for station in names {
+                println!(
+                    "  station slot {} name {:?}",
+                    station.station_slot,
+                    String::from_utf8_lossy(station.name_bytes)
+                );
+            }
+        }
         return ExitCode::SUCCESS;
     }
     let name = command
@@ -104,7 +135,13 @@ pub fn run(command: SaveInspect) -> ExitCode {
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("save.gmc");
-    match render_json(&save, name, calendar, consists.as_deref()) {
+    match render_json(
+        &save,
+        name,
+        calendar,
+        consists.as_deref(),
+        station_names.as_deref(),
+    ) {
         Ok(json) => {
             print!("{json}");
             ExitCode::SUCCESS
@@ -121,6 +158,7 @@ fn render_json(
     name: &str,
     calendar: Option<Calendar>,
     consists: Option<&[Vec<SavedVehicle<'_>>]>,
+    station_names: Option<&[StationName<'_>]>,
 ) -> Result<String, &'static str> {
     let (Some(company_names), Some(player_names)) = (
         save.companies
@@ -186,6 +224,19 @@ fn render_json(
             .collect();
         let value = serde_json::Value::from(value);
         writeln!(out, "  \"consists\": {value},").unwrap();
+    }
+    if let Some(names) = station_names {
+        let value: Vec<_> = names
+            .iter()
+            .map(|station| {
+                serde_json::json!({
+                    "station_slot": station.station_slot,
+                    "name": String::from_utf8_lossy(station.name_bytes),
+                })
+            })
+            .collect();
+        let value = serde_json::Value::from(value);
+        writeln!(out, "  \"station_names\": {value},").unwrap();
     }
     writeln!(
         out,
@@ -321,7 +372,7 @@ mod tests {
         };
         let bytes = fs::read(path).unwrap();
         let save = save::from_bytes(&bytes).unwrap();
-        let json = render_json(&save, "control.gms", None, None).unwrap();
+        let json = render_json(&save, "control.gms", None, None, None).unwrap();
         assert!(json.contains("Great Republic"));
         assert!(json.contains("George Hudson"));
         assert!(json.contains("\"stations\""));
@@ -342,7 +393,7 @@ mod tests {
         let mut save = save::from_bytes(&bytes).unwrap();
         save.companies.records[2].data[4] = 0xff;
         assert_eq!(
-            render_json(&save, "control.gms", None, None),
+            render_json(&save, "control.gms", None, None, None),
             Err("invalid company/player name field")
         );
     }

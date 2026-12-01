@@ -95,8 +95,73 @@ fn consist_inspection_handles_a_save_without_trains() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .join(path);
-    let output = inspect(&path, &["--consist", "--json"]);
+    let output = inspect(&path, &["--consist", "--station-names", "--json"]);
     assert!(output.status.success());
     let json: Value = serde_json::from_slice(&output.stdout).expect("empty consist inventory");
     assert_eq!(json.get("consists"), Some(&json!([])));
+    assert_eq!(json.get("station_names"), Some(&json!([])));
+}
+
+#[test]
+fn station_names_combine_with_consist_output() {
+    let Some(path) = std::env::var_os("RT3_TRACK_SAVE") else {
+        eprintln!("RT3_TRACK_SAVE unset; skipping station names check");
+        return;
+    };
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(path);
+    let ordinary = inspect(&path, &["--consist", "--calendar", "--json"]);
+    let extended = inspect(
+        &path,
+        &["--station-names", "--consist", "--calendar", "--json"],
+    );
+    assert!(ordinary.status.success());
+    assert!(
+        extended.status.success(),
+        "{}",
+        String::from_utf8_lossy(&extended.stderr)
+    );
+    let ordinary: Value = serde_json::from_slice(&ordinary.stdout).expect("consist inventory");
+    let mut extended: Value =
+        serde_json::from_slice(&extended.stdout).expect("station names inventory");
+    assert_eq!(
+        extended.as_object_mut().unwrap().remove("station_names"),
+        Some(json!([
+            {"station_slot": 1, "name": "Bath"},
+            {"station_slot": 2, "name": "Gloucester"},
+            {"station_slot": 3, "name": "Bath Service Tower"}
+        ]))
+    );
+    assert_eq!(extended, ordinary);
+
+    let text = inspect(&path, &["--station-names"]);
+    assert!(text.status.success());
+    assert!(String::from_utf8(text.stdout).unwrap().ends_with(concat!(
+        "  station slot 1 name \"Bath\"\n",
+        "  station slot 2 name \"Gloucester\"\n",
+        "  station slot 3 name \"Bath Service Tower\"\n",
+    )));
+
+    let mut bytes = std::fs::read(&path).expect("save fixture");
+    let save = rt3_kit::save::from_bytes(&bytes).expect("parse fixture");
+    let first = save.stations.end_offset
+        - save.stations.records.len() * rt3_kit::rail::STATION_RECORD_BYTES;
+    assert_eq!(&bytes[first + 0x46b..first + 0x470], b"Bath\0");
+    bytes[first + 0x46b..first + 0x4a8].fill(b'x');
+    let copy =
+        std::env::temp_dir().join(format!("rt3-bad-station-name-{}.gms", std::process::id()));
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&copy)
+        .expect("create scratch save");
+    let copy = ScratchSave(copy);
+    file.write_all(&bytes).expect("write scratch save");
+    drop(file);
+    let invalid = inspect(&copy.0, &["--station-names", "--json"]);
+    assert_eq!(invalid.status.code(), Some(1));
+    assert!(invalid.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("invalid station name or slot"));
+    assert!(inspect(&copy.0, &["--json"]).status.success());
 }

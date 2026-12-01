@@ -185,6 +185,19 @@ Invalid links, empty type keys and keys without a terminator cause
 exit status 1 before the command prints inventory. The flag works with `--calendar` and uses only the save.
 The default inventory keeps its v1 schema.
 
+## Optional station name inspection
+
+`rt3ctl save inspect --path <save-file> --station-names` lists each
+[saved station name](rail-v1.md#saved-station-names) with its database
+slot. JSON adds a `station_names` array of `station_slot` and `name`
+pairs in active record order. The flag works alongside the calendar
+and consist options. Output displays the saved name bytes as text,
+using replacement characters for invalid UTF-8 bytes.
+
+An empty station collection yields an empty array in JSON. Invalid
+slots, empty names or missing terminators produce exit status 1
+before an inventory is printed.
+
 ## Open in the original inventory record
 
 The [dated calendar follow-up](#optional-calendar-inspection) resolves
