@@ -126,12 +126,11 @@ The engine keeps its declared station placement and movement rules.
 
 `--saved-route` starts a run at the first saved station and visits each
 station in route order. It requires a single train, with attached stations
-at both ends of the route. All targets must follow one direction along
-the declared simple path. The headless run uses the attached piece origins,
-takes the inclusive segment between its endpoints, and dwells for five
-ticks at each station before the last. An intermediate track waypoint
-constrains travel order and remains part of the traversed path. It
-adds no dwell.
+at both ends of the route. Each station-to-station leg follows the declared
+simple path in travel order. The train can reverse at a station. The
+headless run uses attached piece origins, joins the legs at their shared
+station endpoints, and dwells for five ticks at each station before the last.
+A track waypoint constrains travel order within its leg and adds no dwell.
 The flag can be combined with `--saved-consist` and `--calendar`.
 Explicit `--station` arguments conflict with the saved route.
 
@@ -139,7 +138,8 @@ The populated save uses Bath and Gloucester, station slots 1 and 2,
 on track slots 3 and 8. Its segment covers 57 pieces and about
 1,921.557 track-world units. The JSON `route` object records the saved
 station names and slots, attachment slots, current destination index,
-and simulated path length and piece count. The current index is saved
+and simulated path length and piece count. The path count includes revisited
+pieces when a route doubles back. The current index is saved
 metadata indexed into the complete destination list. When present,
 `track_waypoints` reports each waypoint's zero-based `destination_index`
 and `track_slot`. The station arrays list station stops. The simulation
@@ -148,19 +148,25 @@ begins at the first listed station. The
 native station positions. The movement, dwell and company rules are
 the existing declared rules.
 
-A malformed route, missing attachment, unsupported target or route that
-requires reversing prevents an opt-in run before it emits a report.
+A malformed route, missing attachment, unsupported target, consecutive
+stations on the same piece, or a reversal within a leg prevents an
+opt-in run before it emits a report.
 
 The integration check inserts Bath Service Tower (track slot 23)
 between Bath and Gloucester in a scratch copy. It verifies a five-tick
 departure delay at that intermediate stop and compares the CLI's final
 digest with the exercised engine session. It also checks the reverse
-station order and a route whose middle stop would require reversing.
+station order.
 
 A second scratch copy inserts a direct track waypoint at slot 23.
 Its start, monthly and end digests match the two-station run. The
 test also checks a waypoint that requires backtracking and a waypoint
 used as the initial target. The original fixture destinations are stations.
+
+The return-leg check builds a Bath–Gloucester–Bath route in a scratch
+copy. It verifies the five-tick dwell at Gloucester, a direct track
+waypoint on the return leg and completion back at Bath. The joined
+path visits 113 pieces and covers twice the outbound distance.
 
 ## Divergences from the saved state
 

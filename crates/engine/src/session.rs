@@ -247,7 +247,8 @@ impl Session {
     /// Starts at the first saved station and runs through the remaining stops.
     ///
     /// The route begins and ends at attached stations. Any intermediate
-    /// track waypoints constrain travel order along the simple path.
+    /// track waypoints constrain travel order within a station-to-station leg.
+    /// The train can reverse at a station.
     /// The current destination is report data.
     pub fn from_save_with_saved_route(
         save: &SaveGame,
@@ -564,7 +565,7 @@ fn saved_route_path(save: &SaveGame, path: &Path) -> Option<(Path, Schedule, Sav
             .iter()
             .position(|&piece| save.track.records[piece].slot == slot)?;
         if let Some(station) = station {
-            stations.push((station, point));
+            stations.push((station, destination_index));
             track_slots.push(track_slot);
         } else {
             track_waypoints.push(SavedTrackWaypoint {
@@ -574,25 +575,29 @@ fn saved_route_path(save: &SaveGame, path: &Path) -> Option<(Path, Schedule, Sav
         }
         points.push(point);
     }
-    let first = points[0];
-    let last = *points.last()?;
-    let forward = first < last;
-    if points.windows(2).any(|pair| {
-        if forward {
-            pair[0] >= pair[1]
-        } else {
-            pair[0] <= pair[1]
+    for pair in stations.windows(2) {
+        let from = pair[0].1;
+        let to = pair[1].1;
+        let direction = points[from].cmp(&points[to]);
+        if direction == std::cmp::Ordering::Equal
+            || points[from..=to]
+                .windows(2)
+                .any(|pair| pair[0].cmp(&pair[1]) != direction)
+        {
+            return None;
         }
-    }) {
-        return None;
     }
-    let segment = path.between_points(first, last)?;
+
+    let anchors: Vec<_> = stations.iter().map(|(_, index)| points[*index]).collect();
+    let (segment, offsets) = path.through_points(&anchors)?;
+    let terminal = segment.points.len() - 1;
     let stops = stations
         .into_iter()
-        .map(|(station, point)| Stop {
+        .zip(offsets)
+        .map(|((station, _), point)| Stop {
             station,
-            distance: segment.cumulative[point.abs_diff(first)],
-            dwell_ticks: if point == last {
+            distance: segment.cumulative[point],
+            dwell_ticks: if point == terminal {
                 0
             } else {
                 DEFAULT_DWELL_TICKS
