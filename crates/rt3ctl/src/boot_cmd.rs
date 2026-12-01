@@ -273,7 +273,7 @@ pub fn run(boot: Boot) -> ExitCode {
     };
     let Some((mut session, start)) = started else {
         if boot.saved_route {
-            eprintln!("rt3ctl: {label}: cannot start session from saved route (expected attached station targets in travel order on one path)");
+            eprintln!("rt3ctl: {label}: cannot start session from saved route (expected station endpoints and targets in travel order on one path)");
             return ExitCode::from(1);
         }
         let inputs = if saved.is_some() {
@@ -374,7 +374,17 @@ pub fn run(boot: Boot) -> ExitCode {
                     stop.station.slot, stop.station.label
                 );
             }
-            println!(" path_pieces {}", session.path.pieces.len());
+            print!(" path_pieces {}", session.path.pieces.len());
+            if !route.track_waypoints.is_empty() {
+                let waypoints = route
+                    .track_waypoints
+                    .iter()
+                    .map(|point| format!("{}:{}", point.destination_index, point.track_slot))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                print!(" track_waypoints [{waypoints}]");
+            }
+            println!();
         }
         if let Some(calendar) = calendar {
             println!(
@@ -599,6 +609,11 @@ fn add_saved_route(report: &mut Value, start: &SaveStart, session: &Session) {
         "path_length": session.path.length(),
         "path_pieces": session.path.pieces.len(),
     });
+    if !route.track_waypoints.is_empty() {
+        report["route"]["track_waypoints"] = json!(route.track_waypoints.iter().map(|point| {
+            json!({"destination_index": point.destination_index, "track_slot": point.track_slot})
+        }).collect::<Vec<_>>());
+    }
     if let Some(declared) = report["declared"].as_object_mut() {
         declared.remove("station_slots");
         declared.remove("station_labels");

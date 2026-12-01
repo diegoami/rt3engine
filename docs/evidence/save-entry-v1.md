@@ -125,12 +125,13 @@ The engine keeps its declared station placement and movement rules.
 ## Optional saved route
 
 `--saved-route` starts a run at the first saved station and visits each
-station in route order. It requires a single train with at least two
-station targets on distinct occupied track attachments. The attachments
-must follow one direction along the declared simple path. The headless
-run uses the attached piece origins, takes the inclusive segment between
-the first and last attachments, and dwells for five ticks at each stop
-before the last.
+station in route order. It requires a single train, with attached stations
+at both ends of the route. All targets must follow one direction along
+the declared simple path. The headless run uses the attached piece origins,
+takes the inclusive segment between its endpoints, and dwells for five
+ticks at each station before the last. An intermediate track waypoint
+constrains travel order and remains part of the traversed path. It
+adds no dwell.
 The flag can be combined with `--saved-consist` and `--calendar`.
 Explicit `--station` arguments conflict with the saved route.
 
@@ -139,7 +140,10 @@ on track slots 3 and 8. Its segment covers 57 pieces and about
 1,921.557 track-world units. The JSON `route` object records the saved
 station names and slots, attachment slots, current destination index,
 and simulated path length and piece count. The current index is saved
-metadata. The simulation begins at the first listed station. The
+metadata indexed into the complete destination list. When present,
+`track_waypoints` reports each waypoint's zero-based `destination_index`
+and `track_slot`. The station arrays list station stops. The simulation
+begins at the first listed station. The
 `station_identity` gap describes the remaining uncertainty about
 native station positions. The movement, dwell and company rules are
 the existing declared rules.
@@ -152,6 +156,11 @@ between Bath and Gloucester in a scratch copy. It verifies a five-tick
 departure delay at that intermediate stop and compares the CLI's final
 digest with the exercised engine session. It also checks the reverse
 station order and a route whose middle stop would require reversing.
+
+A second scratch copy inserts a direct track waypoint at slot 23.
+Its start, monthly and end digests match the two-station run. The
+test also checks a waypoint that requires backtracking and a waypoint
+used as the initial target. The original fixture destinations are stations.
 
 ## Divergences from the saved state
 

@@ -87,7 +87,15 @@ pub struct SaveStart {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SavedRouteStart {
     pub track_slots: Vec<u32>,
+    pub track_waypoints: Vec<SavedTrackWaypoint>,
     pub current_destination: Option<usize>,
+}
+
+/// A track waypoint and its index in the complete saved destination list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SavedTrackWaypoint {
+    pub destination_index: usize,
+    pub track_slot: u32,
 }
 
 /// Consist count rule used by a saved-route run.
@@ -238,9 +246,9 @@ impl Session {
 
     /// Starts at the first saved station and runs through the remaining stops.
     ///
-    /// The route must have at least two attached station targets in strict
-    /// travel order along a single declared path. The current destination is
-    /// report data.
+    /// The route begins and ends at attached stations. Any intermediate
+    /// track waypoints constrain travel order along the simple path.
+    /// The current destination is report data.
     pub fn from_save_with_saved_route(
         save: &SaveGame,
         cargo: Vec<CargoType>,
@@ -529,25 +537,41 @@ fn saved_route_path(save: &SaveGame, path: &Path) -> Option<(Path, Schedule, Sav
     }
     let mut stations = Vec::with_capacity(route.destinations.len());
     let mut track_slots = Vec::with_capacity(route.destinations.len());
+    let mut track_waypoints = Vec::new();
     let mut points = Vec::with_capacity(route.destinations.len());
-    for destination in &route.destinations {
-        let ResolvedTrainDestination::Station {
-            station,
-            track_slot: Some(track_slot),
-        } = destination
-        else {
-            return None;
+    for (destination_index, destination) in route.destinations.iter().enumerate() {
+        let (station, track_slot) = match destination {
+            ResolvedTrainDestination::Station {
+                station,
+                track_slot: Some(track_slot),
+            } => {
+                let station = Station {
+                    slot: usize::try_from(station.station_slot).ok()?,
+                    label: String::from_utf8_lossy(station.name_bytes).into_owned(),
+                };
+                (Some(station), *track_slot)
+            }
+            ResolvedTrainDestination::Track { track_slot }
+                if destination_index > 0 && destination_index + 1 < route.destinations.len() =>
+            {
+                (None, *track_slot)
+            }
+            _ => return None,
         };
-        let slot = usize::try_from(*track_slot).ok()?;
+        let slot = usize::try_from(track_slot).ok()?;
         let point = path
             .pieces
             .iter()
             .position(|&piece| save.track.records[piece].slot == slot)?;
-        stations.push(Station {
-            slot: usize::try_from(station.station_slot).ok()?,
-            label: String::from_utf8_lossy(station.name_bytes).into_owned(),
-        });
-        track_slots.push(*track_slot);
+        if let Some(station) = station {
+            stations.push((station, point));
+            track_slots.push(track_slot);
+        } else {
+            track_waypoints.push(SavedTrackWaypoint {
+                destination_index,
+                track_slot,
+            });
+        }
         points.push(point);
     }
     let first = points[0];
@@ -565,7 +589,6 @@ fn saved_route_path(save: &SaveGame, path: &Path) -> Option<(Path, Schedule, Sav
     let segment = path.between_points(first, last)?;
     let stops = stations
         .into_iter()
-        .zip(points)
         .map(|(station, point)| Stop {
             station,
             distance: segment.cumulative[point.abs_diff(first)],
@@ -582,6 +605,7 @@ fn saved_route_path(save: &SaveGame, path: &Path) -> Option<(Path, Schedule, Sav
         schedule,
         SavedRouteStart {
             track_slots,
+            track_waypoints,
             current_destination: route.current_destination,
         },
     ))

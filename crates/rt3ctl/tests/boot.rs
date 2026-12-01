@@ -520,6 +520,20 @@ fn boot_runs_between_saved_route_attachments() {
     assert!(run(&broken, &["--json"]).status.success());
 }
 
+fn insert_saved_intermediate(bytes: &mut Vec<u8>, edit: impl FnOnce(&mut [u8])) -> usize {
+    let parsed = rt3_kit::save::from_bytes(bytes).expect("parse fixture");
+    assert_eq!(parsed.trains.records.len(), 1);
+    let count = parsed.trains.end_offset - parsed.trains.records[0].data.len() + 4;
+    assert_eq!(&bytes[count..count + 4], &2u32.to_le_bytes());
+    bytes[count..count + 4].copy_from_slice(&3u32.to_le_bytes());
+    let first = parsed.trains.end_offset + 8;
+    let second = first + 51;
+    let mut waypoint = bytes[first..second].to_vec();
+    edit(&mut waypoint);
+    bytes.splice(second..second, waypoint);
+    second
+}
+
 #[test]
 fn boot_runs_and_dwells_at_an_intermediate_saved_station() {
     let Some((home, save)) = fixture() else {
@@ -528,16 +542,10 @@ fn boot_runs_and_dwells_at_an_intermediate_saved_station() {
     };
     let temp = Temp::new("intermediate-stop");
     let mut bytes = std::fs::read(&save).expect("fixture save");
-    let parsed = rt3_kit::save::from_bytes(&bytes).expect("parse fixture");
-    assert_eq!(parsed.trains.records.len(), 1);
-    let count = parsed.trains.end_offset - parsed.trains.records[0].data.len() + 4;
-    assert_eq!(&bytes[count..count + 4], &2u32.to_le_bytes());
-    bytes[count..count + 4].copy_from_slice(&3u32.to_le_bytes());
-    let first = parsed.trains.end_offset + 8;
-    let second = first + 51;
-    let mut waypoint = bytes[first..second].to_vec();
-    waypoint[0x29..0x2b].copy_from_slice(&3u16.to_le_bytes());
-    bytes.splice(second..second, waypoint);
+    let second = insert_saved_intermediate(&mut bytes, |entry| {
+        entry[0x29..0x2b].copy_from_slice(&3u16.to_le_bytes());
+    });
+    let first = second - 51;
 
     let run = |path: &Path| {
         boot(&[
@@ -645,6 +653,81 @@ fn boot_runs_and_dwells_at_an_intermediate_saved_station() {
     assert!(
         String::from_utf8_lossy(&refused.stderr).contains("cannot start session from saved route")
     );
+}
+
+#[test]
+fn boot_runs_through_saved_track_waypoints_without_dwelling() {
+    let Some((home, save)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping track waypoint check");
+        return;
+    };
+    let temp = Temp::new("track-waypoint");
+    let mut bytes = std::fs::read(&save).expect("fixture save");
+    let waypoint = insert_saved_intermediate(&mut bytes, |entry| {
+        entry[0x28] |= 0x80;
+        entry[0x2b..0x2f].copy_from_slice(&23u32.to_le_bytes());
+    });
+    let run = |path: &Path, flags: &[&str]| {
+        let mut args = vec![
+            "--save".as_ref(),
+            path.as_os_str(),
+            "--path".as_ref(),
+            home.as_os_str(),
+            "--months".as_ref(),
+            "24".as_ref(),
+            "--saved-route".as_ref(),
+            "--saved-consist".as_ref(),
+        ];
+        args.extend(flags.iter().map(std::ffi::OsStr::new));
+        boot(&args)
+    };
+    let copy = copy_with(&bytes, &temp, "waypoint.gms");
+    let output = run(&copy, &["--json"]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: Value = serde_json::from_slice(&output.stdout).expect("route report");
+    assert_eq!(report["route"]["station_slots"], serde_json::json!([1, 2]));
+    assert_eq!(report["route"]["track_slots"], serde_json::json!([3, 8]));
+    assert_eq!(report["route"]["path_pieces"], 57);
+    assert_eq!(report["route"]["saved_current_destination"], 1);
+    assert_eq!(
+        report["route"]["track_waypoints"],
+        serde_json::json!([{"destination_index": 1, "track_slot": 23}])
+    );
+    let station_only = run(&save, &["--json"]);
+    assert!(station_only.status.success());
+    let station_only: Value =
+        serde_json::from_slice(&station_only.stdout).expect("station-only report");
+    assert_eq!(report["start"], station_only["start"]);
+    assert_eq!(report["monthly"], station_only["monthly"]);
+    assert_eq!(report["end"], station_only["end"]);
+    assert!(station_only["route"].get("track_waypoints").is_none());
+
+    let text = run(&copy, &[]);
+    assert!(text.status.success());
+    assert!(String::from_utf8(text.stdout).unwrap().contains(
+        "saved route station 1:\"Bath\" track 3 station 2:\"Gloucester\" track 8 path_pieces 57 track_waypoints [1:23]"
+    ));
+
+    // The slot exists, but using it after Bath would require backtracking.
+    let mut invalid = bytes.clone();
+    invalid[waypoint + 0x2b..waypoint + 0x2f].copy_from_slice(&1u32.to_le_bytes());
+    let invalid = copy_with(&invalid, &temp, "backtracking-waypoint.gms");
+    let refused = run(&invalid, &["--json"]);
+    assert_eq!(refused.status.code(), Some(1));
+    assert!(refused.stdout.is_empty());
+
+    // A track target cannot stand in for the origin station.
+    let first = waypoint - 51;
+    bytes[first + 0x28] |= 0x80;
+    bytes[first + 0x2b..first + 0x2f].copy_from_slice(&3u32.to_le_bytes());
+    let invalid = copy_with(&bytes, &temp, "waypoint-origin.gms");
+    let refused = run(&invalid, &["--json"]);
+    assert_eq!(refused.status.code(), Some(1));
+    assert!(refused.stdout.is_empty());
 }
 
 #[test]
