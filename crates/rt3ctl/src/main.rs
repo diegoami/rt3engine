@@ -37,6 +37,7 @@ Usage:
   rt3ctl typed list [--path <install-root>] [--json]
   rt3ctl map list [--path <install-root>] [--json]
   rt3ctl map terrain <name> [--path <install-root>] [--png <output.png>]
+  rt3ctl map markers <map-file> [--json]
   rt3ctl sim inspect <map> [--path <install-root>] [--json]
   rt3ctl sim run <map> [--seed <n>] [--months <n>] [--ticks-per-month <n>] [--dump <file>] [--path <install-root>]
   rt3ctl sim compare <map> --save <file> [--path <install-root>] [--json]
@@ -62,6 +63,7 @@ enum Command {
     TypedList(typed_cmd::TypedList),
     MapList(map_cmd::MapList),
     MapTerrain(map_cmd::MapTerrain),
+    MapMarkers(map_cmd::MapMarkers),
     SimInspect(sim_cmd::SimInspect),
     SimRun(sim_cmd::SimRun),
     SimCompare(sim_cmd::SimCompare),
@@ -169,8 +171,25 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
                     Err("map terrain needs a map name or --all".to_string())
                 }
             }
+            Some("markers") => {
+                let path = it
+                    .next()
+                    .filter(|value| !value.starts_with("--") && !value.is_empty())
+                    .ok_or("map markers needs a map file")?;
+                let mut json = false;
+                for arg in it {
+                    match arg.as_str() {
+                        "--json" => json = true,
+                        other => return Err(format!("map markers: unexpected argument {other}")),
+                    }
+                }
+                Ok(Command::MapMarkers(map_cmd::MapMarkers {
+                    path: PathBuf::from(path),
+                    json,
+                }))
+            }
             Some("--help") | Some("help") | None => {
-                Err("map needs a subcommand: list, terrain <name>".to_string())
+                Err("map needs a subcommand: list, terrain <name>, markers <map-file>".to_string())
             }
             Some(other) => Err(format!("unknown map subcommand: {other}")),
         },
@@ -335,6 +354,7 @@ fn main() -> ExitCode {
         Command::TypedList(list) => typed_cmd::run(list),
         Command::MapList(list) => map_cmd::run(list),
         Command::MapTerrain(t) => map_cmd::run_terrain(t),
+        Command::MapMarkers(m) => map_cmd::run_markers(m),
         Command::SimInspect(i) => sim_cmd::run(i),
         Command::SimRun(r) => sim_cmd::run_simulation(r),
         Command::SimCompare(c) => sim_cmd::run_compare(c),
