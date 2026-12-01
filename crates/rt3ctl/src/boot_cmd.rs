@@ -9,19 +9,20 @@
 //! read yet. The rules and gaps are recorded in `docs/evidence/save-entry-v1.md`.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path as FsPath, PathBuf};
 use std::process::ExitCode;
 
 use engine::company::{CompanyRules, CompetitorPolicy};
 use engine::movement::Path;
+use engine::schedule::Consist;
 use engine::session::{save_matches_consist, SaveStart, Session, SessionRules};
 use engine::world;
 use rt3_kit::calendar::{self, Calendar};
-use rt3_kit::rail::TrackGraph;
+use rt3_kit::rail::{self, TrackGraph};
 use rt3_kit::save;
 use serde_json::{json, Value};
 
-use crate::company_cmd::catalogue_consist;
+use crate::company_cmd::{catalogue_consist, load_consist_catalogue};
 use crate::sim_cmd::file_label;
 
 /// Declared ticks per simulated month, as in the M5–M7 runs.
@@ -36,6 +37,7 @@ pub struct Boot {
     /// Station-DB slots used as the origin and destination, in stop order.
     pub stations: Vec<(usize, String)>,
     pub calendar: bool,
+    pub saved_consist: bool,
     pub json: bool,
 }
 
@@ -51,11 +53,13 @@ where
     let mut seed = 0u64;
     let mut stations: Vec<(usize, String)> = Vec::new();
     let mut calendar = false;
+    let mut saved_consist = false;
     let mut json = false;
     let mut rest = args;
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--calendar" => calendar = true,
+            "--saved-consist" => saved_consist = true,
             "--json" => json = true,
             "--save" => {
                 let value = rest
@@ -132,6 +136,7 @@ where
         seed,
         stations,
         calendar,
+        saved_consist,
         json,
     })
 }
@@ -206,14 +211,19 @@ pub fn run(boot: Boot) -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    let consist = match catalogue_consist(&root) {
-        Ok(consist) => consist,
+    let composition = if boot.saved_consist {
+        load_saved_consist(&root, &save).map(|(consist, saved)| (consist, Some(saved)))
+    } else {
+        catalogue_consist(&root).map(|consist| (consist, None))
+    };
+    let (consist, saved) = match composition {
+        Ok(composition) => composition,
         Err(detail) => {
             eprintln!("rt3ctl: {detail}");
             return ExitCode::from(1);
         }
     };
-    if !save_matches_consist(&save, &consist) {
+    if saved.is_none() && !save_matches_consist(&save, &consist) {
         eprintln!(
             "rt3ctl: {label}: the save carries {} car and {} train records; the declared consist is {} cars on one train",
             save.cars.records.len(),
@@ -229,10 +239,25 @@ pub fn run(boot: Boot) -> ExitCode {
         company: CompanyRules::default(),
         policy: CompetitorPolicy::default(),
     };
-    let Some((mut session, start)) = Session::from_save(&save, cargo, consist, stops, rules) else {
-        eprintln!(
-            "rt3ctl: {label}: cannot start a session from this save with the declared stations and consist"
-        );
+    let started = if let Some(saved) = &saved {
+        Session::from_save_with_resolved_consist(
+            &save,
+            cargo,
+            consist,
+            saved.tender_type_id.is_some(),
+            stops,
+            rules,
+        )
+    } else {
+        Session::from_save(&save, cargo, consist, stops, rules)
+    };
+    let Some((mut session, start)) = started else {
+        let inputs = if saved.is_some() {
+            "declared stations and saved consist"
+        } else {
+            "declared stations and consist"
+        };
+        eprintln!("rt3ctl: {label}: cannot start a session from this save with the {inputs}");
         return ExitCode::from(1);
     };
 
@@ -253,7 +278,10 @@ pub fn run(boot: Boot) -> ExitCode {
     };
 
     if boot.json {
-        let report = report_json(&save, &start, &start_digest, &monthly, &end, calendar);
+        let mut report = report_json(&save, &start, &start_digest, &monthly, &end, calendar);
+        if let Some(saved) = &saved {
+            add_saved_consist(&mut report, &start, saved);
+        }
         match serde_json::to_string_pretty(&report) {
             Ok(text) => println!("{text}"),
             Err(error) => {
@@ -282,8 +310,8 @@ pub fn run(boot: Boot) -> ExitCode {
             start.track_pieces,
             start.track_edges
         );
-        println!(
-            "declared seed {} months {} ticks_per_month {} initial_cash {} station {}:{} station {}:{} consist {} [{}]",
+        print!(
+            "declared seed {} months {} ticks_per_month {} initial_cash {} station {}:{} station {}:{}",
             start.declared.seed,
             start.declared.months,
             start.declared.ticks_per_month,
@@ -292,9 +320,22 @@ pub fn run(boot: Boot) -> ExitCode {
             start.declared.station_labels[0],
             start.declared.station_slots[1],
             start.declared.station_labels[1],
-            start.declared.locomotive,
-            start.declared.cars.join(", ")
         );
+        if let Some(saved) = &saved {
+            println!();
+            println!(
+                "saved consist {} [{}] vehicles [{}]",
+                start.declared.locomotive,
+                start.declared.cars.join(", "),
+                saved.vehicle_type_ids.join(", ")
+            );
+        } else {
+            println!(
+                " consist {} [{}]",
+                start.declared.locomotive,
+                start.declared.cars.join(", ")
+            );
+        }
         if let Some(calendar) = calendar {
             println!(
                 "calendar scenario_start {} saved_current {} stored_minutes {}",
@@ -319,6 +360,96 @@ pub fn run(boot: Boot) -> ExitCode {
         }
     }
     ExitCode::SUCCESS
+}
+
+const ORDINARY_CAR_KIND: u32 = 1;
+const LOCOMOTIVE_KIND: u32 = 2;
+const TENDER_KIND: u32 = 3;
+
+struct SavedComposition {
+    vehicle_type_ids: Vec<String>,
+    tender_type_id: Option<String>,
+}
+
+fn load_saved_consist(
+    root: &FsPath,
+    save: &save::SaveGame,
+) -> Result<(Consist, SavedComposition), String> {
+    let chains =
+        rail::train_consists(&save.trains, &save.cars).ok_or("invalid saved train consist")?;
+    let [chain] = chains.as_slice() else {
+        return Err("saved consist boot requires exactly one train".to_string());
+    };
+    if chain.len() != save.cars.records.len() {
+        return Err("saved consist boot requires every vehicle to belong to the train".to_string());
+    }
+
+    let catalogue = load_consist_catalogue(root)?;
+    let types = chain
+        .iter()
+        .map(|vehicle| {
+            let matches =
+                catalogue.cars.records.iter().filter(|(_, car)| {
+                    car.id_name.as_bytes().eq_ignore_ascii_case(vehicle.type_id)
+                });
+            unique(matches).map(|(_, car)| car).ok_or_else(|| {
+                format!(
+                    "unknown or ambiguous saved vehicle type {:?}",
+                    String::from_utf8_lossy(vehicle.type_id)
+                )
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let Some((lead, trailing)) = types
+        .split_first()
+        .filter(|(lead, _)| lead.flag == LOCOMOTIVE_KIND)
+    else {
+        return Err("saved consist must start with a locomotive".to_string());
+    };
+    let locomotive_matches = catalogue.locomotives.records.iter().filter(|(file, _)| {
+        FsPath::new(file)
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .is_some_and(|stem| stem.eq_ignore_ascii_case(&lead.lco_name))
+    });
+    let (_, locomotive) = unique(locomotive_matches).ok_or_else(|| {
+        format!(
+            "unknown or ambiguous locomotive descriptor {:?}",
+            lead.lco_name
+        )
+    })?;
+    let vehicle_type_ids: Vec<_> = chain
+        .iter()
+        .map(|vehicle| String::from_utf8_lossy(vehicle.type_id).into_owned())
+        .collect();
+    let (cars, tender_type_id) = match trailing {
+        [first, rest @ ..] if first.flag == TENDER_KIND => {
+            (rest, Some(vehicle_type_ids[1].clone()))
+        }
+        _ => (trailing, None),
+    };
+    if let Some(unsupported) = cars.iter().find(|car| car.flag != ORDINARY_CAR_KIND) {
+        return Err(format!(
+            "unsupported saved trailing vehicle type {:?}",
+            unsupported.id_name
+        ));
+    }
+    let consist = Consist {
+        locomotive: locomotive.name.clone(),
+        cars: cars.iter().map(|car| car.display_name.clone()).collect(),
+    };
+    Ok((
+        consist,
+        SavedComposition {
+            vehicle_type_ids,
+            tender_type_id,
+        },
+    ))
+}
+
+fn unique<T>(mut matches: impl Iterator<Item = T>) -> Option<T> {
+    let found = matches.next()?;
+    matches.next().is_none().then_some(found)
 }
 
 struct EndState {
@@ -413,6 +544,23 @@ fn report_json(
         add_calendar(&mut report, calendar, monthly, end.month);
     }
     report
+}
+
+fn add_saved_consist(report: &mut Value, start: &SaveStart, saved: &SavedComposition) {
+    report["consist"] = json!({
+        "source": "save",
+        "locomotive": start.declared.locomotive,
+        "cars": start.declared.cars,
+        "vehicle_type_ids": saved.vehicle_type_ids,
+        "tender_type_id": saved.tender_type_id,
+    });
+    if let Some(declared) = report["declared"].as_object_mut() {
+        declared.remove("locomotive");
+        declared.remove("cars");
+    }
+    if let Some(missing) = report["missing"].as_array_mut() {
+        missing.retain(|gap| gap["field"] != "consist_types");
+    }
 }
 
 fn add_calendar(

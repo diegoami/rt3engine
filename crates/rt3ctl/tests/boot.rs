@@ -338,6 +338,86 @@ fn boot_reports_the_saved_calendar_on_request() {
 }
 
 #[test]
+fn boot_uses_the_saved_consist_on_request() {
+    let Some((home, save)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping saved consist boot");
+        return;
+    };
+    let run = |path: &Path, flags: &[&str]| {
+        let mut args = vec![
+            "--save".as_ref(),
+            path.as_os_str(),
+            "--path".as_ref(),
+            home.as_os_str(),
+            "--months".as_ref(),
+            "24".as_ref(),
+            "--station".as_ref(),
+            "0:Bath".as_ref(),
+            "--station".as_ref(),
+            "1:Gloucester".as_ref(),
+        ];
+        args.extend(flags.iter().map(std::ffi::OsStr::new));
+        boot(&args)
+    };
+    let opts = ["--saved-consist", "--calendar", "--json"];
+    let result = run(&save, &opts);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert_eq!(result.stdout, run(&save, &opts).stdout);
+    let report: Value = serde_json::from_slice(&result.stdout).expect("saved consist report");
+    assert_eq!(
+        report["consist"],
+        serde_json::json!({
+            "source": "save",
+            "locomotive": "PlanetL",
+            "cars": ["Flatbed", "Boxcar"],
+            "tender_type_id": "PlanetT",
+            "vehicle_type_ids": ["PlanetL", "PlanetT", "FlatA", "BoxA"],
+        })
+    );
+    assert!(report["declared"].get("locomotive").is_none());
+    assert!(report["declared"].get("cars").is_none());
+    assert_eq!(report["calendar"]["saved_current"], "1829-02-13 03:00");
+
+    let declared = run(&save, &["--calendar", "--json"]);
+    assert!(declared.status.success());
+    let declared: Value = serde_json::from_slice(&declared.stdout).expect("declared report");
+    let mut gaps = declared["missing"].as_array().unwrap().clone();
+    gaps.retain(|gap| gap["field"] != "consist_types");
+    assert_eq!(report["missing"], Value::Array(gaps));
+    assert_eq!(report["used"], declared["used"]);
+    assert_eq!(report["end"]["finished"], true);
+    assert_ne!(
+        report["end"]["state_sha256"],
+        declared["end"]["state_sha256"]
+    );
+
+    let result = run(&save, &["--saved-consist"]);
+    assert!(result.status.success());
+    let text = String::from_utf8(result.stdout).expect("saved consist text");
+    assert!(text.contains(
+        "saved consist PlanetL [Flatbed, Boxcar] vehicles [PlanetL, PlanetT, FlatA, BoxA]"
+    ));
+
+    let temp = Temp::new("saved-consist");
+    let mut bytes = std::fs::read(&save).expect("fixture save");
+    let parsed = rt3_kit::save::from_bytes(&bytes).expect("parsed fixture");
+    assert_eq!(parsed.trains.records.len(), 1);
+    let head = parsed.trains.end_offset - parsed.trains.records[0].data.len() + 0x41;
+    assert_eq!(&bytes[head..head + 4], &1u32.to_le_bytes());
+    bytes[head..head + 4].fill(0);
+    let copy = copy_with(&bytes, &temp, "bad-consist.gms");
+    let invalid = run(&copy, &["--saved-consist", "--json"]);
+    assert_eq!(invalid.status.code(), Some(1));
+    assert!(invalid.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("invalid saved train consist"));
+    assert!(run(&copy, &["--json"]).status.success());
+}
+
+#[test]
 fn boot_refuses_a_zero_month_horizon() {
     let run = boot(&[
         "--save".as_ref(),
