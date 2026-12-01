@@ -390,6 +390,10 @@ fn boot_uses_the_saved_consist_on_request() {
     assert_eq!(report["missing"], Value::Array(gaps));
     assert_eq!(report["used"], declared["used"]);
     assert_eq!(report["end"]["finished"], true);
+    assert_eq!(
+        report["end"]["state_sha256"],
+        "51d0cabe382bcbbbf30bf93d1291814af8db46eb37314387f0c7432343978248"
+    );
     assert_ne!(
         report["end"]["state_sha256"],
         declared["end"]["state_sha256"]
@@ -415,6 +419,24 @@ fn boot_uses_the_saved_consist_on_request() {
     assert!(invalid.stdout.is_empty());
     assert!(String::from_utf8_lossy(&invalid.stderr).contains("invalid saved train consist"));
     assert!(run(&copy, &["--json"]).status.success());
+
+    // Restore the link so the type-key refusal is reached.
+    bytes[head..head + 4].copy_from_slice(&1u32.to_le_bytes());
+    let car_bytes: usize = parsed
+        .cars
+        .records
+        .iter()
+        .map(|record| 8 + record.data.len())
+        .sum();
+    let first_car_key = parsed.cars.end_offset - car_bytes + 8 + 0x36a;
+    assert_eq!(&bytes[first_car_key..first_car_key + 8], b"PlanetL\0");
+    bytes[first_car_key..first_car_key + 8].copy_from_slice(b"Unknown\0");
+    let copy = copy_with(&bytes, &temp, "bad-consist-key.gms");
+    let invalid = run(&copy, &["--saved-consist", "--json"]);
+    assert_eq!(invalid.status.code(), Some(1));
+    assert!(invalid.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&invalid.stderr)
+        .contains("unknown or ambiguous saved vehicle type"));
 }
 
 #[test]
