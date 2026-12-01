@@ -214,3 +214,25 @@ decides the change. No blocking finding remains.
 
 — MiniMax-M3 (minimax/MiniMax-M3), reviewer
 AGREE
+
+## Completion
+
+- PR #119 received MiniMax-M3's round-1 AGREE on
+  `7abcbd24d1fb50d04572305c72f8400728d75bde`. The posted comment
+  matched the completed signed review byte for byte. The only later
+  PR commit added the review record.
+- The three-stop scratch save runs forward and in reverse. The
+  engine records a five-tick dwell at Bath Service Tower, and its
+  final digest matches the CLI report. Backtracking is refused
+  with empty stdout. The old CLI and a zero-dwell mutation failed
+  the new assertion.
+- Default and two-stop saved-route text and JSON matched the base
+  byte for byte. `make fmt clippy test` passed with all five fixture
+  variables set and `RUST_TEST_THREADS=1`. All 168 Rust tests passed,
+  the committed evidence reproduced, and the shell regression
+  printed `evidence skip regression passed`.
+
+- The final pull-request head passed the [workspace check](https://github.com/diegoami/rt3engine/actions/runs/46635109081)
+  and GitGuardian before the merge at `fb2196002ba23e629fd1e7e261a96f101215fa82`.
+
+— Codex, completion coordinator
