@@ -120,6 +120,123 @@ pub fn read(bytes: &[u8]) -> Option<CityCollection> {
     None
 }
 
+/// A single nested city behavior record.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CityBehavior<'a> {
+    pub slot: usize,
+    /// Saved behavior key, up to its NUL terminator.
+    pub name_bytes: &'a [u8],
+    /// Stored value used as a threshold by one executable branch.
+    pub value: f32,
+}
+
+/// The tagged marker and nested records belonging to one active city.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CityMarker<'a> {
+    pub city_slot: usize,
+    /// Three length-prefixed fields in disk order.
+    pub fields: [&'a [u8]; 3],
+    /// The position anchor shared with the base city record.
+    pub position: [f32; 3],
+    /// The following three floats. Their semantics remain open.
+    pub secondary: [f32; 3],
+    pub behaviors: Vec<CityBehavior<'a>>,
+}
+
+/// Reads the tagged city trailer after a base collection from the same image.
+///
+/// Each group corresponds to one active city in record order. The reader
+/// validates the marker tags, shared position bytes, nested mask and final
+/// terminator. It accepts the short length prefixes observed in shipped maps.
+pub fn read_markers<'a>(
+    bytes: &'a [u8],
+    collection: &CityCollection,
+) -> Option<Vec<CityMarker<'a>>> {
+    let mut off = collection.end_offset;
+    marker_tag(bytes, &mut off, 0x520a)?;
+    let mut markers = Vec::new();
+    markers.try_reserve_exact(collection.records.len()).ok()?;
+    for city in &collection.records {
+        marker_tag(bytes, &mut off, 0x55f1)?;
+        let mut fields = [&[][..]; 3];
+        for field in &mut fields {
+            let length = take(bytes, &mut off, 1)?[0];
+            if length >= 0x80 {
+                return None;
+            }
+            *field = take(bytes, &mut off, usize::from(length))?;
+        }
+
+        marker_tag(bytes, &mut off, 0x55f2)?;
+        let payload = take(bytes, &mut off, 26)?;
+        if payload[..12] != *city.data.get(482..494)? || payload[24..26] != 1u16.to_le_bytes() {
+            return None;
+        }
+        let mut values = [0.0; 6];
+        for (value, word) in values.iter_mut().zip(payload[..24].as_chunks::<4>().0) {
+            *value = f32::from_le_bytes(*word);
+            if !value.is_finite() {
+                return None;
+            }
+        }
+        let [x, y, z, a, b, c] = values;
+        marker_tag(bytes, &mut off, 0x55f3)?;
+        let behaviors = read_marker_behaviors(bytes, &mut off)?;
+        markers.push(CityMarker {
+            city_slot: city.slot,
+            fields,
+            position: [x, y, z],
+            secondary: [a, b, c],
+            behaviors,
+        });
+    }
+    marker_tag(bytes, &mut off, 0x520b)?;
+    Some(markers)
+}
+
+fn marker_tag(bytes: &[u8], off: &mut usize, tag: u32) -> Option<()> {
+    (take(bytes, off, 4)? == tag.to_le_bytes()).then_some(())
+}
+
+fn read_marker_behaviors<'a>(bytes: &'a [u8], off: &mut usize) -> Option<Vec<CityBehavior<'a>>> {
+    let header = take(bytes, off, 76)?;
+    let mut words = header
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|word| u32::from_le_bytes(*word));
+    for expected in [1, 34, 2, 2] {
+        if words.next()? != expected {
+            return None;
+        }
+    }
+    let capacity = usize::try_from(words.next()?).ok()?;
+    let active = usize::try_from(words.next()?).ok()?;
+    // Reserved word followed by four level triples, with only level 0 active.
+    if active > capacity || !words.eq([0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) {
+        return None;
+    }
+    let mask = take(bytes, off, capacity.checked_add(8)? >> 3)?;
+    let block = take(bytes, off, active.checked_mul(34)?)?;
+    let mut slots = (0..capacity).filter(|&slot| mask[slot / 8] & (1 << (slot % 8)) == 0);
+    let mut behaviors = Vec::new();
+    behaviors.try_reserve_exact(active).ok()?;
+    for entry in block.as_chunks::<34>().0 {
+        let slot = slots.next()?;
+        let end = entry[..30].iter().position(|&byte| byte == 0)?;
+        let value = f32::from_le_bytes(entry[30..].try_into().ok()?);
+        if end == 0 || !value.is_finite() {
+            return None;
+        }
+        behaviors.push(CityBehavior {
+            slot,
+            name_bytes: &entry[..end],
+            value,
+        });
+    }
+    slots.next().is_none().then_some(behaviors)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -150,107 +267,6 @@ mod tests {
         }
         paths.sort();
         paths
-    }
-
-    /// Forward structural walk of the per-city marker stream that issue
-    /// [#58](https://github.com/diegoami/rt3engine/issues/58) measures between
-    /// the city collection's `0x520a` end tag and the `0x520b` terminator.
-    /// One marker group per active city: a `0x55f1` tag, three
-    /// one-byte-length fields, a `0x55f2` tag with a 26-byte payload (six
-    /// f32 values and a trailing u16), the `0x55f3` end tag, and then a
-    /// separate nested fixed collection. Returns the raw nested 34-byte
-    /// records; their contents are inspected by the caller.
-    fn walk_city_markers<'a>(
-        bytes: &'a [u8],
-        collection: &CityCollection,
-    ) -> Option<Vec<&'a [u8; 34]>> {
-        if u32_at(bytes, collection.end_offset)? != 0x520a {
-            return None;
-        }
-        let mut off = collection.end_offset.checked_add(4)?;
-        let mut records = Vec::new();
-        for city in &collection.records {
-            if u32_at(bytes, off)? != 0x55f1 {
-                return None;
-            }
-            off = off.checked_add(4)?;
-            // Three one-byte-length fields. The corpus never sets the high
-            // bit, which the original blob reader treats as a continuation.
-            for _ in 0..3 {
-                let length = take(bytes, &mut off, 1)?[0];
-                if length >= 0x80 {
-                    return None;
-                }
-                take(bytes, &mut off, usize::from(length))?;
-            }
-            if u32_at(bytes, off)? != 0x55f2 {
-                return None;
-            }
-            off = off.checked_add(4)?;
-            // The first three f32 values also occur at +482 in the base city blob.
-            if bytes.get(off..off.checked_add(12)?)? != city.data.get(482..494)? {
-                return None;
-            }
-            // 26-byte payload: six f32 values (finite across the corpus),
-            // then one trailing u16.
-            for _ in 0..6 {
-                let value: [u8; 4] = take(bytes, &mut off, 4)?.try_into().ok()?;
-                if !f32::from_le_bytes(value).is_finite() {
-                    return None;
-                }
-            }
-            let tail: [u8; 2] = take(bytes, &mut off, 2)?.try_into().ok()?;
-            if u16::from_le_bytes(tail) != 1 {
-                return None;
-            }
-            // `0x55f3` terminates the marker; a separate nested fixed
-            // collection follows it.
-            if u32_at(bytes, off)? != 0x55f3 {
-                return None;
-            }
-            off = off.checked_add(4)?;
-            // Nested header: 19 words (76 bytes) — 1, 34, 2, 2, capacity,
-            // active, 0 — then four level triples with only level 0 set.
-            // The 34 matches the record byte stride below; no field meaning
-            // is inferred from the match.
-            let mut header = [0u32; 19];
-            for (index, word) in header.iter_mut().enumerate() {
-                *word = u32_at(bytes, off.checked_add(index * 4)?)?;
-            }
-            if header[..4] != [1, 34, 2, 2] || header[6] != 0 {
-                return None;
-            }
-            let (capacity, active) = (header[4] as usize, header[5] as usize);
-            if active > capacity {
-                return None;
-            }
-            for level in 0..4 {
-                let triple = 7 + level * 3;
-                if header[triple] != u32::from(level == 0)
-                    || header[triple + 1] != 0
-                    || header[triple + 2] != 0
-                {
-                    return None;
-                }
-            }
-            off = off.checked_add(76)?;
-            // Absence mask: (capacity + 8) >> 3 bytes, with clear bits over
-            // the declared capacity counting the active records.
-            let mask = take(bytes, &mut off, capacity.checked_add(8)? >> 3)?;
-            let mut clear = 0;
-            for slot in 0..capacity {
-                if mask[slot / 8] & (1 << (slot % 8)) == 0 {
-                    clear += 1;
-                }
-            }
-            if clear != active {
-                return None;
-            }
-            let block = take(bytes, &mut off, active.checked_mul(34)?)?;
-            let (entries, _) = block.as_chunks::<34>();
-            records.extend(entries);
-        }
-        (u32_at(bytes, off)? == 0x520b).then_some(records)
     }
 
     #[test]
@@ -348,6 +364,99 @@ mod tests {
     }
 
     #[test]
+    fn reads_grouped_city_markers_and_rejects_bad_frames() {
+        let mut bytes = Vec::new();
+        push_u32(&mut bytes, 0x520a);
+        let mut collection = CityCollection {
+            section_offset: 0,
+            capacity: 7,
+            records: Vec::new(),
+            end_offset: 0,
+        };
+        let mut masks = Vec::new();
+        for (slot, x) in [(2, 1.0f32), (6, 8.0)] {
+            let position = [x, 2.0, 3.0];
+            let mut data = blob(b"Example");
+            for (field, value) in data[482..494]
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .zip(position)
+            {
+                field.copy_from_slice(&value.to_le_bytes());
+            }
+            collection.records.push(CityRecord {
+                slot,
+                prefix: [0; 6],
+                data,
+            });
+            push_u32(&mut bytes, 0x55f1);
+            bytes.extend_from_slice(b"\x04Demo\0\x01x");
+            push_u32(&mut bytes, 0x55f2);
+            for value in position.into_iter().chain([0.0, 0.0, 0.0]) {
+                bytes.extend_from_slice(&value.to_le_bytes());
+            }
+            bytes.extend_from_slice(&1u16.to_le_bytes());
+            push_u32(&mut bytes, 0x55f3);
+            for word in [1, 34, 2, 2, 8, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] {
+                push_u32(&mut bytes, word);
+            }
+            masks.push(bytes.len());
+            bytes.extend_from_slice(&[0xfb, 0xff]);
+            let mut behavior = [0; 34];
+            behavior[..3].copy_from_slice(b"Key");
+            behavior[30..].copy_from_slice(&0.5f32.to_le_bytes());
+            bytes.extend_from_slice(&behavior);
+        }
+        push_u32(&mut bytes, 0x520b);
+        let markers = read_markers(&bytes, &collection).expect("city marker groups");
+        assert_eq!(markers.len(), 2);
+        for (marker, (slot, x)) in markers.iter().zip([(2, 1.0), (6, 8.0)]) {
+            assert_eq!(marker.city_slot, slot);
+            assert_eq!(marker.fields, [b"Demo".as_slice(), b"", b"x"]);
+            assert_eq!(marker.position, [x, 2.0, 3.0]);
+            assert_eq!(marker.secondary, [0.0; 3]);
+            assert_eq!(
+                marker.behaviors,
+                [CityBehavior {
+                    slot: 2,
+                    name_bytes: b"Key",
+                    value: 0.5
+                }]
+            );
+        }
+        for end in 0..bytes.len() {
+            assert!(
+                read_markers(&bytes[..end], &collection).is_none(),
+                "accepted prefix {end}"
+            );
+        }
+        let mut bad = bytes.clone();
+        bad[8] |= 0x80;
+        assert!(
+            read_markers(&bad, &collection).is_none(),
+            "extended marker string"
+        );
+        let mut bad = bytes.clone();
+        bad[masks[0]] &= !1;
+        assert!(
+            read_markers(&bad, &collection).is_none(),
+            "extra active slot"
+        );
+        let mut bad = bytes.clone();
+        bad[masks[1]] = 0xff;
+        assert!(
+            read_markers(&bad, &collection).is_none(),
+            "missing active slot"
+        );
+        collection.records[1].data[482] ^= 1;
+        assert!(
+            read_markers(&bytes, &collection).is_none(),
+            "mismatched city anchor"
+        );
+    }
+
+    #[test]
     fn reads_all_shipped_city_marker_streams() {
         let Ok(home) = std::env::var("RT3_HOME") else {
             eprintln!("RT3_HOME unset; skipping install-backed city-marker check");
@@ -379,25 +488,29 @@ mod tests {
             let map = path.file_name().unwrap().to_string_lossy();
             let bytes = fs::read(&path).unwrap_or_else(|_| panic!("read {map}"));
             let collection = read(&bytes).unwrap_or_else(|| panic!("{map}: no city collection"));
-            let records = walk_city_markers(&bytes, &collection)
+            let markers = read_markers(&bytes, &collection)
                 .unwrap_or_else(|| panic!("{map}: city-marker framing or coordinate mismatch"));
-            groups += collection.records.len();
-            nested += records.len();
-
-            for record in records {
-                let field = &record[..30];
-                let nul = field
-                    .iter()
-                    .position(|&byte| byte == 0)
-                    .unwrap_or_else(|| panic!("{map}: nested name lacks a NUL terminator"));
-                let name = &field[..nul];
+            assert_eq!(markers.len(), collection.records.len(), "{map}");
+            groups += markers.len();
+            for (marker, city) in markers.iter().zip(&collection.records) {
+                assert_eq!(marker.city_slot, city.slot, "{map}");
                 assert!(
-                    !name.is_empty() && name.is_ascii(),
-                    "{map}: invalid nested name"
+                    marker.fields[0].starts_with(b"Marker"),
+                    "{map}: marker name"
                 );
-                let threshold = f32::from_le_bytes(record[30..].try_into().unwrap());
+                assert_eq!(marker.fields[0].len(), 9, "{map}: marker field length");
                 assert!(
-                    (0.01..=1.0).contains(&threshold),
+                    marker.fields[1..].iter().all(|field| field.is_empty()),
+                    "{map}"
+                );
+                assert_eq!(marker.secondary, [0.0; 3], "{map}");
+                nested += marker.behaviors.len();
+            }
+            for record in markers.iter().flat_map(|marker| &marker.behaviors) {
+                let name = record.name_bytes;
+                assert!(name.is_ascii(), "{map}: invalid nested name");
+                assert!(
+                    (0.01..=1.0).contains(&record.value),
                     "{map}: nested threshold outside 0.01..=1.0"
                 );
                 let key = name.to_ascii_lowercase();
