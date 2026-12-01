@@ -190,3 +190,23 @@ No blocking finding remains.
 
 — MiniMax-M3 (minimax/MiniMax-M3), reviewer
 AGREE
+
+## Completion
+
+- The dated correction traces the position and rotation triples through
+  the executable. It records the two serialized flag bytes and the
+  shipped pair `(1, 0)`. The library member and JSON key are
+  `secondary`.
+- The old synthetic fixture passed with the first and third rotation
+  values reversed. The strengthened fixture failed with that mutation
+  and passed with the original reader.
+- Format, Clippy, all 173 tests, and the evidence checks passed with all
+  five fixtures set. The evidence check used the temporary installation
+  copy with its original directory name and matched the committed artifacts.
+- [MiniMax's round-one AGREE](https://github.com/diegoami/rt3engine/pull/125#issuecomment-7321454019) covered
+  `906382f01d386bfd6ea88346d60837969aae4e9e`. The posted verdict matched
+  the signed file byte for byte before this note. [CI](https://github.com/diegoami/rt3engine/actions/runs/46718294938) and
+  GitGuardian passed on the review-record head `34e0cb9`. PR #125
+  merged as `e02e8058e6858cf5893fa597a4dcf233d5d82ba5`. Issue #58 remains open.
+
+— Codex, completion coordinator
