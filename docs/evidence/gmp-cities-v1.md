@@ -380,7 +380,8 @@ Before rounding, the block is within `10⁻⁶` of `Rz * Rx * Ry`
 entry by entry. Each of the other five multiplication orders differs
 by at least 0.119 in one entry. The 3,726 shipped markers all have
 zero angles. The nonzero examples are synthetic and trace the
-executable's scalar path. The original editor interactions remain open.
+executable's scalar path. The [editor region experiment](#editor-region-label-and-industry-weight)
+below correlates the saved records with the Cities/Regions controls.
 
 ```sh
 objdump -d -Mintel --no-show-raw-insn "$RT3_HOME/RT3.exe" \
@@ -390,6 +391,69 @@ objdump -d -Mintel --no-show-raw-insn "$RT3_HOME/RT3.exe" \
 objdump -d -Mintel --no-show-raw-insn "$RT3_HOME/RT3.exe" \
   --start-address=0x56e098 --stop-address=0x56e17a
 ```
+
+## Editor region label and industry weight
+
+Follow-up dated 2026-12-01. In the original 1.05 editor, the Paint Regions
+palette leads to the Cities/Regions properties. The region name is
+stored in the base city record. The Bauxite Mine control writes its
+fractional industry weighting to the nested marker record.
+
+### Controlled saves
+
+The experiment used a disposable Wine copy under the shared capture
+lock documented in [the environment guide](../environment.md#conventions).
+From Extras → Editor → New Map → From Scratch, accept the 320×320
+dimensions and save as `ProbeCityBase.gmp`. Open the details for
+Region 00 in Paint Regions. The form shows City ID 1 and a Bauxite Mine
+weighting of 20%. Click that weighting's right arrow once, verify 21%,
+exit the form, and save as `ProbeW.gmp`. Reopen the same details,
+rename the region to `Probe Region`, and save as `ProbeR.gmp`.
+
+All three version-9701 maps contain 24 base records and 24 marker
+groups, both indexed by slots 1 through 24. In the baseline, the labels are Region 00
+through Region 23. The first marker field is the nine-byte
+`Marker09` string including its NUL. The other two fields are empty.
+Each marker has 17 nested entries. For slot `s`, the saved position is
+`[368, 0, 92 * (2*s - 1)]`, and all three saved rotation angles are
+zero. This matches the initializer at `0x00421b60`, which calls
+`0x00421660` with horizontal grid coordinates 4 and 1, 3, …, 47.
+In the shared initializer, `0x00421407` supplies the model-name string
+at `0x005c9ad4` to `0x00455b70`.
+
+| Comparison | Whole-file difference | Decoded change |
+| --- | --- | --- |
+| Baseline → weighting | Three consecutive bytes from `0x2bcef8` | City slot 1, nested slot 14, Bauxite Mine, f32 0.20 → 0.21 |
+| Weighting → rename | Twelve consecutive bytes from `0x2b7a61` | City slot 1, base label at blob offset 854, Region 00 → Probe Region |
+
+The byte offsets refer to these captures. The weighting edit changes
+only one nested float. After the rename the complete parsed trailer
+is identical to the weighting save. This correlates the region setup
+controls with the city collection and its trailer.
+
+### Reproduce the comparison
+
+Use the editor steps above in a disposable copy. Set `probe` to the
+directory containing the three saved maps.
+
+```sh
+for name in ProbeCityBase ProbeW ProbeR; do
+  cargo run --quiet --release -p rt3ctl -- map markers "$probe/$name.gmp" --json \
+    > "$probe/$name.json"
+done
+for name in ProbeCityBase ProbeW ProbeR; do
+  jq -c '{count:(.city_markers|length),
+    weight:(.city_markers[]|select(.city_slot==1)|
+    .behaviors[]|select(.slot==14)|.value)}' "$probe/$name.json"
+done
+cmp -s "$probe/ProbeW.json" "$probe/ProbeR.json"
+cmp -l "$probe/ProbeCityBase.gmp" "$probe/ProbeW.gmp" | wc -l
+cmp -l "$probe/ProbeW.gmp" "$probe/ProbeR.gmp" | wc -l
+```
+
+The counts are 24, 24 and 24. The final two commands count 3 and
+12 changed bytes respectively. `CityRecord::label_bytes` identifies the
+second change in the fixed record.
 
 ## Library marker reader
 
