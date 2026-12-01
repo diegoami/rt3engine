@@ -236,6 +236,28 @@ though the totals still match.
 
 — Implementer (zai-coding-plan/glm-5.3), with fixture-check refinement by Codex
 
+## Library marker reader
+
+`rt3_kit::cities::read_markers` reads the tagged trailer from the same
+map image as the base `CityCollection`. It returns each marker with its
+saved city slot, raw length-prefixed fields, position anchor, following
+three floats, and nested behavior records. Each behavior carries its
+slot from the nested absence mask, its saved key and its stored float.
+
+The reader checks the tag sequence, position bytes shared with the
+base city, finite marker and behavior floats, the short length prefixes
+observed in the shipped maps, nested header and mask consistency, and
+the terminating `0x520b`. A malformed group causes the call to return
+no trailer result. The base collection remains available through
+`cities::read`.
+
+The synthetic check verifies two city groups with sparse city slots
+and a nested capacity divisible by eight. It rejects truncation,
+extended length prefixes, invalid masks and a mismatched anchor.
+The shipped-map check uses the library reader and retains the
+installed behavior-name and threshold checks. Set `RT3_HOME` and
+run `cargo test -p rt3-kit cities::tests`.
+
 ## Open in the original city collection record
 
 The 2026-11-30 [marker correction](#per-city-marker-stream-correction) and
