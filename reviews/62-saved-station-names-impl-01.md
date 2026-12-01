@@ -265,3 +265,28 @@ byte against the merge base.
 
 — MiniMax-M3 (minimax/MiniMax-M3), reviewer
 AGREE
+
+## Completion
+
+- PR #116 received MiniMax-M3's round-1 AGREE on
+  `96e5344438e05b8388218232df5ff2248a05eb3e`. The posted comment
+  matched the final signed review byte for byte. The only later
+  PR commit added the review record. The initial mistaken model
+  invocation stopped before any verdict and counted as no round.
+- The corpus check validates all 222 map station names within the
+  bound. The private fixture and CLI test pin the exact three
+  name and slot pairs. The CLI test also verifies combined flags,
+  an empty control save and refusal before inventory on an
+  unterminated name.
+- The CLI regression failed on the old command, and reading one
+  byte past the station-name bound failed the synthetic test.
+  The default text and JSON matched the merge base byte for byte.
+- `make fmt clippy test` passed with all five fixture variables and
+  `RUST_TEST_THREADS=1`. All 164 Rust tests passed, the default
+  evidence reproduced, and the shell regression printed
+  `evidence skip regression passed`.
+
+- The final pull-request head passed the [workspace check](https://github.com/diegoami/rt3engine/actions/runs/46565321420)
+  and GitGuardian before the merge at `c5f21419963b6b156a7375d6d21c355841f7f2cb`.
+
+— Codex, completion coordinator
