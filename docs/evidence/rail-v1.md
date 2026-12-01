@@ -263,7 +263,8 @@ with the mask order and resolve the forward links against the
 corresponding collections. They also verify the seven absent reverse
 links and the populated save's exact triples. The decoder exposes the
 links to library callers. Simulation stop placement uses its declared
-rule, and station names and positions remain open.
+rule. The [station name follow-up](#saved-station-names) reads the names
+directly. Station positions remain open.
 
 ## Train destinations
 
@@ -369,3 +370,24 @@ its declared consist. With `RT3_HOME` and `RT3_TRACK_SAVE` set, run
 `cargo test -p rt3-kit rail::tests`. The map test resolves all 110 saved
 type keys against the installed catalogue and the save test pins the
 exact four slots and keys.
+
+## Saved station names
+
+The station name starts at record offset `0x46b`. The constructor
+clears the first byte at `0x480238`. The naming routine copies a
+NUL-terminated label into that address at `0x481100`–`0x48110e`,
+walks the string at `0x481110`–`0x481125`, and trims trailing spaces
+at `0x481130`–`0x481144`.
+
+`rt3_kit::rail::station_name` reads up to the first NUL and returns the
+name bytes with the saved database slot at `+0x00`. It bounds the
+search before the coordinate field at `0x4a8`. The native name array's
+exact width and the encoding outside the ASCII fixtures remain open.
+
+All 222 station names in the shipped maps and all three in the
+populated save are printable ASCII and terminate inside the bound.
+The longest is 48 bytes. The populated save's station slots 1, 2 and
+3 are Bath, Gloucester and Bath Service Tower. The populated-save
+check pins the three names and their slots. With `RT3_HOME` and
+`RT3_TRACK_SAVE` set, run `cargo test -p rt3-kit rail::tests`
+and `cargo test -p rt3ctl --test save_consist`.
