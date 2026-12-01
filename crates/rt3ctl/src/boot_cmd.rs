@@ -273,7 +273,7 @@ pub fn run(boot: Boot) -> ExitCode {
     };
     let Some((mut session, start)) = started else {
         if boot.saved_route {
-            eprintln!("rt3ctl: {label}: cannot start session from saved route (expected two distinct attached station targets on one path)");
+            eprintln!("rt3ctl: {label}: cannot start session from saved route (expected attached station targets in travel order on one path)");
             return ExitCode::from(1);
         }
         let inputs = if saved.is_some() {
@@ -306,7 +306,7 @@ pub fn run(boot: Boot) -> ExitCode {
         if let Some(saved) = &saved {
             add_saved_consist(&mut report, &start, saved);
         }
-        add_saved_route(&mut report, &start, &session.path);
+        add_saved_route(&mut report, &start, &session);
         match serde_json::to_string_pretty(&report) {
             Ok(text) => println!("{text}"),
             Err(error) => {
@@ -367,16 +367,14 @@ pub fn run(boot: Boot) -> ExitCode {
             );
         }
         if let Some(route) = &start.saved_route {
-            println!(
-                "saved route station {}:{:?} track {} station {}:{:?} track {} path_pieces {}",
-                start.declared.station_slots[0],
-                start.declared.station_labels[0],
-                route.track_slots[0],
-                start.declared.station_slots[1],
-                start.declared.station_labels[1],
-                route.track_slots[1],
-                session.path.pieces.len(),
-            );
+            print!("saved route");
+            for (stop, track_slot) in session.schedule.stops.iter().zip(&route.track_slots) {
+                print!(
+                    " station {}:{:?} track {track_slot}",
+                    stop.station.slot, stop.station.label
+                );
+            }
+            println!(" path_pieces {}", session.path.pieces.len());
         }
         if let Some(calendar) = calendar {
             println!(
@@ -588,17 +586,18 @@ fn report_json(
     report
 }
 
-fn add_saved_route(report: &mut Value, start: &SaveStart, path: &Path) {
+fn add_saved_route(report: &mut Value, start: &SaveStart, session: &Session) {
     let Some(route) = &start.saved_route else {
         return;
     };
+    let stops = &session.schedule.stops;
     report["route"] = json!({
-        "station_slots": start.declared.station_slots,
-        "station_labels": start.declared.station_labels,
+        "station_slots": stops.iter().map(|stop| stop.station.slot).collect::<Vec<_>>(),
+        "station_labels": stops.iter().map(|stop| &stop.station.label).collect::<Vec<_>>(),
         "track_slots": route.track_slots,
         "saved_current_destination": route.current_destination,
-        "path_length": path.length(),
-        "path_pieces": path.pieces.len(),
+        "path_length": session.path.length(),
+        "path_pieces": session.path.pieces.len(),
     });
     if let Some(declared) = report["declared"].as_object_mut() {
         declared.remove("station_slots");

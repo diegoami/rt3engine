@@ -124,12 +124,13 @@ The engine keeps its declared station placement and movement rules.
 
 ## Optional saved route
 
-`--saved-route` starts a run at the first saved station and stops at
-the second. It requires a single train with exactly two station targets
-and distinct occupied track attachments on the declared simple path.
-The headless run uses the attached piece origins as its endpoints. It
-takes the inclusive segment between them in the saved station order,
-including routes that travel opposite the declared path order.
+`--saved-route` starts a run at the first saved station and visits each
+station in route order. It requires a single train with at least two
+station targets on distinct occupied track attachments. The attachments
+must follow one direction along the declared simple path. The headless
+run uses the attached piece origins, takes the inclusive segment between
+the first and last attachments, and dwells for five ticks at each stop
+before the last.
 The flag can be combined with `--saved-consist` and `--calendar`.
 Explicit `--station` arguments conflict with the saved route.
 
@@ -143,8 +144,14 @@ metadata. The simulation begins at the first listed station. The
 native station positions. The movement, dwell and company rules are
 the existing declared rules.
 
-A malformed route, a missing attachment or an unsupported target
-prevents an opt-in run before it emits a report.
+A malformed route, missing attachment, unsupported target or route that
+requires reversing prevents an opt-in run before it emits a report.
+
+The integration check inserts Bath Service Tower (track slot 23)
+between Bath and Gloucester in a scratch copy. It verifies a five-tick
+departure delay at that intermediate stop and compares the CLI's final
+digest with the exercised engine session. It also checks the reverse
+station order and a route whose middle stop would require reversing.
 
 ## Divergences from the saved state
 
