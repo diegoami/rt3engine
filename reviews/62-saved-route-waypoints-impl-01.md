@@ -217,3 +217,26 @@ decides the change. No blocking finding remains.
 
 — MiniMax-M3 (minimax/MiniMax-M3), reviewer
 AGREE
+
+## Completion
+
+- PR #120 received MiniMax-M3's round-1 AGREE on
+  `bff9f7bd44ed6ee0bffa2c747791a6f70284c647`. The posted comment
+  matched the completed signed review byte for byte. The only later
+  PR commit added the review record.
+- The synthetic route reports the waypoint at index 1 and track
+  slot 23. Its start, monthly and end digests match the station-only
+  run. The CLI refuses a waypoint that requires backtracking and a
+  waypoint in place of the origin station.
+- The old CLI and a mutation that ignores waypoint order failed
+  the new assertion. Default and station-only text and JSON matched
+  the merge base byte for byte.
+- `make fmt clippy test` passed with all five fixture variables set
+  and `RUST_TEST_THREADS=1`. All 169 Rust tests passed, the default
+  evidence reproduced, and the shell regression printed
+  `evidence skip regression passed`.
+
+- The final pull-request head passed the [workspace check](https://github.com/diegoami/rt3engine/actions/runs/46642097459)
+  and GitGuardian before the merge at `12a30784c9d25e54ca88ae83b1a3ae05839cf7c2`.
+
+— Codex, completion coordinator
