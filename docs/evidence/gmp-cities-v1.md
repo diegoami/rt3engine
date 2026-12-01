@@ -271,7 +271,8 @@ The library and JSON report expose the rotation values as `secondary`.
 The corpus test checks zero rotations across all 3,726 groups. The
 synthetic reader test checks distinct nonzero values in disk order.
 Coordinate calibration, the rotation axis order, and the gameplay
-meaning of the flag bits remain open.
+meaning of the flag bits remain open. See the [position calibration](#position-on-the-terrain-grid)
+for a later measurement of the position axes.
 
 ```sh
 objdump -d --no-show-raw-insn "$RT3_HOME/RT3.exe" \
@@ -284,6 +285,49 @@ cargo test -p rt3-kit cities::tests
 ```
 
 — Implementer (zai-coding-plan/glm-5.3), with executable verification by Codex
+
+## Position on the terrain grid
+
+Follow-up dated 2026-12-01. The position triple is `[x, y, z]`. In the
+stored corner grid, fractional column is `x / 92` and fractional row
+is `z / 92`, measured from the first stored corner. The middle component
+is elevation. These are stored grid coordinates. The minimap orientation
+comparison is recorded in [the terrain evidence](gmp-terrain-v1.md).
+
+- The marker position setter `0x00530720` passes the first and third
+  values through the reciprocal spacing constant at `0x005dcfe8`,
+  approximately `1 / 92`, before deriving spatial bucket indices.
+  At `0x0045ba5c..0x0045baa1`, marker placement multiplies two grid
+  coordinates by the f32 constant 92 at `0x005c8700`, samples their
+  ground height with `0x00534490`, and passes the two horizontal values
+  around that height to the same setter.
+- The height sampler divides the horizontal values by the same spacing.
+  Its corner index at `0x00534532..0x0053454a` is
+  `row * (width + 1) + col`: the first horizontal component selects
+  column, the third position component selects row. The sampler
+  selects a triangle according to the two fractional offsets
+  and calls the plane-height routine `0x00533a30`. Both triangles
+  share the diagonal from corner `(row, col)` to `(row + 1, col + 1)`.
+
+A read-only check across the 43 installed maps found all 3,726 marker
+positions inside cells with four available corners. Sampling with the
+two triangles above gives a finite height at every marker. In 3,440 cases
+the sampled height is within 0.01 of saved `y`, including every marker
+on 27 maps. The other 286 saved elevations differ from the current sampled
+height. Keep the saved elevation when reproducing a marker position.
+
+The library corpus test uses `terrain::read_framed` to validate the
+same bounds and match totals. The check identifies the position axes and
+pitch. The rotation axis order, editor interactions and reasons for the
+elevation differences remain open.
+
+```sh
+objdump -d --no-show-raw-insn "$RT3_HOME/RT3.exe" \
+  --start-address=0x45ba5c --stop-address=0x45baa6
+objdump -d --no-show-raw-insn "$RT3_HOME/RT3.exe" \
+  --start-address=0x534490 --stop-address=0x5345b7
+cargo test -p rt3-kit reads_all_shipped_city_marker_streams
+```
 
 ## Library marker reader
 

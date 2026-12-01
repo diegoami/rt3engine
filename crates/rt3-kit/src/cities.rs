@@ -136,7 +136,8 @@ pub struct CityMarker<'a> {
     pub city_slot: usize,
     /// Three length-prefixed fields in disk order.
     pub fields: [&'a [u8]; 3],
-    /// The position anchor shared with the base city record.
+    /// The `[x, y, z]` position anchor shared with the base city record.
+    /// `x / 92` is the terrain column, `z / 92` is the row, and `y` is elevation.
     pub position: [f32; 3],
     /// The three saved rotation angles in radians, in disk order.
     pub secondary: [f32; 3],
@@ -240,6 +241,7 @@ fn read_marker_behaviors<'a>(bytes: &'a [u8], off: &mut usize) -> Option<Vec<Cit
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::terrain::{self, HeightGrid};
     use crate::typed::{scan_family, BuildingBehavior};
     use std::collections::HashSet;
     use std::fs;
@@ -478,6 +480,20 @@ mod tests {
         );
     }
 
+    // The executable splits each cell along the (0, 0) to (1, 1) diagonal.
+    fn grid_height(grid: &HeightGrid, row: f64, col: f64) -> f64 {
+        let (r, c) = (row as usize, col as usize);
+        let (v, u) = (row.fract(), col.fract());
+        let start = f64::from(grid.get(r, c));
+        let end = f64::from(grid.get(r + 1, c + 1));
+        let side = f64::from(if u >= v {
+            grid.get(r, c + 1)
+        } else {
+            grid.get(r + 1, c)
+        });
+        start + u.max(v) * (side - start) + u.min(v) * (end - side)
+    }
+
     #[test]
     fn reads_all_shipped_city_marker_streams() {
         let Ok(home) = std::env::var("RT3_HOME") else {
@@ -506,6 +522,8 @@ mod tests {
         let mut nested = 0;
         let mut matched = 0;
         let mut unmatched_names = HashSet::new();
+        let mut sampled_height_matches = 0;
+        let mut maps_with_all_heights_matching = 0;
         for path in paths {
             let map = path.file_name().unwrap().to_string_lossy();
             let bytes = fs::read(&path).unwrap_or_else(|_| panic!("read {map}"));
@@ -514,6 +532,8 @@ mod tests {
                 .unwrap_or_else(|| panic!("{map}: city-marker framing or coordinate mismatch"));
             assert_eq!(markers.len(), collection.records.len(), "{map}");
             groups += markers.len();
+            let grid = terrain::read_framed(&bytes).unwrap_or_else(|| panic!("{map}: no grid"));
+            let mut height_matches = 0;
             for (marker, city) in markers.iter().zip(&collection.records) {
                 assert_eq!(marker.city_slot, city.slot, "{map}");
                 assert!(
@@ -526,8 +546,22 @@ mod tests {
                     "{map}"
                 );
                 assert_eq!(marker.secondary, [0.0; 3], "{map}");
+
+                let [x, y, z] = marker.position.map(f64::from);
+                let (row, col) = (z / 92.0, x / 92.0);
+                assert!(
+                    (0.0..(grid.rows - 1) as f64).contains(&row)
+                        && (0.0..(grid.cols - 1) as f64).contains(&col),
+                    "{map}: city slot {} outside terrain grid",
+                    marker.city_slot
+                );
+                let height = grid_height(&grid, row, col);
+                assert!(height.is_finite(), "{map}: non-finite terrain sample");
+                height_matches += usize::from((y - height).abs() <= 0.01);
                 nested += marker.behaviors.len();
             }
+            sampled_height_matches += height_matches;
+            maps_with_all_heights_matching += usize::from(height_matches == markers.len());
             for record in markers.iter().flat_map(|marker| &marker.behaviors) {
                 let name = record.name_bytes;
                 assert!(name.is_ascii(), "{map}: invalid nested name");
@@ -544,6 +578,8 @@ mod tests {
             }
         }
         assert_eq!(groups, 3_726);
+        assert_eq!(sampled_height_matches, 3_440);
+        assert_eq!(maps_with_all_heights_matching, 27);
         assert_eq!(nested, 26_865);
         assert_eq!(matched, 26_260, "nested names matching .bca headers");
         assert_eq!(
