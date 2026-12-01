@@ -6,14 +6,14 @@
 //! tick at a time; the observer server drives it and exposes a snapshot. The
 //! rules and divergences are recorded in `docs/evidence/observer-v1.md`.
 
-use rt3_kit::rail::TrackGraph;
+use rt3_kit::rail::{resolved_train_routes, ResolvedTrainDestination, TrackGraph};
 use rt3_kit::save::SaveGame;
 use rt3_kit::typed::CargoType;
 
 use crate::company::{Company, CompanyRules, CompetitorPolicy};
 use crate::economy::{CargoState, Economy, ModelRules};
 use crate::movement::Path;
-use crate::schedule::{Consist, Schedule, Train};
+use crate::schedule::{Consist, Schedule, Station, Stop, Train, DEFAULT_DWELL_TICKS};
 use crate::world::World;
 
 /// Declared live-session version.
@@ -80,6 +80,21 @@ pub struct SaveStart {
     pub track_edges: usize,
     /// Inputs declared by the command rather than read from the save.
     pub declared: DeclaredStart,
+    /// Saved attachment metadata when the run uses the saved route.
+    pub saved_route: Option<SavedRouteStart>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SavedRouteStart {
+    pub track_slots: [u32; 2],
+    pub current_destination: Option<usize>,
+}
+
+/// Consist count rule used by a saved-route run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SaveConsistMode {
+    Declared,
+    Resolved { has_tender: bool },
 }
 
 /// The declared inputs of a save-backed run.
@@ -199,7 +214,7 @@ impl Session {
         if !save_matches_consist(save, &consist) {
             return None;
         }
-        Self::start_from_save(save, cargo, consist, stops, rules)
+        Self::start_from_save(save, cargo, consist, Some(stops), rules)
     }
 
     /// Starts with the caller's resolved saved locomotive and ordinary cars.
@@ -215,32 +230,52 @@ impl Session {
         stops: [(usize, &str); 2],
         rules: SessionRules,
     ) -> Option<(Session, SaveStart)> {
-        let vehicle_count = consist
-            .car_count()
-            .checked_add(1 + usize::from(has_tender))?;
-        if save.trains.records.len() != 1 || save.cars.records.len() != vehicle_count {
+        if !matches_resolved_consist(save, &consist, has_tender) {
             return None;
         }
-        Self::start_from_save(save, cargo, consist, stops, rules)
+        Self::start_from_save(save, cargo, consist, Some(stops), rules)
+    }
+
+    /// Starts at the first saved station and runs to the second attachment.
+    ///
+    /// The route must have exactly two distinct attached station targets
+    /// on a single declared path. The current destination is report data.
+    pub fn from_save_with_saved_route(
+        save: &SaveGame,
+        cargo: Vec<CargoType>,
+        consist: Consist,
+        mode: SaveConsistMode,
+        rules: SessionRules,
+    ) -> Option<(Session, SaveStart)> {
+        let valid = match mode {
+            SaveConsistMode::Declared => save_matches_consist(save, &consist),
+            SaveConsistMode::Resolved { has_tender } => {
+                matches_resolved_consist(save, &consist, has_tender)
+            }
+        };
+        if !valid {
+            return None;
+        }
+        Self::start_from_save(save, cargo, consist, None, rules)
     }
 
     fn start_from_save(
         save: &SaveGame,
         cargo: Vec<CargoType>,
         consist: Consist,
-        stops: [(usize, &str); 2],
+        stops: Option<[(usize, &str); 2]>,
         rules: SessionRules,
     ) -> Option<(Session, SaveStart)> {
         let graph = TrackGraph::from_collection(&save.track)?;
         let path = Path::from_graph(&graph)?;
-        let schedule = Schedule::between(
-            &save.stations,
-            stops[0].0,
-            stops[0].1,
-            stops[1].0,
-            stops[1].1,
-            path.length(),
-        )?;
+        let (path, schedule, saved_route) = if let Some([from, to]) = stops {
+            let schedule =
+                Schedule::between(&save.stations, from.0, from.1, to.0, to.1, path.length())?;
+            (path, schedule, None)
+        } else {
+            let (path, schedule, route) = saved_route_path(save, &path)?;
+            (path, schedule, Some(route))
+        };
         let start = SaveStart {
             source_map: save.source_map.clone(),
             terrain_rows: save.terrain.rows,
@@ -254,9 +289,16 @@ impl Session {
             trains: save.trains.records.len(),
             track_pieces: graph.pieces.len(),
             track_edges: graph.edges().len(),
+            saved_route,
             declared: DeclaredStart {
-                station_slots: [stops[0].0, stops[1].0],
-                station_labels: [stops[0].1.to_string(), stops[1].1.to_string()],
+                station_slots: [
+                    schedule.stops[0].station.slot,
+                    schedule.stops[1].station.slot,
+                ],
+                station_labels: [
+                    schedule.stops[0].station.label.clone(),
+                    schedule.stops[1].station.label.clone(),
+                ],
                 locomotive: consist.locomotive.clone(),
                 cars: consist.cars.clone(),
                 seed: rules.seed,
@@ -473,6 +515,58 @@ impl Session {
     pub fn state_digest(&self) -> [u8; 32] {
         rt3_kit::save::sha256(self.state_line().as_bytes())
     }
+}
+
+fn matches_resolved_consist(save: &SaveGame, consist: &Consist, has_tender: bool) -> bool {
+    let count = consist.car_count().checked_add(1 + usize::from(has_tender));
+    save.trains.records.len() == 1 && count == Some(save.cars.records.len())
+}
+
+fn saved_route_path(save: &SaveGame, path: &Path) -> Option<(Path, Schedule, SavedRouteStart)> {
+    let routes = resolved_train_routes(&save.trains, &save.stations, &save.track)?;
+    let [route] = routes.as_slice() else {
+        return None;
+    };
+    let [ResolvedTrainDestination::Station {
+        station: from,
+        track_slot: Some(first),
+    }, ResolvedTrainDestination::Station {
+        station: to,
+        track_slot: Some(last),
+    }] = route.destinations.as_slice()
+    else {
+        return None;
+    };
+    let point = |slot: u32| {
+        let slot = usize::try_from(slot).ok()?;
+        path.pieces
+            .iter()
+            .position(|&piece| save.track.records[piece].slot == slot)
+    };
+    let segment = path.between_points(point(*first)?, point(*last)?)?;
+    let length = segment.length();
+    let stops = [(from, 0.0, DEFAULT_DWELL_TICKS), (to, length, 0)]
+        .into_iter()
+        .map(|(station, distance, dwell_ticks)| {
+            Some(Stop {
+                station: Station {
+                    slot: usize::try_from(station.station_slot).ok()?,
+                    label: String::from_utf8_lossy(station.name_bytes).into_owned(),
+                },
+                distance,
+                dwell_ticks,
+            })
+        })
+        .collect::<Option<_>>()?;
+    let schedule = Schedule::new(stops, length)?;
+    Some((
+        segment,
+        schedule,
+        SavedRouteStart {
+            track_slots: [*first, *last],
+            current_destination: route.current_destination,
+        },
+    ))
 }
 
 fn escape(text: &str) -> String {

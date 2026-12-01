@@ -109,17 +109,36 @@ impl Path {
                 f64::from(origin[2]),
             ]);
         }
-        let mut cumulative = Vec::with_capacity(count);
+        Some(Self::from_ordered_points(order, points))
+    }
+
+    /// Takes the inclusive path segment between two point indices, in travel order.
+    pub fn between_points(&self, first: usize, last: usize) -> Option<Self> {
+        if first == last {
+            return None;
+        }
+        let range = first.min(last)..=first.max(last);
+        let mut pieces = self.pieces.get(range.clone())?.to_vec();
+        let mut points = self.points.get(range)?.to_vec();
+        if first > last {
+            pieces.reverse();
+            points.reverse();
+        }
+        Some(Self::from_ordered_points(pieces, points))
+    }
+
+    fn from_ordered_points(pieces: Vec<usize>, points: Vec<[f64; 3]>) -> Self {
+        let mut cumulative = Vec::with_capacity(points.len());
         cumulative.push(0.0);
         for pair in points.windows(2) {
             cumulative.push(cumulative[cumulative.len() - 1] + distance(pair[0], pair[1]));
         }
 
-        Some(Path {
-            pieces: order,
+        Self {
+            pieces,
             points,
             cumulative,
-        })
+        }
     }
 
     /// Total path length in track-world units.

@@ -14,7 +14,7 @@ declared track graph in [rail-v1.md](rail-v1.md), the economy in
 
 ```sh
 rt3ctl sim boot --save <file> --months <n> [--seed <n>] \
-    [--station <slot>:<label>]... [--path <install-root>] [--calendar] [--saved-consist] [--json]
+    [--station <slot>:<label>]... [--path <install-root>] [--calendar] [--saved-consist] [--saved-route] [--json]
 ```
 
 The save is read only. Its `source_map` basename must resolve to a readable
@@ -122,6 +122,30 @@ this opt-in report. Text output gives the same locomotive, ordinary
 cars and vehicle order. The flag works alongside `--calendar`.
 The engine keeps its declared station placement and movement rules.
 
+## Optional saved route
+
+`--saved-route` starts a run at the first saved station and stops at
+the second. It requires a single train with exactly two station targets
+and distinct occupied track attachments on the declared simple path.
+The headless run uses the attached piece origins as its endpoints. It
+takes the inclusive segment between them in the saved station order,
+including routes that travel opposite the declared path order.
+The flag can be combined with `--saved-consist` and `--calendar`.
+Explicit `--station` arguments conflict with the saved route.
+
+The populated save uses Bath and Gloucester, station slots 1 and 2,
+on track slots 3 and 8. Its segment covers 57 pieces and about
+1,921.557 track-world units. The JSON `route` object records the saved
+station names and slots, attachment slots, current destination index,
+and simulated path length and piece count. The current index is saved
+metadata. The simulation begins at the first listed station. The
+`station_identity` gap describes the remaining uncertainty about
+native station positions. The movement, dwell and company rules are
+the existing declared rules.
+
+A malformed route, a missing attachment or an unsupported target
+prevents an opt-in run before it emits a report.
+
 ## Divergences from the saved state
 
 - The economy runs on the save's **515 placed buildings**, not the map's zero:
@@ -132,9 +156,8 @@ The engine keeps its declared station placement and movement rules.
 - The default run uses declared cash, relative time, cargo state and train
   composition. The optional report dates and saved consist are described
   above.
-- The two station slots and their labels are chosen by the command, not read
-  from the records; the stops sit at the path start and end, not at decoded
-  station positions.
+- The default run declares two station labels and uses the full path
+  endpoints. The optional saved route uses saved attachments as described above.
 
 ## Reproduce
 
