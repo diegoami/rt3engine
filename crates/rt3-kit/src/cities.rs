@@ -138,7 +138,7 @@ pub struct CityMarker<'a> {
     pub fields: [&'a [u8]; 3],
     /// The position anchor shared with the base city record.
     pub position: [f32; 3],
-    /// The following three floats. Their semantics remain open.
+    /// The three saved rotation angles in radians, in disk order.
     pub secondary: [f32; 3],
     pub behaviors: Vec<CityBehavior<'a>>,
 }
@@ -375,6 +375,7 @@ mod tests {
         };
         let mut masks = Vec::new();
         let mut payloads = Vec::new();
+        let rotation = [0.25, 0.5, 0.75];
         for (slot, x) in [(2, 1.0f32), (6, 8.0)] {
             let position = [x, 2.0, 3.0];
             let mut data = blob(b"Example");
@@ -395,7 +396,7 @@ mod tests {
             bytes.extend_from_slice(b"\x04Demo\0\x01x");
             push_u32(&mut bytes, 0x55f2);
             payloads.push(bytes.len());
-            for value in position.into_iter().chain([0.0, 0.0, 0.0]) {
+            for value in position.into_iter().chain(rotation) {
                 bytes.extend_from_slice(&value.to_le_bytes());
             }
             bytes.extend_from_slice(&1u16.to_le_bytes());
@@ -417,7 +418,7 @@ mod tests {
             assert_eq!(marker.city_slot, slot);
             assert_eq!(marker.fields, [b"Demo".as_slice(), b"", b"x"]);
             assert_eq!(marker.position, [x, 2.0, 3.0]);
-            assert_eq!(marker.secondary, [0.0; 3]);
+            assert_eq!(marker.secondary, rotation);
             assert_eq!(
                 marker.behaviors,
                 [CityBehavior {
