@@ -321,8 +321,9 @@ Claims, each naming the check that proves it:
   whose rotation meaning is stated *not corroborated*), the heading of a
   marker (zero direction and turning sense) is corroborated against an
   independent source (an editor or oracle correlation: a controlled step sequence that places
-  a marker with a known orientation and the value read back, as in the
-  editor experiment of `docs/evidence/gmp-cities-v1.md`),
+  a marker with a known orientation and the value read back; this editor
+  half is milestone work, and the static disassembly follow-up in
+  `docs/evidence/gmp-cities-v1.md` is not sufficient alone),
   recorded in `docs/evidence/`; track and station orientation fields are
   decoded or stated open (#62). Check: the evidence doc names the independent
   source and a reproduction command, and a test over the private fixtures
@@ -340,14 +341,17 @@ Claims, each naming the check that proves it:
 - **C3 — Joined, resumable session.** A boot from an original save and the
   order log drive one session; its checkpoint covers the joined state: the economy, company and AI
   state that the M6 `OrderState` checkpoint excludes (`orders-v1.md`, *Open*)
-  are part of it, with none left as a declared gap;
+  are part of it, with none left as a declared gap. The session digest does
+  not yet cover the AI schedule (`player_next_start`, `competitor_next_start`,
+  absent from `Session::state_line`); making it cover them, and documenting
+  what the digest covers in an evidence doc, is part of this claim;
   order-log and checkpoint writes are transactional (#112). The compared hash
   is the session snapshot digest (the canonical text of `Session`, surfaced as
   `state_sha256` by the observer), not the order-state digest, which excludes
   economy, company and AI state. Check: engine and CLI tests that resume from
   a mid-run checkpoint and match the uninterrupted run's session digest, and a
-  test that changes economy, company or AI state after the checkpoint and shows
-  the digest differs; fault-injection tests for interrupted writes; corrupt or
+  test that changes each of economy, company, the AI's trip schedule and train
+  movement after the checkpoint and shows the digest differs each time; fault-injection tests for interrupted writes; corrupt or
   mismatched checkpoints refused with named reasons.
 - **C4 — 2D view.** The client renders shaded terrain, oriented building
   footprints, track and trains from the session; unverified orientation is
