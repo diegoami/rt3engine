@@ -37,7 +37,7 @@ editor/oracle session, **L** a multi-change program. All estimates are
 | G9 | UI asset formats: `.win`, `.imb`, DDS, the 2D building sprites | none (M9 draws its own) | M–L | [#143](https://github.com/diegoami/rt3engine/issues/143) |
 | G10 | `RT3.lng` string-ID map for client messages | none (own strings work) | S | [#144](https://github.com/diegoami/rt3engine/issues/144) |
 | G11 | Terrain surface: water, per-cell arrays, trees, ground types | none (C4 shades by height; water by the declared rule) | M | [#145](https://github.com/diegoami/rt3engine/issues/145) |
-| G12 | Resume state outside the session digest (AI schedule, order ticks) | **C3 blocks** | S | [#147](https://github.com/diegoami/rt3engine/issues/147) (engine work, not RE, so no `re` label; see below) |
+| G12 | Session digest coverage: AI schedule, order-derived state, order ticks | **C3 blocks** | S | [#147](https://github.com/diegoami/rt3engine/issues/147) |
 
 **Attack first:** G2 (small, and it lands the station–track relation as a
 test), then G1 (C1's editor step), then G3. G1 is the only reverse-engineering
@@ -81,8 +81,10 @@ gap on a claim's critical path.
      step. Read the stored heading back with `rt3ctl map buildings`, and record
      which side of the track the platform or entrance appears on in a capture.
      This fixes the front and the step size.
-  3. *Static (M), supporting:* each `2D<Type>.imb` descriptor has four DDS
-     textures `2D<Type>_A…_D` (G9). If the original's 2D map picks a variant from the
+  3. *Static (M), supporting:* 110 of the 111 `2D<Name>.imb` descriptors have
+     four DDS textures with matching file names `2D<Name>_A…_D` (G9); the
+     descriptor-to-texture link is a file-name match until a descriptor is
+     read. If the original's 2D map picks a variant from the
      heading, the selection code states the zero direction directly. That
      the variants are headings is a hypothesis only.
 - **Blocks:** C1. C4 and C5 draw orientation as `declared` until it closes.
@@ -141,10 +143,10 @@ gap on a claim's critical path.
 - **How to obtain (M):**
   1. Static RE of the loader's consumers, in particular the placement-validity
      path behind the original's refusal strings (`RT3.lng` 190, 191, 2905,
-     2906). The load-progress strings for "cell blocking" data (400, 415)
-     and the refusal "a building or some other object has blocked this
-     position" (741, quoted here by meaning only) suggest a per-cell blocking
-     map built from these masks; finding its builder is the entry point.
+     2906). Two load-progress strings name per-cell blocking data (400,
+     415), and a placement refusal says an object occupies the position
+     (741). Together they suggest a per-cell blocking map built from these
+     masks, and finding its builder is the entry point.
   2. Corroborate against the corpus: with the extent hypothesis applied at
      each marker's heading, no two shipped buildings may overlap (an owner
      rule; the original refuses with 190). For stations, the value-4 band must
@@ -187,9 +189,9 @@ gap on a claim's critical path.
   containing "signal" or "semaphore". That search result **suggests**, and
   does not establish, that the original has no player-placed signals; a
   feature can exist without a string of its own.
-- **Depots, status open.** "Depot" occurs only as a bare label (`RT3.lng`
-  580, context unknown) and in `Military Depot` (3319), which names an
-  industry building type (`MilitaryDepot`). Train servicing in the shipped
+- **Depots, status open.** The word occurs only in a one-word label
+  (`RT3.lng` 580, context unknown) and in the display name of an industry,
+  string 3319, which corresponds to the building type key `MilitaryDepot`. Train servicing in the shipped
   data is done by the track-attached `ServiceTower` and `Maintenance`
   buildings (G2, G3). Whether a separate depot object exists is not known.
 - **How to obtain (M):** an editor session per kind, saved and diffed; link the
@@ -299,16 +301,22 @@ gap on a claim's critical path.
 - **Needed for:** C3's bit-for-bit resume and the client's resume toast.
 - **Current state:** C3 requires the session digest to cover the AI trip
   schedule (`player_next_start`, `competitor_next_start`), which
-  `Session::state_line` does not yet include. #112 covers transactional writes
-  but not the digest's coverage. The design adds order ticks (`at_tick`) to
-  the log so replay reproduces elapsed play (design section 5).
-- **How to obtain (S):** add both fields to the canonical session text, and
-  update the golden digests with the reason stated; add the perturbation test
-  C3 names; document the digest's coverage field by field in one evidence doc;
-  record `at_tick` in the joined log.
-- **Tracking:** [#147](https://github.com/diegoami/rt3engine/issues/147). It is
-  engine work on our own declared state, not reverse engineering, so it carries
-  `p1` and not `re`. That is a deliberate exception to #134's "labelled `re`".
+  `Session::state_line` does not yet include. Nor does that text include any
+  order-derived state: the player's track paths, bought consists, chain
+  bindings or running schedules (`crates/engine/src/session.rs`), so two
+  different accepted builds at the same tick would share a digest. #112 covers
+  transactional writes but not the digest's coverage. The design adds order
+  ticks (`at_tick`) to the log so replay reproduces elapsed play (design
+  section 5).
+- **How to obtain (S):** add the AI counters and the order-derived state to
+  the canonical session text, and update the golden digests with the reason
+  stated; add the perturbation test C3 names, plus a test that two different
+  accepted builds at the same tick give different digests; document the
+  digest's coverage field by field in one evidence doc; record `at_tick` in
+  the joined log.
+- **Tracking:** [#147](https://github.com/diegoami/rt3engine/issues/147),
+  labelled `re` and `p1` as #134 requires for every gap. It is engine work on
+  our own declared state rather than reverse engineering; the issue says so.
 - View state (pan, zoom, selection, tool) stays deliberately **outside** the
   digest (design section 5).
 

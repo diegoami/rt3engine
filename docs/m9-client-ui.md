@@ -217,7 +217,7 @@ re-layout.
 | S2 | Main map view | yes | section 2 | `Game.win` |
 | S3 | Top bar | yes | date and tick, run controls, speed, player cash, finished state; Save, Resume, Quit | `GameUppermost.win` |
 | S4 | Tool palette | yes | Select, Lay track, Train (buy and dispatch), Undo; greyed placeholders for Station and Bulldoze labelled "not in this release" | `tracklay.win`, `StationPlace.win`, `Bulldoze.win` |
-| S5 | Info panel: station | yes | name (decoded), station slot (decoded), attached track slot (decoded), building type (decoded), heading value (decoded; meaning per C1), cargo rows (declared economy) | `StationDetail.win` |
+| S5 | Info panel: station | yes | name (decoded), station slot (decoded), attached track slot (decoded), building type (decoded), heading value (decoded; meaning per C1), orientation provenance (`declared` or `corroborated`, per object), **track alignment**: the angle between the station's axis and its attached piece, shown as aligned or not aligned with that angle (a probe relation, labelled `declared` until G2's test lands, `open` for a station with no attached piece), cargo rows (declared economy) | `StationDetail.win` |
 | S6 | Info panel: train | yes | consist names (decoded or declared, per boot mode); **saved route**, read-only, as the save stored it (decoded stops and current index); **running schedule**, the declared schedule the session actually runs (stops, dwell, current stop), set by the player's `AssignSchedule` or by the boot rule; speed, distance, piece, stopped (declared movement). The two are shown apart and never merged | `TrainDetail.win` |
 | S7 | Info panel: building / industry / city | yes | type and group (decoded), position (decoded), heading (decoded), city label (decoded raw label); production is out of M9 | `BuildingDetail.win` |
 | S8 | Cargo list | yes | all 41 cargo states with labelled stock and price columns, a full list by keyboard ([#110](https://github.com/diegoami/rt3engine/issues/110)); declared economy | `Cargo.win` |
@@ -267,13 +267,19 @@ sections 2 and 4; this document is the authority.
 The core consumes one event type for all hosts:
 
 ```text
-InputEvent = PointerDown{id, world, button} | PointerMove{id, world}
-           | PointerUp{id, world} | Cancel | Key{key, mods}
+InputEvent = PointerDown{id, world, button, t_ms} | PointerMove{id, world, t_ms}
+           | PointerUp{id, world, t_ms} | Cancel | Key{key, mods}
            | Zoom{steps, anchor_world} | Pan{dx_world, dz_world}
 ```
 
 The host maps mouse, wheel, keyboard and touch onto it (a pinch becomes `Zoom`,
-a two-finger drag becomes `Pan`). Tests drive the core with `InputEvent`
+a two-finger drag becomes `Pan`) and stamps pointer events with `t_ms` from its
+own clock. **Gestures are recognised in `client-core`**, by a pure recogniser
+that turns pointer events into `Click{world, count}`. A press and release
+within 8 px is a click. A second click within 400 ms and 8 px of the first is
+emitted as `Click{count: 2}`; the first is emitted as `Click{count: 1}` as soon
+as it is released (both values declared). Because the timestamps arrive in the
+events, recognition is deterministic. Tests drive the core with `InputEvent`
 sequences, and C2's checks are such sequences matched against the exact order
 list.
 
@@ -314,10 +320,20 @@ Select ──(Track tool)──▶ TrackIdle ──click: start──▶ TrackDr
    Select ──(Undo)──▶ RemoveLastBuild appended, or refusal
 ```
 
-A click adds a vertex; a commit gesture ends the draft. A single click never
-means both: a click on a snap target commits, and anywhere else it adds a
-vertex. Touch and keyboard users reach the same commit through the double tap,
-`Enter` or the Commit button, which appears in S4 while a draft exists.
+The tool acts on recognised clicks, and each gesture yields exactly one
+outcome:
+
+- **`Click{1}` away from a snap target** adds a vertex there.
+- **`Click{2}`** commits the draft as it stands. The first click of the pair
+  has already added its vertex at that point, so the draft ends there; the
+  second click adds nothing.
+- **`Click{1}` on a snap target** commits at once, with that end snapped, and
+  the tool goes on drafting from the new end. A `Click{2}` that completes the
+  same pair is **absorbed**: it neither commits again nor starts anything. A
+  double click on a snap target therefore yields one commit.
+- **`Enter` or the Commit button** commits like `Click{2}`. Touch users have
+  the double tap and the Commit button, which appears in S4 while a draft
+  exists.
 
 Every transition that changes the session goes through an engine order. The
 log stays the single source of truth; together with the order ticks of section
@@ -330,10 +346,25 @@ graph with any piece of degree above two, and one without exactly two ends
 (`crates/engine/src/movement.rs`). The interaction respects that rather than
 letting the player build what the engine cannot run:
 
-- **Snap targets** are a chain end (a piece of degree one in the declared
-  connectivity graph over the measured corners), and a station with no
-  attached track, at its building anchor. A station attached to an interior
-  piece is **not** a target, because joining there makes a junction.
+- **Snap targets** are a chain end (a piece of degree one), and the
+  **connection points** of a station with no attached track. A station
+  attached to an interior piece is **not** a target, because joining there
+  makes a junction.
+- **The graph used.** Today the session's declared graph joins pieces by the
+  origin rule (the values at `+12/+16/+20`,
+  [rail evidence](evidence/rail-v1.md#declared-rule)). The measured corner
+  edges ([footprint correction](evidence/rail-v1.md#measured-track-footprint-correction))
+  give the same 60 joins on the populated fixture. That does not establish
+  that the two agree in general. **Proposal:** snapping, topology checks and
+  movement all use one graph, the corner-edge graph as a declared input. The
+  C5 work either switches movement to it or asserts that both graphs agree on
+  every fixture it runs; it does not snap on one graph and move on the other.
+- **A station's connection points** (declared) are the two points on its
+  axis (`local_x_axis(h)`, section 2), each at the footprint's declared
+  half-length plus 8 world units from the anchor. They lie outside the
+  footprint, so a path ending there never triggers `CrossesFootprint`. Only
+  the axis is needed, not the front: the probe supports the axis, and the
+  points are drawn `declared` with the footprint.
 - **A committed path** must have at least one snapped end. It extends a chain,
   joins two chain ends into one chain, or connects an unattached station. A
   path with no snapped end is refused (`Unconnected`). A path that ends on an
@@ -341,14 +372,13 @@ letting the player build what the engine cannot run:
   a chain into a loop (`LoopUnsupported`). These are limits of the declared
   model, stated as such in the message, not claims about the original.
 - **A station is on a chain** if its decoded attached piece lies on it, or a
-  committed path ended at its anchor. Only those stations are offered as
-  stops (S10).
+  committed path ended at one of its connection points. Only those stations
+  are offered as stops (S10).
 
 On the populated fixture, the saved line is one chain with its two passenger
-stations on interior pieces (`rail-v1.md`, *Resolved train destinations*).
-There the player can dispatch between Bath and Gloucester without building, or
-extend a chain end; a new route to a station needs a starting save with an
-unattached station (section 10, item 4).
+stations on interior pieces (`rail-v1.md`, *Resolved train destinations*). The
+fixture's sequence is in *End-to-end sequences* below. A new route to another
+station needs a starting save with an unattached station (section 10, item 4).
 
 ### Laying track (declared model)
 
@@ -429,13 +459,17 @@ station slots on one chain, each placed by its distance along that chain, and
 the train is bound to that chain and starts at the first stop. Refusals:
 `StopNotOnChain`, `StopsOnDifferentChains`, `TooFewStops`, `UnknownTrain`.
 
-### End-to-end sequence (for C2 and C5 tests)
+### End-to-end sequences (for C2 and C5 tests)
 
-On a synthetic scenario with two unattached stations A and B and no track:
+**Synthetic scenario**, with two unattached stations A and B and no track:
 
-1. Track tool; click on A's anchor (snaps); click at a free point V (adds a
-   vertex); double click on B's anchor (snaps and commits) →
-   `BuildTrackPath {points: [A, V, B], joins: [station A, station B]}`.
+1. Track tool; `Click{1}` on A's east connection point A₁ (starts, snapped);
+   `Click{1}` at a free point V (adds a vertex); `Click{1}` on B's west
+   connection point B₀ (snap target: commits), then the absorbed `Click{2}` of
+   the same double click →
+   `BuildTrackPath {points: [A₁, V, B₀], joins: [station A, station B]}`,
+   with no `CrossesFootprint`, because both ends lie outside their stations'
+   footprints.
 2. Train tool; Buy; choose a locomotive and cars → `BuyTrain {…}`.
 3. S10 offers A and B (both on the new chain); pick A then B, dwell 5;
    Dispatch → `AssignSchedule {train: 1, stops: [A, B], dwell_ticks: 5}`.
@@ -443,17 +477,43 @@ On a synthetic scenario with two unattached stations A and B and no track:
 
 The order list after step 3 is exactly those three orders, in that order. The
 mirror case, a path with no snapped end, yields `Unconnected` and no order;
-dispatch with a stop not on the chain yields `StopNotOnChain`.
+dispatch with a stop not on the chain yields `StopNotOnChain`. A variant ends
+the path with `Click{1}` at V₂ away from any target, then `Click{2}`, then
+`Enter`. It yields one `BuildTrackPath` ending at V₂, and the `Enter` commits
+nothing, since the draft from V₂ is empty.
+
+**Populated fixture (C6 candidate)**, one chain with Bath and Gloucester on
+interior pieces and the saved player train:
+
+1. Track tool; `Click{1}` on the chain end beyond Gloucester (snaps); `Click{1}`
+   at V; `Click{2}` → one `BuildTrackPath` extending the chain. As in M6,
+   building clears the running schedule, and the warning says so first.
+2. Train tool; pick the saved train; S10 offers Bath and Gloucester (both on
+   the chain); dwell 5; Dispatch →
+   `AssignSchedule {train: saved, stops: [Bath, Gloucester], dwell_ticks: 5}`.
+3. Play past one arrival; Save; Quit; Resume. The resumed digest equals the
+   saved one, and continuing matches the uninterrupted run (C3's check).
+
+The extension carries no traffic of its own, because no new station can be
+built in M9. Whether this is a meaningful C6 session is the owner's question
+in section 10, item 4.
 
 ## 5. Run controls, save, resume, quit
 
 - **Run controls** reuse the observer's declared controls: start, pause, step
   `n` ticks (1 and 30 on buttons), speed 1–120 ticks per second. **Finished is a
   visible state**: when the session's horizon is reached the clock shows
-  "finished", Play is disabled, and the reset or continue choice is offered.
+  "finished", Play is disabled, and two choices are offered: **Extend
+  horizon**, which raises the horizon and continues the same session, and **New
+  session**. The observer's Reset control is **not** offered in the client.
   This is the lesson of
   [#108](https://github.com/diegoami/rt3engine/issues/108). A play session has
   no horizon unless the launch screen sets one.
+- **New session never rewinds a log.** It asks Save, Discard or Cancel for the
+  current session, then boots again from the starting save with a fresh order
+  log and checkpoint, starting at tick 0. Replay therefore only ever steps
+  forward. Check: after New session, the new log starts empty at tick 0, and
+  the previous checkpoint still resumes to its own digest.
 - **Time is part of the log.** Run controls are not orders, but their effect
   is recorded: every order line carries `at_tick`, the session tick at which it
   was applied, and the checkpoint records the session tick at save. Replay
@@ -462,6 +522,16 @@ dispatch with a stop not on the chain yields `StopNotOnChain`.
   stretch of play with no orders is therefore reproduced by the checkpoint's
   tick alone. This is the mechanism C3's resumed-versus-uninterrupted digest
   check exercises.
+- **The digest covers order-derived state.** The session snapshot digest (C3)
+  must distinguish every accepted order's effect, not only the clock, the
+  companies, the trains and the economy that `Session::state_line` covers
+  today: the player's declared track paths, bought consists, each train's
+  chain binding and running schedule (stops, dwell), and the AI next-start
+  counters. Check: two sessions that differ only in one accepted
+  `BuildTrackPath`, saved at the same tick before any dispatch, have
+  different digests; a replay whose log drops or alters that order fails
+  digest verification before the train moves. Tracked with G12
+  ([#147](https://github.com/diegoami/rt3engine/issues/147)).
 - **Save** writes the joined checkpoint and the order log **transactionally**
   (C3, [#112](https://github.com/diegoami/rt3engine/issues/112)) into the
   user's data directory, never into `RT3_HOME`. The toast shows the session
@@ -542,6 +612,9 @@ below point to it.
 | Provenance styles | C4 | a footprint tagged declared renders differently from the same footprint tagged corroborated (hash differs), so a renderer that drops the tag fails |
 | Save → quit → resume | C3, C6 | in the client: the digest after resume equals the digest at save, and the toast shows it. This is a UI check; C3's own checks (resumed against uninterrupted run, the perturbation tests, fault injection) are what meet the claim |
 | Time in the log | C3 | save at tick *t* after a stretch with no orders; replay reaches tick *t* and the same digest; Quit after unsaved ticks prompts |
+| Digest covers orders | C3, C5 | two sessions differing only in one accepted path, at the same tick before dispatch, have different digests; a log with that order dropped or altered fails replay |
+| New session | C3 | after New session the log is empty at tick 0, and the old checkpoint still resumes to its digest |
+| Gesture recognition | C2 | timestamped pointer events → `Click{1}`, `Click{2}`; a double click on a snap target yields one commit; a double click away from targets yields one commit ending at that point |
 | Finished state | (design) | stepping to the horizon → state `Finished`, Play disabled |
 
 ## 10. Proposed claim adjustments (for the owner; not applied)
