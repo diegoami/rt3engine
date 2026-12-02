@@ -181,8 +181,10 @@ gap on a claim's critical path.
   double track; later milestones' building tools.
 - **Current state:** the track trailer holds 3D model names (`…CapST.3dp`,
   bridges, tunnels), not coordinates ([rail evidence](evidence/rail-v1.md)).
-  `gpdTrackLineDB` (`0x32d3`) is framed but its meaning is open
-  ([#62](https://github.com/diegoami/rt3engine/issues/62)). The original has
+  `gpdTrackLineDB` (`0x32d3`) is framed (inner tag `0x396d`, fixed 36-byte
+  records, [rail infrastructure sections](evidence/gmc-save-v1.md#rail-infrastructure-sections-structural))
+  but its meaning is open; [#62](https://github.com/diegoami/rt3engine/issues/62)
+  keeps the investigation history. The original has
   single and double track, three bridge types, tunnels and overpasses
   (`RT3.lng` 2054/2055, 3838–3840, 2047–2050).
 - **Signals, status open.** The installed string table has no entry
@@ -313,7 +315,8 @@ gap on a claim's critical path.
   stated; add the perturbation test C3 names, plus a test that two different
   accepted builds at the same tick give different digests; document the
   digest's coverage field by field in one evidence doc; record `at_tick` in
-  the joined log.
+  the joined log; make a horizon change a logged `SetHorizon` order (design
+  section 5).
 - **Tracking:** [#147](https://github.com/diegoami/rt3engine/issues/147),
   labelled `re` and `p1` as #134 requires for every gap. It is engine work on
   our own declared state rather than reverse engineering; the issue says so.

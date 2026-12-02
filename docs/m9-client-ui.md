@@ -468,8 +468,11 @@ the train is bound to that chain and starts at the first stop. Refusals:
    connection point B₀ (snap target: commits), then the absorbed `Click{2}` of
    the same double click →
    `BuildTrackPath {points: [A₁, V, B₀], joins: [station A, station B]}`,
-   with no `CrossesFootprint`, because both ends lie outside their stations'
-   footprints.
+   with no `CrossesFootprint`. The scenario places V so that both segments
+   approach their connection points from outside and clear both station
+   polygons. An endpoint outside a footprint is not enough on its own: a
+   segment that reaches A's east point from the west passes through A, and the
+   segment rule refuses it.
 2. Train tool; Buy; choose a locomotive and cars → `BuyTrain {…}`.
 3. S10 offers A and B (both on the new chain); pick A then B, dwell 5;
    Dispatch → `AssignSchedule {train: 1, stops: [A, B], dwell_ticks: 5}`.
@@ -504,8 +507,17 @@ in section 10, item 4.
   `n` ticks (1 and 30 on buttons), speed 1–120 ticks per second. **Finished is a
   visible state**: when the session's horizon is reached the clock shows
   "finished", Play is disabled, and two choices are offered: **Extend
-  horizon**, which raises the horizon and continues the same session, and **New
-  session**. The observer's Reset control is **not** offered in the client.
+  horizon** and **New session**. The observer's Reset control is **not**
+  offered in the client.
+- **Extend horizon is an order.** The horizon is session state: stepping stops
+  at it, and `Session::state_line` includes it (`crates/engine/src/session.rs`).
+  Raising it therefore appends `SetHorizon {ticks}` to the log, with its
+  `at_tick` like any order. Replay applies it at that tick, before stepping
+  past the old bound, so replay and the live run reach the same tick and
+  digest. The order count rises, so Quit sees the extension as unsaved. The
+  horizon in force is the boot horizon, changed only by `SetHorizon` orders;
+  the checkpoint records it with the session tick. Refusal: `HorizonNotRaised`
+  if `ticks` is not above the current horizon.
   This is the lesson of
   [#108](https://github.com/diegoami/rt3engine/issues/108). A play session has
   no horizon unless the launch screen sets one.
@@ -604,13 +616,14 @@ below point to it.
 |---|---|---|
 | `InputEvent` sequences → order list | C2 | the end-to-end sequence of section 4 → exactly `BuildTrackPath`, `BuyTrain`, `AssignSchedule` in that order; click on a chain end, click (vertex), `Enter` → one `BuildTrackPath` with its first point snapped; the same with the Commit button and with a double tap; Esc mid-draft → no order |
 | Each refusal reason in section 4 | C2, C5 | a sequence that triggers it → that enum, no order appended, the state stays `TrackDrafting` |
-| `CrossesFootprint` with a rotated footprint | C5 | synthetic footprint at a non-multiple of 90°: a path that clears the axis-aligned box but hits the rotated polygon is refused, and the mirror case passes. This catches a picker that ignores heading |
+| `CrossesFootprint` with a rotated footprint | C5 | synthetic footprint at a non-multiple of 90°: a path that clears the **unrotated** footprint (the same rectangle at heading 0) but hits the rotated polygon is refused, and the mirror case passes. This catches a picker that ignores heading |
 | Undo | C2, C5 | build then undo → `RemoveLastBuild` appended; the session digest equals the digest before the build, and the log keeps both orders (if the joined digest is made to cover the order count, the test asserts that instead and says so); undo under a scheduled train → `TrainOnTrack` |
 | Topology refusals | C2, C5 | path ending on an interior piece → `JunctionUnsupported`; closing a loop → `LoopUnsupported`; no snapped end → `Unconnected` |
 | Dispatch | C2 | Train tool → pick train → two stops on its chain → Dispatch → exactly `AssignSchedule{train, stops, dwell_ticks}`; a stop off the chain → `StopNotOnChain` |
 | Scene from the C4 synthetic scenario | C4 | C4's check as `milestones.md` fixes it: the committed synthetic scenario file (small heightfield, two oriented footprints with one at a non-multiple of 90°, a track, a train); its frame hash against the committed golden hash; moving the footprint, the track and the train in turn changes the hash each time; the test needs no private fixtures and cannot skip; the same offscreen hash on the owner's Windows host, with the live-window screenshot, in `docs/evidence/m9-windows-run.md`. The design adds that each scene element carries its provenance |
 | Provenance styles | C4 | a footprint tagged declared renders differently from the same footprint tagged corroborated (hash differs), so a renderer that drops the tag fails |
 | Save → quit → resume | C3, C6 | in the client: the digest after resume equals the digest at save, and the toast shows it. This is a UI check; C3's own checks (resumed against uninterrupted run, the perturbation tests, fault injection) are what meet the claim |
+| Extend horizon | C3 | run to the horizon, Extend horizon (appends `SetHorizon`), step past the old bound, save, quit, resume: the resumed tick and digest equal the live run's; Quit right after an extension prompts; replay from boot passes the old bound |
 | Time in the log | C3 | save at tick *t* after a stretch with no orders; replay reaches tick *t* and the same digest; Quit after unsaved ticks prompts |
 | Digest covers orders | C3, C5 | two sessions differing only in one accepted path, at the same tick before dispatch, have different digests; a log with that order dropped or altered fails replay |
 | New session | C3 | after New session the log is empty at tick 0, and the old checkpoint still resumes to its digest |
