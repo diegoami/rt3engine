@@ -699,7 +699,16 @@ fn restore(directory: &Path) {
     fs::set_permissions(directory, fs::Permissions::from_mode(0o755)).expect("chmod");
 }
 
-/// Files in `directory` other than the pair's lock file.
+/// The lock file the CLI keeps beside `path` (see `orders_cmd::lock_path`).
+fn lock_file_for(path: &Path) -> PathBuf {
+    let name = path.file_name().unwrap().to_string_lossy().to_lowercase();
+    path.parent().unwrap().join(format!(
+        ".rt3ctl-{}.lock",
+        &hex(&sha256(name.as_bytes()))[..16]
+    ))
+}
+
+/// Files in `directory` other than the pair's lock files.
 fn entries(directory: &Path) -> Vec<String> {
     let mut names: Vec<String> = fs::read_dir(directory)
         .expect("dir")
@@ -973,7 +982,16 @@ fn recover_rejects_a_damaged_log_and_leaves_the_checkpoint() {
         (
             "crlf-suffix",
             format!("{}\n{}\r\n", lines[0], lines[1]),
-            "not in the form the order commands write",
+            "has a carriage return",
+        ),
+        (
+            "extra-field",
+            format!(
+                "{}\n{}\n",
+                lines[0],
+                lines[1].replacen('{', "{\"extra\":1,", 1)
+            ),
+            "unexpected field",
         ),
         (
             "no-final-newline",
@@ -1062,7 +1080,8 @@ fn init_protects_an_existing_history() {
     );
     assert!(!same.exists());
 
-    // A log that cannot be created leaves a seq-0 checkpoint that works.
+    // Without write access to the log's directory, init cannot take the
+    // log's lock and creates nothing.
     let partial = root.join("partial");
     let logs = partial.join("logs");
     fs::create_dir_all(&logs).expect("log dir");
@@ -1075,10 +1094,37 @@ fn init_protects_an_existing_history() {
     restore(&logs);
     assert!(!output.status.success());
     assert!(
+        stderr(&output).contains("cannot create the lock file"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(!partial_checkpoint.exists(), "nothing created");
+
+    // With the lock file present, a log that cannot be created leaves a
+    // seq-0 checkpoint that replay, recovery and orders all accept.
+    fs::write(lock_file_for(&partial_log), b"").expect("lock file");
+    assert!(restrict(&logs, 0o555));
+    let output = init_args(&partial_checkpoint, &partial_log);
+    restore(&logs);
+    assert!(!output.status.success());
+    assert!(
         stderr(&output).contains("usable as it is"),
         "{}",
         stderr(&output)
     );
+    assert!(!partial_log.exists());
+    let replay = ctl(&[
+        "sim",
+        "replay",
+        "--checkpoint",
+        &path_string(&partial_checkpoint),
+        "--log",
+        &path_string(&partial_log),
+    ]);
+    assert!(replay.status.success(), "{}", stderr(&replay));
+    let recovered = recover(&partial_checkpoint, &partial_log);
+    assert!(recovered.status.success(), "{}", stderr(&recovered));
+    assert_eq!(stdout_json(&recovered)["seq"], 0);
     let build = order(&partial_checkpoint, &partial_log, &BUILD);
     assert!(build.status.success(), "{}", stderr(&build));
     assert_eq!(stdout_json(&build)["seq"], 1);
@@ -1094,6 +1140,15 @@ fn replacements_keep_permissions_and_long_names() {
     let checkpoint = root.join(format!("{}.json", "c".repeat(250)));
     let log = root.join(format!("{}.jsonl", "l".repeat(249)));
     init(&checkpoint, &log, &["0:Bath", "1:Gloucester"]);
+    // New files get the mode an ordinary new file gets here, not the
+    // private mode of the temporary file they were written through.
+    let ordinary = root.join("ordinary");
+    fs::write(&ordinary, b"").expect("ordinary file");
+    let default = fs::metadata(&ordinary).unwrap().permissions().mode() & 0o777;
+    for path in [&checkpoint, &log] {
+        let mode = fs::metadata(path).expect("metadata").permissions().mode() & 0o777;
+        assert_eq!(mode, default, "{}", path.display());
+    }
     for path in [&checkpoint, &log] {
         fs::set_permissions(path, fs::Permissions::from_mode(0o600)).expect("chmod");
     }
@@ -1112,10 +1167,7 @@ fn a_held_lock_refuses_a_second_writer() {
     let checkpoint = root.join("checkpoint.json");
     let log = root.join("orders.jsonl");
     init(&checkpoint, &log, &["0:Bath", "1:Gloucester"]);
-    let lock = root.join(format!(
-        ".rt3ctl-{}.lock",
-        &hex(&sha256(b"checkpoint.json"))[..16]
-    ));
+    let lock = lock_file_for(&checkpoint);
     let holder = fs::OpenOptions::new()
         .read(true)
         .write(true)
@@ -1134,4 +1186,104 @@ fn a_held_lock_refuses_a_second_writer() {
     drop(holder);
     let build = order(&checkpoint, &log, &BUILD);
     assert!(build.status.success(), "{}", stderr(&build));
+}
+
+/// #112: a committed order whose length has many decimal digits is
+/// recovered and replayed: verification never re-serializes a line.
+#[cfg(unix)]
+#[test]
+fn a_committed_order_with_a_long_decimal_is_recovered() {
+    let root = dir("long-decimal");
+    let checkpoints = root.join("checkpoints");
+    fs::create_dir_all(&checkpoints).expect("checkpoint dir");
+    let checkpoint = checkpoints.join("checkpoint.json");
+    let log = root.join("orders.jsonl");
+    let initial = root.join("cp0.json");
+    init(&checkpoint, &log, &["0:Bath", "1:Gloucester"]);
+    fs::copy(&checkpoint, &initial).expect("copy checkpoint");
+
+    if !restrict(&checkpoints, 0o555) {
+        return;
+    }
+    let build = order(
+        &checkpoint,
+        &log,
+        &[
+            "build-track",
+            "--from",
+            "0",
+            "--to",
+            "1",
+            "--length",
+            "902.3603313679029",
+        ],
+    );
+    restore(&checkpoints);
+    assert!(!build.status.success());
+    assert!(fs::read_to_string(&log)
+        .unwrap()
+        .contains("902.3603313679029"));
+
+    let recovered = recover(&checkpoint, &log);
+    assert!(recovered.status.success(), "{}", stderr(&recovered));
+    assert_eq!(stdout_json(&recovered)["recovered"], 1);
+    let replay = ctl(&[
+        "sim",
+        "replay",
+        "--checkpoint",
+        &path_string(&initial),
+        "--log",
+        &path_string(&log),
+        "--json",
+    ]);
+    assert!(replay.status.success(), "{}", stderr(&replay));
+    assert_eq!(stdout_json(&replay)["seq"], 1);
+}
+
+/// #112: two pairs sharing one log are serialized through the log's lock,
+/// and init never replaces a log that another pair created.
+#[test]
+fn pairs_sharing_a_log_are_serialized() {
+    let root = dir("shared-log");
+    let (first, second) = (root.join("a.json"), root.join("b.json"));
+    let log = root.join("orders.jsonl");
+    init(&first, &log, &["0:Bath", "1:Gloucester"]);
+    let build = order(&first, &log, &BUILD);
+    assert!(build.status.success(), "{}", stderr(&build));
+
+    // A second init on the same log is refused, so it cannot empty it.
+    let output = ctl(&[
+        "sim",
+        "init",
+        "--checkpoint",
+        &path_string(&second),
+        "--log",
+        &path_string(&log),
+        "--station",
+        "0:Bath",
+    ]);
+    assert!(!output.status.success());
+    assert!(
+        stderr(&output).contains("refusing to replace"),
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(fs::read_to_string(&log).unwrap().lines().count(), 1);
+    assert!(!second.exists());
+
+    // While the log's lock is held, a command on another checkpoint that
+    // names the same log is refused.
+    let holder = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(lock_file_for(&log))
+        .expect("the log's lock file exists");
+    holder.try_lock().expect("take the log's lock");
+    let output = order(&second, &log, &["recover"]);
+    assert!(!output.status.success());
+    assert!(
+        stderr(&output).contains("another rt3ctl command"),
+        "{}",
+        stderr(&output)
+    );
 }

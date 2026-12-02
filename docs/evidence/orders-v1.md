@@ -52,13 +52,23 @@ checkpoint therefore end byte-identically.
 Corrected 2026-12-02 for [#112](https://github.com/diegoami/rt3engine/issues/112).
 
 **Writing a file.** A file is replaced through a new, exclusively created
-temporary file with a short fixed-form name in the same directory. The
-temporary file takes the replaced file's permissions, is flushed, and is
-renamed over the target. Then, on Unix, the directory is synced. A failure
-before the rename leaves the target as it was. A failed directory sync after
-the rename is reported separately: the new contents are visible, but they
-may not survive a power loss. Windows has no directory flush in the
-standard library, so that step is skipped there.
+temporary file with a short fixed-form name in the same directory. On Unix
+the temporary file is created with mode `0600`, so it is private while the
+data is written. It then takes the replaced file's permissions, or for a
+new file those an ordinary new file in that directory gets, is flushed, and
+is renamed over the target. Then, on Unix, the directory is synced. A
+failure before the rename leaves the target as it was. A failed directory
+sync after the rename is reported separately: the new contents are
+visible, but they may not survive a power loss. `sim init` creates its
+files by hard-linking the temporary file to the target, which fails instead
+of replacing a file that appeared meanwhile; a file system without hard
+links cannot initialize a pair.
+
+**Windows.** The standard library has no directory flush, so that step is
+skipped. There the ordering guarantees cover a process that stops, with
+the files still visible afterwards; they do not cover a power loss. Files
+are synced through handles with write access, which Windows requires. The
+advice quotes paths with double quotes for `cmd.exe` and PowerShell.
 
 **Order of writes.** The **log is the commit point**: an order is committed
 when its line is in the log. An order command writes the log and syncs its
@@ -72,8 +82,8 @@ runs ahead of its log. Each failure says what happened:
 | checkpoint not replaced | committed; the checkpoint not updated | do not repeat it; run `sim recover` |
 | checkpoint replaced, directory not synced | committed; the checkpoint updated | do not repeat it; run `sim recover` |
 
-The advice prints the recovery command with each path quoted for a POSIX
-shell when it needs quoting. A later order command facing a log that is
+The advice prints the recovery command with each path quoted when it needs
+quoting: single quotes for a POSIX shell, double quotes on Windows. A later order command facing a log that is
 ahead of the checkpoint appends nothing. It names the committed sequence
 numbers and the recovery command, and says to check the state with
 `sim replay` before resubmitting an order whose result was not seen.
@@ -85,26 +95,37 @@ lines. With nothing to roll forward it still syncs the checkpoint, so
 running it again completes an interrupted recovery. Each order is applied
 at most once. It prints `{"seq", "recovered", "state_sha256"}`.
 
-**Verification is byte-exact.** Every line must end with LF, the raw bytes
-of the first `seq` lines must hash to the checkpoint's `log_sha256`, and
-every later line must be the canonical JSON the commands write. Each must
-follow in sequence and replay to its recorded `state_sha256`. Order entry,
-`sim replay` and `sim recover` share this check. So a log that one accepts,
-the others accept too, and a recovered pair passes it again. CRLF
-terminators, an incomplete last line, a changed prefix and a line whose
-hash does not replay are all refused, and the checkpoint is left as it was.
+**Verification.** Every line must end with LF, and the raw bytes of the
+first `seq` lines must hash to the checkpoint's `log_sha256`. A line is
+never re-serialized: the recovered checkpoint records the hash of the raw
+bytes, so a number written with many digits verifies as written. Every
+later line must hold no carriage return and be a JSON object with exactly
+the fields the commands write, `seq`, `order` and `state_sha256`. Its
+`seq` must follow in sequence, its order must parse, and it must replay to
+its recorded `state_sha256`. Spacing and key order within a line are not
+checked; the state hash covers the order's effect, not its spelling. Order
+entry, `sim replay` and `sim recover` share this check and read a missing
+log as empty at seq 0. So a log that one accepts, the others accept too,
+and a recovered pair passes it again. CRLF terminators, an incomplete last
+line, a changed prefix, an extra field and a line whose hash does not
+replay are all refused, and the checkpoint is left as it was.
 
 **One writer at a time.** `sim init`, the order commands and `sim recover`
-take an exclusive operating-system lock on a file beside the checkpoint,
-`.rt3ctl-<16 hex digits>.lock`, named from a hash of the checkpoint's file
-name. A second writer is refused until the first finishes. The lock ends
-with the process, so a crash leaves no stale lock. `sim replay` only
-reads and takes no lock.
+take an exclusive operating-system lock for each file of the pair: a file
+`.rt3ctl-<16 hex digits>.lock` beside it, named from a hash of its
+lower-cased file name, so two spellings of one name on a case-insensitive
+file system share it. Two commands that share either file are therefore
+serialized, including two checkpoints naming one log. A second writer is
+refused until the first finishes. The lock ends with the process, so a
+crash leaves no stale lock; the lock files stay and are reused. The first
+command on a pair needs write access to both directories to create them,
+and says so when it cannot. `sim replay` only reads and takes no lock.
 
 **Init protects histories.** `sim init` refuses when either file exists, or
-when both arguments name the same file. It writes the checkpoint first: a
-seq-0 checkpoint with no log is a usable pair, because a missing log counts
-as empty at seq 0.
+when both arguments name the same file (compared with case-folded names).
+It creates the checkpoint first and the log second, each without replacing
+anything. A seq-0 checkpoint with no log is a usable pair, because a
+missing log counts as empty at seq 0.
 
 **Limit.** The format binds a checkpoint to its log by the prefix hash and
 the replayable state, not by an identity. Two independent pairs with the
