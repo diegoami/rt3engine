@@ -47,6 +47,33 @@ checkpoint. `sim replay` loads a checkpoint, verifies the log prefix against
 recorded `state_sha256`. A resumed replay and a replay from the initial
 checkpoint therefore end byte-identically.
 
+### Commit and recovery
+
+Corrected 2026-12-02 for [#112](https://github.com/diegoami/rt3engine/issues/112).
+Both files are replaced atomically: the bytes go to a temporary file in the
+same directory, are flushed, and the file is renamed over the old one, so a
+failed write leaves the previous contents. The **log is the commit point**:
+an order is committed when its line is in the log.
+
+- If the log write fails, nothing changed; the command says the order was
+  not committed, and it can be repeated.
+- If the checkpoint write fails after the log write, the order is committed
+  and the checkpoint lags one line. The command says so and names the
+  recovery command. A later order command refuses and reports how many
+  committed orders the log is ahead, rather than reporting an unrelated log.
+- `rt3ctl sim recover --checkpoint <file> --log <file>` rolls the checkpoint
+  forward over the committed lines with the same checks as `sim replay`: the
+  prefix must match `log_sha256`, and every later line must replay to its
+  recorded `state_sha256`. It prints `{"seq", "recovered", "state_sha256"}`.
+  With nothing to roll forward it changes nothing, so each order is applied
+  at most once.
+- A log whose prefix or recorded hashes do not replay is still refused by
+  every command, recovery included, and the checkpoint is left as it was.
+
+On Unix the directory is synced after each rename, so the log's commit is
+durable before the checkpoint is written. On Windows the rename is not
+followed by a directory flush; the standard library offers none.
+
 ## Synthetic result
 
 Two declared stations, a 120-unit track, `PlanetL` with cars `242 A1` and
@@ -80,9 +107,10 @@ track.
   recovered; the straight track and all labels are declared.
 - The commands record and validate a schedule but do not run it; movement and
   the C5 cash flow are separate claims.
-- File writes are not transactional: a failure between the log and checkpoint
-  writes leaves the pair inconsistent and the next command detects it through
-  the log hash.
+- File writes are atomic per file, and a failure between the log and
+  checkpoint writes is recovered by `sim recover` (see *Commit and
+  recovery*). The joined session checkpoint of milestone 9 (C3) is a separate
+  file and is not covered here.
 - A checkpoint is rejected unless its state re-validates: non-empty station
   labels with unique slots, non-empty consist names, track endpoints that
   exist and differ, and schedule stops that reference existing stations and

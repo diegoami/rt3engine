@@ -224,7 +224,25 @@ pub fn parse_replay<'a, I>(args: I) -> Result<Replay, String>
 where
     I: Iterator<Item = &'a String>,
 {
-    let command = "sim replay";
+    parse_checkpoint_and_log("sim replay", args, true)
+}
+
+/// Parses `rt3ctl sim recover`: the same files as replay, without `--json`.
+pub fn parse_recover<'a, I>(args: I) -> Result<Replay, String>
+where
+    I: Iterator<Item = &'a String>,
+{
+    parse_checkpoint_and_log("sim recover", args, false)
+}
+
+fn parse_checkpoint_and_log<'a, I>(
+    command: &str,
+    args: I,
+    allow_json: bool,
+) -> Result<Replay, String>
+where
+    I: Iterator<Item = &'a String>,
+{
     let mut checkpoint = None;
     let mut log = None;
     let mut json = false;
@@ -233,7 +251,7 @@ where
         match arg.as_str() {
             "--checkpoint" => checkpoint = Some(path_value(&mut rest, command, "--checkpoint")?),
             "--log" => log = Some(path_value(&mut rest, command, "--log")?),
-            "--json" => json = true,
+            "--json" if allow_json => json = true,
             other if other.starts_with("--") => {
                 return Err(format!("{command}: unknown option {other}"));
             }
@@ -310,7 +328,7 @@ fn init_checkpoint(init: Init) -> Result<(), String> {
 
     let state = OrderState::new(stations);
     state.validate().map_err(|error| format!("init: {error}"))?;
-    fs::write(&init.log, b"").map_err(|error| format!("{}: {error}", init.log.display()))?;
+    write_atomically(&init.log, b"").map_err(|error| format!("{}: {error}", init.log.display()))?;
     write_checkpoint(&init.checkpoint, 0, &[], &state)
         .map_err(|error| format!("{}: {error}", init.checkpoint.display()))?;
     println!(
@@ -343,6 +361,21 @@ fn apply_order(command: OrderCommand) -> Result<(), String> {
         Err(error) => return Err(format!("{}: {error}", command.log.display())),
     };
     if digest_hex(&log) != log_sha {
+        // A log that extends the checkpoint with verified lines holds orders
+        // that were committed when a checkpoint write failed (#112).
+        if let Ok(text) = String::from_utf8(log.clone()) {
+            if let Ok((_, end, ahead)) = roll_forward(state.clone(), seq, &log_sha, &text) {
+                if ahead > 0 {
+                    return Err(format!(
+                        "the order log is {ahead} order(s) ahead of the checkpoint \
+                         (checkpoint seq {seq}, log seq {end}); those orders are committed. \
+                         Run `rt3ctl sim recover --checkpoint {} --log {}`, then retry",
+                        command.checkpoint.display(),
+                        command.log.display()
+                    ));
+                }
+            }
+        }
         return Err("the order log does not match the checkpoint".into());
     }
     state.apply(&command.order)?;
@@ -358,10 +391,26 @@ fn apply_order(command: OrderCommand) -> Result<(), String> {
     }
     new_log.extend_from_slice(serde_json::to_string(&line).unwrap().as_bytes());
     new_log.push(b'\n');
-    fs::write(&command.log, &new_log)
-        .map_err(|error| format!("{}: {error}", command.log.display()))?;
-    write_checkpoint(&command.checkpoint, seq + 1, &new_log, &state)
-        .map_err(|error| format!("{}: {error}", command.checkpoint.display()))?;
+    // The log is the commit point: it is replaced atomically, so the order
+    // is either wholly in it or not at all. The checkpoint follows; if that
+    // write fails, `sim recover` rolls it forward over the committed line.
+    write_atomically(&command.log, &new_log).map_err(|error| {
+        format!(
+            "{}: {error}; the order was not committed",
+            command.log.display()
+        )
+    })?;
+    write_checkpoint(&command.checkpoint, seq + 1, &new_log, &state).map_err(|error| {
+        format!(
+            "{}: {error}; order seq {} is committed to the log but the checkpoint \
+             was not updated. Do not repeat the order: run `rt3ctl sim recover \
+             --checkpoint {} --log {}`",
+            command.checkpoint.display(),
+            seq + 1,
+            command.checkpoint.display(),
+            command.log.display()
+        )
+    })?;
     println!(
         "{}",
         json!({
@@ -385,10 +434,39 @@ pub fn run_replay(replay: Replay) -> ExitCode {
 }
 
 fn replay_orders(replay: &Replay) -> Result<(), String> {
-    let (mut state, mut seq, log_sha, _) = load_checkpoint(&replay.checkpoint)?;
+    let (state, seq, log_sha, _) = load_checkpoint(&replay.checkpoint)?;
     let bytes =
         fs::read(&replay.log).map_err(|error| format!("{}: {error}", replay.log.display()))?;
     let text = String::from_utf8(bytes).map_err(|_| "the order log is not UTF-8".to_string())?;
+    let (state, seq, _) = roll_forward(state, seq, &log_sha, &text)?;
+
+    let state_sha = hex(&state.state_digest());
+    if replay.json {
+        println!(
+            "{}",
+            json!({
+                "seq": seq,
+                "state_sha256": state_sha,
+                "state": state_json(&state),
+            })
+        );
+    } else {
+        print!("{}", state.state_line());
+        println!("state_sha256 {state_sha}");
+    }
+    Ok(())
+}
+
+/// Verifies the log's first `seq` lines against the checkpoint's
+/// `log_sha256`, then re-applies every later line in sequence, checking each
+/// line's recorded `state_sha256`. Returns the state and seq at the log's end
+/// and how many lines were re-applied.
+fn roll_forward(
+    mut state: OrderState,
+    mut seq: u64,
+    log_sha: &str,
+    text: &str,
+) -> Result<(OrderState, u64, usize), String> {
     let lines: Vec<&str> = text.lines().collect();
     if lines.len() < seq as usize {
         return Err(format!(
@@ -404,6 +482,7 @@ fn replay_orders(replay: &Replay) -> Result<(), String> {
         return Err("the order log prefix does not match the checkpoint".into());
     }
 
+    let start = seq;
     for line in &lines[seq as usize..] {
         let value: Value = serde_json::from_str(line)
             .map_err(|error| format!("bad order line ({error}): {line}"))?;
@@ -435,22 +514,80 @@ fn replay_orders(replay: &Replay) -> Result<(), String> {
         }
         seq += 1;
     }
+    Ok((state, seq, (seq - start) as usize))
+}
 
-    let state_sha = hex(&state.state_digest());
-    if replay.json {
-        println!(
-            "{}",
-            json!({
-                "seq": seq,
-                "state_sha256": state_sha,
-                "state": state_json(&state),
-            })
-        );
-    } else {
-        print!("{}", state.state_line());
-        println!("state_sha256 {state_sha}");
+/// Runs `rt3ctl sim recover`.
+pub fn run_recover(recover: Replay) -> ExitCode {
+    match recover_checkpoint(&recover) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("rt3ctl: {message}");
+            ExitCode::from(1)
+        }
     }
+}
+
+/// Rolls the checkpoint forward over orders the log committed after it, so
+/// the two agree again; with nothing to roll forward it changes nothing.
+fn recover_checkpoint(recover: &Replay) -> Result<(), String> {
+    let (state, seq, log_sha, _) = load_checkpoint(&recover.checkpoint)?;
+    let bytes =
+        fs::read(&recover.log).map_err(|error| format!("{}: {error}", recover.log.display()))?;
+    if !bytes.is_empty() && !bytes.ends_with(b"\n") {
+        return Err("the order log does not end with a complete line".into());
+    }
+    let text =
+        String::from_utf8(bytes.clone()).map_err(|_| "the order log is not UTF-8".to_string())?;
+    let (state, end, recovered) = roll_forward(state, seq, &log_sha, &text)?;
+    if recovered > 0 {
+        write_checkpoint(&recover.checkpoint, end, &bytes, &state)
+            .map_err(|error| format!("{}: {error}", recover.checkpoint.display()))?;
+    }
+    println!(
+        "{}",
+        json!({
+            "seq": end,
+            "recovered": recovered,
+            "state_sha256": hex(&state.state_digest()),
+        })
+    );
     Ok(())
+}
+
+/// Replaces `path` with `bytes` atomically: the bytes go to a temporary file
+/// in the same directory, are flushed to disk, and the file is renamed over
+/// `path`; on Unix the directory is then synced. On failure `path` keeps its
+/// previous contents.
+fn write_atomically(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let name = path.file_name().ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::InvalidInput, "path has no file name")
+    })?;
+    let directory = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let temporary = directory.join(format!(
+        ".{}.tmp-{}",
+        name.to_string_lossy(),
+        std::process::id()
+    ));
+    let result = (|| {
+        let mut file = fs::File::create(&temporary)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        fs::rename(&temporary, path)?;
+        // Make the rename itself durable before the caller's next write, so
+        // the log's commit cannot be lost while a later checkpoint survives.
+        #[cfg(unix)]
+        fs::File::open(directory)?.sync_all()?;
+        Ok(())
+    })();
+    if result.is_err() {
+        fs::remove_file(&temporary).ok();
+    }
+    result
 }
 
 fn write_checkpoint(path: &Path, seq: u64, log: &[u8], state: &OrderState) -> Result<(), String> {
@@ -462,7 +599,7 @@ fn write_checkpoint(path: &Path, seq: u64, log: &[u8], state: &OrderState) -> Re
         "state": state_json(state),
     });
     let text = serde_json::to_string_pretty(&value).unwrap();
-    fs::write(path, format!("{text}\n")).map_err(|error| error.to_string())
+    write_atomically(path, format!("{text}\n").as_bytes()).map_err(|error| error.to_string())
 }
 
 fn load_checkpoint(path: &Path) -> Result<(OrderState, u64, String, String), String> {
