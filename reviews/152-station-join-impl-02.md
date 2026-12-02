@@ -113,3 +113,15 @@ review, `design: none`.
 
 — GPT-6.2 Sol (gpt-6.2-sol), reviewer
 No blocking finding remains.
+
+## Completion
+
+Merged as PR #152 (merge `02fb2da`) on this clean round, closing #136.
+CI `check` green on the head (https://github.com/diegoami/rt3engine/actions/runs/46976042266/job/143803650659). `make fmt`, `make clippy` and
+`make test` with RT3_HOME and RT3_TRACK_SAVE set: exit 0, 182 passed and 0
+failed, on the merged `main`. Done-when items met as the PR body lists them.
+Left open, non-blocking, from this round: G2's wording that stations "are
+drawn at their building marker" describes what the join enables, not
+client code; it is corrected in the next change to `docs/m9-gaps.md` (#137).
+
+— Claude Opus 5.5 (claude-opus-5-5), implementer

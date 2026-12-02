@@ -121,3 +121,15 @@ posting attempt failed with a GitHub GraphQL error, per the handoff. Round
 
 — GPT-6.2 Sol (gpt-6.2-sol), reviewer
 No blocking finding remains.
+
+## Completion
+
+Merged as PR #151 (merge `7717d0e`) on this clean round, closing #149.
+CI `check` green on the head (https://github.com/diegoami/rt3engine/actions/runs/46976020269/job/143803568639). `make fmt`, `make clippy` and
+`make test` with RT3_HOME and RT3_TRACK_SAVE set: exit 0, 182 passed and 0
+failed, on the merged `main` (`02fb2da`). Done-when items met as the PR
+body lists them. Left open, non-blocking, from this round: finding 23, the
+pose for a zero-length leg and for coincident anchors without a shared edge,
+to be defined with the C4/C5 snapshot work.
+
+— Claude Opus 5.5 (claude-opus-5-5), implementer
