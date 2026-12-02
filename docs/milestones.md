@@ -18,7 +18,7 @@ gate — including owner acceptance where named — plus the release process in
 | 6 | **Trains, track and commands** | Track graph; movement/physics; consists and schedules; headless player commands with order log and checkpoints; AI competitor v0 | Scripted company reaches cash flow; replay exact |
 | 7 | **Observer** | Browser observer over live headless runs: map, trains, economy panels; run controls | Owner watches a full campaign run |
 | 8 | **Original-save entry** | Boot a bounded original `.sav` into the native sim; capability/gaps report | Bounded save continues; differences visible and documented |
-| 9 | **Playable client, first slice** | Rendering-route design package and **owner decision** (decision 0001); interactive track laying and trains on an original map; checkpoint save/resume | Owner plays and saves/resumes on the actual client |
+| 9 | **Playable client, first slice** | Route decided: 2D first, native Windows, 3D later (decision 0005); orientation corroboration; client core; interactive track laying and trains on an original map; checkpoint save/resume | Owner plays and saves/resumes on the native Windows client |
 | 10 | **Campaign breadth** | Stations/buildings; industry upgrades; stock market; competitor depth; campaign objectives | One shipped scenario playable end-to-end |
 | 11 | **MCP stage 1 — headless read-only** | `rt3ctl mcp`: installation/map/save inspection, headless campaign runs, observer queries; bounded roots; read-only filesystem; byte-identical to CLI | An external assistant inspects and runs a campaign via MCP |
 | 12 | **MCP stages 2–3** | Client-attached advisory (filtered view, pending decisions); headless experimental agent play (validated, recorded orders) | Advisory survives reconnect; agent runs replay without the agent |
@@ -316,15 +316,20 @@ the original's (#62), and the client says so.
 
 Claims, each naming the check that proves it:
 
-- **C1 — Orientation provenance.** The heading of a decoded building marker
-  (zero direction and turning sense) is corroborated against an independent
-  source (an editor or oracle correlation in the style of #58), recorded in
-  `docs/evidence/`; track and station orientation fields are decoded or
-  stated open (#62). Check: the evidence doc names the independent source and
-  a reproduction command; a test over the private fixtures asserts the
-  corroborated relation; where a field stays open the client's drawn data
-  carries a `declared` tag (C4). If corroboration fails, the owner re-scopes
-  this claim by a recorded change; it is not silently weakened.
+- **C1 — Orientation provenance.** Over the building-marker decoder landed
+  in PR #130 (`rt3ctl map buildings`, `docs/evidence/gmp-building-markers-v1.md`,
+  whose rotation meaning is stated *not corroborated*), the heading of a
+  marker (zero direction and turning sense) is corroborated against an
+  independent source (an editor or oracle correlation in the style of #58),
+  recorded in `docs/evidence/`; track and station orientation fields are
+  decoded or stated open (#62). Check: the evidence doc names the independent
+  source and a reproduction command, and a test over the private fixtures
+  asserts the corroborated relation. C1 is met only by corroboration. The
+  `declared` tag (C4) is the display rule for any orientation not yet
+  corroborated; it is not a way to meet C1. If corroboration cannot be
+  achieved, C1 is not met and the milestone does not close; any re-scope is a
+  dated change to this claim with its reason, made by the owner, and it does
+  not by itself satisfy the gate.
 - **C2 — Client core.** A presentation-free crate holds world picking, the
   tool state machine and view state, with no graphics or window dependency.
   Check: unit tests over a synthetic scenario (input sequence → exact order
@@ -333,21 +338,30 @@ Claims, each naming the check that proves it:
 - **C3 — Joined, resumable session.** A boot from an original save and the
   order log drive one session; its checkpoint covers the joined state (the M6
   `OrderState` limits in `orders-v1.md` closed or declared in the report);
-  order-log and checkpoint writes are transactional (#112). Check: engine and
-  CLI tests that resume from a mid-run checkpoint and match the uninterrupted
-  run's state hash; fault-injection tests for interrupted writes; corrupt or
+  order-log and checkpoint writes are transactional (#112). The compared hash
+  is the session snapshot digest (the canonical text of `Session`, surfaced as
+  `state_sha256` by the observer), not the order-state digest, which excludes
+  economy, company and AI state. Check: engine and CLI tests that resume from
+  a mid-run checkpoint and match the uninterrupted run's session digest, and a
+  test that changes economy, company or AI state after the checkpoint and shows
+  the digest differs; fault-injection tests for interrupted writes; corrupt or
   mismatched checkpoints refused with named reasons.
 - **C4 — 2D view.** The client renders shaded terrain, oriented building
   footprints, track and trains from the session; unverified orientation is
   drawn with the `declared` tag. A deterministic offscreen render path exists
-  for gates. Check: a frame-hash test on a fixed scenario in the Linux gate
-  (private fixtures, skip reported); a documented Windows build-and-run check
-  of the same scenario.
+  for gates. Check: a frame-hash test on a committed synthetic scenario (no private
+  fixtures, so it cannot skip) against a committed golden hash, plus the same
+  test over a private-fixture scenario that is reported as skipped without the
+  fixtures and never counted as the C4 evidence; and a Windows build-and-run
+  on the owner's native Windows host with the same scenario, recording the
+  command, the build output, a screenshot and the frame hash in
+  `docs/evidence/m9-windows-run.md`, which must equal the Linux golden hash.
 - **C5 — Interactive build and dispatch.** Input in the client produces
   validated build and dispatch orders in the log; no building footprint may
-  be crossed by laid track. Check: client-core tests (C2) for the order list
-  and the crossing refusal; replay of the logged session reproduces the
-  state hash.
+  be crossed by laid track; the crossing refusal is asserted against footprints
+  whose orientation is the one C1 corroborates (or carries the `declared` tag
+  until it is). Check: client-core tests (C2) for the order list and the
+  crossing refusal; replay of the logged session reproduces the session digest.
 - **C6 — Owner play acceptance.** The owner plays one session on the native
   Windows client: lays track, runs a train, saves, quits, resumes. Check: the
   owner's recorded session in an evidence doc (human acceptance, not
