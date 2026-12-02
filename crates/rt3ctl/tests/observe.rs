@@ -180,7 +180,7 @@ fn observer_serves_the_client_state_and_replays_controls() {
     assert_eq!(accepted["month"], 24);
     assert_eq!(
         accepted["state_sha256"],
-        "8c97f524dd83d1900c0191a8283ba4c656421ae895dec1969e62d831573e9d58"
+        "f249a9f188c2f8f481f630dbec84a4d2b1f9409bc80878fda55572c2577f4bdd"
     );
     assert_eq!(
         accepted["companies"]["player"]["cash"],

@@ -161,7 +161,7 @@ fn boot_runs_the_fixture_save_deterministically() {
     assert_eq!(report["end"]["finished"], true);
     assert_eq!(
         report["end"]["state_sha256"],
-        "f29f3e81312fd560abf3fb07ba5fc3ff2c5e5e25472310a1454bdb0cd18e2bea"
+        "1f5c6d9a4fd9ca2902246854f3d6ccc953627aeafebe3ec3208118a714327b4d"
     );
     let monthly = report["monthly"].as_array().expect("monthly array");
     assert_eq!(monthly.len(), 24);
@@ -392,7 +392,7 @@ fn boot_uses_the_saved_consist_on_request() {
     assert_eq!(report["end"]["finished"], true);
     assert_eq!(
         report["end"]["state_sha256"],
-        "51d0cabe382bcbbbf30bf93d1291814af8db46eb37314387f0c7432343978248"
+        "93921a1a262c18649c2edaba688ca111a4066518f020196eac21113426fc6cc7"
     );
     assert_ne!(
         report["end"]["state_sha256"],
@@ -481,11 +481,11 @@ fn boot_runs_between_saved_route_attachments() {
     assert_eq!(report["end"]["finished"], true);
     assert_eq!(
         report["start"]["state_sha256"],
-        "defbb6080a185cdd41f1653d8470c02d28d45613b8db95d2d10463a2e2953bd5"
+        "4631a144a645614d1ba54c53b6d35638aa9818fdc909688eefb74ac959341121"
     );
     assert_eq!(
         report["end"]["state_sha256"],
-        "9bcd9d46892ba9f291eb5f1d40d8010b0db12f94fec4486a3ef80fde6ae037b5"
+        "e857d1d1dfe112b1d65ea33ec312e42e12d1b510554e7d58c8a946a067e521f0"
     );
     assert!(report["missing"].as_array().unwrap().iter().any(|gap| {
         gap["field"] == "station_identity"

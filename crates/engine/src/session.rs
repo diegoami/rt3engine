@@ -17,7 +17,7 @@ use crate::schedule::{Consist, Schedule, Station, Stop, Train, DEFAULT_DWELL_TIC
 use crate::world::World;
 
 /// Declared live-session version.
-pub const SESSION_VERSION: u32 = 1;
+pub const SESSION_VERSION: u32 = 2;
 
 /// Session-level declared rules.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -505,6 +505,10 @@ impl Session {
                 None => out.push_str(&format!("train {label} idle\n")),
             }
         }
+        out.push_str(&format!(
+            "schedule {} {}\n",
+            self.player_next_start, self.competitor_next_start
+        ));
         out.push_str(&format!("cargo {}\n", self.economy.cargo().len()));
         for cargo in self.economy.cargo() {
             out.push_str(&format!(

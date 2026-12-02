@@ -50,7 +50,8 @@ cash flow with the competitor v0 is in
 [rail-economy-v1.md](rail-economy-v1.md), the browser observer and its
 live session are in [observer-v1.md](observer-v1.md), and the declared
 original-save entry, its capability/gaps report and its bounded run are in
-[save-entry-v1.md](save-entry-v1.md).
+[save-entry-v1.md](save-entry-v1.md), and what the session snapshot digest
+covers is in [session-digest-v1.md](session-digest-v1.md).
 Milestone 3 adds map findings; later milestones add save
 findings, each with its producer command and method note (Ghidra address,
 oracle session, or both).

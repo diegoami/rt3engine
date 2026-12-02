@@ -68,6 +68,14 @@ economy panels to tick 720 / month 24; the final hash was
 owner's confirmation in conversation is the acceptance act; this record names
 it.
 
+**Note, 2026-12-02 (session version 2).** The session digest now also hashes
+the AI schedule (`schedule` line; see
+[session-digest-v1.md](session-digest-v1.md)). The same 720-tick run therefore
+digests to
+`f249a9f188c2f8f481f630dbec84a4d2b1f9409bc80878fda55572c2577f4bdd`, the value
+in `crates/rt3ctl/tests/observe.rs`. The run itself is unchanged; the
+acceptance above stands for session version 1 and the hash recorded with it.
+
 ## Tests
 
 - `crates/engine/tests/session.rs` — stepping, the exact month-boundary tick
