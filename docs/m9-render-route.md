@@ -29,14 +29,14 @@ Browser play is a stretch goal for either route and never a gate (decision
 
 | Area | State | Source |
 |---|---|---|
-| Terrain heightfield | Decoded for every v9701 map, rendered north-up as an indexed PNG | `crates/rt3-kit/src/render.rs`, `docs/evidence/gmp-terrain-v1.md` |
+| Terrain heightfield | Decoded for every v9701 map, rendered north-up as an 8-bit RGB PNG | `crates/rt3-kit/src/render.rs`, `docs/evidence/gmp-terrain-v1.md` |
 | Cities and buildings | Structural records decoded; semantics not claimed | `docs/evidence/gmp-cities-v1.md` |
 | Rail data | Track graph from a *declared* connectivity rule; piece orientation/endpoint fields, station-to-path link **open** | `docs/evidence/rail-v1.md`, issue #62 |
 | Simulation | Fixed-tick session, orders with order log and checkpoints, deterministic replay | `engine::session`, `engine::orders`, `docs/evidence/orders-v1.md` |
 | Observer | Loopback browser page over a live session (read-only plus run controls) | `crates/rt3ctl/src/observe_cmd.rs`, `docs/evidence/observer-v1.md` |
 | Save | Original save **read** (M8); native checkpoints; no original save write | `docs/evidence/save-entry-v1.md` |
-| 3D assets | `Data/3D`: 3,235 `.3dp` model entries (`rt3_3DPF`, `rt3_3DPW`), 1,759 DDS textures; PK4 container read; **no `.3dp` decoder and no format evidence** | `docs/evidence/pk4-format-v1.md`; archive listing |
-| 2D assets | `Data/2D`: 1,981 DDS, 598 `.imb`, 46 window resources; PK4 read; image/UI formats not decoded | same |
+| 3D assets | `Data/3D` (all seven archives): 3,459 `.3dp` model entries (`rt3_3DPF` 2,834, `rt3_3DPW` 401, `rt3_Expansion` 224), 1,823 DDS textures (DXT-compressed by inspection), 231 TGA; PK4 container read; **no `.3dp` decoder, no DDS decoder and no `.3dp` format evidence**. `Data/Shaders/*.g` exist and are unread | `docs/evidence/pk4-format-v1.md`; per-extension counts reproduced by `rt3ctl pk4 list --archive <file>` over each `Data/3D/*.PK4` (not a committed artifact) |
+| 2D assets | `Data/2D` (all archives): 2,010 DDS, 608 `.imb`, 46 `.win`, 1 TGA; PK4 read; image/UI formats not decoded | same reproduction over `Data/2D/*.PK4` |
 | Dependencies | Zero runtime dependencies in `engine`/`rt3-kit`; `rt3ctl` has `serde_json` only; `unsafe_code = "forbid"` workspace-wide | `Cargo.toml`, `crates/*/Cargo.toml` |
 | Machine | WSL2 with WSLg (`DISPLAY`, `WAYLAND_DISPLAY` set), `/dev/dxg` present, **no `/dev/dri`**, 16 cores; Mesa GL libraries present; the oracle already renders via DXVK on lavapipe (software Vulkan) | `docs/environment.md`, local probe |
 
@@ -56,8 +56,8 @@ Two consequences are independent of the route:
 |---|---|---|
 | New format work before anything is visible | `.3dp` mesh/skeleton decoder (static RE of `RT3.exe`/`d8tx.dll`, then oracle validation), DDS (DXT) decoder, material/shader mapping (`Data/Shaders/*.g` exist; semantics unread), terrain-to-mesh with texture splats | None required: terrain heightfield and decoded records exist; glyph drawing is ours |
 | Size/risk of unknowns | High: three new RE streams on the critical path of a milestone whose gate is a human session; each has no evidence yet (*unverified* effort) | Low: unknowns are interaction design, not formats |
-| Original look and feel | Closest achievable; the only route that can show original models | Schematic; original 3D art is absent until a later layer |
-| Interactive track laying | Needs 3D picking (ray vs terrain, snapping) and camera control in addition to the declared track model | Picking is a 2D inverse transform; snapping to stations/points is plain geometry |
+| Original look and feel | Closest *achievable*, and the only route that can show original models, but bounded by the same undecoded `.3dp` format and unread shaders as the effort row, so the look is not known in advance | Schematic; original 3D art is absent until a later layer |
+| Interactive track laying | Needs 3D picking (ray vs terrain, snapping) and camera control, on top of the declared-model constraint both routes share | Picking is a 2D inverse transform; snapping is plain geometry. Both routes pick against the *declared* track model (see Common) |
 | Native dependencies | wgpu + a window crate (large transitive tree, GPU driver surface) | A window crate plus either a CPU framebuffer or a thin GPU layer; far smaller surface |
 | Machine fit (WSL2, no `/dev/dri`) | Real GPU path uncertain; likely software Vulkan (slow) in WSLg, or a native Windows build (needs the Windows companion toolchain, decision 0004) | CPU rasterisation is fine at map scale; works under WSLg as is |
 | Testability (headless gates) | Hard: pixel output depends on drivers; needs offscreen render and tolerance policy | Easy: software rasteriser is deterministic; frame hashes feasible; input→order logic unit-testable |
@@ -92,12 +92,34 @@ re-evaluation point at milestone 10's scoping, recorded as a decision then.
 ### Common (either route)
 
 - **Inputs:** an original map (`RT3_HOME`) and the populated track save fixture
-  for a starting scenario, as M8's `sim boot` does.
-- **Interaction:** choose track tool → pick two stations (or points on the
-  declared model) → engine validates and records a build order; choose
-  consist/schedule → dispatch; run controls (pause/step/speed) as in the
-  observer. Every action appends to the order log (M6 `orders`).
-- **Save/resume:** native checkpoint plus order log; resume reproduces the
+  as the starting scenario, as `rt3ctl sim boot` does.
+- **New work common to both routes** (none of this exists today; it is slice
+  work, not a given):
+  1. *Joining boot and orders.* `sim boot` starts a `Session` from a save
+     (`crates/engine/src/session.rs:215`) with no order log or checkpoint; the
+     M6 `OrderState` (`crates/engine/src/orders.rs`) is a separate mechanism
+     over station slots, and its checkpoint holds no economy, company or AI
+     state (`docs/evidence/orders-v1.md`, *Open*). A resumable play session
+     needs a checkpoint of the *joined* session state and a log that drives it.
+  2. *Interactive build input.* `Order::BuildTrack` carries `{from_slot,
+     to_slot, length}`; `DeclaredTrack::new` lays pieces along a synthetic
+     x axis in `BUILD_STEP_UNITS` steps (`orders.rs:26-62`); the evidence states
+     the declared geometry is not the original track. There is no point
+     picking, world-coordinate input or snapping anywhere in the engine. The
+     slice either extends the order set with a declared world-space
+     representation (new, declared, reviewed work) or restricts the player to
+     picking station slots. That choice is part of slice design, not decided
+     here.
+  3. *Transactional persistence.* Order-log and checkpoint writes are not
+     transactional (`orders-v1.md`, *Open*; issue #112); save/resume depends on
+     fixing that.
+  4. *Run controls in the client*, reusing the observer's declared controls
+     (start/pause/step/speed), which today have no order or checkpoint path.
+- **Interaction:** choose track tool → pick the endpoints the engine can
+  express (see item 2) → engine validates and records a build order; choose
+  consist/schedule → dispatch; run controls. Every action appends to the order
+  log.
+- **Save/resume:** the joined checkpoint plus order log; resume reproduces the
   same state hash as continuing the original run (M6 replay discipline). A
   native checkpoint is not an original `.sav` (that is milestone 13).
 - **Human acceptance:** the owner plays one session — lays a track, runs a
@@ -106,9 +128,12 @@ re-evaluation point at milestone 10's scoping, recorded as a decision then.
 - **Out of scope for M9:** stations/buildings as buildable objects, industry
   upgrades, stock market, competitors beyond v0, campaign objectives
   (milestone 10), MCP, original save write, enhancements.
-- Open proposal issues #107–#112 (first-run guidance, readability, a
-  one-train "first trip receipt") are inputs to slice design, not claims; any
-  that are adopted are written as claims after the decision.
+- Open issues #107–#112 are inputs to slice design, not claims: #107
+  (first-run guidance), #109 (readability), #110 (cargo inspection) and #111
+  (a one-train "first trip receipt") are proposals; #108 (observer state after
+  the last tick) is an observer defect; #112 (checkpoint write failure) is a
+  defect the slice's save/resume depends on (item 3 above). Any adopted
+  proposal is written as a claim after the decision.
 
 ### Route A additions
 
@@ -129,7 +154,7 @@ Adding a runtime dependency requires justification in its change (decision 0001
 item 5). Candidates, to be verified at implementation time and not adopted by
 this document: a window/input crate (e.g. `winit`), a software framebuffer
 (e.g. `softbuffer`) for Route B, `wgpu` for Route A. Versions are chosen then,
-at least two weeks old, with the tree size reported. The client lands in a new
+with the transitive tree size reported. The client lands in a new
 crate (e.g. `rt3ui`, anticipated by decision 0001) so `engine` and `rt3-kit`
 stay dependency-free.
 
