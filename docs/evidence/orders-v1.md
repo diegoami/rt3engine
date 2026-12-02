@@ -50,29 +50,68 @@ checkpoint therefore end byte-identically.
 ### Commit and recovery
 
 Corrected 2026-12-02 for [#112](https://github.com/diegoami/rt3engine/issues/112).
-Both files are replaced atomically: the bytes go to a temporary file in the
-same directory, are flushed, and the file is renamed over the old one, so a
-failed write leaves the previous contents. The **log is the commit point**:
-an order is committed when its line is in the log.
 
-- If the log write fails, nothing changed; the command says the order was
-  not committed, and it can be repeated.
-- If the checkpoint write fails after the log write, the order is committed
-  and the checkpoint lags one line. The command says so and names the
-  recovery command. A later order command refuses and reports how many
-  committed orders the log is ahead, rather than reporting an unrelated log.
-- `rt3ctl sim recover --checkpoint <file> --log <file>` rolls the checkpoint
-  forward over the committed lines with the same checks as `sim replay`: the
-  prefix must match `log_sha256`, and every later line must replay to its
-  recorded `state_sha256`. It prints `{"seq", "recovered", "state_sha256"}`.
-  With nothing to roll forward it changes nothing, so each order is applied
-  at most once.
-- A log whose prefix or recorded hashes do not replay is still refused by
-  every command, recovery included, and the checkpoint is left as it was.
+**Writing a file.** A file is replaced through a new, exclusively created
+temporary file with a short fixed-form name in the same directory. The
+temporary file takes the replaced file's permissions, is flushed, and is
+renamed over the target. Then, on Unix, the directory is synced. A failure
+before the rename leaves the target as it was. A failed directory sync after
+the rename is reported separately: the new contents are visible, but they
+may not survive a power loss. Windows has no directory flush in the
+standard library, so that step is skipped there.
 
-On Unix the directory is synced after each rename, so the log's commit is
-durable before the checkpoint is written. On Windows the rename is not
-followed by a directory flush; the standard library offers none.
+**Order of writes.** The **log is the commit point**: an order is committed
+when its line is in the log. An order command writes the log and syncs its
+directory before it writes the checkpoint, so a durable checkpoint never
+runs ahead of its log. Each failure says what happened:
+
+| Failure | The order | Advice given |
+|---|---|---|
+| log not replaced | not committed; both files unchanged | it can be repeated |
+| log replaced, directory not synced | in the log; the checkpoint not advanced | do not repeat it; run `sim recover` |
+| checkpoint not replaced | committed; the checkpoint not updated | do not repeat it; run `sim recover` |
+| checkpoint replaced, directory not synced | committed; the checkpoint updated | do not repeat it; run `sim recover` |
+
+The advice prints the recovery command with each path quoted for a POSIX
+shell when it needs quoting. A later order command facing a log that is
+ahead of the checkpoint appends nothing. It names the committed sequence
+numbers and the recovery command, and says to check the state with
+`sim replay` before resubmitting an order whose result was not seen.
+
+**Recovery.** `rt3ctl sim recover --checkpoint <file> --log <file>`
+verifies the log the way `sim replay` does, and syncs the log and its
+directory. Only then does it advance the checkpoint over the committed
+lines. With nothing to roll forward it still syncs the checkpoint, so
+running it again completes an interrupted recovery. Each order is applied
+at most once. It prints `{"seq", "recovered", "state_sha256"}`.
+
+**Verification is byte-exact.** Every line must end with LF, the raw bytes
+of the first `seq` lines must hash to the checkpoint's `log_sha256`, and
+every later line must be the canonical JSON the commands write. Each must
+follow in sequence and replay to its recorded `state_sha256`. Order entry,
+`sim replay` and `sim recover` share this check. So a log that one accepts,
+the others accept too, and a recovered pair passes it again. CRLF
+terminators, an incomplete last line, a changed prefix and a line whose
+hash does not replay are all refused, and the checkpoint is left as it was.
+
+**One writer at a time.** `sim init`, the order commands and `sim recover`
+take an exclusive operating-system lock on a file beside the checkpoint,
+`.rt3ctl-<16 hex digits>.lock`, named from a hash of the checkpoint's file
+name. A second writer is refused until the first finishes. The lock ends
+with the process, so a crash leaves no stale lock. `sim replay` only
+reads and takes no lock.
+
+**Init protects histories.** `sim init` refuses when either file exists, or
+when both arguments name the same file. It writes the checkpoint first: a
+seq-0 checkpoint with no log is a usable pair, because a missing log counts
+as empty at seq 0.
+
+**Limit.** The format binds a checkpoint to its log by the prefix hash and
+the replayable state, not by an identity. Two independent pairs with the
+same stations and the same orders up to the checkpoint are
+indistinguishable. Recovery against the other pair's log is accepted if its
+later lines replay. Detection covers damaged and incompatible histories,
+not compatible ones from another pair.
 
 ## Synthetic result
 
@@ -107,10 +146,10 @@ track.
   recovered; the straight track and all labels are declared.
 - The commands record and validate a schedule but do not run it; movement and
   the C5 cash flow are separate claims.
-- File writes are atomic per file, and a failure between the log and
-  checkpoint writes is recovered by `sim recover` (see *Commit and
-  recovery*). The joined session checkpoint of milestone 9 (C3) is a separate
-  file and is not covered here.
+- File writes are atomic per file, a failure between the log and checkpoint
+  writes is recovered by `sim recover`, and writers are serialized (see
+  *Commit and recovery*). The joined session checkpoint of milestone 9 (C3)
+  is a separate file and is not covered here.
 - A checkpoint is rejected unless its state re-validates: non-empty station
   labels with unique slots, non-empty consist names, track endpoints that
   exist and differ, and schedule stops that reference existing stations and
