@@ -48,9 +48,13 @@ gap on a claim's critical path.
 - **Needed for:** drawing a building facing the right way (S2), the C1 claim,
   and the `CrossesFootprint` refusal as soon as footprints are not symmetric.
 - **Current state:**
-  - *Decoded:* the stored rotation block of every building marker, with X and
-    Z always zero, so only a heading about Y
-    ([building markers](evidence/gmp-building-markers-v1.md)).
+  - *Decoded:* the stored rotation block of every building marker. In the
+    checked corpus (the 2,044 markers of the 18 non-empty shipped
+    collections) the X and Z components are zero, so only a heading about Y
+    is observed
+    ([building markers](evidence/gmp-building-markers-v1.md)). The client
+    keeps all three decoded components, and treats a non-zero X or Z as
+    unsupported rather than dropping it.
   - *Static, cities only:* the transform convention traced through `RT3.exe`
     for city markers. The second angle turns about Y, and a positive quarter
     turn takes +Z to +X in row-vector form
@@ -216,7 +220,9 @@ gap on a claim's critical path.
 - **How to obtain (M):** a controlled save diff on a moving train (two saves
   a few ticks apart); static RE of the train record around the destination
   lookup `0x4b2bd0`.
-- **Blocks:** none. C4 draws the session's trains.
+- **Blocks:** none. C4 draws the session's trains, mapped onto the saved
+  pieces' world geometry (design section 2, item 7;
+  [#149](https://github.com/diegoami/rt3engine/issues/149)).
 
 ## G7 — station, industry and city economy state
 
@@ -322,8 +328,10 @@ gap on a claim's critical path.
   `SetHorizon {months}` order that raises both (design section 5).
 - **Tracking:** [#147](https://github.com/diegoami/rt3engine/issues/147)
   (part 1, the AI counters, is PR #150),
-  labelled `re` and `p1` as #134 requires for every gap. It is engine work on
-  our own declared state rather than reverse engineering; the issue says so.
+  labelled `re`, as #134 requires for every gap, and `p1` because C3
+  depends on it (#134 asks for priorities against the milestone claims). It
+  is engine work on our own declared state rather than reverse engineering;
+  the issue says so.
 - View state (pan, zoom, selection, tool) stays deliberately **outside** the
   digest (design section 5).
 
