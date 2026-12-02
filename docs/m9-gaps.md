@@ -1,0 +1,287 @@
+# Milestone 9 — decompilation and data gaps register
+
+Prepared 2026-12-02 for issue
+[#134](https://github.com/diegoami/rt3engine/issues/134), with the interface
+design [`m9-client-ui.md`](m9-client-ui.md). This register lists what that
+interface needs and the repository does not have, and how to get each item.
+**It claims no decode.** Where it reports a measurement made while scoping,
+the measurement is labelled **probe**: a throw-away program outside the
+repository, written so that the gap's issue can turn it into a reader, a test
+and an evidence entry. A probe is not evidence, and none of its numbers may be
+cited as a claim until its issue lands them.
+
+Blocking levels refer to milestone 9's claims
+([`milestones.md`](milestones.md)):
+
+- **blocks** — the claim cannot be met without it;
+- **declared fallback** — the claim can be met with a `declared` label, but the
+  label stays visible to the player until the gap closes;
+- **none** — not needed for M9, recorded for later milestones.
+
+Effort: **S** about one reviewed change, **M** two to four changes or one
+editor/oracle session, **L** a multi-change program. All estimates are
+*unverified*.
+
+## Summary
+
+| ID | Gap | Blocks | Effort | Issue |
+|---|---|---|---|---|
+| G1 | Building heading: front (full 2π) and model origin | **C1 blocks**; C4 and C5 declared fallback | M | [#135](https://github.com/diegoami/rt3engine/issues/135) |
+| G2 | Station placement: station → building → marker join, side of track | C4 and C5 declared fallback | S | [#136](https://github.com/diegoami/rt3engine/issues/136) |
+| G3 | Per-type footprint extent (`.bty` grid) | C4 and C5 declared fallback (extent) | M | [#137](https://github.com/diegoami/rt3engine/issues/137) |
+| G4 | Track piece geometry: axes, grade, curves, `+68` sentinel, junctions | none (C4 draws decoded quads as measured) | M | [#138](https://github.com/diegoami/rt3engine/issues/138) |
+| G5 | Track infrastructure: bridges, tunnels, overpasses, double track, track-line DB | none | M | [#139](https://github.com/diegoami/rt3engine/issues/139) |
+| G6 | Train and car run state: position, speed, loads, loading settings | none (the session's declared movement drives C4) | M | [#140](https://github.com/diegoami/rt3engine/issues/140) |
+| G7 | Station, industry and city economy state for info panels | none (panels show the declared economy) | L | [#141](https://github.com/diegoami/rt3engine/issues/141) |
+| G8 | Original track-laying rules: grade, curvature, cost, snapping, station auto-orientation | none (the declared model is the M9 promise) | L | [#142](https://github.com/diegoami/rt3engine/issues/142) |
+| G9 | UI asset formats: `.win`, `.imb`, DDS, the 2D building sprites | none (M9 draws its own) | M–L | [#143](https://github.com/diegoami/rt3engine/issues/143) |
+| G10 | `RT3.lng` string-ID map for client messages | none (own strings work) | S | [#144](https://github.com/diegoami/rt3engine/issues/144) |
+| G11 | Terrain surface: water, per-cell arrays, trees, ground types | none (C4 shades by height; water by the declared rule) | M | [#145](https://github.com/diegoami/rt3engine/issues/145) |
+| G12 | Resume state outside the session digest (AI schedule) | **C3 blocks** | — | engine work under C3 and [#112](https://github.com/diegoami/rt3engine/issues/112); not reverse engineering, no new issue |
+
+**Attack first:** G2 (small, and it lands the station–track relation as a
+test), then G1 (C1's editor step), then G3. G1 is the only reverse-engineering
+gap on a claim's critical path.
+
+## G1 — building heading: front and model origin
+
+- **Needed for:** drawing a building facing the right way (S2), the C1 claim,
+  and the `CrossesFootprint` refusal as soon as footprints are not symmetric.
+- **Current state:**
+  - *Decoded:* the stored rotation block of every building marker, with X and
+    Z always zero, so only a heading about Y
+    ([building markers](evidence/gmp-building-markers-v1.md)).
+  - *Static, cities only:* the transform convention traced through `RT3.exe`
+    for city markers. The second angle turns about Y, and a positive quarter
+    turn takes +Z to +X in row-vector form
+    ([rotation axis follow-up](evidence/gmp-cities-v1.md#rotation-axis-and-application-order)).
+    The trace was not repeated for buildings.
+  - *Probe, 2026-12-02:* each station building was joined to its attached
+    track piece (G2). Under the traced convention a building's local +X axis
+    is `(cos h, −sin h)` in world `(x, z)`, and the piece direction runs from
+    the midpoint of corners 0–1 to the midpoint of corners 3–2. Over the
+    eight shipped version-9701 maps that have stations, plus the populated
+    save, **202 of 205** stations have their local X axis parallel to the
+    attached piece within 0.01 rad, modulo π; the other three are 0.011, 0.015
+    and 0.107 rad off. The opposite turning sense fits only 2 of 205. 103 of
+    the 205 agree modulo 2π, about half, so the probe **does not determine the
+    front**. Tutorial_2's 20 stations (a legacy map outside `maps/`) were not
+    probed.
+- **Still open:** which way heading 0 *faces* along its axis (the model's front);
+  where a model's own origin sits relative to its footprint; whether buildings
+  share the city transform path.
+- **How to obtain:**
+  1. *Headless (S):* land the probe as a reader-level test over the shipped
+     maps and `RT3_TRACK_SAVE`, and name the three outliers (are they curved
+     pieces?).
+  2. *Editor correlation (M), required by C1:* in a disposable copy under the
+     capture lock (Wine oracle) or the Windows companion (decision 0004),
+     place one asymmetric building, for example a station, rotate it with the
+     original's rotate keys (`RT3.lng` 2208) one step at a time, and save each
+     step. Read the stored heading back with `rt3ctl map buildings`, and record
+     which side of the track the platform or entrance appears on in a capture.
+     This fixes the front and the step size.
+  3. *Static (M), supporting:* the `2D<Type>_A…_D` sprites (G9) come in four
+     variants per building. If the original's 2D map picks a variant from the
+     heading, the selection code states the zero direction directly.
+     Hypothesis only.
+- **Blocks:** C1. C4 and C5 draw orientation as `declared` until it closes.
+
+## G2 — station placement relative to track
+
+- **Needed for:** drawing stations at their building, highlighting the attached
+  piece (S5), and stating "parallel to track" for existing stations.
+- **Current state:**
+  - *Decoded:* station record → building slot (`+0x04`) and attached track slot
+    (`+0x08`), and the reverse link on the track record (`+0x222`)
+    ([station database links](evidence/rail-v1.md#station-database-links)).
+  - *Decoded separately:* building markers. **The join of the two is not in
+    the library.** In the probe, every station's building slot matched a
+    marker's slot. On the populated save the station buildings are slots 511
+    and 512 (`VictorianStationMed`, Bath and Gloucester) and 513
+    (`ServiceTower`).
+  - *Probe:* the building anchor lies within 96.4 world units of the attached
+    piece's anchor in all 205 stations.
+- **Still open:** the sign of the perpendicular offset, that is, which side of
+  the track the station building stands on; the station record's own
+  coordinate field (bounded at `0x4a8` in the name reader); the 3 off-axis
+  outliers; Tutorial_2.
+- **How to obtain (S):** add `rail::station_buildings`, a join returning the
+  station slot, the building marker and the attached piece. Test it over the
+  shipped maps and the save: the join is total, anchor distance is bounded,
+  and the axis is parallel modulo π (G1, step 1). Report the perpendicular
+  offset's sign distribution as data.
+- **Blocks:** nothing outright. Stations are drawn `declared` until G1.
+
+## G3 — per-type footprint extent
+
+- **Needed for:** footprint polygons in S2, and the extent of the
+  `CrossesFootprint` refusal (C5).
+- **Current state:**
+  - *Decoded layout:* every one of the 190 `BuildingTypes/*.bty` files carries
+    `dims = (6, 6, 48)` and a blob of `w·h·t·t/2` = 41,472 bytes, 4 bits per
+    sample ([typed formats](evidence/typed-formats-v1.md)). The loader
+    `0x00414490` allocates four `dim_w·dim_h·0x20` cell planes. Field meaning
+    is open.
+  - *Probe:* read as 6×6 tiles of 48×48 four-bit samples in file order, the
+    non-zero samples form a **centred** footprint whose size follows the
+    building. A Tudor house and a church each fill a 2×2 block of tiles, a
+    small Victorian station a row of four tiles with two more beside it, a
+    large one a 4×3 block, and the port spans most of the grid. Across all
+    190 types the non-zero values split cleanly: **value 4 occurs in exactly
+    20 types, every one of them track-attached** (the station families,
+    `ServiceTower`, `Maintenance`), and in those it forms a straight band
+    along the long axis; values 2 and 3 occur only in `Port`; 161 types use
+    value 1 alone; 8 types (rulers, smoke) are empty. Hypothesis: an
+    occupancy mask, with value 4 marking the track lane a station sits on.
+- **Still open:** the tile's size in world units; which grid axis maps to
+  local X; the meaning of each value; the four planes (four rotations?).
+- **How to obtain (M):**
+  1. Static RE of the loader's consumers, in particular the placement-validity
+     path behind the original's refusal strings (`RT3.lng` 190, 191, 2905,
+     2906).
+  2. Corroborate against the corpus: with the extent hypothesis applied at
+     each marker's heading, no two shipped buildings may overlap (an owner
+     rule; the original refuses with 190). For stations, the value-4 band must
+     lie along the attached piece (G2).
+- **Blocks:** nothing outright. Extent is labelled `declared` separately from
+  orientation (proposal 2 in the design doc).
+
+## G4 — track piece geometry
+
+- **Needed for:** drawing save track faithfully (S2), grade colours on existing
+  track, junction display.
+- **Current state:** the four corner triples at `+20…+56` and the anchor at
+  `+12/+16` are measured and shared edges matched
+  ([footprint correction](evidence/rail-v1.md#measured-track-footprint-correction)).
+  In the populated save the corner pairs differ in the middle component (for
+  example 95.86 against 88.43 on one piece), which is consistent with that
+  component being elevation, so a piece stores its own grade. Not verified.
+- **Still open:** axis semantics, any separate orientation field, the
+  `-131072` sentinel at `+68`, whether a curve is a chain of straight quads or a
+  curved piece, junction routing where three pieces share an edge.
+- **How to obtain (M):** an editor or oracle session laying one straight run,
+  one curve and one junction on flat and on sloped ground, with a save after
+  each, followed by a save diff (the method of `controlled-save-diff-v1.md`).
+  Then static RE of the users of `0x5394b0`, the in-memory corner copy.
+- **Blocks:** none. C4 draws decoded quads as measured. Player track is
+  declared anyway.
+
+## G5 — track infrastructure
+
+- **Needed for:** drawing bridges, tunnels and overpasses distinctly, and
+  double track; later milestones' building tools.
+- **Current state:** the track trailer holds 3D model names (`…CapST.3dp`,
+  bridges, tunnels), not coordinates ([rail evidence](evidence/rail-v1.md)).
+  `gpdTrackLineDB` (`0x32d3`) is framed but its meaning is open
+  ([#62](https://github.com/diegoami/rt3engine/issues/62)). The original has
+  single and double track, three bridge types, tunnels and overpasses
+  (`RT3.lng` 2054/2055, 3838–3840, 2047–2050). **It has no player-placed
+  signals:** the string table has no signal entry, so signals are not a gap.
+- **How to obtain (M):** an editor session per kind, saved and diffed; link the
+  trailer model names to pieces.
+- **Blocks:** none. M9's fixture has no bridge or tunnel.
+
+## G6 — train and car run state
+
+- **Needed for:** S6 (train panel) showing the saved, rather than declared,
+  position, speed and loads.
+- **Current state:** decoded consists (car chains, type keys), routes and the
+  current destination index ([rail evidence](evidence/rail-v1.md#saved-consists)).
+  Movement is the declared model. Saved position on track, speed, per-car load,
+  loading settings and train name are open.
+- **How to obtain (M):** a controlled save diff on a moving train (two saves
+  a few ticks apart); static RE of the train record around the destination
+  lookup `0x4b2bd0`.
+- **Blocks:** none. C4 draws the session's trains.
+
+## G7 — station, industry and city economy state
+
+- **Needed for:** S5, S7 and S8 showing original cargo waiting, demand,
+  production and population, rather than the declared economy.
+- **Current state:** the station trailer groups are framed and their payloads
+  open ([station trailer framing](evidence/rail-v1.md#station-trailer-framing));
+  `.bca` behaviour subrecords are partly mapped
+  ([typed formats](evidence/typed-formats-v1.md)); city population and
+  industries are open
+  ([cities evidence](evidence/gmp-cities-v1.md#open-in-the-original-city-collection-record)).
+- **How to obtain (L):** save diffs across a month boundary at a station with
+  traffic; static RE of the station trailer reader `0x47d8e0` consumers.
+- **Blocks:** none. Panels label economy values `declared`.
+
+## G8 — original track-laying rules
+
+- **Needed for:** replacing the declared laying model (section 4 of the design)
+  with the original's: grade limits and colour thresholds, minimum curvature,
+  costs, snapping, and the auto-orientation of stations to track (`RT3.lng`
+  2207).
+- **Current state:** the features are known to exist from the string table;
+  no rule is recovered. M9 promises the declared model.
+- **How to obtain (L):** static RE of the track-lay tool (the `tracklay.win`
+  handler and its refusal sites, `RT3.lng` 736, 737, 746–748, 2904, 2905),
+  checked by oracle sessions.
+- **Blocks:** none for M9.
+
+## G9 — UI asset formats
+
+- **Needed for:** a faithful original look in a later 2D or isometric view, and
+  possibly G1 (sprite variants).
+- **Current state:** PK4 entries are listed; no image or layout format is
+  decoded. In `Data/2D`: 46 `.win` window layouts, 608 `.imb` image
+  descriptors, 2,010 DDS textures (by inspection DXT) and one TGA. The `.imb`
+  names include fonts (`Arial…`, `Century…`), cargo and station icons,
+  locomotive side views (`…_NE`), and **`2D<BuildingType>` sprites in four
+  variants `_A`–`_D`** for most building types, which may be per-heading
+  views from the original's own 2D map. Cursors are separate `.cur` files.
+- **Decision for M9:** draw our own schematic glyphs (decision 0005; "not in
+  this release" excludes DDS decoding). Decoding `.imb` and DDS is the first
+  step of a faithful 2D look, so it is recorded here for milestone 10 scoping.
+- **How to obtain (M–L):** `.imb` is small text-like or binary descriptors
+  (unverified), so read a sample statically; DXT decoding is a public
+  algorithm; `.win` layouts need static RE of the window loader. Original
+  images never enter Git; only renders made locally, from the user's
+  installation, are shown.
+- **Blocks:** none.
+
+## G10 — `RT3.lng` string-ID map
+
+- **Needed for:** the message table (design section 6): which refusal or label
+  uses which original string ID.
+- **Current state:** the file parses (`rt3_kit::typed::LanguageFile`, 3,868
+  strings, [typed formats](evidence/typed-formats-v1.md)). No ID-to-meaning
+  map exists. The design doc cites candidate IDs (335, 423, 737, 1783,
+  1803/1804, 2044, 2207/2208, 2857, 3451).
+- **How to obtain (S):** a committed table of `reason → string ID`, holding IDs
+  only, with a test that every ID exists in the user's installation. Not RE in
+  the strict sense; labelled `re` because it reads original data.
+- **Blocks:** none. Own strings are the fallback.
+
+## G11 — terrain surface
+
+- **Needed for:** S2's ground (water, trees, ground types), and `InWater`
+  done by the original's rule rather than the declared height-zero rule.
+- **Current state:** heightfield decoded; water drawn by the declared rule
+  (height 0 or NaN, using the oracle's colour); four per-cell byte arrays and
+  per-tile 53-value records walked with their meaning open
+  ([terrain evidence](evidence/gmp-terrain-v1.md#open)); `TreeTypes` typed
+  (268 rows) but tree placement on the map not located.
+- **How to obtain (M):** editor correlation in the manner of the region
+  experiment ([cities evidence](evidence/gmp-cities-v1.md#editor-region-label-and-industry-weight)):
+  paint one terrain type, add and remove trees (`ChangeTrees`), raise water,
+  save after each step and diff.
+- **Blocks:** none.
+
+## G12 — resume state outside the session digest
+
+Not reverse engineering. C3 already requires the session digest to cover the
+AI trip schedule (`player_next_start`, `competitor_next_start`) and the writes
+to be transactional (#112). The client adds view state (pan, zoom, selection,
+tool), which is deliberately **outside** the digest (design section 5). No
+new issue.
+
+## Reproducing the probes
+
+The probes ran against the local installation and the private populated save
+on 2026-12-02. Their source and exact method are in the bodies of issues
+#135 (G1), #136 (G2) and #137 (G3), so the change that closes each issue starts
+from the same measurement. They read original bytes locally and commit none.
