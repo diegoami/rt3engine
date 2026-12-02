@@ -1221,16 +1221,18 @@ mod tests {
         let mut put = |offset: usize, value: f32| {
             data[offset..offset + 4].copy_from_slice(&value.to_le_bytes())
         };
-        // A 30 by 10 piece centred at (100, 200), corners 0-1 at x = 85 and
-        // corners 2-3 at x = 115; the middle component differs per edge.
+        // A skewed 30 by 10 piece centred at (100, 200): its axis is
+        // (18, 24) and its half-width (-4, 3). The offsets are the measured
+        // layout, written out rather than taken from the decoder's constant.
+        let corners = [
+            [87.0, 1.0, 191.0],
+            [95.0, 1.5, 185.0],
+            [113.0, 2.0, 209.0],
+            [105.0, 2.5, 215.0],
+        ];
         put(12, 100.0);
         put(16, 200.0);
-        for (offset, [x, y, z]) in TRACK_CORNER_OFFSETS.into_iter().zip([
-            [85.0, 1.0, 195.0],
-            [85.0, 1.0, 205.0],
-            [115.0, 2.0, 205.0],
-            [115.0, 2.0, 195.0],
-        ]) {
+        for (offset, [x, y, z]) in [20, 32, 44, 56].into_iter().zip(corners) {
             put(offset, x);
             put(offset + 4, y);
             put(offset + 8, z);
@@ -1242,8 +1244,8 @@ mod tests {
         };
         let piece = track_footprint(&record(data.clone())).expect("footprint");
         assert_eq!(piece.anchor, [100.0, 200.0]);
-        assert_eq!(piece.corners[2], [115.0, 2.0, 205.0]);
-        assert_eq!(piece.axis(), [30.0, 0.0]);
+        assert_eq!(piece.corners, corners);
+        assert_eq!(piece.axis(), [18.0, 24.0]);
         assert_eq!(horizontal_center_error(&piece), 0.0);
 
         let mut short = data.clone();
@@ -1469,55 +1471,77 @@ mod tests {
         check_station_fit_relation(&fits);
     }
 
-    /// The measured station relation (`rail-v1.md`, *Station buildings*):
-    /// every building stands within 100 units of its piece's anchor; off
-    /// three named outliers its predicted local `+X` is parallel to the
-    /// piece modulo π within 0.005 rad, the anchor lies within 3 units of
-    /// the building's local `X` axis, and the track is on a fixed side of the
-    /// building per type at a near-constant distance.
+    /// The local `Z` of the track per building type, off the outliers, over
+    /// the shipped maps and the populated save (`rail-v1.md`, *Station
+    /// buildings*). Its sign is the side of the building the track is on.
+    const TRACK_SIDE_RANGES: [(&str, f64, f64); 14] = [
+        ("ClpbrdStationLrg", 72.84, 72.86),
+        ("ClpbrdStationMed", 53.64, 53.70),
+        ("ClpbrdStationSml", 49.81, 49.92),
+        ("KyotoStationLrg", 82.39, 82.44),
+        ("Maintenance", -24.99, -24.91),
+        ("PersianStationLrg", 86.25, 86.26),
+        ("ServiceTower", 28.69, 28.81),
+        ("SoWestStationLrg", 74.76, 74.77),
+        ("TudorStationLrg", 69.00, 69.03),
+        ("TudorStationMed", 57.50, 57.56),
+        ("TudorStationSml", 51.76, 51.78),
+        ("VictorianStationLrg", 65.16, 65.22),
+        ("VictorianStationMed", 57.48, 57.53),
+        ("VictorianStationSml", 51.75, 51.78),
+    ];
+
+    /// The three off-axis stations and their local `Z`.
+    const OFF_AXIS_STATIONS: [(&str, u32, f64); 3] = [
+        ("Poland", 1, 96.42),
+        ("War Effort", 17, 44.89),
+        ("War Effort", 62, -25.08),
+    ];
+
+    /// The measured station relation (`rail-v1.md`, *Station buildings*).
+    /// For every join: the building is within 96.5 units of its piece's
+    /// anchor, and the track is on its type's side of the building. Off the
+    /// three named outliers: the predicted local `+X` is parallel to the
+    /// piece modulo π within 0.005 rad, the anchor's displacement along local
+    /// `X` is below 2.61 units, and the track's local `Z` lies in its type's
+    /// range, which one table fixes for every fixture.
     fn check_station_fit_relation(fits: &[StationFit]) {
-        const OUTLIERS: [(&str, u32); 3] = [("Poland", 1), ("War Effort", 17), ("War Effort", 62)];
         let mut outliers = Vec::new();
-        let mut by_type = std::collections::BTreeMap::<&str, Vec<f64>>::new();
         for fit in fits {
-            assert!(fit.anchor_distance < 100.0, "{fit:?}");
-            if OUTLIERS.contains(&(fit.map.as_str(), fit.station_slot)) {
+            assert!(fit.anchor_distance < 96.5, "{fit:?}");
+            let &(_, low, high) = TRACK_SIDE_RANGES
+                .iter()
+                .find(|range| range.0 == fit.building_type)
+                .unwrap_or_else(|| panic!("unexpected station building type: {fit:?}"));
+            assert_eq!(
+                fit.local[1].signum(),
+                low.signum(),
+                "track side of the building: {fit:?}"
+            );
+            if let Some(&(map, slot, local_z)) = OFF_AXIS_STATIONS
+                .iter()
+                .find(|outlier| (outlier.0, outlier.1) == (fit.map.as_str(), fit.station_slot))
+            {
                 assert!(fit.axis_error >= 0.01, "{fit:?}");
-                outliers.push((fit.map.as_str(), fit.station_slot));
+                assert!((fit.local[1] - local_z).abs() < 0.01, "{fit:?}");
+                outliers.push((map, slot));
                 continue;
             }
             assert!(fit.axis_error < 0.005, "{fit:?}");
-            assert!(fit.local[0].abs() < 3.0, "{fit:?}");
-            by_type
-                .entry(fit.building_type.as_str())
-                .or_default()
-                .push(fit.local[1]);
+            assert!(fit.local[0].abs() < 2.61, "{fit:?}");
+            assert!(
+                (low..=high).contains(&fit.local[1]),
+                "local Z outside {low}..{high}: {fit:?}"
+            );
         }
         outliers.sort_unstable();
-        let mut named: Vec<_> = OUTLIERS
+        let mut named: Vec<_> = OFF_AXIS_STATIONS
             .iter()
-            .copied()
+            .map(|outlier| (outlier.0, outlier.1))
             .filter(|outlier| fits.iter().any(|fit| fit.map == outlier.0))
             .collect();
         named.sort_unstable();
         assert_eq!(outliers, named, "off-axis outliers");
-        for (building_type, offsets) in by_type {
-            let low = offsets.iter().copied().fold(f64::INFINITY, f64::min);
-            let high = offsets.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-            assert!(
-                high - low < 0.2,
-                "{building_type}: offset spread {low}..{high}"
-            );
-            if building_type == "Maintenance" {
-                assert!(high < 0.0, "{building_type}: track on local -Z");
-            } else {
-                assert!(
-                    building_type == "ServiceTower" || building_type.contains("Station"),
-                    "unexpected station building type {building_type}"
-                );
-                assert!(low > 0.0, "{building_type}: track on local +Z");
-            }
-        }
     }
 
     #[test]

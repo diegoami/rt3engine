@@ -446,25 +446,28 @@ The offset is the piece anchor minus the building position, expressed
 in those axes. Over the 225 joined stations:
 
 - every building stands within 96.43 units of its piece's anchor;
+- the track lies on a **fixed side per building type**, the outliers
+  included: at local `+Z` for every station and service tower (175), at
+  local `−Z` for every maintenance building (50);
 - off three outliers, local `+X` is parallel to the piece axis within
-  0.0048 rad modulo π, and the anchor lies within 2.6 units of the
-  building's local `X` axis;
-- the track lies on a **fixed side per building type**: at local `+Z`
-  for every station and service tower (175), at local `−Z` for every
-  maintenance building (50). The distance is near-constant per type:
+  0.0048 rad modulo π, the anchor's displacement along local `X` is at
+  most 2.61 units (the offset is almost all along local `Z`), and the
+  track's local `Z` is near-constant per type. The ranges below are
+  rounded outward to 0.01 and hold for the shipped maps and the save
+  together:
 
 | Type | Joined | Local `Z` of the track |
 |---|---:|---|
 | `ServiceTower` | 81 | 28.69 to 28.81 |
-| `Maintenance` | 50 | −25.08 to −24.91 |
-| `ClpbrdStationSml` | 15 | 49.82 to 49.91 |
-| `ClpbrdStationMed` | 7 | 53.64 to 53.69 (6); 44.89 (outlier) |
-| `ClpbrdStationLrg` | 2 | 72.85 |
-| `TudorStationSml` / `Med` / `Lrg` | 2 / 8 / 7 | 51.76–51.77 / 57.50–57.56 / 69.00–69.02 (6); 96.42 (outlier) |
-| `VictorianStationSml` / `Med` / `Lrg` | 6 / 21 / 14 | 51.75–51.78 / 57.48–57.52 / 65.17–65.22 |
+| `Maintenance` | 50 | −24.99 to −24.91 (49); −25.08 (outlier) |
+| `ClpbrdStationSml` | 15 | 49.81 to 49.92 |
+| `ClpbrdStationMed` | 7 | 53.64 to 53.70 (6); 44.89 (outlier) |
+| `ClpbrdStationLrg` | 2 | 72.84 to 72.86 |
+| `TudorStationSml` / `Med` / `Lrg` | 2 / 8 / 7 | 51.76–51.78 / 57.50–57.56 / 69.00–69.03 (6); 96.42 (outlier) |
+| `VictorianStationSml` / `Med` / `Lrg` | 6 / 21 / 14 | 51.75–51.78 / 57.48–57.53 / 65.16–65.22 |
 | `KyotoStationLrg` | 10 | 82.39 to 82.44 |
-| `PersianStationLrg` | 1 | 86.25 |
-| `SoWestStationLrg` | 1 | 74.77 |
+| `PersianStationLrg` | 1 | 86.25 to 86.26 |
+| `SoWestStationLrg` | 1 | 74.76 to 74.77 |
 
 The three outliers are Poland station 1 (`TudorStationLrg`, 0.107 rad
 off, track 96.4 units away), War Effort station 17 (`ClpbrdStationMed`,
@@ -472,19 +475,21 @@ off, track 96.4 units away), War Effort station 17 (`ClpbrdStationMed`,
 (`Maintenance`, 0.011 rad). They stay on their type's side. Whether
 their pieces are curved is open (G4).
 
-A heading known only modulo π would put the track on either side at
-random. The fixed side per type therefore shows that the stored heading
-orients each building consistently modulo 2π relative to its track.
-Which local direction is the model's visual front is **not** shown;
-that needs the editor correlation of
-[#135](https://github.com/diegoami/rt3engine/issues/135). The side
-relative to the piece's stored corner order is split (115 against 110),
-so corner order carries no side. The station record's own coordinate
+Adding a half-turn to a heading leaves its modulo-π axis error unchanged
+but reverses the sign of local `Z`. Under the assumed building transform,
+the fixed side per type therefore shows that the stored headings make one
+consistent choice modulo 2π across this sample. Modulo π alone would not
+have fixed that choice. The side relative to the piece's stored corner
+order is split (115 against 110), so no single side is shared in corner
+order. Which local direction is the model's visual front is **not**
+shown, and the transform is not traced for buildings; both need
+[#135](https://github.com/diegoami/rt3engine/issues/135). The station record's own coordinate
 field at `0x4a8` stays open.
 
 With `RT3_HOME` and `RT3_TRACK_SAVE` set, run
 `cargo test -p rt3-kit rail::tests`.
 `joins_station_buildings_in_shipped_maps` pins the per-map counts and
 the relation, and `joins_station_buildings_in_the_populated_save` pins
-the three joins. `decodes_track_footprints_and_their_axis` covers the
+the three joins; both check the relation against one table of per-type
+ranges, so the save must fall inside the shipped ranges. `decodes_track_footprints_and_their_axis` covers the
 footprint decode without fixtures.

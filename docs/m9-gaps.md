@@ -70,11 +70,12 @@ gap on a claim's critical path.
   - *Measured, 2026-12-02 (G2, [#136](https://github.com/diegoami/rt3engine/issues/136)):*
     the probe is now a reader-level test over all 225 joined stations,
     Tutorial_2 included, with the three outliers named. In each building's
-    frame the track lies on a **fixed side per type**: local `+Z` for every
-    station and service tower, local `−Z` for every maintenance building, at
-    a near-constant distance per type. So the heading orients a building
-    consistently modulo 2π relative to its track; which local direction is
-    the model's visual front is still open
+    frame the track lies on a **fixed side per type**, outliers included:
+    local `+Z` for every station and service tower, local `−Z` for every
+    maintenance building; off the outliers the distance is near-constant per
+    type. A half-turn would reverse that side, so under the assumed
+    transform the stored headings make one consistent choice modulo 2π in
+    this sample. The visual front and the building transform are still open
     ([station buildings](evidence/rail-v1.md#station-buildings)).
 - **Still open:** which way heading 0 *faces* along its axis (the model's front);
   where a model's own origin sits relative to its footprint; whether buildings
@@ -115,9 +116,9 @@ gap on a claim's critical path.
     `VictorianStationMed` (Bath) → piece 3, station 2 → 512 (Gloucester) →
     piece 8, and station 3 → 513 `ServiceTower` → piece 23.
   - *Measured:* every building is within 96.43 units of its piece's anchor;
-    the track is on a fixed side of the building per type, at a near-constant
-    distance (for example 57.48–57.52 units for `VictorianStationMed`); three
-    outliers are named
+    the track is on a fixed side of the building per type; off three named
+    outliers its distance is near-constant per type (for example 57.48–57.53
+    units for `VictorianStationMed`)
     ([station buildings](evidence/rail-v1.md#station-buildings)).
 - **Still open:** the station record's own coordinate field (bounded at
   `0x4a8` in the name reader); whether the outliers' pieces are curved (G4).
