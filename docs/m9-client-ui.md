@@ -114,9 +114,9 @@ now because they are cheap now and expensive later:
   [terrain evidence](evidence/gmp-terrain-v1.md#2d-png-render)). Screen
   transform: `sx = (x − x₀)·k`, `sy = (z₀ − z)·k`, where `k` is pixels per world
   unit.
-- Map rotation in 90° steps is an original feature (`RT3.lng` 1803/1804). It
-  is **deferred**: M9 is north-up only, which keeps the golden hash and picking
-  simple.
+- Map rotation is an original feature: `RT3.lng` 1803/1804 name rotation
+  controls, with no step size recovered. It is **deferred**: M9 is north-up
+  only, which keeps the golden hash and picking simple.
 
 ### Zoom levels (declared, tuned in the owner's C6 session)
 
@@ -130,11 +130,13 @@ so `raster2d` stays integer-exact.
 | **Z2 Game** (default) | 32 | **most play** (owner steering) | adds oriented footprints of all buildings, trains as consists, grade colours while laying |
 | Z3 Close | 64 | precise laying near buildings | adds footprint outlines with provenance badges, piece boundaries |
 
-At Z2 a decoded track piece (about 34 world units,
-[rail evidence](evidence/rail-v1.md)) is about 12 px long, and a terrain cell is
-32 px. The renderer never resamples terrain finer than its cells: at Z2 and Z3
-it shades each cell by the bilinear plane the height sampler uses (decoded
-triangle split, [cities evidence](evidence/gmp-cities-v1.md#position-on-the-terrain-grid)),
+At Z2 a saved track piece is about 12 px long (the populated fixture's median
+origin step is about 34 world units, [rail evidence](evidence/rail-v1.md#declared-rule)),
+and a terrain cell is 32 px. The renderer never resamples terrain finer than
+its cells: at Z2 and Z3 it shades each of a cell's two triangles by the plane
+the decoded height sampler selects for it (the shared diagonal from corner
+`(row, col)` to `(row + 1, col + 1)`,
+[cities evidence](evidence/gmp-cities-v1.md#position-on-the-terrain-grid)),
 in integer steps.
 
 ### How orientation is drawn
@@ -147,34 +149,49 @@ These rules are the C4 display rule and the C5 refusal geometry.
    north-up screen, positive `h` turns clockwise. The convention is the one
    traced statically for city markers
    ([rotation axis follow-up](evidence/gmp-cities-v1.md#rotation-axis-and-application-order)).
-   A probe over 205 station buildings (see the gaps register, G1/G2) found each
-   station's local X axis parallel to its attached track piece in 202 cases.
-   That supports the turning sense and the axis modulo π. **It does not fix
-   the front, that is, which way along that axis a building faces.**
-   C1 is the claim that closes this.
-2. **Until C1 is met, every footprint is drawn `declared`:** dashed outline,
-   no front marker, and a "declared orientation" entry in the legend. The
-   footprint is drawn symmetric about its axis, so the unknown front cannot
-   show as a wrong-facing building.
-3. **After C1**, footprints are drawn solid, and the front gets a small notch on
-   the corroborated side. The single conversion function changes; nothing else
-   does.
+   A probe over 205 station buildings (see the gaps register, G1/G2) found
+   the station's local X axis parallel to its attached track piece in 202
+   cases. The probe supports the turning sense and the axis modulo π; it is
+   not evidence, and **it does not fix the front**, that is, which way along
+   that axis a building faces. C1 is the claim that closes this.
+2. **Orientation provenance is per object, not global.** Each footprint in
+   the `Scene` carries its own orientation label. It is `corroborated` only
+   if its building falls inside the scope C1's evidence actually covers: the
+   types or families the editor correlation exercised, or every building if
+   that evidence shows all buildings share one transform path. Everything
+   else stays `declared`. That includes the stations whose axis disagrees
+   with their track (the three G2 outliers, or whatever the landed test
+   finds). C4's rule that each unverified orientation carries the declared tag
+   applies object by object.
+3. **A `declared` footprint** has a dashed outline, no front marker, and a
+   "declared orientation" legend entry. It is drawn symmetric about its axis,
+   so an unknown front cannot show as a wrong-facing building. **A
+   `corroborated` footprint** has a solid outline and a small notch on the
+   corroborated front. Both use the single conversion function of rule 1;
+   only the per-object label differs.
 4. **Footprint extent.** A type's footprint size is not decoded: the
    building-type grid is a measured lead only, gap G3. Until it is decoded,
    extents come from a declared per-family table (house, station small, medium
    and large, service tower or maintenance, industry, port), and the outline
    carries a second badge: "declared extent". Orientation and extent are
-   labelled separately because they will be corroborated at different times.
+   labelled separately because they will be corroborated at different times;
+   a footprint with corroborated orientation still carries "declared extent"
+   until G3 closes.
 5. **Stations** are buildings in the marker stream. Each is drawn at its
    building marker, joined through the decoded link station record → building
    slot ([rail evidence](evidence/rail-v1.md#station-database-links)). Its
-   attached track piece is highlighted when the station is selected. "Parallel
-   to its track" is then a property the client can **show** for existing
-   stations; the client does not impose it. Building stations is out of M9.
-6. **Track from the save** is drawn as the decoded corner quads of each piece
-   (the four corner triples at `+20…+56`,
+   attached track piece is highlighted when the station is selected. Whether a
+   station is parallel to its track is a **measured, per-object relation with
+   exceptions** (202 of 205 in the probe). The client shows it for the
+   station in the panel (S5); it neither assumes nor imposes it. Building
+   stations is out of M9.
+6. **Track from the save** is drawn as the measured corner quads of each piece
+   (four corner triples starting at `+20`, `+32`, `+44` and `+56`, spanning
+   `+20…+64`,
    [footprint correction](evidence/rail-v1.md#measured-track-footprint-correction)),
-   so curves and angles appear as the original stored them. **Track laid by the
+   so each piece appears where its stored corners put it. Whether a curve is a
+   chain of straight quads or something else, and how junctions route, stay
+   open (G4). **Track laid by the
    player** is the engine's declared model and is drawn in a distinct declared
    style: a centre line with a hatched band. The legend says it is not the
    original's geometry (M9 promise).
@@ -201,11 +218,11 @@ re-layout.
 | S3 | Top bar | yes | date and tick, run controls, speed, player cash, finished state; Save, Resume, Quit | `GameUppermost.win` |
 | S4 | Tool palette | yes | Select, Lay track, Train (buy and dispatch), Undo; greyed placeholders for Station and Bulldoze labelled "not in this release" | `tracklay.win`, `StationPlace.win`, `Bulldoze.win` |
 | S5 | Info panel: station | yes | name (decoded), station slot (decoded), attached track slot (decoded), building type (decoded), heading value (decoded; meaning per C1), cargo rows (declared economy) | `StationDetail.win` |
-| S6 | Info panel: train | yes | consist names (decoded or declared, per boot mode), route stops (decoded), current stop, speed, distance, piece, stopped (declared movement) | `TrainDetail.win` |
+| S6 | Info panel: train | yes | consist names (decoded or declared, per boot mode); **saved route**, read-only, as the save stored it (decoded stops and current index); **running schedule**, the declared schedule the session actually runs (stops, dwell, current stop), set by the player's `AssignSchedule` or by the boot rule; speed, distance, piece, stopped (declared movement). The two are shown apart and never merged | `TrainDetail.win` |
 | S7 | Info panel: building / industry / city | yes | type and group (decoded), position (decoded), heading (decoded), city label (decoded raw label); production is out of M9 | `BuildingDetail.win` |
 | S8 | Cargo list | yes | all 41 cargo states with labelled stock and price columns, a full list by keyboard ([#110](https://github.com/diegoami/rt3engine/issues/110)); declared economy | `Cargo.win` |
 | S9 | Company strip | yes | cash, revenue, costs, trips, first profitable trip (declared accounting) | `CompanyDetail.win`, `Ledger.win` |
-| S10 | Schedule / dispatch | yes | pick stops from existing stations, dwell, Dispatch (section 4) | `TrainDetail.win` route tab |
+| S10 | Schedule / dispatch | yes | pick stops from the stations on the train's chain only, dwell, Dispatch (section 4, *Supported topology*) | `TrainDetail.win` route tab |
 | S11 | Buy train | yes | locomotive and car names from the typed catalogue (decoded names; no price inferred, as in M6) | `TrainBuy.win` |
 | S12 | Trip receipt | yes, as design | on arrival: fare, operating cost, net cash change, ticks elapsed (declared accounting) ([#111](https://github.com/diegoami/rt3engine/issues/111)) | none |
 | S13 | Message line and toasts | yes | refusals with named reasons, hints, save and resume results (section 6) | `GameMessage.win` |
@@ -267,6 +284,8 @@ list.
 | Select / inspect | left click | tap |
 | Pan | middle drag, or drag in Select; arrow keys | two-finger drag; one-finger drag in Select |
 | Zoom | wheel; `+` / `-` | pinch; on-screen buttons |
+| Track: add a vertex | click (press and release within 8 px) | tap |
+| Track: commit the draft | double click; click on a snap target; `Enter` | double tap; tap on a snap target; Commit button |
 | Cancel current tool step | `Esc`, right click | Cancel button |
 | Undo last build | `Ctrl+Z`, Undo button (original feature, `RT3.lng` 2044/3451) | Undo button |
 | Pause / resume | `Space` | top-bar button |
@@ -276,21 +295,60 @@ list.
 ### Tool state machine
 
 ```text
-Select ──(Track tool)──▶ TrackIdle ──press──▶ TrackDrafting ──release/click──▶ TrackValidated
-   ▲                        ▲  │                 │  ▲ move: rubber band,          │
-   │                        │  └──Esc────────────┘  │ grade + refusal preview     │ commit
-   │                        │                       └──────(refused: stays,       ▼
-   │                        └──────────────────────────── reason shown)    order appended
-   │                                                                      (BuildTrack…), chain
-   │                                                                      continues from the end
-   ├──(Train tool)──▶ TrainPick ──click train──▶ Schedule(S10) ──Dispatch──▶ order appended
-   │                     └──"Buy"──▶ BuyTrain(S11) ──confirm──▶ order appended ──▶ Schedule
-   └──(Undo)──▶ order appended (RemoveLastBuild) or refusal
+Select ──(Track tool)──▶ TrackIdle ──click: start──▶ TrackDrafting
+                            ▲                         │ move: rubber band to the pointer,
+                            │                         │   grade and refusal preview
+                            │                         │ click (not on a snap target): add vertex, stay
+                            │◀──Esc / Cancel──────────│
+                            │                         │ commit (double click, click on a snap
+                            │                         │   target, Enter, Commit button)
+                            │                         ▼
+                            │                   validate whole draft
+                            │                    │ ok                     │ refused
+                            │                    ▼                        ▼
+                            │          BuildTrackPath appended    stays in TrackDrafting,
+                            │          (end becomes the next      reason in S13,
+                            │           start: TrackDrafting)     no order appended
+   Select ──(Train tool)──▶ TrainPick ──pick train──▶ Schedule (S10) ──Dispatch──▶ AssignSchedule
+                               └──Buy──▶ BuyTrain (S11) ──confirm──▶ BuyTrain ──▶ Schedule (S10)
+   Select ──(Undo)──▶ RemoveLastBuild appended, or refusal
 ```
 
+A click adds a vertex; a commit gesture ends the draft. A single click never
+means both: a click on a snap target commits, and anywhere else it adds a
+vertex. Touch and keyboard users reach the same commit through the double tap,
+`Enter` or the Commit button, which appears in S4 while a draft exists.
+
 Every transition that changes the session goes through an engine order. The
-log stays the single source of truth, and replay reproduces the session digest
-(C3, C5).
+log stays the single source of truth; together with the order ticks of section
+5, replay reproduces the session digest (C3, C5).
+
+### Supported topology (declared)
+
+The declared movement model runs a train on **one simple chain**: it rejects a
+graph with any piece of degree above two, and one without exactly two ends
+(`crates/engine/src/movement.rs`). The interaction respects that rather than
+letting the player build what the engine cannot run:
+
+- **Snap targets** are a chain end (a piece of degree one in the declared
+  connectivity graph over the measured corners), and a station with no
+  attached track, at its building anchor. A station attached to an interior
+  piece is **not** a target, because joining there makes a junction.
+- **A committed path** must have at least one snapped end. It extends a chain,
+  joins two chain ends into one chain, or connects an unattached station. A
+  path with no snapped end is refused (`Unconnected`). A path that ends on an
+  interior piece is refused (`JunctionUnsupported`), and so is one that closes
+  a chain into a loop (`LoopUnsupported`). These are limits of the declared
+  model, stated as such in the message, not claims about the original.
+- **A station is on a chain** if its decoded attached piece lies on it, or a
+  committed path ended at its anchor. Only those stations are offered as
+  stops (S10).
+
+On the populated fixture, the saved line is one chain with its two passenger
+stations on interior pieces (`rail-v1.md`, *Resolved train destinations*).
+There the player can dispatch between Bath and Gloucester without building, or
+extend a chain end; a new route to a station needs a starting save with an
+unattached station (section 10, item 4).
 
 ### Laying track (declared model)
 
@@ -302,10 +360,10 @@ suspension bridges (736). **None of its geometry rules are recovered**: grade
 limits, curvature, costs and snapping are open (gaps G4 and G8). Everything
 below is the engine's declared model, and the client labels it so (M9 promise).
 
-1. **Start.** The press snaps to the nearest of, within 16 px: an existing
-   track end (a piece edge with degree 1 in the decoded graph), a station's
-   attached piece, or the end of the player's previous segment. With no snap
-   the start is free, as in the original. A start in water is refused
+1. **Start.** The first click snaps to the nearest snap target within 16 px
+   (see *Supported topology*), or to the end of the player's previous path.
+   With no snap the start is free, as in the original, but then the far end
+   must snap (`Unconnected` otherwise). A start in water is refused
    (`InWater`, message by `RT3.lng` 737).
 2. **Drafting.** While the pointer moves, the core keeps a **polyline draft**
    from the start through the pointer. It shows, live:
@@ -316,12 +374,12 @@ below is the engine's declared model, and the client labels it so (M9 promise).
      never the only channel;
    - a refusal preview. The first failing rule turns the band red, marks the
      offending point and names the reason in S13.
-3. **Bends.** A click adds a vertex and continues. A turn sharper than a
-   declared maximum per vertex is refused (`TooSharp`). Double click, or
-   release on a snap target, finishes.
-4. **Validate and commit.** The core validates the whole polyline (rules below).
-   On success it emits **one** order for the path, appended to the log, and
-   chains: the end becomes the next start.
+3. **Bends.** A click away from a snap target adds a vertex and continues. A
+   turn sharper than a declared maximum per vertex is refused (`TooSharp`).
+4. **Commit.** A commit gesture (bindings table) validates the whole polyline
+   (rules below). On success it emits **one** `BuildTrackPath` for the path,
+   appended to the log, and the end becomes the next start. On refusal nothing
+   is appended and the draft stays editable.
 5. **Undo** appends a `RemoveLastBuild` order. It is refused with
    `TrainOnTrack` if a scheduled train uses the segment, mirroring the
    original's refusal to bulldoze under a train (`RT3.lng` 423). The log stays
@@ -332,12 +390,15 @@ below is the engine's declared model, and the client labels it so (M9 promise).
 | Reason | Rule (declared unless stated) |
 |---|---|
 | `OutsideMap` | any point outside the decoded terrain grid |
-| `InWater` | start or end on a water cell, using the renderer's water rule (height 0 or NaN, [terrain evidence](evidence/gmp-terrain-v1.md#2d-png-render)) |
+| `InWater` | start or end on water. Declared point rule: a point is water if any corner of the sampler's triangle under it is water by the terrain PNG's rule (height 0 or NaN, [terrain evidence](evidence/gmp-terrain-v1.md#2d-png-render)), so a cell with mixed corners counts as water on each triangle that touches a water corner |
 | `CrossesFootprint{slot, type, provenance}` | a segment intersects a building footprint polygon. The polygon's orientation is the one C1 corroborates, or carries `declared` (C5); its extent is declared until G3 |
 | `TooSteep{grade}` | a declared maximum grade between consecutive samples |
 | `TooSharp{angle}` | a declared maximum turn per vertex |
 | `TooShort` / `TooLong` | path length outside `MIN_TRACK_LENGTH ..= MAX_TRACK_LENGTH` (`orders.rs`) |
 | `SelfOverlap` | the polyline crosses itself |
+| `Unconnected` | neither end snaps to a target (*Supported topology*) |
+| `JunctionUnsupported` | an end meets an interior piece; the declared movement model runs one chain |
+| `LoopUnsupported` | the path would close a chain into a loop |
 | `NoCompany` | no player company in the session (original feature, `RT3.lng` 335) |
 
 **Engine consequence (C5 work, recorded here, not designed further).** Today
@@ -345,7 +406,7 @@ below is the engine's declared model, and the client labels it so (M9 promise).
 along a synthetic axis (`orders.rs`). The interaction above needs a **declared
 world-space path order**, `BuildTrackPath {points, joins}`, which
 `DeclaredTrack` would turn into pieces along the polyline and join to the graph
-at snapped ends. Footprint and water checks then live in the engine's
+at snapped ends. Footprint, water and topology checks then live in the engine's
 validator, so replay re-validates them. The route package left this choice to
 slice design (*Common*, item 2). **Recommendation: the polyline order.** The
 slot-to-slot order cannot route around a building, so C5's crossing refusal
@@ -354,13 +415,35 @@ line.
 
 ### Dispatch
 
-The Train tool selects a train, from the save or bought (S11). S10 lists the
-existing stations. The player picks at least two stops, sets the dwell (the
-declared dwell, default 5 ticks) and presses Dispatch, which appends
-`AssignSchedule`. The existing rule that building track or buying a train clears
+The Train tool selects a train, from the save or bought (S11). S10 lists only
+the stations on one chain (*Supported topology*). The player picks at least two
+of them in order, sets the dwell (the declared dwell, default 5 ticks) and
+presses Dispatch. The existing rule that building track or buying a train clears
 the schedule (`orders-v1.md`) is shown as a warning before the order, never
-discovered afterwards. With the declared stops shown on the map, the first
-arrival opens the trip receipt (S12).
+discovered afterwards. The first arrival opens the trip receipt (S12).
+
+**Engine consequence (C5 work).** Today `Order::AssignSchedule {dwell_ticks}`
+takes its two stops from the built track's endpoints (`orders.rs`). Dispatch
+as designed needs `AssignSchedule {train, stops, dwell_ticks}`. The stops are
+station slots on one chain, each placed by its distance along that chain, and
+the train is bound to that chain and starts at the first stop. Refusals:
+`StopNotOnChain`, `StopsOnDifferentChains`, `TooFewStops`, `UnknownTrain`.
+
+### End-to-end sequence (for C2 and C5 tests)
+
+On a synthetic scenario with two unattached stations A and B and no track:
+
+1. Track tool; click on A's anchor (snaps); click at a free point V (adds a
+   vertex); double click on B's anchor (snaps and commits) →
+   `BuildTrackPath {points: [A, V, B], joins: [station A, station B]}`.
+2. Train tool; Buy; choose a locomotive and cars → `BuyTrain {…}`.
+3. S10 offers A and B (both on the new chain); pick A then B, dwell 5;
+   Dispatch → `AssignSchedule {train: 1, stops: [A, B], dwell_ticks: 5}`.
+4. Play; on arrival at B the receipt (S12) shows fare, cost and net.
+
+The order list after step 3 is exactly those three orders, in that order. The
+mirror case, a path with no snapped end, yields `Unconnected` and no order;
+dispatch with a stop not on the chain yields `StopNotOnChain`.
 
 ## 5. Run controls, save, resume, quit
 
@@ -371,15 +454,28 @@ arrival opens the trip receipt (S12).
   This is the lesson of
   [#108](https://github.com/diegoami/rt3engine/issues/108). A play session has
   no horizon unless the launch screen sets one.
+- **Time is part of the log.** Run controls are not orders, but their effect
+  is recorded: every order line carries `at_tick`, the session tick at which it
+  was applied, and the checkpoint records the session tick at save. Replay
+  starts from the boot state, steps the deterministic session to each order's
+  `at_tick`, applies the order, and finally steps to the checkpoint's tick. A
+  stretch of play with no orders is therefore reproduced by the checkpoint's
+  tick alone. This is the mechanism C3's resumed-versus-uninterrupted digest
+  check exercises.
 - **Save** writes the joined checkpoint and the order log **transactionally**
   (C3, [#112](https://github.com/diegoami/rt3engine/issues/112)) into the
   user's data directory, never into `RT3_HOME`. The toast shows the session
   digest's first 12 hex digits and the tick. The original's own save is not
   written (milestone 13).
-- **Quit** with unsaved orders asks Save, Discard or Cancel.
+- **Quit** asks Save, Discard or Cancel when the session differs from the last
+  save: its tick or its order count is not the saved one. Running a trip
+  without a new order therefore also counts as unsaved.
 - **Resume** (S1 or S15) lists checkpoints with map, tick, game date and digest
   prefix. After loading it shows the digest again, so the player can see that
-  resume is bit-for-bit (C3, C6). Refusals are named:
+  resume is bit-for-bit. This toast is a player-facing aid only. The claim's
+  checks are C3's own: a resumed run against the uninterrupted run's session
+  digest, the perturbation tests, and the fault-injection tests for
+  interrupted writes (`milestones.md`, C3). Refusals are named:
   `CheckpointCorrupt`, `CheckpointVersion`, `LogMismatch` (the #112 case),
   `MapMismatch`, `InstallMissing`.
 - View state (pan, zoom, selection, tool) is **not** part of the session digest.
@@ -429,18 +525,23 @@ general practice, as design rules for the client:
 
 ## 9. Screen and state inventory for C2, C4 and C5
 
-The tests the claims name can be written against these entries.
+The tests the claims name can be written against these entries. **This table
+is a map from the design to the claims' checks, not a shorter acceptance
+list:** each claim's full check is the one `milestones.md` fixes, and the rows
+below point to it.
 
 | Entry | Claim | Testable as |
 |---|---|---|
-| `InputEvent` sequences → order list | C2 | track: press on a track end, two clicks, double click → exactly one `BuildTrackPath`, its points snapped; Esc mid-draft → no order |
+| `InputEvent` sequences → order list | C2 | the end-to-end sequence of section 4 → exactly `BuildTrackPath`, `BuyTrain`, `AssignSchedule` in that order; click on a chain end, click (vertex), `Enter` → one `BuildTrackPath` with its first point snapped; the same with the Commit button and with a double tap; Esc mid-draft → no order |
 | Each refusal reason in section 4 | C2, C5 | a sequence that triggers it → that enum, no order appended, the state stays `TrackDrafting` |
 | `CrossesFootprint` with a rotated footprint | C5 | synthetic footprint at a non-multiple of 90°: a path that clears the axis-aligned box but hits the rotated polygon is refused, and the mirror case passes. This catches a picker that ignores heading |
 | Undo | C2, C5 | build then undo → `RemoveLastBuild` appended; the session digest equals the digest before the build, and the log keeps both orders (if the joined digest is made to cover the order count, the test asserts that instead and says so); undo under a scheduled train → `TrainOnTrack` |
-| Dispatch | C2 | Train tool → pick train → two stops → Dispatch → exactly `AssignSchedule{stops, dwell}` |
-| Scene from the C4 synthetic scenario | C4 | the scene list holds terrain, two oriented footprints (one at a non-multiple of 90°), a track and a train, each with its provenance; `raster2d` hash equals the golden hash |
+| Topology refusals | C2, C5 | path ending on an interior piece → `JunctionUnsupported`; closing a loop → `LoopUnsupported`; no snapped end → `Unconnected` |
+| Dispatch | C2 | Train tool → pick train → two stops on its chain → Dispatch → exactly `AssignSchedule{train, stops, dwell_ticks}`; a stop off the chain → `StopNotOnChain` |
+| Scene from the C4 synthetic scenario | C4 | C4's check as `milestones.md` fixes it: the committed synthetic scenario file (small heightfield, two oriented footprints with one at a non-multiple of 90°, a track, a train); its frame hash against the committed golden hash; moving the footprint, the track and the train in turn changes the hash each time; the test needs no private fixtures and cannot skip; the same offscreen hash on the owner's Windows host, with the live-window screenshot, in `docs/evidence/m9-windows-run.md`. The design adds that each scene element carries its provenance |
 | Provenance styles | C4 | a footprint tagged declared renders differently from the same footprint tagged corroborated (hash differs), so a renderer that drops the tag fails |
-| Save → quit → resume | C3, C6 | digest after resume equals digest before save; the toast shows it |
+| Save → quit → resume | C3, C6 | in the client: the digest after resume equals the digest at save, and the toast shows it. This is a UI check; C3's own checks (resumed against uninterrupted run, the perturbation tests, fault injection) are what meet the claim |
+| Time in the log | C3 | save at tick *t* after a stretch with no orders; replay reaches tick *t* and the same digest; Quit after unsaved ticks prompts |
 | Finished state | (design) | stepping to the horizon → state `Finished`, Play disabled |
 
 ## 10. Proposed claim adjustments (for the owner; not applied)
@@ -449,9 +550,9 @@ None of these is applied. Each would be a dated change to `docs/milestones.md`
 in its own reviewed pull request, decided by the owner. The recommended default
 for every item is to leave the claim as it is, unless noted.
 
-1. **C1, "zero direction".** The probe in the gaps register (G1/G2) shows that
-   the station–track relation fixes the turning sense and the axis modulo π.
-   It cannot fix the front. *Proposal:* state in C1 that "zero direction"
+1. **C1, "zero direction".** The probe in the gaps register (G1/G2) supports
+   the turning sense and the axis modulo π through the station–track relation;
+   it is a probe, not evidence. It cannot fix the front. *Proposal:* state in C1 that "zero direction"
    means the full heading modulo 2π, including which way the model faces.
    Otherwise the turning-sense evidence alone could be read as meeting it.
    *Recommended:* make this clarification. It tightens C1 and does not weaken
