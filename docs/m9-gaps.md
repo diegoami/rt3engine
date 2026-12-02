@@ -37,7 +37,7 @@ editor/oracle session, **L** a multi-change program. All estimates are
 | G9 | UI asset formats: `.win`, `.imb`, DDS, the 2D building sprites | none (M9 draws its own) | M–L | [#143](https://github.com/diegoami/rt3engine/issues/143) |
 | G10 | `RT3.lng` string-ID map for client messages | none (own strings work) | S | [#144](https://github.com/diegoami/rt3engine/issues/144) |
 | G11 | Terrain surface: water, per-cell arrays, trees, ground types | none (C4 shades by height; water by the declared rule) | M | [#145](https://github.com/diegoami/rt3engine/issues/145) |
-| G12 | Session digest coverage: AI schedule, order-derived state, order ticks | **C3 blocks** | S | [#147](https://github.com/diegoami/rt3engine/issues/147) |
+| G12 | Session digest coverage: order-derived state, order ticks, one horizon (AI schedule done, PR #150) | **C3 blocks** | S | [#147](https://github.com/diegoami/rt3engine/issues/147) |
 
 **Attack first:** G2 (small, and it lands the station–track relation as a
 test), then G1 (C1's editor step), then G3. G1 is the only reverse-engineering
@@ -301,24 +301,27 @@ gap on a claim's critical path.
 ## G12 — resume state outside the session digest
 
 - **Needed for:** C3's bit-for-bit resume and the client's resume toast.
-- **Current state:** C3 requires the session digest to cover the AI trip
-  schedule (`player_next_start`, `competitor_next_start`), which
-  `Session::state_line` does not yet include. Nor does that text include any
-  order-derived state: the player's track paths, bought consists, chain
-  bindings or running schedules (`crates/engine/src/session.rs`), so two
-  different accepted builds at the same tick would share a digest. #112 covers
+- **Current state:** as of session version 2 (PR #150) the digest covers the
+  AI trip schedule (`player_next_start`, `competitor_next_start`); what it
+  covers, field by field, is in
+  [session-digest-v1.md](evidence/session-digest-v1.md). It does not yet
+  cover order-derived state: the session's world, path, rail-line schedule
+  and consist are held but not hashed today, and the client's track paths,
+  bought consists, chain bindings and running schedules do not exist yet, so
+  two different accepted builds at the same tick would share a digest. #112 covers
   transactional writes but not the digest's coverage. The design adds order
   ticks (`at_tick`) to the log so replay reproduces elapsed play (design
   section 5).
-- **How to obtain (S):** add the AI counters and the order-derived state to
-  the canonical session text, and update the golden digests with the reason
+- **How to obtain (S):** add the order-derived state to the canonical session
+  text (the AI counters are done), and update the golden digests with the reason
   stated; add the perturbation test C3 names, plus a test that two different
   accepted builds at the same tick give different digests; document the
   digest's coverage field by field in one evidence doc; record `at_tick` in
   the joined log; replace the separate tick and economy-month bounds with one
   month horizon (or none) and make a horizon change a logged
   `SetHorizon {months}` order that raises both (design section 5).
-- **Tracking:** [#147](https://github.com/diegoami/rt3engine/issues/147),
+- **Tracking:** [#147](https://github.com/diegoami/rt3engine/issues/147)
+  (part 1, the AI counters, is PR #150),
   labelled `re` and `p1` as #134 requires for every gap. It is engine work on
   our own declared state rather than reverse engineering; the issue says so.
 - View state (pan, zoom, selection, tool) stays deliberately **outside** the
