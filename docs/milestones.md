@@ -320,7 +320,9 @@ Claims, each naming the check that proves it:
   in PR #130 (`rt3ctl map buildings`, `docs/evidence/gmp-building-markers-v1.md`,
   whose rotation meaning is stated *not corroborated*), the heading of a
   marker (zero direction and turning sense) is corroborated against an
-  independent source (an editor or oracle correlation in the style of #58),
+  independent source (an editor or oracle correlation: a controlled step sequence that places
+  a marker with a known orientation and the value read back, as in the
+  editor experiment of `docs/evidence/gmp-cities-v1.md`),
   recorded in `docs/evidence/`; track and station orientation fields are
   decoded or stated open (#62). Check: the evidence doc names the independent
   source and a reproduction command, and a test over the private fixtures
@@ -336,8 +338,9 @@ Claims, each naming the check that proves it:
   list, refusals with named reasons) and `cargo tree -p <crate>` showing no
   graphics or window crate.
 - **C3 — Joined, resumable session.** A boot from an original save and the
-  order log drive one session; its checkpoint covers the joined state (the M6
-  `OrderState` limits in `orders-v1.md` closed or declared in the report);
+  order log drive one session; its checkpoint covers the joined state: the economy, company and AI
+  state that the M6 `OrderState` checkpoint excludes (`orders-v1.md`, *Open*)
+  are part of it, with none left as a declared gap;
   order-log and checkpoint writes are transactional (#112). The compared hash
   is the session snapshot digest (the canonical text of `Session`, surfaced as
   `state_sha256` by the observer), not the order-state digest, which excludes
@@ -349,13 +352,20 @@ Claims, each naming the check that proves it:
 - **C4 — 2D view.** The client renders shaded terrain, oriented building
   footprints, track and trains from the session; unverified orientation is
   drawn with the `declared` tag. A deterministic offscreen render path exists
-  for gates. Check: a frame-hash test on a committed synthetic scenario (no private
-  fixtures, so it cannot skip) against a committed golden hash, plus the same
-  test over a private-fixture scenario that is reported as skipped without the
-  fixtures and never counted as the C4 evidence; and a Windows build-and-run
-  on the owner's native Windows host with the same scenario, recording the
-  command, the build output, a screenshot and the frame hash in
-  `docs/evidence/m9-windows-run.md`, which must equal the Linux golden hash.
+  for gates: a CPU rasteriser using integer arithmetic only, so its output is
+  bit-identical on every platform; the live window may use another backend
+  and is not hash-checked. The milestone includes a committed synthetic
+  scenario file (declared text format) holding a small heightfield, at least
+  two oriented footprints (one at a non-multiple of 90°), a track and a
+  train. Check: a frame-hash test over that scenario against a committed
+  golden hash, which also moves a footprint, the track and the train in turn
+  and asserts the hash changes each time (so a missing element fails); the
+  test needs no private fixtures and cannot skip. A private-fixture scenario
+  test may also run, reported as skipped without the fixtures, and is never
+  counted as C4 evidence. On the owner's native Windows host the same
+  offscreen command runs and its hash must equal the Linux golden hash, and
+  a screenshot of the live window is recorded; command, build output, hash
+  and screenshot go to `docs/evidence/m9-windows-run.md`.
 - **C5 — Interactive build and dispatch.** Input in the client produces
   validated build and dispatch orders in the log; no building footprint may
   be crossed by laid track; the crossing refusal is asserted against footprints
