@@ -602,7 +602,8 @@ in section 10, item 4.
 - **The digest covers order-derived state.** The session snapshot digest (C3)
   must distinguish every accepted order's effect, not only the clock, the
   companies, the trains, the economy and the AI next-start counters that
-  `Session::state_line` covers today (session version 2,
+  `Session::state_line` covers today (session version 3, which also hashes
+  the horizon and each applied session order with its tick,
   [session-digest-v1.md](evidence/session-digest-v1.md)): the player's
   declared track paths, bought consists, and each train's chain binding
   and running schedule (stops, dwell). Check: two sessions that differ only

@@ -1,4 +1,4 @@
-# Session digest coverage, version 2
+# Session digest coverage, version 3
 
 The session snapshot digest (`state_sha256` in the observer, `Session::state_digest`
 in `crates/engine/src/session.rs`) is the SHA-256 of `Session::state_line`.
@@ -9,20 +9,58 @@ claim C3 compares this digest, so this page says what it covers.
 
 | Line | Fields |
 |---|---|
-| `version` | `SESSION_VERSION` (2) |
-| `rules` | ticks per month, months, seed, fare per car trip, cost per tick, cost per unit, initial cash, competitor start tick, competitor interval |
-| `tick` | session tick, economy month, `horizon_ticks` |
+| `version` | `SESSION_VERSION` (3) |
+| `rules` | ticks per month, boot horizon in months, seed, fare per car trip, cost per tick, cost per unit, initial cash, competitor start tick, competitor interval |
+| `tick` | session tick, economy month, the horizon in force in months or `none` (version 3; version 2 held the clock bound in ticks) |
 | `company` (player, competitor) | cash, revenue, costs, trips, first profitable trip |
 | `train` (player, competitor) | movement tick, distance, speed, stopped, piece, position, or `idle` |
 | `schedule` | the AI next-start counters `player_next_start`, `competitor_next_start` (added in version 2); not the rail line's `Session.schedule` stops, see below |
 | `cargo` | count, then name, stock, price per cargo |
+| `orders` | count, then one `order <at_tick> <canonical order>` line per applied session order, in order (version 3); today the only session order is `set-horizon <months or none>` |
+
+## Session orders and replay
+
+Declared engine rules (`crates/engine/src/session.rs`), from the client
+design's section 5 ([m9-client-ui.md](../m9-client-ui.md)):
+
+- **One horizon.** `Session.horizon_months` bounds the clock and the economy
+  together: the clock stops at `horizon_months × ticks_per_month`, and the
+  economy steps a month only while its month is below `horizon_months`.
+  `None` is unbounded. A session boots with `rules.months`, so a bounded run
+  behaves as before this change.
+- **Session orders.** `Session::apply` applies an order at the current tick
+  and records it with that tick (`at_tick`). The only one today is
+  `SetHorizon {months}`, which raises the horizon (`None` removes it). It is
+  refused with `HorizonNotRaised` unless it raises it: a month count above the
+  current one, or none while a bound is in force. A refused order changes
+  nothing. Removing the bound through an order is a declared extension of the
+  design's `SetHorizon {months}`.
+- **Replay.** `Session::replay(boot, orders, to_tick)` steps the boot session
+  to each order's `at_tick`, applies it, and steps to `to_tick`. It fails
+  with a named reason: `Backwards` (a tick before the session's),
+  `HorizonReached` (the horizon stopped the clock first) or `Refused`. So a
+  log that drops a horizon raise fails before the clock passes the old
+  bound.
+
+Checks, all in `crates/engine/tests/session.rs` and fixture-free:
+`one_horizon_bounds_the_clock_and_the_economy` (the economy month passes the
+old bound after a raise; unbounded after removal),
+`a_horizon_that_is_not_raised_is_refused_and_changes_nothing`,
+`replay_of_timed_orders_matches_the_live_run` (also resuming from a
+checkpoint between the orders), `replay_refuses_with_named_reasons` and
+`session_digest_covers_the_applied_orders`.
+
+The CLI does not write or read session orders yet: the joined checkpoint and
+log are C3 work, and #112 covers their transactional writes.
 
 ## Not covered
 
-- Order-derived state of the interactive client (track paths laid, consists
-  bought, chain bindings, running schedules) does not exist in `Session` yet;
-  it belongs to the client slice and must be added to this text when it does
-  (issue 147, design section 5).
+- The client's build, buy and dispatch orders are not session orders yet
+  (see *Session orders and replay*). When each becomes one it joins the
+  `orders` lines, and any state it adds that is not a function of the boot
+  state and the order list needs its own line
+  ([#147](https://github.com/diegoami/rt3engine/issues/147), design
+  section 5).
 - The boot-declared scenario: the map/world, the path, the rail line's
   schedule (`Session.schedule`, its stops) and the consist are not hashed.
   They are constant across the sessions C3 compares, but two sessions that
@@ -39,3 +77,13 @@ claim C3 compares this digest, so this page says what it covers.
   alone (reverting both edits reproduces the old golden).
   `session_digest_covers_the_ai_schedule` shows that changing only one
   next-start counter changes the digest.
+- Version 3 (2026-12-02, [#147](https://github.com/diegoami/rt3engine/issues/147))
+  changes the `version` line, puts the horizon in months (or `none`) on the
+  `tick` line in place of the clock bound in ticks, and adds the `orders`
+  lines. Every session digest changes. Rebuilding the version 2 text from the
+  version 3 text of `session_digest_is_stable` (version number, horizon times
+  ticks per month, no `orders` lines) reproduces its version 2 golden, so the
+  goldens in the engine, boot and observe tests and the regenerated
+  save-entry evidence changed for these edits alone; every non-digest
+  assertion in those tests is unchanged. `session_digest_covers_the_applied_orders`
+  shows that one accepted order, or its tick, changes the digest.

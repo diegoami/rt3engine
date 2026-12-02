@@ -406,7 +406,10 @@ pub fn run(boot: Boot) -> ExitCode {
         }
         println!("state_sha256 {}", end.digest);
         if end.finished {
-            println!("stop horizon {} ticks reached", session.horizon_ticks);
+            println!(
+                "stop horizon {} ticks reached",
+                session.horizon_ticks().unwrap_or(session.tick)
+            );
         }
     }
     ExitCode::SUCCESS

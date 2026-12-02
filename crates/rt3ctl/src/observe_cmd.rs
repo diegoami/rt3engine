@@ -380,8 +380,8 @@ fn handle_connection(
             let state = json!({
                 "tick": session.tick,
                 "month": session.month(),
-                "months": session.rules.months,
-                "horizon_ticks": session.horizon_ticks,
+                "months": session.horizon_months,
+                "horizon_ticks": session.horizon_ticks(),
                 "running": *running,
                 "speed": *speed,
                 "companies": {

@@ -17,14 +17,15 @@ use crate::schedule::{Consist, Schedule, Station, Stop, Train, DEFAULT_DWELL_TIC
 use crate::world::World;
 
 /// Declared live-session version.
-pub const SESSION_VERSION: u32 = 2;
+pub const SESSION_VERSION: u32 = 3;
 
 /// Session-level declared rules.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SessionRules {
     /// Ticks per simulated economy month.
     pub ticks_per_month: u32,
-    /// Simulated months in the bounded run.
+    /// The boot horizon in months: the session's clock and economy both stop
+    /// there until a [`SessionOrder::SetHorizon`] raises it.
     pub months: u32,
     /// Economy seed.
     pub seed: u64,
@@ -157,7 +158,69 @@ pub struct Session {
     pub player_next_start: u64,
     pub competitor_next_start: u64,
     pub tick: u64,
-    pub horizon_ticks: u64,
+    /// The one horizon, in months, bounding the clock and the economy
+    /// together; `None` is unbounded. It starts at `rules.months` and changes
+    /// only through [`SessionOrder::SetHorizon`].
+    pub horizon_months: Option<u32>,
+    /// The orders applied since boot, each with the tick it was applied at.
+    pub orders: Vec<TimedOrder>,
+}
+
+/// A change to session state made during play, applied at the session's
+/// current tick and kept with that tick (`docs/m9-client-ui.md`, section 5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SessionOrder {
+    /// Raises the horizon to `months`, or removes it with `None`. Both the
+    /// clock and the economy bounds move at once.
+    SetHorizon { months: Option<u32> },
+}
+
+impl SessionOrder {
+    /// The order's canonical text, as hashed in [`Session::state_line`].
+    pub fn canonical(&self) -> String {
+        match self {
+            SessionOrder::SetHorizon { months } => {
+                format!("set-horizon {}", horizon_text(*months))
+            }
+        }
+    }
+}
+
+/// An applied order and the session tick it was applied at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TimedOrder {
+    pub at_tick: u64,
+    pub order: SessionOrder,
+}
+
+/// Why a session order was refused. A refused order changes nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Refusal {
+    /// `SetHorizon` must raise the horizon: a month count above the current
+    /// one, or none (unbounded) while a bound is in force.
+    HorizonNotRaised {
+        current: Option<u32>,
+        requested: Option<u32>,
+    },
+}
+
+/// Why a replay failed. `index` names the order (`None`: the end tick).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReplayError {
+    /// The tick is before the session's tick: replay only steps forward.
+    Backwards {
+        index: Option<usize>,
+        at_tick: u64,
+        tick: u64,
+    },
+    /// The horizon stopped the clock at `tick`, before `at_tick`.
+    HorizonReached {
+        index: Option<usize>,
+        at_tick: u64,
+        tick: u64,
+    },
+    /// The order was refused at its tick.
+    Refused { index: usize, refusal: Refusal },
 }
 
 impl Session {
@@ -180,7 +243,6 @@ impl Session {
             ticks_per_month: rules.ticks_per_month,
             ..ModelRules::default()
         };
-        let horizon_ticks = u64::from(rules.months) * u64::from(rules.ticks_per_month);
         let economy = Economy::new(&world, economy_rules, rules.seed);
         let player = Company::new("player", rules.company.initial_cash);
         let competitor = Company::new("competitor", rules.company.initial_cash);
@@ -199,7 +261,8 @@ impl Session {
             player_next_start: 0,
             competitor_next_start: rules.policy.start_tick,
             tick: 0,
-            horizon_ticks,
+            horizon_months: Some(rules.months),
+            orders: Vec::new(),
         })
     }
 
@@ -325,7 +388,8 @@ impl Session {
         Some((session, start))
     }
 
-    /// Resets to tick 0 with the same world, scenario, seed and rules.
+    /// Resets to tick 0 with the same world, scenario, seed and rules, the
+    /// boot horizon and no orders.
     pub fn reset(&mut self) {
         let economy_rules = ModelRules {
             ticks_per_month: self.rules.ticks_per_month,
@@ -343,11 +407,82 @@ impl Session {
         self.player_next_start = 0;
         self.competitor_next_start = self.rules.policy.start_tick;
         self.tick = 0;
+        self.horizon_months = Some(self.rules.months);
+        self.orders.clear();
+    }
+
+    /// The clock's bound in ticks: the horizon in months times ticks per
+    /// month, or `None` when unbounded.
+    pub fn horizon_ticks(&self) -> Option<u64> {
+        self.horizon_months
+            .map(|months| u64::from(months) * u64::from(self.rules.ticks_per_month))
+    }
+
+    /// Applies `order` at the current tick and records it with that tick.
+    pub fn apply(&mut self, order: SessionOrder) -> Result<(), Refusal> {
+        match order {
+            SessionOrder::SetHorizon { months } => {
+                let raised = match (self.horizon_months, months) {
+                    (Some(current), Some(requested)) => requested > current,
+                    (Some(_), None) => true,
+                    (None, _) => false,
+                };
+                if !raised {
+                    return Err(Refusal::HorizonNotRaised {
+                        current: self.horizon_months,
+                        requested: months,
+                    });
+                }
+                self.horizon_months = months;
+            }
+        }
+        self.orders.push(TimedOrder {
+            at_tick: self.tick,
+            order,
+        });
+        Ok(())
+    }
+
+    /// Replays `orders` over `boot`: steps to each order's `at_tick`, applies
+    /// it, and finally steps to `to_tick`. The result equals the live session
+    /// that applied the same orders at the same ticks and stopped at
+    /// `to_tick`.
+    pub fn replay(
+        mut boot: Session,
+        orders: &[TimedOrder],
+        to_tick: u64,
+    ) -> Result<Session, ReplayError> {
+        for (index, timed) in orders.iter().enumerate() {
+            boot.step_to(Some(index), timed.at_tick)?;
+            boot.apply(timed.order.clone())
+                .map_err(|refusal| ReplayError::Refused { index, refusal })?;
+        }
+        boot.step_to(None, to_tick)?;
+        Ok(boot)
+    }
+
+    fn step_to(&mut self, index: Option<usize>, at_tick: u64) -> Result<(), ReplayError> {
+        if at_tick < self.tick {
+            return Err(ReplayError::Backwards {
+                index,
+                at_tick,
+                tick: self.tick,
+            });
+        }
+        self.step_ticks(at_tick - self.tick);
+        if self.tick != at_tick {
+            return Err(ReplayError::HorizonReached {
+                index,
+                at_tick,
+                tick: self.tick,
+            });
+        }
+        Ok(())
     }
 
     /// Advances the run by one fixed tick, if the horizon allows.
     pub fn step(&mut self) {
-        if self.tick >= self.horizon_ticks {
+        if self.finished() {
             return;
         }
         self.tick += 1;
@@ -356,7 +491,9 @@ impl Session {
         if self
             .tick
             .is_multiple_of(u64::from(self.rules.ticks_per_month))
-            && self.economy.month() < self.rules.months
+            && self
+                .horizon_months
+                .is_none_or(|months| self.economy.month() < months)
         {
             self.economy.step_month();
         }
@@ -365,7 +502,7 @@ impl Session {
     /// Advances `ticks` ticks, stopping at the horizon.
     pub fn step_ticks(&mut self, ticks: u64) {
         for _ in 0..ticks {
-            if self.tick >= self.horizon_ticks {
+            if self.finished() {
                 break;
             }
             self.step();
@@ -374,7 +511,8 @@ impl Session {
 
     /// True once the horizon has been reached.
     pub fn finished(&self) -> bool {
-        self.tick >= self.horizon_ticks
+        self.horizon_ticks()
+            .is_some_and(|horizon| self.tick >= horizon)
     }
 
     /// Completed economy months.
@@ -468,7 +606,7 @@ impl Session {
             "tick {} {} {}\n",
             self.tick,
             self.economy.month(),
-            self.horizon_ticks
+            horizon_text(self.horizon_months)
         ));
         for (label, company, train) in [
             ("player", &self.player, &self.player_train),
@@ -516,6 +654,14 @@ impl Session {
                 escape(&cargo.name),
                 cargo.stock,
                 cargo.price
+            ));
+        }
+        out.push_str(&format!("orders {}\n", self.orders.len()));
+        for timed in &self.orders {
+            out.push_str(&format!(
+                "order {} {}\n",
+                timed.at_tick,
+                timed.order.canonical()
             ));
         }
         out
@@ -618,6 +764,13 @@ fn saved_route_path(save: &SaveGame, path: &Path) -> Option<(Path, Schedule, Sav
             current_destination: route.current_destination,
         },
     ))
+}
+
+fn horizon_text(months: Option<u32>) -> String {
+    match months {
+        Some(months) => months.to_string(),
+        None => "none".to_string(),
+    }
 }
 
 fn escape(text: &str) -> String {

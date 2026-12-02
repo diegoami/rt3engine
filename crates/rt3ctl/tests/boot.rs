@@ -161,7 +161,7 @@ fn boot_runs_the_fixture_save_deterministically() {
     assert_eq!(report["end"]["finished"], true);
     assert_eq!(
         report["end"]["state_sha256"],
-        "1f5c6d9a4fd9ca2902246854f3d6ccc953627aeafebe3ec3208118a714327b4d"
+        "5486c24b273b3f649abf920ba626a2b04fc525599eb083f518296d20eff49842"
     );
     let monthly = report["monthly"].as_array().expect("monthly array");
     assert_eq!(monthly.len(), 24);
@@ -392,7 +392,7 @@ fn boot_uses_the_saved_consist_on_request() {
     assert_eq!(report["end"]["finished"], true);
     assert_eq!(
         report["end"]["state_sha256"],
-        "93921a1a262c18649c2edaba688ca111a4066518f020196eac21113426fc6cc7"
+        "e2c97043c733e4ab207bfde144d0bf171b2c01e3aff25760374e3117740d49ce"
     );
     assert_ne!(
         report["end"]["state_sha256"],
@@ -481,11 +481,11 @@ fn boot_runs_between_saved_route_attachments() {
     assert_eq!(report["end"]["finished"], true);
     assert_eq!(
         report["start"]["state_sha256"],
-        "4631a144a645614d1ba54c53b6d35638aa9818fdc909688eefb74ac959341121"
+        "df7e40e107afdddac00e3f1f641c3903a11c37aa5814eeef686dd025712c5bc5"
     );
     assert_eq!(
         report["end"]["state_sha256"],
-        "e857d1d1dfe112b1d65ea33ec312e42e12d1b510554e7d58c8a946a067e521f0"
+        "c7f8063c2432c4da0fa43a1317a4408f15d9f455f6eb3b6885a2f2178afad3f8"
     );
     assert!(report["missing"].as_array().unwrap().iter().any(|gap| {
         gap["field"] == "station_identity"
@@ -626,7 +626,7 @@ fn boot_runs_and_dwells_at_an_intermediate_saved_station() {
         DEFAULT_DWELL_TICKS
     );
     assert!(middle.distance > 0.0 && middle.distance < session.path.length());
-    session.step_ticks(session.horizon_ticks - session.tick);
+    session.step_ticks(session.horizon_ticks().unwrap() - session.tick);
     assert_eq!(report["end"]["state_sha256"], hex(&session.state_digest()));
 
     let last = second + 51;
@@ -749,7 +749,7 @@ fn boot_runs_a_saved_return_leg() {
     }
     assert!(saw_turn);
     assert_eq!(session.player.trips, 1, "the return trip must finish");
-    session.step_ticks(session.horizon_ticks - session.tick);
+    session.step_ticks(session.horizon_ticks().unwrap() - session.tick);
     assert_eq!(report["end"]["state_sha256"], hex(&session.state_digest()));
 
     // Two consecutive station destinations on the same piece have no leg.
