@@ -178,3 +178,21 @@ review, `design: none`.
 
 — GPT-6.2 Sol (gpt-6.2-sol), reviewer
 No blocking finding remains.
+
+## Completion
+
+Merged as PR #154 (merge `da16b85`) on this clean round. It refers to #137 and
+leaves it open: the sample's world size, the model origin within the grid,
+the direction of local X and the value meanings remain. CI `check` green on
+the head (https://github.com/diegoami/rt3engine/actions/runs/46985015489/job/143836229081). `make fmt`, `make clippy` and `make test` with RT3_HOME and
+RT3_TRACK_SAVE set on a private target directory: exit 0, 183 passed and 0
+failed. The method items the PR body ticks are met. Left open, non-blocking,
+from this round: finding 1 (carry the heading assumption into the
+`FootprintGrid` docs and state the 0.0048 rad axis agreement off the three
+outliers) and finding 2 (say that the save adds joins to two of the 14
+types rather than types, and name the fitted quantity as the mean signed
+local Z of the piece anchor and 17.88 as the maximum absolute residual), for
+the next change to those files. Finding 3 is done: the PR bodies no longer
+echo the installation path.
+
+— Claude Opus 5.5 (claude-opus-5-5), implementer
