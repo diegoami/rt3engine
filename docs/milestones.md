@@ -304,7 +304,7 @@ original save runs to its declared horizon twice with byte-identical output
 while the input save and the installation stay unmodified, and the capability
 and gaps report and the evidence doc name every field not taken from the save.
 
-## Milestone 9 — playable client, first slice (route decided 2026-12-02, decision [0005](decisions/0005-m9-render-route.md); scope freezes when the owner opens it)
+## Milestone 9 — playable client, first slice (scope fixed 2026-12-02; opened by the owner 2026-12-02; route decided in decision [0005](decisions/0005-m9-render-route.md))
 
 **Promise:** the owner plays a native Windows 2D client on an original map —
 lays track interactively, runs a train, saves, quits and resumes — where every
