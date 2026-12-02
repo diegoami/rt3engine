@@ -7,6 +7,7 @@
 //! the sparse blob collection. Each section may carry an opaque trailer block
 //! between its ending tags; its meaning is not inferred.
 
+use crate::buildings::BuildingMarker;
 use crate::fixed::{self, FixedBlobCollection, FixedBlobRecord, Spec as FixedSpec};
 use crate::sparse::{self, SparseBlobCollection, SparseBlobRecord, Spec as SparseSpec};
 
@@ -361,6 +362,110 @@ pub fn track_station_slot(record: &SparseBlobRecord) -> Option<Option<u32>> {
     decode_optional_slot(slot_word(&record.data, 0x222)?)
 }
 
+/// Byte offsets of a track piece's four measured corner triples
+/// (`docs/evidence/rail-v1.md`, *Measured track footprint correction*).
+pub const TRACK_CORNER_OFFSETS: [usize; 4] = [20, 32, 44, 56];
+
+/// A track piece's measured footprint.
+///
+/// `anchor` is the two-component value at `+12/+16`, the centroid of the
+/// corners in components 0 and 2 (world `x` and `z`). The corners start at
+/// [`TRACK_CORNER_OFFSETS`]; corners 0–1 form the edge that joins the
+/// reversed corners 3–2 of the next piece. The middle component is not
+/// decoded (it is consistent with elevation).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TrackFootprint {
+    pub anchor: [f32; 2],
+    pub corners: [[f32; 3]; 4],
+}
+
+impl TrackFootprint {
+    /// The piece axis in world `(x, z)`: from the midpoint of the edge of
+    /// corners 0–1 to the midpoint of the edge of corners 2–3. Which end is
+    /// the front is not decoded; the sign follows the stored corner order.
+    pub fn axis(&self) -> [f64; 2] {
+        let [a, b, c, d] = self.corners.map(|corner| corner.map(f64::from));
+        [
+            (c[0] + d[0] - a[0] - b[0]) / 2.0,
+            (c[2] + d[2] - a[2] - b[2]) / 2.0,
+        ]
+    }
+}
+
+/// Decodes a track record's anchor and corners; `None` when the blob is
+/// short or a value is not finite.
+pub fn track_footprint(record: &SparseBlobRecord) -> Option<TrackFootprint> {
+    fn word(data: &[u8], offset: usize) -> Option<f32> {
+        let value = f32::from_le_bytes(data.get(offset..offset + 4)?.try_into().ok()?);
+        value.is_finite().then_some(value)
+    }
+    let data = &record.data;
+    let mut corners = [[0.0f32; 3]; 4];
+    for (corner, offset) in corners.iter_mut().zip(TRACK_CORNER_OFFSETS) {
+        *corner = [
+            word(data, offset)?,
+            word(data, offset + 4)?,
+            word(data, offset + 8)?,
+        ];
+    }
+    Some(TrackFootprint {
+        anchor: [word(data, 12)?, word(data, 16)?],
+        corners,
+    })
+}
+
+/// A station record joined to its building marker and its attached track
+/// piece (`docs/evidence/rail-v1.md`, *Station buildings*).
+#[derive(Debug, Clone, PartialEq)]
+pub struct StationBuilding<'a> {
+    pub links: StationLinks,
+    /// The marker whose slot is the station's building slot (`+0x04`).
+    pub marker: BuildingMarker<'a>,
+    /// The footprint of the piece in the station's track slot (`+0x08`);
+    /// `None` when the station names no track slot.
+    pub track: Option<TrackFootprint>,
+}
+
+/// Joins every saved station to its building marker and attached track piece.
+///
+/// `None` when a collection does not read, or when a station names a building
+/// slot with no marker or a track slot with no readable piece: the join is
+/// total or absent.
+pub fn station_buildings(bytes: &[u8]) -> Option<Vec<StationBuilding<'_>>> {
+    let stations = stations(bytes)?;
+    if stations.records.is_empty() {
+        return Some(Vec::new());
+    }
+    let buildings = crate::buildings::read(bytes)?;
+    let markers = crate::buildings::read_markers(bytes, &buildings)?;
+    let track = track(bytes)?;
+    stations
+        .records
+        .iter()
+        .map(|record| {
+            let links = station_links(record)?;
+            let marker = markers
+                .iter()
+                .find(|marker| marker.slot == links.building_slot as usize)?
+                .clone();
+            let track = match links.track_slot {
+                None => None,
+                Some(slot) => Some(track_footprint(
+                    track
+                        .records
+                        .iter()
+                        .find(|piece| piece.slot == slot as usize)?,
+                )?),
+            };
+            Some(StationBuilding {
+                links,
+                marker,
+                track,
+            })
+        })
+        .collect()
+}
+
 fn slot_word(bytes: &[u8], offset: usize) -> Option<u32> {
     Some(u32::from_le_bytes(
         bytes.get(offset..offset + 4)?.try_into().ok()?,
@@ -538,52 +643,18 @@ mod tests {
         }
     }
 
-    /// Measured corner geometry of one track record: the anchor pair at blob
-    /// offsets `+12/+16` and the four corner triples at `+20/+32/+44/+56`.
-    ///
-    /// This is the measured framing of the [#62] geometry decode; the
-    /// production graph keeps reading its declared origin triple at `+12`.
-    ///
-    /// [#62]: https://github.com/diegoami/rt3engine/issues/62
-    struct PieceCorners {
-        anchor: [f32; 2],
-        corners: [[f32; 3]; 4],
-    }
-
-    impl PieceCorners {
-        fn horizontal_center_error(&self) -> f64 {
-            let [center_x, center_y] = [0, 2].map(|axis| {
-                let sum: f64 = self
-                    .corners
-                    .iter()
-                    .map(|point| f64::from(point[axis]))
-                    .sum();
-                sum / 4.0
-            });
-            (f64::from(self.anchor[0]) - center_x).hypot(f64::from(self.anchor[1]) - center_y)
-        }
-    }
-
-    fn piece_corners(data: &[u8]) -> Option<PieceCorners> {
-        fn word(data: &[u8], offset: usize) -> Option<f32> {
-            let value = f32::from_le_bytes(data.get(offset..offset + 4)?.try_into().ok()?);
-            value.is_finite().then_some(value)
-        }
-        fn triple(data: &[u8], offset: usize) -> Option<[f32; 3]> {
-            Some([
-                word(data, offset)?,
-                word(data, offset + 4)?,
-                word(data, offset + 8)?,
-            ])
-        }
-        let mut corners = [[0.0f32; 3]; 4];
-        for (corner, offset) in corners.iter_mut().zip([20, 32, 44, 56]) {
-            *corner = triple(data, offset)?;
-        }
-        Some(PieceCorners {
-            anchor: [word(data, 12)?, word(data, 16)?],
-            corners,
-        })
+    /// Distance in world `(x, z)` from a footprint's anchor to the centroid
+    /// of its four corners.
+    fn horizontal_center_error(piece: &TrackFootprint) -> f64 {
+        let [center_x, center_z] = [0, 2].map(|axis| {
+            let sum: f64 = piece
+                .corners
+                .iter()
+                .map(|point| f64::from(point[axis]))
+                .sum();
+            sum / 4.0
+        });
+        (f64::from(piece.anchor[0]) - center_x).hypot(f64::from(piece.anchor[1]) - center_z)
     }
 
     #[test]
@@ -1145,6 +1216,45 @@ mod tests {
     }
 
     #[test]
+    fn decodes_track_footprints_and_their_axis() {
+        let mut data = vec![0u8; 68];
+        let mut put = |offset: usize, value: f32| {
+            data[offset..offset + 4].copy_from_slice(&value.to_le_bytes())
+        };
+        // A 30 by 10 piece centred at (100, 200), corners 0-1 at x = 85 and
+        // corners 2-3 at x = 115; the middle component differs per edge.
+        put(12, 100.0);
+        put(16, 200.0);
+        for (offset, [x, y, z]) in TRACK_CORNER_OFFSETS.into_iter().zip([
+            [85.0, 1.0, 195.0],
+            [85.0, 1.0, 205.0],
+            [115.0, 2.0, 205.0],
+            [115.0, 2.0, 195.0],
+        ]) {
+            put(offset, x);
+            put(offset + 4, y);
+            put(offset + 8, z);
+        }
+        let record = |data: Vec<u8>| SparseBlobRecord {
+            slot: 1,
+            prefix: [0; 6],
+            data,
+        };
+        let piece = track_footprint(&record(data.clone())).expect("footprint");
+        assert_eq!(piece.anchor, [100.0, 200.0]);
+        assert_eq!(piece.corners[2], [115.0, 2.0, 205.0]);
+        assert_eq!(piece.axis(), [30.0, 0.0]);
+        assert_eq!(horizontal_center_error(&piece), 0.0);
+
+        let mut short = data.clone();
+        short.truncate(67);
+        assert_eq!(track_footprint(&record(short)), None);
+        let mut infinite = data;
+        infinite[48..52].copy_from_slice(&f32::NAN.to_le_bytes());
+        assert_eq!(track_footprint(&record(infinite)), None);
+    }
+
+    #[test]
     fn decodes_station_links_and_missing_slots() {
         let mut record = FixedBlobRecord {
             data: vec![0; STATION_RECORD_BYTES],
@@ -1246,6 +1356,198 @@ mod tests {
         assert_eq!(station_name(&invalid_slot), None);
         record.data.truncate(0x4a8);
         assert_eq!(station_name(&record), None);
+    }
+
+    /// One joined station's measured relation to its track piece.
+    #[derive(Debug, Clone, PartialEq)]
+    struct StationFit {
+        map: String,
+        station_slot: u32,
+        building_type: String,
+        /// Distance in world `(x, z)` from the marker to the piece anchor.
+        anchor_distance: f64,
+        /// Angle between the predicted local `+X` axis `(cos h, -sin h)` and
+        /// the piece axis, modulo π, in radians.
+        axis_error: f64,
+        /// Sign of the cross product piece axis × (marker - anchor): which
+        /// side of the stored corner order the building stands on.
+        side: i8,
+        /// The marker-to-anchor offset in the building's frame: along the
+        /// predicted local `+X` `(cos h, -sin h)` and local `+Z`
+        /// `(sin h, cos h)`.
+        local: [f64; 2],
+    }
+
+    fn station_fits(map: &str, joined: &[StationBuilding<'_>]) -> Vec<StationFit> {
+        fn wrap(angle: f64) -> f64 {
+            let turn = std::f64::consts::TAU;
+            let mut value = angle % turn;
+            if value > std::f64::consts::PI {
+                value -= turn;
+            }
+            if value <= -std::f64::consts::PI {
+                value += turn;
+            }
+            value
+        }
+        joined
+            .iter()
+            .map(|station| {
+                let piece = station.track.expect("attached track piece");
+                let [ax, az] = piece.axis();
+                let heading = f64::from(station.marker.rotation[1]);
+                let axis_error = wrap(2.0 * (-heading - az.atan2(ax))).abs() / 2.0;
+                let dx = f64::from(station.marker.position[0]) - f64::from(piece.anchor[0]);
+                let dz = f64::from(station.marker.position[2]) - f64::from(piece.anchor[1]);
+                let cross = ax * dz - az * dx;
+                let (sin, cos) = heading.sin_cos();
+                let (ox, oz) = (-dx, -dz);
+                let local = [ox * cos - oz * sin, ox * sin + oz * cos];
+                StationFit {
+                    map: map.to_owned(),
+                    station_slot: station.links.station_slot,
+                    building_type: String::from_utf8_lossy(station.marker.fields[0])
+                        .trim_end_matches('\0')
+                        .to_owned(),
+                    anchor_distance: dx.hypot(dz),
+                    axis_error,
+                    side: if cross.abs() < 1e-3 {
+                        0
+                    } else {
+                        cross.signum() as i8
+                    },
+                    local,
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn joins_station_buildings_in_shipped_maps() {
+        let Some(home) = std::env::var_os("RT3_HOME") else {
+            eprintln!("RT3_HOME unset; skipping shipped station building join");
+            return;
+        };
+        let home = std::path::PathBuf::from(home);
+        let mut fits = Vec::new();
+        for directory in ["maps", "Data/Tutorial"] {
+            for entry in fs::read_dir(home.join(directory)).expect("map directory") {
+                let path = entry.expect("map directory entry").path();
+                if !path
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("gmp"))
+                {
+                    continue;
+                }
+                let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+                let bytes = fs::read(&path).unwrap_or_else(|_| panic!("read {name}"));
+                let stations = stations(&bytes).expect("station collection");
+                let joined = station_buildings(&bytes)
+                    .unwrap_or_else(|| panic!("{name}: station building join"));
+                assert_eq!(joined.len(), stations.records.len(), "{name}: total join");
+                fits.extend(station_fits(&name, &joined));
+            }
+        }
+        let mut per_map = std::collections::BTreeMap::<&str, usize>::new();
+        for fit in &fits {
+            *per_map.entry(fit.map.as_str()).or_default() += 1;
+        }
+        assert_eq!(
+            per_map.into_iter().collect::<Vec<_>>(),
+            [
+                ("East Coast, USA", 8),
+                ("Eastern Canada", 1),
+                ("Greenland Growing", 54),
+                ("Japan Trembles", 23),
+                ("Poland", 14),
+                ("Rhodes Unfinished", 1),
+                ("Southern Pacific", 38),
+                ("Tutorial_2", 20),
+                ("War Effort", 63),
+            ]
+        );
+        check_station_fit_relation(&fits);
+    }
+
+    /// The measured station relation (`rail-v1.md`, *Station buildings*):
+    /// every building stands within 100 units of its piece's anchor; off
+    /// three named outliers its predicted local `+X` is parallel to the
+    /// piece modulo π within 0.005 rad, the anchor lies within 3 units of
+    /// the building's local `X` axis, and the track is on a fixed side of the
+    /// building per type at a near-constant distance.
+    fn check_station_fit_relation(fits: &[StationFit]) {
+        const OUTLIERS: [(&str, u32); 3] = [("Poland", 1), ("War Effort", 17), ("War Effort", 62)];
+        let mut outliers = Vec::new();
+        let mut by_type = std::collections::BTreeMap::<&str, Vec<f64>>::new();
+        for fit in fits {
+            assert!(fit.anchor_distance < 100.0, "{fit:?}");
+            if OUTLIERS.contains(&(fit.map.as_str(), fit.station_slot)) {
+                assert!(fit.axis_error >= 0.01, "{fit:?}");
+                outliers.push((fit.map.as_str(), fit.station_slot));
+                continue;
+            }
+            assert!(fit.axis_error < 0.005, "{fit:?}");
+            assert!(fit.local[0].abs() < 3.0, "{fit:?}");
+            by_type
+                .entry(fit.building_type.as_str())
+                .or_default()
+                .push(fit.local[1]);
+        }
+        outliers.sort_unstable();
+        let mut named: Vec<_> = OUTLIERS
+            .iter()
+            .copied()
+            .filter(|outlier| fits.iter().any(|fit| fit.map == outlier.0))
+            .collect();
+        named.sort_unstable();
+        assert_eq!(outliers, named, "off-axis outliers");
+        for (building_type, offsets) in by_type {
+            let low = offsets.iter().copied().fold(f64::INFINITY, f64::min);
+            let high = offsets.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+            assert!(
+                high - low < 0.2,
+                "{building_type}: offset spread {low}..{high}"
+            );
+            if building_type == "Maintenance" {
+                assert!(high < 0.0, "{building_type}: track on local -Z");
+            } else {
+                assert!(
+                    building_type == "ServiceTower" || building_type.contains("Station"),
+                    "unexpected station building type {building_type}"
+                );
+                assert!(low > 0.0, "{building_type}: track on local +Z");
+            }
+        }
+    }
+
+    #[test]
+    fn joins_station_buildings_in_the_populated_save() {
+        let Ok(path) = std::env::var("RT3_TRACK_SAVE") else {
+            eprintln!("RT3_TRACK_SAVE unset; skipping populated station building join");
+            return;
+        };
+        let bytes = fs::read(path).expect("populated save");
+        let joined = station_buildings(&bytes).expect("station building join");
+        let triples: Vec<_> = joined
+            .iter()
+            .map(|station| {
+                (
+                    station.links.station_slot,
+                    station.marker.slot,
+                    station.marker.fields[0],
+                    station.links.track_slot,
+                )
+            })
+            .collect();
+        assert_eq!(
+            triples,
+            [
+                (1, 511, &b"VictorianStationMed\0"[..], Some(3)),
+                (2, 512, &b"VictorianStationMed\0"[..], Some(8)),
+                (3, 513, &b"ServiceTower\0"[..], Some(23)),
+            ]
+        );
+        check_station_fit_relation(&station_fits("populated save", &joined));
     }
 
     #[test]
@@ -1429,8 +1731,8 @@ mod tests {
         let mut pieces = Vec::new();
         for record in &track.records {
             assert_eq!(record.data.len(), 599);
-            let piece = piece_corners(&record.data).expect("piece corners");
-            let error = piece.horizontal_center_error();
+            let piece = track_footprint(record).expect("piece corners");
+            let error = horizontal_center_error(&piece);
             assert!(
                 error < 0.002,
                 "slot {}: centroid error {error}",
@@ -1499,9 +1801,9 @@ mod tests {
             let mut edge_counts = std::collections::BTreeMap::new();
             for record in &collection.records {
                 assert_eq!(record.data.len(), blob_size, "{map}, slot {}", record.slot);
-                let piece = piece_corners(&record.data).expect("piece corners");
+                let piece = track_footprint(record).expect("piece corners");
                 assert!(
-                    piece.horizontal_center_error() < 0.003,
+                    horizontal_center_error(&piece) < 0.003,
                     "{map}, slot {}: track center must match the corners",
                     record.slot
                 );
