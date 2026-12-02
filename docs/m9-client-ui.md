@@ -207,7 +207,24 @@ These rules are the C4 display rule and the C5 refusal geometry.
    on the populated save about 83 terrain cells off its track. The client
    therefore never draws that point. It takes from the snapshot only the
    path segment (piece *pᵢ* to piece *pᵢ₊₁*) and the fraction *f* along it,
-   and maps them onto world geometry:
+   and maps them onto world geometry.
+
+   **Snapshot contract.** Today's observer train JSON carries one graph
+   piece index, the cumulative distance and the legacy point, which is not
+   enough. For each running train the session snapshot must expose:
+   - `path_slots`: the train's path as saved track slots, in travel order.
+     A graph piece index maps to its slot through the order of the track
+     collection's records (`TrackGraph::from_collection`), so the client
+     reaches each piece's quad by slot;
+   - `segment`: the index *i* of the leg *pᵢ → pᵢ₊₁* the train is on;
+   - `fraction`: *f* in `[0, 1]`, the train's distance into that leg over
+     the leg's length, both on the movement model's own (legacy) lengths;
+   - `at_end`: true when the distance has reached the path's end. The pose
+     is then the last piece's world centre, facing along the last leg.
+
+   The engine side (exposing these from `Movement` and `Path`) is C4/C5
+   implementation work ([#149](https://github.com/diegoami/rt3engine/issues/149)).
+   With them the client maps the train onto world geometry:
    - a piece's **world centre** is its anchor `(+12, +16)` read as world
      `(x, z)`. The anchor is the centroid of the corners in `x` and `z` to
      within 0.003 units in every measured record
@@ -220,6 +237,15 @@ These rules are the C4 display rule and the C5 refusal geometry.
    - the elevation `y` is not needed by the north-up 2D view. A later 3D
      layer takes it from the corners once G4 settles that component's
      meaning.
+   - **fallback.** The declared graph joins pieces by proximity and record
+     order and never tests shared edges. When a leg's two quads share no
+     edge, a quad is not convex, or an anchor lies outside its quad, the
+     centre line is the straight segment between the two world centres,
+     drawn in the declared style with a badge naming the reason. The train
+     can then sit off the drawn quads, and the badge says so. On the
+     populated save all 60 legs share an edge and all 61 quads are convex
+     with their anchors inside (round 1 of
+     [PR #151](https://github.com/diegoami/rt3engine/pull/151)).
 
    Player track is laid from world points (section 4), so the same mapping
    holds there trivially. The movement model's path lengths, and so a
@@ -657,7 +683,7 @@ below point to it.
 |---|---|---|
 | `InputEvent` sequences → order list | C2 | the end-to-end sequence of section 4 → exactly `BuildTrackPath`, `BuyTrain`, `AssignSchedule` in that order; click on a chain end, click (vertex), `Enter` → one `BuildTrackPath` with its first point snapped; the same with the Commit button and with a double tap; Esc mid-draft → no order |
 | Each refusal reason in section 4 | C2, C5 | a sequence that triggers it → that enum and no order appended, and the tool stays in the state it was in: a refused start (`InWater`, or `OutsideMap` on the first click) leaves `TrackIdle` with no draft; a refused vertex (`TooSharp`) leaves `TrackDrafting` without that vertex; a refused commit leaves `TrackDrafting` with the draft unchanged |
-| Saved train on its track | C4 | fixture-free: two equal square pieces sharing an edge, whose legacy tuples' third value differs from the anchor `z`; a train at fraction 0.5 of the segment is drawn at the midpoint of the shared edge, so a renderer that reads the movement point as `[x, y, z]` fails. Install-backed (self-skips without `RT3_HOME`): on the populated save, the saved player train at several ticks is drawn inside the union of the quads of its two segment pieces (section 2, item 7) |
+| Saved train on its track | C4 | fixture-free, through the normal path from `Movement` state to the snapshot to the scene builder: two 30-unit square pieces centred at world `(10, 100)` and `(40, 100)`, sharing the edge `x = 25`, so their legacy tuples' third values (the first corners' `x`, −5 and 25) average 10, far from `z = 100`. At `fraction` 0.5 the train is drawn at `(25, 100)`; a renderer that reads the movement point as `[x, y, z]` draws it at `(25, 10)` and fails. Also: at the path's end the pose is the last piece's centre; a pair with no shared edge draws the straight declared segment with its badge. Install-backed (self-skips without `RT3_HOME` and `RT3_TRACK_SAVE`): on the populated save, the saved player train at several ticks is drawn inside the union of the quads of its two segment pieces (section 2, item 7) |
 | `CrossesFootprint` with a rotated footprint | C5 | synthetic footprint at a non-multiple of 90°: a path that clears the **unrotated** footprint (the same rectangle at heading 0) but hits the rotated polygon is refused, and the mirror case passes. This catches a picker that ignores heading |
 | Undo | C2, C5 | build then undo → `RemoveLastBuild` appended; the session digest equals the digest before the build, and the log keeps both orders (if the joined digest is made to cover the order count, the test asserts that instead and says so); undo under a scheduled train → `TrainOnTrack` |
 | Topology refusals | C2, C5 | path ending on an interior piece → `JunctionUnsupported`; closing a loop → `LoopUnsupported`; no snapped end → `Unconnected` |

@@ -141,30 +141,34 @@ revision this record covers.
 — GPT-6.2 Sol (gpt-6.2-sol), reviewer
 One blocking finding remains.
 
-## Completion
+## Merge record (implementer's note, not a completion note)
 
-PR #146 landed at merge commit `27ac598` (head `860086e`) on 2026-12-02 by
-the owner's order, recorded in the
-[PR comment of 19:33:54Z](https://github.com/diegoami/rt3engine/pull/146),
-while this round was running. No round of #146 ended clean. This round's
-blocking finding 16 and its non-blocking findings 17–19 follow the defect
-path: they are recorded in
-[#149](https://github.com/diegoami/rt3engine/issues/149) and fixed by the
-change that lands this file, which carries its own review.
+This is history, not a completion note: `reviews/README.md` reserves that
+section for a clean round, and no round of #146 ended clean.
 
-Done-when of #134, as landed:
+PR #146 merged at `27ac59845b712c8f36b4bda5b145908f08b55dac` (head
+`860086e14e0b7a9d1cf9464581389abeec74a809`) at 2026-12-02T19:33:57Z, while
+this round was running, on the
+[owner's order](https://github.com/diegoami/rt3engine/pull/146#issuecomment-7356374003)
+(19:33:54Z). The CI `check` run listed for that head started at 19:34:03Z
+and finished green at 19:34:25Z, after the merge.
 
-- interface design doc: `docs/m9-client-ui.md`, sections 1–10;
-- gaps register with method, effort and blocking level against C1, C4 and C5:
-  `docs/m9-gaps.md`, G1–G12;
-- one `re` issue per gap: #135–#145 (G1–G11) and #147 (G12), all open;
-- dispositions of #107–#111: design section 8;
-- mockups outside Git: the owner-only artifact the design links;
+#134's done-when at the merge:
+
+- interface design doc: `docs/m9-client-ui.md`, sections 1–10, met;
+- gaps register with method, effort and blocking level against C1, C4 and
+  C5: `docs/m9-gaps.md`, G1–G12, met;
+- one `re` issue per gap: #135–#145 (G1–G11) and #147 (G12), met;
+- dispositions of #107–#111: design section 8, met;
+- mockups outside Git: the owner-only artifact the design links, met;
 - proposed claim adjustments listed for the owner, not applied: design
-  section 10;
-- gates at `860086e`: `make fmt` and `make clippy` clean, `make test` 178
-  passed and 0 failed, CI `check` green;
-- independent fresh-context review with no blocking finding: **not met** at
-  the merge. It is met when the review of the #149 fix ends clean.
+  section 10, met;
+- an independent fresh-context review with no blocking finding: **not met**.
+  This round ended with blocking finding 16.
+
+That result stands for #146. This round's findings 16–19 follow the defect
+path in [#149](https://github.com/diegoami/rt3engine/issues/149), fixed by
+the change that adds this file, under its own review; that review closes the
+follow-up and does not change #146's result.
 
 — Claude Opus 5.5 (claude-opus-5-5), implementer
