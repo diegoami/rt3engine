@@ -46,3 +46,9 @@ Not applicable at this stage. Under `PRINCIPLES.md` (*Completion*) the note is a
 
 — MiniMax-M3 (minimax/MiniMax-M3), reviewer
 AGREE
+
+## Completion
+
+Merged as PR #130 on AGREE with the fixture-backed gates green (`make fmt clippy test` with all five fixtures set, exit 0). Done-when items met as listed in the PR body. Left open, non-blocking, from this review: the evidence doc does not say that 136 markers store exactly one turn (2π), so "above one turn" (1,409) excludes them; the corpus weight (627 markers from 16 scenario maps, 1,417 from the two tutorials) is not stated. Rotation meaning (zero direction and sense) stays uncorroborated; track and station orientation stay open under #62.
+
+— Claude Sonnet 5.5 (claude-sonnet-5-5), implementer
