@@ -68,6 +68,76 @@ Loader: Ghidra `0x00414490` (called per file by the `FindFirstFile` driver
 allocates four `dim_w*dim_h*0x20` cell planes. Observed dims (6,6,48);
 `g[2]` uses 0xFFFF sentinels.
 
+### Building footprint grid
+
+Measured 2026-12-02 for [#137](https://github.com/diegoami/rt3engine/issues/137)
+(M9 gap G3). This is a measured layout, not a decoded one.
+`BuildingType::grid` reads the cell blob at `0xCF` as
+`dim_w × dim_h` tiles of `dim_t × dim_t` four-bit samples:
+- tile after tile in file order, with tile `t` at tile row `t / dim_w` and
+  tile column `t % dim_w`;
+- within a tile, row after row;
+- two samples per byte, the **high nibble first**.
+
+With the observed dims every grid is 288 × 288. A record whose dims give
+an odd sample count has no nibble for its last sample and gets no grid;
+none ships.
+
+**Nibble order.** The two orders give the same value sets and the same
+rows, so the choice rests on spatial coherence. Read high nibble first,
+the 190 grids have 15,201 value changes between horizontally adjacent
+samples; low nibble first, 32,190. High-first has fewer in 145 types and
+more in none; the other 45 tie, being empty or symmetric under the swap.
+Vertical changes are equal under both orders. High-first also makes each
+track lane below a single connected region. A wrong order makes
+neighbouring samples alternate, and high-first is the order that does not.
+
+Read this way:
+
+- The non-zero value sets split the 190 types cleanly: 8 are empty (rulers,
+  smoke), 161 use value 1 alone, `Port` alone uses 1, 2 and 3, and exactly
+  20 use 1 and 4. Those 20 are the track-attached types: the 18 station
+  types (Clpbrd, Kyoto, Persian, SoWest, Tudor and Victorian, each in three
+  sizes), `ServiceTower` and `Maintenance`. `RadioStation` uses value 1
+  alone.
+- In each of the 20, the 4s form one connected lane along the columns,
+  123 to 168 columns long and at most 38 rows deep, crossing every
+  column-tile seam it spans.
+- **Axis.** The lane runs along the columns, and the joined track pieces
+  run along each building's local `X`
+  ([rail-v1.md](rail-v1.md#station-buildings), *Station buildings*). So,
+  under the assumed heading convention, columns follow local `X`. The
+  direction of `X` along the columns is open.
+- **Side.** The lane lies above the grid's centre row for every station
+  and for `ServiceTower`, and below it for `Maintenance`, whose body of 1s
+  straddles the lane. Every joined station and service tower has its
+  track at local `+Z` and every maintenance building at local `−Z`.
+  **Taking the grid's centre as the marker's origin**, rows therefore
+  follow local `−Z`. That assumption is not established: per-type origin
+  rows could fit the opposite direction.
+- **Coverage.** The side comparison covers the 14 types joined in the
+  shipped maps and the populated save, the save alone contributing two of
+  them. The other six station types have grid observations only.
+
+**Scale: open.** One unweighted point per joined type: the mean signed
+local `Z` of its attached pieces' anchors, against `143.5 − lane row`. The
+lane row is the midpoint of the first and last rows holding at least 90 %
+of the widest row's 4s. A straight-line fit with an intercept over the 14
+points gives 2.1931 units per sample, with a largest residual of 17.88
+units, outliers included. Without the three named outliers it gives
+2.1792 and 17.75. So no single affine map from the lane's row to the
+piece anchor fits every type. How the lane relates to the track's
+position, the model origin and the anchor stays open, and no scale is
+claimed. Also open: the meaning of each value, the sign of local `X`, and
+the loader's four cell planes.
+
+With `RT3_HOME` set, run `cargo test -p rt3-kit typed`:
+`check_footprint_grids`, in the install-backed typed check, pins the
+nibble-order comparison, the value sets, the 20 types and their lanes, and
+`reads_the_footprint_grid_tile_by_tile_high_nibble_first` covers the
+layout through `BuildingType::parse` without fixtures, with unequal tile
+counts.
+
 ### `BuildingTypes/*.bca` — 67 files, version 1010
 
 ```text
