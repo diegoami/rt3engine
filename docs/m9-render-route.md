@@ -38,7 +38,7 @@ decision record):** the end target is 3D; most play is zoomed in, so the
 slice must read well at game zoom; building orientation matters (a station sits
 parallel to the track, buildings never overlap, track never crosses a
 building); buildings are sparse and varied (industries, houses, stations);
-and **the owner plays on a native Windows build**, not WSLg.
+and **the owner plays on a native Windows build**, not WSLg. The owner also states that a 2D view is worth building under any route, as an alternative view that may ship in the final game (browser and mobile reach, a map/overview mode); the 2D layer is therefore a product feature, not throwaway work, and Route A's "throwaway" row applies only to a view that is later removed.
 
 ## What the repository already has (facts)
 
