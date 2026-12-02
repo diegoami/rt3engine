@@ -68,6 +68,49 @@ Loader: Ghidra `0x00414490` (called per file by the `FindFirstFile` driver
 allocates four `dim_w*dim_h*0x20` cell planes. Observed dims (6,6,48);
 `g[2]` uses 0xFFFF sentinels.
 
+### Building footprint grid
+
+Measured 2026-12-02 for [#137](https://github.com/diegoami/rt3engine/issues/137)
+(M9 gap G3). This is a measured layout, not a decoded one.
+`BuildingType::grid` reads the cell blob at `0xCF` as
+`dim_w × dim_h` tiles of `dim_t × dim_t` four-bit samples: tile after tile
+in file order, each tile row after row, low nibble first, tile `t` at tile
+row `t / dim_w` and tile column `t % dim_w`. With the observed dims every
+grid is 288 × 288.
+
+Read this way:
+
+- The non-zero value sets split the 190 types cleanly: 8 are empty (rulers,
+  smoke), 161 use value 1 alone, `Port` alone uses 1, 2 and 3, and exactly
+  20 use 1 and 4. Those 20 are the track-attached types: the 18 station
+  types (Clpbrd, Kyoto, Persian, SoWest, Tudor and Victorian, each in three
+  sizes), `ServiceTower` and `Maintenance`. `RadioStation` uses value 1
+  alone.
+- In each of the 20, the 4s form a lane along the columns, 124 to 168
+  columns long and at most 38 rows deep, continuous across tile boundaries.
+  A wrong tile order or nibble order would break it.
+- The lane lies above the grid's centre row for every station and for
+  `ServiceTower`, and below it for `Maintenance`, whose body of 1s
+  straddles the lane. That matches the side of each building on which the
+  joined stations of the shipped maps and the save have their track
+  ([rail-v1.md](rail-v1.md#station-buildings), *Station buildings*): local
+  `+Z` for stations and service towers, local `−Z` for maintenance. So,
+  under the same assumed heading convention, **columns follow local `X`
+  and rows follow local `−Z`**.
+
+Still open: the size of a sample in world units. A straight-line fit of
+the measured track distance against the lane's centre row, over the 14
+types joined in saves, gives about 2.2 units per sample with residuals up
+to 18 units. So the lane's centre is not the track's position, and no scale
+is claimed. Also open: the meaning of each value, where the model's origin
+sits in the grid, the sign of local `X`, and the loader's four cell planes.
+
+With `RT3_HOME` set, run `cargo test -p rt3-kit typed`:
+`check_footprint_grids`, in the install-backed typed check, pins the value
+sets, the 20 types and their lanes, and
+`reads_the_footprint_grid_tile_by_tile_low_nibble_first` covers the layout
+without fixtures.
+
 ### `BuildingTypes/*.bca` — 67 files, version 1010
 
 ```text

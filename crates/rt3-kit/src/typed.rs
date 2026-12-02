@@ -139,6 +139,9 @@ pub struct BuildingType {
     pub u16s: [u16; 2],
     /// Length of the cell blob that follows the fixed header.
     pub blob_len: usize,
+    /// The cell blob read as a sample grid (`docs/evidence/typed-formats-v1.md`,
+    /// *Building footprint grid*).
+    pub grid: FootprintGrid,
     /// Bytes consumed by the whole record (equals the file size).
     pub record_len: usize,
 }
@@ -203,9 +206,66 @@ impl BuildingType {
                 u32_at(d, 0xC7),
             ],
             u16s: [u16_at(d, 0xCB), u16_at(d, 0xCD)],
+            grid: FootprintGrid::from_blob(dims, &d[Self::HEADER..Self::HEADER + blob_len]),
             blob_len,
             record_len,
         })
+    }
+}
+
+/// A building type's cell blob as a grid of four-bit samples.
+///
+/// Measured layout, not decoded: the blob holds `dims.0 × dims.1` tiles of
+/// `dims.2 × dims.2` samples, tile after tile in file order, each tile row
+/// after row, two samples per byte with the low nibble first. Tile `t` sits
+/// at tile row `t / dims.0`, tile column `t % dims.0`. Read this way, the
+/// track lane of every track-attached type runs along the columns,
+/// continuous across tile boundaries. Columns follow the building's local
+/// `X` and rows its local `−Z`; the size of a sample in world units and the
+/// meaning of each value are open.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FootprintGrid {
+    /// Rows: `dims.1 × dims.2`.
+    pub rows: usize,
+    /// Columns: `dims.0 × dims.2`.
+    pub cols: usize,
+    /// Row-major samples, each 0–15.
+    samples: Vec<u8>,
+}
+
+impl FootprintGrid {
+    fn from_blob(dims: (u8, u8, u8), blob: &[u8]) -> FootprintGrid {
+        let (tiles_x, tiles_y, tile) = (dims.0 as usize, dims.1 as usize, dims.2 as usize);
+        let (rows, cols) = (tiles_y * tile, tiles_x * tile);
+        let mut samples = vec![0u8; rows * cols];
+        for (index, byte) in blob.iter().enumerate() {
+            for (half, value) in [(0, byte & 0x0F), (1, byte >> 4)] {
+                let sample = index * 2 + half;
+                let (t, within) = (sample / (tile * tile), sample % (tile * tile));
+                let row = (t / tiles_x) * tile + within / tile;
+                let col = (t % tiles_x) * tile + within % tile;
+                samples[row * cols + col] = value;
+            }
+        }
+        FootprintGrid {
+            rows,
+            cols,
+            samples,
+        }
+    }
+
+    /// The sample at `row`, `col`; `None` outside the grid.
+    pub fn get(&self, row: usize, col: usize) -> Option<u8> {
+        (row < self.rows && col < self.cols).then(|| self.samples[row * self.cols + col])
+    }
+
+    /// The distinct non-zero values present, ascending.
+    pub fn values(&self) -> Vec<u8> {
+        let mut seen = [false; 16];
+        for &value in &self.samples {
+            seen[value as usize] = true;
+        }
+        (1..16u8).filter(|&value| seen[value as usize]).collect()
     }
 }
 
@@ -658,6 +718,22 @@ mod tests {
     }
 
     #[test]
+    fn reads_the_footprint_grid_tile_by_tile_low_nibble_first() {
+        // Two tiles across, one down, two samples per tile side: samples
+        // 1..=8 in file order fill tile 0 (columns 0-1) then tile 1
+        // (columns 2-3), each row by row.
+        let grid = FootprintGrid::from_blob((2, 1, 2), &[0x21, 0x43, 0x65, 0x87]);
+        assert_eq!((grid.rows, grid.cols), (2, 4));
+        let rows: Vec<Vec<u8>> = (0..2)
+            .map(|row| (0..4).map(|col| grid.get(row, col).unwrap()).collect())
+            .collect();
+        assert_eq!(rows, [[1, 2, 5, 6], [3, 4, 7, 8]]);
+        assert_eq!(grid.get(2, 0), None);
+        assert_eq!(grid.get(0, 4), None);
+        assert_eq!(grid.values(), (1..=8).collect::<Vec<_>>());
+    }
+
+    #[test]
     fn short_inputs_error_instead_of_panicking() {
         for len in [0, 1, 3] {
             let d = vec![0xCCu8; len];
@@ -670,6 +746,74 @@ mod tests {
                 "bca len {len}"
             );
         }
+    }
+
+    /// The measured footprint grid (`typed-formats-v1.md`, *Building
+    /// footprint grid*): the value sets over all 190 types, and for the 20
+    /// track-attached types a lane of 4s along the columns on the side of
+    /// the grid's centre that the measured track side predicts.
+    fn check_footprint_grids(records: &[(String, BuildingType)]) {
+        let mut sets = std::collections::BTreeMap::<Vec<u8>, usize>::new();
+        let mut with_lane = Vec::new();
+        for (file, building) in records {
+            let grid = &building.grid;
+            assert_eq!((grid.rows, grid.cols), (288, 288), "{file}");
+            let values = grid.values();
+            *sets.entry(values.clone()).or_default() += 1;
+            if values == [1, 2, 3] {
+                assert_eq!(file, "Port.bty");
+            }
+            if !values.contains(&4) {
+                continue;
+            }
+            with_lane.push(file.trim_end_matches(".bty").to_owned());
+            let fours: Vec<(usize, usize)> = (0..grid.rows)
+                .flat_map(|row| (0..grid.cols).map(move |col| (row, col)))
+                .filter(|&(row, col)| grid.get(row, col) == Some(4))
+                .collect();
+            let extent = |pick: fn(&(usize, usize)) -> usize| {
+                let values = fours.iter().map(pick);
+                values.clone().max().unwrap() - values.min().unwrap() + 1
+            };
+            let (row_extent, col_extent) = (extent(|p| p.0), extent(|p| p.1));
+            assert!(
+                row_extent <= 38 && col_extent >= 124,
+                "{file}: lane {row_extent} rows by {col_extent} columns"
+            );
+            // The lane's centre row: rows holding at least 90 % of the
+            // widest row's 4s.
+            let per_row: Vec<usize> = (0..grid.rows)
+                .map(|row| fours.iter().filter(|p| p.0 == row).count())
+                .collect();
+            let widest = *per_row.iter().max().unwrap();
+            let lane: Vec<usize> = (0..grid.rows)
+                .filter(|&row| per_row[row] * 10 >= widest * 9)
+                .collect();
+            let centre2 = lane[0] + lane[lane.len() - 1] + 1;
+            // Rows follow local -Z: a track at local +Z (stations, service
+            // tower) is above the centre row, one at -Z (maintenance) below.
+            let above = centre2 < grid.rows;
+            assert_eq!(above, file != "Maintenance.bty", "{file}: lane side");
+        }
+        assert_eq!(
+            sets.into_iter().collect::<Vec<_>>(),
+            [
+                (vec![], 8),
+                (vec![1], 161),
+                (vec![1, 2, 3], 1),
+                (vec![1, 4], 20)
+            ],
+            "footprint value sets"
+        );
+        with_lane.sort_unstable();
+        let mut expected = vec!["Maintenance".to_owned(), "ServiceTower".to_owned()];
+        for family in ["Clpbrd", "Kyoto", "Persian", "SoWest", "Tudor", "Victorian"] {
+            for size in ["Lrg", "Med", "Sml"] {
+                expected.push(format!("{family}Station{size}"));
+            }
+        }
+        expected.sort_unstable();
+        assert_eq!(with_lane, expected, "track-attached types");
     }
 
     /// Install-backed check: parses every typed file when `RT3_HOME` is set.
@@ -718,6 +862,7 @@ mod tests {
         let buildings = scan_family(&data.join("BuildingTypes"), "bty", BuildingType::parse);
         assert_eq!(buildings.records.len(), 190, "building types");
         assert!(buildings.failures.is_empty());
+        check_footprint_grids(&buildings.records);
 
         let behaviors = scan_family(&data.join("BuildingTypes"), "bca", BuildingBehavior::parse);
         assert_eq!(behaviors.records.len(), 67, "building behaviors");

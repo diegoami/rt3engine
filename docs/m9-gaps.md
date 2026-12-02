@@ -129,8 +129,10 @@ gap on a claim's critical path.
 - **How it closed (S):** the join and its tests landed with #136. The
   per-type side and distance are measured, not decoded, until the heading
   convention is traced for buildings (G1).
-- **Blocks:** nothing. Stations are drawn at their building marker; their
-  orientation stays `declared` until G1 closes.
+- **Blocks:** nothing. The join lets the client draw each station at its
+  building marker and highlight its attached piece; no client code uses it
+  yet. Station orientation stays `declared` until G1 closes (the G1
+  fallback in the design, section 2).
 
 ## G3 — per-type footprint extent
 
@@ -139,8 +141,7 @@ gap on a claim's critical path.
 - **Current state:**
   - *Decoded layout:* every one of the 190 `BuildingTypes/*.bty` files carries
     `dims = (6, 6, 48)` and a blob of `w·h·t·t/2` = 41,472 bytes
-    ([typed formats](evidence/typed-formats-v1.md); `BuildingType::parse`
-    checks the length and exposes no samples). The loader
+    ([typed formats](evidence/typed-formats-v1.md)). The loader
     `0x00414490` allocates four `dim_w·dim_h·0x20` cell planes. Field meaning
     is open.
   - *Probe:* read as 6×6 tiles of 48×48 four-bit samples in file order (the
@@ -155,8 +156,19 @@ gap on a claim's critical path.
     along the long axis; values 2 and 3 occur only in `Port`; 161 types use
     value 1 alone; 8 types (rulers, smoke) are empty. Hypothesis: an
     occupancy mask, with value 4 marking the track lane a station sits on.
-- **Still open:** the tile's size in world units; which grid axis maps to
-  local X; the meaning of each value; the four planes (four rotations?).
+  - *Measured, 2026-12-02 ([#137](https://github.com/diegoami/rt3engine/issues/137)):*
+    `BuildingType::grid` exposes the samples in the probe's layout, and tests
+    pin the value sets and the 20 types. In each, the 4s form a lane along
+    the columns, continuous across tile boundaries. The lane lies on the side
+    of the grid's centre where the joined saves put each type's track (G2),
+    so under the assumed heading convention **columns follow local X and
+    rows local −Z**
+    ([footprint grid](evidence/typed-formats-v1.md#building-footprint-grid)).
+- **Still open:** the size of a sample in world units (a fit of track
+  distance against lane centre gives about 2.2 units per sample, with
+  residuals up to 18 units, so no scale is claimed); where the model's origin
+  sits in the grid; the sign of local X; the meaning of each value; the four
+  planes (four rotations?).
 - **How to obtain (M):**
   1. Static RE of the loader's consumers, in particular the placement-validity
      path behind the original's refusal strings (`RT3.lng` 190, 191, 2905,
@@ -166,8 +178,9 @@ gap on a claim's critical path.
      masks, and finding its builder is the entry point.
   2. Corroborate against the corpus: with the extent hypothesis applied at
      each marker's heading, no two shipped buildings may overlap (an owner
-     rule; the original refuses with 190). For stations, the value-4 band must
-     lie along the attached piece (G2).
+     rule; the original refuses with 190). For stations, the value-4 band
+     lies along the attached piece and on its side (G2; done for the axis and
+     side, open for the scale, which this check needs).
 - **Blocks:** nothing outright. Extent is labelled `declared` separately from
   orientation (proposal 2 in the design doc).
 
