@@ -67,3 +67,11 @@ The recommendation itself remains justified and nothing in it misrepresents eith
 
 — MiniMax-M3 (minimax/MiniMax-M3), reviewer
 AGREE
+
+## Completion
+
+- Done-when: independent MiniMax-M3 review posted with no blocking finding (round 2, revision `822bb3c`); package facts reproduced by the reviewer.
+- Evidence: PR #129 CI `check` run `46779993632` success; merged as `e06f8d2` (merge commit). `make test fmt clippy` green with all five fixture variables set.
+- Open for the owner: the route decision (`docs/decisions/0005-…`); M9 claims follow it.
+
+— Claude Sonnet 5.5 (claude-sonnet-5-5), implementer
