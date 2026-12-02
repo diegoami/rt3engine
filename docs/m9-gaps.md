@@ -27,7 +27,7 @@ editor/oracle session, **L** a multi-change program. All estimates are
 | ID | Gap | Blocks | Effort | Issue |
 |---|---|---|---|---|
 | G1 | Building heading: front (full 2π) and model origin | **C1 blocks**; C4 and C5 declared fallback | M | [#135](https://github.com/diegoami/rt3engine/issues/135) |
-| G2 | Station placement: station → building → marker join, side of track | C4 and C5 declared fallback | S | [#136](https://github.com/diegoami/rt3engine/issues/136) |
+| G2 | Station placement: station → building → marker join, side of track (**joined and measured**, #136) | none | S | [#136](https://github.com/diegoami/rt3engine/issues/136) |
 | G3 | Per-type footprint extent (`.bty` grid) | C4 and C5 declared fallback (extent) | M | [#137](https://github.com/diegoami/rt3engine/issues/137) |
 | G4 | Track piece geometry: axes, grade, curves, `+68` sentinel, junctions | none (C4 draws decoded quads as measured) | M | [#138](https://github.com/diegoami/rt3engine/issues/138) |
 | G5 | Track infrastructure: bridges, tunnels, overpasses, double track, track-line DB; depots and signals (status) | none | M | [#139](https://github.com/diegoami/rt3engine/issues/139) |
@@ -71,13 +71,23 @@ gap on a claim's critical path.
     the 205 agree modulo 2π, about half, so the probe **does not determine the
     front**. Tutorial_2's 20 stations (a legacy map outside `maps/`) were not
     probed.
+  - *Measured, 2026-12-02 (G2, [#136](https://github.com/diegoami/rt3engine/issues/136)):*
+    the probe is now a reader-level test over all 225 joined stations,
+    Tutorial_2 included, with the three outliers named. In each building's
+    frame the track lies on a **fixed side per type**, outliers included:
+    local `+Z` for every station and service tower, local `−Z` for every
+    maintenance building; off the outliers the distance is near-constant per
+    type. A half-turn would reverse that side, so under the assumed
+    transform the stored headings make one consistent choice modulo 2π in
+    this sample. The visual front and the building transform are still open
+    ([station buildings](evidence/rail-v1.md#station-buildings)).
 - **Still open:** which way heading 0 *faces* along its axis (the model's front);
   where a model's own origin sits relative to its footprint; whether buildings
   share the city transform path.
 - **How to obtain:**
-  1. *Headless (S):* land the probe as a reader-level test over the shipped
-     maps and `RT3_TRACK_SAVE`, and name the three outliers (are they curved
-     pieces?).
+  1. *Headless (S), done (#136):* the probe is a reader-level test over the
+     shipped maps and `RT3_TRACK_SAVE`, with the three outliers named.
+     Whether their pieces are curved is G4.
   2. *Editor correlation (M), required by C1:* in a disposable copy under the
      capture lock (Wine oracle) or the Windows companion (decision 0004),
      place one asymmetric building, for example a station, rotate it with the
@@ -101,23 +111,26 @@ gap on a claim's critical path.
   - *Decoded:* station record → building slot (`+0x04`) and attached track slot
     (`+0x08`), and the reverse link on the track record (`+0x222`)
     ([station database links](evidence/rail-v1.md#station-database-links)).
-  - *Decoded separately:* building markers. **The join of the two is not in
-    the library.** In the probe, every station's building slot matched a
-    marker's slot. On the populated save the station buildings are slots 511
-    and 512 (`VictorianStationMed`, Bath and Gloucester) and 513
-    (`ServiceTower`).
-  - *Probe:* the building anchor lies within 96.4 world units of the attached
-    piece's anchor in all 205 stations.
-- **Still open:** the sign of the perpendicular offset, that is, which side of
-  the track the station building stands on; the station record's own
-  coordinate field (bounded at `0x4a8` in the name reader); the 3 off-axis
-  outliers; Tutorial_2.
-- **How to obtain (S):** add `rail::station_buildings`, a join returning the
-  station slot, the building marker and the attached piece. Test it over the
-  shipped maps and the save: the join is total, anchor distance is bounded,
-  and the axis is parallel modulo π (G1, step 1). Report the perpendicular
-  offset's sign distribution as data.
-- **Blocks:** nothing outright. Stations are drawn `declared` until G1.
+  - *Decoded and joined, 2026-12-02
+    ([#136](https://github.com/diegoami/rt3engine/issues/136)):*
+    `rail::station_buildings` joins each station to its building marker and
+    its attached piece's measured footprint (`rail::track_footprint`). The
+    join is total on the nine shipped maps with stations and the populated
+    save (225 stations). The save's joins are station 1 → building 511
+    `VictorianStationMed` (Bath) → piece 3, station 2 → 512 (Gloucester) →
+    piece 8, and station 3 → 513 `ServiceTower` → piece 23.
+  - *Measured:* every building is within 96.43 units of its piece's anchor;
+    the track is on a fixed side of the building per type; off three named
+    outliers its distance is near-constant per type (for example 57.48–57.53
+    units for `VictorianStationMed`)
+    ([station buildings](evidence/rail-v1.md#station-buildings)).
+- **Still open:** the station record's own coordinate field (bounded at
+  `0x4a8` in the name reader); whether the outliers' pieces are curved (G4).
+- **How it closed (S):** the join and its tests landed with #136. The
+  per-type side and distance are measured, not decoded, until the heading
+  convention is traced for buildings (G1).
+- **Blocks:** nothing. Stations are drawn at their building marker; their
+  orientation stays `declared` until G1 closes.
 
 ## G3 — per-type footprint extent
 

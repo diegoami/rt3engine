@@ -417,3 +417,79 @@ With the fixture variables set, run `cargo test -p rt3-kit rail::tests`
 and `cargo test -p rt3ctl --test save_consist`. The library covers
 direct track waypoints with synthetic records. The populated-save
 CLI check pins the exact route, names, slots and current index.
+
+## Station buildings
+
+Measured 2026-12-02 for [#136](https://github.com/diegoami/rt3engine/issues/136)
+(M9 gap G2). `rt3_kit::rail::station_buildings` joins each saved station
+to the building marker in its building slot (`+0x04`) and to the
+measured footprint of the piece in its track slot (`+0x08`), read by
+`rt3_kit::rail::track_footprint` (anchor `+12/+16`, corners at
+`+20/+32/+44/+56`, see the
+[footprint correction](#measured-track-footprint-correction)). The join
+is all or nothing: a station whose building has no marker, or whose
+track slot has no readable piece, makes it `None`.
+
+The join is total on all nine shipped maps with stations (222 stations,
+Tutorial_2's 20 included) and on the populated save (3). Every station
+names a track slot. The save's joins are station 1 → building 511
+`VictorianStationMed` → piece 3, station 2 → building 512
+`VictorianStationMed` → piece 8, and station 3 → building 513
+`ServiceTower` → piece 23.
+
+The relation below uses the city-marker heading convention traced in
+[the rotation-axis follow-up](gmp-cities-v1.md#rotation-axis-and-application-order).
+It was not traced for buildings, so the relation is **measured, not
+decoded**. With heading `h` the stored Y rotation, local `+X` is
+`(cos h, −sin h)` and local `+Z` is `(sin h, cos h)` in world `(x, z)`.
+The offset is the piece anchor minus the building position, expressed
+in those axes. Over the 225 joined stations:
+
+- every building stands within 96.43 units of its piece's anchor;
+- the track lies on a **fixed side per building type**, the outliers
+  included: at local `+Z` for every station and service tower (175), at
+  local `−Z` for every maintenance building (50);
+- off three outliers, local `+X` is parallel to the piece axis within
+  0.0048 rad modulo π, the anchor's displacement along local `X` is at
+  most 2.61 units (the offset is almost all along local `Z`), and the
+  track's local `Z` is near-constant per type. The ranges below are
+  rounded outward to 0.01 and hold for the shipped maps and the save
+  together:
+
+| Type | Joined | Local `Z` of the track |
+|---|---:|---|
+| `ServiceTower` | 81 | 28.69 to 28.81 |
+| `Maintenance` | 50 | −24.99 to −24.91 (49); −25.08 (outlier) |
+| `ClpbrdStationSml` | 15 | 49.81 to 49.92 |
+| `ClpbrdStationMed` | 7 | 53.64 to 53.70 (6); 44.89 (outlier) |
+| `ClpbrdStationLrg` | 2 | 72.84 to 72.86 |
+| `TudorStationSml` / `Med` / `Lrg` | 2 / 8 / 7 | 51.76–51.78 / 57.50–57.56 / 69.00–69.03 (6); 96.42 (outlier) |
+| `VictorianStationSml` / `Med` / `Lrg` | 6 / 21 / 14 | 51.75–51.78 / 57.48–57.53 / 65.16–65.22 |
+| `KyotoStationLrg` | 10 | 82.39 to 82.44 |
+| `PersianStationLrg` | 1 | 86.25 to 86.26 |
+| `SoWestStationLrg` | 1 | 74.76 to 74.77 |
+
+The three outliers are Poland station 1 (`TudorStationLrg`, 0.107 rad
+off, track 96.4 units away), War Effort station 17 (`ClpbrdStationMed`,
+0.015 rad, local `X` offset 7.9) and War Effort station 62
+(`Maintenance`, 0.011 rad). They stay on their type's side. Whether
+their pieces are curved is open (G4).
+
+Adding a half-turn to a heading leaves its modulo-π axis error unchanged
+but reverses the sign of local `Z`. Under the assumed building transform,
+the fixed side per type therefore shows that the stored headings make one
+consistent choice modulo 2π across this sample. Modulo π alone would not
+have fixed that choice. The side relative to the piece's stored corner
+order is split (115 against 110), so no single side is shared in corner
+order. Which local direction is the model's visual front is **not**
+shown, and the transform is not traced for buildings; both need
+[#135](https://github.com/diegoami/rt3engine/issues/135). The station record's own coordinate
+field at `0x4a8` stays open.
+
+With `RT3_HOME` and `RT3_TRACK_SAVE` set, run
+`cargo test -p rt3-kit rail::tests`.
+`joins_station_buildings_in_shipped_maps` pins the per-map counts and
+the relation, and `joins_station_buildings_in_the_populated_save` pins
+the three joins; both check the relation against one table of per-type
+ranges, so the save must fall inside the shipped ranges. `decodes_track_footprints_and_their_axis` covers the
+footprint decode without fixtures.
