@@ -51,9 +51,9 @@ catalogue cars, seed 0, 30 ticks per month, 24 months, initial cash 0.0, and
 the competitor v0 policy (first trip tick 300, interval 300).
 
 The bounded run starts at digest
-`ccaa6a2ab28ebfb5475d48850878676be700c63d6e985499db34ae7927d9501d` and ends
+`d6d2c9e7e92a8c43ecb83a3b6b9a7a598233b50a677f93abb7764055c6bfdf81` and ends
 at **tick 720 / month 24** with digest
-`f29f3e81312fd560abf3fb07ba5fc3ff2c5e5e25472310a1454bdb0cd18e2bea`.
+`1f5c6d9a4fd9ca2902246854f3d6ccc953627aeafebe3ec3208118a714327b4d`.
 `docs/evidence/save-entry-v1.json` holds the full report, including each
 month's digest; a second run of the same save and seed reproduces the report
 byte for byte, and a changed seed changes the run.

@@ -216,8 +216,22 @@ fn session_digest_is_stable() {
     session.step_ticks(50);
     assert_eq!(
         hex(&session.state_digest()),
-        "097702ed1c0bc6808298563aa5003697d3b69662516f64de82e1177e1245947f"
+        "cc60375623a5b2890ba7326d8b72dbd81114a2b210a046eacd0d3ee5eae3f3fa"
     );
+}
+
+#[test]
+fn session_digest_covers_the_ai_schedule() {
+    // Two sessions equal in every other field must differ when only the
+    // next-start counters differ (M9 claim C3).
+    let base = session();
+    let mut player = session();
+    player.player_next_start += 1;
+    let mut competitor = session();
+    competitor.competitor_next_start += 1;
+    assert_ne!(base.state_digest(), player.state_digest());
+    assert_ne!(base.state_digest(), competitor.state_digest());
+    assert_ne!(player.state_digest(), competitor.state_digest());
 }
 
 fn fixture() -> Option<(PathBuf, PathBuf)> {
@@ -314,7 +328,7 @@ fn private_fixture_acceptance_run_matches_the_golden() {
     assert_eq!(session.month(), 24);
     assert_eq!(
         hex(&session.state_digest()),
-        "8c97f524dd83d1900c0191a8283ba4c656421ae895dec1969e62d831573e9d58"
+        "f249a9f188c2f8f481f630dbec84a4d2b1f9409bc80878fda55572c2577f4bdd"
     );
     assert_eq!(session.player.cash, 2_397.783_629_596_517_6);
     assert_eq!(session.player.trips, 3);
@@ -388,14 +402,14 @@ fn save_start_reads_the_fixture_state() {
 
     assert_eq!(
         hex(&session.state_digest()),
-        "ccaa6a2ab28ebfb5475d48850878676be700c63d6e985499db34ae7927d9501d"
+        "d6d2c9e7e92a8c43ecb83a3b6b9a7a598233b50a677f93abb7764055c6bfdf81"
     );
     session.step_ticks(720);
     assert_eq!(session.tick, 720);
     assert_eq!(session.month(), 24);
     assert_eq!(
         hex(&session.state_digest()),
-        "f29f3e81312fd560abf3fb07ba5fc3ff2c5e5e25472310a1454bdb0cd18e2bea"
+        "1f5c6d9a4fd9ca2902246854f3d6ccc953627aeafebe3ec3208118a714327b4d"
     );
 }
 

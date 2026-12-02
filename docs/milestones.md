@@ -341,10 +341,11 @@ Claims, each naming the check that proves it:
 - **C3 — Joined, resumable session.** A boot from an original save and the
   order log drive one session; its checkpoint covers the joined state: the economy, company and AI
   state that the M6 `OrderState` checkpoint excludes (`orders-v1.md`, *Open*)
-  are part of it, with none left as a declared gap. The session digest does
-  not yet cover the AI schedule (`player_next_start`, `competitor_next_start`,
-  absent from `Session::state_line`); making it cover them, and documenting
-  what the digest covers in an evidence doc, is part of this claim;
+  are part of it, with none left as a declared gap. The session digest
+  covers the AI schedule (`player_next_start`, `competitor_next_start`) as of
+  session version 2 (changed 2026-12-02: the digest previously omitted it, so
+  a changed AI trip schedule could not be told apart; coverage is documented in
+  [session-digest-v1.md](evidence/session-digest-v1.md));
   order-log and checkpoint writes are transactional (#112). The compared hash
   is the session snapshot digest (the canonical text of `Session`, surfaced as
   `state_sha256` by the observer), not the order-state digest, which excludes
