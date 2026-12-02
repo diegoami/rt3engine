@@ -362,7 +362,9 @@ letting the player build what the engine cannot run:
 - **A station's connection points** (declared) are the two points on its
   axis (`local_x_axis(h)`, section 2), each at the footprint's declared
   half-length plus 8 world units from the anchor. They lie outside the
-  footprint, so a path ending there never triggers `CrossesFootprint`. Only
+  footprint polygon. That makes a legal approach possible; it does not exempt
+  the path, and every segment still goes through the crossing check, so a
+  segment that reaches a connection point through the station is refused. Only
   the axis is needed, not the front: the probe supports the axis, and the
   points are drawn `declared` with the footprint.
 - **A committed path** must have at least one snapped end. It extends a chain,
@@ -508,19 +510,27 @@ in section 10, item 4.
   visible state**: when the session's horizon is reached the clock shows
   "finished", Play is disabled, and two choices are offered: **Extend
   horizon** and **New session**. The observer's Reset control is **not**
-  offered in the client.
-- **Extend horizon is an order.** The horizon is session state: stepping stops
-  at it, and `Session::state_line` includes it (`crates/engine/src/session.rs`).
-  Raising it therefore appends `SetHorizon {ticks}` to the log, with its
-  `at_tick` like any order. Replay applies it at that tick, before stepping
-  past the old bound, so replay and the live run reach the same tick and
+  offered in the client. This is the lesson of
+  [#108](https://github.com/diegoami/rt3engine/issues/108).
+- **One horizon, in months, bounds clock and economy together.** Today the
+  session holds two bounds: the clock stops at `horizon_ticks` (months ×
+  ticks per month), and the economy steps a month only while its month is
+  below `rules.months` (`crates/engine/src/session.rs`). Raising only the tick
+  bound would let the clock run while the economy stays frozen in its last
+  month. In the client the horizon is a single month count, `horizon_months`,
+  from which both bounds derive: the clock may step to
+  `horizon_months × ticks_per_month`, and the economy steps every month below
+  `horizon_months`. **No horizon** (the default for play unless the launch
+  screen sets one) means both are unbounded. The canonical session text
+  carries `horizon_months` (or "none").
+- **Extend horizon is an order.** The horizon is session state, so raising it
+  appends `SetHorizon {months}` to the log, with its `at_tick` like any order.
+  It raises both bounds at once. Replay applies it at that tick, before stepping
+  past the old bound, so replay and the live run reach the same tick, month and
   digest. The order count rises, so Quit sees the extension as unsaved. The
   horizon in force is the boot horizon, changed only by `SetHorizon` orders;
   the checkpoint records it with the session tick. Refusal: `HorizonNotRaised`
-  if `ticks` is not above the current horizon.
-  This is the lesson of
-  [#108](https://github.com/diegoami/rt3engine/issues/108). A play session has
-  no horizon unless the launch screen sets one.
+  if `months` is not above the current horizon.
 - **New session never rewinds a log.** It asks Save, Discard or Cancel for the
   current session, then boots again from the starting save with a fresh order
   log and checkpoint, starting at tick 0. Replay therefore only ever steps
@@ -623,7 +633,7 @@ below point to it.
 | Scene from the C4 synthetic scenario | C4 | C4's check as `milestones.md` fixes it: the committed synthetic scenario file (small heightfield, two oriented footprints with one at a non-multiple of 90°, a track, a train); its frame hash against the committed golden hash; moving the footprint, the track and the train in turn changes the hash each time; the test needs no private fixtures and cannot skip; the same offscreen hash on the owner's Windows host, with the live-window screenshot, in `docs/evidence/m9-windows-run.md`. The design adds that each scene element carries its provenance |
 | Provenance styles | C4 | a footprint tagged declared renders differently from the same footprint tagged corroborated (hash differs), so a renderer that drops the tag fails |
 | Save → quit → resume | C3, C6 | in the client: the digest after resume equals the digest at save, and the toast shows it. This is a UI check; C3's own checks (resumed against uninterrupted run, the perturbation tests, fault injection) are what meet the claim |
-| Extend horizon | C3 | run to the horizon, Extend horizon (appends `SetHorizon`), step past the old bound, save, quit, resume: the resumed tick and digest equal the live run's; Quit right after an extension prompts; replay from boot passes the old bound |
+| Extend horizon | C3 | run to the horizon, Extend horizon (appends `SetHorizon {months}`), step past the old bound by at least one month boundary: **the economy month advances past the old bound** and the session text differs from a run that stopped there; save, quit, resume: the resumed tick, month and digest equal the live run's; Quit right after an extension prompts; replay from boot passes the old bound; an unbounded session advances the economy month at every month boundary |
 | Time in the log | C3 | save at tick *t* after a stretch with no orders; replay reaches tick *t* and the same digest; Quit after unsaved ticks prompts |
 | Digest covers orders | C3, C5 | two sessions differing only in one accepted path, at the same tick before dispatch, have different digests; a log with that order dropped or altered fails replay |
 | New session | C3 | after New session the log is empty at tick 0, and the old checkpoint still resumes to its digest |

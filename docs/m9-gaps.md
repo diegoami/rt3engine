@@ -315,8 +315,9 @@ gap on a claim's critical path.
   stated; add the perturbation test C3 names, plus a test that two different
   accepted builds at the same tick give different digests; document the
   digest's coverage field by field in one evidence doc; record `at_tick` in
-  the joined log; make a horizon change a logged `SetHorizon` order (design
-  section 5).
+  the joined log; replace the separate tick and economy-month bounds with one
+  month horizon (or none) and make a horizon change a logged
+  `SetHorizon {months}` order that raises both (design section 5).
 - **Tracking:** [#147](https://github.com/diegoami/rt3engine/issues/147),
   labelled `re` and `p1` as #134 requires for every gap. It is engine work on
   our own declared state rather than reverse engineering; the issue says so.
