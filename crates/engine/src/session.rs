@@ -160,10 +160,11 @@ pub struct Session {
     pub tick: u64,
     /// The one horizon, in months, bounding the clock and the economy
     /// together; `None` is unbounded. It starts at `rules.months` and changes
-    /// only through [`SessionOrder::SetHorizon`].
-    pub horizon_months: Option<u32>,
-    /// The orders applied since boot, each with the tick it was applied at.
-    pub orders: Vec<TimedOrder>,
+    /// only through [`Session::apply`], so it is private.
+    horizon_months: Option<u32>,
+    /// The orders applied since boot, each with the tick it was applied at;
+    /// private so the list cannot disagree with the state it produced.
+    orders: Vec<TimedOrder>,
 }
 
 /// A change to session state made during play, applied at the session's
@@ -411,6 +412,22 @@ impl Session {
         self.orders.clear();
     }
 
+    /// The horizon in force, in months; `None` is unbounded.
+    pub fn horizon_months(&self) -> Option<u32> {
+        self.horizon_months
+    }
+
+    /// The orders applied since boot, in order, with their ticks.
+    pub fn orders(&self) -> &[TimedOrder] {
+        &self.orders
+    }
+
+    /// The months the session may run: the horizon, or for an unbounded
+    /// session the most the economy's month counter holds.
+    fn month_limit(&self) -> u32 {
+        self.horizon_months.unwrap_or(u32::MAX)
+    }
+
     /// The clock's bound in ticks: the horizon in months times ticks per
     /// month, or `None` when unbounded.
     pub fn horizon_ticks(&self) -> Option<u64> {
@@ -491,9 +508,7 @@ impl Session {
         if self
             .tick
             .is_multiple_of(u64::from(self.rules.ticks_per_month))
-            && self
-                .horizon_months
-                .is_none_or(|months| self.economy.month() < months)
+            && self.economy.month() < self.month_limit()
         {
             self.economy.step_month();
         }
@@ -510,9 +525,10 @@ impl Session {
     }
 
     /// True once the horizon has been reached.
+    /// An unbounded session finishes only at `u32::MAX` months, where the
+    /// economy's month counter ends.
     pub fn finished(&self) -> bool {
-        self.horizon_ticks()
-            .is_some_and(|horizon| self.tick >= horizon)
+        self.tick >= u64::from(self.month_limit()) * u64::from(self.rules.ticks_per_month)
     }
 
     /// Completed economy months.
@@ -787,4 +803,92 @@ fn escape(text: &str) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::company::{CompanyRules, CompetitorPolicy};
+    use rt3_kit::rail::TrackPiece;
+    use rt3_kit::terrain::HeightGrid;
+
+    /// #147: an unbounded session stops where the economy's month counter
+    /// ends instead of overflowing it.
+    #[test]
+    fn an_unbounded_session_stops_at_the_last_economy_month() {
+        let world = World {
+            map_name: "synthetic".to_string(),
+            terrain: HeightGrid {
+                offset: 0,
+                rows: 1,
+                cols: 1,
+                heights: vec![0.0],
+                nan_cells: 0,
+                zero_cells: 1,
+            },
+            city_records: 0,
+            building_records: 0,
+            cargo: Vec::new(),
+        };
+        let path = Path::from_graph(&TrackGraph::from_pieces(vec![
+            TrackPiece {
+                origin: [0.0, 0.0, 0.0],
+            },
+            TrackPiece {
+                origin: [10.0, 0.0, 0.0],
+            },
+        ]))
+        .unwrap();
+        let station = |slot, label: &str| Station {
+            slot,
+            label: label.to_string(),
+        };
+        let schedule = Schedule::new(
+            vec![
+                Stop {
+                    station: station(0, "A"),
+                    distance: 0.0,
+                    dwell_ticks: 0,
+                },
+                Stop {
+                    station: station(1, "B"),
+                    distance: path.length(),
+                    dwell_ticks: 0,
+                },
+            ],
+            path.length(),
+        )
+        .unwrap();
+        let consist = Consist {
+            locomotive: "L".to_string(),
+            cars: Vec::new(),
+        };
+        let rules = SessionRules {
+            ticks_per_month: 1,
+            months: 1,
+            seed: 0,
+            company: CompanyRules::default(),
+            policy: CompetitorPolicy {
+                start_tick: 1,
+                interval_ticks: 1,
+            },
+        };
+        let mut session = Session::new(world, path, schedule, consist, rules).unwrap();
+        session
+            .apply(SessionOrder::SetHorizon { months: None })
+            .unwrap();
+        session.tick = u64::from(u32::MAX) - 1;
+        session.economy.set_month_for_test(u32::MAX - 1);
+        session.step();
+        assert_eq!(
+            (session.tick, session.month()),
+            (u64::from(u32::MAX), u32::MAX)
+        );
+        assert!(session.finished());
+        session.step();
+        assert_eq!(
+            (session.tick, session.month()),
+            (u64::from(u32::MAX), u32::MAX)
+        );
+    }
 }

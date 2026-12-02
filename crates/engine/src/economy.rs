@@ -133,6 +133,11 @@ impl Economy {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn set_month_for_test(&mut self, month: u32) {
+        self.month = month;
+    }
+
     /// Advances one simulated month and returns its JSON dump line.
     pub fn step_month(&mut self) -> String {
         let cap = self.rules.initial_stock * self.rules.stock_cap_multiple;

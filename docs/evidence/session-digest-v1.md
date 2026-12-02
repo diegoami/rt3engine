@@ -26,8 +26,11 @@ design's section 5 ([m9-client-ui.md](../m9-client-ui.md)):
 - **One horizon.** `Session.horizon_months` bounds the clock and the economy
   together: the clock stops at `horizon_months × ticks_per_month`, and the
   economy steps a month only while its month is below `horizon_months`.
-  `None` is unbounded. A session boots with `rules.months`, so a bounded run
-  behaves as before this change.
+  `None` is unbounded, up to `u32::MAX` months, where the economy's month
+  counter ends and the session finishes. A session boots with
+  `rules.months`, so a bounded run behaves as before this change. The horizon
+  and the order list are private: `horizon_months()` and `orders()` read
+  them, and only `Session::apply` changes them.
 - **Session orders.** `Session::apply` applies an order at the current tick
   and records it with that tick (`at_tick`). The only one today is
   `SetHorizon {months}`, which raises the horizon (`None` removes it). It is
@@ -38,17 +41,28 @@ design's section 5 ([m9-client-ui.md](../m9-client-ui.md)):
 - **Replay.** `Session::replay(boot, orders, to_tick)` steps the boot session
   to each order's `at_tick`, applies it, and steps to `to_tick`. It fails
   with a named reason: `Backwards` (a tick before the session's),
-  `HorizonReached` (the horizon stopped the clock first) or `Refused`. So a
-  log that drops a horizon raise fails before the clock passes the old
-  bound.
+  `HorizonReached` (the horizon stopped the clock first) or `Refused`.
+  Replay alone detects a dropped or altered order only when the change makes
+  a later tick unreachable or an order refused: a log that drops a raise
+  fails at the old bound. Otherwise, for example a raise dropped from a log
+  whose checkpoint lies before the old bound, replay succeeds with a
+  different state, and comparing the result with the checkpoint's recorded
+  digest is what refuses it. That comparison belongs to the joined
+  checkpoint (C3).
 
 Checks, all in `crates/engine/tests/session.rs` and fixture-free:
 `one_horizon_bounds_the_clock_and_the_economy` (the economy month passes the
 old bound after a raise; unbounded after removal),
 `a_horizon_that_is_not_raised_is_refused_and_changes_nothing`,
 `replay_of_timed_orders_matches_the_live_run` (also resuming from a
-checkpoint between the orders), `replay_refuses_with_named_reasons` and
-`session_digest_covers_the_applied_orders`.
+checkpoint between the orders), `replay_refuses_with_named_reasons`,
+`session_digest_covers_the_applied_orders`,
+`the_tick_line_carries_the_horizon_in_force` (the `tick` and `orders`
+lines, text exact), `the_digest_tells_apart_histories_that_end_alike` (two
+histories with the same final tick, month and horizon and the same order
+ticks) and `reset_restores_the_boot_horizon_and_clears_the_orders`; the unit
+test `an_unbounded_session_stops_at_the_last_economy_month` in
+`session.rs` covers the cap.
 
 The CLI does not write or read session orders yet: the joined checkpoint and
 log are C3 work, and #112 covers their transactional writes.

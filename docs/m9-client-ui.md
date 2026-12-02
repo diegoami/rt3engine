@@ -567,17 +567,18 @@ in section 10, item 4.
   horizon** and **New session**. The observer's Reset control is **not**
   offered in the client. This is the lesson of
   [#108](https://github.com/diegoami/rt3engine/issues/108).
-- **One horizon, in months, bounds clock and economy together.** Today the
-  session holds two bounds: the clock stops at `horizon_ticks` (months ×
-  ticks per month), and the economy steps a month only while its month is
-  below `rules.months` (`crates/engine/src/session.rs`). Raising only the tick
-  bound would let the clock run while the economy stays frozen in its last
-  month. In the client the horizon is a single month count, `horizon_months`,
-  from which both bounds derive: the clock may step to
-  `horizon_months × ticks_per_month`, and the economy steps every month below
-  `horizon_months`. **No horizon** (the default for play unless the launch
-  screen sets one) means both are unbounded. The canonical session text
-  carries `horizon_months` (or "none").
+- **One horizon, in months, bounds clock and economy together.** Before
+  #147 the session held two bounds: the clock stopped at `horizon_ticks`
+  (months × ticks per month), and the economy stepped a month only while its
+  month was below `rules.months`, so raising only the tick bound would have
+  let the clock run while the economy stayed frozen in its last month. The
+  engine now holds one month count, `horizon_months`, from which both bounds
+  derive: the clock may step to `horizon_months × ticks_per_month`, and the
+  economy steps every month below `horizon_months`. **No horizon** means
+  both are unbounded (up to `u32::MAX` months); making it the default for
+  play unless the launch screen sets one is client work. The canonical
+  session text carries `horizon_months` (or "none")
+  ([session-digest-v1.md](evidence/session-digest-v1.md)).
 - **Extend horizon is an order.** The horizon is session state, so raising it
   appends `SetHorizon {months}` to the log, with its `at_tick` like any order.
   It raises both bounds at once. Replay applies it at that tick, before stepping

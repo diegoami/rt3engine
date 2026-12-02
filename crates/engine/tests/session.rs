@@ -270,7 +270,7 @@ fn one_horizon_bounds_the_clock_and_the_economy() {
     session.step_ticks(400);
     assert_eq!((session.tick, session.month()), (550, 11));
     assert!(!session.finished());
-    assert_eq!(session.orders, vec![timed(50, Some(3)), timed(150, None)]);
+    assert_eq!(session.orders(), [timed(50, Some(3)), timed(150, None)]);
 }
 
 #[test]
@@ -318,13 +318,13 @@ fn live_run() -> Session {
 #[test]
 fn replay_of_timed_orders_matches_the_live_run() {
     let live = live_run();
-    let replayed = Session::replay(session(), &live.orders, 150).expect("replay");
+    let replayed = Session::replay(session(), live.orders(), 150).expect("replay");
     assert_eq!(replayed.state_line(), live.state_line());
 
     // Resume from a checkpoint between the orders: replay the orders applied
     // by then up to the checkpoint's tick, then continue as the live run
     // did. The resumed run reaches the uninterrupted run's digest.
-    let mut resumed = Session::replay(session(), &live.orders[..1], 60).expect("checkpoint");
+    let mut resumed = Session::replay(session(), &live.orders()[..1], 60).expect("checkpoint");
     resumed.step_ticks(20);
     resumed.apply(horizon(Some(4))).expect("second raise");
     resumed.step_ticks(70);
@@ -385,7 +385,7 @@ fn session_digest_covers_the_applied_orders() {
     let live = live_run();
     let digest = live.state_digest();
     assert_eq!(
-        Session::replay(session(), &live.orders[..1], 150).unwrap_err(),
+        Session::replay(session(), &live.orders()[..1], 150).unwrap_err(),
         ReplayError::HorizonReached {
             index: None,
             at_tick: 150,
@@ -393,7 +393,7 @@ fn session_digest_covers_the_applied_orders() {
         }
     );
     assert_eq!(
-        Session::replay(session(), &live.orders[1..], 150).unwrap_err(),
+        Session::replay(session(), &live.orders()[1..], 150).unwrap_err(),
         ReplayError::HorizonReached {
             index: Some(0),
             at_tick: 80,
@@ -419,6 +419,74 @@ fn session_digest_covers_the_applied_orders() {
     let mut unbounded = bounded.clone();
     unbounded.apply(horizon(None)).expect("remove");
     assert_ne!(unbounded.state_digest(), raised.state_digest());
+}
+
+fn tick_line(session: &Session) -> String {
+    session
+        .state_line()
+        .lines()
+        .find(|line| line.starts_with("tick "))
+        .expect("tick line")
+        .to_string()
+}
+
+#[test]
+fn the_tick_line_carries_the_horizon_in_force() {
+    let mut session = session();
+    session.step_ticks(10);
+    assert_eq!(tick_line(&session), "tick 10 0 1");
+    session.apply(horizon(Some(3))).expect("raise");
+    assert_eq!(tick_line(&session), "tick 10 0 3");
+    session.apply(horizon(None)).expect("remove");
+    assert_eq!(tick_line(&session), "tick 10 0 none");
+    let orders: Vec<_> = session
+        .state_line()
+        .lines()
+        .skip_while(|line| !line.starts_with("orders "))
+        .map(str::to_string)
+        .collect();
+    assert_eq!(
+        orders,
+        [
+            "orders 2",
+            "order 10 set-horizon 3",
+            "order 10 set-horizon none"
+        ]
+    );
+}
+
+#[test]
+fn the_digest_tells_apart_histories_that_end_alike() {
+    // Same order ticks, same final tick, month and horizon; only the first
+    // order's payload differs, so only the order lines tell them apart.
+    let run = |first: u32| {
+        let mut session = session();
+        session.step_ticks(50);
+        session.apply(horizon(Some(first))).expect("first raise");
+        session.step_ticks(30);
+        session.apply(horizon(Some(4))).expect("second raise");
+        session.step_ticks(70);
+        session
+    };
+    let (two, three) = (run(2), run(3));
+    assert_eq!(tick_line(&two), tick_line(&three));
+    assert_eq!(two.month(), three.month());
+    assert_ne!(two.state_digest(), three.state_digest());
+}
+
+#[test]
+fn reset_restores_the_boot_horizon_and_clears_the_orders() {
+    let fresh = session();
+    let mut session = session();
+    session.step_ticks(50);
+    session.apply(horizon(Some(2))).expect("raise");
+    session.step_ticks(60);
+    session.apply(horizon(None)).expect("remove");
+    session.step_ticks(10);
+    session.reset();
+    assert_eq!(session.state_line(), fresh.state_line());
+    assert_eq!(session.horizon_months(), Some(1));
+    assert!(session.orders().is_empty());
 }
 
 fn fixture() -> Option<(PathBuf, PathBuf)> {
