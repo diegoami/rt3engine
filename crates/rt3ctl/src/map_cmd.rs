@@ -111,6 +111,66 @@ pub fn run_markers(command: MapMarkers) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// Reports the placed buildings' tagged markers (type, position, rotation)
+/// from one supported map or save image.
+pub fn run_buildings(command: MapMarkers) -> ExitCode {
+    let label = crate::sim_cmd::file_label(&command.path);
+    let bytes = match fs::read(&command.path) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            eprintln!("rt3ctl: cannot read {label}: {error}");
+            return ExitCode::from(1);
+        }
+    };
+    let Some(version @ (9609 | 9610 | 9701)) = GmpMap::peek_version(&bytes) else {
+        eprintln!("rt3ctl: {label}: unsupported map version");
+        return ExitCode::from(1);
+    };
+    let Some(collection) = buildings::read(&bytes) else {
+        eprintln!("rt3ctl: {label}: invalid building collection");
+        return ExitCode::from(1);
+    };
+    let Some(markers) = buildings::read_markers(&bytes, &collection) else {
+        eprintln!("rt3ctl: {label}: invalid building marker stream");
+        return ExitCode::from(1);
+    };
+    let name = |bytes: &[u8]| {
+        String::from_utf8_lossy(bytes.strip_suffix(&[0]).unwrap_or(bytes)).into_owned()
+    };
+    if command.json {
+        let rows: Vec<_> = markers
+            .iter()
+            .map(|marker| {
+                serde_json::json!({
+                    "slot": marker.slot,
+                    "type": name(marker.fields[0]),
+                    "position": marker.position,
+                    "rotation": marker.rotation,
+                    "heading": marker.rotation[1].rem_euclid(std::f32::consts::TAU),
+                    "flags": marker.flags,
+                    "nested_flag": marker.nested_flag,
+                })
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::json!({"version": version, "building_markers": rows})
+        );
+    } else {
+        println!("building markers {}", markers.len());
+        for marker in markers {
+            println!(
+                "  slot {} {} position {:?} heading {:.4} rad",
+                marker.slot,
+                name(marker.fields[0]),
+                marker.position,
+                marker.rotation[1].rem_euclid(std::f32::consts::TAU),
+            );
+        }
+    }
+    ExitCode::SUCCESS
+}
+
 /// Parses the arguments after `map list`.
 pub fn parse<'a, I>(args: I) -> MapList
 where

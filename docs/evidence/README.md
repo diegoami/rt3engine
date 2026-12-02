@@ -28,6 +28,7 @@ Checks self-skip without `RT3_HOME` (CI).
 | `controlled-save-inventory-v1.json` | One independently generated and read-back-verified version-9701 `.gms` save at a recorded scenario/company start; optional `RT3_CONTROL_SAVE` fixture | `rt3ctl save inspect --path "$RT3_CONTROL_SAVE" --json` |
 | `controlled-save-diff-v1.json` | Structural section/actor comparison of two independently generated British Isles saves; optional `RT3_CONTROL_SAVE` + `RT3_CONTROL_SAVE_2` fixtures | `rt3ctl save diff --path-a "$RT3_CONTROL_SAVE" --path-b "$RT3_CONTROL_SAVE_2" --json` |
 | `save-entry-v1.json` | One bounded run booted from the populated British Isles save (`RT3_TRACK_SAVE`): what the save supplied, what the command declared, the known gaps and every monthly digest; optional `RT3_TRACK_SAVE` fixture | `rt3ctl sim boot --save "$RT3_TRACK_SAVE" --months 24 --station 0:Bath --station 1:Gloucester --json` |
+| `gmp-building-markers-v1.md` | Placed-building markers (type, position, rotation) for all 2,044 shipped buildings and the 515 of the populated save; rotation meaning not yet corroborated | `rt3ctl map buildings <file> --json`; tests named in the document |
 
 Format findings with method and provenance live beside them:
 [pk4-format-v1.md](pk4-format-v1.md) (PK4 layout; claim level: parse) and
