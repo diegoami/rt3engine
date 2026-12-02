@@ -18,7 +18,7 @@ gate — including owner acceptance where named — plus the release process in
 | 6 | **Trains, track and commands** | Track graph; movement/physics; consists and schedules; headless player commands with order log and checkpoints; AI competitor v0 | Scripted company reaches cash flow; replay exact |
 | 7 | **Observer** | Browser observer over live headless runs: map, trains, economy panels; run controls | Owner watches a full campaign run |
 | 8 | **Original-save entry** | Boot a bounded original `.sav` into the native sim; capability/gaps report | Bounded save continues; differences visible and documented |
-| 9 | **Playable client, first slice** | Rendering-route design package and **owner decision** (decision 0001); interactive track laying and trains on an original map; checkpoint save/resume | Owner plays and saves/resumes on the actual client |
+| 9 | **Playable client, first slice** | Route decided: 2D first, native Windows, 3D later (decision 0005); orientation corroboration; client core; interactive track laying and trains on an original map; checkpoint save/resume | Owner plays and saves/resumes on the native Windows client |
 | 10 | **Campaign breadth** | Stations/buildings; industry upgrades; stock market; competitor depth; campaign objectives | One shipped scenario playable end-to-end |
 | 11 | **MCP stage 1 — headless read-only** | `rt3ctl mcp`: installation/map/save inspection, headless campaign runs, observer queries; bounded roots; read-only filesystem; byte-identical to CLI | An external assistant inspects and runs a campaign via MCP |
 | 12 | **MCP stages 2–3** | Client-attached advisory (filtered view, pending decisions); headless experimental agent play (validated, recorded orders) | Advisory survives reconnect; agent runs replay without the agent |
@@ -304,6 +304,91 @@ original save runs to its declared horizon twice with byte-identical output
 while the input save and the installation stay unmodified, and the capability
 and gaps report and the evidence doc name every field not taken from the save.
 
+## Milestone 9 — playable client, first slice (route decided 2026-12-02, decision [0005](decisions/0005-m9-render-route.md); scope freezes when the owner opens it)
+
+**Promise:** the owner plays a native Windows 2D client on an original map —
+lays track interactively, runs a train, saves, quits and resumes — where every
+orientation the client draws is either corroborated by independent evidence or
+labelled declared, and the session state resumes bit-for-bit. The 2D view is a
+product view; 3D (isometric preset first) is a later layer and not claimed
+here. Track geometry laid by the player is the engine's *declared* model, not
+the original's (#62), and the client says so.
+
+Claims, each naming the check that proves it:
+
+- **C1 — Orientation provenance.** Over the building-marker decoder landed
+  in PR #130 (`rt3ctl map buildings`, `docs/evidence/gmp-building-markers-v1.md`,
+  whose rotation meaning is stated *not corroborated*), the heading of a
+  marker (zero direction and turning sense) is corroborated against an
+  independent source (an editor or oracle correlation: a controlled step sequence that places
+  a marker with a known orientation and the value read back; this editor
+  half is milestone work, and the static disassembly follow-up in
+  `docs/evidence/gmp-cities-v1.md` is not sufficient alone),
+  recorded in `docs/evidence/`; track and station orientation fields are
+  decoded or stated open (#62). Check: the evidence doc names the independent
+  source and a reproduction command, and a test over the private fixtures
+  asserts the corroborated relation. C1 is met only by corroboration. The
+  `declared` tag (C4) is the display rule for any orientation not yet
+  corroborated; it is not a way to meet C1. If corroboration cannot be
+  achieved, C1 is not met and the milestone does not close; any re-scope is a
+  dated change to this claim with its reason, made by the owner, and it does
+  not by itself satisfy the gate.
+- **C2 — Client core.** A presentation-free crate holds world picking, the
+  tool state machine and view state, with no graphics or window dependency.
+  Check: unit tests over a synthetic scenario (input sequence → exact order
+  list, refusals with named reasons) and `cargo tree -p <crate>` showing no
+  graphics or window crate.
+- **C3 — Joined, resumable session.** A boot from an original save and the
+  order log drive one session; its checkpoint covers the joined state: the economy, company and AI
+  state that the M6 `OrderState` checkpoint excludes (`orders-v1.md`, *Open*)
+  are part of it, with none left as a declared gap. The session digest does
+  not yet cover the AI schedule (`player_next_start`, `competitor_next_start`,
+  absent from `Session::state_line`); making it cover them, and documenting
+  what the digest covers in an evidence doc, is part of this claim;
+  order-log and checkpoint writes are transactional (#112). The compared hash
+  is the session snapshot digest (the canonical text of `Session`, surfaced as
+  `state_sha256` by the observer), not the order-state digest, which excludes
+  economy, company and AI state. Check: engine and CLI tests that resume from
+  a mid-run checkpoint and match the uninterrupted run's session digest, and a
+  test that changes each of economy, company, the AI's trip schedule and train
+  movement after the checkpoint and shows the digest differs each time; fault-injection tests for interrupted writes; corrupt or
+  mismatched checkpoints refused with named reasons.
+- **C4 — 2D view.** The client renders shaded terrain, oriented building
+  footprints, track and trains from the session; unverified orientation is
+  drawn with the `declared` tag. A deterministic offscreen render path exists
+  for gates: a CPU rasteriser using integer arithmetic only, so its output is
+  bit-identical on every platform; the live window may use another backend
+  and is not hash-checked. The milestone includes a committed synthetic
+  scenario file (declared text format) holding a small heightfield, at least
+  two oriented footprints (one at a non-multiple of 90°), a track and a
+  train. Check: a frame-hash test over that scenario against a committed
+  golden hash, which also moves a footprint, the track and the train in turn
+  and asserts the hash changes each time (so a missing element fails); the
+  test needs no private fixtures and cannot skip. A private-fixture scenario
+  test may also run, reported as skipped without the fixtures, and is never
+  counted as C4 evidence. On the owner's native Windows host the same
+  offscreen command runs and its hash must equal the Linux golden hash, and
+  a screenshot of the live window is recorded; command, build output, hash
+  and screenshot go to `docs/evidence/m9-windows-run.md`.
+- **C5 — Interactive build and dispatch.** Input in the client produces
+  validated build and dispatch orders in the log; no building footprint may
+  be crossed by laid track; the crossing refusal is asserted against footprints
+  whose orientation is the one C1 corroborates (or carries the `declared` tag
+  until it is). Check: client-core tests (C2) for the order list and the
+  crossing refusal; replay of the logged session reproduces the session digest.
+- **C6 — Owner play acceptance.** The owner plays one session on the native
+  Windows client: lays track, runs a train, saves, quits, resumes. Check: the
+  owner's recorded session in an evidence doc (human acceptance, not
+  automatable).
+
+**Not in this release:** 3D rendering, `.3dp` and DDS decoding, stations or
+buildings as buildable objects, industry upgrades, stock market, competitors
+beyond v0, campaign objectives (milestone 10), MCP, original save write,
+browser play (a non-gating stretch), and any claim that rendering matches the
+original.
+
+**Gate:** C1–C5 met on the candidate and the owner's C6 session recorded.
+
 ## Selection and completion rules
 
 1. Work proceeds milestone by milestone in the order above unless the owner
@@ -312,8 +397,9 @@ and gaps report and the evidence doc name every field not taken from the save.
 2. Versions are assigned when a milestone's scope freezes; the tag points at
    the exact reviewed SHA. The owner launches every milestone review.
 3. Milestone 9's rendering-route decision (native 3D vs 2D-first; browser
-   play as stretch) is an explicit owner gate recorded as a decision; the
-   engine stays headless-first until then.
+   play as stretch) was recorded as decision 0005 (2D first); slice code
+   starts only after the claims above are merged and the owner opens the
+   milestone.
 4. MCP stage 1 (milestone 11) may be pulled earlier by owner decision; until
    then it stays after campaign breadth so tools expose real runs.
 5. Enhancements (14+) never block or replace faithful-baseline work, and are

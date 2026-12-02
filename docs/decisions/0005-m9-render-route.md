@@ -1,8 +1,7 @@
 # Decision 0005 — milestone 9 renders 2D first
 
-Date: 2026-12-02. Owner: diegoami. Status: **proposed — takes effect when the
-owner merges this pull request or signs a comment on it** (`PRINCIPLES.md`,
-*Owner decisions*). The owner's words in the working session were: "let us
+Date: 2026-12-02. Owner: diegoami. Status: decided — recorded by the owner's ordered merge of
+pull request #131 (`PRINCIPLES.md`, *Owner decisions*). The owner's words in the working session were: "let us
 build 2d first", after stating that the end target is 3D, that most play is
 zoomed in, that the owner plays on a native Windows build, and that a 2D view
 is worth building under any route as an alternative view in the final game.
