@@ -140,8 +140,9 @@ pub struct BuildingType {
     /// Length of the cell blob that follows the fixed header.
     pub blob_len: usize,
     /// The cell blob read as a sample grid (`docs/evidence/typed-formats-v1.md`,
-    /// *Building footprint grid*).
-    pub grid: FootprintGrid,
+    /// *Building footprint grid*); `None` when the dims give an odd sample
+    /// count, whose last sample has no nibble on disk.
+    pub grid: Option<FootprintGrid>,
     /// Bytes consumed by the whole record (equals the file size).
     pub record_len: usize,
 }
@@ -217,29 +218,33 @@ impl BuildingType {
 ///
 /// Measured layout, not decoded: the blob holds `dims.0 × dims.1` tiles of
 /// `dims.2 × dims.2` samples, tile after tile in file order, each tile row
-/// after row, two samples per byte with the low nibble first. Tile `t` sits
-/// at tile row `t / dims.0`, tile column `t % dims.0`. Read this way, the
-/// track lane of every track-attached type runs along the columns,
-/// continuous across tile boundaries. Columns follow the building's local
-/// `X` and rows its local `−Z`; the size of a sample in world units and the
-/// meaning of each value are open.
+/// after row, two samples per byte with the **high nibble first**. Tile `t`
+/// sits at tile row `t / dims.0`, tile column `t % dims.0`. High-first is
+/// the order under which the shipped grids are spatially coherent (half the
+/// horizontal value changes of low-first). Read this way, the track lane of
+/// every track-attached type runs along the columns across tile seams.
+/// Columns follow the building's local `X` axis (direction open); taking the
+/// grid's centre as the marker's origin, rows follow local `−Z`. The size
+/// of a sample in world units and the meaning of each value are open.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FootprintGrid {
-    /// Rows: `dims.1 × dims.2`.
-    pub rows: usize,
-    /// Columns: `dims.0 × dims.2`.
-    pub cols: usize,
+    rows: usize,
+    cols: usize,
     /// Row-major samples, each 0–15.
     samples: Vec<u8>,
 }
 
 impl FootprintGrid {
-    fn from_blob(dims: (u8, u8, u8), blob: &[u8]) -> FootprintGrid {
+    /// `None` when the sample count is odd: the last sample has no nibble.
+    fn from_blob(dims: (u8, u8, u8), blob: &[u8]) -> Option<FootprintGrid> {
         let (tiles_x, tiles_y, tile) = (dims.0 as usize, dims.1 as usize, dims.2 as usize);
         let (rows, cols) = (tiles_y * tile, tiles_x * tile);
+        if (rows * cols) % 2 != 0 || blob.len() * 2 != rows * cols {
+            return None;
+        }
         let mut samples = vec![0u8; rows * cols];
         for (index, byte) in blob.iter().enumerate() {
-            for (half, value) in [(0, byte & 0x0F), (1, byte >> 4)] {
+            for (half, value) in [(0, byte >> 4), (1, byte & 0x0F)] {
                 let sample = index * 2 + half;
                 let (t, within) = (sample / (tile * tile), sample % (tile * tile));
                 let row = (t / tiles_x) * tile + within / tile;
@@ -247,11 +252,21 @@ impl FootprintGrid {
                 samples[row * cols + col] = value;
             }
         }
-        FootprintGrid {
+        Some(FootprintGrid {
             rows,
             cols,
             samples,
-        }
+        })
+    }
+
+    /// Rows: `dims.1 × dims.2`.
+    pub fn rows(&self) -> usize {
+        self.rows
+    }
+
+    /// Columns: `dims.0 × dims.2`.
+    pub fn cols(&self) -> usize {
+        self.cols
     }
 
     /// The sample at `row`, `col`; `None` outside the grid.
@@ -717,20 +732,50 @@ mod tests {
         );
     }
 
+    /// A synthetic version-1004 record with the given dims and blob.
+    fn synthetic_bty(dims: (u8, u8, u8), blob: &[u8]) -> Vec<u8> {
+        let mut d = vec![0u8; BuildingType::HEADER];
+        d[0..4].copy_from_slice(&1004i32.to_le_bytes());
+        d[0xB8..0xBB].copy_from_slice(&[dims.0, dims.1, dims.2]);
+        d.extend_from_slice(blob);
+        d.extend_from_slice(&[0u8; 8 + 12 * 5 + 30 + 4 + 46]);
+        d
+    }
+
     #[test]
-    fn reads_the_footprint_grid_tile_by_tile_low_nibble_first() {
-        // Two tiles across, one down, two samples per tile side: samples
-        // 1..=8 in file order fill tile 0 (columns 0-1) then tile 1
-        // (columns 2-3), each row by row.
-        let grid = FootprintGrid::from_blob((2, 1, 2), &[0x21, 0x43, 0x65, 0x87]);
-        assert_eq!((grid.rows, grid.cols), (2, 4));
-        let rows: Vec<Vec<u8>> = (0..2)
-            .map(|row| (0..4).map(|col| grid.get(row, col).unwrap()).collect())
+    fn reads_the_footprint_grid_tile_by_tile_high_nibble_first() {
+        // Three tiles across and two down, two samples per tile side, so a
+        // swap of width and height, of tile order or of nibble order each
+        // moves samples. Samples 1..=24 in file order (two per byte, high
+        // nibble first, values taken modulo 16).
+        let blob: Vec<u8> = (0..12u8)
+            .map(|i| (((2 * i + 1) % 16) << 4) | ((2 * i + 2) % 16))
             .collect();
-        assert_eq!(rows, [[1, 2, 5, 6], [3, 4, 7, 8]]);
-        assert_eq!(grid.get(2, 0), None);
-        assert_eq!(grid.get(0, 4), None);
-        assert_eq!(grid.values(), (1..=8).collect::<Vec<_>>());
+        let bty = BuildingType::parse(Path::new("x.bty"), &synthetic_bty((3, 2, 2), &blob))
+            .expect("synthetic record");
+        let grid = bty.grid.expect("even sample count");
+        assert_eq!((grid.rows(), grid.cols()), (4, 6));
+        let rows: Vec<Vec<u8>> = (0..4)
+            .map(|row| (0..6).map(|col| grid.get(row, col).unwrap()).collect())
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                [1, 2, 5, 6, 9, 10],
+                [3, 4, 7, 8, 11, 12],
+                [13, 14, 1, 2, 5, 6],
+                [15, 0, 3, 4, 7, 8],
+            ]
+        );
+        assert_eq!(grid.get(4, 0), None);
+        assert_eq!(grid.get(0, 6), None);
+        assert_eq!(grid.values(), (1..=15).collect::<Vec<_>>());
+
+        // An odd sample count has no nibble for its last sample: no grid.
+        let odd = BuildingType::parse(Path::new("x.bty"), &synthetic_bty((1, 1, 3), &[0x11; 4]))
+            .expect("length rule accepts the record");
+        assert_eq!(odd.blob_len, 4);
+        assert_eq!(odd.grid, None);
     }
 
     #[test]
@@ -748,16 +793,76 @@ mod tests {
         }
     }
 
+    /// Value changes between horizontally adjacent samples.
+    fn horizontal_changes(grid: &FootprintGrid) -> usize {
+        (0..grid.rows())
+            .map(|row| {
+                (1..grid.cols())
+                    .filter(|&col| grid.get(row, col) != grid.get(row, col - 1))
+                    .count()
+            })
+            .sum()
+    }
+
+    /// Four-neighbour components of the samples equal to `value`.
+    fn components(grid: &FootprintGrid, value: u8) -> usize {
+        let mut seen = vec![false; grid.rows() * grid.cols()];
+        let mut count = 0;
+        for start in 0..seen.len() {
+            let (row, col) = (start / grid.cols(), start % grid.cols());
+            if seen[start] || grid.get(row, col) != Some(value) {
+                continue;
+            }
+            count += 1;
+            seen[start] = true;
+            let mut stack = vec![(row, col)];
+            while let Some((row, col)) = stack.pop() {
+                let neighbours = [
+                    (row.wrapping_sub(1), col),
+                    (row + 1, col),
+                    (row, col.wrapping_sub(1)),
+                    (row, col + 1),
+                ];
+                for (r, c) in neighbours {
+                    if grid.get(r, c) == Some(value) && !seen[r * grid.cols() + c] {
+                        seen[r * grid.cols() + c] = true;
+                        stack.push((r, c));
+                    }
+                }
+            }
+        }
+        count
+    }
+
     /// The measured footprint grid (`typed-formats-v1.md`, *Building
-    /// footprint grid*): the value sets over all 190 types, and for the 20
-    /// track-attached types a lane of 4s along the columns on the side of
-    /// the grid's centre that the measured track side predicts.
-    fn check_footprint_grids(records: &[(String, BuildingType)]) {
+    /// footprint grid*): high-first nibbles are spatially coherent, the value
+    /// sets over all 190 types, and for the 20 track-attached types a single
+    /// lane of 4s along the columns, across every tile seam it spans, on the
+    /// side of the grid's centre row that the measured track side predicts.
+    fn check_footprint_grids(data: &Path, records: &[(String, BuildingType)]) {
         let mut sets = std::collections::BTreeMap::<Vec<u8>, usize>::new();
         let mut with_lane = Vec::new();
+        let (mut high_first, mut low_first, mut smoother) = (0, 0, 0);
         for (file, building) in records {
-            let grid = &building.grid;
-            assert_eq!((grid.rows, grid.cols), (288, 288), "{file}");
+            let grid = building.grid.as_ref().expect("even sample count");
+            assert_eq!((grid.rows(), grid.cols()), (288, 288), "{file}");
+
+            // The nibble order: the same blob read low nibble first.
+            let bytes = std::fs::read(data.join("BuildingTypes").join(file)).unwrap();
+            let swapped: Vec<u8> = bytes
+                [BuildingType::HEADER..BuildingType::HEADER + building.blob_len]
+                .iter()
+                .map(|byte| byte.rotate_left(4))
+                .collect();
+            let other = FootprintGrid::from_blob(building.dims, &swapped).unwrap();
+            let (high, low) = (horizontal_changes(grid), horizontal_changes(&other));
+            assert!(
+                high <= low,
+                "{file}: high-first changes {high} > low-first {low}"
+            );
+            (high_first, low_first) = (high_first + high, low_first + low);
+            smoother += usize::from(high < low);
+
             let values = grid.values();
             *sets.entry(values.clone()).or_default() += 1;
             if values == [1, 2, 3] {
@@ -767,34 +872,50 @@ mod tests {
                 continue;
             }
             with_lane.push(file.trim_end_matches(".bty").to_owned());
-            let fours: Vec<(usize, usize)> = (0..grid.rows)
-                .flat_map(|row| (0..grid.cols).map(move |col| (row, col)))
+            assert_eq!(components(grid, 4), 1, "{file}: one lane");
+            let fours: Vec<(usize, usize)> = (0..grid.rows())
+                .flat_map(|row| (0..grid.cols()).map(move |col| (row, col)))
                 .filter(|&(row, col)| grid.get(row, col) == Some(4))
                 .collect();
-            let extent = |pick: fn(&(usize, usize)) -> usize| {
-                let values = fours.iter().map(pick);
-                values.clone().max().unwrap() - values.min().unwrap() + 1
-            };
-            let (row_extent, col_extent) = (extent(|p| p.0), extent(|p| p.1));
-            assert!(
-                row_extent <= 38 && col_extent >= 124,
-                "{file}: lane {row_extent} rows by {col_extent} columns"
+            let (first_col, last_col) = (
+                fours.iter().map(|p| p.1).min().unwrap(),
+                fours.iter().map(|p| p.1).max().unwrap(),
             );
-            // The lane's centre row: rows holding at least 90 % of the
-            // widest row's 4s.
-            let per_row: Vec<usize> = (0..grid.rows)
+            let rows_spanned = fours.iter().map(|p| p.0).max().unwrap()
+                - fours.iter().map(|p| p.0).min().unwrap()
+                + 1;
+            assert!(
+                rows_spanned <= 38 && last_col - first_col + 1 >= 123,
+                "{file}: lane {rows_spanned} rows by {} columns",
+                last_col - first_col + 1
+            );
+            // Every column-tile seam inside the lane is crossed by 4s.
+            for seam in (48..grid.cols()).step_by(48) {
+                if seam > first_col && seam <= last_col {
+                    assert!(
+                        (0..grid.rows()).any(|row| grid.get(row, seam - 1) == Some(4)
+                            && grid.get(row, seam) == Some(4)),
+                        "{file}: lane broken at column {seam}"
+                    );
+                }
+            }
+            // The lane's row: the midpoint of the first and last rows that
+            // hold at least 90 % of the widest row's 4s.
+            let per_row: Vec<usize> = (0..grid.rows())
                 .map(|row| fours.iter().filter(|p| p.0 == row).count())
                 .collect();
             let widest = *per_row.iter().max().unwrap();
-            let lane: Vec<usize> = (0..grid.rows)
+            let lane: Vec<usize> = (0..grid.rows())
                 .filter(|&row| per_row[row] * 10 >= widest * 9)
                 .collect();
-            let centre2 = lane[0] + lane[lane.len() - 1] + 1;
-            // Rows follow local -Z: a track at local +Z (stations, service
-            // tower) is above the centre row, one at -Z (maintenance) below.
-            let above = centre2 < grid.rows;
+            let doubled = lane[0] + lane[lane.len() - 1];
+            // Taking the grid's centre (between rows 143 and 144) as the
+            // marker's origin: a track at local +Z (stations, service tower)
+            // is above it, one at -Z (maintenance) below.
+            let above = doubled < grid.rows() - 1;
             assert_eq!(above, file != "Maintenance.bty", "{file}: lane side");
         }
+        assert_eq!((high_first, low_first, smoother), (15_201, 32_190, 145));
         assert_eq!(
             sets.into_iter().collect::<Vec<_>>(),
             [
@@ -862,7 +983,7 @@ mod tests {
         let buildings = scan_family(&data.join("BuildingTypes"), "bty", BuildingType::parse);
         assert_eq!(buildings.records.len(), 190, "building types");
         assert!(buildings.failures.is_empty());
-        check_footprint_grids(&buildings.records);
+        check_footprint_grids(&data, &buildings.records);
 
         let behaviors = scan_family(&data.join("BuildingTypes"), "bca", BuildingBehavior::parse);
         assert_eq!(behaviors.records.len(), 67, "building behaviors");

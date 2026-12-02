@@ -157,18 +157,21 @@ gap on a claim's critical path.
     value 1 alone; 8 types (rulers, smoke) are empty. Hypothesis: an
     occupancy mask, with value 4 marking the track lane a station sits on.
   - *Measured, 2026-12-02 ([#137](https://github.com/diegoami/rt3engine/issues/137)):*
-    `BuildingType::grid` exposes the samples in the probe's layout, and tests
-    pin the value sets and the 20 types. In each, the 4s form a lane along
-    the columns, continuous across tile boundaries. The lane lies on the side
-    of the grid's centre where the joined saves put each type's track (G2),
-    so under the assumed heading convention **columns follow local X and
-    rows local −Z**
+    `BuildingType::grid` exposes the samples, **high nibble first**, the
+    order under which the grids are spatially coherent (the probe's
+    low-first reading was wrong). Tests pin the value sets and the 20
+    track-attached types. In each, the 4s form one lane along the columns.
+    So, under the assumed heading convention, columns follow local X
+    (direction open). Taking the grid's centre as the marker's origin, rows
+    follow local −Z, by the side on which the joined saves put each type's
+    track (14 types compared; G2)
     ([footprint grid](evidence/typed-formats-v1.md#building-footprint-grid)).
-- **Still open:** the size of a sample in world units (a fit of track
-  distance against lane centre gives about 2.2 units per sample, with
-  residuals up to 18 units, so no scale is claimed); where the model's origin
-  sits in the grid; the sign of local X; the meaning of each value; the four
-  planes (four rotations?).
+- **Still open:** the size of a sample in world units. A per-type fit of
+  track distance against the lane's row gives about 2.19 units per sample
+  with residuals up to 17.9 units, so no single affine map fits and no
+  scale is claimed. Also open: where the model's origin sits in the grid,
+  the direction of local X along the columns, the meaning of each value
+  and the four planes (four rotations?).
 - **How to obtain (M):**
   1. Static RE of the loader's consumers, in particular the placement-validity
      path behind the original's refusal strings (`RT3.lng` 190, 191, 2905,
@@ -179,8 +182,10 @@ gap on a claim's critical path.
   2. Corroborate against the corpus: with the extent hypothesis applied at
      each marker's heading, no two shipped buildings may overlap (an owner
      rule; the original refuses with 190). For stations, the value-4 band
-     lies along the attached piece and on its side (G2; done for the axis and
-     side, open for the scale, which this check needs).
+     lies along the attached piece and on its side (G2; measured for the
+     axis and the relative side, under the grid-centre origin assumption;
+     the spatial alignment and the scale, which this check needs, stay
+     open).
 - **Blocks:** nothing outright. Extent is labelled `declared` separately from
   orientation (proposal 2 in the design doc).
 
