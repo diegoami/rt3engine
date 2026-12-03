@@ -693,6 +693,7 @@ fn replace_file(path: &Path, bytes: &[u8]) -> Result<(), WriteFailure> {
 /// Creates `path` with `bytes` only if nothing exists there: the temporary
 /// file is hard-linked to `path`, which fails rather than replacing a file
 /// that appeared in the meantime.
+/// Only that collision reports `ErrorKind::AlreadyExists`.
 fn publish_new(path: &Path, bytes: &[u8]) -> Result<(), WriteFailure> {
     let directory = parent_directory(path);
     let temporary = write_temporary(directory, path, bytes).map_err(WriteFailure::NotReplaced)?;
@@ -745,10 +746,8 @@ fn create_temporary(directory: &Path) -> std::io::Result<(PathBuf, fs::File)> {
             Err(error) => return Err(error),
         }
     }
-    Err(std::io::Error::new(
-        std::io::ErrorKind::AlreadyExists,
-        "no free temporary file name",
-    ))
+    // Not `AlreadyExists`: that kind means the destination is occupied.
+    Err(std::io::Error::other("no free temporary file name"))
 }
 
 /// The permissions an ordinary new file in `directory` gets (the umask
@@ -771,10 +770,8 @@ fn default_permissions(directory: &Path) -> std::io::Result<fs::Permissions> {
             Err(error) => return Err(error),
         }
     }
-    Err(std::io::Error::new(
-        std::io::ErrorKind::AlreadyExists,
-        "no free probe file name",
-    ))
+    // Not `AlreadyExists`: that kind means the destination is occupied.
+    Err(std::io::Error::other("no free probe file name"))
 }
 
 fn parent_directory(path: &Path) -> &Path {
@@ -1202,6 +1199,31 @@ fn number_field(object: &Map<String, Value>, name: &str) -> Result<f64, String> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #112: running out of temporary names is not reported as the
+    /// destination being occupied, which is what `AlreadyExists` means to
+    /// init.
+    #[test]
+    fn exhausted_temporary_names_are_not_a_collision() {
+        let directory =
+            std::env::temp_dir().join(format!("rt3ctl-exhausted-{}", std::process::id()));
+        fs::create_dir_all(&directory).unwrap();
+        for attempt in 0..64u32 {
+            let name = format!(".rt3ctl-{}-{attempt}.tmp", std::process::id());
+            fs::write(directory.join(name), b"").unwrap();
+        }
+        let target = directory.join("orders.jsonl");
+        let result = publish_new(&target, b"");
+        let vacant = !target.exists();
+        fs::remove_dir_all(&directory).ok();
+        match result {
+            Err(WriteFailure::NotReplaced(error)) => {
+                assert_ne!(error.kind(), std::io::ErrorKind::AlreadyExists, "{error}");
+            }
+            _ => panic!("publishing without a temporary name must fail"),
+        }
+        assert!(vacant);
+    }
 
     /// #112: a replacement is private to its owner before any byte is
     /// written to it.

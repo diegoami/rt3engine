@@ -56,11 +56,13 @@ temporary file with a short fixed-form name in the same directory. On Unix
 the temporary file is created with mode `0600`, so it is private while the
 data is written. It then takes the replaced file's permission bits, or for
 a new file those an ordinary new file in that directory gets, is flushed,
-and is renamed over the target. Only the permission bits carry over:
-POSIX ACLs and other extended attributes on the replaced file are not
-copied, so a file whose access is restricted by an ACL loses that entry
-on the first write (a stated limit; the standard library has no ACL
-interface, and copying them needs a dependency; [#156](https://github.com/diegoami/rt3engine/issues/156)). Then, on Unix, the directory is synced. A
+and is renamed over the target. Only the permission bits carry over: the replaced file's
+POSIX ACL and other extended attributes are never copied. The new file gets
+whatever the directory's default ACL gives a new file, if any, so access can
+change even when the numeric mode stays the same: a file-specific ACL entry
+is lost, or replaced by an inherited one (a stated limit; the standard
+library has no ACL interface, so copying needs a dependency or platform
+calls; [#156](https://github.com/diegoami/rt3engine/issues/156)). Then, on Unix, the directory is synced. A
 failure before the rename leaves the target as it was. A failed directory
 sync after the rename is reported separately: the new contents are
 visible, but they may not survive a power loss. `sim init` creates its

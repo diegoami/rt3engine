@@ -1183,6 +1183,10 @@ fn a_held_lock_refuses_a_second_writer() {
             stderr(&output)
         );
     }
+    // Unlock explicitly: a CLI child that another test forks while this
+    // handle is open can share its open file description until it execs,
+    // and closing the handle alone would leave the lock held through it.
+    holder.unlock().expect("release the lock");
     drop(holder);
     let build = order(&checkpoint, &log, &BUILD);
     assert!(build.status.success(), "{}", stderr(&build));
