@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/rt3-kit",
     "crates/engine",
+    "crates/client-core",
     "crates/rt3ctl",
 ]
 

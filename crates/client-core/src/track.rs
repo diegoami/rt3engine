@@ -1,0 +1,621 @@
+//! The track tool and its draft validation (design section 4, *Tool state
+//! machine*, *Supported topology* and *Laying track*).
+//!
+//! Everything here is the engine's **declared** model, not the original's:
+//! the original's grade, curvature and snapping rules are not recovered
+//! (gaps G4 and G8). The thresholds are declared constants.
+
+use engine::orders::{BUILD_STEP_UNITS, MAX_TRACK_LENGTH, MIN_TRACK_LENGTH};
+
+use crate::input::{distance, Gesture};
+use crate::WorldPoint;
+
+/// Declared: a click this close to a snap target, in logical pixels, snaps.
+pub const SNAP_RADIUS_PX: f64 = 16.0;
+/// Declared: the sharpest turn allowed at a vertex, in degrees.
+pub const MAX_TURN_DEGREES: f64 = 45.0;
+/// Declared: the steepest grade allowed between consecutive samples.
+pub const MAX_GRADE: f64 = 0.05;
+/// Declared: grades up to this are drawn green; above it yellow, and red
+/// above [`MAX_GRADE`].
+pub const EASY_GRADE: f64 = 0.02;
+
+/// Where a provenance label comes from (design, *Provenance labels*).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Provenance {
+    /// Corroborated by independent evidence (C1).
+    Corroborated,
+    /// The engine's declared choice, drawn with the `declared` tag.
+    Declared,
+}
+
+/// A building footprint polygon in world units, for the crossing check.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Footprint {
+    pub slot: usize,
+    pub building_type: String,
+    pub provenance: Provenance,
+    /// Corners in order around the polygon.
+    pub polygon: Vec<WorldPoint>,
+}
+
+/// What a point near a click can be, as the world reports it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TargetKind {
+    /// A piece of degree one at the end of chain `chain`.
+    ChainEnd { piece: usize, chain: usize },
+    /// A piece inside chain `chain`; not a target, but an end there is
+    /// refused (`JunctionUnsupported`).
+    InteriorPiece { piece: usize, chain: usize },
+    /// Connection point `point` (0 or 1) of a station with no attached
+    /// track.
+    StationPoint { station: usize, point: u8 },
+}
+
+/// A point the tool can snap to.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SnapTarget {
+    pub at: WorldPoint,
+    pub kind: TargetKind,
+}
+
+/// What the track tool needs to know about the world. The host builds it
+/// from the session and the decoded map.
+pub trait TrackWorld {
+    /// Chain ends, interior pieces and the connection points of unattached
+    /// stations, as of the session's current state.
+    fn targets(&self) -> Vec<SnapTarget>;
+    /// Whether a point lies on the decoded terrain grid.
+    fn inside_map(&self, at: WorldPoint) -> bool;
+    /// Whether a point is water by the declared point rule.
+    fn is_water(&self, at: WorldPoint) -> bool;
+    /// The terrain height at a point on the map.
+    fn height(&self, at: WorldPoint) -> f64;
+    /// The building footprints to keep track out of.
+    fn footprints(&self) -> Vec<Footprint>;
+}
+
+/// How an end of a committed path joins the existing network.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Join {
+    /// The end of chain `chain` at `piece`.
+    ChainEnd { piece: usize, chain: usize },
+    /// Connection point `point` of station `station`.
+    Station { station: usize, point: u8 },
+    /// End `end` (0 start, 1 end) of path `path`, the tool's `path`-th
+    /// committed path; the next path starts from the last one's end.
+    CommittedEnd { path: usize, end: u8 },
+}
+
+/// The order draft for one committed polyline (design section 4: the
+/// declared world-space path order).
+#[derive(Debug, Clone, PartialEq)]
+pub struct BuildTrackPath {
+    /// The vertices, start first, in world units.
+    pub points: Vec<WorldPoint>,
+    /// How the start and the end join the network; `None` is a free end.
+    pub joins: [Option<Join>; 2],
+}
+
+/// A named reason a draft is refused (design section 4, validation table).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Refusal {
+    OutsideMap {
+        point: usize,
+    },
+    InWater {
+        point: usize,
+    },
+    CrossesFootprint {
+        slot: usize,
+        building_type: String,
+        provenance: Provenance,
+        segment: usize,
+    },
+    TooSteep {
+        segment: usize,
+        grade: f64,
+    },
+    TooSharp {
+        vertex: usize,
+        degrees: f64,
+    },
+    TooShort {
+        length: f64,
+    },
+    TooLong {
+        length: f64,
+    },
+    SelfOverlap {
+        segments: [usize; 2],
+    },
+    Unconnected,
+    JunctionUnsupported {
+        piece: usize,
+    },
+    LoopUnsupported,
+}
+
+impl Refusal {
+    /// The reason's name, as the message area shows it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Refusal::OutsideMap { .. } => "OutsideMap",
+            Refusal::InWater { .. } => "InWater",
+            Refusal::CrossesFootprint { .. } => "CrossesFootprint",
+            Refusal::TooSteep { .. } => "TooSteep",
+            Refusal::TooSharp { .. } => "TooSharp",
+            Refusal::TooShort { .. } => "TooShort",
+            Refusal::TooLong { .. } => "TooLong",
+            Refusal::SelfOverlap { .. } => "SelfOverlap",
+            Refusal::Unconnected => "Unconnected",
+            Refusal::JunctionUnsupported { .. } => "JunctionUnsupported",
+            Refusal::LoopUnsupported => "LoopUnsupported",
+        }
+    }
+}
+
+/// What a gesture produced.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Outcome {
+    Order(BuildTrackPath),
+    Refused(Refusal),
+}
+
+/// How a draft end touches the network: a join, an interior piece, or free.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum End {
+    Free,
+    Join(Join),
+    Interior { piece: usize, chain: usize },
+}
+
+/// The grade colour band of a segment (colour is never the only channel:
+/// the percentage is shown too).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GradeBand {
+    Green,
+    Yellow,
+    Red,
+}
+
+/// The band for a grade (rise over run, unsigned).
+pub fn grade_band(grade: f64) -> GradeBand {
+    if grade > MAX_GRADE {
+        GradeBand::Red
+    } else if grade > EASY_GRADE {
+        GradeBand::Yellow
+    } else {
+        GradeBand::Green
+    }
+}
+
+/// A draft being laid: its vertices and how its start touches the network.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Draft {
+    pub points: Vec<WorldPoint>,
+    pub start: End,
+}
+
+/// A chain: one from the world, or one a committed path belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum ChainRef {
+    World(usize),
+    Committed(usize),
+}
+
+/// The track tool: idle (no draft) or drafting.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TrackTool {
+    draft: Option<Draft>,
+    /// Absorb the `Click{2}` that completes a snap click's pair.
+    absorb_double: bool,
+    /// Union of chain references, by group: each committed path joins the
+    /// groups of its ends.
+    groups: Vec<(ChainRef, usize)>,
+    /// Stations a commit attached, with the group of their chain.
+    attached: Vec<(usize, usize)>,
+    /// World chain ends a commit extended: no longer ends.
+    extended: Vec<usize>,
+    /// Ends of committed paths that are still chain ends: point, path, end.
+    committed_ends: Vec<(WorldPoint, usize, u8)>,
+    commits: usize,
+}
+
+impl TrackTool {
+    /// The draft, if drafting.
+    pub fn draft(&self) -> Option<&Draft> {
+        self.draft.as_ref()
+    }
+
+    /// Drops the draft (`Esc`, Cancel, or leaving the tool).
+    pub fn cancel(&mut self) {
+        self.draft = None;
+        self.absorb_double = false;
+    }
+
+    /// The refusal the draft would get if it ended at `pointer` now: the
+    /// rubber band's live preview. `None` when it would be accepted.
+    pub fn preview(
+        &self,
+        pointer: WorldPoint,
+        world: &dyn TrackWorld,
+        world_per_px: f64,
+    ) -> Option<Refusal> {
+        let draft = self.draft.as_ref()?;
+        let (at, end) = self.snap(pointer, world, world_per_px);
+        let mut points = draft.points.clone();
+        points.push(at);
+        self.validate(&points, [draft.start, end], world).err()
+    }
+
+    /// Acts on one gesture.
+    pub fn gesture(
+        &mut self,
+        gesture: Gesture,
+        world: &dyn TrackWorld,
+        world_per_px: f64,
+    ) -> Option<Outcome> {
+        match gesture {
+            Gesture::Cancel => {
+                self.cancel();
+                None
+            }
+            Gesture::Commit => {
+                self.absorb_double = false;
+                self.commit_draft(End::Free, world)
+            }
+            Gesture::Click { count: 2, .. } if self.absorb_double => {
+                self.absorb_double = false;
+                None
+            }
+            Gesture::Click { count: 2, .. } => self.commit_draft(End::Free, world),
+            Gesture::Click { world: at, .. } => {
+                self.absorb_double = false;
+                let (at, end) = self.snap(at, world, world_per_px);
+                let Some(draft) = self.draft.as_mut() else {
+                    self.draft = Some(Draft {
+                        points: vec![at],
+                        start: end,
+                    });
+                    return None;
+                };
+                if end == End::Free {
+                    draft.points.push(at);
+                    return None;
+                }
+                // A click on a snap target (or an interior piece) commits at
+                // once with that end; the pair's second click is absorbed.
+                self.absorb_double = true;
+                let mut points = draft.points.clone();
+                points.push(at);
+                self.commit(points, end, world)
+            }
+        }
+    }
+
+    fn commit_draft(&mut self, end: End, world: &dyn TrackWorld) -> Option<Outcome> {
+        let draft = self.draft.as_ref()?;
+        if draft.points.len() < 2 {
+            return None;
+        }
+        let points = draft.points.clone();
+        self.commit(points, end, world)
+    }
+
+    fn commit(
+        &mut self,
+        points: Vec<WorldPoint>,
+        end: End,
+        world: &dyn TrackWorld,
+    ) -> Option<Outcome> {
+        let start = self.draft.as_ref()?.start;
+        if let Err(refusal) = self.validate(&points, [start, end], world) {
+            return Some(Outcome::Refused(refusal));
+        }
+        let join = |end: End| match end {
+            End::Join(join) => Some(join),
+            _ => None,
+        };
+        let path = BuildTrackPath {
+            points: points.clone(),
+            joins: [join(start), join(end)],
+        };
+        self.record(&path);
+        let last = *points.last().unwrap();
+        self.draft = Some(Draft {
+            points: vec![last],
+            start: End::Join(Join::CommittedEnd {
+                path: self.commits - 1,
+                end: 1,
+            }),
+        });
+        Some(Outcome::Order(path))
+    }
+
+    /// Snaps a click: the nearest target within the snap radius, or the
+    /// point itself, free.
+    fn snap(&self, at: WorldPoint, world: &dyn TrackWorld, world_per_px: f64) -> (WorldPoint, End) {
+        let radius = SNAP_RADIUS_PX * world_per_px;
+        let mut best: Option<(f64, WorldPoint, End)> = None;
+        let mut consider = |target: WorldPoint, end: End| {
+            let d = distance(at, target);
+            if d <= radius && best.is_none_or(|(bd, _, _)| d < bd) {
+                best = Some((d, target, end));
+            }
+        };
+        for target in world.targets() {
+            let end = match target.kind {
+                TargetKind::ChainEnd { piece, chain } if self.extended.contains(&piece) => {
+                    End::Interior { piece, chain }
+                }
+                TargetKind::ChainEnd { piece, chain } => End::Join(Join::ChainEnd { piece, chain }),
+                TargetKind::InteriorPiece { piece, chain } => End::Interior { piece, chain },
+                TargetKind::StationPoint { station, .. }
+                    if self.attached.iter().any(|(s, _)| *s == station) =>
+                {
+                    continue
+                }
+                TargetKind::StationPoint { station, point } => {
+                    End::Join(Join::Station { station, point })
+                }
+            };
+            consider(target.at, end);
+        }
+        for (at, path, end) in &self.committed_ends {
+            consider(
+                *at,
+                End::Join(Join::CommittedEnd {
+                    path: *path,
+                    end: *end,
+                }),
+            );
+        }
+        match best {
+            Some((_, target, end)) => (target, end),
+            None => (at, End::Free),
+        }
+    }
+
+    /// Validates a whole draft. The first failing rule, in the design's
+    /// table order, is the refusal.
+    pub fn validate(
+        &self,
+        points: &[WorldPoint],
+        ends: [End; 2],
+        world: &dyn TrackWorld,
+    ) -> Result<(), Refusal> {
+        validate_geometry(points, world)?;
+        // Topology.
+        let joined = |end: End| matches!(end, End::Join(_));
+        if !joined(ends[0]) && !joined(ends[1]) {
+            if let [End::Interior { piece, .. }, _] | [_, End::Interior { piece, .. }] = ends {
+                return Err(Refusal::JunctionUnsupported { piece });
+            }
+            return Err(Refusal::Unconnected);
+        }
+        for end in ends {
+            if let End::Interior { piece, .. } = end {
+                return Err(Refusal::JunctionUnsupported { piece });
+            }
+        }
+        if let [End::Join(Join::Station { station: a, .. }), End::Join(Join::Station { station: b, .. })] =
+            ends
+        {
+            if a == b {
+                return Err(Refusal::LoopUnsupported);
+            }
+        }
+        let (a, b) = (self.group_of(ends[0]), self.group_of(ends[1]));
+        if a.is_some() && a == b {
+            return Err(Refusal::LoopUnsupported);
+        }
+        Ok(())
+    }
+
+    fn find(&self, chain: ChainRef) -> Option<usize> {
+        self.groups
+            .iter()
+            .find(|(c, _)| *c == chain)
+            .map(|(_, g)| *g)
+    }
+
+    /// The chain group an end belongs to, if it touches a chain.
+    fn group_of(&self, end: End) -> Option<usize> {
+        match end {
+            End::Join(Join::ChainEnd { chain, .. }) => Some(
+                self.find(ChainRef::World(chain))
+                    .unwrap_or(usize::MAX - chain),
+            ),
+            End::Join(Join::Station { station, .. }) => self
+                .attached
+                .iter()
+                .find(|(s, _)| *s == station)
+                .map(|(_, g)| *g),
+            End::Join(Join::CommittedEnd { path, .. }) => self.find(ChainRef::Committed(path)),
+            End::Free | End::Interior { .. } => None,
+        }
+    }
+
+    /// Records a committed path: it and the chains its ends touch become
+    /// one group, and its ends become chain ends unless they extend one.
+    fn record(&mut self, path: &BuildTrackPath) {
+        let index = self.commits;
+        self.commits += 1;
+        let group = self.groups.len();
+        let touched: Vec<usize> = path
+            .joins
+            .iter()
+            .flatten()
+            .filter_map(|join| self.group_of(End::Join(*join)))
+            .collect();
+        for old in touched {
+            for entry in self.groups.iter_mut() {
+                if entry.1 == old {
+                    entry.1 = group;
+                }
+            }
+            for entry in self.attached.iter_mut() {
+                if entry.1 == old {
+                    entry.1 = group;
+                }
+            }
+        }
+        self.groups.push((ChainRef::Committed(index), group));
+        let last = path.points.len() - 1;
+        for (end, join) in path.joins.iter().enumerate() {
+            let at = path.points[if end == 0 { 0 } else { last }];
+            match join {
+                Some(Join::ChainEnd { piece, chain }) => {
+                    self.extended.push(*piece);
+                    if self.find(ChainRef::World(*chain)).is_none() {
+                        self.groups.push((ChainRef::World(*chain), group));
+                    }
+                }
+                Some(Join::CommittedEnd { path, end }) => self
+                    .committed_ends
+                    .retain(|(_, p, e)| (*p, *e) != (*path, *end)),
+                Some(Join::Station { station, .. }) => {
+                    self.attached.push((*station, group));
+                    self.committed_ends.push((at, index, end as u8));
+                }
+                None => self.committed_ends.push((at, index, end as u8)),
+            }
+        }
+    }
+}
+
+/// The geometric rules, in the design's table order: map, water, buildings,
+/// grade, turns, length, self-overlap.
+fn validate_geometry(points: &[WorldPoint], world: &dyn TrackWorld) -> Result<(), Refusal> {
+    if let Some(point) = points.iter().position(|p| !world.inside_map(*p)) {
+        return Err(Refusal::OutsideMap { point });
+    }
+    for point in [0, points.len() - 1] {
+        if world.is_water(points[point]) {
+            return Err(Refusal::InWater { point });
+        }
+    }
+    let footprints = world.footprints();
+    for (segment, pair) in points.windows(2).enumerate() {
+        for footprint in &footprints {
+            if segment_crosses_polygon(pair[0], pair[1], &footprint.polygon) {
+                return Err(Refusal::CrossesFootprint {
+                    slot: footprint.slot,
+                    building_type: footprint.building_type.clone(),
+                    provenance: footprint.provenance,
+                    segment,
+                });
+            }
+        }
+    }
+    for (segment, pair) in points.windows(2).enumerate() {
+        let grade = steepest_grade(pair[0], pair[1], world);
+        if grade > MAX_GRADE {
+            return Err(Refusal::TooSteep { segment, grade });
+        }
+    }
+    for (index, triple) in points.windows(3).enumerate() {
+        let degrees = turn_degrees(triple[0], triple[1], triple[2]);
+        if degrees > MAX_TURN_DEGREES {
+            return Err(Refusal::TooSharp {
+                vertex: index + 1,
+                degrees,
+            });
+        }
+    }
+    let length: f64 = points.windows(2).map(|p| distance(p[0], p[1])).sum();
+    if length < MIN_TRACK_LENGTH {
+        return Err(Refusal::TooShort { length });
+    }
+    if length > MAX_TRACK_LENGTH {
+        return Err(Refusal::TooLong { length });
+    }
+    let segments = points.len().saturating_sub(1);
+    for i in 0..segments {
+        for j in i + 2..segments {
+            if segments_intersect(points[i], points[i + 1], points[j], points[j + 1]) {
+                return Err(Refusal::SelfOverlap { segments: [i, j] });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The steepest grade between consecutive samples along a segment, sampled
+/// at most `BUILD_STEP_UNITS` apart.
+pub fn steepest_grade(a: WorldPoint, b: WorldPoint, world: &dyn TrackWorld) -> f64 {
+    let length = distance(a, b);
+    let steps = (length / BUILD_STEP_UNITS).ceil().max(1.0) as usize;
+    let at = |i: usize| {
+        let t = i as f64 / steps as f64;
+        [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+    };
+    let run = length / steps as f64;
+    if run == 0.0 {
+        return 0.0;
+    }
+    (0..steps)
+        .map(|i| (world.height(at(i + 1)) - world.height(at(i))).abs() / run)
+        .fold(0.0, f64::max)
+}
+
+/// The turn at `b` between `a→b` and `b→c`, in degrees (0 is straight on).
+pub fn turn_degrees(a: WorldPoint, b: WorldPoint, c: WorldPoint) -> f64 {
+    let u = [b[0] - a[0], b[1] - a[1]];
+    let v = [c[0] - b[0], c[1] - b[1]];
+    let cross = u[0] * v[1] - u[1] * v[0];
+    let dot = u[0] * v[0] + u[1] * v[1];
+    cross.atan2(dot).abs().to_degrees()
+}
+
+fn orientation(a: WorldPoint, b: WorldPoint, c: WorldPoint) -> f64 {
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+}
+
+fn on_segment(a: WorldPoint, b: WorldPoint, p: WorldPoint) -> bool {
+    p[0] >= a[0].min(b[0])
+        && p[0] <= a[0].max(b[0])
+        && p[1] >= a[1].min(b[1])
+        && p[1] <= a[1].max(b[1])
+}
+
+/// Whether two closed segments share a point (touching counts).
+pub fn segments_intersect(a: WorldPoint, b: WorldPoint, c: WorldPoint, d: WorldPoint) -> bool {
+    let (o1, o2) = (orientation(a, b, c), orientation(a, b, d));
+    let (o3, o4) = (orientation(c, d, a), orientation(c, d, b));
+    if ((o1 > 0.0 && o2 < 0.0) || (o1 < 0.0 && o2 > 0.0))
+        && ((o3 > 0.0 && o4 < 0.0) || (o3 < 0.0 && o4 > 0.0))
+    {
+        return true;
+    }
+    (o1 == 0.0 && on_segment(a, b, c))
+        || (o2 == 0.0 && on_segment(a, b, d))
+        || (o3 == 0.0 && on_segment(c, d, a))
+        || (o4 == 0.0 && on_segment(c, d, b))
+}
+
+/// Whether a point lies inside a polygon (even-odd rule).
+pub fn inside_polygon(p: WorldPoint, polygon: &[WorldPoint]) -> bool {
+    let mut inside = false;
+    let n = polygon.len();
+    for i in 0..n {
+        let (a, b) = (polygon[i], polygon[(i + 1) % n]);
+        if (a[1] > p[1]) != (b[1] > p[1]) {
+            let x = a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]);
+            if p[0] < x {
+                inside = !inside;
+            }
+        }
+    }
+    inside
+}
+
+/// Whether a segment touches a polygon: crosses or touches an edge, or lies
+/// inside it.
+pub fn segment_crosses_polygon(a: WorldPoint, b: WorldPoint, polygon: &[WorldPoint]) -> bool {
+    let n = polygon.len();
+    (0..n).any(|i| segments_intersect(a, b, polygon[i], polygon[(i + 1) % n]))
+        || inside_polygon(a, polygon)
+        || inside_polygon(b, polygon)
+}

@@ -51,7 +51,8 @@ cash flow with the competitor v0 is in
 live session are in [observer-v1.md](observer-v1.md), and the declared
 original-save entry, its capability/gaps report and its bounded run are in
 [save-entry-v1.md](save-entry-v1.md), and what the session snapshot digest
-covers is in [session-digest-v1.md](session-digest-v1.md).
+covers is in [session-digest-v1.md](session-digest-v1.md). The client core's declared input, view and track-tool rules (M9 C2)
+are in [client-core-v1.md](client-core-v1.md).
 Milestone 3 adds map findings; later milestones add save
 findings, each with its producer command and method note (Ghidra address,
 oracle session, or both).
