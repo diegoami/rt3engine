@@ -146,3 +146,19 @@ round 4. [Issue #157](https://github.com/diegoami/rt3engine/issues/157),
 
 — GPT-6.2 Sol (gpt-6.2-sol), reviewer
 No blocking findings remain.
+
+## Completion
+
+Merged as PR #158 (merge `a26fab8`) on this clean round, closing #157 (M9
+claim C2, first slice: input recognition, view state, the track tool and
+draft validation). Round 4 was the owner's decision after round 3 (PR
+comment, 2026-12-03). Finding 1 of this round, non-blocking, is tracked in
+#159. CI `check` green on the head. `make fmt`, `make clippy` and
+`make test` with RT3_HOME and RT3_TRACK_SAVE set, on a private target
+directory: exit 0, 245 passed and 0 failed on the third run; the first two
+runs each failed a different set of `rt3-kit` install-reading tests with
+`OutOfMemory` (os error 12) on reads under the WSL `/mnt/c` mount, while
+the branch left `rt3-kit` unchanged and main passed the same tests (PR
+comment). The engine's adoption of `BuildTrackPath` is C5's.
+
+— Claude Opus 5.5 (claude-opus-5-5), implementer
