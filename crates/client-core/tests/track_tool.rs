@@ -86,24 +86,31 @@ impl TrackWorld for World {
     }
 
     fn footprints(&self) -> Vec<Footprint> {
-        let footprint = |slot, building_type: &str, polygon| Footprint {
+        let footprint = |slot, building_type: &str, provenance, polygon| Footprint {
             slot,
             building_type: building_type.to_string(),
-            provenance: Provenance::Declared,
+            provenance,
             polygon,
         };
         vec![
             footprint(
                 1,
                 "VictorianStationSml",
+                Provenance::Declared,
                 rectangle([600.0, 1000.0], 40.0, 20.0),
             ),
             footprint(
                 2,
                 "VictorianStationSml",
+                Provenance::Declared,
                 rectangle([1600.0, 1000.0], 40.0, 20.0),
             ),
-            footprint(9, "House", rectangle([1100.0, 1000.0], 50.0, 50.0)),
+            footprint(
+                9,
+                "House",
+                Provenance::Corroborated,
+                rectangle([1100.0, 1000.0], 50.0, 50.0),
+            ),
         ]
     }
 }
@@ -197,6 +204,23 @@ fn assert_refused(
     assert_eq!(core.orders().len(), orders);
 }
 
+/// Asserts that a refusal was recorded and changed nothing; returns it so
+/// that a payload with a computed value can be matched.
+fn refused(
+    core: &ClientCore,
+    outcome: Option<Outcome>,
+    draft: Option<Vec<WorldPoint>>,
+    orders: usize,
+) -> Refusal {
+    let Some(Outcome::Refused(refusal)) = outcome else {
+        panic!("expected a refusal, got {outcome:?}");
+    };
+    assert_eq!(core.last_refusal(), Some(&refusal));
+    assert_eq!(draft_points(core), draft);
+    assert_eq!(core.orders().len(), orders);
+    refusal
+}
+
 const STATION_A1: Join = Join::Station {
     station: 0,
     point: 1,
@@ -222,18 +246,20 @@ fn the_synthetic_sequence_builds_one_path_between_the_stations() {
     assert_eq!(core.orders(), [expected]);
     assert_eq!(core.last_refusal(), None);
 
-    // The end joined station B: going on from it would be a junction, so
-    // the tool is idle, and B₀ is no longer a place to start.
-    assert!(core.track().draft().is_none());
-    let outcome = click(&mut core, B0, 5_000);
-    assert_refused(
-        &core,
-        outcome,
-        &Refusal::JunctionUnsupported {
-            contact: Contact::Committed { path: 0, end: 1 },
-        },
-        None,
-        1,
+    // The end, a station point, is still the chain's end: the next start.
+    let draft = core.track().draft().expect("drafting from the end");
+    assert_eq!(draft.points, [B0]);
+    assert_eq!(
+        draft.start,
+        End::Join(Join::CommittedEnd { path: 0, end: 1 })
+    );
+    // After Esc, a fresh click on B₀ starts from the same chain end.
+    key(&mut core, Key::Escape);
+    click(&mut core, B0, 5_000);
+    let draft = core.track().draft().expect("a fresh start at B₀");
+    assert_eq!(
+        draft.start,
+        End::Join(Join::CommittedEnd { path: 0, end: 1 })
     );
 }
 
@@ -414,7 +440,7 @@ fn each_rule_refuses_a_click_or_commit_by_name() {
         &Refusal::CrossesFootprint {
             slot: 9,
             building_type: "House".to_string(),
-            provenance: Provenance::Declared,
+            provenance: Provenance::Corroborated,
             segment: 0,
         },
         Some(vec![A1]),
@@ -426,25 +452,24 @@ fn each_rule_refuses_a_click_or_commit_by_name() {
     let outcome = clicks(&mut core, &WORLD, &[[1400.0, 400.0], [1700.0, 400.0]], 0)
         .pop()
         .unwrap();
+    let refusal = refused(&core, outcome, Some(vec![[1400.0, 400.0]]), 0);
     assert!(
-        matches!(&outcome, Some(Outcome::Refused(Refusal::TooSteep { segment: 0, grade })) if (*grade - 1.0 / 3.0).abs() < 1e-9),
-        "{outcome:?}"
+        matches!(refusal, Refusal::TooSteep { segment: 0, grade } if (grade - 1.0 / 3.0).abs() < 1e-9),
+        "{refusal:?}"
     );
-    assert_eq!(draft_points(&core), Some(vec![[1400.0, 400.0]]));
 
     // A sharp bend is refused at its click; the draft keeps its bends.
     let mut core = self::core();
     let outcome = clicks(&mut core, &WORLD, &[A1, V, [900.0, 1300.0]], 0)
         .pop()
         .unwrap();
+    let refusal = refused(&core, outcome, Some(vec![A1, V]), 0);
+    // Turn at V between A₁→V (452, 150) and V→(900, 1300) (−200, 150).
+    let expected = 97_800f64.atan2(-67_900.0).to_degrees();
     assert!(
-        matches!(
-            &outcome,
-            Some(Outcome::Refused(Refusal::TooSharp { vertex: 1, .. }))
-        ),
-        "{outcome:?}"
+        matches!(refusal, Refusal::TooSharp { vertex: 1, degrees } if (degrees - expected).abs() < 1e-9),
+        "{refusal:?}"
     );
-    assert_eq!(draft_points(&core), Some(vec![A1, V]));
 
     // Too short, at the commit.
     let mut core = self::core();
@@ -482,14 +507,13 @@ fn each_rule_refuses_a_click_or_commit_by_name() {
         .collect();
     circle.push(circle[0]);
     let outcome = clicks(&mut core, &WORLD, &circle, 0).pop().unwrap();
-    assert!(
-        matches!(
-            &outcome,
-            Some(Outcome::Refused(Refusal::SelfOverlap { segments: [0, 8] }))
-        ),
-        "{outcome:?}"
+    assert_refused(
+        &core,
+        outcome,
+        &Refusal::SelfOverlap { segments: [0, 8] },
+        Some(circle[..9].to_vec()),
+        0,
     );
-    assert_eq!(core.track().draft().unwrap().points.len(), 9);
 }
 
 #[test]
@@ -597,7 +621,7 @@ fn a_double_click_on_a_target_yields_one_outcome_even_when_refused() {
 }
 
 #[test]
-fn extending_a_chain_end_goes_idle_and_the_end_becomes_interior() {
+fn extending_a_chain_end_makes_it_an_interior_contact() {
     let mut core = core();
     let outcome = clicks(&mut core, &WORLD, &[[1000.0, 1650.0], [1000.0, 2000.0]], 0)
         .pop()
@@ -616,10 +640,23 @@ fn extending_a_chain_end_goes_idle_and_the_end_becomes_interior() {
             ]
         )]
     );
-    assert!(
-        core.track().draft().is_none(),
-        "no continuation into a junction"
+    // The end becomes the next start, on an interior contact now: a commit
+    // from it to a target is a junction.
+    let piece_10 = Contact::Piece {
+        piece: 10,
+        chain: 0,
+    };
+    let draft = core.track().draft().expect("drafting from the end");
+    assert_eq!(draft.start, End::Interior(piece_10));
+    let outcome = click(&mut core, A1, 3_000);
+    assert_refused(
+        &core,
+        outcome,
+        &Refusal::JunctionUnsupported { contact: piece_10 },
+        Some(vec![[1000.0, 2000.0]]),
+        1,
     );
+    key(&mut core, Key::Escape);
     let outcome = click(&mut core, [1000.0, 2000.0], 5_000);
     assert_refused(
         &core,
@@ -704,6 +741,103 @@ fn the_rubber_band_previews_the_first_refusal() {
     assert_eq!(core.track().preview(V, &WORLD, px), None);
 }
 
+#[test]
+fn a_point_inside_a_committed_path_is_a_contact() {
+    let v2 = [1400.0, 1250.0];
+    for (target, segment) in [(V, 0), ([1250.0, 1200.0], 1)] {
+        let mut core = core();
+        clicks(&mut core, &WORLD, &[A1, V, v2], 0);
+        assert!(matches!(
+            key(&mut core, Key::Enter),
+            Some(Outcome::Order(_))
+        ));
+        key(&mut core, Key::Escape);
+        click(&mut core, B0, 5_000);
+        let px = core.view().world_per_px();
+        let contact = Refusal::JunctionUnsupported {
+            contact: Contact::Path { path: 0, segment },
+        };
+        assert_eq!(
+            core.track().preview(target, &WORLD, px),
+            Some(contact.clone())
+        );
+        let outcome = click(&mut core, target, 6_000);
+        assert_refused(&core, outcome, &contact, Some(vec![B0]), 1);
+        assert_eq!(key(&mut core, Key::Enter), None, "a one-point draft");
+    }
+}
+
+#[test]
+fn the_second_click_of_a_refused_bend_is_absorbed() {
+    let mut core = core();
+    clicks(&mut core, &WORLD, &[A1, V], 0);
+    let sharp = [900.0, 1300.0];
+    let first = click(&mut core, sharp, 2_000);
+    let refusal = refused(&core, first, Some(vec![A1, V]), 0);
+    assert!(matches!(refusal, Refusal::TooSharp { .. }));
+    assert_eq!(click(&mut core, sharp, 2_200), None);
+    assert_eq!(core.last_refusal(), Some(&refusal));
+    assert!(core.orders().is_empty());
+}
+
+#[test]
+fn enter_between_a_refused_snap_and_its_second_click_keeps_the_absorption() {
+    let mut core = core();
+    clicks(&mut core, &WORLD, &[[260.0, 600.0], [350.0, 600.0]], 0);
+    let first = click(&mut core, A1, 2_000);
+    assert!(matches!(
+        first,
+        Some(Outcome::Refused(Refusal::CrossesFootprint { slot: 1, .. }))
+    ));
+    assert_eq!(
+        key(&mut core, Key::Enter),
+        Some(Outcome::Refused(Refusal::Unconnected))
+    );
+    assert_eq!(click(&mut core, A1, 2_200), None);
+    assert_eq!(core.last_refusal(), Some(&Refusal::Unconnected));
+}
+
+#[test]
+fn a_repeated_click_on_the_last_vertex_adds_nothing() {
+    let v2 = [1400.0, 1250.0];
+    let mut core = core();
+    clicks(&mut core, &WORLD, &[A1, V, V, v2], 0);
+    assert_eq!(draft_points(&core), Some(vec![A1, V, v2]));
+}
+
+#[test]
+fn changing_tool_forgets_the_pending_click() {
+    // A click in Select followed at once by one in Track is a first click.
+    let mut core = core();
+    core.select_tool(Tool::Select);
+    click(&mut core, A1, 0);
+    core.select_tool(Tool::Track);
+    click(&mut core, A1, 200);
+    assert_eq!(draft_points(&core), Some(vec![A1]));
+    // A press begun in Select does not click in Track.
+    let mut core = self::core();
+    core.select_tool(Tool::Select);
+    core.input(
+        InputEvent::PointerDown {
+            id: 1,
+            world: A1,
+            button: Button::Primary,
+            t_ms: 0,
+        },
+        &WORLD,
+    );
+    core.select_tool(Tool::Track);
+    core.input(
+        InputEvent::PointerUp {
+            id: 1,
+            world: A1,
+            t_ms: 40,
+        },
+        &WORLD,
+    );
+    assert!(core.track().draft().is_none());
+}
+
 /// Two saved chains on flat open ground: chain 0 with ends 0 and 1, chain 1
 /// with ends 2 and 3.
 struct TwoChains;
@@ -754,7 +888,12 @@ fn joining_two_chains_by_clicks_then_closing_them_is_a_loop() {
     .pop()
     .unwrap();
     assert!(matches!(joined, Some(Outcome::Order(_))), "{joined:?}");
-    assert!(core.track().draft().is_none());
+    // Its end joined path 1's end: the next start is that contact.
+    assert_eq!(
+        core.track().draft().unwrap().start,
+        End::Interior(Contact::Committed { path: 1, end: 1 })
+    );
+    key_in(&mut core, &world, Key::Escape);
     // Joining the remaining ends would close a loop.
     let outcome = clicks(
         &mut core,

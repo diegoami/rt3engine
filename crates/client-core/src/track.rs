@@ -169,8 +169,11 @@ pub enum Contact {
     /// A world piece inside a chain, or a world chain end a committed path
     /// extended.
     Piece { piece: usize, chain: usize },
-    /// An end of a committed path that a later path continued from.
+    /// An end of a committed path that is no longer a chain end: a later
+    /// path continued from it.
     Committed { path: usize, end: u8 },
+    /// A point between the ends of a committed path, on `segment`.
+    Path { path: usize, segment: usize },
 }
 
 /// How a draft end touches the network: a join, an interior contact, or
@@ -233,6 +236,8 @@ pub struct TrackTool {
     live_ends: Vec<(WorldPoint, usize, u8)>,
     /// Ends of committed paths a later path continued from: interior now.
     consumed_ends: Vec<(WorldPoint, usize, u8)>,
+    /// The points of each committed path, by commit index.
+    paths: Vec<Vec<WorldPoint>>,
     commits: usize,
 }
 
@@ -275,10 +280,9 @@ impl TrackTool {
                 self.cancel();
                 None
             }
-            Gesture::Commit => {
-                self.absorb_double = false;
-                self.commit_draft(world)
-            }
+            // A commit keeps the absorption: a pending second click still
+            // belongs to the click before it.
+            Gesture::Commit => self.commit_draft(world),
             Gesture::Click { count: 2, .. } if self.absorb_double => {
                 self.absorb_double = false;
                 None
@@ -287,26 +291,40 @@ impl TrackTool {
             Gesture::Click { world: at, .. } => {
                 self.absorb_double = false;
                 let (at, end) = self.snap(at, world, world_per_px);
-                let Some(draft) = self.draft.as_ref() else {
-                    return self.start(at, end, world);
-                };
-                let mut points = draft.points.clone();
-                points.push(at);
-                if end == End::Free {
-                    // A bend: the draft so far must stay valid, or the click
-                    // is refused and the draft is unchanged.
-                    if let Err(refusal) = validate_prefix(&points, world) {
-                        return Some(Outcome::Refused(refusal));
-                    }
-                    self.draft.as_mut().unwrap().points = points;
-                    return None;
-                }
-                // A click on a target (or an interior contact) commits at
-                // once with that end; the pair's second click is absorbed.
-                self.absorb_double = true;
-                self.commit(points, end, world)
+                let outcome = self.click(at, end, world);
+                // A click that commits or is refused has acted for its pair:
+                // the second click of a double click is absorbed, so it does
+                // not commit the draft as it stands.
+                self.absorb_double = outcome.is_some();
+                outcome
             }
         }
+    }
+
+    fn click(&mut self, at: WorldPoint, end: End, world: &dyn TrackWorld) -> Option<Outcome> {
+        let Some(draft) = self.draft.as_ref() else {
+            return self.start(at, end, world);
+        };
+        if end == End::Free {
+            // A second click exactly on the last vertex adds nothing.
+            if draft.points.last() == Some(&at) {
+                return None;
+            }
+            // A bend: the draft so far must stay valid, or the click is
+            // refused and the draft is unchanged.
+            let mut points = draft.points.clone();
+            points.push(at);
+            if let Err(refusal) = validate_prefix(&points, world) {
+                return Some(Outcome::Refused(refusal));
+            }
+            self.draft.as_mut().unwrap().points = points;
+            return None;
+        }
+        // A click on a target (or an interior contact) commits at once with
+        // that end.
+        let mut points = draft.points.clone();
+        points.push(at);
+        self.commit(points, end, world)
     }
 
     /// Starts a draft. A start outside the map, in water or on an interior
@@ -360,19 +378,25 @@ impl TrackTool {
             joins: [join(start), join(end)],
         };
         self.record(&path);
-        // A free end becomes the next start. A joined end (a chain end, a
-        // station point or a committed end) is interior now: going on from
-        // it would make a junction, so the tool goes idle.
-        self.draft = match path.joins[1] {
-            Some(_) => None,
-            None => Some(Draft {
-                points: vec![*points.last().unwrap()],
-                start: End::Join(Join::CommittedEnd {
-                    path: self.commits - 1,
-                    end: 1,
-                }),
+        // The end becomes the next start (design, tool state machine). A
+        // free end or a station point is still a chain end, so the next path
+        // continues the chain. An end that joined a chain end or a committed
+        // end is interior now: the next draft starts on that contact, and the
+        // validator refuses any commit from it as a junction.
+        let start = match path.joins[1] {
+            None | Some(Join::Station { .. }) => End::Join(Join::CommittedEnd {
+                path: self.commits - 1,
+                end: 1,
             }),
+            Some(Join::ChainEnd { piece, chain }) => End::Interior(Contact::Piece { piece, chain }),
+            Some(Join::CommittedEnd { path, end }) => {
+                End::Interior(Contact::Committed { path, end })
+            }
         };
+        self.draft = Some(Draft {
+            points: vec![*points.last().unwrap()],
+            start,
+        });
         Some(Outcome::Order(path))
     }
 
@@ -418,6 +442,16 @@ impl TrackTool {
                     end: *end,
                 }),
             ));
+        }
+        // Every point along a committed path is a contact; its ends are
+        // listed above and win at equal distance.
+        for (path, points) in self.paths.iter().enumerate() {
+            for (segment, pair) in points.windows(2).enumerate() {
+                interior.push((
+                    nearest_on_segment(at, pair[0], pair[1]),
+                    End::Interior(Contact::Path { path, segment }),
+                ));
+            }
         }
         let nearest = |candidates: &[(WorldPoint, End)]| {
             candidates
@@ -520,6 +554,7 @@ impl TrackTool {
             }
         }
         self.groups.push((ChainRef::Committed(index), group));
+        self.paths.push(path.points.clone());
         let last = path.points.len() - 1;
         for (end, join) in path.joins.iter().enumerate() {
             let at = path.points[if end == 0 { 0 } else { last }];
@@ -540,9 +575,10 @@ impl TrackTool {
                         self.consumed_ends.push(consumed);
                     }
                 }
+                // The station is attached; its point stays the chain's end.
                 Some(Join::Station { station, .. }) => {
                     self.attached.push((*station, group));
-                    self.consumed_ends.push((at, index, end as u8));
+                    self.live_ends.push((at, index, end as u8));
                 }
                 None => self.live_ends.push((at, index, end as u8)),
             }
@@ -671,6 +707,17 @@ pub fn segments_intersect(a: WorldPoint, b: WorldPoint, c: WorldPoint, d: WorldP
         || (o2 == 0.0 && on_segment(a, b, d))
         || (o3 == 0.0 && on_segment(c, d, a))
         || (o4 == 0.0 && on_segment(c, d, b))
+}
+
+/// The point of segment `a→b` nearest to `p`.
+pub fn nearest_on_segment(p: WorldPoint, a: WorldPoint, b: WorldPoint) -> WorldPoint {
+    let d = [b[0] - a[0], b[1] - a[1]];
+    let length2 = d[0] * d[0] + d[1] * d[1];
+    if length2 == 0.0 {
+        return a;
+    }
+    let t = (((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / length2).clamp(0.0, 1.0);
+    [a[0] + d[0] * t, a[1] + d[1] * t]
 }
 
 /// Whether a point lies inside a polygon (even-odd rule).

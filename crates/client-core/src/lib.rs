@@ -84,10 +84,12 @@ impl ClientCore {
         &self.track
     }
 
-    /// Switches tool. Leaving the Track tool drops its draft.
+    /// Switches tool. Changing tool drops the Track tool's draft and the
+    /// recogniser's press and last click, so no gesture spans two tools.
     pub fn select_tool(&mut self, tool: Tool) {
         if tool != self.tool {
             self.track.cancel();
+            self.recogniser = ClickRecogniser::default();
         }
         self.tool = tool;
     }
