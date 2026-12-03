@@ -80,7 +80,7 @@ impl ViewState {
     /// Changes the zoom by `steps` levels, clamped to Z0..=Z3, keeping
     /// `anchor` at the same place on the screen.
     pub fn zoom(&mut self, steps: i32, anchor: WorldPoint) {
-        let index = (self.zoom.index() + steps).clamp(0, 3) as usize;
+        let index = (i64::from(self.zoom.index()) + i64::from(steps)).clamp(0, 3) as usize;
         let before = self.world_per_px();
         self.zoom = ZoomLevel::ALL[index];
         let ratio = self.world_per_px() / before;
@@ -114,6 +114,11 @@ mod tests {
         assert_eq!(view.px_per_cell(), 8);
         view.zoom(-9, [0.0, 0.0]);
         assert_eq!(view.px_per_cell(), 2, "overview clamped to 2");
+        // Extreme steps clamp without overflowing.
+        view.zoom(i32::MAX, [0.0, 0.0]);
+        assert_eq!(view.zoom_level(), ZoomLevel::Close);
+        view.zoom(i32::MIN, [0.0, 0.0]);
+        assert_eq!(view.zoom_level(), ZoomLevel::Overview);
     }
 
     #[test]

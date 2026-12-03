@@ -26,7 +26,7 @@ pins the manifest's one dependency.
 
 | Constant | Value | Rule |
 |---|---|---|
-| `CLICK_SLOP_PX` | 8 px | a press and release this close is a click; a drag farther is not |
+| `CLICK_SLOP_PX` | 8 px | a press whose pointer never moves farther than this from the press point, release included, is a click; otherwise it is a drag, even if released back at the press point |
 | `DOUBLE_CLICK_MS` | 400 ms | a second click this soon after the first (release to release) and within 8 px completes a double click |
 | `SNAP_RADIUS_PX` | 16 px | a click this close to a target snaps to the nearest |
 | `MAX_TURN_DEGREES` | 45° | sharpest turn at a vertex (`TooSharp`) |
@@ -42,30 +42,50 @@ pins the manifest's one dependency.
   middle button is the host's pan. A double click emits `Click{1}` on the
   first release and `Click{2}` on the second; a third click starts a new
   pair. The click's point is the press point. One pointer at a time.
+  Cancelling (Esc, a right click, the host's `Cancel`) forgets the press in
+  flight and the last click, so only a fresh click acts after it.
 - **View.** `Zoom{steps, anchor}` changes the level (clamped to Z0–Z3) and
   keeps the anchor at the same screen place; `Pan{dx, dz}` moves the content
   by that distance, so the centre moves the opposite way.
-- **Track tool.** The first click starts a draft, snapped or free. A click
-  away from targets adds a vertex. A click on a target (a chain end, an
-  unattached station's connection point, or the end of a path this tool
-  committed) commits at once with that end, and the second click of its
-  pair is absorbed, also when the commit is refused. `Click{2}`, `Enter` and
-  the Commit button commit the draft as it stands; a draft of one point
-  commits nothing. `Esc`, a right click or leaving the tool drops the draft.
-  After a commit the end becomes the next start. A refused commit appends
-  nothing and leaves the draft as it was.
+- **Snapping.** A click snaps to the nearest legal target within 16 px: a
+  chain end, an unattached station's connection point, or a free end of a
+  path this tool committed. Only when none is in range does it snap to the
+  nearest interior contact (an interior piece, an extended chain end, or a
+  joined end of a committed path), so that the refusal can name it.
+- **Track tool**, with the design's outcomes (section 10, *each refusal
+  reason*):
+  - *Start.* A first click outside the map (`OutsideMap`), in water
+    (`InWater`) or on an interior contact (`JunctionUnsupported`) is refused
+    and the tool stays idle.
+  - *Bends.* A click away from targets adds a vertex only if the draft with
+    it still meets every rule a commit could not later repair (all geometry
+    rules except the end in water and `TooShort`); otherwise it is refused
+    and the draft keeps its earlier vertices.
+  - *Commit.* A click on a target commits at once with that end, and the
+    second click of its pair is absorbed, also when the commit is refused.
+    `Click{2}`, `Enter` and the Commit button commit the draft as it stands;
+    a draft of one point commits nothing. A refused commit appends nothing
+    and leaves the draft as it was.
+  - *Next start.* A free end becomes the next start, joined as the
+    committed path's end. A joined end (chain end, station point, committed
+    end) is interior once joined, and going on from it would be a junction,
+    so the tool goes idle instead: the declared model's reading of the
+    design's "the end becomes the next start".
+  - `Esc`, a right click or leaving the tool drops the draft.
 - **Validation**, first failing rule wins, in the design's table order:
   `OutsideMap` (any point), `InWater` (start or end), `CrossesFootprint`
   (a segment touches a footprint polygon, edges included, or lies inside
-  it), `TooSteep`, `TooSharp`, `TooShort` / `TooLong`, `SelfOverlap`
-  (non-adjacent segments touch), `Unconnected` (no end joins),
-  `JunctionUnsupported` (an end on an interior piece, or on a chain end a
-  committed path already extended), `LoopUnsupported` (both ends on one
-  chain, counting the tool's commits, or both on one station). An interior
-  piece is snapped like a target so that the refusal names it.
+  it), `TooSteep` (heights sampled at most 30 units apart, so a steep
+  interval between flat ends counts), `TooSharp`, `TooShort` / `TooLong`,
+  `SelfOverlap` (non-adjacent segments touch), `Unconnected` (no end
+  joins, including when one end is an interior contact),
+  `JunctionUnsupported` (an end on an interior contact),
+  `LoopUnsupported` (both ends on one chain group, counting the tool's
+  commits, or both on one station).
 - **Topology bookkeeping.** The tool tracks its own commits: a joined
-  station is no longer a target, an extended chain end becomes interior, and
-  each commit's ends become new chain ends unless they extend one. The
+  station is no longer a target, an extended chain end and a joined
+  committed end become interior contacts, each commit merges the groups of
+  the chains its ends touch, and its free ends become chain ends. The
   engine's validator (C5) will re-check against the session's graph.
 
 ## Not in this slice
@@ -77,10 +97,22 @@ implement synthetically.
 
 ## Tests
 
-`crates/client-core/tests/track_tool.rs` (fixture-free): the design's
-synthetic sequence (track part), its `Unconnected` mirror, the `Click{2}` and
-`Enter` variant, the Commit button, `Esc` and tool changes, leaving through a
-station, a junction end, the absorbed second click of a refused snap, the
-rubber-band preview, each refusal by name, the table order, loops through
-committed paths. Unit tests in `input.rs` and `view.rs` cover the recogniser
-and the view.
+`crates/client-core/tests/track_tool.rs` (fixture-free) drives every
+refusal through input events and checks the outcome, `last_refusal`, the
+draft and the order list afterwards: the design's synthetic sequence (track
+part) and its `Unconnected` mirror, the `Click{2}` and `Enter` variant, the
+Commit button, `Esc` and tool changes, a click right after cancelling,
+refused starts, each rule with its payload (footprint slot, type and
+provenance; a steep interior interval; a sharp bend refused at its click),
+the snap radius at Z1 and Z3, legal targets over nearer interior pieces,
+junctions and the `Unconnected` precedence, the absorbed click of a refused
+snap, extending a chain end, a continued path end as a contact, a station
+point reached through its station, the rubber-band preview, and a loop
+closed after two chains are joined by clicks. Unit tests in `input.rs` and
+`view.rs` cover the recogniser and the view.
+
+Mutations checked to fail a test: no group merge on commit, a snap radius
+fixed in world units, grade from segment ends only, cancel or a right click
+keeping the last click, bends not validated, interior contacts preferred to
+targets, a joined end continuing, a station end left as a live end, and
+starts not validated.

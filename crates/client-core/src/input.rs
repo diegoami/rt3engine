@@ -99,7 +99,10 @@ struct LastClick {
 }
 
 /// Turns pointer events into clicks. One pointer at a time: a second
-/// pointer's events are ignored while the first is down.
+/// pointer's events are ignored while the first is down. A press whose
+/// pointer moves more than [`CLICK_SLOP_PX`] from the press point at any
+/// time before release is a drag, not a click, even if it is released back
+/// at the press point.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ClickRecogniser {
     press: Option<Press>,
@@ -140,7 +143,10 @@ impl ClickRecogniser {
                     return None;
                 }
                 match press.button {
-                    Button::Secondary => Some(Gesture::Cancel),
+                    Button::Secondary => {
+                        self.last = None;
+                        Some(Gesture::Cancel)
+                    }
                     Button::Middle => None,
                     Button::Primary => {
                         let count = match self.last {
@@ -165,13 +171,16 @@ impl ClickRecogniser {
                     }
                 }
             }
-            InputEvent::Cancel => {
+            // Cancelling forgets the press in flight and the last click, so
+            // only a fresh click starts anything after it.
+            InputEvent::Cancel
+            | InputEvent::Key {
+                key: Key::Escape, ..
+            } => {
                 self.press = None;
+                self.last = None;
                 Some(Gesture::Cancel)
             }
-            InputEvent::Key {
-                key: Key::Escape, ..
-            } => Some(Gesture::Cancel),
             InputEvent::Key {
                 key: Key::Enter, ..
             } => Some(Gesture::Commit),

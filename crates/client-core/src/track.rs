@@ -131,7 +131,7 @@ pub enum Refusal {
     },
     Unconnected,
     JunctionUnsupported {
-        piece: usize,
+        contact: Contact,
     },
     LoopUnsupported,
 }
@@ -162,12 +162,24 @@ pub enum Outcome {
     Refused(Refusal),
 }
 
-/// How a draft end touches the network: a join, an interior piece, or free.
+/// A point on the network that is not an end: joining there would make a
+/// junction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Contact {
+    /// A world piece inside a chain, or a world chain end a committed path
+    /// extended.
+    Piece { piece: usize, chain: usize },
+    /// An end of a committed path that a later path continued from.
+    Committed { path: usize, end: u8 },
+}
+
+/// How a draft end touches the network: a join, an interior contact, or
+/// free.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum End {
     Free,
     Join(Join),
-    Interior { piece: usize, chain: usize },
+    Interior(Contact),
 }
 
 /// The grade colour band of a segment (colour is never the only channel:
@@ -210,15 +222,17 @@ pub struct TrackTool {
     draft: Option<Draft>,
     /// Absorb the `Click{2}` that completes a snap click's pair.
     absorb_double: bool,
-    /// Union of chain references, by group: each committed path joins the
-    /// groups of its ends.
+    /// Chain references by group: each committed path merges the groups of
+    /// the chains its ends join.
     groups: Vec<(ChainRef, usize)>,
     /// Stations a commit attached, with the group of their chain.
     attached: Vec<(usize, usize)>,
-    /// World chain ends a commit extended: no longer ends.
+    /// World chain ends a commit extended: interior now.
     extended: Vec<usize>,
     /// Ends of committed paths that are still chain ends: point, path, end.
-    committed_ends: Vec<(WorldPoint, usize, u8)>,
+    live_ends: Vec<(WorldPoint, usize, u8)>,
+    /// Ends of committed paths a later path continued from: interior now.
+    consumed_ends: Vec<(WorldPoint, usize, u8)>,
     commits: usize,
 }
 
@@ -263,44 +277,68 @@ impl TrackTool {
             }
             Gesture::Commit => {
                 self.absorb_double = false;
-                self.commit_draft(End::Free, world)
+                self.commit_draft(world)
             }
             Gesture::Click { count: 2, .. } if self.absorb_double => {
                 self.absorb_double = false;
                 None
             }
-            Gesture::Click { count: 2, .. } => self.commit_draft(End::Free, world),
+            Gesture::Click { count: 2, .. } => self.commit_draft(world),
             Gesture::Click { world: at, .. } => {
                 self.absorb_double = false;
                 let (at, end) = self.snap(at, world, world_per_px);
-                let Some(draft) = self.draft.as_mut() else {
-                    self.draft = Some(Draft {
-                        points: vec![at],
-                        start: end,
-                    });
-                    return None;
+                let Some(draft) = self.draft.as_ref() else {
+                    return self.start(at, end, world);
                 };
-                if end == End::Free {
-                    draft.points.push(at);
-                    return None;
-                }
-                // A click on a snap target (or an interior piece) commits at
-                // once with that end; the pair's second click is absorbed.
-                self.absorb_double = true;
                 let mut points = draft.points.clone();
                 points.push(at);
+                if end == End::Free {
+                    // A bend: the draft so far must stay valid, or the click
+                    // is refused and the draft is unchanged.
+                    if let Err(refusal) = validate_prefix(&points, world) {
+                        return Some(Outcome::Refused(refusal));
+                    }
+                    self.draft.as_mut().unwrap().points = points;
+                    return None;
+                }
+                // A click on a target (or an interior contact) commits at
+                // once with that end; the pair's second click is absorbed.
+                self.absorb_double = true;
                 self.commit(points, end, world)
             }
         }
     }
 
-    fn commit_draft(&mut self, end: End, world: &dyn TrackWorld) -> Option<Outcome> {
+    /// Starts a draft. A start outside the map, in water or on an interior
+    /// contact can never become a valid path, so it is refused at once and
+    /// the tool stays idle.
+    fn start(&mut self, at: WorldPoint, end: End, world: &dyn TrackWorld) -> Option<Outcome> {
+        let refusal = if !world.inside_map(at) {
+            Some(Refusal::OutsideMap { point: 0 })
+        } else if world.is_water(at) {
+            Some(Refusal::InWater { point: 0 })
+        } else if let End::Interior(contact) = end {
+            Some(Refusal::JunctionUnsupported { contact })
+        } else {
+            None
+        };
+        if let Some(refusal) = refusal {
+            return Some(Outcome::Refused(refusal));
+        }
+        self.draft = Some(Draft {
+            points: vec![at],
+            start: end,
+        });
+        None
+    }
+
+    fn commit_draft(&mut self, world: &dyn TrackWorld) -> Option<Outcome> {
         let draft = self.draft.as_ref()?;
         if draft.points.len() < 2 {
             return None;
         }
         let points = draft.points.clone();
-        self.commit(points, end, world)
+        self.commit(points, End::Free, world)
     }
 
     fn commit(
@@ -322,59 +360,76 @@ impl TrackTool {
             joins: [join(start), join(end)],
         };
         self.record(&path);
-        let last = *points.last().unwrap();
-        self.draft = Some(Draft {
-            points: vec![last],
-            start: End::Join(Join::CommittedEnd {
-                path: self.commits - 1,
-                end: 1,
+        // A free end becomes the next start. A joined end (a chain end, a
+        // station point or a committed end) is interior now: going on from
+        // it would make a junction, so the tool goes idle.
+        self.draft = match path.joins[1] {
+            Some(_) => None,
+            None => Some(Draft {
+                points: vec![*points.last().unwrap()],
+                start: End::Join(Join::CommittedEnd {
+                    path: self.commits - 1,
+                    end: 1,
+                }),
             }),
-        });
+        };
         Some(Outcome::Order(path))
     }
 
-    /// Snaps a click: the nearest target within the snap radius, or the
-    /// point itself, free.
+    /// Snaps a click: the nearest legal target within the snap radius;
+    /// failing that, the nearest interior contact (so that a refusal can
+    /// name it); failing that, the point itself, free.
     fn snap(&self, at: WorldPoint, world: &dyn TrackWorld, world_per_px: f64) -> (WorldPoint, End) {
         let radius = SNAP_RADIUS_PX * world_per_px;
-        let mut best: Option<(f64, WorldPoint, End)> = None;
-        let mut consider = |target: WorldPoint, end: End| {
-            let d = distance(at, target);
-            if d <= radius && best.is_none_or(|(bd, _, _)| d < bd) {
-                best = Some((d, target, end));
-            }
-        };
+        let mut legal: Vec<(WorldPoint, End)> = Vec::new();
+        let mut interior: Vec<(WorldPoint, End)> = Vec::new();
         for target in world.targets() {
-            let end = match target.kind {
+            match target.kind {
                 TargetKind::ChainEnd { piece, chain } if self.extended.contains(&piece) => {
-                    End::Interior { piece, chain }
+                    interior.push((target.at, End::Interior(Contact::Piece { piece, chain })))
                 }
-                TargetKind::ChainEnd { piece, chain } => End::Join(Join::ChainEnd { piece, chain }),
-                TargetKind::InteriorPiece { piece, chain } => End::Interior { piece, chain },
+                TargetKind::ChainEnd { piece, chain } => {
+                    legal.push((target.at, End::Join(Join::ChainEnd { piece, chain })))
+                }
+                TargetKind::InteriorPiece { piece, chain } => {
+                    interior.push((target.at, End::Interior(Contact::Piece { piece, chain })))
+                }
                 TargetKind::StationPoint { station, .. }
-                    if self.attached.iter().any(|(s, _)| *s == station) =>
-                {
-                    continue
-                }
+                    if self.attached.iter().any(|(s, _)| *s == station) => {}
                 TargetKind::StationPoint { station, point } => {
-                    End::Join(Join::Station { station, point })
+                    legal.push((target.at, End::Join(Join::Station { station, point })))
                 }
-            };
-            consider(target.at, end);
+            }
         }
-        for (at, path, end) in &self.committed_ends {
-            consider(
-                *at,
+        for (point, path, end) in &self.live_ends {
+            legal.push((
+                *point,
                 End::Join(Join::CommittedEnd {
                     path: *path,
                     end: *end,
                 }),
-            );
+            ));
         }
-        match best {
-            Some((_, target, end)) => (target, end),
-            None => (at, End::Free),
+        for (point, path, end) in &self.consumed_ends {
+            interior.push((
+                *point,
+                End::Interior(Contact::Committed {
+                    path: *path,
+                    end: *end,
+                }),
+            ));
         }
+        let nearest = |candidates: &[(WorldPoint, End)]| {
+            candidates
+                .iter()
+                .map(|(target, end)| (distance(at, *target), *target, *end))
+                .filter(|(d, _, _)| *d <= radius)
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .map(|(_, target, end)| (target, end))
+        };
+        nearest(&legal)
+            .or_else(|| nearest(&interior))
+            .unwrap_or((at, End::Free))
     }
 
     /// Validates a whole draft. The first failing rule, in the design's
@@ -385,18 +440,17 @@ impl TrackTool {
         ends: [End; 2],
         world: &dyn TrackWorld,
     ) -> Result<(), Refusal> {
-        validate_geometry(points, world)?;
-        // Topology.
+        if points.len() < 2 {
+            return Err(Refusal::TooShort { length: 0.0 });
+        }
+        validate_geometry(points, world, true)?;
         let joined = |end: End| matches!(end, End::Join(_));
         if !joined(ends[0]) && !joined(ends[1]) {
-            if let [End::Interior { piece, .. }, _] | [_, End::Interior { piece, .. }] = ends {
-                return Err(Refusal::JunctionUnsupported { piece });
-            }
             return Err(Refusal::Unconnected);
         }
         for end in ends {
-            if let End::Interior { piece, .. } = end {
-                return Err(Refusal::JunctionUnsupported { piece });
+            if let End::Interior(contact) = end {
+                return Err(Refusal::JunctionUnsupported { contact });
             }
         }
         if let [End::Join(Join::Station { station: a, .. }), End::Join(Join::Station { station: b, .. })] =
@@ -420,7 +474,9 @@ impl TrackTool {
             .map(|(_, g)| *g)
     }
 
-    /// The chain group an end belongs to, if it touches a chain.
+    /// The chain group an end belongs to, if it touches a chain. A world
+    /// chain no commit touched has its own group, distinct from every
+    /// recorded one.
     fn group_of(&self, end: End) -> Option<usize> {
         match end {
             End::Join(Join::ChainEnd { chain, .. }) => Some(
@@ -433,16 +489,18 @@ impl TrackTool {
                 .find(|(s, _)| *s == station)
                 .map(|(_, g)| *g),
             End::Join(Join::CommittedEnd { path, .. }) => self.find(ChainRef::Committed(path)),
-            End::Free | End::Interior { .. } => None,
+            End::Free | End::Interior(_) => None,
         }
     }
 
     /// Records a committed path: it and the chains its ends touch become
-    /// one group, and its ends become chain ends unless they extend one.
+    /// one group; its ends become chain ends unless they continue one.
     fn record(&mut self, path: &BuildTrackPath) {
         let index = self.commits;
         self.commits += 1;
-        let group = self.groups.len();
+        // Group ids are commit indices: unique, and apart from the ids of
+        // untouched world chains (`usize::MAX - chain`).
+        let group = index;
         let touched: Vec<usize> = path
             .joins
             .iter()
@@ -472,26 +530,46 @@ impl TrackTool {
                         self.groups.push((ChainRef::World(*chain), group));
                     }
                 }
-                Some(Join::CommittedEnd { path, end }) => self
-                    .committed_ends
-                    .retain(|(_, p, e)| (*p, *e) != (*path, *end)),
+                Some(Join::CommittedEnd { path, end }) => {
+                    if let Some(found) = self
+                        .live_ends
+                        .iter()
+                        .position(|(_, p, e)| (*p, *e) == (*path, *end))
+                    {
+                        let consumed = self.live_ends.remove(found);
+                        self.consumed_ends.push(consumed);
+                    }
+                }
                 Some(Join::Station { station, .. }) => {
                     self.attached.push((*station, group));
-                    self.committed_ends.push((at, index, end as u8));
+                    self.consumed_ends.push((at, index, end as u8));
                 }
-                None => self.committed_ends.push((at, index, end as u8)),
+                None => self.live_ends.push((at, index, end as u8)),
             }
         }
     }
 }
 
+/// The rules a draft must already meet while it is being laid: every rule
+/// except the end in water, the minimum length and topology, which only a
+/// commit can settle.
+fn validate_prefix(points: &[WorldPoint], world: &dyn TrackWorld) -> Result<(), Refusal> {
+    validate_geometry(points, world, false)
+}
+
 /// The geometric rules, in the design's table order: map, water, buildings,
 /// grade, turns, length, self-overlap.
-fn validate_geometry(points: &[WorldPoint], world: &dyn TrackWorld) -> Result<(), Refusal> {
+/// With `full`, the end in water and the minimum length are checked too.
+fn validate_geometry(
+    points: &[WorldPoint],
+    world: &dyn TrackWorld,
+    full: bool,
+) -> Result<(), Refusal> {
     if let Some(point) = points.iter().position(|p| !world.inside_map(*p)) {
         return Err(Refusal::OutsideMap { point });
     }
-    for point in [0, points.len() - 1] {
+    let ends: &[usize] = if full { &[0, points.len() - 1] } else { &[0] };
+    for &point in ends {
         if world.is_water(points[point]) {
             return Err(Refusal::InWater { point });
         }
@@ -525,7 +603,7 @@ fn validate_geometry(points: &[WorldPoint], world: &dyn TrackWorld) -> Result<()
         }
     }
     let length: f64 = points.windows(2).map(|p| distance(p[0], p[1])).sum();
-    if length < MIN_TRACK_LENGTH {
+    if full && length < MIN_TRACK_LENGTH {
         return Err(Refusal::TooShort { length });
     }
     if length > MAX_TRACK_LENGTH {
