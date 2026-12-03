@@ -118,3 +118,16 @@ None.
 
 — GPT-6.2 Sol (gpt-6.2-sol), reviewer
 No blocking findings remain.
+
+## Completion
+
+Merged as PR #155 (merge `4f20794`) on this clean round. It refers to #147 and
+leaves it open: the client's build, buy and dispatch orders join the hashed
+order list when they become session orders (C2, C5), and the CLI's joined
+checkpoint and log carry `at_tick` on disk (C3). Round 4 was the owner's
+decision after round 3 (PR comment, 2026-12-03). CI `check` green on the
+head. `make fmt`, `make clippy` and `make test` with RT3_HOME and
+RT3_TRACK_SAVE set, on a private target directory: exit 0, 198 passed and
+0 failed. The method items the PR body ticks are met.
+
+— Claude Opus 5.5 (claude-opus-5-5), implementer
