@@ -28,12 +28,15 @@ design's section 5 ([m9-client-ui.md](../m9-client-ui.md)):
   economy steps a month only while its month is below `horizon_months`.
   `None` is unbounded, up to `u32::MAX` months, where the economy's month
   counter ends and the session finishes. A session boots with
-  `rules.months`, so a bounded run behaves as before this change. The boot
-  rules, the horizon and the order list are private: `rules()`,
-  `horizon_months()` and `orders()` read them, `Session::apply` changes the
-  horizon and the list, and `Session::reset` restores the boot horizon and
-  an empty list. `compile_fail` doctests on `Session` pin that they cannot
-  be assigned from outside.
+  `rules.months`, so a bounded run behaves as before this change. Every field
+  of `Session` is private and read through an accessor of the same name
+  (`tick()`, `player()`, `rules()`, `horizon_months()`, `orders()` and the
+  rest). Its state changes only by stepping, by `Session::apply` and by
+  `Session::reset` (back to the boot horizon and an empty list), so the
+  clock, the companies, the trains, the AI counters and the economy cannot
+  move without replay seeing the same change. `compile_fail` doctests on
+  `Session` pin this for the rules, the horizon, the order list, the tick,
+  an AI counter and a company.
 - **Session orders.** `Session::apply` applies an order at the current tick
   and records it with that tick (`at_tick`). The only one today is
   `SetHorizon {months}`, which raises the horizon (`None` removes it). It is
@@ -94,7 +97,9 @@ log are C3 work, and #112 covers their transactional writes.
   changes every session digest. The goldens in the engine, boot and observe
   tests and the regenerated save-entry evidence were updated for that reason
   alone (reverting both edits reproduces the old golden).
-  `session_digest_covers_the_ai_schedule` shows that changing only one
+  `session_digest_covers_the_ai_schedule` (a unit test in
+  `crates/engine/src/session.rs` since the counters became private) shows
+  that changing only one
   next-start counter changes the digest.
 - Version 3 (2026-12-02, [#147](https://github.com/diegoami/rt3engine/issues/147))
   changes the `version` line, puts the horizon in months (or `none`) on the

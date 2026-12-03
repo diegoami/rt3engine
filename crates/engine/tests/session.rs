@@ -119,25 +119,25 @@ fn hex(bytes: &[u8]) -> String {
 fn session_steps_the_run_and_accrues_cash() {
     let mut session = session();
     session.step_ticks(49);
-    assert_eq!(session.tick, 49);
+    assert_eq!(session.tick(), 49);
     assert_eq!(
         session.month(),
         0,
         "month 1 must not start before the declared boundary tick"
     );
     session.step_ticks(1);
-    assert_eq!(session.tick, 50);
+    assert_eq!(session.tick(), 50);
     assert_eq!(
         session.month(),
         1,
         "month 1 starts on the declared boundary tick"
     );
     assert!(session.finished());
-    assert!(session.player.trips > 0);
-    assert!(session.player.cash > 0.0);
-    assert!(session.competitor.trips > 0);
-    assert!(session.competitor.cash > 0.0);
-    if let Some(train) = &session.player_train {
+    assert!(session.player().trips > 0);
+    assert!(session.player().cash > 0.0);
+    assert!(session.competitor().trips > 0);
+    assert!(session.competitor().cash > 0.0);
+    if let Some(train) = &session.player_train() {
         let (_, position) = train.movement.position();
         assert!((0.0..=path().length()).contains(&position[0]));
     }
@@ -162,8 +162,8 @@ fn session_replay_and_reset_are_byte_identical() {
     assert_eq!(digest, sha256(first.state_line().as_bytes()));
 
     second.reset();
-    assert_eq!(second.tick, 0);
-    assert_eq!(second.player.trips, 0);
+    assert_eq!(second.tick(), 0);
+    assert_eq!(second.player().trips, 0);
     second.step_ticks(25);
     assert_eq!(second.state_digest(), digest);
 }
@@ -172,10 +172,10 @@ fn session_replay_and_reset_are_byte_identical() {
 fn competitor_waits_for_its_policy_tick() {
     let mut session = session();
     session.step_ticks(9);
-    assert_eq!(session.competitor.trips, 0);
-    assert!(session.competitor_train.is_none());
+    assert_eq!(session.competitor().trips, 0);
+    assert!(session.competitor_train().is_none());
     session.step_ticks(1);
-    assert!(session.competitor_train.is_some() || session.competitor.trips > 0);
+    assert!(session.competitor_train().is_some() || session.competitor().trips > 0);
 }
 
 #[test]
@@ -220,20 +220,6 @@ fn session_digest_is_stable() {
     );
 }
 
-#[test]
-fn session_digest_covers_the_ai_schedule() {
-    // Two sessions equal in every other field must differ when only the
-    // next-start counters differ (M9 claim C3).
-    let base = session();
-    let mut player = session();
-    player.player_next_start += 1;
-    let mut competitor = session();
-    competitor.competitor_next_start += 1;
-    assert_ne!(base.state_digest(), player.state_digest());
-    assert_ne!(base.state_digest(), competitor.state_digest());
-    assert_ne!(player.state_digest(), competitor.state_digest());
-}
-
 fn horizon(months: Option<u32>) -> SessionOrder {
     SessionOrder::SetHorizon { months }
 }
@@ -251,7 +237,7 @@ fn one_horizon_bounds_the_clock_and_the_economy() {
     // stop together.
     let mut session = session();
     session.step_ticks(80);
-    assert_eq!((session.tick, session.month()), (50, 1));
+    assert_eq!((session.tick(), session.month()), (50, 1));
     assert!(session.finished());
     assert_eq!(session.horizon_ticks(), Some(50));
 
@@ -259,16 +245,16 @@ fn one_horizon_bounds_the_clock_and_the_economy() {
     session.apply(horizon(Some(3))).expect("raise the horizon");
     assert!(!session.finished());
     session.step_ticks(75);
-    assert_eq!((session.tick, session.month()), (125, 2));
+    assert_eq!((session.tick(), session.month()), (125, 2));
     session.step_ticks(1_000);
-    assert_eq!((session.tick, session.month()), (150, 3));
+    assert_eq!((session.tick(), session.month()), (150, 3));
     assert!(session.finished());
 
     // No horizon: both are unbounded.
     session.apply(horizon(None)).expect("remove the horizon");
     assert_eq!(session.horizon_ticks(), None);
     session.step_ticks(400);
-    assert_eq!((session.tick, session.month()), (550, 11));
+    assert_eq!((session.tick(), session.month()), (550, 11));
     assert!(!session.finished());
     assert_eq!(session.orders(), [timed(50, Some(3)), timed(150, None)]);
 }
@@ -325,7 +311,7 @@ fn live_run() -> Session {
     live.step_ticks(30);
     live.apply(horizon(Some(4))).expect("second raise");
     live.step_ticks(70);
-    assert_eq!(live.tick, 150);
+    assert_eq!(live.tick(), 150);
     live
 }
 
@@ -420,7 +406,7 @@ fn session_digest_covers_the_applied_orders() {
         vec![timed(49, Some(2)), timed(80, Some(4))],
     ] {
         let replayed = Session::replay(session(), &altered, 150).expect("altered replay");
-        assert_eq!(replayed.tick, 150);
+        assert_eq!(replayed.tick(), 150);
         assert_ne!(replayed.state_digest(), digest, "{altered:?}");
     }
 
@@ -579,30 +565,30 @@ fn private_fixture_acceptance_run_matches_the_golden() {
     let mut session =
         Session::new(world, path, schedule, catalogue_consist(&home), rules).expect("session");
     session.step_ticks(29);
-    assert_eq!(session.tick, 29);
+    assert_eq!(session.tick(), 29);
     assert_eq!(
         session.month(),
         0,
         "month 1 must not start before the declared boundary tick"
     );
     session.step_ticks(1);
-    assert_eq!(session.tick, 30);
+    assert_eq!(session.tick(), 30);
     assert_eq!(
         session.month(),
         1,
         "month 1 starts on the declared boundary tick"
     );
     session.step_ticks(690);
-    assert_eq!(session.tick, 720);
+    assert_eq!(session.tick(), 720);
     assert_eq!(session.month(), 24);
     assert_eq!(
         hex(&session.state_digest()),
         "baa28ce45dd4847cf65077c58a84015a7e9ad0094583ade30ba3be62cfc2297f"
     );
-    assert_eq!(session.player.cash, 2_397.783_629_596_517_6);
-    assert_eq!(session.player.trips, 3);
-    assert_eq!(session.competitor.cash, 799.261_209_865_505_7);
-    assert_eq!(session.competitor.trips, 1);
+    assert_eq!(session.player().cash, 2_397.783_629_596_517_6);
+    assert_eq!(session.player().trips, 3);
+    assert_eq!(session.competitor().cash, 799.261_209_865_505_7);
+    assert_eq!(session.competitor().trips, 1);
 
     let digest = session.state_digest();
     session.reset();
@@ -657,10 +643,10 @@ fn save_start_reads_the_fixture_state() {
 
     // The world's counts are the save's own, not the map's: the British Isles
     // map carries no placed buildings, the save carries 515.
-    assert_eq!(session.world.building_records, 515);
-    assert_eq!(session.world.city_records, 68);
+    assert_eq!(session.world().building_records, 515);
+    assert_eq!(session.world().city_records, 68);
     assert_eq!(
-        (session.world.terrain.rows, session.world.terrain.cols),
+        (session.world().terrain.rows, session.world().terrain.cols),
         (513, 321)
     );
 
@@ -674,7 +660,7 @@ fn save_start_reads_the_fixture_state() {
         "5e754cc86d2c327ae478d5124ba6cdb4845d28b3ad96617e9468f79d1ea89413"
     );
     session.step_ticks(720);
-    assert_eq!(session.tick, 720);
+    assert_eq!(session.tick(), 720);
     assert_eq!(session.month(), 24);
     assert_eq!(
         hex(&session.state_digest()),
@@ -714,13 +700,13 @@ fn resolved_saved_consist_earns_fares_for_ordinary_cars() {
     )
     .expect("resolved save session");
     assert_eq!(start.cars, 4);
-    assert_eq!(session.consist.car_count(), 2);
+    assert_eq!(session.consist().car_count(), 2);
     session.step_ticks(720);
     assert!(session.finished());
-    assert_eq!(session.player.trips, 3);
-    assert_eq!(session.player.revenue, 1500.0);
-    assert_eq!(session.competitor.trips, 1);
-    assert_eq!(session.competitor.revenue, 500.0);
+    assert_eq!(session.player().trips, 3);
+    assert_eq!(session.player().revenue, 1500.0);
+    assert_eq!(session.competitor().trips, 1);
+    assert_eq!(session.competitor().revenue, 500.0);
 }
 
 fn empty_blobs() -> SparseBlobCollection {

@@ -142,9 +142,10 @@ pub fn save_matches_consist(save: &SaveGame, consist: &Consist) -> bool {
 
 /// One live headless run over a loaded world and a declared rail line.
 ///
-/// The boot rules, the horizon and the applied orders change only through
-/// [`Session::apply`] (and [`Session::reset`], back to the boot state), so
-/// none of them can be assigned from outside:
+/// Every field is private: the state changes only by stepping
+/// ([`Session::step`]), by orders ([`Session::apply`]) and by
+/// [`Session::reset`], so a replayed order log always reproduces it.
+/// Accessors read it. None of it can be assigned from outside:
 ///
 /// ```compile_fail
 /// fn extend(session: &mut engine::session::Session) {
@@ -163,25 +164,43 @@ pub fn save_matches_consist(save: &SaveGame, consist: &Consist) -> bool {
 ///     session.orders.clear();
 /// }
 /// ```
+///
+/// ```compile_fail
+/// fn rewind(session: &mut engine::session::Session) {
+///     session.tick = 0;
+/// }
+/// ```
+///
+/// ```compile_fail
+/// fn delay(session: &mut engine::session::Session) {
+///     session.competitor_next_start += 1;
+/// }
+/// ```
+///
+/// ```compile_fail
+/// fn enrich(session: &mut engine::session::Session) {
+///     session.player.cash += 1.0;
+/// }
+/// ```
 #[derive(Debug, Clone)]
 pub struct Session {
-    pub world: World,
-    pub path: Path,
-    pub schedule: Schedule,
-    pub consist: Consist,
+    world: World,
+    path: Path,
+    schedule: Schedule,
+    consist: Consist,
     /// The boot rules; private, because the clock's cadence and bound and
     /// the reset horizon derive from them. Read them with [`Session::rules`].
     rules: SessionRules,
-    pub economy: Economy,
-    pub player: Company,
-    pub competitor: Company,
+    economy: Economy,
+    player: Company,
+    competitor: Company,
     /// The player's current trip, if one is under way.
-    pub player_train: Option<Train>,
+    player_train: Option<Train>,
     /// The competitor's current trip, if one is under way.
-    pub competitor_train: Option<Train>,
-    pub player_next_start: u64,
-    pub competitor_next_start: u64,
-    pub tick: u64,
+    competitor_train: Option<Train>,
+    player_next_start: u64,
+    competitor_next_start: u64,
+    tick: u64,
     /// The one horizon, in months, bounding the clock and the economy
     /// together; `None` is unbounded. It starts at `rules.months` and changes
     /// only through [`Session::apply`], so it is private.
@@ -435,6 +454,66 @@ impl Session {
         self.tick = 0;
         self.horizon_months = Some(self.rules.months);
         self.orders.clear();
+    }
+
+    /// The loaded world.
+    pub fn world(&self) -> &World {
+        &self.world
+    }
+
+    /// The rail line's path.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// The rail line's schedule.
+    pub fn schedule(&self) -> &Schedule {
+        &self.schedule
+    }
+
+    /// The declared consist.
+    pub fn consist(&self) -> &Consist {
+        &self.consist
+    }
+
+    /// The economy.
+    pub fn economy(&self) -> &Economy {
+        &self.economy
+    }
+
+    /// The player company.
+    pub fn player(&self) -> &Company {
+        &self.player
+    }
+
+    /// The competitor company.
+    pub fn competitor(&self) -> &Company {
+        &self.competitor
+    }
+
+    /// The player's current trip, if one is under way.
+    pub fn player_train(&self) -> &Option<Train> {
+        &self.player_train
+    }
+
+    /// The competitor's current trip, if one is under way.
+    pub fn competitor_train(&self) -> &Option<Train> {
+        &self.competitor_train
+    }
+
+    /// The tick at which the player's next trip may start.
+    pub fn player_next_start(&self) -> u64 {
+        self.player_next_start
+    }
+
+    /// The tick at which the competitor's next trip may start.
+    pub fn competitor_next_start(&self) -> u64 {
+        self.competitor_next_start
+    }
+
+    /// The session tick.
+    pub fn tick(&self) -> u64 {
+        self.tick
     }
 
     /// The boot rules.
@@ -840,10 +919,46 @@ mod tests {
     use rt3_kit::rail::TrackPiece;
     use rt3_kit::terrain::HeightGrid;
 
+    /// #150: two sessions equal in every other field differ when only the
+    /// next-start counters differ (M9 claim C3). The counters cannot be
+    /// set from outside the session, so this test lives here.
+    #[test]
+    fn session_digest_covers_the_ai_schedule() {
+        let base = one_month_session();
+        let mut player = one_month_session();
+        player.player_next_start += 1;
+        let mut competitor = one_month_session();
+        competitor.competitor_next_start += 1;
+        assert_ne!(base.state_digest(), player.state_digest());
+        assert_ne!(base.state_digest(), competitor.state_digest());
+        assert_ne!(player.state_digest(), competitor.state_digest());
+    }
+
     /// #147: an unbounded session stops where the economy's month counter
     /// ends instead of overflowing it.
     #[test]
     fn an_unbounded_session_stops_at_the_last_economy_month() {
+        let mut session = one_month_session();
+        session
+            .apply(SessionOrder::SetHorizon { months: None })
+            .unwrap();
+        session.tick = u64::from(u32::MAX) - 1;
+        session.economy.set_month_for_test(u32::MAX - 1);
+        session.step();
+        assert_eq!(
+            (session.tick, session.month()),
+            (u64::from(u32::MAX), u32::MAX)
+        );
+        assert!(session.finished());
+        session.step();
+        assert_eq!(
+            (session.tick, session.month()),
+            (u64::from(u32::MAX), u32::MAX)
+        );
+    }
+
+    /// A one-month session of one tick per month on a two-piece line.
+    fn one_month_session() -> Session {
         let world = World {
             map_name: "synthetic".to_string(),
             terrain: HeightGrid {
@@ -901,22 +1016,6 @@ mod tests {
                 interval_ticks: 1,
             },
         };
-        let mut session = Session::new(world, path, schedule, consist, rules).unwrap();
-        session
-            .apply(SessionOrder::SetHorizon { months: None })
-            .unwrap();
-        session.tick = u64::from(u32::MAX) - 1;
-        session.economy.set_month_for_test(u32::MAX - 1);
-        session.step();
-        assert_eq!(
-            (session.tick, session.month()),
-            (u64::from(u32::MAX), u32::MAX)
-        );
-        assert!(session.finished());
-        session.step();
-        assert_eq!(
-            (session.tick, session.month()),
-            (u64::from(u32::MAX), u32::MAX)
-        );
+        Session::new(world, path, schedule, consist, rules).unwrap()
     }
 }

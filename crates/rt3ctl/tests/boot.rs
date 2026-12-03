@@ -611,7 +611,7 @@ fn boot_runs_and_dwells_at_an_intermediate_saved_station() {
             "the train must leave the middle stop before the horizon"
         );
         if let Some(record) = session
-            .player_train
+            .player_train()
             .as_ref()
             .and_then(|train| train.stops.get(1))
         {
@@ -625,8 +625,8 @@ fn boot_runs_and_dwells_at_an_intermediate_saved_station() {
         middle.departure.unwrap() - middle.arrival,
         DEFAULT_DWELL_TICKS
     );
-    assert!(middle.distance > 0.0 && middle.distance < session.path.length());
-    session.step_ticks(session.horizon_ticks().unwrap() - session.tick);
+    assert!(middle.distance > 0.0 && middle.distance < session.path().length());
+    session.step_ticks(session.horizon_ticks().unwrap() - session.tick());
     assert_eq!(report["end"]["state_sha256"], hex(&session.state_digest()));
 
     let last = second + 51;
@@ -728,15 +728,15 @@ fn boot_runs_a_saved_return_leg() {
         },
     )
     .expect("return session");
-    assert_eq!(session.path.points.first(), session.path.points.last());
-    let outbound = session.schedule.stops[1].distance;
-    assert!((session.path.length() - 2.0 * outbound).abs() < 1e-8);
-    assert_eq!(report["route"]["path_length"], session.path.length());
+    assert_eq!(session.path().points.first(), session.path().points.last());
+    let outbound = session.schedule().stops[1].distance;
+    assert!((session.path().length() - 2.0 * outbound).abs() < 1e-8);
+    assert_eq!(report["route"]["path_length"], session.path().length());
     let mut saw_turn = false;
-    while session.player.trips == 0 && !session.finished() {
+    while session.player().trips == 0 && !session.finished() {
         session.step();
         if let Some(record) = session
-            .player_train
+            .player_train()
             .as_ref()
             .and_then(|train| train.stops.get(1))
         {
@@ -748,8 +748,8 @@ fn boot_runs_a_saved_return_leg() {
         }
     }
     assert!(saw_turn);
-    assert_eq!(session.player.trips, 1, "the return trip must finish");
-    session.step_ticks(session.horizon_ticks().unwrap() - session.tick);
+    assert_eq!(session.player().trips, 1, "the return trip must finish");
+    session.step_ticks(session.horizon_ticks().unwrap() - session.tick());
     assert_eq!(report["end"]["state_sha256"], hex(&session.state_digest()));
 
     // Two consecutive station destinations on the same piece have no leg.
