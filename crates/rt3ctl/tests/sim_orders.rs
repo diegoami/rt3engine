@@ -1189,55 +1189,72 @@ fn a_held_lock_refuses_a_second_writer() {
 }
 
 /// #112: a committed order whose length has many decimal digits is
-/// recovered and replayed: verification never re-serializes a line.
+/// recovered and replayed. Verification never re-serializes a line, and
+/// a length is read back to the same `f64` the command parsed, so its
+/// geometry and state hash replay exactly: 2.0118345022201534 moved one
+/// `f64` step under the default JSON parser, across an `f32` rounding
+/// boundary, and its committed order could not be recovered.
 #[cfg(unix)]
 #[test]
 fn a_committed_order_with_a_long_decimal_is_recovered() {
-    let root = dir("long-decimal");
-    let checkpoints = root.join("checkpoints");
-    fs::create_dir_all(&checkpoints).expect("checkpoint dir");
-    let checkpoint = checkpoints.join("checkpoint.json");
-    let log = root.join("orders.jsonl");
-    let initial = root.join("cp0.json");
-    init(&checkpoint, &log, &["0:Bath", "1:Gloucester"]);
-    fs::copy(&checkpoint, &initial).expect("copy checkpoint");
+    for (name, length) in [
+        ("long-decimal", "902.3603313679029"),
+        ("rounding-boundary", "2.0118345022201534"),
+    ] {
+        let root = dir(name);
+        let checkpoints = root.join("checkpoints");
+        fs::create_dir_all(&checkpoints).expect("checkpoint dir");
+        let checkpoint = checkpoints.join("checkpoint.json");
+        let log = root.join("orders.jsonl");
+        let initial = root.join("cp0.json");
+        init(&checkpoint, &log, &["0:Bath", "1:Gloucester"]);
+        fs::copy(&checkpoint, &initial).expect("copy checkpoint");
 
-    if !restrict(&checkpoints, 0o555) {
-        return;
+        if !restrict(&checkpoints, 0o555) {
+            return;
+        }
+        let build = order(
+            &checkpoint,
+            &log,
+            &[
+                "build-track",
+                "--from",
+                "0",
+                "--to",
+                "1",
+                "--length",
+                length,
+            ],
+        );
+        restore(&checkpoints);
+        assert!(!build.status.success(), "{length}");
+        assert!(fs::read_to_string(&log).unwrap().contains(length));
+
+        let recovered = recover(&checkpoint, &log);
+        assert!(
+            recovered.status.success(),
+            "{length}: {}",
+            stderr(&recovered)
+        );
+        assert_eq!(stdout_json(&recovered)["recovered"], 1);
+        let again = recover(&checkpoint, &log);
+        assert!(again.status.success(), "{length}: {}", stderr(&again));
+        assert_eq!(stdout_json(&again)["recovered"], 0);
+        let replay = ctl(&[
+            "sim",
+            "replay",
+            "--checkpoint",
+            &path_string(&initial),
+            "--log",
+            &path_string(&log),
+            "--json",
+        ]);
+        assert!(replay.status.success(), "{length}: {}", stderr(&replay));
+        assert_eq!(stdout_json(&replay)["seq"], 1);
+        let buy = order(&checkpoint, &log, &BUY);
+        assert!(buy.status.success(), "{length}: {}", stderr(&buy));
+        assert_eq!(stdout_json(&buy)["seq"], 2);
     }
-    let build = order(
-        &checkpoint,
-        &log,
-        &[
-            "build-track",
-            "--from",
-            "0",
-            "--to",
-            "1",
-            "--length",
-            "902.3603313679029",
-        ],
-    );
-    restore(&checkpoints);
-    assert!(!build.status.success());
-    assert!(fs::read_to_string(&log)
-        .unwrap()
-        .contains("902.3603313679029"));
-
-    let recovered = recover(&checkpoint, &log);
-    assert!(recovered.status.success(), "{}", stderr(&recovered));
-    assert_eq!(stdout_json(&recovered)["recovered"], 1);
-    let replay = ctl(&[
-        "sim",
-        "replay",
-        "--checkpoint",
-        &path_string(&initial),
-        "--log",
-        &path_string(&log),
-        "--json",
-    ]);
-    assert!(replay.status.success(), "{}", stderr(&replay));
-    assert_eq!(stdout_json(&replay)["seq"], 1);
 }
 
 /// #112: two pairs sharing one log are serialized through the log's lock,

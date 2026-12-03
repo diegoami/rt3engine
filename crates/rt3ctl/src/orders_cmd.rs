@@ -361,6 +361,15 @@ fn init_checkpoint(init: Init) -> Result<(), String> {
         ),
     })?;
     publish_new(&init.log, b"").map_err(|failure| match failure {
+        WriteFailure::NotReplaced(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            format!(
+                "{}: a log appeared there while the pair was being created; it was not \
+                 overwritten. The checkpoint was created at seq 0 and does not belong to \
+                 that log: remove {} or choose another log path",
+                init.log.display(),
+                shell_quote(&init.checkpoint)
+            )
+        }
         WriteFailure::NotReplaced(error) => format!(
             "{}: {error}; the checkpoint was created and the log was not. The pair is \
              usable as it is: a missing log counts as empty at seq 0",

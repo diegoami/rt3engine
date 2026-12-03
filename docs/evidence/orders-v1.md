@@ -54,9 +54,13 @@ Corrected 2026-12-02 for [#112](https://github.com/diegoami/rt3engine/issues/112
 **Writing a file.** A file is replaced through a new, exclusively created
 temporary file with a short fixed-form name in the same directory. On Unix
 the temporary file is created with mode `0600`, so it is private while the
-data is written. It then takes the replaced file's permissions, or for a
-new file those an ordinary new file in that directory gets, is flushed, and
-is renamed over the target. Then, on Unix, the directory is synced. A
+data is written. It then takes the replaced file's permission bits, or for
+a new file those an ordinary new file in that directory gets, is flushed,
+and is renamed over the target. Only the permission bits carry over:
+POSIX ACLs and other extended attributes on the replaced file are not
+copied, so a file whose access is restricted by an ACL loses that entry
+on the first write (a stated limit; the standard library has no ACL
+interface, and copying them needs a dependency; [#156](https://github.com/diegoami/rt3engine/issues/156)). Then, on Unix, the directory is synced. A
 failure before the rename leaves the target as it was. A failed directory
 sync after the rename is reported separately: the new contents are
 visible, but they may not survive a power loss. `sim init` creates its
@@ -98,7 +102,11 @@ at most once. It prints `{"seq", "recovered", "state_sha256"}`.
 **Verification.** Every line must end with LF, and the raw bytes of the
 first `seq` lines must hash to the checkpoint's `log_sha256`. A line is
 never re-serialized: the recovered checkpoint records the hash of the raw
-bytes, so a number written with many digits verifies as written. Every
+bytes, so a number written with many digits verifies as written. Numbers
+are read back exactly (`serde_json`'s `float_roundtrip`): a length reads as
+the same `f64` the command parsed, so its geometry and state hash replay.
+Without it, `2.0118345022201534` read one `f64` step away, crossed an `f32`
+rounding boundary, and its committed order could not be recovered. Every
 later line must hold no carriage return and be a JSON object with exactly
 the fields the commands write, `seq`, `order` and `state_sha256`. Its
 `seq` must follow in sequence, its order must parse, and it must replay to
