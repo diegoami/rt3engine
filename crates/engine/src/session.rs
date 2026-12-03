@@ -141,13 +141,37 @@ pub fn save_matches_consist(save: &SaveGame, consist: &Consist) -> bool {
 }
 
 /// One live headless run over a loaded world and a declared rail line.
+///
+/// The boot rules, the horizon and the applied orders change only through
+/// [`Session::apply`] (and [`Session::reset`], back to the boot state), so
+/// none of them can be assigned from outside:
+///
+/// ```compile_fail
+/// fn extend(session: &mut engine::session::Session) {
+///     session.rules.ticks_per_month = 100;
+/// }
+/// ```
+///
+/// ```compile_fail
+/// fn extend(session: &mut engine::session::Session) {
+///     session.horizon_months = None;
+/// }
+/// ```
+///
+/// ```compile_fail
+/// fn forget(session: &mut engine::session::Session) {
+///     session.orders.clear();
+/// }
+/// ```
 #[derive(Debug, Clone)]
 pub struct Session {
     pub world: World,
     pub path: Path,
     pub schedule: Schedule,
     pub consist: Consist,
-    pub rules: SessionRules,
+    /// The boot rules; private, because the clock's cadence and bound and
+    /// the reset horizon derive from them. Read them with [`Session::rules`].
+    rules: SessionRules,
     pub economy: Economy,
     pub player: Company,
     pub competitor: Company,
@@ -197,8 +221,9 @@ pub struct TimedOrder {
 /// Why a session order was refused. A refused order changes nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
-    /// `SetHorizon` must raise the horizon: a month count above the current
-    /// one, or none (unbounded) while a bound is in force.
+    /// `SetHorizon` must raise the months the session may run: a month count
+    /// above the current one, or none (unbounded, up to `u32::MAX` months)
+    /// while a lower bound is in force.
     HorizonNotRaised {
         current: Option<u32>,
         requested: Option<u32>,
@@ -412,6 +437,11 @@ impl Session {
         self.orders.clear();
     }
 
+    /// The boot rules.
+    pub fn rules(&self) -> &SessionRules {
+        &self.rules
+    }
+
     /// The horizon in force, in months; `None` is unbounded.
     pub fn horizon_months(&self) -> Option<u32> {
         self.horizon_months
@@ -439,11 +469,9 @@ impl Session {
     pub fn apply(&mut self, order: SessionOrder) -> Result<(), Refusal> {
         match order {
             SessionOrder::SetHorizon { months } => {
-                let raised = match (self.horizon_months, months) {
-                    (Some(current), Some(requested)) => requested > current,
-                    (Some(_), None) => true,
-                    (None, _) => false,
-                };
+                // It must raise the months the session may run; removing a
+                // bound of `u32::MAX` months raises nothing and is refused.
+                let raised = months.unwrap_or(u32::MAX) > self.month_limit();
                 if !raised {
                     return Err(Refusal::HorizonNotRaised {
                         current: self.horizon_months,

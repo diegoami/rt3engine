@@ -134,6 +134,7 @@ fn observer_serves_the_client_state_and_replays_controls() {
     assert_eq!(initial["tick"], 0);
     assert_eq!(initial["month"], 0);
     assert_eq!(initial["horizon_ticks"], 720);
+    assert_eq!(initial["months"], 24);
     assert!(!initial["cargo"].as_array().expect("cargo").is_empty());
     let initial_hash = initial["state_sha256"].as_str().expect("hash").to_string();
 

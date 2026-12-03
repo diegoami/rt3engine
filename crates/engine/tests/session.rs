@@ -289,6 +289,20 @@ fn a_horizon_that_is_not_raised_is_refused_and_changes_nothing() {
     }
     assert_eq!(session.state_line(), before);
 
+    // At the ceiling, removing the bound would raise nothing.
+    let mut ceiling = session.clone();
+    ceiling
+        .apply(horizon(Some(u32::MAX)))
+        .expect("raise to the ceiling");
+    assert_eq!(
+        ceiling.apply(horizon(None)),
+        Err(Refusal::HorizonNotRaised {
+            current: Some(u32::MAX),
+            requested: None,
+        })
+    );
+    assert_eq!(ceiling.orders().len(), 1);
+
     session.apply(horizon(None)).expect("remove the horizon");
     let unbounded = session.state_line();
     for months in [None, Some(40)] {

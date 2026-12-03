@@ -28,14 +28,18 @@ design's section 5 ([m9-client-ui.md](../m9-client-ui.md)):
   economy steps a month only while its month is below `horizon_months`.
   `None` is unbounded, up to `u32::MAX` months, where the economy's month
   counter ends and the session finishes. A session boots with
-  `rules.months`, so a bounded run behaves as before this change. The horizon
-  and the order list are private: `horizon_months()` and `orders()` read
-  them, and only `Session::apply` changes them.
+  `rules.months`, so a bounded run behaves as before this change. The boot
+  rules, the horizon and the order list are private: `rules()`,
+  `horizon_months()` and `orders()` read them, `Session::apply` changes the
+  horizon and the list, and `Session::reset` restores the boot horizon and
+  an empty list. `compile_fail` doctests on `Session` pin that they cannot
+  be assigned from outside.
 - **Session orders.** `Session::apply` applies an order at the current tick
   and records it with that tick (`at_tick`). The only one today is
   `SetHorizon {months}`, which raises the horizon (`None` removes it). It is
-  refused with `HorizonNotRaised` unless it raises it: a month count above the
-  current one, or none while a bound is in force. A refused order changes
+  refused with `HorizonNotRaised` unless it raises the months the session may
+  run: a month count above the current one, or none while a bound below
+  `u32::MAX` months is in force. A refused order changes
   nothing. Removing the bound through an order is a declared extension of the
   design's `SetHorizon {months}`.
 - **Replay.** `Session::replay(boot, orders, to_tick)` steps the boot session
@@ -43,7 +47,8 @@ design's section 5 ([m9-client-ui.md](../m9-client-ui.md)):
   with a named reason: `Backwards` (a tick before the session's),
   `HorizonReached` (the horizon stopped the clock first) or `Refused`.
   Replay alone detects a dropped or altered order only when the change makes
-  a later tick unreachable or an order refused: a log that drops a raise
+  a later tick unreachable, puts a tick before the previous one, or makes an
+  order refused: a log that drops a raise
   fails at the old bound. Otherwise, for example a raise dropped from a log
   whose checkpoint lies before the old bound, replay succeeds with a
   different state, and comparing the result with the checkpoint's recorded
