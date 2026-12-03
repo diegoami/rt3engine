@@ -26,8 +26,8 @@ use serde_json::{json, Map, Value};
 
 use crate::boot_cmd::{parse_named, start_session, BootInputs, StartFailure};
 use crate::durable::{
-    lock_pair, lock_path, pair_command, publish_new, replace_file, same_file_path, shell_quote,
-    sync_existing, WriteFailure,
+    lock_pair_no_follow, lock_path, pair_command, publish_new, replace_file, same_file_path,
+    shell_quote, sync_existing, WriteFailure,
 };
 use crate::sim_cmd::file_label;
 
@@ -64,6 +64,15 @@ const BOOT_FIELDS: [&str; 7] = [
     "saved_consist",
     "saved_route",
 ];
+
+/// The log format's name, in the header line that opens every log.
+const LOG_FORMAT: &str = "rt3ctl-session-log";
+
+/// The log format version.
+const LOG_VERSION: u64 = 1;
+
+/// The fields of the log's header line.
+const HEADER_FIELDS: [&str; 3] = ["format", "session_id", "version"];
 
 /// The fields of a log line.
 const LINE_FIELDS: [&str; 5] = [
@@ -454,6 +463,25 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
             usize::try_from(slot).map_err(|_| corrupt(format!("{what} has a too large slot")))?;
         stations.push((slot, label.to_string()));
     }
+    // Only inputs `init` accepts: at most two stations, on distinct slots,
+    // with labels, and none with the saved route.
+    let mut slots: Vec<usize> = stations.iter().map(|(slot, _)| *slot).collect();
+    slots.sort_unstable();
+    slots.dedup();
+    if stations.len() > 2
+        || slots.len() != stations.len()
+        || stations.iter().any(|(_, label)| label.is_empty())
+    {
+        return Err(corrupt(format!(
+            "{what}'s stations are not ones init accepts (at most two, on distinct slots, each \
+             with a label)"
+        )));
+    }
+    if bool_field(boot, "saved_route", what)? && !stations.is_empty() {
+        return Err(corrupt(format!(
+            "{what} combines the saved route with declared stations, which init refuses"
+        )));
+    }
     let months = u32_field(boot, "months", what)?;
     if months == 0 {
         return Err(corrupt(format!("{what}'s months is 0")));
@@ -496,17 +524,25 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
     })
 }
 
-/// Reads the log; a missing log counts as empty while the checkpoint holds no
-/// order.
-fn read_log(path: &Path, orders: u64) -> Result<Vec<u8>, Refusal> {
-    match fs::read(path) {
-        Ok(bytes) => Ok(bytes),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound && orders == 0 => Ok(Vec::new()),
-        Err(error) => Err(Refusal::LogMismatch(format!(
-            "{}: cannot read the log ({error})",
-            path.display()
-        ))),
-    }
+/// Reads the log. A log is never optional: `init` creates it before the
+/// checkpoint, and its header names the session, so a missing or other log
+/// is never taken for this checkpoint's.
+fn read_log(path: &Path) -> Result<Vec<u8>, Refusal> {
+    fs::read(path).map_err(|error| {
+        Refusal::LogMismatch(format!("{}: cannot read the log ({error})", path.display()))
+    })
+}
+
+/// The header line that opens the log of session `session_id`.
+fn log_header(session_id: &str) -> Vec<u8> {
+    let value = json!({
+        "format": LOG_FORMAT,
+        "session_id": session_id,
+        "version": LOG_VERSION,
+    });
+    let mut text = serde_json::to_string(&value).expect("header JSON");
+    text.push('\n');
+    text.into_bytes()
 }
 
 /// One parsed log line.
@@ -545,17 +581,45 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
     Ok(SessionOrder::SetHorizon { months })
 }
 
-/// Splits the log into its raw lines and parses each. Every line must end
-/// with `\n` and be exactly the canonical JSON `set-horizon` writes, with its
-/// fields and well-formed digests.
-fn parse_log(log: &[u8]) -> Result<Vec<(&[u8], Line)>, Refusal> {
-    if !log.is_empty() && !log.ends_with(b"\n") {
+/// A parsed log: the header line's bytes, then each order line's bytes and
+/// fields.
+type ParsedLog<'l> = (&'l [u8], Vec<(&'l [u8], Line)>);
+
+/// Splits the log into its header and its order lines and parses each. The
+/// header must be exactly [`log_header`] of `session_id`. Every order line
+/// must end with `\n` and be exactly the canonical JSON `set-horizon` writes,
+/// with its fields and well-formed digests. Order lines are numbered from 1
+/// after the header, as their `seq`.
+fn parse_log<'l>(log: &'l [u8], session_id: &str) -> Result<ParsedLog<'l>, Refusal> {
+    if !log.ends_with(b"\n") {
         return Err(Refusal::LogMismatch(
-            "the log does not end with a complete line".into(),
+            "the log is empty or does not end with a complete line".into(),
         ));
     }
+    let mut raw_lines = log.split_inclusive(|&byte| byte == b'\n');
+    let header = raw_lines.next().expect("a non-empty log has a line");
+    if header != log_header(session_id).as_slice() {
+        let named = serde_json::from_slice::<Value>(header)
+            .ok()
+            .filter(|value| {
+                value.as_object().is_some_and(|object| {
+                    object.len() == HEADER_FIELDS.len()
+                        && object.get("format").and_then(Value::as_str) == Some(LOG_FORMAT)
+                })
+            })
+            .and_then(|value| value["session_id"].as_str().map(str::to_string));
+        return Err(Refusal::LogMismatch(match named {
+            Some(other) if other != session_id => format!(
+                "the log belongs to session {other}, not to this checkpoint's session {session_id}"
+            ),
+            _ => format!(
+                "the log does not open with this session's header line (format {LOG_FORMAT:?}, \
+                 version {LOG_VERSION}, session {session_id})"
+            ),
+        }));
+    }
     let mut lines = Vec::new();
-    for (index, raw) in log.split_inclusive(|&byte| byte == b'\n').enumerate() {
+    for (index, raw) in raw_lines.enumerate() {
         let number = index + 1;
         let bad = |detail: String| Refusal::LogMismatch(format!("log line {number}: {detail}"));
         let text =
@@ -608,7 +672,7 @@ fn parse_log(log: &[u8]) -> Result<Vec<(&[u8], Line)>, Refusal> {
         }
         lines.push((raw, line));
     }
-    Ok(lines)
+    Ok((header, lines))
 }
 
 /// Steps `session` to `line`'s tick, applies its order and checks the digest.
@@ -668,7 +732,7 @@ fn replay(
     log: &[u8],
     explicit_root: Option<PathBuf>,
 ) -> Result<Resumed, Refusal> {
-    let lines = parse_log(log)?;
+    let (header, lines) = parse_log(log, &checkpoint.boot.session_id)?;
     let covered = usize::try_from(checkpoint.orders)
         .ok()
         .filter(|covered| *covered <= lines.len())
@@ -679,13 +743,14 @@ fn replay(
                 checkpoint.orders
             ))
         })?;
-    let prefix: Vec<u8> = lines[..covered]
-        .iter()
-        .flat_map(|(raw, _)| raw.iter().copied())
+    let prefix: Vec<u8> = std::iter::once(header)
+        .chain(lines[..covered].iter().map(|(raw, _)| *raw))
+        .flat_map(|raw| raw.iter().copied())
         .collect();
     if digest_hex(&prefix) != checkpoint.log_sha256 {
         return Err(Refusal::LogMismatch(format!(
-            "the log's first {covered} line(s) do not match the checkpoint's log_sha256"
+            "the log's header and first {covered} order line(s) do not match the checkpoint's \
+             log_sha256"
         )));
     }
 
@@ -843,7 +908,7 @@ fn recover_command(command: &SessionCommand) -> String {
 /// past the checkpoint, which only `recover` rolls forward.
 fn resume_current(command: &SessionCommand) -> Result<(Session, Vec<u8>, Checkpoint), Refusal> {
     let checkpoint = load_checkpoint(&command.checkpoint)?;
-    let log = read_log(&command.log, checkpoint.orders)?;
+    let log = read_log(&command.log)?;
     let resumed = replay(&checkpoint, &log, command.path.clone())?;
     if resumed.ahead_lines > 0 {
         return Err(Refusal::LogMismatch(format!(
@@ -874,7 +939,7 @@ fn lock_session(command: &SessionCommand) -> Result<Vec<fs::File>, Refusal> {
             .into());
         }
     }
-    Ok(lock_pair(&command.checkpoint, &command.log)?)
+    Ok(lock_pair_no_follow(&command.checkpoint, &command.log)?)
 }
 
 /// A new session identity: SHA-256 over the system's random source where
@@ -938,43 +1003,44 @@ fn init(command: &SessionCommand, save_path: &Path, inputs: &BootInputs) -> Resu
         inputs: inputs.clone(),
     };
     let session = boot(&recorded, command.path.clone())?;
-    // The checkpoint first: one with no order and no log is already a usable
-    // pair, because a missing log counts as empty while no order is recorded.
+    // The log first: it opens with the session's header, and a checkpoint is
+    // never published without the log it belongs to. A log left without a
+    // checkpoint belongs to nothing and is removed by hand.
     let recover = recover_command(command);
+    let log = log_header(&recorded.session_id);
+    publish_new(&command.log, &log).map_err(|failure| match failure {
+        WriteFailure::NotReplaced(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            format!(
+                "{}: a log appeared there while the session was being created; it was not \
+                 overwritten, and nothing was created",
+                command.log.display()
+            )
+        }
+        WriteFailure::NotReplaced(error) => {
+            format!("{}: {error}; nothing was created", command.log.display())
+        }
+        WriteFailure::NotDurable(error) => format!(
+            "{}: the log was created but its directory could not be synced ({error}), and the \
+             checkpoint was not created. Remove {} and run init again",
+            command.log.display(),
+            shell_quote(&command.log)
+        ),
+    })?;
     publish_new(
         &command.checkpoint,
-        &checkpoint_bytes(&recorded, &session, b""),
+        &checkpoint_bytes(&recorded, &session, &log),
     )
     .map_err(|failure| match failure {
         WriteFailure::NotReplaced(error) => format!(
-            "{}: {error}; nothing was created",
-            command.checkpoint.display()
+            "{}: {error}; the checkpoint was not created, and the log was. That log belongs to \
+             no checkpoint: remove {} and run init again",
+            command.checkpoint.display(),
+            shell_quote(&command.log)
         ),
         WriteFailure::NotDurable(error) => format!(
             "{}: the checkpoint was created but its directory could not be synced ({error}); \
              run `{recover}` to make it durable",
             command.checkpoint.display()
-        ),
-    })?;
-    publish_new(&command.log, b"").map_err(|failure| match failure {
-        WriteFailure::NotReplaced(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-            format!(
-                "{}: a log appeared there while the pair was being created; it was not \
-                 overwritten. The checkpoint was created with no order and does not belong to \
-                 that log: remove {} or choose another log path",
-                command.log.display(),
-                shell_quote(&command.checkpoint)
-            )
-        }
-        WriteFailure::NotReplaced(error) => format!(
-            "{}: {error}; the checkpoint was created and the log was not. The pair is usable \
-             as it is: a missing log counts as empty while no order is recorded",
-            command.log.display()
-        ),
-        WriteFailure::NotDurable(error) => format!(
-            "{}: the log was created but its directory could not be synced ({error}); run \
-             `{recover}` to make it durable",
-            command.log.display()
         ),
     })?;
     println!("{}", summary(&session));
@@ -1115,16 +1181,16 @@ fn resume(command: &SessionCommand) -> Result<(), Refusal> {
 fn recover(command: &SessionCommand) -> Result<(), Refusal> {
     let _locks = lock_session(command)?;
     let checkpoint = load_checkpoint(&command.checkpoint)?;
-    let log = read_log(&command.log, checkpoint.orders)?;
+    let log = read_log(&command.log)?;
     let resumed = replay(&checkpoint, &log, command.path.clone())?;
-    if fs::symlink_metadata(&command.log).is_ok() {
-        sync_existing(&command.log).map_err(|error| {
-            format!(
-                "{}: could not make the log durable ({error}); the checkpoint is unchanged",
-                command.log.display()
-            )
-        })?;
-    }
+    // The log always exists here (it was just read), so failing to make it
+    // durable, for whatever reason, leaves the checkpoint as it is.
+    sync_existing(&command.log).map_err(|error| {
+        format!(
+            "{}: could not make the log durable ({error}); the checkpoint is unchanged",
+            command.log.display()
+        )
+    })?;
     let session = match resumed.ahead {
         Some(ahead) => {
             replace_file(
@@ -1251,7 +1317,36 @@ mod tests {
         let good = format!(
             "{{\"at_tick\":3,\"checkpoint_sha256\":\"{a}\",\"order\":{{\"set-horizon\":{{\"months\":4}}}},\"seq\":1,\"state_sha256\":\"{b}\"}}\n"
         );
-        assert_eq!(parse_log(good.as_bytes()).expect("good").len(), 1);
+        let id = "c".repeat(64);
+        let header = String::from_utf8(log_header(&id)).unwrap();
+        let with_header = |line: &str| format!("{header}{line}");
+        assert_eq!(
+            parse_log(with_header(&good).as_bytes(), &id)
+                .expect("good")
+                .1
+                .len(),
+            1
+        );
+        assert_eq!(
+            parse_log(header.as_bytes(), &id)
+                .expect("header only")
+                .1
+                .len(),
+            0
+        );
+        // The header is required, and must name this session.
+        for log in [
+            String::new(),
+            good.clone(),
+            with_header(&good).replace(&id, &"d".repeat(64)),
+            with_header(&good).replace("\"version\":1", "\"version\":2"),
+            with_header(&good).replace("rt3ctl-session-log", "rt3ctl-order-log"),
+        ] {
+            assert!(
+                matches!(parse_log(log.as_bytes(), &id), Err(Refusal::LogMismatch(_))),
+                "{log}"
+            );
+        }
         let bad = [
             good.trim_end().to_string(),
             good.replace("\"seq\":1", "\"seq\":2"),
@@ -1268,7 +1363,10 @@ mod tests {
         ];
         for line in bad {
             assert!(
-                matches!(parse_log(line.as_bytes()), Err(Refusal::LogMismatch(_))),
+                matches!(
+                    parse_log(with_header(&line).as_bytes(), &id),
+                    Err(Refusal::LogMismatch(_))
+                ),
                 "{line}"
             );
         }

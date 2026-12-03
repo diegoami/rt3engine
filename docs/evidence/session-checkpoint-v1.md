@@ -13,7 +13,7 @@ session snapshot digest in [session-digest-v1.md](session-digest-v1.md).
 
 | Command | Effect | Writes |
 |---|---|---|
-| `init --save S --months N [--seed N] [--station slot:label]... [--saved-route] [--saved-consist]` | boots the session as `sim boot` does, at tick 0 | a new checkpoint, then a new empty log |
+| `init --save S --months N [--seed N] [--station slot:label]... [--saved-route] [--saved-consist]` | boots the session as `sim boot` does, at tick 0 | a new log holding only its header, then a new checkpoint |
 | `step --ticks N` | resumes and steps `N` ticks, stopping at the horizon | the checkpoint |
 | `set-horizon --months M\|none` | resumes and applies `SetHorizon` at the current tick | a log line, then the checkpoint |
 | `resume [--json]` | resumes and reports tick, month, horizon, order count and digest | nothing |
@@ -42,11 +42,11 @@ reordered or reformatted.
 | `version` | checkpoint format version, `1` |
 | `session_version` | `SESSION_VERSION` of the engine that wrote it (3) |
 | `session_id` | 64 hex digits drawn once by `init` (SHA-256 over the system's random source where there is one, the clock, the process and the checkpoint path) and kept by every later write; not part of the session digest |
-| `boot` | `save` (absolute, canonical path; `init` refuses a path that is not UTF-8, and a reader refuses one that is not absolute), `save_sha256`, `months`, `seed`, `stations` (`[slot, label]` pairs), `saved_consist`, `saved_route` |
+| `boot` | `save` (absolute, canonical path; `init` refuses a path that is not UTF-8, and a reader refuses one that is not absolute), `save_sha256`, `months`, `seed`, `stations` (`[slot, label]` pairs), `saved_consist`, `saved_route`; a reader accepts only inputs `init` accepts: at most two stations, on distinct slots, each with a label, and none with `saved_route` |
 | `tick` | the session tick at save: time is part of the record |
 | `month`, `horizon_months`, `finished` | the session's month, horizon in force and finished flag at that tick |
-| `orders` | how many log lines the checkpoint covers |
-| `log_sha256` | SHA-256 of those lines' bytes |
+| `orders` | how many order lines of the log the checkpoint covers |
+| `log_sha256` | SHA-256 of the bytes of the log's header line and those order lines |
 | `state_sha256` | the session snapshot digest at `tick` |
 
 The checkpoint holds no copy of the session state: it is reproduced from the
@@ -56,7 +56,16 @@ digest is checked against it.
 ## The log
 
 One JSON object per line, each ending in `\n` and in canonical compact form
-(keys sorted, no spaces, no member twice), with exactly the fields:
+(keys sorted, no spaces, no member twice). The first line is the header,
+exactly `{"format":"rt3ctl-session-log","session_id":"<id>","version":1}`
+with the checkpoint's `session_id`. A log is never optional: `init` creates
+it, header included, before the checkpoint. A missing log, an empty one, or
+one whose header names another session or format is `LogMismatch`, so no
+other log is ever taken for a checkpoint's own, even at zero orders. (A
+byte-for-byte copy of a pair is the same session: the CLI cannot tell
+copies apart and does not try.)
+
+Each order line after the header has exactly the fields:
 
 - `seq` (1, 2, …);
 - `at_tick`, the session tick the order was applied at;
@@ -66,14 +75,16 @@ One JSON object per line, each ending in `\n` and in canonical compact form
 - `state_sha256`, the digest just after the order.
 
 Both digests must be 64 lower-case hex digits; that is checked before any
-boot. A missing log counts as empty while the checkpoint covers no order.
+boot. Order lines are numbered from 1 after the header, as their `seq`; a
+message's "log line N" is order line N.
 
 ## Resume
 
 1. Read the checkpoint: its canonical form, the format name, then the format
    version and the session version, then every other field.
-2. Check the log: every line complete and well formed, `seq` in sequence,
-   and the covered lines' bytes hashing to `log_sha256`.
+2. Check the log: this session's header, every line complete and well
+   formed, `seq` in sequence, and the header and covered lines' bytes
+   hashing to `log_sha256`.
 3. Boot: the installation root must exist, the save at `boot.save` must hash
    to `boot.save_sha256`, and the save's source map must be in the
    installation.
@@ -105,12 +116,20 @@ Writes reuse the order commands' durable path, now shared in
   (mode `0600` on Unix), take the old file's permissions or the default,
   are flushed, renamed over the target, and the directory is synced.
 - **Publish new.** `init` creates its files with a hard link, so it never
-  replaces a file that appeared meanwhile.
+  replaces a file that appeared meanwhile. It publishes the log first and
+  the checkpoint second. If the checkpoint cannot be created, the log is
+  left, belonging to no checkpoint, and the error says to remove it before
+  running `init` again (which refuses an existing log).
 - **Locks.** Each file of the pair has a lock file beside it, held for the
   whole command, so two writers on either file never interleave. The
   writing commands take the locks before reading anything, and refuse first
-  a checkpoint or log path that is itself one of the two lock files' paths,
-  so a refusal never creates a data file through its lock. The first
+  a checkpoint or log path that is itself one of the two lock files' paths.
+  A lock file is never reached through a symbolic link: an existing lock
+  path that is not a regular file is refused, a new one is created
+  exclusively (which does not follow a link), and the opened file must
+  still be the regular file at the path. A refusal thus never creates a
+  data file through its lock. (The order commands keep their own lock
+  opening from #112, unchanged.) The first
   command on a pair creates the lock files and leaves them, even when it is
   refused. In a read-only directory with no lock file yet, a writing
   command fails at the lock, before it reads the checkpoint, and so reports
@@ -131,7 +150,9 @@ its log, and a durable line never follows a checkpoint other than its own:
   replays them once, checks their digests and advances the checkpoint.
 - **Directory sync fails:** the command reports the write as not yet
   durable and names `recover`. That syncs the log, then advances or syncs
-  the checkpoint, so a retry finishes an interrupted recovery.
+  the checkpoint, so a retry finishes an interrupted recovery. `recover`
+  always syncs the log it read (file and directory) and leaves the
+  checkpoint unchanged if that fails for any reason.
 
 `step` writes only the checkpoint. If the write fails before the rename, the
 checkpoint keeps its earlier tick, and nothing is lost but the stepping. If
@@ -154,9 +175,9 @@ reported as plain errors without a name.
 
 | Refusal | When |
 |---|---|
-| `CheckpointCorrupt` | not JSON, not canonical or not a session checkpoint; a field missing, extra or malformed (a save path that is not absolute included); boot inputs that do not reproduce the log lines it covers; or a recorded tick, month, horizon, finished flag or digest that disagrees with what its inputs and log produce |
+| `CheckpointCorrupt` | not JSON, not canonical or not a session checkpoint; a field missing, extra or malformed (a save path that is not absolute, or boot inputs `init` refuses, included); boot inputs that do not reproduce the log lines it covers; or a recorded tick, month, horizon, finished flag or digest that disagrees with what its inputs and log produce |
 | `CheckpointVersion` | another checkpoint format version, or another session version (whose digests differ); read before the other fields |
-| `LogMismatch` | an incomplete, malformed or non-canonical line, a malformed digest, a `seq` out of order, covered lines that do not hash to `log_sha256`; after the checkpoint, more than one line, a line not appended against this checkpoint file at its tick, a refused order or a digest that does not match; or (the #112 case) a committed line after the checkpoint, for every command but `recover` |
+| `LogMismatch` | a missing or empty log, or a header that is not this session's; an incomplete, malformed or non-canonical line, a malformed digest, a `seq` out of order, covered lines that do not hash to `log_sha256`; after the checkpoint, more than one line, a line not appended against this checkpoint file at its tick, a refused order or a digest that does not match; or (the #112 case) a committed line after the checkpoint, for every command but `recover` |
 | `MapMismatch` | the recorded save is missing or hashes differently |
 | `InstallMissing` | no installation root, or the save's source map is not in it |
 | `BootFailed` | the recorded inputs no longer start a session (for example a changed catalogue) |
@@ -200,13 +221,15 @@ them; the pre-boot refusals run everywhere.
   `0300`), `step` reports tick 30 as saved but not durable, and
   `set-horizon` commits nothing. Once the directory can be synced, the order
   commits at tick 30.
-- `recovery_refuses_a_log_from_another_checkpoint`: a session at tick 30
-  given another session's line (appended at tick 60) refuses it in
-  `recover`, `step` and `resume`. So is the line beside a session in the
-  very same state (the same save bytes at another path), and beside a
-  session initialized identically from the same save path, which differs
-  only in `session_id`. That line beside its own checkpoint recovers to the
-  other session's report. A second line after it is refused.
+- `recovery_refuses_a_log_from_another_checkpoint`: another session's log
+  is refused by its header in `recover`, `step` and `resume`: a session at
+  tick 30 given a log whose line was appended at tick 60, a session in the
+  very same state (the same save bytes at another path), and a session
+  initialized identically from the same save path, which differs only in
+  `session_id`. The session's own log beside its own older checkpoint
+  (tick 30) is refused by the line's binding. That line beside its own
+  checkpoint recovers to the session's report. A second line after it is
+  refused.
 - `tampered_records_are_refused_by_name`:
   - `CheckpointCorrupt` for an edited tick, month, horizon, finished flag,
     digest or seed; for a covered line's digest changed together with
@@ -221,36 +244,55 @@ them; the pre-boot refusals run everywhere.
 - `malformed_pairs_are_refused_before_booting`, without an installation:
   - `CheckpointCorrupt` for bad JSON, the order commands' format name, a
     missing or extra field, a bad station, a bad digest, zero months, a
-    relative save path, a short `session_id`, and a `version` given twice
-    (corrupt, not a version mismatch).
+    relative save path, a short `session_id`, a `version` given twice
+    (corrupt, not a version mismatch), three stations, two on one slot, an
+    empty label, and the saved route with a declared station.
   - `CheckpointVersion` for format version 2, even with unknown fields, and
     for session version 2.
-  - `LogMismatch` for a malformed extra line.
+  - `LogMismatch` for a malformed extra line, and for a log that is empty,
+    missing (and not created) or another session's.
   - `MapMismatch` for a save digest that differs.
   - `BootFailed` for a recorded save that hashes as recorded but is not a
     save the engine can start from.
   - `InstallMissing` with no root.
 - `init_protects_an_existing_session`: `init` replaces neither an existing
   checkpoint nor an existing log.
+- `a_committed_order_cannot_be_stranded_by_another_log`: after an order is
+  committed and the checkpoint write fails, a retry pointed at an absent
+  log or at another session's log is `LogMismatch` and creates nothing.
+  With the log's directory unsyncable, `recover` fails and leaves the
+  checkpoint; then it rolls the order forward.
+- `a_partial_init_leaves_no_checkpoint`: with the checkpoint's directory
+  read-only, `init` leaves the log, no checkpoint and advice to remove the
+  log, and a second `init` refuses the leftover log.
+- `a_lock_file_link_is_not_followed` (Unix): a lock file that is a link to
+  the absent log is refused by `step`, `set-horizon` and `recover`, and the
+  log is not created.
 - `a_pair_path_on_a_lock_file_is_refused`: a log path that is the
   checkpoint's lock file is refused by `step` and `recover` without
   creating it.
 - `init_refuses_a_save_path_it_cannot_record` (Unix): a save reached through
   a UTF-8 link whose real name is not UTF-8 is refused, and nothing is
   published.
-- Unit tests in `session_cmd.rs` cover option parsing per subcommand and the
-  strict, canonical log-line form (a member twice, reordered keys, spaces,
-  short or upper-case digests).
+- Unit tests in `session_cmd.rs` cover option parsing per subcommand, the
+  required header (missing, absent from an order-only log, another
+  session's, another version or format) and the strict, canonical log-line
+  form (a member twice, reordered keys, spaces, short or upper-case
+  digests).
 - Mutations, each caught by the tests above:
   - not comparing the checkpoint's month, horizon and finished flag
     (`tampered_records_are_refused_by_name`);
   - skipping the covered lines' `log_sha256` check (the same test);
   - accepting lines committed after the checkpoint without `recover`
-    (`a_failed_checkpoint_write_is_recovered_without_reapplying`).
-  - accepting a line after the checkpoint at its tick without checking its
-    `checkpoint_sha256` (`recovery_refuses_a_log_from_another_checkpoint`);
+    (`a_failed_checkpoint_write_is_recovered_without_reapplying`);
+  - accepting a line after the checkpoint without checking that it was
+    appended against this checkpoint (`checkpoint_sha256` and tick)
+    (`recovery_refuses_a_log_from_another_checkpoint`). Within one session
+    the header and the tick check already separate most cases, so the
+    binding is a second guard; a case only it catches needs two
+    checkpoints of one session at one tick with different bytes;
   - reading a checkpoint without the canonical-form check
-    (`tampered_records_are_refused_by_name`).
+    (`tampered_records_are_refused_by_name`);
   - committing an order without first syncing its checkpoint
     (`an_order_waits_for_a_durable_checkpoint`);
   - one identity for every session
@@ -258,7 +300,12 @@ them; the pre-boot refusals run everywhere.
   - accepting a relative save path
     (`malformed_pairs_are_refused_before_booting`);
   - taking the locks without the lock-path check
-    (`a_pair_path_on_a_lock_file_is_refused`).
+    (`a_pair_path_on_a_lock_file_is_refused`);
+  - opening session lock files through symbolic links, as the order
+    commands do (`a_lock_file_link_is_not_followed`);
+  - accepting any header line (the unit test `log_lines_are_strict`; in the
+    integration tests another session's header-only log is already refused
+    by the `log_sha256` check, which covers the header).
 
 The engine's unit test `session_digest_covers_each_part_after_a_checkpoint`
 changes one part at a time after a session has run (a cargo price, the

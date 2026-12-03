@@ -183,6 +183,90 @@ pub(crate) fn lock_pair(checkpoint: &Path, log: &Path) -> Result<Vec<fs::File>, 
         .collect()
 }
 
+/// Like [`lock_pair`], but a lock file is never reached through a symbolic
+/// link: an existing lock path that is not a regular file is refused, a new
+/// one is created exclusively (which does not follow a link), and the file
+/// opened must still be the regular file at the path. Taking a lock thus
+/// never creates or opens a file elsewhere, such as the pair's own log.
+pub(crate) fn lock_pair_no_follow(checkpoint: &Path, log: &Path) -> Result<Vec<fs::File>, String> {
+    let mut paths = vec![lock_path(checkpoint), lock_path(log)];
+    paths.sort();
+    paths.dedup();
+    paths
+        .iter()
+        .map(|path| lock_file_no_follow(path, checkpoint))
+        .collect()
+}
+
+fn lock_file_no_follow(path: &Path, checkpoint: &Path) -> Result<fs::File, String> {
+    let not_regular = || {
+        format!(
+            "{}: the lock file is not a regular file (a symbolic link or another kind); \
+             remove it and try again",
+            path.display()
+        )
+    };
+    let mut opened = None;
+    for _ in 0..8 {
+        match fs::symlink_metadata(path) {
+            Ok(metadata) if !metadata.file_type().is_file() => return Err(not_regular()),
+            Ok(_) => {
+                // Without create: a path swapped for a link meanwhile cannot
+                // create anything, and is caught by the check below.
+                let file = fs::OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .open(path)
+                    .or_else(|_| fs::File::open(path))
+                    .map_err(|error| {
+                        format!("{}: cannot open the lock file ({error})", path.display())
+                    })?;
+                opened = Some(file);
+                break;
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                match fs::OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .create_new(true)
+                    .open(path)
+                {
+                    Ok(file) => {
+                        opened = Some(file);
+                        break;
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                    Err(create) => {
+                        return Err(format!(
+                            "{}: cannot create the lock file ({create}); the first command on \
+                             a pair needs write access to the directories of the checkpoint \
+                             and the log",
+                            path.display()
+                        ))
+                    }
+                }
+            }
+            Err(error) => return Err(format!("{}: {error}", path.display())),
+        }
+    }
+    let file = opened.ok_or_else(|| format!("{}: the lock file keeps changing", path.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let held = file
+            .metadata()
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        match fs::symlink_metadata(path) {
+            Ok(now)
+                if now.file_type().is_file()
+                    && now.dev() == held.dev()
+                    && now.ino() == held.ino() => {}
+            _ => return Err(not_regular()),
+        }
+    }
+    take_lock(file, path, checkpoint)
+}
+
 fn lock_file(path: &Path, checkpoint: &Path) -> Result<fs::File, String> {
     let file = match fs::OpenOptions::new()
         .read(true)
@@ -200,6 +284,11 @@ fn lock_file(path: &Path, checkpoint: &Path) -> Result<fs::File, String> {
             )
         })?,
     };
+    take_lock(file, path, checkpoint)
+}
+
+/// Locks an opened lock file without waiting.
+fn take_lock(file: fs::File, path: &Path, checkpoint: &Path) -> Result<fs::File, String> {
     match file.try_lock() {
         Ok(()) => Ok(file),
         Err(fs::TryLockError::WouldBlock) => Err(format!(
