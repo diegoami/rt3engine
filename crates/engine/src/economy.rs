@@ -138,6 +138,11 @@ impl Economy {
         self.month = month;
     }
 
+    #[cfg(test)]
+    pub(crate) fn cargo_mut_for_test(&mut self) -> &mut [CargoState] {
+        &mut self.cargo
+    }
+
     /// Advances one simulated month and returns its JSON dump line.
     pub fn step_month(&mut self) -> String {
         let cap = self.rules.initial_stock * self.rules.stock_cap_multiple;

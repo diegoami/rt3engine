@@ -65,7 +65,13 @@ const BOOT_FIELDS: [&str; 7] = [
 ];
 
 /// The fields of a log line.
-const LINE_FIELDS: [&str; 4] = ["seq", "at_tick", "order", "state_sha256"];
+const LINE_FIELDS: [&str; 5] = [
+    "seq",
+    "at_tick",
+    "checkpoint_sha256",
+    "order",
+    "state_sha256",
+];
 
 /// Arguments of `rt3ctl sim session`.
 pub struct SessionCommand {
@@ -277,6 +283,9 @@ struct Checkpoint {
     orders: u64,
     log_sha256: String,
     state_sha256: String,
+    /// SHA-256 of the checkpoint file's bytes, which a log line appended
+    /// against it records.
+    file_sha256: String,
 }
 
 fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
@@ -291,7 +300,7 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
         "version": CHECKPOINT_VERSION,
         "session_version": SESSION_VERSION,
         "boot": {
-            "save": boot.save.to_string_lossy(),
+            "save": boot.save.to_str().expect("init records only UTF-8 save paths"),
             "save_sha256": boot.save_sha256,
             "months": boot.inputs.months,
             "seed": boot.inputs.seed,
@@ -307,9 +316,18 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
         "log_sha256": digest_hex(log),
         "state_sha256": hex(&session.state_digest()),
     });
-    let mut text = serde_json::to_string_pretty(&value).expect("checkpoint JSON");
+    canonical_checkpoint(&value)
+}
+
+/// The bytes a checkpoint value is written as: pretty JSON and a newline.
+fn canonical_checkpoint(value: &Value) -> Vec<u8> {
+    let mut text = serde_json::to_string_pretty(value).expect("checkpoint JSON");
     text.push('\n');
     text.into_bytes()
+}
+
+fn is_digest(text: &str) -> bool {
+    text.len() == 64 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 fn corrupt(detail: impl Into<String>) -> Refusal {
@@ -355,11 +373,7 @@ fn bool_field(object: &Map<String, Value>, name: &str, what: &str) -> Result<boo
 
 fn digest_field(object: &Map<String, Value>, name: &str, what: &str) -> Result<String, Refusal> {
     let text = str_field(object, name, what)?;
-    if text.len() != 64
-        || !text
-            .bytes()
-            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-    {
+    if !is_digest(text) {
         return Err(corrupt(format!(
             "{what}'s {name} is not a SHA-256 in lower-case hex"
         )));
@@ -401,6 +415,14 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
             "session version {session_version}; this rt3ctl's session is version {SESSION_VERSION}, \
              whose digests differ"
         )));
+    }
+    // A checkpoint is exactly as written: its canonical rendering. This
+    // refuses a member given twice, which a JSON reader would collapse.
+    if canonical_checkpoint(&value) != bytes {
+        return Err(corrupt(
+            "the checkpoint is not in the canonical form rt3ctl writes (a member given twice, \
+             reordered or reformatted)",
+        ));
     }
     only_fields(object, &CHECKPOINT_FIELDS, "the checkpoint")?;
     let boot = object
@@ -454,6 +476,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
         orders: u64_field(object, "orders", what)?,
         log_sha256: digest_field(object, "log_sha256", what)?,
         state_sha256: digest_field(object, "state_sha256", what)?,
+        file_sha256: digest_hex(&bytes),
     })
 }
 
@@ -474,6 +497,8 @@ fn read_log(path: &Path, orders: u64) -> Result<Vec<u8>, Refusal> {
 struct Line {
     seq: u64,
     at_tick: u64,
+    /// SHA-256 of the checkpoint file the line was appended against.
+    checkpoint_sha256: String,
     order: SessionOrder,
     state_sha256: String,
 }
@@ -505,8 +530,8 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
 }
 
 /// Splits the log into its raw lines and parses each. Every line must end
-/// with `\n`, hold no carriage return, and be a JSON object with exactly the
-/// fields `set-horizon` writes.
+/// with `\n` and be exactly the canonical JSON `set-horizon` writes, with its
+/// fields and well-formed digests.
 fn parse_log(log: &[u8]) -> Result<Vec<(&[u8], Line)>, Refusal> {
     if !log.is_empty() && !log.ends_with(b"\n") {
         return Err(Refusal::LogMismatch(
@@ -524,6 +549,13 @@ fn parse_log(log: &[u8]) -> Result<Vec<(&[u8], Line)>, Refusal> {
         }
         let value: Value =
             serde_json::from_str(text).map_err(|error| bad(format!("not JSON ({error})")))?;
+        if serde_json::to_string(&value).ok().as_deref() != Some(text) {
+            return Err(bad(
+                "not in the canonical form rt3ctl writes (a member given twice, reordered or \
+                 reformatted)"
+                    .into(),
+            ));
+        }
         let object = value
             .as_object()
             .ok_or_else(|| bad("not a JSON object".into()))?;
@@ -539,16 +571,21 @@ fn parse_log(log: &[u8]) -> Result<Vec<(&[u8], Line)>, Refusal> {
                 .and_then(Value::as_u64)
                 .ok_or_else(|| bad(format!("no whole-number {name}")))
         };
+        let digest = |name: &str| {
+            object
+                .get(name)
+                .and_then(Value::as_str)
+                .filter(|text| is_digest(text))
+                .map(str::to_string)
+                .ok_or_else(|| bad(format!("no SHA-256 {name} in lower-case hex")))
+        };
         let line = Line {
             seq: field("seq")?,
             at_tick: field("at_tick")?,
+            checkpoint_sha256: digest("checkpoint_sha256")?,
             order: order_from_json(object.get("order").ok_or_else(|| bad("no order".into()))?)
                 .map_err(bad)?,
-            state_sha256: object
-                .get("state_sha256")
-                .and_then(Value::as_str)
-                .ok_or_else(|| bad("no state_sha256".into()))?
-                .to_string(),
+            state_sha256: digest("state_sha256")?,
         };
         if line.seq != number as u64 {
             return Err(bad(format!("seq {} where {number} was expected", line.seq)));
@@ -688,15 +725,34 @@ fn replay(
         )));
     }
 
+    // A line after the checkpoint is only an interrupted commit: one line,
+    // appended against this very checkpoint file at its tick. Anything else
+    // (another session's log, a second line) is not rolled forward.
     let ahead_lines = lines.len() - covered;
-    let ahead = if ahead_lines == 0 {
-        None
-    } else {
-        let mut ahead = session.clone();
-        for (_, line) in &lines[covered..] {
+    let ahead = match &lines[covered..] {
+        [] => None,
+        [(_, line)] => {
+            if line.checkpoint_sha256 != checkpoint.file_sha256 || line.at_tick != checkpoint.tick {
+                return Err(Refusal::LogMismatch(format!(
+                    "log line {} follows the checkpoint but was not appended against it \
+                     (it names checkpoint {} at tick {}; this checkpoint is {} at tick {})",
+                    line.seq,
+                    line.checkpoint_sha256,
+                    line.at_tick,
+                    checkpoint.file_sha256,
+                    checkpoint.tick
+                )));
+            }
+            let mut ahead = session.clone();
             replay_line(&mut ahead, line, Refusal::LogMismatch)?;
+            Some(ahead)
         }
-        Some(ahead)
+        [..] => {
+            return Err(Refusal::LogMismatch(format!(
+                "the log holds {ahead_lines} lines after the checkpoint; an interrupted command \
+                 leaves at most one"
+            )))
+        }
     };
     Ok(Resumed {
         session,
@@ -756,13 +812,20 @@ fn summary(session: &Session) -> Value {
     })
 }
 
+/// The recovery command for the pair, with the installation root when it
+/// was given explicitly, so the advice works as printed.
 fn recover_command(command: &SessionCommand) -> String {
-    pair_command("sim session recover", &command.checkpoint, &command.log)
+    let mut text = pair_command("sim session recover", &command.checkpoint, &command.log);
+    if let Some(root) = &command.path {
+        text.push_str(" --path ");
+        text.push_str(&shell_quote(root));
+    }
+    text
 }
 
 /// Loads the pair and resumes it; refuses when the log holds committed lines
 /// past the checkpoint, which only `recover` rolls forward.
-fn resume_current(command: &SessionCommand) -> Result<(Session, Vec<u8>, Recorded), Refusal> {
+fn resume_current(command: &SessionCommand) -> Result<(Session, Vec<u8>, Checkpoint), Refusal> {
     let checkpoint = load_checkpoint(&command.checkpoint)?;
     let log = read_log(&command.log, checkpoint.orders)?;
     let resumed = replay(&checkpoint, &log, command.path.clone())?;
@@ -777,7 +840,7 @@ fn resume_current(command: &SessionCommand) -> Result<(Session, Vec<u8>, Recorde
             recover_command(command)
         )));
     }
-    Ok((resumed.session, log, checkpoint.boot))
+    Ok((resumed.session, log, checkpoint))
 }
 
 fn init(command: &SessionCommand, save_path: &Path, inputs: &BootInputs) -> Result<(), Refusal> {
@@ -800,6 +863,14 @@ fn init(command: &SessionCommand, save_path: &Path, inputs: &BootInputs) -> Resu
     // from any working directory.
     let save =
         fs::canonicalize(save_path).map_err(|error| format!("{}: {error}", save_path.display()))?;
+    if save.to_str().is_none() {
+        return Err(format!(
+            "init: the save's path {} is not valid UTF-8, so the checkpoint could not record \
+             it; use a save whose real path is UTF-8",
+            save.display()
+        )
+        .into());
+    }
     let label = file_label(&save);
     let bytes = fs::read(&save).map_err(|error| format!("cannot read {label}: {error}"))?;
     let recorded = Recorded {
@@ -853,12 +924,12 @@ fn init(command: &SessionCommand, save_path: &Path, inputs: &BootInputs) -> Resu
 
 fn step(command: &SessionCommand, ticks: u64) -> Result<(), Refusal> {
     let _locks = lock_pair(&command.checkpoint, &command.log)?;
-    let (mut session, log, recorded) = resume_current(command)?;
+    let (mut session, log, checkpoint) = resume_current(command)?;
     session.step_ticks(ticks);
     let recover = recover_command(command);
     replace_file(
         &command.checkpoint,
-        &checkpoint_bytes(&recorded, &session, &log),
+        &checkpoint_bytes(&checkpoint.boot, &session, &log),
     )
     .map_err(|failure| match failure {
         WriteFailure::NotReplaced(error) => format!(
@@ -879,7 +950,7 @@ fn step(command: &SessionCommand, ticks: u64) -> Result<(), Refusal> {
 
 fn set_horizon(command: &SessionCommand, months: Option<u32>) -> Result<(), Refusal> {
     let _locks = lock_pair(&command.checkpoint, &command.log)?;
-    let (mut session, log, recorded) = resume_current(command)?;
+    let (mut session, log, checkpoint) = resume_current(command)?;
     let order = SessionOrder::SetHorizon { months };
     session
         .apply(order.clone())
@@ -900,6 +971,7 @@ fn set_horizon(command: &SessionCommand, months: Option<u32>) -> Result<(), Refu
     let line = json!({
         "seq": seq,
         "at_tick": session.tick(),
+        "checkpoint_sha256": checkpoint.file_sha256,
         "order": order_json(&order),
         "state_sha256": digest,
     });
@@ -925,7 +997,7 @@ fn set_horizon(command: &SessionCommand, months: Option<u32>) -> Result<(), Refu
     })?;
     replace_file(
         &command.checkpoint,
-        &checkpoint_bytes(&recorded, &session, &new_log),
+        &checkpoint_bytes(&checkpoint.boot, &session, &new_log),
     )
     .map_err(|failure| match failure {
         WriteFailure::NotReplaced(error) => format!(
@@ -1103,26 +1175,30 @@ mod tests {
 
     #[test]
     fn log_lines_are_strict() {
-        let good =
-            br#"{"seq":1,"at_tick":3,"order":{"set-horizon":{"months":4}},"state_sha256":"x"}
-"#;
-        assert_eq!(parse_log(good).expect("good").len(), 1);
-        for bad in [
-            &br#"{"seq":1,"at_tick":3,"order":{"set-horizon":{"months":4}},"state_sha256":"x"}"#[..],
-            br#"{"seq":2,"at_tick":3,"order":{"set-horizon":{"months":4}},"state_sha256":"x"}
-"#,
-            br#"{"seq":1,"at_tick":3,"order":{"set-horizon":{"months":4}},"state_sha256":"x","extra":1}
-"#,
-            br#"{"seq":1,"at_tick":3,"order":{"set-horizon":{"months":4},"other":{}},"state_sha256":"x"}
-"#,
-            br#"{"seq":1,"at_tick":3,"order":{"set-horizon":{"months":-4}},"state_sha256":"x"}
-"#,
-            b"{\"seq\":1,\"at_tick\":3,\"order\":{\"set-horizon\":{\"months\":4}},\"state_sha256\":\"x\"}\r\n",
-        ] {
+        let a = "a".repeat(64);
+        let b = "b".repeat(64);
+        let good = format!(
+            "{{\"at_tick\":3,\"checkpoint_sha256\":\"{a}\",\"order\":{{\"set-horizon\":{{\"months\":4}}}},\"seq\":1,\"state_sha256\":\"{b}\"}}\n"
+        );
+        assert_eq!(parse_log(good.as_bytes()).expect("good").len(), 1);
+        let bad = [
+            good.trim_end().to_string(),
+            good.replace("\"seq\":1", "\"seq\":2"),
+            good.replace("\"seq\":1", "\"seq\":1,\"seq\":1"),
+            good.replace("}\n", ",\"extra\":1}\n"),
+            good.replace("{\"months\":4}", "{\"months\":4},\"other\":{}"),
+            good.replace("\"months\":4", "\"months\":-4"),
+            good.replace("\n", "\r\n"),
+            good.replace("{\"at_tick\":3,", "{\"seq\":1,\"at_tick\":3,")
+                .replace(",\"seq\":1,", ","),
+            good.replace(":3,", ": 3,"),
+            good.replace(&b, &b[..63]),
+            good.replace(&a, &a.to_uppercase()),
+        ];
+        for line in bad {
             assert!(
-                matches!(parse_log(bad), Err(Refusal::LogMismatch(_))),
-                "{}",
-                String::from_utf8_lossy(bad)
+                matches!(parse_log(line.as_bytes()), Err(Refusal::LogMismatch(_))),
+                "{line}"
             );
         }
     }
