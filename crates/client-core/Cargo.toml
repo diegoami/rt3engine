@@ -1,0 +1,13 @@
+[package]
+name = "client-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Presentation-free core of the rt3engine client: input recognition, view state and tools (milestone 9, claim C2)"
+
+[dependencies]
+engine = { path = "../engine" }
+
+[lints]
+workspace = true
