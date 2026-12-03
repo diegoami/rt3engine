@@ -224,7 +224,25 @@ pub fn parse_replay<'a, I>(args: I) -> Result<Replay, String>
 where
     I: Iterator<Item = &'a String>,
 {
-    let command = "sim replay";
+    parse_checkpoint_and_log("sim replay", args, true)
+}
+
+/// Parses `rt3ctl sim recover`: the same files as replay, without `--json`.
+pub fn parse_recover<'a, I>(args: I) -> Result<Replay, String>
+where
+    I: Iterator<Item = &'a String>,
+{
+    parse_checkpoint_and_log("sim recover", args, false)
+}
+
+fn parse_checkpoint_and_log<'a, I>(
+    command: &str,
+    args: I,
+    allow_json: bool,
+) -> Result<Replay, String>
+where
+    I: Iterator<Item = &'a String>,
+{
     let mut checkpoint = None;
     let mut log = None;
     let mut json = false;
@@ -233,7 +251,7 @@ where
         match arg.as_str() {
             "--checkpoint" => checkpoint = Some(path_value(&mut rest, command, "--checkpoint")?),
             "--log" => log = Some(path_value(&mut rest, command, "--log")?),
-            "--json" => json = true,
+            "--json" if allow_json => json = true,
             other if other.starts_with("--") => {
                 return Err(format!("{command}: unknown option {other}"));
             }
@@ -310,9 +328,59 @@ fn init_checkpoint(init: Init) -> Result<(), String> {
 
     let state = OrderState::new(stations);
     state.validate().map_err(|error| format!("init: {error}"))?;
-    fs::write(&init.log, b"").map_err(|error| format!("{}: {error}", init.log.display()))?;
-    write_checkpoint(&init.checkpoint, 0, &[], &state)
-        .map_err(|error| format!("{}: {error}", init.checkpoint.display()))?;
+    if same_file_path(&init.checkpoint, &init.log) {
+        return Err("init: the checkpoint and the log must be different files".into());
+    }
+    let _locks = lock_pair(&init.checkpoint, &init.log)?;
+    for path in [&init.checkpoint, &init.log] {
+        if fs::symlink_metadata(path).is_ok() {
+            return Err(format!(
+                "init: {} exists; refusing to replace an order history",
+                path.display()
+            ));
+        }
+    }
+    // The checkpoint first: a seq-0 checkpoint with no log is already a
+    // usable pair, because a missing log counts as empty at seq 0.
+    let recover = recover_command(&init.checkpoint, &init.log);
+    publish_new(
+        &init.checkpoint,
+        checkpoint_bytes(0, &[], &state).as_bytes(),
+    )
+    .map_err(|failure| match failure {
+        WriteFailure::NotReplaced(error) => {
+            format!(
+                "{}: {error}; nothing was created",
+                init.checkpoint.display()
+            )
+        }
+        WriteFailure::NotDurable(error) => format!(
+            "{}: the checkpoint was created but its directory could not be synced \
+             ({error}); run `{recover}` to make it durable",
+            init.checkpoint.display()
+        ),
+    })?;
+    publish_new(&init.log, b"").map_err(|failure| match failure {
+        WriteFailure::NotReplaced(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            format!(
+                "{}: a log appeared there while the pair was being created; it was not \
+                 overwritten. The checkpoint was created at seq 0 and does not belong to \
+                 that log: remove {} or choose another log path",
+                init.log.display(),
+                shell_quote(&init.checkpoint)
+            )
+        }
+        WriteFailure::NotReplaced(error) => format!(
+            "{}: {error}; the checkpoint was created and the log was not. The pair is \
+             usable as it is: a missing log counts as empty at seq 0",
+            init.log.display()
+        ),
+        WriteFailure::NotDurable(error) => format!(
+            "{}: the log was created but its directory could not be synced ({error}); \
+             run `{recover}` to make it durable",
+            init.log.display()
+        ),
+    })?;
     println!(
         "{}",
         json!({
@@ -336,14 +404,25 @@ pub fn run_order(command: OrderCommand) -> ExitCode {
 }
 
 fn apply_order(command: OrderCommand) -> Result<(), String> {
+    let _locks = lock_pair(&command.checkpoint, &command.log)?;
     let (mut state, seq, log_sha, _) = load_checkpoint(&command.checkpoint)?;
-    let log = match fs::read(&command.log) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound && seq == 0 => Vec::new(),
-        Err(error) => return Err(format!("{}: {error}", command.log.display())),
-    };
+    let log = read_log(&command.log, seq)?;
+    let recover = recover_command(&command.checkpoint, &command.log);
     if digest_hex(&log) != log_sha {
-        return Err("the order log does not match the checkpoint".into());
+        // A log that extends the checkpoint with verified lines holds orders
+        // committed by an earlier command whose checkpoint write failed (#112).
+        return Err(match verify_log(state.clone(), seq, &log_sha, &log) {
+            Ok((_, end, ahead)) if ahead > 0 => format!(
+                "this command appended nothing: the order log already holds {ahead} \
+                 committed order(s) after the checkpoint (log seq {} to {end}), from an \
+                 earlier command whose checkpoint was not updated. Run `{recover}`, then \
+                 check the state with `rt3ctl sim replay` before resubmitting any order \
+                 whose result you did not see",
+                seq + 1
+            ),
+            Ok(_) => "the order log does not match the checkpoint".into(),
+            Err(reason) => format!("the order log does not match the checkpoint: {reason}"),
+        });
     }
     state.apply(&command.order)?;
     let digest = hex(&state.state_digest());
@@ -353,15 +432,42 @@ fn apply_order(command: OrderCommand) -> Result<(), String> {
         "state_sha256": digest,
     });
     let mut new_log = log;
-    if !new_log.is_empty() && !new_log.ends_with(b"\n") {
-        new_log.push(b'\n');
-    }
     new_log.extend_from_slice(serde_json::to_string(&line).unwrap().as_bytes());
     new_log.push(b'\n');
-    fs::write(&command.log, &new_log)
-        .map_err(|error| format!("{}: {error}", command.log.display()))?;
-    write_checkpoint(&command.checkpoint, seq + 1, &new_log, &state)
-        .map_err(|error| format!("{}: {error}", command.checkpoint.display()))?;
+    // The log is the commit point. It is replaced atomically, and its
+    // directory is synced before the checkpoint is written, so a durable
+    // checkpoint never runs ahead of its log.
+    replace_file(&command.log, &new_log).map_err(|failure| match failure {
+        WriteFailure::NotReplaced(error) => format!(
+            "{}: {error}; the order was not committed and both files are unchanged",
+            command.log.display()
+        ),
+        WriteFailure::NotDurable(error) => format!(
+            "{}: order seq {} was written to the log, but the log's directory could not \
+             be synced ({error}), so it may not survive a power loss, and the checkpoint \
+             was not advanced. Do not repeat the order: run `{recover}`, which makes the \
+             log durable before advancing the checkpoint",
+            command.log.display(),
+            seq + 1
+        ),
+    })?;
+    write_checkpoint(&command.checkpoint, seq + 1, &new_log, &state).map_err(|failure| {
+        match failure {
+            WriteFailure::NotReplaced(error) => format!(
+                "{}: {error}; order seq {} is committed to the log but the checkpoint was \
+                 not updated. Do not repeat the order: run `{recover}`",
+                command.checkpoint.display(),
+                seq + 1
+            ),
+            WriteFailure::NotDurable(error) => format!(
+                "{}: order seq {} is committed and the checkpoint was updated, but the \
+                 checkpoint's directory could not be synced ({error}). Do not repeat the \
+                 order: run `{recover}` to make the checkpoint durable",
+                command.checkpoint.display(),
+                seq + 1
+            ),
+        }
+    })?;
     println!(
         "{}",
         json!({
@@ -385,28 +491,86 @@ pub fn run_replay(replay: Replay) -> ExitCode {
 }
 
 fn replay_orders(replay: &Replay) -> Result<(), String> {
-    let (mut state, mut seq, log_sha, _) = load_checkpoint(&replay.checkpoint)?;
-    let bytes =
-        fs::read(&replay.log).map_err(|error| format!("{}: {error}", replay.log.display()))?;
-    let text = String::from_utf8(bytes).map_err(|_| "the order log is not UTF-8".to_string())?;
-    let lines: Vec<&str> = text.lines().collect();
+    let (state, seq, log_sha, _) = load_checkpoint(&replay.checkpoint)?;
+    let bytes = read_log(&replay.log, seq)?;
+    let (state, seq, _) = verify_log(state, seq, &log_sha, &bytes)?;
+
+    let state_sha = hex(&state.state_digest());
+    if replay.json {
+        println!(
+            "{}",
+            json!({
+                "seq": seq,
+                "state_sha256": state_sha,
+                "state": state_json(&state),
+            })
+        );
+    } else {
+        print!("{}", state.state_line());
+        println!("state_sha256 {state_sha}");
+    }
+    Ok(())
+}
+
+/// Reads the order log; a missing log counts as empty at seq 0.
+fn read_log(path: &Path, seq: u64) -> Result<Vec<u8>, String> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(bytes),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound && seq == 0 => Ok(Vec::new()),
+        Err(error) => Err(format!("{}: {error}", path.display())),
+    }
+}
+
+/// Verifies the log against a checkpoint, byte for byte, and re-applies the
+/// lines after it.
+///
+/// Every line must end with `\n`. The raw bytes of the first `seq` lines
+/// must hash to `log_sha`. Each later line must hold no carriage return and
+/// be a JSON object with exactly the fields the order commands write
+/// (`seq`, `order`, `state_sha256`); it must follow in sequence, its order
+/// must parse, and it must replay to its recorded `state_sha256`. Returns
+/// the state and seq at the log's end and how many lines were re-applied.
+fn verify_log(
+    mut state: OrderState,
+    mut seq: u64,
+    log_sha: &str,
+    log: &[u8],
+) -> Result<(OrderState, u64, usize), String> {
+    if !log.is_empty() && !log.ends_with(b"\n") {
+        return Err("the order log does not end with a complete line".into());
+    }
+    let lines: Vec<&[u8]> = log.split_inclusive(|&byte| byte == b'\n').collect();
     if lines.len() < seq as usize {
         return Err(format!(
             "the order log has {} lines but the checkpoint is at seq {seq}",
             lines.len()
         ));
     }
-    let prefix: String = lines[..seq as usize]
-        .iter()
-        .map(|line| format!("{line}\n"))
-        .collect();
-    if digest_hex(prefix.as_bytes()) != log_sha {
+    if digest_hex(&lines[..seq as usize].concat()) != log_sha {
         return Err("the order log prefix does not match the checkpoint".into());
     }
 
-    for line in &lines[seq as usize..] {
+    let start = seq;
+    for raw in &lines[seq as usize..] {
+        let line = std::str::from_utf8(&raw[..raw.len() - 1])
+            .map_err(|_| format!("order line {} is not UTF-8", seq + 1))?;
+        if line.contains('\r') {
+            return Err(format!("order line {} has a carriage return", seq + 1));
+        }
         let value: Value = serde_json::from_str(line)
             .map_err(|error| format!("bad order line ({error}): {line}"))?;
+        let fields = value
+            .as_object()
+            .ok_or_else(|| format!("order line {} is not an object", seq + 1))?;
+        if let Some(extra) = fields
+            .keys()
+            .find(|key| !["seq", "order", "state_sha256"].contains(&key.as_str()))
+        {
+            return Err(format!(
+                "order line {} has an unexpected field {extra:?}",
+                seq + 1
+            ));
+        }
         let line_seq = value
             .get("seq")
             .and_then(Value::as_u64)
@@ -435,25 +599,315 @@ fn replay_orders(replay: &Replay) -> Result<(), String> {
         }
         seq += 1;
     }
+    Ok((state, seq, (seq - start) as usize))
+}
 
-    let state_sha = hex(&state.state_digest());
-    if replay.json {
-        println!(
-            "{}",
-            json!({
-                "seq": seq,
-                "state_sha256": state_sha,
-                "state": state_json(&state),
-            })
-        );
-    } else {
-        print!("{}", state.state_line());
-        println!("state_sha256 {state_sha}");
+/// Runs `rt3ctl sim recover`.
+pub fn run_recover(recover: Replay) -> ExitCode {
+    match recover_checkpoint(&recover) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("rt3ctl: {message}");
+            ExitCode::from(1)
+        }
     }
+}
+
+/// Rolls the checkpoint forward over orders the log committed after it, so
+/// the two agree again. It makes the log durable before advancing the
+/// checkpoint, and makes the checkpoint durable even when there is nothing
+/// to roll forward, so a retry completes an earlier interrupted recovery.
+fn recover_checkpoint(recover: &Replay) -> Result<(), String> {
+    let _locks = lock_pair(&recover.checkpoint, &recover.log)?;
+    let (state, seq, log_sha, _) = load_checkpoint(&recover.checkpoint)?;
+    let log = read_log(&recover.log, seq)?;
+    let (state, end, recovered) = verify_log(state, seq, &log_sha, &log)?;
+    if fs::symlink_metadata(&recover.log).is_ok() {
+        sync_existing(&recover.log).map_err(|error| {
+            format!(
+                "{}: could not make the log durable ({error}); the checkpoint is unchanged",
+                recover.log.display()
+            )
+        })?;
+    }
+    if recovered > 0 {
+        write_checkpoint(&recover.checkpoint, end, &log, &state).map_err(
+            |failure| match failure {
+                WriteFailure::NotReplaced(error) => format!(
+                    "{}: {error}; the checkpoint is unchanged",
+                    recover.checkpoint.display()
+                ),
+                WriteFailure::NotDurable(error) => format!(
+                    "{}: the checkpoint was advanced but its directory could not be synced \
+                     ({error}); run this command again",
+                    recover.checkpoint.display()
+                ),
+            },
+        )?;
+    } else {
+        sync_existing(&recover.checkpoint).map_err(|error| {
+            format!(
+                "{}: could not make the checkpoint durable ({error})",
+                recover.checkpoint.display()
+            )
+        })?;
+    }
+    println!(
+        "{}",
+        json!({
+            "seq": end,
+            "recovered": recovered,
+            "state_sha256": hex(&state.state_digest()),
+        })
+    );
     Ok(())
 }
 
-fn write_checkpoint(path: &Path, seq: u64, log: &[u8], state: &OrderState) -> Result<(), String> {
+/// How a file replacement failed.
+#[derive(Debug)]
+enum WriteFailure {
+    /// The file was not replaced; it keeps its previous contents.
+    NotReplaced(std::io::Error),
+    /// The new contents are in place, but syncing the directory failed, so
+    /// the replacement may not survive a power loss.
+    NotDurable(std::io::Error),
+}
+
+/// Replaces `path` with `bytes`: they go to a new, exclusively created
+/// temporary file in the same directory, private (`0600` on Unix) while it
+/// is written. It then takes the replaced file's permissions, or the default
+/// a new file would get, is flushed, and is renamed over `path`. The
+/// directory is then synced (on Unix). A failure before the rename leaves
+/// `path` as it was ([`WriteFailure::NotReplaced`]); a failed sync after it
+/// is [`WriteFailure::NotDurable`].
+fn replace_file(path: &Path, bytes: &[u8]) -> Result<(), WriteFailure> {
+    let directory = parent_directory(path);
+    let temporary = write_temporary(directory, path, bytes).map_err(WriteFailure::NotReplaced)?;
+    if let Err(error) = fs::rename(&temporary, path) {
+        fs::remove_file(&temporary).ok();
+        return Err(WriteFailure::NotReplaced(error));
+    }
+    sync_directory(directory).map_err(WriteFailure::NotDurable)
+}
+
+/// Creates `path` with `bytes` only if nothing exists there: the temporary
+/// file is hard-linked to `path`, which fails rather than replacing a file
+/// that appeared in the meantime.
+/// Only that collision reports `ErrorKind::AlreadyExists`.
+fn publish_new(path: &Path, bytes: &[u8]) -> Result<(), WriteFailure> {
+    let directory = parent_directory(path);
+    let temporary = write_temporary(directory, path, bytes).map_err(WriteFailure::NotReplaced)?;
+    let linked = fs::hard_link(&temporary, path);
+    fs::remove_file(&temporary).ok();
+    linked.map_err(WriteFailure::NotReplaced)?;
+    sync_directory(directory).map_err(WriteFailure::NotDurable)
+}
+
+/// Writes `bytes` to a new temporary file in `directory` and returns its
+/// path. The file is private while written, then takes `target`'s
+/// permissions if it exists, otherwise those it was created with.
+fn write_temporary(directory: &Path, target: &Path, bytes: &[u8]) -> std::io::Result<PathBuf> {
+    use std::io::Write;
+    let (temporary, mut file) = create_temporary(directory)?;
+    let written = (|| {
+        let permissions = match fs::metadata(target) {
+            Ok(existing) => existing.permissions(),
+            Err(_) => default_permissions(directory)?,
+        };
+        file.write_all(bytes)?;
+        file.set_permissions(permissions)?;
+        file.sync_all()
+    })();
+    drop(file);
+    match written {
+        Ok(()) => Ok(temporary),
+        Err(error) => {
+            fs::remove_file(&temporary).ok();
+            Err(error)
+        }
+    }
+}
+
+/// Creates a new temporary file with a short name in `directory`, private
+/// to its owner from the start on Unix (mode `0600`).
+fn create_temporary(directory: &Path) -> std::io::Result<(PathBuf, fs::File)> {
+    for attempt in 0..64u32 {
+        let path = directory.join(format!(".rt3ctl-{}-{attempt}.tmp", std::process::id()));
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        match options.open(&path) {
+            Ok(file) => return Ok((path, file)),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    // Not `AlreadyExists`: that kind means the destination is occupied.
+    Err(std::io::Error::other("no free temporary file name"))
+}
+
+/// The permissions an ordinary new file in `directory` gets (the umask
+/// applied on Unix), read from a short-lived probe file.
+fn default_permissions(directory: &Path) -> std::io::Result<fs::Permissions> {
+    for attempt in 0..64u32 {
+        let path = directory.join(format!(".rt3ctl-{}-{attempt}.mode", std::process::id()));
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(file) => {
+                let permissions = file.metadata().map(|m| m.permissions());
+                drop(file);
+                fs::remove_file(&path).ok();
+                return permissions;
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    // Not `AlreadyExists`: that kind means the destination is occupied.
+    Err(std::io::Error::other("no free probe file name"))
+}
+
+fn parent_directory(path: &Path) -> &Path {
+    path.parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."))
+}
+
+/// Syncs a directory so renames in it are durable (Unix; a no-op elsewhere,
+/// where the standard library offers no directory flush).
+fn sync_directory(directory: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    fs::File::open(directory)?.sync_all()?;
+    #[cfg(not(unix))]
+    let _ = directory;
+    Ok(())
+}
+
+/// Makes an existing file and its directory entry durable. Windows flushes
+/// only through a handle with write access.
+fn sync_existing(path: &Path) -> std::io::Result<()> {
+    let file = if cfg!(windows) {
+        fs::OpenOptions::new().write(true).open(path)?
+    } else {
+        fs::File::open(path)?
+    };
+    file.sync_all()?;
+    sync_directory(parent_directory(path))
+}
+
+/// The lock file for one file of a pair: `.rt3ctl-<16 hex digits>.lock`
+/// beside it, named from a hash of its lower-cased file name, so the length
+/// is fixed and two spellings of one name on a case-insensitive file system
+/// share a lock.
+fn lock_path(path: &Path) -> PathBuf {
+    let name = path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_lowercase();
+    let hash = digest_hex(name.as_bytes());
+    parent_directory(path).join(format!(".rt3ctl-{}.lock", &hash[..16]))
+}
+
+/// Takes exclusive locks for both files of a pair for the rest of the
+/// command, so two commands that share either file never write at once.
+/// The locks are released when the returned files close, including when
+/// the process ends.
+fn lock_pair(checkpoint: &Path, log: &Path) -> Result<Vec<fs::File>, String> {
+    let mut paths = vec![lock_path(checkpoint), lock_path(log)];
+    paths.sort();
+    paths.dedup();
+    paths
+        .iter()
+        .map(|path| lock_file(path, checkpoint))
+        .collect()
+}
+
+fn lock_file(path: &Path, checkpoint: &Path) -> Result<fs::File, String> {
+    let file = match fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)
+    {
+        Ok(file) => file,
+        Err(create) => fs::File::open(path).map_err(|_| {
+            format!(
+                "{}: cannot create the lock file ({create}); the first command on a pair \
+                 needs write access to the directories of the checkpoint and the log",
+                path.display()
+            )
+        })?,
+    };
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(fs::TryLockError::WouldBlock) => Err(format!(
+            "another rt3ctl command is updating {} or its log; try again when it has \
+             finished",
+            checkpoint.display()
+        )),
+        Err(fs::TryLockError::Error(error)) => {
+            Err(format!("{}: cannot lock: {error}", path.display()))
+        }
+    }
+}
+
+/// Whether two paths may name the same file: equal lock keys (same
+/// directory spelling and case-folded name), or equal canonical directories
+/// with case-folded names.
+fn same_file_path(a: &Path, b: &Path) -> bool {
+    let canonical = |path: &Path| {
+        fs::canonicalize(parent_directory(path))
+            .ok()
+            .map(|directory| {
+                directory.join(
+                    path.file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .to_lowercase(),
+                )
+            })
+    };
+    lock_path(a) == lock_path(b)
+        || matches!((canonical(a), canonical(b)), (Some(x), Some(y)) if x == y)
+}
+
+/// The recovery command for a pair, with each path quoted for a POSIX shell
+/// when it needs quoting.
+fn recover_command(checkpoint: &Path, log: &Path) -> String {
+    format!(
+        "rt3ctl sim recover --checkpoint {} --log {}",
+        shell_quote(checkpoint),
+        shell_quote(log)
+    )
+}
+
+/// Quotes a path for the platform's shell when it needs quoting: single
+/// quotes for a POSIX shell, double quotes on Windows.
+fn shell_quote(path: &Path) -> String {
+    let text = path.display().to_string();
+    let plain = !text.is_empty()
+        && text.chars().all(|c| {
+            c.is_ascii_alphanumeric() || "/._-+=:,@".contains(c) || (cfg!(windows) && c == '\\')
+        });
+    if plain {
+        text
+    } else if cfg!(windows) {
+        format!("\"{text}\"")
+    } else {
+        format!("'{}'", text.replace('\'', "'\\''"))
+    }
+}
+
+fn checkpoint_bytes(seq: u64, log: &[u8], state: &OrderState) -> String {
     let value = json!({
         "version": ORDER_STATE_VERSION,
         "seq": seq,
@@ -461,8 +915,16 @@ fn write_checkpoint(path: &Path, seq: u64, log: &[u8], state: &OrderState) -> Re
         "state_sha256": hex(&state.state_digest()),
         "state": state_json(state),
     });
-    let text = serde_json::to_string_pretty(&value).unwrap();
-    fs::write(path, format!("{text}\n")).map_err(|error| error.to_string())
+    format!("{}\n", serde_json::to_string_pretty(&value).unwrap())
+}
+
+fn write_checkpoint(
+    path: &Path,
+    seq: u64,
+    log: &[u8],
+    state: &OrderState,
+) -> Result<(), WriteFailure> {
+    replace_file(path, checkpoint_bytes(seq, log, state).as_bytes())
 }
 
 fn load_checkpoint(path: &Path) -> Result<(OrderState, u64, String, String), String> {
@@ -732,4 +1194,50 @@ fn number_field(object: &Map<String, Value>, name: &str) -> Result<f64, String> 
         .get(name)
         .and_then(Value::as_f64)
         .ok_or_else(|| format!("missing numeric field {name}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #112: running out of temporary names is not reported as the
+    /// destination being occupied, which is what `AlreadyExists` means to
+    /// init.
+    #[test]
+    fn exhausted_temporary_names_are_not_a_collision() {
+        let directory =
+            std::env::temp_dir().join(format!("rt3ctl-exhausted-{}", std::process::id()));
+        fs::create_dir_all(&directory).unwrap();
+        for attempt in 0..64u32 {
+            let name = format!(".rt3ctl-{}-{attempt}.tmp", std::process::id());
+            fs::write(directory.join(name), b"").unwrap();
+        }
+        let target = directory.join("orders.jsonl");
+        let result = publish_new(&target, b"");
+        let vacant = !target.exists();
+        fs::remove_dir_all(&directory).ok();
+        match result {
+            Err(WriteFailure::NotReplaced(error)) => {
+                assert_ne!(error.kind(), std::io::ErrorKind::AlreadyExists, "{error}");
+            }
+            _ => panic!("publishing without a temporary name must fail"),
+        }
+        assert!(vacant);
+    }
+
+    /// #112: a replacement is private to its owner before any byte is
+    /// written to it.
+    #[cfg(unix)]
+    #[test]
+    fn temporary_files_are_private_from_creation() {
+        use std::os::unix::fs::PermissionsExt;
+        let directory = std::env::temp_dir().join(format!("rt3ctl-private-{}", std::process::id()));
+        fs::create_dir_all(&directory).unwrap();
+        let (path, file) = create_temporary(&directory).unwrap();
+        let mode = file.metadata().unwrap().permissions().mode() & 0o777;
+        drop(file);
+        fs::remove_file(&path).unwrap();
+        fs::remove_dir(&directory).ok();
+        assert_eq!(mode, 0o600);
+    }
 }
