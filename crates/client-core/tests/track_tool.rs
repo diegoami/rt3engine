@@ -838,6 +838,96 @@ fn changing_tool_forgets_the_pending_click() {
     assert!(core.track().draft().is_none());
 }
 
+#[test]
+fn a_pan_or_zoom_between_two_clicks_is_no_double_click() {
+    let views = [
+        InputEvent::Pan {
+            dx_world: 100.0,
+            dz_world: 0.0,
+        },
+        InputEvent::Zoom {
+            steps: 1,
+            anchor_world: [1500.0, 1500.0],
+        },
+    ];
+    for view in views {
+        let mut core = core();
+        clicks(&mut core, &WORLD, &[A1, V], 0);
+        core.input(view, &WORLD);
+        // 200 ms after the last release, at the same world point.
+        assert_eq!(click(&mut core, V, 1_200), None, "{view:?}");
+        assert!(core.orders().is_empty(), "{view:?}");
+        assert_eq!(draft_points(&core), Some(vec![A1, V]), "{view:?}");
+    }
+    // A press that spans a pan is a drag, not a click.
+    let mut core = core();
+    core.input(
+        InputEvent::PointerDown {
+            id: 1,
+            world: A1,
+            button: Button::Primary,
+            t_ms: 0,
+        },
+        &WORLD,
+    );
+    core.input(views[0], &WORLD);
+    core.input(
+        InputEvent::PointerUp {
+            id: 1,
+            world: A1,
+            t_ms: 40,
+        },
+        &WORLD,
+    );
+    assert!(core.track().draft().is_none());
+}
+
+/// `WORLD` with a 30-unit rise between x 230 and 260, on the way into the
+/// water west of x 200.
+struct WetSlope;
+
+impl TrackWorld for WetSlope {
+    fn targets(&self) -> Vec<SnapTarget> {
+        WORLD.targets()
+    }
+    fn inside_map(&self, at: WorldPoint) -> bool {
+        WORLD.inside_map(at)
+    }
+    fn is_water(&self, at: WorldPoint) -> bool {
+        WORLD.is_water(at)
+    }
+    fn height(&self, at: WorldPoint) -> f64 {
+        if at[0] < 245.0 {
+            30.0
+        } else {
+            0.0
+        }
+    }
+    fn footprints(&self) -> Vec<Footprint> {
+        WORLD.footprints()
+    }
+}
+
+#[test]
+fn a_refused_bend_names_the_whole_drafts_first_rule() {
+    let world = WetSlope;
+    let mut core = core();
+    let px = core.view().world_per_px();
+    clicks(&mut core, &world, &[[300.0, 600.0]], 0);
+    let wet = [150.0, 600.0];
+    // The end in water comes before the steep interval in the table.
+    let expected = Refusal::InWater { point: 1 };
+    assert_eq!(
+        core.track().preview(wet, &world, px),
+        Some(expected.clone())
+    );
+    let first = click_in(&mut core, &world, wet, 1_000);
+    assert_refused(&core, first, &expected, Some(vec![[300.0, 600.0]]), 0);
+    assert_eq!(click_in(&mut core, &world, wet, 1_200), None);
+    assert_eq!(core.last_refusal(), Some(&expected));
+    assert!(core.orders().is_empty());
+}
+
 /// Two saved chains on flat open ground: chain 0 with ends 0 and 1, chain 1
 /// with ends 2 and 3.
 struct TwoChains;

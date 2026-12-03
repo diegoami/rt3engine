@@ -108,10 +108,12 @@ impl ClientCore {
                 anchor_world,
             } => {
                 self.view.zoom(steps, anchor_world);
+                self.recogniser.view_changed();
                 None
             }
             InputEvent::Pan { dx_world, dz_world } => {
                 self.view.pan(dx_world, dz_world);
+                self.recogniser.view_changed();
                 None
             }
             event => {

@@ -314,7 +314,13 @@ impl TrackTool {
             // refused and the draft is unchanged.
             let mut points = draft.points.clone();
             points.push(at);
-            if let Err(refusal) = validate_prefix(&points, world) {
+            // The refusal named is the whole draft's first failing rule with
+            // this point as its end, as the preview shows: it fails too,
+            // since it checks every rule the prefix does.
+            if validate_prefix(&points, world).is_err() {
+                let refusal = self
+                    .validate(&points, [draft.start, End::Free], world)
+                    .expect_err("the whole draft checks every prefix rule");
                 return Some(Outcome::Refused(refusal));
             }
             self.draft.as_mut().unwrap().points = points;
@@ -743,4 +749,28 @@ pub fn segment_crosses_polygon(a: WorldPoint, b: WorldPoint, polygon: &[WorldPoi
     (0..n).any(|i| segments_intersect(a, b, polygon[i], polygon[(i + 1) % n]))
         || inside_polygon(a, polygon)
         || inside_polygon(b, polygon)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn segments_intersect_handles_points_and_collinear_segments() {
+        let (a, b) = ([0.0, 0.0], [10.0, 0.0]);
+        // A point segment on, at the end of, and off a segment.
+        assert!(segments_intersect(a, b, [5.0, 0.0], [5.0, 0.0]));
+        assert!(segments_intersect(a, b, b, b));
+        assert!(!segments_intersect(a, b, [5.0, 1.0], [5.0, 1.0]));
+        // Two coincident points, and two distinct ones.
+        assert!(segments_intersect(a, a, a, a));
+        assert!(!segments_intersect(a, a, b, b));
+        // Collinear overlapping, touching end to end, and apart.
+        assert!(segments_intersect(a, b, [5.0, 0.0], [15.0, 0.0]));
+        assert!(segments_intersect(a, b, b, [20.0, 0.0]));
+        assert!(!segments_intersect(a, b, [11.0, 0.0], [20.0, 0.0]));
+        // Crossing and parallel.
+        assert!(segments_intersect(a, b, [5.0, -5.0], [5.0, 5.0]));
+        assert!(!segments_intersect(a, b, [0.0, 1.0], [10.0, 1.0]));
+    }
 }

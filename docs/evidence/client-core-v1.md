@@ -44,7 +44,9 @@ pins the manifest's one dependency.
   pair. The click's point is the press point. One pointer at a time.
   Cancelling (Esc, a right click, the host's `Cancel`) and changing tool
   forget the press in flight and the last click, so only a fresh click acts
-  after them.
+  after them. A pan or zoom changes how world points map to pixels, so it
+  forgets the last click and turns a press in flight into a drag: no click
+  or double click spans a view change.
 - **View.** `Zoom{steps, anchor}` changes the level (clamped to Z0–Z3) and
   keeps the anchor at the same screen place; `Pan{dx, dz}` moves the content
   by that distance, so the centre moves the opposite way.
@@ -62,7 +64,8 @@ pins the manifest's one dependency.
   - *Bends.* A click away from targets adds a vertex only if the draft with
     it still meets every rule a commit could not later repair (all geometry
     rules except the end in water and `TooShort`); otherwise it is refused
-    and the draft keeps its earlier vertices. A click exactly on the last
+    with the whole draft's first failing rule for that end (the rule the
+    preview shows) and the draft keeps its earlier vertices. A click exactly on the last
     vertex adds nothing.
   - *Commit.* A click on a target commits at once with that end. Any first
     click that commits or is refused has acted for its pair: the second
@@ -116,7 +119,8 @@ provenance; a steep interior interval; a sharp bend refused at its click),
 the snap radius at Z1 and Z3, legal targets over nearer interior pieces,
 junctions and the `Unconnected` precedence, the absorbed click of a refused
 snap and of a refused bend (with an `Enter` in between), a repeated vertex,
-a tool change mid-gesture, extending a chain end, a continued path end and
+a tool change mid-gesture, a pan or zoom between clicks or during a press,
+a refused bend naming the whole draft's first rule, extending a chain end, a continued path end and
 a point inside a committed path as contacts, a station point reached
 through its station, the rubber-band preview, and a loop closed after two
 chains are joined by clicks. Footprint refusals carry both provenances. Unit tests in `input.rs` and
@@ -127,5 +131,7 @@ fixed in world units, grade from segment ends only, cancel or a right click
 keeping the last click, bends not validated, interior contacts preferred to
 targets, starts not validated, only snap commits absorbing, `Enter` clearing
 the absorption, no contacts inside committed paths, repeated vertices
-added, a tool change keeping the recogniser's state, and a station end
-treated as used.
+added, a tool change keeping the recogniser's state, a station end treated
+as used, a view change keeping the last click or the press, a refused bend
+naming the prefix's rule, and `segments_intersect` ignoring point
+segments (a unit test pins its degenerate and collinear cases).

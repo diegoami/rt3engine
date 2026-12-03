@@ -184,7 +184,21 @@ impl ClickRecogniser {
             InputEvent::Key {
                 key: Key::Enter, ..
             } => Some(Gesture::Commit),
-            InputEvent::Key { .. } | InputEvent::Zoom { .. } | InputEvent::Pan { .. } => None,
+            InputEvent::Zoom { .. } | InputEvent::Pan { .. } => {
+                self.view_changed();
+                None
+            }
+            InputEvent::Key { .. } => None,
+        }
+    }
+
+    /// The view panned or zoomed: world points no longer map to the same
+    /// pixels, so the pixel thresholds cannot be checked across the change.
+    /// The last click is forgotten and a press in flight becomes a drag.
+    pub fn view_changed(&mut self) {
+        self.last = None;
+        if let Some(press) = self.press.as_mut() {
+            press.dragged = true;
         }
     }
 }
