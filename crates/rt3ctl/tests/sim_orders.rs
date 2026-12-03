@@ -699,7 +699,7 @@ fn restore(directory: &Path) {
     fs::set_permissions(directory, fs::Permissions::from_mode(0o755)).expect("chmod");
 }
 
-/// The lock file the CLI keeps beside `path` (see `orders_cmd::lock_path`).
+/// The lock file the CLI keeps beside `path` (see `durable::lock_path`).
 fn lock_file_for(path: &Path) -> PathBuf {
     let name = path.file_name().unwrap().to_string_lossy().to_lowercase();
     path.parent().unwrap().join(format!(

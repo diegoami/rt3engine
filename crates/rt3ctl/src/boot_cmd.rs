@@ -47,7 +47,14 @@ pub fn parse<'a, I>(args: I) -> Result<Boot, String>
 where
     I: Iterator<Item = &'a String>,
 {
-    let command = "sim boot";
+    parse_named("sim boot", args)
+}
+
+/// Parses `sim boot`'s options for `command`, which names it in messages.
+pub(crate) fn parse_named<'a, I>(command: &str, args: I) -> Result<Boot, String>
+where
+    I: Iterator<Item = &'a String>,
+{
     let mut save = None;
     let mut path = None;
     let mut months = None;
@@ -184,105 +191,23 @@ pub fn run(boot: Boot) -> ExitCode {
     } else {
         None
     };
-    let map = root.join("maps").join(&save.source_map);
-    if !map.is_file() {
-        eprintln!(
-            "rt3ctl: {label}: source map {} is not in the installation",
-            save.source_map
-        );
-        return ExitCode::from(1);
-    }
-    if world::load_map(&map).is_err() {
-        eprintln!(
-            "rt3ctl: {label}: source map {} is not a readable version-9701 map",
-            save.source_map
-        );
-        return ExitCode::from(1);
-    }
-    let has_path = TrackGraph::from_collection(&save.track)
-        .and_then(|graph| Path::from_graph(&graph))
-        .is_some();
-    if !has_path {
-        eprintln!("rt3ctl: {label}: the save's track section yields no path");
-        return ExitCode::from(1);
-    }
-    let stops = if boot.saved_route {
-        None
-    } else {
-        match declared_stops(&boot.stations) {
-            Ok(stops) => Some(stops),
-            Err(detail) => {
-                eprintln!("rt3ctl: {label}: {detail}");
-                return ExitCode::from(1);
-            }
-        }
-    };
-    let cargo = match world::load_cargo(&root) {
-        Ok(cargo) => cargo,
-        Err(error) => {
-            eprintln!("rt3ctl: {error}");
-            return ExitCode::from(1);
-        }
-    };
-    let composition = if boot.saved_consist {
-        load_saved_consist(&root, &save).map(|(consist, saved)| (consist, Some(saved)))
-    } else {
-        catalogue_consist(&root).map(|consist| (consist, None))
-    };
-    let (consist, saved) = match composition {
-        Ok(composition) => composition,
-        Err(detail) => {
-            eprintln!("rt3ctl: {detail}");
-            return ExitCode::from(1);
-        }
-    };
-    if saved.is_none() && !save_matches_consist(&save, &consist) {
-        eprintln!(
-            "rt3ctl: {label}: the save carries {} car and {} train records; the declared consist is {} cars on one train",
-            save.cars.records.len(),
-            save.trains.records.len(),
-            consist.car_count()
-        );
-        return ExitCode::from(1);
-    }
-    let rules = SessionRules {
-        ticks_per_month: TICKS_PER_MONTH,
+    let inputs = BootInputs {
         months: boot.months,
         seed: boot.seed,
-        company: CompanyRules::default(),
-        policy: CompetitorPolicy::default(),
+        stations: boot.stations.clone(),
+        saved_consist: boot.saved_consist,
+        saved_route: boot.saved_route,
     };
-    let started = match (stops, &saved) {
-        (Some(stops), Some(saved)) => Session::from_save_with_resolved_consist(
-            &save,
-            cargo,
-            consist,
-            saved.tender_type_id.is_some(),
-            stops,
-            rules,
-        ),
-        (Some(stops), None) => Session::from_save(&save, cargo, consist, stops, rules),
-        (None, saved) => {
-            let mode = saved.as_ref().map_or(SaveConsistMode::Declared, |saved| {
-                SaveConsistMode::Resolved {
-                    has_tender: saved.tender_type_id.is_some(),
-                }
-            });
-            Session::from_save_with_saved_route(&save, cargo, consist, mode, rules)
-        }
-    };
-    let Some((mut session, start)) = started else {
-        if boot.saved_route {
-            eprintln!("rt3ctl: {label}: cannot start session from saved route (expected attached station endpoints and ordered waypoints within each leg)");
+    let Started {
+        mut session,
+        start,
+        saved,
+    } = match start_session(&root, &label, &save, &inputs) {
+        Ok(started) => started,
+        Err(failure) => {
+            eprintln!("rt3ctl: {}", failure.message());
             return ExitCode::from(1);
         }
-        let inputs = if saved.is_some() {
-            "declared stations and saved consist"
-        } else {
-            "declared stations and consist"
-        };
-        eprintln!("rt3ctl: {label}: cannot start a session from this save with the {inputs}");
-        return ExitCode::from(1);
     };
 
     let start_digest = hex(&session.state_digest());
@@ -413,6 +338,142 @@ pub fn run(boot: Boot) -> ExitCode {
         }
     }
     ExitCode::SUCCESS
+}
+
+/// The inputs that, with a save and an installation, determine a booted
+/// session; `sim session` records them in its checkpoint.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct BootInputs {
+    pub months: u32,
+    pub seed: u64,
+    pub stations: Vec<(usize, String)>,
+    pub saved_consist: bool,
+    pub saved_route: bool,
+}
+
+/// A booted session with what it took from the save.
+pub(crate) struct Started {
+    pub session: Session,
+    pub start: SaveStart,
+    saved: Option<SavedComposition>,
+}
+
+/// Why a session could not start.
+#[derive(Debug)]
+pub(crate) enum StartFailure {
+    /// The save's source map is not in the installation.
+    MapNotInstalled(String),
+    /// Any other reason, already worded for the user.
+    Other(String),
+}
+
+impl StartFailure {
+    pub(crate) fn message(&self) -> &str {
+        match self {
+            StartFailure::MapNotInstalled(message) | StartFailure::Other(message) => message,
+        }
+    }
+}
+
+/// Boots the session `inputs` declare from `save`, reading the source map,
+/// the cargo table and the consist catalogue from the installation at
+/// `root`. `label` names the save in messages.
+pub(crate) fn start_session(
+    root: &FsPath,
+    label: &str,
+    save: &save::SaveGame,
+    inputs: &BootInputs,
+) -> Result<Started, StartFailure> {
+    let map = root.join("maps").join(&save.source_map);
+    if !map.is_file() {
+        return Err(StartFailure::MapNotInstalled(format!(
+            "{label}: source map {} is not in the installation",
+            save.source_map
+        )));
+    }
+    if world::load_map(&map).is_err() {
+        return Err(StartFailure::Other(format!(
+            "{label}: source map {} is not a readable version-9701 map",
+            save.source_map
+        )));
+    }
+    let has_path = TrackGraph::from_collection(&save.track)
+        .and_then(|graph| Path::from_graph(&graph))
+        .is_some();
+    if !has_path {
+        return Err(StartFailure::Other(format!(
+            "{label}: the save's track section yields no path"
+        )));
+    }
+    let stops = if inputs.saved_route {
+        None
+    } else {
+        Some(
+            declared_stops(&inputs.stations)
+                .map_err(|detail| StartFailure::Other(format!("{label}: {detail}")))?,
+        )
+    };
+    let cargo = world::load_cargo(root).map_err(|error| StartFailure::Other(error.to_string()))?;
+    let composition = if inputs.saved_consist {
+        load_saved_consist(root, save).map(|(consist, saved)| (consist, Some(saved)))
+    } else {
+        catalogue_consist(root).map(|consist| (consist, None))
+    };
+    let (consist, saved) = composition.map_err(StartFailure::Other)?;
+    if saved.is_none() && !save_matches_consist(save, &consist) {
+        return Err(StartFailure::Other(format!(
+            "{label}: the save carries {} car and {} train records; the declared consist is {} cars on one train",
+            save.cars.records.len(),
+            save.trains.records.len(),
+            consist.car_count()
+        )));
+    }
+    let rules = SessionRules {
+        ticks_per_month: TICKS_PER_MONTH,
+        months: inputs.months,
+        seed: inputs.seed,
+        company: CompanyRules::default(),
+        policy: CompetitorPolicy::default(),
+    };
+    let started = match (stops, &saved) {
+        (Some(stops), Some(saved)) => Session::from_save_with_resolved_consist(
+            save,
+            cargo,
+            consist,
+            saved.tender_type_id.is_some(),
+            stops,
+            rules,
+        ),
+        (Some(stops), None) => Session::from_save(save, cargo, consist, stops, rules),
+        (None, saved) => {
+            let mode = saved.as_ref().map_or(SaveConsistMode::Declared, |saved| {
+                SaveConsistMode::Resolved {
+                    has_tender: saved.tender_type_id.is_some(),
+                }
+            });
+            Session::from_save_with_saved_route(save, cargo, consist, mode, rules)
+        }
+    };
+    let Some((session, start)) = started else {
+        if inputs.saved_route {
+            return Err(StartFailure::Other(format!(
+                "{label}: cannot start session from saved route (expected attached station endpoints and ordered waypoints within each leg)"
+            )));
+        }
+        let declared = if saved.is_some() {
+            "declared stations and saved consist"
+        } else {
+            "declared stations and consist"
+        };
+        return Err(StartFailure::Other(format!(
+            "{label}: cannot start a session from this save with the {declared}"
+        )));
+    };
+    Ok(Started {
+        session,
+        start,
+        saved,
+    })
 }
 
 const ORDINARY_CAR_KIND: u32 = 1;
