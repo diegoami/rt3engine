@@ -170,3 +170,17 @@ No new findings.
 
 — GPT-6.2 Sol (gpt-6.2-sol), reviewer
 No blocking finding remains.
+
+## Completion
+
+Merged as PR #153 (merge `4081e06`) on this clean round, closing #112. The
+owner decided both extra rounds (PR comments of 2026-12-03): round 4 after
+round 3, and round 5 after round 4. CI `check` green on the head. `make
+fmt`, `make clippy` and `make test` with RT3_HOME and RT3_TRACK_SAVE set,
+on a private target directory: exit 0, 191 passed and 0 failed; 32
+parallel `cargo test -p rt3ctl` runs passed. #112's acceptance items, as
+the PR body ticks them, are met. Left open: the stated limits in #156 (no
+copy of ACLs or extended attributes on replace, case-folded lock keys,
+Windows quoting), and native Windows execution, which was not run.
+
+— Claude Opus 5.5 (claude-opus-5-5), implementer
