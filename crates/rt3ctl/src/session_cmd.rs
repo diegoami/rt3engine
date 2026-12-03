@@ -26,8 +26,8 @@ use serde_json::{json, Map, Value};
 
 use crate::boot_cmd::{parse_named, start_session, BootInputs, StartFailure};
 use crate::durable::{
-    lock_pair_no_follow, lock_path, pair_command, publish_new, replace_file, same_file_path,
-    shell_quote, sync_existing, WriteFailure,
+    lock_pair_no_follow, lock_path, pair_command, parent_directory, publish_new, replace_file,
+    same_file_path, shell_quote, sync_existing, WriteFailure,
 };
 use crate::sim_cmd::file_label;
 
@@ -39,11 +39,12 @@ const FORMAT: &str = "rt3ctl-session-checkpoint";
 pub const CHECKPOINT_VERSION: u64 = 1;
 
 /// The fields a checkpoint holds, in the order written.
-const CHECKPOINT_FIELDS: [&str; 12] = [
+const CHECKPOINT_FIELDS: [&str; 13] = [
     "format",
     "version",
     "session_version",
     "session_id",
+    "log",
     "boot",
     "tick",
     "month",
@@ -258,13 +259,13 @@ where
 
 /// Runs `rt3ctl sim session`.
 pub fn run(command: SessionCommand) -> ExitCode {
-    let result = match &command.action {
+    let result = refuse_links(&command).and_then(|()| match &command.action {
         Action::Init { save, inputs } => init(&command, save, inputs),
         Action::Step { ticks } => step(&command, *ticks),
         Action::SetHorizon { months } => set_horizon(&command, *months),
         Action::Resume => resume(&command),
         Action::Recover => recover(&command),
-    };
+    });
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(refusal) => {
@@ -272,6 +273,93 @@ pub fn run(command: SessionCommand) -> ExitCode {
             ExitCode::from(1)
         }
     }
+}
+
+/// Refuses a checkpoint or log path that is a symbolic link, before
+/// anything is locked, read or written: a link would let the file read, its
+/// lock, the directory synced and the entry replaced disagree. Directories
+/// on the way may be links; the file's own name may not.
+fn refuse_links(command: &SessionCommand) -> Result<(), Refusal> {
+    for path in [&command.checkpoint, &command.log] {
+        if fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
+            return Err(format!(
+                "{} is a symbolic link; rt3ctl reads and writes a session's checkpoint and log \
+                 only at their own paths: give the file's real path",
+                path.display()
+            )
+            .into());
+        }
+    }
+    Ok(())
+}
+
+/// The `/`-separated path from directory `from` to `name` in directory
+/// `to`, both directories canonical; `None` when they share no root or a
+/// part is not UTF-8.
+fn relative_path(from: &Path, to: &Path, name: &std::ffi::OsStr) -> Option<String> {
+    use std::path::Component;
+    let from: Vec<Component> = from.components().collect();
+    let to: Vec<Component> = to.components().collect();
+    let common = from.iter().zip(&to).take_while(|(a, b)| a == b).count();
+    if common == 0 {
+        return None;
+    }
+    let mut parts: Vec<&str> = Vec::new();
+    for component in &from[common..] {
+        match component {
+            Component::Normal(_) => parts.push(".."),
+            _ => return None,
+        }
+    }
+    for component in &to[common..] {
+        match component {
+            Component::Normal(part) => parts.push(part.to_str()?),
+            _ => return None,
+        }
+    }
+    parts.push(name.to_str()?);
+    Some(parts.join("/"))
+}
+
+/// The log's path relative to the checkpoint's directory, as a checkpoint
+/// records it. Both directories must exist.
+fn log_relative_to_checkpoint(command: &SessionCommand) -> Result<String, Refusal> {
+    let directory = |path: &Path| {
+        fs::canonicalize(parent_directory(path))
+            .map_err(|error| Refusal::Failed(format!("{}: {error}", path.display())))
+    };
+    let name = command
+        .log
+        .file_name()
+        .ok_or_else(|| Refusal::Failed(format!("{}: not a file path", command.log.display())))?;
+    relative_path(
+        &directory(&command.checkpoint)?,
+        &directory(&command.log)?,
+        name,
+    )
+    .ok_or_else(|| {
+        Refusal::Failed(format!(
+            "{}: the log's path relative to the checkpoint is not valid UTF-8, or they share no \
+             root; put them where one names the other in UTF-8",
+            command.log.display()
+        ))
+    })
+}
+
+/// Refuses a log other than the one the checkpoint records: a copy of the
+/// log elsewhere matches its header and prefix, and an order committed to
+/// it would strand one committed to the real log.
+fn check_log_binding(command: &SessionCommand, checkpoint: &Checkpoint) -> Result<(), Refusal> {
+    let given = log_relative_to_checkpoint(command)?;
+    if given != checkpoint.boot.log {
+        return Err(Refusal::LogMismatch(format!(
+            "the checkpoint's log is {:?} relative to its directory, and the log given is {:?}; \
+             a checkpoint is used only with its own log (a pair may be moved, both files \
+             together, keeping their relative places)",
+            checkpoint.boot.log, given
+        )));
+    }
+    Ok(())
 }
 
 /// The recorded boot: the session's identity, the inputs, the save's path
@@ -282,6 +370,9 @@ struct Recorded {
     /// booted alike still have different checkpoint files, and a log line
     /// bound to one never fits the other.
     session_id: String,
+    /// The log's path relative to the checkpoint's directory, `/`-separated:
+    /// the one log this checkpoint is resumed with.
+    log: String,
     save: PathBuf,
     save_sha256: String,
     inputs: BootInputs,
@@ -315,6 +406,7 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
         "version": CHECKPOINT_VERSION,
         "session_version": SESSION_VERSION,
         "session_id": boot.session_id,
+        "log": boot.log,
         "boot": {
             "save": boot.save.to_str().expect("init records only UTF-8 save paths"),
             "save_sha256": boot.save_sha256,
@@ -463,18 +555,18 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
             usize::try_from(slot).map_err(|_| corrupt(format!("{what} has a too large slot")))?;
         stations.push((slot, label.to_string()));
     }
-    // Only inputs `init` accepts: at most two stations, on distinct slots,
-    // with labels, and none with the saved route.
+    // Only inputs `init` accepts: stations on the slots 0 and 1, each once
+    // and with a label, and none with the saved route.
     let mut slots: Vec<usize> = stations.iter().map(|(slot, _)| *slot).collect();
     slots.sort_unstable();
     slots.dedup();
-    if stations.len() > 2
-        || slots.len() != stations.len()
+    if slots.len() != stations.len()
+        || slots.iter().any(|slot| *slot > 1)
         || stations.iter().any(|(_, label)| label.is_empty())
     {
         return Err(corrupt(format!(
-            "{what}'s stations are not ones init accepts (at most two, on distinct slots, each \
-             with a label)"
+            "{what}'s stations are not ones init accepts (on the slots 0 and 1, each once, with \
+             a label)"
         )));
     }
     if bool_field(boot, "saved_route", what)? && !stations.is_empty() {
@@ -493,8 +585,18 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
             save.display()
         )));
     }
+    let log = str_field(object, "log", "the checkpoint")?;
+    if log.is_empty()
+        || log.starts_with('/')
+        || log.split('/').any(|part| part.is_empty() || part == ".")
+    {
+        return Err(corrupt(format!(
+            "the checkpoint's log {log:?} is not a relative path as init records it"
+        )));
+    }
     let recorded = Recorded {
         session_id: digest_field(object, "session_id", "the checkpoint")?,
+        log: log.to_string(),
         save,
         save_sha256: digest_field(boot, "save_sha256", what)?,
         inputs: BootInputs {
@@ -908,6 +1010,7 @@ fn recover_command(command: &SessionCommand) -> String {
 /// past the checkpoint, which only `recover` rolls forward.
 fn resume_current(command: &SessionCommand) -> Result<(Session, Vec<u8>, Checkpoint), Refusal> {
     let checkpoint = load_checkpoint(&command.checkpoint)?;
+    check_log_binding(command, &checkpoint)?;
     let log = read_log(&command.log)?;
     let resumed = replay(&checkpoint, &log, command.path.clone())?;
     if resumed.ahead_lines > 0 {
@@ -998,6 +1101,7 @@ fn init(command: &SessionCommand, save_path: &Path, inputs: &BootInputs) -> Resu
     let bytes = fs::read(&save).map_err(|error| format!("cannot read {label}: {error}"))?;
     let recorded = Recorded {
         session_id: new_session_id(&command.checkpoint),
+        log: log_relative_to_checkpoint(command)?,
         save,
         save_sha256: digest_hex(&bytes),
         inputs: inputs.clone(),
@@ -1181,6 +1285,7 @@ fn resume(command: &SessionCommand) -> Result<(), Refusal> {
 fn recover(command: &SessionCommand) -> Result<(), Refusal> {
     let _locks = lock_session(command)?;
     let checkpoint = load_checkpoint(&command.checkpoint)?;
+    check_log_binding(command, &checkpoint)?;
     let log = read_log(&command.log)?;
     let resumed = replay(&checkpoint, &log, command.path.clone())?;
     // The log always exists here (it was just read), so failing to make it
@@ -1370,5 +1475,17 @@ mod tests {
                 "{line}"
             );
         }
+    }
+
+    #[test]
+    fn the_log_is_recorded_relative_to_the_checkpoint() {
+        let name = std::ffi::OsStr::new("orders.jsonl");
+        let at = |from: &str, to: &str| relative_path(Path::new(from), Path::new(to), name);
+        assert_eq!(at("/a/b", "/a/b").as_deref(), Some("orders.jsonl"));
+        assert_eq!(at("/a/b", "/a/c").as_deref(), Some("../c/orders.jsonl"));
+        assert_eq!(at("/a/b/c", "/a").as_deref(), Some("../../orders.jsonl"));
+        assert_eq!(at("/a", "/a/b c/d").as_deref(), Some("b c/d/orders.jsonl"));
+        assert_eq!(at("/", "/").as_deref(), Some("orders.jsonl"));
+        assert_eq!(at("a", "/a"), None);
     }
 }

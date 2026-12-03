@@ -922,6 +922,7 @@ fn handmade_checkpoint(save: &Path, save_sha256: &str) -> Value {
         "version": 1,
         "session_version": 3,
         "session_id": "c".repeat(64),
+        "log": "orders.jsonl",
         "boot": {
             "save": save.to_str().unwrap(),
             "save_sha256": save_sha256,
@@ -1008,6 +1009,7 @@ fn malformed_pairs_are_refused_before_booting() {
         json!([[0, "A"], [1, "B"], [2, "C"]]),
         json!([[0, "A"], [0, "B"]]),
         json!([[0, ""]]),
+        json!([[2, "out of range"]]),
     ] {
         let mut value = good.clone();
         value["boot"]["stations"] = stations;
@@ -1023,6 +1025,26 @@ fn malformed_pairs_are_refused_before_booting() {
         message.contains("saved route with declared stations"),
         "{message}"
     );
+
+    // CheckpointCorrupt: a log path init never records.
+    for log in ["", "/abs/orders.jsonl", "a//orders.jsonl", "./orders.jsonl"] {
+        let mut value = good.clone();
+        value["log"] = json!(log);
+        write(&value);
+        pair.refused("resume", &[], "CheckpointCorrupt");
+    }
+
+    // LogMismatch: a log other than the one the checkpoint records, even a
+    // byte-identical copy.
+    write(&good);
+    let copy = Pair {
+        checkpoint: pair.checkpoint.clone(),
+        log: temp.path.join("copy.jsonl"),
+        home: pair.home.clone(),
+    };
+    fs::write(&copy.log, &header).unwrap();
+    let message = copy.refused("set-horizon", &["--months", "3"], "LogMismatch");
+    assert!(message.contains("relative to its directory"), "{message}");
 
     // LogMismatch: the log holds a line the checkpoint does not cover, but
     // not a valid one; the log is missing, empty, or another session's.
@@ -1208,6 +1230,10 @@ fn a_committed_order_cannot_be_stranded_by_another_log() {
     };
     pair.init(&save, "2");
     let before = fs::read(&pair.checkpoint).unwrap();
+    // A stale copy of the log, taken before the order: same header, same
+    // (empty) committed prefix.
+    let stale = logs.join("stale.jsonl");
+    fs::copy(&pair.log, &stale).unwrap();
 
     if !restrict(&checkpoints) {
         return;
@@ -1225,7 +1251,7 @@ fn a_committed_order_cannot_be_stranded_by_another_log() {
     let other = Pair::in_dir(&temp.path.join("other"), Some(&home));
     fs::create_dir_all(temp.path.join("other")).unwrap();
     other.init(&save, "2");
-    for log in [logs.join("absent.jsonl"), other.log.clone()] {
+    for log in [logs.join("absent.jsonl"), other.log.clone(), stale.clone()] {
         let elsewhere = Pair {
             checkpoint: pair.checkpoint.clone(),
             log: log.clone(),
@@ -1257,6 +1283,22 @@ fn a_committed_order_cannot_be_stranded_by_another_log() {
             recovered["horizon_months"].clone()
         ),
         (json!(1), json!(4))
+    );
+
+    // The pair moved together, keeping its relative places, still resumes.
+    let moved = temp.path.join("moved");
+    fs::create_dir_all(&moved).unwrap();
+    fs::rename(&checkpoints, moved.join("checkpoints")).unwrap();
+    fs::rename(&logs, moved.join("logs")).unwrap();
+    let moved = Pair {
+        checkpoint: moved.join("checkpoints").join("session.json"),
+        log: moved.join("logs").join("orders.jsonl"),
+        home: Some(home),
+    };
+    let resumed = moved.ok("resume", &["--json"]);
+    assert_eq!(
+        (resumed["horizon_months"].clone(), resumed["orders"].clone()),
+        (json!(4), json!(1))
     );
 }
 
@@ -1326,4 +1368,63 @@ fn a_partial_init_leaves_no_checkpoint() {
         "{}",
         stderr(&again)
     );
+}
+
+/// A checkpoint or log path that is a symbolic link is refused before
+/// anything is locked, read or written: a log link to the checkpoint's
+/// absent lock file is not created through, and neither a link to the real
+/// log nor one to the real checkpoint is used.
+#[cfg(unix)]
+#[test]
+fn a_data_path_link_is_refused() {
+    let temp = Temp::new("data-link");
+    let lock = temp.path.join(format!(
+        ".rt3ctl-{}.lock",
+        &hex(&sha256(b"session.json"))[..16]
+    ));
+    let checkpoint = temp.path.join("session.json");
+    fs::write(&checkpoint, b"{ malformed").unwrap();
+    let to_lock = Pair {
+        checkpoint: checkpoint.clone(),
+        log: temp.path.join("orders.jsonl"),
+        home: Some(temp.path.clone()),
+    };
+    std::os::unix::fs::symlink(&lock, &to_lock.log).unwrap();
+    let real_log = temp.path.join("real.jsonl");
+    fs::write(&real_log, log_header(&"c".repeat(64))).unwrap();
+    let to_log = Pair {
+        checkpoint: checkpoint.clone(),
+        log: temp.path.join("linked.jsonl"),
+        home: Some(temp.path.clone()),
+    };
+    std::os::unix::fs::symlink(&real_log, &to_log.log).unwrap();
+    let to_checkpoint = Pair {
+        checkpoint: temp.path.join("linked.json"),
+        log: real_log.clone(),
+        home: Some(temp.path.clone()),
+    };
+    std::os::unix::fs::symlink(&checkpoint, &to_checkpoint.checkpoint).unwrap();
+
+    for pair in [&to_lock, &to_log, &to_checkpoint] {
+        for (action, args) in [
+            ("step", &["--ticks", "1"][..]),
+            ("set-horizon", &["--months", "3"][..]),
+            ("recover", &[][..]),
+            ("resume", &[][..]),
+        ] {
+            let before = (fs::read(&checkpoint).unwrap(), fs::read(&real_log).unwrap());
+            let output = pair.run(action, args);
+            assert!(!output.status.success());
+            assert!(
+                stderr(&output).contains("is a symbolic link"),
+                "{action}: {}",
+                stderr(&output)
+            );
+            assert!(!lock.exists(), "{action} created a file through the link");
+            assert_eq!(
+                (fs::read(&checkpoint).unwrap(), fs::read(&real_log).unwrap()),
+                before
+            );
+        }
+    }
 }
