@@ -37,7 +37,7 @@ editor/oracle session, **L** a multi-change program. All estimates are
 | G9 | UI asset formats: `.win`, `.imb`, DDS, the 2D building sprites | none (M9 draws its own) | M–L | [#143](https://github.com/diegoami/rt3engine/issues/143) |
 | G10 | `RT3.lng` string-ID map for client messages | none (own strings work) | S | [#144](https://github.com/diegoami/rt3engine/issues/144) |
 | G11 | Terrain surface: water, per-cell arrays, trees, ground types | none (C4 shades by height; water by the declared rule) | M | [#145](https://github.com/diegoami/rt3engine/issues/145) |
-| G12 | Session digest coverage: order-derived state, order ticks, one horizon (AI schedule done, PR #150) | **C3 blocks** | S | [#147](https://github.com/diegoami/rt3engine/issues/147) |
+| G12 | Session digest coverage: the client's orders (AI schedule, PR #150; one horizon, order ticks and the hashed order list done) | **C3 blocks** | S | [#147](https://github.com/diegoami/rt3engine/issues/147) |
 
 **Attack first:** G2 (small, and it lands the station–track relation as a
 test), then G1 (C1's editor step), then G3. G1 is the only reverse-engineering
@@ -338,25 +338,23 @@ gap on a claim's critical path.
 ## G12 — resume state outside the session digest
 
 - **Needed for:** C3's bit-for-bit resume and the client's resume toast.
-- **Current state:** as of session version 2 (PR #150) the digest covers the
-  AI trip schedule (`player_next_start`, `competitor_next_start`); what it
-  covers, field by field, is in
-  [session-digest-v1.md](evidence/session-digest-v1.md). It does not yet
-  cover order-derived state: the session's world, path, rail-line schedule
-  and consist are held but not hashed today, and the client's track paths,
-  bought consists, chain bindings and running schedules do not exist yet, so
-  two different accepted builds at the same tick would share a digest. #112 covers
-  transactional writes but not the digest's coverage. The design adds order
-  ticks (`at_tick`) to the log so replay reproduces elapsed play (design
-  section 5).
-- **How to obtain (S):** add the order-derived state to the canonical session
-  text (the AI counters are done), and update the golden digests with the reason
-  stated; add the perturbation test C3 names, plus a test that two different
-  accepted builds at the same tick give different digests; document the
-  digest's coverage field by field in one evidence doc; record `at_tick` in
-  the joined log; replace the separate tick and economy-month bounds with one
-  month horizon (or none) and make a horizon change a logged
-  `SetHorizon {months}` order that raises both (design section 5).
+- **Current state:** as of session version 3 the digest covers the AI trip
+  schedule (`player_next_start`, `competitor_next_start`; PR #150), the one
+  horizon in months, and every applied session order with its `at_tick`;
+  replay from boot steps to each order's tick and refuses with a named reason
+  ([session-digest-v1.md](evidence/session-digest-v1.md), field by field and
+  *Session orders and replay*). The only session order is `SetHorizon`, which
+  raises clock and economy bounds together. Still open: the client's build,
+  buy and dispatch orders are not session orders yet, so the session's world,
+  path, rail-line schedule and consist are boot state, held but not hashed,
+  and two different builds cannot yet be told apart because no build exists
+  in a session. Also open: the CLI's joined checkpoint and log, which carry
+  `at_tick` on disk (C3; #112 covers their transactional writes).
+- **How to obtain (S):** when the client's orders become session orders (C2,
+  C5), each joins the hashed order list, with a test that two different
+  accepted builds at the same tick give different digests and a replay that
+  drops or alters one fails before the train moves; the perturbation test C3
+  names; the joined checkpoint and log in the CLI.
 - **Tracking:** [#147](https://github.com/diegoami/rt3engine/issues/147)
   (part 1, the AI counters, is PR #150),
   labelled `re`, as #134 requires for every gap, and `p1` because C3

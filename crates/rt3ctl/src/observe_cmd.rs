@@ -253,7 +253,7 @@ fn serve(observe: Observe) -> Result<(), String> {
     };
     let mut session = Session::new(world, path, schedule, consist, rules)
         .ok_or_else(|| "the live session was rejected".to_string())?;
-    let png = render::encode_png(&session.world.terrain);
+    let png = render::encode_png(&session.world().terrain);
 
     let listener = TcpListener::bind(("127.0.0.1", observe.port))
         .map_err(|error| format!("cannot bind 127.0.0.1:{}: {error}", observe.port))?;
@@ -378,19 +378,19 @@ fn handle_connection(
         }
         ("GET", "/api/state") => {
             let state = json!({
-                "tick": session.tick,
+                "tick": session.tick(),
                 "month": session.month(),
-                "months": session.rules.months,
-                "horizon_ticks": session.horizon_ticks,
+                "months": session.horizon_months(),
+                "horizon_ticks": session.horizon_ticks(),
                 "running": *running,
                 "speed": *speed,
                 "companies": {
-                    "player": company_json(&session.player),
-                    "competitor": company_json(&session.competitor),
+                    "player": company_json(session.player()),
+                    "competitor": company_json(session.competitor()),
                 },
                 "trains": {
-                    "player": train_json(&session.player_train),
-                    "competitor": train_json(&session.competitor_train),
+                    "player": train_json(session.player_train()),
+                    "competitor": train_json(session.competitor_train()),
                 },
                 "cargo": session.cargo().iter().map(|cargo| json!({
                     "name": cargo.name,
@@ -405,7 +405,7 @@ fn handle_connection(
             Ok(()) => respond_json(
                 &mut stream,
                 "200 OK",
-                &json!({"ok": true, "tick": session.tick, "state_sha256": hex(&session.state_digest())}),
+                &json!({"ok": true, "tick": session.tick(), "state_sha256": hex(&session.state_digest())}),
             ),
             Err(message) => respond_json(
                 &mut stream,

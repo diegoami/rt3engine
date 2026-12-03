@@ -76,6 +76,14 @@ digests to
 in `crates/rt3ctl/tests/observe.rs`. The run itself is unchanged; the
 acceptance above stands for session version 1 and the hash recorded with it.
 
+**Note, 2026-12-02 (session version 3).** The `tick` line now carries the one
+horizon in months instead of the clock bound in ticks, and an `orders` count
+closes the text ([#147](https://github.com/diegoami/rt3engine/issues/147)).
+The same run digests to
+`baa28ce45dd4847cf65077c58a84015a7e9ad0094583ade30ba3be62cfc2297f`. The
+observer's `months` and `horizon_ticks` fields now report the session's
+horizon; for the observer's bounded sessions they are the values they were.
+
 ## Tests
 
 - `crates/engine/tests/session.rs` — stepping, the exact month-boundary tick

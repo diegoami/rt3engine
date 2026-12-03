@@ -134,6 +134,7 @@ fn observer_serves_the_client_state_and_replays_controls() {
     assert_eq!(initial["tick"], 0);
     assert_eq!(initial["month"], 0);
     assert_eq!(initial["horizon_ticks"], 720);
+    assert_eq!(initial["months"], 24);
     assert!(!initial["cargo"].as_array().expect("cargo").is_empty());
     let initial_hash = initial["state_sha256"].as_str().expect("hash").to_string();
 
@@ -180,7 +181,7 @@ fn observer_serves_the_client_state_and_replays_controls() {
     assert_eq!(accepted["month"], 24);
     assert_eq!(
         accepted["state_sha256"],
-        "f249a9f188c2f8f481f630dbec84a4d2b1f9409bc80878fda55572c2577f4bdd"
+        "baa28ce45dd4847cf65077c58a84015a7e9ad0094583ade30ba3be62cfc2297f"
     );
     assert_eq!(
         accepted["companies"]["player"]["cash"],

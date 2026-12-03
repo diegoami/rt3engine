@@ -289,13 +289,13 @@ pub fn run(boot: Boot) -> ExitCode {
     let mut monthly = Vec::new();
     for month in 1..=boot.months {
         let target = u64::from(month) * u64::from(TICKS_PER_MONTH);
-        while session.tick < target && !session.finished() {
+        while session.tick() < target && !session.finished() {
             session.step();
         }
-        monthly.push((month, session.tick, hex(&session.state_digest())));
+        monthly.push((month, session.tick(), hex(&session.state_digest())));
     }
     let end = EndState {
-        tick: session.tick,
+        tick: session.tick(),
         month: session.month(),
         digest: hex(&session.state_digest()),
         finished: session.finished(),
@@ -368,13 +368,13 @@ pub fn run(boot: Boot) -> ExitCode {
         }
         if let Some(route) = &start.saved_route {
             print!("saved route");
-            for (stop, track_slot) in session.schedule.stops.iter().zip(&route.track_slots) {
+            for (stop, track_slot) in session.schedule().stops.iter().zip(&route.track_slots) {
                 print!(
                     " station {}:{:?} track {track_slot}",
                     stop.station.slot, stop.station.label
                 );
             }
-            print!(" path_pieces {}", session.path.pieces.len());
+            print!(" path_pieces {}", session.path().pieces.len());
             if !route.track_waypoints.is_empty() {
                 let waypoints = route
                     .track_waypoints
@@ -406,7 +406,10 @@ pub fn run(boot: Boot) -> ExitCode {
         }
         println!("state_sha256 {}", end.digest);
         if end.finished {
-            println!("stop horizon {} ticks reached", session.horizon_ticks);
+            println!(
+                "stop horizon {} ticks reached",
+                session.horizon_ticks().unwrap_or(session.tick())
+            );
         }
     }
     ExitCode::SUCCESS
@@ -600,14 +603,14 @@ fn add_saved_route(report: &mut Value, start: &SaveStart, session: &Session) {
     let Some(route) = &start.saved_route else {
         return;
     };
-    let stops = &session.schedule.stops;
+    let stops = &session.schedule().stops;
     report["route"] = json!({
         "station_slots": stops.iter().map(|stop| stop.station.slot).collect::<Vec<_>>(),
         "station_labels": stops.iter().map(|stop| &stop.station.label).collect::<Vec<_>>(),
         "track_slots": route.track_slots,
         "saved_current_destination": route.current_destination,
-        "path_length": session.path.length(),
-        "path_pieces": session.path.pieces.len(),
+        "path_length": session.path().length(),
+        "path_pieces": session.path().pieces.len(),
     });
     if !route.track_waypoints.is_empty() {
         report["route"]["track_waypoints"] = json!(route.track_waypoints.iter().map(|point| {
