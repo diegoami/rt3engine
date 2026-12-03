@@ -26,8 +26,8 @@ use serde_json::{json, Map, Value};
 
 use crate::boot_cmd::{parse_named, start_session, BootInputs, StartFailure};
 use crate::durable::{
-    lock_pair, pair_command, publish_new, replace_file, same_file_path, shell_quote, sync_existing,
-    WriteFailure,
+    lock_pair, lock_path, pair_command, publish_new, replace_file, same_file_path, shell_quote,
+    sync_existing, WriteFailure,
 };
 use crate::sim_cmd::file_label;
 
@@ -39,10 +39,11 @@ const FORMAT: &str = "rt3ctl-session-checkpoint";
 pub const CHECKPOINT_VERSION: u64 = 1;
 
 /// The fields a checkpoint holds, in the order written.
-const CHECKPOINT_FIELDS: [&str; 11] = [
+const CHECKPOINT_FIELDS: [&str; 12] = [
     "format",
     "version",
     "session_version",
+    "session_id",
     "boot",
     "tick",
     "month",
@@ -264,9 +265,14 @@ pub fn run(command: SessionCommand) -> ExitCode {
     }
 }
 
-/// The recorded boot: the inputs, the save's path and its SHA-256.
+/// The recorded boot: the session's identity, the inputs, the save's path
+/// and its SHA-256.
 #[derive(Debug, Clone)]
 struct Recorded {
+    /// Drawn once by `init` and kept by every later write, so two sessions
+    /// booted alike still have different checkpoint files, and a log line
+    /// bound to one never fits the other.
+    session_id: String,
     save: PathBuf,
     save_sha256: String,
     inputs: BootInputs,
@@ -299,6 +305,7 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
         "format": FORMAT,
         "version": CHECKPOINT_VERSION,
         "session_version": SESSION_VERSION,
+        "session_id": boot.session_id,
         "boot": {
             "save": boot.save.to_str().expect("init records only UTF-8 save paths"),
             "save_sha256": boot.save_sha256,
@@ -393,6 +400,15 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
     })?;
     let value: Value = serde_json::from_slice(&bytes)
         .map_err(|error| corrupt(format!("{}: not JSON ({error})", path.display())))?;
+    // A checkpoint is exactly as written: its canonical rendering. This
+    // refuses a member given twice, which a JSON reader would collapse to its
+    // last value, before any member (the versions included) is read.
+    if canonical_checkpoint(&value) != bytes {
+        return Err(corrupt(
+            "the checkpoint is not in the canonical form rt3ctl writes (a member given twice, \
+             reordered or reformatted)",
+        ));
+    }
     let object = value
         .as_object()
         .ok_or_else(|| corrupt("the checkpoint is not a JSON object"))?;
@@ -415,14 +431,6 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
             "session version {session_version}; this rt3ctl's session is version {SESSION_VERSION}, \
              whose digests differ"
         )));
-    }
-    // A checkpoint is exactly as written: its canonical rendering. This
-    // refuses a member given twice, which a JSON reader would collapse.
-    if canonical_checkpoint(&value) != bytes {
-        return Err(corrupt(
-            "the checkpoint is not in the canonical form rt3ctl writes (a member given twice, \
-             reordered or reformatted)",
-        ));
     }
     only_fields(object, &CHECKPOINT_FIELDS, "the checkpoint")?;
     let boot = object
@@ -450,8 +458,16 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
     if months == 0 {
         return Err(corrupt(format!("{what}'s months is 0")));
     }
+    let save = PathBuf::from(str_field(boot, "save", what)?);
+    if !save.is_absolute() {
+        return Err(corrupt(format!(
+            "{what}'s save {} is not an absolute path, which init always records",
+            save.display()
+        )));
+    }
     let recorded = Recorded {
-        save: PathBuf::from(str_field(boot, "save", what)?),
+        session_id: digest_field(object, "session_id", "the checkpoint")?,
+        save,
         save_sha256: digest_field(boot, "save_sha256", what)?,
         inputs: BootInputs {
             months,
@@ -843,13 +859,55 @@ fn resume_current(command: &SessionCommand) -> Result<(Session, Vec<u8>, Checkpo
     Ok((resumed.session, log, checkpoint))
 }
 
+/// Takes the pair's locks, after refusing a checkpoint or log path that is
+/// one of the lock files' own paths: opening that lock would create or touch
+/// the data file before anything is read.
+fn lock_session(command: &SessionCommand) -> Result<Vec<fs::File>, Refusal> {
+    let locks = [lock_path(&command.checkpoint), lock_path(&command.log)];
+    for data in [&command.checkpoint, &command.log] {
+        if locks.iter().any(|lock| same_file_path(data, lock)) {
+            return Err(format!(
+                "{} is the path of the lock file rt3ctl keeps beside the pair; choose another \
+                 name for the checkpoint or the log",
+                data.display()
+            )
+            .into());
+        }
+    }
+    Ok(lock_pair(&command.checkpoint, &command.log)?)
+}
+
+/// A new session identity: SHA-256 over the system's random source where
+/// there is one, the clock, the process and the checkpoint's path.
+fn new_session_id(checkpoint: &Path) -> String {
+    let mut seed = Vec::new();
+    #[cfg(unix)]
+    {
+        use std::io::Read;
+        let mut random = [0u8; 32];
+        if fs::File::open("/dev/urandom")
+            .and_then(|mut source| source.read_exact(&mut random))
+            .is_ok()
+        {
+            seed.extend_from_slice(&random);
+        }
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_nanos());
+    seed.extend_from_slice(&now.to_le_bytes());
+    seed.extend_from_slice(&std::process::id().to_le_bytes());
+    seed.extend_from_slice(checkpoint.as_os_str().as_encoded_bytes());
+    digest_hex(&seed)
+}
+
 fn init(command: &SessionCommand, save_path: &Path, inputs: &BootInputs) -> Result<(), Refusal> {
     if same_file_path(&command.checkpoint, &command.log) {
         return Err("init: the checkpoint and the log must be different files"
             .to_string()
             .into());
     }
-    let _locks = lock_pair(&command.checkpoint, &command.log)?;
+    let _locks = lock_session(command)?;
     for path in [&command.checkpoint, &command.log] {
         if fs::symlink_metadata(path).is_ok() {
             return Err(format!(
@@ -874,6 +932,7 @@ fn init(command: &SessionCommand, save_path: &Path, inputs: &BootInputs) -> Resu
     let label = file_label(&save);
     let bytes = fs::read(&save).map_err(|error| format!("cannot read {label}: {error}"))?;
     let recorded = Recorded {
+        session_id: new_session_id(&command.checkpoint),
         save,
         save_sha256: digest_hex(&bytes),
         inputs: inputs.clone(),
@@ -923,7 +982,7 @@ fn init(command: &SessionCommand, save_path: &Path, inputs: &BootInputs) -> Resu
 }
 
 fn step(command: &SessionCommand, ticks: u64) -> Result<(), Refusal> {
-    let _locks = lock_pair(&command.checkpoint, &command.log)?;
+    let _locks = lock_session(command)?;
     let (mut session, log, checkpoint) = resume_current(command)?;
     session.step_ticks(ticks);
     let recover = recover_command(command);
@@ -949,7 +1008,7 @@ fn step(command: &SessionCommand, ticks: u64) -> Result<(), Refusal> {
 }
 
 fn set_horizon(command: &SessionCommand, months: Option<u32>) -> Result<(), Refusal> {
-    let _locks = lock_pair(&command.checkpoint, &command.log)?;
+    let _locks = lock_session(command)?;
     let (mut session, log, checkpoint) = resume_current(command)?;
     let order = SessionOrder::SetHorizon { months };
     session
@@ -979,6 +1038,18 @@ fn set_horizon(command: &SessionCommand, months: Option<u32>) -> Result<(), Refu
     new_log.extend_from_slice(serde_json::to_string(&line).expect("line JSON").as_bytes());
     new_log.push(b'\n');
     let recover = recover_command(command);
+    // The line is bound to this checkpoint file, so the file must be durable
+    // first: a crash must not leave the line beside an older checkpoint it
+    // was not appended against (an earlier step or order may have left this
+    // one visible but unsynced).
+    sync_existing(&command.checkpoint).map_err(|error| {
+        format!(
+            "{}: the checkpoint could not be made durable before the order ({error}); the order \
+             was not committed and both files are unchanged. Run `{recover}` once the \
+             directory can be synced, then repeat the order",
+            command.checkpoint.display()
+        )
+    })?;
     // The log is the commit point: it is replaced atomically and its
     // directory synced before the checkpoint is written, so a durable
     // checkpoint never runs ahead of its log.
@@ -1042,7 +1113,7 @@ fn resume(command: &SessionCommand) -> Result<(), Refusal> {
 /// log is made durable first; with nothing to roll forward the checkpoint is
 /// made durable, so a retry completes an interrupted recovery.
 fn recover(command: &SessionCommand) -> Result<(), Refusal> {
-    let _locks = lock_pair(&command.checkpoint, &command.log)?;
+    let _locks = lock_session(command)?;
     let checkpoint = load_checkpoint(&command.checkpoint)?;
     let log = read_log(&command.log, checkpoint.orders)?;
     let resumed = replay(&checkpoint, &log, command.path.clone())?;
