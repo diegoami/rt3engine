@@ -152,8 +152,7 @@ fn click(core: &mut ClientCore, world: &dyn TrackWorld, at: WorldPoint, t: u64) 
 }
 
 fn as_order(draft: &OrderDraft) -> SessionOrder {
-    let OrderDraft::BuildTrackPath(path) = draft;
-    SessionOrder::BuildTrackPath(path.clone())
+    draft.to_session_order()
 }
 
 #[test]
@@ -203,7 +202,9 @@ fn the_session_applies_what_the_core_drafts_on_its_world() {
         click(&mut core, &world, [1300.0, 2200.0], 11_100);
     }
     let draft = core.orders().last().expect("an extension");
-    let OrderDraft::BuildTrackPath(path) = draft;
+    let OrderDraft::BuildTrackPath(path) = draft else {
+        panic!("a track path");
+    };
     assert_eq!(path.points[0], CHAIN_END);
     assert_eq!(path.joins[0], Some(Join::ChainEnd { piece: 3, chain: 0 }));
     session
@@ -314,7 +315,9 @@ fn coincident_targets_resolve_alike() {
     }
     let drafts = core.orders();
     assert_eq!(drafts.len(), 2);
-    let OrderDraft::BuildTrackPath(next) = &drafts[1];
+    let OrderDraft::BuildTrackPath(next) = &drafts[1] else {
+        panic!("a track path");
+    };
     assert_eq!(next.joins[0], Some(Join::CommittedEnd { path: 0, end: 1 }));
     for draft in drafts {
         session
@@ -417,7 +420,9 @@ fn a_long_saved_leg_is_one_rule_for_core_and_session() {
     let [draft] = core.orders() else {
         panic!("the core commits the path beside the leg");
     };
-    let OrderDraft::BuildTrackPath(path) = draft;
+    let OrderDraft::BuildTrackPath(path) = draft else {
+        panic!("a track path");
+    };
     assert_eq!(path.points, [B0, beside]);
     assert_eq!(path.joins[1], None);
     session

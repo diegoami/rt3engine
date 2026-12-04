@@ -26,6 +26,15 @@ const B0: WorldPoint = [1552.0, 1000.0];
 const B1: WorldPoint = [1648.0, 1000.0];
 const V: WorldPoint = [1100.0, 1150.0];
 
+/// The core's last refusal, which in these tests is the track tool's.
+fn track_refusal(core: &ClientCore) -> Option<&Refusal> {
+    match core.last_refusal() {
+        None => None,
+        Some(engine::session::Refusal::Track(refusal)) => Some(refusal),
+        Some(other) => panic!("not a track refusal: {other:?}"),
+    }
+}
+
 fn rectangle(centre: WorldPoint, half_x: f64, half_z: f64) -> Vec<WorldPoint> {
     vec![
         [centre[0] - half_x, centre[1] - half_z],
@@ -199,7 +208,7 @@ fn assert_refused(
     orders: usize,
 ) {
     assert_eq!(outcome.as_ref(), Some(&Outcome::Refused(expected.clone())));
-    assert_eq!(core.last_refusal(), Some(expected));
+    assert_eq!(track_refusal(core), Some(expected));
     assert_eq!(draft_points(core), draft);
     assert_eq!(core.orders().len(), orders);
 }
@@ -215,7 +224,7 @@ fn refused(
     let Some(Outcome::Refused(refusal)) = outcome else {
         panic!("expected a refusal, got {outcome:?}");
     };
-    assert_eq!(core.last_refusal(), Some(&refusal));
+    assert_eq!(track_refusal(core), Some(&refusal));
     assert_eq!(draft_points(core), draft);
     assert_eq!(core.orders().len(), orders);
     refusal
@@ -241,10 +250,12 @@ fn the_synthetic_sequence_builds_one_path_between_the_stations() {
     assert_eq!(click(&mut core, [B0[0] - 4.0, B0[1] + 6.0], 2_200), None);
 
     let expected = path(&[A1, V, B0], [Some(STATION_A1), Some(STATION_B0)]);
-    let OrderDraft::BuildTrackPath(built) = &expected;
+    let OrderDraft::BuildTrackPath(built) = &expected else {
+        panic!("a track path");
+    };
     assert_eq!(committed, Some(Outcome::Order(built.clone())));
     assert_eq!(core.orders(), [expected]);
-    assert_eq!(core.last_refusal(), None);
+    assert_eq!(track_refusal(&core), None);
 
     // The end, a station point, is still the chain's end: the next start.
     let draft = core.track().draft().expect("drafting from the end");
@@ -615,7 +626,7 @@ fn a_double_click_on_a_target_yields_one_outcome_even_when_refused() {
         Some(Outcome::Refused(refused.clone()))
     );
     assert_eq!(click(&mut core, [1100.0, 2000.0], 2_200), None);
-    assert_eq!(core.last_refusal(), Some(&refused));
+    assert_eq!(track_refusal(&core), Some(&refused));
     assert_eq!(draft_points(&core), Some(vec![A1, [1000.0, 1800.0]]));
     assert!(core.orders().is_empty());
 }
@@ -776,7 +787,7 @@ fn the_second_click_of_a_refused_bend_is_absorbed() {
     let refusal = refused(&core, first, Some(vec![A1, V]), 0);
     assert!(matches!(refusal, Refusal::TooSharp { .. }));
     assert_eq!(click(&mut core, sharp, 2_200), None);
-    assert_eq!(core.last_refusal(), Some(&refusal));
+    assert_eq!(track_refusal(&core), Some(&refusal));
     assert!(core.orders().is_empty());
 }
 
@@ -794,7 +805,7 @@ fn enter_between_a_refused_snap_and_its_second_click_keeps_the_absorption() {
         Some(Outcome::Refused(Refusal::Unconnected))
     );
     assert_eq!(click(&mut core, A1, 2_200), None);
-    assert_eq!(core.last_refusal(), Some(&Refusal::Unconnected));
+    assert_eq!(track_refusal(&core), Some(&Refusal::Unconnected));
 }
 
 #[test]
@@ -924,7 +935,7 @@ fn a_refused_bend_names_the_whole_drafts_first_rule() {
     let first = click_in(&mut core, &world, wet, 1_000);
     assert_refused(&core, first, &expected, Some(vec![[300.0, 600.0]]), 0);
     assert_eq!(click_in(&mut core, &world, wet, 1_200), None);
-    assert_eq!(core.last_refusal(), Some(&expected));
+    assert_eq!(track_refusal(&core), Some(&expected));
     assert!(core.orders().is_empty());
 }
 

@@ -404,6 +404,19 @@ pub enum Refusal {
     Buy(BuyRefusal),
 }
 
+/// Checks a `BuyTrain` as [`Session::apply`] would: the M6 name rules
+/// (`orders-v1.md`), the locomotive first, then the cars in order. It
+/// depends on nothing in the session.
+pub fn check_purchase(locomotive: &str, cars: &[String]) -> Result<(), BuyRefusal> {
+    if !clean_name(locomotive) {
+        return Err(BuyRefusal::BadLocomotiveName);
+    }
+    if let Some(index) = cars.iter().position(|car| !clean_name(car)) {
+        return Err(BuyRefusal::BadCarName { index });
+    }
+    Ok(())
+}
+
 /// Why a `BuyTrain` was refused: the M6 name rules (`orders-v1.md`), in the
 /// order the session checks.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -602,6 +615,32 @@ impl Session {
             }
         }
         places
+    }
+
+    /// Checks an `AssignSchedule` as [`Session::apply`] would, without
+    /// applying it: the dispatch refusals in the session's order. A host
+    /// (the client core's Train tool) judges a schedule with it.
+    pub fn check_schedule(
+        &self,
+        train: usize,
+        stops: &[usize],
+        dwell_ticks: u64,
+    ) -> Result<(), DispatchRefusal> {
+        self.dispatch(train, stops, dwell_ticks).map(|_| ())
+    }
+
+    /// Checks a `RemoveLastBuild` as [`Session::apply`] would, without
+    /// applying it: `NothingToRemove`, then `TrainOnTrack`.
+    pub fn check_undo(&self) -> Result<(), UndoRefusal> {
+        if self.network.paths().is_empty() {
+            return Err(UndoRefusal::NothingToRemove);
+        }
+        if self.route_uses_last_path() {
+            return Err(UndoRefusal::TrainOnTrack {
+                train: self.player_train_id,
+            });
+        }
+        Ok(())
     }
 
     /// The player's train's current path and schedule; `None` after a build
@@ -1085,16 +1124,8 @@ impl Session {
                 self.player_next_start = self.tick;
             }
             SessionOrder::RemoveLastBuild => {
-                let network = self
-                    .network
-                    .without_last()
-                    .ok_or(Refusal::Undo(UndoRefusal::NothingToRemove))?;
-                if self.route_uses_last_path() {
-                    return Err(Refusal::Undo(UndoRefusal::TrainOnTrack {
-                        train: self.player_train_id,
-                    }));
-                }
-                self.network = network;
+                self.check_undo().map_err(Refusal::Undo)?;
+                self.network = self.network.without_last().expect("checked");
                 let cleared = self.cleared.pop().expect("one cleared route per path");
                 if self.player_route.is_none() {
                     self.player_route = cleared.route;
@@ -1108,12 +1139,7 @@ impl Session {
                 ref locomotive,
                 ref cars,
             } => {
-                if !clean_name(locomotive) {
-                    return Err(Refusal::Buy(BuyRefusal::BadLocomotiveName));
-                }
-                if let Some(index) = cars.iter().position(|car| !clean_name(car)) {
-                    return Err(Refusal::Buy(BuyRefusal::BadCarName { index }));
-                }
+                check_purchase(locomotive, cars).map_err(Refusal::Buy)?;
                 self.player_consist = Consist {
                     locomotive: locomotive.clone(),
                     cars: cars.clone(),

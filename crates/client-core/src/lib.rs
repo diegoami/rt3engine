@@ -4,17 +4,20 @@
 //! It owns every decision a player's input passes through, with no
 //! graphics, window, threads, wall clock or file access: the host supplies
 //! input events already turned into world points, and their timestamps.
-//! This first slice holds the click recogniser ([`input`]), the view state
-//! ([`view`]) and the track tool with its draft validation ([`track`]),
-//! joined by [`ClientCore`]. Declared rules and constants are recorded in
-//! `docs/evidence/client-core-v1.md`.
+//! It holds the click recogniser ([`input`]), the view state ([`view`]),
+//! the track tool with its draft validation ([`track`]) and the Train tool
+//! with undo ([`train`]), joined by [`ClientCore`]. Declared rules and
+//! constants are recorded in `docs/evidence/client-core-v1.md`.
 
 pub mod input;
 pub mod track;
+pub mod train;
 pub mod view;
 
+use engine::session::{check_purchase, Refusal, SessionOrder};
 use input::{ClickRecogniser, Gesture, InputEvent};
-use track::{BuildTrackPath, Outcome, Refusal, TrackTool, TrackWorld};
+use track::{BuildTrackPath, Outcome, TrackTool, TrackWorld};
+use train::{DispatchWorld, StationPlace, TrainTool};
 use view::ViewState;
 
 /// A point in world units on the ground plane: `[x, z]`.
@@ -25,24 +28,68 @@ pub use engine::track::WorldPoint;
 pub enum Tool {
     Select,
     Track,
+    Train,
 }
 
-/// One order the core has produced, in the order produced. This slice
-/// produces only track paths; the engine adopts them as session orders in a
-/// later slice (C5).
+/// One order the core has produced, in the order produced. Each is a
+/// session order (C5); the host applies it to the session.
 #[derive(Debug, Clone, PartialEq)]
 pub enum OrderDraft {
     BuildTrackPath(BuildTrackPath),
+    BuyTrain {
+        locomotive: String,
+        cars: Vec<String>,
+    },
+    AssignSchedule {
+        train: usize,
+        stops: Vec<usize>,
+        dwell_ticks: u64,
+    },
+    RemoveLastBuild,
+}
+
+impl OrderDraft {
+    /// The session order the host applies for this draft.
+    pub fn to_session_order(&self) -> SessionOrder {
+        match self {
+            OrderDraft::BuildTrackPath(path) => SessionOrder::BuildTrackPath(path.clone()),
+            OrderDraft::BuyTrain { locomotive, cars } => SessionOrder::BuyTrain {
+                locomotive: locomotive.clone(),
+                cars: cars.clone(),
+            },
+            OrderDraft::AssignSchedule {
+                train,
+                stops,
+                dwell_ticks,
+            } => SessionOrder::AssignSchedule {
+                train: *train,
+                stops: stops.clone(),
+                dwell_ticks: *dwell_ticks,
+            },
+            OrderDraft::RemoveLastBuild => SessionOrder::RemoveLastBuild,
+        }
+    }
 }
 
 /// The client core: view state, the click recogniser, the tools and the
 /// orders produced so far.
+///
+/// **Host contract.** The core keeps its own track network: the paths it
+/// committed, less those it undid. It agrees with the session's network
+/// only when the core and the session start together (no path built
+/// before) and the host applies each draft to the session as it is
+/// produced, in order, as the only writer of the session's track. A core
+/// started over a session with earlier paths, or a session changed by
+/// another writer, can disagree; the session still judges every order, so
+/// a draft it refuses changes nothing there. Restoring a core against a
+/// session's history is persistence work, not in this slice.
 #[derive(Debug, Clone)]
 pub struct ClientCore {
     view: ViewState,
     recogniser: ClickRecogniser,
     tool: Tool,
     track: TrackTool,
+    train: TrainTool,
     orders: Vec<OrderDraft>,
     last_refusal: Option<Refusal>,
 }
@@ -55,6 +102,7 @@ impl ClientCore {
             recogniser: ClickRecogniser::default(),
             tool: Tool::Select,
             track: TrackTool::default(),
+            train: TrainTool::default(),
             orders: Vec::new(),
             last_refusal: None,
         }
@@ -73,8 +121,8 @@ impl ClientCore {
         &self.orders
     }
 
-    /// The most recent refusal, for the message area (S13); cleared by the
-    /// next order.
+    /// The most recent refusal of any tool, for the message area (S13), as
+    /// the session would give it; cleared by the next order.
     pub fn last_refusal(&self) -> Option<&Refusal> {
         self.last_refusal.as_ref()
     }
@@ -84,14 +132,135 @@ impl ClientCore {
         &self.track
     }
 
-    /// Switches tool. Changing tool drops the Track tool's draft and the
-    /// recogniser's press and last click, so no gesture spans two tools.
+    /// The Train tool's state, for panels S10 and S11.
+    pub fn train(&self) -> &TrainTool {
+        &self.train
+    }
+
+    /// Switches tool. Changing tool drops the Track tool's draft, the Train
+    /// tool's pick and stops, and the recogniser's press and last click, so
+    /// no gesture or schedule spans two tools.
     pub fn select_tool(&mut self, tool: Tool) {
         if tool != self.tool {
             self.track.cancel();
+            self.train.reset();
             self.recogniser = ClickRecogniser::default();
         }
         self.tool = tool;
+    }
+
+    /// Train tool: picks a train; the tool enters Schedule (S10) with no
+    /// stops. Ignored in another tool.
+    pub fn pick_train(&mut self, train: usize) {
+        if self.tool == Tool::Train {
+            self.train.pick(train);
+        }
+    }
+
+    /// The stations S10 offers as the next stop (see
+    /// [`TrainTool::offered_stops`]); empty with no train picked.
+    pub fn offered_stops(&self, world: &dyn DispatchWorld) -> Vec<StationPlace> {
+        if self.tool != Tool::Train || self.train.picked().is_none() {
+            return Vec::new();
+        }
+        self.train.offered_stops(world)
+    }
+
+    /// Train tool, Schedule: appends a stop. The core does not refuse it
+    /// here; `dispatch` judges the whole schedule.
+    pub fn add_stop(&mut self, station: usize) {
+        if self.tool == Tool::Train && self.train.picked().is_some() {
+            self.train.add_stop(station);
+        }
+    }
+
+    /// Train tool, Schedule: removes the last stop.
+    pub fn remove_last_stop(&mut self) {
+        if self.tool == Tool::Train {
+            self.train.remove_last_stop();
+        }
+    }
+
+    /// Train tool: sets the dwell (default `DEFAULT_DWELL_TICKS`).
+    pub fn set_dwell(&mut self, ticks: u64) {
+        if self.tool == Tool::Train {
+            self.train.set_dwell(ticks);
+        }
+    }
+
+    /// The Dispatch button (S10): emits `AssignSchedule` for the picked
+    /// train, its stops and dwell if the session would accept it, and
+    /// returns to `TrainPick`; otherwise records the session's refusal and
+    /// keeps the schedule. `None` (nothing to dispatch) without a picked
+    /// train or in another tool.
+    pub fn dispatch(&mut self, world: &dyn DispatchWorld) -> Option<Result<(), Refusal>> {
+        if self.tool != Tool::Train {
+            return None;
+        }
+        let train = self.train.picked()?;
+        let stops = self.train.stops().to_vec();
+        let dwell_ticks = self.train.dwell_ticks();
+        if let Err(refusal) = world.check_schedule(train, &stops, dwell_ticks) {
+            return Some(self.refuse(Refusal::Dispatch(refusal)));
+        }
+        self.emit(OrderDraft::AssignSchedule {
+            train,
+            stops,
+            dwell_ticks,
+        });
+        self.train.reset();
+        Some(Ok(()))
+    }
+
+    /// The confirm button of S11: emits `BuyTrain` if the names pass the
+    /// session's rules, and enters Schedule for the bought train, which
+    /// takes the next id (owner decision on #173); otherwise records the
+    /// refusal. `None` in another tool.
+    pub fn buy(
+        &mut self,
+        locomotive: &str,
+        cars: &[String],
+        world: &dyn DispatchWorld,
+    ) -> Option<Result<(), Refusal>> {
+        if self.tool != Tool::Train {
+            return None;
+        }
+        if let Err(refusal) = check_purchase(locomotive, cars) {
+            return Some(self.refuse(Refusal::Buy(refusal)));
+        }
+        self.emit(OrderDraft::BuyTrain {
+            locomotive: locomotive.to_string(),
+            cars: cars.to_vec(),
+        });
+        self.train.pick(world.player_train() + 1);
+        Some(Ok(()))
+    }
+
+    /// The Undo button, and `Ctrl+Z` as the host maps it, from any tool:
+    /// emits `RemoveLastBuild` if the session would accept it, drops the
+    /// track draft, the recogniser's press and last click (so the next
+    /// click starts afresh, not as the second of a pair) and the core's
+    /// last committed path, so its snapping agrees with the session again;
+    /// otherwise records the refusal and emits nothing.
+    pub fn undo(&mut self, world: &dyn DispatchWorld) -> Result<(), Refusal> {
+        if let Err(refusal) = world.check_undo() {
+            return self.refuse(Refusal::Undo(refusal));
+        }
+        self.track.cancel();
+        self.recogniser = ClickRecogniser::default();
+        self.track.remove_last_commit();
+        self.emit(OrderDraft::RemoveLastBuild);
+        Ok(())
+    }
+
+    fn emit(&mut self, order: OrderDraft) {
+        self.orders.push(order);
+        self.last_refusal = None;
+    }
+
+    fn refuse(&mut self, refusal: Refusal) -> Result<(), Refusal> {
+        self.last_refusal = Some(refusal.clone());
+        Err(refusal)
     }
 
     /// The Commit button: the same as `Enter`.
@@ -131,11 +300,10 @@ impl ClientCore {
             .track
             .gesture(gesture, world, self.view.world_per_px())?;
         match &outcome {
-            Outcome::Order(path) => {
-                self.orders.push(OrderDraft::BuildTrackPath(path.clone()));
-                self.last_refusal = None;
+            Outcome::Order(path) => self.emit(OrderDraft::BuildTrackPath(path.clone())),
+            Outcome::Refused(refusal) => {
+                self.last_refusal = Some(Refusal::Track(refusal.clone()));
             }
-            Outcome::Refused(refusal) => self.last_refusal = Some(refusal.clone()),
         }
         Some(outcome)
     }

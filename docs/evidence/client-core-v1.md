@@ -118,14 +118,82 @@ pins the manifest's one dependency.
   session re-checks every applied path with the same validator against its
   own network ([track-orders-v1.md](track-orders-v1.md)).
 
+## The Train tool, dispatch and undo (second slice, #178)
+
+The core's other tools produce the session's other orders
+([dispatch-orders-v1.md](dispatch-orders-v1.md),
+[buy-orders-v1.md](buy-orders-v1.md), [undo-orders-v1.md](undo-orders-v1.md)).
+Each draft maps to its session order with `OrderDraft::to_session_order`.
+
+**One judge.** The core judges a schedule, a purchase and an undo with the
+engine's own checks, so a draft it emits is one the session accepts, and a
+refusal it records is the session's:
+
+- `Session::check_schedule`: the dispatch refusals, in the session's order;
+- `check_purchase`: the M6 name rules;
+- `Session::check_undo`: `NothingToRemove`, then `TrainOnTrack`.
+
+`Session::apply` runs the same checks. The host's session is a second trait,
+`DispatchWorld`: the player's train id, the stations on chains and the two
+session checks. `Session` implements it.
+
+**One message area.** `ClientCore::last_refusal` is the engine's
+`session::Refusal` (`Track`, `Dispatch`, `Buy`, `Undo`), so S13 shows any
+tool's refusal. The next order clears it.
+
+**The Train tool** (`Tool::Train`; design state machine `TrainPick →
+Schedule (S10) → Dispatch` and `Buy (S11) → Schedule`). S10 and S11 are
+panels, so the tool is driven by panel actions on `ClientCore`, not by
+pointer gestures. Each action is ignored in another tool.
+
+| action | effect |
+|---|---|
+| `pick_train(id)` | Schedule for that train, no stops |
+| `offered_stops(world)` | every station on a chain until a first stop is chosen, then only the stations on that stop's chain; nothing if the first stop is on no chain any more (an undo removed its track), until it is removed; empty with no train picked |
+| `add_stop(slot)`, `remove_last_stop()`, `set_dwell(ticks)` | edit the schedule; the dwell starts at `DEFAULT_DWELL_TICKS` (5) |
+| `dispatch(world)` | `AssignSchedule {train, stops, dwell_ticks}` and back to `TrainPick`, or the session's `Dispatch` refusal with the schedule kept; nothing with no train picked |
+| `buy(locomotive, cars, world)` | `BuyTrain` and Schedule for the bought train, which takes the next id (owner decision on #173), or a `Buy` refusal |
+
+The core does not refuse a stop when it is added: `dispatch` judges the
+whole schedule, as the session does. A tool change drops the pick and the
+stops.
+
+**Undo** (`ClientCore::undo(world)`) is the Undo button. The host maps
+`Ctrl+Z` to it, as it maps the other buttons; the recogniser gives no
+gesture for keys other than `Enter` and `Esc`. It works from any tool.
+
+- If the session would accept the undo, it emits `RemoveLastBuild` and
+  drops the track draft (and with it the continuation from the last
+  commit). It also drops the recogniser's press and last click, so the next
+  click starts a draft instead of pairing with the click before the undo.
+  Finally it removes the core's last committed path from its own network
+  (`Network::without_last`), and later snapping agrees with the session's
+  network again.
+- Otherwise it records the `Undo` refusal and emits nothing.
+
+**Host contract.** The core's network holds the paths the core committed,
+less those it undid. It agrees with the session's network only under three
+conditions:
+
+- the core and the session start together, with no path built before;
+- the host applies each draft to the session as it is produced, in order;
+- the host is the only writer of the session's track.
+
+A core started over a session with earlier paths can draft a path the
+session refuses: a join named on the core's network, which the session
+judges `JoinMismatch`. A session changed by another writer can make undo
+remove different paths from the two networks. The session still judges
+every order, and a refused one changes nothing there. Restoring a core
+against a session's history is persistence work, outside this slice. The
+contract is on `ClientCore`'s documentation too.
+
 ## Not in this slice
 
-`NoCompany`, the Train tool, dispatch, undo, panels, the scene builder and
-persistence. `BuildTrackPath` is an engine session order since #164; the
-core's order drafts are not yet sent to a session by a host. The host's
-world (targets, water, heights, footprints) is a trait: the track-tool
-tests implement it synthetically, and `Session::track_world()` implements
-it for a session (`tests/session_orders.rs`).
+`NoCompany`, panels, the scene builder and persistence (C4, and the CLI's
+log vocabulary for these orders). The host's worlds are traits: the
+track-tool tests implement the track world synthetically, and a `Session`
+provides both (`Session::track_world()` and `DispatchWorld`;
+`tests/session_orders.rs`, `tests/train_tool.rs`).
 
 ## Tests
 
@@ -155,3 +223,50 @@ added, a tool change keeping the recogniser's state, a station end treated
 as used, a view change keeping the last click or the press, a refused bend
 naming the prefix's rule, and `segments_intersect` ignoring point
 segments (a unit test pins its degenerate and collinear cases).
+
+`crates/client-core/tests/train_tool.rs` (fixture-free) drives the Train
+tool, the purchase and undo against a `Session`. The host applies each draft
+as it is produced.
+
+- `the_design_sequence_yields_exactly_three_orders` (design section 4,
+  synthetic scenario):
+  - Track tool clicks `A₁`, `V`, `B₀` with the absorbed `Click{2}`, then the
+    Train tool, a purchase, stops A then B, dwell 5, and Dispatch;
+  - the orders are exactly `BuildTrackPath`, `BuyTrain` and
+    `AssignSchedule {train: 1, stops: [0, 1], dwell_ticks: 5}`, and the
+    session's log holds the same three;
+  - S10 offers stations 5, 6, A and B, then only A and B once A is chosen;
+  - the bought train runs, and replay of the log reproduces the digest.
+- `dispatch_refusals_are_the_sessions`: `TooFewStops`, `StopNotOnChain`,
+  `StopsOnDifferentChains`, `RepeatedStop` and `UnknownTrain` through the
+  core. Each emits no order, keeps the schedule and train, sets
+  `last_refusal`, and is what `Session::apply` gives for the same order.
+  Nothing is dispatched before a train is picked.
+- `a_bad_purchase_is_refused_and_a_good_one_picks_the_next_id`: purchases
+  are ignored outside the Train tool, and bad names are refused with no
+  order. A good purchase picks train 1, and once the session has applied
+  it, a second picks train 2.
+- `the_first_click_after_undo_starts_a_draft`: a path ended by a single
+  click on B's point, then an undo. A click on B's point 200 ms later starts
+  a draft joined to station B, instead of pairing with the click before
+  the undo.
+- `no_stop_is_offered_after_the_first_stops_chain_is_undone`: with A
+  chosen as the first stop, an undo of the path A–B leaves no stop offered.
+  Removing A offers stations 5 and 6 again.
+- `undo_follows_the_session`:
+  - `NothingToRemove` before any build;
+  - after the path, a click on `A₁` meets the path's end. After the undo
+    (`RemoveLastBuild`, draft dropped) the session's text is the boot text
+    but for the order lines, and the click joins station A again;
+  - under a dispatched train, the undo is `TrainOnTrack` with no order.
+
+Mutations checked to fail a test:
+- the core keeping its last commit after an undo, an unchecked undo, and an
+  undo keeping the draft;
+- a purchase picking the current id;
+- no narrowing of the offered stops, no return to `TrainPick` after a
+  dispatch, a refused dispatch clearing the stops, and the dwell lost in
+  `to_session_order`;
+- no `TrainOnTrack` in `Session::check_undo`, and refusals not recorded;
+- the recogniser kept through an undo, every station offered after a
+  first stop's chain is undone, and every purchase picking train 1.

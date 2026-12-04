@@ -23,7 +23,7 @@ taken.
 ## `SessionOrder::BuyTrain {locomotive, cars}`
 
 The session checks, in order, and refuses with `Refusal::Buy(reason)`,
-changing nothing. These are the M6 name rules (`clean_name`):
+changing nothing. These are the M6 name rules (`clean_name`), also exposed as `check_purchase` for the client core (#178):
 
 | reason | when |
 |---|---|
@@ -134,6 +134,7 @@ Each of these mutations fails a test:
   has no company, which is not decoded.
 - Footprints and station points from the save's markers, with the one-graph
   agreement.
-- CLI and client wiring.
+- CLI wiring; the client core's purchase is since #178
+  ([client-core-v1.md](client-core-v1.md)).
 
 The CLI's session log reads and writes only `set-horizon`.

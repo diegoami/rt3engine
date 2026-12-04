@@ -50,6 +50,14 @@ impl TrackTool {
         self.draft.as_ref()
     }
 
+    /// Forgets the last committed path, after the session accepted its
+    /// undo: the network is as before that commit.
+    pub(crate) fn remove_last_commit(&mut self) {
+        if let Some(network) = self.network.without_last() {
+            self.network = network;
+        }
+    }
+
     /// Drops the draft (`Esc`, Cancel, or leaving the tool).
     pub fn cancel(&mut self) {
         self.draft = None;
