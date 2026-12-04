@@ -121,8 +121,13 @@ impl ClientCore {
         &self.orders
     }
 
-    /// The most recent refusal of any tool, for the message area (S13), as
-    /// the session would give it; cleared by the next order.
+    /// The most recent refusal of any tool, for the message area (S13);
+    /// cleared by the next order. A dispatch, purchase or undo refusal is the
+    /// one the session gives, from the session's own checks. A `Track`
+    /// refusal is the Track tool's, of a gesture, in the shared type: the
+    /// tool judges the snapped path, so a click it refuses (for example one
+    /// that snaps onto a saved leg) can differ from what the session would
+    /// make of the raw point.
     pub fn last_refusal(&self) -> Option<&Refusal> {
         self.last_refusal.as_ref()
     }
@@ -240,8 +245,10 @@ impl ClientCore {
     /// emits `RemoveLastBuild` if the session would accept it, drops the
     /// track draft, the recogniser's press and last click (so the next
     /// click starts afresh, not as the second of a pair) and the core's
-    /// last committed path, so its snapping agrees with the session again;
-    /// otherwise records the refusal and emits nothing.
+    /// last committed path. For a core and session kept in step (the host
+    /// contract above), its snapping then agrees with the session again.
+    /// Otherwise it records the refusal and changes nothing else: the
+    /// draft, the recogniser and the network are kept.
     pub fn undo(&mut self, world: &dyn DispatchWorld) -> Result<(), Refusal> {
         if let Err(refusal) = world.check_undo() {
             return self.refuse(Refusal::Undo(refusal));

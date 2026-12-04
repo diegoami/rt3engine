@@ -500,3 +500,80 @@ fn undo_follows_the_session() {
     assert_eq!(core.last_refusal(), Some(&refusal));
     assert_eq!(core.orders().len(), orders);
 }
+
+/// #180: a dwell other than the default is kept through a refused dispatch
+/// and carried by the accepted one into the session's log.
+#[test]
+fn a_set_dwell_reaches_the_log() {
+    let mut session = attached();
+    let mut core = new_core();
+    let mut applied = 0;
+    draw_between_stations(&mut core, &session);
+    apply_new(&core, &mut session, &mut applied);
+    core.select_tool(Tool::Train);
+    core.pick_train(0);
+    core.set_dwell(17);
+    core.add_stop(0);
+    assert!(matches!(core.dispatch(&session), Some(Err(_))), "one stop");
+    assert_eq!(core.train().dwell_ticks(), 17, "kept through the refusal");
+    core.add_stop(1);
+    assert_eq!(core.dispatch(&session), Some(Ok(())));
+    apply_new(&core, &mut session, &mut applied);
+    assert_eq!(
+        session.orders().last().map(|timed| timed.order.clone()),
+        Some(SessionOrder::AssignSchedule {
+            train: 0,
+            stops: vec![0, 1],
+            dwell_ticks: 17,
+        })
+    );
+}
+
+/// #180: a refused undo changes nothing in the core. From the Track tool,
+/// with a live draft, an undo refused because the train runs on the last
+/// path keeps the draft, and the next click continues it; the committed
+/// path stays in the core's network, so a fresh click on A₁ still meets its
+/// end.
+#[test]
+fn a_refused_undo_keeps_the_track_state() {
+    let mut session = attached();
+    let mut core = new_core();
+    let mut applied = 0;
+    draw_between_stations(&mut core, &session);
+    apply_new(&core, &mut session, &mut applied);
+    core.select_tool(Tool::Train);
+    core.pick_train(0);
+    core.add_stop(0);
+    core.add_stop(1);
+    assert_eq!(core.dispatch(&session), Some(Ok(())));
+    apply_new(&core, &mut session, &mut applied);
+
+    core.select_tool(Tool::Track);
+    let world = session.track_world();
+    let near_a1 = [A1[0] + 5.0, A1[1] - 3.0];
+    click(&mut core, &world, near_a1, 10_000);
+    let before = core.track().draft().expect("a draft").clone();
+    assert_eq!(
+        before.start,
+        End::Join(Join::CommittedEnd { path: 0, end: 0 })
+    );
+    let orders = core.orders().len();
+    assert_eq!(
+        core.undo(&session),
+        Err(Refusal::Undo(UndoRefusal::TrainOnTrack { train: 0 }))
+    );
+    assert_eq!(core.orders().len(), orders);
+    assert_eq!(core.track().draft(), Some(&before), "the draft is kept");
+    // The next click, inside the double-click window of the last, still
+    // pairs with it: the recogniser kept its last click.
+    click(&mut core, &world, near_a1, 10_200);
+    assert_eq!(core.track().draft(), Some(&before), "absorbed as a pair");
+    // A fresh draft still starts on the committed path's end.
+    core.select_tool(Tool::Select);
+    core.select_tool(Tool::Track);
+    click(&mut core, &world, near_a1, 20_000);
+    assert_eq!(
+        core.track().draft().expect("a draft").start,
+        End::Join(Join::CommittedEnd { path: 0, end: 0 })
+    );
+}

@@ -19,8 +19,9 @@ them and keeps the drafting, snapping and gesture logic, with its own
 unchanged ([client-core-v1.md](client-core-v1.md)), so its behaviour is the
 same for
 a world that declares no saved legs. A world that declares them (the
-session's does) adds them as snap candidates, which changes what a click
-near a leg does (*saved legs*, below).
+session's does) adds them as interior snap candidates. With no legal target
+in range, a leg competes with the other interior candidates and the nearest
+wins, so a click near a leg can snap onto it (*saved legs*, below).
 The one unit test that moved with the geometry is
 `segments_intersect_handles_points_and_collinear_segments`.
 
