@@ -10,7 +10,15 @@ timestamps come from the host's clock. Since C5's first slice
 the thresholds, the validation rules and the topology bookkeeping live in
 the engine (`engine::track`, [track-orders-v1.md](track-orders-v1.md)); the
 client core re-exports them and keeps the recogniser, the view, drafting
-and snapping. The rules below are unchanged. Everything below is the engine's
+and snapping. The rules below are unchanged for a world that declares no
+saved legs. Since the owner's decision on PR #165 (round 3), a world that
+declares them (`TrackWorld::saved_legs`, the session's world does) adds
+each leg as an interior snap candidate. Legal targets still win: a click
+with a station point, chain end or live end within the snap radius snaps
+there. Otherwise a click near a leg snaps to an interior contact on the
+leg's nearer piece: a start there can be refused, a click while drafting can
+be refused where it would have added a bend, and a refusal can name another
+point and piece. Everything below is the engine's
 **declared** model, not the original's; the original's grade, curvature and
 snapping rules are open (gaps G4 and G8).
 

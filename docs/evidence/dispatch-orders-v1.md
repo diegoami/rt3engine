@@ -14,7 +14,9 @@ ordered polyline.
 
 - **Links.** A path end that joined a chain end links to that end of the
   saved chain. A path end that joined a committed end links to that end. A
-  station join links nothing: a station is a chain's end.
+  station join links nothing by itself. The station's end stays a live end,
+  so a later path can continue it (a committed-end join), and the station
+  is then inside the chain.
 - **Order.** Each chain runs from its first terminal end, in this order:
   the saved chain, then paths by commit; end 0 before end 1. The result is a
   function of the saved chain and the orders.
@@ -32,10 +34,13 @@ vertices, joined by straight segments, as points `[x, z, 0]`. Distance is 2D
 world distance. The legacy origin tuple's third value is a corner's `x`,
 not a height (#149), so a dispatched train does not use it.
 
-The boot path keeps the legacy tuple. A session with neither a
-`BuildTrackPath` nor an `AssignSchedule` runs exactly as before; an accepted
-build clears the player's route (below), so a session that builds but never
-dispatches runs differently from then on. Movement-path ids: a saved piece keeps its graph index;
+The boot path keeps the legacy tuple. A session with none of
+`BuildTrackPath`, `AssignSchedule` and `BuyTrain` (since #173) runs exactly
+as before. An accepted build clears the player's route (below), and so does
+a purchase ([buy-orders-v1.md](buy-orders-v1.md)), so a session that builds
+or buys but never dispatches runs differently from then on, unless an undo
+of the build gives the route and trip back
+([undo-orders-v1.md](undo-orders-v1.md)). Movement-path ids: a saved piece keeps its graph index;
 a built vertex is `BUILT_PIECE_BASE` (1 000 000) plus its index among all
 committed vertices, in commit order.
 
@@ -67,7 +72,7 @@ looked up before any two chains are compared, so a stop on no chain is
 | `TooFewStops {count}` | fewer than two stops |
 | `StopNotOnChain {station}` | the station is on no chain |
 | `StopsOnDifferentChains {station}` | the station is on another chain than the first stop's |
-| `RepeatedStop {index}` | stop `index` is at the same chain point as the stop before it, or at a point with the same 2D position (two saved pieces whose origins differ only in the value the projection drops): a leg of length 0. Added to the design's four |
+| `RepeatedStop {index}` | the leg into stop `index` has length 0: the stop is at the same chain point as the stop before it, or the 2D distance travelled along the chain between them is 0 (consecutive saved pieces whose origins differ only in the value the projection drops). Two points with equal 2D coordinates and track of positive length between them form a valid leg. Added to the design's four |
 
 When accepted:
 
@@ -109,8 +114,11 @@ and 2.
   `A₁ → V → B₀` path, then `AssignSchedule [A, B]` with dwell 5. The route
   starts at A₁ and ends at B₀, with the 2D length, the stops at 0 and the
   end, and the built ids. Ordered at tick 11, the new trip exists at A before
-  any step. The train completes a credited trip, and the order line is in
-  the text.
+  any step. The train completes a trip credited exactly: one car's fare in
+  revenue, and in costs the per-tick cost of its movement ticks (dwell
+  included) plus the per-unit cost of the 2D route length, and in cash the
+  fare less those costs. The order line
+  is in the text.
 - `each_refusal_changes_nothing`: each of the five refusals, with the text,
   the route, the network and both trains unchanged; `[5, 0, 9]`, whose first
   two stops are on different chains, is `StopNotOnChain` for 9.
@@ -131,13 +139,17 @@ and 2.
   pieces share a 2D point, stops on those pieces are `RepeatedStop`, also as
   the last leg of three; a schedule to the third piece runs a trip.
 - `the_digest_covers_the_schedule_and_replay_revalidates_it`: one stop, the
-  stop order or the dwell changes the digest. Replay reproduces the session,
+  stop order or the dwell changes the digest. At the order's tick, before
+  any step, schedules `[5, 6, 1]` and `[5, 1, 6]` leave every other line of
+  the text equal and have different digests. Replay reproduces the session,
   and an altered schedule is refused at its tick.
 - `attachments_are_a_boot_input`.
 - `the_fixture_dispatches_between_its_saved_stations` (install-backed;
   self-skips without `RT3_HOME` and `RT3_TRACK_SAVE`): on the private
-  fixture, Bath and Gloucester are derived as attachments, and a schedule
-  between them runs a trip.
+  fixture, Bath and Gloucester are derived as attachments: Bath (station
+  slot 1, track slot 3) on graph piece 2 and Gloucester (station slot 2,
+  track slot 8) on piece 7. The schedule between them starts and ends at
+  those pieces' chain points and runs a trip.
 
 Each of these mutations fails a test:
 
@@ -153,7 +165,11 @@ Each of these mutations fails a test:
 - no zero-length check on the 2D legs;
 - the chain comparison made while the stops are looked up;
 - the new trip left to the next step;
-- no dwell at an intermediate stop.
+- no dwell at an intermediate stop;
+- the stops sorted in the order text only;
+- a station's track slot taken as its graph piece;
+- one unit of cost added to each trip;
+- the player's cash left unchanged by a credited trip.
 
 ## Not in this slice
 

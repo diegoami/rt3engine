@@ -338,9 +338,41 @@ fn the_synthetic_dispatch_runs_a_trip_between_the_stations() {
         path.pieces,
         [BUILT_PIECE_BASE, BUILT_PIECE_BASE + 1, BUILT_PIECE_BASE + 2]
     );
-    let cash = session.player().cash;
-    run_one_trip(&mut session, 400);
-    assert!(session.player().cash != cash, "the trip is credited");
+    // The exact credit: one car's fare, and the costs of the movement ticks
+    // (dwell included) and of the 2D route length.
+    let (revenue, costs, cash) = (
+        session.player().revenue,
+        session.player().costs,
+        session.player().cash,
+    );
+    let trips = session.player().trips;
+    let mut ticks = 0;
+    while session.player().trips == trips {
+        assert!(session.tick() < 400, "no trip");
+        session.step();
+        if let Some(train) = session.player_train() {
+            ticks = train.movement.tick;
+        }
+    }
+    // The finishing step moves the train once more, then ends the trip.
+    let ticks = ticks + 1;
+    let company = CompanyRules::default();
+    assert_eq!(
+        session.player().revenue - revenue,
+        company.fare_per_car_trip
+    );
+    let expected = company.cost_per_tick * ticks as f64 + company.cost_per_unit * length;
+    let net = company.fare_per_car_trip - expected;
+    assert!(
+        (session.player().cash - cash - net).abs() < 1e-6,
+        "cash changed by {}, expected {net}",
+        session.player().cash - cash
+    );
+    assert!(
+        (session.player().costs - costs - expected).abs() < 1e-6,
+        "costs {} for {ticks} ticks, expected {expected}",
+        session.player().costs - costs
+    );
     assert!(session
         .state_line()
         .contains("order 11 assign-schedule 0 2 0 1 5\n"));
@@ -611,6 +643,27 @@ fn the_digest_covers_the_schedule_and_replay_revalidates_it() {
     }
     let replayed = Session::replay(session(), base.orders(), base.tick()).expect("replay");
     assert_eq!(replayed.state_digest(), base.state_digest());
+    // At the order's tick, before any step, only the order line can tell
+    // two stop orders apart.
+    let at_order = |stops: &[usize]| {
+        let mut session = session();
+        session.apply(extension()).expect("the extension");
+        session.step_ticks(4);
+        session.apply(assign(stops, 5)).expect("the schedule");
+        session
+    };
+    let (one, two) = (at_order(&[5, 6, 1]), at_order(&[5, 1, 6]));
+    let without_orders = |text: String| -> Vec<String> {
+        text.lines()
+            .filter(|line| !line.starts_with("order"))
+            .map(str::to_string)
+            .collect()
+    };
+    assert_eq!(
+        without_orders(one.state_line()),
+        without_orders(two.state_line())
+    );
+    assert_ne!(one.state_digest(), two.state_digest());
 
     let mut altered = base.orders().to_vec();
     altered[1] = TimedOrder {
@@ -667,11 +720,34 @@ fn the_fixture_dispatches_between_its_saved_stations() {
             .slot
     };
     let (bath, gloucester) = (slot("Bath"), slot("Gloucester"));
+    // The decoded attachments: Bath (station slot 1, track slot 3) on graph
+    // piece 2, Gloucester (station slot 2, track slot 8) on piece 7; a
+    // track slot read as the piece would put them on pieces 3 and 8.
+    let piece = |label: &str| {
+        session
+            .station_attachments()
+            .iter()
+            .find(|attachment| attachment.label == label)
+            .expect("attached")
+            .piece
+    };
+    assert_eq!((bath, piece("Bath")), (1, 2));
+    assert_eq!((gloucester, piece("Gloucester")), (2, 7));
+    let chain = &session.chains()[0];
+    let at = |piece: usize| {
+        let index = chain
+            .position(ChainPoint::Saved { piece })
+            .expect("on the chain");
+        let point = chain.points[index].1;
+        [point[0], point[1], 0.0]
+    };
     session
         .apply(assign(&[bath, gloucester], 5))
         .expect("the schedule");
     let (path, schedule) = session.player_route().expect("a route").clone();
     assert!(path.length() > 0.0);
     assert_eq!(schedule.stops.len(), 2);
+    assert_eq!(path.points[0], at(2));
+    assert_eq!(*path.points.last().unwrap(), at(7));
     run_one_trip(&mut session, 20_000);
 }

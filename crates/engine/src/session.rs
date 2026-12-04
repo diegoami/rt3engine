@@ -645,8 +645,10 @@ impl Session {
     /// path: the route's span on its chain, from its lowest to its highest
     /// stop point, shares a segment with the path. A route touching the
     /// path at one point does not run along it. The boot route runs on the
-    /// saved chain only. Every build clears the route, so a route is always
-    /// one dispatched on the current network.
+    /// saved chain only. Every build clears the route, so a route was
+    /// dispatched on the current network or kept by an earlier undo from a
+    /// larger one; either way it runs on the current track, and its stops
+    /// are placed on the current chains.
     fn route_uses_last_path(&self) -> bool {
         let (Some(stops), Some(last)) = (
             &self.player_stops,
@@ -660,8 +662,10 @@ impl Session {
             .filter_map(|stop| places.iter().find(|place| place.station == *stop))
             .collect();
         if found.len() != stops.len() {
-            // Unreachable: the route was dispatched on this network. Keep
-            // the track rather than remove it under a train.
+            // Unreachable: a route's stops resolve on the current track,
+            // whether it was dispatched on this network or kept by an
+            // earlier undo. Keep the track rather than remove it under a
+            // train.
             return true;
         }
         let chain = &self.chains()[found[0].chain];
