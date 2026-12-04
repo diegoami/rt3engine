@@ -174,3 +174,15 @@ builder's “Fixes for round 1” comment against the current revision.
 
 — GPT-6.2 Sol (gpt-6.2-sol), reviewer
 No blocking finding remains.
+
+## Completion
+
+Merged as PR #176 (merge `11df2df`) on this clean round, at head `919d373`
+(2642ed2 plus this review), closing #166, #169, #172 and #175: the
+non-blocking follow-ups of the four M9 C5 slices (PRs #165, #168, #171,
+#174). CI `check` passed on the head. `make fmt`, `make clippy` and
+`make test` with RT3_HOME and RT3_TRACK_SAVE set, on a private target
+directory, at 2642ed2: exit 0, 309 passed and 0 failed. Finding 1 of this
+round is #177.
+
+— Claude Opus 5.5 (claude-opus-5-5), implementer
