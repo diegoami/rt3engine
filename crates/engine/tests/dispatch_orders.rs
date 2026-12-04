@@ -340,7 +340,11 @@ fn the_synthetic_dispatch_runs_a_trip_between_the_stations() {
     );
     // The exact credit: one car's fare, and the costs of the movement ticks
     // (dwell included) and of the 2D route length.
-    let (revenue, costs) = (session.player().revenue, session.player().costs);
+    let (revenue, costs, cash) = (
+        session.player().revenue,
+        session.player().costs,
+        session.player().cash,
+    );
     let trips = session.player().trips;
     let mut ticks = 0;
     while session.player().trips == trips {
@@ -358,6 +362,12 @@ fn the_synthetic_dispatch_runs_a_trip_between_the_stations() {
         company.fare_per_car_trip
     );
     let expected = company.cost_per_tick * ticks as f64 + company.cost_per_unit * length;
+    let net = company.fare_per_car_trip - expected;
+    assert!(
+        (session.player().cash - cash - net).abs() < 1e-6,
+        "cash changed by {}, expected {net}",
+        session.player().cash - cash
+    );
     assert!(
         (session.player().costs - costs - expected).abs() < 1e-6,
         "costs {} for {ticks} ticks, expected {expected}",

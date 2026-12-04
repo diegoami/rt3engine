@@ -15,8 +15,9 @@ track `Refusal`), the declared thresholds, the geometric rules and the
 topology a commit changes (`Network`). They moved there from
 `crates/client-core/src/track.rs` unchanged; the client core re-exports
 them and keeps the drafting, snapping and gesture logic, with its own
-`Network` for its commits. The client core's tests are unchanged
-([client-core-v1.md](client-core-v1.md)), so its behaviour is the same for
+`Network` for its commits. The client core's track-tool unit tests are
+unchanged ([client-core-v1.md](client-core-v1.md)), so its behaviour is the
+same for
 a world that declares no saved legs. A world that declares them (the
 session's does) adds them as snap candidates, which changes what a click
 near a leg does (*saved legs*, below).
@@ -90,8 +91,10 @@ draft could have:
   apply at the path's two ends; design section 4 defines the junction
   refusal on ends. An intermediate vertex that no click could have placed,
   such as a bend on a saved leg, is checked only by the geometric rules. On
-  the 60-unit chain, `[[1552, 1000], [1090, 2000], [900, 2500]]` bends on
-  the leg between pieces 1 and 2 and is judged on its geometry alone. This
+  the 60-unit chain, `[[1552, 1000], [1090, 2000], [900, 2500]]` with its
+  first end joined to station 1's point bends on the leg between pieces 1
+  and 2. The bend is judged on geometry alone; the ends are still checked
+  (without the station join, the first end is `JoinMismatch`). This
   is a limit of the world-space check, not a refusal the design asks for.
 - **Then the whole path** is validated as a draft with those ends, with the
   rules in the design's table order (first failing rule wins), as the client

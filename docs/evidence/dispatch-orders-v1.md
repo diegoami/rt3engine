@@ -38,7 +38,9 @@ The boot path keeps the legacy tuple. A session with none of
 `BuildTrackPath`, `AssignSchedule` and `BuyTrain` (since #173) runs exactly
 as before. An accepted build clears the player's route (below), and so does
 a purchase ([buy-orders-v1.md](buy-orders-v1.md)), so a session that builds
-or buys but never dispatches runs differently from then on. Movement-path ids: a saved piece keeps its graph index;
+or buys but never dispatches runs differently from then on, unless an undo
+of the build gives the route and trip back
+([undo-orders-v1.md](undo-orders-v1.md)). Movement-path ids: a saved piece keeps its graph index;
 a built vertex is `BUILT_PIECE_BASE` (1 000 000) plus its index among all
 committed vertices, in commit order.
 
@@ -114,7 +116,8 @@ and 2.
   end, and the built ids. Ordered at tick 11, the new trip exists at A before
   any step. The train completes a trip credited exactly: one car's fare in
   revenue, and in costs the per-tick cost of its movement ticks (dwell
-  included) plus the per-unit cost of the 2D route length. The order line
+  included) plus the per-unit cost of the 2D route length, and in cash the
+  fare less those costs. The order line
   is in the text.
 - `each_refusal_changes_nothing`: each of the five refusals, with the text,
   the route, the network and both trains unchanged; `[5, 0, 9]`, whose first
@@ -165,7 +168,8 @@ Each of these mutations fails a test:
 - no dwell at an intermediate stop;
 - the stops sorted in the order text only;
 - a station's track slot taken as its graph piece;
-- one unit of cost added to each trip.
+- one unit of cost added to each trip;
+- the player's cash left unchanged by a credited trip.
 
 ## Not in this slice
 

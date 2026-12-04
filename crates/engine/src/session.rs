@@ -662,8 +662,10 @@ impl Session {
             .filter_map(|stop| places.iter().find(|place| place.station == *stop))
             .collect();
         if found.len() != stops.len() {
-            // Unreachable: the route was dispatched on this network. Keep
-            // the track rather than remove it under a train.
+            // Unreachable: a route's stops resolve on the current track,
+            // whether it was dispatched on this network or kept by an
+            // earlier undo. Keep the track rather than remove it under a
+            // train.
             return true;
         }
         let chain = &self.chains()[found[0].chain];
