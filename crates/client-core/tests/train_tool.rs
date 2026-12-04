@@ -500,3 +500,98 @@ fn undo_follows_the_session() {
     assert_eq!(core.last_refusal(), Some(&refusal));
     assert_eq!(core.orders().len(), orders);
 }
+
+/// #180: a dwell other than the default is kept through a refused dispatch
+/// and carried by the accepted one into the session's log.
+#[test]
+fn a_set_dwell_reaches_the_log() {
+    let mut session = attached();
+    let mut core = new_core();
+    let mut applied = 0;
+    draw_between_stations(&mut core, &session);
+    apply_new(&core, &mut session, &mut applied);
+    core.select_tool(Tool::Train);
+    core.pick_train(0);
+    core.set_dwell(17);
+    core.add_stop(0);
+    assert!(matches!(core.dispatch(&session), Some(Err(_))), "one stop");
+    assert_eq!(core.train().dwell_ticks(), 17, "kept through the refusal");
+    core.add_stop(1);
+    assert_eq!(core.dispatch(&session), Some(Ok(())));
+    apply_new(&core, &mut session, &mut applied);
+    assert_eq!(
+        session.orders().last().map(|timed| timed.order.clone()),
+        Some(SessionOrder::AssignSchedule {
+            train: 0,
+            stops: vec![0, 1],
+            dwell_ticks: 17,
+        })
+    );
+}
+
+/// #180: a refused undo changes nothing in the core. Two builds, the
+/// second undone (so the core's network has been rebuilt by an accepted
+/// undo), then the train dispatched on the first. From the Track tool, with
+/// a live draft started on the first path's end, the undo is refused
+/// because the train runs on that path: the draft is kept, the next click
+/// still pairs with the last one, and a fresh click meets the same end as
+/// before the refusal.
+#[test]
+fn a_refused_undo_keeps_the_track_state() {
+    let mut session = attached();
+    let mut core = new_core();
+    let mut applied = 0;
+    draw_between_stations(&mut core, &session);
+    apply_new(&core, &mut session, &mut applied);
+    // A second path from B's end, committed by a double click, then undone.
+    let spur_end = [B0[0], B0[1] + 400.0];
+    {
+        let world = session.track_world();
+        click(&mut core, &world, B0, 3_000);
+        assert_eq!(
+            core.track().draft().expect("a draft").start,
+            End::Join(Join::CommittedEnd { path: 0, end: 1 })
+        );
+        click(&mut core, &world, spur_end, 4_000);
+        let outcome = click(&mut core, &world, spur_end, 4_200);
+        assert!(matches!(outcome, Some(Outcome::Order(_))), "{outcome:?}");
+    }
+    apply_new(&core, &mut session, &mut applied);
+    assert_eq!(core.undo(&session), Ok(()));
+    apply_new(&core, &mut session, &mut applied);
+
+    core.select_tool(Tool::Train);
+    core.pick_train(0);
+    core.add_stop(0);
+    core.add_stop(1);
+    assert_eq!(core.dispatch(&session), Some(Ok(())));
+    apply_new(&core, &mut session, &mut applied);
+
+    let near_a1 = [A1[0] + 5.0, A1[1] - 3.0];
+    let fresh_start = |core: &mut ClientCore, session: &Session, t: u64| -> End {
+        core.select_tool(Tool::Select);
+        core.select_tool(Tool::Track);
+        click(core, &session.track_world(), near_a1, t);
+        core.track().draft().expect("a draft").start
+    };
+    let surviving = End::Join(Join::CommittedEnd { path: 0, end: 0 });
+    assert_eq!(fresh_start(&mut core, &session, 10_000), surviving);
+    let before = core.track().draft().expect("a draft").clone();
+    let orders = core.orders().len();
+    assert_eq!(
+        core.undo(&session),
+        Err(Refusal::Undo(UndoRefusal::TrainOnTrack { train: 0 }))
+    );
+    assert_eq!(core.orders().len(), orders);
+    assert_eq!(core.track().draft(), Some(&before), "the draft is kept");
+    // The next click, inside the double-click window of the last, pairs
+    // with it: on a one-point draft the pair does nothing. A recogniser
+    // reset would make it a single click, refused as too short.
+    assert_eq!(
+        click(&mut core, &session.track_world(), near_a1, 10_200),
+        None
+    );
+    assert_eq!(core.track().draft(), Some(&before));
+    // The core's network is unchanged: a fresh click meets the same end.
+    assert_eq!(fresh_start(&mut core, &session, 20_000), surviving);
+}

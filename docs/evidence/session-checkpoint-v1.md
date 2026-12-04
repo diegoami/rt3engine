@@ -103,11 +103,13 @@ sorted, as everywhere in the log.
 
 A join `J` (start, then end) is `null` for a free end, or one of
 `{"chain-end":{"chain":C,"piece":P}}`, `{"station":{"point":N,"station":S}}`
-and `{"committed-end":{"end":E,"path":P}}`. A coordinate is a JSON number
-written as a float, with a fraction or an exponent (`1.0`, `1e21`). The log
-writes every coordinate that way, in the shortest form that reads back to
-the same `f64` (`serde_json` with `float_roundtrip`), so a path round-trips
-bit for bit. Each order has one form: an integer coordinate, a member
+and `{"committed-end":{"end":E,"path":P}}`. A coordinate is a JSON number in
+the serializer's canonical round-trip spelling (`serde_json` with
+`float_roundtrip`): the exact text it writes for the `f64`, which reads back
+to the same value and always has a fraction or an exponent (`1.0`, `-0.0`,
+`1e+21`), so a path round-trips bit for bit. Another spelling of the same
+value, even a shorter one such as `1e21`, is not that text. Since `--order` takes only the canonical text,
+`[1e21,2.0]` is refused there, and the message gives `[1e+21,2.0]`. Each order has one form: an integer coordinate, a member
 missing, extra or of another type, a whole number out of range (a station
 point above 255), an unknown join kind or an unknown order is refused, in
 the log as `LogMismatch` and as `--order` before anything is read or locked.
@@ -350,6 +352,8 @@ them; the pre-boot refusals run everywhere.
   - at tick 5, a spur from a chain end (the first a fixed search over chain
     ends, headings and lengths finds accepted, so the test holds no
     coordinate of the private map), then a purchase of the catalogue consist;
+  - then an empty path, `TrackRefused` with the engine's reason, and a
+    purchase with no locomotive name, `BuyRefused: BadLocomotiveName` (#183);
   - at tick 8, `DispatchRefused: StopNotOnChain { station: 99 }`, then the
     bought train 1 between Bath and Gloucester, dwell 5;
   - at tick 18, the undo, accepted while the train runs, because the spur is
@@ -365,8 +369,8 @@ them; the pre-boot refusals run everywhere.
   `JunctionUnsupported`. The engine's and the client core's tests cover it.
 - `a_malformed_order_is_refused_before_booting`: `--order` that is not
   JSON, has an integer coordinate (`1`, `-0`, `18446744073709551616`), names
-  an unknown order, repeats a member (at the top or inside a join) or has a
-  space, and `order` without `--order`, are refused with no installation,
+  an unknown order, repeats a member (inside the order's payload or inside a
+  join; the top-level case is the unit test's) or has a space, and `order` without `--order`, are refused with no installation,
   and no file appears (not even a lock file).
 - Unit tests `every_order_round_trips_through_its_log_form` (every order and
   join kind, coordinates such as `0.1 + 0.2`, `-0.0` and `1e21` bit for bit,
@@ -387,8 +391,8 @@ them; the pre-boot refusals run everywhere.
     (`the_log_forms_are_pinned`);
   - swapping a chain end's piece and chain, or a path's two joins
     (`every_order_round_trips_through_its_log_form`);
-  - naming a dispatch refusal as another kind
-    (`client_orders_are_logged_and_resumed`);
+  - naming a dispatch refusal as another kind, or swapping the track and
+    purchase names (`client_orders_are_logged_and_resumed`);
   - not comparing the checkpoint's month, horizon and finished flag
     (`tampered_records_are_refused_by_name`);
   - skipping the covered lines' `log_sha256` check (the same test);

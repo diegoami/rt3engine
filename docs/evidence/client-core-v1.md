@@ -15,10 +15,12 @@ saved legs. Since the owner's decision on PR #165 (round 3), a world that
 declares them (`TrackWorld::saved_legs`, the session's world does) adds
 each leg as an interior snap candidate. Legal targets still win: a click
 with a station point, chain end or live end within the snap radius snaps
-there. Otherwise a click near a leg snaps to an interior contact on the
-leg's nearer piece: a start there can be refused, a click while drafting can
-be refused where it would have added a bend, and a refusal can name another
-point and piece. Everything below is the engine's
+there. Otherwise the leg is one of the interior candidates (with committed
+paths' interiors), and the nearest wins. When the leg wins, the click snaps
+to an interior contact on the leg's nearer piece: a start there can be
+refused, a click while drafting can be refused where it would have added a
+bend, and a refusal can name another point and piece. A committed path
+nearer the click wins over the leg. Everything below is the engine's
 **declared** model, not the original's; the original's grade, curvature and
 snapping rules are open (gaps G4 and G8).
 
@@ -139,7 +141,12 @@ session checks. `Session` implements it.
 
 **One message area.** `ClientCore::last_refusal` is the engine's
 `session::Refusal` (`Track`, `Dispatch`, `Buy`, `Undo`), so S13 shows any
-tool's refusal. The next order clears it.
+tool's refusal. The next order clears it. `Dispatch`, `Buy` and `Undo` are
+the session's own checks. `Track` is the Track tool's refusal of a gesture,
+in the shared type: the tool judges the snapped path, so it is not always
+what the session would make of the raw point. A click one unit off a saved
+leg snaps onto the leg and is refused in the core, while the session would
+take that point as a free end.
 
 **The Train tool** (`Tool::Train`; design state machine `TrainPick →
 Schedule (S10) → Dispatch` and `Buy (S11) → Schedule`). S10 and S11 are
@@ -167,9 +174,10 @@ gesture for keys other than `Enter` and `Esc`. It works from any tool.
   commit). It also drops the recogniser's press and last click, so the next
   click starts a draft instead of pairing with the click before the undo.
   Finally it removes the core's last committed path from its own network
-  (`Network::without_last`), and later snapping agrees with the session's
-  network again.
-- Otherwise it records the `Undo` refusal and emits nothing.
+  (`Network::without_last`). For a core and session kept in step (the host
+  contract below), later snapping agrees with the session's network again.
+- Otherwise it records the `Undo` refusal and emits nothing. The draft, the
+  recogniser and the network are kept.
 
 **Host contract.** The core's network holds the paths the core committed,
 less those it undid. It agrees with the session's network only under three
@@ -257,6 +265,16 @@ as it is produced.
 - `no_stop_is_offered_after_the_first_stops_chain_is_undone`: with A
   chosen as the first stop, an undo of the path A–B leaves no stop offered.
   Removing A offers stations 5 and 6 again.
+- `a_set_dwell_reaches_the_log` (#180): dwell 17 is kept through a refused
+  dispatch, and the accepted dispatch logs `dwell_ticks: 17` in the session.
+- `a_refused_undo_keeps_the_track_state` (#180): two builds (A–B, then a
+  spur from B's end), the spur undone, so the core's network has been
+  rebuilt by an accepted undo, and train 0 dispatched on A–B. From the
+  Track tool, with a live draft started on A–B's end, the undo is
+  `TrainOnTrack` and emits nothing. The draft is kept, and the next click
+  inside the double-click window pairs with the last one: it returns nothing,
+  where a reset recogniser would refuse it as too short. A fresh draft
+  starts on the same committed end as before the refusal.
 - `undo_follows_the_session`:
   - `NothingToRemove` before any build;
   - after the path, a click on `A₁` meets the path's end. After the undo
@@ -273,4 +291,8 @@ Mutations checked to fail a test:
   `to_session_order`;
 - no `TrainOnTrack` in `Session::check_undo`, and refusals not recorded;
 - the recogniser kept through an undo, every station offered after a
-  first stop's chain is undone, and every purchase picking train 1.
+  first stop's chain is undone, and every purchase picking train 1;
+- `set_dwell` keeping the default; an undo that drops the draft, the
+  recogniser and the core's last commit before its check, or only resets
+  the recogniser before it; and an accepted undo that discards the core's
+  whole network (#180).

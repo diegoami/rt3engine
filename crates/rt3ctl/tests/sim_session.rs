@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use engine::company::{CompanyRules, CompetitorPolicy};
 use engine::schedule::Consist;
-use engine::session::{SaveConsistMode, Session, SessionOrder, SessionRules};
+use engine::session::{Refusal, SaveConsistMode, Session, SessionOrder, SessionRules};
 use engine::track::{BuildTrackPath, Join, TargetKind, TrackWorld, WorldPoint};
 use engine::world;
 use rt3_kit::save::{self, sha256};
@@ -1566,6 +1566,34 @@ fn client_orders_are_logged_and_resumed() {
         cars: consist.cars.clone(),
     })
     .expect("buy");
+
+    // A track and a purchase refusal, each by its own name and with the
+    // engine's reason (#183).
+    let empty_path = json!({"build-track-path": {"joins": [null, null], "points": []}});
+    let message = pair.refused(
+        "order",
+        &["--order", &order_arg(&empty_path)],
+        "TrackRefused",
+    );
+    let Err(Refusal::Track(reason)) =
+        live.clone()
+            .apply(SessionOrder::BuildTrackPath(BuildTrackPath {
+                points: Vec::new(),
+                joins: [None, None],
+            }))
+    else {
+        panic!("the engine refuses an empty path as a track refusal")
+    };
+    assert!(
+        message.contains(&format!("rt3ctl: TrackRefused: {reason:?}")),
+        "{message}"
+    );
+    let unnamed = json!({"buy-train": {"cars": [], "locomotive": ""}});
+    let message = pair.refused("order", &["--order", &order_arg(&unnamed)], "BuyRefused");
+    assert!(
+        message.contains("rt3ctl: BuyRefused: BadLocomotiveName"),
+        "{message}"
+    );
 
     pair.step(3);
     live.step_ticks(3);
