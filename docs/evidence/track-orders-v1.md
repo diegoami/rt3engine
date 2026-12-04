@@ -32,7 +32,7 @@ client core.
 | height | the terrain grid | the decoded sampler: each cell splits along the diagonal from corner `(row, col)` to `(row + 1, col + 1)`, and the height is the plane through the triangle's three corners |
 | water | the terrain grid | the design's declared point rule: water if any corner of the triangle under the point is 0 or NaN (the terrain PNG's water rule); a point off the grid counts as water |
 | chain ends and interior pieces | the saved graph's path | the path's pieces in travel order, chain 0; the first and last are chain ends, the rest interior. A session that runs a saved route (part of the chain, from one station's piece to another's) still takes these from the whole graph's path, not from the train's itinerary. A piece's world point is its anchor `(+12, +16)`, which the path keeps as its first two values, read as world `(x, z)` (design section 2, item 7) |
-| saved legs | the saved graph's path | the straight segment between each pair of consecutive pieces (`TrackWorld::saved_legs`), declared: the pieces' own curves are not modelled. Used only for an order's free end; the client core snaps to the pieces themselves |
+| saved legs | the saved graph's path | the straight segment between each pair of consecutive pieces (`TrackWorld::saved_legs`), declared: the pieces' own curves are not modelled. A point on a leg is an interior contact on the leg's nearer piece, the first at equal distance, in `Network::snap_candidates`: one rule for the client core's snap and the session's orders (owner decision on PR #165, round 3) |
 | footprints, station connection points | `TrackSite`, a declared boot input | empty by default; set with `Session::with_track_site` before any order. Deriving them from the save's building markers, with C1's orientation or the `declared` tag and a declared extent, is a later C5 slice |
 
 `TERRAIN_CELL_UNITS` (92) is now the engine's constant, and the client
@@ -68,13 +68,15 @@ draft could have:
   is `JoinMismatch`: the client core would have joined it. Within that
   distance of existing track (an interior piece, an extended chain end, a
   continued committed end, any point between a committed path's ends, or
-  any point on a saved leg, whose contact is the leg's nearer piece, the
-  first at equal distance) it is that interior contact. Otherwise it is
-  free.
+  any point on a saved leg) it is that interior contact, the nearest one.
+  Otherwise it is free. Both lists are `Network::snap_candidates`, the
+  client core's snap candidates too.
 - **The guarantee is world-space.** A replayed order is validated as world
   coordinates, without the click that made it, and the engine cannot
   reproduce the client's pixel snap radius. Every order the client core
-  drafts at its four zoom levels is judged as the client judged it. The
+  drafts at its four zoom levels is judged as the client judged it: its
+  free ends lie farther than the snap radius from every candidate, so
+  farther than `CONTACT_TOLERANCE`, and its joins are the snap's own. The
   converse is narrower: an order whose free end lies near track but not on
   it (one unit beside a path, say) is free in the session, though a click
   there would have snapped. A caller driving `TrackTool` at a scale far
@@ -171,7 +173,12 @@ with the same refusal. At Close zoom a click between saved pieces is
 refused alike by both (the core snaps to the nearer piece, the session finds
 it on the leg); with two stations' points at one point the core's loop
 refusal is the session's, the session refuses the other station's join, and
-it applies the core's next path, which starts on the continuation.
+it applies the core's next path, which starts on the continuation. With
+the saved pieces 60 units apart (a leg longer than twice the Close snap
+radius of 23 units), a click on the leg's midpoint, 30 units from both
+pieces, is refused by the core and the session alike on piece 1, and a path
+ending 30 units beside the leg is committed by the core and applied by the
+session.
 
 Mutations checked to fail a test: applying without validation, a join
 accepted at any point, a join accepted within 10⁻⁶ units, water from one
@@ -179,8 +186,9 @@ corner only, NaN not counted as water, joins left out of the canonical
 text, coordinates rounded to three decimals, the sampler's other diagonal,
 the saved route's itinerary taken as the chain, a free end on track left
 free, a free end on a target left free, an interior join refused before
-the rules that precede it, no saved legs, any coincident target accepted,
-and the continuation refused.
+the rules that precede it, no saved legs (in the session's world, and in
+the shared snap candidates), any coincident target accepted, and the
+continuation refused.
 
 ## Not in this slice
 

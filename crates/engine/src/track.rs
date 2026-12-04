@@ -93,9 +93,9 @@ pub trait TrackWorld {
     /// The building footprints to keep track out of.
     fn footprints(&self) -> Vec<Footprint>;
     /// The declared straight legs between consecutive saved pieces of a
-    /// chain, as pairs of their targets. An order's free end on a leg is on
-    /// the chain (`Network::check_order`). The client core snaps to the
-    /// pieces themselves and does not use the legs. Empty by default.
+    /// chain, as pairs of their targets. A point on a leg is an interior
+    /// contact on its nearer piece (`Network::snap_candidates`), for the
+    /// client core's snap and the session's orders alike. Empty by default.
     fn saved_legs(&self) -> Vec<[SnapTarget; 2]> {
         Vec::new()
     }
@@ -331,6 +331,22 @@ impl Network {
                 ));
             }
         }
+        // Every point along a declared saved leg is a contact on the leg's
+        // nearer piece (the first at equal distance); the pieces themselves
+        // are listed above and win at equal distance.
+        for [a, b] in world.saved_legs() {
+            let nearer = if distance(at, a.at) <= distance(at, b.at) {
+                a
+            } else {
+                b
+            };
+            let contact = match nearer.kind {
+                TargetKind::ChainEnd { piece, chain }
+                | TargetKind::InteriorPiece { piece, chain } => Contact::Piece { piece, chain },
+                TargetKind::StationPoint { .. } => continue,
+            };
+            interior.push((nearest_on_segment(at, a.at, b.at), End::Interior(contact)));
+        }
         (legal, interior)
     }
 
@@ -371,22 +387,6 @@ impl Network {
                 if legal.iter().any(|candidate| near(&candidate)) {
                     return Err(mismatch);
                 }
-                let legs = world.saved_legs().into_iter().map(|[a, b]| {
-                    let nearer = if distance(at, a.at) <= distance(at, b.at) {
-                        a
-                    } else {
-                        b
-                    };
-                    let contact = match nearer.kind {
-                        TargetKind::ChainEnd { piece, chain }
-                        | TargetKind::InteriorPiece { piece, chain } => {
-                            Contact::Piece { piece, chain }
-                        }
-                        TargetKind::StationPoint { .. } => unreachable!("a leg joins pieces"),
-                    };
-                    (nearest_on_segment(at, a.at, b.at), End::Interior(contact))
-                });
-                let interior: Vec<Candidate> = interior.into_iter().chain(legs).collect();
                 if let Some((_, end)) = interior
                     .iter()
                     .filter(near)

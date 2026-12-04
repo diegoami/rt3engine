@@ -59,8 +59,12 @@ pins the manifest's one dependency.
   chain end, an unattached station's connection point, or a free end of a
   path this tool committed. Only when none is in range does it snap to the
   nearest interior contact (an interior piece, an extended chain end, a
-  committed path's end that a later path continued from, or any point
-  between a committed path's ends), so that the refusal can name it.
+  committed path's end that a later path continued from, any point
+  between a committed path's ends, or any point on a saved leg the world
+  declares, whose contact is the leg's nearer piece), so that the refusal
+  can name it. The saved legs are the session's
+  ([track-orders-v1.md](track-orders-v1.md)); a world that declares none,
+  as in this crate's track-tool tests, snaps as before.
 - **Track tool**, with the design's outcomes (section 10, *each refusal
   reason*):
   - *Start.* A first click outside the map (`OutsideMap`), in water

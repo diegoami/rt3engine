@@ -65,6 +65,11 @@ fn point(at: WorldPoint, station: usize, point: u8) -> SnapTarget {
 
 /// The same grid and chain with a declared site.
 fn session_with(site: TrackSite) -> Session {
+    session_spaced(site, 30.0)
+}
+
+/// The same grid with the four saved pieces `spacing` apart.
+fn session_spaced(site: TrackSite, spacing: f32) -> Session {
     let size = 40;
     let world = World {
         map_name: "synthetic".to_string(),
@@ -83,7 +88,7 @@ fn session_with(site: TrackSite) -> Session {
     let path = Path::from_graph(&TrackGraph::from_pieces(
         (0..4)
             .map(|index| TrackPiece {
-                origin: [1000.0 + 30.0 * index as f32, 2000.0, 0.0],
+                origin: [1000.0 + spacing * index as f32, 2000.0, 0.0],
             })
             .collect(),
     ))
@@ -244,10 +249,7 @@ fn a_click_between_saved_pieces_is_refused_alike() {
     let world = session.track_world();
     // At Close zoom the snap radius (23 units) reaches the interior pieces
     // 1 and 2 (15 units) but not the chain ends (45 units).
-    let mut view = ViewState::new([1500.0, 1500.0], 1);
-    view.zoom(1, [1500.0, 1500.0]);
-    let mut core = ClientCore::new(view);
-    core.select_tool(Tool::Track);
+    let mut core = close_core();
     let between = [1045.0, 2000.0];
     click(&mut core, &world, B0, 0);
     let Some(Outcome::Refused(core_refusal)) = click(&mut core, &world, between, 1_000) else {
@@ -319,4 +321,73 @@ fn coincident_targets_resolve_alike() {
             .apply(as_order(draft))
             .expect("the session accepts what the core drafts");
     }
+}
+
+/// A core at Close zoom: the snap radius is 23 world units.
+fn close_core() -> ClientCore {
+    let mut view = ViewState::new([1500.0, 1500.0], 1);
+    view.zoom(1, [1500.0, 1500.0]);
+    let mut core = ClientCore::new(view);
+    core.select_tool(Tool::Track);
+    core
+}
+
+/// Saved pieces 60 units apart, a leg longer than twice the Close snap
+/// radius. The leg's midpoint is 30 units from both pieces, out of snap
+/// range of either, yet the core and the session both find it on the chain
+/// (one rule, `Network::snap_candidates`). Thirty units beside the leg is
+/// out of range of everything: the core commits a free end there and the
+/// session applies it (round 3 of PR #165).
+#[test]
+fn a_long_saved_leg_is_one_rule_for_core_and_session() {
+    let site = TrackSite {
+        footprints: Vec::new(),
+        stations: vec![point(B0, 1, 0)],
+    };
+    let mut session = session_spaced(site, 60.0);
+    let midpoint = [1090.0, 2000.0];
+    let mut core = close_core();
+    {
+        let world = session.track_world();
+        click(&mut core, &world, B0, 0);
+        let Some(Outcome::Refused(core_refusal)) = click(&mut core, &world, midpoint, 1_000) else {
+            panic!("the core refuses a junction on the leg");
+        };
+        assert_eq!(
+            core_refusal,
+            engine::track::Refusal::JunctionUnsupported {
+                contact: engine::track::Contact::Piece { piece: 1, chain: 0 }
+            }
+        );
+        assert!(core.orders().is_empty());
+        let order = SessionOrder::BuildTrackPath(BuildTrackPath {
+            points: vec![B0, midpoint],
+            joins: [
+                Some(Join::Station {
+                    station: 1,
+                    point: 0,
+                }),
+                None,
+            ],
+        });
+        assert_eq!(session.apply(order), Err(Refusal::Track(core_refusal)));
+    }
+
+    let beside = [1090.0, 2030.0];
+    let mut core = close_core();
+    {
+        let world = session.track_world();
+        click(&mut core, &world, B0, 10_000);
+        click(&mut core, &world, beside, 11_000);
+        click(&mut core, &world, beside, 11_100);
+    }
+    let [draft] = core.orders() else {
+        panic!("the core commits the path beside the leg");
+    };
+    let OrderDraft::BuildTrackPath(path) = draft;
+    assert_eq!(path.points, [B0, beside]);
+    assert_eq!(path.joins[1], None);
+    session
+        .apply(as_order(draft))
+        .expect("the session applies what the core drafts");
 }
