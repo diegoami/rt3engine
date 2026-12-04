@@ -16,7 +16,7 @@ claim C3 compares this digest, so this page says what it covers.
 | `train` (player, competitor) | movement tick, distance, speed, stopped, piece, position, or `idle` |
 | `schedule` | the AI next-start counters `player_next_start`, `competitor_next_start` (added in version 2); not the rail line's `Session.schedule` stops, see below |
 | `cargo` | count, then name, stock, price per cargo |
-| `orders` | count, then one `order <at_tick> <canonical order>` line per applied session order, in order (version 3); today the only session order is `set-horizon <months or none>` |
+| `orders` | count, then one `order <at_tick> <canonical order>` line per applied session order, in order (version 3): `set-horizon <months or none>`, and since #164 `build-track-path` with its points and joins ([track-orders-v1.md](track-orders-v1.md)) |
 
 ## Session orders and replay
 
@@ -38,8 +38,11 @@ design's section 5 ([m9-client-ui.md](../m9-client-ui.md)):
   `Session` pin this for the rules, the horizon, the order list, the tick,
   an AI counter and a company.
 - **Session orders.** `Session::apply` applies an order at the current tick
-  and records it with that tick (`at_tick`). The only one today is
-  `SetHorizon {months}`, which raises the horizon (`None` removes it). It is
+  and records it with that tick (`at_tick`). There are two.
+  `BuildTrackPath` (since #164) lays a declared track path, validated against
+  the session's track world and network, and is refused with
+  `Track(reason)` ([track-orders-v1.md](track-orders-v1.md)).
+  `SetHorizon {months}` raises the horizon (`None` removes it). It is
   refused with `HorizonNotRaised` unless it raises the months the session may
   run: a month count above the current one, or none while a bound below
   `u32::MAX` months is in force. A refused order changes
@@ -82,14 +85,16 @@ joined checkpoint, timed log and their transactional writes (#112) are in
 
 ## Not covered
 
-- The client's build, buy and dispatch orders are not session orders yet
-  (see *Session orders and replay*). When each becomes one it joins the
-  `orders` lines, and any state it adds that is not a function of the boot
-  state and the order list needs its own line
+- The client's buy and dispatch orders are not session orders yet (see
+  *Session orders and replay*); its track paths are since #164. When each
+  becomes one it joins the `orders` lines, and any state it adds that is not
+  a function of the boot state and the order list needs its own line. The
+  track network a path builds is such a function, so it adds no line
   ([#147](https://github.com/diegoami/rt3engine/issues/147), design
   section 5).
 - The boot-declared scenario: the map/world, the path, the rail line's
-  schedule (`Session.schedule`, its stops) and the consist are not hashed.
+  schedule (`Session.schedule`, its stops), the consist and the declared
+  track site (footprints and station points) are not hashed.
   They are constant across the sessions C3 compares, but two sessions that
   differ only in them share a digest.
 - View state (pan, zoom, selection, tool) is deliberately outside the digest.
@@ -116,3 +121,6 @@ joined checkpoint, timed log and their transactional writes (#112) are in
   save-entry evidence changed for these edits alone; every non-digest
   assertion in those tests is unchanged. `session_digest_covers_the_applied_orders`
   shows that one accepted order, or its tick, changes the digest.
+- #164 adds the `build-track-path` order text and no other line. The text
+  of a session without such an order is unchanged, so every existing digest
+  and golden stands and `SESSION_VERSION` stays 3.

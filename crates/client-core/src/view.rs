@@ -4,7 +4,7 @@
 use crate::WorldPoint;
 
 /// World units per terrain cell (decoded; design section 2).
-pub const CELL_WORLD_UNITS: f64 = 92.0;
+pub const CELL_WORLD_UNITS: f64 = engine::track::TERRAIN_CELL_UNITS;
 
 /// The declared zoom levels, stated in pixels per terrain cell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

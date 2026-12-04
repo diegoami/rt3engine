@@ -1,0 +1,228 @@
+//! Milestone 9 claim C5, slice 1 (#164): the client core drafts against a
+//! session's own track world, and the session applies what it drafts; a
+//! draft the core refuses is refused by the session for the same reason.
+
+use client_core::input::{Button, InputEvent};
+use client_core::track::{Join, Outcome, TrackWorld};
+use client_core::view::ViewState;
+use client_core::{ClientCore, OrderDraft, Tool, WorldPoint};
+use engine::company::{CompanyRules, CompetitorPolicy};
+use engine::movement::Path;
+use engine::schedule::{Consist, Schedule, Station, Stop};
+use engine::session::{Refusal, Session, SessionOrder, SessionRules};
+use engine::track::{
+    BuildTrackPath, Footprint, Provenance, SnapTarget, TargetKind, TrackSite, TERRAIN_CELL_UNITS,
+};
+use engine::world::World;
+use rt3_kit::rail::{TrackGraph, TrackPiece};
+use rt3_kit::terrain::HeightGrid;
+
+const A1: WorldPoint = [648.0, 1000.0];
+const B0: WorldPoint = [1552.0, 1000.0];
+const V: WorldPoint = [1100.0, 1150.0];
+const CHAIN_END: WorldPoint = [1090.0, 2000.0];
+
+fn rectangle(centre: WorldPoint, half_x: f64, half_z: f64) -> Vec<WorldPoint> {
+    vec![
+        [centre[0] - half_x, centre[1] - half_z],
+        [centre[0] + half_x, centre[1] - half_z],
+        [centre[0] + half_x, centre[1] + half_z],
+        [centre[0] - half_x, centre[1] + half_z],
+    ]
+}
+
+/// A 40 × 40 land grid at height 10, a saved chain of pieces 0–3 at
+/// z = 2000, stations A and B, and a house between them.
+fn session() -> Session {
+    let size = 40;
+    let world = World {
+        map_name: "synthetic".to_string(),
+        terrain: HeightGrid {
+            offset: 0,
+            rows: size,
+            cols: size,
+            heights: vec![10.0; size * size],
+            nan_cells: 0,
+            zero_cells: 0,
+        },
+        city_records: 0,
+        building_records: 3,
+        cargo: Vec::new(),
+    };
+    let path = Path::from_graph(&TrackGraph::from_pieces(
+        (0..4)
+            .map(|index| TrackPiece {
+                origin: [1000.0 + 30.0 * index as f32, 2000.0, 0.0],
+            })
+            .collect(),
+    ))
+    .expect("path");
+    let stop = |slot: usize, distance: f64| Stop {
+        station: Station {
+            slot,
+            label: format!("S{slot}"),
+        },
+        distance,
+        dwell_ticks: 0,
+    };
+    let schedule =
+        Schedule::new(vec![stop(0, 0.0), stop(1, path.length())], path.length()).unwrap();
+    let footprint = |slot, polygon| Footprint {
+        slot,
+        building_type: "House".to_string(),
+        provenance: Provenance::Declared,
+        polygon,
+    };
+    let point = |at, station, point| SnapTarget {
+        at,
+        kind: TargetKind::StationPoint { station, point },
+    };
+    let site = TrackSite {
+        footprints: vec![
+            footprint(1, rectangle([600.0, 1000.0], 40.0, 20.0)),
+            footprint(2, rectangle([1600.0, 1000.0], 40.0, 20.0)),
+            footprint(9, rectangle([1100.0, 1000.0], 50.0, 50.0)),
+        ],
+        stations: vec![
+            point([552.0, 1000.0], 0, 0),
+            point(A1, 0, 1),
+            point(B0, 1, 0),
+            point([1648.0, 1000.0], 1, 1),
+        ],
+    };
+    Session::new(
+        world,
+        path,
+        schedule,
+        Consist {
+            locomotive: "Loco".to_string(),
+            cars: Vec::new(),
+        },
+        SessionRules {
+            ticks_per_month: 50,
+            months: 1,
+            seed: 1,
+            company: CompanyRules::default(),
+            policy: CompetitorPolicy {
+                start_tick: 10,
+                interval_ticks: 10,
+            },
+        },
+    )
+    .expect("session")
+    .with_track_site(site)
+    .expect("site")
+}
+
+fn new_core() -> ClientCore {
+    let mut core = ClientCore::new(ViewState::new([1500.0, 1500.0], 1));
+    core.select_tool(Tool::Track);
+    core
+}
+
+fn click(core: &mut ClientCore, world: &dyn TrackWorld, at: WorldPoint, t: u64) -> Option<Outcome> {
+    let down = InputEvent::PointerDown {
+        id: 1,
+        world: at,
+        button: Button::Primary,
+        t_ms: t,
+    };
+    assert_eq!(core.input(down, world), None);
+    core.input(
+        InputEvent::PointerUp {
+            id: 1,
+            world: at,
+            t_ms: t + 40,
+        },
+        world,
+    )
+}
+
+fn as_order(draft: &OrderDraft) -> SessionOrder {
+    let OrderDraft::BuildTrackPath(path) = draft;
+    SessionOrder::BuildTrackPath(path.clone())
+}
+
+#[test]
+fn the_session_applies_what_the_core_drafts_on_its_world() {
+    let mut session = session();
+    let mut core = new_core();
+    {
+        let world = session.track_world();
+        // Off-target clicks snap onto the session's station points.
+        click(&mut core, &world, [A1[0] + 5.0, A1[1] - 3.0], 0);
+        click(&mut core, &world, V, 1_000);
+        let outcome = click(&mut core, &world, [B0[0] - 4.0, B0[1] + 6.0], 2_000);
+        assert_eq!(
+            outcome,
+            Some(Outcome::Order(BuildTrackPath {
+                points: vec![A1, V, B0],
+                joins: [
+                    Some(Join::Station {
+                        station: 0,
+                        point: 1
+                    }),
+                    Some(Join::Station {
+                        station: 1,
+                        point: 0
+                    }),
+                ],
+            }))
+        );
+    }
+    for draft in core.orders() {
+        session
+            .apply(as_order(draft))
+            .expect("the session accepts it");
+    }
+
+    // The chain's end, as the session reports it, is a snap target too.
+    let mut core = new_core();
+    {
+        let world = session.track_world();
+        click(
+            &mut core,
+            &world,
+            [CHAIN_END[0] + 3.0, CHAIN_END[1]],
+            10_000,
+        );
+        click(&mut core, &world, [1300.0, 2200.0], 11_000);
+        click(&mut core, &world, [1300.0, 2200.0], 11_100);
+    }
+    let draft = core.orders().last().expect("an extension");
+    let OrderDraft::BuildTrackPath(path) = draft;
+    assert_eq!(path.points[0], CHAIN_END);
+    assert_eq!(path.joins[0], Some(Join::ChainEnd { piece: 3, chain: 0 }));
+    session
+        .apply(as_order(draft))
+        .expect("the session accepts it");
+    assert_eq!(session.network().commits(), 2);
+}
+
+#[test]
+fn the_core_and_the_session_refuse_alike() {
+    let mut session = session();
+    let world = session.track_world();
+    let mut core = new_core();
+    // Straight from A's east point to B's west point crosses the house.
+    click(&mut core, &world, A1, 0);
+    let Some(Outcome::Refused(core_refusal)) = click(&mut core, &world, B0, 1_000) else {
+        panic!("the core refuses the straight path");
+    };
+    let order = SessionOrder::BuildTrackPath(BuildTrackPath {
+        points: vec![A1, B0],
+        joins: [
+            Some(Join::Station {
+                station: 0,
+                point: 1,
+            }),
+            Some(Join::Station {
+                station: 1,
+                point: 0,
+            }),
+        ],
+    });
+    assert_eq!(session.apply(order), Err(Refusal::Track(core_refusal)));
+    // The session's terrain cell is the client view's.
+    assert_eq!(client_core::view::CELL_WORLD_UNITS, TERRAIN_CELL_UNITS);
+}

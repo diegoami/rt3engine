@@ -18,7 +18,7 @@ use track::{BuildTrackPath, Outcome, Refusal, TrackTool, TrackWorld};
 use view::ViewState;
 
 /// A point in world units on the ground plane: `[x, z]`.
-pub type WorldPoint = [f64; 2];
+pub use engine::track::WorldPoint;
 
 /// The active tool.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
