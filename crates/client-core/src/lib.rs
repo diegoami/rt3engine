@@ -73,6 +73,16 @@ impl OrderDraft {
 
 /// The client core: view state, the click recogniser, the tools and the
 /// orders produced so far.
+///
+/// **Host contract.** The core keeps its own track network: the paths it
+/// committed, less those it undid. It agrees with the session's network
+/// only when the core and the session start together (no path built
+/// before) and the host applies each draft to the session as it is
+/// produced, in order, as the only writer of the session's track. A core
+/// started over a session with earlier paths, or a session changed by
+/// another writer, can disagree; the session still judges every order, so
+/// a draft it refuses changes nothing there. Restoring a core against a
+/// session's history is persistence work, not in this slice.
 #[derive(Debug, Clone)]
 pub struct ClientCore {
     view: ViewState,
@@ -228,14 +238,16 @@ impl ClientCore {
 
     /// The Undo button, and `Ctrl+Z` as the host maps it, from any tool:
     /// emits `RemoveLastBuild` if the session would accept it, drops the
-    /// track draft and removes the core's last committed path, so its
-    /// snapping agrees with the session again; otherwise records the
-    /// refusal and emits nothing.
+    /// track draft, the recogniser's press and last click (so the next
+    /// click starts afresh, not as the second of a pair) and the core's
+    /// last committed path, so its snapping agrees with the session again;
+    /// otherwise records the refusal and emits nothing.
     pub fn undo(&mut self, world: &dyn DispatchWorld) -> Result<(), Refusal> {
         if let Err(refusal) = world.check_undo() {
             return self.refuse(Refusal::Undo(refusal));
         }
         self.track.cancel();
+        self.recogniser = ClickRecogniser::default();
         self.track.remove_last_commit();
         self.emit(OrderDraft::RemoveLastBuild);
         Ok(())

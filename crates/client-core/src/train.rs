@@ -115,18 +115,24 @@ impl TrainTool {
 
     /// The stations S10 offers: every station on a chain until a first stop
     /// is chosen, then only the stations on that stop's chain, so the
-    /// schedule stays on one chain.
+    /// schedule stays on one chain. If the first stop is on no chain any
+    /// more (an undo removed its track), nothing is offered: no next stop
+    /// can make the schedule valid while it stays first.
     pub fn offered_stops(&self, world: &dyn DispatchWorld) -> Vec<StationPlace> {
         let places = world.station_places();
-        let chain = self.stops.first().and_then(|first| {
-            places
-                .iter()
-                .find(|place| place.station == *first)
-                .map(|place| place.chain)
-        });
+        let Some(first) = self.stops.first() else {
+            return places;
+        };
+        let Some(chain) = places
+            .iter()
+            .find(|place| place.station == *first)
+            .map(|place| place.chain)
+        else {
+            return Vec::new();
+        };
         places
             .into_iter()
-            .filter(|place| chain.is_none_or(|chain| place.chain == chain))
+            .filter(|place| place.chain == chain)
             .collect()
     }
 }

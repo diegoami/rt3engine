@@ -366,9 +366,74 @@ fn a_bad_purchase_is_refused_and_a_good_one_picks_the_next_id() {
         assert!(core.orders().is_empty());
         assert_eq!(core.train().picked(), None);
     }
+    let mut session = session;
     assert_eq!(core.buy("Mogul", &[], &session), Some(Ok(())));
     assert_eq!(core.train().picked(), Some(1));
     assert_eq!(core.last_refusal(), None);
+    // Past the first purchase: each takes the next id.
+    let mut applied = 0;
+    apply_new(&core, &mut session, &mut applied);
+    assert_eq!(core.buy("Atlantic", &[], &session), Some(Ok(())));
+    assert_eq!(core.train().picked(), Some(2));
+    apply_new(&core, &mut session, &mut applied);
+    assert_eq!(session.player_train_id(), 2);
+}
+
+/// After an undo in the Track tool, the next click inside the double-click
+/// window starts a draft: the recogniser does not pair it with the click
+/// before the undo.
+#[test]
+fn the_first_click_after_undo_starts_a_draft() {
+    let mut session = attached();
+    let mut core = new_core();
+    let mut applied = 0;
+    {
+        // The path, ended by a single click on B's point (no second click).
+        let world = session.track_world();
+        click(&mut core, &world, A1, 0);
+        click(&mut core, &world, V, 1_000);
+        let outcome = click(&mut core, &world, B0, 2_000);
+        assert!(matches!(outcome, Some(Outcome::Order(_))), "{outcome:?}");
+    }
+    apply_new(&core, &mut session, &mut applied);
+    assert_eq!(core.undo(&session), Ok(()));
+    apply_new(&core, &mut session, &mut applied);
+    // 200 ms after that click, on the same point.
+    click(&mut core, &session.track_world(), B0, 2_200);
+    let draft = core.track().draft().expect("the click starts a draft");
+    assert_eq!(draft.points, [B0]);
+    assert_eq!(
+        draft.start,
+        End::Join(Join::Station {
+            station: 1,
+            point: 0
+        })
+    );
+}
+
+/// An undo that removes the first stop's chain leaves no next stop to
+/// offer; removing that stop offers every station on a chain again.
+#[test]
+fn no_stop_is_offered_after_the_first_stops_chain_is_undone() {
+    let mut session = attached();
+    let mut core = new_core();
+    let mut applied = 0;
+    draw_between_stations(&mut core, &session);
+    apply_new(&core, &mut session, &mut applied);
+    core.select_tool(Tool::Train);
+    core.pick_train(0);
+    core.add_stop(0);
+    assert_eq!(core.undo(&session), Ok(()));
+    apply_new(&core, &mut session, &mut applied);
+    assert_eq!(core.train().stops(), [0]);
+    assert!(core.offered_stops(&session).is_empty());
+    core.remove_last_stop();
+    let offered: Vec<usize> = core
+        .offered_stops(&session)
+        .iter()
+        .map(|place| place.station)
+        .collect();
+    assert_eq!(offered, [5, 6]);
 }
 
 /// Build then undo: `RemoveLastBuild` is appended, the session's text is the

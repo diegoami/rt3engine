@@ -149,7 +149,7 @@ pointer gestures. Each action is ignored in another tool.
 | action | effect |
 |---|---|
 | `pick_train(id)` | Schedule for that train, no stops |
-| `offered_stops(world)` | every station on a chain until a first stop is chosen, then only the stations on that stop's chain; empty with no train picked |
+| `offered_stops(world)` | every station on a chain until a first stop is chosen, then only the stations on that stop's chain; nothing if the first stop is on no chain any more (an undo removed its track), until it is removed; empty with no train picked |
 | `add_stop(slot)`, `remove_last_stop()`, `set_dwell(ticks)` | edit the schedule; the dwell starts at `DEFAULT_DWELL_TICKS` (5) |
 | `dispatch(world)` | `AssignSchedule {train, stops, dwell_ticks}` and back to `TrainPick`, or the session's `Dispatch` refusal with the schedule kept; nothing with no train picked |
 | `buy(locomotive, cars, world)` | `BuyTrain` and Schedule for the bought train, which takes the next id (owner decision on #173), or a `Buy` refusal |
@@ -162,16 +162,30 @@ stops.
 `Ctrl+Z` to it, as it maps the other buttons; the recogniser gives no
 gesture for keys other than `Enter` and `Esc`. It works from any tool.
 
-- If the session would accept the undo, it emits `RemoveLastBuild`, drops
-  the track draft (and with it the continuation from the last commit), and
-  removes the core's last committed path from its own network
-  (`Network::without_last`). Later snapping then agrees with the session's
-  network.
+- If the session would accept the undo, it emits `RemoveLastBuild` and
+  drops the track draft (and with it the continuation from the last
+  commit). It also drops the recogniser's press and last click, so the next
+  click starts a draft instead of pairing with the click before the undo.
+  Finally it removes the core's last committed path from its own network
+  (`Network::without_last`), and later snapping agrees with the session's
+  network again.
 - Otherwise it records the `Undo` refusal and emits nothing.
 
-The core's network holds the paths the core committed. A host that resumes a
-session with paths built before the core existed has a core that does not
-know them; the session still judges every order.
+**Host contract.** The core's network holds the paths the core committed,
+less those it undid. It agrees with the session's network only under three
+conditions:
+
+- the core and the session start together, with no path built before;
+- the host applies each draft to the session as it is produced, in order;
+- the host is the only writer of the session's track.
+
+A core started over a session with earlier paths can draft a path the
+session refuses: a join named on the core's network, which the session
+judges `JoinMismatch`. A session changed by another writer can make undo
+remove different paths from the two networks. The session still judges
+every order, and a refused one changes nothing there. Restoring a core
+against a session's history is persistence work, outside this slice. The
+contract is on `ClientCore`'s documentation too.
 
 ## Not in this slice
 
@@ -230,7 +244,15 @@ as it is produced.
   Nothing is dispatched before a train is picked.
 - `a_bad_purchase_is_refused_and_a_good_one_picks_the_next_id`: purchases
   are ignored outside the Train tool, and bad names are refused with no
-  order. A good purchase picks train 1.
+  order. A good purchase picks train 1, and once the session has applied
+  it, a second picks train 2.
+- `the_first_click_after_undo_starts_a_draft`: a path ended by a single
+  click on B's point, then an undo. A click on B's point 200 ms later starts
+  a draft joined to station B, instead of pairing with the click before
+  the undo.
+- `no_stop_is_offered_after_the_first_stops_chain_is_undone`: with A
+  chosen as the first stop, an undo of the path A–B leaves no stop offered.
+  Removing A offers stations 5 and 6 again.
 - `undo_follows_the_session`:
   - `NothingToRemove` before any build;
   - after the path, a click on `A₁` meets the path's end. After the undo
@@ -245,4 +267,6 @@ Mutations checked to fail a test:
 - no narrowing of the offered stops, no return to `TrainPick` after a
   dispatch, a refused dispatch clearing the stops, and the dwell lost in
   `to_session_order`;
-- no `TrainOnTrack` in `Session::check_undo`, and refusals not recorded.
+- no `TrainOnTrack` in `Session::check_undo`, and refusals not recorded;
+- the recogniser kept through an undo, every station offered after a
+  first stop's chain is undone, and every purchase picking train 1.
