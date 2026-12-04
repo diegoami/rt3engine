@@ -14,6 +14,10 @@ use crate::company::{Company, CompanyRules, CompetitorPolicy};
 use crate::economy::{CargoState, Economy, ModelRules};
 use crate::movement::Path;
 use crate::schedule::{Consist, Schedule, Station, Stop, Train, DEFAULT_DWELL_TICKS};
+use crate::track::{
+    BuildTrackPath, Join, Network, Refusal as TrackRefusal, SessionTrackWorld, TrackSite,
+    WorldPoint,
+};
 use crate::world::World;
 
 /// Declared live-session version.
@@ -208,15 +212,27 @@ pub struct Session {
     /// The orders applied since boot, each with the tick it was applied at;
     /// private so the list cannot disagree with the state it produced.
     orders: Vec<TimedOrder>,
+    /// The declared footprints and station points track is validated
+    /// against: a boot input, like the save.
+    site: TrackSite,
+    /// The saved chain's pieces with their world points: the whole saved
+    /// graph's path, also when the train runs a saved route over part of it.
+    chain: Vec<(usize, WorldPoint)>,
+    /// The track topology the applied `BuildTrackPath` orders built.
+    network: Network,
 }
 
 /// A change to session state made during play, applied at the session's
 /// current tick and kept with that tick (`docs/m9-client-ui.md`, section 5).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum SessionOrder {
     /// Raises the horizon to `months`, or removes it with `None`. Both the
     /// clock and the economy bounds move at once.
     SetHorizon { months: Option<u32> },
+    /// Lays one declared track path (design section 4): validated against
+    /// the session's terrain, site and network, then recorded. Trains do
+    /// not run on built paths yet (a later C5 slice).
+    BuildTrackPath(BuildTrackPath),
 }
 
 impl SessionOrder {
@@ -226,19 +242,53 @@ impl SessionOrder {
             SessionOrder::SetHorizon { months } => {
                 format!("set-horizon {}", horizon_text(*months))
             }
+            SessionOrder::BuildTrackPath(path) => {
+                // Coordinates in Rust's shortest round-trip form: exact, so
+                // two paths that differ at all differ in the text.
+                let mut text = format!("build-track-path {}", path.points.len());
+                for point in &path.points {
+                    text.push_str(&format!(" {} {}", point[0], point[1]));
+                }
+                for join in path.joins {
+                    text.push(' ');
+                    text.push_str(&join_text(join));
+                }
+                text
+            }
         }
     }
 }
 
+/// The saved chain's pieces in travel order with their world points: the
+/// piece anchor `(+12, +16)`, which the path keeps as its first two values,
+/// read as world `(x, z)` (`docs/m9-client-ui.md` section 2, item 7).
+fn chain_points(path: &Path) -> Vec<(usize, WorldPoint)> {
+    path.pieces
+        .iter()
+        .zip(&path.points)
+        .map(|(piece, point)| (*piece, [point[0], point[1]]))
+        .collect()
+}
+
+/// A join's canonical text.
+fn join_text(join: Option<Join>) -> String {
+    match join {
+        None => "free".to_string(),
+        Some(Join::ChainEnd { piece, chain }) => format!("chain-end:{piece}:{chain}"),
+        Some(Join::Station { station, point }) => format!("station:{station}:{point}"),
+        Some(Join::CommittedEnd { path, end }) => format!("committed:{path}:{end}"),
+    }
+}
+
 /// An applied order and the session tick it was applied at.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TimedOrder {
     pub at_tick: u64,
     pub order: SessionOrder,
 }
 
 /// Why a session order was refused. A refused order changes nothing.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Refusal {
     /// `SetHorizon` must raise the months the session may run: a month count
     /// above the current one, or none (unbounded, up to `u32::MAX` months)
@@ -247,10 +297,12 @@ pub enum Refusal {
         current: Option<u32>,
         requested: Option<u32>,
     },
+    /// `BuildTrackPath` was refused by the track model, for the named reason.
+    Track(TrackRefusal),
 }
 
 /// Why a replay failed. `index` names the order (`None`: the end tick).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum ReplayError {
     /// The tick is before the session's tick: replay only steps forward.
     Backwards {
@@ -292,6 +344,7 @@ impl Session {
         let player = Company::new("player", rules.company.initial_cash);
         let competitor = Company::new("competitor", rules.company.initial_cash);
         let player_train = Train::new(consist.clone(), schedule.clone(), path.clone())?;
+        let chain = chain_points(&path);
         Some(Session {
             world,
             path,
@@ -308,7 +361,35 @@ impl Session {
             tick: 0,
             horizon_months: Some(rules.months),
             orders: Vec::new(),
+            site: TrackSite::default(),
+            chain,
+            network: Network::default(),
         })
+    }
+
+    /// Sets the declared track site, a boot input: before any order, or
+    /// `None`. A replay must boot with the same site.
+    pub fn with_track_site(mut self, site: TrackSite) -> Option<Session> {
+        if !self.orders.is_empty() {
+            return None;
+        }
+        self.site = site;
+        Some(self)
+    }
+
+    /// The world the session's track is validated against, for a host that
+    /// drafts paths (the client core's `TrackWorld`).
+    pub fn track_world(&self) -> SessionTrackWorld<'_> {
+        SessionTrackWorld {
+            terrain: &self.world.terrain,
+            chain: &self.chain,
+            site: &self.site,
+        }
+    }
+
+    /// The track topology the applied paths built.
+    pub fn network(&self) -> &Network {
+        &self.network
     }
 
     /// Starts a run from an original save (milestone 8, claim C2).
@@ -386,6 +467,10 @@ impl Session {
     ) -> Option<(Session, SaveStart)> {
         let graph = TrackGraph::from_collection(&save.track)?;
         let path = Path::from_graph(&graph)?;
+        // Track is laid against the saved graph's chain, whatever part of it
+        // the train runs: a saved route's itinerary can start and end inside
+        // the chain.
+        let chain = chain_points(&path);
         let (path, schedule, saved_route) = if let Some([from, to]) = stops {
             let schedule =
                 Schedule::between(&save.stations, from.0, from.1, to.0, to.1, path.length())?;
@@ -423,13 +508,14 @@ impl Session {
                 competitor_interval: rules.policy.interval_ticks,
             },
         };
-        let session = Session::new(
+        let mut session = Session::new(
             crate::world::from_save(save, cargo),
             path,
             schedule,
             consist,
             rules,
         )?;
+        session.chain = chain;
         Some((session, start))
     }
 
@@ -454,6 +540,7 @@ impl Session {
         self.tick = 0;
         self.horizon_months = Some(self.rules.months);
         self.orders.clear();
+        self.network = Network::default();
     }
 
     /// The loaded world.
@@ -558,6 +645,12 @@ impl Session {
                     });
                 }
                 self.horizon_months = months;
+            }
+            SessionOrder::BuildTrackPath(ref path) => {
+                self.network
+                    .check_order(path, &self.track_world())
+                    .map_err(Refusal::Track)?;
+                self.network.record(path);
             }
         }
         self.orders.push(TimedOrder {

@@ -1,0 +1,902 @@
+//! The declared track model a player's path is validated against (milestone
+//! 9, claims C2 and C5; design `docs/m9-client-ui.md` section 4, *Supported
+//! topology* and *Laying track*).
+//!
+//! Everything here is the engine's **declared** model, not the original's:
+//! the original's grade, curvature and snapping rules are not recovered
+//! (gaps G4 and G8). The thresholds are declared constants. The client core
+//! drafts paths against the same rules, and the session re-validates every
+//! [`BuildTrackPath`] it applies, so a replayed log is checked again.
+
+use rt3_kit::terrain::HeightGrid;
+
+use crate::orders::{BUILD_STEP_UNITS, MAX_TRACK_LENGTH, MIN_TRACK_LENGTH};
+
+/// A point in world units on the ground plane: `[x, z]`.
+pub type WorldPoint = [f64; 2];
+
+/// World units per terrain cell: the decoded grid spacing (`x / 92` is the
+/// fractional column and `z / 92` the fractional row,
+/// `docs/evidence/gmp-cities-v1.md`, *Position on the terrain grid*).
+pub const TERRAIN_CELL_UNITS: f64 = 92.0;
+
+/// Declared: a free end of an order this close to existing track or to a
+/// target, in world units, is on it (the client core would have snapped
+/// there). Joins themselves are exact: the client core puts a joined end on
+/// its target, and the order's text round-trips the coordinates exactly.
+pub const CONTACT_TOLERANCE: f64 = 1e-6;
+
+/// Distance between two world points.
+pub fn distance(a: WorldPoint, b: WorldPoint) -> f64 {
+    (a[0] - b[0]).hypot(a[1] - b[1])
+}
+
+/// Declared: the sharpest turn allowed at a vertex, in degrees.
+pub const MAX_TURN_DEGREES: f64 = 45.0;
+/// Declared: the steepest grade allowed between consecutive samples.
+pub const MAX_GRADE: f64 = 0.05;
+/// Declared: grades up to this are drawn green; above it yellow, and red
+/// above [`MAX_GRADE`].
+pub const EASY_GRADE: f64 = 0.02;
+
+/// Where a provenance label comes from (design, *Provenance labels*).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Provenance {
+    /// Corroborated by independent evidence (C1).
+    Corroborated,
+    /// The engine's declared choice, drawn with the `declared` tag.
+    Declared,
+}
+
+/// A building footprint polygon in world units, for the crossing check.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Footprint {
+    pub slot: usize,
+    pub building_type: String,
+    pub provenance: Provenance,
+    /// Corners in order around the polygon.
+    pub polygon: Vec<WorldPoint>,
+}
+
+/// What a point near a click can be, as the world reports it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TargetKind {
+    /// A piece of degree one at the end of chain `chain`.
+    ChainEnd { piece: usize, chain: usize },
+    /// A piece inside chain `chain`; not a target, but an end there is
+    /// refused (`JunctionUnsupported`).
+    InteriorPiece { piece: usize, chain: usize },
+    /// Connection point `point` (0 or 1) of a station with no attached
+    /// track.
+    StationPoint { station: usize, point: u8 },
+}
+
+/// A point a path end can snap to.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SnapTarget {
+    pub at: WorldPoint,
+    pub kind: TargetKind,
+}
+
+/// What track validation needs to know about the world. A session provides
+/// it ([`SessionTrackWorld`]); a client host drafting paths passes the same.
+pub trait TrackWorld {
+    /// Chain ends, interior pieces and the connection points of unattached
+    /// stations, as of the session's current state.
+    fn targets(&self) -> Vec<SnapTarget>;
+    /// Whether a point lies on the decoded terrain grid.
+    fn inside_map(&self, at: WorldPoint) -> bool;
+    /// Whether a point is water by the declared point rule.
+    fn is_water(&self, at: WorldPoint) -> bool;
+    /// The terrain height at a point on the map.
+    fn height(&self, at: WorldPoint) -> f64;
+    /// The building footprints to keep track out of.
+    fn footprints(&self) -> Vec<Footprint>;
+    /// The declared straight legs between consecutive saved pieces of a
+    /// chain, as pairs of their targets. A point on a leg is an interior
+    /// contact on its nearer piece (`Network::snap_candidates`), for the
+    /// client core's snap and the session's orders alike. Empty by default.
+    fn saved_legs(&self) -> Vec<[SnapTarget; 2]> {
+        Vec::new()
+    }
+}
+
+/// How an end of a committed path joins the existing network.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Join {
+    /// The end of chain `chain` at `piece`.
+    ChainEnd { piece: usize, chain: usize },
+    /// Connection point `point` of station `station`.
+    Station { station: usize, point: u8 },
+    /// End `end` (0 start, 1 end) of path `path`, the `path`-th path
+    /// committed to the network; the next path starts from the last one's
+    /// end.
+    CommittedEnd { path: usize, end: u8 },
+}
+
+/// The order draft for one committed polyline (design section 4: the
+/// declared world-space path order).
+#[derive(Debug, Clone, PartialEq)]
+pub struct BuildTrackPath {
+    /// The vertices, start first, in world units.
+    pub points: Vec<WorldPoint>,
+    /// How the start and the end join the network; `None` is a free end.
+    pub joins: [Option<Join>; 2],
+}
+
+/// A named reason a draft is refused (design section 4, validation table).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Refusal {
+    OutsideMap {
+        point: usize,
+    },
+    InWater {
+        point: usize,
+    },
+    CrossesFootprint {
+        slot: usize,
+        building_type: String,
+        provenance: Provenance,
+        segment: usize,
+    },
+    TooSteep {
+        segment: usize,
+        grade: f64,
+    },
+    TooSharp {
+        vertex: usize,
+        degrees: f64,
+    },
+    TooShort {
+        length: f64,
+    },
+    TooLong {
+        length: f64,
+    },
+    SelfOverlap {
+        segments: [usize; 2],
+    },
+    Unconnected,
+    JunctionUnsupported {
+        contact: Contact,
+    },
+    LoopUnsupported,
+    /// An order's join at end `end` (0 start, 1 end) is not one the network
+    /// offers now, or the path's end point is not at it. The client core
+    /// never drafts one; a log can hold one.
+    JoinMismatch {
+        end: u8,
+    },
+}
+
+impl Refusal {
+    /// The reason's name, as the message area shows it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Refusal::OutsideMap { .. } => "OutsideMap",
+            Refusal::InWater { .. } => "InWater",
+            Refusal::CrossesFootprint { .. } => "CrossesFootprint",
+            Refusal::TooSteep { .. } => "TooSteep",
+            Refusal::TooSharp { .. } => "TooSharp",
+            Refusal::TooShort { .. } => "TooShort",
+            Refusal::TooLong { .. } => "TooLong",
+            Refusal::SelfOverlap { .. } => "SelfOverlap",
+            Refusal::Unconnected => "Unconnected",
+            Refusal::JunctionUnsupported { .. } => "JunctionUnsupported",
+            Refusal::LoopUnsupported => "LoopUnsupported",
+            Refusal::JoinMismatch { .. } => "JoinMismatch",
+        }
+    }
+}
+
+/// A point on the network that is not an end: joining there would make a
+/// junction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Contact {
+    /// A world piece inside a chain, or a world chain end a committed path
+    /// extended.
+    Piece { piece: usize, chain: usize },
+    /// An end of a committed path that is no longer a chain end: a later
+    /// path continued from it.
+    Committed { path: usize, end: u8 },
+    /// A point between the ends of a committed path, on `segment`.
+    Path { path: usize, segment: usize },
+}
+
+/// How a draft end touches the network: a join, an interior contact, or
+/// free.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum End {
+    Free,
+    Join(Join),
+    Interior(Contact),
+}
+
+/// The grade colour band of a segment (colour is never the only channel:
+/// the percentage is shown too).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GradeBand {
+    Green,
+    Yellow,
+    Red,
+}
+
+/// The band for a grade (rise over run, unsigned).
+pub fn grade_band(grade: f64) -> GradeBand {
+    if grade > MAX_GRADE {
+        GradeBand::Red
+    } else if grade > EASY_GRADE {
+        GradeBand::Yellow
+    } else {
+        GradeBand::Green
+    }
+}
+
+/// A chain: one from the world, or one a committed path belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum ChainRef {
+    World(usize),
+    Committed(usize),
+}
+
+/// A point a click could snap to, and the end it would make.
+pub type Candidate = (WorldPoint, End);
+
+/// The track network's topology as committed paths changed it: which chains
+/// are joined, which ends are still free, which stations are attached. The
+/// client core keeps one for its drafts; the session keeps the authoritative
+/// one.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Network {
+    /// Chain references by group: each committed path merges the groups of
+    /// the chains its ends join.
+    groups: Vec<(ChainRef, usize)>,
+    /// Stations a commit attached, with the group of their chain.
+    attached: Vec<(usize, usize)>,
+    /// World chain ends a commit extended: interior now.
+    extended: Vec<usize>,
+    /// Ends of committed paths that are still chain ends: point, path, end.
+    live_ends: Vec<(WorldPoint, usize, u8)>,
+    /// Ends of committed paths a later path continued from: interior now.
+    consumed_ends: Vec<(WorldPoint, usize, u8)>,
+    /// The points of each committed path, by commit index.
+    paths: Vec<Vec<WorldPoint>>,
+    commits: usize,
+}
+
+impl Network {
+    /// How many paths have been committed.
+    pub fn commits(&self) -> usize {
+        self.commits
+    }
+
+    /// The points of each committed path, oldest first.
+    pub fn paths(&self) -> &[Vec<WorldPoint>] {
+        &self.paths
+    }
+
+    /// The points a click at `at` could snap to: legal ends (joins), then
+    /// interior contacts (which only a refusal names). Each is listed with
+    /// its position; a committed path contributes its nearest point to `at`.
+    pub fn snap_candidates(
+        &self,
+        at: WorldPoint,
+        world: &dyn TrackWorld,
+    ) -> (Vec<Candidate>, Vec<Candidate>) {
+        let mut legal: Vec<(WorldPoint, End)> = Vec::new();
+        let mut interior: Vec<(WorldPoint, End)> = Vec::new();
+        for target in world.targets() {
+            match target.kind {
+                TargetKind::ChainEnd { piece, chain } if self.extended.contains(&piece) => {
+                    interior.push((target.at, End::Interior(Contact::Piece { piece, chain })))
+                }
+                TargetKind::ChainEnd { piece, chain } => {
+                    legal.push((target.at, End::Join(Join::ChainEnd { piece, chain })))
+                }
+                TargetKind::InteriorPiece { piece, chain } => {
+                    interior.push((target.at, End::Interior(Contact::Piece { piece, chain })))
+                }
+                TargetKind::StationPoint { station, .. }
+                    if self.attached.iter().any(|(s, _)| *s == station) => {}
+                TargetKind::StationPoint { station, point } => {
+                    legal.push((target.at, End::Join(Join::Station { station, point })))
+                }
+            }
+        }
+        for (point, path, end) in &self.live_ends {
+            legal.push((
+                *point,
+                End::Join(Join::CommittedEnd {
+                    path: *path,
+                    end: *end,
+                }),
+            ));
+        }
+        for (point, path, end) in &self.consumed_ends {
+            interior.push((
+                *point,
+                End::Interior(Contact::Committed {
+                    path: *path,
+                    end: *end,
+                }),
+            ));
+        }
+        // Every point along a committed path is a contact; its ends are
+        // listed above and win at equal distance.
+        for (path, points) in self.paths.iter().enumerate() {
+            for (segment, pair) in points.windows(2).enumerate() {
+                interior.push((
+                    nearest_on_segment(at, pair[0], pair[1]),
+                    End::Interior(Contact::Path { path, segment }),
+                ));
+            }
+        }
+        // Every point along a declared saved leg is a contact on the leg's
+        // nearer piece (the first at equal distance); the pieces themselves
+        // are listed above and win at equal distance.
+        for [a, b] in world.saved_legs() {
+            let nearer = if distance(at, a.at) <= distance(at, b.at) {
+                a
+            } else {
+                b
+            };
+            let contact = match nearer.kind {
+                TargetKind::ChainEnd { piece, chain }
+                | TargetKind::InteriorPiece { piece, chain } => Contact::Piece { piece, chain },
+                TargetKind::StationPoint { .. } => continue,
+            };
+            interior.push((nearest_on_segment(at, a.at, b.at), End::Interior(contact)));
+        }
+        (legal, interior)
+    }
+
+    /// Validates an order as the session applies it, with the ends the
+    /// client core would have given it:
+    /// - a join must name the target the client core snaps to at the path's
+    ///   end: the first legal target in `snap_candidates` order exactly
+    ///   there. At the start it may instead be the last path's live end
+    ///   there, which the client core takes as the next start after a
+    ///   commit. A join that names an interior contact at that point (an
+    ///   extended chain end, a continued committed end, an interior piece)
+    ///   is that contact. Any other join is `JoinMismatch`;
+    /// - a free end on a legal target is `JoinMismatch` (the client core
+    ///   would have joined it), and a free end on existing track (an
+    ///   interior contact, a committed path, or a declared leg of the saved
+    ///   chain, whose contact is the nearer piece) is that interior
+    ///   contact.
+    ///
+    /// The whole path is then validated as a draft with those ends, so the
+    /// design's rule order holds: geometry first, then `Unconnected`, then
+    /// `JunctionUnsupported`.
+    pub fn check_order(
+        &self,
+        path: &BuildTrackPath,
+        world: &dyn TrackWorld,
+    ) -> Result<(), Refusal> {
+        let (Some(&first), Some(&last)) = (path.points.first(), path.points.last()) else {
+            return Err(Refusal::TooShort { length: 0.0 });
+        };
+        let mut ends = [End::Free; 2];
+        for (index, (join, at)) in path.joins.iter().zip([first, last]).enumerate() {
+            let mismatch = Refusal::JoinMismatch { end: index as u8 };
+            let (legal, interior) = self.snap_candidates(at, world);
+            let Some(join) = join else {
+                // A free end: on a legal target it should have joined; on
+                // existing track it is an interior contact.
+                let near = |(target, _): &&Candidate| distance(*target, at) <= CONTACT_TOLERANCE;
+                if legal.iter().any(|candidate| near(&candidate)) {
+                    return Err(mismatch);
+                }
+                if let Some((_, end)) = interior
+                    .iter()
+                    .filter(near)
+                    .min_by(|a, b| distance(a.0, at).total_cmp(&distance(b.0, at)))
+                {
+                    ends[index] = *end;
+                }
+                continue;
+            };
+            let snapped = legal.iter().find(|(target, _)| *target == at);
+            let continuation = index == 0
+                && self.commits > 0
+                && *join
+                    == (Join::CommittedEnd {
+                        path: self.commits - 1,
+                        end: 1,
+                    })
+                && legal
+                    .iter()
+                    .any(|(target, end)| *end == End::Join(*join) && *target == at);
+            if snapped.is_some_and(|(_, end)| *end == End::Join(*join)) || continuation {
+                ends[index] = End::Join(*join);
+                continue;
+            }
+            if snapped.is_some() {
+                // The point is a legal target, but the client core would
+                // have joined the first one there, not this.
+                return Err(mismatch);
+            }
+            let contact = match *join {
+                Join::ChainEnd { piece, chain } => Contact::Piece { piece, chain },
+                Join::CommittedEnd { path, end } => Contact::Committed { path, end },
+                Join::Station { .. } => return Err(mismatch),
+            };
+            if !interior
+                .iter()
+                .any(|(target, end)| *end == End::Interior(contact) && *target == at)
+            {
+                return Err(mismatch);
+            }
+            ends[index] = End::Interior(contact);
+        }
+        self.validate(&path.points, ends, world)
+    }
+
+    /// Validates a whole draft. The first failing rule, in the design's
+    /// table order, is the refusal.
+    pub fn validate(
+        &self,
+        points: &[WorldPoint],
+        ends: [End; 2],
+        world: &dyn TrackWorld,
+    ) -> Result<(), Refusal> {
+        if points.len() < 2 {
+            return Err(Refusal::TooShort { length: 0.0 });
+        }
+        validate_geometry(points, world, true)?;
+        let joined = |end: End| matches!(end, End::Join(_));
+        if !joined(ends[0]) && !joined(ends[1]) {
+            return Err(Refusal::Unconnected);
+        }
+        for end in ends {
+            if let End::Interior(contact) = end {
+                return Err(Refusal::JunctionUnsupported { contact });
+            }
+        }
+        if let [End::Join(Join::Station { station: a, .. }), End::Join(Join::Station { station: b, .. })] =
+            ends
+        {
+            if a == b {
+                return Err(Refusal::LoopUnsupported);
+            }
+        }
+        let (a, b) = (self.group_of(ends[0]), self.group_of(ends[1]));
+        if a.is_some() && a == b {
+            return Err(Refusal::LoopUnsupported);
+        }
+        Ok(())
+    }
+
+    fn find(&self, chain: ChainRef) -> Option<usize> {
+        self.groups
+            .iter()
+            .find(|(c, _)| *c == chain)
+            .map(|(_, g)| *g)
+    }
+
+    /// The chain group an end belongs to, if it touches a chain. A world
+    /// chain no commit touched has its own group, distinct from every
+    /// recorded one.
+    fn group_of(&self, end: End) -> Option<usize> {
+        match end {
+            End::Join(Join::ChainEnd { chain, .. }) => Some(
+                self.find(ChainRef::World(chain))
+                    .unwrap_or(usize::MAX - chain),
+            ),
+            End::Join(Join::Station { station, .. }) => self
+                .attached
+                .iter()
+                .find(|(s, _)| *s == station)
+                .map(|(_, g)| *g),
+            End::Join(Join::CommittedEnd { path, .. }) => self.find(ChainRef::Committed(path)),
+            End::Free | End::Interior(_) => None,
+        }
+    }
+
+    /// Records a committed path: it and the chains its ends touch become
+    /// one group; its ends become chain ends unless they continue one.
+    pub fn record(&mut self, path: &BuildTrackPath) {
+        let index = self.commits;
+        self.commits += 1;
+        // Group ids are commit indices: unique, and apart from the ids of
+        // untouched world chains (`usize::MAX - chain`).
+        let group = index;
+        let touched: Vec<usize> = path
+            .joins
+            .iter()
+            .flatten()
+            .filter_map(|join| self.group_of(End::Join(*join)))
+            .collect();
+        for old in touched {
+            for entry in self.groups.iter_mut() {
+                if entry.1 == old {
+                    entry.1 = group;
+                }
+            }
+            for entry in self.attached.iter_mut() {
+                if entry.1 == old {
+                    entry.1 = group;
+                }
+            }
+        }
+        self.groups.push((ChainRef::Committed(index), group));
+        self.paths.push(path.points.clone());
+        let last = path.points.len() - 1;
+        for (end, join) in path.joins.iter().enumerate() {
+            let at = path.points[if end == 0 { 0 } else { last }];
+            match join {
+                Some(Join::ChainEnd { piece, chain }) => {
+                    self.extended.push(*piece);
+                    if self.find(ChainRef::World(*chain)).is_none() {
+                        self.groups.push((ChainRef::World(*chain), group));
+                    }
+                }
+                Some(Join::CommittedEnd { path, end }) => {
+                    if let Some(found) = self
+                        .live_ends
+                        .iter()
+                        .position(|(_, p, e)| (*p, *e) == (*path, *end))
+                    {
+                        let consumed = self.live_ends.remove(found);
+                        self.consumed_ends.push(consumed);
+                    }
+                }
+                // The station is attached; its point stays the chain's end.
+                Some(Join::Station { station, .. }) => {
+                    self.attached.push((*station, group));
+                    self.live_ends.push((at, index, end as u8));
+                }
+                None => self.live_ends.push((at, index, end as u8)),
+            }
+        }
+    }
+}
+
+/// The declared parts of a session's track site that the decoded world does
+/// not provide yet: building footprints and the connection points of
+/// stations with no attached track. Both are boot inputs (empty by
+/// default); deriving them from the save's markers is later C5 work.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TrackSite {
+    pub footprints: Vec<Footprint>,
+    /// Connection points; each target's kind must be
+    /// [`TargetKind::StationPoint`].
+    pub stations: Vec<SnapTarget>,
+}
+
+/// The world a session's track is validated against: its terrain grid, its
+/// saved chain and its [`TrackSite`].
+#[derive(Debug, Clone, Copy)]
+pub struct SessionTrackWorld<'a> {
+    pub terrain: &'a HeightGrid,
+    /// The saved chain's pieces in travel order, with their world points
+    /// (the piece anchor `(+12, +16)` read as world `(x, z)`).
+    pub chain: &'a [(usize, WorldPoint)],
+    pub site: &'a TrackSite,
+}
+
+impl SessionTrackWorld<'_> {
+    /// The cell under `at` and the fractional offsets in it, if the point
+    /// lies on the grid.
+    fn cell(&self, at: WorldPoint) -> Option<(usize, usize, f64, f64)> {
+        let (col, row) = (at[0] / TERRAIN_CELL_UNITS, at[1] / TERRAIN_CELL_UNITS);
+        let inside = |value: f64, count: usize| {
+            value.is_finite() && value >= 0.0 && value < count.saturating_sub(1) as f64
+        };
+        if !inside(row, self.terrain.rows) || !inside(col, self.terrain.cols) {
+            return None;
+        }
+        Some((row as usize, col as usize, row.fract(), col.fract()))
+    }
+
+    /// The three corners of the triangle under a point: the decoded sampler
+    /// splits each cell along the diagonal from `(row, col)` to
+    /// `(row + 1, col + 1)`.
+    fn triangle(&self, r: usize, c: usize, v: f64, u: f64) -> [f64; 3] {
+        let get = |r, c| f64::from(self.terrain.get(r, c));
+        let side = if u >= v { get(r, c + 1) } else { get(r + 1, c) };
+        [get(r, c), side, get(r + 1, c + 1)]
+    }
+}
+
+impl TrackWorld for SessionTrackWorld<'_> {
+    fn targets(&self) -> Vec<SnapTarget> {
+        let last = self.chain.len().saturating_sub(1);
+        let mut targets = self.site.stations.clone();
+        for (index, (piece, at)) in self.chain.iter().enumerate() {
+            let piece = *piece;
+            targets.push(SnapTarget {
+                at: *at,
+                kind: if index == 0 || index == last {
+                    TargetKind::ChainEnd { piece, chain: 0 }
+                } else {
+                    TargetKind::InteriorPiece { piece, chain: 0 }
+                },
+            });
+        }
+        targets
+    }
+
+    /// Consecutive pieces of the saved chain, in travel order.
+    fn saved_legs(&self) -> Vec<[SnapTarget; 2]> {
+        let targets: Vec<SnapTarget> = self
+            .targets()
+            .into_iter()
+            .filter(|target| !matches!(target.kind, TargetKind::StationPoint { .. }))
+            .collect();
+        targets.windows(2).map(|pair| [pair[0], pair[1]]).collect()
+    }
+
+    fn inside_map(&self, at: WorldPoint) -> bool {
+        self.cell(at).is_some()
+    }
+
+    /// Declared point rule (design, validation table): water if any corner
+    /// of the triangle under the point is water by the terrain PNG's rule
+    /// (height 0 or NaN). A point off the grid counts as water.
+    fn is_water(&self, at: WorldPoint) -> bool {
+        let Some((r, c, v, u)) = self.cell(at) else {
+            return true;
+        };
+        self.triangle(r, c, v, u)
+            .iter()
+            .any(|height| height.is_nan() || *height == 0.0)
+    }
+
+    /// The decoded sampler's plane height; 0 off the grid.
+    fn height(&self, at: WorldPoint) -> f64 {
+        let Some((r, c, v, u)) = self.cell(at) else {
+            return 0.0;
+        };
+        let [start, side, end] = self.triangle(r, c, v, u);
+        start + u.max(v) * (side - start) + u.min(v) * (end - side)
+    }
+
+    fn footprints(&self) -> Vec<Footprint> {
+        self.site.footprints.clone()
+    }
+}
+
+/// The rules a draft must already meet while it is being laid: every rule
+/// except the end in water, the minimum length and topology, which only a
+/// commit can settle.
+pub fn validate_prefix(points: &[WorldPoint], world: &dyn TrackWorld) -> Result<(), Refusal> {
+    validate_geometry(points, world, false)
+}
+
+/// The geometric rules, in the design's table order: map, water, buildings,
+/// grade, turns, length, self-overlap.
+/// With `full`, the end in water and the minimum length are checked too.
+fn validate_geometry(
+    points: &[WorldPoint],
+    world: &dyn TrackWorld,
+    full: bool,
+) -> Result<(), Refusal> {
+    if let Some(point) = points.iter().position(|p| !world.inside_map(*p)) {
+        return Err(Refusal::OutsideMap { point });
+    }
+    let ends: &[usize] = if full { &[0, points.len() - 1] } else { &[0] };
+    for &point in ends {
+        if world.is_water(points[point]) {
+            return Err(Refusal::InWater { point });
+        }
+    }
+    let footprints = world.footprints();
+    for (segment, pair) in points.windows(2).enumerate() {
+        for footprint in &footprints {
+            if segment_crosses_polygon(pair[0], pair[1], &footprint.polygon) {
+                return Err(Refusal::CrossesFootprint {
+                    slot: footprint.slot,
+                    building_type: footprint.building_type.clone(),
+                    provenance: footprint.provenance,
+                    segment,
+                });
+            }
+        }
+    }
+    for (segment, pair) in points.windows(2).enumerate() {
+        let grade = steepest_grade(pair[0], pair[1], world);
+        if grade > MAX_GRADE {
+            return Err(Refusal::TooSteep { segment, grade });
+        }
+    }
+    for (index, triple) in points.windows(3).enumerate() {
+        let degrees = turn_degrees(triple[0], triple[1], triple[2]);
+        if degrees > MAX_TURN_DEGREES {
+            return Err(Refusal::TooSharp {
+                vertex: index + 1,
+                degrees,
+            });
+        }
+    }
+    let length: f64 = points.windows(2).map(|p| distance(p[0], p[1])).sum();
+    if full && length < MIN_TRACK_LENGTH {
+        return Err(Refusal::TooShort { length });
+    }
+    if length > MAX_TRACK_LENGTH {
+        return Err(Refusal::TooLong { length });
+    }
+    let segments = points.len().saturating_sub(1);
+    for i in 0..segments {
+        for j in i + 2..segments {
+            if segments_intersect(points[i], points[i + 1], points[j], points[j + 1]) {
+                return Err(Refusal::SelfOverlap { segments: [i, j] });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The steepest grade between consecutive samples along a segment, sampled
+/// at most `BUILD_STEP_UNITS` apart.
+pub fn steepest_grade(a: WorldPoint, b: WorldPoint, world: &dyn TrackWorld) -> f64 {
+    let length = distance(a, b);
+    let steps = (length / BUILD_STEP_UNITS).ceil().max(1.0) as usize;
+    let at = |i: usize| {
+        let t = i as f64 / steps as f64;
+        [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+    };
+    let run = length / steps as f64;
+    if run == 0.0 {
+        return 0.0;
+    }
+    (0..steps)
+        .map(|i| (world.height(at(i + 1)) - world.height(at(i))).abs() / run)
+        .fold(0.0, f64::max)
+}
+
+/// The turn at `b` between `a→b` and `b→c`, in degrees (0 is straight on).
+pub fn turn_degrees(a: WorldPoint, b: WorldPoint, c: WorldPoint) -> f64 {
+    let u = [b[0] - a[0], b[1] - a[1]];
+    let v = [c[0] - b[0], c[1] - b[1]];
+    let cross = u[0] * v[1] - u[1] * v[0];
+    let dot = u[0] * v[0] + u[1] * v[1];
+    cross.atan2(dot).abs().to_degrees()
+}
+
+fn orientation(a: WorldPoint, b: WorldPoint, c: WorldPoint) -> f64 {
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+}
+
+fn on_segment(a: WorldPoint, b: WorldPoint, p: WorldPoint) -> bool {
+    p[0] >= a[0].min(b[0])
+        && p[0] <= a[0].max(b[0])
+        && p[1] >= a[1].min(b[1])
+        && p[1] <= a[1].max(b[1])
+}
+
+/// Whether two closed segments share a point (touching counts).
+pub fn segments_intersect(a: WorldPoint, b: WorldPoint, c: WorldPoint, d: WorldPoint) -> bool {
+    let (o1, o2) = (orientation(a, b, c), orientation(a, b, d));
+    let (o3, o4) = (orientation(c, d, a), orientation(c, d, b));
+    if ((o1 > 0.0 && o2 < 0.0) || (o1 < 0.0 && o2 > 0.0))
+        && ((o3 > 0.0 && o4 < 0.0) || (o3 < 0.0 && o4 > 0.0))
+    {
+        return true;
+    }
+    (o1 == 0.0 && on_segment(a, b, c))
+        || (o2 == 0.0 && on_segment(a, b, d))
+        || (o3 == 0.0 && on_segment(c, d, a))
+        || (o4 == 0.0 && on_segment(c, d, b))
+}
+
+/// The point of segment `a→b` nearest to `p`.
+pub fn nearest_on_segment(p: WorldPoint, a: WorldPoint, b: WorldPoint) -> WorldPoint {
+    let d = [b[0] - a[0], b[1] - a[1]];
+    let length2 = d[0] * d[0] + d[1] * d[1];
+    if length2 == 0.0 {
+        return a;
+    }
+    let t = (((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / length2).clamp(0.0, 1.0);
+    [a[0] + d[0] * t, a[1] + d[1] * t]
+}
+
+/// Whether a point lies inside a polygon (even-odd rule).
+pub fn inside_polygon(p: WorldPoint, polygon: &[WorldPoint]) -> bool {
+    let mut inside = false;
+    let n = polygon.len();
+    for i in 0..n {
+        let (a, b) = (polygon[i], polygon[(i + 1) % n]);
+        if (a[1] > p[1]) != (b[1] > p[1]) {
+            let x = a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]);
+            if p[0] < x {
+                inside = !inside;
+            }
+        }
+    }
+    inside
+}
+
+/// Whether a segment touches a polygon: crosses or touches an edge, or lies
+/// inside it.
+pub fn segment_crosses_polygon(a: WorldPoint, b: WorldPoint, polygon: &[WorldPoint]) -> bool {
+    let n = polygon.len();
+    (0..n).any(|i| segments_intersect(a, b, polygon[i], polygon[(i + 1) % n]))
+        || inside_polygon(a, polygon)
+        || inside_polygon(b, polygon)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A 3 × 3 corner grid (two cells a side) with one water corner at
+    /// row 0, column 1.
+    fn grid() -> HeightGrid {
+        let heights = vec![10.0, 0.0, 10.0, 20.0, 30.0, 10.0, 10.0, 10.0, 10.0];
+        HeightGrid {
+            offset: 0,
+            rows: 3,
+            cols: 3,
+            nan_cells: 0,
+            zero_cells: 1,
+            heights,
+        }
+    }
+
+    fn with_world<T>(check: impl FnOnce(&SessionTrackWorld) -> T) -> T {
+        let terrain = grid();
+        let site = TrackSite::default();
+        let world = SessionTrackWorld {
+            terrain: &terrain,
+            chain: &[],
+            site: &site,
+        };
+        check(&world)
+    }
+
+    #[test]
+    fn the_terrain_rules_follow_the_decoded_sampler() {
+        let at = |col: f64, row: f64| [col * TERRAIN_CELL_UNITS, row * TERRAIN_CELL_UNITS];
+        with_world(|world| {
+            // Bounds: the grid's corner rows and columns, the last excluded.
+            assert!(world.inside_map(at(0.0, 0.0)));
+            assert!(world.inside_map(at(1.99, 1.99)));
+            assert!(!world.inside_map(at(2.0, 1.0)));
+            assert!(!world.inside_map(at(-0.01, 1.0)));
+            assert!(!world.inside_map([f64::NAN, 0.0]));
+            // Water: the triangle above the diagonal of cell (0, 0) holds
+            // the water corner (0, 1); the one below does not.
+            assert!(world.is_water(at(0.6, 0.2)));
+            assert!(!world.is_water(at(0.2, 0.6)));
+            assert!(world.is_water(at(2.5, 0.5)), "off the grid");
+            // A NaN corner is water as well.
+            let mut terrain = grid();
+            terrain.heights[1] = f32::NAN;
+            let site = TrackSite::default();
+            let nan = SessionTrackWorld {
+                terrain: &terrain,
+                chain: &[],
+                site: &site,
+            };
+            assert!(nan.is_water(at(0.6, 0.2)));
+            assert!(!nan.is_water(at(0.2, 0.6)));
+            // Height: the plane through the triangle's corners.
+            assert_eq!(world.height(at(0.0, 0.0)), 10.0);
+            assert_eq!(world.height(at(1.0, 1.0)), 30.0);
+            assert_eq!(world.height(at(0.0, 0.5)), 15.0);
+            // (u, v) = (0.5, 0.25): above the diagonal, corners 10, 0, 30.
+            assert!((world.height(at(0.5, 0.25)) - 12.5).abs() < 1e-9);
+            assert_eq!(world.height(at(5.0, 5.0)), 0.0, "off the grid");
+        });
+    }
+
+    #[test]
+    fn segments_intersect_handles_points_and_collinear_segments() {
+        let (a, b) = ([0.0, 0.0], [10.0, 0.0]);
+        // A point segment on, at the end of, and off a segment.
+        assert!(segments_intersect(a, b, [5.0, 0.0], [5.0, 0.0]));
+        assert!(segments_intersect(a, b, b, b));
+        assert!(!segments_intersect(a, b, [5.0, 1.0], [5.0, 1.0]));
+        // Two coincident points, and two distinct ones.
+        assert!(segments_intersect(a, a, a, a));
+        assert!(!segments_intersect(a, a, b, b));
+        // Collinear overlapping, touching end to end, and apart.
+        assert!(segments_intersect(a, b, [5.0, 0.0], [15.0, 0.0]));
+        assert!(segments_intersect(a, b, b, [20.0, 0.0]));
+        assert!(!segments_intersect(a, b, [11.0, 0.0], [20.0, 0.0]));
+        // Crossing and parallel.
+        assert!(segments_intersect(a, b, [5.0, -5.0], [5.0, 5.0]));
+        assert!(!segments_intersect(a, b, [0.0, 1.0], [10.0, 1.0]));
+    }
+}

@@ -5,7 +5,12 @@
 [#157](https://github.com/diegoami/rt3engine/issues/157)). It has no
 graphics, window, threads, wall clock or file access: hosts send it input
 events whose pointer positions are already world points `[x, z]` and whose
-timestamps come from the host's clock. Everything below is the engine's
+timestamps come from the host's clock. Since C5's first slice
+([#164](https://github.com/diegoami/rt3engine/issues/164)) the track types,
+the thresholds, the validation rules and the topology bookkeeping live in
+the engine (`engine::track`, [track-orders-v1.md](track-orders-v1.md)); the
+client core re-exports them and keeps the recogniser, the view, drafting
+and snapping. The rules below are unchanged. Everything below is the engine's
 **declared** model, not the original's; the original's grade, curvature and
 snapping rules are open (gaps G4 and G8).
 
@@ -54,8 +59,12 @@ pins the manifest's one dependency.
   chain end, an unattached station's connection point, or a free end of a
   path this tool committed. Only when none is in range does it snap to the
   nearest interior contact (an interior piece, an extended chain end, a
-  committed path's end that a later path continued from, or any point
-  between a committed path's ends), so that the refusal can name it.
+  committed path's end that a later path continued from, any point
+  between a committed path's ends, or any point on a saved leg the world
+  declares, whose contact is the leg's nearer piece), so that the refusal
+  can name it. The saved legs are the session's
+  ([track-orders-v1.md](track-orders-v1.md)); a world that declares none,
+  as in this crate's track-tool tests, snaps as before.
 - **Track tool**, with the design's outcomes (section 10, *each refusal
   reason*):
   - *Start.* A first click outside the map (`OutsideMap`), in water
@@ -98,14 +107,17 @@ pins the manifest's one dependency.
   contacts, every point between a committed path's ends is a contact, each
   commit merges the groups of the chains its ends touch, and its free and
   station ends become chain ends. The
-  engine's validator (C5) will re-check against the session's graph.
+  session re-checks every applied path with the same validator against its
+  own network ([track-orders-v1.md](track-orders-v1.md)).
 
 ## Not in this slice
 
 `NoCompany`, the Train tool, dispatch, undo, panels, the scene builder and
-persistence; turning `BuildTrackPath` into an engine session order (C5). The
-host's world (targets, water, heights, footprints) is a trait the tests
-implement synthetically.
+persistence. `BuildTrackPath` is an engine session order since #164; the
+core's order drafts are not yet sent to a session by a host. The host's
+world (targets, water, heights, footprints) is a trait: the track-tool
+tests implement it synthetically, and `Session::track_world()` implements
+it for a session (`tests/session_orders.rs`).
 
 ## Tests
 

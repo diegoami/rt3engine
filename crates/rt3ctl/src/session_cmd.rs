@@ -657,9 +657,15 @@ struct Line {
     state_sha256: String,
 }
 
+/// The log form of an order. The CLI applies only `set-horizon`, so that is
+/// the only form it writes or reads (`order_from_json`); track paths join
+/// the log with the client's orders (later C5 work).
 fn order_json(order: &SessionOrder) -> Value {
     match order {
         SessionOrder::SetHorizon { months } => json!({"set-horizon": {"months": months}}),
+        SessionOrder::BuildTrackPath(_) => {
+            unreachable!("rt3ctl sim session applies only set-horizon orders")
+        }
     }
 }
 
@@ -1193,6 +1199,9 @@ fn set_horizon(command: &SessionCommand, months: Option<u32>) -> Result<(), Refu
                     text(current),
                     text(requested)
                 ))
+            }
+            OrderRefusal::Track(refusal) => {
+                unreachable!("set-horizon is never refused by the track model: {refusal:?}")
             }
         })?;
     let seq = session.orders().len() as u64;
