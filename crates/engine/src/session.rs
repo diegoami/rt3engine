@@ -574,6 +574,37 @@ impl Session {
         self.player_route.as_ref()
     }
 
+    /// After an undo that keeps a dispatched route: a point the route shares
+    /// with the removed path may carry that path's id (the chain walk keeps
+    /// the id of the part walked first). The route runs on surviving track,
+    /// so dispatching its stops again on the reduced network gives the same
+    /// points; their ids replace the route's and the trip's, keeping the
+    /// trip's progress.
+    fn relabel_kept_route(&mut self) {
+        let Some(stops) = self.player_stops.clone() else {
+            return;
+        };
+        let Some((path, schedule)) = &self.player_route else {
+            return;
+        };
+        let dwell = schedule.stops[0].dwell_ticks;
+        let Ok((fresh, _)) = self.dispatch(0, &stops, dwell) else {
+            return;
+        };
+        debug_assert_eq!(fresh.points, path.points, "a kept route's points survive");
+        if fresh.points != path.points {
+            return;
+        }
+        if let Some((path, _)) = &mut self.player_route {
+            path.pieces = fresh.pieces.clone();
+        }
+        if let Some(train) = &mut self.player_train {
+            if train.movement.path.points == fresh.points {
+                train.movement.path.pieces = fresh.pieces;
+            }
+        }
+    }
+
     /// True if the player's dispatched route runs along the network's last
     /// path: the route's span on its chain, from its lowest to its highest
     /// stop point, shares a segment with the path. A route touching the
@@ -1012,6 +1043,8 @@ impl Session {
                     self.player_route = cleared.route;
                     self.player_train = cleared.train;
                     self.player_stops = cleared.stops;
+                } else {
+                    self.relabel_kept_route();
                 }
             }
         }

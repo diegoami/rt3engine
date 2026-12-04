@@ -34,8 +34,9 @@ the path starts, does not.
 
 The boot route runs on the saved chain only, and so does the competitor, so
 neither blocks an undo. Every build clears the player's route, so a route
-present at an undo was always dispatched on the current network. Its stops
-are placed on the current chains.
+present at an undo was dispatched on the current network, or kept by an
+earlier undo from a larger one. Either way it runs on the current track:
+its stops are placed on the current chains.
 
 **What undo gives back.** A build clears the player's route and trip
 ([dispatch-orders-v1.md](dispatch-orders-v1.md)) and keeps what it cleared:
@@ -47,6 +48,11 @@ undone:
   start counters are unchanged: a build never moves them.
 - If an `AssignSchedule` came after the build, and its route does not run
   along the path, that route stays and what the build cleared is dropped.
+  Where the route touches the removed path, the shared point may carry that
+  path's id, because the chain walk keeps the id of the part it walks
+  first. The route's stops are dispatched again on the reduced network,
+  which gives the same points. Their ids replace those of the route and
+  of the trip in progress, and the trip keeps its progress.
 
 So build followed by undo at the same tick restores everything except the
 log. The session digest covers the order count and lines, so the two
@@ -89,12 +95,23 @@ chain and helpers of the dispatch tests.
     trip;
   - routes `[5, 1]`, `[1, 7]` and `[5, 1, 6]` (onto the extension only
     between its middle stops) refuse it with `TrainOnTrack`.
+- `a_kept_route_names_only_surviving_track`: a bridge from the saved
+  chain's end joins B's end of the path between the stations, and the
+  chain walk gives B the bridge's id. A route from B to A survives the
+  bridge's undo. Its route and trip then name B by the path's id, at the
+  same progress. The route equals one dispatched without the bridge, and
+  the trip completes.
+- `a_given_back_route_keeps_its_track`: a route B, A, B is cleared by a
+  second build, and that build's undo gives it back. Two more undo attempts,
+  ticks apart, are each `TrainOnTrack`.
 - `undo_without_a_path_is_refused`: `NothingToRemove` at boot, and again
   after two paths are undone.
 - `the_digest_covers_the_undo_and_replay_revalidates_it`: a log with a
   build and an undo replays to the same digest and network. Without the
-  undo it replays to another digest. With a schedule inserted between the
-  two, the undo is refused at its index with `TrainOnTrack`.
+  undo it replays to another digest. Two histories that differ only in the
+  undo's tick, with the network and every other line of the text equal,
+  have different digests. With a schedule inserted between the build and
+  the undo, the undo is refused at its index with `TrainOnTrack`.
 
 Each of these mutations fails a test:
 
@@ -105,7 +122,11 @@ Each of these mutations fails a test:
 - a touching route counted as running along the path;
 - the span taken from the first and last stops only;
 - the first path removed instead of the last;
-- the order text left empty.
+- the order text left empty;
+- a kept route's ids left as they were;
+- the stops not given back;
+- the stops cleared by a refused undo;
+- the undo line left out of the hash.
 
 ## Not in this slice
 

@@ -8,7 +8,7 @@ use engine::movement::Path;
 use engine::schedule::{Consist, Schedule, Station, Stop};
 use engine::session::{
     Refusal, ReplayError, Session, SessionOrder, SessionRules, StationAttachment, TimedOrder,
-    UndoRefusal,
+    UndoRefusal, BUILT_PIECE_BASE,
 };
 use engine::track::{
     BuildTrackPath, Footprint, Join, Network, Provenance, SnapTarget, TargetKind, TrackSite,
@@ -431,6 +431,63 @@ fn a_route_beside_the_last_path_allows_undo() {
     }
 }
 
+/// A bridge from the saved chain's end to B's end of the path between the
+/// stations: the chain walk gives B the bridge's id. A route from B to A
+/// keeps running through the bridge's undo, and its route and trip then
+/// name B by the surviving path's id, as a route dispatched without the
+/// bridge does.
+#[test]
+fn a_kept_route_names_only_surviving_track() {
+    let bridge = build(
+        &[CHAIN_END, B0],
+        [chain_end(3), Some(Join::CommittedEnd { path: 0, end: 1 })],
+    );
+    let mut session = session();
+    session.apply(between_stations()).expect("the path");
+    session.apply(bridge).expect("the bridge");
+    session.apply(assign(&[1, 0], 5)).expect("B to A");
+    let b_on_bridge = BUILT_PIECE_BASE + 3 + 1;
+    assert_eq!(session.player_route().unwrap().0.pieces[0], b_on_bridge);
+    session.step_ticks(2);
+    let progress = session.player_train().clone().expect("the trip").movement;
+    session.apply(UNDO).expect("the bridge's undo");
+    let b = BUILT_PIECE_BASE + 2;
+    let (path, _) = session.player_route().expect("the kept route");
+    assert_eq!(path.pieces, [b, BUILT_PIECE_BASE + 1, BUILT_PIECE_BASE]);
+    let movement = session.player_train().clone().expect("the trip").movement;
+    assert_eq!(movement.position().0, b);
+    assert_eq!(
+        (movement.tick, movement.distance),
+        (progress.tick, progress.distance)
+    );
+    assert!(!session.state_line().contains(&b_on_bridge.to_string()));
+    let mut fresh = self::session();
+    fresh.apply(between_stations()).expect("the path");
+    fresh.apply(assign(&[1, 0], 5)).expect("B to A");
+    assert_eq!(session.player_route(), fresh.player_route());
+    run_one_trip(&mut session, 800);
+}
+
+/// A dispatched route given back by an undo still blocks the undo of the
+/// path it runs on, at every later attempt.
+#[test]
+fn a_given_back_route_keeps_its_track() {
+    let mut session = session();
+    session.apply(between_stations()).expect("the path");
+    session.apply(assign(&[1, 0, 1], 5)).expect("B, A and back");
+    session.apply(free_extension()).expect("the extension");
+    session.step_ticks(10);
+    session.apply(UNDO).expect("the extension's undo");
+    assert!(session.player_route().is_some());
+    for _ in 0..2 {
+        assert_eq!(
+            refused(&mut session, UNDO),
+            UndoRefusal::TrainOnTrack { train: 0 }
+        );
+        session.step_ticks(3);
+    }
+}
+
 #[test]
 fn undo_without_a_path_is_refused() {
     let mut session = session();
@@ -468,6 +525,24 @@ fn the_digest_covers_the_undo_and_replay_revalidates_it() {
             order: assign(&[0, 1], 5),
         },
     );
+    // Histories that differ only in the undo's tick, with every other line
+    // of the text equal, have different digests.
+    let undone_at = |tick: u64| {
+        let mut session = self::session();
+        session.apply(between_stations()).expect("the path");
+        session.apply(free_extension()).expect("the extension");
+        session.step_ticks(tick);
+        session.apply(UNDO).expect("the undo");
+        session.step_ticks(7 - tick);
+        session
+    };
+    let (one, two) = (undone_at(1), undone_at(2));
+    assert_eq!(*one.network(), *two.network());
+    assert_eq!(
+        without_orders(&one.state_line()),
+        without_orders(&two.state_line())
+    );
+    assert_ne!(one.state_digest(), two.state_digest());
     assert_eq!(
         Session::replay(session_with(GRID, site(30.0)), &altered, session.tick()).unwrap_err(),
         ReplayError::Refused {

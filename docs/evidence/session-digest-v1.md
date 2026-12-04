@@ -45,8 +45,9 @@ design's section 5 ([m9-client-ui.md](../m9-client-ui.md)):
   player's schedule (since #167). `AssignSchedule` (since #167) binds the
   player's train to a chain, and is refused with `Dispatch(reason)`
   ([dispatch-orders-v1.md](dispatch-orders-v1.md)). `RemoveLastBuild`
-  (since #170) removes the last path and gives back the route and trip its
-  build cleared, and is refused with `Undo(reason)`
+  (since #170) removes the last path and, if the player has no route, gives
+  back the route and trip its build cleared. It is refused with
+  `Undo(reason)`
   ([undo-orders-v1.md](undo-orders-v1.md)).
   `SetHorizon {months}` raises the horizon (`None` removes it). It is
   refused with `HorizonNotRaised` unless it raises the months the session may
