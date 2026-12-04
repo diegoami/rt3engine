@@ -16,6 +16,7 @@ session snapshot digest in [session-digest-v1.md](session-digest-v1.md).
 | `init --save S --months N [--seed N] [--station slot:label]... [--saved-route] [--saved-consist]` | boots the session as `sim boot` does, at tick 0 | a new log holding only its header, then a new checkpoint |
 | `step --ticks N` | resumes and steps `N` ticks, stopping at the horizon | the checkpoint |
 | `set-horizon --months M\|none` | resumes and applies `SetHorizon` at the current tick | a log line, then the checkpoint |
+| `order --order '<json>'` | resumes and applies any order, given in its log form (below), at the current tick (#181) | a log line, then the checkpoint |
 | `resume [--json]` | resumes and reports tick, month, horizon, order count and digest | nothing |
 | `recover` | rolls the checkpoint forward over log lines committed after it | the checkpoint, after syncing the log |
 
@@ -82,11 +83,44 @@ Each order line after the header has exactly the fields:
 - `at_tick`, the session tick the order was applied at;
 - `checkpoint_sha256`, the SHA-256 of the checkpoint file the line was
   appended against;
-- `order`, today only `{"set-horizon": {"months": M or null}}`;
+- `order`, the order in its log form (below);
 - `state_sha256`, the digest just after the order.
 
 Both digests must be 64 lower-case hex digits; that is checked before any
-boot. Order lines are numbered from 1 after the header, as their `seq`; a
+boot.
+
+**Order forms** (#181). An order is an object with one member, named as the
+order's canonical text names it, holding exactly the members below. Keys are
+sorted, as everywhere in the log.
+
+| Order | Form |
+|---|---|
+| `SetHorizon` | `{"set-horizon":{"months":M}}`, `M` a whole number or `null` (unbounded) |
+| `BuildTrackPath` | `{"build-track-path":{"joins":[J,J],"points":[[x,z],…]}}` |
+| `AssignSchedule` | `{"assign-schedule":{"dwell_ticks":D,"stops":[S,…],"train":T}}` |
+| `BuyTrain` | `{"buy-train":{"cars":["…",…],"locomotive":"…"}}` |
+| `RemoveLastBuild` | `{"remove-last-build":{}}` |
+
+A join `J` (start, then end) is `null` for a free end, or one of
+`{"chain-end":{"chain":C,"piece":P}}`, `{"station":{"point":N,"station":S}}`
+and `{"committed-end":{"end":E,"path":P}}`. A coordinate is a JSON number
+written as a float, with a fraction or an exponent (`1.0`, `1e21`). The log
+writes every coordinate that way, in the shortest form that reads back to
+the same `f64` (`serde_json` with `float_roundtrip`), so a path round-trips
+bit for bit. Each order has one form: an integer coordinate, a member
+missing, extra or of another type, a whole number out of range (a station
+point above 255), an unknown join kind or an unknown order is refused, in
+the log as `LogMismatch` and as `--order` before anything is read or locked.
+`--order` must be exactly the canonical text the log line will hold, so it
+has one spelling too: the order read from it is written again and compared
+with the argument. That also refuses what `serde_json` alone would accept as
+another order or as a float: a member given twice (it keeps the last), a
+bare `-0` and a whole number past `u64` (it reads both as floats), spaces and
+other key orders. The refusal names the canonical text to write.
+
+The log stays version 1. A log written before #181 holds only `set-horizon`
+lines, which read as before. An older `rt3ctl` refuses a newer order as an
+unknown order (`LogMismatch`) rather than misreading it. Order lines are numbered from 1 after the header, as their `seq`; a
 message's "log line N" is order line N.
 
 ## Resume
@@ -192,7 +226,14 @@ reported as plain errors without a name.
 | `MapMismatch` | the recorded save is missing or hashes differently |
 | `InstallMissing` | no installation root, or the save's source map is not in it |
 | `BootFailed` | the recorded inputs no longer start a session (for example a changed catalogue) |
-| `HorizonNotRaised` | `set-horizon` does not raise the horizon (the engine's refusal) |
+| `HorizonNotRaised` | `set-horizon`, or `order` with a `set-horizon` form, does not raise the horizon (the engine's refusal) |
+| `TrackRefused` | the engine refuses an `order`'s `BuildTrackPath`; the detail is its `track::Refusal` (#181) |
+| `DispatchRefused` | the engine refuses an `AssignSchedule`; the detail is its `DispatchRefusal` |
+| `BuyRefused` | the engine refuses a `BuyTrain`; the detail is its `BuyRefusal` |
+| `UndoRefused` | the engine refuses a `RemoveLastBuild`; the detail is its `UndoRefusal` |
+
+A malformed `--order` (not JSON, or not an order's form) is an argument
+error, reported before anything is read, locked or booted.
 
 ## Checks
 
@@ -301,7 +342,53 @@ them; the pre-boot refusals run everywhere.
   digests), and the relative log path between directories (the same, a
   sibling, an ancestor, a descendant with a space, the root, and none
   without a shared root).
+- `client_orders_are_logged_and_resumed` (C5, #181) runs on a
+  `--saved-route` session, whose saved stations Bath and Gloucester are
+  attached to the saved chain, so a dispatch can name them. One process per
+  command:
+  - `UndoRefused: NothingToRemove` before any build;
+  - at tick 5, a spur from a chain end (the first a fixed search over chain
+    ends, headings and lengths finds accepted, so the test holds no
+    coordinate of the private map), then a purchase of the catalogue consist;
+  - at tick 8, `DispatchRefused: StopNotOnChain { station: 99 }`, then the
+    bought train 1 between Bath and Gloucester, dwell 5;
+  - at tick 18, the undo, accepted while the train runs, because the spur is
+    off its route.
+
+  Each refusal leaves both files byte-identical. After 7 more ticks,
+  `resume` replays the four lines against their digests and reports the
+  tick and the digest of a live in-memory session that applied the same
+  orders at the same ticks (`Session::from_save_with_saved_route` with the
+  same inputs). The log holds exactly the four forms sent, at ticks 5, 5,
+  8 and 18. A `TrainOnTrack` undo cannot be reached on the fixture: a path
+  between two attached stations would join the chain inside, which is
+  `JunctionUnsupported`. The engine's and the client core's tests cover it.
+- `a_malformed_order_is_refused_before_booting`: `--order` that is not
+  JSON, has an integer coordinate (`1`, `-0`, `18446744073709551616`), names
+  an unknown order, repeats a member (at the top or inside a join) or has a
+  space, and `order` without `--order`, are refused with no installation,
+  and no file appears (not even a lock file).
+- Unit tests `every_order_round_trips_through_its_log_form` (every order and
+  join kind, coordinates such as `0.1 + 0.2`, `-0.0` and `1e21` bit for bit,
+  canonical text) and `other_spellings_of_an_order_are_refused` (17 other
+  spellings) cover the order forms. `the_log_forms_are_pinned` holds each
+  form as literal text, every join kind included, in both directions, so a
+  member renamed in the writer and the reader together fails.
+  `the_order_argument_is_the_canonical_text` refuses repeated members (top
+  level and nested), `-0`, a whole number past `u64`, another key order, a
+  space and `1.50`.
 - Mutations, each caught by the tests above:
+  - accepting an integer coordinate, an extra member, or
+    `{"remove-last-build":null}` (`other_spellings_of_an_order_are_refused`);
+  - not comparing `--order` with its canonical text
+    (`the_order_argument_is_the_canonical_text` and
+    `a_malformed_order_is_refused_before_booting`);
+  - renaming the station join's `point` in the writer and the reader
+    (`the_log_forms_are_pinned`);
+  - swapping a chain end's piece and chain, or a path's two joins
+    (`every_order_round_trips_through_its_log_form`);
+  - naming a dispatch refusal as another kind
+    (`client_orders_are_logged_and_resumed`);
   - not comparing the checkpoint's month, horizon and finished flag
     (`tampered_records_are_refused_by_name`);
   - skipping the covered lines' `log_sha256` check (the same test);
@@ -341,6 +428,5 @@ covered there too ([session-digest-v1.md](session-digest-v1.md)).
 
 ## Not in this version
 
-- The client's build, buy and dispatch orders as session orders (C5).
 - The client's Save, Quit and Resume screens.
 - View state beside the checkpoint.

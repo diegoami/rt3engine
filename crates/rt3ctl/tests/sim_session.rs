@@ -14,7 +14,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use engine::company::{CompanyRules, CompetitorPolicy};
 use engine::schedule::Consist;
-use engine::session::{Session, SessionOrder, SessionRules};
+use engine::session::{SaveConsistMode, Session, SessionOrder, SessionRules};
+use engine::track::{BuildTrackPath, Join, TargetKind, TrackWorld, WorldPoint};
 use engine::world;
 use rt3_kit::save::{self, sha256};
 use rt3_kit::typed::{scan_family, CarType, Locomotive};
@@ -244,20 +245,19 @@ fn catalogue_consist(home: &Path) -> Consist {
     Consist::new(planet, &typed_cars)
 }
 
-/// The live reference: one in-memory session booted as `sim session init
-/// --months 2 --seed 7` boots it, run to tick 60, extended to four months
-/// there and run 30 more ticks, with no checkpoint or log in between.
-fn live_extended_run(home: &Path, save_path: &Path) -> Session {
+/// One in-memory session booted as `sim session init --months <months>
+/// --seed 7` boots it.
+fn live_session(home: &Path, save_path: &Path, months: u32) -> Session {
     let bytes = fs::read(save_path).unwrap();
     let save = save::from_bytes(&bytes).expect("save");
     let rules = SessionRules {
         ticks_per_month: 30,
-        months: 2,
+        months,
         seed: 7,
         company: CompanyRules::default(),
         policy: CompetitorPolicy::default(),
     };
-    let (mut session, _) = Session::from_save(
+    let (session, _) = Session::from_save(
         &save,
         world::load_cargo(home).expect("cargo"),
         catalogue_consist(home),
@@ -265,6 +265,14 @@ fn live_extended_run(home: &Path, save_path: &Path) -> Session {
         rules,
     )
     .expect("session");
+    session
+}
+
+/// The live reference: one in-memory session booted as `sim session init
+/// --months 2 --seed 7` boots it, run to tick 60, extended to four months
+/// there and run 30 more ticks, with no checkpoint or log in between.
+fn live_extended_run(home: &Path, save_path: &Path) -> Session {
+    let mut session = live_session(home, save_path, 2);
     session.step_ticks(60);
     session
         .apply(SessionOrder::SetHorizon { months: Some(4) })
@@ -1427,4 +1435,233 @@ fn a_data_path_link_is_refused() {
             );
         }
     }
+}
+
+/// A spur from a chain end of the fixture's saved chain that the session
+/// accepts: the first of a fixed search over the chain ends, eight headings
+/// and four lengths, so the test needs no coordinates of the private map.
+fn accepted_spur(session: &Session) -> BuildTrackPath {
+    let ends: Vec<(WorldPoint, usize, usize)> = session
+        .track_world()
+        .targets()
+        .iter()
+        .filter_map(|target| match target.kind {
+            TargetKind::ChainEnd { piece, chain } => Some((target.at, piece, chain)),
+            _ => None,
+        })
+        .collect();
+    for (at, piece, chain) in ends {
+        for length in [60.0, 120.0, 40.0, 200.0] {
+            for heading in 0..8 {
+                let angle = f64::from(heading) * std::f64::consts::FRAC_PI_4;
+                let path = BuildTrackPath {
+                    points: vec![
+                        at,
+                        [at[0] + length * angle.cos(), at[1] + length * angle.sin()],
+                    ],
+                    joins: [Some(Join::ChainEnd { piece, chain }), None],
+                };
+                let mut probe = session.clone();
+                if probe
+                    .apply(SessionOrder::BuildTrackPath(path.clone()))
+                    .is_ok()
+                {
+                    return path;
+                }
+            }
+        }
+    }
+    panic!("no spur from a chain end is accepted on the fixture");
+}
+
+/// The order's log form, as the `--order` argument.
+fn order_arg(value: &Value) -> String {
+    serde_json::to_string(value).unwrap()
+}
+
+/// One in-memory session booted as `sim session init --months <months>
+/// --seed 7 --saved-route` boots it: the saved route, whose stations are
+/// attached to the saved chain, with the catalogue consist.
+fn live_saved_route_session(home: &Path, save_path: &Path, months: u32) -> Session {
+    let bytes = fs::read(save_path).unwrap();
+    let save = save::from_bytes(&bytes).expect("save");
+    let rules = SessionRules {
+        ticks_per_month: 30,
+        months,
+        seed: 7,
+        company: CompanyRules::default(),
+        policy: CompetitorPolicy::default(),
+    };
+    let (session, _) = Session::from_save_with_saved_route(
+        &save,
+        world::load_cargo(home).expect("cargo"),
+        catalogue_consist(home),
+        SaveConsistMode::Declared,
+        rules,
+    )
+    .expect("saved-route session");
+    session
+}
+
+/// C5 (#181): the client's build, purchase, dispatch and undo go through
+/// `sim session order` into the log, one process each, at their ticks.
+/// `resume` replays the log line by line and reproduces the digest of the
+/// same orders applied in one process; each refusal is named and writes
+/// nothing.
+#[test]
+fn client_orders_are_logged_and_resumed() {
+    let Some((home, save)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping the client order log check");
+        return;
+    };
+    let temp = Temp::new("client-orders");
+    let pair = Pair::in_dir(&temp.path, Some(&home));
+    pair.ok(
+        "init",
+        &[
+            "--save",
+            save.to_str().expect("UTF-8 path"),
+            "--months",
+            "2",
+            "--seed",
+            "7",
+            "--saved-route",
+        ],
+    );
+    let mut live = live_saved_route_session(&home, &save, 2);
+    let consist = catalogue_consist(&home);
+    let slot = |session: &Session, label: &str| {
+        session
+            .station_attachments()
+            .iter()
+            .find(|attachment| attachment.label == label)
+            .unwrap_or_else(|| panic!("{label} is on the saved chain"))
+            .slot
+    };
+    let (bath, gloucester) = (slot(&live, "Bath"), slot(&live, "Gloucester"));
+
+    // An undo with nothing built is refused by name.
+    let undo = json!({"remove-last-build": {}});
+    let message = pair.refused("order", &["--order", &order_arg(&undo)], "UndoRefused");
+    assert!(message.contains("NothingToRemove"), "{message}");
+
+    pair.step(5);
+    live.step_ticks(5);
+    let spur = accepted_spur(&live);
+    let Some(Join::ChainEnd { piece, chain }) = spur.joins[0] else {
+        unreachable!("the spur starts at a chain end")
+    };
+    let build = json!({"build-track-path": {
+        "joins": [{"chain-end": {"chain": chain, "piece": piece}}, null],
+        "points": spur.points.iter().map(|[x, z]| json!([x, z])).collect::<Vec<_>>(),
+    }});
+    pair.ok("order", &["--order", &order_arg(&build)]);
+    live.apply(SessionOrder::BuildTrackPath(spur))
+        .expect("the spur");
+
+    let buy = json!({"buy-train": {"cars": consist.cars, "locomotive": consist.locomotive}});
+    pair.ok("order", &["--order", &order_arg(&buy)]);
+    live.apply(SessionOrder::BuyTrain {
+        locomotive: consist.locomotive.clone(),
+        cars: consist.cars.clone(),
+    })
+    .expect("buy");
+
+    pair.step(3);
+    live.step_ticks(3);
+    let off_chain = json!({"assign-schedule": {"dwell_ticks": 5, "stops": [bath, 99], "train": 1}});
+    let message = pair.refused(
+        "order",
+        &["--order", &order_arg(&off_chain)],
+        "DispatchRefused",
+    );
+    assert!(
+        message.contains("StopNotOnChain { station: 99 }"),
+        "{message}"
+    );
+    let dispatch = json!({"assign-schedule": {
+        "dwell_ticks": 5,
+        "stops": [bath, gloucester],
+        "train": 1,
+    }});
+    pair.ok("order", &["--order", &order_arg(&dispatch)]);
+    live.apply(SessionOrder::AssignSchedule {
+        train: 1,
+        stops: vec![bath, gloucester],
+        dwell_ticks: 5,
+    })
+    .expect("dispatch");
+
+    pair.step(10);
+    live.step_ticks(10);
+    // The spur is off the route between Bath and Gloucester, so the undo is
+    // accepted while the train runs.
+    pair.ok("order", &["--order", &order_arg(&undo)]);
+    live.apply(SessionOrder::RemoveLastBuild).expect("undo");
+    pair.step(7);
+    live.step_ticks(7);
+
+    let resumed = pair.resume();
+    assert_eq!(resumed["tick"], live.tick());
+    assert_eq!(resumed["orders"], 4);
+    assert_eq!(resumed["state_sha256"], hex(&live.state_digest()));
+    let lines = log_lines(&pair.log);
+    let logged: Vec<(Value, Value)> = lines[1..]
+        .iter()
+        .map(|line| (line["at_tick"].clone(), line["order"].clone()))
+        .collect();
+    assert_eq!(
+        logged,
+        [
+            (json!(5), build),
+            (json!(5), buy),
+            (json!(8), dispatch),
+            (json!(18), undo),
+        ]
+    );
+}
+
+/// #181: a malformed or non-canonical `--order` is refused before anything
+/// is read, locked or booted: no installation is needed and no file appears.
+#[test]
+fn a_malformed_order_is_refused_before_booting() {
+    let temp = Temp::new("malformed-order");
+    let pair = Pair::in_dir(&temp.path, None);
+    for (order, expected) in [
+        ("{not json", "--order: not JSON"),
+        (
+            r#"{"build-track-path":{"joins":[null,null],"points":[[1,2.0],[3.0,4.0]]}}"#,
+            "bad coordinate 1",
+        ),
+        (r#"{"sell-train":{}}"#, "unknown order \"sell-train\""),
+        // Spellings `serde_json` would otherwise read as another order or
+        // as a float (#181 round 1).
+        (
+            r#"{"build-track-path":{"joins":[null,null],"points":[[-0,2.0]]}}"#,
+            "write {\"build-track-path\":{\"joins\":[null,null],\"points\":[[-0.0,2.0]]}}",
+        ),
+        (
+            r#"{"build-track-path":{"joins":[null,null],"points":[[18446744073709551616,2.0]]}}"#,
+            "canonical form",
+        ),
+        (
+            r#"{"set-horizon":{"months":2,"months":4}}"#,
+            "canonical form",
+        ),
+        (
+            r#"{"build-track-path":{"joins":[null,{"chain-end":{"chain":0,"chain":1,"piece":3}}],"points":[[1.0,2.0]]}}"#,
+            "canonical form",
+        ),
+        (r#"{"remove-last-build": {}}"#, "canonical form"),
+    ] {
+        let message = pair.refused_or_missing("order", &["--order", order]);
+        assert!(message.contains(expected), "{order}: {message}");
+    }
+    let message = pair.refused_or_missing("order", &[]);
+    assert!(message.contains("--order is required"), "{message}");
+    assert_eq!(
+        fs::read_dir(&temp.path).unwrap().count(),
+        0,
+        "no file, not even a lock file, appears"
+    );
 }

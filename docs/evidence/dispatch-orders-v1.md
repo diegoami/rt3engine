@@ -178,9 +178,10 @@ Each of these mutations fails a test:
   ([undo-orders-v1.md](undo-orders-v1.md));
 - footprints and station points from the save's markers;
 - `NoCompany`;
-- CLI wiring; the client core's Train tool and dispatch are since #178
-  ([client-core-v1.md](client-core-v1.md));
 - the design's "one graph" agreement between the origin-rule and corner-edge
   graphs, which goes with the footprints slice.
 
-The CLI's session log reads and writes only `set-horizon`.
+The client core's Train tool drafts the dispatch since #178
+([client-core-v1.md](client-core-v1.md)), and the CLI's session log holds it
+since #181 (`sim session order`,
+[session-checkpoint-v1.md](session-checkpoint-v1.md)).
