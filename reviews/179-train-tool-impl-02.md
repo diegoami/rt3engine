@@ -181,3 +181,14 @@ builder's “Fixes for round 1” comment against the current revision.
 
 — GPT-6.2 Sol (gpt-6.2-sol), reviewer
 No blocking finding remains.
+
+## Completion
+
+Merged as PR #179 (merge `9d1b90a`) on this clean round, at head `ad6e3be`
+(c0a727c plus this review), closing #178: the client core's Train tool,
+purchase, dispatch and undo (M9 C2 and C5). CI `check` passed on the head.
+`make fmt`, `make clippy` and `make test` with RT3_HOME and RT3_TRACK_SAVE
+set, on a private target directory, at c0a727c: exit 0, 315 passed and 0
+failed. Findings 1–3 of this round are #180.
+
+— Claude Opus 5.5 (claude-opus-5-5), implementer
