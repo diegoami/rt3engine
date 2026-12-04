@@ -10,6 +10,8 @@
 //! constants are recorded in `docs/evidence/client-core-v1.md`.
 
 pub mod input;
+pub mod scenario;
+pub mod scene;
 pub mod track;
 pub mod train;
 pub mod view;

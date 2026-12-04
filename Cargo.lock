@@ -48,6 +48,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "raster2d"
+version = "0.1.0"
+dependencies = [
+ "client-core",
+ "rt3-kit",
+]
+
+[[package]]
 name = "rt3-kit"
 version = "0.1.0"
 
