@@ -373,6 +373,39 @@ fn a_long_saved_leg_is_one_rule_for_core_and_session() {
         assert_eq!(session.apply(order), Err(Refusal::Track(core_refusal)));
     }
 
+    // One unit beside the leg: the core's snap radius still takes the click
+    // onto piece 1, while the session, which has no pixel radius, takes the
+    // same coordinate as a free end (track-orders-v1.md, *The guarantee is
+    // world-space*).
+    let near = [1090.0, 2001.0];
+    let mut core = close_core();
+    {
+        let world = session.track_world();
+        click(&mut core, &world, B0, 5_000);
+        let Some(Outcome::Refused(core_refusal)) = click(&mut core, &world, near, 6_000) else {
+            panic!("the core snaps a click one unit beside the leg");
+        };
+        assert_eq!(
+            core_refusal,
+            engine::track::Refusal::JunctionUnsupported {
+                contact: engine::track::Contact::Piece { piece: 1, chain: 0 }
+            }
+        );
+    }
+    let mut probe = session.clone();
+    probe
+        .apply(SessionOrder::BuildTrackPath(BuildTrackPath {
+            points: vec![B0, near],
+            joins: [
+                Some(Join::Station {
+                    station: 1,
+                    point: 0,
+                }),
+                None,
+            ],
+        }))
+        .expect("the session takes the coordinate as a free end");
+
     let beside = [1090.0, 2030.0];
     let mut core = close_core();
     {

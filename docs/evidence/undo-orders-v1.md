@@ -29,8 +29,8 @@ changing nothing:
 point to its highest, in chain order: it runs through its stops and
 reverses at stops, so a middle stop can be the farthest. The route runs
 along the path if that span shares at least one segment with the path's
-points on the chain. A route that only touches the path, at the point where
-the path starts, does not.
+points on the chain. A route that only touches the path, at either of its
+ends, does not.
 
 The boot route runs on the saved chain only, and so does the competitor, so
 neither blocks an undo. Every build clears the player's route, so a route
@@ -44,7 +44,9 @@ the route, the trip in progress and the dispatched stops. When the build is
 undone:
 
 - If the player has no route, the route and trip come back exactly as the
-  build found them. A trip in progress resumes from where it stopped. The AI
+  build found them, unless a `BuyTrain` came since. A purchase retires the
+  train and empties what every earlier build kept, so then nothing comes
+  back ([buy-orders-v1.md](buy-orders-v1.md)). A trip in progress resumes from where it stopped. The AI
   start counters are unchanged: a build never moves them.
 - If an `AssignSchedule` came after the build, and its route does not run
   along the path, that route stays and what the build cleared is dropped.
@@ -104,6 +106,11 @@ chain and helpers of the dispatch tests.
 - `a_given_back_route_keeps_its_track`: a route B, A, B is cleared by a
   second build, and that build's undo gives it back. Two more undo attempts,
   ticks apart, are each `TrainOnTrack`.
+- `a_route_across_a_built_bridge_refuses_undo`: chains from A and from B,
+  each a path to a free point, then a two-vertex bridge joining the free
+  ends. The chain walk names one bridge end by the older path's id, so the
+  bridge is found partly by merged ids. A route B, A, B crosses it, and the
+  bridge's undo is `TrainOnTrack`, in both commit orders of the two chains.
 - `undo_without_a_path_is_refused`: `NothingToRemove` at boot, and again
   after two paths are undone.
 - `the_digest_covers_the_undo_and_replay_revalidates_it`: a log with a
@@ -126,7 +133,8 @@ Each of these mutations fails a test:
 - a kept route's ids left as they were;
 - the stops not given back;
 - the stops cleared by a refused undo;
-- the undo line left out of the hash.
+- the undo line left out of the hash;
+- the last path looked up by its own ids only, without merged ids.
 
 ## Not in this slice
 

@@ -8,7 +8,7 @@ use engine::movement::Path;
 use engine::schedule::{Consist, Schedule, Station, Stop};
 use engine::session::{
     BuyRefusal, DispatchRefusal, Refusal, ReplayError, Session, SessionOrder, SessionRules,
-    StationAttachment, UndoRefusal,
+    StationAttachment, UndoRefusal, BUILT_PIECE_BASE,
 };
 use engine::track::{
     BuildTrackPath, Footprint, Join, Network, Provenance, SnapTarget, TargetKind, TrackSite,
@@ -31,6 +31,8 @@ const B1: WorldPoint = [1648.0, 1000.0];
 const V: WorldPoint = [1100.0, 1150.0];
 /// The centre of the footprint drawn at heading 30°.
 const ROTATED_AT: WorldPoint = [1400.0, 1600.0];
+/// The saved chain's end: piece 3, at z = 2000.
+const CHAIN_END: WorldPoint = [1090.0, 2000.0];
 
 /// Land at height 10, water in columns 0–2 (x below 276 counts as water by
 /// the triangle rule), and a slope rising 20 per cell north of row 29.
@@ -418,6 +420,85 @@ fn undo_after_a_purchase_gives_back_no_route() {
     );
 }
 
+/// Two builds, then a purchase: neither build's undo gives back the retired
+/// train, the older build's (which kept the boot route) included.
+#[test]
+fn no_undo_gives_back_the_retired_train() {
+    let mut session = session();
+    session.step_ticks(5);
+    session.apply(between_stations()).expect("the path");
+    session
+        .apply(build(
+            &[CHAIN_END, [1090.0, 2300.0]],
+            [Some(Join::ChainEnd { piece: 3, chain: 0 }), None],
+        ))
+        .expect("the extension");
+    session.apply(bought()).expect("the purchase");
+    for _ in 0..2 {
+        session
+            .apply(SessionOrder::RemoveLastBuild)
+            .expect("an undo");
+        assert!(session.player_route().is_none());
+        assert!(session.player_train().is_none());
+    }
+    assert_eq!(*session.network(), Network::default());
+}
+
+/// The bridge case of the undo tests with the bought train: a route of
+/// train 1 kept through the bridge's undo names only surviving track.
+#[test]
+fn a_kept_route_of_the_bought_train_is_relabelled() {
+    let mut session = session();
+    session.apply(between_stations()).expect("the path");
+    session
+        .apply(build(
+            &[CHAIN_END, B0],
+            [
+                Some(Join::ChainEnd { piece: 3, chain: 0 }),
+                Some(Join::CommittedEnd { path: 0, end: 1 }),
+            ],
+        ))
+        .expect("the bridge");
+    session.apply(bought()).expect("the purchase");
+    session.apply(assign(1, &[1, 0], 5)).expect("B to A");
+    session.step_ticks(2);
+    session
+        .apply(SessionOrder::RemoveLastBuild)
+        .expect("the bridge's undo");
+    let b = BUILT_PIECE_BASE + 2;
+    let (path, _) = session.player_route().expect("the kept route");
+    assert_eq!(path.pieces, [b, BUILT_PIECE_BASE + 1, BUILT_PIECE_BASE]);
+    let train = session.player_train().clone().expect("the trip");
+    assert_eq!(train.movement.position().0, b);
+    assert_eq!(train.consist, *session.player_consist());
+}
+
+/// Reset restores the boot train: id 0 and the boot consist.
+#[test]
+fn reset_restores_the_boot_train() {
+    let mut session = session();
+    let boot = session.clone();
+    session.apply(bought()).expect("the purchase");
+    session.reset();
+    assert_eq!(session.player_train_id(), 0);
+    assert_eq!(session.player_consist(), boot.player_consist());
+    assert_eq!(session.state_line(), boot.state_line());
+    session.apply(assign(0, &[5, 6], 5)).expect("train 0 again");
+}
+
+/// A purchase is free and earns nothing: the player's company is unchanged
+/// by it and by waiting without a route.
+#[test]
+fn a_purchase_is_free() {
+    let mut session = session();
+    session.step_ticks(5);
+    let company = session.player().clone();
+    session.apply(bought()).expect("the purchase");
+    assert_eq!(*session.player(), company);
+    session.step_ticks(200);
+    assert_eq!(*session.player(), company);
+}
+
 #[test]
 fn the_digest_covers_the_purchase_and_replay_revalidates_it() {
     let bought_as = |order: SessionOrder| {
@@ -427,10 +508,17 @@ fn the_digest_covers_the_purchase_and_replay_revalidates_it() {
         session
     };
     let base = bought_as(buy("Loco", &["Box", "Tank"]));
+    let (one, two) = (
+        bought_as(buy("Loco", &["A B", "C"])),
+        bought_as(buy("Loco", &["A", "B C"])),
+    );
+    assert_ne!(one.state_digest(), two.state_digest());
     for other in [
         buy("Loco2", &["Box", "Tank"]),
         buy("Loco", &["Box", "Box"]),
         buy("Loco", &["Tank", "Box"]),
+        // Escaped car names: raw tokens would read the same.
+        buy("Loco", &["Box Tank"]),
     ] {
         let session = bought_as(other.clone());
         assert_eq!(

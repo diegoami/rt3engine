@@ -16,7 +16,10 @@ topology a commit changes (`Network`). They moved there from
 `crates/client-core/src/track.rs` unchanged; the client core re-exports
 them and keeps the drafting, snapping and gesture logic, with its own
 `Network` for its commits. The client core's tests are unchanged
-([client-core-v1.md](client-core-v1.md)), so its behaviour is the same.
+([client-core-v1.md](client-core-v1.md)), so its behaviour is the same for
+a world that declares no saved legs. A world that declares them (the
+session's does) adds them as snap candidates, which changes what a click
+near a leg does (*saved legs*, below).
 The one unit test that moved with the geometry is
 `segments_intersect_handles_points_and_collinear_segments`.
 
@@ -83,6 +86,13 @@ draft could have:
   below the four levels (10⁻⁸ units per pixel) can draft a free end within
   `CONTACT_TOLERANCE` of a target, which the session refuses as
   `JoinMismatch`.
+- **Bends are checked for geometry only.** The join and junction rules
+  apply at the path's two ends; design section 4 defines the junction
+  refusal on ends. An intermediate vertex that no click could have placed,
+  such as a bend on a saved leg, is checked only by the geometric rules. On
+  the 60-unit chain, `[[1552, 1000], [1090, 2000], [900, 2500]]` bends on
+  the leg between pieces 1 and 2 and is judged on its geometry alone. This
+  is a limit of the world-space check, not a refusal the design asks for.
 - **Then the whole path** is validated as a draft with those ends, with the
   rules in the design's table order (first failing rule wins), as the client
   core validates a commit: the geometric rules, then `Unconnected`, then
@@ -177,9 +187,11 @@ refusal is the session's, the session refuses the other station's join, and
 it applies the core's next path, which starts on the continuation. With
 the saved pieces 60 units apart (a leg longer than twice the Close snap
 radius of 23 units), a click on the leg's midpoint, 30 units from both
-pieces, is refused by the core and the session alike on piece 1, and a path
-ending 30 units beside the leg is committed by the core and applied by the
-session.
+pieces, is refused by the core and the session alike on piece 1. A click
+one unit beside the midpoint is refused by the core on piece 1, within its
+snap radius, while the session takes the same coordinate as a free end. A
+path ending 30 units beside the leg is committed by the core and applied by
+the session.
 
 Mutations checked to fail a test: applying without validation, a join
 accepted at any point, a join accepted within 10⁻⁶ units, water from one
@@ -189,7 +201,8 @@ the saved route's itinerary taken as the chain, a free end on track left
 free, a free end on a target left free, an interior join refused before
 the rules that precede it, no saved legs (in the session's world, and in
 the shared snap candidates), any coincident target accepted, and the
-continuation refused.
+continuation refused, and (client core) the leg candidates restricted to
+`CONTACT_TOLERANCE`.
 
 ## Not in this slice
 

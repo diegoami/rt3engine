@@ -96,7 +96,19 @@ chain and helpers of the dispatch tests.
   differ only in the locomotive, one car, or the car order leave every other
   line of the text equal and change the digest. A log with a build, a
   purchase and a schedule replays to the same digest and consist. With the
-  purchase altered to an empty car name, it is refused at its index.
+  purchase altered to an empty car name, it is refused at its index. Car
+  names are escaped: `["A B", "C"]` and `["A", "B C"]` have different
+  digests.
+- `no_undo_gives_back_the_retired_train`: two builds (the first cleared the
+  boot trip), a purchase, then both undos. Neither gives back a route or a
+  trip, and the network is empty.
+- `a_kept_route_of_the_bought_train_is_relabelled`: the undo tests' bridge
+  case with train 1. Its route kept through the bridge's undo, and its trip,
+  name B by the surviving path's id, with the bought consist.
+- `reset_restores_the_boot_train`: after a purchase, a reset gives id 0, the
+  boot consist and the boot text, and train 0 can be scheduled again.
+- `a_purchase_is_free`: the player's company is unchanged by a purchase and
+  by 200 ticks without a route.
 
 Each of these mutations fails a test:
 
@@ -108,7 +120,12 @@ Each of these mutations fails a test:
 - what builds kept left after a purchase;
 - only empty car names refused;
 - the cars left out of the order text, or sorted in it;
-- `TrainOnTrack` naming train 0.
+- `TrainOnTrack` naming train 0;
+- only the last build's kept route emptied by a purchase;
+- train 0 used to relabel a kept route;
+- the id kept on reset;
+- car names unescaped in the order text;
+- one unit charged for a purchase.
 
 ## Not in this slice
 

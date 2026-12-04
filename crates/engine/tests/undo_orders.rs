@@ -488,6 +488,48 @@ fn a_given_back_route_keeps_its_track() {
     }
 }
 
+/// The last path is a two-vertex bridge between two built chains, one from
+/// A and one from B. The chain walk names one of the bridge's ends by the
+/// older path walked first, so the bridge is found on the chain partly by
+/// merged ids. A route B, A, B crosses it and refuses its undo, in both
+/// commit orders of the two older chains.
+#[test]
+fn a_route_across_a_built_bridge_refuses_undo() {
+    let from_a = build(&[A1, [800.0, 1200.0]], [station(0, 1), None]);
+    let from_b = build(&[B0, [1400.0, 1200.0]], [station(1, 0), None]);
+    for (first, second, a_end, b_end) in [
+        (from_a.clone(), from_b.clone(), 0, 1),
+        (from_b, from_a, 1, 0),
+    ] {
+        let mut session = session();
+        session.apply(first).expect("the first chain");
+        session.apply(second).expect("the second chain");
+        session
+            .apply(build(
+                &[[800.0, 1200.0], [1400.0, 1200.0]],
+                [
+                    Some(Join::CommittedEnd {
+                        path: a_end,
+                        end: 1,
+                    }),
+                    Some(Join::CommittedEnd {
+                        path: b_end,
+                        end: 1,
+                    }),
+                ],
+            ))
+            .expect("the bridge");
+        assert_eq!(session.chains().len(), 2, "one chain and the saved one");
+        session.apply(assign(&[1, 0, 1], 5)).expect("B, A and back");
+        session.step_ticks(3);
+        assert_eq!(
+            refused(&mut session, UNDO),
+            UndoRefusal::TrainOnTrack { train: 0 },
+            "bridge after path {a_end} from A"
+        );
+    }
+}
+
 #[test]
 fn undo_without_a_path_is_refused() {
     let mut session = session();

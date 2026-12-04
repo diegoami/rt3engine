@@ -645,8 +645,10 @@ impl Session {
     /// path: the route's span on its chain, from its lowest to its highest
     /// stop point, shares a segment with the path. A route touching the
     /// path at one point does not run along it. The boot route runs on the
-    /// saved chain only. Every build clears the route, so a route is always
-    /// one dispatched on the current network.
+    /// saved chain only. Every build clears the route, so a route was
+    /// dispatched on the current network or kept by an earlier undo from a
+    /// larger one; either way it runs on the current track, and its stops
+    /// are placed on the current chains.
     fn route_uses_last_path(&self) -> bool {
         let (Some(stops), Some(last)) = (
             &self.player_stops,
