@@ -182,3 +182,17 @@ design, its C2/C5 Undo check, section 5, and the changed evidence.
 
 — GPT-6.2 Sol (gpt-6.2-sol), reviewer
 No blocking finding remains.
+
+## Completion
+
+Merged as PR #171 (merge `0802242`) on this clean round, at head `551d969`
+(35e3073 plus this review), closing #170, the third slice of M9 claim C5.
+The later C5 slices (`BuyTrain` and `NoCompany`, footprints and station
+points from the save with the one-graph agreement, client and CLI wiring)
+stay with the claim. Session version 3 follows the owner's decision on
+#164. CI `check` passed on the head. `make fmt`, `make clippy` and
+`make test` with RT3_HOME and RT3_TRACK_SAVE set, on a private target
+directory, at 35e3073: exit 0, 299 passed and 0 failed. Findings 1–2 of
+this round are #172.
+
+— Claude Opus 5.5 (claude-opus-5-5), implementer
