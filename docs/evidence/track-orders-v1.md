@@ -193,7 +193,7 @@ continuation refused.
 
 ## Not in this slice
 
-`BuyTrain` and one graph for snapping and movement (dispatch on built track
+`BuyTrain` (the fourth slice, [buy-orders-v1.md](buy-orders-v1.md)) and one graph for snapping and movement (dispatch on built track
 is the second slice, [dispatch-orders-v1.md](dispatch-orders-v1.md)), undo (`RemoveLastBuild`, `TrainOnTrack`;
 the third slice, [undo-orders-v1.md](undo-orders-v1.md)),
 `NoCompany`, footprints and station points from the save, and CLI and client

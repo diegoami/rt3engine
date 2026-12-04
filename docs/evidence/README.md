@@ -57,7 +57,9 @@ orders, the session's track world and the engine's validator (M9 C5, first
 slice) are in [track-orders-v1.md](track-orders-v1.md). Dispatch on the
 session's chains with `AssignSchedule` (M9 C5, second slice) is in
 [dispatch-orders-v1.md](dispatch-orders-v1.md), and undo with
-`RemoveLastBuild` (third slice) in [undo-orders-v1.md](undo-orders-v1.md). The joined session checkpoint,
+`RemoveLastBuild` (third slice) in [undo-orders-v1.md](undo-orders-v1.md),
+and buying a train with `BuyTrain` (fourth slice) in
+[buy-orders-v1.md](buy-orders-v1.md). The joined session checkpoint,
 its timed order log, the commit order and the named refusals (M9 C3) are in
 [session-checkpoint-v1.md](session-checkpoint-v1.md).
 Milestone 3 adds map findings; later milestones add save

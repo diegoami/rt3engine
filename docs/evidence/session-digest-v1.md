@@ -16,7 +16,7 @@ claim C3 compares this digest, so this page says what it covers.
 | `train` (player, competitor) | movement tick, distance, speed, stopped, piece, position, or `idle` |
 | `schedule` | the AI next-start counters `player_next_start`, `competitor_next_start` (added in version 2); not the rail line's `Session.schedule` stops, see below |
 | `cargo` | count, then name, stock, price per cargo |
-| `orders` | count, then one `order <at_tick> <canonical order>` line per applied session order, in order (version 3): `set-horizon <months or none>`, since #164 `build-track-path` with its points and joins ([track-orders-v1.md](track-orders-v1.md)), since #167 `assign-schedule` with its train, stops and dwell ([dispatch-orders-v1.md](dispatch-orders-v1.md)), and since #170 `remove-last-build` ([undo-orders-v1.md](undo-orders-v1.md)) |
+| `orders` | count, then one `order <at_tick> <canonical order>` line per applied session order, in order (version 3): `set-horizon <months or none>`, since #164 `build-track-path` with its points and joins ([track-orders-v1.md](track-orders-v1.md)), since #167 `assign-schedule` with its train, stops and dwell ([dispatch-orders-v1.md](dispatch-orders-v1.md)), since #170 `remove-last-build` ([undo-orders-v1.md](undo-orders-v1.md)), and since #173 `buy-train` with the locomotive and the cars ([buy-orders-v1.md](buy-orders-v1.md)) |
 
 ## Session orders and replay
 
@@ -38,7 +38,7 @@ design's section 5 ([m9-client-ui.md](../m9-client-ui.md)):
   `Session` pin this for the rules, the horizon, the order list, the tick,
   an AI counter and a company.
 - **Session orders.** `Session::apply` applies an order at the current tick
-  and records it with that tick (`at_tick`). There are four.
+  and records it with that tick (`at_tick`). There are five.
   `BuildTrackPath` (since #164) lays a declared track path, validated against
   the session's track world and network, and is refused with
   `Track(reason)` ([track-orders-v1.md](track-orders-v1.md)); it clears the
@@ -48,7 +48,9 @@ design's section 5 ([m9-client-ui.md](../m9-client-ui.md)):
   (since #170) removes the last path and, if the player has no route, gives
   back the route and trip its build cleared. It is refused with
   `Undo(reason)`
-  ([undo-orders-v1.md](undo-orders-v1.md)).
+  ([undo-orders-v1.md](undo-orders-v1.md)). `BuyTrain` (since #173)
+  replaces the player's one train under the next id and clears its route,
+  and is refused with `Buy(reason)` ([buy-orders-v1.md](buy-orders-v1.md)).
   `SetHorizon {months}` raises the horizon (`None` removes it). It is
   refused with `HorizonNotRaised` unless it raises the months the session may
   run: a month count above the current one, or none while a bound below
@@ -92,11 +94,10 @@ joined checkpoint, timed log and their transactional writes (#112) are in
 
 ## Not covered
 
-- The client's buy order is not a session order yet (see *Session orders
-  and replay*). Its track paths are since #164, and the engine's
-  `AssignSchedule` since #167; the CLI and the client do not issue either
-  yet. When each
-  becomes one it joins the `orders` lines, and any state it adds that is not
+- The client's orders are engine session orders: track paths since #164,
+  `AssignSchedule` since #167, `RemoveLastBuild` since #170 and `BuyTrain`
+  since #173. The CLI and the client do not issue them yet. A new order
+  joins the `orders` lines, and any state it adds that is not
   a function of the boot state and the order list needs its own line. The
   track network a path builds is such a function, so it adds no line
   ([#147](https://github.com/diegoami/rt3engine/issues/147), design
@@ -143,5 +144,9 @@ joined checkpoint, timed log and their transactional writes (#112) are in
   order yet (the CLI's session log reads and writes only `set-horizon`).
 - #170 adds the `remove-last-build` order text and no other line: what a
   build cleared is a function of the boot state and the order list.
+  `SESSION_VERSION` stays 3, and a session without the order has the same
+  text as before.
+- #173 adds the `buy-train` order text and no other line: the player's
+  consist and train id are a function of the boot state and the order list.
   `SESSION_VERSION` stays 3, and a session without the order has the same
   text as before.

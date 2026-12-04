@@ -130,7 +130,8 @@ Each of these mutations fails a test:
 
 ## Not in this slice
 
-- `BuyTrain` and `NoCompany`;
+- `BuyTrain` (since the fourth slice, [buy-orders-v1.md](buy-orders-v1.md):
+  a purchase empties what builds kept) and `NoCompany`;
 - footprints and station points from the save's markers, with the one-graph
   agreement;
 - CLI and client wiring (the client core's Undo gesture).
