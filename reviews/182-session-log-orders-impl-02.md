@@ -163,3 +163,15 @@ C5 and C6 claims to check the scope.
 
 — GPT-6.2 Sol (gpt-6.2-sol), reviewer
 No blocking finding remains.
+
+## Completion
+
+Merged as PR #182 (merge `dc1e59c`) on this clean round, at head `ac8142f`
+(the round 1 fixes plus this review), closing #181: the session log's forms
+for the client's build, purchase, dispatch and undo orders, and `sim session
+order` (M9 C5). CI `check` passed on the head. At the fix commit, with
+RT3_HOME and RT3_TRACK_SAVE set and a private target directory, `make fmt`,
+`make clippy` and `make test` exited 0: 321 passed, 0 failed. Findings 1–2
+of this round are #183.
+
+— Claude Opus 5.5 (claude-opus-5-5), implementer
