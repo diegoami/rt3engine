@@ -17,7 +17,7 @@ build's order line stays in the log.
 paths in commit order. `Network::record` depends only on the network so far
 and the path, so the result equals the network as it was before that build.
 
-The session checks, in order, and refuses with `Refusal::Undo(reason)`,
+The session checks, in order (`Session::check_undo` runs the same checks without applying, for the client core, #178), and refuses with `Refusal::Undo(reason)`,
 changing nothing:
 
 | reason | when |
@@ -142,6 +142,7 @@ Each of these mutations fails a test:
   a purchase empties what builds kept) and `NoCompany`;
 - footprints and station points from the save's markers, with the one-graph
   agreement;
-- CLI and client wiring (the client core's Undo gesture).
+- CLI wiring; the client core's undo is since #178
+  ([client-core-v1.md](client-core-v1.md)).
 
 The CLI's session log reads and writes only `set-horizon`.

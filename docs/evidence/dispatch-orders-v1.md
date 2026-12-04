@@ -61,7 +61,7 @@ on a chain*). The first place wins if a station has two.
 ## `SessionOrder::AssignSchedule {train, stops, dwell_ticks}`
 
 `stops` are station slots. The session checks, in order, and refuses with
-`Refusal::Dispatch(reason)`, changing nothing (text, network, route and
+`Refusal::Dispatch(reason)`, changing nothing (`Session::check_schedule` runs the same checks without applying, for the client core's Train tool, #178) (text, network, route and
 trains). Each check runs over all the stops before the next: every stop is
 looked up before any two chains are compared, so a stop on no chain is
 `StopNotOnChain` wherever it is in the order.
@@ -178,7 +178,8 @@ Each of these mutations fails a test:
   ([undo-orders-v1.md](undo-orders-v1.md));
 - footprints and station points from the save's markers;
 - `NoCompany`;
-- CLI and client wiring;
+- CLI wiring; the client core's Train tool and dispatch are since #178
+  ([client-core-v1.md](client-core-v1.md));
 - the design's "one graph" agreement between the origin-rule and corner-edge
   graphs, which goes with the footprints slice.
 
