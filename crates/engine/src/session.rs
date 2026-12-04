@@ -215,8 +215,8 @@ pub struct Session {
     /// The declared footprints and station points track is validated
     /// against: a boot input, like the save.
     site: TrackSite,
-    /// The saved chain's pieces with their world points, derived from the
-    /// path at boot.
+    /// The saved chain's pieces with their world points: the whole saved
+    /// graph's path, also when the train runs a saved route over part of it.
     chain: Vec<(usize, WorldPoint)>,
     /// The track topology the applied `BuildTrackPath` orders built.
     network: Network,
@@ -467,6 +467,10 @@ impl Session {
     ) -> Option<(Session, SaveStart)> {
         let graph = TrackGraph::from_collection(&save.track)?;
         let path = Path::from_graph(&graph)?;
+        // Track is laid against the saved graph's chain, whatever part of it
+        // the train runs: a saved route's itinerary can start and end inside
+        // the chain.
+        let chain = chain_points(&path);
         let (path, schedule, saved_route) = if let Some([from, to]) = stops {
             let schedule =
                 Schedule::between(&save.stations, from.0, from.1, to.0, to.1, path.length())?;
@@ -504,13 +508,14 @@ impl Session {
                 competitor_interval: rules.policy.interval_ticks,
             },
         };
-        let session = Session::new(
+        let mut session = Session::new(
             crate::world::from_save(save, cargo),
             path,
             schedule,
             consist,
             rules,
         )?;
+        session.chain = chain;
         Some((session, start))
     }
 

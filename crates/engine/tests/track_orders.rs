@@ -6,10 +6,12 @@
 use engine::company::{CompanyRules, CompetitorPolicy};
 use engine::movement::Path;
 use engine::schedule::{Consist, Schedule, Station, Stop};
-use engine::session::{Refusal, ReplayError, Session, SessionOrder, SessionRules, TimedOrder};
+use engine::session::{
+    Refusal, ReplayError, SaveConsistMode, Session, SessionOrder, SessionRules, TimedOrder,
+};
 use engine::track::{
     BuildTrackPath, Contact, Footprint, Join, Provenance, Refusal as TrackRefusal, SnapTarget,
-    TargetKind, TrackSite, WorldPoint,
+    TargetKind, TrackSite, TrackWorld, WorldPoint,
 };
 use engine::world::World;
 use rt3_kit::rail::{TrackGraph, TrackPiece};
@@ -292,11 +294,25 @@ fn each_refusal_reason_changes_nothing() {
             build(&[[700.0, 1300.0], [800.0, 1300.0]], free),
             "Unconnected",
         ),
-        // A join that names an interior piece of the chain.
+        // A join that names an interior piece of the chain: with the other
+        // end joined it is a junction; with it free the path is first
+        // unconnected; and a geometric rule comes before either (design
+        // table order, as the client core orders them).
         (
-            build(&[[1030.0, 2000.0], [1030.0, 2300.0]], [chain_end(1), None]),
+            build(&[[1030.0, 2000.0], B0], [chain_end(1), station(1, 0)]),
             "JunctionUnsupported",
         ),
+        (
+            build(&[[1030.0, 2000.0], [1030.0, 2300.0]], [chain_end(1), None]),
+            "Unconnected",
+        ),
+        (
+            build(&[[1030.0, 2000.0], [-10.0, 2000.0]], [chain_end(1), None]),
+            "OutsideMap",
+        ),
+        // A free end on a station's point: the client core would have
+        // joined it.
+        (build(&[[700.0, 1300.0], B0], free), "JoinMismatch"),
         // A station join whose end is not at the station's point.
         (
             build(&[[649.0, 1000.0], V], [station(0, 1), None]),
@@ -351,12 +367,27 @@ fn topology_is_the_sessions_network() {
     // Piece 3 is interior now.
     let refusal = refused(
         &mut session,
-        build(&[CHAIN_END, [1090.0, 2300.0]], [chain_end(3), None]),
+        build(&[CHAIN_END, B0], [chain_end(3), station(1, 0)]),
     );
     assert_eq!(
         refusal,
         TrackRefusal::JunctionUnsupported {
             contact: Contact::Piece { piece: 3, chain: 0 }
+        }
+    );
+    // A free end exactly on the extension's midpoint is on track: a
+    // junction, as the client core names a click there.
+    let refusal = refused(
+        &mut session,
+        build(&[CHAIN_START, [1195.0, 2150.0]], [chain_end(0), None]),
+    );
+    assert_eq!(
+        refusal,
+        TrackRefusal::JunctionUnsupported {
+            contact: Contact::Path {
+                path: 0,
+                segment: 0
+            }
         }
     );
     // Joining the extension's free end back to the chain's other end closes
@@ -437,15 +468,17 @@ fn the_digest_covers_the_path_and_replay_revalidates_it() {
     moved.step_ticks(5);
     assert_ne!(built.state_digest(), moved.state_digest());
 
-    // The same points with B's point left as a free end differ too: the
-    // joins are part of the digest.
-    let mut unjoined = session();
-    unjoined.step_ticks(5);
-    unjoined
-        .apply(build(&[A1, V, B0], [station(0, 1), None]))
+    // So does the next representable coordinate: the order text is exact.
+    let mut nudged = session();
+    nudged.step_ticks(5);
+    nudged
+        .apply(build(
+            &[A1, [1100.0, 1150.0_f64.next_up()], B0],
+            [station(0, 1), station(1, 0)],
+        ))
         .expect("accepted");
-    unjoined.step_ticks(5);
-    assert_ne!(built.state_digest(), unjoined.state_digest());
+    nudged.step_ticks(5);
+    assert_ne!(built.state_digest(), nudged.state_digest());
 
     // Replay of the log reproduces the session.
     let replayed = Session::replay(session(), built.orders(), 10).expect("replay");
@@ -475,4 +508,79 @@ fn the_site_is_set_before_any_order() {
     let mut session = session();
     session.apply(between_stations()).expect("accepted");
     assert!(session.with_track_site(TrackSite::default()).is_none());
+}
+
+/// A join is exact: an end a hair away from its target is not on it, so the
+/// rules cannot be checked at one point and the join made at another. Here
+/// the station's point is on water by a fraction of a unit and the end is
+/// just on land.
+#[test]
+fn a_join_is_exact() {
+    let mut station_site = site(30.0);
+    let wet: WorldPoint = [275.999_999_5, 800.0];
+    station_site.stations.push(station_point(wet, 3, 0));
+    let mut session = session_with(GRID, station_site);
+    let refusal = refused(
+        &mut session,
+        build(&[[276.0, 800.0], [400.0, 800.0]], [station(3, 0), None]),
+    );
+    assert_eq!(refusal, TrackRefusal::JoinMismatch { end: 0 });
+    let refusal = refused(
+        &mut session,
+        build(&[wet, [400.0, 800.0]], [station(3, 0), None]),
+    );
+    assert_eq!(refusal, TrackRefusal::InWater { point: 0 });
+}
+
+/// On the private fixture, a session that runs the saved route (57 pieces
+/// of the train's itinerary) still lays track against the saved graph's
+/// chain (61 pieces): its chain ends are the graph's ends, not the
+/// itinerary's.
+#[test]
+fn a_saved_route_session_builds_against_the_saved_graph() {
+    let (Some(home), Some(track)) = (
+        std::env::var_os("RT3_HOME"),
+        std::env::var_os("RT3_TRACK_SAVE"),
+    ) else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping the saved-route chain check");
+        return;
+    };
+    let bytes = std::fs::read(track).expect("save");
+    let save = rt3_kit::save::from_bytes(&bytes).expect("save container");
+    let cargo = engine::world::load_cargo(std::path::Path::new(&home)).expect("cargo");
+    let (session, _) = Session::from_save_with_saved_route(
+        &save,
+        cargo,
+        Consist {
+            locomotive: "PlanetL".to_string(),
+            cars: vec!["Flatbed".to_string(), "Boxcar".to_string()],
+        },
+        SaveConsistMode::Resolved { has_tender: true },
+        rules(),
+    )
+    .expect("saved-route session");
+    let graph = TrackGraph::from_collection(&save.track).expect("graph");
+    let full = Path::from_graph(&graph).expect("graph path");
+    assert_ne!(
+        session.path().pieces.len(),
+        full.pieces.len(),
+        "the itinerary must differ from the graph for this check"
+    );
+    let world = session.track_world();
+    let chain: Vec<(usize, bool)> = world
+        .targets()
+        .iter()
+        .filter_map(|target| match target.kind {
+            TargetKind::ChainEnd { piece, .. } => Some((piece, true)),
+            TargetKind::InteriorPiece { piece, .. } => Some((piece, false)),
+            TargetKind::StationPoint { .. } => None,
+        })
+        .collect();
+    assert_eq!(chain.len(), full.pieces.len());
+    let ends: Vec<usize> = chain
+        .iter()
+        .filter(|(_, end)| *end)
+        .map(|(piece, _)| *piece)
+        .collect();
+    assert_eq!(ends, [full.pieces[0], *full.pieces.last().unwrap()]);
 }

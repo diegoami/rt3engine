@@ -31,7 +31,7 @@ client core.
 | map bounds | the world's terrain grid | a point is on the map if `0 ≤ x / 92 < cols − 1` and `0 ≤ z / 92 < rows − 1` (decoded spacing: `x / 92` is the fractional column, `z / 92` the fractional row, [cities evidence](gmp-cities-v1.md#position-on-the-terrain-grid)) |
 | height | the terrain grid | the decoded sampler: each cell splits along the diagonal from corner `(row, col)` to `(row + 1, col + 1)`, and the height is the plane through the triangle's three corners |
 | water | the terrain grid | the design's declared point rule: water if any corner of the triangle under the point is 0 or NaN (the terrain PNG's water rule); a point off the grid counts as water |
-| chain ends and interior pieces | the saved path | the path's pieces in travel order, chain 0; the first and last are chain ends, the rest interior. A piece's world point is its anchor `(+12, +16)`, which the path keeps as its first two values, read as world `(x, z)` (design section 2, item 7) |
+| chain ends and interior pieces | the saved graph's path | the path's pieces in travel order, chain 0; the first and last are chain ends, the rest interior. A session that runs a saved route (part of the chain, from one station's piece to another's) still takes these from the whole graph's path, not from the train's itinerary. A piece's world point is its anchor `(+12, +16)`, which the path keeps as its first two values, read as world `(x, z)` (design section 2, item 7) |
 | footprints, station connection points | `TrackSite`, a declared boot input | empty by default; set with `Session::with_track_site` before any order. Deriving them from the save's building markers, with C1's orientation or the `declared` tag and a declared extent, is a later C5 slice |
 
 `TERRAIN_CELL_UNITS` (92) is now the engine's constant, and the client
@@ -43,22 +43,33 @@ view's `CELL_WORLD_UNITS` is defined from it.
 session's track world, and records it in the session's network, or refuses
 it with `Refusal::Track(reason)` and changes nothing.
 
-- **Joins.** Each join must be one the network offers now, at the path's
-  end point to within `JOIN_TOLERANCE` (10⁻⁶ units). The client core puts
-  the end exactly on the target; the tolerance only absorbs a decimal round
-  trip through a log. A join that names a chain end the network has since
-  extended, a committed end a later path continued from, or an interior
-  piece is `JunctionUnsupported`, as the client core names it. Any other
-  join is the new `JoinMismatch {end}`: an unknown station or piece, an
+The order's ends are first given the ends the client core would have given
+them; the new refusal `JoinMismatch {end}` names an end that no client
+draft could have:
+
+- **A join** must name a target the network offers now, with the path's end
+  point **exactly** on it. The client core puts a joined end on its target,
+  and the order text round-trips coordinates exactly, so no tolerance is
+  needed, and none is allowed: with one, the rules would be checked at one
+  point and the join made at another. A join that names, at its exact
+  point, a chain end the network has since extended, a committed end a
+  later path continued from, or an interior piece is that interior contact.
+  Any other join is `JoinMismatch`: an unknown station or piece, an
   attached station (whose points the client core no longer offers), or an
-  end point away from its target. The client core never drafts one; a log
-  can hold one.
-- **Free ends** are free. Only joins make topology: the engine does not
-  check that a free end lies away from existing track, because how near
-  counts as snapping is a pixel radius in the client.
+  end away from its target.
+- **A free end** within `CONTACT_TOLERANCE` (10⁻⁶ units) of a legal target
+  is `JoinMismatch`: the client core would have joined it. Within that
+  distance of existing track (an interior piece, an extended chain end, a
+  continued committed end, or any point between a committed path's ends)
+  it is that interior contact. Otherwise it is free. The engine cannot
+  reproduce the client's pixel snap radius, so an end near track but not
+  on it stays free; the tolerance only makes an end that lies on track
+  count as on it.
 - **Then the whole path** is validated as a draft with those ends, with the
   rules in the design's table order (first failing rule wins), as the client
-  core validates a commit.
+  core validates a commit: the geometric rules, then `Unconnected`, then
+  `JunctionUnsupported` for an interior end, then `LoopUnsupported`.
+  `JoinMismatch` comes before all of them.
 - **Trains** do not run on built paths yet, and building does not yet clear
   the running schedule: both belong to the dispatch slice.
 
@@ -74,6 +85,10 @@ differ at all differ in the text) and joins as `free`,
 `chain-end:<piece>:<chain>`, `station:<station>:<point>` or
 `committed:<path>:<end>`.
 
+The session version stays 3 (owner decision on PR #165, recorded on
+#164): a session without a track order has exactly the same text, so
+existing checkpoints and goldens stand.
+
 `Session::replay` applies each order through `Session::apply`, so a
 replayed log re-validates every path at its tick. The site is a boot input
 like the save: a replay must boot with the same site.
@@ -88,28 +103,41 @@ unattached stations, a house and a depot footprint:
   `A₁ → V → B₀` is applied, recorded in the network and in the order line.
 - `each_refusal_reason_changes_nothing`: `OutsideMap`, `InWater`,
   `CrossesFootprint`, `TooSteep`, `TooSharp`, `TooShort`, `SelfOverlap`,
-  `Unconnected`, `JunctionUnsupported` (a join naming an interior piece) and
-  `JoinMismatch` (an end away from its station point; an unknown station),
-  each through `Session::apply`, with the session text and the network
-  unchanged. `a_path_longer_than_the_bound_is_refused` gives `TooLong` on a
+  `Unconnected`, `JunctionUnsupported` (a join naming an interior piece,
+  the other end joined), the rule order for that join (`Unconnected` with
+  the other end free, `OutsideMap` before either), and `JoinMismatch` (an
+  end away from its station point; an unknown station; a free end on a
+  station point), each through `Session::apply`, with the session text and
+  the network unchanged. `a_path_longer_than_the_bound_is_refused` gives `TooLong` on a
   grid wide enough for it.
 - `topology_is_the_sessions_network`: after an extension, its chain end is
   `JunctionUnsupported`, joining the extension's end to the chain's other
-  end is `LoopUnsupported`, and a station a path attached is `JoinMismatch`.
+  end is `LoopUnsupported`, a free end exactly on the extension's midpoint
+  is `JunctionUnsupported` on that path, and a station a path attached is
+  `JoinMismatch`.
+- `a_join_is_exact`: an end 5 × 10⁻⁷ units from a station point on water,
+  just on land, is `JoinMismatch`; the end exactly on the point is
+  `InWater`.
+- `a_saved_route_session_builds_against_the_saved_graph` (install-backed,
+  self-skips without `RT3_HOME` and `RT3_TRACK_SAVE`): on the private
+  fixture, a saved-route session runs a 57-piece itinerary, and its track
+  world offers the saved graph's 61 pieces with the graph's two ends.
 - `the_crossing_check_uses_the_turned_footprint` (design section 9): with
   the depot turned 30°, a path that the unrotated rectangle would clear but
   the turned polygon does not is `CrossesFootprint`, and the mirror case is
   applied; with the depot at 0° the two outcomes swap.
 - `the_digest_covers_the_path_and_replay_revalidates_it` (design section 5):
   two sessions at the same tick that differ only in one accepted path, in
-  one of its points, or in one of its joins have different digests; replay
+  one of its points, or in a point's next representable value have
+  different digests (the order line itself, with its joins, is pinned by
+  the first test); replay
   of the log reproduces the session; a log that drops the order replays to
   another digest, and one that alters it to cross the house is refused at
   its tick.
 - `the_site_is_set_before_any_order`.
 - Unit test `the_terrain_rules_follow_the_decoded_sampler`: map bounds,
-  water on the triangle with the water corner and not on the other, and the
-  sampler's heights.
+  water on the triangle with the water corner (zero, then NaN) and not on
+  the other, and the sampler's heights.
 
 `crates/client-core/tests/session_orders.rs`: the client core, drafting
 against `Session::track_world()`, produces the design's path and a chain
@@ -118,8 +146,12 @@ a straight path through the house is refused by the core and by the session
 with the same refusal.
 
 Mutations checked to fail a test: applying without validation, a join
-accepted at any point, water from one corner only, joins left out of the
-canonical text, and the sampler's other diagonal.
+accepted at any point, a join accepted within 10⁻⁶ units, water from one
+corner only, NaN not counted as water, joins left out of the canonical
+text, coordinates rounded to three decimals, the sampler's other diagonal,
+the saved route's itinerary taken as the chain, a free end on track left
+free, a free end on a target left free, and an interior join refused before
+the rules that precede it.
 
 ## Not in this slice
 

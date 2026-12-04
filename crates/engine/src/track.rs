@@ -20,10 +20,11 @@ pub type WorldPoint = [f64; 2];
 /// `docs/evidence/gmp-cities-v1.md`, *Position on the terrain grid*).
 pub const TERRAIN_CELL_UNITS: f64 = 92.0;
 
-/// Declared: how far an order's end point may be from the target its join
-/// names, in world units. The client core puts the end exactly on the
-/// target; the tolerance only absorbs a decimal round trip through a log.
-pub const JOIN_TOLERANCE: f64 = 1e-6;
+/// Declared: a free end of an order this close to existing track or to a
+/// target, in world units, is on it (the client core would have snapped
+/// there). Joins themselves are exact: the client core puts a joined end on
+/// its target, and the order's text round-trips the coordinates exactly.
+pub const CONTACT_TOLERANCE: f64 = 1e-6;
 
 /// Distance between two world points.
 pub fn distance(a: WorldPoint, b: WorldPoint) -> f64 {
@@ -326,11 +327,19 @@ impl Network {
         (legal, interior)
     }
 
-    /// Validates an order as the session applies it. Each join must be one
-    /// the network offers now, at the path's end point: a join the network
-    /// has since made interior is `JunctionUnsupported` (as the client core
-    /// names it), and any other is `JoinMismatch`. Then the whole path is
-    /// validated as a draft with those ends.
+    /// Validates an order as the session applies it, with the ends the
+    /// client core would have given it:
+    /// - a join must name a target the network offers now, with the path's
+    ///   end exactly on it; a join that names an interior contact at that
+    ///   point (an extended chain end, a continued committed end, an
+    ///   interior piece) is that contact; any other join is `JoinMismatch`;
+    /// - a free end on a legal target is `JoinMismatch` (the client core
+    ///   would have joined it), and a free end on existing track is that
+    ///   interior contact.
+    ///
+    /// The whole path is then validated as a draft with those ends, so the
+    /// design's rule order holds: geometry first, then `Unconnected`, then
+    /// `JunctionUnsupported`.
     pub fn check_order(
         &self,
         path: &BuildTrackPath,
@@ -341,33 +350,43 @@ impl Network {
         };
         let mut ends = [End::Free; 2];
         for (index, (join, at)) in path.joins.iter().zip([first, last]).enumerate() {
+            let mismatch = Refusal::JoinMismatch { end: index as u8 };
+            let (legal, interior) = self.snap_candidates(at, world);
             let Some(join) = join else {
+                // A free end: on a legal target it should have joined; on
+                // existing track it is an interior contact.
+                let near = |(target, _): &&Candidate| distance(*target, at) <= CONTACT_TOLERANCE;
+                if legal.iter().any(|candidate| near(&candidate)) {
+                    return Err(mismatch);
+                }
+                if let Some((_, end)) = interior
+                    .iter()
+                    .filter(near)
+                    .min_by(|a, b| distance(a.0, at).total_cmp(&distance(b.0, at)))
+                {
+                    ends[index] = *end;
+                }
                 continue;
             };
-            let (legal, interior) = self.snap_candidates(at, world);
-            let near = |target: &WorldPoint| distance(*target, at) <= JOIN_TOLERANCE;
             if legal
                 .iter()
-                .any(|(target, end)| *end == End::Join(*join) && near(target))
+                .any(|(target, end)| *end == End::Join(*join) && *target == at)
             {
                 ends[index] = End::Join(*join);
                 continue;
             }
             let contact = match *join {
-                Join::ChainEnd { piece, chain } => Some(Contact::Piece { piece, chain }),
-                Join::CommittedEnd { path, end } => Some(Contact::Committed { path, end }),
-                Join::Station { .. } => None,
+                Join::ChainEnd { piece, chain } => Contact::Piece { piece, chain },
+                Join::CommittedEnd { path, end } => Contact::Committed { path, end },
+                Join::Station { .. } => return Err(mismatch),
             };
-            match contact {
-                Some(contact)
-                    if interior
-                        .iter()
-                        .any(|(target, end)| *end == End::Interior(contact) && near(target)) =>
-                {
-                    return Err(Refusal::JunctionUnsupported { contact })
-                }
-                _ => return Err(Refusal::JoinMismatch { end: index as u8 }),
+            if !interior
+                .iter()
+                .any(|(target, end)| *end == End::Interior(contact) && *target == at)
+            {
+                return Err(mismatch);
             }
+            ends[index] = End::Interior(contact);
         }
         self.validate(&path.points, ends, world)
     }
@@ -790,6 +809,17 @@ mod tests {
             assert!(world.is_water(at(0.6, 0.2)));
             assert!(!world.is_water(at(0.2, 0.6)));
             assert!(world.is_water(at(2.5, 0.5)), "off the grid");
+            // A NaN corner is water as well.
+            let mut terrain = grid();
+            terrain.heights[1] = f32::NAN;
+            let site = TrackSite::default();
+            let nan = SessionTrackWorld {
+                terrain: &terrain,
+                chain: &[],
+                site: &site,
+            };
+            assert!(nan.is_water(at(0.6, 0.2)));
+            assert!(!nan.is_water(at(0.2, 0.6)));
             // Height: the plane through the triangle's corners.
             assert_eq!(world.height(at(0.0, 0.0)), 10.0);
             assert_eq!(world.height(at(1.0, 1.0)), 30.0);
