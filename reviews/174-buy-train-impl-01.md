@@ -173,3 +173,18 @@ the M6 name rules, and the changed evidence.
 
 — GPT-6.2 Sol (gpt-6.2-sol), reviewer
 No blocking finding remains.
+
+## Completion
+
+Merged as PR #174 (merge `672c143`) on this clean round, at head `de4f12d`
+(00f4afc plus this review), closing #173, the fourth slice of M9 claim C5.
+`BuyTrain` replaces the player's one train under the next id, by the
+owner's decision recorded on #173. Session version 3 follows the owner's
+decision on #164. The later C5 work (`NoCompany`, footprints and station
+points from the save with the one-graph agreement, client and CLI wiring)
+stays with the claim. CI `check` passed on the head. `make fmt`,
+`make clippy` and `make test` with RT3_HOME and RT3_TRACK_SAVE set, on a
+private target directory, at 00f4afc: exit 0, 304 passed and 0 failed.
+Findings 1–3 of this round are #175.
+
+— Claude Opus 5.5 (claude-opus-5-5), implementer
