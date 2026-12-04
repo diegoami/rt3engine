@@ -63,7 +63,7 @@ looked up before any two chains are compared, so a stop on no chain is
 
 | reason | when |
 |---|---|
-| `UnknownTrain {train}` | `train` is not 0, the session's one train (until `BuyTrain`) |
+| `UnknownTrain {train}` | `train` is not the player's one train's id: 0 at boot, the next after each `BuyTrain` (since #173, [buy-orders-v1.md](buy-orders-v1.md)) |
 | `TooFewStops {count}` | fewer than two stops |
 | `StopNotOnChain {station}` | the station is on no chain |
 | `StopsOnDifferentChains {station}` | the station is on another chain than the first stop's |
@@ -157,7 +157,7 @@ Each of these mutations fails a test:
 
 ## Not in this slice
 
-- `BuyTrain`;
+- `BuyTrain`, since the fourth slice ([buy-orders-v1.md](buy-orders-v1.md));
 - undo (`RemoveLastBuild`, `TrainOnTrack`), since the third slice
   ([undo-orders-v1.md](undo-orders-v1.md));
 - footprints and station points from the save's markers;

@@ -665,7 +665,8 @@ fn order_json(order: &SessionOrder) -> Value {
         SessionOrder::SetHorizon { months } => json!({"set-horizon": {"months": months}}),
         SessionOrder::BuildTrackPath(_)
         | SessionOrder::AssignSchedule { .. }
-        | SessionOrder::RemoveLastBuild => {
+        | SessionOrder::RemoveLastBuild
+        | SessionOrder::BuyTrain { .. } => {
             unreachable!("rt3ctl sim session applies only set-horizon orders")
         }
     }
@@ -1210,6 +1211,9 @@ fn set_horizon(command: &SessionCommand, months: Option<u32>) -> Result<(), Refu
             }
             OrderRefusal::Undo(refusal) => {
                 unreachable!("set-horizon is never refused by undo: {refusal:?}")
+            }
+            OrderRefusal::Buy(refusal) => {
+                unreachable!("set-horizon is never refused by a purchase: {refusal:?}")
             }
         })?;
     let seq = session.orders().len() as u64;

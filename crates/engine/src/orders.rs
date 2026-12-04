@@ -340,7 +340,7 @@ impl OrderState {
     }
 }
 
-fn clean_name(name: &str) -> bool {
+pub(crate) fn clean_name(name: &str) -> bool {
     !name.is_empty() && !name.chars().any(char::is_control)
 }
 

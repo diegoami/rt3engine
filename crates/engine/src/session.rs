@@ -15,6 +15,7 @@ use rt3_kit::typed::CargoType;
 use crate::company::{Company, CompanyRules, CompetitorPolicy};
 use crate::economy::{CargoState, Economy, ModelRules};
 use crate::movement::Path;
+use crate::orders::clean_name;
 use crate::schedule::{Consist, Schedule, Station, Stop, Train, DEFAULT_DWELL_TICKS};
 use crate::track::{
     BuildTrackPath, Chain, ChainPoint, Join, Network, Refusal as TrackRefusal, SessionTrackWorld,
@@ -233,6 +234,11 @@ pub struct Session {
     /// What each path in the network cleared when it was built, by commit
     /// index: the player's route, trip and stops, for `RemoveLastBuild`.
     cleared: Vec<ClearedRoute>,
+    /// The player's train's consist: the boot one until a `BuyTrain`. The
+    /// competitor keeps the boot consist.
+    player_consist: Consist,
+    /// The player's train's id: 0 at boot, the next after each `BuyTrain`.
+    player_train_id: usize,
 }
 
 /// The player's route, trip and stops as a build found them.
@@ -263,6 +269,13 @@ pub enum SessionOrder {
         stops: Vec<usize>,
         dwell_ticks: u64,
     },
+    /// Replaces the player's one train with a bought one under the next id
+    /// (owner decision on #173): the current trip ends and the route is
+    /// cleared, as a build clears it. Buying costs nothing (declared).
+    BuyTrain {
+        locomotive: String,
+        cars: Vec<String>,
+    },
     /// Removes the last path still in the network (design section 4,
     /// *Laying track*, item 5): an order, not a truncation of the log. If
     /// the player has no route, the route and trip the build cleared come
@@ -278,6 +291,13 @@ impl SessionOrder {
                 format!("set-horizon {}", horizon_text(*months))
             }
             SessionOrder::RemoveLastBuild => "remove-last-build".to_string(),
+            SessionOrder::BuyTrain { locomotive, cars } => {
+                let mut text = format!("buy-train {} {}", escape(locomotive), cars.len());
+                for car in cars {
+                    text.push_str(&format!(" {}", escape(car)));
+                }
+                text
+            }
             SessionOrder::AssignSchedule {
                 train,
                 stops,
@@ -380,6 +400,18 @@ pub enum Refusal {
     Dispatch(DispatchRefusal),
     /// `RemoveLastBuild` was refused, for the named reason.
     Undo(UndoRefusal),
+    /// `BuyTrain` was refused, for the named reason.
+    Buy(BuyRefusal),
+}
+
+/// Why a `BuyTrain` was refused: the M6 name rules (`orders-v1.md`), in the
+/// order the session checks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BuyRefusal {
+    /// The locomotive's name is empty or has a control character.
+    BadLocomotiveName,
+    /// Car `index`'s name is empty or has a control character.
+    BadCarName { index: usize },
 }
 
 /// Why a `RemoveLastBuild` was refused, in the order the session checks.
@@ -396,7 +428,8 @@ pub enum UndoRefusal {
 /// the order the session checks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DispatchRefusal {
-    /// The session has one train, `0`, until `BuyTrain`.
+    /// The player's one train has another id: 0 at boot, the next after
+    /// each `BuyTrain`.
     UnknownTrain { train: usize },
     /// A schedule needs at least two stops.
     TooFewStops { count: usize },
@@ -475,6 +508,7 @@ impl Session {
         let player_train = Train::new(consist.clone(), schedule.clone(), path.clone())?;
         let chain = chain_points(&path);
         let player_route = Some((path.clone(), schedule.clone()));
+        let player_consist = consist.clone();
         Some(Session {
             world,
             path,
@@ -498,6 +532,8 @@ impl Session {
             player_route,
             player_stops: None,
             cleared: Vec::new(),
+            player_consist,
+            player_train_id: 0,
         })
     }
 
@@ -588,7 +624,7 @@ impl Session {
             return;
         };
         let dwell = schedule.stops[0].dwell_ticks;
-        let Ok((fresh, _)) = self.dispatch(0, &stops, dwell) else {
+        let Ok((fresh, _)) = self.dispatch(self.player_train_id, &stops, dwell) else {
             return;
         };
         debug_assert_eq!(fresh.points, path.points, "a kept route's points survive");
@@ -646,7 +682,7 @@ impl Session {
         stops: &[usize],
         dwell_ticks: u64,
     ) -> Result<(Path, Schedule), DispatchRefusal> {
-        if train != 0 {
+        if train != self.player_train_id {
             return Err(DispatchRefusal::UnknownTrain { train });
         }
         if stops.len() < 2 {
@@ -894,6 +930,8 @@ impl Session {
         self.player_route = Some((self.path.clone(), self.schedule.clone()));
         self.player_stops = None;
         self.cleared.clear();
+        self.player_consist = self.consist.clone();
+        self.player_train_id = 0;
     }
 
     /// The loaded world.
@@ -911,9 +949,19 @@ impl Session {
         &self.schedule
     }
 
-    /// The declared consist.
+    /// The declared consist: the boot one, the competitor's throughout.
     pub fn consist(&self) -> &Consist {
         &self.consist
+    }
+
+    /// The player's train's consist: the boot one until a `BuyTrain`.
+    pub fn player_consist(&self) -> &Consist {
+        &self.player_consist
+    }
+
+    /// The player's train's id: 0 at boot, the next after each `BuyTrain`.
+    pub fn player_train_id(&self) -> usize {
+        self.player_train_id
     }
 
     /// The economy.
@@ -1023,8 +1071,11 @@ impl Session {
                     .map_err(Refusal::Dispatch)?;
                 // The new trip starts at the order's tick, at the first stop,
                 // as the boot trip starts at tick 0.
-                self.player_train =
-                    Train::new(self.consist.clone(), route.1.clone(), route.0.clone());
+                self.player_train = Train::new(
+                    self.player_consist.clone(),
+                    route.1.clone(),
+                    route.0.clone(),
+                );
                 self.player_route = Some(route);
                 self.player_stops = Some(stops.clone());
                 self.player_next_start = self.tick;
@@ -1035,7 +1086,9 @@ impl Session {
                     .without_last()
                     .ok_or(Refusal::Undo(UndoRefusal::NothingToRemove))?;
                 if self.route_uses_last_path() {
-                    return Err(Refusal::Undo(UndoRefusal::TrainOnTrack { train: 0 }));
+                    return Err(Refusal::Undo(UndoRefusal::TrainOnTrack {
+                        train: self.player_train_id,
+                    }));
                 }
                 self.network = network;
                 let cleared = self.cleared.pop().expect("one cleared route per path");
@@ -1046,6 +1099,33 @@ impl Session {
                 } else {
                     self.relabel_kept_route();
                 }
+            }
+            SessionOrder::BuyTrain {
+                ref locomotive,
+                ref cars,
+            } => {
+                if !clean_name(locomotive) {
+                    return Err(Refusal::Buy(BuyRefusal::BadLocomotiveName));
+                }
+                if let Some(index) = cars.iter().position(|car| !clean_name(car)) {
+                    return Err(Refusal::Buy(BuyRefusal::BadCarName { index }));
+                }
+                self.player_consist = Consist {
+                    locomotive: locomotive.clone(),
+                    cars: cars.clone(),
+                };
+                self.player_train_id += 1;
+                // The old train is retired: its trip ends without credit and
+                // its route is cleared. Nothing an earlier build kept can
+                // come back, since it was the old train's.
+                self.player_route = None;
+                self.player_train = None;
+                self.player_stops = None;
+                self.cleared.fill(ClearedRoute {
+                    route: None,
+                    train: None,
+                    stops: None,
+                });
             }
         }
         self.orders.push(TimedOrder {
@@ -1156,8 +1236,12 @@ impl Session {
                 } else {
                     (&self.path, &self.schedule)
                 };
-                let Some(created) =
-                    Train::new(self.consist.clone(), schedule.clone(), path.clone())
+                let consist = if player {
+                    &self.player_consist
+                } else {
+                    &self.consist
+                };
+                let Some(created) = Train::new(consist.clone(), schedule.clone(), path.clone())
                 else {
                     return;
                 };
@@ -1169,7 +1253,8 @@ impl Session {
         if train.finished() {
             let ticks = train.movement.tick;
             let distance = train.movement.path.length();
-            let revenue = self.rules.company.fare_per_car_trip * self.consist.car_count() as f64;
+            // The train's own cars: the player's consist can be a bought one.
+            let revenue = self.rules.company.fare_per_car_trip * train.consist.car_count() as f64;
             let costs = self.rules.company.cost_per_tick * ticks as f64
                 + self.rules.company.cost_per_unit * distance;
             let company = if player {
