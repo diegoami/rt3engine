@@ -267,6 +267,21 @@ pub struct Network {
 }
 
 impl Network {
+    /// The network without its last committed path, rebuilt by recording
+    /// the others in commit order: equal to the network before that path
+    /// was recorded. `None` without a path.
+    pub fn without_last(&self) -> Option<Network> {
+        let kept = self.paths.len().checked_sub(1)?;
+        let mut network = Network::default();
+        for (points, joins) in self.paths.iter().zip(&self.joins).take(kept) {
+            network.record(&BuildTrackPath {
+                points: points.clone(),
+                joins: *joins,
+            });
+        }
+        Some(network)
+    }
+
     /// How many paths have been committed.
     pub fn commits(&self) -> usize {
         self.commits

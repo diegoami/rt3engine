@@ -84,7 +84,9 @@ When accepted:
 
 **Building clears the schedule** (`orders-v1.md`, design *Dispatch*). An
 accepted `BuildTrackPath` ends the player's current trip and unbinds the
-train, which runs no further trip until an `AssignSchedule`.
+train, which runs no further trip until an `AssignSchedule`, or until a
+`RemoveLastBuild` of that build gives the route and trip back
+([undo-orders-v1.md](undo-orders-v1.md), since #170).
 
 The canonical text, hashed with the other order lines
 ([session-digest-v1.md](session-digest-v1.md)), is
@@ -156,7 +158,8 @@ Each of these mutations fails a test:
 ## Not in this slice
 
 - `BuyTrain`;
-- undo (`RemoveLastBuild`, `TrainOnTrack`);
+- undo (`RemoveLastBuild`, `TrainOnTrack`), since the third slice
+  ([undo-orders-v1.md](undo-orders-v1.md));
 - footprints and station points from the save's markers;
 - `NoCompany`;
 - CLI and client wiring;
