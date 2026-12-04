@@ -231,11 +231,8 @@ where
             }
             "--order" if name == "order" => {
                 let text = value(&mut args, "--order")?;
-                let value: Value = serde_json::from_str(text)
-                    .map_err(|error| format!("{command}: --order is not JSON ({error})"))?;
                 order = Some(
-                    order_from_json(&value)
-                        .map_err(|error| format!("{command}: --order: {error}"))?,
+                    order_argument(text).map_err(|error| format!("{command}: --order: {error}"))?,
                 );
             }
             "--save" | "--months" | "--seed" | "--station" if name == "init" => {
@@ -815,6 +812,24 @@ fn strings(value: &Value, what: &str) -> Result<Vec<String>, String> {
                 .ok_or_else(|| format!("bad {what} entry {item}"))
         })
         .collect()
+}
+
+/// Reads `--order`: exactly the canonical text the log line will hold, so
+/// the argument has one spelling, as the log does. `serde_json` reads a
+/// repeated member as its last value and a bare `-0` or a whole number past
+/// `u64` as a float, so the order read back is written again and compared
+/// with the argument, which refuses those spellings too.
+fn order_argument(text: &str) -> Result<SessionOrder, String> {
+    let value: Value = serde_json::from_str(text).map_err(|error| format!("not JSON ({error})"))?;
+    let order = order_from_json(&value)?;
+    let canonical = serde_json::to_string(&order_json(&order)).expect("order JSON");
+    if canonical != text {
+        return Err(format!(
+            "not in the canonical form the log holds (sorted keys, no spaces, no member \
+             twice, coordinates as floats): write {canonical}"
+        ));
+    }
+    Ok(order)
 }
 
 /// Reads an order's log form, as [`order_json`] writes it: exactly the
@@ -1823,6 +1838,89 @@ mod tests {
         ] {
             let value: Value = serde_json::from_str(text).unwrap();
             assert!(order_from_json(&value).is_err(), "{text} must be refused");
+        }
+    }
+
+    /// #181 round 1: `--order` has one spelling, the log's. Repeated
+    /// members, a bare `-0`, a whole number past `u64`, spaces and other key
+    /// orders are refused; the canonical text is accepted.
+    #[test]
+    fn the_order_argument_is_the_canonical_text() {
+        let canonical =
+            r#"{"build-track-path":{"joins":[null,null],"points":[[-0.0,2.0],[3.0,4.0]]}}"#;
+        assert!(order_argument(canonical).is_ok());
+        for text in [
+            r#"{"set-horizon":{"months":1,"months":2}}"#,
+            r#"{"set-horizon":{"months":2},"set-horizon":{"months":4}}"#,
+            r#"{"build-track-path":{"joins":[null,null],"points":[[-0,2.0],[3.0,4.0]]}}"#,
+            r#"{"build-track-path":{"joins":[null,null],"points":[[18446744073709551616,2.0],[3.0,4.0]]}}"#,
+            r#"{"build-track-path":{"joins":[null,{"station":{"point":0,"point":1,"station":0}}],"points":[[1.0,2.0],[3.0,4.0]]}}"#,
+            r#"{"buy-train":{"locomotive":"Planet","cars":[]}}"#,
+            r#"{"remove-last-build": {}}"#,
+            r#"{"build-track-path":{"joins":[null,null],"points":[[1.50,2.0],[3.0,4.0]]}}"#,
+        ] {
+            let error = order_argument(text).expect_err(text);
+            assert!(error.contains("canonical form"), "{text}: {error}");
+        }
+    }
+
+    /// #181 round 1: the version 1 vocabulary, pinned as literal text in
+    /// both directions, so renaming a member in the writer and the reader
+    /// together still fails.
+    #[test]
+    fn the_log_forms_are_pinned() {
+        let pinned = [
+            (
+                SessionOrder::BuildTrackPath(BuildTrackPath {
+                    points: vec![[1.5, -2.0], [3.0, 4.25]],
+                    joins: [
+                        Some(Join::Station {
+                            station: 3,
+                            point: 1,
+                        }),
+                        Some(Join::CommittedEnd { path: 2, end: 1 }),
+                    ],
+                }),
+                r#"{"build-track-path":{"joins":[{"station":{"point":1,"station":3}},{"committed-end":{"end":1,"path":2}}],"points":[[1.5,-2.0],[3.0,4.25]]}}"#,
+            ),
+            (
+                SessionOrder::BuildTrackPath(BuildTrackPath {
+                    points: vec![[1.0, 2.0], [3.0, 4.0]],
+                    joins: [
+                        Some(Join::ChainEnd {
+                            piece: 60,
+                            chain: 0,
+                        }),
+                        None,
+                    ],
+                }),
+                r#"{"build-track-path":{"joins":[{"chain-end":{"chain":0,"piece":60}},null],"points":[[1.0,2.0],[3.0,4.0]]}}"#,
+            ),
+            (
+                SessionOrder::AssignSchedule {
+                    train: 1,
+                    stops: vec![0, 1],
+                    dwell_ticks: 5,
+                },
+                r#"{"assign-schedule":{"dwell_ticks":5,"stops":[0,1],"train":1}}"#,
+            ),
+            (
+                SessionOrder::BuyTrain {
+                    locomotive: "PlanetL".to_string(),
+                    cars: vec!["Flatbed".to_string(), "Boxcar".to_string()],
+                },
+                r#"{"buy-train":{"cars":["Flatbed","Boxcar"],"locomotive":"PlanetL"}}"#,
+            ),
+            (SessionOrder::RemoveLastBuild, r#"{"remove-last-build":{}}"#),
+            (
+                SessionOrder::SetHorizon { months: None },
+                r#"{"set-horizon":{"months":null}}"#,
+            ),
+        ];
+        for (order, text) in pinned {
+            assert_eq!(serde_json::to_string(&order_json(&order)).unwrap(), text);
+            let read = order_argument(text).unwrap_or_else(|error| panic!("{text}: {error}"));
+            assert_eq!(read.canonical(), order.canonical(), "{text}");
         }
     }
 }

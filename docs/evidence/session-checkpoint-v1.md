@@ -111,8 +111,12 @@ bit for bit. Each order has one form: an integer coordinate, a member
 missing, extra or of another type, a whole number out of range (a station
 point above 255), an unknown join kind or an unknown order is refused, in
 the log as `LogMismatch` and as `--order` before anything is read or locked.
-The command line accepts any JSON spelling of the form (spaces, key order);
-the log line holds its canonical text.
+`--order` must be exactly the canonical text the log line will hold, so it
+has one spelling too: the order read from it is written again and compared
+with the argument. That also refuses what `serde_json` alone would accept as
+another order or as a float: a member given twice (it keeps the last), a
+bare `-0` and a whole number past `u64` (it reads both as floats), spaces and
+other key orders. The refusal names the canonical text to write.
 
 The log stays version 1. A log written before #181 holds only `set-horizon`
 lines, which read as before. An older `rt3ctl` refuses a newer order as an
@@ -360,16 +364,27 @@ them; the pre-boot refusals run everywhere.
   between two attached stations would join the chain inside, which is
   `JunctionUnsupported`. The engine's and the client core's tests cover it.
 - `a_malformed_order_is_refused_before_booting`: `--order` that is not
-  JSON, has an integer coordinate or names an unknown order, and `order`
-  without `--order`, are refused with no installation, and no file appears
-  (not even a lock file).
+  JSON, has an integer coordinate (`1`, `-0`, `18446744073709551616`), names
+  an unknown order, repeats a member (at the top or inside a join) or has a
+  space, and `order` without `--order`, are refused with no installation,
+  and no file appears (not even a lock file).
 - Unit tests `every_order_round_trips_through_its_log_form` (every order and
   join kind, coordinates such as `0.1 + 0.2`, `-0.0` and `1e21` bit for bit,
   canonical text) and `other_spellings_of_an_order_are_refused` (17 other
-  spellings) cover the order forms.
+  spellings) cover the order forms. `the_log_forms_are_pinned` holds each
+  form as literal text, every join kind included, in both directions, so a
+  member renamed in the writer and the reader together fails.
+  `the_order_argument_is_the_canonical_text` refuses repeated members (top
+  level and nested), `-0`, a whole number past `u64`, another key order, a
+  space and `1.50`.
 - Mutations, each caught by the tests above:
   - accepting an integer coordinate, an extra member, or
     `{"remove-last-build":null}` (`other_spellings_of_an_order_are_refused`);
+  - not comparing `--order` with its canonical text
+    (`the_order_argument_is_the_canonical_text` and
+    `a_malformed_order_is_refused_before_booting`);
+  - renaming the station join's `point` in the writer and the reader
+    (`the_log_forms_are_pinned`);
   - swapping a chain end's piece and chain, or a path's two joins
     (`every_order_round_trips_through_its_log_form`);
   - naming a dispatch refusal as another kind

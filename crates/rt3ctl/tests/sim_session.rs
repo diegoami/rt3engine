@@ -1621,19 +1621,38 @@ fn client_orders_are_logged_and_resumed() {
     );
 }
 
-/// #181: a malformed `--order` is refused before anything is read, locked
-/// or booted: no installation is needed and no file appears.
+/// #181: a malformed or non-canonical `--order` is refused before anything
+/// is read, locked or booted: no installation is needed and no file appears.
 #[test]
 fn a_malformed_order_is_refused_before_booting() {
     let temp = Temp::new("malformed-order");
     let pair = Pair::in_dir(&temp.path, None);
     for (order, expected) in [
-        ("{not json", "--order is not JSON"),
+        ("{not json", "--order: not JSON"),
         (
             r#"{"build-track-path":{"joins":[null,null],"points":[[1,2.0],[3.0,4.0]]}}"#,
             "bad coordinate 1",
         ),
         (r#"{"sell-train":{}}"#, "unknown order \"sell-train\""),
+        // Spellings `serde_json` would otherwise read as another order or
+        // as a float (#181 round 1).
+        (
+            r#"{"build-track-path":{"joins":[null,null],"points":[[-0,2.0]]}}"#,
+            "write {\"build-track-path\":{\"joins\":[null,null],\"points\":[[-0.0,2.0]]}}",
+        ),
+        (
+            r#"{"build-track-path":{"joins":[null,null],"points":[[18446744073709551616,2.0]]}}"#,
+            "canonical form",
+        ),
+        (
+            r#"{"set-horizon":{"months":2,"months":4}}"#,
+            "canonical form",
+        ),
+        (
+            r#"{"build-track-path":{"joins":[null,{"chain-end":{"chain":0,"chain":1,"piece":3}}],"points":[[1.0,2.0]]}}"#,
+            "canonical form",
+        ),
+        (r#"{"remove-last-build": {}}"#, "canonical form"),
     ] {
         let message = pair.refused_or_missing("order", &["--order", order]);
         assert!(message.contains(expected), "{order}: {message}");
