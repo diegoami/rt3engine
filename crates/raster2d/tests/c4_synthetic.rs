@@ -1,24 +1,39 @@
 //! Milestone 9 claim C4 (#186): the committed synthetic scenario draws to a
 //! frame whose hash is the committed golden hash, on every platform; moving a
 //! footprint, the track or the train changes it, and so does a footprint's
-//! provenance tag. The test needs no private fixture and cannot skip.
+//! provenance tag. At the other zooms the design's zoom table decides what
+//! is drawn. The tests need no private fixture and cannot skip.
 
 use client_core::scenario::{self, Scenario};
 use client_core::scene::{self, Orientation};
-use raster2d::{frame_hash_hex, render, Camera, Frame};
+use raster2d::{frame_hash_hex, palette, render, Camera, Frame, Rgb};
 
 /// The committed scenario, compiled in so the test cannot miss it.
 const SCENARIO: &str = include_str!("../scenarios/c4-synthetic.txt");
 
 /// The golden frame hash of the committed scenario.
-const GOLDEN: &str = "e3415867fa9c16c869e162f359da57b4fe5873827811b3d3a62c2c3fc0aac194";
+const GOLDEN: &str = "4983ca02e04c03fe88c1f7fc49efbcd3d1e2d932180dbd9babda31a07057a670";
 
 fn draw(scenario: &Scenario) -> Frame {
     let view = scenario.view;
-    render(
-        &scene::build(&scenario.input),
-        &Camera::new(view.centre, view.px_per_cell, view.width, view.height),
-    )
+    let camera = Camera::new(view.centre, view.px_per_cell, view.width, view.height)
+        .expect("the committed view is drawable");
+    render(&scene::build(&scenario.input), &camera)
+}
+
+/// The committed scenario at another zoom.
+fn at_zoom(px_per_cell: u32) -> Scenario {
+    let mut scenario = committed();
+    scenario.view.px_per_cell = px_per_cell;
+    scenario
+}
+
+fn count(frame: &Frame, colour: Rgb) -> usize {
+    frame
+        .rgba
+        .chunks(4)
+        .filter(|pixel| pixel[..3] == colour)
+        .count()
 }
 
 fn committed() -> Scenario {
@@ -81,4 +96,55 @@ fn the_items_order_does_not_change_the_frame() {
     scenario.input.footprints.reverse();
     scenario.input.saved_track.reverse();
     assert_eq!(frame_hash_hex(&draw(&scenario)), base);
+}
+
+#[test]
+fn z1_draws_stations_as_markers_and_no_other_building() {
+    // Design section 2, *Zoom levels*: Z1 has station markers but not
+    // building footprints; trains are dots.
+    let base = draw(&at_zoom(8));
+    let without = |slot: usize| {
+        let mut scenario = at_zoom(8);
+        scenario.input.footprints.retain(|f| f.slot != slot);
+        frame_hash_hex(&draw(&scenario))
+    };
+    assert_eq!(without(1), frame_hash_hex(&base), "the house is not drawn");
+    assert_ne!(without(2), frame_hash_hex(&base), "the station is marked");
+    assert!(count(&base, palette::STATION_MARKER) > 0);
+    assert!(count(&base, palette::LOCOMOTIVE) > 0, "the train's dot");
+    assert_eq!(count(&base, palette::CAR), 0, "no consist");
+}
+
+#[test]
+fn z0_draws_terrain_and_track_lines_only() {
+    for px_per_cell in [1, 2] {
+        let base = frame_hash_hex(&draw(&at_zoom(px_per_cell)));
+        let mut scenario = at_zoom(px_per_cell);
+        scenario.input.footprints.clear();
+        scenario.input.trains.clear();
+        assert_eq!(frame_hash_hex(&draw(&scenario)), base, "zoom {px_per_cell}");
+        scenario.input.player_track.clear();
+        scenario.input.saved_track.clear();
+        assert_ne!(
+            frame_hash_hex(&draw(&scenario)),
+            base,
+            "zoom {px_per_cell}: the track is drawn"
+        );
+    }
+}
+
+#[test]
+fn z3_adds_piece_boundaries_and_badges() {
+    let badges = |frame: &Frame| {
+        count(frame, palette::BADGE_DECLARED) + count(frame, palette::BADGE_CONFIRMED)
+    };
+    let outlines_without_footprints = |px_per_cell| {
+        let mut scenario = at_zoom(px_per_cell);
+        scenario.input.footprints.clear();
+        count(&draw(&scenario), palette::OUTLINE)
+    };
+    assert_eq!(badges(&draw(&at_zoom(32))), 0);
+    assert!(badges(&draw(&at_zoom(64))) > 0);
+    assert_eq!(outlines_without_footprints(32), 0);
+    assert!(outlines_without_footprints(64) > 0);
 }

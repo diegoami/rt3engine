@@ -6,11 +6,16 @@
 //! The builder turns a [`SceneInput`] (the world-model view: from a scenario
 //! file here, from a session later) into a [`Scene`] whose coordinates are
 //! **fixed-point integers**. Every floating-point step before that is an
-//! IEEE basic operation (`+`, `−`, `×`, `÷`, `sqrt`, `floor`, `round`), which
-//! gives the same bits on every platform; headings use [`sin_cos`], built
-//! from those operations alone, never the platform's maths library. A
+//! IEEE basic operation (`+`, `−`, `×`, `÷`, `%`, `sqrt`, `floor`, `round`),
+//! which gives the same bits on every platform; headings use [`sin_cos`],
+//! built from those operations alone, never the platform's maths library. A
 //! renderer that draws the scene with integer arithmetic (`raster2d`) then
 //! draws the same pixels on Linux and Windows.
+//!
+//! **Limits.** The builder clamps every world coordinate to
+//! `±`[`WORLD_LIMIT`] and every height to `±`[`HEIGHT_LIMIT`] before the
+//! conversion (a NaN coordinate becomes 0), so the integer scene stays far
+//! inside the renderer's arithmetic range whatever the input holds.
 
 use crate::WorldPoint;
 
@@ -22,6 +27,13 @@ pub const HEIGHT_FIXED_PER_UNIT: i64 = 16;
 
 /// World units per terrain cell, as an integer (decoded; design section 2).
 pub const CELL_UNITS: i64 = 92;
+
+/// The largest world coordinate magnitude the scene holds (declared; maps
+/// are under 10⁵ units across).
+pub const WORLD_LIMIT: f64 = 1.0e7;
+
+/// The largest height magnitude the scene holds (declared).
+pub const HEIGHT_LIMIT: f64 = 1.0e6;
 
 /// A world `(x, z)` point in fixed point.
 pub type FixedPoint = [i64; 2];
@@ -36,9 +48,13 @@ pub const VEHICLE_LENGTH: f64 = 24.0;
 pub const VEHICLE_GAP: f64 = 4.0;
 pub const VEHICLE_WIDTH: f64 = 10.0;
 
-/// A world coordinate in fixed point, rounded to the nearest step.
+/// A world coordinate in fixed point: clamped to `±WORLD_LIMIT`, then
+/// rounded to the nearest step. NaN is 0.
 pub fn to_fixed(value: f64) -> i64 {
-    (value * FIXED_PER_UNIT as f64).round() as i64
+    if value.is_nan() {
+        return 0;
+    }
+    (value.clamp(-WORLD_LIMIT, WORLD_LIMIT) * FIXED_PER_UNIT as f64).round() as i64
 }
 
 /// A world point in fixed point.
@@ -50,7 +66,9 @@ pub fn fixed_point(point: WorldPoint) -> FixedPoint {
 /// reduction to `[−π/4, π/4]` by whole quarter turns, then Taylor
 /// polynomials to degree 17 and 18, accurate to about 10⁻¹⁶ there. The
 /// platform's `sin` and `cos` may differ in the last bit between C
-/// libraries; this does not.
+/// libraries; this does not. The reduction subtracts a rounded multiple of
+/// the `f64` π/2, so it is accurate (to about 10⁻¹⁴) only for angles of a
+/// few turns; [`local_x_axis`] reduces a heading modulo 2π first.
 pub fn sin_cos(angle: f64) -> (f64, f64) {
     use std::f64::consts::{FRAC_PI_2, FRAC_PI_4};
     let quarters = (angle / FRAC_PI_2).floor();
@@ -92,13 +110,19 @@ pub fn sin_cos(angle: f64) -> (f64, f64) {
 
 /// The design's one heading conversion (section 2, item 1): a stored
 /// heading `h` turns the local X axis to `(cos h, −sin h)` in world `(x, z)`.
+/// The heading is taken modulo the `f64` 2π first (an exact operation), so
+/// any finite heading gives a unit axis; a non-finite one gives local X
+/// along world +x.
 pub fn local_x_axis(heading: f64) -> WorldPoint {
-    let (sin, cos) = sin_cos(heading);
+    if !heading.is_finite() {
+        return [1.0, 0.0];
+    }
+    let (sin, cos) = sin_cos(heading.rem_euclid(std::f64::consts::TAU));
     [cos, -sin]
 }
 
 /// Whether an orientation is our declared reading or corroborated (C1).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Orientation {
     Declared,
     Corroborated,
@@ -106,10 +130,18 @@ pub enum Orientation {
 
 /// Whether a footprint's extent is the declared per-family table or decoded
 /// (gap G3).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Extent {
     Declared,
     Decoded,
+}
+
+/// What a footprint is, for the zoom table (design section 2): a station is
+/// drawn as a marker from Z1, every building as a footprint from Z2.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum BuildingKind {
+    Station,
+    Building,
 }
 
 /// The terrain: heights at grid vertices, row-major. Vertex `(r, c)` is at
@@ -122,8 +154,8 @@ pub struct TerrainInput {
     pub heights: Vec<f64>,
 }
 
-/// A saved track piece: its measured corner quad (design section 2,
-/// item 6).
+/// A saved track piece: its measured corner quad, in order around it
+/// (design section 2, item 6).
 #[derive(Debug, Clone, PartialEq)]
 pub struct SavedPieceInput {
     pub slot: usize,
@@ -142,6 +174,7 @@ pub struct PlayerPathInput {
 #[derive(Debug, Clone, PartialEq)]
 pub struct FootprintInput {
     pub slot: usize,
+    pub kind: BuildingKind,
     pub centre: WorldPoint,
     pub heading: f64,
     pub half_extent: [f64; 2],
@@ -180,10 +213,16 @@ pub struct TerrainLayer {
 }
 
 /// One drawn element. Terrain and water are the [`TerrainLayer`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Item {
-    /// A saved piece's measured quad (decoded geometry).
-    SavedPiece { slot: usize, quad: [FixedPoint; 4] },
+    /// A saved piece's measured quad (decoded geometry), and its axis: the
+    /// midpoints of the two opposite edges farther apart, drawn as a line
+    /// where quads are too small (Z0).
+    SavedPiece {
+        slot: usize,
+        quad: [FixedPoint; 4],
+        axis: [FixedPoint; 2],
+    },
     /// A player path in the declared style: its centre line and one band
     /// quad per segment.
     PlayerTrack {
@@ -192,19 +231,23 @@ pub enum Item {
         band: Vec<[FixedPoint; 4]>,
     },
     /// A footprint's corners, in order around it, starting at the corner on
-    /// local `(+X, +Z)`; and the notch on its front (local +X, until C1 fixes
-    /// the front), drawn only when the orientation is corroborated.
+    /// local `(+X, +Z)`; its centre; and the notch on its front (local +X,
+    /// until C1 fixes the front), drawn only when the orientation is
+    /// corroborated.
     Footprint {
         slot: usize,
+        kind: BuildingKind,
+        centre: FixedPoint,
         corners: [FixedPoint; 4],
         notch: [FixedPoint; 3],
         orientation: Orientation,
         extent: Extent,
     },
-    /// A train's vehicles as quads, the locomotive first (declared
-    /// placement).
+    /// A train's head and its vehicles as quads, the locomotive first
+    /// (declared placement).
     Train {
         id: usize,
+        head: FixedPoint,
         vehicles: Vec<[FixedPoint; 4]>,
     },
 }
@@ -221,32 +264,37 @@ impl Item {
     }
 
     /// The point that orders an item within its kind: a piece's first
-    /// corner, a path's first point, a footprint's first corner, a train's
-    /// head.
-    fn anchor(&self) -> FixedPoint {
+    /// corner, a path's first point, a footprint's centre, a train's head.
+    pub fn anchor(&self) -> FixedPoint {
         match self {
             Item::SavedPiece { quad, .. } => quad[0],
             Item::PlayerTrack { centre, .. } => centre.first().copied().unwrap_or([0, 0]),
-            Item::Footprint { corners, .. } => corners[0],
-            Item::Train { vehicles, .. } => vehicles.first().map_or([0, 0], |quad| quad[0]),
+            Item::Footprint { centre, .. } => *centre,
+            Item::Train { head, .. } => *head,
         }
     }
 
-    /// The slot or id, the last key: saved pieces before player paths at
-    /// the same anchor.
-    fn id(&self) -> (u8, usize) {
+    /// The item's slot, path or train id.
+    pub fn id(&self) -> usize {
         match self {
-            Item::SavedPiece { slot, .. } => (0, *slot),
-            Item::PlayerTrack { path, .. } => (1, *path),
-            Item::Footprint { slot, .. } => (0, *slot),
-            Item::Train { id, .. } => (0, *id),
+            Item::SavedPiece { slot, .. } | Item::Footprint { slot, .. } => *slot,
+            Item::PlayerTrack { path, .. } => *path,
+            Item::Train { id, .. } => *id,
         }
+    }
+
+    /// The painter key: kind, world `z` descending, `x`, then the id (a
+    /// saved piece before a player path with the same id).
+    fn key(&self) -> (u8, std::cmp::Reverse<i64>, i64, usize, u8) {
+        let [x, z] = self.anchor();
+        let variant = u8::from(matches!(self, Item::PlayerTrack { .. }));
+        (self.rank(), std::cmp::Reverse(z), x, self.id(), variant)
     }
 }
 
 /// A presentation-free draw list: the terrain, then the items in painter
-/// order (kind, world `z` descending, `x`, slot), a total order, so the
-/// frame is the same whatever order the input listed them in.
+/// order: the painter key, then the whole item, so the order is total and
+/// the frame is the same whatever order the input listed them in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Scene {
     pub terrain: Option<TerrainLayer>,
@@ -269,10 +317,20 @@ fn length(a: WorldPoint) -> f64 {
     (a[0] * a[0] + a[1] * a[1]).sqrt()
 }
 
-/// The unit vector along `a`, or `None` for a zero vector.
+/// The unit vector along `a`, or `None` for a zero or non-finite vector.
 fn unit(a: WorldPoint) -> Option<WorldPoint> {
     let len = length(a);
-    (len > 0.0).then(|| scale(a, 1.0 / len))
+    (len > 0.0 && len.is_finite()).then(|| scale(a, 1.0 / len))
+}
+
+fn clamp_point(point: WorldPoint) -> WorldPoint {
+    point.map(|value| {
+        if value.is_nan() {
+            0.0
+        } else {
+            value.clamp(-WORLD_LIMIT, WORLD_LIMIT)
+        }
+    })
 }
 
 /// The quad of half width `half` around the segment `a → b`, or `None` for
@@ -283,9 +341,8 @@ fn band(a: WorldPoint, b: WorldPoint, half: f64) -> Option<[WorldPoint; 4]> {
     Some([add(a, side), add(b, side), sub(b, side), sub(a, side)])
 }
 
-/// The point at distance `at` along `line` (clamped to its ends), and the
-/// direction of the segment it falls on.
-fn point_along(line: &[WorldPoint], at: f64) -> Option<(WorldPoint, WorldPoint)> {
+/// The point at distance `at` along `line` (clamped to its ends).
+fn point_along(line: &[WorldPoint], at: f64) -> Option<WorldPoint> {
     let mut walked = 0.0;
     let mut last = None;
     for pair in line.windows(2) {
@@ -296,12 +353,12 @@ fn point_along(line: &[WorldPoint], at: f64) -> Option<(WorldPoint, WorldPoint)>
         };
         if at <= walked + len {
             let into = (at - walked).max(0.0);
-            return Some((add(pair[0], scale(direction, into)), direction));
+            return Some(add(pair[0], scale(direction, into)));
         }
         walked += len;
-        last = Some((pair[1], direction));
+        last = Some(pair[1]);
     }
-    last
+    last.or_else(|| line.first().copied())
 }
 
 fn line_length(line: &[WorldPoint]) -> f64 {
@@ -314,22 +371,52 @@ fn fixed_quad(quad: [WorldPoint; 4]) -> [FixedPoint; 4] {
     quad.map(fixed_point)
 }
 
+fn midpoint(a: WorldPoint, b: WorldPoint) -> WorldPoint {
+    scale(add(a, b), 0.5)
+}
+
+fn saved_piece(input: &SavedPieceInput) -> Item {
+    let c = input.corners.map(clamp_point);
+    // The axis joins the midpoints of the opposite edges farther apart
+    // (the first pair at equal distance).
+    let first = [midpoint(c[0], c[3]), midpoint(c[1], c[2])];
+    let second = [midpoint(c[0], c[1]), midpoint(c[3], c[2])];
+    let axis = if length(sub(second[1], second[0])) > length(sub(first[1], first[0])) {
+        second
+    } else {
+        first
+    };
+    Item::SavedPiece {
+        slot: input.slot,
+        quad: fixed_quad(c),
+        axis: axis.map(fixed_point),
+    }
+}
+
 fn footprint(input: &FootprintInput) -> Item {
+    let centre = clamp_point(input.centre);
     let x_axis = local_x_axis(input.heading);
     // Local Z is local X turned a quarter turn, so heading 0 has local X
     // along world +x and local Z along world +z.
     let z_axis = [-x_axis[1], x_axis[0]];
-    let [hx, hz] = input.half_extent;
+    let half = |value: f64| {
+        if value.is_nan() {
+            0.0
+        } else {
+            value.clamp(0.0, WORLD_LIMIT)
+        }
+    };
+    let [hx, hz] = input.half_extent.map(half);
     let corner = |sx: f64, sz: f64| {
         fixed_point(add(
-            input.centre,
+            centre,
             add(scale(x_axis, sx * hx), scale(z_axis, sz * hz)),
         ))
     };
     // The notch: a triangle on the +X edge pointing out, as deep as the
     // shorter half extent and twice as wide.
     let depth = hx.min(hz);
-    let front = add(input.centre, scale(x_axis, hx));
+    let front = add(centre, scale(x_axis, hx));
     let notch = [
         fixed_point(add(front, scale(z_axis, depth))),
         fixed_point(add(front, scale(x_axis, depth))),
@@ -337,6 +424,8 @@ fn footprint(input: &FootprintInput) -> Item {
     ];
     Item::Footprint {
         slot: input.slot,
+        kind: input.kind,
+        centre: fixed_point(centre),
         corners: [
             corner(1.0, 1.0),
             corner(-1.0, 1.0),
@@ -350,8 +439,14 @@ fn footprint(input: &FootprintInput) -> Item {
 }
 
 fn train(input: &TrainInput) -> Item {
-    let total = line_length(&input.centre_line);
-    let head = input.fraction.clamp(0.0, 1.0) * total;
+    let line: Vec<WorldPoint> = input.centre_line.iter().copied().map(clamp_point).collect();
+    let total = line_length(&line);
+    let fraction = if input.fraction.is_nan() {
+        0.0
+    } else {
+        input.fraction.clamp(0.0, 1.0)
+    };
+    let head = fraction * total;
     let mut vehicles = Vec::new();
     for index in 0..input.vehicles {
         let front = head - index as f64 * (VEHICLE_LENGTH + VEHICLE_GAP);
@@ -359,10 +454,7 @@ fn train(input: &TrainInput) -> Item {
         if back < 0.0 {
             break;
         }
-        let (Some((a, _)), Some((b, _))) = (
-            point_along(&input.centre_line, back),
-            point_along(&input.centre_line, front),
-        ) else {
+        let (Some(a), Some(b)) = (point_along(&line, back), point_along(&line, front)) else {
             break;
         };
         if let Some(quad) = band(a, b, VEHICLE_WIDTH / 2.0) {
@@ -371,46 +463,49 @@ fn train(input: &TrainInput) -> Item {
     }
     Item::Train {
         id: input.id,
+        head: fixed_point(point_along(&line, head).unwrap_or([0.0, 0.0])),
         vehicles,
     }
 }
 
-/// Builds the scene: fixed-point geometry for every element, in painter
-/// order.
-pub fn build(input: &SceneInput) -> Scene {
-    let terrain = input.terrain.as_ref().map(|terrain| TerrainLayer {
-        rows: terrain.rows,
-        cols: terrain.cols,
-        heights: terrain
-            .heights
-            .iter()
-            .map(|height| {
-                if height.is_finite() {
-                    (height * HEIGHT_FIXED_PER_UNIT as f64).round() as i64
-                } else {
-                    0
-                }
-            })
-            .collect(),
-        water: terrain
-            .heights
-            .iter()
-            .map(|height| height.is_nan() || *height == 0.0)
-            .collect(),
-    });
-    let mut items = Vec::new();
-    for piece in &input.saved_track {
-        items.push(Item::SavedPiece {
-            slot: piece.slot,
-            quad: fixed_quad(piece.corners),
-        });
+fn fixed_height(height: f64) -> i64 {
+    if height.is_finite() {
+        (height.clamp(-HEIGHT_LIMIT, HEIGHT_LIMIT) * HEIGHT_FIXED_PER_UNIT as f64).round() as i64
+    } else {
+        0
     }
+}
+
+/// Builds the scene: fixed-point geometry for every element, in painter
+/// order. A terrain whose height list is not `rows × cols` long, or that
+/// has fewer than two rows or columns, is left out.
+pub fn build(input: &SceneInput) -> Scene {
+    let terrain = input
+        .terrain
+        .as_ref()
+        .filter(|terrain| {
+            terrain.rows >= 2
+                && terrain.cols >= 2
+                && terrain.rows.checked_mul(terrain.cols) == Some(terrain.heights.len())
+        })
+        .map(|terrain| TerrainLayer {
+            rows: terrain.rows,
+            cols: terrain.cols,
+            heights: terrain.heights.iter().copied().map(fixed_height).collect(),
+            water: terrain
+                .heights
+                .iter()
+                .map(|height| height.is_nan() || *height == 0.0)
+                .collect(),
+        });
+    let mut items = Vec::new();
+    items.extend(input.saved_track.iter().map(saved_piece));
     for path in &input.player_track {
+        let points: Vec<WorldPoint> = path.points.iter().copied().map(clamp_point).collect();
         items.push(Item::PlayerTrack {
             path: path.path,
-            centre: path.points.iter().copied().map(fixed_point).collect(),
-            band: path
-                .points
+            centre: points.iter().copied().map(fixed_point).collect(),
+            band: points
                 .windows(2)
                 .filter_map(|pair| band(pair[0], pair[1], PLAYER_TRACK_HALF_WIDTH))
                 .map(fixed_quad)
@@ -419,10 +514,7 @@ pub fn build(input: &SceneInput) -> Scene {
     }
     items.extend(input.footprints.iter().map(footprint));
     items.extend(input.trains.iter().map(train));
-    items.sort_by_key(|item| {
-        let [x, z] = item.anchor();
-        (item.rank(), std::cmp::Reverse(z), x, item.id())
-    });
+    items.sort_by(|a, b| a.key().cmp(&b.key()).then_with(|| a.cmp(b)));
     Scene { terrain, items }
 }
 
@@ -448,13 +540,34 @@ mod tests {
             assert!(close(s, sin) && close(c, cos), "{angle}: {s} {c}");
         }
         // Within a few ulps of the platform's functions over a sweep of
-        // one turn either way, the range stored headings take.
+        // one turn either way.
         for step in -400..=400 {
             let angle = f64::from(step) * 0.0157;
             let (s, c) = sin_cos(angle);
             assert!((s - angle.sin()).abs() < 2e-15, "sin {angle}");
             assert!((c - angle.cos()).abs() < 2e-15, "cos {angle}");
         }
+    }
+
+    #[test]
+    fn any_heading_is_reduced_before_its_axis_is_taken() {
+        // Round 1 of PR 187: 1e20 radians lost its remainder. Modulo the
+        // f64 2π it is a definite angle, and the axis follows it.
+        for heading in [
+            1e20,
+            -1e20,
+            64.0,
+            -64.0,
+            1e6 + 0.3,
+            std::f64::consts::TAU * 3.0 + 0.6,
+        ] {
+            let reduced = heading.rem_euclid(std::f64::consts::TAU);
+            let axis = local_x_axis(heading);
+            assert!((axis[0] - reduced.cos()).abs() < 2e-15, "{heading}");
+            assert!((axis[1] + reduced.sin()).abs() < 2e-15, "{heading}");
+        }
+        assert_eq!(local_x_axis(f64::NAN), [1.0, 0.0]);
+        assert_eq!(local_x_axis(f64::INFINITY), [1.0, 0.0]);
     }
 
     #[test]
@@ -465,25 +578,33 @@ mod tests {
     }
 
     #[test]
-    fn fixed_point_rounds_to_sixteenths() {
+    fn fixed_point_rounds_to_sixteenths_within_the_limit() {
         assert_eq!(fixed_point([1.0, -2.5]), [16, -40]);
         assert_eq!(to_fixed(0.03125), 1);
         assert_eq!(to_fixed(-0.03125), -1);
+        assert_eq!(to_fixed(1e300), to_fixed(WORLD_LIMIT));
+        assert_eq!(to_fixed(-1e300), -to_fixed(WORLD_LIMIT));
+        assert_eq!(to_fixed(f64::NAN), 0);
+        assert_eq!(fixed_height(-1e20), -fixed_height(HEIGHT_LIMIT));
         assert_eq!(CELL_UNITS as f64, crate::view::CELL_WORLD_UNITS);
     }
 
-    #[test]
-    fn items_are_in_painter_order_whatever_the_input_order() {
-        let footprint = |slot, centre| FootprintInput {
+    fn footprint_at(slot: usize, centre: WorldPoint) -> FootprintInput {
+        FootprintInput {
             slot,
+            kind: BuildingKind::Building,
             centre,
             heading: 0.0,
             half_extent: [10.0, 10.0],
             orientation: Orientation::Declared,
             extent: Extent::Declared,
-        };
+        }
+    }
+
+    #[test]
+    fn items_are_in_painter_order_whatever_the_input_order() {
         let mut input = SceneInput {
-            footprints: vec![footprint(2, [0.0, 0.0]), footprint(1, [0.0, 100.0])],
+            footprints: vec![footprint_at(2, [0.0, 0.0]), footprint_at(1, [0.0, 100.0])],
             trains: vec![TrainInput {
                 id: 0,
                 centre_line: vec![[0.0, 0.0], [100.0, 0.0]],
@@ -517,6 +638,34 @@ mod tests {
     }
 
     #[test]
+    fn ties_in_z_are_broken_by_x_then_id_then_the_whole_item() {
+        // Round 1 of PR 187: overlapping footprints tied in z.
+        let mut same = footprint_at(4, [0.0, 50.0]);
+        same.orientation = Orientation::Corroborated;
+        let input = SceneInput {
+            footprints: vec![
+                footprint_at(9, [30.0, 50.0]),
+                footprint_at(4, [0.0, 50.0]),
+                footprint_at(2, [30.0, 50.0]),
+                same,
+            ],
+            ..SceneInput::default()
+        };
+        let order: Vec<(i64, usize)> = build(&input)
+            .items
+            .iter()
+            .map(|item| (item.anchor()[0], item.id()))
+            .collect();
+        assert_eq!(order, [(0, 4), (0, 4), (480, 2), (480, 9)]);
+        // The two identical keys differ only in the orientation tag: the
+        // whole-item comparison orders them the same way from any input
+        // order.
+        let mut reversed = input.clone();
+        reversed.footprints.reverse();
+        assert_eq!(build(&reversed), build(&input));
+    }
+
+    #[test]
     fn a_train_is_drawn_back_from_its_head() {
         let scene = build(&SceneInput {
             trains: vec![TrainInput {
@@ -527,16 +676,51 @@ mod tests {
             }],
             ..SceneInput::default()
         });
-        let Item::Train { vehicles, .. } = &scene.items[0] else {
+        let Item::Train { head, vehicles, .. } = &scene.items[0] else {
             panic!("a train")
         };
-        // Head at 75 along a 150 line: (50, 25). The locomotive spans 51 to
-        // 75, on the second segment; the next 23 to 47, on the first,
-        // centred on (35, 0); the third would start before the line and is
-        // not drawn.
+        // Head at 75 along a 150 line: (50, 25), the train's anchor. The
+        // locomotive spans 51 to 75, on the second segment; the next 23 to
+        // 47, on the first, centred on (35, 0); the third would start
+        // before the line and is not drawn.
+        assert_eq!(*head, fixed_point([50.0, 25.0]));
+        assert_eq!(scene.items[0].anchor(), *head);
         assert_eq!(vehicles.len(), 2);
         let centre =
             |quad: &[FixedPoint; 4]| [(quad[0][0] + quad[2][0]) / 2, (quad[0][1] + quad[2][1]) / 2];
         assert_eq!(centre(&vehicles[1]), [fixed_point([35.0, 0.0])[0], 0]);
+    }
+
+    #[test]
+    fn a_saved_piece_axis_joins_its_far_edges() {
+        let piece = |corners| match saved_piece(&SavedPieceInput { slot: 0, corners }) {
+            Item::SavedPiece { axis, .. } => axis,
+            _ => unreachable!(),
+        };
+        // Long along x, listed from either end.
+        assert_eq!(
+            piece([[0.0, 0.0], [34.0, 0.0], [34.0, 12.0], [0.0, 12.0]]),
+            [fixed_point([0.0, 6.0]), fixed_point([34.0, 6.0])]
+        );
+        assert_eq!(
+            piece([[0.0, 0.0], [0.0, 12.0], [34.0, 12.0], [34.0, 0.0]]),
+            [fixed_point([0.0, 6.0]), fixed_point([34.0, 6.0])]
+        );
+    }
+
+    #[test]
+    fn a_malformed_terrain_is_left_out() {
+        let terrain = |rows, cols, len| SceneInput {
+            terrain: Some(TerrainInput {
+                rows,
+                cols,
+                heights: vec![1.0; len],
+            }),
+            ..SceneInput::default()
+        };
+        assert!(build(&terrain(2, 2, 4)).terrain.is_some());
+        assert!(build(&terrain(2, 2, 3)).terrain.is_none());
+        assert!(build(&terrain(1, 4, 4)).terrain.is_none());
+        assert!(build(&terrain(usize::MAX, 2, 4)).terrain.is_none());
     }
 }

@@ -4,6 +4,7 @@ rt3-scenario 1
 # no value here is read from an original file.
 #
 # view <centre x> <centre z> <px per cell> <width> <height>: Z2, 32 px/cell.
+# Values are separated by ASCII spaces or tabs.
 view 322 230 32 256 192
 # terrain <rows> <cols>, then one heights line per row from z = 0 (south)
 # northwards; vertex (r, c) is at world (c * 92, r * 92); 0 is water.
@@ -21,8 +22,8 @@ saved-piece 2 108 364 142 364 142 376 108 376
 saved-piece 3 142 364 176 364 176 376 142 376
 # player-path <path> <points x z>: the engine's declared model.
 player-path 0 176 370 300 300 520 300
-# footprint <slot> <heading rad> <centre x z> <half x z> <orientation> <extent>
-footprint 1 0 120 150 22 16 declared declared
-footprint 2 0.6 420 360 30 12 corroborated declared
+# footprint <slot> <station|building> <heading rad> <centre x z> <half x z> <orientation> <extent>
+footprint 1 building 0 120 150 22 16 declared declared
+footprint 2 station 0.6 420 360 30 12 corroborated declared
 # train <id> <vehicles> <fraction> <centre line x z>
 train 0 3 0.55 176 370 300 300 520 300
