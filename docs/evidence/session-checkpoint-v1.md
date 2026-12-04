@@ -105,9 +105,10 @@ A join `J` (start, then end) is `null` for a free end, or one of
 `{"chain-end":{"chain":C,"piece":P}}`, `{"station":{"point":N,"station":S}}`
 and `{"committed-end":{"end":E,"path":P}}`. A coordinate is a JSON number in
 the serializer's canonical round-trip spelling (`serde_json` with
-`float_roundtrip`): the shortest text that reads back to the same `f64`,
-always with a fraction or an exponent (`1.0`, `-0.0`, `1e+21`), so a path
-round-trips bit for bit. Since `--order` takes only the canonical text,
+`float_roundtrip`): the exact text it writes for the `f64`, which reads back
+to the same value and always has a fraction or an exponent (`1.0`, `-0.0`,
+`1e+21`), so a path round-trips bit for bit. Another spelling of the same
+value, even a shorter one such as `1e21`, is not that text. Since `--order` takes only the canonical text,
 `[1e21,2.0]` is refused there, and the message gives `[1e+21,2.0]`. Each order has one form: an integer coordinate, a member
 missing, extra or of another type, a whole number out of range (a station
 point above 255), an unknown join kind or an unknown order is refused, in

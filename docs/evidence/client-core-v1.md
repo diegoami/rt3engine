@@ -267,11 +267,14 @@ as it is produced.
   Removing A offers stations 5 and 6 again.
 - `a_set_dwell_reaches_the_log` (#180): dwell 17 is kept through a refused
   dispatch, and the accepted dispatch logs `dwell_ticks: 17` in the session.
-- `a_refused_undo_keeps_the_track_state` (#180): with train 0 dispatched on
-  the path, from the Track tool with a live draft started on the path's
-  end, the undo is `TrainOnTrack` and emits nothing. The draft is kept, and
-  the next click inside the double-click window pairs with the last one. A
-  fresh draft still starts on the committed path's end.
+- `a_refused_undo_keeps_the_track_state` (#180): two builds (A–B, then a
+  spur from B's end), the spur undone, so the core's network has been
+  rebuilt by an accepted undo, and train 0 dispatched on A–B. From the
+  Track tool, with a live draft started on A–B's end, the undo is
+  `TrainOnTrack` and emits nothing. The draft is kept, and the next click
+  inside the double-click window pairs with the last one: it returns nothing,
+  where a reset recogniser would refuse it as too short. A fresh draft
+  starts on the same committed end as before the refusal.
 - `undo_follows_the_session`:
   - `NothingToRemove` before any build;
   - after the path, a click on `A₁` meets the path's end. After the undo
@@ -289,5 +292,7 @@ Mutations checked to fail a test:
 - no `TrainOnTrack` in `Session::check_undo`, and refusals not recorded;
 - the recogniser kept through an undo, every station offered after a
   first stop's chain is undone, and every purchase picking train 1;
-- `set_dwell` keeping the default, and an undo that drops the draft, the
-  recogniser and the core's last commit before its check (#180).
+- `set_dwell` keeping the default; an undo that drops the draft, the
+  recogniser and the core's last commit before its check, or only resets
+  the recogniser before it; and an accepted undo that discards the core's
+  whole network (#180).
