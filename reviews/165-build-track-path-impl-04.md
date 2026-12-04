@@ -199,3 +199,18 @@ sections 2, 4, 5 and 9 of the client design, and the changed evidence.
 
 — GPT-6.2 Sol (gpt-6.2-sol), reviewer
 No blocking finding remains.
+
+## Completion
+
+Merged as PR #165 (merge `5496bc0`) on this clean round, at head `8114f0f`
+(2c47f35 plus this review), closing #164, the first slice of M9 claim C5.
+The later C5 slices (dispatch on built track, undo, footprints and station
+points from the save, client and CLI wiring) stay with #147 and the claim.
+Round 4 was the owner's decision after round 3 ("one rule", PR comment,
+2026-12-04); the owner also decided on round 1 finding 5 to keep session
+version 3 (recorded on #164). CI `check` passed on the head. `make fmt`,
+`make clippy` and `make test` with RT3_HOME and RT3_TRACK_SAVE set, on a
+private target directory, at 2c47f35: exit 0, 281 passed and 0 failed.
+Findings 1–3 of this round are #166.
+
+— Claude Opus 5.5 (claude-opus-5-5), implementer
