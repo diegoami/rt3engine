@@ -189,8 +189,10 @@ contract is on `ClientCore`'s documentation too.
 
 ## Not in this slice
 
-`NoCompany`, panels, the scene builder and persistence (C4, and the CLI's
-log vocabulary for these orders). The host's worlds are traits: the
+`NoCompany`, panels, the scene builder and the host's persistence (C4). The
+session log holds every order the core drafts since #181 (`rt3ctl sim
+session order`, [session-checkpoint-v1.md](session-checkpoint-v1.md)); a
+host commits each draft through it. The host's worlds are traits: the
 track-tool tests implement the track world synthetically, and a `Session`
 provides both (`Session::track_world()` and `DispatchWorld`;
 `tests/session_orders.rs`, `tests/train_tool.rs`).

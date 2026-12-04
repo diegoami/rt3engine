@@ -141,8 +141,9 @@ Each of these mutations fails a test:
 - `BuyTrain` (since the fourth slice, [buy-orders-v1.md](buy-orders-v1.md):
   a purchase empties what builds kept) and `NoCompany`;
 - footprints and station points from the save's markers, with the one-graph
-  agreement;
-- CLI wiring; the client core's undo is since #178
-  ([client-core-v1.md](client-core-v1.md)).
+  agreement.
 
-The CLI's session log reads and writes only `set-horizon`.
+The client core drafts the undo since #178
+([client-core-v1.md](client-core-v1.md)), and the CLI's session log holds it
+since #181 (`sim session order`,
+[session-checkpoint-v1.md](session-checkpoint-v1.md)).

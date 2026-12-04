@@ -142,7 +142,8 @@ joined checkpoint, timed log and their transactional writes (#112) are in
   digest and golden stands. A session that builds does not: an accepted
   build now clears the player's route, so from then on its trains and digest
   differ from what the #164 engine gave. No persisted log can hold such an
-  order yet (the CLI's session log reads and writes only `set-horizon`).
+  order yet (until #181 the CLI's session log read and wrote only
+  `set-horizon`).
 - #170 adds the `remove-last-build` order text and no other line: what a
   build cleared is a function of the boot state and the order list.
   `SESSION_VERSION` stays 3, and a session without the order has the same

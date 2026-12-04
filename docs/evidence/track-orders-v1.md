@@ -212,7 +212,7 @@ continuation refused, and (client core) the leg candidates restricted to
 `BuyTrain` (the fourth slice, [buy-orders-v1.md](buy-orders-v1.md)) and one graph for snapping and movement (dispatch on built track
 is the second slice, [dispatch-orders-v1.md](dispatch-orders-v1.md)), undo (`RemoveLastBuild`, `TrainOnTrack`;
 the third slice, [undo-orders-v1.md](undo-orders-v1.md)),
-`NoCompany`, footprints and station points from the save, and CLI wiring
-(the client core drafts every C5 order since #178,
-[client-core-v1.md](client-core-v1.md)). The CLI's session log reads and
-writes only `set-horizon`.
+`NoCompany`, and footprints and station points from the save. The client core
+drafts every C5 order since #178 ([client-core-v1.md](client-core-v1.md)),
+and the CLI's session log holds them since #181 (`sim session order`,
+[session-checkpoint-v1.md](session-checkpoint-v1.md)).

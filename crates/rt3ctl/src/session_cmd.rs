@@ -7,6 +7,8 @@
 //!   of the record through the checkpoint's tick.
 //! - `set-horizon` resumes, applies `SetHorizon` at the current tick, commits a
 //!   log line and then the checkpoint.
+//! - `order` does the same for any session order given in its log form: the
+//!   client's build, purchase, dispatch and undo (milestone 9 claim C5, #181).
 //! - `resume` boots from the recorded inputs, replays each log line at its
 //!   `at_tick`, steps to the checkpoint's tick and checks every digest.
 //! - `recover` rolls the checkpoint forward over orders the log committed
@@ -21,6 +23,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use engine::session::{Refusal as OrderRefusal, Session, SessionOrder, SESSION_VERSION};
+use engine::track::{BuildTrackPath, Join};
 use rt3_kit::save::{self, sha256};
 use serde_json::{json, Map, Value};
 
@@ -99,6 +102,7 @@ pub enum Action {
     Init { save: PathBuf, inputs: BootInputs },
     Step { ticks: u64 },
     SetHorizon { months: Option<u32> },
+    Order { order: SessionOrder },
     Resume,
     Recover,
 }
@@ -122,6 +126,14 @@ enum Refusal {
     BootFailed(String),
     /// `SetHorizon` did not raise the horizon.
     HorizonNotRaised(String),
+    /// The engine refused a `BuildTrackPath` (#181).
+    TrackRefused(String),
+    /// The engine refused an `AssignSchedule`.
+    DispatchRefused(String),
+    /// The engine refused a `BuyTrain`.
+    BuyRefused(String),
+    /// The engine refused a `RemoveLastBuild`.
+    UndoRefused(String),
     /// Anything else (a file that cannot be written, a held lock); worded for
     /// the user.
     Failed(String),
@@ -137,6 +149,10 @@ impl fmt::Display for Refusal {
             Refusal::InstallMissing(detail) => ("InstallMissing", detail),
             Refusal::BootFailed(detail) => ("BootFailed", detail),
             Refusal::HorizonNotRaised(detail) => ("HorizonNotRaised", detail),
+            Refusal::TrackRefused(detail) => ("TrackRefused", detail),
+            Refusal::DispatchRefused(detail) => ("DispatchRefused", detail),
+            Refusal::BuyRefused(detail) => ("BuyRefused", detail),
+            Refusal::UndoRefused(detail) => ("UndoRefused", detail),
             Refusal::Failed(detail) => return f.write_str(detail),
         };
         write!(f, "{name}: {detail}")
@@ -162,15 +178,15 @@ pub fn parse<'a, I>(mut args: I) -> Result<SessionCommand, String>
 where
     I: Iterator<Item = &'a String>,
 {
-    let name = match args.next().map(String::as_str) {
-        Some(name @ ("init" | "step" | "set-horizon" | "resume" | "recover")) => name,
-        Some(other) => return Err(format!("unknown sim session subcommand: {other}")),
-        None => {
-            return Err(
-                "sim session needs a subcommand: init, step, set-horizon, resume, recover".into(),
-            )
-        }
-    };
+    let name =
+        match args.next().map(String::as_str) {
+            Some(name @ ("init" | "step" | "set-horizon" | "order" | "resume" | "recover")) => name,
+            Some(other) => return Err(format!("unknown sim session subcommand: {other}")),
+            None => return Err(
+                "sim session needs a subcommand: init, step, set-horizon, order, resume, recover"
+                    .into(),
+            ),
+        };
     let command = format!("sim session {name}");
     let mut checkpoint = None;
     let mut log = None;
@@ -178,6 +194,7 @@ where
     let mut json = false;
     let mut ticks = None;
     let mut months = None;
+    let mut order = None;
     let mut boot_args: Vec<&'a String> = Vec::new();
     let value = |rest: &mut I, option: &str| -> Result<&'a String, String> {
         rest.next()
@@ -212,6 +229,15 @@ where
                 };
                 months = Some(parsed);
             }
+            "--order" if name == "order" => {
+                let text = value(&mut args, "--order")?;
+                let value: Value = serde_json::from_str(text)
+                    .map_err(|error| format!("{command}: --order is not JSON ({error})"))?;
+                order = Some(
+                    order_from_json(&value)
+                        .map_err(|error| format!("{command}: --order: {error}"))?,
+                );
+            }
             "--save" | "--months" | "--seed" | "--station" if name == "init" => {
                 boot_args.push(arg);
                 boot_args.push(value(&mut args, arg)?);
@@ -245,6 +271,9 @@ where
         "set-horizon" => Action::SetHorizon {
             months: months.ok_or_else(|| format!("{command}: --months is required"))?,
         },
+        "order" => Action::Order {
+            order: order.ok_or_else(|| format!("{command}: --order is required"))?,
+        },
         "resume" => Action::Resume,
         _ => Action::Recover,
     };
@@ -262,7 +291,10 @@ pub fn run(command: SessionCommand) -> ExitCode {
     let result = refuse_links(&command).and_then(|()| match &command.action {
         Action::Init { save, inputs } => init(&command, save, inputs),
         Action::Step { ticks } => step(&command, *ticks),
-        Action::SetHorizon { months } => set_horizon(&command, *months),
+        Action::SetHorizon { months } => {
+            commit_order(&command, SessionOrder::SetHorizon { months: *months })
+        }
+        Action::Order { order } => commit_order(&command, order.clone()),
         Action::Resume => resume(&command),
         Action::Recover => recover(&command),
     });
@@ -657,39 +689,220 @@ struct Line {
     state_sha256: String,
 }
 
-/// The log form of an order. The CLI applies only `set-horizon`, so that is
-/// the only form it writes or reads (`order_from_json`); track paths join
-/// the log with the client's orders (later C5 work).
+/// The log form of an order (#181): an object with one member named for the
+/// order, as its canonical text names it, holding the order's fields. Every
+/// order has exactly one form, which [`order_from_json`] reads back.
 fn order_json(order: &SessionOrder) -> Value {
     match order {
         SessionOrder::SetHorizon { months } => json!({"set-horizon": {"months": months}}),
-        SessionOrder::BuildTrackPath(_)
-        | SessionOrder::AssignSchedule { .. }
-        | SessionOrder::RemoveLastBuild
-        | SessionOrder::BuyTrain { .. } => {
-            unreachable!("rt3ctl sim session applies only set-horizon orders")
+        SessionOrder::BuildTrackPath(path) => {
+            let points: Vec<Value> = path.points.iter().map(|[x, z]| json!([x, z])).collect();
+            let joins: Vec<Value> = path.joins.iter().map(join_json).collect();
+            json!({"build-track-path": {"joins": joins, "points": points}})
+        }
+        SessionOrder::AssignSchedule {
+            train,
+            stops,
+            dwell_ticks,
+        } => json!({"assign-schedule": {
+            "dwell_ticks": dwell_ticks,
+            "stops": stops,
+            "train": train,
+        }}),
+        SessionOrder::BuyTrain { locomotive, cars } => {
+            json!({"buy-train": {"cars": cars, "locomotive": locomotive}})
+        }
+        SessionOrder::RemoveLastBuild => json!({"remove-last-build": {}}),
+    }
+}
+
+fn join_json(join: &Option<Join>) -> Value {
+    match join {
+        None => Value::Null,
+        Some(Join::ChainEnd { piece, chain }) => {
+            json!({"chain-end": {"chain": chain, "piece": piece}})
+        }
+        Some(Join::Station { station, point }) => {
+            json!({"station": {"point": point, "station": station}})
+        }
+        Some(Join::CommittedEnd { path, end }) => {
+            json!({"committed-end": {"end": end, "path": path}})
         }
     }
 }
 
+/// The one member of an object with exactly `names`, by name.
+fn members<'v>(value: &'v Value, names: &[&str], what: &str) -> Result<Vec<&'v Value>, String> {
+    let object = value
+        .as_object()
+        .ok_or_else(|| format!("{what} is not an object: {value}"))?;
+    if object.len() != names.len() || names.iter().any(|name| !object.contains_key(*name)) {
+        return Err(format!(
+            "{what} must have exactly the members {names:?}: {value}"
+        ));
+    }
+    Ok(names.iter().map(|name| &object[*name]).collect())
+}
+
+fn whole<T: TryFrom<u64>>(value: &Value, what: &str) -> Result<T, String> {
+    value
+        .as_u64()
+        .and_then(|number| T::try_from(number).ok())
+        .ok_or_else(|| format!("bad {what} {value}"))
+}
+
+/// A coordinate: a JSON number written as a float (with a fraction or an
+/// exponent), as the log writes every coordinate, so a point has one form.
+fn coordinate(value: &Value) -> Result<f64, String> {
+    value
+        .as_number()
+        .filter(|number| number.is_f64())
+        .and_then(serde_json::Number::as_f64)
+        .ok_or_else(|| format!("bad coordinate {value} (write it with a fraction, as 1.0)"))
+}
+
+fn join_from_json(value: &Value) -> Result<Option<Join>, String> {
+    if value.is_null() {
+        return Ok(None);
+    }
+    let object = value
+        .as_object()
+        .filter(|object| object.len() == 1)
+        .ok_or_else(|| format!("bad join {value}"))?;
+    let (kind, fields) = object.iter().next().expect("one member");
+    Ok(Some(match kind.as_str() {
+        "chain-end" => {
+            let [chain, piece] = members(fields, &["chain", "piece"], "a chain-end join")?[..]
+            else {
+                unreachable!("two members")
+            };
+            Join::ChainEnd {
+                piece: whole(piece, "piece")?,
+                chain: whole(chain, "chain")?,
+            }
+        }
+        "station" => {
+            let [point, station] = members(fields, &["point", "station"], "a station join")?[..]
+            else {
+                unreachable!("two members")
+            };
+            Join::Station {
+                station: whole(station, "station")?,
+                point: whole(point, "station point")?,
+            }
+        }
+        "committed-end" => {
+            let [end, path] = members(fields, &["end", "path"], "a committed-end join")?[..] else {
+                unreachable!("two members")
+            };
+            Join::CommittedEnd {
+                path: whole(path, "path")?,
+                end: whole(end, "path end")?,
+            }
+        }
+        other => return Err(format!("unknown join kind {other:?}")),
+    }))
+}
+
+fn strings(value: &Value, what: &str) -> Result<Vec<String>, String> {
+    value
+        .as_array()
+        .ok_or_else(|| format!("{what} is not an array: {value}"))?
+        .iter()
+        .map(|item| {
+            item.as_str()
+                .map(str::to_string)
+                .ok_or_else(|| format!("bad {what} entry {item}"))
+        })
+        .collect()
+}
+
+/// Reads an order's log form, as [`order_json`] writes it: exactly the
+/// members it writes, whole numbers in range, and float coordinates.
 fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
-    let object = value.as_object().filter(|object| object.len() == 1);
-    let payload = object
-        .and_then(|object| object.get("set-horizon"))
-        .and_then(Value::as_object)
-        .filter(|payload| payload.len() == 1)
-        .and_then(|payload| payload.get("months"))
+    let object = value
+        .as_object()
+        .filter(|object| object.len() == 1)
         .ok_or_else(|| format!("unknown order {value}"))?;
-    let months = match payload {
-        Value::Null => None,
-        other => Some(
-            other
-                .as_u64()
-                .and_then(|months| u32::try_from(months).ok())
-                .ok_or_else(|| format!("bad set-horizon months {other}"))?,
-        ),
-    };
-    Ok(SessionOrder::SetHorizon { months })
+    let (name, fields) = object.iter().next().expect("one member");
+    match name.as_str() {
+        "set-horizon" => {
+            let [months] = members(fields, &["months"], "set-horizon")?[..] else {
+                unreachable!("one member")
+            };
+            let months = match months {
+                Value::Null => None,
+                other => Some(
+                    other
+                        .as_u64()
+                        .and_then(|months| u32::try_from(months).ok())
+                        .ok_or_else(|| format!("bad set-horizon months {other}"))?,
+                ),
+            };
+            Ok(SessionOrder::SetHorizon { months })
+        }
+        "build-track-path" => {
+            let [joins, points] = members(fields, &["joins", "points"], "build-track-path")?[..]
+            else {
+                unreachable!("two members")
+            };
+            let points = points
+                .as_array()
+                .ok_or_else(|| format!("build-track-path points is not an array: {points}"))?
+                .iter()
+                .map(|point| match point.as_array().map(Vec::as_slice) {
+                    Some([x, z]) => Ok([coordinate(x)?, coordinate(z)?]),
+                    _ => Err(format!("bad point {point} (an array of two coordinates)")),
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            let joins = match joins.as_array().map(Vec::as_slice) {
+                Some([start, end]) => [join_from_json(start)?, join_from_json(end)?],
+                _ => return Err(format!("build-track-path joins must be two: {joins}")),
+            };
+            Ok(SessionOrder::BuildTrackPath(BuildTrackPath {
+                points,
+                joins,
+            }))
+        }
+        "assign-schedule" => {
+            let [dwell, stops, train] = members(
+                fields,
+                &["dwell_ticks", "stops", "train"],
+                "assign-schedule",
+            )?[..] else {
+                unreachable!("three members")
+            };
+            let stops = stops
+                .as_array()
+                .ok_or_else(|| format!("assign-schedule stops is not an array: {stops}"))?
+                .iter()
+                .map(|stop| whole(stop, "stop"))
+                .collect::<Result<Vec<usize>, String>>()?;
+            Ok(SessionOrder::AssignSchedule {
+                train: whole(train, "train")?,
+                stops,
+                dwell_ticks: whole(dwell, "dwell_ticks")?,
+            })
+        }
+        "buy-train" => {
+            let [cars, locomotive] = members(fields, &["cars", "locomotive"], "buy-train")?[..]
+            else {
+                unreachable!("two members")
+            };
+            Ok(SessionOrder::BuyTrain {
+                locomotive: locomotive
+                    .as_str()
+                    .ok_or_else(|| format!("bad locomotive {locomotive}"))?
+                    .to_string(),
+                cars: strings(cars, "car")?,
+            })
+        }
+        "remove-last-build" => {
+            members(fields, &[], "remove-last-build")?;
+            Ok(SessionOrder::RemoveLastBuild)
+        }
+        other => Err(format!("unknown order {other:?}")),
+    }
 }
 
 /// A parsed log: the header line's bytes, then each order line's bytes and
@@ -698,7 +911,7 @@ type ParsedLog<'l> = (&'l [u8], Vec<(&'l [u8], Line)>);
 
 /// Splits the log into its header and its order lines and parses each. The
 /// header must be exactly [`log_header`] of `session_id`. Every order line
-/// must end with `\n` and be exactly the canonical JSON `set-horizon` writes,
+/// must end with `\n` and be exactly the canonical JSON an order command writes,
 /// with its fields and well-formed digests. Order lines are numbered from 1
 /// after the header, as their `seq`.
 fn parse_log<'l>(log: &'l [u8], session_id: &str) -> Result<ParsedLog<'l>, Refusal> {
@@ -1186,36 +1399,32 @@ fn step(command: &SessionCommand, ticks: u64) -> Result<(), Refusal> {
     Ok(())
 }
 
-fn set_horizon(command: &SessionCommand, months: Option<u32>) -> Result<(), Refusal> {
+/// The CLI's name for the engine's refusal of an order.
+fn order_refusal(refusal: OrderRefusal) -> Refusal {
+    match refusal {
+        OrderRefusal::HorizonNotRaised { current, requested } => {
+            let text = |months: Option<u32>| {
+                months.map_or("unbounded".to_string(), |m| format!("{m} months"))
+            };
+            Refusal::HorizonNotRaised(format!(
+                "the horizon is {}; {} does not raise it",
+                text(current),
+                text(requested)
+            ))
+        }
+        OrderRefusal::Track(refusal) => Refusal::TrackRefused(format!("{refusal:?}")),
+        OrderRefusal::Dispatch(refusal) => Refusal::DispatchRefused(format!("{refusal:?}")),
+        OrderRefusal::Buy(refusal) => Refusal::BuyRefused(format!("{refusal:?}")),
+        OrderRefusal::Undo(refusal) => Refusal::UndoRefused(format!("{refusal:?}")),
+    }
+}
+
+/// `set-horizon` and `order`: resumes, applies `order` at the current tick
+/// and commits it, the log line first and then the checkpoint (#112).
+fn commit_order(command: &SessionCommand, order: SessionOrder) -> Result<(), Refusal> {
     let _locks = lock_session(command)?;
     let (mut session, log, checkpoint) = resume_current(command)?;
-    let order = SessionOrder::SetHorizon { months };
-    session
-        .apply(order.clone())
-        .map_err(|refusal| match refusal {
-            OrderRefusal::HorizonNotRaised { current, requested } => {
-                let text = |months: Option<u32>| {
-                    months.map_or("unbounded".to_string(), |m| format!("{m} months"))
-                };
-                Refusal::HorizonNotRaised(format!(
-                    "the horizon is {}; {} does not raise it",
-                    text(current),
-                    text(requested)
-                ))
-            }
-            OrderRefusal::Track(refusal) => {
-                unreachable!("set-horizon is never refused by the track model: {refusal:?}")
-            }
-            OrderRefusal::Dispatch(refusal) => {
-                unreachable!("set-horizon is never refused by dispatch: {refusal:?}")
-            }
-            OrderRefusal::Undo(refusal) => {
-                unreachable!("set-horizon is never refused by undo: {refusal:?}")
-            }
-            OrderRefusal::Buy(refusal) => {
-                unreachable!("set-horizon is never refused by a purchase: {refusal:?}")
-            }
-        })?;
+    session.apply(order.clone()).map_err(order_refusal)?;
     let seq = session.orders().len() as u64;
     let digest = hex(&session.state_digest());
     let line = json!({
@@ -1508,5 +1717,112 @@ mod tests {
         assert_eq!(at("/a", "/a/b c/d").as_deref(), Some("b c/d/orders.jsonl"));
         assert_eq!(at("/", "/").as_deref(), Some("orders.jsonl"));
         assert_eq!(at("a", "/a"), None);
+    }
+
+    /// Every order, with each join kind and a coordinate that needs all its
+    /// digits.
+    fn every_order() -> Vec<SessionOrder> {
+        vec![
+            SessionOrder::SetHorizon { months: Some(4) },
+            SessionOrder::SetHorizon { months: None },
+            SessionOrder::BuildTrackPath(BuildTrackPath {
+                points: vec![[0.1 + 0.2, -0.0], [1e21, 2.5], [-1045.0, 2000.0]],
+                joins: [
+                    Some(Join::ChainEnd {
+                        piece: 60,
+                        chain: 0,
+                    }),
+                    None,
+                ],
+            }),
+            SessionOrder::BuildTrackPath(BuildTrackPath {
+                points: vec![[1.0, 2.0], [3.0, 4.0]],
+                joins: [
+                    Some(Join::Station {
+                        station: 1,
+                        point: 0,
+                    }),
+                    Some(Join::CommittedEnd { path: 2, end: 1 }),
+                ],
+            }),
+            SessionOrder::AssignSchedule {
+                train: 1,
+                stops: vec![0, 1],
+                dwell_ticks: 5,
+            },
+            SessionOrder::BuyTrain {
+                locomotive: "Planet \"L\"".to_string(),
+                cars: vec!["Flatbed".to_string(), "Boxcar".to_string()],
+            },
+            SessionOrder::BuyTrain {
+                locomotive: "Planet".to_string(),
+                cars: Vec::new(),
+            },
+            SessionOrder::RemoveLastBuild,
+        ]
+    }
+
+    /// #181: every order's log form reads back as the same order, bit for
+    /// bit, and its text is canonical, as `parse_log` demands.
+    #[test]
+    fn every_order_round_trips_through_its_log_form() {
+        for order in every_order() {
+            let value = order_json(&order);
+            let text = serde_json::to_string(&value).unwrap();
+            let read: Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(serde_json::to_string(&read).unwrap(), text, "canonical");
+            let back = order_from_json(&read).unwrap_or_else(|error| panic!("{text}: {error}"));
+            assert_eq!(back.canonical(), order.canonical(), "{text}");
+            if let (SessionOrder::BuildTrackPath(a), SessionOrder::BuildTrackPath(b)) =
+                (&back, &order)
+            {
+                let bits = |path: &BuildTrackPath| -> Vec<u64> {
+                    path.points.iter().flatten().map(|v| v.to_bits()).collect()
+                };
+                assert_eq!(bits(a), bits(b), "{text}");
+            }
+        }
+        assert_eq!(
+            serde_json::to_string(&order_json(&SessionOrder::RemoveLastBuild)).unwrap(),
+            r#"{"remove-last-build":{}}"#
+        );
+        assert_eq!(
+            serde_json::to_string(&order_json(&SessionOrder::AssignSchedule {
+                train: 1,
+                stops: vec![0, 1],
+                dwell_ticks: 5,
+            }))
+            .unwrap(),
+            r#"{"assign-schedule":{"dwell_ticks":5,"stops":[0,1],"train":1}}"#
+        );
+    }
+
+    /// #181: another spelling of an order is refused, so each order has one
+    /// form in the log.
+    #[test]
+    fn other_spellings_of_an_order_are_refused() {
+        for text in [
+            // An integer coordinate: the log writes 1.0.
+            r#"{"build-track-path":{"joins":[null,null],"points":[[1,2.0],[3.0,4.0]]}}"#,
+            r#"{"build-track-path":{"joins":[null,null],"points":[[1.0,2.0,0.0],[3.0,4.0]]}}"#,
+            r#"{"build-track-path":{"joins":[null],"points":[[1.0,2.0],[3.0,4.0]]}}"#,
+            r#"{"build-track-path":{"joins":[null,{"junction":{"piece":1}}],"points":[[1.0,2.0]]}}"#,
+            r#"{"build-track-path":{"joins":[null,{"chain-end":{"piece":1}}],"points":[[1.0,2.0]]}}"#,
+            r#"{"build-track-path":{"joins":[null,{"station":{"point":256,"station":0}}],"points":[]}}"#,
+            r#"{"build-track-path":{"joins":[null,null],"points":[[1.0,2.0]],"cost":1}}"#,
+            r#"{"assign-schedule":{"dwell_ticks":5,"stops":[0,-1],"train":1}}"#,
+            r#"{"assign-schedule":{"dwell_ticks":5.0,"stops":[0,1],"train":1}}"#,
+            r#"{"assign-schedule":{"stops":[0,1],"train":1}}"#,
+            r#"{"buy-train":{"cars":["Boxcar",1],"locomotive":"Planet"}}"#,
+            r#"{"buy-train":{"locomotive":"Planet"}}"#,
+            r#"{"remove-last-build":null}"#,
+            r#"{"remove-last-build":{"path":0}}"#,
+            r#"{"set-horizon":{"months":4},"remove-last-build":{}}"#,
+            r#"{"sell-train":{}}"#,
+            r#"["remove-last-build"]"#,
+        ] {
+            let value: Value = serde_json::from_str(text).unwrap();
+            assert!(order_from_json(&value).is_err(), "{text} must be refused");
+        }
     }
 }

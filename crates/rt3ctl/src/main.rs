@@ -54,6 +54,7 @@ Usage:
   rt3ctl sim session init --checkpoint <file> --log <file> --save <file> --months <n> [--seed <n>] [--station <slot>:<label>]... [--saved-consist] [--saved-route] [--path <install-root>]
   rt3ctl sim session step --checkpoint <file> --log <file> --ticks <n> [--path <install-root>]
   rt3ctl sim session set-horizon --checkpoint <file> --log <file> --months <n|none> [--path <install-root>]
+  rt3ctl sim session order --checkpoint <file> --log <file> --order <json> [--path <install-root>]
   rt3ctl sim session resume --checkpoint <file> --log <file> [--path <install-root>] [--json]
   rt3ctl sim session recover --checkpoint <file> --log <file> [--path <install-root>]
   rt3ctl sim company --track-save <file> [--path <install-root>] [--trips <n>] [--dwell <ticks>] [--competitor-start <tick>] [--competitor-interval <ticks>] [--json]
