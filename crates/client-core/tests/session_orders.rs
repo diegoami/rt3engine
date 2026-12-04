@@ -34,6 +34,37 @@ fn rectangle(centre: WorldPoint, half_x: f64, half_z: f64) -> Vec<WorldPoint> {
 /// A 40 × 40 land grid at height 10, a saved chain of pieces 0–3 at
 /// z = 2000, stations A and B, and a house between them.
 fn session() -> Session {
+    let footprint = |slot, polygon| Footprint {
+        slot,
+        building_type: "House".to_string(),
+        provenance: Provenance::Declared,
+        polygon,
+    };
+    let site = TrackSite {
+        footprints: vec![
+            footprint(1, rectangle([600.0, 1000.0], 40.0, 20.0)),
+            footprint(2, rectangle([1600.0, 1000.0], 40.0, 20.0)),
+            footprint(9, rectangle([1100.0, 1000.0], 50.0, 50.0)),
+        ],
+        stations: vec![
+            point([552.0, 1000.0], 0, 0),
+            point(A1, 0, 1),
+            point(B0, 1, 0),
+            point([1648.0, 1000.0], 1, 1),
+        ],
+    };
+    session_with(site)
+}
+
+fn point(at: WorldPoint, station: usize, point: u8) -> SnapTarget {
+    SnapTarget {
+        at,
+        kind: TargetKind::StationPoint { station, point },
+    }
+}
+
+/// The same grid and chain with a declared site.
+fn session_with(site: TrackSite) -> Session {
     let size = 40;
     let world = World {
         map_name: "synthetic".to_string(),
@@ -67,29 +98,6 @@ fn session() -> Session {
     };
     let schedule =
         Schedule::new(vec![stop(0, 0.0), stop(1, path.length())], path.length()).unwrap();
-    let footprint = |slot, polygon| Footprint {
-        slot,
-        building_type: "House".to_string(),
-        provenance: Provenance::Declared,
-        polygon,
-    };
-    let point = |at, station, point| SnapTarget {
-        at,
-        kind: TargetKind::StationPoint { station, point },
-    };
-    let site = TrackSite {
-        footprints: vec![
-            footprint(1, rectangle([600.0, 1000.0], 40.0, 20.0)),
-            footprint(2, rectangle([1600.0, 1000.0], 40.0, 20.0)),
-            footprint(9, rectangle([1100.0, 1000.0], 50.0, 50.0)),
-        ],
-        stations: vec![
-            point([552.0, 1000.0], 0, 0),
-            point(A1, 0, 1),
-            point(B0, 1, 0),
-            point([1648.0, 1000.0], 1, 1),
-        ],
-    };
     Session::new(
         world,
         path,
@@ -225,4 +233,90 @@ fn the_core_and_the_session_refuse_alike() {
     assert_eq!(session.apply(order), Err(Refusal::Track(core_refusal)));
     // The session's terrain cell is the client view's.
     assert_eq!(client_core::view::CELL_WORLD_UNITS, TERRAIN_CELL_UNITS);
+}
+
+/// A free end on the saved chain between two pieces: the core, at Close
+/// zoom, snaps to the nearer piece and the session finds the same contact on the declared leg
+/// (round 2 of PR #165).
+#[test]
+fn a_click_between_saved_pieces_is_refused_alike() {
+    let mut session = session();
+    let world = session.track_world();
+    // At Close zoom the snap radius (23 units) reaches the interior pieces
+    // 1 and 2 (15 units) but not the chain ends (45 units).
+    let mut view = ViewState::new([1500.0, 1500.0], 1);
+    view.zoom(1, [1500.0, 1500.0]);
+    let mut core = ClientCore::new(view);
+    core.select_tool(Tool::Track);
+    let between = [1045.0, 2000.0];
+    click(&mut core, &world, B0, 0);
+    let Some(Outcome::Refused(core_refusal)) = click(&mut core, &world, between, 1_000) else {
+        panic!("the core refuses a junction on the chain");
+    };
+    let order = SessionOrder::BuildTrackPath(BuildTrackPath {
+        points: vec![B0, between],
+        joins: [
+            Some(Join::Station {
+                station: 1,
+                point: 0,
+            }),
+            None,
+        ],
+    });
+    assert_eq!(session.apply(order), Err(Refusal::Track(core_refusal)));
+}
+
+/// Two stations' points share a point: the core snaps to the first, and the
+/// session accepts only the join the core makes, including the next start
+/// after a commit (round 2 of PR #165).
+#[test]
+fn coincident_targets_resolve_alike() {
+    const P: WorldPoint = [500.0, 600.0];
+    const X: WorldPoint = [900.0, 600.0];
+    let mut session = session_with(TrackSite {
+        footprints: Vec::new(),
+        stations: vec![point(P, 0, 0), point(X, 0, 1), point(X, 1, 0)],
+    });
+    let station = |station, point| Some(Join::Station { station, point });
+    let mut core = new_core();
+    {
+        let world = session.track_world();
+        click(&mut core, &world, P, 0);
+        let Some(Outcome::Refused(core_refusal)) = click(&mut core, &world, X, 1_000) else {
+            panic!("the core refuses a loop through station 0");
+        };
+        let own = SessionOrder::BuildTrackPath(BuildTrackPath {
+            points: vec![P, X],
+            joins: [station(0, 0), station(0, 1)],
+        });
+        assert_eq!(session.apply(own), Err(Refusal::Track(core_refusal)));
+    }
+    let other = SessionOrder::BuildTrackPath(BuildTrackPath {
+        points: vec![P, X],
+        joins: [station(0, 0), station(1, 0)],
+    });
+    assert_eq!(
+        session.apply(other),
+        Err(Refusal::Track(engine::track::Refusal::JoinMismatch {
+            end: 1
+        }))
+    );
+
+    let mut core = new_core();
+    {
+        let world = session.track_world();
+        click(&mut core, &world, [500.0, 900.0], 10_000);
+        click(&mut core, &world, X, 11_000);
+        click(&mut core, &world, [1300.0, 600.0], 12_000);
+        click(&mut core, &world, [1300.0, 600.0], 12_100);
+    }
+    let drafts = core.orders();
+    assert_eq!(drafts.len(), 2);
+    let OrderDraft::BuildTrackPath(next) = &drafts[1];
+    assert_eq!(next.joins[0], Some(Join::CommittedEnd { path: 0, end: 1 }));
+    for draft in drafts {
+        session
+            .apply(as_order(draft))
+            .expect("the session accepts what the core drafts");
+    }
 }

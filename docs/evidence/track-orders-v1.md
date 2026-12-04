@@ -32,6 +32,7 @@ client core.
 | height | the terrain grid | the decoded sampler: each cell splits along the diagonal from corner `(row, col)` to `(row + 1, col + 1)`, and the height is the plane through the triangle's three corners |
 | water | the terrain grid | the design's declared point rule: water if any corner of the triangle under the point is 0 or NaN (the terrain PNG's water rule); a point off the grid counts as water |
 | chain ends and interior pieces | the saved graph's path | the path's pieces in travel order, chain 0; the first and last are chain ends, the rest interior. A session that runs a saved route (part of the chain, from one station's piece to another's) still takes these from the whole graph's path, not from the train's itinerary. A piece's world point is its anchor `(+12, +16)`, which the path keeps as its first two values, read as world `(x, z)` (design section 2, item 7) |
+| saved legs | the saved graph's path | the straight segment between each pair of consecutive pieces (`TrackWorld::saved_legs`), declared: the pieces' own curves are not modelled. Used only for an order's free end; the client core snaps to the pieces themselves |
 | footprints, station connection points | `TrackSite`, a declared boot input | empty by default; set with `Session::with_track_site` before any order. Deriving them from the save's building markers, with C1's orientation or the `declared` tag and a declared extent, is a later C5 slice |
 
 `TERRAIN_CELL_UNITS` (92) is now the engine's constant, and the client
@@ -47,24 +48,39 @@ The order's ends are first given the ends the client core would have given
 them; the new refusal `JoinMismatch {end}` names an end that no client
 draft could have:
 
-- **A join** must name a target the network offers now, with the path's end
-  point **exactly** on it. The client core puts a joined end on its target,
-  and the order text round-trips coordinates exactly, so no tolerance is
-  needed, and none is allowed: with one, the rules would be checked at one
-  point and the join made at another. A join that names, at its exact
-  point, a chain end the network has since extended, a committed end a
-  later path continued from, or an interior piece is that interior contact.
-  Any other join is `JoinMismatch`: an unknown station or piece, an
-  attached station (whose points the client core no longer offers), or an
-  end away from its target.
+- **A join** must name the target the client core snaps to there: the
+  first legal target, in `Network::snap_candidates` order (the site's
+  station points, then the chain's pieces, then live committed ends), whose
+  point is **exactly** the path's end. Where two targets share a point the
+  client core always takes the first, so a join naming another is one no
+  client draft makes. One exception: at the start, the last committed
+  path's live end, which the client core takes as the next start after a
+  commit without snapping. Joins have no tolerance. The client core puts a
+  joined end on its target, and the order text round-trips coordinates
+  exactly; with a tolerance the rules would be checked at one point and the
+  join made at another. A join that names, at its exact point, a chain end
+  the network has since extended, a committed end a later path continued
+  from, or an interior piece is that interior contact. Any other join is
+  `JoinMismatch`: an unknown station or piece, an attached station (whose
+  points the client core no longer offers), a target that is not the first
+  at its point, or an end away from its target.
 - **A free end** within `CONTACT_TOLERANCE` (10⁻⁶ units) of a legal target
   is `JoinMismatch`: the client core would have joined it. Within that
   distance of existing track (an interior piece, an extended chain end, a
-  continued committed end, or any point between a committed path's ends)
-  it is that interior contact. Otherwise it is free. The engine cannot
-  reproduce the client's pixel snap radius, so an end near track but not
-  on it stays free; the tolerance only makes an end that lies on track
-  count as on it.
+  continued committed end, any point between a committed path's ends, or
+  any point on a saved leg, whose contact is the leg's nearer piece, the
+  first at equal distance) it is that interior contact. Otherwise it is
+  free.
+- **The guarantee is world-space.** A replayed order is validated as world
+  coordinates, without the click that made it, and the engine cannot
+  reproduce the client's pixel snap radius. Every order the client core
+  drafts at its four zoom levels is judged as the client judged it. The
+  converse is narrower: an order whose free end lies near track but not on
+  it (one unit beside a path, say) is free in the session, though a click
+  there would have snapped. A caller driving `TrackTool` at a scale far
+  below the four levels (10⁻⁸ units per pixel) can draft a free end within
+  `CONTACT_TOLERANCE` of a target, which the session refuses as
+  `JoinMismatch`.
 - **Then the whole path** is validated as a draft with those ends, with the
   rules in the design's table order (first failing rule wins), as the client
   core validates a commit: the geometric rules, then `Unconnected`, then
@@ -115,6 +131,14 @@ unattached stations, a house and a depot footprint:
   end is `LoopUnsupported`, a free end exactly on the extension's midpoint
   is `JunctionUnsupported` on that path, and a station a path attached is
   `JoinMismatch`.
+- `a_free_end_on_a_saved_leg_is_on_the_chain`: a free end between pieces 1
+  and 2 is `JunctionUnsupported` on piece 1, through `apply` and through
+  replay; ten units beside the chain it is free.
+- `coincident_targets_resolve_as_the_client_snaps`: with station 0's east
+  point and station 1's west point at one point, a path from station 0
+  joining station 1 there is `JoinMismatch`, joining station 0 is
+  `LoopUnsupported`, and after a path into station 0 the continuation from
+  its end is applied although station 1's point comes first there.
 - `a_join_is_exact`: an end 5 × 10⁻⁷ units from a station point on water,
   just on land, is `JoinMismatch`; the end exactly on the point is
   `InWater`.
@@ -143,15 +167,20 @@ unattached stations, a house and a depot footprint:
 against `Session::track_world()`, produces the design's path and a chain
 extension from the session's own chain end, and the session applies both;
 a straight path through the house is refused by the core and by the session
-with the same refusal.
+with the same refusal. At Close zoom a click between saved pieces is
+refused alike by both (the core snaps to the nearer piece, the session finds
+it on the leg); with two stations' points at one point the core's loop
+refusal is the session's, the session refuses the other station's join, and
+it applies the core's next path, which starts on the continuation.
 
 Mutations checked to fail a test: applying without validation, a join
 accepted at any point, a join accepted within 10⁻⁶ units, water from one
 corner only, NaN not counted as water, joins left out of the canonical
 text, coordinates rounded to three decimals, the sampler's other diagonal,
 the saved route's itinerary taken as the chain, a free end on track left
-free, a free end on a target left free, and an interior join refused before
-the rules that precede it.
+free, a free end on a target left free, an interior join refused before
+the rules that precede it, no saved legs, any coincident target accepted,
+and the continuation refused.
 
 ## Not in this slice
 

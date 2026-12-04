@@ -92,6 +92,13 @@ pub trait TrackWorld {
     fn height(&self, at: WorldPoint) -> f64;
     /// The building footprints to keep track out of.
     fn footprints(&self) -> Vec<Footprint>;
+    /// The declared straight legs between consecutive saved pieces of a
+    /// chain, as pairs of their targets. An order's free end on a leg is on
+    /// the chain (`Network::check_order`). The client core snaps to the
+    /// pieces themselves and does not use the legs. Empty by default.
+    fn saved_legs(&self) -> Vec<[SnapTarget; 2]> {
+        Vec::new()
+    }
 }
 
 /// How an end of a committed path joins the existing network.
@@ -329,13 +336,18 @@ impl Network {
 
     /// Validates an order as the session applies it, with the ends the
     /// client core would have given it:
-    /// - a join must name a target the network offers now, with the path's
-    ///   end exactly on it; a join that names an interior contact at that
-    ///   point (an extended chain end, a continued committed end, an
-    ///   interior piece) is that contact; any other join is `JoinMismatch`;
+    /// - a join must name the target the client core snaps to at the path's
+    ///   end: the first legal target in `snap_candidates` order exactly
+    ///   there. At the start it may instead be the last path's live end
+    ///   there, which the client core takes as the next start after a
+    ///   commit. A join that names an interior contact at that point (an
+    ///   extended chain end, a continued committed end, an interior piece)
+    ///   is that contact. Any other join is `JoinMismatch`;
     /// - a free end on a legal target is `JoinMismatch` (the client core
-    ///   would have joined it), and a free end on existing track is that
-    ///   interior contact.
+    ///   would have joined it), and a free end on existing track (an
+    ///   interior contact, a committed path, or a declared leg of the saved
+    ///   chain, whose contact is the nearer piece) is that interior
+    ///   contact.
     ///
     /// The whole path is then validated as a draft with those ends, so the
     /// design's rule order holds: geometry first, then `Unconnected`, then
@@ -359,6 +371,22 @@ impl Network {
                 if legal.iter().any(|candidate| near(&candidate)) {
                     return Err(mismatch);
                 }
+                let legs = world.saved_legs().into_iter().map(|[a, b]| {
+                    let nearer = if distance(at, a.at) <= distance(at, b.at) {
+                        a
+                    } else {
+                        b
+                    };
+                    let contact = match nearer.kind {
+                        TargetKind::ChainEnd { piece, chain }
+                        | TargetKind::InteriorPiece { piece, chain } => {
+                            Contact::Piece { piece, chain }
+                        }
+                        TargetKind::StationPoint { .. } => unreachable!("a leg joins pieces"),
+                    };
+                    (nearest_on_segment(at, a.at, b.at), End::Interior(contact))
+                });
+                let interior: Vec<Candidate> = interior.into_iter().chain(legs).collect();
                 if let Some((_, end)) = interior
                     .iter()
                     .filter(near)
@@ -368,12 +396,25 @@ impl Network {
                 }
                 continue;
             };
-            if legal
-                .iter()
-                .any(|(target, end)| *end == End::Join(*join) && *target == at)
-            {
+            let snapped = legal.iter().find(|(target, _)| *target == at);
+            let continuation = index == 0
+                && self.commits > 0
+                && *join
+                    == (Join::CommittedEnd {
+                        path: self.commits - 1,
+                        end: 1,
+                    })
+                && legal
+                    .iter()
+                    .any(|(target, end)| *end == End::Join(*join) && *target == at);
+            if snapped.is_some_and(|(_, end)| *end == End::Join(*join)) || continuation {
                 ends[index] = End::Join(*join);
                 continue;
+            }
+            if snapped.is_some() {
+                // The point is a legal target, but the client core would
+                // have joined the first one there, not this.
+                return Err(mismatch);
             }
             let contact = match *join {
                 Join::ChainEnd { piece, chain } => Contact::Piece { piece, chain },
@@ -574,6 +615,16 @@ impl TrackWorld for SessionTrackWorld<'_> {
             });
         }
         targets
+    }
+
+    /// Consecutive pieces of the saved chain, in travel order.
+    fn saved_legs(&self) -> Vec<[SnapTarget; 2]> {
+        let targets: Vec<SnapTarget> = self
+            .targets()
+            .into_iter()
+            .filter(|target| !matches!(target.kind, TargetKind::StationPoint { .. }))
+            .collect();
+        targets.windows(2).map(|pair| [pair[0], pair[1]]).collect()
     }
 
     fn inside_map(&self, at: WorldPoint) -> bool {

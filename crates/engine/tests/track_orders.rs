@@ -584,3 +584,70 @@ fn a_saved_route_session_builds_against_the_saved_graph() {
         .collect();
     assert_eq!(ends, [full.pieces[0], *full.pieces.last().unwrap()]);
 }
+
+/// A free end on the saved chain between two pieces is on the chain: its
+/// contact is the nearer piece (the first at equal distance), as the client
+/// core snaps a click there. Replay refuses the same order.
+#[test]
+fn a_free_end_on_a_saved_leg_is_on_the_chain() {
+    let mut built = session();
+    let order = build(&[B0, [1045.0, 2000.0]], [station(1, 0), None]);
+    let refusal = refused(&mut built, order.clone());
+    assert_eq!(
+        refusal,
+        TrackRefusal::JunctionUnsupported {
+            contact: Contact::Piece { piece: 1, chain: 0 }
+        }
+    );
+    let log = [TimedOrder {
+        at_tick: 0,
+        order: order.clone(),
+    }];
+    match Session::replay(session(), &log, 1) {
+        Err(ReplayError::Refused {
+            index: 0,
+            refusal: Refusal::Track(TrackRefusal::JunctionUnsupported { .. }),
+        }) => {}
+        other => panic!("expected the leg contact to be refused, got {other:?}"),
+    }
+    // Off the leg the end is free.
+    built
+        .apply(build(&[B0, [1045.0, 2010.0]], [station(1, 0), None]))
+        .expect("an end beside the chain is free");
+}
+
+/// Station 0's east point and station 1's west point share a point. The
+/// client core snaps there to the first, so a join that names the second is
+/// one no client draft makes; the first is judged on its merits. After a
+/// commit the client core starts the next path on the last path's end, so
+/// that join is accepted at the shared point too.
+#[test]
+fn coincident_targets_resolve_as_the_client_snaps() {
+    const P: WorldPoint = [500.0, 600.0];
+    const X: WorldPoint = [900.0, 600.0];
+    let coincident = TrackSite {
+        footprints: Vec::new(),
+        stations: vec![
+            station_point(P, 0, 0),
+            station_point(X, 0, 1),
+            station_point(X, 1, 0),
+        ],
+    };
+    let mut session = session_with(GRID, coincident);
+    let refusal = refused(&mut session, build(&[P, X], [station(0, 0), station(1, 0)]));
+    assert_eq!(refusal, TrackRefusal::JoinMismatch { end: 1 });
+    let refusal = refused(&mut session, build(&[P, X], [station(0, 0), station(0, 1)]));
+    assert_eq!(refusal, TrackRefusal::LoopUnsupported);
+
+    session
+        .apply(build(&[[500.0, 900.0], X], [None, station(0, 1)]))
+        .expect("a path into station 0");
+    // Station 1's point is now the first legal target at X, but the
+    // continuation from the last path's end is what the client core drafts.
+    session
+        .apply(build(
+            &[X, [1300.0, 600.0]],
+            [Some(Join::CommittedEnd { path: 0, end: 1 }), None],
+        ))
+        .expect("the continuation");
+}
