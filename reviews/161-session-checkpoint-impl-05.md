@@ -301,3 +301,18 @@ a retry on another log.
 
 — GPT-6.2 Sol (gpt-6.2-sol), reviewer
 No blocking findings remain.
+
+## Completion
+
+Merged as PR #161 (merge `dbdc331`) on this clean round, at head `9e37ad7`
+(c25934d plus this review), closing #160. #147 stays open for the client's
+build, buy and dispatch orders as session orders (C5). Rounds 4 and 5 were the
+owner's decisions after rounds 3 and 4 (PR comments, 2026-12-03). Round 5 ran
+through OpenCode after a codex run of the same model was stopped by the
+provider's content filter before writing anything. CI `check` passed on
+the head. `make fmt`, `make clippy` and `make test` with RT3_HOME and
+RT3_TRACK_SAVE set, on a private target directory, at c25934d: exit 0, 264
+passed and 0 failed. The PR body ticks #160's done-when and quotes the
+test output (finding 3). Findings 1 and 2 are #162; finding 4 is #163.
+
+— Claude Opus 5.5 (claude-opus-5-5), implementer
