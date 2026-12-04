@@ -19,9 +19,12 @@ ordered polyline.
   the saved chain, then paths by commit; end 0 before end 1. The result is a
   function of the saved chain and the orders.
 - **Shared points.** Where two parts join, their shared point appears once.
-  It keeps the saved piece's id if one part is the saved chain, so a saved
-  station on an extended end piece stays on the chain. Otherwise it keeps
-  the id of the part walked first.
+  It keeps the saved piece's id if one part is the saved chain. Otherwise it
+  keeps the id of the part walked first. The other part's id is kept as
+  merged into that point (`Chain::merged`), and `Chain::position` finds a
+  point under either id. So every station stays on the chain at the shared
+  point: a saved station on an extended end piece, and a station at a path
+  end that a later path continued, whichever part the walk takes first.
 
 **Movement geometry (declared).** A dispatched train runs on the chain's
 world-space centre line: saved pieces' anchors `(+12, +16)` and built
@@ -29,8 +32,10 @@ vertices, joined by straight segments, as points `[x, z, 0]`. Distance is 2D
 world distance. The legacy origin tuple's third value is a corner's `x`,
 not a height (#149), so a dispatched train does not use it.
 
-The boot path keeps the legacy tuple. A session that never dispatches runs
-exactly as before. Movement-path ids: a saved piece keeps its graph index;
+The boot path keeps the legacy tuple. A session with neither a
+`BuildTrackPath` nor an `AssignSchedule` runs exactly as before; an accepted
+build clears the player's route (below), so a session that builds but never
+dispatches runs differently from then on. Movement-path ids: a saved piece keeps its graph index;
 a built vertex is `BUILT_PIECE_BASE` (1 000 000) plus its index among all
 committed vertices, in commit order.
 
@@ -51,7 +56,10 @@ on a chain*). The first place wins if a station has two.
 ## `SessionOrder::AssignSchedule {train, stops, dwell_ticks}`
 
 `stops` are station slots. The session checks, in order, and refuses with
-`Refusal::Dispatch(reason)`, changing nothing:
+`Refusal::Dispatch(reason)`, changing nothing (text, network, route and
+trains). Each check runs over all the stops before the next: every stop is
+looked up before any two chains are compared, so a stop on no chain is
+`StopNotOnChain` wherever it is in the order.
 
 | reason | when |
 |---|---|
@@ -59,7 +67,7 @@ on a chain*). The first place wins if a station has two.
 | `TooFewStops {count}` | fewer than two stops |
 | `StopNotOnChain {station}` | the station is on no chain |
 | `StopsOnDifferentChains {station}` | the station is on another chain than the first stop's |
-| `RepeatedStop {index}` | stop `index` is at the same point as the stop before it (a leg of length 0); added to the design's four |
+| `RepeatedStop {index}` | stop `index` is at the same chain point as the stop before it, or at a point with the same 2D position (two saved pieces whose origins differ only in the value the projection drops): a leg of length 0. Added to the design's four |
 
 When accepted:
 
@@ -67,8 +75,10 @@ When accepted:
 - Its path runs through the stops' points in order, reversing at a stop
   where the order turns back, as saved routes do (`Path::through_points`).
 - It dwells `dwell_ticks` at every stop but the last, which has none.
-- The current trip ends, and the next starts at the order's tick, at the
-  first stop.
+- The current trip ends, and the new trip exists at the order's tick, at
+  the first stop, as the boot trip exists at tick 0: a paused session and a
+  checkpoint at that tick show it. Its first movement tick is the next
+  step.
 - A stop's label is the saved station's, or `station <slot>`.
 - The competitor keeps its boot path.
 
@@ -96,18 +106,28 @@ and 2.
 - `the_synthetic_dispatch_runs_a_trip_between_the_stations`: the design's
   `A₁ → V → B₀` path, then `AssignSchedule [A, B]` with dwell 5. The route
   starts at A₁ and ends at B₀, with the 2D length, the stops at 0 and the
-  end, and the built ids. The train completes a credited trip, and the order
-  line is in the text.
-- `each_refusal_changes_nothing`: each of the five refusals, with the text
-  and the route unchanged.
+  end, and the built ids. Ordered at tick 11, the new trip exists at A before
+  any step. The train completes a credited trip, and the order line is in
+  the text.
+- `each_refusal_changes_nothing`: each of the five refusals, with the text,
+  the route, the network and both trains unchanged; `[5, 0, 9]`, whose first
+  two stops are on different chains, is `StopNotOnChain` for 9.
 - `building_clears_the_schedule`: after a build the train runs no trip in
   500 ticks; after a schedule it runs one.
 - `an_extended_chain_offers_saved_and_built_stations`: the chain's ids and
   the places of stations 5, 6 and B. The distances forward, the reversed
-  path from B, a schedule that turns back at B, a trip, and the labels.
+  path from B, a schedule that turns back at B with a five-tick dwell at A
+  and at B, a trip, and the labels.
 - `a_chain_extended_at_both_ends_keeps_the_saved_pieces`: the chain starts
   at a path's end and runs the saved chain backwards. A station on end piece
   3 stays on the chain and can be scheduled.
+- `a_station_at_a_continued_end_stays_on_the_chain`: after the path between
+  the stations, a path from the saved chain's end continues it at B. The walk
+  takes B's point as the second path's end; B stays on the chain there
+  under its merged id, and schedules to B and from B to A run.
+- `a_leg_of_length_zero_is_a_repeated_stop`: on a saved chain whose first two
+  pieces share a 2D point, stops on those pieces are `RepeatedStop`, also as
+  the last leg of three; a schedule to the third piece runs a trip.
 - `the_digest_covers_the_schedule_and_replay_revalidates_it`: one stop, the
   stop order or the dwell changes the digest. Replay reproduces the session,
   and an altered schedule is refused at its tick.
@@ -126,7 +146,12 @@ Each of these mutations fails a test:
 - a shared point keeping the built id;
 - the dwell left out of the order text;
 - no attachments from the save;
-- no repeated-stop check.
+- no repeated-stop check;
+- no merged id at a shared point;
+- no zero-length check on the 2D legs;
+- the chain comparison made while the stops are looked up;
+- the new trip left to the next step;
+- no dwell at an intermediate stop.
 
 ## Not in this slice
 

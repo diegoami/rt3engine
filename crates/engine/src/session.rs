@@ -552,28 +552,42 @@ impl Session {
         if stops.len() < 2 {
             return Err(DispatchRefusal::TooFewStops { count: stops.len() });
         }
-        let places = self.station_places();
-        let mut anchors = Vec::with_capacity(stops.len());
-        let mut chain_index = None;
-        for &station in stops {
-            let place = places
-                .iter()
-                .find(|place| place.station == station)
-                .ok_or(DispatchRefusal::StopNotOnChain { station })?;
-            if chain_index.is_some_and(|chain| chain != place.chain) {
-                return Err(DispatchRefusal::StopsOnDifferentChains { station });
-            }
-            chain_index = Some(place.chain);
-            anchors.push(place.point);
+        let station_places = self.station_places();
+        // Every stop is looked up before the chains are compared, so a stop
+        // on no chain is refused first wherever it is in the order.
+        let places = stops
+            .iter()
+            .map(|&station| {
+                station_places
+                    .iter()
+                    .find(|place| place.station == station)
+                    .ok_or(DispatchRefusal::StopNotOnChain { station })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let chain_index = places[0].chain;
+        if let Some(place) = places.iter().find(|place| place.chain != chain_index) {
+            return Err(DispatchRefusal::StopsOnDifferentChains {
+                station: place.station,
+            });
         }
+        let anchors: Vec<usize> = places.iter().map(|place| place.point).collect();
         if let Some(index) = anchors.windows(2).position(|pair| pair[0] == pair[1]) {
             return Err(DispatchRefusal::RepeatedStop { index: index + 1 });
         }
-        let chain = &self.chains()[chain_index.expect("two stops")];
+        let chain = &self.chains()[chain_index];
         let path = chain_path(chain, self.network.paths());
         let (segment, offsets) = path
             .through_points(&anchors)
             .expect("distinct anchors on the chain");
+        // Two points of the chain can share a 2D position (saved pieces
+        // that differ only in the value the projection drops): a leg of
+        // length 0 between consecutive stops.
+        if let Some(index) = offsets
+            .windows(2)
+            .position(|pair| segment.cumulative[pair[1]] == segment.cumulative[pair[0]])
+        {
+            return Err(DispatchRefusal::RepeatedStop { index: index + 1 });
+        }
         let terminal = offsets.len() - 1;
         let label = |slot: usize| {
             self.attachments
@@ -901,8 +915,11 @@ impl Session {
                 let route = self
                     .dispatch(train, stops, dwell_ticks)
                     .map_err(Refusal::Dispatch)?;
+                // The new trip starts at the order's tick, at the first stop,
+                // as the boot trip starts at tick 0.
+                self.player_train =
+                    Train::new(self.consist.clone(), route.1.clone(), route.0.clone());
                 self.player_route = Some(route);
-                self.player_train = None;
                 self.player_next_start = self.tick;
             }
         }

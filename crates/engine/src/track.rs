@@ -569,18 +569,30 @@ pub enum ChainPoint {
 
 /// One simple chain of the network, as an ordered polyline from one end to
 /// the other. Where two parts join, the shared point appears once: as the
-/// saved piece if one of the parts is the saved chain (a saved station's
-/// piece stays on the chain), otherwise as the end of the part walked
-/// first.
+/// saved piece if one of the parts is the saved chain, otherwise as the end
+/// of the part walked first. The other part's id for that point is kept in
+/// `merged`, so every point of every part still has a position.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Chain {
     pub points: Vec<(ChainPoint, WorldPoint)>,
+    /// The ids a join merged into a point of `points`, with that point's
+    /// index.
+    pub merged: Vec<(ChainPoint, usize)>,
 }
 
 impl Chain {
-    /// The index of a point in the chain.
+    /// The index of a point in the chain, under its own id or the id a join
+    /// merged into it.
     pub fn position(&self, point: ChainPoint) -> Option<usize> {
-        self.points.iter().position(|(id, _)| *id == point)
+        self.points
+            .iter()
+            .position(|(id, _)| *id == point)
+            .or_else(|| {
+                self.merged
+                    .iter()
+                    .find(|(id, _)| *id == point)
+                    .map(|(_, index)| *index)
+            })
     }
 }
 
@@ -684,17 +696,23 @@ impl Network {
                 continue;
             };
             let mut chain: Vec<(ChainPoint, WorldPoint)> = Vec::new();
+            let mut merged = Vec::new();
             loop {
                 visited.push(current);
                 let mut part_points = points(current);
                 if entered == 1 {
                     part_points.reverse();
                 }
+                let index = chain.len().wrapping_sub(1);
                 if let Some(last) = chain.last_mut() {
-                    // The shared point: keep the saved piece's id.
+                    // The shared point: keep the saved piece's id, and the
+                    // other id as merged into it.
                     let first = part_points.remove(0);
                     if matches!(first.0, ChainPoint::Saved { .. }) {
+                        merged.push((last.0, index));
                         last.0 = first.0;
+                    } else {
+                        merged.push((first.0, index));
                     }
                 }
                 chain.extend(part_points);
@@ -706,7 +724,10 @@ impl Network {
                     _ => break,
                 }
             }
-            chains.push(Chain { points: chain });
+            chains.push(Chain {
+                points: chain,
+                merged,
+            });
         }
         chains
     }

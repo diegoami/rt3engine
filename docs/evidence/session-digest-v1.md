@@ -88,16 +88,19 @@ joined checkpoint, timed log and their transactional writes (#112) are in
 
 ## Not covered
 
-- The client's buy and dispatch orders are not session orders yet (see
-  *Session orders and replay*); its track paths are since #164. When each
+- The client's buy order is not a session order yet (see *Session orders
+  and replay*). Its track paths are since #164, and the engine's
+  `AssignSchedule` since #167; the CLI and the client do not issue either
+  yet. When each
   becomes one it joins the `orders` lines, and any state it adds that is not
   a function of the boot state and the order list needs its own line. The
   track network a path builds is such a function, so it adds no line
   ([#147](https://github.com/diegoami/rt3engine/issues/147), design
   section 5).
 - The boot-declared scenario: the map/world, the path, the rail line's
-  schedule (`Session.schedule`, its stops), the consist and the declared
-  track site (footprints and station points) are not hashed.
+  schedule (`Session.schedule`, its stops), the consist, the declared
+  track site (footprints and station points) and the station attachments
+  (#167) are not hashed.
   They are constant across the sessions C3 compares, but two sessions that
   differ only in them share a digest.
 - View state (pan, zoom, selection, tool) is deliberately outside the digest.
@@ -127,5 +130,10 @@ joined checkpoint, timed log and their transactional writes (#112) are in
 - #164 adds the `build-track-path` order text and no other line. The text
   of a session without such an order is unchanged, so every existing digest
   and golden stands and `SESSION_VERSION` stays 3.
-- #167 adds the `assign-schedule` order text and no other line, on the same
-  terms: `SESSION_VERSION` stays 3.
+- #167 adds the `assign-schedule` order text and no other line, and
+  `SESSION_VERSION` stays 3. A session with neither a `build-track-path` nor
+  an `assign-schedule` order has the same text as before, so every existing
+  digest and golden stands. A session that builds does not: an accepted
+  build now clears the player's route, so from then on its trains and digest
+  differ from what the #164 engine gave. No persisted log can hold such an
+  order yet (the CLI's session log reads and writes only `set-horizon`).

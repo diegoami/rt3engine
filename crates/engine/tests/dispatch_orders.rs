@@ -187,7 +187,10 @@ fn site(heading: f64) -> TrackSite {
 }
 
 fn session_with(size: usize, site: TrackSite) -> Session {
-    let path = path();
+    session_on(size, site, path())
+}
+
+fn session_on(size: usize, site: TrackSite, path: Path) -> Session {
     Session::new(
         world(size),
         path.clone(),
@@ -255,6 +258,11 @@ fn assign(stops: &[usize], dwell_ticks: u64) -> SessionOrder {
 fn refused(session: &mut Session, order: SessionOrder) -> DispatchRefusal {
     let text = session.state_line();
     let route = session.player_route().cloned();
+    let network = session.network().clone();
+    let trains = (
+        session.player_train().clone(),
+        session.competitor_train().clone(),
+    );
     let refusal = match session.apply(order) {
         Err(Refusal::Dispatch(refusal)) => refusal,
         other => panic!("expected a dispatch refusal, got {other:?}"),
@@ -268,6 +276,19 @@ fn refused(session: &mut Session, order: SessionOrder) -> DispatchRefusal {
         session.player_route().cloned(),
         route,
         "{refusal:?} changed the route"
+    );
+    assert_eq!(
+        *session.network(),
+        network,
+        "{refusal:?} changed the network"
+    );
+    assert_eq!(
+        (
+            session.player_train().clone(),
+            session.competitor_train().clone()
+        ),
+        trains,
+        "{refusal:?} changed a train"
     );
     refusal
 }
@@ -293,8 +314,15 @@ fn distance(a: WorldPoint, b: WorldPoint) -> f64 {
 #[test]
 fn the_synthetic_dispatch_runs_a_trip_between_the_stations() {
     let mut session = session();
+    session.step_ticks(11);
     session.apply(between_stations()).expect("the path");
     session.apply(assign(&[0, 1], 5)).expect("the schedule");
+    // The new trip exists at the order's tick, at A, before any step.
+    let train = session.player_train().clone().expect("the trip at tick 11");
+    assert_eq!(train.movement.tick, 0);
+    assert_eq!(train.movement.distance, 0.0);
+    assert_eq!(train.stops[0].slot, 0);
+    assert!(!session.state_line().contains("train player idle"));
     let (path, schedule) = session.player_route().expect("a route").clone();
     assert_eq!(path.points[0], [A1[0], A1[1], 0.0]);
     assert_eq!(*path.points.last().unwrap(), [B0[0], B0[1], 0.0]);
@@ -315,7 +343,7 @@ fn the_synthetic_dispatch_runs_a_trip_between_the_stations() {
     assert!(session.player().cash != cash, "the trip is credited");
     assert!(session
         .state_line()
-        .contains("order 0 assign-schedule 0 2 0 1 5\n"));
+        .contains("order 11 assign-schedule 0 2 0 1 5\n"));
 }
 
 #[test]
@@ -343,6 +371,11 @@ fn each_refusal_changes_nothing() {
     assert_eq!(
         refused(&mut session, assign(&[5, 0], 5)),
         DispatchRefusal::StopsOnDifferentChains { station: 0 }
+    );
+    // Every stop is looked up before the chains are compared.
+    assert_eq!(
+        refused(&mut session, assign(&[5, 0, 9], 5)),
+        DispatchRefusal::StopNotOnChain { station: 9 }
     );
     assert_eq!(
         refused(&mut session, assign(&[0, 0, 1], 5)),
@@ -414,6 +447,22 @@ fn an_extended_chain_offers_saved_and_built_stations() {
     let back = stops(&session);
     assert!((back[1] - (60.0 + leg)).abs() < 1e-9);
     assert!((back[2] - (60.0 + leg + leg + 30.0)).abs() < 1e-9);
+    // The train dwells at the turning stop as at the first.
+    let dwell_at = |session: &mut Session, stop: usize| -> u64 {
+        for _ in 0..800 {
+            if let Some(train) = session.player_train() {
+                if let Some(record) = train.stops.get(stop) {
+                    if let Some(departure) = record.departure {
+                        return departure - record.arrival;
+                    }
+                }
+            }
+            session.step();
+        }
+        panic!("no departure from stop {stop}");
+    };
+    assert_eq!(dwell_at(&mut session, 0), 5);
+    assert_eq!(dwell_at(&mut session, 1), 5);
     run_one_trip(&mut session, 800);
     // The saved label goes with the saved station.
     let (_, schedule) = session.player_route().unwrap();
@@ -459,6 +508,87 @@ fn a_chain_extended_at_both_ends_keeps_the_saved_pieces() {
     session
         .apply(assign(&[7, 1], 5))
         .expect("the end piece's station");
+}
+
+/// A path from the saved chain's end to the end of the path between the
+/// stations: B's point is walked first as the second path's end, and B
+/// stays on the chain under the id the walk merged.
+#[test]
+fn a_station_at_a_continued_end_stays_on_the_chain() {
+    let mut session = session();
+    session.apply(between_stations()).expect("the path");
+    session
+        .apply(build(
+            &[CHAIN_END, B0],
+            [chain_end(3), Some(Join::CommittedEnd { path: 0, end: 1 })],
+        ))
+        .expect("the saved chain joined to B's end");
+    let chains = session.chains();
+    assert_eq!(chains.len(), 1);
+    let ids: Vec<ChainPoint> = chains[0].points.iter().map(|(id, _)| *id).collect();
+    assert_eq!(
+        ids,
+        [
+            ChainPoint::Saved { piece: 0 },
+            ChainPoint::Saved { piece: 1 },
+            ChainPoint::Saved { piece: 2 },
+            ChainPoint::Saved { piece: 3 },
+            ChainPoint::Built { path: 1, vertex: 1 },
+            ChainPoint::Built { path: 0, vertex: 1 },
+            ChainPoint::Built { path: 0, vertex: 0 },
+        ]
+    );
+    assert_eq!(
+        chains[0].position(ChainPoint::Built { path: 0, vertex: 2 }),
+        Some(4)
+    );
+    assert_eq!(
+        chains[0].position(ChainPoint::Built { path: 1, vertex: 0 }),
+        Some(3)
+    );
+    let places: Vec<(usize, usize)> = session
+        .station_places()
+        .iter()
+        .map(|place| (place.station, place.point))
+        .collect();
+    assert_eq!(places, [(5, 1), (6, 2), (0, 6), (1, 4)]);
+    session.apply(assign(&[5, 1], 5)).expect("to B");
+    session.apply(assign(&[1, 0], 5)).expect("from B to A");
+    run_one_trip(&mut session, 800);
+}
+
+/// Two saved pieces that differ only in the origin value the world
+/// projection drops share a 2D point: the leg between them has length 0.
+#[test]
+fn a_leg_of_length_zero_is_a_repeated_stop() {
+    let pieces = [
+        [1000.0, 2000.0, 0.0],
+        [1000.0, 2000.0, 20.0],
+        [1030.0, 2000.0, 20.0],
+    ]
+    .into_iter()
+    .map(|origin| TrackPiece { origin })
+    .collect();
+    let path = Path::from_graph(&TrackGraph::from_pieces(pieces)).expect("path");
+    let mut session = session_on(GRID, site(30.0), path)
+        .with_station_attachments(vec![
+            attachment(5, "Five", 0),
+            attachment(6, "Six", 1),
+            attachment(7, "Seven", 2),
+        ])
+        .expect("no order yet");
+    assert_eq!(
+        refused(&mut session, assign(&[5, 6], 5)),
+        DispatchRefusal::RepeatedStop { index: 1 }
+    );
+    assert_eq!(
+        refused(&mut session, assign(&[7, 5, 6], 5)),
+        DispatchRefusal::RepeatedStop { index: 2 }
+    );
+    session
+        .apply(assign(&[5, 7], 5))
+        .expect("a leg of length 30");
+    run_one_trip(&mut session, 400);
 }
 
 #[test]
