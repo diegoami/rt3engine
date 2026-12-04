@@ -116,21 +116,30 @@ fn z1_draws_stations_as_markers_and_no_other_building() {
 }
 
 #[test]
-fn z0_draws_terrain_and_track_lines_only() {
+fn z0_draws_terrain_and_the_players_track_lines_only() {
+    // Design section 2: Z0 draws the player's track as lines; track quads,
+    // saved pieces among them, start at Z1 (round 2 of PR 187).
     for px_per_cell in [1, 2] {
         let base = frame_hash_hex(&draw(&at_zoom(px_per_cell)));
         let mut scenario = at_zoom(px_per_cell);
         scenario.input.footprints.clear();
         scenario.input.trains.clear();
-        assert_eq!(frame_hash_hex(&draw(&scenario)), base, "zoom {px_per_cell}");
-        scenario.input.player_track.clear();
         scenario.input.saved_track.clear();
+        assert_eq!(frame_hash_hex(&draw(&scenario)), base, "zoom {px_per_cell}");
+        assert_eq!(count(&draw(&at_zoom(px_per_cell)), palette::SAVED_TRACK), 0);
+        scenario.input.player_track.clear();
         assert_ne!(
             frame_hash_hex(&draw(&scenario)),
             base,
-            "zoom {px_per_cell}: the track is drawn"
+            "zoom {px_per_cell}: the player's track is drawn"
         );
     }
+    // At Z1 the saved pieces appear.
+    let mut scenario = at_zoom(8);
+    let base = frame_hash_hex(&draw(&scenario));
+    assert!(count(&draw(&scenario), palette::SAVED_TRACK) > 0);
+    scenario.input.saved_track.clear();
+    assert_ne!(frame_hash_hex(&draw(&scenario)), base);
 }
 
 #[test]

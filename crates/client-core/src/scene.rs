@@ -110,9 +110,17 @@ pub fn sin_cos(angle: f64) -> (f64, f64) {
 
 /// The design's one heading conversion (section 2, item 1): a stored
 /// heading `h` turns the local X axis to `(cos h, −sin h)` in world `(x, z)`.
-/// The heading is taken modulo the `f64` 2π first (an exact operation), so
-/// any finite heading gives a unit axis; a non-finite one gives local X
-/// along world +x.
+/// The heading is taken modulo the `f64` 2π first (`rem_euclid`, IEEE
+/// basic operations, so the same bits everywhere), and a non-finite heading
+/// gives local X along world +x.
+///
+/// **Accurate domain.** The `f64` 2π is about 2.4·10⁻¹⁶ short of 2π, so the
+/// reduced angle drifts from the true one by about that much per turn (and
+/// `rem_euclid` may round once when it adds 2π to a negative remainder).
+/// For `|h| ≤ 64` (the scenario format's limit, about ten turns) the axis is
+/// within 5·10⁻¹⁵ of `(cos h, −sin h)` per component. Beyond that it stays
+/// deterministic and unit length, but its angle loses accuracy with `|h|`
+/// and means nothing at 10²⁰.
 pub fn local_x_axis(heading: f64) -> WorldPoint {
     if !heading.is_finite() {
         return [1.0, 0.0];
@@ -154,8 +162,10 @@ pub struct TerrainInput {
     pub heights: Vec<f64>,
 }
 
-/// A saved track piece: its measured corner quad, in order around it
-/// (design section 2, item 6).
+/// A saved track piece: its measured corner quad, a convex quadrilateral
+/// in order around it, either way (design section 2, item 6). The renderer
+/// fills it as a fan from its first corner, which covers exactly a convex
+/// quad; the scenario format refuses any other ([`crate::scenario`]).
 #[derive(Debug, Clone, PartialEq)]
 pub struct SavedPieceInput {
     pub slot: usize,
@@ -215,14 +225,8 @@ pub struct TerrainLayer {
 /// One drawn element. Terrain and water are the [`TerrainLayer`].
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Item {
-    /// A saved piece's measured quad (decoded geometry), and its axis: the
-    /// midpoints of the two opposite edges farther apart, drawn as a line
-    /// where quads are too small (Z0).
-    SavedPiece {
-        slot: usize,
-        quad: [FixedPoint; 4],
-        axis: [FixedPoint; 2],
-    },
+    /// A saved piece's measured quad (decoded geometry), drawn from Z1.
+    SavedPiece { slot: usize, quad: [FixedPoint; 4] },
     /// A player path in the declared style: its centre line and one band
     /// quad per segment.
     PlayerTrack {
@@ -371,25 +375,10 @@ fn fixed_quad(quad: [WorldPoint; 4]) -> [FixedPoint; 4] {
     quad.map(fixed_point)
 }
 
-fn midpoint(a: WorldPoint, b: WorldPoint) -> WorldPoint {
-    scale(add(a, b), 0.5)
-}
-
 fn saved_piece(input: &SavedPieceInput) -> Item {
-    let c = input.corners.map(clamp_point);
-    // The axis joins the midpoints of the opposite edges farther apart
-    // (the first pair at equal distance).
-    let first = [midpoint(c[0], c[3]), midpoint(c[1], c[2])];
-    let second = [midpoint(c[0], c[1]), midpoint(c[3], c[2])];
-    let axis = if length(sub(second[1], second[0])) > length(sub(first[1], first[0])) {
-        second
-    } else {
-        first
-    };
     Item::SavedPiece {
         slot: input.slot,
-        quad: fixed_quad(c),
-        axis: axis.map(fixed_point),
+        quad: fixed_quad(input.corners.map(clamp_point)),
     }
 }
 
@@ -550,9 +539,23 @@ mod tests {
     }
 
     #[test]
-    fn any_heading_is_reduced_before_its_axis_is_taken() {
-        // Round 1 of PR 187: 1e20 radians lost its remainder. Modulo the
-        // f64 2π it is a definite angle, and the axis follows it.
+    fn headings_are_accurate_to_ten_turns() {
+        // Round 2 of PR 187: within the format's ±64 rad the axis is the
+        // true (cos h, −sin h), against the platform's functions.
+        for step in -64_000..=64_000 {
+            let heading = f64::from(step) * 0.001;
+            let axis = local_x_axis(heading);
+            assert!((axis[0] - heading.cos()).abs() < 5e-15, "{heading}");
+            assert!((axis[1] + heading.sin()).abs() < 5e-15, "{heading}");
+        }
+    }
+
+    #[test]
+    fn any_heading_is_reduced_the_same_way_before_its_axis_is_taken() {
+        // Round 1 of PR 187: 1e20 radians lost its remainder in the quarter
+        // turn reduction. Any finite heading now goes through the same
+        // rem_euclid by the f64 2π first, so its axis is that reduced
+        // angle's (a determinism check, not an accuracy one, past ±64).
         for heading in [
             1e20,
             -1e20,
@@ -689,23 +692,6 @@ mod tests {
         let centre =
             |quad: &[FixedPoint; 4]| [(quad[0][0] + quad[2][0]) / 2, (quad[0][1] + quad[2][1]) / 2];
         assert_eq!(centre(&vehicles[1]), [fixed_point([35.0, 0.0])[0], 0]);
-    }
-
-    #[test]
-    fn a_saved_piece_axis_joins_its_far_edges() {
-        let piece = |corners| match saved_piece(&SavedPieceInput { slot: 0, corners }) {
-            Item::SavedPiece { axis, .. } => axis,
-            _ => unreachable!(),
-        };
-        // Long along x, listed from either end.
-        assert_eq!(
-            piece([[0.0, 0.0], [34.0, 0.0], [34.0, 12.0], [0.0, 12.0]]),
-            [fixed_point([0.0, 6.0]), fixed_point([34.0, 6.0])]
-        );
-        assert_eq!(
-            piece([[0.0, 0.0], [0.0, 12.0], [34.0, 12.0], [34.0, 0.0]]),
-            [fixed_point([0.0, 6.0]), fixed_point([34.0, 6.0])]
-        );
     }
 
     #[test]

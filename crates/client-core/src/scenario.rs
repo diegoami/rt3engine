@@ -50,7 +50,8 @@ pub struct Scenario {
     pub input: SceneInput,
 }
 
-/// A named reason a scenario is refused. `line` counts from 1.
+/// A named reason a scenario is refused. `line` counts from 1;
+/// `NotAScenario` is always about line 1, and `NoView` about the whole file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ScenarioError {
     /// The first line is not exactly [`HEADER`].
@@ -86,7 +87,11 @@ pub enum ScenarioError {
         expected: usize,
         found: usize,
     },
-    /// No `view` line.
+    /// A saved piece's corners are not a convex quadrilateral in order
+    /// around it: a concave, crossed or degenerate quad (three corners on a
+    /// line, or two equal).
+    NotConvex { line: usize, slot: usize },
+    /// No `view` line (a refusal of the whole file, with no line).
     NoView,
 }
 
@@ -121,6 +126,10 @@ impl std::fmt::Display for ScenarioError {
                 f,
                 "TerrainRows: line {line}: terrain declares {expected} rows of heights, {found} \
                  follow it"
+            ),
+            ScenarioError::NotConvex { line, slot } => write!(
+                f,
+                "NotConvex: line {line}: saved piece {slot} is not a convex quad in order"
             ),
             ScenarioError::NoView => write!(f, "NoView: no view line"),
         }
@@ -231,6 +240,18 @@ fn unique(
     Ok(id)
 }
 
+/// Whether four corners, in order, turn the same way strictly at every
+/// corner: for a quadrilateral, exactly a convex, non-degenerate one listed
+/// around its boundary (either way). A crossed quad turns both ways.
+fn convex(corners: &[WorldPoint; 4]) -> bool {
+    let turn = |k: usize| {
+        let [a, b, c] = [corners[k], corners[(k + 1) % 4], corners[(k + 2) % 4]];
+        (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])
+    };
+    let turns = [turn(0), turn(1), turn(2), turn(3)];
+    turns.iter().all(|t| *t > 0.0) || turns.iter().all(|t| *t < 0.0)
+}
+
 /// Parses a version 1 scenario. The first line is exactly [`HEADER`].
 /// Blank lines and lines starting with `#` are ignored; every other line is a
 /// keyword and its values, separated by ASCII spaces or tabs.
@@ -248,7 +269,7 @@ pub fn parse(text: &str) -> Result<Scenario, ScenarioError> {
     for (index, raw) in lines {
         let number = index + 1;
         last_line = number;
-        let mut words = raw.split_ascii_whitespace();
+        let mut words = raw.split([' ', '\t']).filter(|word| !word.is_empty());
         let Some(first) = words.next() else {
             continue;
         };
@@ -345,10 +366,11 @@ pub fn parse(text: &str) -> Result<Scenario, ScenarioError> {
                 line.count(line.values.len() == 9)?;
                 let slot = unique(&mut seen, &line, line.id(0, "slot")?)?;
                 let points = line.points(1, "corner")?;
-                input.saved_track.push(SavedPieceInput {
-                    slot,
-                    corners: [points[0], points[1], points[2], points[3]],
-                });
+                let corners = [points[0], points[1], points[2], points[3]];
+                if !convex(&corners) {
+                    return Err(ScenarioError::NotConvex { line: number, slot });
+                }
+                input.saved_track.push(SavedPieceInput { slot, corners });
             }
             "player-path" => {
                 line.count(line.values.len() >= 5 && line.values.len() % 2 == 1)?;
@@ -629,6 +651,31 @@ train 1 3 0.25 0 0 100 0
         ] {
             assert_eq!(parse(&text), Err(expected), "{text}");
         }
+        // Round 2 of PR 187: a concave quad, a crossed one and a degenerate
+        // one are refused; the same corners listed the other way round are
+        // accepted.
+        for corners in [
+            "-20 -20 20 -20 20 20 10 0",
+            "0 0 10 10 10 0 0 10",
+            "0 0 5 0 10 0 0 10",
+            "0 0 10 0 10 0 0 10",
+        ] {
+            assert_eq!(
+                parse(&with("4 0 0 10 0 10 10 0 10", &format!("4 {corners}"))),
+                Err(ScenarioError::NotConvex { line: 8, slot: 4 }),
+                "{corners}"
+            );
+        }
+        assert!(parse(&with("4 0 0 10 0 10 10 0 10", "4 0 10 10 10 10 0 0 0")).is_ok());
+        // Only spaces and tabs separate values: a form feed is part of a
+        // word.
+        assert_eq!(
+            parse(&with("view 92", "view\u{c}92")),
+            Err(ScenarioError::UnknownLine {
+                line: 3,
+                keyword: "view\u{c}92".to_string(),
+            })
+        );
         // Ids are unique per kind, not across kinds.
         assert!(parse(&format!("{SMALL}saved-piece 7 0 0 1 0 1 1 0 1\n")).is_ok());
     }

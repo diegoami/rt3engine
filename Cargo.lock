@@ -52,6 +52,7 @@ name = "raster2d"
 version = "0.1.0"
 dependencies = [
  "client-core",
+ "engine",
  "rt3-kit",
 ]
 

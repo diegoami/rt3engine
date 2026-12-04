@@ -10,5 +10,8 @@ description = "Integer-only CPU rasteriser for the rt3engine 2D view: gates, gol
 client-core = { path = "../client-core" }
 rt3-kit = { path = "../rt3-kit" }
 
+[dev-dependencies]
+engine = { path = "../engine" }
+
 [lints]
 workspace = true

@@ -208,7 +208,7 @@ fn owns_ties(a: [i64; 2], b: [i64; 2]) -> bool {
 /// pixel is drawn when its centre is strictly inside every edge or on an
 /// owned one. The result does not depend on the winding. Coordinates are
 /// clamped to `±COORDINATE_LIMIT`; a degenerate triangle draws nothing.
-pub fn fill_triangle_owned(
+fn fill_triangle_owned(
     frame: &mut Frame,
     corners: [[i64; 2]; 3],
     owned: [bool; 3],
@@ -349,74 +349,94 @@ fn land_shade(gx: i64, gz: i64) -> Rgb {
     palette::LAND.map(|channel| (i128::from(channel) * level / 176) as u8)
 }
 
-/// One terrain triangle as drawn: its screen corners, which of its edges own
-/// their ties, whether it is water, and its land shade.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TerrainTriangle {
-    pub corners: [[i64; 2]; 3],
-    pub owned: [bool; 3],
-    pub water: bool,
-    pub colour: Rgb,
-}
-
-/// The terrain's triangles, two per cell, split along `(r, c)–(r+1, c+1)`
-/// as the decoded sampler splits it. Ties follow the engine's track world
-/// (`SessionTrackWorld::cell` and `triangle`): a point belongs to the cell
-/// whose left and bottom edges it lies on (the integer parts of its cell
-/// coordinates), and a point on the diagonal (`u = v`) to the upper
-/// triangle, through `(r, c + 1)`. So the upper triangle owns its bottom
-/// edge and the diagonal, the lower one its left edge; the grid's outer top
-/// and right edges are off the map, as the engine has them.
-pub fn terrain_triangles(camera: &Camera, terrain: &TerrainLayer) -> Vec<TerrainTriangle> {
-    let at = |r: usize, c: usize| r * terrain.cols + c;
-    let step = CELL_UNITS * FIXED_PER_UNIT;
-    let corner = |r: usize, c: usize| {
-        camera.project([
-            (c as i64).saturating_mul(step),
-            (r as i64).saturating_mul(step),
-        ])
-    };
-    let h = |index: usize| terrain.heights[index];
-    let mut triangles = Vec::new();
-    for r in 0..terrain.rows.saturating_sub(1) {
-        for c in 0..terrain.cols.saturating_sub(1) {
-            let (a, b, d, e) = (at(r, c), at(r, c + 1), at(r + 1, c), at(r + 1, c + 1));
-            let water = |side: usize| [a, side, e].iter().any(|&index| terrain.water[index]);
-            // A → B (bottom, owned), B → E (right), E → A (diagonal, owned).
-            triangles.push(TerrainTriangle {
-                corners: [corner(r, c), corner(r, c + 1), corner(r + 1, c + 1)],
-                owned: [true, false, true],
-                water: water(b),
-                colour: land_shade(h(b).saturating_sub(h(a)), h(e).saturating_sub(h(b))),
-            });
-            // A → D (left, owned), D → E (top), E → A (the upper
-            // triangle's diagonal).
-            triangles.push(TerrainTriangle {
-                corners: [corner(r, c), corner(r + 1, c), corner(r + 1, c + 1)],
-                owned: [true, false, false],
-                water: water(d),
-                colour: land_shade(h(e).saturating_sub(h(d)), h(d).saturating_sub(h(a))),
-            });
-        }
-    }
-    triangles
-}
-
+/// Draws the terrain pixel by pixel, each pixel taking the colour of the
+/// triangle the engine's track world (`SessionTrackWorld::cell` and
+/// `triangle`) puts the pixel's centre in. The centre's cell coordinates are
+/// computed exactly, as integers over one common denominator, so no rounding
+/// of the projection can move a sample across a cell edge or a diagonal at
+/// any pan:
+///
+/// - the cell is the integer part of `(x / 92, z / 92)`, and a point is on
+///   the map when it is in `[0, cols − 1) × [0, rows − 1)`;
+/// - in the cell, with fractions `u` along `x` and `v` along `z`, the point
+///   is in the upper triangle (through `(r, c + 1)`) when `u ≥ v`, else in
+///   the lower one (through `(r + 1, c)`); each cell is split along
+///   `(r, c)–(r + 1, c + 1)`, as the decoded sampler splits it;
+/// - a triangle is water when any of its corners is.
+///
+/// This is the exact form of the engine's rule: the engine divides in
+/// `f64`, so at a point exactly on a cell edge or diagonal its rounding may
+/// decide otherwise; the frame follows the exact rule.
 fn draw_terrain(frame: &mut Frame, camera: &Camera, terrain: &TerrainLayer) {
-    if terrain.rows.checked_mul(terrain.cols) != Some(terrain.heights.len())
+    let (rows, cols) = (terrain.rows, terrain.cols);
+    if rows < 2
+        || cols < 2
+        || rows.checked_mul(cols) != Some(terrain.heights.len())
         || terrain.water.len() != terrain.heights.len()
     {
         return;
     }
-    let triangles = terrain_triangles(camera, terrain);
-    for water in [false, true] {
-        for triangle in triangles.iter().filter(|t| t.water == water) {
-            let colour = if water {
-                palette::WATER
-            } else {
-                triangle.colour
+    let at = |r: usize, c: usize| r * cols + c;
+    let h = |index: usize| terrain.heights[index];
+    // Per cell: (upper, lower) colours.
+    let mut cells = Vec::with_capacity((rows - 1) * (cols - 1));
+    for r in 0..rows - 1 {
+        for c in 0..cols - 1 {
+            let (a, b, d, e) = (at(r, c), at(r, c + 1), at(r + 1, c), at(r + 1, c + 1));
+            let colour = |side: usize, shade: Rgb| {
+                if [a, side, e].iter().any(|&index| terrain.water[index]) {
+                    palette::WATER
+                } else {
+                    shade
+                }
             };
-            fill_triangle_owned(frame, triangle.corners, triangle.owned, &solid(colour));
+            cells.push((
+                colour(
+                    b,
+                    land_shade(h(b).saturating_sub(h(a)), h(e).saturating_sub(h(b))),
+                ),
+                colour(
+                    d,
+                    land_shade(h(e).saturating_sub(h(d)), h(d).saturating_sub(h(a))),
+                ),
+            ));
+        }
+    }
+    // A sample at subpixel s along x is at world fixed
+    // x₀ + (s − width·SUB/2)·cell / scale, so its cell coordinate times
+    // denominator = cell·scale is x₀·scale + (s − width·SUB/2)·cell; along
+    // z the screen runs the other way.
+    let cell = i128::from(CELL_UNITS * FIXED_PER_UNIT);
+    let scale = i128::from(camera.px_per_cell * SUB);
+    let denominator = cell * scale;
+    let sub = i128::from(SUB);
+    let split = |numerator: i128| {
+        (
+            numerator.div_euclid(denominator),
+            numerator.rem_euclid(denominator),
+        )
+    };
+    let half_width = i128::from(camera.width) * sub / 2;
+    let half_height = i128::from(camera.height) * sub / 2;
+    let on_grid = |index: i128, count: usize| (0..count as i128 - 1).contains(&index);
+    for y in 0..frame.height {
+        let sample = i128::from(y) * sub + sub / 2;
+        let (r, v) = split(i128::from(camera.centre[1]) * scale - (sample - half_height) * cell);
+        if !on_grid(r, rows) {
+            continue;
+        }
+        for x in 0..frame.width {
+            let sample = i128::from(x) * sub + sub / 2;
+            let (c, u) = split(i128::from(camera.centre[0]) * scale + (sample - half_width) * cell);
+            if !on_grid(c, cols) {
+                continue;
+            }
+            let (upper, lower) = cells[r as usize * (cols - 1) + c as usize];
+            frame.set(
+                i64::from(x),
+                i64::from(y),
+                if u >= v { upper } else { lower },
+            );
         }
     }
 }
@@ -439,8 +459,9 @@ fn outline(
 }
 
 /// What the design's zoom table draws at a level (section 2, *Zoom
-/// levels*). Shaded terrain and water at every level; at Z0 the track as
-/// lines; from Z1 track quads, station markers and trains as dots; from Z2
+/// levels*). Shaded terrain and water at every level; at Z0 the player's
+/// track as lines and nothing else; from Z1 track quads (saved pieces and
+/// the player's bands), station markers and trains as dots; from Z2
 /// oriented footprints of all buildings, with their provenance styles, and
 /// trains as consists (replacing the markers and dots); at Z3 also saved
 /// piece boundaries and provenance badges on footprints.
@@ -481,16 +502,13 @@ fn draw_item(frame: &mut Frame, camera: &Camera, rules: DrawRules, item: &Item) 
         points.iter().map(|point| camera.project(*point)).collect()
     };
     match item {
-        Item::SavedPiece { quad, axis, .. } => {
+        Item::SavedPiece { quad, .. } => {
             if rules.track_quads {
                 let quad = project(quad);
                 fill_convex(frame, &quad, &solid(palette::SAVED_TRACK));
                 if rules.piece_boundaries {
                     outline(frame, &quad, palette::OUTLINE, &|_| true, false);
                 }
-            } else {
-                let axis = project(axis);
-                line(frame, axis[0], axis[1], palette::SAVED_TRACK, &|_| true);
             }
         }
         Item::PlayerTrack { centre, band, .. } => {
@@ -545,19 +563,24 @@ fn draw_item(frame: &mut Frame, camera: &Camera, rules: DrawRules, item: &Item) 
                     }
                 }
                 if rules.badges {
-                    // Two badges inside the first corner, towards the
-                    // centre: orientation, then extent.
-                    let corner = corners[0];
-                    let toward = camera.project(*centre);
-                    let inset = |k: i64| {
-                        [
-                            corner[0] + (toward[0] - corner[0]).signum() * k * SUB,
-                            corner[1] + (toward[1] - corner[1]).signum() * k * SUB,
-                        ]
-                    };
-                    let orientation_badge = badge(*orientation == Orientation::Corroborated);
-                    square(frame, inset(3), 1, orientation_badge);
-                    square(frame, inset(7), 1, badge(*extent == Extent::Decoded));
+                    // Two 3-pixel badges either side of the centre pixel,
+                    // orientation on the left and extent on the right,
+                    // painted only on pixels the footprint's own fill
+                    // covers, so a badge never leaves its footprint.
+                    let [cx, cy] = camera.project(*centre).map(|value| value.div_euclid(SUB));
+                    let left = badge(*orientation == Orientation::Corroborated);
+                    let right = badge(*extent == Extent::Decoded);
+                    fill_convex(frame, &corners, &|x, y| {
+                        if (y - cy).abs() > 1 {
+                            None
+                        } else if (cx - 3..=cx - 1).contains(&x) {
+                            Some(left)
+                        } else if (cx + 1..=cx + 3).contains(&x) {
+                            Some(right)
+                        } else {
+                            None
+                        }
+                    });
                 }
             } else if rules.station_markers && *kind == BuildingKind::Station {
                 square(frame, camera.project(*centre), 2, palette::STATION_MARKER);
@@ -873,42 +896,68 @@ mod tests {
     }
 
     #[test]
-    fn every_terrain_sample_has_one_owner() {
-        // A 4 × 4 grid at Z1 and Z2, framed so samples fall exactly on
-        // vertical, horizontal and diagonal cell edges: each pixel inside
-        // the grid's half-open extent is drawn by exactly one triangle, and
-        // none outside it.
-        let terrain = layer(4, 4, &[160; 16]);
-        for px_per_cell in [8u32, 32] {
-            let k = i64::from(px_per_cell);
-            let side = (3 * k) as u32 + 8;
-            let camera = Camera::new([138.0, 138.0], px_per_cell, side, side).expect("camera");
-            let triangles = terrain_triangles(&camera, &terrain);
-            let counts = coverage(side, side, &|frame, shade| {
-                for triangle in &triangles {
-                    fill_triangle_owned(frame, triangle.corners, triangle.owned, shade);
-                }
+    fn a_fractional_pan_keeps_each_sample_on_its_side() {
+        // Round 2 of PR 187: a pan of one fixed-point step moved samples
+        // across a diagonal and a cell edge when projection floored the
+        // vertices. Pixel (3, 4) is at world (40.1875, 40.25): u < v, the
+        // lower triangle, land.
+        let diagonal = layer(2, 2, &[160, 0, 160, 160]);
+        let camera = Camera::new([45.9375, 46.0], 8, 8, 8).expect("camera");
+        let mut frame = Frame::new(8, 8, palette::BACKGROUND);
+        draw_terrain(&mut frame, &camera, &diagonal);
+        assert_ne!(frame.pixel(3, 4), palette::WATER);
+        assert_ne!(frame.pixel(3, 4), palette::BACKGROUND);
+        // Pixel (0, 4) is at world (91.9375, 40.25), in the left cell,
+        // whose triangles touch the water column.
+        let edge = layer(2, 3, &[0, 160, 160, 0, 160, 160]);
+        let camera = Camera::new([132.1875, 46.0], 8, 8, 8).expect("camera");
+        let mut frame = Frame::new(8, 8, palette::BACKGROUND);
+        draw_terrain(&mut frame, &camera, &edge);
+        assert_eq!(frame.pixel(0, 4), palette::WATER);
+        assert_ne!(frame.pixel(1, 4), palette::WATER);
+    }
+
+    #[test]
+    fn badges_stay_on_their_footprint() {
+        // Round 2 of PR 187: a footprint wholly off the frame drew badges
+        // on empty ground. Badge pixels are now a subset of the footprint's
+        // own fill, for a large, a small rotated and an off-frame one.
+        use client_core::scene::{build, FootprintInput, SceneInput};
+        let camera = Camera::new([0.0, 0.0], 64, 32, 32).expect("camera");
+        for (centre, heading, half, expect_badges) in [
+            ([0.0, 0.0], 0.0, [8.0, 6.0], true),
+            ([2.0, -1.0], 0.7, [1.6, 1.0], true),
+            ([27.0, 0.0], 0.0, [1.0, 1.0], false),
+        ] {
+            let scene = build(&SceneInput {
+                footprints: vec![FootprintInput {
+                    slot: 1,
+                    kind: BuildingKind::Building,
+                    centre,
+                    heading,
+                    half_extent: half,
+                    orientation: Orientation::Declared,
+                    extent: Extent::Decoded,
+                }],
+                ..SceneInput::default()
             });
-            let origin = camera.project([0, 0]);
-            let mut on_edges = 0;
-            for y in 0..i64::from(side) {
-                for x in 0..i64::from(side) {
-                    let sample = [x * SUB + SUB / 2, y * SUB + SUB / 2];
-                    // Cell coordinates in subpixels: inside is u in
-                    // [0, 3k·SUB) and v in [0, 3k·SUB), v growing upwards.
-                    let u = sample[0] - origin[0];
-                    let v = origin[1] - sample[1];
-                    let span = 3 * k * SUB;
-                    let inside = (0..span).contains(&u) && (0..span).contains(&v);
-                    on_edges += i32::from(u.rem_euclid(k * SUB) == 0 || u == v);
-                    assert_eq!(
-                        counts[(y * i64::from(side) + x) as usize],
-                        u32::from(inside),
-                        "zoom {px_per_cell}, pixel ({x}, {y})"
-                    );
+            let frame = render(&scene, &camera);
+            let Item::Footprint { corners, .. } = &scene.items[0] else {
+                panic!("a footprint")
+            };
+            let corners: Vec<[i64; 2]> = corners.iter().map(|p| camera.project(*p)).collect();
+            let covered = coverage(32, 32, &|frame, shade| fill_convex(frame, &corners, shade));
+            let mut badges = 0;
+            for y in 0..32 {
+                for x in 0..32 {
+                    let pixel = frame.pixel(x, y);
+                    if pixel == palette::BADGE_DECLARED || pixel == palette::BADGE_CONFIRMED {
+                        badges += 1;
+                        assert_eq!(covered[(y * 32 + x) as usize], 1, "{centre:?}: ({x}, {y})");
+                    }
                 }
             }
-            assert!(on_edges > 0, "some samples fall exactly on edges");
+            assert_eq!(badges > 0, expect_badges, "{centre:?}: {badges}");
         }
     }
 

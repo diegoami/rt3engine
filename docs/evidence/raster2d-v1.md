@@ -51,13 +51,21 @@ owner's Windows host.
     with `z₀ − z`, so the view is north-up.
   - Triangles are filled with 128-bit integer edge functions, sampled at
     pixel centres.
+  - Terrain is classified per pixel: the pixel centre's cell coordinates
+    are computed exactly, as 128-bit integers over one common denominator
+    (*Drawing rules*, *Terrain*).
   - Lines are integer lines: step `i` of `n` (the longer pixel distance)
     is `i` pixels along the major axis and `⌊(2·i·d + n) / 2n⌋` across.
     Only the steps inside the frame are visited, and a dash pattern counts
     steps from the line's start, so clipping changes neither the pixels nor
     the dashes.
   - Subpixel coordinates are clamped to ±2⁴⁰ and products are 128-bit, so
-    no input overflows, and the work is bounded by the frame's size.
+    no input overflows, and the work is bounded by the frame's size. Within
+    that range clipping is exact. A public `line` or `fill_triangle` given
+    coordinates beyond it has each coordinate saturated separately first,
+    which can move the geometry (a far-off line can come to cross the
+    frame); the scene never produces such coordinates (±10⁷ world units at
+    64 px per cell is under 2³⁰ subpixels).
   - Shading and patterns are integer expressions of pixel coordinates and
     fixed-point heights.
 - **The builder's floating-point steps are IEEE basic operations**:
@@ -73,8 +81,14 @@ owner's Windows host.
     to 2·10⁻¹⁵ over a turn either way;
   - the design's single conversion `local_x_axis(h) = (cos h, −sin h)` uses
     it (design section 2, item 1), after reducing `h` modulo the `f64` 2π
-    (`rem_euclid`, an exact operation), so any finite heading gives a unit
-    axis; a non-finite one gives `(1, 0)`.
+    (`rem_euclid`, from basic operations), and a non-finite heading gives
+    `(1, 0)`;
+  - **accurate domain:** the `f64` 2π is about 2.4·10⁻¹⁶ short of 2π, so the
+    reduced angle drifts by about that much per turn. Within the format's
+    ±64 rad the axis is within 5·10⁻¹⁵ of `(cos h, −sin h)` (tested in
+    0.001 rad steps). Beyond that, `local_x_axis` stays deterministic and
+    unit length, but its angle loses accuracy with `|h|` and means nothing
+    at 10²⁰.
 - **Coordinates are rounded to fixed point once**, in the builder. From
   there on, everything is integer.
 
@@ -85,8 +99,9 @@ owner's run goes to `docs/evidence/m9-windows-run.md`.
 
 UTF-8 text. The first line is exactly `rt3-scenario 1`, with nothing after
 it. Blank lines and lines starting with `#` are ignored. Every other line is
-a keyword and its values, separated by ASCII spaces or tabs. Numbers are
-decimal and must be finite.
+a keyword and its values, separated by spaces (U+0020) or tabs (U+0009)
+only: any other character, a form feed included, is part of a word. Lines
+end with LF or CRLF. Numbers are decimal and must be finite.
 
 **Limits** (declared): coordinates within ±10⁷ world units, heights within
 ±10⁶, headings within ±64 radians, at most 64 vehicles a train, terrain of 2
@@ -99,12 +114,14 @@ be built and drawn.
 | `view` | `cx cz k width height` | the frame's centre in world units, the zoom `k` in pixels per terrain cell (1, 2, 8, 32 or 64) and the frame's size in pixels; exactly once |
 | `terrain` | `rows cols` | a heightfield of `rows × cols` vertices, followed at once by `rows` `heights` lines; at most once |
 | `heights` | `cols` numbers | one row of vertex heights, from row 0 (world `z = 0`, south) northwards; vertex `(r, c)` is at world `(c·92, r·92)`; a height of `0` is water |
-| `saved-piece` | `slot` and four corners `x z` | a saved piece's corner quad, in order around it |
+| `saved-piece` | `slot` and four corners `x z` | a saved piece's corner quad: a convex quadrilateral, its corners in order around it (either way), no three on a line |
 | `player-path` | `path` and at least two points `x z` | a path the player laid |
 | `footprint` | `slot kind heading cx cz hx hz orientation extent` | a rectangle of half extents `hx`, `hz` (above 0) along its local X and Z axes, turned by `heading` radians; `kind` is `station` or `building`, `orientation` `declared` or `corroborated`, `extent` `declared` or `decoded` |
 | `train` | `id vehicles fraction` and at least two points `x z` | a train whose head is at `fraction` (0 to 1) of its centre line's length, with `vehicles` vehicles behind it, the locomotive first |
 
-A malformed scenario is refused by name, with its line:
+A malformed scenario is refused by name, with the line it is found at;
+`NotAScenario` is always about line 1, and `NoView` about the whole file, so
+neither carries a line:
 
 - `NotAScenario`: another first line or version, or anything after the
   version;
@@ -115,6 +132,9 @@ A malformed scenario is refused by name, with its line:
   past 1 or an unknown tag;
 - `Repeated`: a second `view` or `terrain`;
 - `DuplicateId`: a slot, path or train id given twice for its kind;
+- `NotConvex`: a saved piece whose corners are concave, crossed or
+  degenerate (the renderer fills a quad as a fan from its first corner,
+  which covers exactly a convex one);
 - `TerrainRows`: `heights` rows missing, extra or before `terrain`, with the
   line where it is found and the rows expected and found;
 - `NoView`.
@@ -130,30 +150,39 @@ A malformed scenario is refused by name, with its line:
   corner, a path's first point, a footprint's centre and a train's head.
 - **Zoom table** (design section 2, *Zoom levels*). Shaded terrain and water
   are drawn at every zoom.
-  - **Z0** (1 or 2 px per cell): track as lines only: a player path's centre
-    line, and for a saved piece the line joining the midpoints of its
-    opposite edges that are farther apart. No footprints or trains.
-  - **Z1** (8): track quads; a 5-pixel white marker at each station's
+  - **Z0** (1 or 2 px per cell): the player's track as lines (each path's
+    centre line), and nothing else: no saved pieces, footprints or trains.
+  - **Z1** (8): track quads, saved pieces and player bands; a 5-pixel white marker at each station's
     centre, and no other building; each train as a 3-pixel dot at its head.
   - **Z2** (32): oriented footprints of every building in their provenance
     styles, and trains as consists.
   - **Z3** (64): Z2, plus a one-pixel outline on each saved piece's
-    boundary, and two 3-pixel provenance badges inside each footprint's
-    first corner: orientation, then extent, green when corroborated or
-    decoded, grey when declared.
+    boundary, and two 3 × 3-pixel provenance badges either side of each
+    footprint's centre pixel: orientation on the left, extent on the right,
+    green when corroborated or decoded, grey when declared. A badge is
+    painted only on pixels the footprint's own fill covers, so it never
+    leaves its footprint, and a small footprint shows only part of it.
 - **Terrain.** Each cell is split along the diagonal from vertex `(r, c)` to
   `(r + 1, c + 1)`, as the decoded height sampler splits it. A triangle is
   water if any of its corners is water: height 0 (or NaN from a save), the
-  rule the engine's track world uses for `InWater`. Ownership of the
-  samples on cell and triangle edges follows the engine's track world
-  (`SessionTrackWorld::cell` and `triangle`): a point belongs to the cell
-  whose left and bottom edges it lies on, and a point on the diagonal
-  (`u = v`) to the triangle through `(r, c + 1)`. Each terrain sample is
-  therefore drawn once, by the triangle the engine puts it in. Land
-  triangles are
-  shaded by their rise along `x` and `z`, brighter when they face
-  north-west: level `clamp(176 + (gx − gz)/2, 80, 255)` over 176 of the
-  land colour. Water is drawn after all land.
+  rule the engine's track world uses for `InWater`. Each pixel takes the
+  colour of the triangle its centre is in, by the engine's track world's
+  rule (`SessionTrackWorld::cell` and `triangle`):
+  - the cell is the integer part of `(x/92, z/92)`, and the point is on the
+    map when that is in `[0, cols − 1) × [0, rows − 1)`; off the map, the
+    background shows;
+  - with fractions `u` along `x` and `v` along `z`, `u ≥ v` is the triangle
+    through `(r, c + 1)`, otherwise the one through `(r + 1, c)`.
+
+  The centre's world position is `x₀ + (s − width/2)·92/k` for subpixel
+  `s`, so its cell coordinate is a ratio of integers over the common
+  denominator `92·16·k·16`. Cell and fractions are computed exactly from that
+  ratio, so no rounding moves a sample across an edge or a diagonal, at any
+  pan. This is the exact form of the engine's rule: the engine divides in
+  `f64`, so exactly on an edge its rounding could decide otherwise, and the
+  frame follows the exact rule. Land triangles are shaded by their rise along
+  `x` and `z`, brighter when they face north-west: level
+  `clamp(176 + (gx − gz)/2, 80, 255)` over 176 of the land colour.
 - **Saved track**: each quad filled in solid brown (from Z1).
 - **Player track** (declared style, design section 2, item 6): a hatched
   band 12 units wide under a one-pixel centre line.
@@ -173,7 +202,7 @@ A malformed scenario is refused by name, with its line:
   vehicle is the straight quad between its back and front points on the
   line. A vehicle that would start before the line is not drawn. The
   locomotive is blue and the cars are yellow.
-- **Tie rule** (everything but terrain). A pixel whose centre lies exactly
+- **Tie rule** (triangles: everything but terrain). A pixel whose centre lies exactly
   on a triangle edge belongs to that edge for only one of its two
   directions. Triangles are normalised to one winding, so a shared edge is
   traversed in opposite directions and each pixel on it is drawn once.
@@ -224,11 +253,24 @@ skip. The scenario is compiled into the test.
   - `z1_draws_stations_as_markers_and_no_other_building`: at 8 px per cell,
     removing the house leaves the hash, removing the station changes it;
     the train is a dot, with no car drawn;
-  - `z0_draws_terrain_and_track_lines_only`: at 1 and 2 px per cell,
-    removing the footprints and trains leaves the hash, removing the track
-    changes it;
+  - `z0_draws_terrain_and_the_players_track_lines_only`: at 1 and 2 px per
+    cell, removing the footprints, trains and saved pieces leaves the hash
+    and no saved-track pixel is drawn, while removing the player's path
+    changes it; at 8 px per cell, the saved pieces are drawn;
   - `z3_adds_piece_boundaries_and_badges`: badge pixels, and outline pixels
     with no footprint drawn, appear at 64 px per cell and not at 32.
+- `terrain_matches_engine.rs`, `terrain_pixels_follow_the_engine_at_any_pan`:
+  on a 5 × 6 heightfield with scattered water, at every zoom and at 36
+  signed pans (−7 to 15 sixteenths of a unit on each axis, so samples land
+  just either side of edges and diagonals), every pixel is checked
+  against the engine's own `SessionTrackWorld` at its centre: background
+  exactly where `inside_map` is false, water exactly where `is_water` is
+  true, land otherwise. Samples exactly on a diagonal (`x mod 92 = z mod
+  92`, computed exactly) are checked against the exact rule instead, the
+  upper triangle's water: the test found one where the engine's `f64`
+  division rounds `u` below `v`, which is the divergence the *Terrain* rule
+  states. The test requires some such samples, so the case stays covered. (The engine is a dev-dependency of `raster2d`'s
+  tests only.)
 
 Unit tests:
 
@@ -241,10 +283,13 @@ Unit tests:
     crossing it visits only the frame's columns;
   - a clipped dashed line draws the same pixels and dashes as the unclipped
     one, shallow and steep;
-  - every terrain sample, on cell edges and diagonals, drawn exactly once
-    and only inside the grid, at Z1 and Z2;
-  - the reviewer's 2 × 2 case: a sample on the diagonal takes the upper
+  - the round 1 case: a sample exactly on the diagonal takes the upper
     triangle's colour (water);
+  - the round 2 cases: pans of one sixteenth of a unit leave a sample just
+    below the diagonal on land, and one just left of a cell edge in its
+    cell's water;
+  - badges only on their footprint's own pixels, for a large, a small
+    rotated and an off-frame footprint;
   - `Camera::new` refusing other zooms and sizes;
   - the projection at 1, 2, 8, 32 and 64 px per cell: one cell east is `k`
     pixels right and one north is `k` up, and a step west rounds down;
@@ -252,23 +297,26 @@ Unit tests:
   - the hash covering the size and the pixels.
 - **`client_core::scene`:**
   - `sin_cos` at known angles and over a sweep;
-  - headings up to ±10²⁰ reduced before the axis is taken, and non-finite
-    ones giving `(1, 0)`;
+  - the axis within 5·10⁻¹⁵ of `(cos h, −sin h)` over ±64 rad in 0.001 rad
+    steps;
+  - headings up to ±10²⁰ reduced the same way before the axis is taken (a
+    determinism check), and non-finite ones giving `(1, 0)`;
   - a positive heading turning clockwise on the screen;
   - fixed-point rounding and clamping, and `CELL_UNITS` equal to the view's
     cell size;
   - painter order whatever the input order, and ties in `z` broken by `x`,
     then id, then the whole item;
-  - a saved piece's Z0 axis;
   - a malformed terrain (wrong length, one row, an overflowing size) left
     out;
   - a train's vehicles laid back from its head along a bent line.
 - **`client_core::scenario`:** a small scenario read in full (also with
-  tabs), and each named refusal with its line, including each limit.
+  tabs), and each named refusal with its line, including each limit, a
+  concave, a crossed and a degenerate saved piece, and a form feed.
 
 `cargo tree -p client-core --edges normal` lists only `engine` and `rt3-kit`.
-`cargo tree -p raster2d --edges normal` adds only `client-core` and `rt3-kit`:
-no graphics or window crate, and no crate outside the workspace.
+`cargo tree -p raster2d --edges normal` adds only `client-core` and `rt3-kit`
+(its tests also use `engine`): no graphics or window crate, and no crate
+outside the workspace.
 
 Mutations checked to fail a test:
 
@@ -286,10 +334,10 @@ And after round 1 of the review, each caught:
 
 - the painter key without `x` and id, and without the whole-item comparison
   (`ties_in_z_are_broken_by_x_then_id_then_the_whole_item`);
-- the heading not reduced (`any_heading_is_reduced_before_its_axis_is_taken`);
-- the diagonal owned by the lower triangle, or by both
-  (`every_terrain_sample_has_one_owner`, the diagonal test and the golden
-  hash);
+- the heading not reduced
+  (`any_heading_is_reduced_the_same_way_before_its_axis_is_taken`);
+- the diagonal owned by the lower triangle, or by both (then by a
+  coverage test since replaced, the diagonal test and the golden hash);
 - lines not clipped, and the dash phase counted from the first visible step
   (`extreme_coordinates_neither_overflow_nor_walk`,
   `a_clipped_dashed_line_keeps_its_phase`);
@@ -298,6 +346,22 @@ And after round 1 of the review, each caught:
   (`z1_draws_stations_as_markers_and_no_other_building`);
 - badges at Z2 (`z3_adds_piece_boundaries_and_badges` and the golden hash);
 - no duplicate-id check (`malformed_scenarios_are_refused_by_name`).
+
+And after round 2, each caught:
+
+- the diagonal given to the lower triangle (`u > v`): the diagonal test,
+  the engine comparison and the golden hash;
+- the grid one vertex too far (an out-of-bounds panic in the scenario tests);
+- the samples' cell coordinates rounded up, or down, to whole subpixels, as
+  a vertex-flooring projection would place them: the fractional-pan test
+  and the engine comparison (rounding down is caught only since the pans
+  are signed);
+- badges painted on the whole frame rather than their footprint
+  (`badges_stay_on_their_footprint`);
+- a saved piece drawn as a line at Z0
+  (`z0_draws_terrain_and_the_players_track_lines_only`);
+- no convexity check, and `split_ascii_whitespace` again
+  (`malformed_scenarios_are_refused_by_name`).
 
 ## Not in this slice
 
