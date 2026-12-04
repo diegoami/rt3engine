@@ -227,6 +227,20 @@ pub struct Session {
     /// The player's train's path and schedule: the boot ones, none after a
     /// build, a chain's after an `AssignSchedule`.
     player_route: Option<(Path, Schedule)>,
+    /// The stops of the player's dispatched route; `None` for the boot route
+    /// (on the saved chain) and without a route.
+    player_stops: Option<Vec<usize>>,
+    /// What each path in the network cleared when it was built, by commit
+    /// index: the player's route, trip and stops, for `RemoveLastBuild`.
+    cleared: Vec<ClearedRoute>,
+}
+
+/// The player's route, trip and stops as a build found them.
+#[derive(Debug, Clone, PartialEq)]
+struct ClearedRoute {
+    route: Option<(Path, Schedule)>,
+    train: Option<Train>,
+    stops: Option<Vec<usize>>,
 }
 
 /// A change to session state made during play, applied at the session's
@@ -249,6 +263,11 @@ pub enum SessionOrder {
         stops: Vec<usize>,
         dwell_ticks: u64,
     },
+    /// Removes the last path still in the network (design section 4,
+    /// *Laying track*, item 5): an order, not a truncation of the log. If
+    /// the player has no route, the route and trip the build cleared come
+    /// back as the build found them.
+    RemoveLastBuild,
 }
 
 impl SessionOrder {
@@ -258,6 +277,7 @@ impl SessionOrder {
             SessionOrder::SetHorizon { months } => {
                 format!("set-horizon {}", horizon_text(*months))
             }
+            SessionOrder::RemoveLastBuild => "remove-last-build".to_string(),
             SessionOrder::AssignSchedule {
                 train,
                 stops,
@@ -358,6 +378,18 @@ pub enum Refusal {
     Track(TrackRefusal),
     /// `AssignSchedule` was refused, for the named reason.
     Dispatch(DispatchRefusal),
+    /// `RemoveLastBuild` was refused, for the named reason.
+    Undo(UndoRefusal),
+}
+
+/// Why a `RemoveLastBuild` was refused, in the order the session checks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UndoRefusal {
+    /// No path is left in the network. Added to the design's reasons.
+    NothingToRemove,
+    /// The train's dispatched route runs along the last path (design
+    /// section 4, `RT3.lng` 423).
+    TrainOnTrack { train: usize },
 }
 
 /// Why an `AssignSchedule` was refused (design section 4, *Dispatch*), in
@@ -464,6 +496,8 @@ impl Session {
             network: Network::default(),
             attachments: Vec::new(),
             player_route,
+            player_stops: None,
+            cleared: Vec::new(),
         })
     }
 
@@ -538,6 +572,72 @@ impl Session {
     /// until a schedule is assigned.
     pub fn player_route(&self) -> Option<&(Path, Schedule)> {
         self.player_route.as_ref()
+    }
+
+    /// After an undo that keeps a dispatched route: a point the route shares
+    /// with the removed path may carry that path's id (the chain walk keeps
+    /// the id of the part walked first). The route runs on surviving track,
+    /// so dispatching its stops again on the reduced network gives the same
+    /// points; their ids replace the route's and the trip's, keeping the
+    /// trip's progress.
+    fn relabel_kept_route(&mut self) {
+        let Some(stops) = self.player_stops.clone() else {
+            return;
+        };
+        let Some((path, schedule)) = &self.player_route else {
+            return;
+        };
+        let dwell = schedule.stops[0].dwell_ticks;
+        let Ok((fresh, _)) = self.dispatch(0, &stops, dwell) else {
+            return;
+        };
+        debug_assert_eq!(fresh.points, path.points, "a kept route's points survive");
+        if fresh.points != path.points {
+            return;
+        }
+        if let Some((path, _)) = &mut self.player_route {
+            path.pieces = fresh.pieces.clone();
+        }
+        if let Some(train) = &mut self.player_train {
+            if train.movement.path.points == fresh.points {
+                train.movement.path.pieces = fresh.pieces;
+            }
+        }
+    }
+
+    /// True if the player's dispatched route runs along the network's last
+    /// path: the route's span on its chain, from its lowest to its highest
+    /// stop point, shares a segment with the path. A route touching the
+    /// path at one point does not run along it. The boot route runs on the
+    /// saved chain only. Every build clears the route, so a route is always
+    /// one dispatched on the current network.
+    fn route_uses_last_path(&self) -> bool {
+        let (Some(stops), Some(last)) = (
+            &self.player_stops,
+            self.network.paths().len().checked_sub(1),
+        ) else {
+            return false;
+        };
+        let places = self.station_places();
+        let found: Vec<&StationPlace> = stops
+            .iter()
+            .filter_map(|stop| places.iter().find(|place| place.station == *stop))
+            .collect();
+        if found.len() != stops.len() {
+            // Unreachable: the route was dispatched on this network. Keep
+            // the track rather than remove it under a train.
+            return true;
+        }
+        let chain = &self.chains()[found[0].chain];
+        let low = found.iter().map(|place| place.point).min().expect("stops");
+        let high = found.iter().map(|place| place.point).max().expect("stops");
+        let along: Vec<usize> = (0..self.network.paths()[last].len())
+            .filter_map(|vertex| chain.position(ChainPoint::Built { path: last, vertex }))
+            .collect();
+        match (along.iter().min(), along.iter().max()) {
+            (Some(&first), Some(&end)) => first.max(low) < end.min(high),
+            _ => false,
+        }
     }
 
     fn dispatch(
@@ -792,6 +892,8 @@ impl Session {
         self.orders.clear();
         self.network = Network::default();
         self.player_route = Some((self.path.clone(), self.schedule.clone()));
+        self.player_stops = None;
+        self.cleared.clear();
     }
 
     /// The loaded world.
@@ -903,9 +1005,13 @@ impl Session {
                     .map_err(Refusal::Track)?;
                 self.network.record(path);
                 // Building clears the schedule (orders-v1.md): the current
-                // trip ends and no other starts until one is assigned.
-                self.player_route = None;
-                self.player_train = None;
+                // trip ends and no other starts until one is assigned. The
+                // build keeps what it cleared, for `RemoveLastBuild`.
+                self.cleared.push(ClearedRoute {
+                    route: self.player_route.take(),
+                    train: self.player_train.take(),
+                    stops: self.player_stops.take(),
+                });
             }
             SessionOrder::AssignSchedule {
                 train,
@@ -920,7 +1026,26 @@ impl Session {
                 self.player_train =
                     Train::new(self.consist.clone(), route.1.clone(), route.0.clone());
                 self.player_route = Some(route);
+                self.player_stops = Some(stops.clone());
                 self.player_next_start = self.tick;
+            }
+            SessionOrder::RemoveLastBuild => {
+                let network = self
+                    .network
+                    .without_last()
+                    .ok_or(Refusal::Undo(UndoRefusal::NothingToRemove))?;
+                if self.route_uses_last_path() {
+                    return Err(Refusal::Undo(UndoRefusal::TrainOnTrack { train: 0 }));
+                }
+                self.network = network;
+                let cleared = self.cleared.pop().expect("one cleared route per path");
+                if self.player_route.is_none() {
+                    self.player_route = cleared.route;
+                    self.player_train = cleared.train;
+                    self.player_stops = cleared.stops;
+                } else {
+                    self.relabel_kept_route();
+                }
             }
         }
         self.orders.push(TimedOrder {

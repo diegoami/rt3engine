@@ -194,6 +194,7 @@ continuation refused.
 ## Not in this slice
 
 `BuyTrain` and one graph for snapping and movement (dispatch on built track
-is the second slice, [dispatch-orders-v1.md](dispatch-orders-v1.md)), undo (`RemoveLastBuild`, `TrainOnTrack`),
+is the second slice, [dispatch-orders-v1.md](dispatch-orders-v1.md)), undo (`RemoveLastBuild`, `TrainOnTrack`;
+the third slice, [undo-orders-v1.md](undo-orders-v1.md)),
 `NoCompany`, footprints and station points from the save, and CLI and client
 wiring. The CLI's session log reads and writes only `set-horizon`.
