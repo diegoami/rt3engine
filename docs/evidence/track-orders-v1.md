@@ -88,8 +88,9 @@ draft could have:
   core validates a commit: the geometric rules, then `Unconnected`, then
   `JunctionUnsupported` for an interior end, then `LoopUnsupported`.
   `JoinMismatch` comes before all of them.
-- **Trains** do not run on built paths yet, and building does not yet clear
-  the running schedule: both belong to the dispatch slice.
+- **Trains** run on built paths after an `AssignSchedule`, and an accepted
+  path clears the player's schedule (since #167,
+  [dispatch-orders-v1.md](dispatch-orders-v1.md)).
 
 The order's canonical text, hashed with the other order lines
 ([session-digest-v1.md](session-digest-v1.md)), is
@@ -192,8 +193,7 @@ continuation refused.
 
 ## Not in this slice
 
-Trains on built track (`BuyTrain`, `AssignSchedule {train, stops,
-dwell_ticks}`, the dispatch refusals, build clearing the schedule, one graph
-for snapping and movement), undo (`RemoveLastBuild`, `TrainOnTrack`),
+`BuyTrain` and one graph for snapping and movement (dispatch on built track
+is the second slice, [dispatch-orders-v1.md](dispatch-orders-v1.md)), undo (`RemoveLastBuild`, `TrainOnTrack`),
 `NoCompany`, footprints and station points from the save, and CLI and client
 wiring. The CLI's session log reads and writes only `set-horizon`.

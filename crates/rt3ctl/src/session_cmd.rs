@@ -663,7 +663,7 @@ struct Line {
 fn order_json(order: &SessionOrder) -> Value {
     match order {
         SessionOrder::SetHorizon { months } => json!({"set-horizon": {"months": months}}),
-        SessionOrder::BuildTrackPath(_) => {
+        SessionOrder::BuildTrackPath(_) | SessionOrder::AssignSchedule { .. } => {
             unreachable!("rt3ctl sim session applies only set-horizon orders")
         }
     }
@@ -1202,6 +1202,9 @@ fn set_horizon(command: &SessionCommand, months: Option<u32>) -> Result<(), Refu
             }
             OrderRefusal::Track(refusal) => {
                 unreachable!("set-horizon is never refused by the track model: {refusal:?}")
+            }
+            OrderRefusal::Dispatch(refusal) => {
+                unreachable!("set-horizon is never refused by dispatch: {refusal:?}")
             }
         })?;
     let seq = session.orders().len() as u64;

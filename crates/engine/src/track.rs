@@ -261,6 +261,8 @@ pub struct Network {
     consumed_ends: Vec<(WorldPoint, usize, u8)>,
     /// The points of each committed path, by commit index.
     paths: Vec<Vec<WorldPoint>>,
+    /// The joins of each committed path, by commit index.
+    joins: Vec<[Option<Join>; 2]>,
     commits: usize,
 }
 
@@ -268,6 +270,11 @@ impl Network {
     /// How many paths have been committed.
     pub fn commits(&self) -> usize {
         self.commits
+    }
+
+    /// The joins of each committed path, by commit index.
+    pub fn joins(&self) -> &[[Option<Join>; 2]] {
+        &self.joins
     }
 
     /// The points of each committed path, oldest first.
@@ -521,6 +528,7 @@ impl Network {
         }
         self.groups.push((ChainRef::Committed(index), group));
         self.paths.push(path.points.clone());
+        self.joins.push(path.joins);
         let last = path.points.len() - 1;
         for (end, join) in path.joins.iter().enumerate() {
             let at = path.points[if end == 0 { 0 } else { last }];
@@ -549,6 +557,179 @@ impl Network {
                 None => self.live_ends.push((at, index, end as u8)),
             }
         }
+    }
+}
+
+/// A point of a [`Chain`]: a saved piece, or a vertex of a committed path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChainPoint {
+    Saved { piece: usize },
+    Built { path: usize, vertex: usize },
+}
+
+/// One simple chain of the network, as an ordered polyline from one end to
+/// the other. Where two parts join, the shared point appears once: as the
+/// saved piece if one of the parts is the saved chain, otherwise as the end
+/// of the part walked first. The other part's id for that point is kept in
+/// `merged`, so every point of every part still has a position.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Chain {
+    pub points: Vec<(ChainPoint, WorldPoint)>,
+    /// The ids a join merged into a point of `points`, with that point's
+    /// index.
+    pub merged: Vec<(ChainPoint, usize)>,
+}
+
+impl Chain {
+    /// The index of a point in the chain, under its own id or the id a join
+    /// merged into it.
+    pub fn position(&self, point: ChainPoint) -> Option<usize> {
+        self.points
+            .iter()
+            .position(|(id, _)| *id == point)
+            .or_else(|| {
+                self.merged
+                    .iter()
+                    .find(|(id, _)| *id == point)
+                    .map(|(_, index)| *index)
+            })
+    }
+}
+
+/// A part of the network for the chain walk: the saved chain or a
+/// committed path, each with two ends (0 and 1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Part {
+    Saved,
+    Path(usize),
+}
+
+impl Network {
+    /// The simple chains of the saved chain (chain 0, pieces in travel
+    /// order with their world points) and the committed paths. The topology
+    /// has no junctions or loops, so each connected part is one polyline.
+    /// Each chain runs from its first end in the order (saved chain, then
+    /// paths by commit; end 0 before end 1), so the result is a function of
+    /// the saved chain and the orders.
+    pub fn chains(&self, saved: &[(usize, WorldPoint)]) -> Vec<Chain> {
+        let mut parts = Vec::new();
+        if saved.len() >= 2 {
+            parts.push(Part::Saved);
+        }
+        parts.extend((0..self.paths.len()).map(Part::Path));
+        let link = |part: Part, end: u8| -> Option<(Part, u8)> {
+            match part {
+                Part::Path(path) => {
+                    let join = self.joins[path][usize::from(end)]?;
+                    match join {
+                        Join::ChainEnd { piece, .. } => {
+                            let first = saved.first()?.0;
+                            Some((Part::Saved, if piece == first { 0 } else { 1 }))
+                        }
+                        Join::CommittedEnd { path, end } => Some((Part::Path(path), end)),
+                        Join::Station { .. } => None,
+                    }
+                }
+                Part::Saved => {
+                    let piece = saved[if end == 0 { 0 } else { saved.len() - 1 }].0;
+                    self.joins.iter().enumerate().find_map(|(path, joins)| {
+                        joins.iter().position(|join| {
+                                matches!(join, Some(Join::ChainEnd { piece: p, .. }) if *p == piece)
+                            })
+                            .map(|end| (Part::Path(path), end as u8))
+                    })
+                }
+            }
+        };
+        // A committed end that a later path joined links back to it.
+        let linked = |part: Part, end: u8| -> Option<(Part, u8)> {
+            link(part, end).or_else(|| {
+                let Part::Path(path) = part else {
+                    return None;
+                };
+                self.joins.iter().enumerate().find_map(|(other, joins)| {
+                    joins
+                        .iter()
+                        .position(|join| *join == Some(Join::CommittedEnd { path, end }))
+                        .map(|other_end| (Part::Path(other), other_end as u8))
+                })
+            })
+        };
+        let points = |part: Part| -> Vec<(ChainPoint, WorldPoint)> {
+            match part {
+                Part::Saved => saved
+                    .iter()
+                    .map(|(piece, at)| (ChainPoint::Saved { piece: *piece }, *at))
+                    .collect(),
+                Part::Path(path) => self.paths[path]
+                    .iter()
+                    .enumerate()
+                    .map(|(vertex, at)| (ChainPoint::Built { path, vertex }, *at))
+                    .collect(),
+            }
+        };
+        let mut visited = Vec::new();
+        let mut chains = Vec::new();
+        for &part in &parts {
+            if visited.contains(&part) {
+                continue;
+            }
+            // Collect the component's two terminal ends; start from the first.
+            let mut component = vec![part];
+            let mut frontier = vec![part];
+            while let Some(current) = frontier.pop() {
+                for end in [0, 1] {
+                    if let Some((next, _)) = linked(current, end) {
+                        if !component.contains(&next) {
+                            component.push(next);
+                            frontier.push(next);
+                        }
+                    }
+                }
+            }
+            let start = component
+                .iter()
+                .flat_map(|part| [(*part, 0u8), (*part, 1u8)])
+                .filter(|(part, end)| linked(*part, *end).is_none())
+                .min();
+            let Some((mut current, mut entered)) = start else {
+                continue;
+            };
+            let mut chain: Vec<(ChainPoint, WorldPoint)> = Vec::new();
+            let mut merged = Vec::new();
+            loop {
+                visited.push(current);
+                let mut part_points = points(current);
+                if entered == 1 {
+                    part_points.reverse();
+                }
+                let index = chain.len().wrapping_sub(1);
+                if let Some(last) = chain.last_mut() {
+                    // The shared point: keep the saved piece's id, and the
+                    // other id as merged into it.
+                    let first = part_points.remove(0);
+                    if matches!(first.0, ChainPoint::Saved { .. }) {
+                        merged.push((last.0, index));
+                        last.0 = first.0;
+                    } else {
+                        merged.push((first.0, index));
+                    }
+                }
+                chain.extend(part_points);
+                match linked(current, 1 - entered) {
+                    Some((next, end)) if !visited.contains(&next) => {
+                        current = next;
+                        entered = end;
+                    }
+                    _ => break,
+                }
+            }
+            chains.push(Chain {
+                points: chain,
+                merged,
+            });
+        }
+        chains
     }
 }
 

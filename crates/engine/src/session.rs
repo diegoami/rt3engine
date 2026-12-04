@@ -6,7 +6,9 @@
 //! tick at a time; the observer server drives it and exposes a snapshot. The
 //! rules and divergences are recorded in `docs/evidence/observer-v1.md`.
 
-use rt3_kit::rail::{resolved_train_routes, ResolvedTrainDestination, TrackGraph};
+use rt3_kit::rail::{
+    resolved_train_routes, station_links, station_name, ResolvedTrainDestination, TrackGraph,
+};
 use rt3_kit::save::SaveGame;
 use rt3_kit::typed::CargoType;
 
@@ -15,8 +17,8 @@ use crate::economy::{CargoState, Economy, ModelRules};
 use crate::movement::Path;
 use crate::schedule::{Consist, Schedule, Station, Stop, Train, DEFAULT_DWELL_TICKS};
 use crate::track::{
-    BuildTrackPath, Join, Network, Refusal as TrackRefusal, SessionTrackWorld, TrackSite,
-    WorldPoint,
+    BuildTrackPath, Chain, ChainPoint, Join, Network, Refusal as TrackRefusal, SessionTrackWorld,
+    TrackSite, WorldPoint,
 };
 use crate::world::World;
 
@@ -220,6 +222,11 @@ pub struct Session {
     chain: Vec<(usize, WorldPoint)>,
     /// The track topology the applied `BuildTrackPath` orders built.
     network: Network,
+    /// Saved stations on the saved chain: a boot input.
+    attachments: Vec<StationAttachment>,
+    /// The player's train's path and schedule: the boot ones, none after a
+    /// build, a chain's after an `AssignSchedule`.
+    player_route: Option<(Path, Schedule)>,
 }
 
 /// A change to session state made during play, applied at the session's
@@ -230,9 +237,18 @@ pub enum SessionOrder {
     /// clock and the economy bounds move at once.
     SetHorizon { months: Option<u32> },
     /// Lays one declared track path (design section 4): validated against
-    /// the session's terrain, site and network, then recorded. Trains do
-    /// not run on built paths yet (a later C5 slice).
+    /// the session's terrain, site and network, then recorded. It clears
+    /// the player's schedule: the train runs no further trip until an
+    /// `AssignSchedule`.
     BuildTrackPath(BuildTrackPath),
+    /// Binds a train to the chain its stops are on and runs it through the
+    /// stops in order (design section 4, *Dispatch*). `stops` are station
+    /// slots; the train dwells `dwell_ticks` at every stop but the last.
+    AssignSchedule {
+        train: usize,
+        stops: Vec<usize>,
+        dwell_ticks: u64,
+    },
 }
 
 impl SessionOrder {
@@ -241,6 +257,18 @@ impl SessionOrder {
         match self {
             SessionOrder::SetHorizon { months } => {
                 format!("set-horizon {}", horizon_text(*months))
+            }
+            SessionOrder::AssignSchedule {
+                train,
+                stops,
+                dwell_ticks,
+            } => {
+                let mut text = format!("assign-schedule {train} {}", stops.len());
+                for stop in stops {
+                    text.push_str(&format!(" {stop}"));
+                }
+                text.push_str(&format!(" {dwell_ticks}"));
+                text
             }
             SessionOrder::BuildTrackPath(path) => {
                 // Coordinates in Rust's shortest round-trip form: exact, so
@@ -268,6 +296,35 @@ fn chain_points(path: &Path) -> Vec<(usize, WorldPoint)> {
         .zip(&path.points)
         .map(|(piece, point)| (*piece, [point[0], point[1]]))
         .collect()
+}
+
+/// A chain's movement path (declared): its points in world space as
+/// `[x, z, 0]`, so distance is 2D world distance. Saved pieces keep their
+/// graph indices; a built vertex is `BUILT_PIECE_BASE` plus its index among
+/// all committed vertices.
+fn chain_path(chain: &Chain, paths: &[Vec<WorldPoint>]) -> Path {
+    let offsets: Vec<usize> = paths
+        .iter()
+        .scan(0, |total, points| {
+            let offset = *total;
+            *total += points.len();
+            Some(offset)
+        })
+        .collect();
+    let pieces = chain
+        .points
+        .iter()
+        .map(|(id, _)| match id {
+            ChainPoint::Saved { piece } => *piece,
+            ChainPoint::Built { path, vertex } => BUILT_PIECE_BASE + offsets[*path] + vertex,
+        })
+        .collect();
+    let points = chain
+        .points
+        .iter()
+        .map(|(_, at)| [at[0], at[1], 0.0])
+        .collect();
+    Path::from_points(pieces, points).expect("a chain has points")
 }
 
 /// A join's canonical text.
@@ -299,6 +356,46 @@ pub enum Refusal {
     },
     /// `BuildTrackPath` was refused by the track model, for the named reason.
     Track(TrackRefusal),
+    /// `AssignSchedule` was refused, for the named reason.
+    Dispatch(DispatchRefusal),
+}
+
+/// Why an `AssignSchedule` was refused (design section 4, *Dispatch*), in
+/// the order the session checks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DispatchRefusal {
+    /// The session has one train, `0`, until `BuyTrain`.
+    UnknownTrain { train: usize },
+    /// A schedule needs at least two stops.
+    TooFewStops { count: usize },
+    /// The station is on no chain of the session's track.
+    StopNotOnChain { station: usize },
+    /// The station is on another chain than the first stop's.
+    StopsOnDifferentChains { station: usize },
+    /// Stop `index` is at the same point as the stop before it.
+    RepeatedStop { index: usize },
+}
+
+/// Declared: the movement-path id of a built vertex is this base plus the
+/// vertex's index among all committed vertices, in commit order. Saved
+/// pieces keep their graph indices, which are far below it.
+pub const BUILT_PIECE_BASE: usize = 1_000_000;
+
+/// A saved station on the saved chain: its station-record slot, a label,
+/// and the graph piece its decoded track link names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StationAttachment {
+    pub slot: usize,
+    pub label: String,
+    pub piece: usize,
+}
+
+/// Where a station is on the session's chains: chain index and point index.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StationPlace {
+    pub station: usize,
+    pub chain: usize,
+    pub point: usize,
 }
 
 /// Why a replay failed. `index` names the order (`None`: the end tick).
@@ -345,6 +442,7 @@ impl Session {
         let competitor = Company::new("competitor", rules.company.initial_cash);
         let player_train = Train::new(consist.clone(), schedule.clone(), path.clone())?;
         let chain = chain_points(&path);
+        let player_route = Some((path.clone(), schedule.clone()));
         Some(Session {
             world,
             path,
@@ -364,7 +462,157 @@ impl Session {
             site: TrackSite::default(),
             chain,
             network: Network::default(),
+            attachments: Vec::new(),
+            player_route,
         })
+    }
+
+    /// Declares the saved stations on the saved chain, a boot input like
+    /// the site: before any order, or `None`. A save session derives them
+    /// from the save; a replay must boot with the same ones.
+    pub fn with_station_attachments(
+        mut self,
+        attachments: Vec<StationAttachment>,
+    ) -> Option<Session> {
+        if !self.orders.is_empty() {
+            return None;
+        }
+        self.attachments = attachments;
+        Some(self)
+    }
+
+    /// The saved stations on the saved chain.
+    pub fn station_attachments(&self) -> &[StationAttachment] {
+        &self.attachments
+    }
+
+    /// The simple chains of the saved chain and the committed paths
+    /// (`Network::chains`).
+    pub fn chains(&self) -> Vec<Chain> {
+        self.network.chains(&self.chain)
+    }
+
+    /// Where each station is on the chains: a saved station at its piece,
+    /// a station a committed path joined at that end. The first place wins
+    /// if a station has two.
+    pub fn station_places(&self) -> Vec<StationPlace> {
+        let chains = self.chains();
+        let find = |point: ChainPoint| {
+            chains
+                .iter()
+                .enumerate()
+                .find_map(|(chain, found)| found.position(point).map(|index| (chain, index)))
+        };
+        let mut places: Vec<StationPlace> = Vec::new();
+        let mut push = |station: usize, found: Option<(usize, usize)>| {
+            if let Some((chain, point)) = found {
+                if places.iter().all(|place| place.station != station) {
+                    places.push(StationPlace {
+                        station,
+                        chain,
+                        point,
+                    });
+                }
+            }
+        };
+        for attachment in &self.attachments {
+            push(
+                attachment.slot,
+                find(ChainPoint::Saved {
+                    piece: attachment.piece,
+                }),
+            );
+        }
+        for (path, points) in self.network.paths().iter().enumerate() {
+            for (end, join) in self.network.joins()[path].iter().enumerate() {
+                if let Some(Join::Station { station, .. }) = join {
+                    let vertex = if end == 0 { 0 } else { points.len() - 1 };
+                    push(*station, find(ChainPoint::Built { path, vertex }));
+                }
+            }
+        }
+        places
+    }
+
+    /// The player's train's current path and schedule; `None` after a build
+    /// until a schedule is assigned.
+    pub fn player_route(&self) -> Option<&(Path, Schedule)> {
+        self.player_route.as_ref()
+    }
+
+    fn dispatch(
+        &self,
+        train: usize,
+        stops: &[usize],
+        dwell_ticks: u64,
+    ) -> Result<(Path, Schedule), DispatchRefusal> {
+        if train != 0 {
+            return Err(DispatchRefusal::UnknownTrain { train });
+        }
+        if stops.len() < 2 {
+            return Err(DispatchRefusal::TooFewStops { count: stops.len() });
+        }
+        let station_places = self.station_places();
+        // Every stop is looked up before the chains are compared, so a stop
+        // on no chain is refused first wherever it is in the order.
+        let places = stops
+            .iter()
+            .map(|&station| {
+                station_places
+                    .iter()
+                    .find(|place| place.station == station)
+                    .ok_or(DispatchRefusal::StopNotOnChain { station })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let chain_index = places[0].chain;
+        if let Some(place) = places.iter().find(|place| place.chain != chain_index) {
+            return Err(DispatchRefusal::StopsOnDifferentChains {
+                station: place.station,
+            });
+        }
+        let anchors: Vec<usize> = places.iter().map(|place| place.point).collect();
+        if let Some(index) = anchors.windows(2).position(|pair| pair[0] == pair[1]) {
+            return Err(DispatchRefusal::RepeatedStop { index: index + 1 });
+        }
+        let chain = &self.chains()[chain_index];
+        let path = chain_path(chain, self.network.paths());
+        let (segment, offsets) = path
+            .through_points(&anchors)
+            .expect("distinct anchors on the chain");
+        // Two points of the chain can share a 2D position (saved pieces
+        // that differ only in the value the projection drops): a leg of
+        // length 0 between consecutive stops.
+        if let Some(index) = offsets
+            .windows(2)
+            .position(|pair| segment.cumulative[pair[1]] == segment.cumulative[pair[0]])
+        {
+            return Err(DispatchRefusal::RepeatedStop { index: index + 1 });
+        }
+        let terminal = offsets.len() - 1;
+        let label = |slot: usize| {
+            self.attachments
+                .iter()
+                .find(|attachment| attachment.slot == slot)
+                .map_or_else(|| format!("station {slot}"), |found| found.label.clone())
+        };
+        let schedule = Schedule::new(
+            stops
+                .iter()
+                .zip(&offsets)
+                .enumerate()
+                .map(|(index, (&slot, &point))| Stop {
+                    station: Station {
+                        slot,
+                        label: label(slot),
+                    },
+                    distance: segment.cumulative[point],
+                    dwell_ticks: if index == terminal { 0 } else { dwell_ticks },
+                })
+                .collect(),
+            segment.length(),
+        )
+        .expect("stops at increasing distances along the joined path");
+        Ok((segment, schedule))
     }
 
     /// Sets the declared track site, a boot input: before any order, or
@@ -508,6 +756,7 @@ impl Session {
                 competitor_interval: rules.policy.interval_ticks,
             },
         };
+        let attachments = save_attachments(save, &chain);
         let mut session = Session::new(
             crate::world::from_save(save, cargo),
             path,
@@ -516,6 +765,7 @@ impl Session {
             rules,
         )?;
         session.chain = chain;
+        session.attachments = attachments;
         Some((session, start))
     }
 
@@ -541,6 +791,7 @@ impl Session {
         self.horizon_months = Some(self.rules.months);
         self.orders.clear();
         self.network = Network::default();
+        self.player_route = Some((self.path.clone(), self.schedule.clone()));
     }
 
     /// The loaded world.
@@ -651,6 +902,25 @@ impl Session {
                     .check_order(path, &self.track_world())
                     .map_err(Refusal::Track)?;
                 self.network.record(path);
+                // Building clears the schedule (orders-v1.md): the current
+                // trip ends and no other starts until one is assigned.
+                self.player_route = None;
+                self.player_train = None;
+            }
+            SessionOrder::AssignSchedule {
+                train,
+                ref stops,
+                dwell_ticks,
+            } => {
+                let route = self
+                    .dispatch(train, stops, dwell_ticks)
+                    .map_err(Refusal::Dispatch)?;
+                // The new trip starts at the order's tick, at the first stop,
+                // as the boot trip starts at tick 0.
+                self.player_train =
+                    Train::new(self.consist.clone(), route.1.clone(), route.0.clone());
+                self.player_route = Some(route);
+                self.player_next_start = self.tick;
             }
         }
         self.orders.push(TimedOrder {
@@ -753,11 +1023,17 @@ impl Session {
                 if self.tick < next_start {
                     return;
                 }
-                let Some(created) = Train::new(
-                    self.consist.clone(),
-                    self.schedule.clone(),
-                    self.path.clone(),
-                ) else {
+                let (path, schedule) = if player {
+                    let Some((path, schedule)) = &self.player_route else {
+                        return;
+                    };
+                    (path, schedule)
+                } else {
+                    (&self.path, &self.schedule)
+                };
+                let Some(created) =
+                    Train::new(self.consist.clone(), schedule.clone(), path.clone())
+                else {
                     return;
                 };
                 created
@@ -892,6 +1168,33 @@ impl Session {
 fn matches_resolved_consist(save: &SaveGame, consist: &Consist, has_tender: bool) -> bool {
     let count = consist.car_count().checked_add(1 + usize::from(has_tender));
     save.trains.records.len() == 1 && count == Some(save.cars.records.len())
+}
+
+/// The save's stations whose decoded track link names a piece of the saved
+/// chain, in station-record order.
+fn save_attachments(save: &SaveGame, chain: &[(usize, WorldPoint)]) -> Vec<StationAttachment> {
+    save.stations
+        .records
+        .iter()
+        .filter_map(|record| {
+            let links = station_links(record)?;
+            let track_slot = usize::try_from(links.track_slot?).ok()?;
+            let piece = chain.iter().map(|(piece, _)| *piece).find(|piece| {
+                save.track
+                    .records
+                    .get(*piece)
+                    .is_some_and(|track| track.slot == track_slot)
+            })?;
+            let label = station_name(record)
+                .map(|name| String::from_utf8_lossy(name.name_bytes).into_owned())
+                .unwrap_or_default();
+            Some(StationAttachment {
+                slot: usize::try_from(links.station_slot).ok()?,
+                label,
+                piece,
+            })
+        })
+        .collect()
 }
 
 fn saved_route_path(save: &SaveGame, path: &Path) -> Option<(Path, Schedule, SavedRouteStart)> {
