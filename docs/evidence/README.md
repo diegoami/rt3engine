@@ -54,7 +54,9 @@ original-save entry, its capability/gaps report and its bounded run are in
 covers is in [session-digest-v1.md](session-digest-v1.md). The client core's declared input, view and track-tool rules (M9 C2)
 are in [client-core-v1.md](client-core-v1.md). Track paths as session
 orders, the session's track world and the engine's validator (M9 C5, first
-slice) are in [track-orders-v1.md](track-orders-v1.md). The joined session checkpoint,
+slice) are in [track-orders-v1.md](track-orders-v1.md). Dispatch on the
+session's chains with `AssignSchedule` (M9 C5, second slice) is in
+[dispatch-orders-v1.md](dispatch-orders-v1.md). The joined session checkpoint,
 its timed order log, the commit order and the named refusals (M9 C3) are in
 [session-checkpoint-v1.md](session-checkpoint-v1.md).
 Milestone 3 adds map findings; later milestones add save

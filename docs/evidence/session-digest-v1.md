@@ -16,7 +16,7 @@ claim C3 compares this digest, so this page says what it covers.
 | `train` (player, competitor) | movement tick, distance, speed, stopped, piece, position, or `idle` |
 | `schedule` | the AI next-start counters `player_next_start`, `competitor_next_start` (added in version 2); not the rail line's `Session.schedule` stops, see below |
 | `cargo` | count, then name, stock, price per cargo |
-| `orders` | count, then one `order <at_tick> <canonical order>` line per applied session order, in order (version 3): `set-horizon <months or none>`, and since #164 `build-track-path` with its points and joins ([track-orders-v1.md](track-orders-v1.md)) |
+| `orders` | count, then one `order <at_tick> <canonical order>` line per applied session order, in order (version 3): `set-horizon <months or none>`, since #164 `build-track-path` with its points and joins ([track-orders-v1.md](track-orders-v1.md)), and since #167 `assign-schedule` with its train, stops and dwell ([dispatch-orders-v1.md](dispatch-orders-v1.md)) |
 
 ## Session orders and replay
 
@@ -38,10 +38,13 @@ design's section 5 ([m9-client-ui.md](../m9-client-ui.md)):
   `Session` pin this for the rules, the horizon, the order list, the tick,
   an AI counter and a company.
 - **Session orders.** `Session::apply` applies an order at the current tick
-  and records it with that tick (`at_tick`). There are two.
+  and records it with that tick (`at_tick`). There are three.
   `BuildTrackPath` (since #164) lays a declared track path, validated against
   the session's track world and network, and is refused with
-  `Track(reason)` ([track-orders-v1.md](track-orders-v1.md)).
+  `Track(reason)` ([track-orders-v1.md](track-orders-v1.md)); it clears the
+  player's schedule (since #167). `AssignSchedule` (since #167) binds the
+  player's train to a chain, and is refused with `Dispatch(reason)`
+  ([dispatch-orders-v1.md](dispatch-orders-v1.md)).
   `SetHorizon {months}` raises the horizon (`None` removes it). It is
   refused with `HorizonNotRaised` unless it raises the months the session may
   run: a month count above the current one, or none while a bound below
@@ -124,3 +127,5 @@ joined checkpoint, timed log and their transactional writes (#112) are in
 - #164 adds the `build-track-path` order text and no other line. The text
   of a session without such an order is unchanged, so every existing digest
   and golden stands and `SESSION_VERSION` stays 3.
+- #167 adds the `assign-schedule` order text and no other line, on the same
+  terms: `SESSION_VERSION` stays 3.

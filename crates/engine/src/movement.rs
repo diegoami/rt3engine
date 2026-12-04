@@ -166,6 +166,15 @@ impl Path {
         Some((Self::from_ordered_points(pieces, points)?, offsets))
     }
 
+    /// A path through the given points in order, with their piece ids;
+    /// `None` without points or when the lengths differ.
+    pub fn from_points(pieces: Vec<usize>, points: Vec<[f64; 3]>) -> Option<Self> {
+        if points.is_empty() || pieces.len() != points.len() {
+            return None;
+        }
+        Self::from_ordered_points(pieces, points)
+    }
+
     fn from_ordered_points(pieces: Vec<usize>, points: Vec<[f64; 3]>) -> Option<Self> {
         let mut cumulative = Vec::new();
         cumulative.try_reserve_exact(points.len()).ok()?;
