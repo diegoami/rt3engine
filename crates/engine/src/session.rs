@@ -957,8 +957,66 @@ mod tests {
         );
     }
 
+    /// #160 (M9 C3): after a checkpoint, a change to the economy, a
+    /// company, the AI trip schedule or a train's movement alone changes
+    /// the session digest. The fields are private, so this test lives here.
+    #[test]
+    fn session_digest_covers_each_part_after_a_checkpoint() {
+        let mut base = synthetic_session(
+            6,
+            vec![rt3_kit::typed::CargoType {
+                name: "Coal".to_string(),
+                price: 10.0,
+                factor: 0.2,
+                category: 0,
+                icon: 0,
+                car_type: "Hopper".to_string(),
+                index: 0,
+            }],
+        );
+        base.step_ticks(3);
+        assert!(
+            base.player_train.is_some(),
+            "the player's trip is under way"
+        );
+        let checkpoint = base.state_digest();
+
+        let mut economy = base.clone();
+        economy.economy.cargo_mut_for_test()[0].price += 0.5;
+        let mut company = base.clone();
+        company.player.cash += 1.0;
+        let mut schedule = base.clone();
+        schedule.competitor_next_start += 1;
+        let mut movement = base.clone();
+        movement
+            .player_train
+            .as_mut()
+            .expect("player train")
+            .movement
+            .distance += 0.5;
+
+        let digests = [
+            economy.state_digest(),
+            company.state_digest(),
+            schedule.state_digest(),
+            movement.state_digest(),
+        ];
+        for (index, digest) in digests.iter().enumerate() {
+            assert_ne!(*digest, checkpoint, "perturbation {index}");
+            for other in &digests[index + 1..] {
+                assert_ne!(digest, other, "perturbation {index}");
+            }
+        }
+    }
+
     /// A one-month session of one tick per month on a two-piece line.
     fn one_month_session() -> Session {
+        synthetic_session(1, Vec::new())
+    }
+
+    /// A session of `months` months, one tick per month, on a two-piece
+    /// line, over a world with `cargo`.
+    fn synthetic_session(months: u32, cargo: Vec<rt3_kit::typed::CargoType>) -> Session {
         let world = World {
             map_name: "synthetic".to_string(),
             terrain: HeightGrid {
@@ -971,7 +1029,7 @@ mod tests {
             },
             city_records: 0,
             building_records: 0,
-            cargo: Vec::new(),
+            cargo,
         };
         let path = Path::from_graph(&TrackGraph::from_pieces(vec![
             TrackPiece {
@@ -1008,7 +1066,7 @@ mod tests {
         };
         let rules = SessionRules {
             ticks_per_month: 1,
-            months: 1,
+            months,
             seed: 0,
             company: CompanyRules::default(),
             policy: CompetitorPolicy {

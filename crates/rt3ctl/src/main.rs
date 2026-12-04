@@ -16,6 +16,7 @@
 
 mod boot_cmd;
 mod company_cmd;
+mod durable;
 mod inventory;
 mod map_cmd;
 mod observe_cmd;
@@ -23,6 +24,7 @@ mod orders_cmd;
 mod pk4_cmd;
 mod save_cmd;
 mod save_diff;
+mod session_cmd;
 mod sim_cmd;
 mod typed_cmd;
 
@@ -49,6 +51,11 @@ Usage:
   rt3ctl sim replay --checkpoint <file> --log <file> [--json]
   rt3ctl sim recover --checkpoint <file> --log <file>
   rt3ctl sim boot --save <file> --months <n> [--seed <n>] [--station <slot>:<label>]... [--path <install-root>] [--calendar] [--saved-consist] [--saved-route] [--json]
+  rt3ctl sim session init --checkpoint <file> --log <file> --save <file> --months <n> [--seed <n>] [--station <slot>:<label>]... [--saved-consist] [--saved-route] [--path <install-root>]
+  rt3ctl sim session step --checkpoint <file> --log <file> --ticks <n> [--path <install-root>]
+  rt3ctl sim session set-horizon --checkpoint <file> --log <file> --months <n|none> [--path <install-root>]
+  rt3ctl sim session resume --checkpoint <file> --log <file> [--path <install-root>] [--json]
+  rt3ctl sim session recover --checkpoint <file> --log <file> [--path <install-root>]
   rt3ctl sim company --track-save <file> [--path <install-root>] [--trips <n>] [--dwell <ticks>] [--competitor-start <tick>] [--competitor-interval <ticks>] [--json]
   rt3ctl observe <map> --track-save <file> [--path <install-root>] [--port <n>] [--months <n>] [--seed <n>] [--dwell <ticks>]
   rt3ctl save inspect --path <save-file> [--calendar] [--consist] [--station-names] [--routes] [--json]
@@ -76,6 +83,7 @@ enum Command {
     SimRecover(orders_cmd::Replay),
     SimBoot(boot_cmd::Boot),
     SimCompany(company_cmd::CompanyRun),
+    SimSession(session_cmd::SessionCommand),
     Observe(observe_cmd::Observe),
     SaveInspect(save_cmd::SaveInspect),
     SaveDiff(save_diff::SaveDiff),
@@ -231,9 +239,10 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
             Some("recover") => Ok(Command::SimRecover(orders_cmd::parse_recover(it)?)),
             Some("boot") => Ok(Command::SimBoot(boot_cmd::parse(it)?)),
             Some("company") => Ok(Command::SimCompany(company_cmd::parse(it)?)),
+            Some("session") => Ok(Command::SimSession(session_cmd::parse(it)?)),
             Some("--help") | Some("help") | None => Err(
                 "sim needs a subcommand: inspect, run, compare, init, build-track, buy-train, \
-                 assign-schedule, replay, recover, boot, company"
+                 assign-schedule, replay, recover, boot, company, session"
                     .to_string(),
             ),
             Some(other) => Err(format!("unknown sim subcommand: {other}")),
@@ -389,6 +398,7 @@ fn main() -> ExitCode {
         Command::SimRecover(r) => orders_cmd::run_recover(r),
         Command::SimBoot(b) => boot_cmd::run(b),
         Command::SimCompany(c) => company_cmd::run(c),
+        Command::SimSession(s) => session_cmd::run(s),
         Command::Observe(o) => observe_cmd::run(o),
         Command::SaveInspect(s) => save_cmd::run(s),
         Command::SaveDiff(s) => save_diff::run(s),

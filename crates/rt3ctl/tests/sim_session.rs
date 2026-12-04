@@ -1,0 +1,1430 @@
+//! CLI checks for milestone 9 claim C3 (#160): `sim session` keeps a joined
+//! checkpoint and a timed order log, resumes them in later processes to the
+//! uninterrupted run's tick, month and digest, survives interrupted writes
+//! (#112) and names each refusal.
+//!
+//! The runs need the installation (`RT3_HOME`) and the fixture save
+//! (`RT3_TRACK_SAVE`) and skip without them; the refusals that happen before
+//! a boot run everywhere.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use engine::company::{CompanyRules, CompetitorPolicy};
+use engine::schedule::Consist;
+use engine::session::{Session, SessionOrder, SessionRules};
+use engine::world;
+use rt3_kit::save::{self, sha256};
+use rt3_kit::typed::{scan_family, CarType, Locomotive};
+use serde_json::{json, Value};
+
+fn env_path(name: &str) -> Option<PathBuf> {
+    let path = PathBuf::from(std::env::var_os(name)?);
+    if path.is_absolute() {
+        return Some(path);
+    }
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let candidate = repo.join(&path);
+    Some(if candidate.exists() { candidate } else { path })
+}
+
+fn fixture() -> Option<(PathBuf, PathBuf)> {
+    Some((env_path("RT3_HOME")?, env_path("RT3_TRACK_SAVE")?))
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+struct Temp {
+    path: PathBuf,
+}
+
+impl Temp {
+    fn new(tag: &str) -> Temp {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let path = std::env::temp_dir().join(format!(
+            "rt3-session-{}-{}-{tag}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&path);
+        fs::create_dir_all(&path).expect("temp dir");
+        Temp { path }
+    }
+}
+
+impl Drop for Temp {
+    fn drop(&mut self) {
+        #[cfg(unix)]
+        restore_all(&self.path);
+        let _ = fs::remove_dir_all(&self.path);
+    }
+}
+
+/// A checkpoint and log pair, and the installation the commands use.
+struct Pair {
+    checkpoint: PathBuf,
+    log: PathBuf,
+    home: Option<PathBuf>,
+}
+
+impl Pair {
+    fn in_dir(directory: &Path, home: Option<&Path>) -> Pair {
+        Pair {
+            checkpoint: directory.join("session.json"),
+            log: directory.join("orders.jsonl"),
+            home: home.map(Path::to_path_buf),
+        }
+    }
+
+    /// Runs `sim session <action>` on the pair with `args`.
+    fn run(&self, action: &str, args: &[&str]) -> Output {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_rt3ctl"));
+        command
+            .args(["sim", "session", action, "--checkpoint"])
+            .arg(&self.checkpoint)
+            .arg("--log")
+            .arg(&self.log)
+            .args(args);
+        // The installation is only ever the explicit `--path`, so advice that
+        // names a command is checked as printed.
+        command.env_remove("RT3_HOME");
+        if let Some(home) = &self.home {
+            command.arg("--path").arg(home);
+        }
+        command.output().expect("run rt3ctl sim session")
+    }
+
+    /// Runs a command that must succeed and returns its JSON report.
+    fn ok(&self, action: &str, args: &[&str]) -> Value {
+        let output = self.run(action, args);
+        assert!(
+            output.status.success(),
+            "sim session {action} {args:?} failed: {}",
+            stderr(&output)
+        );
+        serde_json::from_slice(&output.stdout).unwrap_or_else(|error| {
+            panic!(
+                "bad JSON ({error}): {}",
+                String::from_utf8_lossy(&output.stdout)
+            )
+        })
+    }
+
+    fn init(&self, save: &Path, months: &str) -> Value {
+        self.ok(
+            "init",
+            &[
+                "--save",
+                save.to_str().expect("UTF-8 path"),
+                "--months",
+                months,
+                "--seed",
+                "7",
+            ],
+        )
+    }
+
+    fn step(&self, ticks: u64) -> Value {
+        self.ok("step", &["--ticks", &ticks.to_string()])
+    }
+
+    fn resume(&self) -> Value {
+        self.ok("resume", &["--json"])
+    }
+
+    /// Runs `action`, which must fail, and returns its error; for a pair
+    /// whose log may not exist, so the files are not compared.
+    fn refused_or_missing(&self, action: &str, args: &[&str]) -> String {
+        let output = self.run(action, args);
+        assert!(!output.status.success(), "sim session {action} must fail");
+        stderr(&output)
+    }
+
+    fn files(&self) -> (Vec<u8>, Vec<u8>) {
+        (
+            fs::read(&self.checkpoint).expect("checkpoint"),
+            fs::read(&self.log).expect("log"),
+        )
+    }
+
+    /// Runs `action`, which must be refused with `name`, and checks that
+    /// neither file changed.
+    fn refused(&self, action: &str, args: &[&str], name: &str) -> String {
+        let before = self.files();
+        let output = self.run(action, args);
+        let message = stderr(&output);
+        assert!(
+            !output.status.success() && message.contains(&format!("rt3ctl: {name}: ")),
+            "sim session {action} must be refused with {name}: {message}"
+        );
+        assert_eq!(self.files(), before, "a refused {action} changed a file");
+        message
+    }
+}
+
+fn stderr(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+/// Writes `value` as rt3ctl writes a checkpoint: pretty JSON and a newline.
+fn write_checkpoint(path: &Path, value: &Value) {
+    let mut text = serde_json::to_string_pretty(value).unwrap();
+    text.push('\n');
+    fs::write(path, text).unwrap();
+}
+
+/// Writes `lines` as rt3ctl writes a log: one compact JSON object a line.
+fn write_log(path: &Path, lines: &[Value]) {
+    let text: String = lines
+        .iter()
+        .map(|line| format!("{}\n", serde_json::to_string(line).unwrap()))
+        .collect();
+    fs::write(path, text).unwrap();
+}
+
+/// The header line that opens the log of session `session_id`, as rt3ctl
+/// writes it.
+fn log_header(session_id: &str) -> String {
+    format!(
+        "{}\n",
+        serde_json::to_string(&json!({
+            "format": "rt3ctl-session-log",
+            "session_id": session_id,
+            "version": 1,
+        }))
+        .unwrap()
+    )
+}
+
+/// The log's lines as JSON, its header line first.
+fn log_lines(path: &Path) -> Vec<Value> {
+    fs::read_to_string(path)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
+
+/// Runs the command a message advises (the text between "run `" and the
+/// next backquote) through the shell, as printed, with `RT3_HOME` unset.
+#[cfg(unix)]
+fn run_advice(message: &str) -> Output {
+    let start = message.find("run `").expect("advice") + "run `".len();
+    let advice = &message[start..start + message[start..].find('`').expect("advice end")];
+    let advice = advice.strip_prefix("rt3ctl ").expect("an rt3ctl command");
+    Command::new("sh")
+        .arg("-c")
+        .arg(format!("\"$RT3CTL\" {advice}"))
+        .env("RT3CTL", env!("CARGO_BIN_EXE_rt3ctl"))
+        .env_remove("RT3_HOME")
+        .output()
+        .expect("run the advice")
+}
+
+/// The consist `sim boot` declares when no saved consist is asked for.
+fn catalogue_consist(home: &Path) -> Consist {
+    let data = home.join("Data/EngineTypes");
+    let locomotives = scan_family(&data, "lco", Locomotive::parse);
+    let cars = scan_family(&data, "car", CarType::parse);
+    let (_, planet) = locomotives
+        .records
+        .iter()
+        .find(|(_, record)| record.name.starts_with("Planet"))
+        .expect("Planet locomotive");
+    let typed_cars: Vec<CarType> = cars
+        .records
+        .iter()
+        .take(4)
+        .map(|(_, record)| record.clone())
+        .collect();
+    Consist::new(planet, &typed_cars)
+}
+
+/// The live reference: one in-memory session booted as `sim session init
+/// --months 2 --seed 7` boots it, run to tick 60, extended to four months
+/// there and run 30 more ticks, with no checkpoint or log in between.
+fn live_extended_run(home: &Path, save_path: &Path) -> Session {
+    let bytes = fs::read(save_path).unwrap();
+    let save = save::from_bytes(&bytes).expect("save");
+    let rules = SessionRules {
+        ticks_per_month: 30,
+        months: 2,
+        seed: 7,
+        company: CompanyRules::default(),
+        policy: CompetitorPolicy::default(),
+    };
+    let (mut session, _) = Session::from_save(
+        &save,
+        world::load_cargo(home).expect("cargo"),
+        catalogue_consist(home),
+        [(0, "station 0"), (1, "station 1")],
+        rules,
+    )
+    .expect("session");
+    session.step_ticks(60);
+    session
+        .apply(SessionOrder::SetHorizon { months: Some(4) })
+        .expect("raise");
+    session.step_ticks(30);
+    session
+}
+
+/// `sim boot --months <months> --seed 7 --json` on the fixture: one
+/// uninterrupted process.
+fn boot_report(home: &Path, save: &Path, months: u32) -> Value {
+    let output = Command::new(env!("CARGO_BIN_EXE_rt3ctl"))
+        .args(["sim", "boot", "--save"])
+        .arg(save)
+        .args(["--months", &months.to_string(), "--seed", "7", "--json"])
+        .arg("--path")
+        .arg(home)
+        .output()
+        .expect("run rt3ctl sim boot");
+    assert!(output.status.success(), "{}", stderr(&output));
+    serde_json::from_slice(&output.stdout).expect("boot JSON")
+}
+
+fn month_digest(report: &Value, month: u64) -> Value {
+    report["monthly"]
+        .as_array()
+        .expect("monthly")
+        .iter()
+        .find(|entry| entry["month"] == month)
+        .map(|entry| entry["state_sha256"].clone())
+        .expect("month")
+}
+
+/// C3: a session checkpointed at several points and resumed by later
+/// processes reaches the uninterrupted run's tick, month and digest; an
+/// extended horizon is replayed at its tick; the digest records time and the
+/// tick of each order.
+#[test]
+fn a_resumed_session_matches_the_uninterrupted_run() {
+    let Some((home, save)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping the session run");
+        return;
+    };
+    let temp = Temp::new("resume");
+
+    // No orders: the resumed session equals `sim boot`'s single process.
+    let plain = Pair::in_dir(&temp.path.join("plain"), Some(&home));
+    fs::create_dir_all(temp.path.join("plain")).unwrap();
+    let start = plain.init(&save, "4");
+    assert_eq!(
+        (start["tick"].clone(), start["orders"].clone()),
+        (json!(0), json!(0))
+    );
+    let uninterrupted = boot_report(&home, &save, 4);
+    assert_eq!(
+        start["state_sha256"],
+        uninterrupted["start"]["state_sha256"]
+    );
+    plain.step(45);
+    let at_90 = plain.step(45);
+    assert_eq!(
+        (at_90["tick"].clone(), at_90["month"].clone()),
+        (json!(90), json!(3))
+    );
+    assert_eq!(at_90["state_sha256"], month_digest(&uninterrupted, 3));
+    assert_eq!(plain.resume(), at_90);
+    let end = plain.step(1000);
+    assert_eq!(end["tick"], uninterrupted["end"]["tick"]);
+    assert_eq!(end["month"], uninterrupted["end"]["month"]);
+    assert_eq!(end["state_sha256"], uninterrupted["end"]["state_sha256"]);
+    assert_eq!(end["finished"], true);
+
+    // A two-month session reaches its horizon at tick 60, as `sim boot
+    // --months 2` does, and an extension at that tick carries it on.
+    let short = boot_report(&home, &save, 2);
+    let chunked = Pair::in_dir(&temp.path.join("chunked"), Some(&home));
+    fs::create_dir_all(temp.path.join("chunked")).unwrap();
+    chunked.init(&save, "2");
+    chunked.step(45);
+    let stopped = chunked.step(45);
+    assert_eq!(stopped["tick"], 60, "the horizon stops the clock");
+    assert_eq!(stopped["finished"], true);
+    assert_eq!(stopped["state_sha256"], short["end"]["state_sha256"]);
+    let message = chunked.refused("set-horizon", &["--months", "2"], "HorizonNotRaised");
+    assert!(message.contains("the horizon is 2 months"), "{message}");
+    let at_60 = fs::read(&chunked.checkpoint).unwrap();
+    let extended = chunked.ok("set-horizon", &["--months", "4"]);
+    assert_eq!(
+        (extended["tick"].clone(), extended["orders"].clone()),
+        (json!(60), json!(1))
+    );
+    assert_eq!(extended["finished"], false);
+    let line: Value = serde_json::from_str(
+        fs::read_to_string(&chunked.log)
+            .unwrap()
+            .lines()
+            .last()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        line,
+        json!({
+            "seq": 1,
+            "at_tick": 60,
+            "checkpoint_sha256": hex(&sha256(&at_60)),
+            "order": {"set-horizon": {"months": 4}},
+            "state_sha256": extended["state_sha256"],
+        })
+    );
+    chunked.step(10);
+    let chunked_90 = chunked.step(20);
+    assert_eq!(chunked.resume(), chunked_90);
+
+    // The same orders at the same ticks in larger steps reach the same state.
+    let whole = Pair::in_dir(&temp.path.join("whole"), Some(&home));
+    fs::create_dir_all(temp.path.join("whole")).unwrap();
+    whole.init(&save, "2");
+    whole.step(60);
+    whole.ok("set-horizon", &["--months", "4"]);
+    let whole_90 = whole.step(30);
+    assert_eq!(whole_90, chunked_90);
+
+    // ... and the in-memory run that never saved reaches it too.
+    let live = live_extended_run(&home, &save);
+    assert_eq!(
+        (
+            json!(live.tick()),
+            json!(live.month()),
+            json!(live.orders().len()),
+            json!(hex(&live.state_digest()))
+        ),
+        (
+            chunked_90["tick"].clone(),
+            chunked_90["month"].clone(),
+            chunked_90["orders"].clone(),
+            chunked_90["state_sha256"].clone()
+        )
+    );
+    assert_eq!(
+        (whole_90["tick"].clone(), whole_90["month"].clone()),
+        (json!(90), json!(3))
+    );
+    assert_ne!(
+        whole_90["state_sha256"], at_90["state_sha256"],
+        "the boot horizon and the order are part of the state"
+    );
+
+    // One more tick is another state.
+    let later = whole.step(1);
+    assert_eq!(later["tick"], 91);
+    assert_ne!(later["state_sha256"], chunked_90["state_sha256"]);
+
+    // The same order at another tick is another state at tick 90.
+    let early = Pair::in_dir(&temp.path.join("early"), Some(&home));
+    fs::create_dir_all(temp.path.join("early")).unwrap();
+    early.init(&save, "2");
+    early.step(30);
+    early.ok("set-horizon", &["--months", "4"]);
+    let early_90 = early.step(60);
+    assert_eq!(early_90["tick"], 90);
+    assert_ne!(early_90["state_sha256"], chunked_90["state_sha256"]);
+
+    // An unbounded horizon raises a bounded one.
+    let unbounded = whole.ok("set-horizon", &["--months", "none"]);
+    assert_eq!(unbounded["horizon_months"], Value::Null);
+    assert_eq!(unbounded["orders"], 2);
+    let message = whole.refused("set-horizon", &["--months", "none"], "HorizonNotRaised");
+    assert!(message.contains("the horizon is unbounded"), "{message}");
+    assert_eq!(whole.resume(), unbounded);
+}
+
+/// Sets `directory`'s mode and reports whether that removed the access the
+/// fault needs: writing (`0o555`) or listing, which a directory sync needs
+/// (`0o300`). A process that keeps the access (for example as root) cannot
+/// inject the fault; the mode is restored and the caller skips.
+#[cfg(unix)]
+fn restrict_to(directory: &Path, mode: u32) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(directory, fs::Permissions::from_mode(mode)).expect("chmod");
+    let blocked = if mode & 0o200 == 0 {
+        let probe = directory.join("probe");
+        let denied = fs::write(&probe, b"").is_err();
+        fs::remove_file(&probe).ok();
+        denied
+    } else {
+        fs::File::open(directory)
+            .and_then(|dir| dir.sync_all())
+            .is_err()
+    };
+    if !blocked {
+        restore(directory);
+        eprintln!("mode {mode:o} does not restrict this process; skipping fault injection");
+    }
+    blocked
+}
+
+#[cfg(unix)]
+fn restrict(directory: &Path) -> bool {
+    restrict_to(directory, 0o555)
+}
+
+#[cfg(unix)]
+fn restore(directory: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(directory, fs::Permissions::from_mode(0o755)).expect("chmod");
+}
+
+#[cfg(unix)]
+fn restore_all(root: &Path) {
+    if let Ok(entries) = fs::read_dir(root) {
+        for entry in entries.flatten() {
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                restore(&entry.path());
+            }
+        }
+    }
+}
+
+/// Files in `directory` other than lock files.
+fn entries(directory: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(directory)
+        .expect("dir")
+        .map(|entry| {
+            entry
+                .expect("entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .filter(|name| !(name.starts_with(".rt3ctl-") && name.ends_with(".lock")))
+        .collect();
+    names.sort_unstable();
+    names
+}
+
+/// #112 through C3: a checkpoint write that fails after the log committed
+/// `SetHorizon` is reported, the other commands refuse until `recover` rolls
+/// the checkpoint forward, and the order is applied exactly once.
+#[cfg(unix)]
+#[test]
+fn a_failed_checkpoint_write_is_recovered_without_reapplying() {
+    let Some((home, save)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping the checkpoint fault");
+        return;
+    };
+    let temp = Temp::new("checkpoint-fault");
+    let checkpoints = temp.path.join("check points");
+    fs::create_dir_all(&checkpoints).unwrap();
+    let pair = Pair {
+        checkpoint: checkpoints.join("session.json"),
+        log: temp.path.join("orders.jsonl"),
+        home: Some(home),
+    };
+    pair.init(&save, "2");
+    pair.step(60);
+    let before = fs::read(&pair.checkpoint).unwrap();
+
+    if !restrict(&checkpoints) {
+        return;
+    }
+    let output = pair.run("set-horizon", &["--months", "4"]);
+    restore(&checkpoints);
+    let message = stderr(&output);
+    assert!(!output.status.success(), "the checkpoint write must fail");
+    assert!(
+        message.contains("order seq 1 is committed to the log")
+            && message.contains("Do not repeat the order")
+            && message.contains("sim session recover"),
+        "unexpected error: {message}"
+    );
+    let advice = message.clone();
+    assert_eq!(
+        fs::read(&pair.checkpoint).unwrap(),
+        before,
+        "checkpoint untouched"
+    );
+    assert_eq!(entries(&checkpoints), ["session.json"], "no temporary file");
+    let committed = fs::read_to_string(&pair.log).unwrap();
+    assert_eq!(committed.lines().count(), 2, "the header, then the order");
+    let line: Value = serde_json::from_str(committed.lines().last().unwrap()).unwrap();
+
+    // Every other command names the committed order and changes nothing.
+    for (action, args) in [
+        ("step", &["--ticks", "1"][..]),
+        ("set-horizon", &["--months", "5"][..]),
+        ("resume", &[][..]),
+    ] {
+        let message = pair.refused(action, args, "LogMismatch");
+        assert!(
+            message.contains("1 committed order(s) after the checkpoint (log seq 1 to 1)")
+                && message.contains("sim session recover"),
+            "{action}: {message}"
+        );
+    }
+
+    // A committed line that does not replay to its digest is not rolled
+    // forward.
+    let mut wrong = log_lines(&pair.log);
+    wrong[1]["state_sha256"] = json!("0".repeat(64));
+    write_log(&pair.log, &wrong);
+    let message = pair.refused("recover", &[], "LogMismatch");
+    assert!(message.contains("log line 1: replayed state"), "{message}");
+    fs::write(&pair.log, &committed).unwrap();
+
+    // The advice works as printed: the installation comes from its --path,
+    // with RT3_HOME unset, and the path with a space is quoted.
+    let output = run_advice(&advice);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let recovered: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(recovered["recovered"], 1);
+    assert_eq!(recovered["orders"], 1);
+    assert_eq!(recovered["tick"], 60);
+    assert_eq!(recovered["state_sha256"], line["state_sha256"]);
+    let again = pair.ok("recover", &[]);
+    assert_eq!(again["recovered"], 0);
+    assert_eq!(again["state_sha256"], line["state_sha256"]);
+
+    // The order was applied once: repeating it raises nothing.
+    pair.refused("set-horizon", &["--months", "4"], "HorizonNotRaised");
+    let resumed = pair.step(30);
+    assert_eq!(
+        (resumed["tick"].clone(), resumed["orders"].clone()),
+        (json!(90), json!(1))
+    );
+    assert_eq!(fs::read_to_string(&pair.log).unwrap(), committed);
+}
+
+/// #112 through C3: a log write that fails before the rename commits nothing,
+/// so the order can be repeated.
+#[cfg(unix)]
+#[test]
+fn a_failed_log_write_commits_nothing() {
+    let Some((home, save)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping the log fault");
+        return;
+    };
+    let temp = Temp::new("log-fault");
+    let logs = temp.path.join("logs");
+    fs::create_dir_all(&logs).unwrap();
+    let pair = Pair {
+        checkpoint: temp.path.join("session.json"),
+        log: logs.join("orders.jsonl"),
+        home: Some(home),
+    };
+    pair.init(&save, "2");
+    pair.step(60);
+    let before = pair.files();
+
+    if !restrict(&logs) {
+        return;
+    }
+    let output = pair.run("set-horizon", &["--months", "4"]);
+    restore(&logs);
+    assert!(!output.status.success(), "the log write must fail");
+    assert!(
+        stderr(&output).contains("the order was not committed and both files are unchanged"),
+        "unexpected error: {}",
+        stderr(&output)
+    );
+    assert_eq!(pair.files(), before);
+    assert_eq!(entries(&logs), ["orders.jsonl"], "no temporary file");
+
+    let retry = pair.ok("set-horizon", &["--months", "4"]);
+    assert_eq!(retry["orders"], 1);
+}
+
+/// #112 through C3: an order is never bound to a checkpoint that is not yet
+/// durable. With the checkpoint's directory unsyncable (files in separate
+/// directories, so the log's sync cannot flush it), a step reports its tick
+/// as not durable, and the next order commits nothing until the checkpoint
+/// can be synced.
+#[cfg(unix)]
+#[test]
+fn an_order_waits_for_a_durable_checkpoint() {
+    let Some((home, save)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping the durable-base check");
+        return;
+    };
+    let temp = Temp::new("durable-base");
+    let checkpoints = temp.path.join("checkpoints");
+    let logs = temp.path.join("logs");
+    fs::create_dir_all(&checkpoints).unwrap();
+    fs::create_dir_all(&logs).unwrap();
+    let pair = Pair {
+        checkpoint: checkpoints.join("session.json"),
+        log: logs.join("orders.jsonl"),
+        home: Some(home),
+    };
+    pair.init(&save, "2");
+    let log_before = fs::read(&pair.log).unwrap();
+
+    if !restrict_to(&checkpoints, 0o300) {
+        return;
+    }
+    let stepped = pair.run("step", &["--ticks", "30"]);
+    let order = pair.run("set-horizon", &["--months", "4"]);
+    let log_meanwhile = fs::read(&pair.log).unwrap();
+    restore(&checkpoints);
+    assert!(!stepped.status.success());
+    assert!(
+        stderr(&stepped).contains("saved at tick 30 but its directory could not be synced"),
+        "{}",
+        stderr(&stepped)
+    );
+    assert!(!order.status.success());
+    assert!(
+        stderr(&order).contains("could not be made durable before the order")
+            && stderr(&order).contains("the order was not committed"),
+        "{}",
+        stderr(&order)
+    );
+    assert_eq!(log_meanwhile, log_before, "nothing was committed");
+
+    // Once the directory can be synced, the order binds to the tick-30
+    // checkpoint and commits.
+    let committed = pair.ok("set-horizon", &["--months", "4"]);
+    assert_eq!(
+        (committed["tick"].clone(), committed["orders"].clone()),
+        (json!(30), json!(1))
+    );
+}
+
+/// A changed checkpoint field, log line or save is refused by name, and the
+/// refused command overwrites nothing.
+#[test]
+fn tampered_records_are_refused_by_name() {
+    let Some((home, save)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping tampering refusals");
+        return;
+    };
+    let temp = Temp::new("tamper");
+    let own_save = temp.path.join("copy.gms");
+    fs::copy(&save, &own_save).unwrap();
+    let pair = Pair::in_dir(&temp.path, Some(&home));
+    pair.init(&own_save, "2");
+    pair.step(60);
+    pair.ok("set-horizon", &["--months", "4"]);
+    pair.step(15);
+    let (checkpoint, log) = pair.files();
+    let original: Value = serde_json::from_slice(&checkpoint).unwrap();
+
+    // CheckpointCorrupt: a field that disagrees with the replayed session.
+    for (field, value) in [
+        ("tick", json!(74)),
+        ("month", json!(3)),
+        ("horizon_months", json!(5)),
+        ("finished", json!(true)),
+        ("state_sha256", json!("0".repeat(64))),
+    ] {
+        let mut edited = original.clone();
+        edited[field] = value;
+        write_checkpoint(&pair.checkpoint, &edited);
+        pair.refused("step", &["--ticks", "1"], "CheckpointCorrupt");
+    }
+    let mut edited = original.clone();
+    edited["boot"]["seed"] = json!(8);
+    write_checkpoint(&pair.checkpoint, &edited);
+    pair.refused("resume", &[], "CheckpointCorrupt");
+
+    // CheckpointCorrupt: a covered line whose digest was changed together
+    // with the checkpoint's log hash, so only the line's replay can tell.
+    let mut lines = log_lines(&pair.log);
+    lines[1]["state_sha256"] = json!("0".repeat(64));
+    write_log(&pair.log, &lines);
+    let mut edited = original.clone();
+    edited["log_sha256"] = json!(hex(&sha256(&fs::read(&pair.log).unwrap())));
+    write_checkpoint(&pair.checkpoint, &edited);
+    let message = pair.refused("step", &["--ticks", "1"], "CheckpointCorrupt");
+    assert!(message.contains("log line 1: replayed state"), "{message}");
+    fs::write(&pair.log, &log).unwrap();
+
+    // CheckpointCorrupt: a member given twice, or the same checkpoint
+    // reformatted.
+    let text = String::from_utf8(checkpoint.clone()).unwrap();
+    for bad in [
+        text.replacen("\"tick\": 75", "\"tick\": 999,\n  \"tick\": 75", 1),
+        serde_json::to_string(&original).unwrap(),
+    ] {
+        assert_ne!(bad, text);
+        fs::write(&pair.checkpoint, &bad).unwrap();
+        pair.refused("step", &["--ticks", "1"], "CheckpointCorrupt");
+    }
+    fs::write(&pair.checkpoint, &checkpoint).unwrap();
+
+    // LogMismatch: a line whose digest, order or tick differs, a member
+    // given twice, a cut line, or a log that lost its order.
+    let text = String::from_utf8(log.clone()).unwrap();
+    for bad in [
+        text.replace("\"at_tick\":60", "\"at_tick\":61"),
+        text.replace("\"months\":4", "\"months\":5"),
+        text.replacen("\"state_sha256\":\"", "\"state_sha256\":\"0", 1),
+        text.replace("\"seq\":1", "\"seq\":1,\"seq\":1"),
+        text.trim_end().to_string(),
+        String::new(),
+    ] {
+        assert_ne!(bad, text);
+        fs::write(&pair.log, &bad).unwrap();
+        pair.refused("step", &["--ticks", "1"], "LogMismatch");
+    }
+    fs::write(&pair.log, &log).unwrap();
+
+    // MapMismatch: the save changed or is gone.
+    let save_bytes = fs::read(&own_save).unwrap();
+    let mut changed = save_bytes.clone();
+    let last = changed.len() - 1;
+    changed[last] ^= 1;
+    fs::write(&own_save, &changed).unwrap();
+    pair.refused("step", &["--ticks", "1"], "MapMismatch");
+    fs::remove_file(&own_save).unwrap();
+    pair.refused("resume", &[], "MapMismatch");
+    fs::write(&own_save, &save_bytes).unwrap();
+
+    // InstallMissing: an installation without the save's map.
+    let empty = temp.path.join("empty-install");
+    fs::create_dir_all(&empty).unwrap();
+    let elsewhere = Pair {
+        checkpoint: pair.checkpoint.clone(),
+        log: pair.log.clone(),
+        home: Some(empty),
+    };
+    let message = elsewhere.refused("step", &["--ticks", "1"], "InstallMissing");
+    assert!(message.contains("is not in the installation"), "{message}");
+
+    // Untouched, the pair still resumes.
+    assert_eq!(pair.resume()["tick"], 75);
+}
+
+/// Recovery rolls forward only an interrupted commit: the one line appended
+/// against this checkpoint file, in this session's log. Another session's
+/// log, even one that replays cleanly from the same boot or from identical
+/// inputs, is refused by its header; this session's line beside an older
+/// checkpoint is refused by its binding; and so is a second line.
+#[test]
+fn recovery_refuses_a_log_from_another_checkpoint() {
+    let Some((home, save)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping the foreign log check");
+        return;
+    };
+    let temp = Temp::new("foreign");
+    fs::create_dir_all(temp.path.join("a")).unwrap();
+    fs::create_dir_all(temp.path.join("b")).unwrap();
+    let a = Pair::in_dir(&temp.path.join("a"), Some(&home));
+    let b = Pair::in_dir(&temp.path.join("b"), Some(&home));
+    a.init(&save, "2");
+    a.step(30);
+    b.init(&save, "2");
+    b.step(30);
+    let b_at_30 = fs::read(&b.checkpoint).unwrap();
+    b.step(30);
+    let b_at_60 = fs::read(&b.checkpoint).unwrap();
+    b.ok("set-horizon", &["--months", "4"]);
+
+    // B's line, beside A's checkpoint at tick 30.
+    fs::copy(&b.log, &a.log).unwrap();
+    for action in ["recover", "step", "resume"] {
+        let args: &[&str] = if action == "step" {
+            &["--ticks", "1"]
+        } else {
+            &[]
+        };
+        let message = a.refused(action, args, "LogMismatch");
+        assert!(message.contains("belongs to session"), "{message}");
+    }
+
+    // A session in the very state B's line was appended in (the same save's
+    // bytes at another path, tick 60) still did not append it: the log's
+    // header names B's session.
+    let twin_dir = temp.path.join("twin");
+    fs::create_dir_all(&twin_dir).unwrap();
+    let twin_save = twin_dir.join("copy.gms");
+    fs::copy(&save, &twin_save).unwrap();
+    let twin = Pair::in_dir(&twin_dir, Some(&home));
+    twin.init(&twin_save, "2");
+    let twin_60 = twin.step(60);
+    assert_eq!(
+        twin_60["state_sha256"],
+        serde_json::from_slice::<Value>(&b_at_60).unwrap()["state_sha256"],
+        "the same state"
+    );
+    fs::copy(&b.log, &twin.log).unwrap();
+    let message = twin.refused("recover", &[], "LogMismatch");
+    assert!(message.contains("belongs to session"), "{message}");
+
+    // Two sessions initialized alike, from the same save path with the same
+    // inputs, are still two sessions: they differ by identity, so one's log
+    // is refused beside the other's checkpoint.
+    let same_a = Pair::in_dir(&temp.path.join("same-a"), Some(&home));
+    let same_b = Pair::in_dir(&temp.path.join("same-b"), Some(&home));
+    fs::create_dir_all(temp.path.join("same-a")).unwrap();
+    fs::create_dir_all(temp.path.join("same-b")).unwrap();
+    same_a.init(&save, "2");
+    same_b.init(&save, "2");
+    let (first, second) = (
+        serde_json::from_slice::<Value>(&fs::read(&same_a.checkpoint).unwrap()).unwrap(),
+        serde_json::from_slice::<Value>(&fs::read(&same_b.checkpoint).unwrap()).unwrap(),
+    );
+    assert_ne!(first["session_id"], second["session_id"]);
+    assert_eq!(
+        first["state_sha256"], second["state_sha256"],
+        "the same state"
+    );
+    same_b.ok("set-horizon", &["--months", "4"]);
+    fs::copy(&same_b.log, &same_a.log).unwrap();
+    let message = same_a.refused("recover", &[], "LogMismatch");
+    assert!(message.contains("belongs to session"), "{message}");
+
+    // B's own log beside B's own older checkpoint (tick 30): the same
+    // session, but the line was appended against the tick-60 checkpoint.
+    let older = Pair::in_dir(&temp.path.join("older"), Some(&home));
+    fs::create_dir_all(temp.path.join("older")).unwrap();
+    fs::write(&older.checkpoint, &b_at_30).unwrap();
+    fs::copy(&b.log, &older.log).unwrap();
+    for action in ["recover", "step"] {
+        let args: &[&str] = if action == "step" {
+            &["--ticks", "1"]
+        } else {
+            &[]
+        };
+        let message = older.refused(action, args, "LogMismatch");
+        assert!(message.contains("was not appended against it"), "{message}");
+    }
+
+    // The same line beside B's own checkpoint from before it is an
+    // interrupted commit, and recovers; a second line after it does not.
+    let c = Pair::in_dir(&temp.path.join("c"), Some(&home));
+    fs::create_dir_all(temp.path.join("c")).unwrap();
+    fs::write(&c.checkpoint, &b_at_60).unwrap();
+    fs::copy(&b.log, &c.log).unwrap();
+    let mut lines = log_lines(&b.log);
+    let mut second = lines[1].clone();
+    second["seq"] = json!(2);
+    lines.push(second);
+    write_log(&c.log, &lines);
+    let message = c.refused("recover", &[], "LogMismatch");
+    assert!(
+        message.contains("2 lines after the checkpoint"),
+        "{message}"
+    );
+    fs::copy(&b.log, &c.log).unwrap();
+    let recovered = c.ok("recover", &[]);
+    assert_eq!(recovered["recovered"], 1);
+    assert_eq!(recovered, {
+        let mut report = b.resume();
+        report["recovered"] = json!(1);
+        report
+    });
+}
+
+/// A checkpoint for `save` with no order at tick 0, written by hand; the
+/// state digest is a placeholder, because these refusals come before a boot.
+fn handmade_checkpoint(save: &Path, save_sha256: &str) -> Value {
+    json!({
+        "format": "rt3ctl-session-checkpoint",
+        "version": 1,
+        "session_version": 3,
+        "session_id": "c".repeat(64),
+        "log": "orders.jsonl",
+        "boot": {
+            "save": save.to_str().unwrap(),
+            "save_sha256": save_sha256,
+            "months": 2,
+            "seed": 7,
+            "stations": [],
+            "saved_consist": false,
+            "saved_route": false,
+        },
+        "tick": 0,
+        "month": 0,
+        "horizon_months": 2,
+        "finished": false,
+        "orders": 0,
+        "log_sha256": hex(&sha256(log_header(&"c".repeat(64)).as_bytes())),
+        "state_sha256": "0".repeat(64),
+    })
+}
+
+/// The refusals that come before any boot, without an installation.
+#[test]
+fn malformed_pairs_are_refused_before_booting() {
+    let temp = Temp::new("malformed");
+    let save = temp.path.join("not-a-save.gms");
+    fs::write(&save, b"not a save").unwrap();
+    let empty = temp.path.join("empty-install");
+    fs::create_dir_all(&empty).unwrap();
+    let pair = Pair::in_dir(&temp.path, Some(&empty));
+    let header = log_header(&"c".repeat(64));
+    fs::write(&pair.log, &header).unwrap();
+
+    let write = |value: &Value| write_checkpoint(&pair.checkpoint, value);
+    let good = handmade_checkpoint(&save, &hex(&sha256(b"not a save")));
+
+    // CheckpointCorrupt: not JSON, not a checkpoint, a missing or extra
+    // field, or a malformed digest.
+    fs::write(&pair.checkpoint, b"{ truncated").unwrap();
+    pair.refused("step", &["--ticks", "1"], "CheckpointCorrupt");
+    let edits: [fn(&mut Value); 8] = [
+        |v: &mut Value| v["format"] = json!("rt3ctl-order-checkpoint"),
+        |v: &mut Value| {
+            v.as_object_mut().unwrap().remove("tick");
+        },
+        |v: &mut Value| v["extra"] = json!(1),
+        |v: &mut Value| v["boot"]["stations"] = json!([[0]]),
+        |v: &mut Value| v["log_sha256"] = json!("ABC"),
+        |v: &mut Value| v["boot"]["months"] = json!(0),
+        |v: &mut Value| v["boot"]["save"] = json!("not-a-save.gms"),
+        |v: &mut Value| v["session_id"] = json!("short"),
+    ];
+    for edit in edits {
+        let mut value = good.clone();
+        edit(&mut value);
+        write(&value);
+        pair.refused("resume", &[], "CheckpointCorrupt");
+    }
+
+    // CheckpointCorrupt, not CheckpointVersion: a version given twice is
+    // ambiguous, whichever value a reader would keep.
+    let text = {
+        let mut text = serde_json::to_string_pretty(&good).unwrap();
+        text.push('\n');
+        text
+    };
+    let twice = text.replacen("\"version\": 1", "\"version\": 1,\n  \"version\": 2", 1);
+    assert_ne!(twice, text);
+    fs::write(&pair.checkpoint, twice).unwrap();
+    pair.refused("step", &["--ticks", "1"], "CheckpointCorrupt");
+
+    // CheckpointVersion: another format version or session version, named
+    // before any other field is read.
+    let mut value = good.clone();
+    value["version"] = json!(2);
+    value["future"] = json!("field");
+    write(&value);
+    pair.refused("step", &["--ticks", "1"], "CheckpointVersion");
+    let mut value = good.clone();
+    value["session_version"] = json!(2);
+    write(&value);
+    pair.refused("resume", &[], "CheckpointVersion");
+
+    // CheckpointCorrupt: boot inputs init would refuse.
+    for stations in [
+        json!([[0, "A"], [1, "B"], [2, "C"]]),
+        json!([[0, "A"], [0, "B"]]),
+        json!([[0, ""]]),
+        json!([[2, "out of range"]]),
+    ] {
+        let mut value = good.clone();
+        value["boot"]["stations"] = stations;
+        write(&value);
+        pair.refused("resume", &[], "CheckpointCorrupt");
+    }
+    let mut value = good.clone();
+    value["boot"]["saved_route"] = json!(true);
+    value["boot"]["stations"] = json!([[0, "contradictory"]]);
+    write(&value);
+    let message = pair.refused("step", &["--ticks", "1"], "CheckpointCorrupt");
+    assert!(
+        message.contains("saved route with declared stations"),
+        "{message}"
+    );
+
+    // CheckpointCorrupt: a log path init never records.
+    for log in ["", "/abs/orders.jsonl", "a//orders.jsonl", "./orders.jsonl"] {
+        let mut value = good.clone();
+        value["log"] = json!(log);
+        write(&value);
+        pair.refused("resume", &[], "CheckpointCorrupt");
+    }
+
+    // LogMismatch: a log other than the one the checkpoint records, even a
+    // byte-identical copy.
+    write(&good);
+    let copy = Pair {
+        checkpoint: pair.checkpoint.clone(),
+        log: temp.path.join("copy.jsonl"),
+        home: pair.home.clone(),
+    };
+    fs::write(&copy.log, &header).unwrap();
+    let message = copy.refused("set-horizon", &["--months", "3"], "LogMismatch");
+    assert!(message.contains("relative to its directory"), "{message}");
+
+    // LogMismatch: the log holds a line the checkpoint does not cover, but
+    // not a valid one; the log is missing, empty, or another session's.
+    write(&good);
+    fs::write(&pair.log, format!("{header}{{\"seq\":1}}\n")).unwrap();
+    pair.refused("resume", &[], "LogMismatch");
+    for log in [String::new(), log_header(&"d".repeat(64))] {
+        fs::write(&pair.log, &log).unwrap();
+        pair.refused("resume", &[], "LogMismatch");
+    }
+    fs::remove_file(&pair.log).unwrap();
+    let output = pair.run("resume", &[]);
+    assert!(
+        stderr(&output).contains("rt3ctl: LogMismatch: ") && !pair.log.exists(),
+        "{}",
+        stderr(&output)
+    );
+    fs::write(&pair.log, &header).unwrap();
+
+    // MapMismatch: the save is not the recorded one.
+    write(&handmade_checkpoint(&save, &"0".repeat(64)));
+    pair.refused("resume", &[], "MapMismatch");
+
+    // BootFailed: the recorded save is the one recorded, but not a save the
+    // engine can start from.
+    write(&good);
+    let message = pair.refused("step", &["--ticks", "1"], "BootFailed");
+    assert!(
+        message.contains("not a supported version-9701 save"),
+        "{message}"
+    );
+
+    // InstallMissing: no installation root at all.
+    write(&good);
+    let rootless = Pair {
+        checkpoint: pair.checkpoint.clone(),
+        log: pair.log.clone(),
+        home: None,
+    };
+    let message = rootless.refused("step", &["--ticks", "1"], "InstallMissing");
+    assert!(message.contains("pass --path or set RT3_HOME"), "{message}");
+}
+
+/// `init` never replaces an existing checkpoint or log.
+#[test]
+fn init_protects_an_existing_session() {
+    let temp = Temp::new("init-exists");
+    let save = temp.path.join("save.gms");
+    fs::write(&save, b"x").unwrap();
+    for existing in ["session.json", "orders.jsonl"] {
+        let pair = Pair::in_dir(&temp.path, Some(&temp.path));
+        fs::write(temp.path.join(existing), b"kept").unwrap();
+        let output = pair.run("init", &["--save", save.to_str().unwrap(), "--months", "2"]);
+        assert!(!output.status.success());
+        assert!(
+            stderr(&output).contains("refusing to replace a session"),
+            "{}",
+            stderr(&output)
+        );
+        assert_eq!(fs::read(temp.path.join(existing)).unwrap(), b"kept");
+        fs::remove_file(temp.path.join(existing)).unwrap();
+        assert_eq!(entries(&temp.path), ["save.gms"]);
+    }
+}
+
+/// `init` refuses a save whose real path is not UTF-8 before it publishes
+/// anything, because the checkpoint could not record that path faithfully.
+#[cfg(unix)]
+#[test]
+fn init_refuses_a_save_path_it_cannot_record() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    let temp = Temp::new("non-utf8");
+    let real = temp.path.join(OsStr::from_bytes(b"save-\xff.gms"));
+    if fs::write(&real, b"x").is_err() {
+        eprintln!("this file system refuses non-UTF-8 names; skipping");
+        return;
+    }
+    let link = temp.path.join("link.gms");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    let pair = Pair::in_dir(&temp.path, Some(&temp.path));
+    let output = pair.run("init", &["--save", link.to_str().unwrap(), "--months", "2"]);
+    assert!(!output.status.success());
+    assert!(
+        stderr(&output).contains("is not valid UTF-8"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(!pair.checkpoint.exists() && !pair.log.exists());
+}
+
+/// A log path that is the checkpoint's lock file is refused before any lock
+/// is taken, so a refused command never creates the log there.
+#[test]
+fn a_pair_path_on_a_lock_file_is_refused() {
+    let temp = Temp::new("lock-path");
+    let checkpoint = temp.path.join("session.json");
+    fs::write(&checkpoint, b"{ malformed").unwrap();
+    let lock = temp.path.join(format!(
+        ".rt3ctl-{}.lock",
+        &hex(&sha256(b"session.json"))[..16]
+    ));
+    let pair = Pair {
+        checkpoint: checkpoint.clone(),
+        log: lock.clone(),
+        home: Some(temp.path.clone()),
+    };
+    for action in ["step", "recover"] {
+        let args: &[&str] = if action == "step" {
+            &["--ticks", "1"]
+        } else {
+            &[]
+        };
+        let output = pair.run(action, args);
+        assert!(!output.status.success());
+        assert!(
+            stderr(&output).contains("is the path of the lock file"),
+            "{}",
+            stderr(&output)
+        );
+        assert!(!lock.exists(), "{action} created the log");
+    }
+    assert_eq!(fs::read(&checkpoint).unwrap(), b"{ malformed");
+}
+
+/// A lock file that is a symbolic link to the pair's log is refused, and the
+/// log it points to is not created.
+#[cfg(unix)]
+#[test]
+fn a_lock_file_link_is_not_followed() {
+    let temp = Temp::new("lock-link");
+    let checkpoint = temp.path.join("session.json");
+    let log = temp.path.join("orders.jsonl");
+    fs::write(&checkpoint, b"{ malformed").unwrap();
+    let lock = temp.path.join(format!(
+        ".rt3ctl-{}.lock",
+        &hex(&sha256(b"session.json"))[..16]
+    ));
+    std::os::unix::fs::symlink(&log, &lock).unwrap();
+    let pair = Pair {
+        checkpoint: checkpoint.clone(),
+        log: log.clone(),
+        home: Some(temp.path.clone()),
+    };
+    for action in ["step", "set-horizon", "recover"] {
+        let args: &[&str] = match action {
+            "step" => &["--ticks", "1"],
+            "set-horizon" => &["--months", "3"],
+            _ => &[],
+        };
+        let output = pair.run(action, args);
+        assert!(!output.status.success());
+        assert!(
+            stderr(&output).contains("the lock file is not a regular file"),
+            "{}",
+            stderr(&output)
+        );
+        assert!(!log.exists(), "{action} created the log through the link");
+    }
+}
+
+/// #112 through C3: after an order is committed to the log and the
+/// checkpoint write fails, a retry pointed at another log (absent, or
+/// another session's empty log) commits nothing, so the committed order is
+/// not stranded. Recovery requires the log to be made durable: with the
+/// log's directory unsyncable it changes nothing. Then it rolls forward.
+#[cfg(unix)]
+#[test]
+fn a_committed_order_cannot_be_stranded_by_another_log() {
+    let Some((home, save)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping the stranded order check");
+        return;
+    };
+    let temp = Temp::new("stranded");
+    let checkpoints = temp.path.join("checkpoints");
+    let logs = temp.path.join("logs");
+    fs::create_dir_all(&checkpoints).unwrap();
+    fs::create_dir_all(&logs).unwrap();
+    let pair = Pair {
+        checkpoint: checkpoints.join("session.json"),
+        log: logs.join("orders.jsonl"),
+        home: Some(home.clone()),
+    };
+    pair.init(&save, "2");
+    let before = fs::read(&pair.checkpoint).unwrap();
+    // A stale copy of the log, taken before the order: same header, same
+    // (empty) committed prefix.
+    let stale = logs.join("stale.jsonl");
+    fs::copy(&pair.log, &stale).unwrap();
+
+    if !restrict(&checkpoints) {
+        return;
+    }
+    let output = pair.run("set-horizon", &["--months", "4"]);
+    restore(&checkpoints);
+    assert!(
+        !output.status.success() && stderr(&output).contains("order seq 1 is committed"),
+        "{}",
+        stderr(&output)
+    );
+    let committed = fs::read(&pair.log).unwrap();
+
+    // Another log path: absent, or another session's.
+    let other = Pair::in_dir(&temp.path.join("other"), Some(&home));
+    fs::create_dir_all(temp.path.join("other")).unwrap();
+    other.init(&save, "2");
+    for log in [logs.join("absent.jsonl"), other.log.clone(), stale.clone()] {
+        let elsewhere = Pair {
+            checkpoint: pair.checkpoint.clone(),
+            log: log.clone(),
+            home: Some(home.clone()),
+        };
+        let existed = log.exists();
+        let message = elsewhere.refused_or_missing("set-horizon", &["--months", "3"]);
+        assert!(message.contains("rt3ctl: LogMismatch: "), "{message}");
+        assert_eq!(log.exists(), existed, "no log created");
+    }
+    assert_eq!(fs::read(&pair.checkpoint).unwrap(), before);
+    assert_eq!(fs::read(&pair.log).unwrap(), committed);
+
+    // Recovery that cannot make the log durable leaves the checkpoint.
+    if restrict_to(&logs, 0o300) {
+        let output = pair.run("recover", &[]);
+        restore(&logs);
+        assert!(
+            !output.status.success() && stderr(&output).contains("could not make the log durable"),
+            "{}",
+            stderr(&output)
+        );
+        assert_eq!(fs::read(&pair.checkpoint).unwrap(), before);
+    }
+    let recovered = pair.ok("recover", &[]);
+    assert_eq!(
+        (
+            recovered["recovered"].clone(),
+            recovered["horizon_months"].clone()
+        ),
+        (json!(1), json!(4))
+    );
+
+    // The pair moved together, keeping its relative places, still resumes.
+    let moved = temp.path.join("moved");
+    fs::create_dir_all(&moved).unwrap();
+    fs::rename(&checkpoints, moved.join("checkpoints")).unwrap();
+    fs::rename(&logs, moved.join("logs")).unwrap();
+    let moved = Pair {
+        checkpoint: moved.join("checkpoints").join("session.json"),
+        log: moved.join("logs").join("orders.jsonl"),
+        home: Some(home),
+    };
+    let resumed = moved.ok("resume", &["--json"]);
+    assert_eq!(
+        (resumed["horizon_months"].clone(), resumed["orders"].clone()),
+        (json!(4), json!(1))
+    );
+}
+
+/// `init` creates the log before the checkpoint: when the checkpoint cannot
+/// be created, the log is left alone with advice to remove it, no checkpoint
+/// exists, and a second init refuses the leftover log.
+#[cfg(unix)]
+#[test]
+fn a_partial_init_leaves_no_checkpoint() {
+    let Some((home, save)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping the partial init check");
+        return;
+    };
+    let temp = Temp::new("partial-init");
+    let checkpoints = temp.path.join("checkpoints");
+    fs::create_dir_all(&checkpoints).unwrap();
+    let pair = Pair {
+        checkpoint: checkpoints.join("session.json"),
+        log: temp.path.join("orders.jsonl"),
+        home: Some(home),
+    };
+    // The lock file must exist before the directory is made read-only.
+    fs::write(
+        checkpoints.join(format!(
+            ".rt3ctl-{}.lock",
+            &hex(&sha256(b"session.json"))[..16]
+        )),
+        b"",
+    )
+    .unwrap();
+    if !restrict(&checkpoints) {
+        return;
+    }
+    let output = pair.run(
+        "init",
+        &[
+            "--save",
+            save.to_str().unwrap(),
+            "--months",
+            "2",
+            "--seed",
+            "7",
+        ],
+    );
+    restore(&checkpoints);
+    assert!(!output.status.success());
+    assert!(
+        stderr(&output).contains("the checkpoint was not created, and the log was")
+            && stderr(&output).contains("remove"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(!pair.checkpoint.exists() && pair.log.exists());
+    let again = pair.run(
+        "init",
+        &[
+            "--save",
+            save.to_str().unwrap(),
+            "--months",
+            "2",
+            "--seed",
+            "7",
+        ],
+    );
+    assert!(
+        stderr(&again).contains("refusing to replace a session"),
+        "{}",
+        stderr(&again)
+    );
+}
+
+/// A checkpoint or log path that is a symbolic link is refused before
+/// anything is locked, read or written: a log link to the checkpoint's
+/// absent lock file is not created through, and neither a link to the real
+/// log nor one to the real checkpoint is used.
+#[cfg(unix)]
+#[test]
+fn a_data_path_link_is_refused() {
+    let temp = Temp::new("data-link");
+    let lock = temp.path.join(format!(
+        ".rt3ctl-{}.lock",
+        &hex(&sha256(b"session.json"))[..16]
+    ));
+    let checkpoint = temp.path.join("session.json");
+    fs::write(&checkpoint, b"{ malformed").unwrap();
+    let to_lock = Pair {
+        checkpoint: checkpoint.clone(),
+        log: temp.path.join("orders.jsonl"),
+        home: Some(temp.path.clone()),
+    };
+    std::os::unix::fs::symlink(&lock, &to_lock.log).unwrap();
+    let real_log = temp.path.join("real.jsonl");
+    fs::write(&real_log, log_header(&"c".repeat(64))).unwrap();
+    let to_log = Pair {
+        checkpoint: checkpoint.clone(),
+        log: temp.path.join("linked.jsonl"),
+        home: Some(temp.path.clone()),
+    };
+    std::os::unix::fs::symlink(&real_log, &to_log.log).unwrap();
+    let to_checkpoint = Pair {
+        checkpoint: temp.path.join("linked.json"),
+        log: real_log.clone(),
+        home: Some(temp.path.clone()),
+    };
+    std::os::unix::fs::symlink(&checkpoint, &to_checkpoint.checkpoint).unwrap();
+
+    for pair in [&to_lock, &to_log, &to_checkpoint] {
+        for (action, args) in [
+            ("step", &["--ticks", "1"][..]),
+            ("set-horizon", &["--months", "3"][..]),
+            ("recover", &[][..]),
+            ("resume", &[][..]),
+        ] {
+            let before = (fs::read(&checkpoint).unwrap(), fs::read(&real_log).unwrap());
+            let output = pair.run(action, args);
+            assert!(!output.status.success());
+            assert!(
+                stderr(&output).contains("is a symbolic link"),
+                "{action}: {}",
+                stderr(&output)
+            );
+            assert!(!lock.exists(), "{action} created a file through the link");
+            assert_eq!(
+                (fs::read(&checkpoint).unwrap(), fs::read(&real_log).unwrap()),
+                before
+            );
+        }
+    }
+}

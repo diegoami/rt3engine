@@ -70,10 +70,15 @@ lines, text exact), `the_digest_tells_apart_histories_that_end_alike` (two
 histories with the same final tick, month and horizon and the same order
 ticks) and `reset_restores_the_boot_horizon_and_clears_the_orders`; the unit
 test `an_unbounded_session_stops_at_the_last_economy_month` in
-`session.rs` covers the cap.
+`session.rs` covers the cap. The unit test
+`session_digest_covers_each_part_after_a_checkpoint` changes, after a
+session has run three ticks, only a cargo price, only the player's cash, only
+the competitor's next start or only the player train's distance, and each
+gives a digest unlike the base and unlike the others.
 
-The CLI does not write or read session orders yet: the joined checkpoint and
-log are C3 work, and #112 covers their transactional writes.
+The CLI writes and reads session orders through `rt3ctl sim session`: its
+joined checkpoint, timed log and their transactional writes (#112) are in
+[session-checkpoint-v1.md](session-checkpoint-v1.md).
 
 ## Not covered
 
