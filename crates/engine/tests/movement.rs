@@ -286,6 +286,22 @@ fn the_pose_names_the_leg_and_the_fraction_along_it() {
 }
 
 #[test]
+fn a_negative_distance_extrapolates_before_the_first_point() {
+    // `position()` is unchanged from before the pose: a distance set below
+    // zero extrapolates along the first leg, while the pose clamps to its
+    // start (round 1 of PR 190).
+    let path = Path::from_points(vec![0, 1], vec![[10.0, 100.0, -5.0], [40.0, 100.0, 25.0]])
+        .expect("path");
+    let mut movement = Movement::new(path);
+    // Half a leg before the start (the leg is 30√2 long, legacy third
+    // values included).
+    movement.distance = -movement.path.length() / 2.0;
+    assert_eq!(movement.position(), (0, [-5.0, 100.0, -20.0]));
+    let pose = movement.pose();
+    assert_eq!((pose.segment, pose.fraction, pose.at_end), (0, 0.0, false));
+}
+
+#[test]
 fn a_one_point_path_is_at_its_end() {
     let movement = Movement::new(Path::from_points(vec![7], vec![[1.0, 2.0, 3.0]]).expect("path"));
     let pose = movement.pose();

@@ -59,7 +59,7 @@ fn train_input(saved: &SavedTrack, movement: &Movement) -> scene::TrainInput {
     }
 }
 
-/// The head of the only train a scene input builds.
+/// The head of the first train a scene input builds.
 fn head(input: SceneInput) -> (scene::FixedPoint, Option<Fallback>) {
     let scene = scene::build(&input);
     let train = scene.items.iter().find_map(|item| match item {
@@ -67,6 +67,22 @@ fn head(input: SceneInput) -> (scene::FixedPoint, Option<Fallback>) {
         _ => None,
     });
     train.expect("a train")
+}
+
+/// The head of the train with id `id` (round 1 of PR 190: the painter
+/// orders trains by position, so the first need not be the player's).
+fn head_of(input: SceneInput, id: usize) -> (scene::FixedPoint, Option<Fallback>) {
+    let scene = scene::build(&input);
+    let train = scene.items.iter().find_map(|item| match item {
+        Item::Train {
+            id: train,
+            head,
+            fallback,
+            ..
+        } if *train == id => Some((*head, *fallback)),
+        _ => None,
+    });
+    train.expect("the train")
 }
 
 #[test]
@@ -139,6 +155,15 @@ fn a_leg_falls_back_by_name() {
 }
 
 #[test]
+fn a_gap_below_the_fixed_point_step_is_still_a_gap() {
+    // Round 1 of PR 190: a tolerance of 0.01 units joined squares centred
+    // at 9.996 and 40.004, whose edges are 0.008 apart.
+    let near = SavedTrack::new(vec![square(4, [9.996, 100.0]), square(7, [40.004, 100.0])]);
+    let leg = world_leg(&legacy_path(), 0, &near).expect("leg");
+    assert_eq!(leg.fallback, Some(Fallback::NoSharedEdge));
+}
+
+#[test]
 fn a_fallback_reaches_the_scene() {
     let apart = SavedTrack::new(vec![square(4, [10.0, 100.0]), square(7, [45.0, 100.0])]);
     let mut movement = Movement::new(legacy_path());
@@ -205,6 +230,19 @@ fn pair_session() -> Session {
 }
 
 #[test]
+fn a_session_scene_carries_the_fallback_of_a_gapped_pair() {
+    // Round 1 of PR 190: the scene from a session, not a hand-built input,
+    // carries the reason. The second piece is moved 2 units east, so the
+    // quads share no edge.
+    let session = pair_session();
+    let gapped = SavedTrack::new(vec![square(4, [10.0, 100.0]), square(7, [42.0, 100.0])]);
+    let input = scene_input(&session, &gapped);
+    assert_eq!(input.trains[0].fallback, Some(Fallback::NoSharedEdge));
+    let (_, fallback) = head_of(input, session.player_train_id());
+    assert_eq!(fallback, Some(Fallback::NoSharedEdge));
+}
+
+#[test]
 fn a_session_scene_places_its_train_by_pose_at_every_tick() {
     let mut session = pair_session();
     let saved = pair();
@@ -260,6 +298,21 @@ fn the_saved_train_is_drawn_on_its_pieces() {
     )
     .expect("saved-route session");
     let saved = SavedTrack::from_collection(&save.track).expect("saved track");
+    // Every leg of the saved route shares an edge exactly, so the scene
+    // never falls back on it (and exact equality is the rule).
+    let route = &session
+        .player_train()
+        .as_ref()
+        .expect("a player train")
+        .movement
+        .path;
+    for segment in 0..route.pieces.len() - 1 {
+        let leg = world_leg(route, segment, &saved).expect("the leg's pieces");
+        assert_eq!(leg.fallback, None, "leg {segment}");
+        assert_eq!(leg.line.len(), 3, "leg {segment} bends at its shared edge");
+    }
+    assert!(route.pieces.len() > 2, "a route of several legs");
+    let player = session.player_train_id();
     let inside = |point: WorldPoint, corners: &[WorldPoint; 4]| {
         // Within a sixteenth of a unit (the scene's fixed-point step).
         let sides: Vec<f64> = (0..4)
@@ -283,7 +336,7 @@ fn the_saved_train_is_drawn_on_its_pieces() {
             movement.path.pieces[pose.segment],
             movement.path.pieces[(pose.segment + 1).min(movement.path.pieces.len() - 1)],
         ];
-        let (head, fallback) = head(scene_input(&session, &saved));
+        let (head, fallback) = head_of(scene_input(&session, &saved), player);
         assert_eq!(fallback, None, "the saved chain's legs share their edges");
         let at = [head[0] as f64 / 16.0, head[1] as f64 / 16.0];
         assert!(

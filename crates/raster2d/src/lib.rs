@@ -50,7 +50,19 @@ pub mod palette {
     pub const BADGE_CONFIRMED: Rgb = [40, 170, 90];
     pub const LOCOMOTIVE: Rgb = [40, 56, 160];
     pub const CAR: Rgb = [240, 200, 48];
-    pub const FALLBACK: Rgb = [216, 72, 200];
+    /// The fallback badge's colour names its reason (round 1 of PR 190).
+    pub const FALLBACK_NO_SHARED_EDGE: Rgb = [216, 72, 200];
+    pub const FALLBACK_NOT_CONVEX: Rgb = [240, 112, 32];
+    pub const FALLBACK_ANCHOR_OUTSIDE: Rgb = [40, 208, 224];
+
+    pub fn fallback(reason: client_core::scene::Fallback) -> Rgb {
+        use client_core::scene::Fallback;
+        match reason {
+            Fallback::NoSharedEdge => FALLBACK_NO_SHARED_EDGE,
+            Fallback::NotConvex => FALLBACK_NOT_CONVEX,
+            Fallback::AnchorOutside => FALLBACK_ANCHOR_OUTSIDE,
+        }
+    }
 }
 
 /// A camera the renderer cannot draw.
@@ -584,21 +596,23 @@ fn draw_item(frame: &mut Frame, camera: &Camera, rules: DrawRules, item: &Item) 
             ..
         } => {
             if rules.consists {
-                for (index, quad) in vehicles.iter().enumerate() {
+                for (index, vehicle) in vehicles.iter().enumerate() {
                     let colour = if index == 0 {
                         palette::LOCOMOTIVE
                     } else {
                         palette::CAR
                     };
-                    fill_quad(frame, project4(quad), &solid(colour));
+                    for quad in vehicle {
+                        fill_quad(frame, project4(quad), &solid(colour));
+                    }
                 }
                 // A locomotive that covers no pixel of the frame (none at
                 // the line's start, or one too short or thin to reach a
                 // pixel centre) leaves the head dot to keep the train
                 // visible (rounds 3 and 4 of PR 187).
                 let drawn = std::cell::Cell::new(0u32);
-                if let Some(locomotive) = vehicles.first() {
-                    fill_quad(frame, project4(locomotive), &|_, _| {
+                for quad in vehicles.first().into_iter().flatten() {
+                    fill_quad(frame, project4(quad), &|_, _| {
                         drawn.set(drawn.get() + 1);
                         None
                     });
@@ -606,12 +620,12 @@ fn draw_item(frame: &mut Frame, camera: &Camera, rules: DrawRules, item: &Item) 
                 if drawn.get() == 0 {
                     square(frame, camera.project(*head), 1, palette::LOCOMOTIVE);
                 }
-                if fallback.is_some() {
+                if let Some(reason) = fallback {
                     // The fallback badge (design section 2, item 7): a
-                    // 3 × 3 square 4 pixels above the head, drawn last so
-                    // the consist cannot hide it.
+                    // 3 × 3 square 4 pixels above the head in the reason's
+                    // colour, drawn last so the consist cannot hide it.
                     let [x, y] = camera.project(*head);
-                    square(frame, [x, y - 4 * SUB], 1, palette::FALLBACK);
+                    square(frame, [x, y - 4 * SUB], 1, palette::fallback(*reason));
                 }
             } else if rules.train_dots {
                 square(frame, camera.project(*head), 1, palette::LOCOMOTIVE);
@@ -1028,9 +1042,9 @@ mod tests {
     }
 
     #[test]
-    fn a_fallback_train_carries_its_badge_at_z2_and_z3() {
+    fn a_fallback_train_carries_its_reason_badge_at_z2_and_z3() {
         use client_core::scene::{build, Fallback, SceneInput, TrainInput};
-        let badge_pixels = |px_per_cell: u32, fallback: Option<Fallback>| {
+        let frame = |px_per_cell: u32, fallback: Option<Fallback>| {
             let camera = Camera::new([0.0, 0.0], px_per_cell, 64, 64).expect("camera");
             let scene = build(&SceneInput {
                 trains: vec![TrainInput {
@@ -1042,15 +1056,84 @@ mod tests {
                 }],
                 ..SceneInput::default()
             });
-            render(&scene, &camera)
-                .rgba
-                .chunks(4)
-                .filter(|pixel| pixel[..3] == palette::FALLBACK)
-                .count()
+            render(&scene, &camera).rgba
         };
+        let count =
+            |rgba: &[u8], colour: Rgb| rgba.chunks(4).filter(|pixel| pixel[..3] == colour).count();
+        let reasons = [
+            Fallback::NoSharedEdge,
+            Fallback::NotConvex,
+            Fallback::AnchorOutside,
+        ];
+        let colours = reasons.map(palette::fallback);
+        assert!(
+            colours[0] != colours[1] && colours[1] != colours[2] && colours[0] != colours[2],
+            "one colour per reason"
+        );
         for px_per_cell in [32, 64] {
-            assert_eq!(badge_pixels(px_per_cell, Some(Fallback::NoSharedEdge)), 9);
-            assert_eq!(badge_pixels(px_per_cell, None), 0);
+            // Each reason draws its own colour's 9 pixels and no other's:
+            // the badge names the reason (round 1 of PR 190).
+            for (reason, own) in reasons.iter().zip(colours) {
+                let rgba = frame(px_per_cell, Some(*reason));
+                for colour in colours {
+                    let expected = if colour == own { 9 } else { 0 };
+                    assert_eq!(count(&rgba, colour), expected, "{reason:?}");
+                }
+            }
+            let plain = frame(px_per_cell, None);
+            assert!(colours.iter().all(|colour| count(&plain, *colour) == 0));
+        }
+    }
+
+    #[test]
+    fn a_bent_locomotive_counts_all_its_quads_before_the_head_dot() {
+        // Round 1 of PR 190: a locomotive is several quads when it spans a
+        // bend. Here its first quad (half a unit before the bend) covers no pixel
+        // centre and its others do, so no head dot is drawn: every
+        // locomotive pixel is one of its quads'.
+        use client_core::scene::{build, SceneInput, TrainInput};
+        let camera = Camera::new([1.0, 12.0], 32, 64, 64).expect("camera");
+        let scene = build(&SceneInput {
+            trains: vec![TrainInput {
+                id: 1,
+                centre_line: vec![[0.0, 0.0], [1.0, 0.0], [1.0, 23.5]],
+                fraction: 1.0,
+                vehicles: 1,
+                fallback: None,
+            }],
+            ..SceneInput::default()
+        });
+        let Item::Train { vehicles, .. } = &scene.items[0] else {
+            panic!("a train")
+        };
+        let covered = |quads: &[[FixedPoint; 4]]| {
+            let mut mask = vec![false; 64 * 64];
+            let mut frame = Frame::new(64, 64, palette::BACKGROUND);
+            let cell = std::cell::RefCell::new(&mut mask);
+            for quad in quads {
+                fill_quad(
+                    &mut frame,
+                    quad.map(|point| camera.project(point)),
+                    &|x, y| {
+                        cell.borrow_mut()[(y * 64 + x) as usize] = true;
+                        None
+                    },
+                );
+            }
+            mask
+        };
+        assert_eq!(vehicles[0].len(), 2);
+        assert!(
+            covered(&vehicles[0][..1]).iter().all(|c| !c),
+            "first quad covers none"
+        );
+        let mask = covered(&vehicles[0]);
+        assert!(mask.iter().any(|c| *c));
+        let frame = render(&scene, &camera);
+        for (index, pixel) in frame.rgba.chunks(4).enumerate() {
+            if pixel[..3] == palette::LOCOMOTIVE {
+                assert!(mask[index], "pixel {index} outside the locomotive");
+            }
         }
     }
 

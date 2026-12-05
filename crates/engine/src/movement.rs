@@ -336,7 +336,17 @@ impl Movement {
             let last = self.path.pieces.len() - 1;
             return (self.path.pieces[last], self.path.points[last]);
         }
-        let (segment, fraction) = (pose.segment, pose.fraction);
+        // The leg is the pose's; the fraction is not clamped, so a
+        // distance set below zero extrapolates before the first point as
+        // it always has (round 1 of PR 190).
+        let segment = pose.segment;
+        let start = self.path.cumulative[segment];
+        let end = self.path.cumulative[segment + 1];
+        let fraction = if end > start {
+            (self.distance.min(self.path.length()) - start) / (end - start)
+        } else {
+            0.0
+        };
         let a = self.path.points[segment];
         let b = self.path.points[segment + 1];
         (

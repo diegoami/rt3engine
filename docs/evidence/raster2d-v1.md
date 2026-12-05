@@ -202,8 +202,11 @@ neither carries a line:
   their shared edge to both or neither). A sample exactly on an edge is
   counted by the half-open crossing rule: an edge counts when the sample's
   row is in `[lower end, upper end)` of the edge and the edge is strictly
-  to the sample's right. Of two polygons sharing an edge, whatever their
-  kinds, exactly one draws a sample on it.
+  to the sample's right. Of two adjacent polygons, whatever their kinds,
+  exactly one draws a sample in the interior of their common edge. A
+  sample exactly on a shared corner (an edge's excluded end) may be drawn
+  by neither. The rule is the polygon fills'; terrain is classified per
+  pixel by its own rule (*Terrain*).
 - **Saved track**: each quad filled in solid brown (from Z1).
 - **Player track** (declared style, design section 2, item 6): a hatched
   band 12 units wide under a one-pixel centre line.
@@ -220,8 +223,13 @@ neither carries a line:
   - **The front is local +X** until C1 fixes it.
 - **Trains** (declared placement): vehicles 24 units long, 4 apart and 10
   wide. The head is at `fraction` of the centre line's length, and each
-  vehicle is the straight quad between its back and front points on the
-  line. A car that would start before the line is not drawn; the
+  vehicle is the band 10 units wide along the centre line between its
+  back and front points: one quad per straight stretch it covers, so a
+  vehicle across a bend follows both legs, and a locomotive at a path's
+  end faces along the last leg. (Until round 1 of PR 190 a vehicle was
+  the chord between its ends, which faced across a bend.) The quads of
+  one vehicle meet at the bend's vertex, leaving a small wedge on the
+  bend's outer side. A car that would start before the line is not drawn; the
   locomotive is shortened to start at the line's start instead, so a train
   is never invisible. When the locomotive covers no pixel of the frame (no
   locomotive at the line's start itself, or one too short or thin to reach
@@ -229,8 +237,10 @@ neither carries a line:
   locomotive is blue and the cars are yellow.
 - **Fallback badge** (Z2 and Z3): a train whose head's leg fell back to
   the straight segment between centres (see *The scene from a session*)
-  carries a 3 × 3 magenta (`216, 72, 200`) square 4 pixels above its
-  head. A scenario's trains carry none, so the golden frame is unchanged.
+  carries a 3 × 3 square 4 pixels above its head whose colour names the
+  reason: magenta (`216, 72, 200`) for `NoSharedEdge`, orange
+  (`240, 112, 32`) for `NotConvex`, cyan (`40, 208, 224`) for
+  `AnchorOutside` (`palette::fallback`). A scenario's trains carry none.
 
 ## The frame hash
 
@@ -250,10 +260,11 @@ pixels. It holds:
   orientation, declared extent);
 - a three-vehicle train on the player path.
 
-**Golden hash: `4983ca02e04c03fe88c1f7fc49efbcd3d1e2d932180dbd9babda31a07057a670`**
+**Golden hash: `be881dbfdd6b0238026b77d7e9a514057d8a87cfa81da5ecef74ea9c9561bb63`**
 (Linux, x86_64). The frame was inspected before the hash was pinned, and so
 were the same scenario's frames at 2, 8 and 64 px per cell. Each element is
-where the scenario puts it, in the style its tags and the zoom give it.
+where the scenario puts it, in the style its tags and the zoom give it. Re-pinned in round 1 of PR 190 after a
+three-pixel change (*The scene from a session*).
 
 ## Checks
 
@@ -311,8 +322,9 @@ Unit tests:
     four-triangle fan, with samples exactly on every edge, and for a
     triangle beside a quad on either side
     (`a_triangle_and_a_quad_share_an_edge_like_two_quads`, #188);
-  - the fallback badge drawn at Z2 and Z3 (9 pixels) and absent without a
-    fallback (`a_fallback_train_carries_its_badge_at_z2_and_z3`);
+  - each fallback reason's badge drawn at Z2 and Z3 (9 pixels of its own
+    colour, none of the others') and no badge without a fallback
+    (`a_fallback_train_carries_its_reason_badge_at_z2_and_z3`);
   - a degenerate triangle draws nothing;
   - extreme coordinates: triangles across the whole `i64` range draw without
     overflow, a line a million pixels off the frame visits no step, and one
@@ -458,8 +470,10 @@ legacy tuple (anchor `x`, anchor `z`, first corner `x`) and is never read as
 - a saved piece's centre is its anchor read as world `(x, z)`; a built
   vertex (`>= BUILT_PIECE_BASE`) is its own path point;
 - a leg between two saved pieces runs centre → midpoint of the edge the
-  two quads share → centre. Two corners are the same point within
-  `SHARED_CORNER_UNITS` (0.01 world units, declared);
+  two quads share → centre. Two quads share an edge when one's edge has
+  both ends **equal** to one of the other's: the save stores a shared
+  corner as the same values in both records (true of every leg of the
+  populated save's route), and a tolerance would hide a real gap;
 - **fallback**, checked in this order: a quad that is not strictly convex
   (`NotConvex`), an anchor outside its quad (`AnchorOutside`), quads that
   share no edge (`NoSharedEdge`). The leg is then the straight segment
@@ -481,6 +495,9 @@ Checks (`crates/client-core/tests/session_scene.rs`):
 - `a_leg_falls_back_by_name`: each reason in turn (a gap, a crossed quad,
   a moved anchor), and a built vertex's straight leg with no badge;
 - `a_fallback_reaches_the_scene`: the badge's reason reaches `Item::Train`;
+- `a_session_scene_carries_the_fallback_of_a_gapped_pair`: through
+  `scene_input` from a running session, a pair 2 units apart gives the
+  player's train `NoSharedEdge`;
 - `the_centre_line_bends_through_the_shared_edge`: a parallelogram
   neighbour bends the leg at the shared edge's midpoint;
 - `the_fraction_applies_to_the_head_leg_only`: legacy leg lengths of
@@ -490,18 +507,47 @@ Checks (`crates/client-core/tests/session_scene.rs`):
   session's train on the design pair, at every tick;
 - `the_saved_train_is_drawn_on_its_pieces` (install-backed; skips without
   `RT3_HOME` and `RT3_TRACK_SAVE`): the populated save's train, resumed
-  on its saved route, at 12 checks 5 ticks apart. At each, the head lies
-  inside one of its leg's two quads (within 1/16 unit) and no leg fell
-  back.
+  on its saved route. Every leg of the route shares an edge exactly and
+  bends at it. At 12 checks 5 ticks apart, the player's train (selected
+  by id, not by painter order) has its head inside one of its leg's two
+  quads (within 1/16 unit), and no fallback.
 
-Engine unit tests (`crates/engine/src/movement.rs`): a one-point path, a
-zero-length leg, the end, and `position()` matching the pose's
-interpolation.
+`crates/client-core/src/scene.rs` adds
+`a_vehicle_across_a_bend_follows_both_legs`: a locomotive at the end of a
+bent path is three quads, the last along the last leg.
+
+Engine integration tests (`crates/engine/tests/movement.rs`):
+`the_pose_names_the_leg_and_the_fraction_along_it` (a zero-length leg,
+the end, beyond it, and `position()` at each),
+`a_one_point_path_is_at_its_end`, and
+`a_negative_distance_extrapolates_before_the_first_point`: `position()`
+keeps its interpolation for a distance set below zero, unchanged from
+before the pose, while the pose clamps to the start.
+
+**The golden frame changed in round 1 of PR 190**, from
+`4983ca02…a670` to `be881dbf…bb63`, because vehicles now follow bends: the
+scenario's last car spans the player path's bend. The frames differ in
+three pixels, all on that car at the bend (x 118–120, y 68–72).
 
 Mutations for slice 2, each caught: the leg drawn straight
 (`…bends…`, `a_leg_falls_back_by_name`); no `NoSharedEdge` badge; earlier
 legs not counted; fraction 0 at the end; no badge drawn; no anchor check;
 no convexity check.
+
+And after round 1 of PR 190, each caught:
+
+- a vehicle as the chord between its ends again
+  (`a_vehicle_across_a_bend_follows_both_legs`, the golden hash);
+- two reasons with one badge colour
+  (`a_fallback_train_carries_its_reason_badge_at_z2_and_z3`);
+- `position()` clamped below zero
+  (`a_negative_distance_extrapolates_before_the_first_point`);
+- a 0.01-unit tolerance for shared corners
+  (`a_gap_below_the_fixed_point_step_is_still_a_gap`);
+- the session's `TrainInput` dropping the reason
+  (`a_session_scene_carries_the_fallback_of_a_gapped_pair`);
+- the head dot decided on the locomotive's first quad only
+  (`a_bent_locomotive_counts_all_its_quads_before_the_head_dot`).
 
 ## Not in this slice
 

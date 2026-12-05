@@ -31,11 +31,6 @@ use engine::session::{Session, BUILT_PIECE_BASE};
 use rt3_kit::rail::track_footprint;
 use rt3_kit::sparse::SparseBlobCollection;
 
-/// The largest distance, in world units, at which two corners count as the
-/// same point when two quads are tested for a shared edge (declared; the
-/// save's shared corners are stored as equal values).
-pub const SHARED_CORNER_UNITS: f64 = 0.01;
-
 /// The id the competitor's train is drawn with, apart from the player's
 /// train ids (declared).
 pub const COMPETITOR_TRAIN_ID: usize = usize::MAX;
@@ -107,10 +102,6 @@ fn length(a: WorldPoint) -> f64 {
     (a[0] * a[0] + a[1] * a[1]).sqrt()
 }
 
-fn near(a: WorldPoint, b: WorldPoint) -> bool {
-    length(sub(a, b)) <= SHARED_CORNER_UNITS
-}
-
 /// Whether the corners turn strictly the same way at every corner.
 fn convex(corners: &[WorldPoint; 4]) -> bool {
     let turns: Vec<f64> = (0..4)
@@ -136,13 +127,16 @@ fn inside(point: WorldPoint, corners: &[WorldPoint; 4]) -> bool {
 }
 
 /// The midpoint of the edge two quads share, if one of `a`'s edges has
-/// both its ends at one of `b`'s edges' ends (either way round).
+/// both its ends **equal** to one of `b`'s edges' ends (either way round).
+/// Equal, not near: the save stores a shared corner as the same values in
+/// both records (every leg of the populated save's route), and a tolerance
+/// would hide a real gap (round 1 of PR 190).
 fn shared_edge_midpoint(a: &[WorldPoint; 4], b: &[WorldPoint; 4]) -> Option<WorldPoint> {
     for i in 0..4 {
         let (p, q) = (a[i], a[(i + 1) % 4]);
         for j in 0..4 {
             let (r, s) = (b[j], b[(j + 1) % 4]);
-            if (near(p, r) && near(q, s)) || (near(p, s) && near(q, r)) {
+            if (p == r && q == s) || (p == s && q == r) {
                 return Some([(p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0]);
             }
         }
