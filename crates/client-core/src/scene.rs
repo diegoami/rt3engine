@@ -163,9 +163,10 @@ pub struct TerrainInput {
 }
 
 /// A saved track piece: its measured corner quad, a convex quadrilateral
-/// in order around it, either way (design section 2, item 6). The renderer
-/// fills it as a fan from its first corner, which covers exactly a convex
-/// quad; the scenario format refuses any other ([`crate::scenario`]).
+/// in order around it, either way (design section 2, item 6); the scenario
+/// format refuses any other ([`crate::scenario`]). The renderer fills each
+/// quad from its reflex corner, if rounding gives it one, so it covers
+/// exactly the rounded quad.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SavedPieceInput {
     pub slot: usize,
@@ -248,7 +249,9 @@ pub enum Item {
         extent: Extent,
     },
     /// A train's head and its vehicles as quads, the locomotive first
-    /// (declared placement).
+    /// (declared placement). The locomotive is shortened when the head is
+    /// less than a vehicle's length along the line; at the line's start it
+    /// has no quad, and only the head remains.
     Train {
         id: usize,
         head: FixedPoint,
@@ -439,9 +442,16 @@ fn train(input: &TrainInput) -> Item {
     let mut vehicles = Vec::new();
     for index in 0..input.vehicles {
         let front = head - index as f64 * (VEHICLE_LENGTH + VEHICLE_GAP);
-        let back = front - VEHICLE_LENGTH;
+        let mut back = front - VEHICLE_LENGTH;
         if back < 0.0 {
-            break;
+            // A locomotive whose full length does not fit behind the head
+            // is drawn shortened, from the line's start (round 3 of PR
+            // 187), so a train is never invisible; a later vehicle that
+            // does not fit is not drawn.
+            if index > 0 {
+                break;
+            }
+            back = 0.0;
         }
         let (Some(a), Some(b)) = (point_along(&line, back), point_along(&line, front)) else {
             break;
@@ -692,6 +702,34 @@ mod tests {
         let centre =
             |quad: &[FixedPoint; 4]| [(quad[0][0] + quad[2][0]) / 2, (quad[0][1] + quad[2][1]) / 2];
         assert_eq!(centre(&vehicles[1]), [fixed_point([35.0, 0.0])[0], 0]);
+    }
+
+    #[test]
+    fn a_locomotive_that_does_not_fit_is_shortened() {
+        // Round 3 of PR 187: a head 23 units along the line dropped the
+        // whole train.
+        let vehicles = |fraction: f64| {
+            let scene = build(&SceneInput {
+                trains: vec![TrainInput {
+                    id: 1,
+                    centre_line: vec![[-46.0, 0.0], [46.0, 0.0]],
+                    fraction,
+                    vehicles: 2,
+                }],
+                ..SceneInput::default()
+            });
+            let Item::Train { vehicles, .. } = &scene.items[0] else {
+                panic!("a train")
+            };
+            vehicles.clone()
+        };
+        let quarter = vehicles(0.25);
+        assert_eq!(quarter.len(), 1, "a shortened locomotive, no car");
+        let xs: Vec<i64> = quarter[0].iter().map(|corner| corner[0]).collect();
+        assert_eq!(xs.iter().min(), Some(&to_fixed(-46.0)));
+        assert_eq!(xs.iter().max(), Some(&to_fixed(-23.0)));
+        assert!(vehicles(0.0).is_empty(), "at the start only the head");
+        assert_eq!(vehicles(1.0).len(), 2);
     }
 
     #[test]

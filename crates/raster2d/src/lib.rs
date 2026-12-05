@@ -275,6 +275,27 @@ pub fn fill_convex(
     }
 }
 
+/// Fills a quadrilateral given by its corners in order around it, either
+/// way, as two triangles from its reflex corner when it has one (found in
+/// integer coordinates: the corner turning against the quad's signed
+/// area), else from its first corner. That covers exactly any simple quad,
+/// convex or concave, so rounding a convex world quad to fixed point and
+/// subpixels, which can make a nearly flat corner reflex, cannot make the
+/// fill leave the quad's boundary, and the result does not depend on which
+/// corner is listed first. A crossed quad is filled as the fan from its
+/// first turning-against corner.
+pub fn fill_quad(frame: &mut Frame, quad: [[i64; 2]; 4], shade: &dyn Fn(i64, i64) -> Option<Rgb>) {
+    let q = quad.map(clamp_coordinate);
+    let area = edge(q[0], q[1], q[2]) + edge(q[0], q[2], q[3]);
+    let turn = |k: usize| edge(q[(k + 3) % 4], q[k], q[(k + 1) % 4]);
+    let start = (0..4)
+        .find(|&k| (turn(k) < 0 && area > 0) || (turn(k) > 0 && area < 0))
+        .unwrap_or(0);
+    let at = |i: usize| q[(start + i) % 4];
+    fill_triangle(frame, [at(0), at(1), at(2)], shade);
+    fill_triangle(frame, [at(0), at(2), at(3)], shade);
+}
+
 /// An integer line between two subpixel points' pixels. Step `i` (from 0
 /// at `from` to `n` at `to`, `n` the longer of the pixel distances) is the
 /// pixel `i` steps along the major axis and, on the minor axis, the start
@@ -501,11 +522,12 @@ fn draw_item(frame: &mut Frame, camera: &Camera, rules: DrawRules, item: &Item) 
     let project = |points: &[FixedPoint]| -> Vec<[i64; 2]> {
         points.iter().map(|point| camera.project(*point)).collect()
     };
+    let project4 = |quad: &[FixedPoint; 4]| quad.map(|point| camera.project(point));
     match item {
         Item::SavedPiece { quad, .. } => {
             if rules.track_quads {
-                let quad = project(quad);
-                fill_convex(frame, &quad, &solid(palette::SAVED_TRACK));
+                let quad = project4(quad);
+                fill_quad(frame, quad, &solid(palette::SAVED_TRACK));
                 if rules.piece_boundaries {
                     outline(frame, &quad, palette::OUTLINE, &|_| true, false);
                 }
@@ -518,7 +540,7 @@ fn draw_item(frame: &mut Frame, camera: &Camera, rules: DrawRules, item: &Item) 
                 let hatch =
                     |x: i64, y: i64| ((x - y).rem_euclid(6) < 2).then_some(palette::PLAYER_TRACK);
                 for quad in band {
-                    fill_convex(frame, &project(quad), &hatch);
+                    fill_quad(frame, project4(quad), &hatch);
                 }
             }
             let points = project(centre);
@@ -536,10 +558,10 @@ fn draw_item(frame: &mut Frame, camera: &Camera, rules: DrawRules, item: &Item) 
             ..
         } => {
             if rules.footprints {
-                let corners = project(corners);
+                let corners = project4(corners);
                 match extent {
-                    Extent::Decoded => fill_convex(frame, &corners, &solid(palette::FOOTPRINT)),
-                    Extent::Declared => fill_convex(frame, &corners, &|x, y| {
+                    Extent::Decoded => fill_quad(frame, corners, &solid(palette::FOOTPRINT)),
+                    Extent::Declared => fill_quad(frame, corners, &|x, y| {
                         Some(if (x + y).rem_euclid(6) < 3 {
                             palette::FOOTPRINT
                         } else {
@@ -570,7 +592,7 @@ fn draw_item(frame: &mut Frame, camera: &Camera, rules: DrawRules, item: &Item) 
                     let [cx, cy] = camera.project(*centre).map(|value| value.div_euclid(SUB));
                     let left = badge(*orientation == Orientation::Corroborated);
                     let right = badge(*extent == Extent::Decoded);
-                    fill_convex(frame, &corners, &|x, y| {
+                    fill_quad(frame, corners, &|x, y| {
                         if (y - cy).abs() > 1 {
                             None
                         } else if (cx - 3..=cx - 1).contains(&x) {
@@ -594,7 +616,12 @@ fn draw_item(frame: &mut Frame, camera: &Camera, rules: DrawRules, item: &Item) 
                     } else {
                         palette::CAR
                     };
-                    fill_convex(frame, &project(quad), &solid(colour));
+                    fill_quad(frame, project4(quad), &solid(colour));
+                }
+                if vehicles.is_empty() {
+                    // A head at the line's start has no vehicle to draw:
+                    // the dot keeps the train visible (round 3 of PR 187).
+                    square(frame, camera.project(*head), 1, palette::LOCOMOTIVE);
                 }
             } else if rules.train_dots {
                 square(frame, camera.project(*head), 1, palette::LOCOMOTIVE);
@@ -918,6 +945,59 @@ mod tests {
     }
 
     #[test]
+    fn a_quad_is_filled_the_same_from_any_corner() {
+        // Round 3 of PR 187: a quad with a reflex corner (here (4, 4)
+        // pixels, as rounding can make a nearly flat corner) was filled
+        // outside its boundary when the fan started elsewhere.
+        let p = |x: i64, y: i64| [x * SUB, y * SUB];
+        let quad = [p(1, 1), p(4, 4), p(11, 2), p(2, 11)];
+        let reference = coverage(12, 12, &|frame, shade| fill_quad(frame, quad, shade));
+        assert!(reference.iter().all(|count| *count <= 1));
+        // The notch between (1, 1) and (11, 2) round (4, 4) is outside.
+        assert_eq!(reference[(2 * 12 + 4) as usize], 0);
+        assert_eq!(reference[(6 * 12 + 4) as usize], 1);
+        for start in 0..4 {
+            for reversed in [false, true] {
+                let mut corners: Vec<[i64; 2]> = (0..4).map(|i| quad[(start + i) % 4]).collect();
+                if reversed {
+                    corners.reverse();
+                }
+                let corners = [corners[0], corners[1], corners[2], corners[3]];
+                let counts = coverage(12, 12, &|frame, shade| fill_quad(frame, corners, shade));
+                assert_eq!(counts, reference, "from {start}, reversed {reversed}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_train_at_the_start_of_its_line_stays_visible() {
+        // Round 3 of PR 187: a head under a vehicle's length along its line
+        // drew nothing at Z2 and Z3.
+        use client_core::scene::{build, SceneInput, TrainInput};
+        for px_per_cell in [8, 32, 64] {
+            let camera = Camera::new([0.0, 0.0], px_per_cell, 96, 96).expect("camera");
+            for fraction in [0.0, 0.1, 0.2, 0.25, 1.0] {
+                let scene = build(&SceneInput {
+                    trains: vec![TrainInput {
+                        id: 1,
+                        centre_line: vec![[-46.0, 0.0], [46.0, 0.0]],
+                        fraction,
+                        vehicles: 1,
+                    }],
+                    ..SceneInput::default()
+                });
+                let frame = render(&scene, &camera);
+                let blue = frame
+                    .rgba
+                    .chunks(4)
+                    .filter(|pixel| pixel[..3] == palette::LOCOMOTIVE)
+                    .count();
+                assert!(blue > 0, "zoom {px_per_cell}, fraction {fraction}");
+            }
+        }
+    }
+
+    #[test]
     fn badges_stay_on_their_footprint() {
         // Round 2 of PR 187: a footprint wholly off the frame drew badges
         // on empty ground. Badge pixels are now a subset of the footprint's
@@ -945,8 +1025,8 @@ mod tests {
             let Item::Footprint { corners, .. } = &scene.items[0] else {
                 panic!("a footprint")
             };
-            let corners: Vec<[i64; 2]> = corners.iter().map(|p| camera.project(*p)).collect();
-            let covered = coverage(32, 32, &|frame, shade| fill_convex(frame, &corners, shade));
+            let corners = corners.map(|p| camera.project(p));
+            let covered = coverage(32, 32, &|frame, shade| fill_quad(frame, corners, shade));
             let mut badges = 0;
             for y in 0..32 {
                 for x in 0..32 {
@@ -958,6 +1038,31 @@ mod tests {
                 }
             }
             assert_eq!(badges > 0, expect_badges, "{centre:?}: {badges}");
+            if half[0] > 4.0 {
+                // Round 3 of PR 187: with room for both, each badge is
+                // whole: the declared orientation grey on the left, the
+                // decoded extent green on the right.
+                let count = |colour: Rgb| {
+                    frame
+                        .rgba
+                        .chunks(4)
+                        .filter(|pixel| pixel[..3] == colour)
+                        .count()
+                };
+                assert_eq!(count(palette::BADGE_DECLARED), 9);
+                assert_eq!(count(palette::BADGE_CONFIRMED), 9);
+                let [cx, cy] = camera
+                    .project(fixed_point(centre))
+                    .map(|v| v.div_euclid(SUB));
+                assert_eq!(
+                    frame.pixel(cx as u32 - 2, cy as u32),
+                    palette::BADGE_DECLARED
+                );
+                assert_eq!(
+                    frame.pixel(cx as u32 + 2, cy as u32),
+                    palette::BADGE_CONFIRMED
+                );
+            }
         }
     }
 

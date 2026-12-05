@@ -90,6 +90,37 @@ fn each_element_and_tag_changes_the_hash() {
 }
 
 #[test]
+fn a_saved_piece_draws_the_same_from_any_first_corner() {
+    // Round 3 of PR 187: this convex quad has a nearly flat corner that
+    // rounding makes reflex; listed from another corner, it drew
+    // differently. Through parse, build and render, every rotation and
+    // direction now draws the same frame.
+    let corners = [[-27.0, -9.0], [11.4, 10.798], [37.0, 24.0], [-40.0, 40.0]];
+    let frame = |order: &[usize]| {
+        let points: Vec<String> = order
+            .iter()
+            .map(|&i| format!("{} {}", corners[i][0], corners[i][1]))
+            .collect();
+        let text = format!(
+            "rt3-scenario 1\nview 0 0 32 32 32\nsaved-piece 1 {}\n",
+            points.join(" ")
+        );
+        draw(&scenario::parse(&text).expect("a convex quad parses"))
+    };
+    let base = frame(&[0, 1, 2, 3]);
+    assert!(count(&base, palette::SAVED_TRACK) > 0);
+    for order in [
+        [1, 2, 3, 0],
+        [2, 3, 0, 1],
+        [3, 0, 1, 2],
+        [3, 2, 1, 0],
+        [0, 3, 2, 1],
+    ] {
+        assert_eq!(frame_hash_hex(&frame(&order)), frame_hash_hex(&base), "{order:?}");
+    }
+}
+
+#[test]
 fn the_items_order_does_not_change_the_frame() {
     let base = frame_hash_hex(&draw(&committed()));
     let mut scenario = committed();
@@ -153,7 +184,11 @@ fn z3_adds_piece_boundaries_and_badges() {
         count(&draw(&scenario), palette::OUTLINE)
     };
     assert_eq!(badges(&draw(&at_zoom(32))), 0);
-    assert!(badges(&draw(&at_zoom(64))) > 0);
+    // The station (corroborated orientation, declared extent) carries both
+    // badges, each colour on its own (round 3 of PR 187).
+    let close = draw(&at_zoom(64));
+    assert!(count(&close, palette::BADGE_CONFIRMED) > 0);
+    assert!(count(&close, palette::BADGE_DECLARED) > 0);
     assert_eq!(outlines_without_footprints(32), 0);
     assert!(outlines_without_footprints(64) > 0);
 }

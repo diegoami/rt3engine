@@ -56,9 +56,11 @@ owner's Windows host.
     (*Drawing rules*, *Terrain*).
   - Lines are integer lines: step `i` of `n` (the longer pixel distance)
     is `i` pixels along the major axis and `⌊(2·i·d + n) / 2n⌋` across.
-    Only the steps inside the frame are visited, and a dash pattern counts
-    steps from the line's start, so clipping changes neither the pixels nor
-    the dashes.
+    The walk visits only the steps whose major-axis coordinate is inside
+    the frame (at most the frame's width or height), and a pixel off the
+    frame on the minor axis is dropped when it is set; a dash pattern
+    counts steps from the line's start, so clipping changes neither the
+    pixels nor the dashes.
   - Subpixel coordinates are clamped to ±2⁴⁰ and products are 128-bit, so
     no input overflows, and the work is bounded by the frame's size. Within
     that range clipping is exact. A public `line` or `fill_triangle` given
@@ -133,8 +135,7 @@ neither carries a line:
 - `Repeated`: a second `view` or `terrain`;
 - `DuplicateId`: a slot, path or train id given twice for its kind;
 - `NotConvex`: a saved piece whose corners are concave, crossed or
-  degenerate (the renderer fills a quad as a fan from its first corner,
-  which covers exactly a convex one);
+  degenerate;
 - `TerrainRows`: `heights` rows missing, extra or before `terrain`, with the
   line where it is found and the rows expected and found;
 - `NoView`.
@@ -161,7 +162,8 @@ neither carries a line:
     footprint's centre pixel: orientation on the left, extent on the right,
     green when corroborated or decoded, grey when declared. A badge is
     painted only on pixels the footprint's own fill covers, so it never
-    leaves its footprint, and a small footprint shows only part of it.
+    leaves its footprint; a small footprint shows only part of a badge, or
+    none of one.
 - **Terrain.** Each cell is split along the diagonal from vertex `(r, c)` to
   `(r + 1, c + 1)`, as the decoded height sampler splits it. A triangle is
   water if any of its corners is water: height 0 (or NaN from a save), the
@@ -183,6 +185,13 @@ neither carries a line:
   frame follows the exact rule. Land triangles are shaded by their rise along
   `x` and `z`, brighter when they face north-west: level
   `clamp(176 + (gx − gz)/2, 80, 255)` over 176 of the land colour.
+- **Quads.** Every quad (saved pieces, player bands, footprints, vehicles)
+  is filled by `fill_quad`: two triangles from its reflex corner when it has
+  one, found in integer screen coordinates, else from its first corner.
+  Rounding a convex world quad to fixed point and subpixels can make a
+  nearly flat corner reflex; the fan from that corner still covers exactly
+  the rounded quad, and the frame does not depend on which corner is listed
+  first.
 - **Saved track**: each quad filled in solid brown (from Z1).
 - **Player track** (declared style, design section 2, item 6): a hatched
   band 12 units wide under a one-pixel centre line.
@@ -200,9 +209,13 @@ neither carries a line:
 - **Trains** (declared placement): vehicles 24 units long, 4 apart and 10
   wide. The head is at `fraction` of the centre line's length, and each
   vehicle is the straight quad between its back and front points on the
-  line. A vehicle that would start before the line is not drawn. The
+  line. A car that would start before the line is not drawn; the
+  locomotive is shortened to start at the line's start instead, so a train
+  is never invisible. At the line's start itself (head at distance 0) there
+  is no vehicle, and Z2 and Z3 draw the head as Z1's 3-pixel dot. The
   locomotive is blue and the cars are yellow.
-- **Tie rule** (triangles: everything but terrain). A pixel whose centre lies exactly
+- **Tie rule** (triangles: everything but terrain). A pixel whose centre
+  lies exactly
   on a triangle edge belongs to that edge for only one of its two
   directions. Triangles are normalised to one winding, so a shared edge is
   traversed in opposite directions and each pixel on it is drawn once.
@@ -258,7 +271,12 @@ skip. The scenario is compiled into the test.
     and no saved-track pixel is drawn, while removing the player's path
     changes it; at 8 px per cell, the saved pieces are drawn;
   - `z3_adds_piece_boundaries_and_badges`: badge pixels, and outline pixels
-    with no footprint drawn, appear at 64 px per cell and not at 32.
+    with no footprint drawn, appear at 64 px per cell and not at 32; the
+    station's green and grey badges are each present.
+- `a_saved_piece_draws_the_same_from_any_first_corner`: the round 3 quad,
+  convex in world units but with a corner rounding makes reflex, parsed,
+  built and drawn from each of its four corners and in both directions,
+  gives one frame.
 - `terrain_matches_engine.rs`, `terrain_pixels_follow_the_engine_at_any_pan`:
   on a 5 × 6 heightfield with scattered water, at every zoom and at 36
   signed pans (−7 to 15 sixteenths of a unit on each axis, so samples land
@@ -289,7 +307,12 @@ Unit tests:
     below the diagonal on land, and one just left of a cell edge in its
     cell's water;
   - badges only on their footprint's own pixels, for a large, a small
-    rotated and an off-frame footprint;
+    rotated and an off-frame footprint, and on the large one each badge
+    whole (9 pixels of each colour) on its side of the centre;
+  - a quad with a reflex corner filled the same from any corner and either
+    direction, its notch left empty;
+  - a train at fractions 0 to 0.25 and 1 of a 92-unit line, one vehicle,
+    visible at Z1, Z2 and Z3;
   - `Camera::new` refusing other zooms and sizes;
   - the projection at 1, 2, 8, 32 and 64 px per cell: one cell east is `k`
     pixels right and one north is `k` up, and a step west rounds down;
@@ -308,7 +331,9 @@ Unit tests:
     then id, then the whole item;
   - a malformed terrain (wrong length, one row, an overflowing size) left
     out;
-  - a train's vehicles laid back from its head along a bent line.
+  - a train's vehicles laid back from its head along a bent line;
+  - a locomotive that does not fit shortened to the line's start, none at
+    fraction 0, and both vehicles at fraction 1.
 - **`client_core::scenario`:** a small scenario read in full (also with
   tabs), and each named refusal with its line, including each limit, a
   concave, a crossed and a degenerate saved piece, and a form feed.
@@ -362,6 +387,15 @@ And after round 2, each caught:
   (`z0_draws_terrain_and_the_players_track_lines_only`);
 - no convexity check, and `split_ascii_whitespace` again
   (`malformed_scenarios_are_refused_by_name`).
+
+And after round 3, each caught:
+
+- every quad fanned from its first corner
+  (`a_quad_is_filled_the_same_from_any_corner`,
+  `a_saved_piece_draws_the_same_from_any_first_corner`);
+- no shortened locomotive (`a_locomotive_that_does_not_fit_is_shortened`);
+- no head dot at Z2 and Z3
+  (`a_train_at_the_start_of_its_line_stays_visible`).
 
 ## Not in this slice
 
