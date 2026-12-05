@@ -237,10 +237,12 @@ neither carries a line:
   locomotive is blue and the cars are yellow.
 - **Fallback badge** (Z2 and Z3): a train whose head's leg fell back to
   the straight segment between centres (see *The scene from a session*)
-  carries a 3 × 3 square 4 pixels above its head whose colour names the
-  reason: magenta (`216, 72, 200`) for `NoSharedEdge`, orange
-  (`240, 112, 32`) for `NotConvex`, cyan (`40, 208, 224`) for
-  `AnchorOutside` (`palette::fallback`). A scenario's trains carry none.
+  carries a 5 × 5 badge centred 5 pixels above its head. Its glyph and
+  its colour both name the reason, since colour is never the only channel
+  (design section 4): a hollow square in magenta (`216, 72, 200`) for
+  `NoSharedEdge`, a diagonal cross in orange (`240, 112, 32`) for
+  `NotConvex`, a plus in cyan (`40, 208, 224`) for `AnchorOutside`
+  (`fallback_glyph`, `palette::fallback`). A scenario's trains carry none.
 
 ## The frame hash
 
@@ -322,8 +324,9 @@ Unit tests:
     four-triangle fan, with samples exactly on every edge, and for a
     triangle beside a quad on either side
     (`a_triangle_and_a_quad_share_an_edge_like_two_quads`, #188);
-  - each fallback reason's badge drawn at Z2 and Z3 (9 pixels of its own
-    colour, none of the others') and no badge without a fallback
+  - each fallback reason's badge drawn at Z2 and Z3 as its own glyph in
+    its own colour, none of the others' colours, three distinct colours
+    and three distinct shapes, and no badge without a fallback
     (`a_fallback_train_carries_its_reason_badge_at_z2_and_z3`);
   - a degenerate triangle draws nothing;
   - extreme coordinates: triangles across the whole `i64` range draw without
@@ -495,6 +498,11 @@ Checks (`crates/client-core/tests/session_scene.rs`):
 - `a_leg_falls_back_by_name`: each reason in turn (a gap, a crossed quad,
   a moved anchor), and a built vertex's straight leg with no badge;
 - `a_fallback_reaches_the_scene`: the badge's reason reaches `Item::Train`;
+- `at_the_end_of_a_bent_route_the_head_is_the_last_anchor_exactly`: at
+  the path's end the head is the last anchor's fixed point exactly. Until
+  round 2 of PR 190 the summed legs over the line's length left it one
+  step short. A train at its end now has fraction 1, and a point at a
+  segment's end is that end point;
 - `a_session_scene_carries_the_fallback_of_a_gapped_pair`: through
   `scene_input` from a running session, a pair 2 units apart gives the
   player's train `NoSharedEdge`;
@@ -508,9 +516,11 @@ Checks (`crates/client-core/tests/session_scene.rs`):
 - `the_saved_train_is_drawn_on_its_pieces` (install-backed; skips without
   `RT3_HOME` and `RT3_TRACK_SAVE`): the populated save's train, resumed
   on its saved route. Every leg of the route shares an edge exactly and
-  bends at it. At 12 checks 5 ticks apart, the player's train (selected
-  by id, not by painter order) has its head inside one of its leg's two
-  quads (within 1/16 unit), and no fallback.
+  bends at it. At 12 checks 5 ticks apart, each running train has its head
+  inside one of its own leg's two quads (within 1/16 unit) and no
+  fallback. Trains are selected by id, not by painter order: the player's
+  at every check, and the competitor's (`COMPETITOR_TRAIN_ID`) whenever
+  it runs, at least once.
 
 `crates/client-core/src/scene.rs` adds
 `a_vehicle_across_a_bend_follows_both_legs`: a locomotive at the end of a
@@ -526,7 +536,8 @@ before the pose, while the pose clamps to the start.
 
 **The golden frame changed in round 1 of PR 190**, from
 `4983ca02…a670` to `be881dbf…bb63`, because vehicles now follow bends: the
-scenario's last car spans the player path's bend. The frames differ in
+scenario's last car spans the player path's bend. #189 asked that the hash
+be kept; the owner accepted the re-pin after round 2. The frames differ in
 three pixels, all on that car at the bend (x 118–120, y 68–72).
 
 Mutations for slice 2, each caught: the leg drawn straight
@@ -548,6 +559,18 @@ And after round 1 of PR 190, each caught:
   (`a_session_scene_carries_the_fallback_of_a_gapped_pair`);
 - the head dot decided on the locomotive's first quad only
   (`a_bent_locomotive_counts_all_its_quads_before_the_head_dot`).
+
+And after round 2 of PR 190, each caught:
+
+- two reasons with one glyph
+  (`a_fallback_train_carries_its_reason_badge_at_z2_and_z3`);
+- a train at its end placed by the summed fraction
+  (`at_the_end_of_a_bent_route_the_head_is_the_last_anchor_exactly`);
+- the competitor's train left out of the scene
+  (`the_saved_train_is_drawn_on_its_pieces`, install-backed).
+
+The checks build a train's input with the production `placed_train`, so
+they exercise the same placement as a session.
 
 ## Not in this slice
 

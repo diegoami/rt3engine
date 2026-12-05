@@ -50,7 +50,8 @@ pub mod palette {
     pub const BADGE_CONFIRMED: Rgb = [40, 170, 90];
     pub const LOCOMOTIVE: Rgb = [40, 56, 160];
     pub const CAR: Rgb = [240, 200, 48];
-    /// The fallback badge's colour names its reason (round 1 of PR 190).
+    /// The fallback badge's colour, one per reason (round 1 of PR 190);
+    /// its glyph names the reason too (`fallback_glyph`).
     pub const FALLBACK_NO_SHARED_EDGE: Rgb = [216, 72, 200];
     pub const FALLBACK_NOT_CONVEX: Rgb = [240, 112, 32];
     pub const FALLBACK_ANCHOR_OUTSIDE: Rgb = [40, 208, 224];
@@ -219,10 +220,12 @@ fn edge(a: [i64; 2], b: [i64; 2], p: [i64; 2]) -> i128 {
 /// **Tie rule**, the one rule for every fill: a sample exactly on an edge is
 /// counted by the half-open crossing rule. An edge counts when the sample's
 /// row is in `[lower end, upper end)` of the edge and the edge is strictly
-/// to the sample's right. So of two polygons that share an edge, exactly one
-/// draws a sample on it (the one to its right, or below it for a horizontal
-/// edge), whatever their kinds. Coordinates are clamped to
-/// `±COORDINATE_LIMIT`, and the edge tests are 128-bit.
+/// to the sample's right. So of two adjacent polygons, whatever their
+/// kinds, exactly one draws a sample in the interior of their common edge
+/// (the one to its right, or below it for a horizontal edge). A sample
+/// exactly on a shared corner, an edge's excluded end, may be drawn by
+/// neither. Coordinates are clamped to `±COORDINATE_LIMIT`, and the edge
+/// tests are 128-bit.
 pub fn fill_polygon(
     frame: &mut Frame,
     corners: &[[i64; 2]],
@@ -339,6 +342,33 @@ fn square(frame: &mut Frame, at: [i64; 2], half: i64, colour: Rgb) {
     for dy in -half..=half {
         for dx in -half..=half {
             frame.set(x + dx, y + dy, colour);
+        }
+    }
+}
+
+/// Whether pixel `(dx, dy)` of a 5 × 5 fallback badge (offsets −2 to 2
+/// from its centre) is drawn: the reason is named by shape as well as by
+/// colour, since colour is never the only channel (design section 4; round
+/// 2 of PR 190). `NoSharedEdge` is a hollow square (a gap in the middle),
+/// `NotConvex` a diagonal cross, `AnchorOutside` a plus.
+pub fn fallback_glyph(reason: client_core::scene::Fallback, dx: i64, dy: i64) -> bool {
+    use client_core::scene::Fallback;
+    match reason {
+        Fallback::NoSharedEdge => dx.abs() == 2 || dy.abs() == 2,
+        Fallback::NotConvex => dx.abs() == dy.abs(),
+        Fallback::AnchorOutside => dx == 0 || dy == 0,
+    }
+}
+
+/// Draws a fallback badge centred at `at` (subpixels): its glyph in its
+/// colour.
+fn fallback_badge(frame: &mut Frame, at: [i64; 2], reason: client_core::scene::Fallback) {
+    let [x, y] = clamp_coordinate(at).map(|value| value.div_euclid(SUB));
+    for dy in -2..=2 {
+        for dx in -2..=2 {
+            if fallback_glyph(reason, dx, dy) {
+                frame.set(x + dx, y + dy, palette::fallback(reason));
+            }
         }
     }
 }
@@ -621,11 +651,10 @@ fn draw_item(frame: &mut Frame, camera: &Camera, rules: DrawRules, item: &Item) 
                     square(frame, camera.project(*head), 1, palette::LOCOMOTIVE);
                 }
                 if let Some(reason) = fallback {
-                    // The fallback badge (design section 2, item 7): a
-                    // 3 × 3 square 4 pixels above the head in the reason's
-                    // colour, drawn last so the consist cannot hide it.
+                    // The fallback badge (design section 2, item 7), drawn
+                    // last so the consist cannot hide it.
                     let [x, y] = camera.project(*head);
-                    square(frame, [x, y - 4 * SUB], 1, palette::fallback(*reason));
+                    fallback_badge(frame, [x, y - 5 * SUB], *reason);
                 }
             } else if rules.train_dots {
                 square(frame, camera.project(*head), 1, palette::LOCOMOTIVE);
@@ -1058,8 +1087,13 @@ mod tests {
             });
             render(&scene, &camera).rgba
         };
-        let count =
-            |rgba: &[u8], colour: Rgb| rgba.chunks(4).filter(|pixel| pixel[..3] == colour).count();
+        let positions = |rgba: &[u8], colour: Rgb| -> Vec<usize> {
+            rgba.chunks(4)
+                .enumerate()
+                .filter(|(_, pixel)| pixel[..3] == colour)
+                .map(|(index, _)| index)
+                .collect()
+        };
         let reasons = [
             Fallback::NoSharedEdge,
             Fallback::NotConvex,
@@ -1071,17 +1105,39 @@ mod tests {
             "one colour per reason"
         );
         for px_per_cell in [32, 64] {
-            // Each reason draws its own colour's 9 pixels and no other's:
-            // the badge names the reason (round 1 of PR 190).
+            // Each reason draws its own glyph in its own colour and nothing
+            // in the others': the badge names the reason by shape and by
+            // colour (rounds 1 and 2 of PR 190).
+            let mut shapes = Vec::new();
             for (reason, own) in reasons.iter().zip(colours) {
                 let rgba = frame(px_per_cell, Some(*reason));
-                for colour in colours {
-                    let expected = if colour == own { 9 } else { 0 };
-                    assert_eq!(count(&rgba, colour), expected, "{reason:?}");
+                for colour in colours.iter().filter(|colour| **colour != own) {
+                    assert!(positions(&rgba, *colour).is_empty(), "{reason:?}");
                 }
+                let drawn = positions(&rgba, own);
+                let glyph = (-2..=2i64)
+                    .flat_map(|dy| (-2..=2i64).map(move |dx| (dx, dy)))
+                    .filter(|&(dx, dy)| fallback_glyph(*reason, dx, dy))
+                    .count();
+                assert_eq!(drawn.len(), glyph, "{reason:?}");
+                // The shape relative to its own first pixel.
+                let shape: Vec<(i64, i64)> = drawn
+                    .iter()
+                    .map(|index| {
+                        let (x, y) = ((index % 64) as i64, (index / 64) as i64);
+                        (x - (drawn[0] % 64) as i64, y - (drawn[0] / 64) as i64)
+                    })
+                    .collect();
+                shapes.push(shape);
             }
+            assert!(
+                shapes[0] != shapes[1] && shapes[1] != shapes[2] && shapes[0] != shapes[2],
+                "one shape per reason"
+            );
             let plain = frame(px_per_cell, None);
-            assert!(colours.iter().all(|colour| count(&plain, *colour) == 0));
+            assert!(colours
+                .iter()
+                .all(|colour| positions(&plain, *colour).is_empty()));
         }
     }
 

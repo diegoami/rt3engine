@@ -385,6 +385,11 @@ fn point_along(line: &[WorldPoint], at: f64) -> Option<WorldPoint> {
         };
         if at <= walked + len {
             let into = (at - walked).max(0.0);
+            // A point at the segment's end is its end point exactly, so a
+            // head at a line's end is the last point (round 2 of PR 190).
+            if into >= len {
+                return Some(pair[1]);
+            }
             return Some(add(pair[0], scale(direction, into)));
         }
         walked += len;

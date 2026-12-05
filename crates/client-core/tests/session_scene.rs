@@ -5,7 +5,7 @@
 
 use client_core::scene::{self, fixed_point, Fallback, Item, SceneInput};
 use client_core::session_scene::{
-    scene_input, train_placement, world_leg, SavedPieceGeometry, SavedTrack,
+    placed_train, scene_input, world_leg, SavedPieceGeometry, SavedTrack, COMPETITOR_TRAIN_ID,
 };
 use client_core::WorldPoint;
 use engine::company::{CompanyRules, CompetitorPolicy};
@@ -43,20 +43,9 @@ fn legacy_path() -> Path {
     Path::from_points(vec![0, 1], vec![[10.0, 100.0, -5.0], [40.0, 100.0, 25.0]]).expect("path")
 }
 
+/// The production placement of a one-vehicle train.
 fn train_input(saved: &SavedTrack, movement: &Movement) -> scene::TrainInput {
-    let (centre_line, head, fallback) =
-        train_placement(&movement.path, movement.pose(), saved).expect("placement");
-    let total: f64 = centre_line
-        .windows(2)
-        .map(|pair| ((pair[1][0] - pair[0][0]).powi(2) + (pair[1][1] - pair[0][1]).powi(2)).sqrt())
-        .sum();
-    scene::TrainInput {
-        id: 0,
-        fraction: head / total,
-        centre_line,
-        vehicles: 1,
-        fallback,
-    }
+    placed_train(0, movement, 1, saved).expect("placement")
 }
 
 /// The head of the first train a scene input builds.
@@ -115,6 +104,39 @@ fn at_the_end_the_head_is_the_last_centre() {
         ..SceneInput::default()
     });
     assert_eq!(head, fixed_point([40.0, 100.0]));
+}
+
+#[test]
+fn at_the_end_of_a_bent_route_the_head_is_the_last_anchor_exactly() {
+    // Round 2 of PR 190: summed legs over the line's length put the head
+    // one fixed-point step short of the last anchor.
+    let piece = |slot: usize, centre: WorldPoint, anchor: WorldPoint| SavedPieceGeometry {
+        anchor,
+        ..square(slot, centre)
+    };
+    let saved = SavedTrack::new(vec![
+        piece(1, [0.0, 100.0], [-8.96875, 104.0625]),
+        piece(2, [30.0, 100.0], [33.84375, 108.40625]),
+        piece(3, [60.0, 100.0], [52.71875, 104.375]),
+    ]);
+    let path = Path::from_points(
+        vec![0, 1, 2],
+        vec![
+            [-8.96875, 104.0625, -15.0],
+            [33.84375, 108.40625, 15.0],
+            [52.71875, 104.375, 45.0],
+        ],
+    )
+    .expect("path");
+    let mut movement = Movement::new(path);
+    movement.distance = movement.path.length();
+    assert!(movement.pose().at_end);
+    let (head, fallback) = head(SceneInput {
+        trains: vec![train_input(&saved, &movement)],
+        ..SceneInput::default()
+    });
+    assert_eq!(fallback, None);
+    assert_eq!(head, fixed_point([52.71875, 104.375]));
 }
 
 #[test]
@@ -325,30 +347,49 @@ fn the_saved_train_is_drawn_on_its_pieces() {
             .collect();
         sides.iter().all(|side| *side >= -0.0625) || sides.iter().all(|side| *side <= 0.0625)
     };
-    let mut checked = 0;
-    for _ in 0..12 {
-        let Some(train) = session.player_train() else {
-            break;
-        };
-        let movement = &train.movement;
+    // Each running train, the player's and the competitor's, is drawn under
+    // its own id with its head on its own leg's pieces (round 2 of PR 190:
+    // the competitor's train could vanish from the scene unnoticed).
+    let check = |movement: &Movement, id: usize, input: SceneInput, tick: u64| {
         let pose = movement.pose();
         let pieces = [
             movement.path.pieces[pose.segment],
             movement.path.pieces[(pose.segment + 1).min(movement.path.pieces.len() - 1)],
         ];
-        let (head, fallback) = head_of(scene_input(&session, &saved), player);
+        let (head, fallback) = head_of(input, id);
         assert_eq!(fallback, None, "the saved chain's legs share their edges");
         let at = [head[0] as f64 / 16.0, head[1] as f64 / 16.0];
         assert!(
             pieces
                 .iter()
                 .any(|piece| inside(at, &saved.piece(*piece).expect("piece").corners)),
-            "tick {}: head {at:?} off pieces {pieces:?}",
-            session.tick()
+            "tick {tick}, train {id}: head {at:?} off pieces {pieces:?}"
         );
+    };
+    let (mut checked, mut competitor_checked) = (0, 0);
+    for _ in 0..12 {
+        let Some(train) = session.player_train() else {
+            break;
+        };
+        check(
+            &train.movement,
+            player,
+            scene_input(&session, &saved),
+            session.tick(),
+        );
+        if let Some(competitor) = session.competitor_train() {
+            check(
+                &competitor.movement,
+                COMPETITOR_TRAIN_ID,
+                scene_input(&session, &saved),
+                session.tick(),
+            );
+            competitor_checked += 1;
+        }
         checked += 1;
         session.step_ticks(5);
     }
+    assert!(competitor_checked > 0, "the competitor's train was drawn");
     assert!(checked >= 6, "the train ran for several checks: {checked}");
 }
 

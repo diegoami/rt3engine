@@ -25,7 +25,7 @@ use crate::scene::{
     Fallback, PlayerPathInput, SavedPieceInput, SceneInput, TerrainInput, TrainInput,
 };
 use crate::WorldPoint;
-use engine::movement::{Path, Pose};
+use engine::movement::{Movement, Path, Pose};
 use engine::schedule::Train;
 use engine::session::{Session, BUILT_PIECE_BASE};
 use rt3_kit::rail::track_footprint;
@@ -243,14 +243,35 @@ pub fn train_placement(
 }
 
 fn train_input(id: usize, train: &Train, saved: &SavedTrack) -> Option<TrainInput> {
-    let movement = &train.movement;
-    let (centre_line, head, fallback) = train_placement(&movement.path, movement.pose(), saved)?;
+    placed_train(id, &train.movement, 1 + train.consist.cars.len(), saved)
+}
+
+/// The scene input of one train of `vehicles` vehicles from its movement:
+/// its world centre line, its head's fraction along it, and its fallback.
+/// `None` when the path names a saved piece the track does not have.
+pub fn placed_train(
+    id: usize,
+    movement: &Movement,
+    vehicles: usize,
+    saved: &SavedTrack,
+) -> Option<TrainInput> {
+    let pose = movement.pose();
+    let (centre_line, head, fallback) = train_placement(&movement.path, pose, saved)?;
     let total = line_length(&centre_line);
+    // At the end the head is the last centre exactly, not a sum of legs
+    // divided by the line's length (round 2 of PR 190).
+    let fraction = if pose.at_end {
+        1.0
+    } else if total > 0.0 {
+        (head / total).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     Some(TrainInput {
         id,
-        fraction: if total > 0.0 { head / total } else { 0.0 },
+        fraction,
         centre_line,
-        vehicles: 1 + train.consist.cars.len(),
+        vehicles,
         fallback,
     })
 }
