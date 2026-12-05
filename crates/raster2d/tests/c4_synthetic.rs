@@ -116,7 +116,11 @@ fn a_saved_piece_draws_the_same_from_any_first_corner() {
         [3, 2, 1, 0],
         [0, 3, 2, 1],
     ] {
-        assert_eq!(frame_hash_hex(&frame(&order)), frame_hash_hex(&base), "{order:?}");
+        assert_eq!(
+            frame_hash_hex(&frame(&order)),
+            frame_hash_hex(&base),
+            "{order:?}"
+        );
     }
 }
 
