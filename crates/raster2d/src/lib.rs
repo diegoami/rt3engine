@@ -50,6 +50,20 @@ pub mod palette {
     pub const BADGE_CONFIRMED: Rgb = [40, 170, 90];
     pub const LOCOMOTIVE: Rgb = [40, 56, 160];
     pub const CAR: Rgb = [240, 200, 48];
+    /// The fallback badge's colour, one per reason (round 1 of PR 190);
+    /// its glyph names the reason too (`fallback_glyph`).
+    pub const FALLBACK_NO_SHARED_EDGE: Rgb = [216, 72, 200];
+    pub const FALLBACK_NOT_CONVEX: Rgb = [240, 112, 32];
+    pub const FALLBACK_ANCHOR_OUTSIDE: Rgb = [40, 208, 224];
+
+    pub fn fallback(reason: client_core::scene::Fallback) -> Rgb {
+        use client_core::scene::Fallback;
+        match reason {
+            Fallback::NoSharedEdge => FALLBACK_NO_SHARED_EDGE,
+            Fallback::NotConvex => FALLBACK_NOT_CONVEX,
+            Fallback::AnchorOutside => FALLBACK_ANCHOR_OUTSIDE,
+        }
+    }
 }
 
 /// A camera the renderer cannot draw.
@@ -194,103 +208,33 @@ fn edge(a: [i64; 2], b: [i64; 2], p: [i64; 2]) -> i128 {
     d(0, b) * d(1, p) - d(1, b) * d(0, p)
 }
 
-/// The general tie rule for a sample exactly on an edge: it belongs to the
-/// edge only for one of the two directions an edge can be traversed in. Two
-/// triangles of the same winding traverse a shared edge in opposite
-/// directions, so a sample on it is drawn exactly once.
-fn owns_ties(a: [i64; 2], b: [i64; 2]) -> bool {
-    let d = [b[0] - a[0], b[1] - a[1]];
-    d[1] > 0 || (d[1] == 0 && d[0] < 0)
-}
-
-/// Fills a screen triangle (subpixel corners) whose edges `corners[k] →
-/// corners[k + 1]` own the samples exactly on them as `owned[k]` says: a
-/// pixel is drawn when its centre is strictly inside every edge or on an
-/// owned one. The result does not depend on the winding. Coordinates are
-/// clamped to `±COORDINATE_LIMIT`; a degenerate triangle draws nothing.
-fn fill_triangle_owned(
-    frame: &mut Frame,
-    corners: [[i64; 2]; 3],
-    owned: [bool; 3],
-    shade: &dyn Fn(i64, i64) -> Option<Rgb>,
-) {
-    let [a, mut b, mut c] = corners.map(clamp_coordinate);
-    let mut owned = owned;
-    let area = edge(a, b, c);
-    if area == 0 {
-        return;
-    }
-    if area < 0 {
-        // Swapping b and c reverses every edge: edge {a, b} becomes the
-        // last, edge {c, a} the first.
-        std::mem::swap(&mut b, &mut c);
-        owned = [owned[2], owned[1], owned[0]];
-    }
-    let min = |i: usize| a[i].min(b[i]).min(c[i]);
-    let max = |i: usize| a[i].max(b[i]).max(c[i]);
-    let x0 = (min(0).div_euclid(SUB) - 1).max(0);
-    let y0 = (min(1).div_euclid(SUB) - 1).max(0);
-    let x1 = (max(0).div_euclid(SUB) + 1).min(i64::from(frame.width) - 1);
-    let y1 = (max(1).div_euclid(SUB) + 1).min(i64::from(frame.height) - 1);
-    let edges = [(a, b, owned[0]), (b, c, owned[1]), (c, a, owned[2])];
-    for y in y0..=y1 {
-        for x in x0..=x1 {
-            let p = [x * SUB + SUB / 2, y * SUB + SUB / 2];
-            let inside = edges.iter().all(|&(from, to, owns)| {
-                let value = edge(from, to, p);
-                value > 0 || (value == 0 && owns)
-            });
-            if inside {
-                if let Some(colour) = shade(x, y) {
-                    frame.set(x, y, colour);
-                }
-            }
-        }
-    }
-}
-
-/// Fills a screen triangle under the general tie rule, so triangles that
-/// share an edge draw each pixel on it once.
-pub fn fill_triangle(
-    frame: &mut Frame,
-    corners: [[i64; 2]; 3],
-    shade: &dyn Fn(i64, i64) -> Option<Rgb>,
-) {
-    let [a, mut b, mut c] = corners.map(clamp_coordinate);
-    if edge(a, b, c) < 0 {
-        std::mem::swap(&mut b, &mut c);
-    }
-    let owned = [owns_ties(a, b), owns_ties(b, c), owns_ties(c, a)];
-    fill_triangle_owned(frame, [a, b, c], owned, shade);
-}
-
-/// Fills a convex polygon as a fan of triangles from its first corner.
-pub fn fill_convex(
+/// Fills a polygon, its corners given in order around it (either way), by
+/// the **nonzero winding rule**, sampled at pixel centres in integers: a
+/// pixel is drawn when the polygon's boundary winds around its centre.
+/// Coverage depends only on the corners as a cycle, so it is the same from
+/// any first corner and in either direction, and it is defined for any
+/// polygon, including one that rounding to fixed point and subpixels has
+/// made concave or crossed. A degenerate polygon (all corners on a line)
+/// draws nothing.
+///
+/// **Tie rule**, the one rule for every fill: a sample exactly on an edge is
+/// counted by the half-open crossing rule. An edge counts when the sample's
+/// row is in `[lower end, upper end)` of the edge and the edge is strictly
+/// to the sample's right. So of two adjacent polygons, whatever their
+/// kinds, exactly one draws a sample in the interior of their common edge
+/// (the one to its right, or below it for a horizontal edge). A sample
+/// exactly on a shared corner, an edge's excluded end, may be drawn by
+/// neither. Coordinates are clamped to `±COORDINATE_LIMIT`, and the edge
+/// tests are 128-bit.
+pub fn fill_polygon(
     frame: &mut Frame,
     corners: &[[i64; 2]],
     shade: &dyn Fn(i64, i64) -> Option<Rgb>,
 ) {
-    for pair in corners.windows(2).skip(1) {
-        fill_triangle(frame, [corners[0], pair[0], pair[1]], shade);
+    if corners.len() < 3 {
+        return;
     }
-}
-
-/// Fills a quadrilateral, its corners given in order around it (either
-/// way), by the **nonzero winding rule**, sampled at pixel centres in
-/// integers: a pixel is drawn when the quad's boundary winds around its
-/// centre. Coverage depends only on the corners as a cycle, so it is the
-/// same from any first corner and in either direction, and it is defined
-/// for any quad, including one that rounding to fixed point and subpixels
-/// has made concave or crossed.
-///
-/// A sample exactly on an edge is counted by the half-open crossing rule: an
-/// edge counts when the sample's row is in `[lower end, upper end)` of the
-/// edge and the edge is strictly to the sample's right. So of two quads that
-/// share an edge, exactly one draws a sample on it (the one to its right, or
-/// below it for a horizontal edge). Coordinates are clamped to
-/// `±COORDINATE_LIMIT`, and the edge tests are 128-bit.
-pub fn fill_quad(frame: &mut Frame, quad: [[i64; 2]; 4], shade: &dyn Fn(i64, i64) -> Option<Rgb>) {
-    let q = quad.map(clamp_coordinate);
+    let q: Vec<[i64; 2]> = corners.iter().copied().map(clamp_coordinate).collect();
     let min = |i: usize| q.iter().map(|corner| corner[i]).min().unwrap_or(0);
     let max = |i: usize| q.iter().map(|corner| corner[i]).max().unwrap_or(0);
     let x0 = (min(0).div_euclid(SUB) - 1).max(0);
@@ -301,8 +245,8 @@ pub fn fill_quad(frame: &mut Frame, quad: [[i64; 2]; 4], shade: &dyn Fn(i64, i64
         for x in x0..=x1 {
             let p = [x * SUB + SUB / 2, y * SUB + SUB / 2];
             let mut winding = 0i32;
-            for k in 0..4 {
-                let (a, b) = (q[k], q[(k + 1) % 4]);
+            for k in 0..q.len() {
+                let (a, b) = (q[k], q[(k + 1) % q.len()]);
                 // Screen y grows downwards: an edge with a[1] <= p[1] <
                 // b[1] crosses the sample's row, and edge > 0 puts the
                 // crossing strictly right of it; the other direction
@@ -320,6 +264,20 @@ pub fn fill_quad(frame: &mut Frame, quad: [[i64; 2]; 4], shade: &dyn Fn(i64, i64
             }
         }
     }
+}
+
+/// Fills a screen triangle (subpixel corners) by [`fill_polygon`]'s rule.
+pub fn fill_triangle(
+    frame: &mut Frame,
+    corners: [[i64; 2]; 3],
+    shade: &dyn Fn(i64, i64) -> Option<Rgb>,
+) {
+    fill_polygon(frame, &corners, shade);
+}
+
+/// Fills a quadrilateral by [`fill_polygon`]'s rule.
+pub fn fill_quad(frame: &mut Frame, quad: [[i64; 2]; 4], shade: &dyn Fn(i64, i64) -> Option<Rgb>) {
+    fill_polygon(frame, &quad, shade);
 }
 
 /// An integer line between two subpixel points' pixels. Step `i` (from 0
@@ -384,6 +342,33 @@ fn square(frame: &mut Frame, at: [i64; 2], half: i64, colour: Rgb) {
     for dy in -half..=half {
         for dx in -half..=half {
             frame.set(x + dx, y + dy, colour);
+        }
+    }
+}
+
+/// Whether pixel `(dx, dy)` of a 5 × 5 fallback badge (offsets −2 to 2
+/// from its centre) is drawn: the reason is named by shape as well as by
+/// colour, since colour is never the only channel (design section 7; round
+/// 2 of PR 190). `NoSharedEdge` is a hollow square (a gap in the middle),
+/// `NotConvex` a diagonal cross, `AnchorOutside` a plus.
+pub fn fallback_glyph(reason: client_core::scene::Fallback, dx: i64, dy: i64) -> bool {
+    use client_core::scene::Fallback;
+    match reason {
+        Fallback::NoSharedEdge => dx.abs() == 2 || dy.abs() == 2,
+        Fallback::NotConvex => dx.abs() == dy.abs(),
+        Fallback::AnchorOutside => dx == 0 || dy == 0,
+    }
+}
+
+/// Draws a fallback badge centred at `at` (subpixels): its glyph in its
+/// colour.
+fn fallback_badge(frame: &mut Frame, at: [i64; 2], reason: client_core::scene::Fallback) {
+    let [x, y] = clamp_coordinate(at).map(|value| value.div_euclid(SUB));
+    for dy in -2..=2 {
+        for dx in -2..=2 {
+            if fallback_glyph(reason, dx, dy) {
+                frame.set(x + dx, y + dy, palette::fallback(reason));
+            }
         }
     }
 }
@@ -598,7 +583,7 @@ fn draw_item(frame: &mut Frame, camera: &Camera, rules: DrawRules, item: &Item) 
                 match orientation {
                     Orientation::Corroborated => {
                         outline(frame, &corners, palette::OUTLINE, &|_| true, true);
-                        fill_convex(frame, &project(notch), &solid(palette::NOTCH));
+                        fill_polygon(frame, &project(notch), &solid(palette::NOTCH));
                     }
                     Orientation::Declared => {
                         outline(
@@ -634,29 +619,42 @@ fn draw_item(frame: &mut Frame, camera: &Camera, rules: DrawRules, item: &Item) 
                 square(frame, camera.project(*centre), 2, palette::STATION_MARKER);
             }
         }
-        Item::Train { head, vehicles, .. } => {
+        Item::Train {
+            head,
+            vehicles,
+            fallback,
+            ..
+        } => {
             if rules.consists {
-                for (index, quad) in vehicles.iter().enumerate() {
+                for (index, vehicle) in vehicles.iter().enumerate() {
                     let colour = if index == 0 {
                         palette::LOCOMOTIVE
                     } else {
                         palette::CAR
                     };
-                    fill_quad(frame, project4(quad), &solid(colour));
+                    for quad in vehicle {
+                        fill_quad(frame, project4(quad), &solid(colour));
+                    }
                 }
                 // A locomotive that covers no pixel of the frame (none at
                 // the line's start, or one too short or thin to reach a
                 // pixel centre) leaves the head dot to keep the train
                 // visible (rounds 3 and 4 of PR 187).
                 let drawn = std::cell::Cell::new(0u32);
-                if let Some(locomotive) = vehicles.first() {
-                    fill_quad(frame, project4(locomotive), &|_, _| {
+                for quad in vehicles.first().into_iter().flatten() {
+                    fill_quad(frame, project4(quad), &|_, _| {
                         drawn.set(drawn.get() + 1);
                         None
                     });
                 }
                 if drawn.get() == 0 {
                     square(frame, camera.project(*head), 1, palette::LOCOMOTIVE);
+                }
+                if let Some(reason) = fallback {
+                    // The fallback badge (design section 2, item 7), drawn
+                    // last so the consist cannot hide it.
+                    let [x, y] = camera.project(*head);
+                    fallback_badge(frame, [x, y - 5 * SUB], *reason);
                 }
             } else if rules.train_dots {
                 square(frame, camera.project(*head), 1, palette::LOCOMOTIVE);
@@ -1048,6 +1046,154 @@ mod tests {
     }
 
     #[test]
+    fn a_triangle_and_a_quad_share_an_edge_like_two_quads() {
+        // #188 (round 5 of PR 187): the triangle and the quad used opposite
+        // tie rules, so a sample on their shared edge was drawn by neither,
+        // or by both. One rule now: exactly one, either side.
+        for (quad, triangle) in [
+            (
+                [[8, 8], [24, 8], [24, 56], [8, 56]],
+                [[24, 8], [56, 24], [24, 56]],
+            ),
+            (
+                [[24, 8], [56, 8], [56, 56], [24, 56]],
+                [[24, 8], [24, 56], [8, 24]],
+            ),
+        ] {
+            let counts = coverage(4, 4, &|frame, shade| {
+                fill_quad(frame, quad, shade);
+                fill_triangle(frame, triangle, shade);
+            });
+            // Pixel (1, 1) has its centre (24, 24) on the shared edge.
+            assert_eq!(counts[4 + 1], 1, "{quad:?} {triangle:?}");
+            assert!(counts.iter().all(|count| *count <= 1), "{counts:?}");
+        }
+    }
+
+    #[test]
+    fn a_fallback_train_carries_its_reason_badge_at_z2_and_z3() {
+        use client_core::scene::{build, Fallback, SceneInput, TrainInput};
+        let frame = |px_per_cell: u32, fallback: Option<Fallback>| {
+            let camera = Camera::new([0.0, 0.0], px_per_cell, 64, 64).expect("camera");
+            let scene = build(&SceneInput {
+                trains: vec![TrainInput {
+                    id: 1,
+                    centre_line: vec![[-40.0, 0.0], [40.0, 0.0]],
+                    fraction: 0.5,
+                    vehicles: 2,
+                    fallback,
+                }],
+                ..SceneInput::default()
+            });
+            render(&scene, &camera).rgba
+        };
+        let positions = |rgba: &[u8], colour: Rgb| -> Vec<usize> {
+            rgba.chunks(4)
+                .enumerate()
+                .filter(|(_, pixel)| pixel[..3] == colour)
+                .map(|(index, _)| index)
+                .collect()
+        };
+        let reasons = [
+            Fallback::NoSharedEdge,
+            Fallback::NotConvex,
+            Fallback::AnchorOutside,
+        ];
+        let colours = reasons.map(palette::fallback);
+        assert!(
+            colours[0] != colours[1] && colours[1] != colours[2] && colours[0] != colours[2],
+            "one colour per reason"
+        );
+        for px_per_cell in [32, 64] {
+            // Each reason draws its own glyph in its own colour and nothing
+            // in the others': the badge names the reason by shape and by
+            // colour (rounds 1 and 2 of PR 190).
+            let mut shapes = Vec::new();
+            for (reason, own) in reasons.iter().zip(colours) {
+                let rgba = frame(px_per_cell, Some(*reason));
+                for colour in colours.iter().filter(|colour| **colour != own) {
+                    assert!(positions(&rgba, *colour).is_empty(), "{reason:?}");
+                }
+                let drawn = positions(&rgba, own);
+                let glyph = (-2..=2i64)
+                    .flat_map(|dy| (-2..=2i64).map(move |dx| (dx, dy)))
+                    .filter(|&(dx, dy)| fallback_glyph(*reason, dx, dy))
+                    .count();
+                assert_eq!(drawn.len(), glyph, "{reason:?}");
+                // The shape relative to its own first pixel.
+                let shape: Vec<(i64, i64)> = drawn
+                    .iter()
+                    .map(|index| {
+                        let (x, y) = ((index % 64) as i64, (index / 64) as i64);
+                        (x - (drawn[0] % 64) as i64, y - (drawn[0] / 64) as i64)
+                    })
+                    .collect();
+                shapes.push(shape);
+            }
+            assert!(
+                shapes[0] != shapes[1] && shapes[1] != shapes[2] && shapes[0] != shapes[2],
+                "one shape per reason"
+            );
+            let plain = frame(px_per_cell, None);
+            assert!(colours
+                .iter()
+                .all(|colour| positions(&plain, *colour).is_empty()));
+        }
+    }
+
+    #[test]
+    fn a_bent_locomotive_counts_all_its_quads_before_the_head_dot() {
+        // Round 1 of PR 190: a locomotive is several quads when it spans a
+        // bend. Here its first quad (half a unit before the bend) covers no pixel
+        // centre and its others do, so no head dot is drawn: every
+        // locomotive pixel is one of its quads'.
+        use client_core::scene::{build, SceneInput, TrainInput};
+        let camera = Camera::new([1.0, 12.0], 32, 64, 64).expect("camera");
+        let scene = build(&SceneInput {
+            trains: vec![TrainInput {
+                id: 1,
+                centre_line: vec![[0.0, 0.0], [1.0, 0.0], [1.0, 23.5]],
+                fraction: 1.0,
+                vehicles: 1,
+                fallback: None,
+            }],
+            ..SceneInput::default()
+        });
+        let Item::Train { vehicles, .. } = &scene.items[0] else {
+            panic!("a train")
+        };
+        let covered = |quads: &[[FixedPoint; 4]]| {
+            let mut mask = vec![false; 64 * 64];
+            let mut frame = Frame::new(64, 64, palette::BACKGROUND);
+            let cell = std::cell::RefCell::new(&mut mask);
+            for quad in quads {
+                fill_quad(
+                    &mut frame,
+                    quad.map(|point| camera.project(point)),
+                    &|x, y| {
+                        cell.borrow_mut()[(y * 64 + x) as usize] = true;
+                        None
+                    },
+                );
+            }
+            mask
+        };
+        assert_eq!(vehicles[0].len(), 2);
+        assert!(
+            covered(&vehicles[0][..1]).iter().all(|c| !c),
+            "first quad covers none"
+        );
+        let mask = covered(&vehicles[0]);
+        assert!(mask.iter().any(|c| *c));
+        let frame = render(&scene, &camera);
+        for (index, pixel) in frame.rgba.chunks(4).enumerate() {
+            if pixel[..3] == palette::LOCOMOTIVE {
+                assert!(mask[index], "pixel {index} outside the locomotive");
+            }
+        }
+    }
+
+    #[test]
     fn quads_sharing_an_edge_draw_each_pixel_once() {
         // A square cut by a vertical, a horizontal and a slanted edge, its
         // corners on pixel centres so samples fall exactly on every edge:
@@ -1095,6 +1241,7 @@ mod tests {
                         centre_line: vec![[-46.0, 0.0], [46.0, 0.0]],
                         fraction,
                         vehicles: 1,
+                        fallback: None,
                     }],
                     ..SceneInput::default()
                 });

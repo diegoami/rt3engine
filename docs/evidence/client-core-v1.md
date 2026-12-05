@@ -30,12 +30,16 @@ snapping rules are open (gaps G4 and G8).
 
 ```text
 client-core v0.1.0 (path)
-└── engine v0.1.0 (path)
-    └── rt3-kit v0.1.0 (path)
+├── engine v0.1.0 (path)
+│   └── rt3-kit v0.1.0 (path)
+└── rt3-kit v0.1.0 (path)
 ```
 
 No graphics or window crate. `the_core_depends_on_no_graphics_or_window_crate`
-pins the manifest's one dependency.
+pins the manifest's two dependencies, both workspace crates. `rt3-kit` (the
+formats, already under `engine`) became direct in C4 slice 2 (#189): the
+scene from a session reads the saved pieces' corners from the save's track
+collection (`session_scene::SavedTrack::from_collection`).
 
 ## Declared constants
 

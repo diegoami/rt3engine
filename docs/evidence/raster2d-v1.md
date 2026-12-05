@@ -36,9 +36,9 @@ file. No rendering is claimed to match the original.
   [`crates/raster2d/scenarios/c4-synthetic.txt`](../../crates/raster2d/scenarios/c4-synthetic.txt)
   holds C4's scenario.
 
-The input comes from a scenario in this slice and from a session in the next
-(the save's terrain, saved track, player track, and trains placed by the
-#149 pose contract).
+The input comes from a scenario (slice 1) or from a session (slice 2, #189:
+the save's terrain, saved track, player track, and trains placed by the
+#149 pose contract; see *The scene from a session*).
 
 ## Why the frame is the same on every platform
 
@@ -49,8 +49,8 @@ owner's Windows host.
   - Projection is integer multiplication and floor division to 1/16-pixel
     steps: `sx = ⌊(x − x₀)·k·16 / (92·16)⌋ + width·8`, and likewise `sy`
     with `z₀ − z`, so the view is north-up.
-  - Triangles are filled with 128-bit integer edge functions, sampled at
-    pixel centres.
+  - Polygons (quads, triangles, the notch) are filled by one integer
+    winding rule with 128-bit edge tests, sampled at pixel centres.
   - Terrain is classified per pixel: the pixel centre's cell coordinates
     are computed exactly, as 128-bit integers over one common denominator
     (*Drawing rules*, *Terrain*).
@@ -187,20 +187,26 @@ neither carries a line:
   frame follows the exact rule. Land triangles are shaded by their rise along
   `x` and `z`, brighter when they face north-west: level
   `clamp(176 + (gx − gz)/2, 80, 255)` over 176 of the land colour.
-- **Quads.** Every quad (saved pieces, player bands, footprints and their
-  badges, vehicles) is filled by `fill_quad` under the **nonzero winding
-  rule**, sampled at pixel centres in integers: a pixel is drawn when the
+- **Fills.** Every quad (saved pieces, player bands, footprints and their
+  badges, vehicles) and every triangle (the notch) is filled by
+  `fill_polygon` (`fill_quad` and `fill_triangle` are its fixed-size forms)
+  under the **nonzero winding rule**, sampled at pixel centres in integers: a pixel is drawn when the
   quad's boundary winds around its centre. Coverage therefore depends only
   on the corners as a cycle (the same from any first corner and in either
   direction), and it is defined for any quad. Rounding a convex world quad
   to fixed point and subpixels can make it concave or even crossed; it is
   still drawn one way, whatever the corner order. A thin quad may cover no
   pixel centre at all.
-- **Tie rule** (quads). A sample exactly on a quad's edge is counted by the
-  half-open crossing rule: an edge counts when the sample's row is in
-  `[lower end, upper end)` of the edge and the edge is strictly to the
-  sample's right. Of two quads sharing an edge, exactly one draws a sample
-  on it.
+- **Tie rule**, one for every fill (since #188: triangles had their own
+  rule until then, so a triangle beside a quad could leave a sample on
+  their shared edge to both or neither). A sample exactly on an edge is
+  counted by the half-open crossing rule: an edge counts when the sample's
+  row is in `[lower end, upper end)` of the edge and the edge is strictly
+  to the sample's right. Of two adjacent polygons, whatever their kinds,
+  exactly one draws a sample in the interior of their common edge. A
+  sample exactly on a shared corner (an edge's excluded end) may be drawn
+  by neither. The rule is the polygon fills'; terrain is classified per
+  pixel by its own rule (*Terrain*).
 - **Saved track**: each quad filled in solid brown (from Z1).
 - **Player track** (declared style, design section 2, item 6): a hatched
   band 12 units wide under a one-pixel centre line.
@@ -217,17 +223,26 @@ neither carries a line:
   - **The front is local +X** until C1 fixes it.
 - **Trains** (declared placement): vehicles 24 units long, 4 apart and 10
   wide. The head is at `fraction` of the centre line's length, and each
-  vehicle is the straight quad between its back and front points on the
-  line. A car that would start before the line is not drawn; the
+  vehicle is the band 10 units wide along the centre line between its
+  back and front points: one quad per straight stretch it covers, so a
+  vehicle across a bend follows both legs, and a locomotive at a path's
+  end faces along the last leg. (Until the fix for round 1 of PR 190 a vehicle was
+  the chord between its ends, which faced across a bend.) The quads of
+  one vehicle meet at the bend's vertex, leaving a small wedge on the
+  bend's outer side. A car that would start before the line is not drawn; the
   locomotive is shortened to start at the line's start instead, so a train
   is never invisible. When the locomotive covers no pixel of the frame (no
   locomotive at the line's start itself, or one too short or thin to reach
   a pixel centre), Z2 and Z3 draw the head as Z1's 3-pixel dot. The
   locomotive is blue and the cars are yellow.
-- **Tie rule** (triangles: the notch). A pixel whose centre lies exactly
-  on a triangle edge belongs to that edge for only one of its two
-  directions. Triangles are normalised to one winding, so a shared edge is
-  traversed in opposite directions and each pixel on it is drawn once.
+- **Fallback badge** (Z2 and Z3): a train whose head's leg fell back to
+  the straight segment between centres (see *The scene from a session*)
+  carries a 5 × 5 badge centred 5 pixels above its head. Its glyph and
+  its colour both name the reason, since colour is never the only channel
+  (design section 7): a hollow square in magenta (`216, 72, 200`) for
+  `NoSharedEdge`, a diagonal cross in orange (`240, 112, 32`) for
+  `NotConvex`, a plus in cyan (`40, 208, 224`) for `AnchorOutside`
+  (`fallback_glyph`, `palette::fallback`). A scenario's trains carry none.
 
 ## The frame hash
 
@@ -247,10 +262,12 @@ pixels. It holds:
   orientation, declared extent);
 - a three-vehicle train on the player path.
 
-**Golden hash: `4983ca02e04c03fe88c1f7fc49efbcd3d1e2d932180dbd9babda31a07057a670`**
+**Golden hash: `be881dbfdd6b0238026b77d7e9a514057d8a87cfa81da5ecef74ea9c9561bb63`**
 (Linux, x86_64). The frame was inspected before the hash was pinned, and so
 were the same scenario's frames at 2, 8 and 64 px per cell. Each element is
 where the scenario puts it, in the style its tags and the zoom give it.
+Re-pinned in PR 190 (the fix for round 1, `80aff41`; accepted by the owner
+after round 2) after a three-pixel change (*The scene from a session*).
 
 ## Checks
 
@@ -285,8 +302,8 @@ skip. The scenario is compiled into the test.
 - `a_saved_piece_draws_the_same_from_any_first_corner`: the round 3 quad
   (convex in world units, with a corner that rounding makes reflex), the
   round 4 quad (which projection makes crossed) and a square are each
-  parsed, built and drawn from each of their four corners and in both
-  directions, alone and with a player path through them, and each gives
+  parsed, built and drawn from all eight corner orders (each of the four
+  first corners, in both directions), alone and with a player path through them, and each gives
   one frame.
 - `terrain_matches_engine.rs`, `terrain_pixels_follow_the_engine_at_any_pan`:
   on a 5 × 6 heightfield with scattered water, at every zoom and at 36
@@ -305,7 +322,13 @@ Unit tests:
 
 - **`raster2d`:**
   - shared edges drawn exactly once, for both diagonals of a square and a
-    four-triangle fan, with samples exactly on every edge;
+    four-triangle fan, with samples exactly on every edge, and for a
+    triangle beside a quad on either side
+    (`a_triangle_and_a_quad_share_an_edge_like_two_quads`, #188);
+  - each fallback reason's badge drawn at Z2 and Z3 as its own glyph in
+    its own colour, none of the others' colours, three distinct colours
+    and three distinct shapes, and no badge without a fallback
+    (`a_fallback_train_carries_its_reason_badge_at_z2_and_z3`);
   - a degenerate triangle draws nothing;
   - extreme coordinates: triangles across the whole `i64` range draw without
     overflow, a line a million pixels off the frame visits no step, and one
@@ -423,15 +446,154 @@ And after round 4, each caught:
 - the first corner as a saved piece's anchor
   (`a_saved_piece_draws_the_same_from_any_first_corner`, with the path).
 
+## The scene from a session (slice 2, #189)
+
+`client_core::session_scene::scene_input(session, saved)` builds the
+`SceneInput` a session holds:
+
+- **terrain:** `session.world().terrain`;
+- **saved track:** every record of the save's track collection, in record
+  order, read by `SavedTrack::from_collection` through
+  `rt3_kit::rail::track_footprint` (corner components 0 and 2 are world `x`
+  and `z`). Record order is the graph's piece order
+  (`TrackGraph::from_collection`), so a path's graph index finds its quad
+  without a slot lookup; the quad keeps its slot for the painter's order;
+- **player track:** the network's committed paths;
+- **trains:** the player's train under its id and the competitor's under
+  `COMPETITOR_TRAIN_ID` (`usize::MAX`, declared). A train whose path names
+  a piece the save does not have is left out;
+- **footprints:** none (C5).
+
+**The #149 pose contract** (`docs/m9-client-ui.md` section 2, item 7). The
+engine exposes `Movement::pose()`: the leg (`segment`), the fraction along
+it on the movement model's own lengths, and `at_end`. `Movement::position()`
+is unchanged and now computed from the pose; for a saved path it is the
+legacy tuple (anchor `x`, anchor `z`, first corner `x`) and is never read as
+`[x, y, z]`. The client maps the pose onto world geometry:
+
+- a saved piece's centre is its anchor read as world `(x, z)`; a built
+  vertex (`>= BUILT_PIECE_BASE`) is its own path point;
+- a leg between two saved pieces runs centre → midpoint of the edge the
+  two quads share → centre. Two quads share an edge when one's edge has
+  both ends **equal** to one of the other's: the save stores a shared
+  corner as the same values in both records (true of every leg of the
+  populated save's route), and a tolerance would hide a real gap;
+- **fallback**, checked in this order: a quad that is not strictly convex
+  (`NotConvex`), an anchor outside its quad (`AnchorOutside`), quads that
+  share no edge (`NoSharedEdge`). The leg is then the straight segment
+  between centres, and the train carries the badge;
+- a leg with a built vertex is the straight declared segment, with no
+  badge;
+- the head is at the pose's fraction of **its own leg's** world length,
+  after the whole world length of the earlier legs; the vehicles follow
+  the whole path's world centre line back across earlier legs. The badge
+  is the head's leg's.
+
+Checks (`crates/client-core/tests/session_scene.rs`):
+
+- `the_design_pair_draws_the_train_at_the_shared_edge`: the design's pair
+  at (10, 100) and (40, 100), legacy third values −5 and 25, at fraction
+  0.5 puts the head at (25, 100), where `position()` read as `x, z` would
+  give (25, 10);
+- `at_the_end_the_head_is_the_last_centre`: (40, 100);
+- `a_leg_falls_back_by_name`: each reason in turn (a gap, a crossed quad,
+  a moved anchor), and a built vertex's straight leg with no badge;
+- `a_fallback_reaches_the_scene`: the badge's reason reaches `Item::Train`;
+- `at_the_end_a_rounding_boundary_still_gives_the_last_anchor`: the
+  reviewer's parallelograms from round 3, where subtracting the walked
+  length rounded the end short; `point_along` now compares a distance
+  with each segment's cumulative end, the same sum as the line's length;
+- `at_the_end_of_a_bent_route_the_head_is_the_last_anchor_exactly`: at
+  the path's end the head is the last anchor's fixed point exactly. Until
+  round 2 of PR 190 the summed legs over the line's length left it one
+  step short. A train at its end now has fraction 1, and a point at a
+  segment's end is that end point;
+- `a_session_scene_carries_the_fallback_of_a_gapped_pair`: through
+  `scene_input` from a running session, a pair 2 units apart gives the
+  player's train `NoSharedEdge`;
+- `the_centre_line_bends_through_the_shared_edge`: a parallelogram
+  neighbour bends the leg at the shared edge's midpoint;
+- `the_fraction_applies_to_the_head_leg_only`: legacy leg lengths of
+  about 104 and 30 for world legs of 30 and 30; half way along the second
+  leg is world (55, 100);
+- `a_session_scene_places_its_train_by_pose_at_every_tick`: a running
+  session's train on the design pair, at every tick;
+- `the_saved_train_is_drawn_on_its_pieces` (install-backed; skips without
+  `RT3_HOME` and `RT3_TRACK_SAVE`): the populated save's train, resumed
+  on its saved route. Every leg of the route shares an edge exactly and
+  bends at it. At 12 checks 5 ticks apart, each running train has its head
+  inside one of its own leg's two quads (within 1/16 unit) and no
+  fallback. Trains are selected by id, not by painter order: the player's
+  at every check, and the competitor's (`COMPETITOR_TRAIN_ID`) whenever
+  it runs, at least once.
+
+`crates/client-core/src/scene.rs` adds
+`a_vehicle_across_a_bend_follows_both_legs`: a locomotive at the end of a
+bent path is three quads, the last along the last leg.
+
+Engine integration tests (`crates/engine/tests/movement.rs`):
+`the_pose_names_the_leg_and_the_fraction_along_it` (a zero-length leg,
+the end, beyond it, and `position()` at each),
+`a_one_point_path_is_at_its_end`, and
+`a_negative_distance_extrapolates_before_the_first_point`: `position()`
+keeps its interpolation for a distance set below zero, while the pose
+clamps to the start. `position()` returns what it returned before the
+pose for every distance on a path of two or more points (the session's
+movement); on a one-point path, where a negative distance used to panic,
+it now returns the point. `the_pose_fraction_stays_in_range_on_an_infinite_leg`:
+a leg of infinite length gives fraction 0, not NaN.
+
+**The golden frame changed in PR 190**, in the fix for round 1's
+finding 2 (`80aff41`), from
+`4983ca02…a670` to `be881dbf…bb63`, because vehicles now follow bends: the
+scenario's last car spans the player path's bend. #189 asked that the hash
+be kept; the owner accepted the re-pin after round 2. The frames differ in
+three pixels, all on that car at the bend (x 118–120, y 68–72).
+
+Mutations for slice 2, each caught: the leg drawn straight
+(`…bends…`, `a_leg_falls_back_by_name`); no `NoSharedEdge` badge; earlier
+legs not counted; fraction 0 at the end; no badge drawn; no anchor check;
+no convexity check.
+
+And after round 1 of PR 190, each caught:
+
+- a vehicle as the chord between its ends again
+  (`a_vehicle_across_a_bend_follows_both_legs`, the golden hash);
+- two reasons with one badge colour
+  (`a_fallback_train_carries_its_reason_badge_at_z2_and_z3`);
+- `position()` clamped below zero
+  (`a_negative_distance_extrapolates_before_the_first_point`);
+- a 0.01-unit tolerance for shared corners
+  (`a_gap_below_the_fixed_point_step_is_still_a_gap`);
+- the session's `TrainInput` dropping the reason
+  (`a_session_scene_carries_the_fallback_of_a_gapped_pair`);
+- the head dot decided on the locomotive's first quad only
+  (`a_bent_locomotive_counts_all_its_quads_before_the_head_dot`).
+
+And after round 2 of PR 190, each caught:
+
+- two reasons with one glyph
+  (`a_fallback_train_carries_its_reason_badge_at_z2_and_z3`);
+- a train at its end placed by the summed fraction
+  (`at_the_end_of_a_bent_route_the_head_is_the_last_anchor_exactly`);
+- the competitor's train left out of the scene
+  (`the_saved_train_is_drawn_on_its_pieces`, install-backed).
+
+And after round 3 of PR 190, each caught:
+
+- `point_along` subtracting the walked length before comparing with the
+  segment's end (`at_the_end_a_rounding_boundary_still_gives_the_last_anchor`);
+- the pose's NaN guard removed
+  (`the_pose_fraction_stays_in_range_on_an_infinite_leg`).
+
+The checks build a train's input with the production `placed_train`, so
+they exercise the same placement as a session.
+
 ## Not in this slice
 
 - Labels and text.
 - Overlays: rubber band, refusal marks, selection.
 - Z0 fitting (the host chooses 1 or 2 px per cell).
 - Picking.
-- The scene from a session (slice 2): the save's terrain, saved pieces by
-  slot, player paths from the network, and trains through the #149 pose
-  contract with its fallback badge. Also the install-backed "saved train on
-  its track" check.
 - The offscreen command and the Windows hash comparison (slice 3).
 - The live window (slice 4).

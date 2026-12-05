@@ -193,15 +193,31 @@ pub struct FootprintInput {
     pub extent: Extent,
 }
 
+/// Why a train's leg is drawn as the straight declared segment between two
+/// saved pieces' centres instead of through their shared edge (design
+/// section 2, item 7): the train may then sit off the drawn quads, and a
+/// badge says so.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Fallback {
+    /// The two pieces' quads share no edge.
+    NoSharedEdge,
+    /// A piece's quad is not convex.
+    NotConvex,
+    /// A piece's anchor lies outside its quad.
+    AnchorOutside,
+}
+
 /// A train on a centre line (the world geometry the #149 pose contract maps
 /// it to): its head at `fraction` of the line's length, with `vehicles`
-/// vehicles, the locomotive first, behind it.
+/// vehicles, the locomotive first, behind it; and the fallback of the leg
+/// its head is on, if that leg fell back.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrainInput {
     pub id: usize,
     pub centre_line: Vec<WorldPoint>,
     pub fraction: f64,
     pub vehicles: usize,
+    pub fallback: Option<Fallback>,
 }
 
 /// The world-model view the scene is built from.
@@ -248,14 +264,18 @@ pub enum Item {
         orientation: Orientation,
         extent: Extent,
     },
-    /// A train's head and its vehicles as quads, the locomotive first
-    /// (declared placement). The locomotive is shortened when the head is
-    /// less than a vehicle's length along the line; at the line's start it
-    /// has no quad, and only the head remains.
+    /// A train's head and its vehicles, the locomotive first (declared
+    /// placement). A vehicle is the band along the centre line between its
+    /// back and front: one quad per straight stretch of the line it covers,
+    /// so a vehicle across a bend follows both legs (round 1 of PR 190).
+    /// The locomotive is shortened when the head is less than a vehicle's
+    /// length along the line; at the line's start it has no quad, and only
+    /// the head remains.
     Train {
         id: usize,
         head: FixedPoint,
-        vehicles: Vec<[FixedPoint; 4]>,
+        vehicles: Vec<Vec<[FixedPoint; 4]>>,
+        fallback: Option<Fallback>,
     },
 }
 
@@ -354,6 +374,12 @@ fn band(a: WorldPoint, b: WorldPoint, half: f64) -> Option<[WorldPoint; 4]> {
 }
 
 /// The point at distance `at` along `line` (clamped to its ends).
+///
+/// `at` is compared with each segment's **cumulative end**, the same sum
+/// in the same order as [`line_length`], before anything is subtracted: a
+/// distance equal to a vertex's (the line's length, say) is that vertex
+/// exactly, whatever `at - walked` would round to (rounds 2 and 3 of PR
+/// 190).
 fn point_along(line: &[WorldPoint], at: f64) -> Option<WorldPoint> {
     let mut walked = 0.0;
     let mut last = None;
@@ -363,14 +389,35 @@ fn point_along(line: &[WorldPoint], at: f64) -> Option<WorldPoint> {
         let Some(direction) = unit(step) else {
             continue;
         };
-        if at <= walked + len {
-            let into = (at - walked).max(0.0);
+        let end = walked + len;
+        if at >= end {
+            if at == end {
+                return Some(pair[1]);
+            }
+        } else {
+            let into = (at - walked).clamp(0.0, len);
             return Some(add(pair[0], scale(direction, into)));
         }
-        walked += len;
+        walked = end;
         last = Some(pair[1]);
     }
     last.or_else(|| line.first().copied())
+}
+
+/// The centre line from distance `back` to distance `front` along `line`:
+/// the point at `back`, every vertex strictly between, the point at
+/// `front`.
+fn stretch(line: &[WorldPoint], back: f64, front: f64) -> Option<Vec<WorldPoint>> {
+    let mut points = vec![point_along(line, back)?];
+    let mut walked = 0.0;
+    for pair in line.windows(2) {
+        walked += length(sub(pair[1], pair[0]));
+        if walked > back && walked < front {
+            points.push(pair[1]);
+        }
+    }
+    points.push(point_along(line, front)?);
+    Some(points)
 }
 
 fn line_length(line: &[WorldPoint]) -> f64 {
@@ -458,17 +505,23 @@ fn train(input: &TrainInput) -> Item {
             }
             back = 0.0;
         }
-        let (Some(a), Some(b)) = (point_along(&line, back), point_along(&line, front)) else {
+        let Some(points) = stretch(&line, back, front) else {
             break;
         };
-        if let Some(quad) = band(a, b, VEHICLE_WIDTH / 2.0) {
-            vehicles.push(fixed_quad(quad));
+        let quads: Vec<[FixedPoint; 4]> = points
+            .windows(2)
+            .filter_map(|pair| band(pair[0], pair[1], VEHICLE_WIDTH / 2.0))
+            .map(fixed_quad)
+            .collect();
+        if !quads.is_empty() {
+            vehicles.push(quads);
         }
     }
     Item::Train {
         id: input.id,
         head: fixed_point(point_along(&line, head).unwrap_or([0.0, 0.0])),
         vehicles,
+        fallback: input.fallback,
     }
 }
 
@@ -628,6 +681,7 @@ mod tests {
                 centre_line: vec![[0.0, 0.0], [100.0, 0.0]],
                 fraction: 1.0,
                 vehicles: 2,
+                fallback: None,
             }],
             player_track: vec![PlayerPathInput {
                 path: 0,
@@ -691,6 +745,7 @@ mod tests {
                 centre_line: vec![[0.0, 0.0], [50.0, 0.0], [50.0, 100.0]],
                 fraction: 0.5,
                 vehicles: 3,
+                fallback: None,
             }],
             ..SceneInput::default()
         });
@@ -704,9 +759,47 @@ mod tests {
         assert_eq!(*head, fixed_point([50.0, 25.0]));
         assert_eq!(scene.items[0].anchor(), *head);
         assert_eq!(vehicles.len(), 2);
+        assert_eq!((vehicles[0].len(), vehicles[1].len()), (1, 1));
         let centre =
             |quad: &[FixedPoint; 4]| [(quad[0][0] + quad[2][0]) / 2, (quad[0][1] + quad[2][1]) / 2];
-        assert_eq!(centre(&vehicles[1]), [fixed_point([35.0, 0.0])[0], 0]);
+        assert_eq!(centre(&vehicles[1][0]), [fixed_point([35.0, 0.0])[0], 0]);
+    }
+
+    #[test]
+    fn a_vehicle_across_a_bend_follows_both_legs() {
+        // Round 1 of PR 190: a vehicle was the chord between its ends, so a
+        // locomotive at the end of a bent path faced across the turn. The
+        // locomotive ends at (40, 120): its last 20 units are on the last
+        // leg, along +z, and its first 4 before the bend, along +x.
+        let scene = build(&SceneInput {
+            trains: vec![TrainInput {
+                id: 1,
+                centre_line: vec![
+                    [10.0, 100.0],
+                    [25.0, 100.0],
+                    [40.0, 100.0],
+                    [40.0, 110.0],
+                    [40.0, 120.0],
+                ],
+                fraction: 1.0,
+                vehicles: 1,
+                fallback: None,
+            }],
+            ..SceneInput::default()
+        });
+        let Item::Train { head, vehicles, .. } = &scene.items[0] else {
+            panic!("a train")
+        };
+        assert_eq!(*head, fixed_point([40.0, 120.0]));
+        let quad = |a: WorldPoint, b: WorldPoint| fixed_quad(band(a, b, 5.0).expect("band"));
+        assert_eq!(
+            vehicles[0],
+            [
+                quad([36.0, 100.0], [40.0, 100.0]),
+                quad([40.0, 100.0], [40.0, 110.0]),
+                quad([40.0, 110.0], [40.0, 120.0]),
+            ]
+        );
     }
 
     #[test]
@@ -720,6 +813,7 @@ mod tests {
                     centre_line: vec![[-46.0, 0.0], [46.0, 0.0]],
                     fraction,
                     vehicles: 2,
+                    fallback: None,
                 }],
                 ..SceneInput::default()
             });
@@ -730,7 +824,11 @@ mod tests {
         };
         let quarter = vehicles(0.25);
         assert_eq!(quarter.len(), 1, "a shortened locomotive, no car");
-        let xs: Vec<i64> = quarter[0].iter().map(|corner| corner[0]).collect();
+        let xs: Vec<i64> = quarter[0]
+            .iter()
+            .flatten()
+            .map(|corner| corner[0])
+            .collect();
         assert_eq!(xs.iter().min(), Some(&to_fixed(-46.0)));
         assert_eq!(xs.iter().max(), Some(&to_fixed(-23.0)));
         assert!(vehicles(0.0).is_empty(), "at the start only the head");

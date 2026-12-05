@@ -247,3 +247,75 @@ fn joins_return_legs_without_duplicating_the_shared_endpoint() {
     assert!(path.through_points(&[1, 1]).is_none());
     assert!(path.through_points(&[3, 4]).is_none());
 }
+
+#[test]
+fn the_pose_names_the_leg_and_the_fraction_along_it() {
+    // #149: legs of 10, 0 and 30 units. The pose is the first leg whose end
+    // is at or beyond the distance; a zero-length leg is never chosen
+    // ahead of the one it ends, and `position()` interpolates the pose.
+    let path = Path::from_points(
+        vec![0, 1, 2, 3],
+        vec![
+            [0.0, 0.0, 0.0],
+            [10.0, 0.0, 0.0],
+            [10.0, 0.0, 0.0],
+            [10.0, 30.0, 0.0],
+        ],
+    )
+    .expect("path");
+    let mut movement = Movement::new(path);
+    for (distance, segment, fraction, at_end, point) in [
+        (0.0, 0, 0.0, false, [0.0, 0.0, 0.0]),
+        (5.0, 0, 0.5, false, [5.0, 0.0, 0.0]),
+        (10.0, 0, 1.0, false, [10.0, 0.0, 0.0]),
+        (25.0, 2, 0.5, false, [10.0, 15.0, 0.0]),
+        (40.0, 2, 1.0, true, [10.0, 30.0, 0.0]),
+        (99.0, 2, 1.0, true, [10.0, 30.0, 0.0]),
+    ] {
+        movement.distance = distance;
+        let pose = movement.pose();
+        assert_eq!(
+            (pose.segment, pose.fraction, pose.at_end),
+            (segment, fraction, at_end),
+            "{distance}"
+        );
+        let (piece, position) = movement.position();
+        assert_eq!(position, point, "{distance}");
+        assert_eq!(piece, if at_end { 3 } else { segment }, "{distance}");
+    }
+}
+
+#[test]
+fn a_negative_distance_extrapolates_before_the_first_point() {
+    // `position()` is unchanged from before the pose: a distance set below
+    // zero extrapolates along the first leg, while the pose clamps to its
+    // start (round 1 of PR 190).
+    let path = Path::from_points(vec![0, 1], vec![[10.0, 100.0, -5.0], [40.0, 100.0, 25.0]])
+        .expect("path");
+    let mut movement = Movement::new(path);
+    // Half a leg before the start (the leg is 30√2 long, legacy third
+    // values included).
+    movement.distance = -movement.path.length() / 2.0;
+    assert_eq!(movement.position(), (0, [-5.0, 100.0, -20.0]));
+    let pose = movement.pose();
+    assert_eq!((pose.segment, pose.fraction, pose.at_end), (0, 0.0, false));
+}
+
+#[test]
+fn the_pose_fraction_stays_in_range_on_an_infinite_leg() {
+    // Round 3 of PR 190: infinity over infinity gave a NaN fraction.
+    let path =
+        Path::from_points(vec![0, 1], vec![[0.0; 3], [f64::INFINITY, 0.0, 0.0]]).expect("path");
+    let mut movement = Movement::new(path);
+    movement.distance = f64::NEG_INFINITY;
+    let pose = movement.pose();
+    assert_eq!((pose.segment, pose.fraction, pose.at_end), (0, 0.0, false));
+}
+
+#[test]
+fn a_one_point_path_is_at_its_end() {
+    let movement = Movement::new(Path::from_points(vec![7], vec![[1.0, 2.0, 3.0]]).expect("path"));
+    let pose = movement.pose();
+    assert_eq!((pose.segment, pose.fraction, pose.at_end), (0, 0.0, true));
+    assert_eq!(movement.position(), (7, [1.0, 2.0, 3.0]));
+}
