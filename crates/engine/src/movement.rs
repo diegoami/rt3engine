@@ -314,8 +314,15 @@ impl Movement {
             .unwrap_or(legs - 1);
         let start = self.path.cumulative[segment];
         let end = self.path.cumulative[segment + 1];
+        // In [0, 1] even for a path with an infinite leg, where the
+        // division is infinity over infinity (round 3 of PR 190).
         let fraction = if end > start {
-            ((distance - start) / (end - start)).clamp(0.0, 1.0)
+            let fraction = (distance - start) / (end - start);
+            if fraction.is_nan() {
+                0.0
+            } else {
+                fraction.clamp(0.0, 1.0)
+            }
         } else {
             0.0
         };

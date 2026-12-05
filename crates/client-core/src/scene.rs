@@ -374,6 +374,12 @@ fn band(a: WorldPoint, b: WorldPoint, half: f64) -> Option<[WorldPoint; 4]> {
 }
 
 /// The point at distance `at` along `line` (clamped to its ends).
+///
+/// `at` is compared with each segment's **cumulative end**, the same sum
+/// in the same order as [`line_length`], before anything is subtracted: a
+/// distance equal to a vertex's (the line's length, say) is that vertex
+/// exactly, whatever `at - walked` would round to (rounds 2 and 3 of PR
+/// 190).
 fn point_along(line: &[WorldPoint], at: f64) -> Option<WorldPoint> {
     let mut walked = 0.0;
     let mut last = None;
@@ -383,16 +389,16 @@ fn point_along(line: &[WorldPoint], at: f64) -> Option<WorldPoint> {
         let Some(direction) = unit(step) else {
             continue;
         };
-        if at <= walked + len {
-            let into = (at - walked).max(0.0);
-            // A point at the segment's end is its end point exactly, so a
-            // head at a line's end is the last point (round 2 of PR 190).
-            if into >= len {
+        let end = walked + len;
+        if at >= end {
+            if at == end {
                 return Some(pair[1]);
             }
+        } else {
+            let into = (at - walked).clamp(0.0, len);
             return Some(add(pair[0], scale(direction, into)));
         }
-        walked += len;
+        walked = end;
         last = Some(pair[1]);
     }
     last.or_else(|| line.first().copied())

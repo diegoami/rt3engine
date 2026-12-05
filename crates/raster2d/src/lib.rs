@@ -348,7 +348,7 @@ fn square(frame: &mut Frame, at: [i64; 2], half: i64, colour: Rgb) {
 
 /// Whether pixel `(dx, dy)` of a 5 × 5 fallback badge (offsets −2 to 2
 /// from its centre) is drawn: the reason is named by shape as well as by
-/// colour, since colour is never the only channel (design section 4; round
+/// colour, since colour is never the only channel (design section 7; round
 /// 2 of PR 190). `NoSharedEdge` is a hollow square (a gap in the middle),
 /// `NotConvex` a diagonal cross, `AnchorOutside` a plus.
 pub fn fallback_glyph(reason: client_core::scene::Fallback, dx: i64, dy: i64) -> bool {

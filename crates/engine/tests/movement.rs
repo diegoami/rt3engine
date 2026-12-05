@@ -302,6 +302,17 @@ fn a_negative_distance_extrapolates_before_the_first_point() {
 }
 
 #[test]
+fn the_pose_fraction_stays_in_range_on_an_infinite_leg() {
+    // Round 3 of PR 190: infinity over infinity gave a NaN fraction.
+    let path =
+        Path::from_points(vec![0, 1], vec![[0.0; 3], [f64::INFINITY, 0.0, 0.0]]).expect("path");
+    let mut movement = Movement::new(path);
+    movement.distance = f64::NEG_INFINITY;
+    let pose = movement.pose();
+    assert_eq!((pose.segment, pose.fraction, pose.at_end), (0, 0.0, false));
+}
+
+#[test]
 fn a_one_point_path_is_at_its_end() {
     let movement = Movement::new(Path::from_points(vec![7], vec![[1.0, 2.0, 3.0]]).expect("path"));
     let pose = movement.pose();

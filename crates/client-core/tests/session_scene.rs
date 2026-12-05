@@ -140,6 +140,53 @@ fn at_the_end_of_a_bent_route_the_head_is_the_last_anchor_exactly() {
 }
 
 #[test]
+fn at_the_end_a_rounding_boundary_still_gives_the_last_anchor() {
+    // Round 3 of PR 190: three parallelograms between four vertical edges
+    // 30 units high, each anchor its quad's centroid. At the end, the
+    // distance equals the line's length but subtracting the walked length
+    // left it short of the last segment's, one fixed-point step from the
+    // last anchor.
+    let edges: [WorldPoint; 4] = [
+        [-14.96875, 82.125],
+        [15.03125, 95.375],
+        [45.03125, 110.3125],
+        [75.03125, 82.8125],
+    ];
+    let pieces: Vec<SavedPieceGeometry> = (0..3)
+        .map(|k| {
+            let ([x0, z0], [x1, z1]) = (edges[k], edges[k + 1]);
+            SavedPieceGeometry {
+                slot: k + 1,
+                anchor: [(x0 + x1) / 2.0, (z0 + z1) / 2.0],
+                corners: [
+                    [x0, z0 - 15.0],
+                    [x1, z1 - 15.0],
+                    [x1, z1 + 15.0],
+                    [x0, z0 + 15.0],
+                ],
+            }
+        })
+        .collect();
+    let anchors: Vec<WorldPoint> = pieces.iter().map(|piece| piece.anchor).collect();
+    let saved = SavedTrack::new(pieces);
+    let path = Path::from_points(
+        vec![0, 1, 2],
+        anchors.iter().map(|[x, z]| [*x, *z, 0.0]).collect(),
+    )
+    .expect("path");
+    let mut movement = Movement::new(path);
+    movement.distance = movement.path.length();
+    assert!(movement.pose().at_end);
+    let (head, fallback) = head(SceneInput {
+        trains: vec![train_input(&saved, &movement)],
+        ..SceneInput::default()
+    });
+    assert_eq!(fallback, None);
+    assert_eq!(anchors[2], [60.03125, 96.5625]);
+    assert_eq!(head, fixed_point(anchors[2]));
+}
+
+#[test]
 fn a_leg_falls_back_by_name() {
     let leg = |saved: &SavedTrack| world_leg(&legacy_path(), 0, saved).expect("leg");
     // The pair: through the shared edge's midpoint.

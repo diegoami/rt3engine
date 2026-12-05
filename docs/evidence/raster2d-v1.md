@@ -226,7 +226,7 @@ neither carries a line:
   vehicle is the band 10 units wide along the centre line between its
   back and front points: one quad per straight stretch it covers, so a
   vehicle across a bend follows both legs, and a locomotive at a path's
-  end faces along the last leg. (Until round 1 of PR 190 a vehicle was
+  end faces along the last leg. (Until the fix for round 1 of PR 190 a vehicle was
   the chord between its ends, which faced across a bend.) The quads of
   one vehicle meet at the bend's vertex, leaving a small wedge on the
   bend's outer side. A car that would start before the line is not drawn; the
@@ -239,7 +239,7 @@ neither carries a line:
   the straight segment between centres (see *The scene from a session*)
   carries a 5 × 5 badge centred 5 pixels above its head. Its glyph and
   its colour both name the reason, since colour is never the only channel
-  (design section 4): a hollow square in magenta (`216, 72, 200`) for
+  (design section 7): a hollow square in magenta (`216, 72, 200`) for
   `NoSharedEdge`, a diagonal cross in orange (`240, 112, 32`) for
   `NotConvex`, a plus in cyan (`40, 208, 224`) for `AnchorOutside`
   (`fallback_glyph`, `palette::fallback`). A scenario's trains carry none.
@@ -265,8 +265,9 @@ pixels. It holds:
 **Golden hash: `be881dbfdd6b0238026b77d7e9a514057d8a87cfa81da5ecef74ea9c9561bb63`**
 (Linux, x86_64). The frame was inspected before the hash was pinned, and so
 were the same scenario's frames at 2, 8 and 64 px per cell. Each element is
-where the scenario puts it, in the style its tags and the zoom give it. Re-pinned in round 1 of PR 190 after a
-three-pixel change (*The scene from a session*).
+where the scenario puts it, in the style its tags and the zoom give it.
+Re-pinned in PR 190 (the fix for round 1, `80aff41`; accepted by the owner
+after round 2) after a three-pixel change (*The scene from a session*).
 
 ## Checks
 
@@ -498,6 +499,10 @@ Checks (`crates/client-core/tests/session_scene.rs`):
 - `a_leg_falls_back_by_name`: each reason in turn (a gap, a crossed quad,
   a moved anchor), and a built vertex's straight leg with no badge;
 - `a_fallback_reaches_the_scene`: the badge's reason reaches `Item::Train`;
+- `at_the_end_a_rounding_boundary_still_gives_the_last_anchor`: the
+  reviewer's parallelograms from round 3, where subtracting the walked
+  length rounded the end short; `point_along` now compares a distance
+  with each segment's cumulative end, the same sum as the line's length;
 - `at_the_end_of_a_bent_route_the_head_is_the_last_anchor_exactly`: at
   the path's end the head is the last anchor's fixed point exactly. Until
   round 2 of PR 190 the summed legs over the line's length left it one
@@ -531,10 +536,15 @@ Engine integration tests (`crates/engine/tests/movement.rs`):
 the end, beyond it, and `position()` at each),
 `a_one_point_path_is_at_its_end`, and
 `a_negative_distance_extrapolates_before_the_first_point`: `position()`
-keeps its interpolation for a distance set below zero, unchanged from
-before the pose, while the pose clamps to the start.
+keeps its interpolation for a distance set below zero, while the pose
+clamps to the start. `position()` returns what it returned before the
+pose for every distance on a path of two or more points (the session's
+movement); on a one-point path, where a negative distance used to panic,
+it now returns the point. `the_pose_fraction_stays_in_range_on_an_infinite_leg`:
+a leg of infinite length gives fraction 0, not NaN.
 
-**The golden frame changed in round 1 of PR 190**, from
+**The golden frame changed in PR 190**, in the fix for round 1's
+finding 2 (`80aff41`), from
 `4983ca02…a670` to `be881dbf…bb63`, because vehicles now follow bends: the
 scenario's last car spans the player path's bend. #189 asked that the hash
 be kept; the owner accepted the re-pin after round 2. The frames differ in
@@ -568,6 +578,13 @@ And after round 2 of PR 190, each caught:
   (`at_the_end_of_a_bent_route_the_head_is_the_last_anchor_exactly`);
 - the competitor's train left out of the scene
   (`the_saved_train_is_drawn_on_its_pieces`, install-backed).
+
+And after round 3 of PR 190, each caught:
+
+- `point_along` subtracting the walked length before comparing with the
+  segment's end (`at_the_end_a_rounding_boundary_still_gives_the_last_anchor`);
+- the pose's NaN guard removed
+  (`the_pose_fraction_stays_in_range_on_an_infinite_leg`).
 
 The checks build a train's input with the production `placed_train`, so
 they exercise the same placement as a session.
