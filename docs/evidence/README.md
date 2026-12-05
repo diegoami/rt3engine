@@ -61,7 +61,9 @@ session's chains with `AssignSchedule` (M9 C5, second slice) is in
 and buying a train with `BuyTrain` (fourth slice) in
 [buy-orders-v1.md](buy-orders-v1.md). The joined session checkpoint,
 its timed order log, the commit order and the named refusals (M9 C3) are in
-[session-checkpoint-v1.md](session-checkpoint-v1.md).
+[session-checkpoint-v1.md](session-checkpoint-v1.md). The scene, the
+integer `raster2d` renderer, the synthetic scenario format and the golden
+frame hash (M9 C4, first slice) are in [raster2d-v1.md](raster2d-v1.md).
 Milestone 3 adds map findings; later milestones add save
 findings, each with its producer command and method note (Ghidra address,
 oracle session, or both).

@@ -1,0 +1,29 @@
+rt3-scenario 1
+# The committed C4 synthetic scenario (docs/milestones.md, claim C4; #186).
+# Declared text format, version 1: docs/evidence/raster2d-v1.md. Synthetic:
+# no value here is read from an original file.
+#
+# view <centre x> <centre z> <px per cell> <width> <height>: Z2, 32 px/cell.
+# Values are separated by ASCII spaces or tabs.
+view 322 230 32 256 192
+# terrain <rows> <cols>, then one heights line per row from z = 0 (south)
+# northwards; vertex (r, c) is at world (c * 92, r * 92); 0 is water.
+terrain 6 8
+heights 0 0 6 8 10 12 12 14
+heights 0 4 8 10 12 14 16 16
+heights 6 8 10 12 16 18 18 16
+heights 8 10 12 16 20 22 20 18
+heights 10 12 14 18 22 26 24 20
+heights 12 14 16 20 24 28 26 22
+# saved-piece <slot> <four corners x z>: measured-style quads in a row.
+saved-piece 0 40 364 74 364 74 376 40 376
+saved-piece 1 74 364 108 364 108 376 74 376
+saved-piece 2 108 364 142 364 142 376 108 376
+saved-piece 3 142 364 176 364 176 376 142 376
+# player-path <path> <points x z>: the engine's declared model.
+player-path 0 176 370 300 300 520 300
+# footprint <slot> <station|building> <heading rad> <centre x z> <half x z> <orientation> <extent>
+footprint 1 building 0 120 150 22 16 declared declared
+footprint 2 station 0.6 420 360 30 12 corroborated declared
+# train <id> <vehicles> <fraction> <centre line x z>
+train 0 3 0.55 176 370 300 300 520 300

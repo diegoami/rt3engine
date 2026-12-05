@@ -4,6 +4,7 @@ members = [
     "crates/rt3-kit",
     "crates/engine",
     "crates/client-core",
+    "crates/raster2d",
     "crates/rt3ctl",
 ]
 

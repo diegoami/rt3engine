@@ -1,0 +1,17 @@
+[package]
+name = "raster2d"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Integer-only CPU rasteriser for the rt3engine 2D view: gates, golden frame hashes and the offscreen command (milestone 9, claim C4)"
+
+[dependencies]
+client-core = { path = "../client-core" }
+rt3-kit = { path = "../rt3-kit" }
+
+[dev-dependencies]
+engine = { path = "../engine" }
+
+[lints]
+workspace = true
