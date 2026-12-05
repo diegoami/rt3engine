@@ -91,36 +91,57 @@ fn each_element_and_tag_changes_the_hash() {
 
 #[test]
 fn a_saved_piece_draws_the_same_from_any_first_corner() {
-    // Round 3 of PR 187: this convex quad has a nearly flat corner that
-    // rounding makes reflex; listed from another corner, it drew
-    // differently. Through parse, build and render, every rotation and
-    // direction now draws the same frame.
-    let corners = [[-27.0, -9.0], [11.4, 10.798], [37.0, 24.0], [-40.0, 40.0]];
-    let frame = |order: &[usize]| {
-        let points: Vec<String> = order
-            .iter()
-            .map(|&i| format!("{} {}", corners[i][0], corners[i][1]))
-            .collect();
-        let text = format!(
-            "rt3-scenario 1\nview 0 0 32 32 32\nsaved-piece 1 {}\n",
-            points.join(" ")
-        );
-        draw(&scenario::parse(&text).expect("a convex quad parses"))
-    };
-    let base = frame(&[0, 1, 2, 3]);
-    assert!(count(&base, palette::SAVED_TRACK) > 0);
-    for order in [
-        [1, 2, 3, 0],
-        [2, 3, 0, 1],
-        [3, 0, 1, 2],
-        [3, 2, 1, 0],
-        [0, 3, 2, 1],
+    // Round 3 of PR 187: a convex quad with a nearly flat corner that
+    // rounding makes reflex; round 4: one that projection makes crossed.
+    // Listed from another corner, each drew differently. Through parse,
+    // build and render, every rotation and direction now draws the same
+    // frame, alone and over a player path through it (the piece's painter
+    // anchor no longer depends on its first corner).
+    // The second is a sliver that may cover no pixel centre at all; what
+    // matters is that every order draws the same.
+    for (corners, shows) in [
+        (
+            [[-27.0, -9.0], [11.4, 10.798], [37.0, 24.0], [-40.0, 40.0]],
+            true,
+        ),
+        (
+            [[-10.0, 7.905], [8.0, 5.911], [40.0, 2.402], [38.0, 2.833]],
+            false,
+        ),
+        (
+            [[-20.0, -20.0], [20.0, -20.0], [20.0, 20.0], [-20.0, 20.0]],
+            true,
+        ),
     ] {
-        assert_eq!(
-            frame_hash_hex(&frame(&order)),
-            frame_hash_hex(&base),
-            "{order:?}"
-        );
+        for path in ["", "player-path 1 -30 0 30 0\n"] {
+            let frame = |order: &[usize]| {
+                let points: Vec<String> = order
+                    .iter()
+                    .map(|&i| format!("{} {}", corners[i][0], corners[i][1]))
+                    .collect();
+                let text = format!(
+                    "rt3-scenario 1\nview 0 0 32 32 32\n{path}saved-piece 1 {}\n",
+                    points.join(" ")
+                );
+                draw(&scenario::parse(&text).expect("a convex quad parses"))
+            };
+            let base = frame(&[0, 1, 2, 3]);
+            // Alone, the piece shows; under the path it may be hidden.
+            assert!(!shows || !path.is_empty() || count(&base, palette::SAVED_TRACK) > 0);
+            for order in [
+                [1, 2, 3, 0],
+                [2, 3, 0, 1],
+                [3, 0, 1, 2],
+                [3, 2, 1, 0],
+                [0, 3, 2, 1],
+            ] {
+                assert_eq!(
+                    frame_hash_hex(&frame(&order)),
+                    frame_hash_hex(&base),
+                    "{corners:?} {path:?} {order:?}"
+                );
+            }
+        }
     }
 }
 

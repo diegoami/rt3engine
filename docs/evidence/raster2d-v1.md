@@ -147,8 +147,10 @@ neither carries a line:
   kind, items are ordered by their anchor's world `z` descending, then its
   `x`, then the slot, path or train id (a saved piece before a player path
   with the same id), then by the whole item. This is a total order, so the
-  frame does not depend on the input's order. The anchor is a piece's first
-  corner, a path's first point, a footprint's centre and a train's head.
+  frame does not depend on the input's order. The anchor is a saved piece's
+  northmost corner (the westmost of those), so it does not depend on which
+  corner is listed first; a path's first point; a footprint's centre; and a
+  train's head.
 - **Zoom table** (design section 2, *Zoom levels*). Shaded terrain and water
   are drawn at every zoom.
   - **Z0** (1 or 2 px per cell): the player's track as lines (each path's
@@ -176,8 +178,8 @@ neither carries a line:
   - with fractions `u` along `x` and `v` along `z`, `u ≥ v` is the triangle
     through `(r, c + 1)`, otherwise the one through `(r + 1, c)`.
 
-  The centre's world position is `x₀ + (s − width/2)·92/k` for subpixel
-  `s`, so its cell coordinate is a ratio of integers over the common
+  For a sample at subpixel `s` (16 per pixel), the world position is
+  `x₀ + (s − width·16/2)·92/(k·16)`, so its cell coordinate is a ratio of integers over the common
   denominator `92·16·k·16`. Cell and fractions are computed exactly from that
   ratio, so no rounding moves a sample across an edge or a diagonal, at any
   pan. This is the exact form of the engine's rule: the engine divides in
@@ -185,13 +187,20 @@ neither carries a line:
   frame follows the exact rule. Land triangles are shaded by their rise along
   `x` and `z`, brighter when they face north-west: level
   `clamp(176 + (gx − gz)/2, 80, 255)` over 176 of the land colour.
-- **Quads.** Every quad (saved pieces, player bands, footprints, vehicles)
-  is filled by `fill_quad`: two triangles from its reflex corner when it has
-  one, found in integer screen coordinates, else from its first corner.
-  Rounding a convex world quad to fixed point and subpixels can make a
-  nearly flat corner reflex; the fan from that corner still covers exactly
-  the rounded quad, and the frame does not depend on which corner is listed
-  first.
+- **Quads.** Every quad (saved pieces, player bands, footprints and their
+  badges, vehicles) is filled by `fill_quad` under the **nonzero winding
+  rule**, sampled at pixel centres in integers: a pixel is drawn when the
+  quad's boundary winds around its centre. Coverage therefore depends only
+  on the corners as a cycle (the same from any first corner and in either
+  direction), and it is defined for any quad. Rounding a convex world quad
+  to fixed point and subpixels can make it concave or even crossed; it is
+  still drawn one way, whatever the corner order. A thin quad may cover no
+  pixel centre at all.
+- **Tie rule** (quads). A sample exactly on a quad's edge is counted by the
+  half-open crossing rule: an edge counts when the sample's row is in
+  `[lower end, upper end)` of the edge and the edge is strictly to the
+  sample's right. Of two quads sharing an edge, exactly one draws a sample
+  on it.
 - **Saved track**: each quad filled in solid brown (from Z1).
 - **Player track** (declared style, design section 2, item 6): a hatched
   band 12 units wide under a one-pixel centre line.
@@ -211,11 +220,11 @@ neither carries a line:
   vehicle is the straight quad between its back and front points on the
   line. A car that would start before the line is not drawn; the
   locomotive is shortened to start at the line's start instead, so a train
-  is never invisible. At the line's start itself (head at distance 0) there
-  is no vehicle, and Z2 and Z3 draw the head as Z1's 3-pixel dot. The
+  is never invisible. When the locomotive covers no pixel of the frame (no
+  locomotive at the line's start itself, or one too short or thin to reach
+  a pixel centre), Z2 and Z3 draw the head as Z1's 3-pixel dot. The
   locomotive is blue and the cars are yellow.
-- **Tie rule** (triangles: everything but terrain). A pixel whose centre
-  lies exactly
+- **Tie rule** (triangles: the notch). A pixel whose centre lies exactly
   on a triangle edge belongs to that edge for only one of its two
   directions. Triangles are normalised to one winding, so a shared edge is
   traversed in opposite directions and each pixel on it is drawn once.
@@ -273,10 +282,12 @@ skip. The scenario is compiled into the test.
   - `z3_adds_piece_boundaries_and_badges`: badge pixels, and outline pixels
     with no footprint drawn, appear at 64 px per cell and not at 32; the
     station's green and grey badges are each present.
-- `a_saved_piece_draws_the_same_from_any_first_corner`: the round 3 quad,
-  convex in world units but with a corner rounding makes reflex, parsed,
-  built and drawn from each of its four corners and in both directions,
-  gives one frame.
+- `a_saved_piece_draws_the_same_from_any_first_corner`: the round 3 quad
+  (convex in world units, with a corner that rounding makes reflex), the
+  round 4 quad (which projection makes crossed) and a square are each
+  parsed, built and drawn from each of their four corners and in both
+  directions, alone and with a player path through them, and each gives
+  one frame.
 - `terrain_matches_engine.rs`, `terrain_pixels_follow_the_engine_at_any_pan`:
   on a 5 × 6 heightfield with scattered water, at every zoom and at 36
   signed pans (−7 to 15 sixteenths of a unit on each axis, so samples land
@@ -311,8 +322,12 @@ Unit tests:
     whole (9 pixels of each colour) on its side of the centre;
   - a quad with a reflex corner filled the same from any corner and either
     direction, its notch left empty;
-  - a train at fractions 0 to 0.25 and 1 of a 92-unit line, one vehicle,
-    visible at Z1, Z2 and Z3;
+  - 300 pseudo-random quads, crossed ones among them, filled the same from
+    any corner and either direction;
+  - quads sharing a vertical, a horizontal and a slanted edge through pixel
+    centres drawing each pixel of the whole once;
+  - a train at fractions 0, 0.0001, 0.001, 0.01, 0.05, 0.1, 0.2, 0.25 and 1
+    of a 92-unit line, one vehicle, visible at Z1, Z2 and Z3;
   - `Camera::new` refusing other zooms and sizes;
   - the projection at 1, 2, 8, 32 and 64 px per cell: one cell east is `k`
     pixels right and one north is `k` up, and a step west rounds down;
@@ -396,6 +411,17 @@ And after round 3, each caught:
 - no shortened locomotive (`a_locomotive_that_does_not_fit_is_shortened`);
 - no head dot at Z2 and Z3
   (`a_train_at_the_start_of_its_line_stays_visible`).
+
+And after round 4, each caught:
+
+- the fan fill again (`a_quad_is_filled_the_same_from_any_corner`, the
+  random-quad test and `a_saved_piece_draws_the_same_from_any_first_corner`);
+- an edge counted on both sides, or a closed row range (the shared-edge and
+  random-quad tests);
+- the head dot only when there is no vehicle
+  (`a_train_at_the_start_of_its_line_stays_visible`);
+- the first corner as a saved piece's anchor
+  (`a_saved_piece_draws_the_same_from_any_first_corner`, with the path).
 
 ## Not in this slice
 

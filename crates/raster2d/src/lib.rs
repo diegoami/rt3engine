@@ -275,25 +275,51 @@ pub fn fill_convex(
     }
 }
 
-/// Fills a quadrilateral given by its corners in order around it, either
-/// way, as two triangles from its reflex corner when it has one (found in
-/// integer coordinates: the corner turning against the quad's signed
-/// area), else from its first corner. That covers exactly any simple quad,
-/// convex or concave, so rounding a convex world quad to fixed point and
-/// subpixels, which can make a nearly flat corner reflex, cannot make the
-/// fill leave the quad's boundary, and the result does not depend on which
-/// corner is listed first. A crossed quad is filled as the fan from its
-/// first turning-against corner.
+/// Fills a quadrilateral, its corners given in order around it (either
+/// way), by the **nonzero winding rule**, sampled at pixel centres in
+/// integers: a pixel is drawn when the quad's boundary winds around its
+/// centre. Coverage depends only on the corners as a cycle, so it is the
+/// same from any first corner and in either direction, and it is defined
+/// for any quad, including one that rounding to fixed point and subpixels
+/// has made concave or crossed.
+///
+/// A sample exactly on an edge is counted by the half-open crossing rule: an
+/// edge counts when the sample's row is in `[lower end, upper end)` of the
+/// edge and the edge is strictly to the sample's right. So of two quads that
+/// share an edge, exactly one draws a sample on it (the one to its right, or
+/// below it for a horizontal edge). Coordinates are clamped to
+/// `±COORDINATE_LIMIT`, and the edge tests are 128-bit.
 pub fn fill_quad(frame: &mut Frame, quad: [[i64; 2]; 4], shade: &dyn Fn(i64, i64) -> Option<Rgb>) {
     let q = quad.map(clamp_coordinate);
-    let area = edge(q[0], q[1], q[2]) + edge(q[0], q[2], q[3]);
-    let turn = |k: usize| edge(q[(k + 3) % 4], q[k], q[(k + 1) % 4]);
-    let start = (0..4)
-        .find(|&k| (turn(k) < 0 && area > 0) || (turn(k) > 0 && area < 0))
-        .unwrap_or(0);
-    let at = |i: usize| q[(start + i) % 4];
-    fill_triangle(frame, [at(0), at(1), at(2)], shade);
-    fill_triangle(frame, [at(0), at(2), at(3)], shade);
+    let min = |i: usize| q.iter().map(|corner| corner[i]).min().unwrap_or(0);
+    let max = |i: usize| q.iter().map(|corner| corner[i]).max().unwrap_or(0);
+    let x0 = (min(0).div_euclid(SUB) - 1).max(0);
+    let y0 = (min(1).div_euclid(SUB) - 1).max(0);
+    let x1 = (max(0).div_euclid(SUB) + 1).min(i64::from(frame.width) - 1);
+    let y1 = (max(1).div_euclid(SUB) + 1).min(i64::from(frame.height) - 1);
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            let p = [x * SUB + SUB / 2, y * SUB + SUB / 2];
+            let mut winding = 0i32;
+            for k in 0..4 {
+                let (a, b) = (q[k], q[(k + 1) % 4]);
+                // Screen y grows downwards: an edge with a[1] <= p[1] <
+                // b[1] crosses the sample's row, and edge > 0 puts the
+                // crossing strictly right of it; the other direction
+                // mirrors both.
+                if a[1] <= p[1] && p[1] < b[1] && edge(a, b, p) > 0 {
+                    winding += 1;
+                } else if b[1] <= p[1] && p[1] < a[1] && edge(a, b, p) < 0 {
+                    winding -= 1;
+                }
+            }
+            if winding != 0 {
+                if let Some(colour) = shade(x, y) {
+                    frame.set(x, y, colour);
+                }
+            }
+        }
+    }
 }
 
 /// An integer line between two subpixel points' pixels. Step `i` (from 0
@@ -618,9 +644,18 @@ fn draw_item(frame: &mut Frame, camera: &Camera, rules: DrawRules, item: &Item) 
                     };
                     fill_quad(frame, project4(quad), &solid(colour));
                 }
-                if vehicles.is_empty() {
-                    // A head at the line's start has no vehicle to draw:
-                    // the dot keeps the train visible (round 3 of PR 187).
+                // A locomotive that covers no pixel of the frame (none at
+                // the line's start, or one too short or thin to reach a
+                // pixel centre) leaves the head dot to keep the train
+                // visible (rounds 3 and 4 of PR 187).
+                let drawn = std::cell::Cell::new(0u32);
+                if let Some(locomotive) = vehicles.first() {
+                    fill_quad(frame, project4(locomotive), &|_, _| {
+                        drawn.set(drawn.get() + 1);
+                        None
+                    });
+                }
+                if drawn.get() == 0 {
                     square(frame, camera.project(*head), 1, palette::LOCOMOTIVE);
                 }
             } else if rules.train_dots {
@@ -970,13 +1005,90 @@ mod tests {
     }
 
     #[test]
+    fn any_quad_is_filled_the_same_from_any_corner_and_direction() {
+        // Round 4 of PR 187: rounding made a convex quad crossed, and its
+        // fill depended on the first corner. Under the winding rule every
+        // quad, crossed ones included, covers the same pixels as a cycle:
+        // checked on pseudo-random quads with corners on and off pixel
+        // centres.
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % (16 * SUB as u64)) as i64 - 2 * SUB
+        };
+        let mut crossed = 0;
+        for _ in 0..300 {
+            let quad = [
+                [next(), next()],
+                [next(), next()],
+                [next(), next()],
+                [next(), next()],
+            ];
+            let reference = coverage(12, 12, &|frame, shade| fill_quad(frame, quad, shade));
+            let turns: Vec<bool> = (0..4)
+                .map(|k| edge(quad[(k + 3) % 4], quad[k], quad[(k + 1) % 4]) > 0)
+                .collect();
+            crossed += usize::from(turns.iter().filter(|t| **t).count() == 2);
+            for start in 0..4 {
+                for reversed in [false, true] {
+                    let mut corners: Vec<[i64; 2]> =
+                        (0..4).map(|i| quad[(start + i) % 4]).collect();
+                    if reversed {
+                        corners.reverse();
+                    }
+                    let corners = [corners[0], corners[1], corners[2], corners[3]];
+                    let counts = coverage(12, 12, &|frame, shade| fill_quad(frame, corners, shade));
+                    assert_eq!(counts, reference, "{quad:?} from {start}, {reversed}");
+                }
+            }
+        }
+        assert!(crossed > 0, "some quads are crossed");
+    }
+
+    #[test]
+    fn quads_sharing_an_edge_draw_each_pixel_once() {
+        // A square cut by a vertical, a horizontal and a slanted edge, its
+        // corners on pixel centres so samples fall exactly on every edge:
+        // the halves together draw each pixel of the whole exactly once.
+        let p = |x: i64, y: i64| [x * SUB + SUB / 2, y * SUB + SUB / 2];
+        let whole = coverage(12, 12, &|frame, shade| {
+            fill_quad(frame, [p(1, 1), p(9, 1), p(9, 9), p(1, 9)], shade)
+        });
+        for halves in [
+            [
+                [p(1, 1), p(5, 1), p(5, 9), p(1, 9)],
+                [p(5, 1), p(9, 1), p(9, 9), p(5, 9)],
+            ],
+            [
+                [p(1, 1), p(9, 1), p(9, 5), p(1, 5)],
+                [p(1, 5), p(9, 5), p(9, 9), p(1, 9)],
+            ],
+            [
+                [p(1, 1), p(7, 1), p(3, 9), p(1, 9)],
+                [p(7, 1), p(9, 1), p(9, 9), p(3, 9)],
+            ],
+        ] {
+            let counts = coverage(12, 12, &|frame, shade| {
+                for half in halves {
+                    fill_quad(frame, half, shade);
+                }
+            });
+            assert_eq!(counts, whole, "{halves:?}");
+        }
+    }
+
+    #[test]
     fn a_train_at_the_start_of_its_line_stays_visible() {
         // Round 3 of PR 187: a head under a vehicle's length along its line
         // drew nothing at Z2 and Z3.
         use client_core::scene::{build, SceneInput, TrainInput};
         for px_per_cell in [8, 32, 64] {
             let camera = Camera::new([0.0, 0.0], px_per_cell, 96, 96).expect("camera");
-            for fraction in [0.0, 0.1, 0.2, 0.25, 1.0] {
+            // Round 4: fractions just past 0 gave a locomotive too short to
+            // reach a pixel centre, and no dot.
+            for fraction in [0.0, 0.0001, 0.001, 0.01, 0.05, 0.1, 0.2, 0.25, 1.0] {
                 let scene = build(&SceneInput {
                     trains: vec![TrainInput {
                         id: 1,

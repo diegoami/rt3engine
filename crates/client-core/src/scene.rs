@@ -164,9 +164,9 @@ pub struct TerrainInput {
 
 /// A saved track piece: its measured corner quad, a convex quadrilateral
 /// in order around it, either way (design section 2, item 6); the scenario
-/// format refuses any other ([`crate::scenario`]). The renderer fills each
-/// quad from its reflex corner, if rounding gives it one, so it covers
-/// exactly the rounded quad.
+/// format refuses any other ([`crate::scenario`]). The renderer fills
+/// quads by the nonzero winding rule, so a quad that rounding makes concave
+/// or crossed is still drawn one way, whatever corner is listed first.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SavedPieceInput {
     pub slot: usize,
@@ -270,11 +270,16 @@ impl Item {
         }
     }
 
-    /// The point that orders an item within its kind: a piece's first
-    /// corner, a path's first point, a footprint's centre, a train's head.
+    /// The point that orders an item within its kind: a piece's northmost
+    /// corner (the westmost of those), whichever corner is listed first; a
+    /// path's first point; a footprint's centre; a train's head.
     pub fn anchor(&self) -> FixedPoint {
         match self {
-            Item::SavedPiece { quad, .. } => quad[0],
+            Item::SavedPiece { quad, .. } => quad
+                .iter()
+                .copied()
+                .min_by_key(|&[x, z]| (std::cmp::Reverse(z), x))
+                .unwrap_or([0, 0]),
             Item::PlayerTrack { centre, .. } => centre.first().copied().unwrap_or([0, 0]),
             Item::Footprint { centre, .. } => *centre,
             Item::Train { head, .. } => *head,
