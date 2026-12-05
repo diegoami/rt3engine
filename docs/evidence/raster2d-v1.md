@@ -36,9 +36,9 @@ file. No rendering is claimed to match the original.
   [`crates/raster2d/scenarios/c4-synthetic.txt`](../../crates/raster2d/scenarios/c4-synthetic.txt)
   holds C4's scenario.
 
-The input comes from a scenario in this slice and from a session in the next
-(the save's terrain, saved track, player track, and trains placed by the
-#149 pose contract).
+The input comes from a scenario (slice 1) or from a session (slice 2, #189:
+the save's terrain, saved track, player track, and trains placed by the
+#149 pose contract; see *The scene from a session*).
 
 ## Why the frame is the same on every platform
 
@@ -49,8 +49,8 @@ owner's Windows host.
   - Projection is integer multiplication and floor division to 1/16-pixel
     steps: `sx = ⌊(x − x₀)·k·16 / (92·16)⌋ + width·8`, and likewise `sy`
     with `z₀ − z`, so the view is north-up.
-  - Triangles are filled with 128-bit integer edge functions, sampled at
-    pixel centres.
+  - Polygons (quads, triangles, the notch) are filled by one integer
+    winding rule with 128-bit edge tests, sampled at pixel centres.
   - Terrain is classified per pixel: the pixel centre's cell coordinates
     are computed exactly, as 128-bit integers over one common denominator
     (*Drawing rules*, *Terrain*).
@@ -187,20 +187,23 @@ neither carries a line:
   frame follows the exact rule. Land triangles are shaded by their rise along
   `x` and `z`, brighter when they face north-west: level
   `clamp(176 + (gx − gz)/2, 80, 255)` over 176 of the land colour.
-- **Quads.** Every quad (saved pieces, player bands, footprints and their
-  badges, vehicles) is filled by `fill_quad` under the **nonzero winding
-  rule**, sampled at pixel centres in integers: a pixel is drawn when the
+- **Fills.** Every quad (saved pieces, player bands, footprints and their
+  badges, vehicles) and every triangle (the notch) is filled by
+  `fill_polygon` (`fill_quad` and `fill_triangle` are its fixed-size forms)
+  under the **nonzero winding rule**, sampled at pixel centres in integers: a pixel is drawn when the
   quad's boundary winds around its centre. Coverage therefore depends only
   on the corners as a cycle (the same from any first corner and in either
   direction), and it is defined for any quad. Rounding a convex world quad
   to fixed point and subpixels can make it concave or even crossed; it is
   still drawn one way, whatever the corner order. A thin quad may cover no
   pixel centre at all.
-- **Tie rule** (quads). A sample exactly on a quad's edge is counted by the
-  half-open crossing rule: an edge counts when the sample's row is in
-  `[lower end, upper end)` of the edge and the edge is strictly to the
-  sample's right. Of two quads sharing an edge, exactly one draws a sample
-  on it.
+- **Tie rule**, one for every fill (since #188: triangles had their own
+  rule until then, so a triangle beside a quad could leave a sample on
+  their shared edge to both or neither). A sample exactly on an edge is
+  counted by the half-open crossing rule: an edge counts when the sample's
+  row is in `[lower end, upper end)` of the edge and the edge is strictly
+  to the sample's right. Of two polygons sharing an edge, whatever their
+  kinds, exactly one draws a sample on it.
 - **Saved track**: each quad filled in solid brown (from Z1).
 - **Player track** (declared style, design section 2, item 6): a hatched
   band 12 units wide under a one-pixel centre line.
@@ -224,10 +227,10 @@ neither carries a line:
   locomotive at the line's start itself, or one too short or thin to reach
   a pixel centre), Z2 and Z3 draw the head as Z1's 3-pixel dot. The
   locomotive is blue and the cars are yellow.
-- **Tie rule** (triangles: the notch). A pixel whose centre lies exactly
-  on a triangle edge belongs to that edge for only one of its two
-  directions. Triangles are normalised to one winding, so a shared edge is
-  traversed in opposite directions and each pixel on it is drawn once.
+- **Fallback badge** (Z2 and Z3): a train whose head's leg fell back to
+  the straight segment between centres (see *The scene from a session*)
+  carries a 3 × 3 magenta (`216, 72, 200`) square 4 pixels above its
+  head. A scenario's trains carry none, so the golden frame is unchanged.
 
 ## The frame hash
 
@@ -285,8 +288,8 @@ skip. The scenario is compiled into the test.
 - `a_saved_piece_draws_the_same_from_any_first_corner`: the round 3 quad
   (convex in world units, with a corner that rounding makes reflex), the
   round 4 quad (which projection makes crossed) and a square are each
-  parsed, built and drawn from each of their four corners and in both
-  directions, alone and with a player path through them, and each gives
+  parsed, built and drawn from all eight corner orders (each of the four
+  first corners, in both directions), alone and with a player path through them, and each gives
   one frame.
 - `terrain_matches_engine.rs`, `terrain_pixels_follow_the_engine_at_any_pan`:
   on a 5 × 6 heightfield with scattered water, at every zoom and at 36
@@ -305,7 +308,11 @@ Unit tests:
 
 - **`raster2d`:**
   - shared edges drawn exactly once, for both diagonals of a square and a
-    four-triangle fan, with samples exactly on every edge;
+    four-triangle fan, with samples exactly on every edge, and for a
+    triangle beside a quad on either side
+    (`a_triangle_and_a_quad_share_an_edge_like_two_quads`, #188);
+  - the fallback badge drawn at Z2 and Z3 (9 pixels) and absent without a
+    fallback (`a_fallback_train_carries_its_badge_at_z2_and_z3`);
   - a degenerate triangle draws nothing;
   - extreme coordinates: triangles across the whole `i64` range draw without
     overflow, a line a million pixels off the frame visits no step, and one
@@ -423,15 +430,84 @@ And after round 4, each caught:
 - the first corner as a saved piece's anchor
   (`a_saved_piece_draws_the_same_from_any_first_corner`, with the path).
 
+## The scene from a session (slice 2, #189)
+
+`client_core::session_scene::scene_input(session, saved)` builds the
+`SceneInput` a session holds:
+
+- **terrain:** `session.world().terrain`;
+- **saved track:** every record of the save's track collection, in record
+  order, read by `SavedTrack::from_collection` through
+  `rt3_kit::rail::track_footprint` (corner components 0 and 2 are world `x`
+  and `z`). Record order is the graph's piece order
+  (`TrackGraph::from_collection`), so a path's graph index finds its quad
+  without a slot lookup; the quad keeps its slot for the painter's order;
+- **player track:** the network's committed paths;
+- **trains:** the player's train under its id and the competitor's under
+  `COMPETITOR_TRAIN_ID` (`usize::MAX`, declared). A train whose path names
+  a piece the save does not have is left out;
+- **footprints:** none (C5).
+
+**The #149 pose contract** (`docs/m9-client-ui.md` section 2, item 7). The
+engine exposes `Movement::pose()`: the leg (`segment`), the fraction along
+it on the movement model's own lengths, and `at_end`. `Movement::position()`
+is unchanged and now computed from the pose; for a saved path it is the
+legacy tuple (anchor `x`, anchor `z`, first corner `x`) and is never read as
+`[x, y, z]`. The client maps the pose onto world geometry:
+
+- a saved piece's centre is its anchor read as world `(x, z)`; a built
+  vertex (`>= BUILT_PIECE_BASE`) is its own path point;
+- a leg between two saved pieces runs centre → midpoint of the edge the
+  two quads share → centre. Two corners are the same point within
+  `SHARED_CORNER_UNITS` (0.01 world units, declared);
+- **fallback**, checked in this order: a quad that is not strictly convex
+  (`NotConvex`), an anchor outside its quad (`AnchorOutside`), quads that
+  share no edge (`NoSharedEdge`). The leg is then the straight segment
+  between centres, and the train carries the badge;
+- a leg with a built vertex is the straight declared segment, with no
+  badge;
+- the head is at the pose's fraction of **its own leg's** world length,
+  after the whole world length of the earlier legs; the vehicles follow
+  the whole path's world centre line back across earlier legs. The badge
+  is the head's leg's.
+
+Checks (`crates/client-core/tests/session_scene.rs`):
+
+- `the_design_pair_draws_the_train_at_the_shared_edge`: the design's pair
+  at (10, 100) and (40, 100), legacy third values −5 and 25, at fraction
+  0.5 puts the head at (25, 100), where `position()` read as `x, z` would
+  give (25, 10);
+- `at_the_end_the_head_is_the_last_centre`: (40, 100);
+- `a_leg_falls_back_by_name`: each reason in turn (a gap, a crossed quad,
+  a moved anchor), and a built vertex's straight leg with no badge;
+- `a_fallback_reaches_the_scene`: the badge's reason reaches `Item::Train`;
+- `the_centre_line_bends_through_the_shared_edge`: a parallelogram
+  neighbour bends the leg at the shared edge's midpoint;
+- `the_fraction_applies_to_the_head_leg_only`: legacy leg lengths of
+  about 104 and 30 for world legs of 30 and 30; half way along the second
+  leg is world (55, 100);
+- `a_session_scene_places_its_train_by_pose_at_every_tick`: a running
+  session's train on the design pair, at every tick;
+- `the_saved_train_is_drawn_on_its_pieces` (install-backed; skips without
+  `RT3_HOME` and `RT3_TRACK_SAVE`): the populated save's train, resumed
+  on its saved route, at 12 checks 5 ticks apart. At each, the head lies
+  inside one of its leg's two quads (within 1/16 unit) and no leg fell
+  back.
+
+Engine unit tests (`crates/engine/src/movement.rs`): a one-point path, a
+zero-length leg, the end, and `position()` matching the pose's
+interpolation.
+
+Mutations for slice 2, each caught: the leg drawn straight
+(`…bends…`, `a_leg_falls_back_by_name`); no `NoSharedEdge` badge; earlier
+legs not counted; fraction 0 at the end; no badge drawn; no anchor check;
+no convexity check.
+
 ## Not in this slice
 
 - Labels and text.
 - Overlays: rubber band, refusal marks, selection.
 - Z0 fitting (the host chooses 1 or 2 px per cell).
 - Picking.
-- The scene from a session (slice 2): the save's terrain, saved pieces by
-  slot, player paths from the network, and trains through the #149 pose
-  contract with its fallback badge. Also the install-backed "saved train on
-  its track" check.
 - The offscreen command and the Windows hash comparison (slice 3).
 - The live window (slice 4).

@@ -203,6 +203,25 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     (dx * dx + dy * dy + dz * dz).sqrt()
 }
 
+/// Where a consist is on its path, in path terms only (`docs/m9-client-ui.md`
+/// section 2, item 7, #149): the leg from point `segment` to point
+/// `segment + 1` of the path, and the fraction of that leg's length (on the
+/// movement model's own lengths) behind the consist. A client maps this onto
+/// world geometry; the interpolated movement point is not a world position
+/// for saved pieces, whose points are the legacy origin tuple.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Pose {
+    /// The leg's index: from `path.pieces[segment]` to
+    /// `path.pieces[segment + 1]`. 0 for a one-point path.
+    pub segment: usize,
+    /// The distance into the leg over its length, in `[0, 1]`; 0 for a leg
+    /// of length 0.
+    pub fraction: f64,
+    /// True when the consist has reached the path's end: the leg is then
+    /// the last one and the fraction 1 (0 for a one-point path).
+    pub at_end: bool,
+}
+
 /// A consist moving along one ordered path.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Movement {
@@ -270,28 +289,54 @@ impl Movement {
         self.tick += 1;
     }
 
-    /// The piece index and interpolated position at the current distance.
-    pub fn position(&self) -> (usize, [f64; 3]) {
+    /// The consist's [`Pose`]: the first leg whose end is at or beyond the
+    /// distance travelled, and the fraction into it.
+    pub fn pose(&self) -> Pose {
         let total = self.path.length();
+        let legs = self.path.cumulative.len().saturating_sub(1);
+        if legs == 0 {
+            return Pose {
+                segment: 0,
+                fraction: 0.0,
+                at_end: true,
+            };
+        }
         let distance = self.distance.min(total);
         if distance >= total {
-            let last = self.path.pieces.len() - 1;
-            return (self.path.pieces[last], self.path.points[last]);
+            return Pose {
+                segment: legs - 1,
+                fraction: 1.0,
+                at_end: true,
+            };
         }
-        let mut segment = self.path.cumulative.len() - 2;
-        for index in 0..self.path.cumulative.len() - 1 {
-            if distance <= self.path.cumulative[index + 1] {
-                segment = index;
-                break;
-            }
-        }
+        let segment = (0..legs)
+            .find(|&index| distance <= self.path.cumulative[index + 1])
+            .unwrap_or(legs - 1);
         let start = self.path.cumulative[segment];
         let end = self.path.cumulative[segment + 1];
         let fraction = if end > start {
-            (distance - start) / (end - start)
+            ((distance - start) / (end - start)).clamp(0.0, 1.0)
         } else {
             0.0
         };
+        Pose {
+            segment,
+            fraction,
+            at_end: false,
+        }
+    }
+
+    /// The piece index and interpolated position at the current distance.
+    /// For a saved path the position is the legacy origin tuple
+    /// interpolated, not a world position; [`Movement::pose`] is what a
+    /// client draws from.
+    pub fn position(&self) -> (usize, [f64; 3]) {
+        let pose = self.pose();
+        if pose.at_end {
+            let last = self.path.pieces.len() - 1;
+            return (self.path.pieces[last], self.path.points[last]);
+        }
+        let (segment, fraction) = (pose.segment, pose.fraction);
         let a = self.path.points[segment];
         let b = self.path.points[segment + 1];
         (

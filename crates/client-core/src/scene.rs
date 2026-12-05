@@ -193,15 +193,31 @@ pub struct FootprintInput {
     pub extent: Extent,
 }
 
+/// Why a train's leg is drawn as the straight declared segment between two
+/// saved pieces' centres instead of through their shared edge (design
+/// section 2, item 7): the train may then sit off the drawn quads, and a
+/// badge says so.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Fallback {
+    /// The two pieces' quads share no edge.
+    NoSharedEdge,
+    /// A piece's quad is not convex.
+    NotConvex,
+    /// A piece's anchor lies outside its quad.
+    AnchorOutside,
+}
+
 /// A train on a centre line (the world geometry the #149 pose contract maps
 /// it to): its head at `fraction` of the line's length, with `vehicles`
-/// vehicles, the locomotive first, behind it.
+/// vehicles, the locomotive first, behind it; and the fallback of the leg
+/// its head is on, if that leg fell back.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrainInput {
     pub id: usize,
     pub centre_line: Vec<WorldPoint>,
     pub fraction: f64,
     pub vehicles: usize,
+    pub fallback: Option<Fallback>,
 }
 
 /// The world-model view the scene is built from.
@@ -256,6 +272,7 @@ pub enum Item {
         id: usize,
         head: FixedPoint,
         vehicles: Vec<[FixedPoint; 4]>,
+        fallback: Option<Fallback>,
     },
 }
 
@@ -469,6 +486,7 @@ fn train(input: &TrainInput) -> Item {
         id: input.id,
         head: fixed_point(point_along(&line, head).unwrap_or([0.0, 0.0])),
         vehicles,
+        fallback: input.fallback,
     }
 }
 
@@ -628,6 +646,7 @@ mod tests {
                 centre_line: vec![[0.0, 0.0], [100.0, 0.0]],
                 fraction: 1.0,
                 vehicles: 2,
+                fallback: None,
             }],
             player_track: vec![PlayerPathInput {
                 path: 0,
@@ -691,6 +710,7 @@ mod tests {
                 centre_line: vec![[0.0, 0.0], [50.0, 0.0], [50.0, 100.0]],
                 fraction: 0.5,
                 vehicles: 3,
+                fallback: None,
             }],
             ..SceneInput::default()
         });
@@ -720,6 +740,7 @@ mod tests {
                     centre_line: vec![[-46.0, 0.0], [46.0, 0.0]],
                     fraction,
                     vehicles: 2,
+                    fallback: None,
                 }],
                 ..SceneInput::default()
             });

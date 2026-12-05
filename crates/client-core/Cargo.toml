@@ -8,8 +8,6 @@ description = "Presentation-free core of the rt3engine client: input recognition
 
 [dependencies]
 engine = { path = "../engine" }
-
-[dev-dependencies]
 rt3-kit = { path = "../rt3-kit" }
 
 [lints]

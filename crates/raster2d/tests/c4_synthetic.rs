@@ -134,6 +134,8 @@ fn a_saved_piece_draws_the_same_from_any_first_corner() {
                 [3, 0, 1, 2],
                 [3, 2, 1, 0],
                 [0, 3, 2, 1],
+                [1, 0, 3, 2],
+                [2, 1, 0, 3],
             ] {
                 assert_eq!(
                     frame_hash_hex(&frame(&order)),

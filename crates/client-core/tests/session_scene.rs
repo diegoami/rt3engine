@@ -1,0 +1,362 @@
+//! Milestone 9 claim C4, slice 2 (#189): the scene from a session places a
+//! saved train by the #149 pose contract (`docs/m9-client-ui.md` section 2,
+//! item 7, and the "Saved train on its track" row of section 9), never by
+//! reading the movement point as `[x, y, z]`.
+
+use client_core::scene::{self, fixed_point, Fallback, Item, SceneInput};
+use client_core::session_scene::{
+    scene_input, train_placement, world_leg, SavedPieceGeometry, SavedTrack,
+};
+use client_core::WorldPoint;
+use engine::company::{CompanyRules, CompetitorPolicy};
+use engine::movement::{Movement, Path};
+use engine::schedule::{Consist, Schedule, Station, Stop};
+use engine::session::{SaveConsistMode, Session, SessionRules, BUILT_PIECE_BASE};
+use engine::world::World;
+use rt3_kit::terrain::HeightGrid;
+
+/// A 30-unit square piece centred at `centre`, corners in order around it.
+fn square(slot: usize, centre: WorldPoint) -> SavedPieceGeometry {
+    let [x, z] = centre;
+    SavedPieceGeometry {
+        slot,
+        anchor: centre,
+        corners: [
+            [x - 15.0, z - 15.0],
+            [x + 15.0, z - 15.0],
+            [x + 15.0, z + 15.0],
+            [x - 15.0, z + 15.0],
+        ],
+    }
+}
+
+/// The design's pair: pieces centred at (10, 100) and (40, 100), sharing
+/// the edge x = 25.
+fn pair() -> SavedTrack {
+    SavedTrack::new(vec![square(4, [10.0, 100.0]), square(7, [40.0, 100.0])])
+}
+
+/// The movement path of the pair as the save gives it: each point the
+/// legacy origin tuple (anchor x, anchor z, first corner's x), so the third
+/// values are −5 and 25.
+fn legacy_path() -> Path {
+    Path::from_points(vec![0, 1], vec![[10.0, 100.0, -5.0], [40.0, 100.0, 25.0]]).expect("path")
+}
+
+fn train_input(saved: &SavedTrack, movement: &Movement) -> scene::TrainInput {
+    let (centre_line, head, fallback) =
+        train_placement(&movement.path, movement.pose(), saved).expect("placement");
+    let total: f64 = centre_line
+        .windows(2)
+        .map(|pair| ((pair[1][0] - pair[0][0]).powi(2) + (pair[1][1] - pair[0][1]).powi(2)).sqrt())
+        .sum();
+    scene::TrainInput {
+        id: 0,
+        fraction: head / total,
+        centre_line,
+        vehicles: 1,
+        fallback,
+    }
+}
+
+/// The head of the only train a scene input builds.
+fn head(input: SceneInput) -> (scene::FixedPoint, Option<Fallback>) {
+    let scene = scene::build(&input);
+    let train = scene.items.iter().find_map(|item| match item {
+        Item::Train { head, fallback, .. } => Some((*head, *fallback)),
+        _ => None,
+    });
+    train.expect("a train")
+}
+
+#[test]
+fn the_design_pair_draws_the_train_at_the_shared_edge() {
+    let mut movement = Movement::new(legacy_path());
+    movement.distance = movement.path.length() / 2.0;
+    let pose = movement.pose();
+    assert_eq!((pose.segment, pose.fraction, pose.at_end), (0, 0.5, false));
+    let (head, fallback) = head(SceneInput {
+        trains: vec![train_input(&pair(), &movement)],
+        ..SceneInput::default()
+    });
+    assert_eq!(head, fixed_point([25.0, 100.0]));
+    assert_eq!(fallback, None);
+    // The movement point read as [x, y, z] would put the train at
+    // (25, 10), about 90 units off its track.
+    let (_, point) = movement.position();
+    assert_eq!([point[0], point[2]], [25.0, 10.0]);
+    assert_ne!(head, fixed_point([point[0], point[2]]));
+}
+
+#[test]
+fn at_the_end_the_head_is_the_last_centre() {
+    let mut movement = Movement::new(legacy_path());
+    movement.distance = movement.path.length();
+    let pose = movement.pose();
+    assert_eq!((pose.segment, pose.fraction, pose.at_end), (0, 1.0, true));
+    let (head, _) = head(SceneInput {
+        trains: vec![train_input(&pair(), &movement)],
+        ..SceneInput::default()
+    });
+    assert_eq!(head, fixed_point([40.0, 100.0]));
+}
+
+#[test]
+fn a_leg_falls_back_by_name() {
+    let leg = |saved: &SavedTrack| world_leg(&legacy_path(), 0, saved).expect("leg");
+    // The pair: through the shared edge's midpoint.
+    assert_eq!(
+        leg(&pair()),
+        client_core::session_scene::WorldLeg {
+            line: vec![[10.0, 100.0], [25.0, 100.0], [40.0, 100.0]],
+            fallback: None,
+        }
+    );
+    // A gap between the pieces: no shared edge, the straight segment.
+    let apart = SavedTrack::new(vec![square(4, [10.0, 100.0]), square(7, [45.0, 100.0])]);
+    let fallen = leg(&apart);
+    assert_eq!(fallen.line, vec![[10.0, 100.0], [45.0, 100.0]]);
+    assert_eq!(fallen.fallback, Some(Fallback::NoSharedEdge));
+    // A crossed quad.
+    let mut piece = square(7, [40.0, 100.0]);
+    piece.corners.swap(2, 3);
+    let crossed = SavedTrack::new(vec![square(4, [10.0, 100.0]), piece]);
+    assert_eq!(leg(&crossed).fallback, Some(Fallback::NotConvex));
+    // An anchor outside its quad.
+    let mut outside = square(7, [40.0, 100.0]);
+    outside.anchor = [40.0, 130.0];
+    let outside = SavedTrack::new(vec![square(4, [10.0, 100.0]), outside]);
+    assert_eq!(leg(&outside).fallback, Some(Fallback::AnchorOutside));
+    // A leg to a built vertex is the player's straight segment, no badge.
+    let built = Path::from_points(
+        vec![0, BUILT_PIECE_BASE],
+        vec![[10.0, 100.0, -5.0], [10.0, 160.0, 0.0]],
+    )
+    .expect("path");
+    let leg = world_leg(&built, 0, &pair()).expect("leg");
+    assert_eq!(leg.line, vec![[10.0, 100.0], [10.0, 160.0]]);
+    assert_eq!(leg.fallback, None);
+}
+
+#[test]
+fn a_fallback_reaches_the_scene() {
+    let apart = SavedTrack::new(vec![square(4, [10.0, 100.0]), square(7, [45.0, 100.0])]);
+    let mut movement = Movement::new(legacy_path());
+    movement.distance = movement.path.length() / 2.0;
+    let (head, fallback) = head(SceneInput {
+        trains: vec![train_input(&apart, &movement)],
+        ..SceneInput::default()
+    });
+    assert_eq!(head, fixed_point([27.5, 100.0]));
+    assert_eq!(fallback, Some(Fallback::NoSharedEdge));
+}
+
+fn rules() -> SessionRules {
+    SessionRules {
+        ticks_per_month: 50,
+        months: 24,
+        seed: 7,
+        company: CompanyRules::default(),
+        policy: CompetitorPolicy {
+            start_tick: 10,
+            interval_ticks: 10,
+        },
+    }
+}
+
+/// A session on the design pair: its saved route is the legacy path.
+fn pair_session() -> Session {
+    let world = World {
+        map_name: "synthetic".to_string(),
+        terrain: HeightGrid {
+            offset: 0,
+            rows: 3,
+            cols: 3,
+            heights: vec![10.0, 10.0, 10.0, 10.0, 0.0, 10.0, 10.0, 10.0, 10.0],
+            nan_cells: 0,
+            zero_cells: 1,
+        },
+        city_records: 0,
+        building_records: 0,
+        cargo: Vec::new(),
+    };
+    let path = legacy_path();
+    let stop = |slot: usize, distance: f64| Stop {
+        station: Station {
+            slot,
+            label: format!("S{slot}"),
+        },
+        distance,
+        dwell_ticks: 0,
+    };
+    let schedule =
+        Schedule::new(vec![stop(0, 0.0), stop(1, path.length())], path.length()).expect("schedule");
+    Session::new(
+        world,
+        path,
+        schedule,
+        Consist {
+            locomotive: "Loco".to_string(),
+            cars: vec!["Car".to_string()],
+        },
+        rules(),
+    )
+    .expect("session")
+}
+
+#[test]
+fn a_session_scene_places_its_train_by_pose_at_every_tick() {
+    let mut session = pair_session();
+    let saved = pair();
+    let mut seen = 0;
+    for _ in 0..8 {
+        let Some(train) = session.player_train() else {
+            break;
+        };
+        let pose = train.movement.pose();
+        let input = scene_input(&session, &saved);
+        assert_eq!(
+            input.terrain.as_ref().map(|t| (t.rows, t.cols)),
+            Some((3, 3))
+        );
+        assert_eq!(input.saved_track.len(), 2);
+        assert_eq!(input.saved_track[1].slot, 7);
+        assert_eq!(input.trains.len(), 1);
+        assert_eq!(input.trains[0].vehicles, 2);
+        // On the pair's centre line, the leg's 30 world units: x = 10 + 30f,
+        // z = 100 whatever the legacy third value.
+        let (head, _) = head(input);
+        assert_eq!(head, fixed_point([10.0 + 30.0 * pose.fraction, 100.0]));
+        seen += 1;
+        session.step();
+    }
+    assert!(seen > 2, "the train ran for several ticks");
+}
+
+/// On the private fixture, the saved player train is drawn inside the union
+/// of the quads of its leg's two pieces at several ticks (design section 9,
+/// "Saved train on its track").
+#[test]
+fn the_saved_train_is_drawn_on_its_pieces() {
+    let (Some(home), Some(track)) = (
+        std::env::var_os("RT3_HOME"),
+        std::env::var_os("RT3_TRACK_SAVE"),
+    ) else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping the saved-train check");
+        return;
+    };
+    let bytes = std::fs::read(track).expect("save");
+    let save = rt3_kit::save::from_bytes(&bytes).expect("save container");
+    let cargo = engine::world::load_cargo(std::path::Path::new(&home)).expect("cargo");
+    let (mut session, _) = Session::from_save_with_saved_route(
+        &save,
+        cargo,
+        Consist {
+            locomotive: "PlanetL".to_string(),
+            cars: vec!["Flatbed".to_string(), "Boxcar".to_string()],
+        },
+        SaveConsistMode::Resolved { has_tender: true },
+        rules(),
+    )
+    .expect("saved-route session");
+    let saved = SavedTrack::from_collection(&save.track).expect("saved track");
+    let inside = |point: WorldPoint, corners: &[WorldPoint; 4]| {
+        // Within a sixteenth of a unit (the scene's fixed-point step).
+        let sides: Vec<f64> = (0..4)
+            .map(|k| {
+                let (a, b) = (corners[k], corners[(k + 1) % 4]);
+                let edge = [b[0] - a[0], b[1] - a[1]];
+                let length = (edge[0] * edge[0] + edge[1] * edge[1]).sqrt();
+                (edge[0] * (point[1] - a[1]) - edge[1] * (point[0] - a[0])) / length
+            })
+            .collect();
+        sides.iter().all(|side| *side >= -0.0625) || sides.iter().all(|side| *side <= 0.0625)
+    };
+    let mut checked = 0;
+    for _ in 0..12 {
+        let Some(train) = session.player_train() else {
+            break;
+        };
+        let movement = &train.movement;
+        let pose = movement.pose();
+        let pieces = [
+            movement.path.pieces[pose.segment],
+            movement.path.pieces[(pose.segment + 1).min(movement.path.pieces.len() - 1)],
+        ];
+        let (head, fallback) = head(scene_input(&session, &saved));
+        assert_eq!(fallback, None, "the saved chain's legs share their edges");
+        let at = [head[0] as f64 / 16.0, head[1] as f64 / 16.0];
+        assert!(
+            pieces
+                .iter()
+                .any(|piece| inside(at, &saved.piece(*piece).expect("piece").corners)),
+            "tick {}: head {at:?} off pieces {pieces:?}",
+            session.tick()
+        );
+        checked += 1;
+        session.step_ticks(5);
+    }
+    assert!(checked >= 6, "the train ran for several checks: {checked}");
+}
+
+#[test]
+fn the_centre_line_bends_through_the_shared_edge() {
+    // The second piece is a parallelogram sharing the edge x = 25, its
+    // centre at (40, 110): the leg runs (10, 100) → (25, 100) → (40, 110),
+    // not straight between the centres.
+    let bent = SavedTrack::new(vec![
+        square(4, [10.0, 100.0]),
+        SavedPieceGeometry {
+            slot: 7,
+            anchor: [40.0, 110.0],
+            corners: [[25.0, 85.0], [55.0, 105.0], [55.0, 135.0], [25.0, 115.0]],
+        },
+    ]);
+    let mut movement = Movement::new(legacy_path());
+    movement.distance = movement.path.length() / 2.0;
+    let (head, fallback) = head(SceneInput {
+        trains: vec![train_input(&bent, &movement)],
+        ..SceneInput::default()
+    });
+    assert_eq!(fallback, None);
+    let second = (15.0f64 * 15.0 + 10.0 * 10.0).sqrt();
+    let beyond = (15.0 + second) / 2.0 - 15.0;
+    assert_eq!(
+        head,
+        fixed_point([
+            25.0 + beyond * 15.0 / second,
+            100.0 + beyond * 10.0 / second
+        ])
+    );
+}
+
+#[test]
+fn the_fraction_applies_to_the_head_leg_only() {
+    // Three pieces 30 world units apart whose legacy third values (0, 100,
+    // 100) make the first leg about 104 legacy units and the second 30: a
+    // head half way along the second leg is at world (55, 100), not at the
+    // legacy distance's share of the whole line.
+    let saved = SavedTrack::new(vec![
+        square(1, [10.0, 100.0]),
+        square(2, [40.0, 100.0]),
+        square(3, [70.0, 100.0]),
+    ]);
+    let path = Path::from_points(
+        vec![0, 1, 2],
+        vec![
+            [10.0, 100.0, 0.0],
+            [40.0, 100.0, 100.0],
+            [70.0, 100.0, 100.0],
+        ],
+    )
+    .expect("path");
+    let mut movement = Movement::new(path);
+    movement.distance = movement.path.cumulative[1] + 15.0;
+    let pose = movement.pose();
+    assert_eq!((pose.segment, pose.fraction), (1, 0.5));
+    let (head, _) = head(SceneInput {
+        trains: vec![train_input(&saved, &movement)],
+        ..SceneInput::default()
+    });
+    assert_eq!(head, fixed_point([55.0, 100.0]));
+}
