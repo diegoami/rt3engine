@@ -42,8 +42,9 @@ pub struct SessionHost {
 
 impl SessionHost {
     /// A host over `session`, drawing `saved` (the save's pieces) into a
-    /// frame of `width` × `height` pixels at `view`. The core starts with
-    /// the session, with no path built before: its host contract.
+    /// frame of `width` × `height` pixels at `view`. The core adopts the
+    /// session's history (a resumed session has paths), so it is in step
+    /// with it from the first event.
     pub fn new(
         session: Session,
         saved: SavedTrack,
@@ -51,10 +52,26 @@ impl SessionHost {
         width: u32,
         height: u32,
     ) -> SessionHost {
+        let mut core = ClientCore::new(view);
+        core.adopt_session(&session);
+        SessionHost::with_core(session, saved, core, width, height)
+    }
+
+    /// A host over `session` with the caller's `core`, as it is: the host
+    /// contract (the core and session start together) is the caller's. For
+    /// a core restored some other way, and for testing how the host treats
+    /// a draft the session refuses.
+    pub fn with_core(
+        session: Session,
+        saved: SavedTrack,
+        core: ClientCore,
+        width: u32,
+        height: u32,
+    ) -> SessionHost {
         SessionHost {
             session,
             saved,
-            core: ClientCore::new(view),
+            core,
             translator: Translator::new(),
             width,
             height,

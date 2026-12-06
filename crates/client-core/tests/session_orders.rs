@@ -429,3 +429,64 @@ fn a_long_saved_leg_is_one_rule_for_core_and_session() {
         .apply(as_order(draft))
         .expect("the session applies what the core drafts");
 }
+
+/// A core started over a session that already has a path (a resumed one)
+/// adopts its network: it refuses to lay the same path again as the session
+/// does, its undo removes the session's last path, and afterwards the same
+/// drawing is accepted by both (#197).
+#[test]
+fn a_core_that_adopts_a_session_is_in_step_with_its_history() {
+    let mut session = session();
+    let draw = |core: &mut ClientCore, session: &Session| -> Option<Outcome> {
+        let world = session.track_world();
+        click(core, &world, [A1[0] + 5.0, A1[1] - 3.0], 0);
+        click(core, &world, V, 1_000);
+        click(core, &world, [B0[0] - 4.0, B0[1] + 6.0], 2_000)
+    };
+    let mut first = new_core();
+    let Some(Outcome::Order(path)) = draw(&mut first, &session) else {
+        panic!("the first drawing is an order");
+    };
+    session
+        .apply(SessionOrder::BuildTrackPath(path))
+        .expect("the first build");
+
+    // A core that did not adopt does not know the path: it drafts it again,
+    // and only the session refuses.
+    let mut stranger = new_core();
+    assert!(matches!(
+        draw(&mut stranger, &session),
+        Some(Outcome::Order(_))
+    ));
+
+    let mut core = new_core();
+    core.adopt_session(&session);
+    // Its own refusal is for its own clicks: the used station points are
+    // no longer targets, so the same clicks make another path.
+    let Some(Outcome::Refused(_)) = draw(&mut core, &session) else {
+        panic!("an adopting core refuses the second build");
+    };
+    assert_eq!(core.orders().len(), 0);
+    let again = match stranger.orders().last() {
+        Some(OrderDraft::BuildTrackPath(path)) => SessionOrder::BuildTrackPath(path.clone()),
+        other => panic!("{other:?}"),
+    };
+    let commits = session.network().commits();
+    assert!(matches!(session.apply(again), Err(Refusal::Track(_))));
+    assert_eq!(session.network().commits(), commits);
+
+    // Undo: the core's drafts and the session agree again.
+    let mut core = new_core();
+    core.adopt_session(&session);
+    assert_eq!(core.undo(&session), Ok(()));
+    session
+        .apply(core.orders()[0].to_session_order())
+        .expect("the undo");
+    assert!(session.network().paths().is_empty());
+    let Some(Outcome::Order(path)) = draw(&mut core, &session) else {
+        panic!("after the undo the same drawing is an order again");
+    };
+    session
+        .apply(SessionOrder::BuildTrackPath(path))
+        .expect("the second build");
+}

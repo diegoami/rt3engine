@@ -199,9 +199,15 @@ A core started over a session with earlier paths can draft a path the
 session refuses: a join named on the core's network, which the session
 judges `JoinMismatch`. A session changed by another writer can make undo
 remove different paths from the two networks. The session still judges
-every order, and a refused one changes nothing there. Restoring a core
-against a session's history is persistence work, outside this slice. The
-contract is on `ClientCore`'s documentation too.
+every order, and a refused one changes nothing there. For a session that
+has history (a resumed one) the host calls `ClientCore::adopt_session`
+first (#197): the core's network becomes a copy of the session's, so its
+snapping, its refusals and its undo are those of the session's paths.
+`a_core_that_adopts_a_session_is_in_step_with_its_history`
+(`tests/session_orders.rs`) pins it: an adopting core refuses to lay over
+the session's path, a core that did not adopt drafts it and only the session
+refuses, and after an undo both accept the same drawing again; without the
+adoption it goes red. The contract is on `ClientCore`'s documentation too.
 
 ## Not in this slice
 
