@@ -162,9 +162,8 @@ Windows terminal at the repository root.
    end or double clicking finishes it; Enter finishes and Esc cancels; the
    title bar shows the refusal when the engine refuses a path (a slope, the
    water, a turn that is too sharp). `Ctrl+Z` undoes the last path. `F3`
-   selects the Train tool: `B` buys a train like yours (`1`–`9` choose stops
-   from the offered stations and `D` dispatches, once the session offers
-   any: see the limits below). `S` saves; `P` pauses
+   selects the Train tool: `B` buys a train like yours and picks it; `1`–`9`
+   choose its stops from the offered stations and `D` dispatches it. `S` saves; `P` pauses
    the clock; the wheel, drags, arrows, `+` and `-` move the view. The
    existing train runs along the saved track.
 
@@ -179,12 +178,13 @@ Windows terminal at the repository root.
    closed with.
 
 Known limits for this run (the C5 follow-up
-[#206](https://github.com/diegoami/rt3engine/issues/206)): a session booted from a save has no building footprints, no
-station points and no station attachments yet. So laid track is not refused
-for crossing a building, there is nothing to snap a path's ends to but track
-ends, and the Train tool **offers no stops**, so `D` cannot dispatch a
-bought train; `B` buys one. The scene shows no buildings and no labels. The
-train that runs is the one the save's route gives.
+[#206](https://github.com/diegoami/rt3engine/issues/206)): a session booted
+from a save has no building footprints in its track site, so laid track is
+not refused for crossing a building, and the scene shows no buildings and no
+labels. The stations the save attaches to its track are known to the session
+(on the fixture save: Bath, Gloucester and Bath Service Tower), so the Train
+tool offers them as stops once a train is picked (`B` buys one and picks it);
+the train that runs at the start is the one the save's route gives.
 
 ## Slots the owner fills
 

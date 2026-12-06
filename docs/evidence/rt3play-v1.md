@@ -300,14 +300,15 @@ nothing built showed `Refused: Undo(NothingToRemove)` and wrote no order;
 run at `--tick-ms 200`); closing the window saved, and the pair resumed.
 
 **What is not there yet.** A session booted from a save has no building
-footprints, no station points and no station attachments (the real session's
-`offered_stops()` is empty), so the crossing refusal and station snapping do
-not fire on a real map and the Train tool cannot dispatch a bought train
-(only on a declared site, as the tests build); the scene draws no buildings
-and no labels. Panels are
-the keys above. Both are named in the C5 follow-up
-([#206](https://github.com/diegoami/rt3engine/issues/206)). The owner's play session is C6 and is not claimed here;
-its steps are in [m9-windows-run.md](m9-windows-run.md).
+footprints in its track site, so the crossing refusal does not fire on a real
+map (only on a declared site, as the tests build) and the scene draws no
+buildings and no labels. The saved stations *are* known to the session
+(`Session::station_attachments`; on the fixture save Bath, Gloucester and
+Bath Service Tower, `offered_stops()` after a purchase), so the Train tool
+works on a real session. Panels are the keys above. The footprints are
+[#206](https://github.com/diegoami/rt3engine/issues/206). The owner's play
+session is C6 and is not claimed here; its steps are in
+[m9-windows-run.md](m9-windows-run.md).
 
 ## Not in this slice
 
