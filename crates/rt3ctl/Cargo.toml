@@ -6,6 +6,14 @@ license.workspace = true
 repository.workspace = true
 description = "RT3Engine command line: installation inventory, format inspection, headless campaigns, MCP server"
 
+[lib]
+name = "rt3ctl"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rt3ctl"
+path = "src/main.rs"
+
 [dependencies]
 rt3-kit = { path = "../rt3-kit" }
 engine = { path = "../engine" }

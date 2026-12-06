@@ -1283,6 +1283,7 @@ fn a_log_in_another_or_a_missing_directory_is_a_log_mismatch() {
     assert!(!missing_directory.exists(), "a directory was created");
 }
 
+#[cfg(unix)]
 #[test]
 fn a_committed_order_cannot_be_stranded_by_another_log() {
     let Some((home, save)) = fixture() else {

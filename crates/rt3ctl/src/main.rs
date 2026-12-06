@@ -1,33 +1,9 @@
-//! `rt3ctl` — RT3Engine command line.
-//!
-//! Subcommands:
-//!
-//! - `inventory [--path DIR] [--json]` — a metadata-only inventory of a
-//!   Railroad Tycoon 3 installation (file counts and byte sizes, never file
-//!   contents). It backs the `docs/evidence/install-inventory-v1.json`
-//!   artifact and is the milestone-0 bootstrap tool.
-//! - `pk4 list [--path DIR] [--archive FILE]... [--json]` — parse PK4 asset
-//!   archives and summarize them; with `--archive` prints that archive's
-//!   entries instead of the aggregate summary. Backs
-//!   `docs/evidence/pk4-archives-v1.json`.
-//!
-//! The installation root resolves from `--path`, else `RT3_HOME`. The
-//! installation is treated read-only.
+//! The `rt3ctl` binary: argument parsing and dispatch over the library's commands.
 
-mod boot_cmd;
-mod company_cmd;
-mod durable;
-mod inventory;
-mod map_cmd;
-mod observe_cmd;
-mod orders_cmd;
-mod pk4_cmd;
-mod render_cmd;
-mod save_cmd;
-mod save_diff;
-mod session_cmd;
-mod sim_cmd;
-mod typed_cmd;
+use rt3ctl::{
+    boot_cmd, company_cmd, install_root, inventory, map_cmd, observe_cmd, orders_cmd, pk4_cmd,
+    render_cmd, save_cmd, save_diff, session_cmd, sim_cmd, typed_cmd,
+};
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -332,26 +308,6 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
         "--help" | "help" => Ok(Command::Help),
         other => Err(format!("unknown command: {other}")),
     }
-}
-
-/// Resolves an install-backed fixture named by an environment variable. A
-/// relative value is always taken from the repository root, as the evidence
-/// docs give it, never from the crate directory the tests run in.
-#[cfg(test)]
-pub(crate) fn fixture_path(name: &str) -> Option<PathBuf> {
-    let path = PathBuf::from(std::env::var_os(name)?);
-    if path.is_absolute() {
-        return Some(path);
-    }
-    Some(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../..")
-            .join(path),
-    )
-}
-
-pub(crate) fn install_root(explicit: Option<PathBuf>) -> Option<PathBuf> {
-    explicit.or_else(|| std::env::var_os("RT3_HOME").map(PathBuf::from))
 }
 
 fn main() -> ExitCode {

@@ -25,6 +25,7 @@ use std::process::ExitCode;
 use engine::session::{Refusal as OrderRefusal, Session, SessionOrder, SESSION_VERSION};
 use engine::track::{BuildTrackPath, Join};
 use rt3_kit::save::{self, sha256};
+use rt3_kit::sparse::SparseBlobCollection;
 use serde_json::{json, Map, Value};
 
 use crate::boot_cmd::{parse_named, start_session, BootInputs, StartFailure};
@@ -110,7 +111,7 @@ pub enum Action {
 
 /// A named refusal. A refused command writes nothing.
 #[derive(Debug)]
-enum Refusal {
+pub enum Refusal {
     /// The checkpoint cannot be read, is not a session checkpoint, or does
     /// not describe the state its inputs and log produce.
     CheckpointCorrupt(String),
@@ -284,16 +285,22 @@ where
     })
 }
 
-/// Runs `rt3ctl sim session`.
-pub fn run(command: SessionCommand) -> ExitCode {
-    let result = refuse_inside_installation(
+/// The refusals every command makes before it locks, reads or writes
+/// anything: a pair inside the installation (#163), a link for either file,
+/// and a log directory that is missing or is not the checkpoint's (#162).
+fn guard(command: &SessionCommand) -> Result<(), Refusal> {
+    refuse_inside_installation(
         crate::install_root(command.path.clone()),
         &[&command.checkpoint, &command.log],
     )
     .map_err(Refusal::Failed)
-    .and_then(|()| refuse_links(&command))
-    .and_then(|()| require_log_directory(&command))
-    .and_then(|()| match &command.action {
+    .and_then(|()| refuse_links(command))
+    .and_then(|()| require_log_directory(command))
+}
+
+/// Runs `rt3ctl sim session`.
+pub fn run(command: SessionCommand) -> ExitCode {
+    let result = guard(&command).and_then(|()| match &command.action {
         Action::Init { save, inputs } => init(&command, save, inputs),
         Action::Step { ticks } => step(&command, *ticks),
         Action::SetHorizon { months } => {
@@ -1417,12 +1424,23 @@ fn step(command: &SessionCommand, ticks: u64) -> Result<(), Refusal> {
     let _locks = lock_session(command)?;
     let (mut session, log, checkpoint) = resume_current(command)?;
     session.step_ticks(ticks);
+    write_checkpoint(command, &checkpoint.boot, &session, &log)?;
+    println!("{}", summary(&session));
+    Ok(())
+}
+
+/// Writes the checkpoint of `session` over the pair's (time is part of the
+/// record through its tick), returning the new file's SHA-256, which a later
+/// log line is appended against.
+fn write_checkpoint(
+    command: &SessionCommand,
+    boot: &Recorded,
+    session: &Session,
+    log: &[u8],
+) -> Result<String, Refusal> {
     let recover = recover_command(command);
-    replace_file(
-        &command.checkpoint,
-        &checkpoint_bytes(&checkpoint.boot, &session, &log),
-    )
-    .map_err(|failure| match failure {
+    let bytes = checkpoint_bytes(boot, session, log);
+    replace_file(&command.checkpoint, &bytes).map_err(|failure| match failure {
         WriteFailure::NotReplaced(error) => format!(
             "{}: {error}; the checkpoint is unchanged and the session was not saved at tick {}",
             command.checkpoint.display(),
@@ -1435,8 +1453,7 @@ fn step(command: &SessionCommand, ticks: u64) -> Result<(), Refusal> {
             session.tick()
         ),
     })?;
-    println!("{}", summary(&session));
-    Ok(())
+    Ok(digest_hex(&bytes))
 }
 
 /// The CLI's name for the engine's refusal of an order.
@@ -1465,13 +1482,37 @@ fn commit_order(command: &SessionCommand, order: SessionOrder) -> Result<(), Ref
     let _locks = lock_session(command)?;
     let (mut session, log, checkpoint) = resume_current(command)?;
     session.apply(order.clone()).map_err(order_refusal)?;
+    write_order(
+        command,
+        &checkpoint.boot,
+        &checkpoint.file_sha256,
+        log,
+        &session,
+        &order,
+    )?;
+    println!("{}", summary(&session));
+    Ok(())
+}
+
+/// Commits `order`, which `session` has just applied: the log's line first,
+/// bound to the checkpoint file `file_sha256` it is appended against, and then
+/// the checkpoint (#112). `log` is the log as it is; returns the new log and
+/// the new checkpoint file's SHA-256.
+fn write_order(
+    command: &SessionCommand,
+    boot: &Recorded,
+    file_sha256: &str,
+    log: Vec<u8>,
+    session: &Session,
+    order: &SessionOrder,
+) -> Result<(Vec<u8>, String), Refusal> {
     let seq = session.orders().len() as u64;
     let digest = hex(&session.state_digest());
     let line = json!({
         "seq": seq,
         "at_tick": session.tick(),
-        "checkpoint_sha256": checkpoint.file_sha256,
-        "order": order_json(&order),
+        "checkpoint_sha256": file_sha256,
+        "order": order_json(order),
         "state_sha256": digest,
     });
     let mut new_log = log;
@@ -1506,11 +1547,8 @@ fn commit_order(command: &SessionCommand, order: SessionOrder) -> Result<(), Ref
             command.log.display()
         ),
     })?;
-    replace_file(
-        &command.checkpoint,
-        &checkpoint_bytes(&checkpoint.boot, &session, &new_log),
-    )
-    .map_err(|failure| match failure {
+    let checkpoint_file = checkpoint_bytes(boot, session, &new_log);
+    replace_file(&command.checkpoint, &checkpoint_file).map_err(|failure| match failure {
         WriteFailure::NotReplaced(error) => format!(
             "{}: {error}; order seq {seq} is committed to the log but the checkpoint was not \
              updated. Do not repeat the order: run `{recover}`",
@@ -1523,8 +1561,7 @@ fn commit_order(command: &SessionCommand, order: SessionOrder) -> Result<(), Ref
             command.checkpoint.display()
         ),
     })?;
-    println!("{}", summary(&session));
-    Ok(())
+    Ok((new_log, digest_hex(&checkpoint_file)))
 }
 
 fn resume(command: &SessionCommand) -> Result<(), Refusal> {
@@ -1599,6 +1636,169 @@ fn recover(command: &SessionCommand) -> Result<(), Refusal> {
     report["recovered"] = json!(resumed.ahead_lines);
     println!("{report}");
     Ok(())
+}
+
+/// A session pair open for play, as the window host holds it (#197): the
+/// pair's locks held for as long as the store lives, so no other writer
+/// touches it, and the checkpoint and log as last written, so each commit
+/// appends a line and rewrites the checkpoint without replaying the log
+/// again. The writes are the CLI's: [`write_order`] and [`write_checkpoint`],
+/// the log line first (the commit point), then the checkpoint (#112).
+pub struct SessionStore {
+    command: SessionCommand,
+    boot: Recorded,
+    /// SHA-256 of the checkpoint file as last written: a log line is
+    /// appended against it.
+    file_sha256: String,
+    /// The tick the checkpoint file records.
+    saved_tick: u64,
+    /// The log as last written.
+    log: Vec<u8>,
+    /// Set when a write failed part-way: the files may no longer be what
+    /// this store last wrote, so it writes nothing more.
+    stopped: bool,
+    _locks: Vec<fs::File>,
+}
+
+/// A session loaded from its pair.
+pub struct Opened {
+    pub store: SessionStore,
+    /// The session at the checkpoint, verified against it.
+    pub session: Session,
+    /// The save's track collection, for drawing its pieces.
+    pub track: SparseBlobCollection,
+}
+
+impl SessionStore {
+    /// Opens a pair the way `rt3ctl sim session resume` does, and keeps it
+    /// locked: the same refusals (a pair inside the installation, a link, a
+    /// log in another directory, a corrupt checkpoint, a log that does not
+    /// continue it, a save that changed, no installation), and, for a log
+    /// that holds a committed order after the checkpoint, the `recover`
+    /// advice. `path` is the installation root, else `RT3_HOME`.
+    pub fn open(
+        checkpoint: PathBuf,
+        log: PathBuf,
+        path: Option<PathBuf>,
+    ) -> Result<Opened, Refusal> {
+        let command = SessionCommand {
+            checkpoint,
+            log,
+            path,
+            json: false,
+            action: Action::Resume,
+        };
+        guard(&command)?;
+        let locks = lock_session(&command)?;
+        let (session, log, checkpoint) = resume_current(&command)?;
+        let track = saved_track(&checkpoint.boot)?;
+        Ok(Opened {
+            store: SessionStore {
+                boot: checkpoint.boot,
+                file_sha256: checkpoint.file_sha256,
+                saved_tick: checkpoint.tick,
+                log,
+                command,
+                stopped: false,
+                _locks: locks,
+            },
+            session,
+            track,
+        })
+    }
+
+    /// Writes the checkpoint at `session`'s tick, when it is not at the
+    /// tick the file records: time is part of the record. Call it before
+    /// applying an order, so the order's log line is appended against a
+    /// checkpoint at the order's own tick, which is what `recover` rolls
+    /// forward from; and when quitting.
+    pub fn save(&mut self, session: &Session) -> Result<(), Refusal> {
+        self.running()?;
+        if session.tick() == self.saved_tick {
+            return Ok(());
+        }
+        match write_checkpoint(&self.command, &self.boot, session, &self.log) {
+            Ok(file_sha256) => {
+                self.file_sha256 = file_sha256;
+                self.saved_tick = session.tick();
+                Ok(())
+            }
+            Err(refusal) => {
+                self.stopped = true;
+                Err(refusal)
+            }
+        }
+    }
+
+    fn running(&self) -> Result<(), Refusal> {
+        if self.stopped {
+            return Err(Refusal::Failed(
+                "an earlier write failed, so the files may not be what this session last \
+                 wrote; nothing more is written. Run the recovery command that error named, \
+                 then resume the session"
+                    .into(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Commits `order`, which `session` has just applied at its current tick:
+    /// the log's line, then the checkpoint. `session`'s tick must be the one
+    /// the checkpoint records (call [`SessionStore::save`] before applying
+    /// the order). If it is not, nothing is written.
+    pub fn commit(&mut self, session: &Session, order: &SessionOrder) -> Result<(), Refusal> {
+        self.running()?;
+        if session.tick() != self.saved_tick {
+            return Err(Refusal::Failed(format!(
+                "the checkpoint records tick {} but the order was applied at tick {}; save the \
+                 session before applying an order. Nothing was written",
+                self.saved_tick,
+                session.tick()
+            )));
+        }
+        let log = std::mem::take(&mut self.log);
+        let before = log.clone();
+        match write_order(
+            &self.command,
+            &self.boot,
+            &self.file_sha256,
+            log,
+            session,
+            order,
+        ) {
+            Ok((log, file_sha256)) => {
+                self.log = log;
+                self.file_sha256 = file_sha256;
+                Ok(())
+            }
+            Err(refusal) => {
+                // The files may have moved on (a line committed, a checkpoint
+                // not updated): this store no longer knows them. The error
+                // names the `recover` command; reopen the pair after it.
+                self.log = before;
+                self.stopped = true;
+                Err(refusal)
+            }
+        }
+    }
+}
+
+/// The save's track collection, for a session's drawing.
+fn saved_track(recorded: &Recorded) -> Result<SparseBlobCollection, Refusal> {
+    let bytes = fs::read(&recorded.save).map_err(|error| {
+        Refusal::MapMismatch(format!(
+            "cannot read the recorded save {} ({error})",
+            recorded.save.display()
+        ))
+    })?;
+    let label = file_label(&recorded.save);
+    save::from_bytes(&bytes)
+        .map(|save| save.track)
+        .ok_or_else(|| {
+            Refusal::BootFailed(format!(
+                "{label}: not a supported version-9701 save with all proven sections"
+            ))
+        })
 }
 
 #[cfg(test)]

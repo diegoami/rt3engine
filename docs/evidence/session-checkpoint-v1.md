@@ -458,7 +458,57 @@ player's cash, the competitor's next start, the player train's distance),
 and each changes the digest. Replay of a `SetHorizon` across the old bound is
 covered there too ([session-digest-v1.md](session-digest-v1.md)).
 
+## The session store (a library, #197)
+
+`rt3ctl` is a library and a binary: its modules are in `rt3ctl`'s `lib.rs`,
+and the binary only parses arguments. The window host `rt3play` uses the
+pair through `rt3ctl::session_cmd::SessionStore`, the same code the commands
+run, not a copy of it:
+
+- `SessionStore::open(checkpoint, log, path)` loads the pair as `resume`
+  does (same refusals: a pair inside the installation, a link, a log in
+  another directory, a corrupt checkpoint, a log that does not continue it,
+  a save that changed, no installation, a committed order after the
+  checkpoint) and **keeps both locks** until the store is dropped, so no
+  other writer or window touches the pair. It returns the store, the session
+  at the checkpoint, and the save's track collection (to draw its pieces).
+- `store.save(&session)` writes the checkpoint at the session's tick if the
+  file records another: time is part of the record. `store.commit(&session,
+  &order)` writes an order the session has just applied: the log's line
+  first (the commit point), then the checkpoint, with the CLI's own writers
+  and their failure texts (#112). The store keeps the log and the file's
+  SHA-256 it last wrote, so a commit does not replay the log again.
+- **Save before the order.** A log line is appended against the checkpoint
+  file at the order's own tick; that is what `recover` rolls forward from. So
+  the host calls `save` at the current tick *before* applying an order;
+  `commit` refuses, and writes nothing, if the checkpoint's tick is not the
+  session's.
+- **A failed write stops the store.** After any write that fails, the files
+  may no longer be what the store last wrote (a line committed, a checkpoint
+  not updated), and a checkpoint over a log it does not know would disagree
+  with it. The store then writes nothing more and says so; the error that
+  failed named the recovery command, and the pair is then reopened.
+
+`crates/rt3ctl/tests/session_store.rs` (install-backed except the last; the
+last runs everywhere):
+
+| test | what it pins |
+|---|---|
+| `what_the_store_writes_the_cli_resumes` | a store saves at tick 12, commits two orders at it, saves at tick 17; `sim session resume --json` reports tick 17, 2 orders and the live session's digest; the second line is appended against the checkpoint the first commit wrote (`checkpoint_sha256`) at tick 12; a reopened store has the same digest and orders |
+| `an_order_without_a_saved_tick_writes_nothing` | an order applied at a tick the checkpoint does not record is refused ("save the session") and both files are byte-identical afterwards |
+| `an_open_store_holds_the_pair` | a second open and the CLI's `step` are refused while a store holds the pair; free after the drop |
+| `a_failed_write_stops_the_store` | the log's place is a directory: the commit fails ("not committed"), and a later `save` and `commit` write nothing |
+| `a_pair_inside_the_installation_is_refused` | `open` makes the CLI's #163 refusal |
+
+Failure-first, each reverted: dropping the tick precondition (the second
+test); making `save` never write (the first); keeping the old file hash
+after a commit (the first); not taking the locks (the third); not stopping
+after a failure (the fourth). The existing `sim_session.rs` and
+`install_root.rs` suites, which run the CLI over the same writers, pass
+unchanged.
+
 ## Not in this version
 
-- The client's Save, Quit and Resume screens.
+- The client's Save, Quit and Resume screens (the window's use of the store
+  is #197's next slice).
 - View state beside the checkpoint.
