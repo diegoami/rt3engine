@@ -1,14 +1,17 @@
 # rt3engine
 
-An open, native **stand-in engine for Railroad Tycoon 3** (PopTop, 2003) that
-plays the original game from the user's own installation assets, with
-headless simulation, observers, original save/map compatibility, and an MCP
-interface for AI-assisted play. Structured after the sibling project
-[totengine](https://github.com/diegoami/totengine).
+An open, native **stand-in engine for Railroad Tycoon 3** (PopTop, 2003). The
+goal is to play the original game from your own installation. **Today it is
+not a playable game yet**: it is a command-line toolkit that reads the
+original files, a headless simulation that continues one of your saves, a
+browser *observer* that lets you watch that simulation, and a first 2D
+window (in development). There is no MCP server yet. Structured after the
+sibling project [totengine](https://github.com/diegoami/totengine).
 
-The main game experience reads the user's original installation behind
-`RT3_HOME`. The original executable is not needed at runtime; no proprietary
-artwork, maps, saves, sounds or scenarios are distributed. MIT licensed.
+Everything reads your original installation behind `RT3_HOME`; you need your
+own copy of the game. The original executable is not needed at runtime; no
+proprietary artwork, maps, saves, sounds or scenarios are distributed. MIT
+licensed.
 
 Read [`AGENTS.md`](AGENTS.md) if you work with OpenCode, or
 [`CLAUDE.md`](CLAUDE.md) if you work with Claude Code. Both read
@@ -26,19 +29,78 @@ staged MCP agent interface · enhanced playing (opt-in QoL).
 
 ## Status
 
-The CLI reads PK4 archives and can run a bounded headless simulation from the
-documented British Isles save. With `RT3_HOME` pointing to your original
-installation and `RT3_TRACK_SAVE` to the populated British Isles save, run:
+| | What you can do | State |
+|---|---|---|
+| Original formats | Read PK4 archives, typed data, maps and saves (`rt3ctl inventory`, `pk4`, `typed`, `map`, `save`) | released (up to `v0.9.0`) |
+| Headless simulation | Continue a bounded run from your own populated save (`rt3ctl sim boot`) | released (`v0.9.0`) |
+| Browser observer | Watch a run in your browser: map, train, cash, economy (`rt3ctl observe`) | released (`v0.8.0`) |
+| 2D window | Lay track, buy and dispatch a train, save and resume (`rt3play`) | in development: [milestone 9](docs/milestones.md); not released, and the track you lay is the engine's declared model, not the original's |
+| Campaigns, MCP agent interface, 3D, enhanced play | | planned; see the [mission](docs/mission.md) and [milestones](docs/milestones.md) |
+
+## Quick start
+
+You need a stable Rust toolchain and your own installation of Railroad Tycoon
+3 (a copy of the files is enough). The commands below use `cargo run`; add
+`--release` for speed, or build once with `cargo build --release -p rt3ctl`
+and call `target/release/rt3ctl`.
 
 ```sh
-cargo run --release -p rt3ctl -- sim boot --save "$RT3_TRACK_SAVE" --months 24 --saved-route --json
+export RT3_HOME="/path/to/Railroad Tycoon 3"      # the folder that holds RT3.exe and maps/
 ```
 
-The example follows the saved Bath–Gloucester route. Integration tests extend
-it with an intermediate stop, a track waypoint and a return leg. Movement and
-dwell use the engine's declared rules. The [save-entry report](docs/evidence/save-entry-v1.md)
-lists the reconstructed fields, fixture requirements and simulation limits.
-See the [milestones](docs/milestones.md) for the wider compatibility work.
+(`--path <folder>` on any command does the same for that call.)
+
+**1. See a map: an installation is all you need.**
+
+```sh
+cargo run --release -p rt3ctl -- map list                                   # the shipped maps, by name
+cargo run --release -p rt3ctl -- map terrain "British Isles" --png british-isles.png
+```
+
+Success: the command prints a coarse text picture of the terrain and writes
+`british-isles.png`, the map's height field as an image (north up; water
+dark). Any name from `map list` works.
+
+**2. Watch a run in the browser: this needs one of your saves.**
+
+```sh
+cargo run --release -p rt3ctl -- save inspect --path "<your save>.gms"      # says "source British Isles.gmp"
+cargo run --release -p rt3ctl -- observe "British Isles" --track-save "<your save>.gms"
+```
+
+Open the printed address (`http://127.0.0.1:7777`; `--port` changes it; it
+listens on your own machine only). Press **Start**: the tick and month count
+up, the train moves along the saved route, and Cash and Economy change. At the
+end of the bounded run (24 months by default, `--months`) the page says *Run
+complete* and offers **Reset**.
+
+Choosing matching inputs: the map name must be the save's *source map*, the
+line `save inspect` prints (here `British Isles.gmp`, so `"British Isles"`).
+The save must be a version-9701 save with track that forms one route and at
+least two stations, such as one saved in the original game after you built a
+line between two stations. If it is not, the observer says why and exits:
+
+| It says | Try |
+|---|---|
+| `the track save is for X.gmp, not Y.gmp` | use map `X` |
+| `no track collection in the save`, `the declared graph is not one ordered path` or `missing origin station record` | the save has no usable track: in the original game build a line between two stations and save again; a save from a fresh start has none, but step 1 still works |
+| `the track save is not a supported version-9701 save` | use a save made by the original game 1.05 (`.gms`/`.gmc`) |
+
+**3. Run the same continuation headless** (no browser; prints each month's
+state digest):
+
+```sh
+cargo run --release -p rt3ctl -- sim boot --save "<your save>.gms" --months 24 --saved-route --json
+```
+
+The [save-entry report](docs/evidence/save-entry-v1.md) lists the
+reconstructed fields, fixture requirements and simulation limits. The
+[observer notes](docs/evidence/observer-v1.md) describe what the page shows.
+
+**4. The 2D window (development).** `cargo run --release -p rt3play` shows the
+committed synthetic scenario, with no installation needed. To play a session from
+your save, see [rt3play](docs/evidence/rt3play-v1.md) and the
+[steps for a Windows run](docs/evidence/m9-windows-run.md).
 
 ## Development
 
