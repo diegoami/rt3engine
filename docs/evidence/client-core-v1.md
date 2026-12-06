@@ -16,7 +16,9 @@ declares them (`TrackWorld::saved_legs`, the session's world does) adds
 each leg as an interior snap candidate. Legal targets still win: a click
 with a station point, chain end or live end within the snap radius snaps
 there. Otherwise the leg is one of the interior candidates (with committed
-paths' interiors), and the nearest wins. When the leg wins, the click snaps
+paths' interiors), and the nearest one within the snap radius wins; with
+none in range the click is a free end (at Close zoom a click 30 units beside
+a saved leg is one). When the leg wins, the click snaps
 to an interior contact on the leg's nearer piece: a start there can be
 refused, a click while drafting can be refused where it would have added a
 bend, and a refusal can name another point and piece. A committed path
@@ -72,7 +74,7 @@ collection (`session_scene::SavedTrack::from_collection`).
 - **Snapping.** A click snaps to the nearest legal target within 16 px: a
   chain end, an unattached station's connection point, or a free end of a
   path this tool committed. Only when none is in range does it snap to the
-  nearest interior contact (an interior piece, an extended chain end, a
+  nearest interior contact within the same radius (an interior piece, an extended chain end, a
   committed path's end that a later path continued from, any point
   between a committed path's ends, or any point on a saved leg the world
   declares, whose contact is the leg's nearer piece), so that the refusal
@@ -150,7 +152,9 @@ the session's own checks. `Track` is the Track tool's refusal of a gesture,
 in the shared type: the tool judges the snapped path, so it is not always
 what the session would make of the raw point. A click one unit off a saved
 leg snaps onto the leg and is refused in the core, while the session would
-take that point as a free end.
+take that point as a free end. The Close-zoom fixture in
+`tests/session_orders.rs` is the example: saved pieces 60 units apart, and a
+click one unit beside the midpoint of the leg between them.
 
 **The Train tool** (`Tool::Train`; design state machine `TrainPick →
 Schedule (S10) → Dispatch` and `Buy (S11) → Schedule`). S10 and S11 are
@@ -238,7 +242,15 @@ the absorption, no contacts inside committed paths, repeated vertices
 added, a tool change keeping the recogniser's state, a station end treated
 as used, a view change keeping the last click or the press, a refused bend
 naming the prefix's rule, and `segments_intersect` ignoring point
-segments (a unit test pins its degenerate and collinear cases).
+segments (a unit test pins its degenerate and collinear cases). Added with
+#159: no release-distance check on a press with no move (a press released
+24 units away at Z2 is not a click, 23 is), the double-click distance
+compared with 8 world units instead of 8 px (23 units at Z2 is `Click{2}`,
+24 is `Click{1}`), and a double-click window of 401 ms (`input.rs`). Added
+with #185: a core that keeps its old network after an accepted undo while
+the rebuilt one still holds a path (`train_tool.rs`,
+`a_refused_undo_keeps_the_track_state` meets `CommittedEnd { path: 1, end: 1 }`
+at the undone spur's end instead of a free end).
 
 `crates/client-core/tests/train_tool.rs` (fixture-free) drives the Train
 tool, the purchase and undo against a `Session`. The host applies each draft
