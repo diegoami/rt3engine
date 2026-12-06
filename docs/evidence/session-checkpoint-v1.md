@@ -153,7 +153,9 @@ message's "log line N" is order line N.
    covered lines' bytes hashing to `log_sha256`.
 3. Boot: the installation root must exist, the save at `boot.save` must hash
    to `boot.save_sha256`, and the save's source map must be in the
-   installation.
+   installation. The boot derives the track site from the save's building
+   markers ([track-orders-v1](track-orders-v1.md), *The site of a save
+   session*), so a replay has the footprints the played session had.
 4. For each covered line: step to its `at_tick`, apply its order and compare
    the digest with the line's `state_sha256`. These lines already hash to
    `log_sha256`, so a failure here is the checkpoint's (`CheckpointCorrupt`):

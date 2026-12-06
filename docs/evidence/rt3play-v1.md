@@ -249,13 +249,23 @@ and `tests/session_pair.rs` (install-backed: `RT3_HOME` and
 fixture save is opened through `store::open`, the real map is drawn, the
 Train tool buys at tick 12, 5 more ticks pass, `save()`; the pair is locked
 against a second open while the window has it; a reopened host has tick 17,
-the same orders and the same digest.
+the same orders and the same digest. A second test there pins the booted
+session's site (#206): over a hundred declared footprints, none for a station
+or service building, all drawn in the scene with both `declared` labels; a
+path through a building is refused as `CrossesFootprint` with provenance
+`declared` and the building's slot and type (NUL stripped), a parallel one
+beside it is accepted, and no saved chain piece lies inside a footprint.
+Engine unit tests (`engine::site`) pin the family table, the trackside
+exclusion, the NUL-terminated names and the rectangle's heading; a
+client-core test pins the polygon read back as centre, heading and extents.
 
 Failure-first, each reverted: a session changed before its commit and a
 core not put back in step after a failure (the "drawn again" test); no
 `before` (the stopped-order test); the failure hidden from the message (3
 tests); the commit given the session before the order (2 tests); the store
-sink's `committed`, `save` and `before` each made a no-op (the pair test).
+sink's `committed`, `save` and `before` each made a no-op (the pair test);
+the boot not setting the site (the footprint test); a service building not
+left out (the chain-clear check).
 
 **Dependency.** `rt3play` now depends on `rt3ctl` (this repository's
 library) for the store. That brings `serde_json 1.0.154` with `itoa 1.0.19`,
@@ -299,20 +309,19 @@ nothing built showed `Refused: Undo(NothingToRemove)` and wrote no order;
 `S` printed `saved at tick 360` (the 12 months of the pair's horizon had
 run at `--tick-ms 200`); closing the window saved, and the pair resumed.
 
-**What is not there yet.** A session booted from a save has no building
-footprints in its track site, so the crossing refusal does not fire on a real
-map (only on a declared site, as the tests build) and the scene draws no
-buildings and no labels. The saved stations *are* known to the session
+**What is not there yet.** A session booted from a save has declared
+footprints for its buildings (#206; the extent is the declared table, so the
+refusal and the drawing carry `declared`), but no labels, and no footprint for
+a station or service building. The saved stations *are* known to the session
 (`Session::station_attachments`; on the fixture save Bath, Gloucester and
 Bath Service Tower, `offered_stops()` after a purchase), so the Train tool
-works on a real session. Panels are the keys above. The footprints are
-[#206](https://github.com/diegoami/rt3engine/issues/206). The owner's play
+works on a real session. Panels are the keys above. The owner's play
 session is C6 and is not claimed here; its steps are in
 [m9-windows-run.md](m9-windows-run.md).
 
 ## Not in this slice
 
-- Footprints and station points from the save, labels and panels (see
+- Station points from the save, labels and panels (see
   *What is not there yet*).
 - Labels, panels, overlays and the message area.
 - Resizing the window, touch, the mouse leaving the window with a button

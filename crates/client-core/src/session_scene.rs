@@ -22,8 +22,8 @@
 //! centre line back across earlier legs.
 
 use crate::scene::{
-    cumulative_lengths, Fallback, PlayerPathInput, SavedPieceInput, SceneInput, TerrainInput,
-    TrainInput,
+    cumulative_lengths, BuildingKind, Extent, Fallback, FootprintInput, Orientation,
+    PlayerPathInput, SavedPieceInput, SceneInput, TerrainInput, TrainInput,
 };
 use crate::WorldPoint;
 use engine::movement::{Movement, Path, Pose};
@@ -250,6 +250,32 @@ pub fn train_placement(
     Some((line, head, fallback))
 }
 
+/// A site footprint as the scene draws it: the declared rectangle the
+/// engine built, read back as centre, heading and half extents. `None` for
+/// a polygon that is not the four-corner rectangle `engine::site` makes.
+fn footprint_input(footprint: &engine::track::Footprint) -> Option<FootprintInput> {
+    let [a, b, c, d] = footprint.polygon.as_slice() else {
+        return None;
+    };
+    let centre = [(a[0] + c[0]) / 2.0, (a[1] + c[1]) / 2.0];
+    let along_x = [b[0] - a[0], b[1] - a[1]];
+    let along_z = [d[0] - a[0], d[1] - a[1]];
+    // Local X is (cos h, -sin h), so the heading is atan2(-x_z, x_x).
+    let heading = (-along_x[1]).atan2(along_x[0]);
+    Some(FootprintInput {
+        slot: footprint.slot,
+        kind: BuildingKind::Building,
+        centre,
+        heading,
+        half_extent: [
+            along_x[0].hypot(along_x[1]) / 2.0,
+            along_z[0].hypot(along_z[1]) / 2.0,
+        ],
+        orientation: Orientation::Declared,
+        extent: Extent::Declared,
+    })
+}
+
 fn train_input(id: usize, train: &Train, saved: &SavedTrack) -> Option<TrainInput> {
     placed_train(id, &train.movement, 1 + train.consist.cars.len(), saved)
 }
@@ -327,10 +353,60 @@ pub fn scene_input(session: &Session, saved: &SavedTrack) -> SceneInput {
                 points: points.clone(),
             })
             .collect(),
-        footprints: Vec::new(),
+        footprints: session
+            .track_site()
+            .footprints
+            .iter()
+            .filter_map(footprint_input)
+            .collect(),
         trains: trains
             .into_iter()
             .filter_map(|(id, train)| train_input(id, train.as_ref()?, saved))
             .collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::local_x_axis;
+    use engine::site::rectangle;
+    use engine::track::{Footprint, Provenance};
+
+    fn site_footprint(centre: WorldPoint, heading: f64, half: [f64; 2]) -> Footprint {
+        Footprint {
+            slot: 9,
+            building_type: "Coalmine".to_string(),
+            provenance: Provenance::Declared,
+            polygon: rectangle(centre, heading, half),
+        }
+    }
+
+    /// The scene gets back the centre, half extents and heading the engine's
+    /// rectangle was made from, for headings in every quadrant.
+    #[test]
+    fn a_site_rectangle_reads_back_as_its_centre_heading_and_extents() {
+        for heading in [0.0, 0.7, 1.9, 3.5, 5.0, 9.42477798461914, -2.0] {
+            let input = footprint_input(&site_footprint([1500.0, 2500.0], heading, [30.0, 92.0]))
+                .expect("a rectangle");
+            assert_eq!(input.slot, 9);
+            assert_eq!(input.kind, BuildingKind::Building);
+            assert!((input.centre[0] - 1500.0).abs() < 1e-9);
+            assert!((input.centre[1] - 2500.0).abs() < 1e-9);
+            assert!((input.half_extent[0] - 30.0).abs() < 1e-9, "{heading}");
+            assert!((input.half_extent[1] - 92.0).abs() < 1e-9, "{heading}");
+            let (want, got) = (local_x_axis(heading), local_x_axis(input.heading));
+            assert!((want[0] - got[0]).abs() < 1e-9, "{heading}");
+            assert!((want[1] - got[1]).abs() < 1e-9, "{heading}");
+            assert_eq!(input.orientation, Orientation::Declared);
+            assert_eq!(input.extent, Extent::Declared);
+        }
+    }
+
+    #[test]
+    fn a_polygon_that_is_not_a_rectangle_is_not_drawn() {
+        let mut footprint = site_footprint([0.0, 0.0], 0.0, [10.0, 10.0]);
+        footprint.polygon.pop();
+        assert_eq!(footprint_input(&footprint), None);
     }
 }

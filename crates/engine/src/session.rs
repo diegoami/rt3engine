@@ -814,6 +814,11 @@ impl Session {
         }
     }
 
+    /// The declared track site, for a host that draws it.
+    pub fn track_site(&self) -> &TrackSite {
+        &self.site
+    }
+
     /// The track topology the applied paths built.
     pub fn network(&self) -> &Network {
         &self.network

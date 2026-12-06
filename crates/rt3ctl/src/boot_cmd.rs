@@ -202,7 +202,7 @@ pub fn run(boot: Boot) -> ExitCode {
         mut session,
         start,
         saved,
-    } = match start_session(&root, &label, &save, &inputs) {
+    } = match start_session(&root, &label, &save, &bytes, &inputs) {
         Ok(started) => started,
         Err(failure) => {
             eprintln!("rt3ctl: {}", failure.message());
@@ -382,6 +382,7 @@ pub(crate) fn start_session(
     root: &FsPath,
     label: &str,
     save: &save::SaveGame,
+    bytes: &[u8],
     inputs: &BootInputs,
 ) -> Result<Started, StartFailure> {
     let map = root.join("maps").join(&save.source_map);
@@ -435,6 +436,9 @@ pub(crate) fn start_session(
         company: CompanyRules::default(),
         policy: CompetitorPolicy::default(),
     };
+    let site = engine::site::site_from_save(bytes).ok_or_else(|| {
+        StartFailure::Other(format!("{label}: the save's building markers do not read"))
+    })?;
     let started = match (stops, &saved) {
         (Some(stops), Some(saved)) => Session::from_save_with_resolved_consist(
             save,
@@ -469,6 +473,9 @@ pub(crate) fn start_session(
             "{label}: cannot start a session from this save with the {declared}"
         )));
     };
+    let session = session.with_track_site(site).ok_or_else(|| {
+        StartFailure::Other(format!("{label}: a new session refused its track site"))
+    })?;
     Ok(Started {
         session,
         start,

@@ -151,3 +151,126 @@ fn a_played_session_is_kept_and_resumes() {
     assert_eq!(resumed.session().orders(), orders.as_slice());
     assert_eq!(resumed.session().state_digest(), digest);
 }
+
+/// The booted session carries the save's buildings as declared footprints
+/// (#206): a path through one is refused as `CrossesFootprint` with the
+/// `declared` provenance, one beside it is not, no station building is in
+/// the site, and a saved station's own track is clear of every footprint.
+#[test]
+fn the_booted_session_keeps_track_out_of_the_saves_buildings() {
+    use engine::track::{validate_prefix, Provenance, Refusal};
+
+    let (Some(home), Some(save)) = (env_path("RT3_HOME"), env_path("RT3_TRACK_SAVE")) else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping the footprint run");
+        return;
+    };
+    let temp = Temp::new("footprints");
+    let checkpoint = temp.0.join("session.json");
+    let log = temp.0.join("orders.jsonl");
+    let init = SessionCommand {
+        checkpoint: checkpoint.clone(),
+        log: log.clone(),
+        path: Some(home.clone()),
+        json: false,
+        action: Action::Init {
+            save,
+            inputs: BootInputs {
+                months: 4,
+                seed: 7,
+                stations: Vec::new(),
+                saved_consist: false,
+                saved_route: false,
+            },
+        },
+    };
+    assert_eq!(
+        format!("{:?}", run(init)),
+        format!("{:?}", std::process::ExitCode::SUCCESS)
+    );
+    let host = store::open(
+        checkpoint,
+        log,
+        Some(home),
+        |_| ViewState::new([4000.0, 4000.0], 1),
+        640,
+        480,
+    )
+    .expect("open the pair");
+    let session = host.session();
+    let site = session.track_site();
+    assert!(
+        site.footprints.len() > 100,
+        "the save's buildings: {}",
+        site.footprints.len()
+    );
+    assert!(site
+        .footprints
+        .iter()
+        .all(|f| f.provenance == Provenance::Declared && !f.building_type.contains("Station")));
+
+    // The scene draws them, declared in both labels.
+    let drawn = host
+        .scene()
+        .items
+        .iter()
+        .filter(|item| {
+            matches!(
+                item,
+                client_core::scene::Item::Footprint {
+                    orientation: client_core::scene::Orientation::Declared,
+                    extent: client_core::scene::Extent::Declared,
+                    ..
+                }
+            )
+        })
+        .count();
+    assert_eq!(drawn, site.footprints.len());
+
+    let world = session.track_world();
+    let centre = |polygon: &[[f64; 2]]| {
+        [
+            polygon.iter().map(|p| p[0]).sum::<f64>() / polygon.len() as f64,
+            polygon.iter().map(|p| p[1]).sum::<f64>() / polygon.len() as f64,
+        ]
+    };
+    // A building a path through is refused for and a path beside it is not.
+    let found = site.footprints.iter().find(|f| {
+        let [x, z] = centre(&f.polygon);
+        let reach = 160.0;
+        let through = [[x - reach, z], [x + reach, z]];
+        let beside = [[x - reach, z + 3.0 * reach], [x + reach, z + 3.0 * reach]];
+        matches!(
+            validate_prefix(&through, &world),
+            Err(Refusal::CrossesFootprint { slot, .. }) if slot == f.slot
+        ) && validate_prefix(&beside, &world).is_ok()
+    });
+    let building = found.expect("a building with a refused path through it and a free one beside");
+    let [x, z] = centre(&building.polygon);
+    match validate_prefix(&[[x - 160.0, z], [x + 160.0, z]], &world) {
+        Err(Refusal::CrossesFootprint {
+            slot,
+            building_type,
+            provenance,
+            segment,
+        }) => {
+            assert_eq!(slot, building.slot);
+            assert_eq!(building_type, building.building_type);
+            assert_eq!(provenance, Provenance::Declared);
+            assert_eq!(segment, 0);
+        }
+        other => panic!("expected CrossesFootprint, got {other:?}"),
+    }
+
+    // The saved chain's own pieces lie clear of every footprint, so a path
+    // can start at the end of the saved track.
+    for (piece, at) in world.chain {
+        for f in &site.footprints {
+            assert!(
+                !engine::track::segment_crosses_polygon(*at, *at, &f.polygon),
+                "saved piece {piece} lies inside {} (slot {})",
+                f.building_type,
+                f.slot
+            );
+        }
+    }
+}
