@@ -84,7 +84,7 @@ fn a_played_session_is_kept_and_resumes() {
         checkpoint.clone(),
         log.clone(),
         Some(home.clone()),
-        view,
+        |_| view,
         640,
         480,
     )
@@ -117,14 +117,14 @@ fn a_played_session_is_kept_and_resumes() {
         checkpoint.clone(),
         log.clone(),
         Some(home.clone()),
-        view,
+        |_| view,
         640,
         480
     )
     .is_err());
     drop(host);
 
-    let resumed = store::open(checkpoint, log, Some(home), view, 640, 480).expect("resume");
+    let resumed = store::open(checkpoint, log, Some(home), |_| view, 640, 480).expect("resume");
     assert_eq!(resumed.session().tick(), 17);
     assert_eq!(resumed.session().orders(), orders.as_slice());
     assert_eq!(resumed.session().state_digest(), digest);
