@@ -1,0 +1,176 @@
+# rt3play — the live window host (M9 C4, slice 4, #196)
+
+`rt3play` shows a scenario's frame in a native window and turns mouse and
+keyboard into the client core's `InputEvent`s. C4 says the live window may
+use another backend and **is not hash-checked**; this slice draws with the
+same integer `raster2d` path the offscreen command hashes and blits it, so
+what the window shows is checked in two parts: the host's logic without a
+window (tests below), and the owner's screenshot on native Windows
+([m9-windows-run.md](m9-windows-run.md)), which the owner makes.
+
+Design: [m9-client-ui.md](../m9-client-ui.md), *The window host* and
+section 4, *Default bindings*. Route: decision
+[0005](../decisions/0005-m9-render-route.md) (native Windows build; CPU
+framebuffer first).
+
+## What it is
+
+Two halves in one crate, `crates/rt3play`:
+
+- **The library** (`rt3play`): no window, no clock, no file access, no
+  dependency beyond `client-core` and `raster2d`.
+  - `Poll` is what the window reports once a frame: pointer position and
+    buttons, the wheel, the keys pressed, the host's time in ms.
+  - `Translator::poll` turns polls into `InputEvent`s: a press or release
+    as `PointerDown`/`PointerUp` with `t_ms`, a move as `PointerMove`, the
+    wheel as `Zoom{±1}` anchored at the pointer, a primary or middle drag
+    as `Pan` (the grabbed world point stays under the pointer), the arrow
+    keys as `Pan` of 32 frame pixels, `+`/`-` as `Zoom` about the view's
+    centre, Enter, Esc and other keys as `Key`.
+  - `screen_to_world` is the inverse of `raster2d`'s projection (north up:
+    larger `z` is higher on the screen); `camera`, `view_for` and `draw`
+    are the one path from a view to a frame; `pixels` packs a frame as the
+    `0x00RRGGBB` words a window blits.
+  - `apply_to_view` applies `Zoom` and `Pan` to the core's `ViewState`.
+    Every other event is for the tools, which need a session: C5, not in
+    this slice.
+- **The binary** (`rt3play`): the only code that touches `minifb`. It
+  polls the window, calls the translator, redraws when the view changed
+  and blits the frame.
+
+```
+rt3play [--scenario <file>] [--size <width>x<height>] [--screenshot <output.png>] [--frames <n>]
+```
+
+With no `--scenario` it shows the committed C4 scenario, at the
+scenario's centre and zoom, in an 800 × 600 window (the original game's
+`engine.cfg` size). `--screenshot` writes the first frame shown as a PNG
+(the pixels the window was given, not an operating-system capture).
+`--frames` closes the window after *n* frames (a smoke run). A window that
+cannot open (no display) prints a reason and exits 1.
+
+Bindings (declared; design section 4): left or middle drag, or the arrow
+keys, pan; the wheel, `+` and `-` zoom. Zoom levels are the core's (2, 8,
+32 and 64 px per cell; 1 for the scenario that asks for it). The window
+is fixed in size. Closing it ends the program.
+
+## The dependency: `minifb`
+
+Decision 0001, item 5, and decision 0005, item 5: a new crate is justified
+in its change, with the transitive tree reported. The one new dependency is
+`minifb` 0.29 (MIT OR Apache-2.0), with `default-features = false` and
+the `x11` feature (the Linux development backend; Windows uses its
+native backend).
+
+Why: a window with a `u32` pixel buffer, the pointer, the wheel and the
+keys, and nothing else. `raster2d` already produces the pixels, so a GPU
+API would add a layer between the two for no gain at this slice, and the
+design chose a CPU framebuffer first (`m9-client-ui.md`, *The window host*).
+The alternative weighed was `winit` with `softbuffer`: more capable
+(resizing, IME, touch events, Wayland), and with a tree of 18 crates on
+Windows (measured with `winit 0.30` and `softbuffer 0.4`, `x11` and
+`rwh_06` features only) against 4 here. Those features are not needed for slice 4, and
+the host's input translation is behind the library, so replacing the
+window crate later changes only `main.rs`. Reversible; not a design
+commitment for the later GPU or 3D layer.
+
+Transitive tree of `rt3play`'s normal dependencies (from
+`cargo tree -p rt3play --target <triple> -e normal`):
+
+| target | crates beyond the workspace |
+|---|---|
+| `x86_64-pc-windows-msvc` | `minifb 0.29.0`, `raw-window-handle 0.6.2`, `web-time 1.1.0`, `winapi 0.3.9` |
+| `x86_64-unknown-linux-gnu` | `minifb 0.29.0`, `raw-window-handle 0.6.2`, `web-time 1.1.0`, `x11-dl 2.21.0`, `libc 0.2.191`, `once_cell 1.21.4` |
+
+On `x86_64-pc-windows-gnu`, `winapi` adds its two import-library crates
+(`winapi-i686-pc-windows-gnu`, `winapi-x86_64-pc-windows-gnu`). `x11-dl`
+opens the X libraries at run time, so Linux builds need no X development
+package. The workspace sets `unsafe_code = "forbid"` for its own crates;
+`minifb` is a dependency and is not subject to it, and `rt3play` itself
+has no `unsafe`.
+
+`engine`, `rt3-kit` and `client-core` still have no dependency on a window
+or graphics crate (`cargo tree -p client-core -e normal` lists only
+`engine` and `rt3-kit`, C2's check), and `raster2d` has none either. Only
+`rt3play` depends on `minifb`.
+
+## Checks
+
+Without a display, no private fixture, cannot skip
+(`cargo test -p rt3play`):
+
+- Library (`src/lib.rs`):
+  - `screen_to_world_inverts_the_rasteriser_projection`: the centre pixel
+    is the view's centre and a projected point maps back within a pixel at
+    every zoom; `north_is_up_on_the_screen`.
+  - `the_wheel_zooms_about_the_pointer`: the point under the pointer is
+    under it after the zoom; one step per wheel poll; none from no wheel or
+    from a pointer outside the window. `a_non_finite_wheel_is_ignored`.
+  - `a_primary_drag_…` and `a_middle_drag_…`: the grabbed world point
+    follows the pointer; `moving_with_no_button_held_does_not_pan`.
+  - `a_press_and_release_are_stamped_and_in_order` and
+    `the_secondary_button_is_a_secondary_press`: the exact events.
+  - `arrow_keys_move_the_view_that_way` (each direction, 32 frame pixels
+    a press), `plus_and_minus_zoom_about_the_view_centre`,
+    `enter_escape_and_other_keys_reach_the_core_as_keys`.
+  - `pixels_pack_the_frame_as_0rgb`.
+- Over the committed scenario (`tests/live_view.rs`):
+  - `the_live_path_at_the_scenarios_own_view_draws_the_golden_frame`:
+    `view_for` and `draw` at the scenario's size give the golden hash
+    `be881dbf…bb63`, so the window's path is the hashed path.
+  - `the_blitted_buffer_holds_the_frames_pixels`: every word of the
+    buffer is its frame pixel, the top byte unused.
+  - `panning_and_zooming_change_the_frame`: an arrow, `+` and `-` each
+    change the hash, and an unmoved view does not.
+  - `every_scenario_zoom_opens_at_that_zoom` and
+    `an_undrawable_size_is_refused_with_a_reason`.
+
+What a passing check would have caught, and was broken to see (each went
+red on the named tests, then was restored):
+
+- the drag's `Pan` sign reversed: the two drag tests;
+- red and blue swapped in `pixels`: `pixels_pack_the_frame_as_0rgb`;
+- the wheel anchored at the view's centre instead of the pointer:
+  `the_wheel_zooms_about_the_pointer`.
+
+## The live window, on Linux (development evidence only)
+
+**This is not the owner's Windows run and is not claimed as C4's window
+screenshot.** It shows the window opens, draws and takes real input; the
+claim stays with `m9-windows-run.md`.
+
+On the cloud session's Linux container, under a virtual display
+(`xvfb-run`, no window manager), the built binary:
+
+- `rt3play --frames 30 --screenshot live.png` opened an 800 × 600 window,
+  drew 30 frames and wrote the frame (exit 0);
+- with no display (`DISPLAY` unset) it printed
+  `open the window: Failed to create window: XOpenDisplay failed` and
+  exited 1;
+- driven with real X events (XTEST, through `python-xlib`) and captured
+  from the X screen with ImageMagick `import`: the window's pixels equal
+  the frame the binary wrote, byte for byte; a wheel-up changed the frame
+  (32 → 64 px per cell, about the pointer), a drag of (−100, −50) px moved
+  the map by exactly that, an arrow key and a wheel-down each changed the
+  frame again.
+
+One `minifb` behaviour found while driving it: its X11 backend counts both
+the press and the release of buttons 4 and 5 as wheel movement. A real
+wheel notch sends both at once, in one poll, and the translator takes one
+step per poll whatever its size, so a notch is one zoom step; two polls
+apart (as a slow synthetic driver sends them) they are two steps. The
+Windows backend sends one message per notch.
+
+The same crate type-checks for `x86_64-pc-windows-gnu`
+(`cargo check -p rt3ctl -p rt3play --target x86_64-pc-windows-gnu
+--all-targets`), which is a compile check and not a run.
+
+## Not in this slice
+
+- A session behind the window (checkpoint, log, save) and the tools: the
+  track, train and dispatch tools of C5 need the session loaded out of
+  `rt3ctl` and a `TrackWorld`. Filed as its own issue.
+- Labels, panels, overlays and the message area.
+- Resizing the window, touch, the mouse leaving the window with a button
+  held.
+- A GPU path.

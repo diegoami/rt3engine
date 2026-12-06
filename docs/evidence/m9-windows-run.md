@@ -63,9 +63,27 @@ the `main` commit the milestone candidate names (record it below).
    cargo test --release -p raster2d -p rt3ctl --test c4_synthetic --test render_c4
    ```
 
-6. Live window: *the command to start it and the steps to take the
-   screenshot are added by the change that lands the window host (C4 slice
-   4); this document is updated then.*
+6. Live window (slice 4, [rt3play-v1.md](rt3play-v1.md)). Build and start
+   it:
+
+   ```
+   cargo build --release -p rt3play
+   target\release\rt3play.exe --screenshot c4-window-frame.png
+   ```
+
+   An 800 × 600 window opens over the committed scenario: green terrain with
+   a blue water corner at the lower left, a brown and a red track, a house, a
+   rotated station and a three-vehicle train. Try the wheel (zoom about the
+   pointer), a left or middle drag and the arrow keys (pan), `+` and `-`
+   (zoom). Take the screenshot of the window with the operating system's
+   tool (`Win` + `Shift` + `S`, or `Alt` + `PrtScn` for the window) while the
+   scenario is at its start view or at a zoom you note below, and keep it
+   next to this document. `--screenshot` also writes the first frame the
+   window was given as a PNG: it is the window's pixels, not a capture of
+   the window, so the claim's screenshot is the operating system's.
+
+   Close the window to end the program (it prints `frames <n>`). If it
+   cannot open the window it prints the reason and exits 1.
 
 ## Slots the owner fills
 
@@ -93,9 +111,12 @@ Nothing below is filled in by the implementer.
 
 - Printed hash equals the Linux golden (yes / no):
   <!-- OWNER: fill in -->
+- Live-window command, and what it did with the wheel, a drag and the
+  arrow keys (works / does not, and how):
+  <!-- OWNER: fill in -->
 - Live-window screenshot (file name committed beside this document, or a
-  link), the command that started the window, and what the screenshot shows:
-  <!-- OWNER: fill in after slice 4 -->
+  link), the zoom it shows, and what it shows:
+  <!-- OWNER: fill in -->
 
 ### Verdict on the Windows half of C4
 
