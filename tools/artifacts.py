@@ -84,7 +84,10 @@ def main(argv: list) -> int:
                 # its symbolic links included; it is unpacked over .cache/.
                 print(f"unpacking {archive}", flush=True)
                 with tarfile.open(archive) as tar:
-                    tar.extractall(local, filter="tar")
+                    try:
+                        tar.extractall(local, filter="tar")
+                    except TypeError:  # a Python without extraction filters
+                        tar.extractall(local)
         return 0
     if len(names) != 2:
         sys.exit("push needs SRC and PART")

@@ -34,6 +34,9 @@ This file adds the OpenCode-specific process and nothing else.
 - **Records and signature** (milestone verdicts):
   [`reviews/README.md`](reviews/README.md).
 - **Project rules and the gates table:** the project slot in `CLAUDE.md`.
+- **Cloud sessions:** run `bash tools/cloud-setup.sh` first, as `CLAUDE.md`
+  says (*In a cloud session*); the private files come from Drive
+  (`docs/artifacts.md`).
 - **Milestones:** `PRINCIPLES.md` (*Milestones*), with decision 0006.
 
 ## Posting
