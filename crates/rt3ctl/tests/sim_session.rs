@@ -65,6 +65,15 @@ impl Drop for Temp {
     }
 }
 
+/// A stand-in installation root for the refusals that happen before any
+/// boot: an empty directory beside the pair, not the pair's own directory,
+/// because the commands refuse a pair inside the installation (#163).
+fn stand_in_home(temp: &Temp) -> PathBuf {
+    let home = temp.path.join("installation");
+    fs::create_dir_all(&home).expect("stand-in installation");
+    home
+}
+
 /// A checkpoint and log pair, and the installation the commands use.
 struct Pair {
     checkpoint: PathBuf,
@@ -1103,7 +1112,7 @@ fn init_protects_an_existing_session() {
     let save = temp.path.join("save.gms");
     fs::write(&save, b"x").unwrap();
     for existing in ["session.json", "orders.jsonl"] {
-        let pair = Pair::in_dir(&temp.path, Some(&temp.path));
+        let pair = Pair::in_dir(&temp.path, Some(&stand_in_home(&temp)));
         fs::write(temp.path.join(existing), b"kept").unwrap();
         let output = pair.run("init", &["--save", save.to_str().unwrap(), "--months", "2"]);
         assert!(!output.status.success());
@@ -1133,7 +1142,7 @@ fn init_refuses_a_save_path_it_cannot_record() {
     }
     let link = temp.path.join("link.gms");
     std::os::unix::fs::symlink(&real, &link).unwrap();
-    let pair = Pair::in_dir(&temp.path, Some(&temp.path));
+    let pair = Pair::in_dir(&temp.path, Some(&stand_in_home(&temp)));
     let output = pair.run("init", &["--save", link.to_str().unwrap(), "--months", "2"]);
     assert!(!output.status.success());
     assert!(
@@ -1158,7 +1167,7 @@ fn a_pair_path_on_a_lock_file_is_refused() {
     let pair = Pair {
         checkpoint: checkpoint.clone(),
         log: lock.clone(),
-        home: Some(temp.path.clone()),
+        home: Some(stand_in_home(&temp)),
     };
     for action in ["step", "recover"] {
         let args: &[&str] = if action == "step" {
@@ -1195,7 +1204,7 @@ fn a_lock_file_link_is_not_followed() {
     let pair = Pair {
         checkpoint: checkpoint.clone(),
         log: log.clone(),
-        home: Some(temp.path.clone()),
+        home: Some(stand_in_home(&temp)),
     };
     for action in ["step", "set-horizon", "recover"] {
         let args: &[&str] = match action {
@@ -1446,7 +1455,7 @@ fn a_data_path_link_is_refused() {
     let to_lock = Pair {
         checkpoint: checkpoint.clone(),
         log: temp.path.join("orders.jsonl"),
-        home: Some(temp.path.clone()),
+        home: Some(stand_in_home(&temp)),
     };
     std::os::unix::fs::symlink(&lock, &to_lock.log).unwrap();
     let real_log = temp.path.join("real.jsonl");
@@ -1454,13 +1463,13 @@ fn a_data_path_link_is_refused() {
     let to_log = Pair {
         checkpoint: checkpoint.clone(),
         log: temp.path.join("linked.jsonl"),
-        home: Some(temp.path.clone()),
+        home: Some(stand_in_home(&temp)),
     };
     std::os::unix::fs::symlink(&real_log, &to_log.log).unwrap();
     let to_checkpoint = Pair {
         checkpoint: temp.path.join("linked.json"),
         log: real_log.clone(),
-        home: Some(temp.path.clone()),
+        home: Some(stand_in_home(&temp)),
     };
     std::os::unix::fs::symlink(&checkpoint, &to_checkpoint.checkpoint).unwrap();
 
