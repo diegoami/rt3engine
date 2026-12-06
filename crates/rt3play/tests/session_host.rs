@@ -1,0 +1,424 @@
+//! Milestone 9 claims C5 and C6, slice A (#197): `rt3play`'s library drives
+//! a session with `Poll` sequences. The input produces the session's orders,
+//! the order log replays to the session's digest, and a refused draft
+//! changes nothing. No display, no private fixture; it cannot skip.
+
+use client_core::session_scene::SavedTrack;
+use client_core::view::{ViewState, ZoomLevel};
+use client_core::{Tool, WorldPoint};
+use engine::company::{CompanyRules, CompetitorPolicy};
+use engine::movement::Path;
+use engine::schedule::{Consist, Schedule, Station, Stop};
+use engine::session::{Session, SessionOrder, SessionRules, StationAttachment, TimedOrder};
+use engine::track::{
+    BuildTrackPath, Footprint, Join, Provenance, SnapTarget, TargetKind, TrackSite,
+};
+use engine::world::World;
+use rt3_kit::rail::{TrackGraph, TrackPiece};
+use rt3_kit::terrain::HeightGrid;
+use rt3play::{screen_to_world, world_to_screen, HostKey, PointerState, Poll, SessionHost};
+
+const WIDTH: u32 = 800;
+const HEIGHT: u32 = 600;
+const A1: WorldPoint = [648.0, 1000.0];
+const B0: WorldPoint = [1552.0, 1000.0];
+const V: WorldPoint = [1100.0, 1150.0];
+
+fn rectangle(centre: WorldPoint, half_x: f64, half_z: f64) -> Vec<WorldPoint> {
+    vec![
+        [centre[0] - half_x, centre[1] - half_z],
+        [centre[0] + half_x, centre[1] - half_z],
+        [centre[0] + half_x, centre[1] + half_z],
+        [centre[0] - half_x, centre[1] + half_z],
+    ]
+}
+
+/// A 40 × 40 land grid at height 10, a saved chain of pieces 0–3 at
+/// z = 2000, stations A and B, and a house between them.
+fn session() -> Session {
+    let footprint = |slot, polygon| Footprint {
+        slot,
+        building_type: "House".to_string(),
+        provenance: Provenance::Declared,
+        polygon,
+    };
+    let site = TrackSite {
+        footprints: vec![
+            footprint(1, rectangle([600.0, 1000.0], 40.0, 20.0)),
+            footprint(2, rectangle([1600.0, 1000.0], 40.0, 20.0)),
+            footprint(9, rectangle([1100.0, 1000.0], 50.0, 50.0)),
+        ],
+        stations: vec![
+            point([552.0, 1000.0], 0, 0),
+            point(A1, 0, 1),
+            point(B0, 1, 0),
+            point([1648.0, 1000.0], 1, 1),
+        ],
+    };
+    session_with(site)
+}
+
+fn point(at: WorldPoint, station: usize, point: u8) -> SnapTarget {
+    SnapTarget {
+        at,
+        kind: TargetKind::StationPoint { station, point },
+    }
+}
+
+/// The same grid and chain with a declared site.
+fn session_with(site: TrackSite) -> Session {
+    session_spaced(site, 30.0)
+}
+
+/// The same grid with the four saved pieces `spacing` apart.
+fn session_spaced(site: TrackSite, spacing: f32) -> Session {
+    let size = 40;
+    let world = World {
+        map_name: "synthetic".to_string(),
+        terrain: HeightGrid {
+            offset: 0,
+            rows: size,
+            cols: size,
+            heights: vec![10.0; size * size],
+            nan_cells: 0,
+            zero_cells: 0,
+        },
+        city_records: 0,
+        building_records: 3,
+        cargo: Vec::new(),
+    };
+    let path = Path::from_graph(&TrackGraph::from_pieces(
+        (0..4)
+            .map(|index| TrackPiece {
+                origin: [1000.0 + spacing * index as f32, 2000.0, 0.0],
+            })
+            .collect(),
+    ))
+    .expect("path");
+    let stop = |slot: usize, distance: f64| Stop {
+        station: Station {
+            slot,
+            label: format!("S{slot}"),
+        },
+        distance,
+        dwell_ticks: 0,
+    };
+    let schedule =
+        Schedule::new(vec![stop(0, 0.0), stop(1, path.length())], path.length()).unwrap();
+    Session::new(
+        world,
+        path,
+        schedule,
+        Consist {
+            locomotive: "Loco".to_string(),
+            cars: Vec::new(),
+        },
+        SessionRules {
+            ticks_per_month: 50,
+            months: 1,
+            seed: 1,
+            company: CompanyRules::default(),
+            policy: CompetitorPolicy {
+                start_tick: 10,
+                interval_ticks: 10,
+            },
+        },
+    )
+    .expect("session")
+    .with_track_site(site)
+    .expect("site")
+}
+
+/// The session with saved stations 5 and 6 on pieces 1 and 2.
+fn attached() -> Session {
+    session()
+        .with_station_attachments(vec![
+            StationAttachment {
+                slot: 5,
+                label: "Five".to_string(),
+                piece: 1,
+            },
+            StationAttachment {
+                slot: 6,
+                label: "Six".to_string(),
+                piece: 2,
+            },
+        ])
+        .expect("no order yet")
+}
+
+fn view() -> ViewState {
+    ViewState::new([1500.0, 1500.0], 1)
+}
+
+fn host() -> SessionHost {
+    SessionHost::new(
+        attached(),
+        SavedTrack::new(Vec::new()),
+        view(),
+        WIDTH,
+        HEIGHT,
+    )
+}
+
+/// The pixel the host would report for `at`, whole as a window reports it.
+fn pixel(at: WorldPoint) -> (f32, f32) {
+    let (x, y) = world_to_screen(&view(), WIDTH, HEIGHT, at);
+    assert!(
+        (0.0..WIDTH as f32).contains(&x) && (0.0..HEIGHT as f32).contains(&y),
+        "{at:?} is in the frame"
+    );
+    (x.round(), y.round())
+}
+
+/// The world point under that pixel: what a click there means.
+fn under(pixel: (f32, f32)) -> WorldPoint {
+    screen_to_world(
+        &view(),
+        WIDTH,
+        HEIGHT,
+        f64::from(pixel.0),
+        f64::from(pixel.1),
+    )
+}
+
+fn pointer(position: Option<(f32, f32)>, primary: bool) -> PointerState {
+    PointerState {
+        position,
+        primary,
+        ..PointerState::default()
+    }
+}
+
+/// One click as two polls: the press, then the release 40 ms later.
+fn click(host: &mut SessionHost, at: (f32, f32), t_ms: u64) {
+    host.poll(&Poll {
+        pointer: pointer(Some(at), true),
+        keys: Vec::new(),
+        t_ms,
+    });
+    host.poll(&Poll {
+        pointer: pointer(Some(at), false),
+        keys: Vec::new(),
+        t_ms: t_ms + 40,
+    });
+}
+
+fn key(host: &mut SessionHost, key: HostKey, t_ms: u64) {
+    host.poll(&Poll {
+        pointer: PointerState::default(),
+        keys: vec![key],
+        t_ms,
+    });
+}
+
+/// The design's path `A₁ → V → B₀`, by clicks, with the session stepped
+/// between them so the order has a tick.
+fn draw_between_stations(host: &mut SessionHost) -> BuildTrackPath {
+    key(host, HostKey::Tool(Tool::Track), 0);
+    host.advance(3);
+    click(host, pixel([A1[0] + 5.0, A1[1] - 3.0]), 100);
+    host.advance(2);
+    click(host, pixel(V), 1_100);
+    host.advance(4);
+    click(host, pixel([B0[0] - 4.0, B0[1] + 6.0]), 2_100);
+    BuildTrackPath {
+        points: vec![A1, under(pixel(V)), B0],
+        joins: [
+            Some(Join::Station {
+                station: 0,
+                point: 1,
+            }),
+            Some(Join::Station {
+                station: 1,
+                point: 0,
+            }),
+        ],
+    }
+}
+
+fn logged(host: &SessionHost) -> Vec<(u64, SessionOrder)> {
+    host.orders()
+        .iter()
+        .map(|timed| (timed.at_tick, timed.order.clone()))
+        .collect()
+}
+
+/// The design's synthetic sequence by input alone: the clicks yield the
+/// track, then the Train tool buys and dispatches. The session's log is
+/// exactly those three orders at their ticks, and replaying it over the boot
+/// session reproduces the digest (C5).
+#[test]
+fn polls_over_a_session_yield_the_exact_orders_and_a_replayable_digest() {
+    let boot = attached();
+    let mut host = host();
+    let path = draw_between_stations(&mut host);
+    assert_eq!(host.message(), None);
+    assert_eq!(host.session().tick(), 9);
+
+    key(&mut host, HostKey::Tool(Tool::Train), 3_000);
+    host.advance(1);
+    let cars = vec!["Box".to_string(), "Tank".to_string()];
+    assert_eq!(host.buy("Mogul", &cars), Some(Ok(())));
+    host.add_stop(0);
+    host.add_stop(1);
+    host.set_dwell(5);
+    assert_eq!(host.dispatch(), Some(Ok(())));
+    host.advance(20);
+
+    assert_eq!(
+        logged(&host),
+        vec![
+            (9, SessionOrder::BuildTrackPath(path)),
+            (
+                10,
+                SessionOrder::BuyTrain {
+                    locomotive: "Mogul".to_string(),
+                    cars,
+                }
+            ),
+            (
+                10,
+                SessionOrder::AssignSchedule {
+                    train: 1,
+                    stops: vec![0, 1],
+                    dwell_ticks: 5,
+                }
+            ),
+        ]
+    );
+    assert_eq!(host.message(), None);
+
+    let live = host.session();
+    let replayed = Session::replay(boot.clone(), live.orders(), live.tick()).expect("replays");
+    assert_eq!(replayed.state_digest(), live.state_digest());
+
+    // The log is what the digest covers: a log that drops or moves an order
+    // does not reproduce it.
+    let orders: Vec<TimedOrder> = live.orders().to_vec();
+    let without_build = Session::replay(boot.clone(), &orders[1..], live.tick());
+    assert!(without_build.is_err() || without_build.unwrap().state_digest() != live.state_digest());
+    let mut later = orders.clone();
+    later[1].at_tick += 1;
+    later[2].at_tick += 1;
+    let moved = Session::replay(boot, &later, live.tick()).expect("replays");
+    assert_ne!(moved.state_digest(), live.state_digest());
+}
+
+/// A path the core refuses leaves no order, no change to the session, and a
+/// message that names the refusal.
+#[test]
+fn a_refused_path_changes_nothing_and_says_why() {
+    let mut host = host();
+    let before = host.session().state_digest();
+    key(&mut host, HostKey::Tool(Tool::Track), 0);
+    // Straight from A's east point to B's west point crosses the house.
+    click(&mut host, pixel(A1), 100);
+    click(&mut host, pixel(B0), 1_100);
+    assert!(host.orders().is_empty());
+
+    assert_eq!(host.session().state_digest(), before);
+    let message = host.message().expect("a message");
+    assert!(message.contains("CrossesFootprint"), "{message}");
+}
+
+/// `Ctrl+Z` is the core's undo over the session: it removes the last path
+/// as an order, and refuses, with a message and no order, when none is left.
+#[test]
+fn undo_removes_the_last_path_and_refuses_when_none_is_left() {
+    let mut host = host();
+    draw_between_stations(&mut host);
+    assert_eq!(host.session().network().commits(), 1);
+    key(&mut host, HostKey::Undo, 5_000);
+    assert!(host.session().network().paths().is_empty());
+    assert_eq!(
+        host.orders().last().map(|timed| timed.order.clone()),
+        Some(SessionOrder::RemoveLastBuild)
+    );
+    assert_eq!(host.orders().len(), 2);
+    assert_eq!(host.message(), None);
+
+    key(&mut host, HostKey::Undo, 6_000);
+    assert_eq!(host.orders().len(), 2, "nothing to remove: no order");
+    let message = host.message().expect("a message");
+    assert!(message.contains("NothingToRemove"), "{message}");
+}
+
+/// The Select tool lays no track; a tool key selects the tool; the wheel and
+/// the arrows move the view as before.
+#[test]
+fn the_tool_decides_and_the_view_still_moves() {
+    let mut host = host();
+    key(&mut host, HostKey::Tool(Tool::Select), 0);
+    assert_eq!(host.core().tool(), Tool::Select);
+    click(&mut host, pixel(A1), 100);
+    click(&mut host, pixel(V), 1_100);
+    click(&mut host, pixel(B0), 2_100);
+    assert!(host.orders().is_empty());
+
+    let zoom = host.view().zoom_level();
+    assert_eq!(zoom, ZoomLevel::Game);
+    host.poll(&Poll {
+        pointer: PointerState {
+            position: Some((400.0, 300.0)),
+            wheel: 1.0,
+            ..PointerState::default()
+        },
+        keys: Vec::new(),
+        t_ms: 3_000,
+    });
+    assert_eq!(host.view().zoom_level(), ZoomLevel::Close);
+    let centre = host.view().centre();
+    key(&mut host, HostKey::Right, 4_000);
+    assert_ne!(host.view().centre(), centre);
+}
+
+/// What the window shows follows the session: a built path is drawn, and
+/// the same input draws the same frame.
+#[test]
+fn the_frame_shows_the_built_path_and_is_repeatable() {
+    let mut first = host();
+    let empty = raster2d::frame_hash_hex(&first.frame().expect("drawable"));
+    draw_between_stations(&mut first);
+    let drawn = raster2d::frame_hash_hex(&first.frame().expect("drawable"));
+    assert_ne!(empty, drawn, "the path changes the frame");
+    assert!(first
+        .scene()
+        .items
+        .iter()
+        .any(|item| matches!(item, client_core::scene::Item::PlayerTrack { .. })));
+
+    let mut second = host();
+    draw_between_stations(&mut second);
+    assert_eq!(
+        raster2d::frame_hash_hex(&second.frame().expect("drawable")),
+        drawn
+    );
+}
+
+/// A host started over a session that already has the path breaks the core's
+/// host contract: the core drafts the same path again and the session, which
+/// judges every order, refuses it. Nothing changes there, and the message
+/// area says the session refused it.
+#[test]
+fn a_draft_the_session_refuses_changes_nothing_and_the_message_says_so() {
+    let mut session = attached();
+    let mut earlier = host();
+    let path = draw_between_stations(&mut earlier);
+    session
+        .apply(SessionOrder::BuildTrackPath(path))
+        .expect("the first build");
+    // The same session left alone for the ticks the host steps it.
+    let mut untouched = session.clone();
+
+    let mut host = SessionHost::new(session, SavedTrack::new(Vec::new()), view(), WIDTH, HEIGHT);
+    draw_between_stations(&mut host);
+    assert_eq!(host.orders().len(), 1, "the second build was refused");
+    untouched.step_ticks(host.session().tick() - untouched.tick());
+    assert_eq!(host.session().state_digest(), untouched.state_digest());
+    let message = host.message().expect("a message");
+    assert!(
+        message.starts_with("The session refused the order"),
+        "{message}"
+    );
+}

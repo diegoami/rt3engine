@@ -165,11 +165,63 @@ The same crate type-checks for `x86_64-pc-windows-gnu`
 (`cargo check -p rt3ctl -p rt3play --target x86_64-pc-windows-gnu
 --all-targets`), which is a compile check and not a run.
 
+## The session behind the window (M9 C5/C6, #197, slice A)
+
+`rt3play::SessionHost` (`src/host.rs`) is the client core over a live
+`engine::session::Session`, with no window, graphics or clock of its own. It
+is the half of #197 that needs no file: the session in memory.
+
+- A `Poll` goes through the `Translator` to input events; the core drafts
+  with the session's own `track_world()` (`TrackWorld`) and the session as
+  its `DispatchWorld`; the host applies each draft to the session as a
+  session order, in the order produced, as the session's only writer (the
+  core's host contract). The session's own log (`Session::orders`, each
+  with its tick) is the order list; `SessionHost::advance` is the host's
+  clock.
+- Two host keys the core has no event for: `HostKey::Undo` (`Ctrl+Z`, the
+  core's `undo`) and `HostKey::Tool(tool)`. Buttons of the panels are
+  methods: `buy`, `pick_train`, `add_stop`, `set_dwell`, `dispatch`, `undo`.
+- The message area is `message()`: the session's refusal if it refused a
+  draft the core made (the core and session disagree only when the host
+  contract is broken), else the core's last refusal. The wording is the
+  declared `Debug` form of the reason until the original's strings are
+  mapped (M9 gap G10).
+- `scene()` and `frame()` draw the session as it is now through
+  `client_core::session_scene::scene_input` and the one drawing path.
+- `world_to_screen` is the inverse of `screen_to_world`, for the host's
+  highlights and for tests.
+- New dependency: `engine` (this repository's own crate, already below
+  `client-core`) and, for tests, `rt3-kit`. No external crate; the tree of
+  `minifb` is unchanged.
+
+`crates/rt3play/tests/session_host.rs` (6 tests, no display, no private
+fixture, cannot skip):
+
+| test | what it pins |
+|---|---|
+| `polls_over_a_session_yield_the_exact_orders_and_a_replayable_digest` | three clicks, then the Train tool's buy and dispatch, yield exactly `BuildTrackPath`, `BuyTrain` and `AssignSchedule` at ticks 9, 10 and 10; replay over the boot session reproduces the digest; a log without the build, or with the later orders moved a tick, does not |
+| `a_refused_path_changes_nothing_and_says_why` | the straight path through the house: no order, digest unchanged, the message names `CrossesFootprint` |
+| `undo_removes_the_last_path_and_refuses_when_none_is_left` | `Ctrl+Z` logs `RemoveLastBuild`; a second one logs nothing and says `NothingToRemove` |
+| `the_tool_decides_and_the_view_still_moves` | the Select tool lays no track; a tool key selects; the wheel zooms and an arrow pans |
+| `the_frame_shows_the_built_path_and_is_repeatable` | the built path changes the frame and is in the scene; the same input draws the same frame |
+| `a_draft_the_session_refuses_changes_nothing_and_the_message_says_so` | a host started over a session that already has the path (contract broken): the second build is refused by the session, the digest equals an untouched session at the same tick, and the message says the session refused it |
+
+Failure-first (each mutation made one named test red, then reverted):
+skipping `session.apply` in `flush` (3 tests red); ignoring `HostKey::Undo`
+(the undo test); ignoring `HostKey::Tool` (4 tests); making `advance` a
+no-op (the exact-orders test, through the ticks); hiding the session's
+refusal from the message (the session-refusal test).
+
+**Still to come in #197** (slice B): the session loaded from a checkpoint,
+log, save and installation by a library shared with `rt3ctl`'s
+`session_cmd.rs`; the order log written transactionally (#112) as orders are
+applied; save, quit and resume from the window; wiring `main.rs` to the
+host with tool buttons.
+
 ## Not in this slice
 
-- A session behind the window (checkpoint, log, save) and the tools: the
-  track, train and dispatch tools of C5 need the session loaded out of
-  `rt3ctl` and a `TrackWorld`. Filed as its own issue.
+- Loading a session from files, writing its order log, and save, quit and
+  resume (#197, slice B); the in-memory session is in the section above.
 - Labels, panels, overlays and the message area.
 - Resizing the window, touch, the mouse leaving the window with a button
   held.

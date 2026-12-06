@@ -21,8 +21,11 @@
 
 use client_core::input::{Button, InputEvent, Key, Mods};
 use client_core::view::ViewState;
-use client_core::WorldPoint;
+use client_core::{Tool, WorldPoint};
 use raster2d::{Camera, CameraError, Frame};
+
+pub mod host;
+pub use host::SessionHost;
 
 /// How far an arrow key moves the view, in frame pixels.
 pub const ARROW_STEP_PX: f64 = 32.0;
@@ -55,6 +58,10 @@ pub enum HostKey {
     Minus,
     Enter,
     Escape,
+    /// The host's undo binding (`Ctrl+Z`): the core's `undo`, not an event.
+    Undo,
+    /// A tool button or key: [`SessionHost`] selects the tool.
+    Tool(Tool),
     Other(u32),
 }
 
@@ -71,6 +78,16 @@ pub struct Poll {
 /// The camera that draws `view` into a frame of `width` × `height` pixels.
 pub fn camera(view: &ViewState, width: u32, height: u32) -> Result<Camera, CameraError> {
     Camera::new(view.centre(), view.px_per_cell(), width, height)
+}
+
+/// The frame pixel under a world point: the inverse of [`screen_to_world`].
+pub fn world_to_screen(view: &ViewState, width: u32, height: u32, point: WorldPoint) -> (f32, f32) {
+    let per_px = view.world_per_px();
+    let centre = view.centre();
+    (
+        ((point[0] - centre[0]) / per_px + f64::from(width) / 2.0) as f32,
+        (f64::from(height) / 2.0 - (point[1] - centre[1]) / per_px) as f32,
+    )
 }
 
 /// The world point under a frame pixel (`x` right, `y` down, from the
@@ -300,6 +317,8 @@ fn key_event(key: HostKey, view: &ViewState, width: u32, height: u32) -> Option<
             key: Key::Escape,
             mods: Mods::default(),
         },
+        // The session host answers these itself; the core has no event for them.
+        HostKey::Undo | HostKey::Tool(_) => return None,
         HostKey::Other(code) => InputEvent::Key {
             key: Key::Other(code),
             mods: Mods::default(),
