@@ -312,7 +312,9 @@ fn key_event(key: HostKey, view: &ViewState, width: u32, height: u32) -> Option<
 pub fn pixels(frame: &Frame) -> Vec<u32> {
     frame
         .rgba
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|pixel| (u32::from(pixel[0]) << 16) | (u32::from(pixel[1]) << 8) | u32::from(pixel[2]))
         .collect()
 }
