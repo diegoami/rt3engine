@@ -5,7 +5,7 @@
     "rcloneRemote": "rt3drive:rt3engine"
   },
   "layout": {
-    "RT3": "the original installation (RT3_HOME)",
+    "RT3.tar.gz": "the original installation as one archive (directory RT3/, which RT3_HOME names)",
     "saves": "the save fixtures (RT3_SAVE, RT3_CONTROL_SAVE, RT3_CONTROL_SAVE_2, RT3_TRACK_SAVE)",
     "ghidra/rt3engine": "the Ghidra project of the executable",
     "wine-rt3.tar.gz": "the oracle's Wine prefix as one archive (directory wine-rt3/), without its copy of the game at drive_c/RT3"
