@@ -321,8 +321,10 @@ name = "rt3play"
 version = "0.1.0"
 dependencies = [
  "client-core",
+ "engine",
  "minifb",
  "raster2d",
+ "rt3-kit",
 ]
 
 [[package]]

@@ -1,0 +1,199 @@
+//! The session behind the window (milestone 9 claims C5 and C6, #197): the
+//! client core over a live [`Session`], with no window, graphics or clock
+//! of its own, so it is driven by [`Poll`]s in a test with no display.
+//!
+//! One poll goes through [`Translator`] to the core's [`InputEvent`]s; the
+//! core drafts against the session's own track world (so a draft is one the
+//! session accepts); the host applies each draft to the session as a
+//! session order, in the order produced and as the session's only writer,
+//! which is the core's host contract. The session keeps the order log
+//! ([`Session::orders`]): replaying it over the boot session reproduces the
+//! digest (C5).
+//!
+//! Time is the host's: [`SessionHost::advance`] steps the session, so every
+//! order carries the tick it was applied at. The persistence of the pair
+//! (checkpoint and log files, resume) is not here; it is the next slice.
+
+use client_core::input::InputEvent;
+use client_core::scene::{self, Scene};
+use client_core::session_scene::{scene_input, SavedTrack};
+use client_core::view::ViewState;
+use client_core::{ClientCore, Tool};
+use engine::session::{Refusal as SessionRefusal, Session, TimedOrder};
+
+use crate::{draw, HostKey, Poll, Translator, ViewError};
+use raster2d::Frame;
+
+/// The client core over a session.
+#[derive(Debug)]
+pub struct SessionHost {
+    session: Session,
+    saved: SavedTrack,
+    core: ClientCore,
+    translator: Translator,
+    width: u32,
+    height: u32,
+    /// How many of the core's drafts the session has been given.
+    applied: usize,
+    /// The last order the session refused after the core drafted it, until
+    /// the next order it accepts.
+    session_refusal: Option<SessionRefusal>,
+}
+
+impl SessionHost {
+    /// A host over `session`, drawing `saved` (the save's pieces) into a
+    /// frame of `width` × `height` pixels at `view`. The core starts with
+    /// the session, with no path built before: its host contract.
+    pub fn new(
+        session: Session,
+        saved: SavedTrack,
+        view: ViewState,
+        width: u32,
+        height: u32,
+    ) -> SessionHost {
+        SessionHost {
+            session,
+            saved,
+            core: ClientCore::new(view),
+            translator: Translator::new(),
+            width,
+            height,
+            applied: 0,
+            session_refusal: None,
+        }
+    }
+
+    pub fn session(&self) -> &Session {
+        &self.session
+    }
+
+    pub fn core(&self) -> &ClientCore {
+        &self.core
+    }
+
+    pub fn view(&self) -> &ViewState {
+        self.core.view()
+    }
+
+    /// The orders the session applied, with their ticks: the log.
+    pub fn orders(&self) -> &[TimedOrder] {
+        self.session.orders()
+    }
+
+    /// Steps the session `ticks` ticks (stopping at its horizon).
+    pub fn advance(&mut self, ticks: u64) {
+        self.session.step_ticks(ticks);
+    }
+
+    /// Feeds one poll: the host's own keys (undo, tool selection) first,
+    /// then the rest through the translator, each event to the core with
+    /// the drafts it produces applied to the session before the next event.
+    pub fn poll(&mut self, poll: &Poll) {
+        let mut forwarded = Vec::new();
+        for key in &poll.keys {
+            match key {
+                HostKey::Undo => {
+                    let _ = self.undo();
+                }
+                HostKey::Tool(tool) => self.select_tool(*tool),
+                other => forwarded.push(*other),
+            }
+        }
+        let rest = Poll {
+            pointer: poll.pointer,
+            keys: forwarded,
+            t_ms: poll.t_ms,
+        };
+        let events = self
+            .translator
+            .poll(self.core.view(), self.width, self.height, &rest);
+        for event in events {
+            self.input(event);
+        }
+    }
+
+    /// Feeds one input event to the core over the session's track world and
+    /// applies what it drafts.
+    pub fn input(&mut self, event: InputEvent) {
+        self.core.input(event, &self.session.track_world());
+        self.flush();
+    }
+
+    pub fn select_tool(&mut self, tool: Tool) {
+        self.core.select_tool(tool);
+    }
+
+    /// The Undo button and `Ctrl+Z`: the core's `undo` over the session.
+    pub fn undo(&mut self) -> Result<(), SessionRefusal> {
+        let result = self.core.undo(&self.session);
+        self.flush();
+        result
+    }
+
+    /// The Dispatch button (S10).
+    pub fn dispatch(&mut self) -> Option<Result<(), SessionRefusal>> {
+        let result = self.core.dispatch(&self.session);
+        self.flush();
+        result
+    }
+
+    /// The confirm button of S11.
+    pub fn buy(&mut self, locomotive: &str, cars: &[String]) -> Option<Result<(), SessionRefusal>> {
+        let result = self.core.buy(locomotive, cars, &self.session);
+        self.flush();
+        result
+    }
+
+    /// Picks a train for the Train tool.
+    pub fn pick_train(&mut self, train: usize) {
+        self.core.pick_train(train);
+    }
+
+    pub fn add_stop(&mut self, station: usize) {
+        self.core.add_stop(station);
+    }
+
+    pub fn remove_last_stop(&mut self) {
+        self.core.remove_last_stop();
+    }
+
+    pub fn set_dwell(&mut self, ticks: u64) {
+        self.core.set_dwell(ticks);
+    }
+
+    /// Gives the session each draft it has not seen, in order. A draft the
+    /// session refuses changes nothing there; the host keeps the refusal
+    /// for the message area.
+    fn flush(&mut self) {
+        while self.applied < self.core.orders().len() {
+            let order = self.core.orders()[self.applied].to_session_order();
+            self.applied += 1;
+            match self.session.apply(order) {
+                Ok(()) => self.session_refusal = None,
+                Err(refusal) => self.session_refusal = Some(refusal),
+            }
+        }
+    }
+
+    /// The message area (S12): why the last action was refused, by the
+    /// session if it refused a draft, else by the core. Declared wording
+    /// until the original's strings are mapped (M9 gap G10).
+    pub fn message(&self) -> Option<String> {
+        if let Some(refusal) = &self.session_refusal {
+            return Some(format!("The session refused the order: {refusal:?}"));
+        }
+        self.core
+            .last_refusal()
+            .map(|refusal| format!("Refused: {refusal:?}"))
+    }
+
+    /// The scene of the session as it is now.
+    pub fn scene(&self) -> Scene {
+        scene::build(&scene_input(&self.session, &self.saved))
+    }
+
+    /// The frame the window shows now, through the one drawing path.
+    pub fn frame(&self) -> Result<Frame, ViewError> {
+        draw(&self.scene(), self.core.view(), self.width, self.height)
+    }
+}

@@ -16,11 +16,15 @@ path = "src/main.rs"
 
 [dependencies]
 client-core = { path = "../client-core" }
+engine = { path = "../engine" }
 raster2d = { path = "../raster2d" }
 # The window and its pixel buffer. Justified in docs/evidence/rt3play-v1.md
 # (decision 0001, item 5): the only dependency of the window host; the
 # library half uses none of it.
 minifb = { version = "0.29", default-features = false, features = ["x11"] }
+
+[dev-dependencies]
+rt3-kit = { path = "../rt3-kit" }
 
 [lints]
 workspace = true
