@@ -18,6 +18,7 @@
 pub mod boot_cmd;
 pub mod company_cmd;
 pub mod durable;
+pub mod heading_cmd;
 pub mod inventory;
 pub mod map_cmd;
 pub mod observe_cmd;

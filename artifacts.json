@@ -6,7 +6,7 @@
   },
   "layout": {
     "RT3.tar.gz": "the original installation as one archive (directory RT3/, which RT3_HOME names)",
-    "saves": "the save fixtures (RT3_SAVE, RT3_CONTROL_SAVE, RT3_CONTROL_SAVE_2, RT3_TRACK_SAVE)",
+    "saves": "the save fixtures (RT3_SAVE, RT3_CONTROL_SAVE, RT3_CONTROL_SAVE_2, RT3_TRACK_SAVE; RT3_C1_SAVES is the folder saves/c1 of the editor session's files)",
     "ghidra/rt3engine": "the Ghidra project of the executable",
     "wine-rt3.tar.gz": "the oracle's Wine prefix as one archive (directory wine-rt3/), without its copy of the game at drive_c/RT3"
   },
@@ -15,6 +15,7 @@
     "RT3_SAVE": "saves/Central west Pacific 1.gmc",
     "RT3_CONTROL_SAVE": "saves/rt3engine-bi-18290101-202.gms",
     "RT3_CONTROL_SAVE_2": "saves/rt3c-bi-1829-02.gms",
-    "RT3_TRACK_SAVE": "saves/b1.gms"
+    "RT3_TRACK_SAVE": "saves/b1.gms",
+    "RT3_C1_SAVES": "saves/c1"
   }
 }

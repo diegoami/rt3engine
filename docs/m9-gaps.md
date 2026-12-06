@@ -88,7 +88,10 @@ gap on a claim's critical path.
   1. *Headless (S), done (#136):* the probe is a reader-level test over the
      shipped maps and `RT3_TRACK_SAVE`, with the three outliers named.
      Whether their pieces are curved is G4.
-  2. *Editor correlation (M), required by C1:* in a disposable copy under the
+  2. *Editor correlation (M), required by C1:* the protocol and its check are
+     written ([c1-heading-protocol](evidence/c1-heading-protocol.md),
+     `rt3ctl map heading-fit`, 2026-12-06); **the session has not been run**.
+     In a disposable copy under the
      capture lock (Wine oracle) or the Windows companion (decision 0004),
      place one asymmetric building, for example a station, rotate it with the
      original's rotate keys (`RT3.lng` 2208) one step at a time, and save each

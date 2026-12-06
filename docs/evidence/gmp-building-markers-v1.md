@@ -68,7 +68,9 @@ The structure mirrors the city markers (`gmp-cities-v1.md`): same `0x55f1`–
   own origin sits are not verified. The city evidence reads the transform block
   as Z, X, then Y rotations; that is not independently confirmed for buildings.
   A controlled editor/oracle correlation, as done for city markers in #58, is
-  the remaining step before a client draws orientation as fact.
+  the remaining step before a client draws orientation as fact. Its protocol
+  and check are written ([c1-heading-protocol.md](c1-heading-protocol.md));
+  the session has not been run.
 - The `u16` flags, the nested `flag` byte and the two words after it.
 - The footprint, mesh and size of each building type live in the typed building
   tables and the 3D model files (`.3dp`), neither of which is linked to these
