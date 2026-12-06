@@ -559,6 +559,20 @@ fn a_refused_undo_keeps_the_track_state() {
     apply_new(&core, &mut session, &mut applied);
     assert_eq!(core.undo(&session), Ok(()));
     apply_new(&core, &mut session, &mut applied);
+    // #185: the undone spur is gone from the core's network, not only the
+    // session's. A fresh click on its former end is a free end; a core that
+    // kept the spur (because the rebuilt network still holds A-B) would meet
+    // `CommittedEnd { path: 1, end: 1 }` there. A-B's own end, probed below,
+    // stays live either way, so only this click tells the two apart.
+    core.select_tool(Tool::Select);
+    core.select_tool(Tool::Track);
+    click(&mut core, &session.track_world(), spur_end, 5_000);
+    assert_eq!(
+        core.track().draft().expect("a draft").start,
+        End::Free,
+        "the undone spur's end is free again"
+    );
+    core.select_tool(Tool::Select);
 
     core.select_tool(Tool::Train);
     core.pick_train(0);

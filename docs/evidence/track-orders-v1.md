@@ -21,7 +21,9 @@ same for
 a world that declares no saved legs. A world that declares them (the
 session's does) adds them as interior snap candidates. With no legal target
 in range, a leg competes with the other interior candidates and the nearest
-wins, so a click near a leg can snap onto it (*saved legs*, below).
+one within the snap radius wins, so a click near a leg can snap onto it
+(*saved legs*, below); with none in range the click is a free end (the
+Close-zoom regression commits a free end 30 units beside the saved leg).
 The one unit test that moved with the geometry is
 `segments_intersect_handles_points_and_collinear_segments`.
 

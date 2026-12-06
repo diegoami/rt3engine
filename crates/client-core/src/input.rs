@@ -322,6 +322,85 @@ mod tests {
         ));
     }
 
+    /// Z2: a pixel is 2.875 world units, so the 8 px slop is 23 units.
+    const Z2: f64 = 2.875;
+
+    fn click_at_zoom(r: &mut ClickRecogniser, at: WorldPoint, t: u64) -> Option<Gesture> {
+        r.feed(
+            &InputEvent::PointerDown {
+                id: 1,
+                world: at,
+                button: Button::Primary,
+                t_ms: t,
+            },
+            Z2,
+        );
+        r.feed(
+            &InputEvent::PointerUp {
+                id: 1,
+                world: at,
+                t_ms: t + 50,
+            },
+            Z2,
+        )
+    }
+
+    /// #159: the release distance is checked on its own, for a press with no
+    /// `PointerMove` in between (a host may send none). At Z2 a release 23
+    /// units (8 px) from the press is a click; 24 units is not.
+    #[test]
+    fn a_release_beyond_the_slop_is_not_a_click_even_without_a_move() {
+        let release_at = |x: f64| {
+            let mut r = ClickRecogniser::default();
+            r.feed(
+                &InputEvent::PointerDown {
+                    id: 1,
+                    world: [0.0, 0.0],
+                    button: Button::Primary,
+                    t_ms: 0,
+                },
+                Z2,
+            );
+            r.feed(
+                &InputEvent::PointerUp {
+                    id: 1,
+                    world: [x, 0.0],
+                    t_ms: 10,
+                },
+                Z2,
+            )
+        };
+        assert_eq!(
+            release_at(23.0),
+            Some(Gesture::Click {
+                world: [0.0, 0.0],
+                count: 1
+            })
+        );
+        assert_eq!(release_at(24.0), None);
+    }
+
+    /// #159: the double-click distance is 8 px, not 8 world units. At Z2 a
+    /// second click 23 units away, 400 ms after the first release, is
+    /// `Click{2}`; 24 units away or 401 ms after is `Click{1}`.
+    #[test]
+    fn the_double_click_bounds_are_eight_pixels_and_400_ms_at_z2() {
+        let second = |dx: f64, t: u64| {
+            let mut r = ClickRecogniser::default();
+            click_at_zoom(&mut r, [0.0, 0.0], 0); // released at 50
+            click_at_zoom(&mut r, [dx, 0.0], t)
+        };
+        let count = |gesture: Option<Gesture>| match gesture {
+            Some(Gesture::Click { count, .. }) => count,
+            other => panic!("{other:?}"),
+        };
+        // The second release is `t + 50`: 400 ms after the first at t = 400.
+        assert_eq!(count(second(23.0, 400)), 2, "23 units, 400 ms");
+        assert_eq!(count(second(24.0, 400)), 1, "24 units");
+        assert_eq!(count(second(23.0, 401)), 1, "401 ms");
+        assert_eq!(count(second(0.0, 400)), 2, "same place, 400 ms");
+    }
+
     #[test]
     fn right_click_escape_and_cancel_cancel_and_enter_commits() {
         let mut r = ClickRecogniser::default();
