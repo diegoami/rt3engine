@@ -3,7 +3,8 @@
 Google Drive (docs/artifacts.md, artifacts.json); never in this repository.
 
     python3 tools/artifacts.py where              the remote, the layout and the local directory
-    python3 tools/artifacts.py pull [PART...]     copy the Drive (or its PARTs, e.g. RT3 saves) into .cache/
+    python3 tools/artifacts.py pull [PART...]     copy the Drive (or its PARTs, e.g. RT3.tar.gz saves) into .cache/,
+                                                  unpacking each .tar.gz part there
     python3 tools/artifacts.py push SRC PART      upload a local file or directory as PART, keeping its layout
     python3 tools/artifacts.py env                print the exports that point the tests at .cache/
 
@@ -13,6 +14,7 @@ the Wine prefix keeps its own. Standard library only.
 """
 import json
 import shlex
+import tarfile
 import shutil
 import subprocess
 import sys
@@ -71,7 +73,18 @@ def main(argv: list) -> int:
         local.mkdir(parents=True, exist_ok=True)
         for part in names or [""]:
             source = join(cfg["remote"], part) if part else cfg["remote"]
-            run([exe, "copy", "--links", "--progress", source, str(local / part)])
+            if part.endswith(".tar.gz"):
+                run([exe, "copyto", "--progress", source, str(local / part)])
+            else:
+                run([exe, "copy", "--links", "--progress", source, str(local / part)])
+        for part in cfg["layout"]:
+            archive = local / part
+            if part.endswith(".tar.gz") and archive.is_file() and (not names or part in names):
+                # The archive holds one top-level directory (RT3/, wine-rt3/),
+                # its symbolic links included; it is unpacked over .cache/.
+                print(f"unpacking {archive}", flush=True)
+                with tarfile.open(archive) as tar:
+                    tar.extractall(local, filter="tar")
         return 0
     if len(names) != 2:
         sys.exit("push needs SRC and PART")
