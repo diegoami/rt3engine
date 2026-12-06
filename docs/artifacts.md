@@ -12,7 +12,7 @@ git-ignored `.cache/`.
 | What | Drive part | Size (2026-12-06) | Used by |
 |---|---|---|---|
 | The original installation (`RT3_HOME`), as one archive of the directory `RT3/` | `RT3.tar.gz` | 1.9 GB unpacked | every install-backed test and evidence check |
-| The save fixtures | `saves/` | 38 MB | `RT3_SAVE`, `RT3_CONTROL_SAVE`, `RT3_CONTROL_SAVE_2`, `RT3_TRACK_SAVE` checks and evidence |
+| The save fixtures | `saves/` | 38 MB | `RT3_SAVE`, `RT3_CONTROL_SAVE`, `RT3_CONTROL_SAVE_2`, `RT3_TRACK_SAVE` checks and evidence; the editor session's files go in `saves/c1/` (`RT3_C1_SAVES`, [c1-heading-protocol](evidence/c1-heading-protocol.md)) |
 | The Ghidra project of `RT3.exe` | `ghidra/rt3engine/` | 37 MB | decompilation work (`docs/evidence/pk4-format-v1.md`) |
 | The oracle's Wine prefix, without its copy of the game, as one archive | `wine-rt3.tar.gz` | 0.6 GB unpacked | the oracle (`tools/oracle/`) |
 

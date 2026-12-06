@@ -30,6 +30,11 @@ Checks self-skip without `RT3_HOME` (CI).
 | `save-entry-v1.json` | One bounded run booted from the populated British Isles save (`RT3_TRACK_SAVE`): what the save supplied, what the command declared, the known gaps and every monthly digest; optional `RT3_TRACK_SAVE` fixture | `rt3ctl sim boot --save "$RT3_TRACK_SAVE" --months 24 --station 0:Bath --station 1:Gloucester --json` |
 | `gmp-building-markers-v1.md` | Placed-building markers (type, position, rotation) for all 2,044 shipped buildings and the 515 of the populated save; rotation meaning not yet corroborated | `rt3ctl map buildings <file> --json`; tests named in the document |
 
+`c1-heading-protocol.md` is the protocol of the editor session that would
+corroborate the building heading (M9 C1) and of its check, `rt3ctl map
+heading-fit`; it has no artifact until the session is run
+(`c1-heading-observations-v1.json`).
+
 Format findings with method and provenance live beside them:
 [pk4-format-v1.md](pk4-format-v1.md) (PK4 layout; claim level: parse) and
 [typed-formats-v1.md](typed-formats-v1.md) (typed records and text/config)

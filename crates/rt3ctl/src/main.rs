@@ -1,8 +1,8 @@
 //! The `rt3ctl` binary: argument parsing and dispatch over the library's commands.
 
 use rt3ctl::{
-    boot_cmd, company_cmd, install_root, inventory, map_cmd, observe_cmd, orders_cmd, pk4_cmd,
-    render_cmd, save_cmd, save_diff, session_cmd, sim_cmd, typed_cmd,
+    boot_cmd, company_cmd, heading_cmd, install_root, inventory, map_cmd, observe_cmd, orders_cmd,
+    pk4_cmd, render_cmd, save_cmd, save_diff, session_cmd, sim_cmd, typed_cmd,
 };
 
 use std::path::PathBuf;
@@ -18,6 +18,8 @@ Usage:
   rt3ctl map terrain <name> [--path <install-root>] [--png <output.png>]
   rt3ctl map markers <map-file> [--json]
   rt3ctl map buildings <map-or-save-file> [--json]
+  rt3ctl map heading-fit <observations.json> [--saves <dir>] [--json]
+  rt3ctl map heading-draft <map-or-save-file> --series <id> --type <building-type> [--first-press <n>]
   rt3ctl sim inspect <map> [--path <install-root>] [--json]
   rt3ctl sim run <map> [--seed <n>] [--months <n>] [--ticks-per-month <n>] [--dump <file>] [--path <install-root>]
   rt3ctl sim compare <map> --save <file> [--path <install-root>] [--json]
@@ -53,6 +55,8 @@ enum Command {
     MapTerrain(map_cmd::MapTerrain),
     MapMarkers(map_cmd::MapMarkers),
     MapBuildings(map_cmd::MapMarkers),
+    HeadingFit(heading_cmd::HeadingFit),
+    HeadingDraft(heading_cmd::HeadingDraft),
     SimInspect(sim_cmd::SimInspect),
     SimRun(sim_cmd::SimRun),
     SimCompare(sim_cmd::SimCompare),
@@ -199,8 +203,10 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
                     json,
                 }))
             }
+            Some("heading-fit") => Ok(Command::HeadingFit(heading_cmd::parse_fit(it)?)),
+            Some("heading-draft") => Ok(Command::HeadingDraft(heading_cmd::parse_draft(it)?)),
             Some("--help") | Some("help") | None => {
-                Err("map needs a subcommand: list, terrain <name>, markers <map-file>, buildings <file>".to_string())
+                Err("map needs a subcommand: list, terrain <name>, markers <map-file>, buildings <file>, heading-fit <file>, heading-draft <file>".to_string())
             }
             Some(other) => Err(format!("unknown map subcommand: {other}")),
         },
@@ -350,6 +356,8 @@ fn main() -> ExitCode {
         Command::MapTerrain(t) => map_cmd::run_terrain(t),
         Command::MapMarkers(m) => map_cmd::run_markers(m),
         Command::MapBuildings(m) => map_cmd::run_buildings(m),
+        Command::HeadingFit(f) => heading_cmd::run_fit(f),
+        Command::HeadingDraft(d) => heading_cmd::run_draft(d),
         Command::SimInspect(i) => sim_cmd::run(i),
         Command::SimRun(r) => sim_cmd::run_simulation(r),
         Command::SimCompare(c) => sim_cmd::run_compare(c),
