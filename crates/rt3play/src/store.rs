@@ -46,12 +46,13 @@ impl OrderSink for StoreSink {
 /// Opens the pair for play: the session as the checkpoint and log produce
 /// it, with the save's track pieces to draw, a core in step with the
 /// session's history, and every later order and save kept in the pair.
-/// `path` is the installation root, else `RT3_HOME`.
+/// `path` is the installation root, else `RT3_HOME`. `view` chooses the
+/// opening view from the session (its map's size, say), which is booted once.
 pub fn open(
     checkpoint: PathBuf,
     log: PathBuf,
     path: Option<PathBuf>,
-    view: ViewState,
+    view: impl FnOnce(&Session) -> ViewState,
     width: u32,
     height: u32,
 ) -> Result<SessionHost, String> {
@@ -59,6 +60,7 @@ pub fn open(
         SessionStore::open(checkpoint, log, path).map_err(|refusal| refusal.to_string())?;
     let saved = SavedTrack::from_collection(&opened.track)
         .ok_or("the save's track pieces have a footprint that cannot be decoded")?;
+    let view = view(&opened.session);
     Ok(SessionHost::new(opened.session, saved, view, width, height)
         .with_sink(Box::new(StoreSink::new(opened.store))))
 }

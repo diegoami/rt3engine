@@ -22,13 +22,13 @@
 //! log pair (`rt3ctl`'s `SessionStore`).
 
 use client_core::input::InputEvent;
-use client_core::scene::{self, Scene};
+use client_core::scene::{self, PlayerPathInput, Scene};
 use client_core::session_scene::{scene_input, SavedTrack};
 use client_core::view::ViewState;
-use client_core::{ClientCore, Tool};
-use engine::session::{Refusal as SessionRefusal, Session, SessionOrder, TimedOrder};
+use client_core::{ClientCore, Tool, WorldPoint};
+use engine::session::{Refusal as SessionRefusal, Session, SessionOrder, StationPlace, TimedOrder};
 
-use crate::{draw, HostKey, Poll, Translator, ViewError};
+use crate::{draw, screen_to_world, HostKey, Poll, Translator, ViewError};
 use raster2d::Frame;
 
 /// Where the host keeps what it does: called around each order, and when
@@ -59,6 +59,9 @@ pub struct SessionHost {
     sink: Option<Box<dyn OrderSink>>,
     /// The last failure to keep an order or a save, until the next success.
     storage_error: Option<String>,
+    /// The world point under the pointer as of the last poll, for the
+    /// rubber band of a draft.
+    pointer: Option<WorldPoint>,
 }
 
 impl std::fmt::Debug for SessionHost {
@@ -110,6 +113,7 @@ impl SessionHost {
             session_refusal: None,
             sink: None,
             storage_error: None,
+            pointer: None,
         }
     }
 
@@ -173,6 +177,15 @@ impl SessionHost {
                 other => forwarded.push(*other),
             }
         }
+        self.pointer = poll.pointer.position.map(|(x, y)| {
+            screen_to_world(
+                self.core.view(),
+                self.width,
+                self.height,
+                f64::from(x),
+                f64::from(y),
+            )
+        });
         let rest = Poll {
             pointer: poll.pointer,
             keys: forwarded,
@@ -216,6 +229,18 @@ impl SessionHost {
         let result = self.core.buy(locomotive, cars, &self.session);
         self.flush();
         result
+    }
+
+    /// The confirm button of S11 with the player's current consist: buys
+    /// another train like the one the player has (the host's one-key buy).
+    pub fn buy_like_player(&mut self) -> Option<Result<(), SessionRefusal>> {
+        let consist = self.session.player_consist().clone();
+        self.buy(&consist.locomotive, &consist.cars)
+    }
+
+    /// The stations S10 offers as the next stop (the Train tool's).
+    pub fn offered_stops(&self) -> Vec<StationPlace> {
+        self.core.offered_stops(&self.session)
     }
 
     /// Picks a train for the Train tool.
@@ -291,9 +316,48 @@ impl SessionHost {
             .map(|refusal| format!("Refused: {refusal:?}"))
     }
 
-    /// The scene of the session as it is now.
+    /// One line for the window's title: the clock, the tool and the message.
+    pub fn status(&self) -> String {
+        let session = &self.session;
+        let mut text = format!(
+            "tick {} month {}{} | {:?} tool | {} order(s)",
+            session.tick(),
+            session.month(),
+            if session.finished() {
+                " (finished)"
+            } else {
+                ""
+            },
+            self.core.tool(),
+            session.orders().len()
+        );
+        if let Some(message) = self.message() {
+            text.push_str(" | ");
+            text.push_str(&message);
+        }
+        text
+    }
+
+    /// The scene of the session as it is now, with the Track tool's draft
+    /// drawn as a path in the player's style: its points, and a rubber band
+    /// to the pointer (declared, as the paths are).
     pub fn scene(&self) -> Scene {
-        scene::build(&scene_input(&self.session, &self.saved))
+        let mut input = scene_input(&self.session, &self.saved);
+        if let Some(draft) = self.core.track().draft() {
+            let mut points = draft.points.clone();
+            if let Some(at) = self.pointer {
+                if points.last() != Some(&at) {
+                    points.push(at);
+                }
+            }
+            if points.len() >= 2 {
+                input.player_track.push(PlayerPathInput {
+                    path: self.session.network().paths().len(),
+                    points,
+                });
+            }
+        }
+        scene::build(&input)
     }
 
     /// The frame the window shows now, through the one drawing path.

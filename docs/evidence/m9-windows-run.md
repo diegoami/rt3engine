@@ -122,3 +122,89 @@ Nothing below is filled in by the implementer.
 
 <!-- OWNER: matches / differs; if it differs, the first differing pixel is a
 defect to open as an issue, not a hash to re-pin. -->
+
+# M9 C6: the owner's play session
+
+Claim C6 is the owner's: on the native Windows client the owner lays track,
+runs a train, saves, quits and resumes, and records it here. It is human
+acceptance and is **not claimed** until the slots below are filled by the
+owner. What exists to play with is `rt3play` over a session pair
+([rt3play-v1.md](rt3play-v1.md), *Playing a session*).
+
+## The steps
+
+This needs the installation (`RT3_HOME` or `--path`) and a save of the
+fixture kind (the track fixture `b1.gms` is the one the tests use). Run in a
+Windows terminal at the repository root.
+
+1. Build both programs:
+
+   ```
+   cargo build --release -p rt3ctl -p rt3play
+   ```
+
+2. Make a session pair outside the installation directory (the commands
+   refuse a pair inside it). A long horizon, so the clock does not stop the
+   run: one month is 30 ticks, and the window runs one tick per 500 ms by
+   default:
+
+   ```
+   target\release\rt3ctl.exe sim session init --checkpoint play\session.json --log play\orders.jsonl --save <the save> --months 120 --seed 7 --path <install root>
+   ```
+
+3. Play. The pair is locked while the window is open:
+
+   ```
+   target\release\rt3play.exe --checkpoint play\session.json --log play\orders.jsonl --path <install root>
+   ```
+
+   `F2` selects the Track tool. Click points to lay a path; clicking a track
+   end or double clicking finishes it; Enter finishes and Esc cancels; the
+   title bar shows the refusal when the engine refuses a path (a slope, the
+   water, a turn that is too sharp). `Ctrl+Z` undoes the last path. `F3`
+   selects the Train tool: `B` buys a train like yours (`1`–`9` choose stops
+   from the offered stations and `D` dispatches, once the session offers
+   any: see the limits below). `S` saves; `P` pauses
+   the clock; the wheel, drags, arrows, `+` and `-` move the view. The
+   existing train runs along the saved track.
+
+4. Quit by closing the window (it saves). Resume with the same command and
+   check the pair from the command line:
+
+   ```
+   target\release\rt3ctl.exe sim session resume --checkpoint play\session.json --log play\orders.jsonl --path <install root> --json
+   ```
+
+   The `tick`, `orders` and `state_sha256` it prints are the ones the window
+   closed with.
+
+Known limits for this run (the C5 follow-up
+[#206](https://github.com/diegoami/rt3engine/issues/206)): a session booted from a save has no building footprints, no
+station points and no station attachments yet. So laid track is not refused
+for crossing a building, there is nothing to snap a path's ends to but track
+ends, and the Train tool **offers no stops**, so `D` cannot dispatch a
+bought train; `B` buys one. The scene shows no buildings and no labels. The
+train that runs is the one the save's route gives.
+
+## Slots the owner fills
+
+Nothing below is filled in by the implementer.
+
+### Session 1
+
+- Date and host:
+  <!-- OWNER: fill in -->
+- Commit (`git rev-parse HEAD`):
+  <!-- OWNER: fill in -->
+- Laid track (how many paths, any refusals seen and their text):
+  <!-- OWNER: fill in -->
+- Ran a train (which, for how many ticks, what it did):
+  <!-- OWNER: fill in -->
+- Saved, quit and resumed: the `rt3ctl sim session resume --json` output:
+
+  ```
+  <!-- OWNER: paste -->
+  ```
+
+- Anything that did not work:
+  <!-- OWNER: fill in -->

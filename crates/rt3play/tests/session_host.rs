@@ -625,3 +625,56 @@ mod keeping {
         assert_eq!(*calls.borrow(), vec![Call::Save(4)]);
     }
 }
+
+/// The Track tool's draft is drawn: after the first click and a move of the
+/// pointer, a rubber band to the pointer is a path in the scene and changes
+/// the frame; cancelling it
+/// takes it away; the band is not a committed path.
+#[test]
+fn the_draft_is_drawn_as_a_rubber_band() {
+    let paths = |host: &SessionHost| {
+        host.scene()
+            .items
+            .iter()
+            .filter(|item| matches!(item, client_core::scene::Item::PlayerTrack { .. }))
+            .count()
+    };
+    let mut host = host();
+    key(&mut host, HostKey::Tool(Tool::Track), 0);
+    let plain = raster2d::frame_hash_hex(&host.frame().expect("drawable"));
+    assert_eq!(paths(&host), 0, "no draft, no band");
+    click(&mut host, pixel(A1), 100);
+
+    // The pointer moves off to the first bend.
+    host.poll(&Poll {
+        pointer: pointer(Some(pixel(V)), false),
+        keys: Vec::new(),
+        t_ms: 500,
+    });
+    assert_eq!(paths(&host), 1);
+    assert!(host.orders().is_empty(), "a draft is not an order");
+    let banded = raster2d::frame_hash_hex(&host.frame().expect("drawable"));
+    assert_ne!(plain, banded);
+
+    key(&mut host, HostKey::Escape, 600);
+    assert_eq!(paths(&host), 0);
+    assert_eq!(
+        raster2d::frame_hash_hex(&host.frame().expect("drawable")),
+        plain
+    );
+}
+
+/// The title line: the clock, the tool, the orders and the message.
+#[test]
+fn the_status_line_names_the_clock_the_tool_the_orders_and_the_message() {
+    let mut host = host();
+    draw_between_stations(&mut host);
+    assert_eq!(host.status(), "tick 9 month 0 | Track tool | 1 order(s)");
+    key(&mut host, HostKey::Undo, 5_000);
+    key(&mut host, HostKey::Undo, 6_000);
+    let status = host.status();
+    assert!(
+        status.starts_with("tick 9 month 0 | Track tool | 2 order(s) | Refused: Undo("),
+        "{status}"
+    );
+}

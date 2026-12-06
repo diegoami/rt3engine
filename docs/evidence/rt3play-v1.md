@@ -201,7 +201,7 @@ is the half of #197 that needs no file: the session in memory.
   `client-core`) and, for tests, `rt3-kit`. No external crate; the tree of
   `minifb` is unchanged.
 
-`crates/rt3play/tests/session_host.rs` (7 tests, no display, no private
+`crates/rt3play/tests/session_host.rs` (the first seven tests, no display, no private
 fixture, cannot skip):
 
 | test | what it pins |
@@ -264,15 +264,55 @@ on every target; they are already in the workspace's lock for `rt3ctl`, and
 `engine`, `rt3-kit` and `client-core` are unchanged (no dependency on `rt3ctl`
 or a window crate).
 
-**Still to come in #197** (slice B3b): `main.rs` opens a pair
-(`--checkpoint`, `--log`), paces the session's ticks, binds the tool keys,
-undo, save and quit, and puts the message in the window title; the owner's
-steps in `m9-windows-run.md`.
+## Playing a session (M9 C6 groundwork, #197, slice B3b)
+
+`rt3play --checkpoint <file> --log <file> [--path <root>] [--tick-ms <n>]`
+opens a pair made by `rt3ctl sim session init` through `store::open` and
+plays it; every order and save goes into the pair, which is locked while the
+window is open. Closing the window saves. What the window writes,
+`rt3ctl sim session resume` reads, and the other way round
+([session-checkpoint-v1.md](session-checkpoint-v1.md)).
+
+- Keys: `F1` Select, `F2` Track, `F3` Train; `Ctrl+Z` undo; Enter finishes
+  and Esc cancels a draft; in the Train tool `B` buys a train like the
+  player's, `1`–`9` add the nth offered stop, `Backspace` removes the last
+  stop, `D` dispatches; `S` saves; `P` pauses the clock. The clock is the
+  host's: one session tick per `--tick-ms` of real time (default 500).
+- The window's title is the status line (tick, month, tool, order count) and
+  the message area (`SessionHost::status`; test
+  `the_status_line_names_the_clock_the_tool_the_orders_and_the_message`; the
+  argument rules are `main.rs`'s `a_session_needs_both_files_and_is_not_a_scenario`).
+- The Track tool's draft is drawn as a path in the player's style with a
+  rubber band to the pointer (`SessionHost::scene`; test
+  `the_draft_is_drawn_as_a_rubber_band`).
+- The frame is redrawn when the view, the session's tick, its orders or the
+  draft changes, not every frame.
+
+Development evidence on Linux, under Xvfb with real X input events (not the
+owner's Windows run): a pair booted from the fixture save
+(`sim session init --months 12`) was opened with `rt3play`; the first frame
+was the real map at the Region zoom; `F2` changed the title to `Track tool`;
+two clicks and a pointer move drew the rubber band (the screenshot shows the
+red line over the terrain) and the title showed the refusal
+`Refused: Track(TooSteep { segment: 0, grade: 0.82… })`; `Ctrl+Z` with
+nothing built showed `Refused: Undo(NothingToRemove)` and wrote no order;
+`S` printed `saved at tick 360` (the 12 months of the pair's horizon had
+run at `--tick-ms 200`); closing the window saved, and the pair resumed.
+
+**What is not there yet.** A session booted from a save has no building
+footprints, no station points and no station attachments (the real session's
+`offered_stops()` is empty), so the crossing refusal and station snapping do
+not fire on a real map and the Train tool cannot dispatch a bought train
+(only on a declared site, as the tests build); the scene draws no buildings
+and no labels. Panels are
+the keys above. Both are named in the C5 follow-up
+([#206](https://github.com/diegoami/rt3engine/issues/206)). The owner's play session is C6 and is not claimed here;
+its steps are in [m9-windows-run.md](m9-windows-run.md).
 
 ## Not in this slice
 
-- Loading a session from files, writing its order log, and save, quit and
-  resume (#197, slice B); the in-memory session is in the section above.
+- Footprints and station points from the save, labels and panels (see
+  *What is not there yet*).
 - Labels, panels, overlays and the message area.
 - Resizing the window, touch, the mouse leaving the window with a button
   held.
