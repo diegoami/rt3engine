@@ -663,4 +663,4 @@ The Windows run of this command is the owner's, in
 - Picking.
 - The owner's Windows hash comparison (the command is slice 3; the run is
   the owner's, in `m9-windows-run.md`).
-- The live window (slice 4).
+- The live window: slice 4, [`rt3play-v1.md`](rt3play-v1.md).

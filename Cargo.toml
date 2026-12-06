@@ -6,6 +6,7 @@ members = [
     "crates/client-core",
     "crates/raster2d",
     "crates/rt3ctl",
+    "crates/rt3play",
 ]
 
 [workspace.package]
