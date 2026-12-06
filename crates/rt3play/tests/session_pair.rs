@@ -46,8 +46,8 @@ impl Drop for Temp {
     }
 }
 
-/// A session the window plays, orders kept in the pair, saved, quit and
-/// resumed: the resumed host has the digest and the orders the played one
+/// A session the window plays (a purchase and a dispatch on the real
+/// session's stations), orders kept in the pair, saved, quit and resumed: the resumed host has the digest and the orders the played one
 /// had, and the frame shows the real map.
 #[test]
 fn a_played_session_is_kept_and_resumes() {
@@ -98,12 +98,34 @@ fn a_played_session_is_kept_and_resumes() {
     let cars = vec!["Box".to_string()];
     assert_eq!(host.buy("Mogul", &cars), Some(Ok(())));
     assert_eq!(host.message(), None);
+
+    // The saved stations are on the session's chain: the Train tool offers
+    // them, and the bought train is dispatched between the first two.
+    let offered: Vec<usize> = host.offered_stops().iter().map(|p| p.station).collect();
+    assert!(
+        offered.len() >= 2,
+        "the save's stations are offered: {offered:?}"
+    );
+    host.add_stop(offered[0]);
+    host.add_stop(offered[1]);
+    host.set_dwell(5);
+    assert_eq!(host.dispatch(), Some(Ok(())));
+    assert_eq!(host.message(), None);
     host.advance(5);
     host.save().expect("saved");
     let digest = host.session().state_digest();
     let orders = host.session().orders().to_vec();
-    assert_eq!(orders.len(), 1);
+    assert_eq!(orders.len(), 2);
     assert_eq!(orders[0].at_tick, 12);
+    assert_eq!(orders[1].at_tick, 12);
+    assert_eq!(
+        orders[1].order,
+        SessionOrder::AssignSchedule {
+            train: 1,
+            stops: vec![offered[0], offered[1]],
+            dwell_ticks: 5,
+        }
+    );
     assert_eq!(
         orders[0].order,
         SessionOrder::BuyTrain {
