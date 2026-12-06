@@ -3,9 +3,11 @@
 [Decided by the owner, 2026-12-06, moving the project to cloud sessions; as
 in goal2 and onenil] Everything the project needs is in the repository, so a
 fresh clone (a cloud session included) has it, except the files that are
-listed below. Those live on the owner's **dedicated Google Drive account**,
-reached through the rclone remote `rt3drive` (`artifacts.json`). They are
-pulled into the git-ignored `.cache/`.
+listed below. Those live in the folder **`rt3engine`** of the owner's
+project Google Drive account (the account that also holds onenil's `1-0`
+and goal2's folders), reached through the rclone remote `rt3drive` as
+`rt3drive:rt3engine` (`artifacts.json`). They are pulled into the
+git-ignored `.cache/`.
 
 | What | Drive part | Size (2026-12-06) | Used by |
 |---|---|---|---|
@@ -25,16 +27,18 @@ git or a release; on Drive they stay private to the owner's account.
 
 ## The remote
 
-Once per machine, the owner creates a remote `rt3drive` of type drive, whose
-root is the dedicated account's My Drive. It needs a browser login:
+Once per machine, the owner creates a remote `rt3drive` of type drive on
+that account (its root is My Drive; the parts are under `rt3engine/`). It
+needs a browser login:
 `rclone config create rt3drive drive scope=drive`. rclone's shared Google
 client_id is being retired during 2026, so give the remote its own
 `client_id` and `client_secret`
 (https://rclone.org/drive/#making-your-own-client-id).
 
-A `scope=drive` token can reach the whole account, which is why the account
-is dedicated to this project. Its token may be given to the owner's own
-cloud sessions as a session secret, and is never committed. CI uses no
+A `scope=drive` token can reach the whole account, not only `rt3engine/`.
+The account holds only the owner's project files, and its token may be given
+to the owner's own cloud sessions as a session secret (as onenil decided for
+the same account on 2026-12-06). It is never committed. CI uses no
 token: its install-backed checks self-skip without `RT3_HOME`.
 
 ## Uploading (the owner's machine)
@@ -47,7 +51,7 @@ repository, with the shell setup of [`environment.md`](environment.md):
 python3 tools/artifacts.py push "$RT3_HOME" RT3
 python3 tools/artifacts.py push review-tmp/saves saves
 python3 tools/artifacts.py push ~/ghidra/rt3engine ghidra/rt3engine
-rclone copy --links --progress ~/tools/wine-rt3 rt3drive:wine-rt3 --exclude "drive_c/RT3/**"
+rclone copy --links --progress ~/tools/wine-rt3 rt3drive:rt3engine/wine-rt3 --exclude "drive_c/RT3/**"
 ```
 
 The prefix's `drive_c/RT3` is a copy of `RT3/`, so it is not uploaded twice.

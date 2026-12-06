@@ -1,8 +1,8 @@
 {
-  "note": "Files the project needs that are not in git (docs/artifacts.md): the owner's dedicated Google Drive account, through the rclone remote below. Original game bytes and anything embedding them never enter git.",
+  "note": "Files the project needs that are not in git (docs/artifacts.md): the folder rt3engine on the owner's project Google Drive account, through the rclone remote below. Original game bytes and anything embedding them never enter git.",
   "localDir": ".cache",
   "drive": {
-    "rcloneRemote": "rt3drive:"
+    "rcloneRemote": "rt3drive:rt3engine"
   },
   "layout": {
     "RT3": "the original installation (RT3_HOME)",
