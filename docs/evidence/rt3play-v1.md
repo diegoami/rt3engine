@@ -220,11 +220,54 @@ skipping `session.apply` in `flush` (3 tests red); ignoring `HostKey::Undo`
 no-op (the exact-orders test, through the ticks); hiding the session's
 refusal from the message (the session-refusal test).
 
-**Still to come in #197** (slice B): the session loaded from a checkpoint,
-log, save and installation by a library shared with `rt3ctl`'s
-`session_cmd.rs`; the order log written transactionally (#112) as orders are
-applied; save, quit and resume from the window; wiring `main.rs` to the
-host with tool buttons.
+**Keeping the session** (slice B3a). The host calls an `OrderSink` around
+each order: `before` makes the current tick durable, the order is applied to
+a *copy* of the session, the sink commits it, and only then does the copy
+become the session. The session therefore never holds an order the files do
+not, and a write that fails leaves it as it was, the core is put back in step
+(`adopt_session`) so the same drawing can be tried again, and the failure
+shows in the message area (`Not saved: …`). `rt3play::store::open(checkpoint,
+log, path, view, w, h)` opens a pair with `rt3ctl`'s `SessionStore`
+([session-checkpoint-v1.md](session-checkpoint-v1.md), *The session store*):
+the pair is the CLI's, both locks are held while the window has it, the core
+adopts the session's history, and each order and each `save()` goes into the
+pair.
+
+Tests: `tests/session_host.rs`, module `keeping` (no display, no private
+fixture, cannot skip) with a recording sink:
+
+| test | what it pins |
+|---|---|
+| `each_order_is_kept_after_its_tick_and_before_it_is_the_session` | the sink sees `Before(9)`, `Committed(9, build)`, `Before(10)`, `Committed(10, buy)`, `Save(12)`, and the session it commits on already has the order |
+| `an_order_the_session_refuses_is_not_kept` | a path the core refuses never reaches the sink |
+| `an_order_that_cannot_be_kept_changes_nothing_and_can_be_drawn_again` | a failing commit leaves the session as a fresh one at the same tick, says `Not saved`, and after the sink recovers the same drawing is an order and is kept |
+| `a_tick_that_cannot_be_made_durable_stops_the_order` | a failing `before` applies nothing |
+| `a_failed_save_is_reported_and_retried` | `save()` returns the sink's error, the message says so, a retry clears it |
+
+and `tests/session_pair.rs` (install-backed: `RT3_HOME` and
+`RT3_TRACK_SAVE`, skipped and reported without them): a pair booted from the
+fixture save is opened through `store::open`, the real map is drawn, the
+Train tool buys at tick 12, 5 more ticks pass, `save()`; the pair is locked
+against a second open while the window has it; a reopened host has tick 17,
+the same orders and the same digest.
+
+Failure-first, each reverted: a session changed before its commit and a
+core not put back in step after a failure (the "drawn again" test); no
+`before` (the stopped-order test); the failure hidden from the message (3
+tests); the commit given the session before the order (2 tests); the store
+sink's `committed`, `save` and `before` each made a no-op (the pair test).
+
+**Dependency.** `rt3play` now depends on `rt3ctl` (this repository's
+library) for the store. That brings `serde_json 1.0.154` with `itoa 1.0.19`,
+`memchr 2.8.3`, `serde_core 1.0.229` and `zmij 1.0.23` into `rt3play`'s tree
+on every target; they are already in the workspace's lock for `rt3ctl`, and
+`engine`, `rt3-kit` and `client-core` are unchanged (no dependency on `rt3ctl`
+or a window crate).
+
+**Still to come in #197** (slice B3b): `main.rs` opens a pair
+(`--checkpoint`, `--log`), paces the session's ticks, binds the tool keys,
+undo, save and quit, and puts the message in the window title; the owner's
+steps in `m9-windows-run.md`.
 
 ## Not in this slice
 

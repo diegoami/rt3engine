@@ -325,6 +325,7 @@ dependencies = [
  "minifb",
  "raster2d",
  "rt3-kit",
+ "rt3ctl",
 ]
 
 [[package]]

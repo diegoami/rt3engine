@@ -25,7 +25,8 @@ use client_core::{Tool, WorldPoint};
 use raster2d::{Camera, CameraError, Frame};
 
 pub mod host;
-pub use host::SessionHost;
+pub mod store;
+pub use host::{OrderSink, SessionHost};
 
 /// How far an arrow key moves the view, in frame pixels.
 pub const ARROW_STEP_PX: f64 = 32.0;
