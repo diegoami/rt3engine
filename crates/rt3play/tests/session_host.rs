@@ -5,7 +5,7 @@
 
 use client_core::session_scene::SavedTrack;
 use client_core::view::{ViewState, ZoomLevel};
-use client_core::{Tool, WorldPoint};
+use client_core::{ClientCore, Tool, WorldPoint};
 use engine::company::{CompanyRules, CompetitorPolicy};
 use engine::movement::Path;
 use engine::schedule::{Consist, Schedule, Station, Stop};
@@ -396,7 +396,7 @@ fn the_frame_shows_the_built_path_and_is_repeatable() {
     );
 }
 
-/// A host started over a session that already has the path breaks the core's
+/// A host given a core that does not know the session's path breaks the
 /// host contract: the core drafts the same path again and the session, which
 /// judges every order, refuses it. Nothing changes there, and the message
 /// area says the session refused it.
@@ -411,7 +411,13 @@ fn a_draft_the_session_refuses_changes_nothing_and_the_message_says_so() {
     // The same session left alone for the ticks the host steps it.
     let mut untouched = session.clone();
 
-    let mut host = SessionHost::new(session, SavedTrack::new(Vec::new()), view(), WIDTH, HEIGHT);
+    let mut host = SessionHost::with_core(
+        session,
+        SavedTrack::new(Vec::new()),
+        ClientCore::new(view()),
+        WIDTH,
+        HEIGHT,
+    );
     draw_between_stations(&mut host);
     assert_eq!(host.orders().len(), 1, "the second build was refused");
     untouched.step_ticks(host.session().tick() - untouched.tick());
@@ -421,4 +427,36 @@ fn a_draft_the_session_refuses_changes_nothing_and_the_message_says_so() {
         message.starts_with("The session refused the order"),
         "{message}"
     );
+}
+
+/// A host over a resumed session (one with a path already built) adopts its
+/// history: the core refuses to lay over it, the undo key removes the
+/// session's own last path, and the same drawing is then an order again.
+#[test]
+fn a_host_over_a_resumed_session_is_in_step_with_its_history() {
+    let mut session = attached();
+    let mut earlier = host();
+    let path = draw_between_stations(&mut earlier);
+    session
+        .apply(SessionOrder::BuildTrackPath(path))
+        .expect("the first build");
+
+    let mut host = SessionHost::new(session, SavedTrack::new(Vec::new()), view(), WIDTH, HEIGHT);
+    draw_between_stations(&mut host);
+    assert_eq!(host.orders().len(), 1, "no second build");
+    let message = host.message().expect("a message");
+    assert!(
+        message.starts_with("Refused"),
+        "the core refused it, not the session: {message}"
+    );
+
+    key(&mut host, HostKey::Undo, 10_000);
+    assert!(host.session().network().paths().is_empty());
+    let drawn = draw_between_stations(&mut host);
+    assert_eq!(host.orders().len(), 3);
+    assert_eq!(
+        host.orders().last().map(|timed| timed.order.clone()),
+        Some(SessionOrder::BuildTrackPath(drawn))
+    );
+    assert_eq!(host.message(), None);
 }

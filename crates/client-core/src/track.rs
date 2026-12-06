@@ -58,6 +58,14 @@ impl TrackTool {
         }
     }
 
+    /// Takes `network` as the committed paths' topology and drops any draft:
+    /// the tool is then in step with a session that already has that history
+    /// (a resumed one).
+    pub(crate) fn adopt(&mut self, network: Network) {
+        self.network = network;
+        self.cancel();
+    }
+
     /// Drops the draft (`Esc`, Cancel, or leaving the tool).
     pub fn cancel(&mut self) {
         self.draft = None;

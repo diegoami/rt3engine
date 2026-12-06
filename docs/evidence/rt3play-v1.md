@@ -190,11 +190,18 @@ is the half of #197 that needs no file: the session in memory.
   `client_core::session_scene::scene_input` and the one drawing path.
 - `world_to_screen` is the inverse of `screen_to_world`, for the host's
   highlights and for tests.
+- A resumed session has history. `ClientCore::adopt_session` (client-core)
+  gives the core the session's track network, so the core's snapping,
+  refusals and undo are those of the session's paths; `SessionHost::new`
+  calls it, and `with_core` takes a core as it is. Tests:
+  `a_host_over_a_resumed_session_is_in_step_with_its_history` (rt3play) and
+  `a_core_that_adopts_a_session_is_in_step_with_its_history` (client-core);
+  without the adoption both go red.
 - New dependency: `engine` (this repository's own crate, already below
   `client-core`) and, for tests, `rt3-kit`. No external crate; the tree of
   `minifb` is unchanged.
 
-`crates/rt3play/tests/session_host.rs` (6 tests, no display, no private
+`crates/rt3play/tests/session_host.rs` (7 tests, no display, no private
 fixture, cannot skip):
 
 | test | what it pins |
@@ -204,7 +211,8 @@ fixture, cannot skip):
 | `undo_removes_the_last_path_and_refuses_when_none_is_left` | `Ctrl+Z` logs `RemoveLastBuild`; a second one logs nothing and says `NothingToRemove` |
 | `the_tool_decides_and_the_view_still_moves` | the Select tool lays no track; a tool key selects; the wheel zooms and an arrow pans |
 | `the_frame_shows_the_built_path_and_is_repeatable` | the built path changes the frame and is in the scene; the same input draws the same frame |
-| `a_draft_the_session_refuses_changes_nothing_and_the_message_says_so` | a host started over a session that already has the path (contract broken): the second build is refused by the session, the digest equals an untouched session at the same tick, and the message says the session refused it |
+| `a_host_over_a_resumed_session_is_in_step_with_its_history` | a host over a session with a built path adopts it: the second build is refused by the core, `Ctrl+Z` removes the session's path, and the same drawing is then an order |
+| `a_draft_the_session_refuses_changes_nothing_and_the_message_says_so` | a host given a core that does not know the session's path (`with_core`, contract broken): the second build is refused by the session, the digest equals an untouched session at the same tick, and the message says the session refused it |
 
 Failure-first (each mutation made one named test red, then reverted):
 skipping `session.apply` in `flush` (3 tests red); ignoring `HostKey::Undo`

@@ -17,7 +17,7 @@ pub mod track;
 pub mod train;
 pub mod view;
 
-use engine::session::{check_purchase, Refusal, SessionOrder};
+use engine::session::{check_purchase, Refusal, Session, SessionOrder};
 use input::{ClickRecogniser, Gesture, InputEvent};
 use track::{BuildTrackPath, Outcome, TrackTool, TrackWorld};
 use train::{DispatchWorld, StationPlace, TrainTool};
@@ -84,8 +84,8 @@ impl OrderDraft {
 /// produced, in order, as the only writer of the session's track. A core
 /// started over a session with earlier paths, or a session changed by
 /// another writer, can disagree; the session still judges every order, so
-/// a draft it refuses changes nothing there. Restoring a core against a
-/// session's history is persistence work, not in this slice.
+/// a draft it refuses changes nothing there. For a session with history (a
+/// resumed one) the host calls [`ClientCore::adopt_session`] first.
 #[derive(Debug, Clone)]
 pub struct ClientCore {
     view: ViewState,
@@ -109,6 +109,17 @@ impl ClientCore {
             orders: Vec::new(),
             last_refusal: None,
         }
+    }
+
+    /// Puts the core in step with a session that already has history, a
+    /// resumed one: the core's track network becomes the session's, so its
+    /// snapping, its refusals and its `undo` are those of the session's
+    /// paths, not of an empty network. Any draft is dropped. It is for a core
+    /// started over a session (see the host contract above); the core's
+    /// later drafts still need the host to apply each to the session.
+    pub fn adopt_session(&mut self, session: &Session) {
+        self.track.adopt(session.network().clone());
+        self.recogniser = ClickRecogniser::default();
     }
 
     pub fn view(&self) -> &ViewState {
