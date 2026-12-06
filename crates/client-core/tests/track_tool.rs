@@ -1046,6 +1046,8 @@ fn validate_refuses_loops_on_one_chain_or_one_station_and_short_input() {
 fn the_core_depends_on_no_graphics_or_window_crate() {
     // C2's check is `cargo tree -p client-core` (recorded in
     // docs/evidence/client-core-v1.md); this pins the manifest it reads.
+    // Both are workspace crates; rt3-kit (the formats) is direct since C4
+    // slice 2, for the saved pieces' corners (#189).
     let manifest = include_str!("../Cargo.toml");
     let dependencies: Vec<&str> = manifest
         .split("[dependencies]")
@@ -1058,5 +1060,5 @@ fn the_core_depends_on_no_graphics_or_window_crate() {
         .filter(|line| !line.trim().is_empty())
         .map(|line| line.split('=').next().unwrap().trim())
         .collect();
-    assert_eq!(dependencies, ["engine"]);
+    assert_eq!(dependencies, ["engine", "rt3-kit"]);
 }

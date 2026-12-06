@@ -12,7 +12,7 @@ use raster2d::{frame_hash_hex, palette, render, Camera, Frame, Rgb};
 const SCENARIO: &str = include_str!("../scenarios/c4-synthetic.txt");
 
 /// The golden frame hash of the committed scenario.
-const GOLDEN: &str = "4983ca02e04c03fe88c1f7fc49efbcd3d1e2d932180dbd9babda31a07057a670";
+const GOLDEN: &str = "be881dbfdd6b0238026b77d7e9a514057d8a87cfa81da5ecef74ea9c9561bb63";
 
 fn draw(scenario: &Scenario) -> Frame {
     let view = scenario.view;
@@ -134,6 +134,8 @@ fn a_saved_piece_draws_the_same_from_any_first_corner() {
                 [3, 0, 1, 2],
                 [3, 2, 1, 0],
                 [0, 3, 2, 1],
+                [1, 0, 3, 2],
+                [2, 1, 0, 3],
             ] {
                 assert_eq!(
                     frame_hash_hex(&frame(&order)),

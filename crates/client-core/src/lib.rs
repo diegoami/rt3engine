@@ -12,6 +12,7 @@
 pub mod input;
 pub mod scenario;
 pub mod scene;
+pub mod session_scene;
 pub mod track;
 pub mod train;
 pub mod view;

@@ -430,7 +430,9 @@ pub fn parse(text: &str) -> Result<Scenario, ScenarioError> {
                     id,
                     vehicles: line.whole(1, "vehicles", |value: &usize| *value <= MAX_VEHICLES)?,
                     fraction,
+                    head_distance: None,
                     centre_line: line.points(3, "point")?,
+                    fallback: None,
                 });
             }
             _ => unreachable!("every keyword is handled"),
