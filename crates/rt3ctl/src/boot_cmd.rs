@@ -343,7 +343,7 @@ pub fn run(boot: Boot) -> ExitCode {
 /// The inputs that, with a save and an installation, determine a booted
 /// session; `sim session` records them in its checkpoint.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct BootInputs {
+pub struct BootInputs {
     pub months: u32,
     pub seed: u64,
     pub stations: Vec<(usize, String)>,
