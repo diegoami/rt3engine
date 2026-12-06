@@ -133,6 +133,54 @@ pub(crate) fn parent_directory(path: &Path) -> &Path {
         .unwrap_or_else(|| Path::new("."))
 }
 
+/// Where `path` really is: its directory resolved through links, and a
+/// link in its own name followed to the end (a dangling one too), up to a
+/// bound. `None` when the directory does not exist or the chain does not
+/// end: such a path holds nothing yet, and the command fails on it later
+/// with its own reason.
+fn resolved_place(path: &Path) -> Option<PathBuf> {
+    let mut current = path.to_path_buf();
+    for _ in 0..40 {
+        if !fs::symlink_metadata(&current).is_ok_and(|meta| meta.file_type().is_symlink()) {
+            let directory = fs::canonicalize(parent_directory(&current)).ok()?;
+            return Some(directory.join(current.file_name()?));
+        }
+        let target = fs::read_link(&current).ok()?;
+        current = if target.is_absolute() {
+            target
+        } else {
+            parent_directory(&current).join(target)
+        };
+    }
+    None
+}
+
+/// Refuses a checkpoint or log path inside the installation root (#163).
+/// The installation is read-only: the writing commands put nothing in it,
+/// neither the files nor the lock files that sit beside them, so a pair's
+/// directories are what count. Paths are compared as they resolve, through
+/// links, so a link into the installation is refused as the directory
+/// itself is. With no root given (`--path`, else `RT3_HOME`), or a root
+/// that does not exist, there is nothing to protect and nothing is refused.
+pub(crate) fn refuse_inside_installation(
+    root: Option<PathBuf>,
+    paths: &[&Path],
+) -> Result<(), String> {
+    let Some(root) = root.and_then(|root| fs::canonicalize(root).ok()) else {
+        return Ok(());
+    };
+    for path in paths {
+        if resolved_place(path).is_some_and(|place| place.starts_with(&root)) {
+            return Err(format!(
+                "{}: inside the installation root, which is read-only; keep a session's \
+                 checkpoint and log (and their lock files) outside it",
+                path.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Syncs a directory so renames in it are durable (Unix; a no-op elsewhere,
 /// where the standard library offers no directory flush).
 pub(crate) fn sync_directory(directory: &Path) -> std::io::Result<()> {
