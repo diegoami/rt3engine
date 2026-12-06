@@ -94,8 +94,10 @@ owner's Windows host.
 - **Coordinates are rounded to fixed point once**, in the builder. From
   there on, everything is integer.
 
-The Windows comparison itself is slice 3, with the offscreen command: the
-owner's run goes to `docs/evidence/m9-windows-run.md`.
+The offscreen command is `rt3ctl render` (slice 3, below). The Windows
+comparison is the owner's run, whose steps and empty result slots are in
+[`m9-windows-run.md`](m9-windows-run.md); it is not claimed until the owner
+fills them.
 
 ## The scenario format, version 1
 
@@ -620,11 +622,45 @@ to round-trip; the `scene.rs` test pins the case.
 The checks build a train's input with the production `placed_train`, so
 they exercise the same placement as a session.
 
+## The offscreen command (slice 3, C4)
+
+`rt3ctl render [--scenario <file>] [--png <output.png>]` draws a scenario at
+its own view with `raster2d` and prints three lines: `scenario <name>`,
+`frame <width>x<height>` and `frame-hash <hex>` (the hash of *The frame
+hash*). With no `--scenario` it draws the committed C4 scenario, which is
+compiled in (`raster2d::C4_SCENARIO`, the same text the C4 gate uses), so
+the command needs no private file and no installation. `--png` also writes
+the frame as a PNG, a viewing aid that is not hashed. A scenario the parser
+refuses, an unreadable file or a bad argument prints a reason on stderr,
+prints no `frame-hash` line and exits non-zero.
+
+`crates/rt3ctl/tests/render_c4.rs` runs the built binary (no private
+fixture, cannot skip):
+
+- `render_prints_the_golden_hash_of_the_committed_scenario` and
+  `render_of_the_committed_file_prints_the_same_hash`: the printed hash is
+  the golden hash `be881dbf…bb63`, pinned in that file a second time on
+  purpose;
+- `render_draws_the_scenario_it_is_given`: a scenario with the train moved
+  prints another hash, so a command that ignored `--scenario` fails;
+- `render_writes_a_png_beside_the_hash`;
+- `render_refuses_with_a_named_reason`.
+
+Each was made to fail first, and two breaks were landed to see them caught:
+the command ignoring `--scenario` (caught by
+`render_draws_the_scenario_it_is_given` and `render_refuses_with_a_named_reason`),
+and one bit of the frame flipped before hashing (caught by the three tests
+that compare with the golden hash).
+
+The Windows run of this command is the owner's, in
+[`m9-windows-run.md`](m9-windows-run.md).
+
 ## Not in this slice
 
 - Labels and text.
 - Overlays: rubber band, refusal marks, selection.
 - Z0 fitting (the host chooses 1 or 2 px per cell).
 - Picking.
-- The offscreen command and the Windows hash comparison (slice 3).
+- The owner's Windows hash comparison (the command is slice 3; the run is
+  the owner's, in `m9-windows-run.md`).
 - The live window (slice 4).
