@@ -1244,7 +1244,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
             "{label}: not a supported version-9701 save with all proven sections"
         ))
     })?;
-    start_session(&root, &label, &save, &recorded.inputs)
+    start_session(&root, &label, &save, &bytes, &recorded.inputs)
         .map(|started| started.session)
         .map_err(|failure| match failure {
             StartFailure::MapNotInstalled(message) => Refusal::InstallMissing(message),

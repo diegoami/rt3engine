@@ -138,6 +138,11 @@ gap on a claim's critical path.
 
 - **Needed for:** footprint polygons in S2, and the extent of the
   `CrossesFootprint` refusal (C5).
+- **In use meanwhile:** a session booted from a save carries a declared
+  per-family extent table (`engine::site`; houses 46 × 46, everything else
+  92 × 92 half units; [track-orders-v1](evidence/track-orders-v1.md),
+  *The site of a save session*), every footprint tagged `declared`. It is a
+  design choice, not a measurement, and this gap replaces it.
 - **Current state:**
   - *Decoded layout:* every one of the 190 `BuildingTypes/*.bty` files carries
     `dims = (6, 6, 48)` and a blob of `w·h·t·t/2` = 41,472 bytes

@@ -751,7 +751,8 @@ impl Network {
 /// The declared parts of a session's track site that the decoded world does
 /// not provide yet: building footprints and the connection points of
 /// stations with no attached track. Both are boot inputs (empty by
-/// default); deriving them from the save's markers is later C5 work.
+/// default); a save session derives its footprints from the save's markers
+/// ([`crate::site`]); station points are later C5 work.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TrackSite {
     pub footprints: Vec<Footprint>,

@@ -179,9 +179,11 @@ Windows terminal at the repository root.
 
 Known limits for this run (the C5 follow-up
 [#206](https://github.com/diegoami/rt3engine/issues/206)): a session booted
-from a save has no building footprints in its track site, so laid track is
-not refused for crossing a building, and the scene shows no buildings and no
-labels. The stations the save attaches to its track are known to the session
+from a save has declared building footprints (the save's markers, extents
+from the declared table, every one tagged `declared`;
+[track-orders-v1](track-orders-v1.md)), so laid track is refused for crossing
+a house or an industry, and the scene draws them; there are no labels. A
+station building is not a footprint, so track may run through one. The stations the save attaches to its track are known to the session
 (on the fixture save: Bath, Gloucester and Bath Service Tower), so the Train
 tool offers them as stops once a train is picked (`B` buys one and picks it);
 the train that runs at the start is the one the save's route gives.

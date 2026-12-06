@@ -27,5 +27,6 @@ pub mod movement;
 pub mod orders;
 pub mod schedule;
 pub mod session;
+pub mod site;
 pub mod track;
 pub mod world;

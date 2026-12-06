@@ -40,7 +40,46 @@ client core.
 | water | the terrain grid | the design's declared point rule: water if any corner of the triangle under the point is 0 or NaN (the terrain PNG's water rule); a point off the grid counts as water |
 | chain ends and interior pieces | the saved graph's path | the path's pieces in travel order, chain 0; the first and last are chain ends, the rest interior. A session that runs a saved route (part of the chain, from one station's piece to another's) still takes these from the whole graph's path, not from the train's itinerary. A piece's world point is its anchor `(+12, +16)`, which the path keeps as its first two values, read as world `(x, z)` (design section 2, item 7) |
 | saved legs | the saved graph's path | the straight segment between each pair of consecutive pieces (`TrackWorld::saved_legs`), declared: the pieces' own curves are not modelled. A point on a leg is an interior contact on the leg's nearer piece, the first at equal distance, in `Network::snap_candidates`: one rule for the client core's snap and the session's orders (owner decision on PR #165, round 3) |
-| footprints, station connection points | `TrackSite`, a declared boot input | empty by default; set with `Session::with_track_site` before any order. Deriving them from the save's building markers, with C1's orientation or the `declared` tag and a declared extent, is a later C5 slice |
+| footprints, station connection points | `TrackSite`, a declared boot input | empty by default; set with `Session::with_track_site` before any order. A session booted from a save gets its footprints from the save's building markers (*The site of a save session*, below); station connection points stay empty |
+
+### The site of a save session
+
+`engine::site::site_from_save` (#206) reads the save's building markers and
+makes one rectangle per building, in record order, as the boot does (so a
+resumed pair has the same site). Each footprint is `Provenance::Declared`
+(and its scene item `Orientation::Declared`, `Extent::Declared`):
+
+- **Centre and heading** are the marker's position `(x, z)` and its Y
+  rotation, decoded; heading's meaning is not corroborated (C1), so the
+  orientation is labelled `declared`. Local X is `(cos h, -sin h)`, local Z
+  that turned a quarter turn, as the scene draws it.
+- **Extent** is the declared per-family table (gap G3: no scale is decoded,
+  and the `.bty` grids are not read). It is a design choice, in one place
+  (`engine::site`), half extents in world units (one terrain cell is 92):
+
+  | family | type names | half extents (X, Z) |
+  |---|---|---|
+  | house | any name containing `House` (`VictorianHouse`, `TudorHouse`, `ClpbrdHouse`, `SchoolHouse`) | 46 × 46 |
+  | works | every other building: industries, farms, commerce, the church, the port | 92 × 92 |
+
+  All extents are squares, so the heading does not change the polygon yet; it
+  will when a table entry is a rectangle.
+- **Left out:** the station buildings (a type name containing `Station`) and
+  the service buildings (`ServiceTower`, `Maintenance`). A path joins a
+  station's track, whose connection points are not decoded (G2, G8), so a
+  footprint there would refuse the extension from the station itself; the
+  service buildings stand on the track (the fixture's `ServiceTower` lies on
+  a saved piece). The install-backed test checks that no saved chain piece
+  lies inside a footprint.
+- The saved type names end in a NUL; the footprint's `building_type`, and so
+  a refusal's, is the name without it.
+
+The site is not part of the digest (see *session-digest-v1*): two sessions
+that differ only in the table share a digest. A pair is therefore bound to
+the table it was played under: an order accepted by one table can be refused
+when the pair is replayed under another, as `CheckpointCorrupt` or
+`LogMismatch`. Pairs played before #206 had an empty site; none is in the
+repository.
 
 `TERRAIN_CELL_UNITS` (92) is now the engine's constant, and the client
 view's `CELL_WORLD_UNITS` is defined from it.
