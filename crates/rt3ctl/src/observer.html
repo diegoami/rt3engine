@@ -4,14 +4,25 @@
 <title>RT3 Observer</title>
 <style>
 body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: #10151b; color: #dbe4ee; }
-header { padding: 10px 16px; background: #18222c; display: flex; gap: 16px; align-items: baseline; }
+header { padding: 10px 16px; background: #18222c; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; }
 header h1 { font-size: 18px; margin: 0; }
-main { display: grid; grid-template-columns: minmax(320px, 2fr) 1fr; gap: 12px; padding: 12px; }
-section { background: #18222c; border-radius: 6px; padding: 10px; }
+main { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; padding: 12px; }
+/* One column when two no longer fit: a phone, or a desktop zoomed to about 360 CSS pixels. */
+@media (max-width: 760px) { main { grid-template-columns: minmax(0, 1fr); } }
+section { background: #18222c; border-radius: 6px; padding: 10px; min-width: 0; }
 h2 { font-size: 14px; margin: 0 0 8px; color: #8fb8de; text-transform: uppercase; letter-spacing: .06em; }
 #map { width: 100%; image-rendering: pixelated; border-radius: 4px; }
 #trains, #economy, #cash { display: grid; gap: 4px; }
-.row { display: flex; justify-content: space-between; gap: 12px; }
+.row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }
+.row span { overflow-wrap: anywhere; }
+.scroll { overflow-x: auto; }
+.scroll.open { max-height: 18em; overflow-y: auto; }
+.scroll:focus-visible { outline: 2px solid #8fb8de; outline-offset: 2px; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-weight: 600; color: #8fb8de; padding: 0 0 4px; }
+td { padding: 1px 0; }
+th.num, td.num { text-align: right; padding-left: 12px; }
+td.num { color: #b4c6d8; font-variant-numeric: tabular-nums; }
 .controls { display: flex; gap: 8px; align-items: center; padding: 0 12px 12px; flex-wrap: wrap; }
 button, select, input { background: #233240; color: #dbe4ee; border: 1px solid #36506a; border-radius: 4px; padding: 5px 10px; }
 button:hover { background: #2d4154; }
@@ -27,7 +38,12 @@ button.attn { border-color: #f2d28a; }
 <main>
 <section><h2>Map</h2><img id="map" src="/api/map.png" alt="Terrain map"></section>
 <section><h2>Trains</h2><div id="trains"></div></section>
-<section><h2>Economy</h2><div id="economy"></div></section>
+<section><h2>Economy</h2>
+<div class="muted"><span id="cargoCount"></span> <button id="cargoMore" type="button" aria-expanded="false" aria-controls="economyBox" hidden></button></div>
+<div id="economyBox" class="scroll" tabindex="0" role="region" aria-label="Cargo stock and price">
+<table id="economy"><thead><tr><th scope="col">Cargo</th><th scope="col" class="num">Stock</th><th scope="col" class="num">Price</th></tr></thead><tbody></tbody></table>
+</div>
+</section>
 <section><h2>Cash</h2><div id="cash"></div></section>
 </main>
 <div class="controls">
@@ -63,10 +79,44 @@ function render(state) {
     const company = state.companies[name];
     return `<div class="row"><b>${name}</b><span>${fmt(company.cash)} cash · ${company.trips} trips</span></div>`;
   }).join('');
-  $('economy').innerHTML = state.cargo.slice(0, 12).map((cargo) =>
-    `<div class="row"><span>${cargo.name}</span><span class="muted">${cargo.stock.toFixed(0)} · ${fmt(cargo.price)}</span></div>`
-  ).join('') + `<div class="muted">${state.cargo.length} cargo types</div>`;
+  lastCargo = state.cargo;
+  renderEconomy();
 }
+// The Economy table shows the first COMPACT cargo types; a button shows them
+// all. Rows are updated in place, so a poll keeps the focus, the scroll
+// position and the expanded view (#110).
+const COMPACT = 12;
+let lastCargo = [];
+let cargoExpanded = false;
+function renderEconomy() {
+  const cargo = lastCargo;
+  const long = cargo.length > COMPACT;
+  const shown = long && !cargoExpanded ? COMPACT : cargo.length;
+  const body = $('economy').tBodies[0];
+  while (body.rows.length > shown) body.deleteRow(-1);
+  while (body.rows.length < shown) {
+    const row = body.insertRow();
+    row.insertCell();
+    row.insertCell().className = 'num';
+    row.insertCell().className = 'num';
+  }
+  const put = (cell, text) => { if (cell.textContent !== text) cell.textContent = text; };
+  for (let i = 0; i < shown; i++) {
+    const cells = body.rows[i].cells;
+    put(cells[0], cargo[i].name);
+    put(cells[1], cargo[i].stock.toFixed(0));
+    put(cells[2], fmt(cargo[i].price));
+  }
+  $('cargoCount').textContent = long && !cargoExpanded
+    ? `Showing ${COMPACT} of ${cargo.length} cargo types.`
+    : `${cargo.length} cargo types.`;
+  const more = $('cargoMore');
+  more.hidden = !long;
+  more.setAttribute('aria-expanded', String(long && cargoExpanded));
+  more.textContent = cargoExpanded ? `Show first ${COMPACT}` : `Show all ${cargo.length}`;
+  $('economyBox').className = long && cargoExpanded ? 'scroll open' : 'scroll';
+}
+$('cargoMore').onclick = () => { cargoExpanded = !cargoExpanded; renderEconomy(); };
 async function refresh() {
   const response = await fetch('/api/state');
   render(await response.json());
