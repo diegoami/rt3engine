@@ -20,80 +20,8 @@ use rt3_kit::rail::{self, TrackGraph};
 use rt3_kit::render;
 use serde_json::{json, Value};
 
-const CLIENT_HTML: &str = r#"<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RT3 Observer</title>
-<style>
-body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: #10151b; color: #dbe4ee; }
-header { padding: 10px 16px; background: #18222c; display: flex; gap: 16px; align-items: baseline; }
-header h1 { font-size: 18px; margin: 0; }
-main { display: grid; grid-template-columns: minmax(320px, 2fr) 1fr; gap: 12px; padding: 12px; }
-section { background: #18222c; border-radius: 6px; padding: 10px; }
-h2 { font-size: 14px; margin: 0 0 8px; color: #8fb8de; text-transform: uppercase; letter-spacing: .06em; }
-#map { width: 100%; image-rendering: pixelated; border-radius: 4px; }
-#trains, #economy, #cash { display: grid; gap: 4px; }
-.row { display: flex; justify-content: space-between; gap: 12px; }
-.controls { display: flex; gap: 8px; align-items: center; padding: 0 12px 12px; flex-wrap: wrap; }
-button, select, input { background: #233240; color: #dbe4ee; border: 1px solid #36506a; border-radius: 4px; padding: 5px 10px; }
-button:hover { background: #2d4154; }
-.muted { color: #8aa0b5; }
-#log { white-space: pre-wrap; color: #9fd3a8; }
-</style></head><body>
-<header><h1>RT3 Observer</h1><span id="clock" class="muted"></span><span id="hash" class="muted"></span></header>
-<main>
-<section><h2>Map</h2><img id="map" src="/api/map.png" alt="Terrain map"></section>
-<section><h2>Trains</h2><div id="trains"></div></section>
-<section><h2>Economy</h2><div id="economy"></div></section>
-<section><h2>Cash</h2><div id="cash"></div></section>
-</main>
-<div class="controls">
-<button id="start">Start</button><button id="pause">Pause</button>
-<button id="step">Step</button><button id="reset">Reset</button>
-<label>Speed <input id="speed" type="range" min="1" max="60" value="10"></label>
-<span id="speedValue" class="muted">10/s</span>
-</div>
-<script>
-const $ = (id) => document.getElementById(id);
-function fmt(value) { return Number(value).toFixed(2); }
-function render(state) {
-  $('clock').textContent = `tick ${state.tick} / ${state.horizon_ticks} · month ${state.month} / ${state.months}`;
-  $('hash').textContent = state.state_sha256.slice(0, 16);
-  $('speedValue').textContent = `${state.speed}/s`;
-  $('speed').value = state.speed;
-  const trains = state.trains;
-  $('trains').innerHTML = ['player', 'competitor'].map((name) => {
-    const train = trains[name];
-    return train
-      ? `<div class="row"><b>${name}</b><span>tick ${train.tick} · ${train.distance.toFixed(1)} u · ${train.speed.toFixed(1)} u/s</span></div>`
-      : `<div class="row"><b>${name}</b><span class="muted">idle</span></div>`;
-  }).join('');
-  $('cash').innerHTML = ['player', 'competitor'].map((name) => {
-    const company = state.companies[name];
-    return `<div class="row"><b>${name}</b><span>${fmt(company.cash)} cash · ${company.trips} trips</span></div>`;
-  }).join('');
-  $('economy').innerHTML = state.cargo.slice(0, 12).map((cargo) =>
-    `<div class="row"><span>${cargo.name}</span><span class="muted">${cargo.stock.toFixed(0)} · ${fmt(cargo.price)}</span></div>`
-  ).join('') + `<div class="muted">${state.cargo.length} cargo types</div>`;
-}
-async function refresh() {
-  const response = await fetch('/api/state');
-  render(await response.json());
-}
-async function control(action, extra = {}) {
-  await fetch('/api/control', {method: 'POST', headers: {'content-type': 'application/json'},
-    body: JSON.stringify({action, ...extra})});
-  await refresh();
-}
-$('start').onclick = () => control('start');
-$('pause').onclick = () => control('pause');
-$('step').onclick = () => control('step', {ticks: 1});
-$('reset').onclick = () => control('reset');
-$('speed').oninput = (event) => control('speed', {value: Number(event.target.value)});
-setInterval(refresh, 500);
-refresh();
-</script></body></html>
-"#;
+/// The static client, served at `/`.
+const CLIENT_HTML: &str = include_str!("observer.html");
 
 /// Arguments of `rt3ctl observe`.
 pub struct Observe {
@@ -280,6 +208,7 @@ fn serve(observe: Observe) -> Result<(), String> {
             if steps > 0 {
                 session.step_ticks(steps.min(1_000));
             }
+            settle(&session, &mut running);
         } else {
             last = Instant::now();
             accumulator = 0.0;
@@ -382,7 +311,8 @@ fn handle_connection(
                 "month": session.month(),
                 "months": session.horizon_months(),
                 "horizon_ticks": session.horizon_ticks(),
-                "running": *running,
+                "running": *running && !session.finished(),
+                "finished": session.finished(),
                 "speed": *speed,
                 "companies": {
                     "player": company_json(session.player()),
@@ -427,6 +357,14 @@ fn handle_connection(
     }
 }
 
+/// A session at its horizon is not running, however it got there (autoplay,
+/// `step`) and whatever asks it to start (#108).
+fn settle(session: &Session, running: &mut bool) {
+    if session.finished() {
+        *running = false;
+    }
+}
+
 fn control(
     body: &[u8],
     session: &mut Session,
@@ -447,9 +385,13 @@ fn control(
                 .unwrap_or(1)
                 .clamp(1, 1_000);
             session.step_ticks(ticks);
+            settle(session, running);
         }
         "reset" => session.reset(),
-        "start" => *running = true,
+        "start" => {
+            *running = true;
+            settle(session, running);
+        }
         "pause" => *running = false,
         "speed" => {
             let value = value

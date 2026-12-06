@@ -25,8 +25,14 @@ fn exe() -> &'static str {
 }
 
 fn spawn(home: &std::path::Path, track_save: &std::path::Path) -> (Child, u16) {
+    spawn_months(home, track_save, 24)
+}
+
+fn spawn_months(home: &std::path::Path, track_save: &std::path::Path, months: u32) -> (Child, u16) {
     let mut child = Command::new(exe())
-        .args(["observe", "British Isles", "--track-save"])
+        .args(["observe", "British Isles", "--months"])
+        .arg(months.to_string())
+        .args(["--track-save"])
         .arg(track_save)
         .args(["--path"])
         .arg(home)
@@ -288,4 +294,84 @@ fn observer_rejects_a_track_save_for_another_map() {
         "unexpected error: {}",
         String::from_utf8_lossy(&output.stderr)
     );
+}
+
+/// #108: a session at its horizon reports that it finished and is not
+/// running, whether it got there by autoplay or by Step, and Start there
+/// leaves that status alone; Reset starts it over.
+#[test]
+fn observer_reports_completion_and_stops_running_at_the_horizon() {
+    let (Some(home), Some(track_save)) = (env_path("RT3_HOME"), env_path("RT3_TRACK_SAVE")) else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping observer horizon check");
+        return;
+    };
+    let (mut child, port) = spawn_months(&home, &track_save, 1);
+    let initial = state(port);
+    assert_eq!(initial["horizon_ticks"], 30);
+    assert_eq!(initial["finished"], false);
+
+    // Step to the horizon.
+    control(port, r#"{"action":"step","ticks":30}"#);
+    let done = state(port);
+    assert_eq!(
+        (done["tick"].as_u64(), done["finished"].as_bool()),
+        (Some(30), Some(true))
+    );
+    assert_eq!(done["running"], false);
+
+    // Start at the horizon leaves it finished and not running.
+    control(port, r#"{"action":"start"}"#);
+    let again = state(port);
+    assert_eq!(again["running"], false, "start at the horizon");
+    assert_eq!(again["finished"], true);
+    assert_eq!(again["tick"], 30);
+    assert_eq!(again["state_sha256"], done["state_sha256"]);
+
+    // Reset starts over, paused.
+    control(port, r#"{"action":"reset"}"#);
+    let fresh = state(port);
+    assert_eq!(
+        (fresh["tick"].as_u64(), fresh["finished"].as_bool()),
+        (Some(0), Some(false))
+    );
+    assert_eq!(fresh["running"], false);
+
+    // Autoplay to the horizon: it stops by itself and stays stopped.
+    control(port, r#"{"action":"speed","value":60}"#);
+    control(port, r#"{"action":"step","ticks":25}"#);
+    control(port, r#"{"action":"start"}"#);
+    assert_eq!(state(port)["running"], true, "autoplay before the horizon");
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    let finished = loop {
+        let now = state(port);
+        if now["finished"] == true || std::time::Instant::now() > deadline {
+            break now;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert_eq!(finished["finished"], true, "autoplay reached the horizon");
+    assert_eq!(finished["running"], false, "autoplay at the horizon");
+    std::thread::sleep(Duration::from_millis(300));
+    let later = state(port);
+    assert_eq!(later["running"], false);
+    assert_eq!(later["state_sha256"], finished["state_sha256"]);
+
+    // A Step that reaches the horizon while running also stops it.
+    control(port, r#"{"action":"reset"}"#);
+    control(port, r#"{"action":"speed","value":1}"#);
+    control(port, r#"{"action":"start"}"#);
+    control(port, r#"{"action":"step","ticks":30}"#);
+    let stopped = state(port);
+    assert_eq!(
+        (stopped["finished"].as_bool(), stopped["running"].as_bool()),
+        (Some(true), Some(false))
+    );
+
+    let (status, page) = request(port, "GET", "/", "");
+    assert_eq!(status, 200);
+    let page = String::from_utf8(page).expect("HTML");
+    assert!(page.contains("id=\"status\"") && page.contains("Run complete"));
+
+    let _ = child.kill();
+    let _ = child.wait();
 }
