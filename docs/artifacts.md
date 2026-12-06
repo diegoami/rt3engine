@@ -14,7 +14,7 @@ git-ignored `.cache/`.
 | The original installation (`RT3_HOME`) | `RT3/` | 1.9 GB | every install-backed test and evidence check |
 | The save fixtures | `saves/` | 38 MB | `RT3_SAVE`, `RT3_CONTROL_SAVE`, `RT3_CONTROL_SAVE_2`, `RT3_TRACK_SAVE` checks and evidence |
 | The Ghidra project of `RT3.exe` | `ghidra/rt3engine/` | 37 MB | decompilation work (`docs/evidence/pk4-format-v1.md`) |
-| The oracle's Wine prefix, without its copy of the game | `wine-rt3/` | 0.6 GB | the oracle (`tools/oracle/`) |
+| The oracle's Wine prefix, without its copy of the game, as one archive | `wine-rt3.tar.gz` | 0.6 GB unpacked | the oracle (`tools/oracle/`) |
 
 The project's own outputs (evidence, review records, fixtures holding no
 original byte) are committed. Scratch output in `review-tmp/` is not kept.
@@ -51,10 +51,20 @@ repository, with the shell setup of [`environment.md`](environment.md):
 python3 tools/artifacts.py push "$RT3_HOME" RT3
 python3 tools/artifacts.py push review-tmp/saves saves
 python3 tools/artifacts.py push ~/ghidra/rt3engine ghidra/rt3engine
-rclone copy --links --progress ~/tools/wine-rt3 rt3drive:rt3engine/wine-rt3 --exclude "drive_c/RT3/**"
+tar -czf review-tmp/wine-rt3.tar.gz -C ~/tools --exclude=wine-rt3/drive_c/RT3 wine-rt3
+python3 tools/artifacts.py push review-tmp/wine-rt3.tar.gz wine-rt3.tar.gz
 ```
 
 The prefix's `drive_c/RT3` is a copy of `RT3/`, so it is not uploaded twice.
+The prefix goes up as one archive: Drive creates about one file a second,
+and the prefix holds over 900 small files and its own symbolic links,
+which `tar` keeps.
+
+Use `--transfers 2 --drive-chunk-size 64M` for the large uploads (rclone
+flags, after `push` too, through `RCLONE_TRANSFERS=2` and
+`RCLONE_DRIVE_CHUNK_SIZE=64M`): with rclone's defaults the 2026-12-06
+upload ran at about 140 KiB/s and resent files.
+
 When a new fixture is added, push it the same way and add it to
 `artifacts.json`, under `env` if a test reads it through a variable.
 
@@ -62,17 +72,23 @@ When a new fixture is added, push it the same way and add it to
 
 1. Install rclone. In a cloud session, give it the remote from a secret
    rather than a config file. For example, set the environment variables
-   `RCLONE_CONFIG_RT3DRIVE_TYPE=drive`, `RCLONE_CONFIG_RT3DRIVE_SCOPE=drive`
-   and `RCLONE_CONFIG_RT3DRIVE_TOKEN='<the token JSON>'`, copied from
-   `rclone config show rt3drive` on the owner's machine.
+   `RCLONE_CONFIG_RT3DRIVE_TYPE=drive`, `RCLONE_CONFIG_RT3DRIVE_SCOPE=drive`,
+   `RCLONE_CONFIG_RT3DRIVE_CLIENT_ID`, `RCLONE_CONFIG_RT3DRIVE_CLIENT_SECRET`
+   (the remote has its own client) and `RCLONE_CONFIG_RT3DRIVE_TOKEN` (the
+   whole token JSON, on one line). The owner copies their values from the
+   `[rt3drive]` section of the local rclone config (`rclone config show
+   rt3drive`, run in their own terminal, not in an agent session whose
+   output is logged); the secret and the token are stored as session
+   secrets.
 2. `python3 tools/artifacts.py pull` copies everything into `.cache/`
    (about 2.6 GB); `pull RT3 saves` takes only the parts the tests need
    (about 2.0 GB).
 3. `eval "$(python3 tools/artifacts.py env)"` points `RT3_HOME` and the
    save variables at `.cache/`. Then `make test` runs the install-backed
    checks.
-4. For the oracle only: copy `.cache/RT3` to `.cache/wine-rt3/drive_c/RT3`,
-   and make the prefix and the renamed Xvfb the oracle scripts expect
+4. For the oracle only: unpack the prefix
+   (`tar -xzf .cache/wine-rt3.tar.gz -C .cache`), copy `.cache/RT3` to
+   `.cache/wine-rt3/drive_c/RT3`, and make the prefix and the renamed Xvfb the oracle scripts expect
    (`ln -s "$PWD/.cache/wine-rt3" ~/tools/wine-rt3`;
    `cp "$(command -v Xvfb)" ~/tools/bin/xvfb-rt3`). Wine 9 is required
    ([`environment.md`](environment.md)). Take the capture lock before any

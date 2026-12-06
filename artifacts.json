@@ -8,7 +8,7 @@
     "RT3": "the original installation (RT3_HOME)",
     "saves": "the save fixtures (RT3_SAVE, RT3_CONTROL_SAVE, RT3_CONTROL_SAVE_2, RT3_TRACK_SAVE)",
     "ghidra/rt3engine": "the Ghidra project of the executable",
-    "wine-rt3": "the oracle's Wine prefix, without its copy of the game at drive_c/RT3"
+    "wine-rt3.tar.gz": "the oracle's Wine prefix as one archive (directory wine-rt3/), without its copy of the game at drive_c/RT3"
   },
   "env": {
     "RT3_HOME": "RT3",
