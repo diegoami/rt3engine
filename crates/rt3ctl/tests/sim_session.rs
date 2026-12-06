@@ -1109,10 +1109,13 @@ fn malformed_pairs_are_refused_before_booting() {
 #[test]
 fn init_protects_an_existing_session() {
     let temp = Temp::new("init-exists");
+    // The stand-in installation is another directory: the listing below must
+    // see only what the refused `init` might have left in the pair's own.
+    let home = Temp::new("init-exists-home");
     let save = temp.path.join("save.gms");
     fs::write(&save, b"x").unwrap();
     for existing in ["session.json", "orders.jsonl"] {
-        let pair = Pair::in_dir(&temp.path, Some(&stand_in_home(&temp)));
+        let pair = Pair::in_dir(&temp.path, Some(&home.path));
         fs::write(temp.path.join(existing), b"kept").unwrap();
         let output = pair.run("init", &["--save", save.to_str().unwrap(), "--months", "2"]);
         assert!(!output.status.success());
