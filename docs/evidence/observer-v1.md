@@ -36,13 +36,25 @@ ticks) and the default competitor policy.
 
 ## Snapshot
 
-`/api/state` returns the tick, month, horizon, running flag, speed, both
+`/api/state` returns the tick, month, horizon, running and finished flags, speed, both
 companies (cash, revenue, costs, trips, first profitable trip), both trains
 (active, movement tick, distance, speed, piece, x/y/z, stopped), the 41 cargo
 states (name, stock, price) and a canonical SHA-256. The hash covers the
 session state only; the UI flags are not part of the simulation hash.
 
 ## Controls and determinism
+
+**The horizon ([#108](https://github.com/diegoami/rt3engine/issues/108)).**
+`finished` is the session's own check (the tick has reached the horizon).
+A finished session is never `running`: autoplay and `step` that reach the
+horizon clear the flag, and `start` there leaves it clear and the state
+unchanged. The client then shows "Run complete at tick N (month M of M).
+Press Reset to run it again.", disables Start and Step and marks Reset;
+`reset` starts the run over, paused. Pinned by
+`observer_reports_completion_and_stops_running_at_the_horizon`
+(`crates/rt3ctl/tests/observe.rs`, install-backed, a one-month run), which
+fails without the fix: the issue's case read `running: true` at tick 30
+indefinitely.
 
 `start`/`pause` set the server's wall-clock stepping flag, `speed` sets ticks
 per second (1–120), `step` advances exactly `ticks` (1–1000), and `reset`
