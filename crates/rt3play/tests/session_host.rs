@@ -460,3 +460,168 @@ fn a_host_over_a_resumed_session_is_in_step_with_its_history() {
     );
     assert_eq!(host.message(), None);
 }
+
+mod keeping {
+    //! The host keeps each order through an `OrderSink` (#197): the sink is
+    //! asked to make the tick durable before an order, then to commit it
+    //! after the session accepted it on a copy; a sink that fails leaves the
+    //! session as it was.
+
+    use super::*;
+    use rt3play::OrderSink;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    #[derive(Debug, Clone, PartialEq)]
+    enum Call {
+        Before(u64),
+        Committed(u64, SessionOrder),
+        Save(u64),
+    }
+
+    struct Recorder {
+        calls: Rc<RefCell<Vec<Call>>>,
+        /// Fail the next call of this kind: `before`, `committed` or `save`.
+        failing: Rc<RefCell<Option<&'static str>>>,
+    }
+
+    impl Recorder {
+        fn take_failure(&self, name: &'static str) -> Result<(), String> {
+            if *self.failing.borrow() == Some(name) {
+                *self.failing.borrow_mut() = None;
+                return Err(format!("the {name} failed"));
+            }
+            Ok(())
+        }
+    }
+
+    impl OrderSink for Recorder {
+        fn before(&mut self, session: &Session) -> Result<(), String> {
+            self.take_failure("before")?;
+            self.calls.borrow_mut().push(Call::Before(session.tick()));
+            Ok(())
+        }
+        fn committed(&mut self, session: &Session, order: &SessionOrder) -> Result<(), String> {
+            self.take_failure("committed")?;
+            // The session the sink sees has the order applied.
+            assert_eq!(session.orders().last().map(|t| &t.order), Some(order));
+            self.calls
+                .borrow_mut()
+                .push(Call::Committed(session.tick(), order.clone()));
+            Ok(())
+        }
+        fn save(&mut self, session: &Session) -> Result<(), String> {
+            self.take_failure("save")?;
+            self.calls.borrow_mut().push(Call::Save(session.tick()));
+            Ok(())
+        }
+    }
+
+    type Calls = Rc<RefCell<Vec<Call>>>;
+    type Failing = Rc<RefCell<Option<&'static str>>>;
+
+    fn kept() -> (SessionHost, Calls, Failing) {
+        let calls: Calls = Rc::default();
+        let failing: Failing = Rc::default();
+        let host = super::host().with_sink(Box::new(Recorder {
+            calls: calls.clone(),
+            failing: failing.clone(),
+        }));
+        (host, calls, failing)
+    }
+
+    #[test]
+    fn each_order_is_kept_after_its_tick_and_before_it_is_the_session() {
+        let (mut host, calls, _) = kept();
+        let path = draw_between_stations(&mut host);
+        key(&mut host, HostKey::Tool(Tool::Train), 3_000);
+        host.advance(1);
+        assert_eq!(host.buy("Mogul", &[]), Some(Ok(())));
+        host.advance(2);
+        host.save().expect("saved");
+        assert_eq!(
+            *calls.borrow(),
+            vec![
+                Call::Before(9),
+                Call::Committed(9, SessionOrder::BuildTrackPath(path)),
+                Call::Before(10),
+                Call::Committed(
+                    10,
+                    SessionOrder::BuyTrain {
+                        locomotive: "Mogul".to_string(),
+                        cars: Vec::new(),
+                    }
+                ),
+                Call::Save(12),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_order_the_session_refuses_is_not_kept() {
+        let (mut host, calls, _) = kept();
+        key(&mut host, HostKey::Tool(Tool::Track), 0);
+        click(&mut host, pixel(A1), 100);
+        click(&mut host, pixel(B0), 1_100);
+        // The core refused the straight path: no order reached the sink.
+        assert!(calls.borrow().is_empty());
+    }
+
+    #[test]
+    fn an_order_that_cannot_be_kept_changes_nothing_and_can_be_drawn_again() {
+        let (mut host, calls, failing) = kept();
+        *failing.borrow_mut() = Some("committed");
+        let path = draw_between_stations(&mut host);
+        assert!(host.orders().is_empty(), "the session never held the order");
+        assert!(host.session().network().paths().is_empty());
+        let message = host.message().expect("a message");
+        assert!(
+            message.starts_with("Not saved: the committed failed"),
+            "{message}"
+        );
+        assert!(calls
+            .borrow()
+            .iter()
+            .all(|call| !matches!(call, Call::Committed(..))));
+        // Same ticks passed; nothing else differs from a fresh session's.
+        let mut fresh = attached();
+        fresh.step_ticks(host.session().tick());
+        assert_eq!(host.session().state_digest(), fresh.state_digest());
+
+        // The sink recovers: the core is back in step, so the same drawing
+        // is an order, and it is kept.
+        let again = draw_between_stations(&mut host);
+        assert_eq!(again.joins, path.joins);
+        assert_eq!(host.orders().len(), 1);
+        assert_eq!(host.message(), None);
+        assert!(calls
+            .borrow()
+            .iter()
+            .any(|call| matches!(call, Call::Committed(..))));
+    }
+
+    #[test]
+    fn a_tick_that_cannot_be_made_durable_stops_the_order() {
+        let (mut host, _, failing) = kept();
+        *failing.borrow_mut() = Some("before");
+        draw_between_stations(&mut host);
+        assert!(host.orders().is_empty());
+        let message = host.message().expect("a message");
+        assert!(
+            message.starts_with("Not saved: the before failed"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn a_failed_save_is_reported_and_retried() {
+        let (mut host, calls, failing) = kept();
+        host.advance(4);
+        *failing.borrow_mut() = Some("save");
+        assert_eq!(host.save(), Err("the save failed".to_string()));
+        assert!(host.message().expect("message").starts_with("Not saved"));
+        host.save().expect("the retry");
+        assert_eq!(host.message(), None);
+        assert_eq!(*calls.borrow(), vec![Call::Save(4)]);
+    }
+}

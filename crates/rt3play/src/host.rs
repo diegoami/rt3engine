@@ -11,21 +11,38 @@
 //! digest (C5).
 //!
 //! Time is the host's: [`SessionHost::advance`] steps the session, so every
-//! order carries the tick it was applied at. The persistence of the pair
-//! (checkpoint and log files, resume) is not here; it is the next slice.
+//! order carries the tick it was applied at.
+//!
+//! **Persistence** is an [`OrderSink`] the host calls around each order:
+//! `before` makes the current tick durable, the order is applied to a *copy*
+//! of the session, the sink commits it, and only then does the copy become
+//! the session. So the session never holds an order the files do not, and a
+//! write that fails leaves the session as it was, with the failure in the
+//! message area. `rt3play::store` is the sink over a joined checkpoint and
+//! log pair (`rt3ctl`'s `SessionStore`).
 
 use client_core::input::InputEvent;
 use client_core::scene::{self, Scene};
 use client_core::session_scene::{scene_input, SavedTrack};
 use client_core::view::ViewState;
 use client_core::{ClientCore, Tool};
-use engine::session::{Refusal as SessionRefusal, Session, TimedOrder};
+use engine::session::{Refusal as SessionRefusal, Session, SessionOrder, TimedOrder};
 
 use crate::{draw, HostKey, Poll, Translator, ViewError};
 use raster2d::Frame;
 
+/// Where the host keeps what it does: called around each order, and when
+/// saving. An error is worded for the player.
+pub trait OrderSink {
+    /// Before an order is applied: make the session's current tick durable.
+    fn before(&mut self, session: &Session) -> Result<(), String>;
+    /// An order `session` has just applied at its tick: commit it.
+    fn committed(&mut self, session: &Session, order: &SessionOrder) -> Result<(), String>;
+    /// Save and quit: make the session's current tick durable.
+    fn save(&mut self, session: &Session) -> Result<(), String>;
+}
+
 /// The client core over a session.
-#[derive(Debug)]
 pub struct SessionHost {
     session: Session,
     saved: SavedTrack,
@@ -38,6 +55,20 @@ pub struct SessionHost {
     /// The last order the session refused after the core drafted it, until
     /// the next order it accepts.
     session_refusal: Option<SessionRefusal>,
+    /// Where orders are kept, if anywhere.
+    sink: Option<Box<dyn OrderSink>>,
+    /// The last failure to keep an order or a save, until the next success.
+    storage_error: Option<String>,
+}
+
+impl std::fmt::Debug for SessionHost {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SessionHost")
+            .field("tick", &self.session.tick())
+            .field("orders", &self.session.orders().len())
+            .field("kept", &self.sink.is_some())
+            .finish()
+    }
 }
 
 impl SessionHost {
@@ -77,6 +108,32 @@ impl SessionHost {
             height,
             applied: 0,
             session_refusal: None,
+            sink: None,
+            storage_error: None,
+        }
+    }
+
+    /// Keeps every order, and saves, through `sink` from now on.
+    pub fn with_sink(mut self, sink: Box<dyn OrderSink>) -> SessionHost {
+        self.sink = Some(sink);
+        self
+    }
+
+    /// Makes the session's current tick durable (save and quit). Without a
+    /// sink there is nothing to save to and it succeeds.
+    pub fn save(&mut self) -> Result<(), String> {
+        let Some(sink) = self.sink.as_mut() else {
+            return Ok(());
+        };
+        match sink.save(&self.session) {
+            Ok(()) => {
+                self.storage_error = None;
+                Ok(())
+            }
+            Err(error) => {
+                self.storage_error = Some(error.clone());
+                Err(error)
+            }
         }
     }
 
@@ -179,23 +236,53 @@ impl SessionHost {
     }
 
     /// Gives the session each draft it has not seen, in order. A draft the
-    /// session refuses changes nothing there; the host keeps the refusal
-    /// for the message area.
+    /// session refuses, or that cannot be kept, changes nothing; the host
+    /// keeps the reason for the message area and puts the core back in step.
     fn flush(&mut self) {
         while self.applied < self.core.orders().len() {
             let order = self.core.orders()[self.applied].to_session_order();
             self.applied += 1;
-            match self.session.apply(order) {
-                Ok(()) => self.session_refusal = None,
-                Err(refusal) => self.session_refusal = Some(refusal),
-            }
+            self.apply(order);
         }
     }
 
-    /// The message area (S12): why the last action was refused, by the
-    /// session if it refused a draft, else by the core. Declared wording
-    /// until the original's strings are mapped (M9 gap G10).
+    /// One order: the sink's `before`, the order on a copy, the sink's
+    /// commit, and then the copy is the session.
+    fn apply(&mut self, order: SessionOrder) {
+        if let Some(sink) = self.sink.as_mut() {
+            if let Err(error) = sink.before(&self.session) {
+                return self.fail_to_keep(error);
+            }
+        }
+        let mut next = self.session.clone();
+        if let Err(refusal) = next.apply(order.clone()) {
+            self.session_refusal = Some(refusal);
+            self.core.adopt_session(&self.session);
+            return;
+        }
+        if let Some(sink) = self.sink.as_mut() {
+            if let Err(error) = sink.committed(&next, &order) {
+                return self.fail_to_keep(error);
+            }
+        }
+        self.session = next;
+        self.session_refusal = None;
+        self.storage_error = None;
+    }
+
+    fn fail_to_keep(&mut self, error: String) {
+        self.storage_error = Some(error);
+        self.core.adopt_session(&self.session);
+    }
+
+    /// The message area (S12): a failure to keep the session, else why the
+    /// last action was refused, by the session if it refused a draft the
+    /// core made, else by the core. Declared wording until the original's
+    /// strings are mapped (M9 gap G10).
     pub fn message(&self) -> Option<String> {
+        if let Some(error) = &self.storage_error {
+            return Some(format!("Not saved: {error}"));
+        }
         if let Some(refusal) = &self.session_refusal {
             return Some(format!("The session refused the order: {refusal:?}"));
         }
