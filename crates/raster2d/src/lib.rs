@@ -687,6 +687,40 @@ pub fn render(scene: &Scene, camera: &Camera) -> Frame {
     frame
 }
 
+/// The committed C4 synthetic scenario (`scenarios/c4-synthetic.txt`),
+/// compiled in so the gates and the offscreen command cannot miss it.
+pub const C4_SCENARIO: &str = include_str!("../scenarios/c4-synthetic.txt");
+
+/// Why a scenario could not be drawn.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ScenarioDrawError {
+    /// The scenario text is refused by the parser.
+    Parse(client_core::scenario::ScenarioError),
+    /// The scenario's view is not drawable.
+    View(CameraError),
+}
+
+impl std::fmt::Display for ScenarioDrawError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ScenarioDrawError::Parse(error) => write!(f, "scenario refused: {error}"),
+            ScenarioDrawError::View(error) => write!(f, "scenario view refused: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for ScenarioDrawError {}
+
+/// Parses a scenario text and draws it at its own view: the offscreen path
+/// the gates and `rt3ctl render` share.
+pub fn render_scenario_text(text: &str) -> Result<Frame, ScenarioDrawError> {
+    let scenario = client_core::scenario::parse(text).map_err(ScenarioDrawError::Parse)?;
+    let view = scenario.view;
+    let camera = Camera::new(view.centre, view.px_per_cell, view.width, view.height)
+        .map_err(ScenarioDrawError::View)?;
+    Ok(render(&client_core::scene::build(&scenario.input), &camera))
+}
+
 /// The frame hash the C4 gates compare: SHA-256 of the header
 /// `raster2d-frame 1 <width> <height>\n` followed by the RGBA bytes.
 pub fn frame_hash(frame: &Frame) -> [u8; 32] {

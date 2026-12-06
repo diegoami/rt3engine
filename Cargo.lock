@@ -65,6 +65,7 @@ name = "rt3ctl"
 version = "0.1.0"
 dependencies = [
  "engine",
+ "raster2d",
  "rt3-kit",
  "serde_json",
 ]

@@ -22,6 +22,7 @@ mod map_cmd;
 mod observe_cmd;
 mod orders_cmd;
 mod pk4_cmd;
+mod render_cmd;
 mod save_cmd;
 mod save_diff;
 mod session_cmd;
@@ -58,6 +59,7 @@ Usage:
   rt3ctl sim session resume --checkpoint <file> --log <file> [--path <install-root>] [--json]
   rt3ctl sim session recover --checkpoint <file> --log <file> [--path <install-root>]
   rt3ctl sim company --track-save <file> [--path <install-root>] [--trips <n>] [--dwell <ticks>] [--competitor-start <tick>] [--competitor-interval <ticks>] [--json]
+  rt3ctl render [--scenario <file>] [--png <output.png>]
   rt3ctl observe <map> --track-save <file> [--path <install-root>] [--port <n>] [--months <n>] [--seed <n>] [--dwell <ticks>]
   rt3ctl save inspect --path <save-file> [--calendar] [--consist] [--station-names] [--routes] [--json]
   rt3ctl save diff --path-a <first-save> --path-b <second-save> [--json]
@@ -86,6 +88,7 @@ enum Command {
     SimCompany(company_cmd::CompanyRun),
     SimSession(session_cmd::SessionCommand),
     Observe(observe_cmd::Observe),
+    Render(render_cmd::Render),
     SaveInspect(save_cmd::SaveInspect),
     SaveDiff(save_diff::SaveDiff),
     Help,
@@ -226,6 +229,7 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
             Some(other) => Err(format!("unknown map subcommand: {other}")),
         },
         "observe" => Ok(Command::Observe(observe_cmd::parse(it)?)),
+        "render" => Ok(Command::Render(render_cmd::parse(it)?)),
         "sim" => match it.next().map(String::as_str) {
             Some("inspect") => Ok(Command::SimInspect(sim_cmd::parse(it)?)),
             Some("run") => Ok(Command::SimRun(sim_cmd::parse_run(it)?)),
@@ -401,6 +405,7 @@ fn main() -> ExitCode {
         Command::SimCompany(c) => company_cmd::run(c),
         Command::SimSession(s) => session_cmd::run(s),
         Command::Observe(o) => observe_cmd::run(o),
+        Command::Render(r) => render_cmd::run(r),
         Command::SaveInspect(s) => save_cmd::run(s),
         Command::SaveDiff(s) => save_diff::run(s),
     }

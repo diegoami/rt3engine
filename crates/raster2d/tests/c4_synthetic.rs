@@ -9,7 +9,7 @@ use client_core::scene::{self, Orientation};
 use raster2d::{frame_hash_hex, palette, render, Camera, Frame, Rgb};
 
 /// The committed scenario, compiled in so the test cannot miss it.
-const SCENARIO: &str = include_str!("../scenarios/c4-synthetic.txt");
+const SCENARIO: &str = raster2d::C4_SCENARIO;
 
 /// The golden frame hash of the committed scenario.
 const GOLDEN: &str = "be881dbfdd6b0238026b77d7e9a514057d8a87cfa81da5ecef74ea9c9561bb63";
