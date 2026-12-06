@@ -53,6 +53,8 @@ pub mod palette {
     /// The fallback badge's colour, one per reason (round 1 of PR 190);
     /// its glyph names the reason too (`fallback_glyph`).
     pub const FALLBACK_NO_SHARED_EDGE: Rgb = [216, 72, 200];
+    /// Behind every fallback glyph (round 4 of PR 190).
+    pub const BADGE_BACKING: Rgb = [0, 0, 0];
     pub const FALLBACK_NOT_CONVEX: Rgb = [240, 112, 32];
     pub const FALLBACK_ANCHOR_OUTSIDE: Rgb = [40, 208, 224];
 
@@ -360,10 +362,18 @@ pub fn fallback_glyph(reason: client_core::scene::Fallback, dx: i64, dy: i64) ->
     }
 }
 
-/// Draws a fallback badge centred at `at` (subpixels): its glyph in its
-/// colour.
+/// Draws a fallback badge centred at `at` (subpixels): a 7 × 7 black
+/// backing, then its 5 × 5 glyph in its colour. The glyph is read against
+/// the backing, not against the terrain or track under it, so its contrast
+/// is the same everywhere: at least 4.5:1 for each reason's colour (design
+/// section 7; round 4 of PR 190).
 fn fallback_badge(frame: &mut Frame, at: [i64; 2], reason: client_core::scene::Fallback) {
     let [x, y] = clamp_coordinate(at).map(|value| value.div_euclid(SUB));
+    for dy in -3..=3 {
+        for dx in -3..=3 {
+            frame.set(x + dx, y + dy, palette::BADGE_BACKING);
+        }
+    }
     for dy in -2..=2 {
         for dx in -2..=2 {
             if fallback_glyph(reason, dx, dy) {
@@ -1080,6 +1090,7 @@ mod tests {
                     id: 1,
                     centre_line: vec![[-40.0, 0.0], [40.0, 0.0]],
                     fraction: 0.5,
+                    head_distance: None,
                     vehicles: 2,
                     fallback,
                 }],
@@ -1141,6 +1152,100 @@ mod tests {
         }
     }
 
+    /// The WCAG 2 contrast ratio of two sRGB colours.
+    fn contrast(a: Rgb, b: Rgb) -> f64 {
+        let luminance = |colour: Rgb| {
+            let linear = |channel: u8| {
+                let c = f64::from(channel) / 255.0;
+                if c <= 0.04045 {
+                    c / 12.92
+                } else {
+                    ((c + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * linear(colour[0]) + 0.7152 * linear(colour[1]) + 0.0722 * linear(colour[2])
+        };
+        let (la, lb) = (luminance(a), luminance(b));
+        (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+    }
+
+    #[test]
+    fn a_fallback_badge_keeps_its_contrast_over_terrain() {
+        // Round 4 of PR 190: drawn straight over land the glyphs measured
+        // 1.06:1 to 2.09:1, under the design's 4.5:1 (section 7). Over
+        // land, every glyph pixel now sits in its black backing.
+        use client_core::scene::{build, Fallback, SceneInput, TerrainInput, TrainInput};
+        for reason in [
+            Fallback::NoSharedEdge,
+            Fallback::NotConvex,
+            Fallback::AnchorOutside,
+        ] {
+            let colour = palette::fallback(reason);
+            assert!(
+                contrast(colour, palette::BADGE_BACKING) >= 4.5,
+                "{reason:?}"
+            );
+            for px_per_cell in [32, 64] {
+                let camera = Camera::new([92.0, 92.0], px_per_cell, 96, 96).expect("camera");
+                let scene = build(&SceneInput {
+                    terrain: Some(TerrainInput {
+                        rows: 4,
+                        cols: 4,
+                        heights: vec![10.0; 16],
+                    }),
+                    trains: vec![TrainInput {
+                        id: 1,
+                        centre_line: vec![[52.0, 92.0], [132.0, 92.0]],
+                        fraction: 0.5,
+                        head_distance: None,
+                        vehicles: 2,
+                        fallback: Some(reason),
+                    }],
+                    ..SceneInput::default()
+                });
+                let frame = render(&scene, &camera);
+                let at = |x: i64, y: i64| {
+                    let index = ((y * 96 + x) * 4) as usize;
+                    [
+                        frame.rgba[index],
+                        frame.rgba[index + 1],
+                        frame.rgba[index + 2],
+                    ]
+                };
+                let glyph: Vec<(i64, i64)> = (0..96)
+                    .flat_map(|y| (0..96).map(move |x| (x, y)))
+                    .filter(|&(x, y)| at(x, y) == colour)
+                    .collect();
+                let xs = glyph.iter().map(|p| p.0);
+                let ys = glyph.iter().map(|p| p.1);
+                let (cx, cy) = (
+                    (xs.clone().min().unwrap() + xs.max().unwrap()) / 2,
+                    (ys.clone().min().unwrap() + ys.max().unwrap()) / 2,
+                );
+                // Land is drawn around the badge, so it is over terrain.
+                assert!(
+                    (0..96).any(|y| (0..96).any(|x| at(x, y) != palette::BACKGROUND
+                        && at(x, y) != colour
+                        && at(x, y) != palette::BADGE_BACKING
+                        && at(x, y) != palette::LOCOMOTIVE
+                        && at(x, y) != palette::CAR)),
+                    "terrain drawn"
+                );
+                for dy in -3..=3i64 {
+                    for dx in -3..=3i64 {
+                        let expected =
+                            if dx.abs() <= 2 && dy.abs() <= 2 && fallback_glyph(reason, dx, dy) {
+                                colour
+                            } else {
+                                palette::BADGE_BACKING
+                            };
+                        assert_eq!(at(cx + dx, cy + dy), expected, "{reason:?} {dx} {dy}");
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn a_bent_locomotive_counts_all_its_quads_before_the_head_dot() {
         // Round 1 of PR 190: a locomotive is several quads when it spans a
@@ -1154,6 +1259,7 @@ mod tests {
                 id: 1,
                 centre_line: vec![[0.0, 0.0], [1.0, 0.0], [1.0, 23.5]],
                 fraction: 1.0,
+                head_distance: None,
                 vehicles: 1,
                 fallback: None,
             }],
@@ -1240,6 +1346,7 @@ mod tests {
                         id: 1,
                         centre_line: vec![[-46.0, 0.0], [46.0, 0.0]],
                         fraction,
+                        head_distance: None,
                         vehicles: 1,
                         fallback: None,
                     }],

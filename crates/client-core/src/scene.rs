@@ -211,11 +211,18 @@ pub enum Fallback {
 /// it to): its head at `fraction` of the line's length, with `vehicles`
 /// vehicles, the locomotive first, behind it; and the fallback of the leg
 /// its head is on, if that leg fell back.
+///
+/// `head_distance`, when the caller has it, is the head's distance along
+/// the line on [`cumulative_lengths`]' own sums, and is used instead of
+/// `fraction`: a head placed at a vertex is then that vertex exactly, which
+/// `fraction` multiplied back by the line's length need not give (round 4
+/// of PR 190). A session's trains carry it; a scenario's do not.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrainInput {
     pub id: usize,
     pub centre_line: Vec<WorldPoint>,
     pub fraction: f64,
+    pub head_distance: Option<f64>,
     pub vehicles: usize,
     pub fallback: Option<Fallback>,
 }
@@ -381,15 +388,15 @@ fn band(a: WorldPoint, b: WorldPoint, half: f64) -> Option<[WorldPoint; 4]> {
 /// exactly, whatever `at - walked` would round to (rounds 2 and 3 of PR
 /// 190).
 fn point_along(line: &[WorldPoint], at: f64) -> Option<WorldPoint> {
-    let mut walked = 0.0;
+    let cumulative = cumulative_lengths(line);
     let mut last = None;
-    for pair in line.windows(2) {
+    for (index, pair) in line.windows(2).enumerate() {
         let step = sub(pair[1], pair[0]);
-        let len = length(step);
         let Some(direction) = unit(step) else {
             continue;
         };
-        let end = walked + len;
+        let (walked, end) = (cumulative[index], cumulative[index + 1]);
+        let len = end - walked;
         if at >= end {
             if at == end {
                 return Some(pair[1]);
@@ -398,7 +405,6 @@ fn point_along(line: &[WorldPoint], at: f64) -> Option<WorldPoint> {
             let into = (at - walked).clamp(0.0, len);
             return Some(add(pair[0], scale(direction, into)));
         }
-        walked = end;
         last = Some(pair[1]);
     }
     last.or_else(|| line.first().copied())
@@ -409,10 +415,8 @@ fn point_along(line: &[WorldPoint], at: f64) -> Option<WorldPoint> {
 /// `front`.
 fn stretch(line: &[WorldPoint], back: f64, front: f64) -> Option<Vec<WorldPoint>> {
     let mut points = vec![point_along(line, back)?];
-    let mut walked = 0.0;
-    for pair in line.windows(2) {
-        walked += length(sub(pair[1], pair[0]));
-        if walked > back && walked < front {
+    for (pair, walked) in line.windows(2).zip(&cumulative_lengths(line)[1..]) {
+        if *walked > back && *walked < front {
             points.push(pair[1]);
         }
     }
@@ -420,10 +424,23 @@ fn stretch(line: &[WorldPoint], back: f64, front: f64) -> Option<Vec<WorldPoint>
     Some(points)
 }
 
+/// The distance along `line` of each of its points: 0, then each
+/// segment's length added in order. Every distance the scene compares (a
+/// line's length, a vertex's distance, a session's head) is one of these
+/// sums or is measured on them, so a distance equal to a vertex's is that
+/// vertex exactly.
+pub fn cumulative_lengths(line: &[WorldPoint]) -> Vec<f64> {
+    let mut cumulative = Vec::with_capacity(line.len().max(1));
+    cumulative.push(0.0);
+    for pair in line.windows(2) {
+        let walked = cumulative[cumulative.len() - 1];
+        cumulative.push(walked + length(sub(pair[1], pair[0])));
+    }
+    cumulative
+}
+
 fn line_length(line: &[WorldPoint]) -> f64 {
-    line.windows(2)
-        .map(|pair| length(sub(pair[1], pair[0])))
-        .sum()
+    cumulative_lengths(line).last().copied().unwrap_or(0.0)
 }
 
 fn fixed_quad(quad: [WorldPoint; 4]) -> [FixedPoint; 4] {
@@ -490,7 +507,10 @@ fn train(input: &TrainInput) -> Item {
     } else {
         input.fraction.clamp(0.0, 1.0)
     };
-    let head = fraction * total;
+    let head = match input.head_distance {
+        Some(distance) if !distance.is_nan() => distance.clamp(0.0, total),
+        _ => fraction * total,
+    };
     let mut vehicles = Vec::new();
     for index in 0..input.vehicles {
         let front = head - index as f64 * (VEHICLE_LENGTH + VEHICLE_GAP);
@@ -680,6 +700,7 @@ mod tests {
                 id: 0,
                 centre_line: vec![[0.0, 0.0], [100.0, 0.0]],
                 fraction: 1.0,
+                head_distance: None,
                 vehicles: 2,
                 fallback: None,
             }],
@@ -744,6 +765,7 @@ mod tests {
                 id: 3,
                 centre_line: vec![[0.0, 0.0], [50.0, 0.0], [50.0, 100.0]],
                 fraction: 0.5,
+                head_distance: None,
                 vehicles: 3,
                 fallback: None,
             }],
@@ -766,6 +788,39 @@ mod tests {
     }
 
     #[test]
+    fn a_head_distance_at_a_vertex_is_that_vertex_exactly() {
+        // Round 4 of PR 190: on this line the fraction of the third
+        // vertex's distance, multiplied back by the line's length, is one
+        // ulp short, and the head rounds to the fixed-point step beside the
+        // vertex. The head's distance, given, lands on the vertex.
+        let line = vec![
+            [-3.96875, 10.59375],
+            [-5.15625, 6.40625],
+            [-9.21875, -2.34375],
+            [-11.53125, -11.78125],
+        ];
+        let cumulative = cumulative_lengths(&line);
+        let (at, total) = (cumulative[2], cumulative[3]);
+        assert_ne!(at / total * total, at, "the fraction does not round-trip");
+        let head = |head_distance: Option<f64>| {
+            let scene = build(&SceneInput {
+                trains: vec![TrainInput {
+                    id: 1,
+                    centre_line: line.clone(),
+                    fraction: at / total,
+                    head_distance,
+                    vehicles: 1,
+                    fallback: None,
+                }],
+                ..SceneInput::default()
+            });
+            scene.items[0].anchor()
+        };
+        assert_ne!(head(None), fixed_point(line[2]), "the fraction misses it");
+        assert_eq!(head(Some(at)), fixed_point(line[2]));
+    }
+
+    #[test]
     fn a_vehicle_across_a_bend_follows_both_legs() {
         // Round 1 of PR 190: a vehicle was the chord between its ends, so a
         // locomotive at the end of a bent path faced across the turn. The
@@ -782,6 +837,7 @@ mod tests {
                     [40.0, 120.0],
                 ],
                 fraction: 1.0,
+                head_distance: None,
                 vehicles: 1,
                 fallback: None,
             }],
@@ -812,6 +868,7 @@ mod tests {
                     id: 1,
                     centre_line: vec![[-46.0, 0.0], [46.0, 0.0]],
                     fraction,
+                    head_distance: None,
                     vehicles: 2,
                     fallback: None,
                 }],

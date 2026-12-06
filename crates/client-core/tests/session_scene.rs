@@ -186,6 +186,60 @@ fn at_the_end_a_rounding_boundary_still_gives_the_last_anchor() {
     assert_eq!(head, fixed_point(anchors[2]));
 }
 
+/// Pieces between consecutive vertical edges 30 units high, each anchor
+/// its quad's centroid, and the movement path through the anchors.
+fn parallelograms(edges: &[WorldPoint]) -> (SavedTrack, Vec<WorldPoint>, Path) {
+    let pieces: Vec<SavedPieceGeometry> = edges
+        .windows(2)
+        .enumerate()
+        .map(|(k, pair)| {
+            let ([x0, z0], [x1, z1]) = (pair[0], pair[1]);
+            SavedPieceGeometry {
+                slot: k + 1,
+                anchor: [(x0 + x1) / 2.0, (z0 + z1) / 2.0],
+                corners: [
+                    [x0, z0 - 15.0],
+                    [x1, z1 - 15.0],
+                    [x1, z1 + 15.0],
+                    [x0, z0 + 15.0],
+                ],
+            }
+        })
+        .collect();
+    let anchors: Vec<WorldPoint> = pieces.iter().map(|piece| piece.anchor).collect();
+    let path = Path::from_points(
+        (0..anchors.len()).collect(),
+        anchors.iter().map(|[x, z]| [*x, *z, 0.0]).collect(),
+    )
+    .expect("path");
+    (SavedTrack::new(pieces), anchors, path)
+}
+
+#[test]
+fn at_an_interior_anchor_the_head_is_that_anchor_exactly() {
+    // Round 4 of PR 190: legs summed per leg and a fraction multiplied
+    // back by the whole line's length put a head at the end of leg 1 one
+    // fixed-point step short of the anchor. The head's distance is now
+    // measured on the line's own cumulative sums and passed to the scene.
+    let (saved, anchors, path) = parallelograms(&[
+        [0.03125, 97.0],
+        [30.03125, 88.78125],
+        [60.03125, 114.78125],
+        [90.03125, 100.53125],
+        [120.03125, 105.6875],
+    ]);
+    let mut movement = Movement::new(path);
+    movement.distance = movement.path.cumulative[2];
+    let pose = movement.pose();
+    assert_eq!((pose.segment, pose.fraction, pose.at_end), (1, 1.0, false));
+    let (head, fallback) = head(SceneInput {
+        trains: vec![train_input(&saved, &movement)],
+        ..SceneInput::default()
+    });
+    assert_eq!(fallback, None);
+    assert_eq!(head, fixed_point(anchors[2]));
+}
+
 #[test]
 fn a_leg_falls_back_by_name() {
     let leg = |saved: &SavedTrack| world_leg(&legacy_path(), 0, saved).expect("leg");

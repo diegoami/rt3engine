@@ -242,7 +242,13 @@ neither carries a line:
   (design section 7): a hollow square in magenta (`216, 72, 200`) for
   `NoSharedEdge`, a diagonal cross in orange (`240, 112, 32`) for
   `NotConvex`, a plus in cyan (`40, 208, 224`) for `AnchorOutside`
-  (`fallback_glyph`, `palette::fallback`). A scenario's trains carry none.
+  (`fallback_glyph`, `palette::fallback`). The glyph sits on a 7 × 7
+  black backing (`BADGE_BACKING`), so it is read against black, not
+  against the terrain or track under it. Its contrast is therefore the
+  same everywhere and at least the design's 4.5:1 (WCAG 2): 5.7:1 for
+  magenta, 7.0:1 for orange and 11.2:1 for cyan. Drawn straight over land,
+  the glyphs measured 1.06:1 to 2.09:1 (round 4 of PR 190). A scenario's
+  trains carry no badge.
 
 ## The frame hash
 
@@ -467,8 +473,9 @@ And after round 4, each caught:
 **The #149 pose contract** (`docs/m9-client-ui.md` section 2, item 7). The
 engine exposes `Movement::pose()`: the leg (`segment`), the fraction along
 it on the movement model's own lengths, and `at_end`. `Movement::position()`
-is unchanged and now computed from the pose; for a saved path it is the
-legacy tuple (anchor `x`, anchor `z`, first corner `x`) and is never read as
+now takes its leg from the pose and returns what it returned before for
+every distance on a path of two or more points (one exception, below);
+for a saved path it is the legacy tuple (anchor `x`, anchor `z`, first corner `x`) and is never read as
 `[x, y, z]`. The client maps the pose onto world geometry:
 
 - a saved piece's centre is its anchor read as world `(x, z)`; a built
@@ -488,6 +495,16 @@ legacy tuple (anchor `x`, anchor `z`, first corner `x`) and is never read as
   after the whole world length of the earlier legs; the vehicles follow
   the whole path's world centre line back across earlier legs. The badge
   is the head's leg's.
+- **Exact vertices by construction.** Every distance along a centre line
+  is measured on one set of sums, `scene::cumulative_lengths`: 0, then
+  each segment's length added in order. A session's train hands the scene
+  its head's distance on those sums (`TrainInput::head_distance`), not a
+  fraction to multiply back. At a leg's start or end (the path's end
+  included) the distance is that vertex's own sum, and `point_along`
+  compares a distance with each segment's cumulative end before
+  subtracting, so a head at a vertex is that vertex exactly. Rounds 2, 3
+  and 4 of PR 190 each found a head one fixed-point step from an anchor
+  that an earlier patch had not covered.
 
 Checks (`crates/client-core/tests/session_scene.rs`):
 
@@ -541,7 +558,8 @@ clamps to the start. `position()` returns what it returned before the
 pose for every distance on a path of two or more points (the session's
 movement); on a one-point path, where a negative distance used to panic,
 it now returns the point. `the_pose_fraction_stays_in_range_on_an_infinite_leg`:
-a leg of infinite length gives fraction 0, not NaN.
+for the indeterminate ∞/∞ on a leg of infinite length the fraction is 0,
+not NaN (a reached end still gives 1).
 
 **The golden frame changed in PR 190**, in the fix for round 1's
 finding 2 (`80aff41`), from
@@ -585,6 +603,19 @@ And after round 3 of PR 190, each caught:
   segment's end (`at_the_end_a_rounding_boundary_still_gives_the_last_anchor`);
 - the pose's NaN guard removed
   (`the_pose_fraction_stays_in_range_on_an_infinite_leg`).
+
+And after round 4 of PR 190, each caught:
+
+- the scene ignoring `head_distance` and multiplying the fraction back
+  (`a_head_distance_at_a_vertex_is_that_vertex_exactly`, in
+  `scene.rs`: a line where the round trip is one ulp short);
+- no badge backing, or a grey one
+  (`a_fallback_badge_keeps_its_contrast_over_terrain`).
+
+`at_an_interior_anchor_the_head_is_that_anchor_exactly` uses the
+reviewer's round 4 route and passes through the session placement. Its
+mutation is not separately caught, because that route's fraction happens
+to round-trip; the `scene.rs` test pins the case.
 
 The checks build a train's input with the production `placed_train`, so
 they exercise the same placement as a session.

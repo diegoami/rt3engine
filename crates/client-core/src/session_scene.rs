@@ -22,7 +22,8 @@
 //! centre line back across earlier legs.
 
 use crate::scene::{
-    Fallback, PlayerPathInput, SavedPieceInput, SceneInput, TerrainInput, TrainInput,
+    cumulative_lengths, Fallback, PlayerPathInput, SavedPieceInput, SceneInput, TerrainInput,
+    TrainInput,
 };
 use crate::WorldPoint;
 use engine::movement::{Movement, Path, Pose};
@@ -96,10 +97,6 @@ fn sub(a: WorldPoint, b: WorldPoint) -> WorldPoint {
 
 fn cross(a: WorldPoint, b: WorldPoint) -> f64 {
     a[0] * b[1] - a[1] * b[0]
-}
-
-fn length(a: WorldPoint) -> f64 {
-    (a[0] * a[0] + a[1] * a[1]).sqrt()
 }
 
 /// Whether the corners turn strictly the same way at every corner.
@@ -205,15 +202,15 @@ pub fn world_leg(path: &Path, segment: usize, saved: &SavedTrack) -> Option<Worl
     })
 }
 
-fn line_length(line: &[WorldPoint]) -> f64 {
-    line.windows(2)
-        .map(|pair| length(sub(pair[1], pair[0])))
-        .sum()
-}
-
 /// A train's world placement from its path and pose: the whole path's world
 /// centre line, the head's distance along it, and the head's leg's fallback.
 /// `None` when the path names a saved piece the track does not have.
+///
+/// The head's distance is measured on the line's own
+/// [`cumulative_lengths`], the sums the scene places it by: at a leg's
+/// start or end (and so at the path's end) it is that vertex's distance
+/// exactly, and inside a leg it is the leg's start plus the fraction of the
+/// leg's length on those sums (rounds 2 to 4 of PR 190).
 pub fn train_placement(
     path: &Path,
     pose: Pose,
@@ -225,20 +222,31 @@ pub fn train_placement(
         return Some((vec![point], 0.0, None));
     }
     let mut line: Vec<WorldPoint> = Vec::new();
-    let mut head = 0.0;
+    // The line's index of each leg's first and last point.
+    let mut ends = (0, 0);
     let mut fallback = None;
     for segment in 0..legs {
         let leg = world_leg(path, segment, saved)?;
-        let leg_length = line_length(&leg.line);
-        if segment < pose.segment {
-            head += leg_length;
-        } else if segment == pose.segment {
-            head += pose.fraction.clamp(0.0, 1.0) * leg_length;
-            fallback = leg.fallback;
-        }
+        let start = line.len().saturating_sub(1);
         let skip = usize::from(!line.is_empty());
         line.extend(leg.line.into_iter().skip(skip));
+        if segment == pose.segment {
+            ends = (start, line.len() - 1);
+            fallback = leg.fallback;
+        }
     }
+    let cumulative = cumulative_lengths(&line);
+    let (from, to) = (cumulative[ends.0], cumulative[ends.1]);
+    let fraction = pose.fraction.clamp(0.0, 1.0);
+    let head = if pose.at_end {
+        cumulative[cumulative.len() - 1]
+    } else if fraction >= 1.0 {
+        to
+    } else if fraction <= 0.0 || fraction.is_nan() {
+        from
+    } else {
+        from + fraction * (to - from)
+    };
     Some((line, head, fallback))
 }
 
@@ -257,9 +265,12 @@ pub fn placed_train(
 ) -> Option<TrainInput> {
     let pose = movement.pose();
     let (centre_line, head, fallback) = train_placement(&movement.path, pose, saved)?;
-    let total = line_length(&centre_line);
-    // At the end the head is the last centre exactly, not a sum of legs
-    // divided by the line's length (round 2 of PR 190).
+    let total = cumulative_lengths(&centre_line)
+        .last()
+        .copied()
+        .unwrap_or(0.0);
+    // The scene places the head by `head_distance`; the fraction is for
+    // readers of the input (1 at the end).
     let fraction = if pose.at_end {
         1.0
     } else if total > 0.0 {
@@ -270,6 +281,7 @@ pub fn placed_train(
     Some(TrainInput {
         id,
         fraction,
+        head_distance: Some(head),
         centre_line,
         vehicles,
         fallback,
