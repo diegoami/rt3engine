@@ -5,6 +5,11 @@ installation reachable through the Windows mount.
 
 ## Original installation
 
+Files that are not in git (the installation, the save fixtures, the Ghidra
+project, the oracle's Wine prefix) are on the owner's Drive; a cloud session
+or a new machine restores them into `.cache/` as
+[artifacts.md](artifacts.md) says.
+
 - `RT3_HOME` names the Railroad Tycoon 3 root. Default on this machine:
   the GOG install at `/mnt/c/Program Files/GOG Galaxy/Games/Railroad Tycoon 3`
   (referenced only through `RT3_HOME`; always treated read-only).

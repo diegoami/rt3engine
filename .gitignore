@@ -6,4 +6,7 @@
 
 # Session working areas, oracle captures and generated outputs
 /review-tmp/
+
+# Private files pulled from Drive (docs/artifacts.md): never in git
+/.cache/
 __pycache__/

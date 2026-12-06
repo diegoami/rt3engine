@@ -2,6 +2,10 @@
 
 Date: 2026-11-22. Owner: diegoami. Status: decided.
 
+Superseded by [decision 0006](0006-milestone-only-review.md) (2026-12-06):
+the implementer merges each change on its done-when lines, gates and CI,
+with no per-change AGREE.
+
 The owner authorized the implementer (the main OpenCode session) to run the
 per-change loop autonomously:
 
