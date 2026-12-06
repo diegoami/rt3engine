@@ -154,6 +154,31 @@ indistinguishable. Recovery against the other pair's log is accepted if its
 later lines replay. Detection covers damaged and incompatible histories,
 not compatible ones from another pair.
 
+**Limits of the pair's paths** ([#156](https://github.com/diegoami/rt3engine/issues/156);
+each is stated rather than fixed, with its reason):
+
+- *The lock key is the case-folded file name.* On a case-sensitive file
+  system, `sim init` therefore refuses two destinations that differ only in
+  case (`data` and `DATA` in one directory): a false conflict, and a
+  different file name avoids it. The key is not made case-sensitive because
+  that would lose the protection on a case-insensitive file system (macOS,
+  Windows), where `Data` and `DATA` are one file and two writers would not
+  exclude each other; a false refusal is the safe side. The fold does not
+  cover other aliases of one file, such as a Windows short name (`ORDERS~1`)
+  for a long name, nor a hard link under another name; those are not
+  detected. A test pins the fold: `lock_path_folds_case_in_the_name_only`.
+- *Windows quoting in the recovery advice.* The advice double-quotes a path
+  that needs quoting and does not escape it, so a valid path name that holds
+  `$` or a backtick (PowerShell) or `%VAR%` (`cmd.exe`) can expand when the
+  advice is pasted. No single form is literal in both shells, and the advice
+  is meant to be pasted into either; a path of ordinary characters (letters,
+  digits and `\/._-+=:,@`) is printed unquoted and is not affected. The
+  command line still accepts each path literally if it is typed with the
+  shell's own quoting.
+- *Extended attributes* on a replaced file are not copied (see *Writing a
+  file*): the standard library has no ACL interface, and copying would need
+  a dependency or platform calls.
+
 ## Synthetic result
 
 Two declared stations, a 120-unit track, `PlanetL` with cars `242 A1` and
