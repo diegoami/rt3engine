@@ -77,6 +77,19 @@ anything. With a link, the file read, its lock, the directory synced and
 the entry replaced could disagree. Directories on the way may be links:
 the files' own names may not.
 
+**The installation is not written to (#163).** Every `sim session` command
+first refuses a checkpoint or log path inside the installation root (`--path`,
+else `RT3_HOME`) as a plain error, before it locks, reads or writes anything:
+the installation is read-only, and the lock files sit beside the files, so
+the two directories are what count. Paths are compared as they resolve, with
+the directories' links followed and a link in a file's own name followed to
+its end, dangling or not, so a link into the installation is refused as the
+directory itself is. With no root, or a root that does not exist, nothing is
+refused. The order commands (`sim init`, `build-track`, `buy-train`,
+`assign-schedule`, `recover`) refuse the same, with the root from `RT3_HOME`
+alone (they have no `--path`); `sim replay` writes nothing and is not
+asked ([orders-v1.md](orders-v1.md), *Writing a file*).
+
 Each order line after the header has exactly the fields:
 
 - `seq` (1, 2, …);
@@ -127,11 +140,17 @@ message's "log line N" is order line N.
 
 ## Resume
 
+0. Before anything is locked or read, every command but `init` checks that
+   the log's directory exists: a log in a directory that is not there is
+   `LogMismatch` (#162), not a plain error. (`init` has no checkpoint yet.)
 1. Read the checkpoint: its canonical form, the format name, then the format
    version and the session version, then every other field.
-2. Check the log: this session's header, every line complete and well
-   formed, `seq` in sequence, and the header and covered lines' bytes
-   hashing to `log_sha256`.
+2. Check the log's place: its path relative to the checkpoint's directory
+   (both directories resolved) must equal the `log` the checkpoint records,
+   so a copy of the log with the same name in another directory is
+   `LogMismatch` (#162). Then check the log: this session's header, every
+   line complete and well formed, `seq` in sequence, and the header and
+   covered lines' bytes hashing to `log_sha256`.
 3. Boot: the installation root must exist, the save at `boot.save` must hash
    to `boot.save_sha256`, and the save's source map must be in the
    installation.
@@ -217,14 +236,15 @@ A named refusal writes neither file, so a corrupt or mismatched checkpoint
 is never overwritten (only the lock files above may appear). Messages start
 `rt3ctl: <Name>: `. Failures that are not about the pair's content, such as
 a held lock, a file that cannot be written or synced, a pair path on a lock
-file's path, or `init` finding a checkpoint or log already there, are
-reported as plain errors without a name.
+file's path, a checkpoint or log path that is a symbolic link, one inside
+the installation root (#163), or `init` finding a checkpoint or log already
+there, are reported as plain errors without a name.
 
 | Refusal | When |
 |---|---|
 | `CheckpointCorrupt` | not JSON, not canonical or not a session checkpoint; a field missing, extra or malformed (a save path that is not absolute, or boot inputs `init` refuses, included); boot inputs that do not reproduce the log lines it covers; or a recorded tick, month, horizon, finished flag or digest that disagrees with what its inputs and log produce |
 | `CheckpointVersion` | another checkpoint format version, or another session version (whose digests differ); read before the other fields |
-| `LogMismatch` | a log at another place than the checkpoint records; a missing or empty log, or a header that is not this session's; an incomplete, malformed or non-canonical line, a malformed digest, a `seq` out of order, covered lines that do not hash to `log_sha256`; after the checkpoint, more than one line, a line not appended against this checkpoint file at its tick, a refused order or a digest that does not match; or (the #112 case) a committed line after the checkpoint, for every command but `recover` |
+| `LogMismatch` | a log at another place than the checkpoint records (in another directory, or in a directory that is not there); a missing or empty log, or a header that is not this session's; an incomplete, malformed or non-canonical line, a malformed digest, a `seq` out of order, covered lines that do not hash to `log_sha256`; after the checkpoint, more than one line, a line not appended against this checkpoint file at its tick, a refused order or a digest that does not match; or (the #112 case) a committed line after the checkpoint, for every command but `recover` |
 | `MapMismatch` | the recorded save is missing or hashes differently |
 | `InstallMissing` | no installation root, or the save's source map is not in it |
 | `BootFailed` | the recorded inputs no longer start a session (for example a changed catalogue) |
@@ -418,6 +438,14 @@ them; the pre-boot refusals run everywhere.
     commands do (`a_lock_file_link_is_not_followed`);
   - not checking the log's place (`a_committed_order_cannot_be_stranded_by_another_log`
     and `malformed_pairs_are_refused_before_booting`);
+  - comparing only the log's file name and not its directory, and leaving a
+    log in a missing directory a plain error
+    (`a_log_in_another_or_a_missing_directory_is_a_log_mismatch`, #162; it
+    needs no fault injection, so it runs as root too);
+  - not refusing a pair inside the installation, for either command family
+    or any of the writing commands, for only the checkpoint or only the log
+    checked, or with links not followed (`tests/install_root.rs`, #163: no
+    private fixture, cannot skip);
   - following data-path links (`a_data_path_link_is_refused`);
   - accepting station slot 2 (`malformed_pairs_are_refused_before_booting`);
   - accepting any header line (the unit test `log_lines_are_strict`; in the

@@ -29,8 +29,9 @@ use serde_json::{json, Map, Value};
 
 use crate::boot_cmd::{parse_named, start_session, BootInputs, StartFailure};
 use crate::durable::{
-    lock_pair_no_follow, lock_path, pair_command, parent_directory, publish_new, replace_file,
-    same_file_path, shell_quote, sync_existing, WriteFailure,
+    lock_pair_no_follow, lock_path, pair_command, parent_directory, publish_new,
+    refuse_inside_installation, replace_file, same_file_path, shell_quote, sync_existing,
+    WriteFailure,
 };
 use crate::sim_cmd::file_label;
 
@@ -285,7 +286,14 @@ where
 
 /// Runs `rt3ctl sim session`.
 pub fn run(command: SessionCommand) -> ExitCode {
-    let result = refuse_links(&command).and_then(|()| match &command.action {
+    let result = refuse_inside_installation(
+        crate::install_root(command.path.clone()),
+        &[&command.checkpoint, &command.log],
+    )
+    .map_err(Refusal::Failed)
+    .and_then(|()| refuse_links(&command))
+    .and_then(|()| require_log_directory(&command))
+    .and_then(|()| match &command.action {
         Action::Init { save, inputs } => init(&command, save, inputs),
         Action::Step { ticks } => step(&command, *ticks),
         Action::SetHorizon { months } => {
@@ -373,6 +381,23 @@ fn log_relative_to_checkpoint(command: &SessionCommand) -> Result<String, Refusa
             command.log.display()
         ))
     })
+}
+
+/// Refuses a log whose directory is not there (#162). Such a log is not the
+/// checkpoint's: a mismatch to name, not the plain error that resolving or
+/// locking it would give. `init` has no checkpoint yet and is not asked.
+fn require_log_directory(command: &SessionCommand) -> Result<(), Refusal> {
+    if matches!(command.action, Action::Init { .. }) {
+        return Ok(());
+    }
+    match fs::canonicalize(parent_directory(&command.log)) {
+        Ok(_) => Ok(()),
+        Err(error) => Err(Refusal::LogMismatch(format!(
+            "{}: the log's directory cannot be resolved ({error}); a checkpoint is used only \
+             with its own log",
+            command.log.display()
+        ))),
+    }
 }
 
 /// Refuses a log other than the one the checkpoint records: a copy of the

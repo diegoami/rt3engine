@@ -65,6 +65,15 @@ impl Drop for Temp {
     }
 }
 
+/// A stand-in installation root for the refusals that happen before any
+/// boot: an empty directory beside the pair, not the pair's own directory,
+/// because the commands refuse a pair inside the installation (#163).
+fn stand_in_home(temp: &Temp) -> PathBuf {
+    let home = temp.path.join("installation");
+    fs::create_dir_all(&home).expect("stand-in installation");
+    home
+}
+
 /// A checkpoint and log pair, and the installation the commands use.
 struct Pair {
     checkpoint: PathBuf,
@@ -1100,10 +1109,13 @@ fn malformed_pairs_are_refused_before_booting() {
 #[test]
 fn init_protects_an_existing_session() {
     let temp = Temp::new("init-exists");
+    // The stand-in installation is another directory: the listing below must
+    // see only what the refused `init` might have left in the pair's own.
+    let home = Temp::new("init-exists-home");
     let save = temp.path.join("save.gms");
     fs::write(&save, b"x").unwrap();
     for existing in ["session.json", "orders.jsonl"] {
-        let pair = Pair::in_dir(&temp.path, Some(&temp.path));
+        let pair = Pair::in_dir(&temp.path, Some(&home.path));
         fs::write(temp.path.join(existing), b"kept").unwrap();
         let output = pair.run("init", &["--save", save.to_str().unwrap(), "--months", "2"]);
         assert!(!output.status.success());
@@ -1133,7 +1145,7 @@ fn init_refuses_a_save_path_it_cannot_record() {
     }
     let link = temp.path.join("link.gms");
     std::os::unix::fs::symlink(&real, &link).unwrap();
-    let pair = Pair::in_dir(&temp.path, Some(&temp.path));
+    let pair = Pair::in_dir(&temp.path, Some(&stand_in_home(&temp)));
     let output = pair.run("init", &["--save", link.to_str().unwrap(), "--months", "2"]);
     assert!(!output.status.success());
     assert!(
@@ -1158,7 +1170,7 @@ fn a_pair_path_on_a_lock_file_is_refused() {
     let pair = Pair {
         checkpoint: checkpoint.clone(),
         log: lock.clone(),
-        home: Some(temp.path.clone()),
+        home: Some(stand_in_home(&temp)),
     };
     for action in ["step", "recover"] {
         let args: &[&str] = if action == "step" {
@@ -1195,7 +1207,7 @@ fn a_lock_file_link_is_not_followed() {
     let pair = Pair {
         checkpoint: checkpoint.clone(),
         log: log.clone(),
-        home: Some(temp.path.clone()),
+        home: Some(stand_in_home(&temp)),
     };
     for action in ["step", "set-horizon", "recover"] {
         let args: &[&str] = match action {
@@ -1220,6 +1232,57 @@ fn a_lock_file_link_is_not_followed() {
 /// not stranded. Recovery requires the log to be made durable: with the
 /// log's directory unsyncable it changes nothing. Then it rolls forward.
 #[cfg(unix)]
+/// #162: the log's directory is part of its place. A copy of the log with
+/// the same name in another directory, and a log in a directory that is not
+/// there, are each `LogMismatch` for every command that takes the pair, and
+/// leave the pair's files and the file system as they were. (The fault
+/// injection in the next test cannot run as root; this one does not need it.)
+#[test]
+fn a_log_in_another_or_a_missing_directory_is_a_log_mismatch() {
+    let Some((home, save)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping the log place check");
+        return;
+    };
+    let temp = Temp::new("log-place");
+    let pair = Pair::in_dir(&temp.path.join("a"), Some(&home));
+    fs::create_dir_all(temp.path.join("a")).unwrap();
+    pair.init(&save, "2");
+    let before = pair.files();
+
+    let other_directory = temp.path.join("b");
+    fs::create_dir_all(&other_directory).unwrap();
+    let same_name = other_directory.join("orders.jsonl");
+    fs::copy(&pair.log, &same_name).unwrap();
+    let missing_directory = temp.path.join("no-such-directory");
+    let missing = missing_directory.join("orders.jsonl");
+
+    for (what, log) in [
+        ("the same name in another directory", &same_name),
+        ("a directory that is not there", &missing),
+    ] {
+        let elsewhere = Pair {
+            checkpoint: pair.checkpoint.clone(),
+            log: log.clone(),
+            home: Some(home.clone()),
+        };
+        for (action, args) in [
+            ("resume", vec!["--json"]),
+            ("recover", vec![]),
+            ("set-horizon", vec!["--months", "4"]),
+            ("step", vec!["--ticks", "1"]),
+        ] {
+            let message = elsewhere.refused_or_missing(action, &args);
+            assert!(
+                message.contains("rt3ctl: LogMismatch: "),
+                "{action} with {what}: {message}"
+            );
+        }
+        assert_eq!(pair.files(), before, "{what} changed the pair");
+    }
+    assert_eq!(fs::read(&same_name).unwrap(), before.1, "the copy changed");
+    assert!(!missing_directory.exists(), "a directory was created");
+}
+
 #[test]
 fn a_committed_order_cannot_be_stranded_by_another_log() {
     let Some((home, save)) = fixture() else {
@@ -1395,7 +1458,7 @@ fn a_data_path_link_is_refused() {
     let to_lock = Pair {
         checkpoint: checkpoint.clone(),
         log: temp.path.join("orders.jsonl"),
-        home: Some(temp.path.clone()),
+        home: Some(stand_in_home(&temp)),
     };
     std::os::unix::fs::symlink(&lock, &to_lock.log).unwrap();
     let real_log = temp.path.join("real.jsonl");
@@ -1403,13 +1466,13 @@ fn a_data_path_link_is_refused() {
     let to_log = Pair {
         checkpoint: checkpoint.clone(),
         log: temp.path.join("linked.jsonl"),
-        home: Some(temp.path.clone()),
+        home: Some(stand_in_home(&temp)),
     };
     std::os::unix::fs::symlink(&real_log, &to_log.log).unwrap();
     let to_checkpoint = Pair {
         checkpoint: temp.path.join("linked.json"),
         log: real_log.clone(),
-        home: Some(temp.path.clone()),
+        home: Some(stand_in_home(&temp)),
     };
     std::os::unix::fs::symlink(&checkpoint, &to_checkpoint.checkpoint).unwrap();
 

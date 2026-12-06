@@ -23,8 +23,8 @@ use rt3_kit::save::sha256;
 use serde_json::{json, Map, Value};
 
 use crate::durable::{
-    lock_pair, pair_command, publish_new, replace_file, same_file_path, shell_quote, sync_existing,
-    WriteFailure,
+    lock_pair, pair_command, publish_new, refuse_inside_installation, replace_file, same_file_path,
+    shell_quote, sync_existing, WriteFailure,
 };
 
 /// The recovery command for a pair.
@@ -295,6 +295,7 @@ pub fn run_init(init: Init) -> ExitCode {
 }
 
 fn init_checkpoint(init: Init) -> Result<(), String> {
+    refuse_inside_installation(crate::install_root(None), &[&init.checkpoint, &init.log])?;
     let mut stations: Vec<Station> = Vec::new();
     if let Some(path) = &init.stations_from {
         let bytes = fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
@@ -414,6 +415,10 @@ pub fn run_order(command: OrderCommand) -> ExitCode {
 }
 
 fn apply_order(command: OrderCommand) -> Result<(), String> {
+    refuse_inside_installation(
+        crate::install_root(None),
+        &[&command.checkpoint, &command.log],
+    )?;
     let _locks = lock_pair(&command.checkpoint, &command.log)?;
     let (mut state, seq, log_sha, _) = load_checkpoint(&command.checkpoint)?;
     let log = read_log(&command.log, seq)?;
@@ -628,6 +633,10 @@ pub fn run_recover(recover: Replay) -> ExitCode {
 /// checkpoint, and makes the checkpoint durable even when there is nothing
 /// to roll forward, so a retry completes an earlier interrupted recovery.
 fn recover_checkpoint(recover: &Replay) -> Result<(), String> {
+    refuse_inside_installation(
+        crate::install_root(None),
+        &[&recover.checkpoint, &recover.log],
+    )?;
     let _locks = lock_pair(&recover.checkpoint, &recover.log)?;
     let (state, seq, log_sha, _) = load_checkpoint(&recover.checkpoint)?;
     let log = read_log(&recover.log, seq)?;

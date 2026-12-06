@@ -70,6 +70,16 @@ files by hard-linking the temporary file to the target, which fails instead
 of replacing a file that appeared meanwhile; a file system without hard
 links cannot initialize a pair.
 
+**Not inside the installation (#163).** `sim init`, the three order commands
+and `sim recover` refuse a checkpoint or log path inside the installation
+root (`RT3_HOME`; these commands take no `--path`) before they lock or
+create anything, with a plain error. The lock files sit beside the files, so
+the two directories are what count; paths are compared as they resolve,
+through links. The same rule for `sim session` is in
+[session-checkpoint-v1.md](session-checkpoint-v1.md), *Links*; the
+installation is read-only (`CLAUDE.md`). `sim replay` only reads and is not
+asked.
+
 **Windows.** The standard library has no directory flush, so that step is
 skipped. There the ordering guarantees cover a process that stops, with
 the files still visible afterwards; they do not cover a power loss. Files
