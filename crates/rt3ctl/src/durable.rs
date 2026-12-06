@@ -402,6 +402,27 @@ pub(crate) fn shell_quote(path: &Path) -> String {
 mod tests {
     use super::*;
 
+    /// #156: the lock key folds the case of the file name only, so two
+    /// spellings of one name share a lock (the protection on a
+    /// case-insensitive file system) while the same name in two directories,
+    /// and different names, do not.
+    #[test]
+    fn lock_path_folds_case_in_the_name_only() {
+        let lower = lock_path(Path::new("data/Orders.JSONL"));
+        assert_eq!(lower, lock_path(Path::new("data/orders.jsonl")));
+        assert_eq!(lower.parent(), Some(Path::new("data")));
+        assert_ne!(lower, lock_path(Path::new("other/orders.jsonl")));
+        assert_ne!(
+            lock_path(Path::new("d/a.jsonl")),
+            lock_path(Path::new("d/b.jsonl"))
+        );
+        let name = lower.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(
+            name.starts_with(".rt3ctl-") && name.ends_with(".lock") && name.len() == 29,
+            "{name}"
+        );
+    }
+
     /// #112: running out of temporary names is not reported as the
     /// destination being occupied, which is what `AlreadyExists` means to
     /// init.

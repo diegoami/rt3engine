@@ -37,7 +37,7 @@ editor/oracle session, **L** a multi-change program. All estimates are
 | G9 | UI asset formats: `.win`, `.imb`, DDS, the 2D building sprites | none (M9 draws its own) | M–L | [#143](https://github.com/diegoami/rt3engine/issues/143) |
 | G10 | `RT3.lng` string-ID map for client messages | none (own strings work) | S | [#144](https://github.com/diegoami/rt3engine/issues/144) |
 | G11 | Terrain surface: water, per-cell arrays, trees, ground types | none (C4 shades by height; water by the declared rule) | M | [#145](https://github.com/diegoami/rt3engine/issues/145) |
-| G12 | Session digest coverage: the client's orders (AI schedule, PR #150; one horizon, order ticks and the hashed order list done) | **C3 blocks** | S | [#147](https://github.com/diegoami/rt3engine/issues/147) |
+| G12 | Session digest coverage: the client's orders (AI schedule, PR #150; one horizon, order ticks and the hashed order list; **done**, session version 3) | none (met) | S | [#147](https://github.com/diegoami/rt3engine/issues/147) |
 
 **Attack first:** G2 (small, and it lands the station–track relation as a
 test), then G1 (C1's editor step), then G3. G1 is the only reverse-engineering
@@ -338,29 +338,34 @@ gap on a claim's critical path.
 ## G12 — resume state outside the session digest
 
 - **Needed for:** C3's bit-for-bit resume and the client's resume toast.
-- **Current state:** as of session version 3 the digest covers the AI trip
-  schedule (`player_next_start`, `competitor_next_start`; PR #150), the one
-  horizon in months, and every applied session order with its `at_tick`;
-  replay from boot steps to each order's tick and refuses with a named reason
-  ([session-digest-v1.md](evidence/session-digest-v1.md), field by field and
-  *Session orders and replay*). The only session order is `SetHorizon`, which
-  raises clock and economy bounds together. Still open: the client's build,
-  buy and dispatch orders are not session orders yet, so the session's world,
-  path, rail-line schedule and consist are boot state, held but not hashed,
-  and two different builds cannot yet be told apart because no build exists
-  in a session. Also open: the CLI's joined checkpoint and log, which carry
-  `at_tick` on disk (C3; #112 covers their transactional writes).
-- **How to obtain (S):** when the client's orders become session orders (C2,
-  C5), each joins the hashed order list, with a test that two different
-  accepted builds at the same tick give different digests and a replay that
-  drops or alters one fails before the train moves; the perturbation test C3
-  names; the joined checkpoint and log in the CLI.
+- **How it closed (S):** the session digest, `Session::state_line`, now
+  covers every field resume needs, and the evidence is in
+  [session-digest-v1.md](evidence/session-digest-v1.md) (field by field,
+  session version 3):
+  - the AI trip schedule (`player_next_start`, `competitor_next_start`;
+    PR #150; `session_digest_covers_the_ai_schedule`);
+  - the one horizon in months, and every applied session order with its
+    `at_tick`: `SetHorizon`, and since C5 the client's `BuildTrackPath`,
+    `AssignSchedule`, `RemoveLastBuild` and `BuyTrain`, so the paths, the
+    consists and the schedules are hashed through the order list. Each order
+    has a test that two sessions differing only in that accepted order at one
+    tick have different digests, and that a replay whose log drops or alters
+    it is refused (`the_digest_covers_the_path_and_replay_revalidates_it`,
+    `…_the_schedule_…`, `…_the_undo_…`, `…_the_purchase_…`, and
+    `session_digest_covers_the_applied_orders`);
+  - C3's perturbation check: after a checkpoint, a change to the economy,
+    a company, the AI schedule or a train's movement alone changes the
+    digest, and the four digests differ from each other
+    (`session_digest_covers_each_part_after_a_checkpoint`);
+  - the CLI's joined checkpoint and log carry `at_tick` on disk; resume
+    replays each line at its tick and compares every digest, with the writes
+    transactional (#112, #161; `rt3ctl sim session`,
+    [session-checkpoint-v1.md](evidence/session-checkpoint-v1.md)).
 - **Tracking:** [#147](https://github.com/diegoami/rt3engine/issues/147)
-  (part 1, the AI counters, is PR #150),
-  labelled `re`, as #134 requires for every gap, and `p1` because C3
-  depends on it (#134 asks for priorities against the milestone claims). It
-  is engine work on our own declared state rather than reverse engineering;
-  the issue says so.
+  (part 1, the AI counters, is PR #150), labelled `re` as #134 requires for
+  every gap and `p1` because C3 depended on it; closed with the evidence
+  above. It was engine work on our own declared state rather than reverse
+  engineering.
 - View state (pan, zoom, selection, tool) stays deliberately **outside** the
   digest (design section 5).
 
