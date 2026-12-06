@@ -2,6 +2,10 @@
 
 Date: 2026-11-24. Owner: diegoami. Status: decided.
 
+Amended by [decision 0006](0006-milestone-only-review.md) (2026-12-06):
+point 2's per-change review no longer exists; changes merge on their
+done-when lines, gates and CI, and only milestones are reviewed.
+
 The owner instructed the implementer in conversation: "continue. Do not stop
 at every ticket until you need a review for a milestone or something from the
 owner. Save this as a rule."

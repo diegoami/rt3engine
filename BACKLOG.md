@@ -87,6 +87,8 @@ a deterministic run is not a fidelity claim.
 
 - Labels: `p0` urgent, `p1` next-candidate, `p2` later; `re` for
   reverse-engineering findings; `qol` for enhancement packages.
-- Ordinary changes merge on independent AGREE per decision 0002; the owner
-  launches milestone reviews, tags and human-acceptance gates.
+- Ordinary changes merge on their done-when lines, gates and CI, with no
+  per-change review (decision 0006); at a milestone the implementer opens
+  the milestone review pull request and the owner starts the reviewer. Tags
+  and human-acceptance gates stay with the owner.
 - No calendar estimates; versions attach when scope freezes.

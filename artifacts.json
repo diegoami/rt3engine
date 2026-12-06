@@ -1,0 +1,20 @@
+{
+  "note": "Files the project needs that are not in git (docs/artifacts.md): the owner's dedicated Google Drive account, through the rclone remote below. Original game bytes and anything embedding them never enter git.",
+  "localDir": ".cache",
+  "drive": {
+    "rcloneRemote": "rt3drive:"
+  },
+  "layout": {
+    "RT3": "the original installation (RT3_HOME)",
+    "saves": "the save fixtures (RT3_SAVE, RT3_CONTROL_SAVE, RT3_CONTROL_SAVE_2, RT3_TRACK_SAVE)",
+    "ghidra/rt3engine": "the Ghidra project of the executable",
+    "wine-rt3": "the oracle's Wine prefix, without its copy of the game at drive_c/RT3"
+  },
+  "env": {
+    "RT3_HOME": "RT3",
+    "RT3_SAVE": "saves/Central west Pacific 1.gmc",
+    "RT3_CONTROL_SAVE": "saves/rt3engine-bi-18290101-202.gms",
+    "RT3_CONTROL_SAVE_2": "saves/rt3c-bi-1829-02.gms",
+    "RT3_TRACK_SAVE": "saves/b1.gms"
+  }
+}
