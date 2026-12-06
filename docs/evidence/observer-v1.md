@@ -42,6 +42,37 @@ companies (cash, revenue, costs, trips, first profitable trip), both trains
 states (name, stock, price) and a canonical SHA-256. The hash covers the
 session state only; the UI flags are not part of the simulation hash.
 
+## The page ([#109](https://github.com/diegoami/rt3engine/issues/109), [#110](https://github.com/diegoami/rt3engine/issues/110))
+
+The client is `crates/rt3ctl/src/observer.html`.
+
+- **Layout.** Two columns (map, then the panels) where more than 760 CSS
+  pixels are available; one stacked column at 760 or less, which is a phone
+  and a desktop zoomed to the same width (a 1440-pixel window at 400% is 360
+  CSS pixels). The header wraps, rows wrap, and no panel has a minimum width,
+  so the page does not scroll sideways: at 360 px the old page measured 489.
+- **Economy.** A table headed Cargo, Stock and Price. It shows the first 12
+  cargo types and a button, "Show all N", that shows all of them in a
+  scrollable region (`tabindex=0`, labelled) that the arrow keys, Page keys
+  and End scroll; the button states `aria-expanded` and folds it back. With
+  12 or fewer types there is no button. Each poll updates the cells in place,
+  so the expanded view, the focus and the scroll position survive it.
+
+`tools/observer-browser-check.js` checks both in Chromium with a synthetic
+state (no installation, no save): widths 320, 360, 480, 760, 761, 1024 and
+1440 (no sideways scroll, nothing outside the viewport, one or two columns as
+specified), 5, 12, 13 and 41 cargo types (rows, headings, the button, a
+keyboard-only path to the last cargo and its stock and price, a poll keeping
+scroll and focus and updating the numbers) and a finished run (#108). It
+needs `playwright` for node and is not part of `make test`:
+
+```sh
+node tools/observer-browser-check.js            # prints ok/FAIL lines; exit 1 on a failure
+```
+
+Run against the pre-change page it fails the layout checks at 320 to 480 px
+and every Economy check (the issues' cases); it passes on this one.
+
 ## Controls and determinism
 
 **The horizon ([#108](https://github.com/diegoami/rt3engine/issues/108)).**

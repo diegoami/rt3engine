@@ -124,7 +124,17 @@ fn observer_serves_the_client_state_and_replays_controls() {
     let root = String::from_utf8(root).expect("HTML");
     assert!(root.contains("RT3 Observer"));
     for id in [
-        "map", "trains", "economy", "cash", "start", "pause", "step", "reset", "speed",
+        "map",
+        "trains",
+        "economy",
+        "cargoMore",
+        "cash",
+        "status",
+        "start",
+        "pause",
+        "step",
+        "reset",
+        "speed",
     ] {
         assert!(
             root.contains(&format!("id=\"{id}\"")),
