@@ -31,9 +31,12 @@ Once per machine, the owner creates a remote `rt3drive` of type drive on
 that account (its root is My Drive; the parts are under `rt3engine/`). It
 needs a browser login:
 `rclone config create rt3drive drive scope=drive`. rclone's shared Google
-client_id is being retired during 2026, so give the remote its own
+client_id is being retired during 2026, so the remote should get its own
 `client_id` and `client_secret`
-(https://rclone.org/drive/#making-your-own-client-id).
+(https://rclone.org/drive/#making-your-own-client-id). As created on
+2026-12-06 it has none and still uses the shared one (rclone warns of it
+on each call); when that stops working, the owner adds their own and the
+two variables below.
 
 A `scope=drive` token can reach the whole account, not only `rt3engine/`.
 The account holds only the owner's project files, and its token may be given
@@ -74,12 +77,22 @@ When a new fixture is added, push it the same way and add it to
 
 ## Restoring (a cloud session or a new machine)
 
+`bash tools/cloud-setup.sh` does steps 1 to 3 below: it installs rclone
+into `~/.local/bin` if it is missing, pulls `RT3.tar.gz` and `saves`
+(`all`: every part), deletes each archive once unpacked, and writes
+`.cache/env.sh`. In a cloud session (`CLAUDE_CODE_REMOTE=true`, or with
+`SETUP_PROFILE=1`) it also adds a line to `~/.bashrc` that loads that file,
+so every later shell has `RT3_HOME` and the save variables. It can be the
+cloud environment's setup script, or the agent's first command. The
+environment's network access must reach `downloads.rclone.org` and Google's
+APIs (`www.googleapis.com`, `oauth2.googleapis.com`).
+
 1. Install rclone. In a cloud session, give it the remote from a secret
-   rather than a config file. For example, set the environment variables
-   `RCLONE_CONFIG_RT3DRIVE_TYPE=drive`, `RCLONE_CONFIG_RT3DRIVE_SCOPE=drive`,
-   `RCLONE_CONFIG_RT3DRIVE_CLIENT_ID`, `RCLONE_CONFIG_RT3DRIVE_CLIENT_SECRET`
-   (the remote has its own client) and `RCLONE_CONFIG_RT3DRIVE_TOKEN` (the
-   whole token JSON, on one line). The owner copies their values from the
+   rather than a config file: set the environment variables
+   `RCLONE_CONFIG_RT3DRIVE_TYPE=drive`, `RCLONE_CONFIG_RT3DRIVE_SCOPE=drive`
+   and `RCLONE_CONFIG_RT3DRIVE_TOKEN` (the whole token JSON, on one line).
+   Once the remote has its own client, add
+   `RCLONE_CONFIG_RT3DRIVE_CLIENT_ID` and `RCLONE_CONFIG_RT3DRIVE_CLIENT_SECRET`. The owner copies their values from the
    `[rt3drive]` section of the local rclone config (`rclone config show
    rt3drive`, run in their own terminal, not in an agent session whose
    output is logged); the secret and the token are stored as session

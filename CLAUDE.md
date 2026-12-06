@@ -29,7 +29,12 @@ This file records the Claude-specific process and the project slot.
   (decision 0003).
 - **In a cloud session**, work in the session's own checkout and branch,
   with no worktrees (as goal2's rule 2). The private files come from Drive
-  ([`docs/artifacts.md`](docs/artifacts.md)).
+  ([`docs/artifacts.md`](docs/artifacts.md)): first run
+  `bash tools/cloud-setup.sh`. It installs rclone, pulls the installation
+  and the saves into `.cache/`, and makes new shells point the tests at
+  them. It is safe to run again. If it reports that the remote is not
+  configured, the install-backed checks self-skip; say so in the change's
+  evidence rather than claim them.
 
 `PRINCIPLES.md` applies wherever decision 0006 does not override it.
 

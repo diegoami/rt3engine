@@ -34,7 +34,7 @@ fi
 rclone version | head -1
 
 if [ -z "${RCLONE_CONFIG_RT3DRIVE_TOKEN:-}" ] && ! rclone listremotes 2>/dev/null | grep -qx 'rt3drive:'; then
-  echo "cloud-setup: the remote rt3drive is not configured; set the five RCLONE_CONFIG_RT3DRIVE_* secrets (docs/artifacts.md)."
+  echo "cloud-setup: the remote rt3drive is not configured; set the RCLONE_CONFIG_RT3DRIVE_* variables (docs/artifacts.md)."
   echo "cloud-setup: nothing pulled; the install-backed checks will self-skip."
   exit 0
 fi
