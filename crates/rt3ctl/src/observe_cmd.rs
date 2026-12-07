@@ -238,7 +238,7 @@ fn serve(observe: Observe) -> Result<(), String> {
     let graph = TrackGraph::from_collection(&track)
         .ok_or_else(|| "the track collection has no declared graph".to_string())?;
     let path = engine::movement::Path::from_graph(&graph)
-        .ok_or_else(|| "the declared graph is not one ordered path".to_string())?;
+        .ok_or_else(|| engine::movement::Path::refusal(&graph))?;
     let stations =
         rail::stations(&bytes).ok_or_else(|| "no station collection in the save".to_string())?;
     let from = Station::from_record(&stations, 0, "Bath")

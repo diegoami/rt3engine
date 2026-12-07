@@ -87,7 +87,7 @@ line between two stations. If it is not, the observer says why and exits:
 | It says | Try |
 |---|---|
 | `the track save is for X.gmp, not Y.gmp` | use map `X` |
-| `no track collection in the save`, `the declared graph is not one ordered path` or `missing origin station record` | the save has no usable track: in the original game build a line between two stations and save again; a save from a fresh start has none, but step 1 still works |
+| `no track collection in the save`, `the declared graph is not one ordered path` or `missing origin station record` | the track is not one plain line. The message counts the line ends (a line has 2), junctions (none) and separate parts (1). In the original game build exactly one line between two stations, with no branch, loop or second line, and save again. A save from a fresh start has no track, but step 1 still works |
 | `the track save is not a supported version-9701 save` | use a save made by the original game 1.05 (`.gms`/`.gmc`) |
 
 **3. Run the same continuation headless** (no browser; prints each month's

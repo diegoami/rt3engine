@@ -112,6 +112,61 @@ impl Path {
         Self::from_ordered_points(order, points)
     }
 
+    /// Says why `graph` is not one ordered path, with the counts that show
+    /// it, for a message to the player: the path needs exactly two ends, no
+    /// junction and one connected part (`Path::from_graph`).
+    pub fn refusal(graph: &TrackGraph) -> String {
+        let count = graph.pieces.len();
+        let head = "the declared graph is not one ordered path";
+        if count < 2 {
+            return format!("{head}: the save has {count} track pieces, a line needs at least 2");
+        }
+        let mut adjacency: Vec<Vec<usize>> = vec![Vec::new(); count];
+        let mut seen = Vec::new();
+        for (a, b) in graph.edges() {
+            if a >= count || b >= count || a == b {
+                return format!("{head}: a join links a piece to itself or to none");
+            }
+            let key = if a < b { (a, b) } else { (b, a) };
+            if seen.contains(&key) {
+                return format!("{head}: two pieces are joined twice");
+            }
+            seen.push(key);
+            adjacency[a].push(b);
+            adjacency[b].push(a);
+        }
+        let junctions = adjacency.iter().filter(|n| n.len() > 2).count();
+        let ends = adjacency.iter().filter(|n| n.len() == 1).count();
+        let mut part = vec![usize::MAX; count];
+        let mut parts = 0;
+        for first in 0..count {
+            if part[first] != usize::MAX {
+                continue;
+            }
+            let mut stack = vec![first];
+            part[first] = parts;
+            while let Some(piece) = stack.pop() {
+                for &next in &adjacency[piece] {
+                    if part[next] == usize::MAX {
+                        part[next] = parts;
+                        stack.push(next);
+                    }
+                }
+            }
+            parts += 1;
+        }
+        let plural =
+            |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
+        format!(
+            "{head}: it has {} (a line has 2), {} (a line has none) and {} (a line is 1 part). \
+             Save a game with exactly one line of track between two stations: no branch, no loop, \
+             no second line",
+            plural(ends, "line end", "line ends"),
+            plural(junctions, "junction", "junctions"),
+            plural(parts, "separate part", "separate parts"),
+        )
+    }
+
     /// Takes the inclusive path segment between two point indices, in travel order.
     pub fn between_points(&self, first: usize, last: usize) -> Option<Self> {
         if first == last {
