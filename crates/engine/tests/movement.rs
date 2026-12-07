@@ -367,3 +367,35 @@ fn a_refused_graph_says_which_shape_it_has() {
     assert!(Path::refusal(&single).contains("1 track pieces"));
     assert!(Path::refusal(&line).starts_with("the declared graph is not one ordered path"));
 }
+
+/// A piece whose third origin component is a corner of the piece, which
+/// flips with the direction it was laid in: `x`, `y` are the anchor.
+fn laid(x: f32, y: f32, corner: f32) -> TrackPiece {
+    TrackPiece {
+        origin: [x, y, corner],
+    }
+}
+
+#[test]
+fn a_line_built_from_its_far_end_is_one_path() {
+    // One straight line along y, listed as the original lists it: the
+    // first run is laid forwards, the second (found by its first record)
+    // is laid backwards from the far end, so the runs meet end to end.
+    // The corner component differs by the laying direction, so a distance
+    // that includes it would call the meeting ends too far apart.
+    let mut pieces: Vec<TrackPiece> = (0..4).map(|i| laid(0.0, i as f32 * 33.0, -15.0)).collect();
+    pieces.extend((0..4).map(|i| laid(0.0, 231.0 - i as f32 * 33.0, 13.0)));
+    let graph = TrackGraph::from_pieces(pieces);
+    assert_eq!(graph.runs, [0..4, 4..8]);
+    assert_eq!(graph.joins, [(3, 7)], "the ends meet end to end");
+    let path = Path::from_graph(&graph).expect("one ordered path");
+    assert_eq!(path.points.len(), 8);
+
+    // Laid the other way round, the runs meet start to start and join the
+    // same way: the second run's first piece is next to the first run's.
+    let mut pieces2: Vec<TrackPiece> = (0..4).map(|i| laid(0.0, i as f32 * 33.0, -15.0)).collect();
+    pieces2.extend((0..4).map(|i| laid(0.0, -32.5 - i as f32 * 33.0, 13.0)));
+    let graph = TrackGraph::from_pieces(pieces2);
+    assert_eq!(graph.joins, [(0, 4)], "the starts meet start to start");
+    assert!(Path::from_graph(&graph).is_some());
+}

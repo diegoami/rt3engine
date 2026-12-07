@@ -529,6 +529,13 @@ fn distance(a: [f32; 3], b: [f32; 3]) -> f32 {
     (dx * dx + dy * dy + dz * dz).sqrt()
 }
 
+/// Distance between two pieces' anchors (origin components 0 and 1).
+fn planar_distance(a: [f32; 3], b: [f32; 3]) -> f32 {
+    let dx = a[0] - b[0];
+    let dy = a[1] - b[1];
+    (dx * dx + dy * dy).sqrt()
+}
+
 impl TrackGraph {
     /// Builds the graph from a parsed track collection.
     pub fn from_collection(track: &SparseBlobCollection) -> Option<Self> {
@@ -578,18 +585,31 @@ impl TrackGraph {
             steps[steps.len() / 2]
         };
 
-        let mut joins = Vec::new();
+        // Two runs join where an end of one lies within one piece length of
+        // an end of the other, measured on the anchor (components 0 and 1:
+        // the third component is a corner of the piece, which changes with
+        // the direction the piece was laid in). The save lists a run in the
+        // direction it was built, so a line built from its far end comes
+        // out as runs that meet end to end or start to start; the rule does
+        // not depend on the direction. The end-to-start pairs come first.
+        let mut joins: Vec<(usize, usize)> = Vec::new();
         if piece_length > 0.0 {
+            let mut join = |x: usize, y: usize| {
+                let seen = joins
+                    .iter()
+                    .any(|&(p, q)| (p, q) == (x, y) || (p, q) == (y, x));
+                if !seen && planar_distance(pieces[x].origin, pieces[y].origin) <= piece_length {
+                    joins.push((x, y));
+                }
+            };
             for a in 0..runs.len() {
                 for b in a + 1..runs.len() {
-                    for (end, start) in [
-                        (runs[a].end - 1, runs[b].start),
-                        (runs[b].end - 1, runs[a].start),
-                    ] {
-                        if distance(pieces[end].origin, pieces[start].origin) <= piece_length {
-                            joins.push((end, start));
-                        }
-                    }
+                    let (a_start, a_end) = (runs[a].start, runs[a].end - 1);
+                    let (b_start, b_end) = (runs[b].start, runs[b].end - 1);
+                    join(a_end, b_start);
+                    join(b_end, a_start);
+                    join(a_start, b_start);
+                    join(a_end, b_end);
                 }
             }
         }

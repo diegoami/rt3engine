@@ -31,7 +31,17 @@ bridge or tunnel), the 61 origins form three contiguous runs in record order:
 
 1. Split runs where consecutive origins are more than **100 units** apart.
 2. `piece_length` is the median consecutive-origin step within the runs.
-3. Join the ends of any two runs whose origins are within one `piece_length`.
+3. Join the ends of any two runs whose anchors (origin components 0 and 1)
+   are within one `piece_length`, end to start, end to end or start to
+   start. The original lists a run in the direction it was laid, so a line
+   laid from its far end meets the other runs end to end; the third origin
+   component is a corner of the piece (`+20`, see the correction below) and
+   changes with that direction, so it is left out of the join distance.
+   Before 2026-12-07 the rule joined end to start only, on all three
+   components: it accepted the fixture and refused a one-line save whose
+   second run was laid backwards (the owner's `1.gms`: three runs, six ends,
+   no join; now two joins and one path). The fixture's join set is the same
+   under both rules.
 
 On the fixture the median step, and therefore `piece_length`, is **34.234776**
 (≈ 34.2; the join check asserts the range `30.0..36.0` and the join set, not
