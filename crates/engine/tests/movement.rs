@@ -319,3 +319,51 @@ fn a_one_point_path_is_at_its_end() {
     assert_eq!((pose.segment, pose.fraction, pose.at_end), (0, 0.0, true));
     assert_eq!(movement.position(), (7, [1.0, 2.0, 3.0]));
 }
+
+/// A graph of `count` pieces on a line, joined as given (no runs between
+/// them, so every edge is a declared join).
+fn joined(count: usize, joins: &[(usize, usize)]) -> TrackGraph {
+    TrackGraph {
+        pieces: (0..count)
+            .map(|index| TrackPiece {
+                origin: [index as f32 * 100.0, 0.0, 0.0],
+            })
+            .collect(),
+        runs: (0..count).map(|index| index..index + 1).collect(),
+        joins: joins.to_vec(),
+        piece_length: 10.0,
+    }
+}
+
+#[test]
+fn a_refused_graph_says_which_shape_it_has() {
+    // One plain line is a path and has nothing to explain.
+    let line = joined(4, &[(0, 1), (1, 2), (2, 3)]);
+    assert!(Path::from_graph(&line).is_some());
+
+    // A branch: three ends, one junction, one part.
+    let branch = joined(5, &[(0, 1), (1, 2), (2, 3), (2, 4)]);
+    assert!(Path::from_graph(&branch).is_none());
+    let message = Path::refusal(&branch);
+    assert!(message.contains("3 line ends"), "{message}");
+    assert!(message.contains("1 junction"), "{message}");
+    assert!(message.contains("1 separate part"), "{message}");
+
+    // Two separate lines: four ends, no junction, two parts.
+    let two = joined(4, &[(0, 1), (2, 3)]);
+    assert!(Path::from_graph(&two).is_none());
+    let message = Path::refusal(&two);
+    assert!(message.contains("4 line ends"), "{message}");
+    assert!(message.contains("0 junctions"), "{message}");
+    assert!(message.contains("2 separate parts"), "{message}");
+
+    // A loop: no ends.
+    let ring = joined(3, &[(0, 1), (1, 2), (2, 0)]);
+    assert!(Path::from_graph(&ring).is_none());
+    assert!(Path::refusal(&ring).contains("0 line ends"));
+
+    // Too few pieces.
+    let single = joined(1, &[]);
+    assert!(Path::refusal(&single).contains("1 track pieces"));
+    assert!(Path::refusal(&line).starts_with("the declared graph is not one ordered path"));
+}

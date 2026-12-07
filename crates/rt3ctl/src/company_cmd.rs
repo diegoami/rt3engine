@@ -121,8 +121,7 @@ fn run_company(run: CompanyRun) -> Result<(), String> {
     let track = rail::track(&bytes).ok_or_else(|| "no track collection in the save".to_string())?;
     let graph = TrackGraph::from_collection(&track)
         .ok_or_else(|| "the track collection has no declared graph".to_string())?;
-    let path = Path::from_graph(&graph)
-        .ok_or_else(|| "the declared graph is not one ordered path".to_string())?;
+    let path = Path::from_graph(&graph).ok_or_else(|| engine::movement::Path::refusal(&graph))?;
     let stations =
         rail::stations(&bytes).ok_or_else(|| "no station collection in the save".to_string())?;
     if stations.records.len() < 2 {
