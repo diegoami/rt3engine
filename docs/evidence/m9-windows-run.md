@@ -92,9 +92,9 @@ Nothing below is filled in by the implementer.
 ### Run 1
 
 - Date and host (Windows version, architecture):
-  2026-12-07, the owner's Windows host, Windows PowerShell 5.1 (German
-  locale). The Windows build number and the architecture were **not
-  reported**.
+  2026-12-07, the owner's Windows host: Windows 11, version 26H2 (from
+  `winver`), Windows PowerShell 5.1 (German locale). The architecture was
+  not reported.
 - Commit (`git rev-parse HEAD`):
   `9cd48ba667a924f83349eef930ca835a734213df` (`main` after pull request 215,
   a fresh clone).
@@ -126,20 +126,27 @@ Nothing below is filled in by the implementer.
   arrow keys (works / does not, and how):
   `target\release\rt3play.exe --screenshot c4-window-frame.png` printed
   `screenshot c4-window-frame.png`. The window opened. The wheel (zoom) and
-  the arrow keys (pan) work. A drag and the `+` and `-` keys were **not
-  reported**.
+  the arrow keys (pan) work, and so do the drag and the `+` and `-` keys (the
+  owner's report, 2026-12-07).
 - Live-window screenshot (file name committed beside this document, or a
   link), the zoom it shows, and what it shows:
-  **not yet supplied.** (`c4-window-frame.png`, the window's own first frame,
-  was written but is not the operating system's screenshot the claim asks
-  for.)
+  [`c4-windows-window.png`](c4-windows-window.png), the operating system's
+  screenshot of the window (802 × 632 with its title bar, titled `rt3play —
+  rt3engine 2D view`). It shows the committed scenario: green terrain with a
+  blue water corner at the lower left, a brown track with ties at the upper
+  left running into a red track, a house (lower left), a rotated station
+  (upper right) and a three-vehicle train (two yellow, one blue). The view
+  is the one after the owner tried the zoom and the pan, so it is not the
+  start view; the zoom was not noted. The screenshot holds only the
+  synthetic scenario: no original game byte.
 
 ### Verdict on the Windows half of C4
 
-**The hash matches** the Linux golden on native Windows. The live window
-opens and zooms and pans. The Windows half of C4 stays **not claimed** until
-the operating system's screenshot of the window is recorded above; the owner
-decides when it is met.
+**Matches.** The printed hash equals the Linux golden on native Windows
+(Windows 11 26H2), and the live window opens, draws the committed scenario
+and answers the wheel, the drag, the arrow keys and `+`/`-`. The screenshot
+is recorded above. This is the Windows half of C4 as milestone 9 states it
+(`docs/milestones.md`), on the owner's report of 2026-12-07.
 
 # M9 C6: the owner's play session
 
