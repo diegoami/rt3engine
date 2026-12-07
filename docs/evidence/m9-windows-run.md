@@ -92,36 +92,54 @@ Nothing below is filled in by the implementer.
 ### Run 1
 
 - Date and host (Windows version, architecture):
-  <!-- OWNER: fill in -->
+  2026-12-07, the owner's Windows host, Windows PowerShell 5.1 (German
+  locale). The Windows build number and the architecture were **not
+  reported**.
 - Commit (`git rev-parse HEAD`):
-  <!-- OWNER: fill in -->
+  `9cd48ba667a924f83349eef930ca835a734213df` (`main` after pull request 215,
+  a fresh clone).
 - Toolchain (`rustc -V`):
-  <!-- OWNER: fill in -->
-- Build output (the tail of `cargo build --release -p rt3ctl`):
+  `rustc 1.99.1 (58cf8f9c3 2026-10-13)`.
+- Build output (the tail of `cargo build --release -p rt3ctl -p rt3play`):
 
   ```
-  <!-- OWNER: paste -->
+     Compiling engine v0.1.0 (C:\Users\diego\projects\rt3engine\crates\engine)
+     Compiling client-core v0.1.0 (C:\Users\diego\projects\rt3engine\crates\client-core)
+     Compiling minifb v0.29.0
+     Compiling raster2d v0.1.0 (C:\Users\diego\projects\rt3engine\crates\raster2d)
+     Compiling rt3ctl v0.1.0 (C:\Users\diego\projects\rt3engine\crates\rt3ctl)
+     Compiling rt3play v0.1.0 (C:\Users\diego\projects\rt3engine\crates\rt3play)
+      Finished `release` profile [optimized] target(s) in 18.12s
   ```
 
 - Offscreen command output:
 
   ```
-  <!-- OWNER: paste the three lines -->
+  scenario committed C4 synthetic scenario
+  frame 256x192
+  frame-hash be881dbfdd6b0238026b77d7e9a514057d8a87cfa81da5ecef74ea9c9561bb63
   ```
 
 - Printed hash equals the Linux golden (yes / no):
-  <!-- OWNER: fill in -->
+  **yes**, character for character.
 - Live-window command, and what it did with the wheel, a drag and the
   arrow keys (works / does not, and how):
-  <!-- OWNER: fill in -->
+  `target\release\rt3play.exe --screenshot c4-window-frame.png` printed
+  `screenshot c4-window-frame.png`. The window opened. The wheel (zoom) and
+  the arrow keys (pan) work. A drag and the `+` and `-` keys were **not
+  reported**.
 - Live-window screenshot (file name committed beside this document, or a
   link), the zoom it shows, and what it shows:
-  <!-- OWNER: fill in -->
+  **not yet supplied.** (`c4-window-frame.png`, the window's own first frame,
+  was written but is not the operating system's screenshot the claim asks
+  for.)
 
 ### Verdict on the Windows half of C4
 
-<!-- OWNER: matches / differs; if it differs, the first differing pixel is a
-defect to open as an issue, not a hash to re-pin. -->
+**The hash matches** the Linux golden on native Windows. The live window
+opens and zooms and pans. The Windows half of C4 stays **not claimed** until
+the operating system's screenshot of the window is recorded above; the owner
+decides when it is met.
 
 # M9 C6: the owner's play session
 
