@@ -32,6 +32,19 @@ button:hover { background: #2d4154; }
 button:disabled { opacity: .45; cursor: default; }
 button.attn { border-color: #f2d28a; }
 #log { white-space: pre-wrap; color: #9fd3a8; }
+section.wide { grid-column: 1 / -1; }
+section.wide h2:not(:first-child) { margin-top: 16px; }
+#receiptBox table { max-width: 32em; }
+#routeBar { position: relative; height: 10px; margin: 22px 8px 6px; background: #233240; border-radius: 5px; }
+#routeFill { height: 100%; width: 0; background: #4f8f5f; border-radius: 5px; }
+#routeTrain { position: absolute; top: -5px; width: 4px; height: 20px; background: #f2d28a; border-radius: 2px; margin-left: -2px; }
+#routeEnds { display: flex; justify-content: space-between; gap: 12px; }
+#dispatchForm { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+#dispatchForm input { width: 5em; }
+#dispatchError { color: #f2a0a0; }
+.receipt td:first-child, .receipt th:first-child { padding-right: 12px; }
+.receipt tr.net td { border-top: 1px solid #36506a; font-weight: 600; color: #dbe4ee; }
+.pos { color: #9fd3a8; } .neg { color: #f2a0a0; }
 </style></head><body>
 <header><h1>RT3 Observer</h1><span id="clock" class="muted"></span><span id="hash" class="muted"></span></header>
 <p id="status" class="status muted" role="status" aria-live="polite"></p>
@@ -45,6 +58,24 @@ button.attn { border-color: #f2d28a; }
 </div>
 </section>
 <section><h2>Cash</h2><div id="cash"></div></section>
+<section class="wide" aria-labelledby="dispatchTitle"><h2 id="dispatchTitle">Dispatch</h2>
+<div id="routeEnds"><b id="routeFrom"></b><b id="routeTo"></b></div>
+<div id="routeBar" role="img" aria-label="Route progress"><div id="routeFill"></div><div id="routeTrain"></div></div>
+<div id="routeNote" class="muted"></div>
+<form id="dispatchForm">
+<label>Wait at <span id="dwellStation">the first station</span> for <input id="dwell" type="number" min="0" max="600" step="1" value="5" aria-describedby="dispatchHelp"> ticks</label>
+<button id="dispatch" type="submit">Dispatch</button>
+<span id="dispatchError" role="alert"></span>
+</form>
+<div id="dispatchHelp" class="muted">Dispatch starts a new run from tick 0 on the same map, route, train and seed, so only the wait differs. The wait is the train's dwell before it leaves the first station.</div>
+<h2>Trip receipt</h2>
+<div id="receiptBox" role="status" aria-live="polite"><span class="muted">No trip has arrived yet.</span></div>
+<div id="rulesNote" class="muted"></div>
+<div id="compareBox" hidden>
+<h2>First trip by wait (same seed)</h2>
+<div class="scroll"><table id="compare" class="receipt"><thead><tr><th scope="col">Wait</th><th scope="col" class="num">Elapsed</th><th scope="col" class="num">Costs</th><th scope="col" class="num">Net</th></tr></thead><tbody></tbody></table></div>
+</div>
+</section>
 </main>
 <div class="controls">
 <button id="start">Start</button><button id="pause">Pause</button>
@@ -81,6 +112,7 @@ function render(state) {
   }).join('');
   lastCargo = state.cargo;
   renderEconomy();
+  renderDispatch(state);
 }
 // The Economy table shows the first COMPACT cargo types; a button shows them
 // all. Rows are updated in place, so a poll keeps the focus, the scroll
@@ -116,6 +148,60 @@ function renderEconomy() {
   more.textContent = cargoExpanded ? `Show first ${COMPACT}` : `Show all ${cargo.length}`;
   $('economyBox').className = long && cargoExpanded ? 'scroll open' : 'scroll';
 }
+
+// Dispatch and the trip receipt (#111): the route as a bar, a dwell choice
+// that starts a new run, and what the last trip earned and cost.
+let dwellEdited = false;
+const money = (value) => (value < 0 ? '\u2212' : '') + Math.abs(value).toFixed(2);
+const signed = (value) => (value < 0 ? '\u2212' : '+') + Math.abs(value).toFixed(2);
+function renderDispatch(state) {
+  const route = state.route;
+  $('routeFrom').textContent = route.from;
+  $('routeTo').textContent = route.to;
+  $('dwellStation').textContent = route.from;
+  const train = state.trains.player;
+  const fraction = train ? Math.min(1, train.distance / route.length) : 0;
+  $('routeFill').style.width = `${(fraction * 100).toFixed(1)}%`;
+  $('routeTrain').style.left = `${(fraction * 100).toFixed(1)}%`;
+  $('routeBar').setAttribute('aria-label', train
+    ? `Player train ${(fraction * 100).toFixed(0)}% of the way from ${route.from} to ${route.to}`
+    : `No train on the route from ${route.from} to ${route.to}`);
+  $('routeNote').textContent = train
+    ? `${route.locomotive}, ${route.cars} cars, heading for ${route.to}: ${train.distance.toFixed(1)} of ${route.length.toFixed(1)} units (${(fraction * 100).toFixed(0)}%), ${train.stopped ? 'waiting' : 'moving'}. Station names are declared labels; the save's own names are not read.`
+    : `${route.locomotive}, ${route.cars} cars. The train is between trips.`;
+  if (!dwellEdited && document.activeElement !== $('dwell')) $('dwell').value = route.dwell_ticks;
+  $('dwell').max = route.max_dwell_ticks;
+  const rules = state.rules;
+  $('rulesNote').textContent = `Rules: ${money(rules.fare_per_car_trip)} fare per car per trip; operating cost ${money(rules.cost_per_tick)} per tick, waiting included, plus ${money(rules.cost_per_unit)} per unit travelled. Each trip's receipt adds up to the Cash figures above.`;
+  const last = state.receipts[state.receipts.length - 1];
+  const box = $('receiptBox');
+  if (!last) {
+    box.innerHTML = '<span class="muted">No trip has arrived yet.</span>';
+  } else {
+    box.innerHTML = `<div>Trip ${last.trip}: ${last.from} \u2192 ${last.to}, arrived at tick ${last.arrived_tick} after ${last.elapsed_ticks} ticks (waited ${last.dwell_ticks} at ${last.from}).</div>
+<table class="receipt"><tbody>
+<tr><td>Fare, ${last.cars} cars \u00d7 ${money(rules.fare_per_car_trip)}</td><td class="num pos">${signed(last.fare)}</td></tr>
+<tr><td>Time, ${last.elapsed_ticks} ticks \u00d7 ${money(rules.cost_per_tick)}</td><td class="num neg">${signed(-last.tick_cost)}</td></tr>
+<tr><td>Distance, ${last.distance.toFixed(1)} units \u00d7 ${money(rules.cost_per_unit)}</td><td class="num neg">${signed(-last.distance_cost)}</td></tr>
+<tr class="net"><td>Change in cash</td><td class="num ${last.net < 0 ? 'neg' : 'pos'}">${signed(last.net)}</td></tr>
+<tr><td>Cash</td><td class="num">${money(last.cash_before)} \u2192 ${money(last.cash_after)}</td></tr>
+</tbody></table>`;
+  }
+  const runs = state.first_trips;
+  $('compareBox').hidden = runs.length < 1;
+  const body = $('compare').tBodies[0];
+  body.innerHTML = runs.map((run) => `<tr><td>${run.dwell_ticks} ticks</td><td class="num">${run.elapsed_ticks} ticks</td><td class="num">${money(run.tick_cost + run.distance_cost)}</td><td class="num">${signed(run.net)}</td></tr>`).join('');
+}
+$('dwell').oninput = () => { dwellEdited = true; };
+$('dispatchForm').onsubmit = async (event) => {
+  event.preventDefault();
+  const response = await fetch('/api/control', {method: 'POST', headers: {'content-type': 'application/json'},
+    body: JSON.stringify({action: 'dispatch', dwell: Number($('dwell').value)})});
+  const result = await response.json();
+  $('dispatchError').textContent = result.ok ? '' : result.error;
+  dwellEdited = false;
+  await refresh();
+};
 $('cargoMore').onclick = () => { cargoExpanded = !cargoExpanded; renderEconomy(); };
 async function refresh() {
   const response = await fetch('/api/state');
