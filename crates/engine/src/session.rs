@@ -239,6 +239,51 @@ pub struct Session {
     player_consist: Consist,
     /// The player's train's id: 0 at boot, the next after each `BuyTrain`.
     player_train_id: usize,
+    /// The player's most recent completed trips, oldest first, at most
+    /// [`RECEIPT_LIMIT`]. A view of what was credited, derived from the
+    /// run: it is not in the digest, and a reset or a replay rebuilds it.
+    receipts: Vec<TripReceipt>,
+}
+
+/// How many of the player's latest trip receipts a session keeps.
+pub const RECEIPT_LIMIT: usize = 64;
+
+/// What one completed player trip earned and cost: the same figures the
+/// company was credited with, split into their parts (design: the trip
+/// receipt, `docs/m9-client-ui.md`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TripReceipt {
+    /// The company's trip count after this trip: 1 for the first.
+    pub trip: u64,
+    /// The tick the trip arrived at.
+    pub arrived_tick: u64,
+    /// Ticks the trip took, dwell included.
+    pub elapsed_ticks: u64,
+    /// The first and last stops' labels.
+    pub from: String,
+    pub to: String,
+    /// Ticks the train dwelt at the first stop.
+    pub dwell_ticks: u64,
+    /// Cars the fare was paid for.
+    pub cars: usize,
+    /// Track-world units travelled.
+    pub distance: f64,
+    /// Revenue credited: the fare per car times the cars.
+    pub fare: f64,
+    /// Operating cost of the elapsed ticks.
+    pub tick_cost: f64,
+    /// Operating cost of the distance.
+    pub distance_cost: f64,
+    /// The company's cash before and after the credit.
+    pub cash_before: f64,
+    pub cash_after: f64,
+}
+
+impl TripReceipt {
+    /// Fare less both operating costs: the cash the trip changed.
+    pub fn net(&self) -> f64 {
+        self.fare - self.tick_cost - self.distance_cost
+    }
 }
 
 /// The player's route, trip and stops as a build found them.
@@ -547,6 +592,7 @@ impl Session {
             cleared: Vec::new(),
             player_consist,
             player_train_id: 0,
+            receipts: Vec::new(),
         })
     }
 
@@ -641,6 +687,11 @@ impl Session {
             });
         }
         Ok(())
+    }
+
+    /// The player's latest completed trips, oldest first.
+    pub fn trip_receipts(&self) -> &[TripReceipt] {
+        &self.receipts
     }
 
     /// The player's train's current path and schedule; `None` after a build
@@ -980,6 +1031,7 @@ impl Session {
         self.cleared.clear();
         self.player_consist = self.consist.clone();
         self.player_train_id = 0;
+        self.receipts.clear();
     }
 
     /// The loaded world.
@@ -1297,8 +1349,32 @@ impl Session {
             } else {
                 &mut self.competitor
             };
+            let cash_before = company.cash;
             if !company.credit(revenue, costs) {
                 return;
+            }
+            if player {
+                let stops = &train.schedule.stops;
+                let label = |stop: Option<&Stop>| stop.map_or_else(String::new, |s| s.station.label.clone());
+                let receipt = TripReceipt {
+                    trip: company.trips,
+                    arrived_tick: self.tick,
+                    elapsed_ticks: ticks,
+                    from: label(stops.first()),
+                    to: label(stops.last()),
+                    dwell_ticks: stops.first().map_or(0, |stop| stop.dwell_ticks),
+                    cars: train.consist.car_count(),
+                    distance,
+                    fare: revenue,
+                    tick_cost: self.rules.company.cost_per_tick * ticks as f64,
+                    distance_cost: self.rules.company.cost_per_unit * distance,
+                    cash_before,
+                    cash_after: company.cash,
+                };
+                if self.receipts.len() == RECEIPT_LIMIT {
+                    self.receipts.remove(0);
+                }
+                self.receipts.push(receipt);
             }
             let next = if player {
                 self.tick.saturating_add(1)
@@ -1651,6 +1727,50 @@ mod tests {
     }
 
     /// A one-month session of one tick per month on a two-piece line.
+    #[test]
+    fn a_trip_receipt_splits_what_the_company_was_credited() {
+        let mut session = synthetic_session(40, Vec::new());
+        assert!(session.trip_receipts().is_empty());
+        let before = session.state_digest();
+        session.step_ticks(40);
+        let trips = session.player().trips;
+        assert!(trips >= 2, "the run completes several trips: {trips}");
+        let receipts = session.trip_receipts();
+        assert_eq!(receipts.len() as u64, trips.min(RECEIPT_LIMIT as u64));
+        // The receipts chain the company's cash and add up to its books.
+        let mut cash = 0.0;
+        for (index, receipt) in receipts.iter().enumerate() {
+            assert_eq!(receipt.trip, index as u64 + 1);
+            assert_eq!((receipt.from.as_str(), receipt.to.as_str()), ("A", "B"));
+            assert_eq!(receipt.cash_before, cash);
+            assert!((receipt.cash_after - cash - receipt.net()).abs() < 1e-9);
+            assert_eq!(receipt.fare, 250.0 * receipt.cars as f64);
+            assert_eq!(receipt.tick_cost, 0.5 * receipt.elapsed_ticks as f64);
+            assert!((receipt.distance_cost - 0.05 * receipt.distance).abs() < 1e-12);
+            cash = receipt.cash_after;
+        }
+        assert_eq!(cash, session.player().cash);
+        let fares: f64 = receipts.iter().map(|receipt| receipt.fare).sum();
+        assert_eq!(fares, session.player().revenue);
+        // The log is a view: the digest has no part of it.
+        assert_ne!(before, session.state_digest());
+        session.reset();
+        assert!(session.trip_receipts().is_empty());
+        assert_eq!(session.state_digest(), before);
+    }
+
+    #[test]
+    fn the_receipt_log_keeps_the_latest_trips() {
+        let mut session = synthetic_session(400, Vec::new());
+        session.step_ticks(400);
+        let trips = session.player().trips;
+        assert!(trips > RECEIPT_LIMIT as u64, "{trips} trips");
+        let receipts = session.trip_receipts();
+        assert_eq!(receipts.len(), RECEIPT_LIMIT);
+        assert_eq!(receipts.last().unwrap().trip, trips);
+        assert_eq!(receipts[0].trip, trips - RECEIPT_LIMIT as u64 + 1);
+    }
+
     fn one_month_session() -> Session {
         synthetic_session(1, Vec::new())
     }

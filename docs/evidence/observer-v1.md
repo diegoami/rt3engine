@@ -73,6 +73,46 @@ node tools/observer-browser-check.js            # prints ok/FAIL lines; exit 1 o
 Run against the pre-change page it fails the layout checks at 320 to 480 px
 and every Economy check (the issues' cases); it passes on this one.
 
+## Dispatch and the trip receipt ([#111](https://github.com/diegoami/rt3engine/issues/111))
+
+The Dispatch panel answers three questions for a returning player: where the
+train is going, what decision is theirs, and what the trip earned. It is an
+observer feature; the M9 client keeps its own design element S12
+(`docs/m9-client-ui.md`) and this claims nothing for milestone 9.
+
+- **Route.** A bar from the first station to the last, with the train's mark
+  at distance over route length, and a note naming the locomotive, its cars
+  and the destination. The station names are the engine's declared labels
+  (the save's station records are not decoded); the note says so.
+- **The choice.** One number: the ticks the train waits at the first station
+  before it leaves (0 to 600; `--dwell` sets the first run's). **Dispatch**
+  starts a new run from tick 0 on the same map, route, train and seed with
+  that wait, and starts it running, so only the wait differs between runs.
+  `POST /api/control {"action":"dispatch","dwell":N}`; a missing or
+  out-of-range dwell is a 400 and changes nothing. `reset` keeps the last
+  dispatched wait.
+- **The receipt.** When a trip arrives: the trip number, endpoints, arrival
+  tick, ticks elapsed and the wait; the fare (cars times the fare per car);
+  the cost of the ticks and of the distance; the change in cash; cash before
+  and after. They are the figures the company was credited with
+  (`Session::trip_receipts`, the same rules as `engine::company`), listed
+  as parts: the receipts add up to the Cash panel. The state carries `route`,
+  `rules` (fare per car, cost per tick, cost per unit), `receipts` (the last
+  eight) and `first_trips`.
+- **Comparing waits.** `first_trips` keeps the first trip of each earlier run,
+  one per wait, so a second run with another wait shows what it did to the
+  elapsed ticks and the costs. The same wait twice is the same run
+  (same seed, same digest).
+
+The receipts are a view of the run: not in the state digest, rebuilt by a
+reset or a replay (`session.rs`, `a_trip_receipt_splits_what_the_company_was_credited`
+and `the_receipt_log_keeps_the_latest_trips`). The server test
+`observer_dispatches_with_a_dwell_and_explains_the_first_trip`
+(install-backed) checks the receipt's parts against the declared rules and the
+Cash figures, that the same dispatch repeats exactly, and that a wait 50 ticks
+shorter shortens the trip by exactly 50 ticks and raises the net. The page
+is checked in a browser by `tools/observer-browser-check.js`.
+
 ## Controls and determinism
 
 **The horizon ([#108](https://github.com/diegoami/rt3engine/issues/108)).**

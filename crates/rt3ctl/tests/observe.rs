@@ -128,6 +128,10 @@ fn observer_serves_the_client_state_and_replays_controls() {
         "trains",
         "economy",
         "cargoMore",
+        "dispatchForm",
+        "dwell",
+        "receiptBox",
+        "routeBar",
         "cash",
         "status",
         "start",
@@ -381,6 +385,126 @@ fn observer_reports_completion_and_stops_running_at_the_horizon() {
     assert_eq!(status, 200);
     let page = String::from_utf8(page).expect("HTML");
     assert!(page.contains("id=\"status\"") && page.contains("Run complete"));
+
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+/// Steps in chunks until `trips` trips have arrived, or the run finishes.
+fn step_until_trips(port: u16, trips: u64) -> Value {
+    loop {
+        let now = state(port);
+        if now["companies"]["player"]["trips"].as_u64() >= Some(trips) || now["finished"] == true {
+            return now;
+        }
+        control(port, r#"{"action":"step","ticks":10}"#);
+    }
+}
+
+#[test]
+fn observer_dispatches_with_a_dwell_and_explains_the_first_trip() {
+    let (Some(home), Some(track_save)) = (env_path("RT3_HOME"), env_path("RT3_TRACK_SAVE")) else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping observer dispatch check");
+        return;
+    };
+    let (mut child, port) = spawn_months(&home, &track_save, 24);
+
+    // The route, the declared labels and the rules are in the state.
+    let boot = state(port);
+    let route = &boot["route"];
+    assert!(route["from"].as_str().is_some_and(|s| !s.is_empty()));
+    assert!(route["to"].as_str().is_some_and(|s| !s.is_empty()));
+    assert!(route["length"].as_f64().is_some_and(|l| l > 0.0));
+    assert_eq!(route["max_dwell_ticks"], 600);
+    assert_eq!(boot["rules"]["fare_per_car_trip"], 250.0);
+    assert_eq!(boot["receipts"].as_array().map(Vec::len), Some(0));
+    assert_eq!(boot["first_trips"].as_array().map(Vec::len), Some(0));
+
+    // Dispatch with a long wait: a new run from tick 0, running.
+    let sent = control(port, r#"{"action":"dispatch","dwell":60}"#);
+    assert_eq!(sent["ok"], true);
+    let fresh = state(port);
+    assert_eq!(fresh["route"]["dwell_ticks"], 60);
+    assert_eq!(fresh["running"], true);
+    control(port, r#"{"action":"pause"}"#);
+    let slow = step_until_trips(port, 1);
+    assert_eq!(slow["companies"]["player"]["trips"], 1, "a trip arrives");
+    let receipt = slow["receipts"][0].clone();
+    let rules = &slow["rules"];
+
+    // The receipt names the endpoints and the wait, and its parts are the
+    // fare and the two operating costs the rules declare.
+    assert_eq!(receipt["trip"], 1);
+    assert_eq!(receipt["from"], route["from"]);
+    assert_eq!(receipt["to"], route["to"]);
+    assert_eq!(receipt["dwell_ticks"], 60);
+    let elapsed = receipt["elapsed_ticks"].as_u64().expect("elapsed");
+    assert!(elapsed > 60, "the elapsed ticks include the wait: {elapsed}");
+    let cars = receipt["cars"].as_f64().expect("cars");
+    let fare = receipt["fare"].as_f64().expect("fare");
+    let tick_cost = receipt["tick_cost"].as_f64().expect("tick cost");
+    let distance_cost = receipt["distance_cost"].as_f64().expect("distance cost");
+    assert_eq!(fare, rules["fare_per_car_trip"].as_f64().unwrap() * cars);
+    assert_eq!(
+        tick_cost,
+        rules["cost_per_tick"].as_f64().unwrap() * elapsed as f64
+    );
+    let net = receipt["net"].as_f64().expect("net");
+    assert!((net - (fare - tick_cost - distance_cost)).abs() < 1e-9);
+    // It agrees with the books the Cash panel shows.
+    let player = &slow["companies"]["player"];
+    assert_eq!(receipt["cash_before"], 0.0);
+    assert_eq!(receipt["cash_after"], player["cash"]);
+    assert!((player["cash"].as_f64().unwrap() - net).abs() < 1e-9);
+    let first = slow["first_trips"].as_array().expect("first trips");
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0]["dwell_ticks"], 60);
+
+    // The same dispatch twice is the same run (same seed).
+    control(port, r#"{"action":"dispatch","dwell":60}"#);
+    control(port, r#"{"action":"pause"}"#);
+    let again = step_until_trips(port, 1);
+    assert_eq!(again["receipts"][0], receipt);
+    assert_eq!(again["tick"], slow["tick"]);
+    assert_eq!(again["state_sha256"], slow["state_sha256"]);
+    assert_eq!(again["first_trips"].as_array().map(Vec::len), Some(1));
+
+    // A shorter wait shortens the trip by exactly the difference, and its
+    // costs fall with it; the comparison keeps both runs.
+    control(port, r#"{"action":"dispatch","dwell":10}"#);
+    control(port, r#"{"action":"pause"}"#);
+    let quick = step_until_trips(port, 1);
+    let quick_receipt = &quick["receipts"][0];
+    assert_eq!(quick_receipt["dwell_ticks"], 10);
+    assert_eq!(
+        quick_receipt["elapsed_ticks"].as_u64().unwrap() + 50,
+        elapsed,
+        "50 ticks less waiting"
+    );
+    assert!(quick_receipt["tick_cost"].as_f64().unwrap() < tick_cost);
+    assert!(quick_receipt["net"].as_f64().unwrap() > net);
+    let waits: Vec<u64> = quick["first_trips"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|run| run["dwell_ticks"].as_u64().unwrap())
+        .collect();
+    assert_eq!(waits, [60, 10]);
+
+    // Reset keeps the dispatched wait; a bad dwell is refused and changes
+    // nothing.
+    control(port, r#"{"action":"reset"}"#);
+    assert_eq!(state(port)["route"]["dwell_ticks"], 10);
+    let before = state(port)["state_sha256"].clone();
+    for body in [
+        r#"{"action":"dispatch","dwell":601}"#,
+        r#"{"action":"dispatch","dwell":-1}"#,
+        r#"{"action":"dispatch"}"#,
+    ] {
+        let (status, response) = request(port, "POST", "/api/control", body);
+        assert_eq!(status, 400, "{body}: {}", String::from_utf8_lossy(&response));
+    }
+    assert_eq!(state(port)["state_sha256"], before);
 
     let _ = child.kill();
     let _ = child.wait();

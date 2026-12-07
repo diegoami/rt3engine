@@ -672,7 +672,7 @@ general practice, as design rules for the client:
 | [#108](https://github.com/diegoami/rt3engine/issues/108) observer stays running | defect | **Stays open as an observer defect**, fixed on its own; **the client adopts the lesson**: finished is a state (section 5) | a defect in a shipped surface is not a design proposal; the client must not repeat it |
 | [#109](https://github.com/diegoami/rt3engine/issues/109) readability | proposal | **Adopt as client design rules** (section 7); **defer the observer change**, which is not the M9 surface | the same rules serve both surfaces, but M9 gates the client |
 | [#110](https://github.com/diegoami/rt3engine/issues/110) cargo inspection | proposal | **Adopt in S8** (full list, labelled stock and price, keyboard reachable); **defer the observer change** | as #109 |
-| [#111](https://github.com/diegoami/rt3engine/issues/111) first-trip receipt | proposal | **Adopt as design element S12**, and offer it to the owner as an optional aid for C6 (below). Not a claim unless the owner adds one | it gives the owner's session a concrete, checkable moment (receipt against the headless run) without changing the gate |
+| [#111](https://github.com/diegoami/rt3engine/issues/111) first-trip receipt | proposal | **Adopt as design element S12**, and offer it to the owner as an optional aid for C6 (below). Not a claim unless the owner adds one. **Update 2026-12-07:** the owner asked for it in the observer, and it is there (`docs/evidence/observer-v1.md`, *Dispatch and the trip receipt*); the client's S12 is still design | it gives the owner's session a concrete, checkable moment (receipt against the headless run) without changing the gate |
 
 ## 9. Screen and state inventory for C2, C4 and C5
 

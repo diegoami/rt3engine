@@ -15,13 +15,103 @@ use std::time::{Duration, Instant};
 
 use engine::company::CompanyRules;
 use engine::schedule::{Schedule, Station, Stop};
-use engine::session::{Session, SessionRules};
+use engine::session::{Session, SessionRules, TripReceipt};
 use rt3_kit::rail::{self, TrackGraph};
 use rt3_kit::render;
 use serde_json::{json, Value};
 
 /// The static client, served at `/`.
 const CLIENT_HTML: &str = include_str!("observer.html");
+
+/// The longest dwell the page may dispatch, in ticks (a month is 30).
+const MAX_DWELL_TICKS: u64 = 600;
+
+/// How many earlier runs' first trips the page keeps for comparison.
+const HISTORY_LIMIT: usize = 8;
+
+/// What a session is built from: kept so a dispatch can start a fresh run
+/// with another dwell, on the same world, route, train and seed (#111).
+struct Boot {
+    world: engine::world::World,
+    path: engine::movement::Path,
+    from: Station,
+    to: Station,
+    consist: engine::schedule::Consist,
+    rules: SessionRules,
+}
+
+impl Boot {
+    /// A session at tick 0 whose train dwells `dwell` ticks at the first stop.
+    fn session(&self, dwell: u64) -> Result<Session, String> {
+        let length = self.path.length();
+        let schedule = Schedule::new(
+            vec![
+                Stop {
+                    station: self.from.clone(),
+                    distance: 0.0,
+                    dwell_ticks: dwell,
+                },
+                Stop {
+                    station: self.to.clone(),
+                    distance: length,
+                    dwell_ticks: 0,
+                },
+            ],
+            length,
+        )
+        .ok_or_else(|| "the declared schedule was rejected".to_string())?;
+        Session::new(
+            self.world.clone(),
+            self.path.clone(),
+            schedule,
+            self.consist.clone(),
+            self.rules,
+        )
+        .ok_or_else(|| "the live session was rejected".to_string())
+    }
+}
+
+/// The first trip of one run, kept to compare dwell choices on one seed.
+struct RunLine {
+    dwell: u64,
+    receipt: TripReceipt,
+}
+
+/// Everything the server changes: the session and how it is driven.
+struct Live {
+    session: Session,
+    running: bool,
+    speed: u32,
+    boot: Boot,
+    /// The first trip of each earlier run, one per dwell, oldest first.
+    history: Vec<RunLine>,
+    /// True once this run's first trip is in `history`.
+    noted: bool,
+}
+
+impl Live {
+    /// Called after the session advanced: a run at its horizon is not
+    /// running, however it got there (#108), and its first trip is kept.
+    fn settle(&mut self) {
+        if self.session.finished() {
+            self.running = false;
+        }
+        if !self.noted {
+            if let Some(first) = self.session.trip_receipts().first().filter(|r| r.trip == 1) {
+                let line = RunLine {
+                    dwell: first.dwell_ticks,
+                    receipt: first.clone(),
+                };
+                self.history.retain(|old| old.dwell != line.dwell);
+                self.history.push(line);
+                if self.history.len() > HISTORY_LIMIT {
+                    self.history.remove(0);
+                }
+                self.noted = true;
+            }
+        }
+    }
+}
 
 /// Arguments of `rt3ctl observe`.
 pub struct Observe {
@@ -155,22 +245,6 @@ fn serve(observe: Observe) -> Result<(), String> {
         .ok_or_else(|| "missing origin station record".to_string())?;
     let to = Station::from_record(&stations, 1, "Gloucester")
         .ok_or_else(|| "missing destination station record".to_string())?;
-    let schedule = Schedule::new(
-        vec![
-            Stop {
-                station: from,
-                distance: 0.0,
-                dwell_ticks: observe.dwell,
-            },
-            Stop {
-                station: to,
-                distance: path.length(),
-                dwell_ticks: 0,
-            },
-        ],
-        path.length(),
-    )
-    .ok_or_else(|| "the declared schedule was rejected".to_string())?;
     let consist = crate::company_cmd::catalogue_consist(&root)?;
     let rules = SessionRules {
         ticks_per_month: 30,
@@ -179,8 +253,15 @@ fn serve(observe: Observe) -> Result<(), String> {
         company: CompanyRules::default(),
         policy: Default::default(),
     };
-    let mut session = Session::new(world, path, schedule, consist, rules)
-        .ok_or_else(|| "the live session was rejected".to_string())?;
+    let boot = Boot {
+        world,
+        path,
+        from,
+        to,
+        consist,
+        rules,
+    };
+    let session = boot.session(observe.dwell)?;
     let png = render::encode_png(&session.world().terrain);
 
     let listener = TcpListener::bind(("127.0.0.1", observe.port))
@@ -194,28 +275,34 @@ fn serve(observe: Observe) -> Result<(), String> {
     println!("listening on http://{address}");
     let _ = std::io::stdout().flush();
 
-    let mut running = false;
-    let mut speed = 10u32;
+    let mut live = Live {
+        session,
+        running: false,
+        speed: 10,
+        boot,
+        history: Vec::new(),
+        noted: false,
+    };
     let mut accumulator = 0.0f64;
     let mut last = Instant::now();
     loop {
-        if running {
+        if live.running {
             let now = Instant::now();
-            accumulator += now.duration_since(last).as_secs_f64() * f64::from(speed);
+            accumulator += now.duration_since(last).as_secs_f64() * f64::from(live.speed);
             last = now;
             let steps = accumulator.floor() as u64;
             accumulator -= steps as f64;
             if steps > 0 {
-                session.step_ticks(steps.min(1_000));
+                live.session.step_ticks(steps.min(1_000));
             }
-            settle(&session, &mut running);
+            live.settle();
         } else {
             last = Instant::now();
             accumulator = 0.0;
         }
         match listener.accept() {
             Ok((stream, _)) => {
-                handle_connection(stream, &mut session, &mut running, &mut speed, &png);
+                handle_connection(stream, &mut live, &png);
             }
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                 std::thread::sleep(Duration::from_millis(5));
@@ -225,13 +312,7 @@ fn serve(observe: Observe) -> Result<(), String> {
     }
 }
 
-fn handle_connection(
-    mut stream: TcpStream,
-    session: &mut Session,
-    running: &mut bool,
-    speed: &mut u32,
-    png: &[u8],
-) {
+fn handle_connection(mut stream: TcpStream, live: &mut Live, png: &[u8]) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
     let mut buffer = Vec::new();
     let mut chunk = [0u8; 4096];
@@ -306,36 +387,13 @@ fn handle_connection(
             respond(&mut stream, "200 OK", "image/png", png);
         }
         ("GET", "/api/state") => {
-            let state = json!({
-                "tick": session.tick(),
-                "month": session.month(),
-                "months": session.horizon_months(),
-                "horizon_ticks": session.horizon_ticks(),
-                "running": *running && !session.finished(),
-                "finished": session.finished(),
-                "speed": *speed,
-                "companies": {
-                    "player": company_json(session.player()),
-                    "competitor": company_json(session.competitor()),
-                },
-                "trains": {
-                    "player": train_json(session.player_train()),
-                    "competitor": train_json(session.competitor_train()),
-                },
-                "cargo": session.cargo().iter().map(|cargo| json!({
-                    "name": cargo.name,
-                    "stock": cargo.stock,
-                    "price": cargo.price,
-                })).collect::<Vec<_>>(),
-                "state_sha256": hex(&session.state_digest()),
-            });
-            respond_json(&mut stream, "200 OK", &state);
+            respond_json(&mut stream, "200 OK", &state_json(live));
         }
-        ("POST", "/api/control") => match control(body, session, running, speed) {
+        ("POST", "/api/control") => match control(body, live) {
             Ok(()) => respond_json(
                 &mut stream,
                 "200 OK",
-                &json!({"ok": true, "tick": session.tick(), "state_sha256": hex(&session.state_digest())}),
+                &json!({"ok": true, "tick": live.session.tick(), "state_sha256": hex(&live.session.state_digest())}),
             ),
             Err(message) => respond_json(
                 &mut stream,
@@ -357,20 +415,75 @@ fn handle_connection(
     }
 }
 
-/// A session at its horizon is not running, however it got there (autoplay,
-/// `step`) and whatever asks it to start (#108).
-fn settle(session: &Session, running: &mut bool) {
-    if session.finished() {
-        *running = false;
-    }
+/// The JSON snapshot `GET /api/state` serves.
+fn state_json(live: &Live) -> Value {
+    let session = &live.session;
+    let schedule = session.schedule();
+    let rules = session.rules().company;
+    let label = |stop: Option<&Stop>| stop.map(|stop| stop.station.label.clone());
+    json!({
+        "tick": session.tick(),
+        "month": session.month(),
+        "months": session.horizon_months(),
+        "horizon_ticks": session.horizon_ticks(),
+        "running": live.running && !session.finished(),
+        "finished": session.finished(),
+        "speed": live.speed,
+        "companies": {
+            "player": company_json(session.player()),
+            "competitor": company_json(session.competitor()),
+        },
+        "trains": {
+            "player": train_json(session.player_train()),
+            "competitor": train_json(session.competitor_train()),
+        },
+        // The player's route and what a trip is paid and charged (#111).
+        // The labels are declared, not read from the save's station records.
+        "route": {
+            "from": label(schedule.stops.first()),
+            "to": label(schedule.stops.last()),
+            "length": session.path().length(),
+            "dwell_ticks": schedule.stops.first().map_or(0, |stop| stop.dwell_ticks),
+            "max_dwell_ticks": MAX_DWELL_TICKS,
+            "cars": session.player_consist().car_count(),
+            "locomotive": session.player_consist().locomotive.clone(),
+        },
+        "rules": {
+            "fare_per_car_trip": rules.fare_per_car_trip,
+            "cost_per_tick": rules.cost_per_tick,
+            "cost_per_unit": rules.cost_per_unit,
+        },
+        "receipts": session.trip_receipts().iter().rev().take(8).rev().map(receipt_json).collect::<Vec<_>>(),
+        "first_trips": live.history.iter().map(|line| receipt_json(&line.receipt)).collect::<Vec<_>>(),
+        "cargo": session.cargo().iter().map(|cargo| json!({
+            "name": cargo.name,
+            "stock": cargo.stock,
+            "price": cargo.price,
+        })).collect::<Vec<_>>(),
+        "state_sha256": hex(&session.state_digest()),
+    })
 }
 
-fn control(
-    body: &[u8],
-    session: &mut Session,
-    running: &mut bool,
-    speed: &mut u32,
-) -> Result<(), String> {
+fn receipt_json(receipt: &TripReceipt) -> Value {
+    json!({
+        "trip": receipt.trip,
+        "arrived_tick": receipt.arrived_tick,
+        "elapsed_ticks": receipt.elapsed_ticks,
+        "from": receipt.from,
+        "to": receipt.to,
+        "dwell_ticks": receipt.dwell_ticks,
+        "cars": receipt.cars,
+        "distance": receipt.distance,
+        "fare": receipt.fare,
+        "tick_cost": receipt.tick_cost,
+        "distance_cost": receipt.distance_cost,
+        "net": receipt.net(),
+        "cash_before": receipt.cash_before,
+        "cash_after": receipt.cash_after,
+    })
+}
+
+fn control(body: &[u8], live: &mut Live) -> Result<(), String> {
     let value: Value =
         serde_json::from_slice(body).map_err(|error| format!("bad JSON: {error}"))?;
     let action = value
@@ -384,21 +497,39 @@ fn control(
                 .and_then(Value::as_u64)
                 .unwrap_or(1)
                 .clamp(1, 1_000);
-            session.step_ticks(ticks);
-            settle(session, running);
+            live.session.step_ticks(ticks);
+            live.settle();
         }
-        "reset" => session.reset(),
+        "reset" => {
+            live.session.reset();
+            live.noted = false;
+        }
+        "dispatch" => {
+            // A new run from tick 0, same world, route, train and seed, with
+            // the chosen dwell at the first stop; it starts running.
+            let dwell = value
+                .get("dwell")
+                .and_then(Value::as_u64)
+                .ok_or_else(|| "dispatch needs a dwell in ticks".to_string())?;
+            if dwell > MAX_DWELL_TICKS {
+                return Err(format!("dwell is at most {MAX_DWELL_TICKS} ticks"));
+            }
+            live.session = live.boot.session(dwell)?;
+            live.noted = false;
+            live.running = true;
+            live.settle();
+        }
         "start" => {
-            *running = true;
-            settle(session, running);
+            live.running = true;
+            live.settle();
         }
-        "pause" => *running = false,
+        "pause" => live.running = false,
         "speed" => {
             let value = value
                 .get("value")
                 .and_then(Value::as_u64)
                 .ok_or_else(|| "speed has no value".to_string())?;
-            *speed = u32::try_from(value.clamp(1, 120)).unwrap_or(10);
+            live.speed = u32::try_from(value.clamp(1, 120)).unwrap_or(10);
         }
         other => return Err(format!("unknown control {other}")),
     }
