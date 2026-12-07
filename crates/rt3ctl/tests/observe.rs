@@ -439,7 +439,10 @@ fn observer_dispatches_with_a_dwell_and_explains_the_first_trip() {
     assert_eq!(receipt["to"], route["to"]);
     assert_eq!(receipt["dwell_ticks"], 60);
     let elapsed = receipt["elapsed_ticks"].as_u64().expect("elapsed");
-    assert!(elapsed > 60, "the elapsed ticks include the wait: {elapsed}");
+    assert!(
+        elapsed > 60,
+        "the elapsed ticks include the wait: {elapsed}"
+    );
     let cars = receipt["cars"].as_f64().expect("cars");
     let fare = receipt["fare"].as_f64().expect("fare");
     let tick_cost = receipt["tick_cost"].as_f64().expect("tick cost");
@@ -502,7 +505,12 @@ fn observer_dispatches_with_a_dwell_and_explains_the_first_trip() {
         r#"{"action":"dispatch"}"#,
     ] {
         let (status, response) = request(port, "POST", "/api/control", body);
-        assert_eq!(status, 400, "{body}: {}", String::from_utf8_lossy(&response));
+        assert_eq!(
+            status,
+            400,
+            "{body}: {}",
+            String::from_utf8_lossy(&response)
+        );
     }
     assert_eq!(state(port)["state_sha256"], before);
 

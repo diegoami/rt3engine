@@ -1355,7 +1355,9 @@ impl Session {
             }
             if player {
                 let stops = &train.schedule.stops;
-                let label = |stop: Option<&Stop>| stop.map_or_else(String::new, |s| s.station.label.clone());
+                let label = |stop: Option<&Stop>| {
+                    stop.map_or_else(String::new, |s| s.station.label.clone())
+                };
                 let receipt = TripReceipt {
                     trip: company.trips,
                     arrived_tick: self.tick,
