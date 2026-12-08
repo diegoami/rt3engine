@@ -449,6 +449,20 @@ pub enum Refusal {
     Buy(BuyRefusal),
 }
 
+impl Refusal {
+    /// The reason's name, as the message area shows it: the track model's
+    /// own for a refused build, otherwise the order's reason.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Refusal::HorizonNotRaised { .. } => "HorizonNotRaised",
+            Refusal::Track(reason) => reason.name(),
+            Refusal::Dispatch(reason) => reason.name(),
+            Refusal::Undo(reason) => reason.name(),
+            Refusal::Buy(reason) => reason.name(),
+        }
+    }
+}
+
 /// Checks a `BuyTrain` as [`Session::apply`] would: the M6 name rules
 /// (`orders-v1.md`), the locomotive first, then the cars in order. It
 /// depends on nothing in the session.
@@ -472,6 +486,16 @@ pub enum BuyRefusal {
     BadCarName { index: usize },
 }
 
+impl BuyRefusal {
+    /// The reason's name, as the message area shows it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            BuyRefusal::BadLocomotiveName => "BadLocomotiveName",
+            BuyRefusal::BadCarName { .. } => "BadCarName",
+        }
+    }
+}
+
 /// Why a `RemoveLastBuild` was refused, in the order the session checks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UndoRefusal {
@@ -480,6 +504,16 @@ pub enum UndoRefusal {
     /// The train's dispatched route runs along the last path (design
     /// section 4, `RT3.lng` 423).
     TrainOnTrack { train: usize },
+}
+
+impl UndoRefusal {
+    /// The reason's name, as the message area shows it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            UndoRefusal::NothingToRemove => "NothingToRemove",
+            UndoRefusal::TrainOnTrack { .. } => "TrainOnTrack",
+        }
+    }
 }
 
 /// Why an `AssignSchedule` was refused (design section 4, *Dispatch*), in
@@ -497,6 +531,19 @@ pub enum DispatchRefusal {
     StopsOnDifferentChains { station: usize },
     /// Stop `index` is at the same point as the stop before it.
     RepeatedStop { index: usize },
+}
+
+impl DispatchRefusal {
+    /// The reason's name, as the message area shows it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            DispatchRefusal::UnknownTrain { .. } => "UnknownTrain",
+            DispatchRefusal::TooFewStops { .. } => "TooFewStops",
+            DispatchRefusal::StopNotOnChain { .. } => "StopNotOnChain",
+            DispatchRefusal::StopsOnDifferentChains { .. } => "StopsOnDifferentChains",
+            DispatchRefusal::RepeatedStop { .. } => "RepeatedStop",
+        }
+    }
 }
 
 /// Declared: the movement-path id of a built vertex is this base plus the

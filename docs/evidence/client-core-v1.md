@@ -209,6 +209,36 @@ the session's path, a core that did not adopt drafts it and only the session
 refuses, and after an undo both accept the same drawing again; without the
 adoption it goes red. The contract is on `ClientCore`'s documentation too.
 
+## The message table (#144)
+
+`client_core::messages::TABLE` is the `id → reason` table of the design's
+section 6. A row names a reason (an engine refusal's `name()`, the client's
+`NoCompany`, or a label) and gives either an `RT3.lng` string id with how
+close it is, or the client's own English:
+
+| Kind | Rows |
+|---|---|
+| Same condition (`Fit::Same`) | `NoCompany` 335, `TrainOnTrack` 423, and the labels `UndoTip` 2044, `UndoLabel` 3451, `RotateMapClockwise` 1803, `RotateMapCounterclockwise` 1804, `RadarClick` 1783, `GradeLegend` 2857, `RotateBuildingAuto` 2207, `RotateBuildingKeys` 2208 |
+| Nearest original (`Fit::Near`) | `InWater` 737 (the original refuses a track that begins or ends in water), `Unconnected` 2575 (the original lets a first track stand alone), `TooFewStops` and `StopsOnDifferentChains` 1355 (worded for buying a train), `StopNotOnChain` 3091 |
+| The client's own (`Source::Own`) | `OutsideMap`, `CrossesFootprint`, `TooSteep`, `TooSharp`, `TooShort`, `TooLong`, `SelfOverlap`, `JunctionUnsupported`, `LoopUnsupported`, `JoinMismatch`, `HorizonNotRaised`, `NothingToRemove`, `UnknownTrain`, `RepeatedStop`, `BadLocomotiveName`, `BadCarName` |
+
+The table holds ids and the client's own strings only; the original text is
+read from the installation at run time and is never committed. The strings
+were found by reading `RT3.lng` for the condition each refusal states; where
+a refusal has no equivalent (a keyword search of the file found no message
+for a bend that is too sharp, a segment that is too steep or track that
+crosses a building, only the `Invalid building location` texts, 190 to 2906,
+for placing a building), the row is the client's. That is a search, not a
+proof that the original has none: the table can gain a row if one turns up. The generic *You are unable to place your
+track at that location* (2941) is available as a lead line; no row uses it.
+
+`tests/messages.rs` checks that every engine refusal has a row and no row is
+stale (the four refusal enums carry a `name()` for it), and, install-backed
+(`RT3_HOME`, self-skipping), that every original id exists in `RT3.lng` with
+the placeholder count its row expects. It goes red on an id the file does not
+have and on a row whose string takes arguments the table does not. The table
+has 31 rows, 15 of them original ids.
+
 ## Not in this slice
 
 `NoCompany`, panels, the scene builder and the host's persistence (C4), with

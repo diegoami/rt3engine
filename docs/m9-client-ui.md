@@ -641,7 +641,7 @@ in section 10, item 4.
   `InWater`, 335 for `NoCompany`, 423 for `TrainOnTrack`. Reasons the original
   does not express, such as `CrossesFootprint`, every `declared` badge and the
   digest toast, use the client's own English strings, marked as such in the
-  table. Copies of original strings are never committed.
+  table. Copies of original strings are never committed. The table is `client_core::messages::TABLE` (#144).
 - Messages name the object, its type and its provenance, for example "track
   crosses VictorianStationMed (declared extent)". The player can then tell an
   engine rule from an uncertain decode.
