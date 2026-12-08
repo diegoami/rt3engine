@@ -35,7 +35,7 @@ editor/oracle session, **L** a multi-change program. All estimates are
 | G7 | Station, industry and city economy state for info panels | none (panels show the declared economy) | L | [#141](https://github.com/diegoami/rt3engine/issues/141) |
 | G8 | Original track-laying rules: grade, curvature, cost, snapping, station auto-orientation | none (the declared model is the M9 promise) | L | [#142](https://github.com/diegoami/rt3engine/issues/142) |
 | G9 | UI asset formats: `.win`, `.imb`, DDS, the 2D building sprites | none (M9 draws its own) | M–L | [#143](https://github.com/diegoami/rt3engine/issues/143) |
-| G10 | `RT3.lng` string-ID map for client messages | none (own strings work) | S | [#144](https://github.com/diegoami/rt3engine/issues/144) |
+| G10 | `RT3.lng` string-ID map for client messages (closed, #144) | none (own strings work) | S | [#144](https://github.com/diegoami/rt3engine/issues/144) |
 | G11 | Terrain surface: water, per-cell arrays, trees, ground types | none (C4 shades by height; water by the declared rule) | M | [#145](https://github.com/diegoami/rt3engine/issues/145) |
 | G12 | Session digest coverage: the client's orders (AI schedule, PR #150; one horizon, order ticks and the hashed order list; **done**, session version 3) | none (met) | S | [#147](https://github.com/diegoami/rt3engine/issues/147) |
 
@@ -327,6 +327,13 @@ gap on a claim's critical path.
   miss an ID whose arguments the client cannot fill. Not RE in
   the strict sense; labelled `re` because it reads original data.
 - **Blocks:** none. Own strings are the fallback.
+- **Closed (#144):** `client_core::messages::TABLE` maps each engine refusal,
+  the client's `NoCompany` and the labels the design cites to an `RT3.lng`
+  string id or to the client's own English
+  ([client-core evidence](evidence/client-core-v1.md#the-message-table-144)).
+  The install-backed test checks that every id exists with the placeholder
+  count the table expects. The host's message area still shows the `Debug`
+  form of a reason until it reads the table.
 
 ## G11 — terrain surface
 
