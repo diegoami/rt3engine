@@ -174,6 +174,10 @@ gap on a claim's critical path.
     follow local −Z, by the side on which the joined saves put each type's
     track (14 types compared; G2)
     ([footprint grid](evidence/typed-formats-v1.md#building-footprint-grid)).
+- **Bound, 2026-12-08:** the shipped placements allow at most about 1.8 to
+  2.3 world units per sample, and contradict the declared extents:
+  94 pairs of shipped houses stand closer than the 92 units a declared house
+  is wide, and 16 pairs of works closer than the 184 of a declared works ([building-extent-bound](evidence/building-extent-bound-v1.md)).
 - **Still open:** the size of a sample in world units. A per-type fit of
   track distance against the lane's row gives about 2.19 units per sample
   with residuals up to 17.9 units, so no single affine map fits and no
