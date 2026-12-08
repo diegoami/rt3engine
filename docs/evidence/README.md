@@ -73,6 +73,9 @@ steps and result slots of the owner's native Windows run of the offscreen
 command and of the live window are in [m9-windows-run.md](m9-windows-run.md);
 the window host, its input translation and its `minifb` dependency are in
 [rt3play-v1.md](rt3play-v1.md).
+What the shipped placements say about a footprint sample's size (an upper
+bound, and a contradiction of the declared extents) is in
+[building-extent-bound-v1.md](building-extent-bound-v1.md).
 Milestone 3 adds map findings; later milestones add save
 findings, each with its producer command and method note (Ghidra address,
 oracle session, or both).
