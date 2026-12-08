@@ -76,6 +76,10 @@ the window host, its input translation and its `minifb` dependency are in
 What the shipped placements say about a footprint sample's size (an upper
 bound, and a contradiction of the declared extents) is in
 [building-extent-bound-v1.md](building-extent-bound-v1.md).
+What the original's own track says about the declared grade and turn limits
+(the grade limit is contradicted, the turn limit is not) is in
+[track-limits-corpus-v1.md](track-limits-corpus-v1.md), produced by
+`cargo run -p rt3ctl --example track_limits`.
 Milestone 3 adds map findings; later milestones add save
 findings, each with its producer command and method note (Ghidra address,
 oracle session, or both).
