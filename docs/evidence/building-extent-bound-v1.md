@@ -62,15 +62,23 @@ of shipped buildings that are neither houses nor stations stand closer than
 the 184 units their declared 92 half extents make them wide, the nearest at
 102.9 (a `RetailSml` and a `CommercialM02` in `b1.gms`).
 
-## What this changes, and what it does not
+## What this changed (2026-12-09)
 
-- It does not change the engine. The declared table stays, tagged `declared`,
-  until a design choice replaces it: per-type extents from the grid at a
-  declared scale (about 2.19, or 92 / 48 ≈ 1.92 if a 48-sample tile is one
-  terrain cell, which the bound also allows) are the candidate, and the
-  houses would shrink to about 40 × 35 units. That change moves what
-  `CrossesFootprint` refuses and what the client draws, so it is the
-  owner's to decide.
-- It does not close #137: the sample's size, the grid's origin and axis
-  directions and the meaning of the values 2 and 3 remain open, and the
-  loader's consumers have not been read.
+The owner decided to replace the declared table with per-type extents from
+the grid at a declared scale: `engine::site::Extents` reads
+`Data/BuildingTypes`, `SAMPLE_UNITS = 92 / 48` (the 48-sample tile is one
+terrain cell, a little under the 2.19 of the per-type fit, inside the 1.8 to
+2.3 bound), each footprint a centred rectangle of the obstacle samples, still
+tagged `declared`. A house is now about 38 × 31 units (it was 92 × 92) and
+the largest works are bigger than before (the port is 274 × 213 half units).
+That moves what `CrossesFootprint` refuses and what the client draws.
+
+One check of the scale against the original's own track: in `b1.gms`, 2 of
+the 61 saved track pieces had a corner inside a footprint of the old table
+(the original laid track through a rectangle the table called solid); under
+the grid extents none does. A saved station's own track stays clear (the
+install-backed `the_booted_session_keeps_track_out_of_the_saves_buildings`).
+
+It does not close #137: the sample's size, the grid's origin and axis
+directions and the meaning of the values 2 and 3 remain open, and the
+loader's consumers have not been read.

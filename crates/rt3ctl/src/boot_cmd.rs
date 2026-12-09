@@ -436,9 +436,9 @@ pub(crate) fn start_session(
         company: CompanyRules::default(),
         policy: CompetitorPolicy::default(),
     };
-    let site = engine::site::site_from_save(bytes).ok_or_else(|| {
-        StartFailure::Other(format!("{label}: the save's building markers do not read"))
-    })?;
+    let site = engine::site::site_from_save(bytes, &engine::site::Extents::load(root)).ok_or_else(
+        || StartFailure::Other(format!("{label}: the save's building markers do not read")),
+    )?;
     let started = match (stops, &saved) {
         (Some(stops), Some(saved)) => Session::from_save_with_resolved_consist(
             save,
