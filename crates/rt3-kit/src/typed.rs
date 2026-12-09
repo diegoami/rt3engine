@@ -259,6 +259,16 @@ impl FootprintGrid {
         })
     }
 
+    /// A grid of `rows × cols` row-major samples, for a caller that builds
+    /// one (a test or a scenario). `None` when the count does not match.
+    pub fn from_samples(rows: usize, cols: usize, samples: Vec<u8>) -> Option<FootprintGrid> {
+        (samples.len() == rows * cols && samples.iter().all(|&v| v < 16)).then_some(FootprintGrid {
+            rows,
+            cols,
+            samples,
+        })
+    }
+
     /// Rows: `dims.1 × dims.2`.
     pub fn rows(&self) -> usize {
         self.rows

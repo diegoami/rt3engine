@@ -2,11 +2,15 @@
 //! imply (#206, claim C5).
 //!
 //! A building's position and heading are decoded (`docs/evidence/gmp-building-markers-v1.md`);
-//! its extent is not (gap G3), so every footprint here is a rectangle from
-//! the **declared per-family table** below and carries
-//! [`Provenance::Declared`]. The table is a design choice, not a measurement:
-//! changing a number changes which paths a session refuses, so it is one
-//! place, named, and tested.
+//! its extent is not (gap G3), so every footprint here is a rectangle that
+//! carries [`Provenance::Declared`]. Its half extents come from the
+//! building type's own footprint grid (`.bty`, *typed formats*) at the
+//! **declared scale** [`SAMPLE_UNITS`], and from the declared per-family table
+//! below when no grid is loaded or the type has none (decision of the owner,
+//! 2026-12-09, after the shipped placements contradicted the table:
+//! `docs/evidence/building-extent-bound-v1.md`). The scale and the table are
+//! design choices, not measurements: changing a number changes which paths a
+//! session refuses, so each is one place, named, and tested.
 //!
 //! Trackside buildings are left out. A saved station is the target a path
 //! joins, and the original's connection points are not decoded (G2, G8); a
@@ -15,15 +19,120 @@
 //! track itself: the fixture's tower lies on a saved piece. Station buildings
 //! are the ones whose type name contains `Station`.
 
+use std::collections::HashMap;
+use std::path::Path;
+
 use rt3_kit::buildings::{read, read_markers, BuildingMarker};
+use rt3_kit::typed::{scan_family, BuildingType, FootprintGrid};
 
 use crate::track::{Footprint, Provenance, TrackSite, WorldPoint};
 
-/// Half extents of a house (one terrain cell square), in world units.
+/// Half extents of a house (one terrain cell square), in world units. The
+/// fallback when no footprint grid is loaded for a house type.
 pub const HOUSE_HALF: [f64; 2] = [46.0, 46.0];
 /// Half extents of every other building: industries, farms, commerce, the
-/// church and the port (two terrain cells square).
+/// church and the port (two terrain cells square). The fallback when no
+/// footprint grid is loaded for the type.
 pub const WORKS_HALF: [f64; 2] = [92.0, 92.0];
+
+/// Declared: world units per footprint-grid sample. A grid tile is 48
+/// samples across and the declared model takes a tile to be one terrain cell
+/// (92 units). The shipped placements bound a sample at 1.8 to 2.3 units
+/// under every heading reading (`building-extent-bound-v1.md`); 92 / 48 is
+/// inside that and a little under the 2.19 of the per-type fit, so a
+/// footprint is no larger than the original's.
+pub const SAMPLE_UNITS: f64 = 92.0 / 48.0;
+
+/// The grid values that are obstacles: 1 to 3. Value 4 is the track lane,
+/// which a path may cross.
+const OBSTACLE_VALUES: std::ops::RangeInclusive<u8> = 1..=3;
+
+/// The half extents along local X (columns) and Z (rows) of the rectangle
+/// about the grid's centre that holds every obstacle sample, in world units
+/// at [`SAMPLE_UNITS`]. `None` when the grid has no obstacle sample.
+pub fn grid_half_extent(grid: &FootprintGrid) -> Option<[f64; 2]> {
+    let (rows, cols) = (grid.rows() as f64, grid.cols() as f64);
+    let mut half = [0.0_f64; 2];
+    let mut any = false;
+    for row in 0..grid.rows() {
+        for col in 0..grid.cols() {
+            if grid
+                .get(row, col)
+                .is_some_and(|v| OBSTACLE_VALUES.contains(&v))
+            {
+                any = true;
+                // The far edge of the sample from the centre.
+                let (c, r) = (col as f64, row as f64);
+                half[0] = half[0].max((c - cols / 2.0).abs().max((c + 1.0 - cols / 2.0).abs()));
+                half[1] = half[1].max((r - rows / 2.0).abs().max((r + 1.0 - rows / 2.0).abs()));
+            }
+        }
+    }
+    any.then(|| [half[0] * SAMPLE_UNITS, half[1] * SAMPLE_UNITS])
+}
+
+/// Half extents by saved building type name, from the footprint grids; a
+/// type without an entry takes the declared family table.
+#[derive(Debug, Clone, Default)]
+pub struct Extents {
+    half: HashMap<String, [f64; 2]>,
+}
+
+impl Extents {
+    /// No grids: every type takes the declared family table.
+    pub fn declared() -> Extents {
+        Extents::default()
+    }
+
+    /// The extents of the loaded building types. A record is known by the
+    /// third name in its header, the one markers carry (`Coalmine` for
+    /// `Coal Mine.bty`); a name two records share is dropped, so an
+    /// ambiguous type falls back to the table.
+    pub fn from_building_types(records: &[(String, BuildingType)]) -> Extents {
+        let mut half: HashMap<String, Option<[f64; 2]>> = HashMap::new();
+        for (_, record) in records {
+            let extent = record.grid.as_ref().and_then(grid_half_extent);
+            half.entry(record.names[2].clone())
+                .and_modify(|known| *known = None)
+                .or_insert(extent);
+        }
+        Extents {
+            half: half
+                .into_iter()
+                .filter_map(|(name, extent)| Some((name, extent?)))
+                .collect(),
+        }
+    }
+
+    /// Reads `Data/BuildingTypes/*.bty` under the installation `home`;
+    /// declared extents when the directory does not read.
+    pub fn load(home: &Path) -> Extents {
+        let scan = scan_family(
+            &home.join("Data").join("BuildingTypes"),
+            "bty",
+            BuildingType::parse,
+        );
+        Extents::from_building_types(&scan.records)
+    }
+
+    /// The half extents for a building type.
+    pub fn half_extent(&self, building_type: &str) -> [f64; 2] {
+        self.half
+            .get(building_type)
+            .copied()
+            .unwrap_or_else(|| declared_half_extent(building_type))
+    }
+
+    /// How many types have a grid extent.
+    pub fn len(&self) -> usize {
+        self.half.len()
+    }
+
+    /// Whether no type has a grid extent.
+    pub fn is_empty(&self) -> bool {
+        self.half.is_empty()
+    }
+}
 
 /// Whether a building type is a station building.
 pub fn is_station(building_type: &str) -> bool {
@@ -36,8 +145,8 @@ pub fn is_trackside(building_type: &str) -> bool {
     is_station(building_type) || matches!(building_type, "ServiceTower" | "Maintenance")
 }
 
-/// The declared half extents along a building's local X and Z axes, by the
-/// family its type name belongs to.
+/// The declared fallback half extents along a building's local X and Z
+/// axes, by the family its type name belongs to.
 pub fn declared_half_extent(building_type: &str) -> [f64; 2] {
     match building_type {
         name if name.contains("House") => HOUSE_HALF,
@@ -65,7 +174,7 @@ pub fn rectangle(centre: WorldPoint, heading: f64, half: [f64; 2]) -> Vec<WorldP
 
 /// The footprint of one marker: `None` for a trackside building or a marker
 /// with a non-finite position or heading.
-pub fn footprint(marker: &BuildingMarker) -> Option<Footprint> {
+pub fn footprint(marker: &BuildingMarker, extents: &Extents) -> Option<Footprint> {
     // The saved type name is NUL-terminated.
     let building_type = String::from_utf8_lossy(marker.fields[0])
         .trim_end_matches('\0')
@@ -79,7 +188,7 @@ pub fn footprint(marker: &BuildingMarker) -> Option<Footprint> {
     {
         return None;
     }
-    let polygon = rectangle(centre, heading, declared_half_extent(&building_type));
+    let polygon = rectangle(centre, heading, extents.half_extent(&building_type));
     Some(Footprint {
         slot: marker.slot,
         building_type,
@@ -91,11 +200,14 @@ pub fn footprint(marker: &BuildingMarker) -> Option<Footprint> {
 /// The site a save implies: a declared footprint for each non-station
 /// building marker, in record order, and no station points. `None` when the
 /// save's building collection or marker stream does not read.
-pub fn site_from_save(bytes: &[u8]) -> Option<TrackSite> {
+pub fn site_from_save(bytes: &[u8], extents: &Extents) -> Option<TrackSite> {
     let collection = read(bytes)?;
     let markers = read_markers(bytes, &collection)?;
     Some(TrackSite {
-        footprints: markers.iter().filter_map(footprint).collect(),
+        footprints: markers
+            .iter()
+            .filter_map(|marker| footprint(marker, extents))
+            .collect(),
         stations: Vec::new(),
     })
 }
@@ -115,6 +227,138 @@ mod tests {
         assert_eq!(declared_half_extent("ClpbrdHouse08"), HOUSE_HALF);
         assert_eq!(declared_half_extent("Coalmine"), WORKS_HALF);
         assert_eq!(declared_half_extent("Church"), WORKS_HALF);
+    }
+
+    fn grid(rows: usize, cols: usize, occupied: &[(usize, usize, u8)]) -> FootprintGrid {
+        let mut samples = vec![0u8; rows * cols];
+        for &(row, col, value) in occupied {
+            samples[row * cols + col] = value;
+        }
+        FootprintGrid::from_samples(rows, cols, samples).unwrap()
+    }
+
+    /// The rectangle is about the grid's centre and holds every obstacle
+    /// sample: an off-centre block takes the farther edge on each side.
+    #[test]
+    fn a_grid_gives_a_centred_rectangle_that_holds_its_obstacles() {
+        // 4 rows by 6 columns, centre at (2, 3). Columns 1..=2 and rows 0..=0
+        // occupied: far column edge 3 - 1 = 2 samples, far row edge 2 - 0 = 2.
+        let off_centre = grid(4, 6, &[(0, 1, 1), (0, 2, 2)]);
+        let [x, z] = grid_half_extent(&off_centre).unwrap();
+        assert!((x - 2.0 * SAMPLE_UNITS).abs() < 1e-9, "{x}");
+        assert!((z - 2.0 * SAMPLE_UNITS).abs() < 1e-9, "{z}");
+        // A block on the far side of centre takes its far edge there.
+        let far = grid(4, 6, &[(3, 5, 3)]);
+        let [x, z] = grid_half_extent(&far).unwrap();
+        assert!((x - 3.0 * SAMPLE_UNITS).abs() < 1e-9, "{x}");
+        assert!((z - 2.0 * SAMPLE_UNITS).abs() < 1e-9, "{z}");
+    }
+
+    /// The lane (value 4) and unused samples are not obstacles.
+    #[test]
+    fn the_lane_is_not_an_obstacle() {
+        let lane_only = grid(4, 6, &[(1, 0, 4), (1, 5, 4)]);
+        assert_eq!(grid_half_extent(&lane_only), None);
+        let with_house = grid(4, 6, &[(1, 0, 4), (1, 5, 4), (2, 3, 1)]);
+        let [x, z] = grid_half_extent(&with_house).unwrap();
+        assert!((x - SAMPLE_UNITS).abs() < 1e-9 && (z - SAMPLE_UNITS).abs() < 1e-9);
+    }
+
+    fn record(name: &str, grid: Option<FootprintGrid>) -> (String, BuildingType) {
+        (
+            format!("{name}.bty"),
+            BuildingType {
+                names: [
+                    name.to_owned(),
+                    name.to_owned(),
+                    name.to_owned(),
+                    String::new(),
+                    String::new(),
+                    String::new(),
+                ],
+                dims: (1, 1, 2),
+                u32s: [0; 4],
+                u16s: [0; 2],
+                blob_len: 0,
+                grid,
+                record_len: 0,
+            },
+        )
+    }
+
+    /// A type with a grid takes its grid's extent, one without (or a name two
+    /// records share) takes the declared family table.
+    #[test]
+    fn a_footprint_takes_its_types_grid_extent_or_the_family_table() {
+        let small = grid(4, 6, &[(2, 3, 1)]);
+        let extents = Extents::from_building_types(&[
+            record("TudorHouse02", Some(small)),
+            record("Coalmine", None),
+            record("Twin", Some(grid(4, 6, &[(2, 3, 1)]))),
+            record("Twin", Some(grid(4, 6, &[(2, 3, 1)]))),
+        ]);
+        assert_eq!(extents.len(), 1);
+        assert_eq!(
+            extents.half_extent("TudorHouse02"),
+            [SAMPLE_UNITS, SAMPLE_UNITS]
+        );
+        assert_eq!(extents.half_extent("Coalmine"), WORKS_HALF);
+        assert_eq!(extents.half_extent("Twin"), WORKS_HALF);
+        assert_eq!(extents.half_extent("TudorHouse99"), HOUSE_HALF);
+        let house = footprint(
+            &marker(b"TudorHouse02\0", [920.0, 5.0, 1840.0], 0.0),
+            &extents,
+        )
+        .unwrap();
+        assert!(close(
+            house.polygon[0],
+            [920.0 - SAMPLE_UNITS, 1840.0 - SAMPLE_UNITS]
+        ));
+        assert_eq!(house.provenance, Provenance::Declared);
+    }
+
+    /// Against the installation: the grids give every house a smaller extent
+    /// than the declared table, the works a bound that is not the table's,
+    /// and each non-trackside building of the saves resolves to a grid.
+    #[test]
+    fn the_installation_grids_resolve_the_saves_buildings() {
+        let Some(home) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+            eprintln!("RT3_HOME unset; skipping the installation grid extents");
+            return;
+        };
+        let extents = Extents::load(&home);
+        assert!(extents.len() > 100, "types with a grid: {}", extents.len());
+        for house in ["TudorHouse01", "VictorianHouse07", "ClpbrdHouse08"] {
+            let [x, z] = extents.half_extent(house);
+            assert!(x < HOUSE_HALF[0] && z < HOUSE_HALF[1], "{house}: {x} x {z}");
+            assert!(x > 10.0 && z > 10.0, "{house}: {x} x {z}");
+        }
+        assert_ne!(extents.half_extent("Coalmine"), WORKS_HALF);
+        for var in [
+            "RT3_TRACK_SAVE",
+            "RT3_CONTROL_SAVE",
+            "RT3_CONTROL_SAVE_2",
+            "RT3_SAVE",
+        ] {
+            let Some(save) = std::env::var_os(var) else {
+                continue;
+            };
+            let bytes = std::fs::read(save).unwrap();
+            let collection = read(&bytes).unwrap();
+            for marker in read_markers(&bytes, &collection).unwrap() {
+                let name = String::from_utf8_lossy(marker.fields[0])
+                    .trim_end_matches('\0')
+                    .to_owned();
+                if is_trackside(&name) {
+                    continue;
+                }
+                let [x, z] = extents.half_extent(&name);
+                assert!(
+                    extents.half.contains_key(&name),
+                    "{var}: {name} has no grid extent (fell back to {x} x {z})"
+                );
+            }
+        }
     }
 
     #[test]
@@ -151,16 +395,29 @@ mod tests {
     /// the name without it, and so does the refusal's `building_type`.
     #[test]
     fn a_saved_name_is_read_without_its_terminator() {
-        let house = footprint(&marker(b"TudorHouse02\0", [920.0, 5.0, 1840.0], 0.0)).unwrap();
+        let house = footprint(
+            &marker(b"TudorHouse02\0", [920.0, 5.0, 1840.0], 0.0),
+            &Extents::declared(),
+        )
+        .unwrap();
         assert_eq!(house.building_type, "TudorHouse02");
         assert_eq!(house.slot, 7);
+        let none = Extents::declared();
         assert_eq!(house.provenance, Provenance::Declared);
         assert!(close(house.polygon[0], [874.0, 1794.0]));
         assert!(close(house.polygon[2], [966.0, 1886.0]));
-        assert!(footprint(&marker(b"ServiceTower\0", [920.0, 5.0, 1840.0], 0.0)).is_none());
-        assert!(footprint(&marker(b"VictorianStationMed\0", [920.0, 5.0, 1840.0], 0.0)).is_none());
-        assert!(footprint(&marker(b"Coalmine\0", [f32::NAN, 5.0, 1840.0], 0.0)).is_none());
-        assert!(footprint(&marker(b"Coalmine\0", [920.0, 5.0, 1840.0], f32::INFINITY)).is_none());
+        assert!(footprint(&marker(b"ServiceTower\0", [920.0, 5.0, 1840.0], 0.0), &none).is_none());
+        assert!(footprint(
+            &marker(b"VictorianStationMed\0", [920.0, 5.0, 1840.0], 0.0),
+            &none
+        )
+        .is_none());
+        assert!(footprint(&marker(b"Coalmine\0", [f32::NAN, 5.0, 1840.0], 0.0), &none).is_none());
+        assert!(footprint(
+            &marker(b"Coalmine\0", [920.0, 5.0, 1840.0], f32::INFINITY),
+            &none
+        )
+        .is_none());
     }
 
     #[test]

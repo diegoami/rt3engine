@@ -171,8 +171,9 @@ These rules are the C4 display rule and the C5 refusal geometry.
    only the per-object label differs.
 4. **Footprint extent.** A type's footprint size is not decoded: the
    building-type grid is a measured lead only, gap G3. Until it is decoded,
-   extents come from a declared per-family table (house, station small, medium
-   and large, service tower or maintenance, industry, port), and the outline
+   extents come from the type's own footprint grid at a declared scale
+   (92 / 48 units per sample; the declared per-family table is the fallback),
+   and the outline
    carries a second badge: "declared extent". Orientation and extent are
    labelled separately because they will be corroborated at different times;
    a footprint with corroborated orientation still carries "declared extent"

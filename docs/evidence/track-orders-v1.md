@@ -53,17 +53,27 @@ resumed pair has the same site). Each footprint is `Provenance::Declared`
   rotation, decoded; heading's meaning is not corroborated (C1), so the
   orientation is labelled `declared`. Local X is `(cos h, -sin h)`, local Z
   that turned a quarter turn, as the scene draws it.
-- **Extent** is the declared per-family table (gap G3: no scale is decoded,
-  and the `.bty` grids are not read). It is a design choice, in one place
-  (`engine::site`), half extents in world units (one terrain cell is 92):
+- **Extent** is the type's own footprint grid at a declared scale (owner's
+  decision, 2026-12-09; gap G3: the scale is not decoded). Each `.bty` grid
+  (`Data/BuildingTypes`, read by `engine::site::Extents::load`; a type is
+  known by the third name in its header, the one markers carry) gives the
+  rectangle about its centre that holds every obstacle sample (values 1 to 3;
+  the lane, 4, is not an obstacle), at `SAMPLE_UNITS = 92 / 48` world units
+  per sample (a 48-sample tile is one terrain cell). The scale and the
+  rectangle's centring are design choices, in one place (`engine::site`),
+  and the footprint stays `declared`. A house is about 38 × 31 units, a coal
+  mine 65 × 104, a church 73 × 46; 25 types exceed 92 half units (the
+  port, 274 × 213, is the largest: its grid fills nearly the whole 288-sample
+  square). A type with no grid (the 8 ruler and smoke types), or a name two
+  records share, or a boot where `Data/BuildingTypes` does not read, falls
+  back to the older per-family table:
 
   | family | type names | half extents (X, Z) |
   |---|---|---|
-  | house | any name containing `House` (`VictorianHouse`, `TudorHouse`, `ClpbrdHouse`, `SchoolHouse`) | 46 × 46 |
-  | works | every other building: industries, farms, commerce, the church, the port | 92 × 92 |
+  | house | any name containing `House` | 46 × 46 |
+  | works | every other building | 92 × 92 |
 
-  All extents are squares, so the heading does not change the polygon yet; it
-  will when a table entry is a rectangle.
+  Extents are rectangles, so the heading turns the polygon.
 - **Left out:** the station buildings (a type name containing `Station`) and
   the service buildings (`ServiceTower`, `Maintenance`). A path joins a
   station's track, whose connection points are not decoded (G2, G8), so a
@@ -76,7 +86,9 @@ resumed pair has the same site). Each footprint is `Provenance::Declared`
 
 The site is not part of the digest (see *session-digest-v1*): two sessions
 that differ only in the table share a digest. A pair is therefore bound to
-the table it was played under: an order accepted by one table can be refused
+the table it was played under (the grid extents of 2026-12-09 replaced the
+square table, so a pair logged before that date, replayed now, can refuse an
+order it accepted, or the reverse): an order accepted by one table can be refused
 when the pair is replayed under another, as `CheckpointCorrupt` or
 `LogMismatch`. Pairs played before #206 had an empty site; none is in the
 repository.
