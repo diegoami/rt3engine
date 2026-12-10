@@ -70,7 +70,7 @@ export RT3_HOME="/mnt/c/Program Files/GOG Galaxy/Games/Railroad Tycoon 3"
   emulator/display pipeline (any oracle run or its reproduction,
   including by reviewers), take the exclusive advisory lock per
   `tools/oracle/capture_lock.py`
-  (`~/projects/onenil-archaeology/.cache/capture.lock`, held for the whole
+  (`~/projects/onenil-archaeology/.cache/capture.lock` where that project's `.cache` exists, else `.cache/capture.lock` in this repository, as in a cloud session; `RT3_CAPTURE_LOCK` overrides; held for the whole
   capture, auto-released on exit; never delete it to force entry). Plain
   gates without emulator boot (cargo test/fmt/clippy, evidence checks)
   need no lock. Review prompts for oracle-touching changes must state

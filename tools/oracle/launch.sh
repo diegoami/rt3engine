@@ -2,7 +2,7 @@
 # RT3 oracle launcher — capture-locked (coordination protocol 2026-11-23).
 #
 # The capture lock is shared with the onenil-archaeology DOSBox-X captures:
-# exclusive flock on ~/projects/onenil-archaeology/.cache/capture.lock,
+# exclusive flock on ~/projects/onenil-archaeology/.cache/capture.lock (or .cache/capture.lock here when that project is absent, as in a cloud session),
 # held for the whole capture (display boot -> game exit), auto-released.
 # Never delete the lock file; the protocol is advisory and only works when
 # every capture session honors it.

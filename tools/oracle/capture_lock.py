@@ -22,7 +22,24 @@ import os
 import sys
 import time
 
-LOCK_PATH = "/home/diego/projects/onenil-archaeology/.cache/capture.lock"
+SHARED_LOCK = os.path.expanduser("~/projects/onenil-archaeology/.cache/capture.lock")
+LOCAL_LOCK = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "..", ".cache", "capture.lock"
+)
+
+
+def lock_path():
+    """Where the lock lives: `RT3_CAPTURE_LOCK` if set; otherwise the lock
+    shared with onenil-archaeology when that project's `.cache` exists (the
+    owner's machine); otherwise a lock in this repository's `.cache/` (a cloud
+    session or a machine with no other capture project, where there is nobody
+    to coordinate with)."""
+    override = os.environ.get("RT3_CAPTURE_LOCK")
+    if override:
+        return override
+    if os.path.isdir(os.path.dirname(SHARED_LOCK)):
+        return SHARED_LOCK
+    return os.path.normpath(LOCAL_LOCK)
 
 
 def acquire(log=print):
@@ -31,7 +48,9 @@ def acquire(log=print):
     Returns the held lock file object; keep it open for the whole capture
     (it releases when the process exits or the file is closed).
     """
-    lock_file = open(LOCK_PATH, "w")
+    path = lock_path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    lock_file = open(path, "w")
     lock_file.write(f"rt3engine oracle pid={os.getpid()}\n")
     lock_file.flush()
     try:
