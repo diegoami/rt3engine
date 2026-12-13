@@ -225,9 +225,16 @@ gap on a claim's critical path.
   In the populated save the corner pairs differ in the middle component (for
   example 95.86 against 88.43 on one piece), which is consistent with that
   component being elevation, so a piece stores its own grade. Not verified.
-- **Still open:** axis semantics, any separate orientation field, the
-  `-131072` sentinel at `+68`, whether a curve is a chain of straight quads or a
-  curved piece, junction routing where three pieces share an edge.
+  Ghidra, 2026-12-13 ([track-piece-accessors](evidence/track-piece-accessors-v1.md)):
+  the original's own accessors read the middle component as elevation and the
+  other two as the horizontal plane, pair the corners as T1–T2 and T3–T4 end
+  edges, divide positions by 92 to get terrain cells, derive the heading from
+  T1 and T4, and compute the grade as the rise between the mean edge
+  elevations over the distance of the edge midpoints, which is what the corpus
+  check measures.
+- **Still open:** the `-131072` sentinel at `+68`, whether a curve is a chain
+  of straight quads or a curved piece, junction routing where three pieces
+  share an edge.
 - **How to obtain (M):** an editor or oracle session laying one straight run,
   one curve and one junction on flat and on sloped ground, with a save after
   each, followed by a save diff (the method of `controlled-save-diff-v1.md`).
