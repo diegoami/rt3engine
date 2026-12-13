@@ -181,7 +181,15 @@ gap on a claim's critical path.
   2.3 world units per sample, and contradict the declared extents:
   94 pairs of shipped houses stand closer than the 92 units a declared house
   is wide, and 16 pairs of works closer than the 184 of a declared works ([building-extent-bound](evidence/building-extent-bound-v1.md)).
-- **Still open:** the size of a sample in world units. A per-type fit of
+- **Ghidra, 2026-12-13 ([bty-loader-v1](evidence/bty-loader-v1.md)):** the
+  loader reduces the grid to four bit planes (values 1–4) of 3 × 3-sample
+  cells, 16 × 16 per tile, and the placement check reads them from the
+  **grid's centre**, four cells to a fine cell and four fine cells to a tile.
+  With two inferences named there (the coarse grid is the terrain grid, and the
+  callers' position is in terrain cells), a tile is one terrain cell and a
+  sample is 92 / 48 units, the declared scale.
+- **Still open:** the size of a sample in world units (read from the binary
+  only up to those inferences). A per-type fit of
   track distance against the lane's row gives about 2.19 units per sample
   with residuals up to 17.9 units, so no single affine map fits and no
   scale is claimed. Also open: where the model's origin sits in the grid,
