@@ -378,6 +378,7 @@ pub fn parse(text: &str) -> Result<Scenario, ScenarioError> {
                 input.player_track.push(PlayerPathInput {
                     path,
                     points: line.points(1, "point")?,
+                    grades: Vec::new(),
                 });
             }
             "footprint" => {

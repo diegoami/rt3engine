@@ -29,6 +29,7 @@ use crate::WorldPoint;
 use engine::movement::{Movement, Path, Pose};
 use engine::schedule::Train;
 use engine::session::{Session, BUILT_PIECE_BASE};
+use engine::track::{steepest_grade, TrackWorld};
 use rt3_kit::rail::track_footprint;
 use rt3_kit::sparse::SparseBlobCollection;
 
@@ -314,6 +315,15 @@ pub fn placed_train(
     })
 }
 
+/// The steepest grade of each segment of a path, against the terrain the
+/// session validates against (the grade bands of the drawn track).
+pub fn segment_grades(points: &[WorldPoint], world: &dyn TrackWorld) -> Vec<f64> {
+    points
+        .windows(2)
+        .map(|pair| steepest_grade(pair[0], pair[1], world))
+        .collect()
+}
+
 /// The scene input of a session: the world's terrain, the saved pieces'
 /// quads, the player's committed paths, and the running trains placed by
 /// the pose contract. A train whose path names a saved piece `saved` does
@@ -351,6 +361,7 @@ pub fn scene_input(session: &Session, saved: &SavedTrack) -> SceneInput {
             .map(|(path, points)| PlayerPathInput {
                 path,
                 points: points.clone(),
+                grades: segment_grades(points, &session.track_world()),
             })
             .collect(),
         footprints: session

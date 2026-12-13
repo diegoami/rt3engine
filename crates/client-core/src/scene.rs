@@ -17,6 +17,9 @@
 //! conversion (a NaN coordinate becomes 0), so the integer scene stays far
 //! inside the renderer's arithmetic range whatever the input holds.
 
+use engine::track::grade_band;
+pub use engine::track::GradeBand;
+
 use crate::WorldPoint;
 
 /// Fixed-point steps per world unit: scene coordinates are 1/16 unit.
@@ -178,6 +181,11 @@ pub struct SavedPieceInput {
 pub struct PlayerPathInput {
     pub path: usize,
     pub points: Vec<WorldPoint>,
+    /// The steepest grade (rise over run, unsigned) of each segment between
+    /// consecutive points, for the grade bands. Empty when the host has no
+    /// terrain to measure (the scenario file): the path then draws in the
+    /// one declared player style.
+    pub grades: Vec<f64>,
 }
 
 /// A building footprint: a rectangle of half extents `half_extent` along
@@ -253,10 +261,14 @@ pub enum Item {
     SavedPiece { slot: usize, quad: [FixedPoint; 4] },
     /// A player path in the declared style: its centre line and one band
     /// quad per segment.
+    ///
+    /// `grades` holds the declared grade band of each band quad (the same
+    /// index), or is empty when the path carries no grades.
     PlayerTrack {
         path: usize,
         centre: Vec<FixedPoint>,
         band: Vec<[FixedPoint; 4]>,
+        grades: Vec<GradeBand>,
     },
     /// A footprint's corners, in order around it, starting at the corner on
     /// local `(+X, +Z)`; its centre; and the notch on its front (local +X,
@@ -579,14 +591,24 @@ pub fn build(input: &SceneInput) -> Scene {
     items.extend(input.saved_track.iter().map(saved_piece));
     for path in &input.player_track {
         let points: Vec<WorldPoint> = path.points.iter().copied().map(clamp_point).collect();
+        // A segment with no band (degenerate) drops its grade with it, so
+        // `band` and `grades` stay index for index.
+        let graded = path.grades.len() + 1 == points.len();
+        let mut quads = Vec::new();
+        let mut grades = Vec::new();
+        for (index, pair) in points.windows(2).enumerate() {
+            if let Some(quad) = band(pair[0], pair[1], PLAYER_TRACK_HALF_WIDTH) {
+                quads.push(fixed_quad(quad));
+                if graded {
+                    grades.push(grade_band(path.grades[index]));
+                }
+            }
+        }
         items.push(Item::PlayerTrack {
             path: path.path,
             centre: points.iter().copied().map(fixed_point).collect(),
-            band: points
-                .windows(2)
-                .filter_map(|pair| band(pair[0], pair[1], PLAYER_TRACK_HALF_WIDTH))
-                .map(fixed_quad)
-                .collect(),
+            band: quads,
+            grades,
         });
     }
     items.extend(input.footprints.iter().map(footprint));
@@ -707,6 +729,7 @@ mod tests {
             player_track: vec![PlayerPathInput {
                 path: 0,
                 points: vec![[0.0, 0.0], [100.0, 0.0]],
+                grades: Vec::new(),
             }],
             ..SceneInput::default()
         };

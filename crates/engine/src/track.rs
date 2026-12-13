@@ -214,7 +214,7 @@ pub enum End {
 
 /// The grade colour band of a segment (colour is never the only channel:
 /// the percentage is shown too).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum GradeBand {
     Green,
     Yellow,

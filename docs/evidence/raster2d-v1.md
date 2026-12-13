@@ -252,6 +252,24 @@ neither carries a line:
   the glyphs measured 1.06:1 to 2.09:1 (round 4 of PR 190). A scenario's
   trains carry no badge.
 
+## Grade bands (#227)
+
+A player path (the Track tool's draft and the laid paths of a session) carries
+the steepest grade of each segment (`PlayerPathInput::grades`, measured by
+`engine::track::steepest_grade` against the session's terrain). The scene
+keeps the declared band of each segment (`engine::track::grade_band`: green up
+to `EASY_GRADE` 0.02, yellow up to `MAX_GRADE` 0.05, red above), and the
+rasteriser draws the segment's band and centre line in that band's colour
+(`palette::GRADE_GREEN`, `GRADE_YELLOW`, `GRADE_RED`) with a hatch that widens
+with the band (2, 4, 6 of 6 pixels), so colour is not the only channel. The
+window title adds the number: `draft grade 4.0% (Yellow)`
+(`SessionHost::status`). A path with no grades (the scenario file has none)
+keeps the one declared player style, so the golden hash is unchanged. Checks:
+`crates/raster2d/tests/grade_bands.rs` (the colour changes across 0.02 and
+0.05, on both sides of each; the hatch widens; no grades, no band colour) and
+`the_draft_shows_its_grade_band_and_percentage` (`rt3play/tests/session_host.rs`).
+Stations are not drawn yet; that is separate.
+
 ## The frame hash
 
 `frame_hash` is SHA-256 over the header `raster2d-frame 1 <width> <height>\n`
