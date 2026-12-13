@@ -18,7 +18,10 @@ or a new machine restores them into `.cache/` as
   control fixture; `RT3_CONTROL_SAVE_2` optionally names the second for the
   differential producer; `RT3_TRACK_SAVE` optionally names a save from a run
   with built track and at least one train, used by the rail-section check and
-  by the save-entry producer and run. All are read-only inputs to their
+  by the save-entry producer and run; `RT3_MISMATCH_SAVE` optionally names a
+  save whose consist differs from the declared one (the owner's five-car
+  `1.gms`, private, on Drive only), used by the boot check that the save's own
+  consist runs by default. All are read-only inputs to their
   inventory/diff/boot producers and tests, normally in the gitignored working
   area. Save bytes
   never enter Git. CI self-skips them when unset, just as install-backed

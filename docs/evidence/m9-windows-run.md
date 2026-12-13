@@ -177,7 +177,7 @@ Windows terminal at the repository root.
    target\release\rt3ctl.exe sim session init --checkpoint play\session.json --log play\orders.jsonl --save <the save> --months 120 --seed 7 --path <install root>
    ```
 
-   A save whose train does not have the declared four cars (the owner's `1.gms` has five) is refused as `BootFailed` with that count; add `--saved-consist` to run the save's own consist.
+   A save whose train does not have the declared four cars (the owner's `1.gms` has five) runs its own consist, as `--saved-consist` does ([#225](https://github.com/diegoami/rt3engine/issues/225)); it is refused only if that consist cannot be loaded, with the reason.
 
 3. Play. The pair is locked while the window is open:
 
@@ -267,7 +267,7 @@ implementer: the owner's words are quoted verbatim, and the mechanical facts
     2D modelling is too limiting."*
   - The owner's own save `1.gms` refused to boot before the session:
     `rt3ctl: BootFailed: 1.gms: the save carries 5 car and 1 train records;
-    the declared consist is 4 cars on one train` (reproduced on both hosts;
+    the declared consist is 4 cars on one train` (reproduced on both hosts, before the saved consist became the default for a save whose counts differ;
     [#225](https://github.com/diegoami/rt3engine/issues/225)). The session
     was seeded with the track fixture `b1.gms` instead, on the owner's
     decision in conversation. The installation was never written to (its

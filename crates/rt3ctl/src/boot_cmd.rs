@@ -420,14 +420,23 @@ pub(crate) fn start_session(
     } else {
         catalogue_consist(root).map(|consist| (consist, None))
     };
-    let (consist, saved) = composition.map_err(StartFailure::Other)?;
+    let (mut consist, mut saved) = composition.map_err(StartFailure::Other)?;
     if saved.is_none() && !save_matches_consist(save, &consist) {
-        return Err(StartFailure::Other(format!(
-            "{label}: the save carries {} car and {} train records; the declared consist is {} cars on one train (pass --saved-consist to run the save's own consist)",
-            save.cars.records.len(),
-            save.trains.records.len(),
-            consist.car_count()
-        )));
+        // The declared consist does not describe this save: run the save's own.
+        match load_saved_consist(root, save) {
+            Ok((own, composition)) => {
+                consist = own;
+                saved = Some(composition);
+            }
+            Err(detail) => {
+                return Err(StartFailure::Other(format!(
+                    "{label}: the save carries {} car and {} train records; the declared consist is {} cars on one train, and the save's own consist cannot be run: {detail}",
+                    save.cars.records.len(),
+                    save.trains.records.len(),
+                    consist.car_count()
+                )));
+            }
+        }
     }
     let rules = SessionRules {
         ticks_per_month: TICKS_PER_MONTH,
