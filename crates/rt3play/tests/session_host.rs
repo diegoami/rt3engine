@@ -72,6 +72,11 @@ fn session_with(site: TrackSite) -> Session {
 
 /// The same grid with the four saved pieces `spacing` apart.
 fn session_spaced(site: TrackSite, spacing: f32) -> Session {
+    session_graded(site, spacing, 0.0)
+}
+
+/// The same grid rising `rise` height units per cell eastward.
+fn session_graded(site: TrackSite, spacing: f32, rise: f32) -> Session {
     let size = 40;
     let world = World {
         map_name: "synthetic".to_string(),
@@ -79,7 +84,9 @@ fn session_spaced(site: TrackSite, spacing: f32) -> Session {
             offset: 0,
             rows: size,
             cols: size,
-            heights: vec![10.0; size * size],
+            heights: (0..size * size)
+                .map(|cell| 10.0 + rise * (cell % size) as f32)
+                .collect(),
             nan_cells: 0,
             zero_cells: 0,
         },
@@ -669,7 +676,12 @@ fn the_draft_is_drawn_as_a_rubber_band() {
 fn the_status_line_names_the_clock_the_tool_the_orders_and_the_message() {
     let mut host = host();
     draw_between_stations(&mut host);
-    assert_eq!(host.status(), "tick 9 month 0 | Track tool | 1 order(s)");
+    // The click that ended the path leaves a new draft at its end, drawn
+    // as a rubber band to the pointer, so the title carries its grade.
+    assert_eq!(
+        host.status(),
+        "tick 9 month 0 | Track tool | 1 order(s) | draft grade 0.0% (Green)"
+    );
     key(&mut host, HostKey::Undo, 5_000);
     key(&mut host, HostKey::Undo, 6_000);
     let status = host.status();
@@ -677,4 +689,50 @@ fn the_status_line_names_the_clock_the_tool_the_orders_and_the_message() {
         status.starts_with("tick 9 month 0 | Track tool | 2 order(s) | Refused: Undo("),
         "{status}"
     );
+}
+
+/// The grade bands of the draft (#227): the scene colours the rubber band by
+/// its steepest segment's declared band and the title says the percentage,
+/// so a refused slope is seen before the click. A cell is 92 units, so
+/// `rise` per cell is a grade of `rise / 92`.
+#[test]
+fn the_draft_shows_its_grade_band_and_percentage() {
+    use client_core::scene::Item;
+    use engine::track::GradeBand;
+    for (rise, band, percent) in [
+        (0.0_f32, GradeBand::Green, "0.0%"),
+        (3.68, GradeBand::Yellow, "4.0%"),
+        (7.36, GradeBand::Red, "8.0%"),
+    ] {
+        let mut host = SessionHost::new(
+            session_graded(TrackSite::default(), 30.0, rise),
+            SavedTrack::new(Vec::new()),
+            view(),
+            WIDTH,
+            HEIGHT,
+        );
+        key(&mut host, HostKey::Tool(Tool::Track), 0);
+        click(&mut host, pixel([1000.0, 1500.0]), 100);
+        host.poll(&Poll {
+            pointer: pointer(Some(pixel([1500.0, 1500.0])), false),
+            keys: Vec::new(),
+            t_ms: 500,
+        });
+        let drawn: Vec<GradeBand> = host
+            .scene()
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                Item::PlayerTrack { grades, .. } => Some(grades.clone()),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        assert_eq!(drawn, vec![band], "rise {rise}");
+        let status = host.status();
+        assert!(
+            status.contains(&format!("draft grade {percent} ({band:?})")),
+            "{status}"
+        );
+    }
 }

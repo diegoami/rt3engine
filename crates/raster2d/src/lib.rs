@@ -18,8 +18,8 @@
 
 use client_core::scenario::{MAX_FRAME_SIDE, ZOOMS};
 use client_core::scene::{
-    fixed_point, BuildingKind, Extent, FixedPoint, Item, Orientation, Scene, TerrainLayer,
-    CELL_UNITS, FIXED_PER_UNIT,
+    fixed_point, BuildingKind, Extent, FixedPoint, GradeBand, Item, Orientation, Scene,
+    TerrainLayer, CELL_UNITS, FIXED_PER_UNIT,
 };
 use client_core::view::ZoomLevel;
 use client_core::WorldPoint;
@@ -41,6 +41,11 @@ pub mod palette {
     pub const WATER: Rgb = [56, 104, 176];
     pub const SAVED_TRACK: Rgb = [96, 72, 48];
     pub const PLAYER_TRACK: Rgb = [196, 64, 40];
+    /// The grade bands of a player path (`engine::track::grade_band`): up to
+    /// the easy grade, up to the declared maximum, above it.
+    pub const GRADE_GREEN: Rgb = [40, 176, 72];
+    pub const GRADE_YELLOW: Rgb = [232, 200, 32];
+    pub const GRADE_RED: Rgb = [208, 40, 32];
     pub const FOOTPRINT: Rgb = [176, 168, 156];
     pub const FOOTPRINT_HATCH: Rgb = [208, 200, 188];
     pub const OUTLINE: Rgb = [48, 48, 48];
@@ -539,6 +544,16 @@ fn badge(confirmed: bool) -> Rgb {
     }
 }
 
+/// The colour of a grade band and the width of its hatch out of 6 pixels:
+/// the second channel, so a band is not told by colour alone.
+fn grade_style(grade: GradeBand) -> (Rgb, i64) {
+    match grade {
+        GradeBand::Green => (palette::GRADE_GREEN, 2),
+        GradeBand::Yellow => (palette::GRADE_YELLOW, 4),
+        GradeBand::Red => (palette::GRADE_RED, 6),
+    }
+}
+
 fn draw_item(frame: &mut Frame, camera: &Camera, rules: DrawRules, item: &Item) {
     let project = |points: &[FixedPoint]| -> Vec<[i64; 2]> {
         points.iter().map(|point| camera.project(*point)).collect()
@@ -554,19 +569,40 @@ fn draw_item(frame: &mut Frame, camera: &Camera, rules: DrawRules, item: &Item) 
                 }
             }
         }
-        Item::PlayerTrack { centre, band, .. } => {
+        Item::PlayerTrack {
+            centre,
+            band,
+            grades,
+            ..
+        } => {
             // Declared style: a hatched band under a centre line; the line
-            // alone at Z0.
+            // alone at Z0. A path with grades draws each segment in its
+            // grade band: colour and, as a second channel, the hatch (a
+            // thin one for green, a wide one for yellow, solid for red).
             if rules.track_quads {
-                let hatch =
-                    |x: i64, y: i64| ((x - y).rem_euclid(6) < 2).then_some(palette::PLAYER_TRACK);
-                for quad in band {
-                    fill_quad(frame, project4(quad), &hatch);
+                for (index, quad) in band.iter().enumerate() {
+                    match grades.get(index) {
+                        Some(grade) => {
+                            let (colour, wide) = grade_style(*grade);
+                            fill_quad(frame, project4(quad), &|x: i64, y: i64| {
+                                ((x - y).rem_euclid(6) < wide).then_some(colour)
+                            });
+                        }
+                        None => fill_quad(frame, project4(quad), &|x: i64, y: i64| {
+                            ((x - y).rem_euclid(6) < 2).then_some(palette::PLAYER_TRACK)
+                        }),
+                    }
                 }
             }
             let points = project(centre);
-            for pair in points.windows(2) {
-                line(frame, pair[0], pair[1], palette::PLAYER_TRACK, &|_| true);
+            if grades.len() + 1 == points.len() {
+                for (pair, grade) in points.windows(2).zip(grades) {
+                    line(frame, pair[0], pair[1], grade_style(*grade).0, &|_| true);
+                }
+            } else {
+                for pair in points.windows(2) {
+                    line(frame, pair[0], pair[1], palette::PLAYER_TRACK, &|_| true);
+                }
             }
         }
         Item::Footprint {

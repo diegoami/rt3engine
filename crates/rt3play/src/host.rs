@@ -23,10 +23,11 @@
 
 use client_core::input::InputEvent;
 use client_core::scene::{self, PlayerPathInput, Scene};
-use client_core::session_scene::{scene_input, SavedTrack};
+use client_core::session_scene::{scene_input, segment_grades, SavedTrack};
 use client_core::view::ViewState;
 use client_core::{ClientCore, Tool, WorldPoint};
 use engine::session::{Refusal as SessionRefusal, Session, SessionOrder, StationPlace, TimedOrder};
+use engine::track::{grade_band, GradeBand};
 
 use crate::{draw, screen_to_world, HostKey, Poll, Translator, ViewError};
 use raster2d::Frame;
@@ -335,6 +336,9 @@ impl SessionHost {
             text.push_str(" | ");
             text.push_str(&message);
         }
+        if let Some((percent, band)) = self.draft_grade() {
+            text.push_str(&format!(" | draft grade {percent:.1}% ({band:?})"));
+        }
         text
     }
 
@@ -351,13 +355,34 @@ impl SessionHost {
                 }
             }
             if points.len() >= 2 {
+                let grades = segment_grades(&points, &self.session.track_world());
                 input.player_track.push(PlayerPathInput {
                     path: self.session.network().paths().len(),
                     points,
+                    grades,
                 });
             }
         }
         scene::build(&input)
+    }
+
+    /// The steepest grade of the Track tool's draft up to the pointer, as a
+    /// percentage and its declared band, for the title: the number is the
+    /// channel that is not colour.
+    pub fn draft_grade(&self) -> Option<(f64, GradeBand)> {
+        let draft = self.core.track().draft()?;
+        let mut points = draft.points.clone();
+        if let Some(at) = self.pointer {
+            if points.last() != Some(&at) {
+                points.push(at);
+            }
+        }
+        let steepest = segment_grades(&points, &self.session.track_world())
+            .into_iter()
+            .fold(None, |most: Option<f64>, grade| {
+                Some(most.map_or(grade, |m| m.max(grade)))
+            })?;
+        Some((steepest * 100.0, grade_band(steepest)))
     }
 
     /// The frame the window shows now, through the one drawing path.
