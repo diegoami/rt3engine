@@ -52,6 +52,10 @@ refuse steep track; it colours it red, charges for it and runs trains slower
 on it.** The engine's 5 % refusal is our own invention, and it is what the
 owner met as "blind refusal-chasing" (#227).
 
+Track laid *in play* agrees: `b1.gms` reaches 26.7 % over one piece and the
+owner's save 17.4 %, so the player-laid original track the engine would
+refuse is in ordinary saves.
+
 What this does not establish: that the original never refuses silently, and
 the original's cost model for grade (the cost is shown by 745 but its formula
 is in code not read here). A silent refusal would need the oracle or the
