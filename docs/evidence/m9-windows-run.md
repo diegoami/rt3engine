@@ -177,6 +177,8 @@ Windows terminal at the repository root.
    target\release\rt3ctl.exe sim session init --checkpoint play\session.json --log play\orders.jsonl --save <the save> --months 120 --seed 7 --path <install root>
    ```
 
+   A save whose train does not have the declared four cars (the owner's `1.gms` has five) is refused as `BootFailed` with that count; add `--saved-consist` to run the save's own consist.
+
 3. Play. The pair is locked while the window is open:
 
    ```
