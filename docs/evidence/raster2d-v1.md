@@ -268,7 +268,22 @@ keeps the one declared player style, so the golden hash is unchanged. Checks:
 `crates/raster2d/tests/grade_bands.rs` (the colour changes across 0.02 and
 0.05, on both sides of each; the hatch widens; no grades, no band colour) and
 `the_draft_shows_its_grade_band_and_percentage` (`rt3play/tests/session_host.rs`).
-Stations are not drawn yet; that is separate.
+
+## Saved stations (#230)
+
+A session from a save draws the save's station buildings (type names
+containing `Station`) as `Station` footprints: `engine::site::station_marks`
+reads them from the building markers (position, heading, extent from the
+type's grid, as the other buildings), `rt3ctl`'s `SessionStore::open` carries
+them in `Opened::stations`, and `SavedTrack::with_stations` hands them to
+`scene_input`. They are not obstacles: the site still leaves them out, so a
+path through one is accepted as before. The renderer already drew a `Station`
+footprint (a marker at the Region zoom, the footprint at the Close zoom).
+Checks: `a_saved_station_is_drawn_and_is_not_an_obstacle`
+(`rt3play/tests/session_host.rs`), `the_saves_station_buildings_are_marks_and_not_obstacles`
+(`engine::site`, install-backed) and the station count in
+`the_booted_session_keeps_track_out_of_the_saves_buildings`
+(`rt3play/tests/session_pair.rs`, install-backed).
 
 ## The frame hash
 

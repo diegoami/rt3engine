@@ -224,7 +224,24 @@ fn the_booted_session_keeps_track_out_of_the_saves_buildings() {
             )
         })
         .count();
-    assert_eq!(drawn, site.footprints.len());
+    // The save's station buildings are drawn too (#230), as stations, and
+    // are not in the site.
+    let stations = host
+        .scene()
+        .items
+        .iter()
+        .filter(|item| {
+            matches!(
+                item,
+                client_core::scene::Item::Footprint {
+                    kind: client_core::scene::BuildingKind::Station,
+                    ..
+                }
+            )
+        })
+        .count();
+    assert!(stations > 0, "the track fixture's stations are drawn");
+    assert_eq!(drawn, site.footprints.len() + stations);
 
     let world = session.track_world();
     let centre = |polygon: &[[f64; 2]]| {

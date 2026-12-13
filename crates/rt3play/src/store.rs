@@ -59,7 +59,8 @@ pub fn open(
     let opened =
         SessionStore::open(checkpoint, log, path).map_err(|refusal| refusal.to_string())?;
     let saved = SavedTrack::from_collection(&opened.track)
-        .ok_or("the save's track pieces have a footprint that cannot be decoded")?;
+        .ok_or("the save's track pieces have a footprint that cannot be decoded")?
+        .with_stations(opened.stations);
     let view = view(&opened.session);
     Ok(SessionHost::new(opened.session, saved, view, width, height)
         .with_sink(Box::new(StoreSink::new(opened.store))))
