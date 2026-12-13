@@ -68,7 +68,8 @@ for every piece, and their grades are unreliable.
    ordinary play session reaches 26.7 % over one piece; in the owner's save,
    17.4 %.
 3. **Not shown.** Whether the original *refuses* above some grade (`RT3.lng`
-   736/737 name refusals) or only prices it; whether a grade is measured per
+   736/737 are the water refusals, not grade ones:
+   [track-refusals-v1.md](track-refusals-v1.md)) or only prices it; whether a grade is measured per
    piece, per sample or per run (the engine measures between consecutive
    chain samples, coarser than a 33-unit piece, so its figure is smoother than
    this one); and whether the shipped maps' pieces were laid by the original's
