@@ -23,6 +23,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use engine::session::{Refusal as OrderRefusal, Session, SessionOrder, SESSION_VERSION};
+use engine::site::{station_marks, Extents, StationMark};
 use engine::track::{BuildTrackPath, Join};
 use rt3_kit::save::{self, sha256};
 use rt3_kit::sparse::SparseBlobCollection;
@@ -1667,6 +1668,8 @@ pub struct Opened {
     pub session: Session,
     /// The save's track collection, for drawing its pieces.
     pub track: SparseBlobCollection,
+    /// The save's station buildings, for drawing (not obstacles).
+    pub stations: Vec<StationMark>,
 }
 
 impl SessionStore {
@@ -1691,7 +1694,7 @@ impl SessionStore {
         guard(&command)?;
         let locks = lock_session(&command)?;
         let (session, log, checkpoint) = resume_current(&command)?;
-        let track = saved_track(&checkpoint.boot)?;
+        let (track, stations) = saved_track(&checkpoint.boot, &command.path)?;
         Ok(Opened {
             store: SessionStore {
                 boot: checkpoint.boot,
@@ -1704,6 +1707,7 @@ impl SessionStore {
             },
             session,
             track,
+            stations,
         })
     }
 
@@ -1783,8 +1787,12 @@ impl SessionStore {
     }
 }
 
-/// The save's track collection, for a session's drawing.
-fn saved_track(recorded: &Recorded) -> Result<SparseBlobCollection, Refusal> {
+/// The save's track collection and station buildings, for a session's
+/// drawing.
+fn saved_track(
+    recorded: &Recorded,
+    path: &Option<PathBuf>,
+) -> Result<(SparseBlobCollection, Vec<StationMark>), Refusal> {
     let bytes = fs::read(&recorded.save).map_err(|error| {
         Refusal::MapMismatch(format!(
             "cannot read the recorded save {} ({error})",
@@ -1792,13 +1800,21 @@ fn saved_track(recorded: &Recorded) -> Result<SparseBlobCollection, Refusal> {
         ))
     })?;
     let label = file_label(&recorded.save);
-    save::from_bytes(&bytes)
+    let track = save::from_bytes(&bytes)
         .map(|save| save.track)
         .ok_or_else(|| {
             Refusal::BootFailed(format!(
                 "{label}: not a supported version-9701 save with all proven sections"
             ))
-        })
+        })?;
+    // Station extents come from the installation's grids, as the site's do.
+    let extents = crate::install_root(path.clone())
+        .map(|root| Extents::load(&root))
+        .unwrap_or_default();
+    let stations = station_marks(&bytes, &extents).ok_or_else(|| {
+        Refusal::BootFailed(format!("{label}: the save's building markers do not read"))
+    })?;
+    Ok((track, stations))
 }
 
 #[cfg(test)]

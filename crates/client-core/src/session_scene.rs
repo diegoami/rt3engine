@@ -29,6 +29,7 @@ use crate::WorldPoint;
 use engine::movement::{Movement, Path, Pose};
 use engine::schedule::Train;
 use engine::session::{Session, BUILT_PIECE_BASE};
+use engine::site::StationMark;
 use engine::track::{steepest_grade, TrackWorld};
 use rt3_kit::rail::track_footprint;
 use rt3_kit::sparse::SparseBlobCollection;
@@ -52,12 +53,27 @@ pub struct SavedPieceGeometry {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SavedTrack {
     pieces: Vec<SavedPieceGeometry>,
+    stations: Vec<StationMark>,
 }
 
 impl SavedTrack {
     /// Saved track from pieces already in graph order.
     pub fn new(pieces: Vec<SavedPieceGeometry>) -> SavedTrack {
-        SavedTrack { pieces }
+        SavedTrack {
+            pieces,
+            stations: Vec::new(),
+        }
+    }
+
+    /// The same track with the save's station buildings to draw (#230).
+    pub fn with_stations(mut self, stations: Vec<StationMark>) -> SavedTrack {
+        self.stations = stations;
+        self
+    }
+
+    /// The station buildings drawn from the save.
+    pub fn stations(&self) -> &[StationMark] {
+        &self.stations
     }
 
     /// Reads every record's footprint (`rt3_kit::rail::track_footprint`):
@@ -79,7 +95,7 @@ impl SavedTrack {
                 })
             })
             .collect::<Option<Vec<_>>>()?;
-        Some(SavedTrack { pieces })
+        Some(SavedTrack::new(pieces))
     }
 
     /// The piece at a graph index.
@@ -254,6 +270,19 @@ pub fn train_placement(
 /// A site footprint as the scene draws it: the declared rectangle the
 /// engine built, read back as centre, heading and half extents. `None` for
 /// a polygon that is not the four-corner rectangle `engine::site` makes.
+/// A saved station building as a drawn footprint of kind `Station`.
+fn station_input(station: &StationMark) -> FootprintInput {
+    FootprintInput {
+        slot: station.slot,
+        kind: BuildingKind::Station,
+        centre: station.centre,
+        heading: station.heading,
+        half_extent: station.half_extent,
+        orientation: Orientation::Declared,
+        extent: Extent::Declared,
+    }
+}
+
 fn footprint_input(footprint: &engine::track::Footprint) -> Option<FootprintInput> {
     let [a, b, c, d] = footprint.polygon.as_slice() else {
         return None;
@@ -369,6 +398,7 @@ pub fn scene_input(session: &Session, saved: &SavedTrack) -> SceneInput {
             .footprints
             .iter()
             .filter_map(footprint_input)
+            .chain(saved.stations().iter().map(station_input))
             .collect(),
         trains: trains
             .into_iter()

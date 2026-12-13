@@ -210,7 +210,7 @@ from a save has declared building footprints (the save's markers, extents
 from the declared table, every one tagged `declared`;
 [track-orders-v1](track-orders-v1.md)), so laid track is refused for crossing
 a house or an industry, and the scene draws them; there are no labels. A
-station building is not a footprint, so track may run through one. The stations the save attaches to its track are known to the session
+station building is drawn (a marker at the Region zoom) but is not an obstacle, so track may run through one. The stations the save attaches to its track are known to the session
 (on the fixture save: Bath, Gloucester and Bath Service Tower), so the Train
 tool offers them as stops once a train is picked (`B` buys one and picks it);
 the train that runs at the start is the one the save's route gives.

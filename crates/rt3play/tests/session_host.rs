@@ -736,3 +736,47 @@ fn the_draft_shows_its_grade_band_and_percentage() {
         );
     }
 }
+
+/// Stations (#230): a saved station building is drawn as a `Station`
+/// footprint that is not an obstacle, so the frame shows it and a path
+/// through it is still accepted.
+#[test]
+fn a_saved_station_is_drawn_and_is_not_an_obstacle() {
+    use client_core::scene::{BuildingKind, Item};
+    use engine::site::StationMark;
+    let mark = StationMark {
+        slot: 77,
+        building_type: "VictorianStationMed".to_string(),
+        centre: [1100.0, 1700.0],
+        heading: 0.0,
+        half_extent: [60.0, 30.0],
+    };
+    let saved = SavedTrack::new(Vec::new()).with_stations(vec![mark]);
+    let mut with = SessionHost::new(attached(), saved, view(), WIDTH, HEIGHT);
+    let without = host();
+    let stations: Vec<_> = with
+        .scene()
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Footprint {
+                slot,
+                kind: BuildingKind::Station,
+                centre,
+                ..
+            } => Some((*slot, *centre)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(stations.len(), 1);
+    assert_eq!(stations[0].0, 77);
+    assert_ne!(
+        raster2d::frame_hash_hex(&with.frame().expect("drawable")),
+        raster2d::frame_hash_hex(&without.frame().expect("drawable")),
+        "the station changes the frame"
+    );
+    // Not an obstacle: the path of the design, across its centre, is still
+    // taken as it is without the station.
+    let path = draw_between_stations(&mut with);
+    assert_eq!(logged(&with).len(), 1, "{:?}", path.points);
+}

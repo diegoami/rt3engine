@@ -197,6 +197,52 @@ pub fn footprint(marker: &BuildingMarker, extents: &Extents) -> Option<Footprint
     })
 }
 
+/// A saved station building, for drawing: not an obstacle (the site leaves
+/// it out), placed by its marker.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StationMark {
+    pub slot: usize,
+    pub building_type: String,
+    pub centre: WorldPoint,
+    pub heading: f64,
+    /// Half extents along the building's local X and Z, from its type's grid
+    /// when `extents` has it, else the declared table.
+    pub half_extent: [f64; 2],
+}
+
+/// The station buildings of a save in record order. `None` when the save's
+/// building collection or marker stream does not read.
+pub fn station_marks(bytes: &[u8], extents: &Extents) -> Option<Vec<StationMark>> {
+    let collection = read(bytes)?;
+    let markers = read_markers(bytes, &collection)?;
+    Some(
+        markers
+            .iter()
+            .filter_map(|marker| {
+                let building_type = String::from_utf8_lossy(marker.fields[0])
+                    .trim_end_matches('\0')
+                    .to_owned();
+                let heading = f64::from(marker.rotation[1]);
+                let centre = [f64::from(marker.position[0]), f64::from(marker.position[2])];
+                if !is_station(&building_type)
+                    || !heading.is_finite()
+                    || !centre[0].is_finite()
+                    || !centre[1].is_finite()
+                {
+                    return None;
+                }
+                Some(StationMark {
+                    slot: marker.slot,
+                    half_extent: extents.half_extent(&building_type),
+                    building_type,
+                    centre,
+                    heading,
+                })
+            })
+            .collect(),
+    )
+}
+
 /// The site a save implies: a declared footprint for each non-station
 /// building marker, in record order, and no station points. `None` when the
 /// save's building collection or marker stream does not read.
@@ -358,6 +404,36 @@ mod tests {
                     "{var}: {name} has no grid extent (fell back to {x} x {z})"
                 );
             }
+        }
+    }
+
+    /// Against a save: the station marks are the save's station buildings,
+    /// each a station by name, none in the site, placed by the marker.
+    #[test]
+    fn the_saves_station_buildings_are_marks_and_not_obstacles() {
+        let Some(path) = std::env::var_os("RT3_TRACK_SAVE") else {
+            eprintln!("RT3_TRACK_SAVE unset; skipping the station marks");
+            return;
+        };
+        let bytes = std::fs::read(path).unwrap();
+        let extents = Extents::declared();
+        let marks = station_marks(&bytes, &extents).expect("markers read");
+        assert!(!marks.is_empty(), "the track fixture has stations");
+        assert!(marks.iter().all(|m| is_station(&m.building_type)));
+        let site = site_from_save(&bytes, &extents).unwrap();
+        assert!(site
+            .footprints
+            .iter()
+            .all(|f| !marks.iter().any(|m| m.slot == f.slot)));
+        let collection = read(&bytes).unwrap();
+        let markers = read_markers(&bytes, &collection).unwrap();
+        for mark in &marks {
+            let marker = markers.iter().find(|m| m.slot == mark.slot).unwrap();
+            assert_eq!(
+                mark.centre,
+                [f64::from(marker.position[0]), f64::from(marker.position[2])]
+            );
+            assert_eq!(mark.heading, f64::from(marker.rotation[1]));
         }
     }
 
