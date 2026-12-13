@@ -302,7 +302,11 @@ gap on a claim's critical path.
   no rule is recovered. M9 promises the declared model. The original's own
   track contradicts the declared 5 % grade (it follows slopes steeper than
   that) and not the 45° turn:
-  [track-limits-corpus-v1.md](evidence/track-limits-corpus-v1.md).
+  [track-limits-corpus-v1.md](evidence/track-limits-corpus-v1.md). The track tool's own messages
+  (`FUN_0049b180`) refuse for water, rights, blocked, off-map and overpass
+  cases, with no message for grade or curvature, so the 5 % refusal looks
+  invented: [track-refusals-v1.md](evidence/track-refusals-v1.md); dropping it
+  is an owner decision.
 - **How to obtain (L):** static RE of the track-lay tool (the `tracklay.win`
   handler and its refusal sites, `RT3.lng` 736, 737, 746–748, 2904, 2905),
   checked by oracle sessions.
