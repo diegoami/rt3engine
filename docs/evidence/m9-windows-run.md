@@ -217,23 +217,58 @@ the train that runs at the start is the one the save's route gives.
 
 ## Slots the owner fills
 
-Nothing below is filled in by the implementer.
+Filled 2026-12-13 from the owner's play session as reported to the
+implementer: the owner's words are quoted verbatim, and the mechanical facts
+(the orders log and the resume output) come from the session pair.
 
 ### Session 1
 
 - Date and host:
-  <!-- OWNER: fill in -->
+  2026-12-13, the owner's Windows host: Windows build `10.0.26300.9974`
+  (`cmd /c ver`), AMD64, German locale (system messages in German).
 - Commit (`git rev-parse HEAD`):
-  <!-- OWNER: fill in -->
+  `1c220092a5829053c01dbe4f0651cc13a7da01c4` (`main` after pull request 224,
+  a fresh clone). Built with the stable windows-gnu toolchain (rustc 1.100.1)
+  after the host's rustup, frozen at 1.68.2 without MSVC Build Tools, could
+  not read the lock file.
 - Laid track (how many paths, any refusals seen and their text):
-  <!-- OWNER: fill in -->
+  One path (log order seq 7, tick 856, joined to the save's existing chain).
+  The owner: *"It is always too steep — Grade is over 0.05 so it will not
+  work. On 2D it would be unplayable, because you cannot see it."* Asked
+  whether the drawn path showed the grade colours: *"no, it was still red,
+  no green at all."* Verified afterwards in the code and filed as
+  [#227](https://github.com/diegoami/rt3engine/issues/227): the renderer
+  never draws the grade bands — `grade_band` has no caller, the draft and
+  the laid track draw in one fixed player style.
 - Ran a train (which, for how many ticks, what it did):
-  <!-- OWNER: fill in -->
+  The owner: *"well that work, I could dispatch a train … yeah it went end
+  to end."* The log holds eight `buy-train` orders (locomotive `PlanetL`,
+  cars `242 A1`, `242 A1`, `2-D-2`, `E-88`; ticks 391–561, 1810 and 1879 —
+  the repeats from the keys phase below) and one `assign-schedule` (seq 10,
+  tick 1898: train 8, stops 1 and 2, dwell 5); that train ran the laid path
+  end to end. The window closed at tick 2211, after 64324 frames.
 - Saved, quit and resumed: the `rt3ctl sim session resume --json` output:
 
-  ```
-  <!-- OWNER: paste -->
+  ```json
+  {"finished":false,"horizon_months":120,"month":73,"orders":10,"state_sha256":"a99d0795dbf2d123bac557425e1a3eb5023f16603ae292285fa65ab7b7c5d575","tick":2211}
   ```
 
+  The window closed printing `frames 64324 tick 2211 orders 10`; the resume
+  prints tick 2211 and orders 10 — the ones the window closed with.
+
 - Anything that did not work:
-  <!-- OWNER: fill in -->
+  - The owner: *"I see the train, I do not see the stations."* (Verified
+    afterwards: the scene draws no station buildings; the save's stations
+    are known only as stops.)
+  - The owner: *"those keys do not seem to work or the UI is very
+    unexplaining"* — after clicking into the window, the keys worked.
+  - The owner: *"laying track is suspicious, it does not seem that the
+    routine translates well how the game lays tracks on different heights,
+    2D modelling is too limiting."*
+  - The owner's own save `1.gms` refused to boot before the session:
+    `rt3ctl: BootFailed: 1.gms: the save carries 5 car and 1 train records;
+    the declared consist is 4 cars on one train` (reproduced on both hosts;
+    [#225](https://github.com/diegoami/rt3engine/issues/225)). The session
+    was seeded with the track fixture `b1.gms` instead, on the owner's
+    decision in conversation. The installation was never written to (its
+    `Saved Games` folder is unchanged).
