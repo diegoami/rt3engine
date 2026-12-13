@@ -3,7 +3,7 @@
 Status: static reading of `RT3.exe`'s loader and its placement check,
 2026-12-13, with the Ghidra project of the executable (the runner is
 `tools/ghidra/headless.sh`, [environment.md](../environment.md)). Addresses are
-the image's (base `0x00400000`). One link is inferred, not read; it is named
+the image's (base `0x00400000`). One link, the markers' unit conversion, is not read; it is named
 below. Nothing here changes the engine.
 
 ## The loader reduces the grid to four bit planes
@@ -64,11 +64,34 @@ is in terrain cells (which the `× 4.0` suggests), then **a tile is one terrain
 cell, 92 units, and a sample is 92 / 48 ≈ 1.917 units**: the declared scale of
 [`engine::site::SAMPLE_UNITS`](../../crates/engine/src/site.rs), which the
 placements bound ([building-extent-bound-v1.md](building-extent-bound-v1.md))
-already allowed. The two readings the chain leans on are **inferences**: that
-the coarse grid is the terrain grid, and that the position the callers pass
-(`FUN_00418be0`, reached from `FUN_0040F6D0` and `FUN_0040EF10`) is in terrain
-cells and not in the marker's raw units. Reading those callers closes it. The
-**origin at the grid centre** is read, not inferred.
+already allowed. The two readings the chain leans on were inferences; reading
+the callers closes both (2026-12-13, second pass):
+
+1. **The coarse grid is the terrain grid.** `FUN_00448470` sets up the
+   map-wide placement grid: `+0x215d = (terrain width − 1) × 4` and
+   `+0x2161 = (terrain height − 1) × 4` (from `+0x15d9` and `+0x15d5`, the
+   fields the cursor-to-cell and water tests `FUN_00448ac0`, `FUN_00449980`
+   index with), and it allocates the bit planes from those. `FUN_00416ec0`
+   compares its fine indices against exactly these, with the building's
+   `max(width, height) × 4 + 2` margin (`width`, `height` the bytes at
+   `+0xb8`, `+0xb9`). So the grid has **4 fine cells per terrain cell**, and a
+   building `w` tiles wide takes `4w` fine cells: a tile is one terrain cell.
+2. **The position is in terrain cells.** `FUN_00416ec0` multiplies it by `4.0`
+   to get the fine index. Its callers pass the same float pair on to per-cell
+   terrain lookups: `FUN_00422a70` (the place-a-building entry for a click)
+   truncates it with the float-to-int helper `FUN_005a10d0` and passes the
+   integers to a per-cell lookup (`FUN_0044a800(y, x)`, compared with a field
+   of the placing object), and the water test
+   `FUN_00449980(x, y)` indexes a three-byte-per-cell array by
+   `row stride × y + x`. A position is therefore a terrain-cell coordinate,
+   fractional within the cell, and not the marker's world units.
+
+So **a tile is one terrain cell and a sample is 92 / 48 units** is now read,
+not inferred, for the placement check. What stays unread: that the saved
+markers' world positions are divided by the 92-unit cell before they reach
+this path (the map decode gives 92 units a cell; the divide itself was not
+located, `FUN_00402cb0` and `FUN_0046ef40` being two of its callers), and
+whether the other platforms' ground types change the grid.
 
 Not read here: the meaning of values 1, 2 and 3 beyond "separate planes with
 separate refusals"; the sign of the rotation (the sine/cosine table's layout
@@ -85,4 +108,6 @@ sh tools/ghidra/headless.sh ReadConst.java 0x005c8568 0x005c87b8
 sh tools/ghidra/headless.sh Disasm.java 0x004171ba 90   # the per-bit coordinates
 sh tools/ghidra/headless.sh Callers.java 0x00416ec0
 sh tools/ghidra/headless.sh FieldRefs.java 0xcf 0xd3 0xd7 0xdb
+sh tools/ghidra/headless.sh Decomp.java 0x00448470 0x00422a70 0x00449980
+sh tools/ghidra/headless.sh FieldRefs.java 0x215d 0x15d9
 ```
