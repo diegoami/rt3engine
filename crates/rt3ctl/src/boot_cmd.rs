@@ -423,7 +423,7 @@ pub(crate) fn start_session(
     let (consist, saved) = composition.map_err(StartFailure::Other)?;
     if saved.is_none() && !save_matches_consist(save, &consist) {
         return Err(StartFailure::Other(format!(
-            "{label}: the save carries {} car and {} train records; the declared consist is {} cars on one train",
+            "{label}: the save carries {} car and {} train records; the declared consist is {} cars on one train (pass --saved-consist to run the save's own consist)",
             save.cars.records.len(),
             save.trains.records.len(),
             consist.car_count()
