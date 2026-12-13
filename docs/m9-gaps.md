@@ -185,9 +185,11 @@ gap on a claim's critical path.
   loader reduces the grid to four bit planes (values 1–4) of 3 × 3-sample
   cells, 16 × 16 per tile, and the placement check reads them from the
   **grid's centre**, four cells to a fine cell and four fine cells to a tile.
-  With two inferences named there (the coarse grid is the terrain grid, and the
-  callers' position is in terrain cells), a tile is one terrain cell and a
-  sample is 92 / 48 units, the declared scale.
+  A second pass over the callers confirmed both links (the placement grid is
+  four fine cells per terrain cell, and the callers' position is in terrain
+  cells), so for the placement check a tile is one terrain cell and a sample
+  is 92 / 48 units, the declared scale; only the saved markers' unit
+  conversion into that path is unread.
 - **Still open:** the size of a sample in world units (read from the binary
   only up to those inferences). A per-type fit of
   track distance against the lane's row gives about 2.19 units per sample
