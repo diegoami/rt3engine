@@ -439,6 +439,39 @@ fn boot_uses_the_saved_consist_on_request() {
         .contains("unknown or ambiguous saved vehicle type"));
 }
 
+/// A save whose car count differs from the declared consist (the owner's
+/// five-car `1.gms`, #225) runs its own consist without `--saved-consist`.
+#[test]
+fn boot_runs_the_saved_consist_when_the_declared_one_does_not_match() {
+    let (Some(home), Some(save)) = (env_path("RT3_HOME"), env_path("RT3_MISMATCH_SAVE")) else {
+        eprintln!("RT3_HOME or RT3_MISMATCH_SAVE unset; skipping saved consist default");
+        return;
+    };
+    let run = |extra: &[&str]| {
+        let mut args = vec![
+            "--save".as_ref(),
+            save.as_os_str(),
+            "--path".as_ref(),
+            home.as_os_str(),
+            "--months".as_ref(),
+            "1".as_ref(),
+            "--json".as_ref(),
+        ];
+        args.extend(extra.iter().map(std::ffi::OsStr::new));
+        boot(&args)
+    };
+    let plain = run(&[]);
+    assert!(
+        plain.status.success(),
+        "{}",
+        String::from_utf8_lossy(&plain.stderr)
+    );
+    let flagged = run(&["--saved-consist"]);
+    assert_eq!(plain.stdout, flagged.stdout);
+    let report: Value = serde_json::from_slice(&plain.stdout).expect("boot report");
+    assert_eq!(report["consist"]["source"], "save");
+}
+
 #[test]
 fn boot_runs_between_saved_route_attachments() {
     let Some((home, save)) = fixture() else {
