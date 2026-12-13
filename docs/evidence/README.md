@@ -80,6 +80,9 @@ What the original's own track says about the declared grade and turn limits
 (the grade limit is contradicted, the turn limit is not) is in
 [track-limits-corpus-v1.md](track-limits-corpus-v1.md), produced by
 `cargo run -p rt3ctl --example track_limits`.
+What the original's `.bty` loader and placement check do with a footprint grid
+(four bit planes, a centred origin, four cells to a fine cell; Ghidra) is in
+[bty-loader-v1.md](bty-loader-v1.md).
 Milestone 3 adds map findings; later milestones add save
 findings, each with its producer command and method note (Ghidra address,
 oracle session, or both).
