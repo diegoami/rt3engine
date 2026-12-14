@@ -382,6 +382,11 @@ gap on a claim's critical path.
   per-tile 53-value records walked with their meaning open
   ([terrain evidence](evidence/gmp-terrain-v1.md#open)); `TreeTypes` typed
   (268 rows) but tree placement on the map not located.
+  Ghidra, 2026-12-14 ([terrain-cell-state](evidence/terrain-cell-state-v1.md)):
+  the four per-cell arrays are layer intensities (0 to 255, 255 untouched),
+  and the original's water test is a lookup in a three-byte-per-cell state
+  word (shore class in the low three bits, plus a flag), not a height test;
+  where that word is filled on load is not yet found.
 - **How to obtain (M):** editor correlation in the manner of the region
   experiment ([cities evidence](evidence/gmp-cities-v1.md#editor-region-label-and-industry-weight)):
   paint one terrain type, add and remove trees (`ChangeTrees`), raise water,
