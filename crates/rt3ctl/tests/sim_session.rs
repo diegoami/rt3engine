@@ -518,10 +518,6 @@ fn entries(directory: &Path) -> Vec<String> {
     names
 }
 
-/// #112 through C3: a checkpoint write that fails after the log committed
-/// `SetHorizon` is reported, the other commands refuse until `recover` rolls
-/// the checkpoint forward, and the order is applied exactly once.
-#[cfg(unix)]
 /// `--saved-position` is part of the boot a checkpoint records: the session
 /// starts at the saved train, resumes to the same state, and a session booted
 /// without it records and resumes as before.
@@ -568,6 +564,10 @@ fn a_session_started_at_the_saved_train_resumes_to_the_same_state() {
     assert_eq!(placed.resume(), end);
 }
 
+/// #112 through C3: a checkpoint write that fails after the log committed
+/// `SetHorizon` is reported, the other commands refuse until `recover` rolls
+/// the checkpoint forward, and the order is applied exactly once.
+#[cfg(unix)]
 #[test]
 fn a_failed_checkpoint_write_is_recovered_without_reapplying() {
     let Some((home, save)) = fixture() else {
