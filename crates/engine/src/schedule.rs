@@ -161,6 +161,10 @@ pub struct Train {
     dwell_remaining: u64,
     /// Stops reached so far, in order.
     pub stops: Vec<StopRecord>,
+    /// The distance along the path the trip began at: 0 for a trip from the
+    /// first station, more for one placed at a saved position
+    /// ([`Train::starting_at`]).
+    pub start_distance: f64,
 }
 
 impl Train {
@@ -189,7 +193,60 @@ impl Train {
             next_stop: 1,
             stops,
             schedule,
+            start_distance: 0.0,
         })
+    }
+
+    /// Places the consist at `distance` along `path`, at rest, on its way to
+    /// the next stop beyond it.
+    ///
+    /// At 0 this is [`Train::new`]. At a stop's distance the consist has just
+    /// arrived there, with that stop's dwell. Anywhere else no stop has been
+    /// reached, so the stop log starts empty. `None` when `distance` is not on
+    /// the path or the consist would already be at the last stop.
+    pub fn starting_at(
+        consist: Consist,
+        schedule: Schedule,
+        path: Path,
+        distance: f64,
+    ) -> Option<Train> {
+        const TOLERANCE: f64 = 1e-9;
+        if !distance.is_finite() || distance < 0.0 || distance > path.length() {
+            return None;
+        }
+        let mut train = Train::new(consist, schedule, path)?;
+        if distance <= TOLERANCE {
+            return Some(train);
+        }
+        let stops = &train.schedule.stops;
+        let next = stops
+            .iter()
+            .position(|stop| stop.distance > distance + TOLERANCE)?;
+        let arrived = next
+            .checked_sub(1)
+            .filter(|&index| (stops[index].distance - distance).abs() <= TOLERANCE);
+        train.stops.clear();
+        train.dwell_remaining = 0;
+        if let Some(index) = arrived {
+            let stop = &stops[index];
+            let mut record = StopRecord {
+                stop: index,
+                slot: stop.station.slot,
+                station: stop.station.label.clone(),
+                distance: stop.distance,
+                arrival: 0,
+                departure: None,
+            };
+            if stop.dwell_ticks == 0 {
+                record.departure = Some(0);
+            }
+            train.dwell_remaining = stop.dwell_ticks;
+            train.stops.push(record);
+        }
+        train.next_stop = next;
+        train.movement.distance = distance;
+        train.start_distance = distance;
+        Some(train)
     }
 
     /// True once the consist has reached the final station.

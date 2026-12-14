@@ -358,3 +358,59 @@ fn builds_and_runs_the_populated_fixture_schedule() {
         "fixture schedule dump changed"
     );
 }
+
+#[test]
+fn a_trip_can_start_part_way_along_the_path() {
+    let stations = stations_collection(3);
+    let path = straight_path();
+    let schedule = schedule(&stations, path.length());
+    let new = Train::new(consist(), schedule.clone(), path.clone()).expect("train");
+
+    // At the start it is the ordinary trip.
+    let at_zero =
+        Train::starting_at(consist(), schedule.clone(), path.clone(), 0.0).expect("at start");
+    assert_eq!(at_zero, new);
+
+    // Between stops: no stop reached yet, heading for the next one.
+    let mut train =
+        Train::starting_at(consist(), schedule.clone(), path.clone(), 15.0).expect("mid-route");
+    assert_eq!(train.start_distance, 15.0);
+    assert_eq!(train.movement.distance, 15.0);
+    assert_eq!(train.movement.speed, 0.0);
+    assert!(train.stops.is_empty());
+    run(&mut train, 500);
+    assert!(train.finished());
+    let reached: Vec<(&str, u64)> = train
+        .stops
+        .iter()
+        .map(|record| (record.station.as_str(), record.arrival))
+        .collect();
+    assert_eq!(reached.iter().map(|r| r.0).collect::<Vec<_>>(), ["B", "C"]);
+    assert!(reached[0].1 > 0, "B is reached after moving");
+    assert_eq!(train.movement.distance, 90.0);
+
+    // At a stop: arrived there at tick 0 with its dwell, then on to the next.
+    let mut at_stop =
+        Train::starting_at(consist(), schedule.clone(), path.clone(), 30.0).expect("at a stop");
+    assert_eq!(at_stop.stops.len(), 1);
+    assert_eq!(at_stop.stops[0].station, "B");
+    assert_eq!(at_stop.stops[0].arrival, 0);
+    assert_eq!(at_stop.stops[0].departure, None);
+    run(&mut at_stop, 500);
+    assert_eq!(
+        at_stop
+            .stops
+            .iter()
+            .map(|record| (record.station.as_str(), record.arrival, record.departure))
+            .collect::<Vec<_>>(),
+        vec![("B", 0, Some(2)), ("C", 10, None)]
+    );
+
+    // Not on the path, or already at the last stop: refused.
+    for bad in [-1.0, 90.5, 90.0, f64::NAN, f64::INFINITY] {
+        assert!(
+            Train::starting_at(consist(), schedule.clone(), path.clone(), bad).is_none(),
+            "{bad}"
+        );
+    }
+}

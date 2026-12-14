@@ -29,8 +29,8 @@ Usage:
   rt3ctl sim assign-schedule --checkpoint <file> --log <file> [--dwell <ticks>]
   rt3ctl sim replay --checkpoint <file> --log <file> [--json]
   rt3ctl sim recover --checkpoint <file> --log <file>
-  rt3ctl sim boot --save <file> --months <n> [--seed <n>] [--station <slot>:<label>]... [--path <install-root>] [--calendar] [--saved-consist] [--saved-route] [--json]
-  rt3ctl sim session init --checkpoint <file> --log <file> --save <file> --months <n> [--seed <n>] [--station <slot>:<label>]... [--saved-consist] [--saved-route] [--path <install-root>]
+  rt3ctl sim boot --save <file> --months <n> [--seed <n>] [--station <slot>:<label>]... [--path <install-root>] [--calendar] [--saved-consist] [--saved-route] [--saved-position] [--json]
+  rt3ctl sim session init --checkpoint <file> --log <file> --save <file> --months <n> [--seed <n>] [--station <slot>:<label>]... [--saved-consist] [--saved-route] [--saved-position] [--path <install-root>]
   rt3ctl sim session step --checkpoint <file> --log <file> --ticks <n> [--path <install-root>]
   rt3ctl sim session set-horizon --checkpoint <file> --log <file> --months <n|none> [--path <install-root>]
   rt3ctl sim session order --checkpoint <file> --log <file> --order <json> [--path <install-root>]

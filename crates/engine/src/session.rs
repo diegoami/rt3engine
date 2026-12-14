@@ -54,6 +54,29 @@ impl Default for SessionRules {
     }
 }
 
+/// World units to a terrain cell (`docs/evidence/track-piece-accessors-v1.md`).
+const WORLD_UNITS_PER_CELL: f64 = 92.0;
+
+/// How far, in terrain cells, a saved train may stand from the nearest piece
+/// of the run's path and still be placed on it: a piece is about a third of a
+/// cell long and the saved trains stand on a piece's anchor.
+pub const SAVED_TRAIN_TOLERANCE: f64 = 0.2;
+
+/// Where [`Session::start_at_saved_train`] placed the boot trip.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SavedPlacement {
+    /// The graph piece index of the nearest path point.
+    pub piece: usize,
+    /// That point's index along the path.
+    pub point: usize,
+    /// The distance along the path the trip starts at.
+    pub distance: f64,
+    /// The saved position `(x, z)` in terrain cells.
+    pub position: [f32; 2],
+    /// How far the saved position is from the piece, in terrain cells.
+    pub gap_cells: f64,
+}
+
 /// What a save-backed run took from the save, and what it declared
 /// (milestone 8, claim C2).
 ///
@@ -218,6 +241,9 @@ pub struct Session {
     /// The declared footprints and station points track is validated
     /// against: a boot input, like the save.
     site: TrackSite,
+    /// Where the boot trip starts along the path: 0 unless
+    /// [`Session::start_at_saved_train`] placed it at the saved train.
+    start_distance: f64,
     /// The saved chain's pieces with their world points: the whole saved
     /// graph's path, also when the train runs a saved route over part of it.
     chain: Vec<(usize, WorldPoint)>,
@@ -631,6 +657,7 @@ impl Session {
             horizon_months: Some(rules.months),
             orders: Vec::new(),
             site: TrackSite::default(),
+            start_distance: 0.0,
             chain,
             network: Network::default(),
             attachments: Vec::new(),
@@ -1061,10 +1088,11 @@ impl Session {
         self.economy = Economy::new(&self.world, economy_rules, self.rules.seed);
         self.player = Company::new("player", self.rules.company.initial_cash);
         self.competitor = Company::new("competitor", self.rules.company.initial_cash);
-        self.player_train = Train::new(
+        self.player_train = Train::starting_at(
             self.consist.clone(),
             self.schedule.clone(),
             self.path.clone(),
+            self.start_distance,
         );
         self.competitor_train = None;
         self.player_next_start = 0;
@@ -1079,6 +1107,68 @@ impl Session {
         self.player_consist = self.consist.clone();
         self.player_train_id = 0;
         self.receipts.clear();
+    }
+
+    /// Places the boot trip at the saved train's position, and keeps it
+    /// there across [`Session::reset`].
+    ///
+    /// The save must carry exactly one train. Its position (terrain cells,
+    /// `rt3_kit::rail::train_run`) is matched to the nearest piece of the
+    /// run's path, which must be within [`SAVED_TRAIN_TOLERANCE`] cells; the
+    /// trip then starts at that piece's distance, at rest, heading for the
+    /// next stop beyond it (a mid-route start is not a station stop, and
+    /// costs only the part run). The saved speed and the saved destination
+    /// index are not applied: the declared movement and schedule drive the
+    /// trip. Call before the first step.
+    pub fn start_at_saved_train(&mut self, save: &SaveGame) -> Result<SavedPlacement, String> {
+        let [record] = save.trains.records.as_slice() else {
+            return Err(format!(
+                "the save carries {} train records; the saved position needs exactly one",
+                save.trains.records.len()
+            ));
+        };
+        let run = rt3_kit::rail::train_run(record)
+            .ok_or_else(|| "the saved train's position and speed do not read".to_string())?;
+        let target = [
+            f64::from(run.position[0]) * WORLD_UNITS_PER_CELL,
+            f64::from(run.position[1]) * WORLD_UNITS_PER_CELL,
+        ];
+        let (index, gap) = self
+            .path
+            .points
+            .iter()
+            .enumerate()
+            .map(|(index, point)| (index, (point[0] - target[0]).hypot(point[1] - target[1])))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .ok_or_else(|| "the path has no points".to_string())?;
+        let gap_cells = gap / WORLD_UNITS_PER_CELL;
+        if gap_cells > SAVED_TRAIN_TOLERANCE {
+            return Err(format!(
+                "the saved train at ({:.2}, {:.2}) is {gap_cells:.2} cells from the nearest piece of the run's path",
+                run.position[0], run.position[1]
+            ));
+        }
+        let distance = self.path.cumulative[index];
+        let train = Train::starting_at(
+            self.consist.clone(),
+            self.schedule.clone(),
+            self.path.clone(),
+            distance,
+        )
+        .ok_or_else(|| {
+            format!(
+                "the saved train stands at distance {distance:.1}, past the schedule's last stop"
+            )
+        })?;
+        self.start_distance = distance;
+        self.player_train = Some(train);
+        Ok(SavedPlacement {
+            piece: self.path.pieces[index],
+            point: index,
+            distance,
+            position: run.position,
+            gap_cells,
+        })
     }
 
     /// The loaded world.
@@ -1386,7 +1476,8 @@ impl Session {
         train.step();
         if train.finished() {
             let ticks = train.movement.tick;
-            let distance = train.movement.path.length();
+            // A trip placed mid-route is charged for the part it ran.
+            let distance = train.movement.path.length() - train.start_distance;
             // The train's own cars: the player's consist can be a bought one.
             let revenue = self.rules.company.fare_per_car_trip * train.consist.car_count() as f64;
             let costs = self.rules.company.cost_per_tick * ticks as f64

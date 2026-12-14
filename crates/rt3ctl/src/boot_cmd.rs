@@ -15,7 +15,9 @@ use std::process::ExitCode;
 use engine::company::{CompanyRules, CompetitorPolicy};
 use engine::movement::Path;
 use engine::schedule::Consist;
-use engine::session::{save_matches_consist, SaveConsistMode, SaveStart, Session, SessionRules};
+use engine::session::{
+    save_matches_consist, SaveConsistMode, SaveStart, SavedPlacement, Session, SessionRules,
+};
 use engine::world;
 use rt3_kit::calendar::{self, Calendar};
 use rt3_kit::rail::{self, TrackGraph};
@@ -39,6 +41,8 @@ pub struct Boot {
     pub calendar: bool,
     pub saved_consist: bool,
     pub saved_route: bool,
+    /// Start the boot trip at the saved train's position.
+    pub saved_position: bool,
     pub json: bool,
 }
 
@@ -63,6 +67,7 @@ where
     let mut calendar = false;
     let mut saved_consist = false;
     let mut saved_route = false;
+    let mut saved_position = false;
     let mut json = false;
     let mut rest = args;
     while let Some(arg) = rest.next() {
@@ -70,6 +75,7 @@ where
             "--calendar" => calendar = true,
             "--saved-consist" => saved_consist = true,
             "--saved-route" => saved_route = true,
+            "--saved-position" => saved_position = true,
             "--json" => json = true,
             "--save" => {
                 let value = rest
@@ -153,6 +159,7 @@ where
         calendar,
         saved_consist,
         saved_route,
+        saved_position,
         json,
     })
 }
@@ -197,11 +204,13 @@ pub fn run(boot: Boot) -> ExitCode {
         stations: boot.stations.clone(),
         saved_consist: boot.saved_consist,
         saved_route: boot.saved_route,
+        saved_position: boot.saved_position,
     };
     let Started {
         mut session,
         start,
         saved,
+        placement,
     } = match start_session(&root, &label, &save, &bytes, &inputs) {
         Ok(started) => started,
         Err(failure) => {
@@ -232,6 +241,9 @@ pub fn run(boot: Boot) -> ExitCode {
             add_saved_consist(&mut report, &start, saved);
         }
         add_saved_route(&mut report, &start, &session);
+        if let Some(placement) = &placement {
+            add_saved_position(&mut report, placement);
+        }
         match serde_json::to_string_pretty(&report) {
             Ok(text) => println!("{text}"),
             Err(error) => {
@@ -311,6 +323,17 @@ pub fn run(boot: Boot) -> ExitCode {
             }
             println!();
         }
+        if let Some(placement) = &placement {
+            println!(
+                "start position saved train ({:.2}, {:.2}) cells piece {} path_point {} distance {:.1} gap {:.3} cells",
+                placement.position[0],
+                placement.position[1],
+                placement.piece,
+                placement.point,
+                placement.distance,
+                placement.gap_cells,
+            );
+        }
         if let Some(calendar) = calendar {
             println!(
                 "calendar scenario_start {} saved_current {} stored_minutes {}",
@@ -349,6 +372,8 @@ pub struct BootInputs {
     pub stations: Vec<(usize, String)>,
     pub saved_consist: bool,
     pub saved_route: bool,
+    /// The boot trip starts at the saved train's position.
+    pub saved_position: bool,
 }
 
 /// A booted session with what it took from the save.
@@ -356,6 +381,7 @@ pub(crate) struct Started {
     pub session: Session,
     pub start: SaveStart,
     saved: Option<SavedComposition>,
+    placement: Option<SavedPlacement>,
 }
 
 /// Why a session could not start.
@@ -482,13 +508,23 @@ pub(crate) fn start_session(
             "{label}: cannot start a session from this save with the {declared}"
         )));
     };
-    let session = session.with_track_site(site).ok_or_else(|| {
+    let mut session = session.with_track_site(site).ok_or_else(|| {
         StartFailure::Other(format!("{label}: a new session refused its track site"))
     })?;
+    let placement = if inputs.saved_position {
+        Some(
+            session
+                .start_at_saved_train(save)
+                .map_err(|detail| StartFailure::Other(format!("{label}: {detail}")))?,
+        )
+    } else {
+        None
+    };
     Ok(Started {
         session,
         start,
         saved,
+        placement,
     })
 }
 
@@ -674,6 +710,18 @@ fn report_json(
         add_calendar(&mut report, calendar, monthly, end.month);
     }
     report
+}
+
+fn add_saved_position(report: &mut Value, placement: &SavedPlacement) {
+    report["start_position"] = json!({
+        "source": "save",
+        "x": placement.position[0],
+        "z": placement.position[1],
+        "path_point": placement.point,
+        "piece": placement.piece,
+        "distance": placement.distance,
+        "gap_cells": placement.gap_cells,
+    });
 }
 
 fn add_saved_route(report: &mut Value, start: &SaveStart, session: &Session) {

@@ -62,7 +62,7 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 7] = [
+const BOOT_FIELDS: [&str; 8] = [
     "save",
     "save_sha256",
     "months",
@@ -70,6 +70,7 @@ const BOOT_FIELDS: [&str; 7] = [
     "stations",
     "saved_consist",
     "saved_route",
+    "saved_position",
 ];
 
 /// The log format's name, in the header line that opens every log.
@@ -242,7 +243,9 @@ where
                 boot_args.push(arg);
                 boot_args.push(value(&mut args, arg)?);
             }
-            "--saved-consist" | "--saved-route" if name == "init" => boot_args.push(arg),
+            "--saved-consist" | "--saved-route" | "--saved-position" if name == "init" => {
+                boot_args.push(arg)
+            }
             other if other.starts_with("--") => {
                 return Err(format!("{command}: unknown option {other}"));
             }
@@ -262,6 +265,7 @@ where
                     stations: boot.stations,
                     saved_consist: boot.saved_consist,
                     saved_route: boot.saved_route,
+                    saved_position: boot.saved_position,
                 },
             }
         }
@@ -463,7 +467,7 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
         .iter()
         .map(|(slot, label)| json!([slot, label]))
         .collect();
-    let value = json!({
+    let mut value = json!({
         "format": FORMAT,
         "version": CHECKPOINT_VERSION,
         "session_version": SESSION_VERSION,
@@ -486,6 +490,10 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
         "log_sha256": digest_hex(log),
         "state_sha256": hex(&session.state_digest()),
     });
+    // Written only when set, so checkpoints of runs without it are unchanged.
+    if boot.inputs.saved_position {
+        value["boot"]["saved_position"] = json!(true);
+    }
     canonical_checkpoint(&value)
 }
 
@@ -667,6 +675,11 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
             stations,
             saved_consist: bool_field(boot, "saved_consist", what)?,
             saved_route: bool_field(boot, "saved_route", what)?,
+            // Absent in checkpoints written before the flag existed.
+            saved_position: match boot.get("saved_position") {
+                None => false,
+                Some(_) => bool_field(boot, "saved_position", what)?,
+            },
         },
     };
     let what = "the checkpoint";

@@ -522,6 +522,52 @@ fn entries(directory: &Path) -> Vec<String> {
 /// `SetHorizon` is reported, the other commands refuse until `recover` rolls
 /// the checkpoint forward, and the order is applied exactly once.
 #[cfg(unix)]
+/// `--saved-position` is part of the boot a checkpoint records: the session
+/// starts at the saved train, resumes to the same state, and a session booted
+/// without it records and resumes as before.
+#[test]
+fn a_session_started_at_the_saved_train_resumes_to_the_same_state() {
+    let Some((home, save)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping the saved position session");
+        return;
+    };
+    let temp = Temp::new("saved-position");
+    let placed = Pair::in_dir(&temp.path.join("placed"), Some(&home));
+    fs::create_dir_all(temp.path.join("placed")).unwrap();
+    let start = placed.ok(
+        "init",
+        &[
+            "--save",
+            save.to_str().expect("UTF-8 path"),
+            "--months",
+            "2",
+            "--seed",
+            "7",
+            "--saved-position",
+        ],
+    );
+    let plain = Pair::in_dir(&temp.path.join("plain"), Some(&home));
+    fs::create_dir_all(temp.path.join("plain")).unwrap();
+    let plain_start = plain.init(&save, "2");
+    assert_ne!(start["state_sha256"], plain_start["state_sha256"]);
+
+    let recorded: Value =
+        serde_json::from_slice(&fs::read(&placed.checkpoint).unwrap()).expect("checkpoint");
+    assert_eq!(recorded["boot"]["saved_position"], true);
+    let recorded_plain: Value =
+        serde_json::from_slice(&fs::read(&plain.checkpoint).unwrap()).expect("checkpoint");
+    assert!(
+        recorded_plain["boot"].get("saved_position").is_none(),
+        "a run without the flag records nothing new"
+    );
+
+    let at_45 = placed.step(45);
+    assert_eq!(placed.resume(), at_45);
+    let end = placed.step(1000);
+    assert_eq!(end["finished"], true);
+    assert_eq!(placed.resume(), end);
+}
+
 #[test]
 fn a_failed_checkpoint_write_is_recovered_without_reapplying() {
     let Some((home, save)) = fixture() else {

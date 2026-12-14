@@ -284,7 +284,9 @@ gap on a claim's critical path.
   piece in both saves) and the **current speed** (`+0xcc`)
   ([train-record-fields](evidence/train-record-fields-v1.md)). Per-car load,
   loading settings, the train name, a moving train's fraction along its
-  piece, and the speed unit are open.
+  piece, and the speed unit are open. `sim boot` and `sim session init`
+  take `--saved-position` to start the boot trip at the saved position
+  ([save-entry](evidence/save-entry-v1.md)).
 - **How to obtain (M):** a controlled save diff on a moving train (two saves
   a few ticks apart); static RE of the train record around the destination
   lookup `0x4b2bd0`.
