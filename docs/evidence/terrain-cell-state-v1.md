@@ -103,6 +103,7 @@ where the table holds water the heights do not show.
 ## Reproduce
 
 ```sh
+cargo run -p rt3ctl --example terrain_layers -- "$RT3_HOME"/maps/*.gmp   # the layer statistics above
 sh tools/ghidra/headless.sh Decomp.java 0x00532c80 0x00448f60 0x0044a9a0 0x00449980 0x004499c0
 sh tools/ghidra/headless.sh Decomp.java 0x00448c20 0x00448cb0 0x00534e10 0x00534e50 0x00534e90 0x00534ec0 0x00534f00
 sh tools/ghidra/headless.sh FieldRefs.java 0x165d 0x1631
