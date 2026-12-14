@@ -2,11 +2,11 @@
 
 Status: static reading of `RT3.exe`, 2026-12-14 (runner
 `tools/ghidra/headless.sh`, [environment.md](../environment.md); addresses are
-the image's, base `0x00400000`), with one corpus measurement on three shipped
-maps. It answers part of G11 ([m9-gaps.md](../m9-gaps.md)): what the per-cell
-arrays are and what rule the original uses to call a cell water. It does not
-decode the per-tile 53-value records (the water *source*, below), tree
-placement or ground-type names, and nothing was run in the original.
+the image's, base `0x00400000`), with corpus measurements on the shipped maps. It answers part of G11 ([m9-gaps.md](../m9-gaps.md)): what the per-cell
+arrays are and what rule the original uses to call a cell water. The
+second pass finds where the state is in the file and compares the rules;
+it does not decode tree placement or ground-type names, and nothing was run in
+the original.
 
 ## The terrain object's arrays
 
@@ -89,22 +89,88 @@ height 0 or NaN at any corner of the triangle under the point
 made from the heights, and differ where the shore classes cut a cell, or
 where the table holds water the heights do not show.
 
+## Where the state is in the file (second pass)
+
+The map loader `FUN_00553240` reads it from the terrain section. After the
+`(rows + 1) × (cols + 1)` stored heights ([gmp-terrain-v1.md](gmp-terrain-v1.md))
+it reads, each with the same cell count:
+
+1. tag `0x2ced` and one byte per cell: the **ground byte** (`+0x1655`, default 2);
+2. tag `0x2cee` and one byte per cell: the **second byte** (`+0x1659`, default 1);
+3. a **format tag**: `0x2d49` is one byte per cell and `0x2d50` two bytes per
+   cell, each expanded into the three-byte word (bits 0 to 2 the shore class,
+   bits 3 to 6 the four-bit value, bit 7 the `0x10` flag); any other tag reads
+   `3 × cells` raw bytes straight into the table. **All 44 shipped maps and
+   tutorials carry `0x2d51`**, the raw form.
+
+After these the loader reads three more arrays of one byte per cell and, for
+each 16 × 16-cell block (`0x5c0` = 16 × 92 world units), a flag byte that creates
+a 0x54-byte block object; those are not read here. The terrain constructor
+also names its textures: `FUN_00537e60` binds **`GroundDetail`** and
+**`GroundTile1` to `GroundTile4`**, which fits the four layer arrays being the
+intensities of the four ground tiles over a detail texture (the binding of
+array *k* to tile *k* is by count and name, not by a traced use).
+
+`rt3_kit::cellstate::read` decodes the raw form (`CellState`: ground, second,
+words, `is_water`, `shore_class`). It refuses the two compact formats, which
+no shipped map uses.
+
+## The two water rules against each other
+
+`crates/rt3ctl/examples/terrain_water_rules.rs` compares, cell by cell over
+each map's `rows × cols` grid, the engine's declared rule (height 0 or NaN) with
+the original's test (non-zero shore class or the bit-9 flag). Over the 44 maps
+(10,362,987 cells):
+
+| | original: water | original: not water |
+|---|---:|---:|
+| **declared: water** | 1,695,007 | 95,746 |
+| **declared: land** | 884,455 | 7,687,779 |
+
+The rules agree on 90.54 % of cells. Where they differ:
+
+- **Original water, declared land (884,455 cells, of which 220,745 are the
+  bit-9 flag alone).** On `Poland`, 5,099 of 6,843 such cells are the flag with
+  shore class 0; on `British Isles`, 849 of 1,297. These cells stand above
+  height 0 and are water to the original: the declared rule misses them. The
+  flag alone is likely rivers and lakes above sea level, and the remainder
+  are shore-class cells (`class 2`, `3`) on the coast (an inference: neither
+  was matched to the editor's drawing).
+- **Declared water, original land (95,746 cells; 13,907 hold ground byte
+  17).** Cells at exactly height 0 that the original does not call water:
+  low coast at sea level, and the ground-17 cells (a few hundred a map: a kind
+  of ground the original gives its own value; unnamed).
+- **The ground byte against the original's test.** Every cell whose ground
+  byte is 0 is water to the original's test on all 44 maps (the check in
+  `cellstate::tests::the_shipped_maps_carry_the_raw_state_words`), and nearly
+  every ground-0 cell is also at height 0 (`British Isles`: all but 168 of
+  about 90,000, over the whole stored frame).
+
+So the declared `InWater` rule is a good approximation of the open sea and
+wrong at rivers and at sea-level land. What the original actually refuses for
+track and stations is its own test on this word (`FUN_00449980`,
+[track-refusals-v1.md](track-refusals-v1.md)).
+
 ## What stays open
 
-- **Where the state word comes from on load.** The constructor zeroes it; it
-  is not one of the four arrays read by `FUN_00448f60`. It may be derived
-  from the heights, or from the per-tile records (the 53 optional values and
-  fixed bytes of [gmp-terrain-v1.md](gmp-terrain-v1.md)); the loader that fills
-  it was not found. Until it is, the corpus check "declared rule against the
-  original's" cannot be run from the file alone.
-- The bytes at `+0x1655` and `+0x1659`, the names of the four layers
-  (ground types), and tree placement.
+- The second byte (`+0x1659`), the ground-17 value and the layer names; the
+  three arrays and the block objects read after the state words; and tree
+  placement.
+- The two compact formats (`0x2d49`, `0x2d50`), unused by any shipped map.
+- Whether a river cell is the bit-9 flag alone: it needs the editor drawing
+  or a save with a known river.
+- Replacing the declared rule with the original's: a design change to
+  `InWater` and to the terrain the client draws, the owner's decision (it would
+  refuse track the declared model allows, and the reverse).
 
 ## Reproduce
 
 ```sh
 cargo run -p rt3ctl --example terrain_layers -- "$RT3_HOME"/maps/*.gmp   # the layer statistics above
+cargo run --release -p rt3ctl --example terrain_water_rules -- "$RT3_HOME"/maps/*.gmp "$RT3_HOME"/Data/Tutorial/*.gmp   # the rule comparison
+cargo test -p rt3-kit cellstate   # the layout, with RT3_HOME the shipped maps
 sh tools/ghidra/headless.sh Decomp.java 0x00532c80 0x00448f60 0x0044a9a0 0x00449980 0x004499c0
 sh tools/ghidra/headless.sh Decomp.java 0x00448c20 0x00448cb0 0x00534e10 0x00534e50 0x00534e90 0x00534ec0 0x00534f00
 sh tools/ghidra/headless.sh FieldRefs.java 0x165d 0x1631
+sh tools/ghidra/headless.sh Decomp.java 0x00553240 0x00537e60
 ```

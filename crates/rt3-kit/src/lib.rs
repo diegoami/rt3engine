@@ -35,6 +35,7 @@
 
 pub mod buildings;
 pub mod calendar;
+pub mod cellstate;
 pub mod cities;
 pub mod companies;
 pub mod events;
