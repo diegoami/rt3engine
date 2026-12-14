@@ -341,13 +341,15 @@ gap on a claim's critical path.
   - Each of the 111 `2D<Name>` bags lists one image: **the original's 2D
     building art has a single view**, so sprites cannot corroborate heading
     (G1).
-  - `.win` is binary; only its tagged container is described (tags `2000`…
-    `2004`, `3000`…, length-prefixed `.imb` names). The widget layout and the
-    window loader are not decoded.
+  - `.win` is binary and its container is decoded from the window loader
+    (`rt3_kit::win`: all 46 files parse exactly; 1,891 widgets in nine kinds,
+    each with a control id, a rectangle as fractions of its window, a tooltip
+    blob and the name of its `.imb` bag, all of which resolve). The
+    kind-specific fields are open.
 - **Decision for M9:** draw our own schematic glyphs (decision 0005). Original
   images never enter Git.
-- **How to obtain what is left (M):** static RE of the window loader for the
-  `.win` widget fields; the `ImageWHWithRef` reference point and the scaled
+- **How to obtain what is left (M):** static RE of the nine widget
+  constructors for the `.win` kind fields; the `ImageWHWithRef` reference point and the scaled
   coordinate space from the draw code.
 - **Blocks:** none.
 

@@ -52,3 +52,4 @@ pub mod sparse;
 pub mod terrain;
 pub mod tiles;
 pub mod typed;
+pub mod win;

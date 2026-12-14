@@ -1,9 +1,10 @@
 # The 2D interface assets: `.imb`, DDS, TGA and the `.win` container (#143 / G9)
 
 Status: read from the owner's installation, 2026-12-14. `.imb` and DDS are
-fully decoded and tested; `.win` is only described at the container level.
+fully decoded and tested; `.win` is decoded at the container level, with the
+common fields of a widget named and its kind-specific fields open.
 Nothing here stores or shows original image bytes: only formats, counts and
-names. Readers: `rt3_kit::imb`, `rt3_kit::dds`.
+names. Readers: `rt3_kit::imb`, `rt3_kit::dds`, `rt3_kit::win`.
 
 ## What `Data/2D` holds
 
@@ -100,23 +101,70 @@ ground texture the terrain constructor binds with `GroundDetail` and
 `GroundTile1…4` ([terrain-cell-state-v1.md](terrain-cell-state-v1.md)); its
 layout as tiles is not read here.
 
-## `.win`: only the container
+## `.win`: the container, read from the window loader
 
-The 46 layouts are binary. Every one starts with the tag `2000` (`0x7d0`);
-tags `2001`…`2004` frame a window, `2002`/`2003` occur 1,892 times each (a
-begin/end pair per widget), `3000`/`3001` 1,891 times (a payload pair), `3002`,
-`3003` and `3009` less often, and widgets name their image bag as a
-length-prefixed string (`Solid.imb`, `StationPick.imb`): 115 distinct bags are
-named, `GameWindow.imb` 184 times. That is the same tagged-section style as the
-save files. **The field layout of a widget, how it picks an image from a bag,
-and the loader are not decoded**: that is static RE of the window loader and
-stays open.
+The 46 layouts are binary. `FUN_0053fa50` (`0x0053fa50`) is the loader of one
+window, and its grammar is checked on all 46 files, each of which it consumes
+exactly to the last byte (`rt3_kit::win::parse`):
+
+```text
+u32 2000            window tag
+49 bytes            the window block (raw; two f32 at byte 9 are 1.0, 1.0 in most files)
+u32 2001
+widget*:
+  u32 2002          widget begin
+  u32 kind          one of 1, 2, 4, 8, 0x10, 0x20, 0x40, 0x80, 0x1000
+  u32 3000, u32 n, n bytes   text blob (a tooltip; empty in 1,888 of 1,891 widgets)
+  u32 3001, u32 n, n bytes   the .imb image bag's name, NUL-terminated
+  fixed block       a size per kind (below)
+  trailing blobs    (tag, u32 n, n bytes) as the kind lists
+  u32 2003          widget end
+u32 2004            window end
+```
+
+The loader reads a tag word without checking it (`FUN_0053b830` reads four
+bytes and drops them), so the tags are the format's own framing and not
+something the executable validates. A widget is built by a constructor chosen
+on the kind word, and the 1,891 widgets of the 46 files divide:
+
+| kind | constructor | fixed block | trailing blob tag | widgets |
+|---:|---|---:|---|---:|
+| `0x1` | `0x5402a0` | 165 | `3002` | 316 |
+| `0x2` | `0x55b900` | 145 | `3003` | 358 |
+| `0x4` | `0x559f90` | 137 | none | 820 |
+| `0x8` | `0x55fcc0` | 303 | none | 93 |
+| `0x10` | `0x563120` | 139 | none | 75 |
+| `0x20` | `0x563c00` | 161 | `3009` | 175 |
+| `0x40` | `0x55a990` | 227 | none | 47 |
+| `0x80` | `0x55ecb0` | 135 | none | 3 |
+| `0x1000` | `0x47b070` | 96 | none | 4 |
+
+Every constructor starts by copying a **95-byte common block** (`FUN_00557f80`)
+and then reads its own fields. What the common block's first fields are, from
+the data of all 1,891 widgets:
+
+- bytes 0 to 1: a `u16` **control id** (0 for 442 widgets; 1,443 distinct
+  values counting 0);
+- byte 2: the **kind** again (1,891 of 1,891 agree; `0x1000` stores 0);
+- bytes 7 to 22: four `f32`, the widget's **rectangle `(x, y, w, h)` as
+  fractions of its window** (the width and height are at most 1 in every widget,
+  and `x + w`, `y + h` at most 1 in 1,884 of 1,891; read as corners the pairs
+  would be out of order in 1,795);
+- byte 51 (`0x33`): a small value the loader defaults to 3 when it is 0 and
+  copies to another field (not named).
+
+The tag-`3001` name resolves in the shipped archives: **every named bag is one of
+the 608** (115 distinct names; `GameWindow.imb` 184 times), which is what ties a
+layout to its images. **Not decoded:** the kind-specific fields (a text size, a
+font, a list's rows and so on), the meaning of the 49-byte window block, how a
+widget picks an image *within* a bag (the bag's records are in order, so the
+likely rule is an index in a field of the kind block), the three trailing
+blobs, and what the eight kinds draw (their names).
 
 ## What this changes
 
 For a later 2D or isometric view the texture side is ready: bag parse, DXT3
-decode, the mip chain by name. Not ready: which rectangle a window draws (the
-`.win` widgets) and the original building pictures' use (there is one view per
+decode, the mip chain by name. Not ready: the kind-specific widget fields (which image of a bag a widget draws) and the original building pictures' use (there is one view per
 building, so a faithful look is a single drawn picture, not a heading set).
 Decision 0005 (our own glyphs for M9) is unchanged.
 
@@ -124,5 +172,6 @@ Decision 0005 (our own glyphs for M9) is unchanged.
 
 ```sh
 export RT3_HOME=...   # the installation
-cargo test -p rt3-kit imb:: dds::     # parses all 608 bags, checks all 2,010 textures, pins the counts above
+cargo test -p rt3-kit imb:: dds:: win::   # all 608 bags, all 2,010 textures and all 46 windows, the counts above
+sh tools/ghidra/headless.sh Decomp.java 0x0053fa50 0x00557f80 0x0053cb10 0x005402a0 0x00559f90
 ```
