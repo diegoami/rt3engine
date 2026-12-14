@@ -84,6 +84,12 @@ two); the **current speed is `+0xcc`**. The cars' own `+0x362`/`+0x366` are
 the position where each car was last placed and are not the live position of
 a moving train (all four cars of `b1.gms` carry one identical stale pair).
 
+`rt3_kit::rail::train_run` decodes these fields (position, speed, average
+speed, the cached limit); with `RT3_TRACK_SAVE` set, run
+`cargo test -p rt3-kit rail::tests::the_populated_trains_stand_on_a_track_piece`,
+which checks that every saved train stands within 0.2 cells of a piece anchor
+(it holds on both saves above, at 0.000).
+
 Not settled: the units of the speed (`35.0` at `+0xb4` and `+0xf5` in `b1.gms`
 looks like the locomotive's top speed in the game's speed unit, mph by the
 Planet's period; unconfirmed); which end of the train `(+0xc4, +0xc0)` is
