@@ -98,12 +98,11 @@ gap on a claim's critical path.
      step. Read the stored heading back with `rt3ctl map buildings`, and record
      which side of the track the platform or entrance appears on in a capture.
      This fixes the front and the step size.
-  3. *Static (M), supporting:* 110 of the 111 `2D<Name>.imb` descriptors have
-     four DDS textures with matching file names `2D<Name>_A…_D` (G9); the
-     descriptor-to-texture link is a file-name match until a descriptor is
-     read. If the original's 2D map picks a variant from the
-     heading, the selection code states the zero direction directly. That
-     the variants are headings is a hypothesis only.
+  3. *Static, ruled out:* the four DDS textures of a `2D<Name>` building
+     were thought to be per-heading views. They are one picture at four sizes
+     (its mip levels), and each `2D<Name>` bag lists one image: the original's
+     2D art has no heading variants
+     ([ui-assets-v1](evidence/ui-assets-v1.md)). Sprites cannot give the front.
 - **Blocks:** C1. C4 and C5 draw orientation as `declared` until it closes.
 
 ## G2 — station placement relative to track
@@ -330,25 +329,26 @@ gap on a claim's critical path.
 
 ## G9 — UI asset formats
 
-- **Needed for:** a faithful original look in a later 2D or isometric view, and
-  possibly G1 (sprite variants).
-- **Current state:** PK4 entries are listed; no image or layout format is
-  decoded. In `Data/2D`: 46 `.win` window layouts, 608 `.imb` image
-  descriptors, 2,010 DDS textures (by inspection DXT) and one TGA. The `.imb`
-  names include fonts (`Arial…`, `Century…`), cargo and station icons,
-  locomotive side views (`…_NE`), and **111 `2D<Name>.imb` descriptors**,
-  mostly building types. Of these, **110 have exactly four DDS textures
-  `2D<Name>_A…_D`**; the `.imb` names themselves carry no suffix. That the
-  four textures are per-heading views from the original's own 2D map is a
-  hypothesis. Cursors are separate `.cur` files.
-- **Decision for M9:** draw our own schematic glyphs (decision 0005; "not in
-  this release" excludes DDS decoding). Decoding `.imb` and DDS is the first
-  step of a faithful 2D look, so it is recorded here for milestone 10 scoping.
-- **How to obtain (M–L):** `.imb` is small text-like or binary descriptors
-  (unverified), so read a sample statically; DXT decoding is a public
-  algorithm; `.win` layouts need static RE of the window loader. Original
-  images never enter Git; only renders made locally, from the user's
-  installation, are shown.
+- **Needed for:** a faithful original look in a later 2D or isometric view.
+  (It was thought to help G1 through sprite variants; it does not, below.)
+- **Current state ([ui-assets-v1](evidence/ui-assets-v1.md), 2026-12-14):**
+  - `.imb` is a plain-text image-bag format and is decoded
+    (`rt3_kit::imb`, all 608 shipped bags parse).
+  - The 2,010 DDS are all DXT3 with no mip maps in the file, and are decoded
+    (`rt3_kit::dds`). The `_A…_F` files of a texture are **its mip levels**
+    (full size, then halves), not headings: **corrects** the earlier
+    hypothesis that a 2D building's four textures are per-heading views.
+  - Each of the 111 `2D<Name>` bags lists one image: **the original's 2D
+    building art has a single view**, so sprites cannot corroborate heading
+    (G1).
+  - `.win` is binary; only its tagged container is described (tags `2000`…
+    `2004`, `3000`…, length-prefixed `.imb` names). The widget layout and the
+    window loader are not decoded.
+- **Decision for M9:** draw our own schematic glyphs (decision 0005). Original
+  images never enter Git.
+- **How to obtain what is left (M):** static RE of the window loader for the
+  `.win` widget fields; the `ImageWHWithRef` reference point and the scaled
+  coordinate space from the draw code.
 - **Blocks:** none.
 
 ## G10 — `RT3.lng` string-ID map
