@@ -472,6 +472,76 @@ fn boot_runs_the_saved_consist_when_the_declared_one_does_not_match() {
     assert_eq!(report["consist"]["source"], "save");
 }
 
+/// `--saved-position` starts the boot trip where the save's train stands
+/// (#140): on a track piece, part-way along the declared path, and the run
+/// differs from the default one that starts at the path's first station.
+#[test]
+fn boot_starts_at_the_saved_train_position_on_request() {
+    let Some((home, save)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping saved position boot");
+        return;
+    };
+    let run = |save: &Path, extra: &[&str]| {
+        let mut args = vec![
+            "--save".as_ref(),
+            save.as_os_str(),
+            "--path".as_ref(),
+            home.as_os_str(),
+            "--months".as_ref(),
+            "2".as_ref(),
+            "--json".as_ref(),
+        ];
+        args.extend(extra.iter().map(std::ffi::OsStr::new));
+        boot(&args)
+    };
+    let default = run(&save, &[]);
+    assert!(default.status.success());
+    let default: Value = serde_json::from_slice(&default.stdout).expect("default report");
+    assert!(default.get("start_position").is_none());
+
+    let placed = run(&save, &["--saved-position"]);
+    assert!(
+        placed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&placed.stderr)
+    );
+    assert_eq!(placed.stdout, run(&save, &["--saved-position"]).stdout);
+    let placed: Value = serde_json::from_slice(&placed.stdout).expect("placed report");
+    let position = &placed["start_position"];
+    assert_eq!(position["source"], "save");
+    assert!(position["gap_cells"].as_f64().unwrap() < 0.01, "{position}");
+    assert!(position["distance"].as_f64().unwrap() > 0.0, "{position}");
+    assert_ne!(
+        placed["start"]["state_sha256"], default["start"]["state_sha256"],
+        "the placed run starts elsewhere"
+    );
+    assert_ne!(
+        placed["end"]["state_sha256"],
+        default["end"]["state_sha256"]
+    );
+
+    // A train that stands off the path is refused, naming the distance.
+    let temp = Temp::new("saved-position");
+    let mut bytes = std::fs::read(&save).expect("fixture save");
+    let parsed = rt3_kit::save::from_bytes(&bytes).expect("parsed fixture");
+    assert_eq!(parsed.trains.records.len(), 1);
+    let head = parsed.trains.end_offset - parsed.trains.records[0].data.len();
+    bytes[head + 0xc4..head + 0xc8].copy_from_slice(&5.0f32.to_le_bytes());
+    let copy = copy_with(&bytes, &temp, "off-path.gms");
+    let refused = run(&copy, &["--saved-position"]);
+    assert_eq!(refused.status.code(), Some(1));
+    assert!(refused.stdout.is_empty());
+    let message = String::from_utf8_lossy(&refused.stderr);
+    assert!(
+        message.contains("cells from the nearest piece of the run's path"),
+        "{message}"
+    );
+    assert!(
+        run(&copy, &[]).status.success(),
+        "without the flag it boots"
+    );
+}
+
 #[test]
 fn boot_runs_between_saved_route_attachments() {
     let Some((home, save)) = fixture() else {
