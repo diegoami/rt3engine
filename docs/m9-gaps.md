@@ -386,7 +386,10 @@ gap on a claim's critical path.
   the four per-cell arrays are layer intensities (0 to 255, 255 untouched),
   and the original's water test is a lookup in a three-byte-per-cell state
   word (shore class in the low three bits, plus a flag), not a height test;
-  where that word is filled on load is not yet found.
+  the word is stored in the map after the heights (`rt3_kit::cellstate`), and
+  against it the declared height-zero rule agrees on 90.5 % of cells (it misses
+  rivers and counts sea-level land as water); replacing it is an owner
+  decision.
 - **How to obtain (M):** editor correlation in the manner of the region
   experiment ([cities evidence](evidence/gmp-cities-v1.md#editor-region-label-and-industry-weight)):
   paint one terrain type, add and remove trees (`ChangeTrees`), raise water,
