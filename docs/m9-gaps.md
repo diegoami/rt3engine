@@ -39,6 +39,9 @@ editor/oracle session, **L** a multi-change program. All estimates are
 | G11 | Terrain surface: water, per-cell arrays, trees, ground types | none (C4 shades by height; water by the declared rule) | M | [#145](https://github.com/diegoami/rt3engine/issues/145) |
 | G12 | Session digest coverage: the client's orders (AI schedule, PR #150; one horizon, order ticks and the hashed order list; **done**, session version 3) | none (met) | S | [#147](https://github.com/diegoami/rt3engine/issues/147) |
 
+**A session with the original game** (what to run and how to bring it back):
+[handover-windows-session.md](handover-windows-session.md).
+
 **Attack first:** G2 (small, and it lands the station–track relation as a
 test), then G1 (C1's editor step), then G3. G1 is the only reverse-engineering
 gap on a claim's critical path.
