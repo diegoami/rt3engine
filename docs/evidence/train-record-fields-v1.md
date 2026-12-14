@@ -48,28 +48,64 @@ second, `3.0` or `1.0` by a test on `+0xdc` (a condition factor near `1.0`:
 `0.97` in `b1.gms`). It returns early when the game-wide flag at
 `[0x006cec78 + 0x46c38]` is set, or the train has no first car.
 
-## What this settles and what it does not
+## Position and speed (second pass: the car initializer and the speed code)
 
-Settles: where a train's **delivered amounts and period accounting** live,
-that `+0xd4` is the year the train's age is counted from, and that
-`+0xdc`, `+0xe0` and `+0xe4` start at `1.0` and have moved in the used train
-(`0.97`, `0.93`, `0.99` in `b1.gms`, against `0.9992`, `0.9978`, `0.9989` in
-the never-run train of `1.gms`: observed, their meaning is not read). The
-new train of `1.gms` has all accumulators at zero, which fits the table.
+`FUN_0041cd60` is the car initializer (980-byte record; its only caller
+`FUN_0041d340`). It stores the placement arguments `param_5` and `param_6`
+at **`+0x362` and `+0x366`** and passes the same pair to `FUN_0045d4b0`, the
+placement of the car's model. `FUN_004b0310` (the train's per-tick speed
+code, which reads the locomotive's database entry) accelerates the float at
+**`+0xcc`** towards a limit it computes (`local_24`) and clamps it to that
+limit, and `FUN_004aead0` blends **`+0x3d`** with `+0xcc` at each period
+close, so `+0xcc` is the train's **current speed** and `+0x3d` a running
+average of it. The same function caches the limit at **`+0x55`** together
+with the position where it was evaluated at **`+0x59`, `+0x5d`**: it keeps
+the cached limit while the train is within a fixed distance of that spot.
 
-Does **not** settle (the original questions of G6): the **position on
-track** and the **speed**. Neither is among the fields above. The train record
-holds the route index (`+0x08`) and the car chain (`+0x41`, `+0x45`); where a
-moving train's track position and speed live (the cars' records, the track
-pieces' occupancy, or a separate movement object) is not found. The per-car
-load, the loading settings and the train name's storage are open too. These
-need the car record's initializer or a controlled save diff of a moving
-train.
+The values in the two saves agree with the code, and the positions are in
+**terrain cells** (the units of the placement check,
+[bty-loader-v1.md](bty-loader-v1.md)); a position on the track is a
+`(x, z)` pair, and the anchor of a track piece divided by 92 gives the same
+units ([track-piece-accessors-v1.md](track-piece-accessors-v1.md)):
+
+| field | `b1.gms` (a train that has run) | the owner's `1.gms` (a new train) |
+|---|---|---|
+| train `+0xc4` (x), `+0xc0` (z) | `172.6955`, `90.1877` | `172.7865`, `89.4652` |
+| nearest track piece anchor to that point | piece 2, **0.000** cells | piece 2, **0.000** cells |
+| lead car `+0x362`, `+0x366` | `175.28`, `101.57` (stale, equal in all four cars) | `172.79`, `89.465` (equal to the train's; the other four cars hold unplaced garbage) |
+| `+0xcc` (speed) | `13.79` | `0` |
+| `+0x55` (cached limit); `+0x59`, `+0x5d` (its spot) | `24.44`; `175.26`, `101.49` (0.067 cells from piece 39) | all `0` (never evaluated) |
+| `+0x3d` (average speed) | `6.33` | `0` |
+
+So **the saved train's position is the pair `(+0xc4, +0xc0)` in terrain
+cells**, and it lies exactly on a track piece's anchor in both saves (the
+piece's anchor is its centre, so the train is read at a piece, not between
+two); the **current speed is `+0xcc`**. The cars' own `+0x362`/`+0x366` are
+the position where each car was last placed and are not the live position of
+a moving train (all four cars of `b1.gms` carry one identical stale pair).
+
+Not settled: the units of the speed (`35.0` at `+0xb4` and `+0xf5` in `b1.gms`
+looks like the locomotive's top speed in the game's speed unit, mph by the
+Planet's period; unconfirmed); which end of the train `(+0xc4, +0xc0)` is
+(the lead car, by the owner's save: its loco car's placed position equals
+it); the heading and the fraction along the piece (the train is at the
+anchor in both saves, so a moving train's fraction is unobserved here: a
+controlled save of a moving train settles it); per-car load, loading settings
+and the train name's storage.
+
+## What the first pass settles
+
+Where a train's **delivered amounts and period accounting** live, that
+`+0xd4` is the year its age is counted from, and that `+0xdc`, `+0xe0` and
+`+0xe4` start at `1.0` and have moved in the used train (`0.97`, `0.93`,
+`0.99` in `b1.gms`, against `0.9992`, `0.9978`, `0.9989` in the never-run
+train of `1.gms`: observed, their meaning is not read). The new train of
+`1.gms` has all accumulators at zero, which fits the table above.
 
 ## Reproduce
 
 ```sh
-sh tools/ghidra/headless.sh Decomp.java 0x004a7410 0x004b23d0 0x004a6e70 0x004aead0
+sh tools/ghidra/headless.sh Decomp.java 0x004a7410 0x004b23d0 0x004a6e70 0x004aead0 0x0041cd60 0x0041d340 0x004b0310
 sh tools/ghidra/headless.sh Callers.java 0x004a7410
 sh tools/ghidra/headless.sh FieldRefs.java 0x39 0x3d 0x55 0x59 0x5d 0x61 0x65
 ```
