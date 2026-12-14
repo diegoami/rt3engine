@@ -279,9 +279,12 @@ gap on a claim's critical path.
   [train destinations](evidence/rail-v1.md#train-destinations),
   [resolved train destinations](evidence/rail-v1.md#resolved-train-destinations)).
   Movement is the declared model. The record's delivered-amount and
-  period-accounting fields, purchase year and wear factors are read
-  ([train-record-fields](evidence/train-record-fields-v1.md)). Saved position
-  on track, speed, per-car load, loading settings and train name are open.
+  period-accounting fields, purchase year and wear factors are read, and so
+  are the **position** (`+0xc4`, `+0xc0`, terrain cells, exactly on a track
+  piece in both saves) and the **current speed** (`+0xcc`)
+  ([train-record-fields](evidence/train-record-fields-v1.md)). Per-car load,
+  loading settings, the train name, a moving train's fraction along its
+  piece, and the speed unit are open.
 - **How to obtain (M):** a controlled save diff on a moving train (two saves
   a few ticks apart); static RE of the train record around the destination
   lookup `0x4b2bd0`.
