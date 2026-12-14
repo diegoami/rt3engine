@@ -197,6 +197,45 @@ pub fn train_routes(collection: &FixedBlobCollection) -> Option<Vec<TrainRoute>>
     trailer.is_empty().then_some(routes)
 }
 
+/// A saved train's run state, read from its record.
+///
+/// Positions are in terrain cells (the unit of the placement check; a
+/// track piece's anchor divided by 92 gives the same unit). Speeds are in the
+/// game's own speed unit, not yet identified
+/// (`docs/evidence/train-record-fields-v1.md`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TrainRun {
+    /// The train's position `(x, z)`, record `+0xc4` and `+0xc0`.
+    pub position: [f32; 2],
+    /// The current speed, `+0xcc`.
+    pub speed: f32,
+    /// The running average speed, `+0x3d`.
+    pub average_speed: f32,
+    /// The track speed limit last evaluated, `+0x55`, with the `(x, z)` where
+    /// it was evaluated, `+0x59` and `+0x5d`; `None` for a train that has
+    /// never evaluated one (the three words are zero).
+    pub speed_limit: Option<(f32, [f32; 2])>,
+}
+
+fn float_word(bytes: &[u8], offset: usize) -> Option<f32> {
+    let value = f32::from_bits(slot_word(bytes, offset)?);
+    value.is_finite().then_some(value)
+}
+
+/// Decodes a train record's saved position and speed. `None` for a record
+/// that is too short or holds a non-finite float in those fields.
+pub fn train_run(record: &FixedBlobRecord) -> Option<TrainRun> {
+    let data = record.data.as_slice();
+    let limit = float_word(data, 0x55)?;
+    let spot = [float_word(data, 0x59)?, float_word(data, 0x5d)?];
+    Some(TrainRun {
+        position: [float_word(data, 0xc4)?, float_word(data, 0xc0)?],
+        speed: float_word(data, 0xcc)?,
+        average_speed: float_word(data, 0x3d)?,
+        speed_limit: (limit != 0.0 || spot != [0.0, 0.0]).then_some((limit, spot)),
+    })
+}
+
 /// A saved destination with its database references resolved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ResolvedTrainDestination<'a> {
@@ -1719,6 +1758,91 @@ mod tests {
         assert!((graph.piece_length - 33.0).abs() < 0.01);
         assert_eq!(graph.joins, vec![(1, 3)]);
         assert_eq!(graph.edges().len(), 3);
+    }
+
+    fn train_record_with(fields: &[(usize, f32)]) -> FixedBlobRecord {
+        let mut data = vec![0u8; TRAIN_RECORD_BYTES];
+        for &(offset, value) in fields {
+            data[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        FixedBlobRecord { data }
+    }
+
+    #[test]
+    fn reads_a_train_records_position_and_speed() {
+        let record = train_record_with(&[
+            (0xc4, 172.5),
+            (0xc0, 90.25),
+            (0xcc, 13.5),
+            (0x3d, 6.25),
+            (0x55, 24.5),
+            (0x59, 175.0),
+            (0x5d, 101.5),
+        ]);
+        let run = train_run(&record).expect("run state");
+        assert_eq!(run.position, [172.5, 90.25]);
+        assert_eq!(run.speed, 13.5);
+        assert_eq!(run.average_speed, 6.25);
+        assert_eq!(run.speed_limit, Some((24.5, [175.0, 101.5])));
+        // A never-run train has no limit; a NaN field is not a run state.
+        let fresh = train_run(&train_record_with(&[(0xc4, 1.0), (0xc0, 2.0)])).unwrap();
+        assert_eq!(fresh.speed_limit, None);
+        assert!(train_run(&train_record_with(&[(0xc4, f32::NAN)])).is_none());
+        assert!(train_run(&FixedBlobRecord {
+            data: vec![0; 0x60]
+        })
+        .is_none());
+    }
+
+    #[test]
+    fn the_populated_trains_stand_on_a_track_piece() {
+        let Ok(path) = std::env::var("RT3_TRACK_SAVE") else {
+            eprintln!("RT3_TRACK_SAVE unset; skipping saved train position check");
+            return;
+        };
+        let path = std::path::PathBuf::from(path);
+        let path = if path.is_absolute() {
+            path
+        } else {
+            let repo = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+            let candidate = repo.join(&path);
+            if candidate.exists() {
+                candidate
+            } else {
+                path
+            }
+        };
+        let bytes = fs::read(&path).expect("track fixture");
+        let trains = trains(&bytes).expect("train collection");
+        let track = track(&bytes).expect("track collection");
+        let anchors: Vec<[f64; 2]> = track
+            .records
+            .iter()
+            .filter_map(track_footprint)
+            .map(|piece| {
+                [
+                    f64::from(piece.anchor[0]) / 92.0,
+                    f64::from(piece.anchor[1]) / 92.0,
+                ]
+            })
+            .collect();
+        assert!(!trains.records.is_empty());
+        for record in &trains.records {
+            let run = train_run(record).expect("run state");
+            let nearest = anchors
+                .iter()
+                .map(|a| {
+                    (a[0] - f64::from(run.position[0])).hypot(a[1] - f64::from(run.position[1]))
+                })
+                .fold(f64::INFINITY, f64::min);
+            // The anchor is a piece's centre; a piece is about a third of a cell long.
+            assert!(
+                nearest < 0.2,
+                "train at {:?}, nearest anchor {nearest}",
+                run.position
+            );
+            assert!(run.speed >= 0.0 && run.speed < 200.0);
+        }
     }
 
     #[test]
