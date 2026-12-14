@@ -25,23 +25,35 @@ const WINDOW_BLOCK_BYTES: usize = 49;
 /// the executable; the number and the constructor are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WidgetKind {
-    /// `0x1`, constructor `0x5402a0`, 165 bytes and a trailing blob (`3002`).
+    /// `0x1`, constructor `0x5402a0`, 165 bytes and a trailing blob (`3002`,
+    /// a caption). Observed as a push button: it carries a tooltip and an image
+    /// bag, and the toolbar's undo, electrify and toggle buttons are this kind.
     K1,
-    /// `0x2`, `0x55b900`, 145 bytes and a trailing blob (`3003`).
+    /// `0x2`, `0x55b900`, 145 bytes and a trailing blob (`3003`, a text).
+    /// Observed as a text field or label (52 of 358 carry text; the event
+    /// editor's fields hold `$` and `%`).
     K2,
-    /// `0x4`, `0x559f90`, 137 bytes.
+    /// `0x4`, `0x559f90`, 137 bytes. Observed as an image or clickable region
+    /// with no caption: the commonest kind (820), and the track tool's
+    /// single/double/bulldoze and bridge-type choices.
     K4,
-    /// `0x8`, `0x55fcc0`, 303 bytes.
+    /// `0x8`, `0x55fcc0`, 303 bytes. Observed as a list box (`Expand this
+    /// listbox` tooltips; the editor's lists).
     K8,
-    /// `0x10`, `0x563120`, 139 bytes.
+    /// `0x10`, `0x563120`, 139 bytes. Observed as a bare hit area with no
+    /// image bag (the campaign map's regions, the ledger's).
     K16,
-    /// `0x20`, `0x563c00`, 161 bytes and a trailing blob (`3009`).
+    /// `0x20`, `0x563c00`, 161 bytes and a trailing blob (`3009`, a text).
+    /// Observed as a choice item (`>=`, `<=`, `+`, `-` in the event editor).
     K32,
-    /// `0x40`, `0x55a990`, 227 bytes.
+    /// `0x40`, `0x55a990`, 227 bytes. Observed as a numeric setting (the
+    /// cargo window's minimum and maximum loads, the terrain brush sizes).
     K64,
-    /// `0x80`, `0x55ecb0`, 135 bytes.
+    /// `0x80`, `0x55ecb0`, 135 bytes. Observed as a full-window backdrop (the
+    /// campaign and video windows, the win/lose dialog).
     K128,
-    /// `0x1000`, `0x47b070`, 96 bytes.
+    /// `0x1000`, `0x47b070`, 96 bytes. Observed as an embedded view (the
+    /// radar, the routing overview).
     K4096,
 }
 
@@ -115,6 +127,15 @@ pub struct Widget {
     /// The common block's first field: a control id (0 for most widgets; 1,443
     /// distinct values counting 0 in the files).
     pub control_id: u16,
+    /// The `RT3.lng` string the widget shows as its tooltip: the common
+    /// block's `u16` at byte 60, 0 for none. Every non-zero value in the
+    /// shipped files is a string id of the language file, and the strings
+    /// read as tooltips (`Lay single track.` on the track tool's control
+    /// 39006).
+    pub tooltip_id: Option<u16>,
+    /// The first trailing blob as text, for the kinds whose blob is one
+    /// (`0x1`, `0x2`, `0x20`); `None` when it is empty.
+    pub caption: Option<String>,
     /// The widget's rectangle `(x, y, width, height)` as fractions of its
     /// parent window (`x + w` and `y + h` stay within 1 in 1,884 of 1,891).
     pub rect: [f32; 4],
@@ -251,11 +272,15 @@ pub fn parse(bytes: &[u8]) -> Result<Window, WinError> {
         // before the four-float rectangle at byte 7.
         let float =
             |offset: usize| f32::from_le_bytes(fixed[offset..offset + 4].try_into().unwrap());
+        let tooltip_id = u16::from_le_bytes([fixed[60], fixed[61]]);
+        let caption = trailing.first().and_then(|blob| text(blob));
         widgets.push(Widget {
             kind,
             tooltip,
             image_bag,
             control_id: u16::from_le_bytes([fixed[0], fixed[1]]),
+            tooltip_id: (tooltip_id != 0).then_some(tooltip_id),
+            caption,
             rect: [float(7), float(11), float(15), float(19)],
             block: fixed,
             trailing,
@@ -338,6 +363,7 @@ mod tests {
         assert_eq!(first.tooltip, None);
         assert_eq!(first.image_bag.as_deref(), Some("Solid.imb"));
         assert_eq!(first.control_id, 0);
+        assert_eq!(first.tooltip_id, None);
         assert_eq!(first.rect, [0.0125, 0.0167, 0.375, 0.9667]);
         assert!(first.trailing.is_empty());
         let second = &window.widgets[1];
@@ -345,6 +371,7 @@ mod tests {
         assert_eq!(second.tooltip.as_deref(), Some("Tip"));
         assert_eq!(second.control_id, 1001);
         assert_eq!(second.trailing, vec![vec![7, 8]]);
+        assert_eq!(second.caption.as_deref(), Some("\u{7}\u{8}"));
         assert_eq!(second.block.len(), 0xa5);
     }
 
@@ -396,12 +423,36 @@ mod tests {
         let mut kinds: HashMap<u32, usize> = HashMap::new();
         let mut unresolved = HashSet::new();
         let mut tooltips = 0;
+        let language = {
+            let bytes = std::fs::read(std::path::Path::new(&home).join("Data/Language/RT3.lng"))
+                .expect("language file");
+            crate::typed::LanguageFile::parse(
+                std::path::Path::new("RT3.lng"),
+                &String::from_utf8_lossy(&bytes),
+            )
+            .expect("parsed language file")
+        };
+        let (mut with_tooltip_id, mut missing_ids) = (0, Vec::new());
+        let mut lay_single = String::new();
         for entry in windows.entries() {
             let window = parse(&windows.read(entry).unwrap())
                 .unwrap_or_else(|error| panic!("{}: {error}", entry.name));
             files += 1;
             for widget in &window.widgets {
                 *kinds.entry(widget.kind.word()).or_default() += 1;
+                if let Some(id) = widget.tooltip_id {
+                    with_tooltip_id += 1;
+                    match language.strings.get(&i64::from(id)) {
+                        Some(text) => {
+                            if entry.name.eq_ignore_ascii_case("tracklay.win")
+                                && widget.control_id == 39006
+                            {
+                                lay_single = text.clone();
+                            }
+                        }
+                        None => missing_ids.push(id),
+                    }
+                }
                 tooltips += usize::from(widget.tooltip.is_some());
                 if let Some(bag) = &widget.image_bag {
                     if !bags.contains(&bag.to_ascii_lowercase()) {
@@ -428,6 +479,12 @@ mod tests {
             ]
         );
         assert_eq!(tooltips, 3);
+        assert_eq!(with_tooltip_id, 814);
+        assert!(
+            missing_ids.is_empty(),
+            "tooltip ids the language file lacks: {missing_ids:?}"
+        );
+        assert!(lay_single.contains("Lay single track"), "{lay_single:?}");
         assert!(
             unresolved.is_empty(),
             "image bags no archive holds: {unresolved:?}"

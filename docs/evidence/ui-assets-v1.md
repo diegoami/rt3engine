@@ -153,13 +153,48 @@ the data of all 1,891 widgets:
 - byte 51 (`0x33`): a small value the loader defaults to 3 when it is 0 and
   copies to another field (not named).
 
+- bytes 60 to 61: a `u16` **tooltip string id**, 0 for none. All 814 non-zero
+  values are ids of `RT3.lng`, and the strings read as the control's tooltip
+  (id 2054, for the track tool's control 39006: lay single track; 2174 and 2175:
+  zoom out and in). The text blob `3000` is therefore almost always empty (3 of
+  1,891 widgets); the tooltip is looked up by id, in the player's language.
+
+The first trailing blob of kinds `0x1`, `0x2` and `0x20` is a NUL-terminated
+**caption** (`Cargo` on a building-detail button, `>=` and `<` on the event
+editor's choice items, `+` and `-`), empty in most widgets.
+
+What the nine kinds are, **inferred from where each is used** (the executable
+gives only the constructors): `0x1` push button, `0x2` text field or label,
+`0x4` image or clickable region (the commonest), `0x8` list box (the editors'
+lists, `Expand this listbox` tooltips), `0x10` bare hit area with no bag (the
+campaign map, the ledger), `0x20` choice item, `0x40` numeric setting (the
+cargo window's load limits, terrain brush sizes), `0x80` full-window backdrop
+(campaign, video, win/lose), `0x1000` embedded view (the radar and the routing
+overview). The names are labels for the reader; the kind word is the format.
+
 The tag-`3001` name resolves in the shipped archives: **every named bag is one of
 the 608** (115 distinct names; `GameWindow.imb` 184 times), which is what ties a
-layout to its images. **Not decoded:** the kind-specific fields (a text size, a
-font, a list's rows and so on), the meaning of the 49-byte window block, how a
-widget picks an image *within* a bag (the bag's records are in order, so the
-likely rule is an index in a field of the kind block), the three trailing
-blobs, and what the eight kinds draw (their names).
+layout to its images. **Not decoded:** the kind-specific fields beyond the common block (a text size,
+a font, a list's rows and so on; the constructors copy them by offset and the
+consumers were not read), the 49-byte window block, how a widget picks an image
+*within* a bag (the bag's records are in order, so the likely rule is an
+index in a field of the kind block), and the three trailing blobs' use beyond
+the caption.
+
+## What the layouts say about the original's tools
+
+`tracklay.win` lists the track tool's controls by id and tooltip, which is the
+original's own inventory of laying options (control ids 39000 to 39030):
+undo the last placement (tooltip 2044), electrify all track (3114), toggles for
+electric track (2045), **overpass usage** (2047), **tunnel frequency** (2049)
+and **bridge frequency** (2051), a choice of **single or double track** (2054,
+2055), bulldoze (1721), and a **bridge material** choice (strings 3838 to 3840,
+2059: wood, stone, iron, suspension). The declared laying model
+(`docs/m9-client-ui.md`, section 4) has none of the frequency toggles, double
+track, electrification or the bridge materials; these are G8's list of what a
+faithful track tool offers, and G5's bridges and tunnels
+([m9-gaps.md](../m9-gaps.md)). The strings are the original's text and stay in
+the installation.
 
 ## What this changes
 
