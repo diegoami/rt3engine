@@ -74,24 +74,15 @@ resumed pair has the same site). Each footprint is `Provenance::Declared`
   | works | every other building | 92 × 92 |
 
   Extents are rectangles, so the heading turns the polygon.
-- **Left out:** the station buildings (a type name containing `Station`) and
-  the service buildings (`ServiceTower`, `Maintenance`). A path joins a
-  station's track, whose connection points are not decoded (G2, G8), so a
-  footprint there would refuse the extension from the station itself; the
-  service buildings stand on the track (the fixture's `ServiceTower` lies on
-  a saved piece). The install-backed test checks that no saved chain piece
-  lies inside a footprint.
+- Station and service buildings (`ServiceTower`, `Maintenance`) also have
+  declared footprints that block new track (#253). The saved chain keeps its
+  existing track, including pieces at these buildings.
 - The saved type names end in a NUL; the footprint's `building_type`, and so
   a refusal's, is the name without it.
 
-The site is not part of the digest (see *session-digest-v1*): two sessions
-that differ only in the table share a digest. A pair is therefore bound to
-the table it was played under (the grid extents of 2026-12-09 replaced the
-square table, so a pair logged before that date, replayed now, can refuse an
-order it accepted, or the reverse): an order accepted by one table can be refused
-when the pair is replayed under another, as `CheckpointCorrupt` or
-`LogMismatch`. Pairs played before #206 had an empty site; none is in the
-repository.
+Session version 5 hashes the effective site with the other boot inputs.
+Changing a building grid that alters a footprint invalidates the checkpoint's
+state digest even at tick 0. See [session-digest-v1.md](session-digest-v1.md).
 
 `TERRAIN_CELL_UNITS` (92) is now the engine's constant, and the client
 view's `CELL_WORLD_UNITS` is defined from it.

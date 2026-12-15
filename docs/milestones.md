@@ -342,6 +342,9 @@ Claims, each naming the check that proves it:
   version 4 uses exact floating-point state and hashes the economy inputs
   (changed 2026-12-15 because rounding and omitted cargo factors could admit
   different states, #251 and #252);
+  version 5 binds the boot terrain, track site, route and consist and includes
+  the active train's schedule progress (changed 2026-12-15 because different
+  boot footprints and consists could admit incompatible resumes, #261);
   order-log and checkpoint writes are transactional (#112). The compared hash
   is the session snapshot digest (the canonical text of `Session`, surfaced as
   `state_sha256` by the observer), not the order-state digest, which excludes

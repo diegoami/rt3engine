@@ -310,10 +310,9 @@ nothing built showed `Refused: Undo(NothingToRemove)` and wrote no order;
 `S` printed `saved at tick 360` (the 12 months of the pair's horizon had
 run at `--tick-ms 200`); closing the window saved, and the pair resumed.
 
-**What is not there yet.** A session booted from a save has declared
-footprints for its buildings (#206; the extent is the declared table, so the
-refusal and the drawing carry `declared`), but no labels, and no footprint for
-a station or service building. The saved stations *are* known to the session
+**Saved buildings and stations.** A session booted from a save has declared
+footprints from the type grids or the declared fallback table. Station and
+service footprints block new track (#253). The saved stations are known to the session
 (`Session::station_attachments`; on the fixture save Bath, Gloucester and
 Bath Service Tower, `offered_stops()` after a purchase), so the Train tool
 works on a real session. Panels are the keys above. The owner's play

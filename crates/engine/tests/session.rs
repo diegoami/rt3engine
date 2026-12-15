@@ -216,7 +216,7 @@ fn session_digest_is_stable() {
     session.step_ticks(50);
     assert_eq!(
         hex(&session.state_digest()),
-        "f7b38c143dfe0025a99da9bea2425f3b589e50a602a4b9e3d8456ea36da5e1b5"
+        "16daaff0f3625f5936e1bf8c63723a8e1edf13b5d9433dfe511fa3380fb8b018"
     );
 }
 
@@ -583,7 +583,7 @@ fn private_fixture_acceptance_run_matches_the_golden() {
     assert_eq!(session.month(), 24);
     assert_eq!(
         hex(&session.state_digest()),
-        "cce14c2035ba772add931199ef877649ce1e296ed0462fcc3b4f2c546d129283"
+        "51c0089a5207cced537b1b745aa460f96ad1b26a7868ee071c737de6f4790b21"
     );
     assert_eq!(session.player().cash, 2_397.783_629_596_517_6);
     assert_eq!(session.player().trips, 3);
@@ -616,7 +616,7 @@ fn save_start_reads_the_fixture_state() {
         company: CompanyRules::default(),
         policy: CompetitorPolicy::default(),
     };
-    let (mut session, start) = Session::from_save(
+    let (session, start) = Session::from_save(
         &save,
         cargo,
         catalogue_consist(&home),
@@ -624,6 +624,8 @@ fn save_start_reads_the_fixture_state() {
         rules,
     )
     .expect("save session");
+    let site = engine::site::site_from_save(&bytes, &engine::site::Extents::load(&home)).unwrap();
+    let mut session = session.with_track_site(site).unwrap();
 
     assert_eq!(start.source_map, "British Isles.gmp");
     assert_eq!((start.terrain_rows, start.terrain_cols), (513, 321));
@@ -657,14 +659,14 @@ fn save_start_reads_the_fixture_state() {
 
     assert_eq!(
         hex(&session.state_digest()),
-        "cd46705b4a7431d7e806018febfc4def0d67c5fed8f035739db289513847bba2"
+        "2f496c40f69099f4ce7f38aa00f75c8e3ea5077126eea12e45471133c8d48390"
     );
     session.step_ticks(720);
     assert_eq!(session.tick(), 720);
     assert_eq!(session.month(), 24);
     assert_eq!(
         hex(&session.state_digest()),
-        "96b1e1d5bbd9322006784be18e40c0272a64c50b0c436d6e3d91d0f28a3ad97e"
+        "a7d7dbbc4c9284954f11ff63a4dd276bec743e56c7b09fccb08cfd2f9269ab99"
     );
 }
 

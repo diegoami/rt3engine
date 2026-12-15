@@ -42,23 +42,7 @@ fn resume_rejects_an_installation_with_a_different_cargo_factor() {
         return;
     };
     let temp = Temp::new("cargo-factor");
-    let alternate = stand_in_home(&temp);
-    for family in ["CargoTypes", "EngineTypes", "BuildingTypes"] {
-        let relative = Path::new("Data").join(family);
-        let target = alternate.join(&relative);
-        fs::create_dir_all(&target).unwrap();
-        for entry in fs::read_dir(home.join(relative)).unwrap() {
-            let entry = entry.unwrap();
-            if entry.file_type().unwrap().is_file() {
-                fs::copy(entry.path(), target.join(entry.file_name())).unwrap();
-            }
-        }
-    }
-    let save = save::from_bytes(&fs::read(&save_path).unwrap()).unwrap();
-    fs::create_dir(alternate.join("maps")).unwrap();
-    let relative_map = Path::new("maps").join(save.source_map);
-    fs::copy(home.join(&relative_map), alternate.join(&relative_map)).unwrap();
-
+    let alternate = copy_boot_installation(&temp, &home, &save_path);
     let original = Pair::in_dir(&temp.path, Some(&home));
     let start = original.init(&save_path, "2");
     let twin = Pair::in_dir(&temp.path, Some(&alternate));
@@ -80,6 +64,99 @@ fn resume_rejects_an_installation_with_a_different_cargo_factor() {
     bytes[28..32].copy_from_slice(&changed.to_le_bytes());
     fs::write(cargo, bytes).unwrap();
 
+    let refusal = twin.refused("resume", &[], "CheckpointCorrupt");
+    assert!(refusal.contains("state_sha256"), "{refusal}");
+    assert_eq!(original.resume()["state_sha256"], start["state_sha256"]);
+}
+
+fn copy_boot_installation(temp: &Temp, home: &Path, save_path: &Path) -> PathBuf {
+    let alternate = stand_in_home(temp);
+    for family in ["CargoTypes", "EngineTypes", "BuildingTypes"] {
+        let relative = Path::new("Data").join(family);
+        let target = alternate.join(&relative);
+        fs::create_dir_all(&target).unwrap();
+        for entry in fs::read_dir(home.join(relative)).unwrap() {
+            let entry = entry.unwrap();
+            if entry.file_type().unwrap().is_file() {
+                fs::copy(entry.path(), target.join(entry.file_name())).unwrap();
+            }
+        }
+    }
+    let save = save::from_bytes(&fs::read(save_path).unwrap()).unwrap();
+    fs::create_dir(alternate.join("maps")).unwrap();
+    let relative_map = Path::new("maps").join(save.source_map);
+    fs::copy(home.join(&relative_map), alternate.join(&relative_map)).unwrap();
+
+    alternate
+}
+
+#[test]
+fn resume_rejects_changed_footprint_and_consist_inputs() {
+    use engine::site::{declared_half_extent, grid_half_extent, site_from_save, Extents};
+    use rt3_kit::typed::BuildingType;
+
+    let Some((home, save_path)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping the boot input resume check");
+        return;
+    };
+    let temp = Temp::new("site-consist");
+    let alternate = copy_boot_installation(&temp, &home, &save_path);
+    let original = Pair::in_dir(&temp.path, Some(&home));
+    let start = original.ok(
+        "init",
+        &[
+            "--save",
+            save_path.to_str().unwrap(),
+            "--months",
+            "2",
+            "--saved-consist",
+        ],
+    );
+    let twin = Pair::in_dir(&temp.path, Some(&alternate));
+    assert_eq!(twin.resume()["state_sha256"], start["state_sha256"]);
+
+    let save_bytes = fs::read(&save_path).unwrap();
+    let original_site = site_from_save(&save_bytes, &Extents::load(&alternate)).unwrap();
+    let buildings = alternate.join("Data/BuildingTypes");
+    let (file, record) = scan_family(&buildings, "bty", BuildingType::parse)
+        .records
+        .into_iter()
+        .find(|(_, record)| {
+            let name = &record.names[2];
+            original_site
+                .footprints
+                .iter()
+                .any(|f| f.building_type == *name)
+                && record
+                    .grid
+                    .as_ref()
+                    .and_then(grid_half_extent)
+                    .is_some_and(|half| half != declared_half_extent(name))
+        })
+        .expect("a used building type with a non-default grid extent");
+    let descriptor = buildings.join(file);
+    let original_bytes = fs::read(&descriptor).unwrap();
+    let mut changed = original_bytes.clone();
+    changed[0xcf..][..record.blob_len].fill(0);
+    fs::write(&descriptor, changed).unwrap();
+    assert_ne!(
+        site_from_save(&save_bytes, &Extents::load(&alternate)).unwrap(),
+        original_site
+    );
+    let refusal = twin.refused("resume", &[], "CheckpointCorrupt");
+    assert!(refusal.contains("state_sha256"), "{refusal}");
+    fs::write(descriptor, original_bytes).unwrap();
+
+    let engine_types = alternate.join("Data/EngineTypes");
+    let (file, _) = scan_family(&engine_types, "car", CarType::parse)
+        .records
+        .into_iter()
+        .find(|(_, car)| car.id_name == "PlanetT" && car.flag == 3)
+        .expect("the fixture's tender descriptor");
+    let descriptor = engine_types.join(file);
+    let mut bytes = fs::read(&descriptor).unwrap();
+    bytes[4..8].copy_from_slice(&1_u32.to_le_bytes());
+    fs::write(descriptor, bytes).unwrap();
     let refusal = twin.refused("resume", &[], "CheckpointCorrupt");
     assert!(refusal.contains("state_sha256"), "{refusal}");
     assert_eq!(original.resume()["state_sha256"], start["state_sha256"]);
@@ -324,7 +401,8 @@ fn live_session(home: &Path, save_path: &Path, months: u32) -> Session {
         rules,
     )
     .expect("session");
-    session
+    let site = engine::site::site_from_save(&bytes, &engine::site::Extents::load(home)).unwrap();
+    session.with_track_site(site).unwrap()
 }
 
 /// The live reference: one in-memory session booted as `sim session init
@@ -1113,7 +1191,7 @@ fn malformed_pairs_are_refused_before_booting() {
     write(&value);
     pair.refused("step", &["--ticks", "1"], "CheckpointVersion");
     let mut value = good.clone();
-    value["session_version"] = json!(3);
+    value["session_version"] = json!(4);
     write(&value);
     pair.refused("resume", &[], "CheckpointVersion");
 
@@ -1660,7 +1738,8 @@ fn live_saved_route_session(home: &Path, save_path: &Path, months: u32) -> Sessi
         rules,
     )
     .expect("saved-route session");
-    session
+    let site = engine::site::site_from_save(&bytes, &engine::site::Extents::load(home)).unwrap();
+    session.with_track_site(site).unwrap()
 }
 
 /// C5 (#181): the client's build, purchase, dispatch and undo go through

@@ -161,7 +161,7 @@ fn boot_runs_the_fixture_save_deterministically() {
     assert_eq!(report["end"]["finished"], true);
     assert_eq!(
         report["end"]["state_sha256"],
-        "96b1e1d5bbd9322006784be18e40c0272a64c50b0c436d6e3d91d0f28a3ad97e"
+        "a7d7dbbc4c9284954f11ff63a4dd276bec743e56c7b09fccb08cfd2f9269ab99"
     );
     let monthly = report["monthly"].as_array().expect("monthly array");
     assert_eq!(monthly.len(), 24);
@@ -392,7 +392,7 @@ fn boot_uses_the_saved_consist_on_request() {
     assert_eq!(report["end"]["finished"], true);
     assert_eq!(
         report["end"]["state_sha256"],
-        "88f93f80801883eeef5f1948cd7f44837136c6b30c7501085d219f0038e32b78"
+        "3c3a160542bc5cb00a18d4d2fdbd3d8f0d8b9970238740b5eacdbec6dc63a2c4"
     );
     assert_ne!(
         report["end"]["state_sha256"],
@@ -584,11 +584,11 @@ fn boot_runs_between_saved_route_attachments() {
     assert_eq!(report["end"]["finished"], true);
     assert_eq!(
         report["start"]["state_sha256"],
-        "d88135ab56552f836db2357c6a91790fb2efbbd6711679b5bd2a3bd44229f18d"
+        "1ac87cd91a211e82dfd21eb9cfb5bb12ad7cad5433ce340439d381fa260a135b"
     );
     assert_eq!(
         report["end"]["state_sha256"],
-        "a7f13c72f640c08c9058b5f9d2a1df2cabbc8d372a76e96bd58b9bd1fbe8086b"
+        "c078f0fcc690874e79f23e6cea8dfa924c80587116fbf325e1f6680d785ba489"
     );
     assert!(report["missing"].as_array().unwrap().iter().any(|gap| {
         gap["field"] == "station_identity"
@@ -690,7 +690,7 @@ fn boot_runs_and_dwells_at_an_intermediate_saved_station() {
     use engine::session::{SaveConsistMode, Session, SessionRules};
     let parsed = rt3_kit::save::from_bytes(&bytes).expect("parse three-stop save");
     let cargo = engine::world::load_cargo(&home).expect("cargo");
-    let (mut session, _) = Session::from_save_with_saved_route(
+    let (session, _) = Session::from_save_with_saved_route(
         &parsed,
         cargo,
         Consist {
@@ -707,6 +707,8 @@ fn boot_runs_and_dwells_at_an_intermediate_saved_station() {
         },
     )
     .expect("three-stop session");
+    let site = engine::site::site_from_save(&bytes, &engine::site::Extents::load(&home)).unwrap();
+    let mut session = session.with_track_site(site).unwrap();
     let middle = loop {
         session.step();
         assert!(
@@ -814,7 +816,7 @@ fn boot_runs_a_saved_return_leg() {
     use engine::session::{SaveConsistMode, Session, SessionRules};
     let parsed = rt3_kit::save::from_bytes(&bytes).expect("parse return route");
     let cargo = engine::world::load_cargo(&home).expect("cargo");
-    let (mut session, _) = Session::from_save_with_saved_route(
+    let (session, _) = Session::from_save_with_saved_route(
         &parsed,
         cargo,
         Consist {
@@ -831,6 +833,8 @@ fn boot_runs_a_saved_return_leg() {
         },
     )
     .expect("return session");
+    let site = engine::site::site_from_save(&bytes, &engine::site::Extents::load(&home)).unwrap();
+    let mut session = session.with_track_site(site).unwrap();
     assert_eq!(session.path().points.first(), session.path().points.last());
     let outbound = session.schedule().stops[1].distance;
     assert!((session.path().length() - 2.0 * outbound).abs() < 1e-8);
