@@ -13,11 +13,15 @@ git-ignored `.cache/`.
 |---|---|---|---|
 | The original installation (`RT3_HOME`), as one archive of the directory `RT3/` | `RT3.tar.gz` | 1.9 GB unpacked | every install-backed test and evidence check |
 | The save fixtures | `saves/` | 38 MB | `RT3_SAVE`, `RT3_CONTROL_SAVE`, `RT3_CONTROL_SAVE_2`, `RT3_TRACK_SAVE` checks and evidence; the editor session's files go in `saves/c1/` (`RT3_C1_SAVES`, [c1-heading-protocol](evidence/c1-heading-protocol.md)) |
+| Native play sessions used as evidence | `saves/acceptance/<run-id>/` | Varies | The checkpoint and order log needed to resume the owner's session |
 | The Ghidra project of `RT3.exe` | `ghidra/rt3engine/` | 37 MB | decompilation work (`docs/evidence/pk4-format-v1.md`) |
 | The oracle's Wine prefix, without its copy of the game, as one archive | `wine-rt3.tar.gz` | 0.6 GB unpacked | the oracle (`tools/oracle/`) |
 
-The project's own outputs (evidence, review records, fixtures holding no
-original byte) are committed. Scratch output in `review-tmp/` is not kept.
+Commit evidence summaries, review records, and fixtures suitable for the
+public repository. When a result depends on local files a later session or
+reviewer needs, back up those files to the private project Drive while the
+source machine is available and record where to retrieve them. Scratch
+output in `review-tmp/` is disposable.
 Ghidra, the JDK, Wine, rclone and Rust are public downloads, listed in
 [`environment.md`](environment.md).
 
@@ -74,6 +78,31 @@ upload ran at about 140 KiB/s and resent files.
 
 When a new fixture is added, push it the same way and add it to
 `artifacts.json`, under `env` if a test reads it through a variable.
+
+### Native play evidence
+
+When a play session is used as evidence, the person recording the result
+backs up the closed session from the machine that ran it. Keep
+`session.json` and `orders.jsonl` together in a fresh private Drive folder
+under `saves/acceptance/`, preserving their relative paths. Reuse an existing
+Drive copy of the input save if its SHA-256 matches. Otherwise include the
+input save in the private run folder. Verify the uploaded files against the
+local checksums and put the Drive-relative folder, input save and its hash,
+and the client commit and session version in the evidence record.
+
+For a pair in `.cache/m9-c6` with both files side by side, use a unique
+run ID such as `m9-c6-2026-12-15-01`:
+
+```powershell
+Get-Item .cache/m9-c6/session.json,.cache/m9-c6/orders.jsonl -ErrorAction Stop | Out-Null
+rclone copy .cache/m9-c6 rt3drive:rt3engine/saves/acceptance/m9-c6-2026-12-15-01 --include session.json --include orders.jsonl --immutable
+rclone check .cache/m9-c6 rt3drive:rt3engine/saves/acceptance/m9-c6-2026-12-15-01 --include session.json --include orders.jsonl --one-way
+```
+
+The checkpoint carries the original absolute path and hash of its input
+save. On another machine, restore the input save at that path and use a
+client compatible with the recorded session version. The checkpoint and log
+can move together. See [the checkpoint format](evidence/session-checkpoint-v1.md).
 
 ## Restoring (a cloud session or a new machine)
 
