@@ -1,9 +1,10 @@
 # C1 — building heading: the editor session and its check (protocol v1)
 
 Written 2026-12-06 for [#135](https://github.com/diegoami/rt3engine/issues/135)
-(gap G1 of [m9-gaps.md](../m9-gaps.md)). **Status: protocol and check
-written; the editor session has not been run, so C1 is not met.** Nothing
-here is a result. The check is `rt3ctl map heading-fit`; the claim test is
+(gap G1 of [m9-gaps.md](../m9-gaps.md)). **Status, 2026-12-15:** the Windows
+editor session measured the rotation step. Visual corroboration remains
+open and the owner deferred C1 in the [milestone plan](../milestones.md).
+The check is `rt3ctl map heading-fit`; the claim test is
 `crates/rt3ctl/tests/c1_heading.rs`, which reports *C1 NOT CORROBORATED* and
 passes until the observations of a real session are committed.
 

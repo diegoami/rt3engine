@@ -1,32 +1,29 @@
 # Milestone 9: claims against the repository, before the gate
 
-Dated 2026-12-06, at `main` 7c1fb9c. The implementer's reading, **not a
-verdict**: the milestone reviewer tests every claim itself
-(`reviews/milestone-prompt.md`). It exists so the gate (C1–C5 met on the
-candidate, plus the owner's C6; [milestones.md](milestones.md)) can be seen at
-a glance and the review prompt filled quickly. Re-read it, and re-run the
-commands, at the candidate.
+Initial audit dated 2026-12-06 at `main` 7c1fb9c, with status updated
+2026-12-15. The milestone reviewer runs the named checks on the candidate
+(`reviews/milestone-prompt.md`). The [milestone plan](milestones.md) defines
+the gate.
 
 | claim | named check | what is in the repository | state |
 |---|---|---|---|
-| **C1** orientation provenance | an evidence doc naming the independent source and a reproduction command, and a private-fixture test asserting the corroborated relation | protocol and check written ([c1-heading-protocol.md](evidence/c1-heading-protocol.md), `rt3ctl map heading-fit`, `crates/rt3ctl/tests/c1_heading.rs`); the editor session is **not run**, no observations committed; the claim test reports *C1 NOT CORROBORATED* | **open: the owner's / an oracle session** (#135) |
+| **C1** orientation provenance | an evidence doc naming the independent source and a reproduction command, and a private-fixture test asserting the corroborated relation | protocol and check written ([c1-heading-protocol.md](evidence/c1-heading-protocol.md), `rt3ctl map heading-fit`, `crates/rt3ctl/tests/c1_heading.rs`); the Windows editor session measured the rotation step and left visual corroboration open | deferred in the [milestone plan](milestones.md); [#135](https://github.com/diegoami/rt3engine/issues/135) tracks the gap |
 | **C2** client core | unit tests over a synthetic scenario (inputs to exact order list, refusals with named reasons); `cargo tree -p client-core` with no graphics or window crate | `crates/client-core/tests/{track_tool,train_tool,session_orders,session_scene}.rs` and the unit tests in `src/`; `cargo tree -p client-core` lists only `engine` and `rt3-kit` | met on main |
 | **C3** joined, resumable session | resume from a mid-run checkpoint matches the uninterrupted digest; a test changing each of economy, company, AI schedule and train movement shows the digest differs; fault injection on writes; corrupt or mismatched checkpoints refused by name | `a_resumed_session_matches_the_uninterrupted_run`, `a_failed_checkpoint_write_is_recovered_without_reapplying`, `a_failed_log_write_commits_nothing`, `an_order_waits_for_a_durable_checkpoint`, `tampered_records_are_refused_by_name`, `malformed_pairs_are_refused_before_booting`, `recovery_refuses_a_log_from_another_checkpoint`, `a_log_in_another_or_a_missing_directory_is_a_log_mismatch` (`rt3ctl/tests/sim_session.rs`, install-backed); `session_digest_covers_each_part_after_a_checkpoint`, `session_digest_covers_the_ai_schedule` (`engine/src/session.rs`); session version 3 ([session-digest-v1.md](evidence/session-digest-v1.md), [session-checkpoint-v1.md](evidence/session-checkpoint-v1.md)) | met on main; install-backed tests self-skip without `RT3_HOME` and must be run with it |
 | **C4** 2D view | frame-hash test over the committed scenario against the golden hash, moving each element in turn; no private fixtures, cannot skip; the same offscreen command on Windows prints the same hash, and a live-window screenshot, recorded in `m9-windows-run.md` | `the_committed_scenario_has_the_golden_hash`, `each_element_and_tag_changes_the_hash` (`raster2d/tests/c4_synthetic.rs`), `render_prints_the_golden_hash_of_the_committed_scenario` (`rt3ctl/tests/render_c4.rs`), the committed scenario with oriented footprints, track and train; the window `rt3play` draws a real session | Linux half met on main; **met on both platforms:** the Windows hash matches and the live-window screenshot is recorded (run 1, 2026-12-07, commit `9cd48ba`, Windows 11 26H2); see [evidence/m9-windows-run.md](evidence/m9-windows-run.md) |
 | **C5** interactive build and dispatch | client-core tests for the order list and the crossing refusal; replay of the logged session reproduces the digest | `track_tool.rs` (`CrossesFootprint` with both provenances), `session_orders.rs`; `polls_over_a_session_yield_the_exact_orders_and_a_replayable_digest`, `a_refused_path_changes_nothing_and_says_why` (`rt3play/tests/session_host.rs`); on a real save, `the_booted_session_keeps_track_out_of_the_saves_buildings` and `a_played_session_is_kept_and_resumes` (`rt3play/tests/session_pair.rs`, install-backed); the footprints' orientation and extent carry `declared` ([track-orders-v1.md](evidence/track-orders-v1.md), *The site of a save session*) | met on main, with the crossing refusal over declared footprints, as the claim allows until C1 closes |
-| **C6** owner play acceptance | the owner's recorded session | steps and empty slots (the C6 ones) in [evidence/m9-windows-run.md](evidence/m9-windows-run.md); the window (`rt3play`) plays, keeps and resumes a real session | **the owner's** |
+| **C6** owner play acceptance | the owner's recorded session | the 2026-12-13 owner session records track laid, a train dispatched end to end, and the same tick and order count on resume ([m9-windows-run.md](evidence/m9-windows-run.md#m9-c6-the-owners-play-session)) | recorded |
 
-## What stays open at the gate, by whom
+## Gate status
 
-- C1: an editor session (Wine oracle under the capture lock, or the Windows
-  companion), then committing the manifest, the evidence doc and the saves
-  to Drive. The check is ready.
+- C1: deferred; the remaining visual corroboration is [#135](https://github.com/diegoami/rt3engine/issues/135).
 - C4, Windows half: done. Run 1 (2026-12-07) matches and has its screenshot.
-- C6: the owner's play session.
+- C6: the owner's 2026-12-13 play session is recorded.
 
 ## Known gaps to list in the review prompt (`{{KNOWN}}`)
 
-Filed and decided; none excuses a claim:
+- G1 ([#135](https://github.com/diegoami/rt3engine/issues/135)): building
+  orientation uses the declared convention for M9.
 
 - Gaps G3–G11 ([m9-gaps.md](m9-gaps.md); #137–#145) and #62, #8: building
   extent (a declared table is used), track geometry, original track rules,

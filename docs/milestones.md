@@ -18,7 +18,7 @@ gate — including owner acceptance where named — plus the release process in
 | 6 | **Trains, track and commands** | Track graph; movement/physics; consists and schedules; headless player commands with order log and checkpoints; AI competitor v0 | Scripted company reaches cash flow; replay exact |
 | 7 | **Observer** | Browser observer over live headless runs: map, trains, economy panels; run controls | Owner watches a full campaign run |
 | 8 | **Original-save entry** | Boot a bounded original `.sav` into the native sim; capability/gaps report | Bounded save continues; differences visible and documented |
-| 9 | **Playable client, first slice** | Route decided: 2D first, native Windows, 3D later (decision 0005); orientation corroboration; client core; interactive track laying and trains on an original map; checkpoint save/resume | Owner plays and saves/resumes on the native Windows client |
+| 9 | **Playable client, first slice** | Route decided: 2D first, native Windows, 3D later (decision 0005); declared building orientation; client core; interactive track laying and trains on an original map; checkpoint save/resume | Owner plays and saves/resumes on the native Windows client |
 | 10 | **Campaign breadth** | Stations/buildings; industry upgrades; stock market; competitor depth; campaign objectives | One shipped scenario playable end-to-end |
 | 11 | **MCP stage 1 — headless read-only** | `rt3ctl mcp`: installation/map/save inspection, headless campaign runs, observer queries; bounded roots; read-only filesystem; byte-identical to CLI | An external assistant inspects and runs a campaign via MCP |
 | 12 | **MCP stages 2–3** | Client-attached advisory (filtered view, pending decisions); headless experimental agent play (validated, recorded orders) | Advisory survives reconnect; agent runs replay without the agent |
@@ -316,23 +316,16 @@ the original's (#62), and the client says so.
 
 Claims, each naming the check that proves it:
 
-- **C1 — Orientation provenance.** Over the building-marker decoder landed
-  in PR #130 (`rt3ctl map buildings`, `docs/evidence/gmp-building-markers-v1.md`,
-  whose rotation meaning is stated *not corroborated*), the heading of a
-  marker (zero direction and turning sense) is corroborated against an
-  independent source (an editor or oracle correlation: a controlled step sequence that places
-  a marker with a known orientation and the value read back; this editor
-  half is milestone work, and the static disassembly follow-up in
-  `docs/evidence/gmp-cities-v1.md` is not sufficient alone),
-  recorded in `docs/evidence/`; track and station orientation fields are
-  decoded or stated open (#62). Check: the evidence doc names the independent
-  source and a reproduction command, and a test over the private fixtures
-  asserts the corroborated relation. C1 is met only by corroboration. The
-  `declared` tag (C4) is the display rule for any orientation not yet
-  corroborated; it is not a way to meet C1. If corroboration cannot be
-  achieved, C1 is not met and the milestone does not close; any re-scope is a
-  dated change to this claim with its reason, made by the owner, and it does
-  not by itself satisfy the gate.
+- **C1 — Independent building heading corroboration. Deferred by owner
+  decision, 2026-12-15.** The original claim required independently verifying
+  the zero direction and turning sense of building markers. The Windows
+  editor saves measured an 11.25° step per right-bracket press. The captures
+  left the reference fronts unresolved. The owner chose to continue with the
+  existing declared convention for the first playable client and prioritize
+  release progress. The convention and remaining work are tracked in
+  [G1](m9-gaps.md#g1--building-heading-front-and-model-origin) and
+  [#135](https://github.com/diegoami/rt3engine/issues/135). C4 and C5 retain
+  the declared orientation and provenance checks.
 - **C2 — Client core.** A presentation-free crate holds world picking, the
   tool state machine and view state, with no graphics or window dependency.
   Check: unit tests over a synthetic scenario (input sequence → exact order
@@ -388,7 +381,7 @@ beyond v0, campaign objectives (milestone 10), MCP, original save write,
 browser play (a non-gating stretch), and any claim that rendering matches the
 original.
 
-**Gate:** C1–C5 met on the candidate and the owner's C6 session recorded.
+**Gate:** C2–C5 met on the candidate and the owner's C6 session recorded.
 
 ## Selection and completion rules
 

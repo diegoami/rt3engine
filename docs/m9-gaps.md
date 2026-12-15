@@ -26,7 +26,7 @@ editor/oracle session, **L** a multi-change program. All estimates are
 
 | ID | Gap | Blocks | Effort | Issue |
 |---|---|---|---|---|
-| G1 | Building heading: front (full 2π) and model origin | **C1 blocks**; C4 and C5 declared fallback | M | [#135](https://github.com/diegoami/rt3engine/issues/135) |
+| G1 | Building heading: front (full 2π) and model origin | C4 and C5 use declared orientation; independent corroboration deferred | M | [#135](https://github.com/diegoami/rt3engine/issues/135) |
 | G2 | Station placement: station → building → marker join, side of track (**joined and measured**, #136) | none | S | [#136](https://github.com/diegoami/rt3engine/issues/136) |
 | G3 | Per-type footprint extent (`.bty` grid) | C4 and C5 declared fallback (extent) | M | [#137](https://github.com/diegoami/rt3engine/issues/137) |
 | G4 | Track piece geometry: axes, grade, curves, `+68` sentinel, junctions | none (C4 draws decoded quads as measured) | M | [#138](https://github.com/diegoami/rt3engine/issues/138) |
@@ -42,13 +42,13 @@ editor/oracle session, **L** a multi-change program. All estimates are
 **A session with the original game** (what to run and how to bring it back):
 [handover-windows-session.md](handover-windows-session.md).
 
-**Attack first:** G2 (small, and it lands the station–track relation as a
-test), then G1 (C1's editor step), then G3. G1 is the only reverse-engineering
-gap on a claim's critical path.
+G2 landed the station–track relation as a test. G1 and G3 remain fidelity work
+for a later release. The [milestone plan](milestones.md) records the current
+release gate.
 
 ## G1 — building heading: front and model origin
 
-- **Needed for:** drawing a building facing the right way (S2), the C1 claim,
+- **Needed for:** drawing a building facing the right way (S2)
   and the `CrossesFootprint` refusal as soon as footprints are not symmetric.
 - **Current state:**
   - *Decoded:* the stored rotation block of every building marker. In the
@@ -91,22 +91,18 @@ gap on a claim's critical path.
   1. *Headless (S), done (#136):* the probe is a reader-level test over the
      shipped maps and `RT3_TRACK_SAVE`, with the three outliers named.
      Whether their pieces are curved is G4.
-  2. *Editor correlation (M), required by C1:* the protocol and its check are
-     written ([c1-heading-protocol](evidence/c1-heading-protocol.md),
-     `rt3ctl map heading-fit`, 2026-12-06); **the session has not been run**.
-     In a disposable copy under the
-     capture lock (Wine oracle) or the Windows companion (decision 0004),
-     place one asymmetric building, for example a station, rotate it with the
-     original's rotate keys (`RT3.lng` 2208) one step at a time, and save each
-     step. Read the stored heading back with `rt3ctl map buildings`, and record
-     which side of the track the platform or entrance appears on in a capture.
-     This fixes the front and the step size.
+  2. *Editor correlation (M), deferred:* the Windows maps supplied station and
+     house placements and confirmed the 11.25° rotation step. The captures
+     still need front points for both series. Resume from the saved maps and
+     use the [editor protocol](evidence/c1-heading-protocol.md) and
+     `rt3ctl map heading-fit` to evaluate the visual evidence.
   3. *Static, ruled out:* the four DDS textures of a `2D<Name>` building
      were thought to be per-heading views. They are one picture at four sizes
      (its mip levels), and each `2D<Name>` bag lists one image: the original's
      2D art has no heading variants
      ([ui-assets-v1](evidence/ui-assets-v1.md)). Sprites cannot give the front.
-- **Blocks:** C1. C4 and C5 draw orientation as `declared` until it closes.
+- **Release assumption:** C4 and C5 use the city transform described above
+  for buildings and label their orientation `declared`.
 
 ## G2 — station placement relative to track
 
