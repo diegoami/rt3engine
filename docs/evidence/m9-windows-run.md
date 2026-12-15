@@ -308,3 +308,26 @@ implementer: the owner's words are quoted verbatim, and the mechanical facts
 - Play feedback: “the track slope needs more work” and “2D shows all its
   limits or I do not know why it is so hard”. Grade rules and terrain feedback
   are tracked in [#142](https://github.com/diegoami/rt3engine/issues/142).
+
+#### Continuation and final reopen
+
+- The owner continued Session 2 in `rt3play` at normal speed. The checkpoint
+  kept the same session ID and input save, and its log preserved the two
+  earlier orders, including the track laid at tick 290.
+- The log adds the purchase of train 2 at tick 1010 and its dispatch at
+  tick 1034 to station slots 1 and 2, with five ticks of dwell. The owner
+  confirmed movement in the live window: “saved, I see the train move”.
+- The owner saved and the window closed normally. CLI resume read tick
+  1146, month 38, and four orders. The native window then reopened the
+  same pair and showed tick 1146 and four orders. The owner reported seeing
+  one train after reopening. The live client supports one player train.
+  The CLI reported this `state_sha256`.
+
+  ```text
+  1c871b51f443718d68494fdaa0d3e485929b8e865bef9616ab4831e1840d2662
+  ```
+
+- The final checkpoint and order log are in the private Drive folder
+  `saves/acceptance/m9-c6-2026-12-15-02/`, with the same `saves/b1.gms` input
+  and version 4 client as the initial part of Session 2. This records the
+  complete sequence in one session for [#259](https://github.com/diegoami/rt3engine/issues/259).
