@@ -14,16 +14,17 @@ Everything still open in the reverse-engineering backlog that static reading of
 
 | # | Experiment | Unblocks | Time |
 |---|---|---|---|
-| A | The **editor heading series**: place a station and a house at known rotations, save, capture | **C1** (milestone 9's last claim), G1 [#135](https://github.com/diegoami/rt3engine/issues/135) | 2 to 3 h |
+| A | The **editor heading series**: place a station and a house at known rotations, save, capture | G1 [#135](https://github.com/diegoami/rt3engine/issues/135), deferred from milestone 9 | 2 to 3 h |
 | B | **Does the original refuse steep track or sharp turns?** Lay track on measured slopes | G8 [#142](https://github.com/diegoami/rt3engine/issues/142); the owner's decision on the 5 % grade refusal | 1 to 2 h |
 | C | **Water**: lay track and stations on cells where the original's water test and ours disagree | G11 [#145](https://github.com/diegoami/rt3engine/issues/145); the owner's decision on the `InWater` rule | 1 h |
 | D | **A moving train**: two saves a few ticks apart, with the on-screen speed | G6 [#140](https://github.com/diegoami/rt3engine/issues/140): speed unit, fraction along a piece | 1 h |
 | E | **Track geometry**: a straight run, a curve and a junction, on flat and sloped ground, a save after each | G4 [#138](https://github.com/diegoami/rt3engine/issues/138): curves, junctions, the `+68` sentinel | 2 h |
 | F | **Trees**: add and remove trees, save, diff | G11: tree placement | 30 min |
 
-A is the only one a claim waits on; B and C each end in a decision the owner
-takes. Do A first if time is short, B and C next (they are quick and decide
-two open questions).
+The [milestone plan](milestones.md) records the owner's deferral of A for the
+first playable release. The Windows session collected station and house
+saves and measured the rotation step. Resume from those saves when G1 is
+picked up. B and C each inform an owner decision.
 
 ## Set-up
 
