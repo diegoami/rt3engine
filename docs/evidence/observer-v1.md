@@ -163,7 +163,7 @@ acceptance above stands for session version 1 and the hash recorded with it.
 horizon in months instead of the clock bound in ticks, and an `orders` count
 closes the text ([#147](https://github.com/diegoami/rt3engine/issues/147)).
 The same run digests to
-`baa28ce45dd4847cf65077c58a84015a7e9ad0094583ade30ba3be62cfc2297f`. The
+`cce14c2035ba772add931199ef877649ce1e296ed0462fcc3b4f2c546d129283`. The
 observer's `months` and `horizon_ticks` fields now report the session's
 horizon; for the observer's bounded sessions they are the values they were.
 

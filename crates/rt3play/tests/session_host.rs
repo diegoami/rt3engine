@@ -737,23 +737,42 @@ fn the_draft_shows_its_grade_band_and_percentage() {
     }
 }
 
-/// Stations (#230): a saved station building is drawn as a `Station`
-/// footprint that is not an obstacle, so the frame shows it and a path
-/// through it is still accepted.
 #[test]
-fn a_saved_station_is_drawn_and_is_not_an_obstacle() {
+fn a_saved_station_is_drawn_once_and_blocks_crossing() {
     use client_core::scene::{BuildingKind, Item};
-    use engine::site::StationMark;
+    use engine::site::{footprint, Extents, StationMark};
+    use rt3_kit::buildings::BuildingMarker;
     let mark = StationMark {
         slot: 77,
         building_type: "VictorianStationMed".to_string(),
-        centre: [1100.0, 1700.0],
+        centre: V,
         heading: 0.0,
-        half_extent: [60.0, 30.0],
+        half_extent: Extents::declared().half_extent("VictorianStationMed"),
     };
+    let name = b"VictorianStationMed\0";
+    let marker = BuildingMarker {
+        slot: mark.slot,
+        fields: [name, b"", name],
+        position: [1100.0, 0.0, 1150.0],
+        rotation: [0.0; 3],
+        flags: 0,
+        nested: [name, name],
+        nested_flag: 0,
+        words: [0, 0],
+    };
+    let session = attached();
+    let mut site = session.track_site().clone();
+    site.footprints
+        .extend(footprint(&marker, &Extents::declared()));
     let saved = SavedTrack::new(Vec::new()).with_stations(vec![mark]);
-    let mut with = SessionHost::new(attached(), saved, view(), WIDTH, HEIGHT);
-    let without = host();
+    let mut with = SessionHost::new(
+        session.with_track_site(site).unwrap(),
+        saved,
+        view(),
+        WIDTH,
+        HEIGHT,
+    );
+    let mut without = host();
     let stations: Vec<_> = with
         .scene()
         .items
@@ -770,13 +789,21 @@ fn a_saved_station_is_drawn_and_is_not_an_obstacle() {
         .collect();
     assert_eq!(stations.len(), 1);
     assert_eq!(stations[0].0, 77);
+    assert_eq!(
+        with.scene()
+            .items
+            .iter()
+            .filter(|item| matches!(item, Item::Footprint { slot: 77, .. }))
+            .count(),
+        1
+    );
     assert_ne!(
         raster2d::frame_hash_hex(&with.frame().expect("drawable")),
         raster2d::frame_hash_hex(&without.frame().expect("drawable")),
         "the station changes the frame"
     );
-    // Not an obstacle: the path of the design, across its centre, is still
-    // taken as it is without the station.
+    draw_between_stations(&mut without);
+    assert_eq!(logged(&without).len(), 1);
     let path = draw_between_stations(&mut with);
-    assert_eq!(logged(&with).len(), 1, "{:?}", path.points);
+    assert!(logged(&with).is_empty(), "{:?}", path.points);
 }

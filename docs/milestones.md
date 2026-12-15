@@ -339,6 +339,9 @@ Claims, each naming the check that proves it:
   session version 2 (changed 2026-12-02: the digest previously omitted it, so
   a changed AI trip schedule could not be told apart; coverage is documented in
   [session-digest-v1.md](evidence/session-digest-v1.md));
+  version 4 uses exact floating-point state and hashes the economy inputs
+  (changed 2026-12-15 because rounding and omitted cargo factors could admit
+  different states, #251 and #252);
   order-log and checkpoint writes are transactional (#112). The compared hash
   is the session snapshot digest (the canonical text of `Session`, surfaced as
   `state_sha256` by the observer), not the order-state digest, which excludes

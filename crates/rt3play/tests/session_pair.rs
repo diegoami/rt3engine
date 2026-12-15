@@ -155,8 +155,7 @@ fn a_played_session_is_kept_and_resumes() {
 
 /// The booted session carries the save's buildings as declared footprints
 /// (#206): a path through one is refused as `CrossesFootprint` with the
-/// `declared` provenance, one beside it is not, no station building is in
-/// the site, and a saved station's own track is clear of every footprint.
+/// `declared` provenance. The scene and validator share station footprints.
 #[test]
 fn the_booted_session_keeps_track_out_of_the_saves_buildings() {
     use engine::track::{validate_prefix, Provenance, Refusal};
@@ -208,7 +207,7 @@ fn the_booted_session_keeps_track_out_of_the_saves_buildings() {
     assert!(site
         .footprints
         .iter()
-        .all(|f| f.provenance == Provenance::Declared && !f.building_type.contains("Station")));
+        .all(|f| f.provenance == Provenance::Declared));
 
     // The scene draws them, declared in both labels.
     let drawn = host
@@ -226,8 +225,7 @@ fn the_booted_session_keeps_track_out_of_the_saves_buildings() {
             )
         })
         .count();
-    // The save's station buildings are drawn too (#230), as stations, and
-    // are not in the site.
+    // The same declared station rectangles appear in the renderer and site.
     let stations = host
         .scene()
         .items
@@ -243,7 +241,14 @@ fn the_booted_session_keeps_track_out_of_the_saves_buildings() {
         })
         .count();
     assert!(stations > 0, "the track fixture's stations are drawn");
-    assert_eq!(drawn, site.footprints.len() + stations);
+    assert_eq!(
+        stations,
+        site.footprints
+            .iter()
+            .filter(|f| engine::site::is_station(&f.building_type))
+            .count()
+    );
+    assert_eq!(drawn, site.footprints.len());
 
     let world = session.track_world();
     let centre = |polygon: &[[f64; 2]]| {
@@ -280,10 +285,14 @@ fn the_booted_session_keeps_track_out_of_the_saves_buildings() {
         other => panic!("expected CrossesFootprint, got {other:?}"),
     }
 
-    // The saved chain's own pieces lie clear of every footprint, so a path
-    // can start at the end of the saved track.
+    // The saved chain already serves the trackside buildings. Its pieces
+    // still lie clear of all the other footprints.
     for (piece, at) in world.chain {
-        for f in &site.footprints {
+        for f in site
+            .footprints
+            .iter()
+            .filter(|f| !engine::site::is_trackside(&f.building_type))
+        {
             assert!(
                 !engine::track::segment_crosses_polygon(*at, *at, &f.polygon),
                 "saved piece {piece} lies inside {} (slot {})",

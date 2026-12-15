@@ -267,9 +267,6 @@ pub fn train_placement(
     Some((line, head, fallback))
 }
 
-/// A site footprint as the scene draws it: the declared rectangle the
-/// engine built, read back as centre, heading and half extents. `None` for
-/// a polygon that is not the four-corner rectangle `engine::site` makes.
 /// A saved station building as a drawn footprint of kind `Station`.
 fn station_input(station: &StationMark) -> FootprintInput {
     FootprintInput {
@@ -283,6 +280,7 @@ fn station_input(station: &StationMark) -> FootprintInput {
     }
 }
 
+/// Read the site's declared rectangle as centre, heading and half extents.
 fn footprint_input(footprint: &engine::track::Footprint) -> Option<FootprintInput> {
     let [a, b, c, d] = footprint.polygon.as_slice() else {
         return None;
@@ -294,7 +292,11 @@ fn footprint_input(footprint: &engine::track::Footprint) -> Option<FootprintInpu
     let heading = (-along_x[1]).atan2(along_x[0]);
     Some(FootprintInput {
         slot: footprint.slot,
-        kind: BuildingKind::Building,
+        kind: if engine::site::is_station(&footprint.building_type) {
+            BuildingKind::Station
+        } else {
+            BuildingKind::Building
+        },
         centre,
         heading,
         half_extent: [
@@ -356,10 +358,10 @@ pub fn segment_grades(points: &[WorldPoint], world: &dyn TrackWorld) -> Vec<f64>
 /// The scene input of a session: the world's terrain, the saved pieces'
 /// quads, the player's committed paths, and the running trains placed by
 /// the pose contract. A train whose path names a saved piece `saved` does
-/// not have is left out. Footprints from the save are C5 work and are not
-/// included.
+/// not have is left out. The site's footprints also drive draft validation.
 pub fn scene_input(session: &Session, saved: &SavedTrack) -> SceneInput {
     let grid = &session.world().terrain;
+    let footprints = &session.track_site().footprints;
     let trains = [
         (session.player_train_id(), session.player_train()),
         (COMPETITOR_TRAIN_ID, session.competitor_train()),
@@ -393,12 +395,20 @@ pub fn scene_input(session: &Session, saved: &SavedTrack) -> SceneInput {
                 grades: segment_grades(points, &session.track_world()),
             })
             .collect(),
-        footprints: session
-            .track_site()
-            .footprints
+        footprints: footprints
             .iter()
             .filter_map(footprint_input)
-            .chain(saved.stations().iter().map(station_input))
+            .chain(
+                saved
+                    .stations()
+                    .iter()
+                    .filter(|station| {
+                        !footprints
+                            .iter()
+                            .any(|footprint| footprint.slot == station.slot)
+                    })
+                    .map(station_input),
+            )
             .collect(),
         trains: trains
             .into_iter()

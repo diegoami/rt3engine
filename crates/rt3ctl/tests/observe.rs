@@ -201,7 +201,7 @@ fn observer_serves_the_client_state_and_replays_controls() {
     assert_eq!(accepted["month"], 24);
     assert_eq!(
         accepted["state_sha256"],
-        "baa28ce45dd4847cf65077c58a84015a7e9ad0094583ade30ba3be62cfc2297f"
+        "cce14c2035ba772add931199ef877649ce1e296ed0462fcc3b4f2c546d129283"
     );
     assert_eq!(
         accepted["companies"]["player"]["cash"],

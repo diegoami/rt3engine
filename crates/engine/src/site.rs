@@ -139,8 +139,7 @@ pub fn is_station(building_type: &str) -> bool {
     building_type.contains("Station")
 }
 
-/// Whether the site leaves a building type out: a station building or a
-/// service building, which stand on the track they serve.
+/// Whether a building belongs to the station or service family.
 pub fn is_trackside(building_type: &str) -> bool {
     is_station(building_type) || matches!(building_type, "ServiceTower" | "Maintenance")
 }
@@ -172,8 +171,7 @@ pub fn rectangle(centre: WorldPoint, heading: f64, half: [f64; 2]) -> Vec<WorldP
         .collect()
 }
 
-/// The footprint of one marker: `None` for a trackside building or a marker
-/// with a non-finite position or heading.
+/// The footprint of one marker. A non-finite position or heading has no footprint.
 pub fn footprint(marker: &BuildingMarker, extents: &Extents) -> Option<Footprint> {
     // The saved type name is NUL-terminated.
     let building_type = String::from_utf8_lossy(marker.fields[0])
@@ -181,11 +179,7 @@ pub fn footprint(marker: &BuildingMarker, extents: &Extents) -> Option<Footprint
         .to_owned();
     let heading = f64::from(marker.rotation[1]);
     let centre = [f64::from(marker.position[0]), f64::from(marker.position[2])];
-    if is_trackside(&building_type)
-        || !heading.is_finite()
-        || !centre[0].is_finite()
-        || !centre[1].is_finite()
-    {
+    if !heading.is_finite() || !centre[0].is_finite() || !centre[1].is_finite() {
         return None;
     }
     let polygon = rectangle(centre, heading, extents.half_extent(&building_type));
@@ -197,8 +191,7 @@ pub fn footprint(marker: &BuildingMarker, extents: &Extents) -> Option<Footprint
     })
 }
 
-/// A saved station building, for drawing: not an obstacle (the site leaves
-/// it out), placed by its marker.
+/// A saved station building for drawing, placed by its marker.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StationMark {
     pub slot: usize,
@@ -243,7 +236,7 @@ pub fn station_marks(bytes: &[u8], extents: &Extents) -> Option<Vec<StationMark>
     )
 }
 
-/// The site a save implies: a declared footprint for each non-station
+/// The site a save implies: a declared footprint for each valid
 /// building marker, in record order, and no station points. `None` when the
 /// save's building collection or marker stream does not read.
 pub fn site_from_save(bytes: &[u8], extents: &Extents) -> Option<TrackSite> {
@@ -407,10 +400,9 @@ mod tests {
         }
     }
 
-    /// Against a save: the station marks are the save's station buildings,
-    /// each a station by name, none in the site, placed by the marker.
+    /// Against a save: the drawn stations and the site use the same markers.
     #[test]
-    fn the_saves_station_buildings_are_marks_and_not_obstacles() {
+    fn the_saves_station_buildings_have_matching_site_footprints() {
         let Some(path) = std::env::var_os("RT3_TRACK_SAVE") else {
             eprintln!("RT3_TRACK_SAVE unset; skipping the station marks");
             return;
@@ -421,13 +413,19 @@ mod tests {
         assert!(!marks.is_empty(), "the track fixture has stations");
         assert!(marks.iter().all(|m| is_station(&m.building_type)));
         let site = site_from_save(&bytes, &extents).unwrap();
-        assert!(site
-            .footprints
-            .iter()
-            .all(|f| !marks.iter().any(|m| m.slot == f.slot)));
         let collection = read(&bytes).unwrap();
         let markers = read_markers(&bytes, &collection).unwrap();
         for mark in &marks {
+            let obstacle = site
+                .footprints
+                .iter()
+                .find(|f| f.slot == mark.slot)
+                .unwrap();
+            assert_eq!(obstacle.building_type, mark.building_type);
+            assert_eq!(
+                obstacle.polygon,
+                rectangle(mark.centre, mark.heading, mark.half_extent)
+            );
             let marker = markers.iter().find(|m| m.slot == mark.slot).unwrap();
             assert_eq!(
                 mark.centre,
@@ -438,7 +436,7 @@ mod tests {
     }
 
     #[test]
-    fn trackside_buildings_are_not_in_the_site() {
+    fn classifies_trackside_building_names() {
         for name in [
             "VictorianStationMed",
             "ClpbrdStationSml",
@@ -482,12 +480,12 @@ mod tests {
         assert_eq!(house.provenance, Provenance::Declared);
         assert!(close(house.polygon[0], [874.0, 1794.0]));
         assert!(close(house.polygon[2], [966.0, 1886.0]));
-        assert!(footprint(&marker(b"ServiceTower\0", [920.0, 5.0, 1840.0], 0.0), &none).is_none());
+        assert!(footprint(&marker(b"ServiceTower\0", [920.0, 5.0, 1840.0], 0.0), &none).is_some());
         assert!(footprint(
             &marker(b"VictorianStationMed\0", [920.0, 5.0, 1840.0], 0.0),
             &none
         )
-        .is_none());
+        .is_some());
         assert!(footprint(&marker(b"Coalmine\0", [f32::NAN, 5.0, 1840.0], 0.0), &none).is_none());
         assert!(footprint(
             &marker(b"Coalmine\0", [920.0, 5.0, 1840.0], f32::INFINITY),

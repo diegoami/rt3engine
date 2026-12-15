@@ -250,13 +250,13 @@ fixture save is opened through `store::open`, the real map is drawn, the
 Train tool buys at tick 12, 5 more ticks pass, `save()`; the pair is locked
 against a second open while the window has it; a reopened host has tick 17,
 the same orders and the same digest. A second test there pins the booted
-session's site (#206): over a hundred declared footprints, none for a station
-or service building, all drawn in the scene with both `declared` labels; a
+session's site (#206, #253): over a hundred declared footprints including
+station and service buildings, all drawn once with both `declared` labels. A
 path through a building is refused as `CrossesFootprint` with provenance
 `declared` and the building's slot and type (NUL stripped), a parallel one
-beside it is accepted, and no saved chain piece lies inside a footprint.
-Engine unit tests (`engine::site`) pin the family table, the trackside
-exclusion, the NUL-terminated names and the rectangle's heading; a
+beside it is accepted. Existing track at trackside buildings stays in the
+saved chain. Engine unit tests (`engine::site`) pin the family table,
+the NUL-terminated names and the rectangle's heading. A
 client-core test pins the polygon read back as centre, heading and extents.
 
 Failure-first, each reverted: a session changed before its commit and a
@@ -264,8 +264,9 @@ core not put back in step after a failure (the "drawn again" test); no
 `before` (the stopped-order test); the failure hidden from the message (3
 tests); the commit given the session before the order (2 tests); the store
 sink's `committed`, `save` and `before` each made a no-op (the pair test);
-the boot not setting the site (the footprint test); a service building not
-left out (the chain-clear check).
+and the boot omitting the site (the footprint test). The #253 host test
+reproduces a path crossing a station and verifies that the same path works
+when the station is absent.
 
 **Dependency.** `rt3play` now depends on `rt3ctl` (this repository's
 library) for the store. That brings `serde_json 1.0.154` with `itoa 1.0.19`,

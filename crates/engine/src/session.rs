@@ -24,7 +24,7 @@ use crate::track::{
 use crate::world::World;
 
 /// Declared live-session version.
-pub const SESSION_VERSION: u32 = 3;
+pub const SESSION_VERSION: u32 = 4;
 
 /// Session-level declared rules.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1544,14 +1544,14 @@ impl Session {
     pub fn state_line(&self) -> String {
         let mut out = format!("version {SESSION_VERSION}\n");
         out.push_str(&format!(
-            "rules {} {} {} {:.6} {:.6} {:.6} {:.6} {} {}\n",
+            "rules {} {} {} {:016x} {:016x} {:016x} {:016x} {} {}\n",
             self.rules.ticks_per_month,
             self.rules.months,
             self.rules.seed,
-            self.rules.company.fare_per_car_trip,
-            self.rules.company.cost_per_tick,
-            self.rules.company.cost_per_unit,
-            self.rules.company.initial_cash,
+            self.rules.company.fare_per_car_trip.to_bits(),
+            self.rules.company.cost_per_tick.to_bits(),
+            self.rules.company.cost_per_unit.to_bits(),
+            self.rules.company.initial_cash.to_bits(),
             self.rules.policy.start_tick,
             self.rules.policy.interval_ticks
         ));
@@ -1566,11 +1566,11 @@ impl Session {
             ("competitor", &self.competitor, &self.competitor_train),
         ] {
             out.push_str(&format!(
-                "company {} {:.6} {:.6} {:.6} {} {}\n",
+                "company {} {:016x} {:016x} {:016x} {} {}\n",
                 label,
-                company.cash,
-                company.revenue,
-                company.costs,
+                company.cash.to_bits(),
+                company.revenue.to_bits(),
+                company.costs.to_bits(),
                 company.trips,
                 match company.first_profitable_trip {
                     Some(trip) => trip.to_string(),
@@ -1581,16 +1581,16 @@ impl Session {
                 Some(train) => {
                     let (piece, position) = train.movement.position();
                     out.push_str(&format!(
-                        "train {} {} {:.6} {:.6} {} {} {:.6} {:.6} {:.6}\n",
+                        "train {} {} {:016x} {:016x} {} {} {:016x} {:016x} {:016x}\n",
                         label,
                         train.movement.tick,
-                        train.movement.distance,
-                        train.movement.speed,
+                        train.movement.distance.to_bits(),
+                        train.movement.speed.to_bits(),
                         train.movement.stopped,
                         piece,
-                        position[0],
-                        position[1],
-                        position[2]
+                        position[0].to_bits(),
+                        position[1].to_bits(),
+                        position[2].to_bits()
                     ));
                 }
                 None => out.push_str(&format!("train {label} idle\n")),
@@ -1600,15 +1600,7 @@ impl Session {
             "schedule {} {}\n",
             self.player_next_start, self.competitor_next_start
         ));
-        out.push_str(&format!("cargo {}\n", self.economy.cargo().len()));
-        for cargo in self.economy.cargo() {
-            out.push_str(&format!(
-                "cargo {} {:.6} {:.6}\n",
-                escape(&cargo.name),
-                cargo.stock,
-                cargo.price
-            ));
-        }
+        self.economy.write_session_state(&mut out);
         out.push_str(&format!("orders {}\n", self.orders.len()));
         for timed in &self.orders {
             out.push_str(&format!(
@@ -1753,7 +1745,7 @@ fn horizon_text(months: Option<u32>) -> String {
     }
 }
 
-fn escape(text: &str) -> String {
+pub(crate) fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for character in text.chars() {
         match character {
@@ -1839,9 +1831,9 @@ mod tests {
         let checkpoint = base.state_digest();
 
         let mut economy = base.clone();
-        economy.economy.cargo_mut_for_test()[0].price += 0.5;
+        economy.economy.cargo_mut_for_test()[0].price += 0.0000001;
         let mut company = base.clone();
-        company.player.cash += 1.0;
+        company.player.cash += 0.0000001;
         let mut schedule = base.clone();
         schedule.competitor_next_start += 1;
         let mut movement = base.clone();
@@ -1850,7 +1842,7 @@ mod tests {
             .as_mut()
             .expect("player train")
             .movement
-            .distance += 0.5;
+            .distance += 0.0000001;
 
         let digests = [
             economy.state_digest(),
@@ -1864,6 +1856,33 @@ mod tests {
                 assert_ne!(digest, other, "perturbation {index}");
             }
         }
+    }
+
+    #[test]
+    fn session_digest_covers_cargo_price_factors_at_boot() {
+        let cargo = rt3_kit::typed::CargoType {
+            name: "Coal".to_string(),
+            price: 10.0,
+            factor: 0.2,
+            category: 0,
+            icon: 0,
+            car_type: "Hopper".to_string(),
+            index: 0,
+        };
+        let mut low = synthetic_session(6, vec![cargo.clone()]);
+        let mut high = synthetic_session(
+            6,
+            vec![rt3_kit::typed::CargoType {
+                factor: 0.8,
+                ..cargo
+            }],
+        );
+        let low_boot = low.state_digest();
+        let high_boot = high.state_digest();
+        low.step();
+        high.step();
+        assert_ne!(low.cargo()[0].price, high.cargo()[0].price);
+        assert_ne!(low_boot, high_boot);
     }
 
     /// A one-month session of one tick per month on a two-piece line.

@@ -9,6 +9,8 @@
 //! involved, and the only randomness is a seeded SplitMix64 stream whose draw
 //! order is fixed by that index order.
 
+use std::fmt::Write;
+
 use crate::world::World;
 
 /// SplitMix64, the declared demand-noise generator.
@@ -179,6 +181,41 @@ impl Economy {
     /// The live cargo states, in cargo-index order.
     pub fn cargo(&self) -> &[CargoState] {
         &self.cargo
+    }
+
+    /// State and inputs that determine the next economy step.
+    pub(crate) fn write_session_state(&self, out: &mut String) {
+        let rules = self.rules;
+        writeln!(
+            out,
+            "economy {} {:016x} {:016x} {:016x} {:016x} {:016x} {:016x} {:016x} {:016x}",
+            rules.ticks_per_month,
+            rules.initial_stock.to_bits(),
+            rules.stock_cap_multiple.to_bits(),
+            rules.production_per_building.to_bits(),
+            rules.demand_per_city.to_bits(),
+            rules.noise_amplitude.to_bits(),
+            rules.min_price_factor.to_bits(),
+            rules.max_price_factor.to_bits(),
+            self.rng.state,
+        )
+        .unwrap();
+        writeln!(out, "cargo {}", self.cargo.len()).unwrap();
+        for (index, cargo) in self.cargo.iter().enumerate() {
+            writeln!(
+                out,
+                "cargo {} {} {:016x} {:016x} {:016x} {:016x} {:016x} {:016x}",
+                crate::session::escape(&cargo.name),
+                cargo.index,
+                cargo.stock.to_bits(),
+                cargo.price.to_bits(),
+                cargo.base_price.to_bits(),
+                cargo.factor.to_bits(),
+                self.production[index].to_bits(),
+                self.demand[index].to_bits(),
+            )
+            .unwrap();
+        }
     }
 
     /// Completed simulated months.
