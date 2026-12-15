@@ -280,3 +280,31 @@ implementer: the owner's words are quoted verbatim, and the mechanical facts
     was seeded with the track fixture `b1.gms` instead, on the owner's
     decision in conversation. The installation was never written to (its
     `Saved Games` folder is unchanged).
+
+### Session 2
+
+- Date and client: 2026-12-15, native Windows, session version 4. The client
+  code is from [#256](https://github.com/diegoami/rt3engine/pull/256), merge
+  `89b7bdba6f4ef2919ef9632a1b0eb6852cad51db`. The play checkout
+  `123982aab400e35ec3afe78b824b50df038f373b` adds the backup procedure.
+- The owner laid one track path, joined to the saved chain, at tick 290.
+  The order log records a purchase of a `PlanetL` consist at tick 312.
+  The owner saved and closed the client. The checkpoint has tick 332, month
+  11, and two orders. CLI resume reproduced this exact digest:
+
+  ```text
+  20d928b0102abbcc0890bc4f1951fc37ff689d9c520a9b07f090df3b1b8af26d
+  ```
+
+- Native reopen: launched `rt3play` with the same version 4 checkpoint and
+  order log, using `--tick-ms 600000` to leave time to inspect the saved
+  state. The owner confirmed: “ok tracks are there and trains too”. This
+  records the native-client reopen requested in [#254](https://github.com/diegoami/rt3engine/issues/254).
+  Session 1 above records the owner's end-to-end train dispatch.
+- Private artifacts: `saves/acceptance/m9-c6-2026-12-15-01/` contains the
+  checkpoint and order log from the close at tick 332. The input fixture is
+  `saves/b1.gms`, SHA-256
+  `2a8f6e723fffcdd7cf9d82fbcc5e9f5b309918108687f8ae985093803830a27a`.
+- Play feedback: “the track slope needs more work” and “2D shows all its
+  limits or I do not know why it is so hard”. Grade rules and terrain feedback
+  are tracked in [#142](https://github.com/diegoami/rt3engine/issues/142).
