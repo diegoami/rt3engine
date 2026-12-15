@@ -35,6 +35,56 @@ fn fixture() -> Option<(PathBuf, PathBuf)> {
     Some((env_path("RT3_HOME")?, env_path("RT3_TRACK_SAVE")?))
 }
 
+#[test]
+fn resume_rejects_an_installation_with_a_different_cargo_factor() {
+    let Some((home, save_path)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping the cargo factor resume check");
+        return;
+    };
+    let temp = Temp::new("cargo-factor");
+    let alternate = stand_in_home(&temp);
+    for family in ["CargoTypes", "EngineTypes", "BuildingTypes"] {
+        let relative = Path::new("Data").join(family);
+        let target = alternate.join(&relative);
+        fs::create_dir_all(&target).unwrap();
+        for entry in fs::read_dir(home.join(relative)).unwrap() {
+            let entry = entry.unwrap();
+            if entry.file_type().unwrap().is_file() {
+                fs::copy(entry.path(), target.join(entry.file_name())).unwrap();
+            }
+        }
+    }
+    let save = save::from_bytes(&fs::read(&save_path).unwrap()).unwrap();
+    fs::create_dir(alternate.join("maps")).unwrap();
+    let relative_map = Path::new("maps").join(save.source_map);
+    fs::copy(home.join(&relative_map), alternate.join(&relative_map)).unwrap();
+
+    let original = Pair::in_dir(&temp.path, Some(&home));
+    let start = original.init(&save_path, "2");
+    let twin = Pair::in_dir(&temp.path, Some(&alternate));
+    assert_eq!(twin.resume()["state_sha256"], start["state_sha256"]);
+
+    let cargo = fs::read_dir(alternate.join("Data/CargoTypes"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| {
+            path.extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("cty"))
+        })
+        .expect("cargo descriptor");
+    let mut bytes = fs::read(&cargo).unwrap();
+    let factor = rt3_kit::typed::CargoType::parse(&cargo, &bytes)
+        .unwrap()
+        .factor;
+    let changed = if factor < 0.5 { 0.8_f32 } else { 0.2_f32 };
+    bytes[28..32].copy_from_slice(&changed.to_le_bytes());
+    fs::write(cargo, bytes).unwrap();
+
+    let refusal = twin.refused("resume", &[], "CheckpointCorrupt");
+    assert!(refusal.contains("state_sha256"), "{refusal}");
+    assert_eq!(original.resume()["state_sha256"], start["state_sha256"]);
+}
+
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
@@ -983,7 +1033,7 @@ fn handmade_checkpoint(save: &Path, save_sha256: &str) -> Value {
     json!({
         "format": "rt3ctl-session-checkpoint",
         "version": 1,
-        "session_version": 3,
+        "session_version": engine::session::SESSION_VERSION,
         "session_id": "c".repeat(64),
         "log": "orders.jsonl",
         "boot": {
@@ -1063,7 +1113,7 @@ fn malformed_pairs_are_refused_before_booting() {
     write(&value);
     pair.refused("step", &["--ticks", "1"], "CheckpointVersion");
     let mut value = good.clone();
-    value["session_version"] = json!(2);
+    value["session_version"] = json!(3);
     write(&value);
     pair.refused("resume", &[], "CheckpointVersion");
 

@@ -41,7 +41,7 @@ reordered or reformatted.
 |---|---|
 | `format` | `"rt3ctl-session-checkpoint"` |
 | `version` | checkpoint format version, `1` |
-| `session_version` | `SESSION_VERSION` of the engine that wrote it (3) |
+| `session_version` | `SESSION_VERSION` of the engine that wrote it (4) |
 | `session_id` | 64 hex digits drawn once by `init` (SHA-256 over the system's random source where there is one, the clock, the process and the checkpoint path) and kept by every later write; not part of the session digest |
 | `log` | the log's path relative to the checkpoint's directory, `/`-separated, computed by `init` from the two canonical directories; every later command refuses (`LogMismatch`) a `--log` that does not give the same relative path, before reading it |
 | `boot` | `save` (absolute, canonical path; `init` refuses a path that is not UTF-8, and a reader refuses one that is not absolute), `save_sha256`, `months`, `seed`, `stations` (`[slot, label]` pairs), `saved_consist`, `saved_route`, and `saved_position` (written only when true; absent means false, as in checkpoints from before the flag); a reader accepts only inputs `init` accepts: stations on the slots 0 and 1, each once and with a label, and none with `saved_route` |

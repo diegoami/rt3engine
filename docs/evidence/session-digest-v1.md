@@ -1,4 +1,4 @@
-# Session digest coverage, version 3
+# Session digest coverage, version 4
 
 The session snapshot digest (`state_sha256` in the observer, `Session::state_digest`
 in `crates/engine/src/session.rs`) is the SHA-256 of `Session::state_line`.
@@ -9,13 +9,14 @@ claim C3 compares this digest, so this page says what it covers.
 
 | Line | Fields |
 |---|---|
-| `version` | `SESSION_VERSION` (3) |
+| `version` | `SESSION_VERSION` (4) |
 | `rules` | ticks per month, boot horizon in months, seed, fare per car trip, cost per tick, cost per unit, initial cash, competitor start tick, competitor interval |
 | `tick` | session tick, economy month, the horizon in force in months or `none` (version 3; version 2 held the clock bound in ticks) |
 | `company` (player, competitor) | cash, revenue, costs, trips, first profitable trip |
 | `train` (player, competitor) | movement tick, distance, speed, stopped, piece, position, or `idle` |
 | `schedule` | the AI next-start counters `player_next_start`, `competitor_next_start` (added in version 2); not the rail line's `Session.schedule` stops, see below |
-| `cargo` | count, then name, stock, price per cargo |
+| `economy` | rules and current random generator state |
+| `cargo` | count, then name, index, stock, price, base price, factor, production and demand per cargo |
 | `orders` | count, then one `order <at_tick> <canonical order>` line per applied session order, in order (version 3): `set-horizon <months or none>`, since #164 `build-track-path` with its points and joins ([track-orders-v1.md](track-orders-v1.md)), since #167 `assign-schedule` with its train, stops and dwell ([dispatch-orders-v1.md](dispatch-orders-v1.md)), since #170 `remove-last-build` ([undo-orders-v1.md](undo-orders-v1.md)), and since #173 `buy-train` with the locomotive and the cars ([buy-orders-v1.md](buy-orders-v1.md)) |
 
 ## Session orders and replay
@@ -114,6 +115,12 @@ joined checkpoint, timed log and their transactional writes (#112) are in
   economy, company and AI state (`orders-v1.md`).
 
 ## Version history
+
+- Version 4 encodes hashed `f64` values as sixteen hexadecimal IEEE 754 bit
+  digits and includes the economy inputs that change later prices. The
+  regressions perturb cash, price and movement by 0.0000001 and vary the
+  cargo factor at boot. Older session checkpoint versions are refused by
+  the existing checkpoint version check. See #251 and #252.
 
 - Version 2 changes the `version` line and adds the `schedule` line, and
   changes every session digest. The goldens in the engine, boot and observe

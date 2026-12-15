@@ -216,7 +216,7 @@ fn session_digest_is_stable() {
     session.step_ticks(50);
     assert_eq!(
         hex(&session.state_digest()),
-        "371143630b0b768f883f3809d50c3cc5da97918013a135fe7183666034ad9029"
+        "f7b38c143dfe0025a99da9bea2425f3b589e50a602a4b9e3d8456ea36da5e1b5"
     );
 }
 
@@ -583,7 +583,7 @@ fn private_fixture_acceptance_run_matches_the_golden() {
     assert_eq!(session.month(), 24);
     assert_eq!(
         hex(&session.state_digest()),
-        "baa28ce45dd4847cf65077c58a84015a7e9ad0094583ade30ba3be62cfc2297f"
+        "cce14c2035ba772add931199ef877649ce1e296ed0462fcc3b4f2c546d129283"
     );
     assert_eq!(session.player().cash, 2_397.783_629_596_517_6);
     assert_eq!(session.player().trips, 3);
@@ -657,14 +657,14 @@ fn save_start_reads_the_fixture_state() {
 
     assert_eq!(
         hex(&session.state_digest()),
-        "5e754cc86d2c327ae478d5124ba6cdb4845d28b3ad96617e9468f79d1ea89413"
+        "cd46705b4a7431d7e806018febfc4def0d67c5fed8f035739db289513847bba2"
     );
     session.step_ticks(720);
     assert_eq!(session.tick(), 720);
     assert_eq!(session.month(), 24);
     assert_eq!(
         hex(&session.state_digest()),
-        "5486c24b273b3f649abf920ba626a2b04fc525599eb083f518296d20eff49842"
+        "96b1e1d5bbd9322006784be18e40c0272a64c50b0c436d6e3d91d0f28a3ad97e"
     );
 }
 
