@@ -6,6 +6,9 @@
 //! tick at a time; the observer server drives it and exposes a snapshot. The
 //! rules and divergences are recorded in `docs/evidence/observer-v1.md`.
 
+use std::fmt::Write;
+use std::sync::OnceLock;
+
 use rt3_kit::rail::{
     resolved_train_routes, station_links, station_name, ResolvedTrainDestination, TrackGraph,
 };
@@ -18,13 +21,13 @@ use crate::movement::Path;
 use crate::orders::clean_name;
 use crate::schedule::{Consist, Schedule, Station, Stop, Train, DEFAULT_DWELL_TICKS};
 use crate::track::{
-    BuildTrackPath, Chain, ChainPoint, Join, Network, Refusal as TrackRefusal, SessionTrackWorld,
-    TrackSite, WorldPoint,
+    BuildTrackPath, Chain, ChainPoint, Join, Network, Provenance, Refusal as TrackRefusal,
+    SessionTrackWorld, TargetKind, TrackSite, WorldPoint,
 };
 use crate::world::World;
 
 /// Declared live-session version.
-pub const SESSION_VERSION: u32 = 4;
+pub const SESSION_VERSION: u32 = 5;
 
 /// Session-level declared rules.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -251,6 +254,9 @@ pub struct Session {
     network: Network,
     /// Saved stations on the saved chain: a boot input.
     attachments: Vec<StationAttachment>,
+    /// Boot inputs are immutable during play. Hash the terrain and site once
+    /// per boot configuration, rather than at every snapshot.
+    boot_digest: OnceLock<[u8; 32]>,
     /// The player's train's path and schedule: the boot ones, none after a
     /// build, a chain's after an `AssignSchedule`.
     player_route: Option<(Path, Schedule)>,
@@ -661,6 +667,7 @@ impl Session {
             chain,
             network: Network::default(),
             attachments: Vec::new(),
+            boot_digest: OnceLock::new(),
             player_route,
             player_stops: None,
             cleared: Vec::new(),
@@ -681,6 +688,7 @@ impl Session {
             return None;
         }
         self.attachments = attachments;
+        self.boot_digest.take();
         Some(self)
     }
 
@@ -926,6 +934,7 @@ impl Session {
             return None;
         }
         self.site = site;
+        self.boot_digest.take();
         Some(self)
     }
 
@@ -1161,6 +1170,7 @@ impl Session {
             )
         })?;
         self.start_distance = distance;
+        self.boot_digest.take();
         self.player_train = Some(train);
         Ok(SavedPlacement {
             piece: self.path.pieces[index],
@@ -1540,9 +1550,134 @@ impl Session {
         }
     }
 
+    /// Bind the effective boot inputs. The later network and routes are
+    /// deterministic from these inputs and the exact timed order log.
+    fn boot_input_digest(&self) -> &[u8; 32] {
+        self.boot_digest.get_or_init(|| {
+            let terrain = &self.world.terrain;
+            let heights: Vec<u8> = terrain
+                .heights
+                .iter()
+                .flat_map(|height| height.to_bits().to_le_bytes())
+                .collect();
+            let mut out = format!(
+                "world {} {} {}\nterrain {} {} {}\n",
+                escape(&self.world.map_name),
+                self.world.city_records,
+                self.world.building_records,
+                terrain.rows,
+                terrain.cols,
+                digest_hex(&rt3_kit::save::sha256(&heights)),
+            );
+            write!(out, "path-pieces {}", self.path.pieces.len()).unwrap();
+            for piece in &self.path.pieces {
+                write!(out, " {piece}").unwrap();
+            }
+            writeln!(out, "\npath-points {}", self.path.points.len()).unwrap();
+            for &[x, y, z] in &self.path.points {
+                writeln!(
+                    out,
+                    "{:016x} {:016x} {:016x}",
+                    x.to_bits(),
+                    y.to_bits(),
+                    z.to_bits()
+                )
+                .unwrap();
+            }
+            write!(out, "path-distances {}", self.path.cumulative.len()).unwrap();
+            for distance in &self.path.cumulative {
+                write!(out, " {:016x}", distance.to_bits()).unwrap();
+            }
+            writeln!(
+                out,
+                "\nstart-distance {:016x}",
+                self.start_distance.to_bits()
+            )
+            .unwrap();
+            writeln!(out, "stops {}", self.schedule.stops.len()).unwrap();
+            for stop in &self.schedule.stops {
+                writeln!(
+                    out,
+                    "{} {} {:016x} {}",
+                    stop.station.slot,
+                    escape(&stop.station.label),
+                    stop.distance.to_bits(),
+                    stop.dwell_ticks
+                )
+                .unwrap();
+            }
+            write!(
+                out,
+                "consist {} {}",
+                escape(&self.consist.locomotive),
+                self.consist.cars.len()
+            )
+            .unwrap();
+            for car in &self.consist.cars {
+                write!(out, " {}", escape(car)).unwrap();
+            }
+            writeln!(out, "\nchain {}", self.chain.len()).unwrap();
+            for &(piece, [x, z]) in &self.chain {
+                writeln!(out, "{piece} {:016x} {:016x}", x.to_bits(), z.to_bits()).unwrap();
+            }
+            writeln!(out, "attachments {}", self.attachments.len()).unwrap();
+            for attachment in &self.attachments {
+                writeln!(
+                    out,
+                    "{} {} {}",
+                    attachment.slot,
+                    escape(&attachment.label),
+                    attachment.piece
+                )
+                .unwrap();
+            }
+            writeln!(out, "footprints {}", self.site.footprints.len()).unwrap();
+            for footprint in &self.site.footprints {
+                let provenance = match footprint.provenance {
+                    Provenance::Corroborated => "corroborated",
+                    Provenance::Declared => "declared",
+                };
+                write!(
+                    out,
+                    "{} {} {provenance} {}",
+                    footprint.slot,
+                    escape(&footprint.building_type),
+                    footprint.polygon.len()
+                )
+                .unwrap();
+                for &[x, z] in &footprint.polygon {
+                    write!(out, " {:016x} {:016x}", x.to_bits(), z.to_bits()).unwrap();
+                }
+                out.push('\n');
+            }
+            writeln!(out, "station-targets {}", self.site.stations.len()).unwrap();
+            for target in &self.site.stations {
+                write!(
+                    out,
+                    "{:016x} {:016x} ",
+                    target.at[0].to_bits(),
+                    target.at[1].to_bits()
+                )
+                .unwrap();
+                match target.kind {
+                    TargetKind::ChainEnd { piece, chain } => writeln!(out, "end {piece} {chain}"),
+                    TargetKind::InteriorPiece { piece, chain } => {
+                        writeln!(out, "interior {piece} {chain}")
+                    }
+                    TargetKind::StationPoint { station, point } => {
+                        writeln!(out, "station {station} {point}")
+                    }
+                }
+                .unwrap();
+            }
+            rt3_kit::save::sha256(out.as_bytes())
+        })
+    }
+
     /// The canonical text hashed for the session snapshot.
     pub fn state_line(&self) -> String {
         let mut out = format!("version {SESSION_VERSION}\n");
+        writeln!(out, "boot {}", digest_hex(self.boot_input_digest())).unwrap();
         out.push_str(&format!(
             "rules {} {} {} {:016x} {:016x} {:016x} {:016x} {} {}\n",
             self.rules.ticks_per_month,
@@ -1580,8 +1715,9 @@ impl Session {
             match train {
                 Some(train) => {
                     let (piece, position) = train.movement.position();
+                    let (next_stop, dwell_remaining) = train.schedule_progress();
                     out.push_str(&format!(
-                        "train {} {} {:016x} {:016x} {} {} {:016x} {:016x} {:016x}\n",
+                        "train {} {} {:016x} {:016x} {} {} {:016x} {:016x} {:016x} {} {} {:016x}\n",
                         label,
                         train.movement.tick,
                         train.movement.distance.to_bits(),
@@ -1590,7 +1726,10 @@ impl Session {
                         piece,
                         position[0].to_bits(),
                         position[1].to_bits(),
-                        position[2].to_bits()
+                        position[2].to_bits(),
+                        next_stop,
+                        dwell_remaining,
+                        train.start_distance.to_bits(),
                     ));
                 }
                 None => out.push_str(&format!("train {label} idle\n")),
@@ -1745,6 +1884,14 @@ fn horizon_text(months: Option<u32>) -> String {
     }
 }
 
+fn digest_hex(digest: &[u8; 32]) -> String {
+    let mut out = String::with_capacity(64);
+    for byte in digest {
+        write!(out, "{byte:02x}").unwrap();
+    }
+    out
+}
+
 pub(crate) fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for character in text.chars() {
@@ -1883,6 +2030,28 @@ mod tests {
         high.step();
         assert_ne!(low.cargo()[0].price, high.cargo()[0].price);
         assert_ne!(low_boot, high_boot);
+    }
+
+    #[test]
+    fn session_digest_covers_the_boot_consist() {
+        let mut empty = synthetic_session(400, Vec::new());
+        let mut loaded = Session::new(
+            empty.world.clone(),
+            empty.path.clone(),
+            empty.schedule.clone(),
+            Consist {
+                cars: vec!["Car".to_owned()],
+                ..empty.consist.clone()
+            },
+            empty.rules,
+        )
+        .unwrap();
+        let empty_boot = empty.state_digest();
+        let loaded_boot = loaded.state_digest();
+        empty.step_ticks(400);
+        loaded.step_ticks(400);
+        assert_ne!(empty.player().revenue, loaded.player().revenue);
+        assert_ne!(empty_boot, loaded_boot, "the consist changes revenue");
     }
 
     /// A one-month session of one tick per month on a two-piece line.

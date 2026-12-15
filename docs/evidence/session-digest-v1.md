@@ -1,4 +1,4 @@
-# Session digest coverage, version 4
+# Session digest coverage, version 5
 
 The session snapshot digest (`state_sha256` in the observer, `Session::state_digest`
 in `crates/engine/src/session.rs`) is the SHA-256 of `Session::state_line`.
@@ -9,11 +9,12 @@ claim C3 compares this digest, so this page says what it covers.
 
 | Line | Fields |
 |---|---|
-| `version` | `SESSION_VERSION` (4) |
+| `version` | `SESSION_VERSION` (5) |
+| `boot` | SHA-256 of the effective boot world and counts, exact terrain samples and dimensions, movement path and distances, start distance, schedule, consist, saved chain, station attachments, footprint polygons and station targets |
 | `rules` | ticks per month, boot horizon in months, seed, fare per car trip, cost per tick, cost per unit, initial cash, competitor start tick, competitor interval |
 | `tick` | session tick, economy month, the horizon in force in months or `none` (version 3; version 2 held the clock bound in ticks) |
 | `company` (player, competitor) | cash, revenue, costs, trips, first profitable trip |
-| `train` (player, competitor) | movement tick, distance, speed, stopped, piece, position, or `idle` |
+| `train` (player, competitor) | movement tick, distance, speed, stopped, piece, position, next stop, dwell remaining, start distance, or `idle` |
 | `schedule` | the AI next-start counters `player_next_start`, `competitor_next_start` (added in version 2); not the rail line's `Session.schedule` stops, see below |
 | `economy` | rules and current random generator state |
 | `cargo` | count, then name, index, stock, price, base price, factor, production and demand per cargo |
@@ -104,17 +105,20 @@ joined checkpoint, timed log and their transactional writes (#112) are in
   track network a path builds is such a function, so it adds no line
   ([#147](https://github.com/diegoami/rt3engine/issues/147), design
   section 5).
-- The boot-declared scenario: the map/world, the path, the rail line's
-  schedule (`Session.schedule`, its stops), the consist, the declared
-  track site (footprints and station points) and the station attachments
-  (#167) are not hashed.
-  They are constant across the sessions C3 compares, but two sessions that
-  differ only in them share a digest.
+- Equivalent installation data can reproduce the same boot state. The
+  digest binds the effective inputs, so unused catalogue records and paths
+  on the local filesystem can differ.
 - View state (pan, zoom, selection, tool) is deliberately outside the digest.
 - The M6 `OrderState` checkpoint digest is a separate value and excludes
   economy, company and AI state (`orders-v1.md`).
 
 ## Version history
+
+- Version 5 hashes the effective boot inputs and the active trains' schedule
+  progress. The session caches the boot digest and invalidates it when a boot
+  option changes. The CLI test resumes against identical data under a second
+  install root, then rejects changed footprint and consist inputs. Version 4
+  pairs still require a matching older client. See #261.
 
 - Version 4 encodes hashed `f64` values as sixteen hexadecimal IEEE 754 bit
   digits and includes the economy inputs that change later prices. The

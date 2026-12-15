@@ -159,13 +159,16 @@ digests to
 in `crates/rt3ctl/tests/observe.rs`. The run itself is unchanged; the
 acceptance above stands for session version 1 and the hash recorded with it.
 
-**Note, 2026-12-02 (session version 3).** The `tick` line now carries the one
+**Note, 2026-12-02 (session version 3).** The `tick` line carries the one
 horizon in months instead of the clock bound in ticks, and an `orders` count
 closes the text ([#147](https://github.com/diegoami/rt3engine/issues/147)).
-The same run digests to
-`cce14c2035ba772add931199ef877649ce1e296ed0462fcc3b4f2c546d129283`. The
-observer's `months` and `horizon_ticks` fields now report the session's
+The observer's `months` and `horizon_ticks` fields report the session's
 horizon; for the observer's bounded sessions they are the values they were.
+
+**Session version 5, 2026-12-15.** The current digest binds the effective
+boot inputs and active schedule progress ([session-digest-v1.md](session-digest-v1.md)).
+The same run digests to
+`51c0089a5207cced537b1b745aa460f96ad1b26a7868ee071c737de6f4790b21`.
 
 ## Tests
 

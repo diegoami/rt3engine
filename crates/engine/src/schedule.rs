@@ -168,6 +168,11 @@ pub struct Train {
 }
 
 impl Train {
+    /// The schedule cursor and remaining dwell ticks for session verification.
+    pub(crate) fn schedule_progress(&self) -> (usize, u64) {
+        (self.next_stop, self.dwell_remaining)
+    }
+
     /// Places the consist at the first station on `path`.
     pub fn new(consist: Consist, schedule: Schedule, path: Path) -> Option<Train> {
         let mut schedule = Schedule::new(schedule.stops.clone(), path.length())?;

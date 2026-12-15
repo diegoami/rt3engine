@@ -421,6 +421,7 @@ fn the_crossing_check_uses_the_turned_footprint() {
     let hits_unrotated = [CHAIN_END, [1470.0, 1600.0]];
 
     let mut turned = session();
+    let turned_boot = turned.state_digest();
     let refusal = refused(&mut turned, build(&hits_turned, [chain_end(3), None]));
     assert!(
         matches!(&refusal, TrackRefusal::CrossesFootprint { slot: 12, .. }),
@@ -431,6 +432,7 @@ fn the_crossing_check_uses_the_turned_footprint() {
         .expect("the mirror case clears the turned footprint");
 
     let mut unrotated = session_with(GRID, site(0.0));
+    let unrotated_boot = unrotated.state_digest();
     unrotated
         .apply(build(&hits_turned, [chain_end(3), None]))
         .expect("the unrotated footprint is clear of this path");
@@ -439,6 +441,17 @@ fn the_crossing_check_uses_the_turned_footprint() {
     assert!(
         matches!(&refusal, TrackRefusal::CrossesFootprint { slot: 12, .. }),
         "{refusal:?}"
+    );
+    assert_ne!(
+        turned_boot, unrotated_boot,
+        "the footprint changes validation"
+    );
+    let replaced = session();
+    assert_eq!(replaced.state_digest(), turned_boot);
+    assert_eq!(
+        replaced.with_track_site(site(0.0)).unwrap().state_digest(),
+        unrotated_boot,
+        "replacing the site invalidates the cached digest"
     );
 }
 

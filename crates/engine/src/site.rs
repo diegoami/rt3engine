@@ -12,12 +12,9 @@
 //! design choices, not measurements: changing a number changes which paths a
 //! session refuses, so each is one place, named, and tested.
 //!
-//! Trackside buildings are left out. A saved station is the target a path
-//! joins, and the original's connection points are not decoded (G2, G8); a
-//! footprint there would refuse the extension from the station's own track.
-//! The service buildings (`ServiceTower`, `Maintenance`) are built on the
-//! track itself: the fixture's tower lies on a saved piece. Station buildings
-//! are the ones whose type name contains `Station`.
+//! Stations and service buildings also have declared footprints. These
+//! footprints constrain new builds. Existing track at these buildings stays
+//! in the saved chain. Station type names contain `Station`.
 
 use std::collections::HashMap;
 use std::path::Path;
