@@ -174,7 +174,8 @@ Windows terminal at the repository root.
    default:
 
    ```
-   target\release\rt3ctl.exe sim session init --checkpoint play\session.json --log play\orders.jsonl --save <the save> --months 120 --seed 7 --path <install root>
+   New-Item -ItemType Directory -Force .cache\m9-c6 | Out-Null
+   target\release\rt3ctl.exe sim session init --checkpoint .cache\m9-c6\session.json --log .cache\m9-c6\orders.jsonl --save <the save> --months 120 --seed 7 --path <install root>
    ```
 
    A save whose train does not have the declared four cars (the owner's `1.gms` has five) runs its own consist, as `--saved-consist` does ([#225](https://github.com/diegoami/rt3engine/issues/225)); it is refused only if that consist cannot be loaded, with the reason.
@@ -182,7 +183,7 @@ Windows terminal at the repository root.
 3. Play. The pair is locked while the window is open:
 
    ```
-   target\release\rt3play.exe --checkpoint play\session.json --log play\orders.jsonl --path <install root>
+   target\release\rt3play.exe --checkpoint .cache\m9-c6\session.json --log .cache\m9-c6\orders.jsonl --path <install root>
    ```
 
    `F2` selects the Track tool. Click points to lay a path; clicking a track
@@ -194,15 +195,21 @@ Windows terminal at the repository root.
    the clock; the wheel, drags, arrows, `+` and `-` move the view. The
    existing train runs along the saved track.
 
-4. Quit by closing the window (it saves). Resume with the same command and
-   check the pair from the command line:
+4. Quit by closing the window (it saves). Reopen with the `rt3play` command
+   from step 3 and record what the owner sees of the restored track and
+   train. Close the window again to release the pair's lock, then check the
+   pair from the command line:
 
    ```
-   target\release\rt3ctl.exe sim session resume --checkpoint play\session.json --log play\orders.jsonl --path <install root> --json
+   target\release\rt3ctl.exe sim session resume --checkpoint .cache\m9-c6\session.json --log .cache\m9-c6\orders.jsonl --path <install root> --json
    ```
 
    The `tick`, `orders` and `state_sha256` it prints are the ones the window
    closed with.
+
+5. After closing the client, archive and verify the checkpoint and order log
+   together using the [native play evidence procedure](../artifacts.md#native-play-evidence).
+   Record the private Drive folder and the session details with the result.
 
 Known limits for this run (the C5 follow-up
 [#206](https://github.com/diegoami/rt3engine/issues/206)): a session booted
