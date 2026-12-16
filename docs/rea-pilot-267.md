@@ -6,6 +6,13 @@ copy.** The persistent session made follow-up queries cheap. The fresh-import
 agent took twice the time, used over five times the reported input and output
 tokens, and made a material identification error on the known-answer task.
 
+A second, independent measurement of the same workflow question, on a target that
+can be obtained lawfully, is in
+[REA and headless Ghidra, measured a second time](rea-pilot-267-replication.md).
+It re-runs the comparison with fresh agents on a synthetic target, measures the
+annotation loss the first pass could not measure, and checks the proposed upstream
+contributions against upstream `main`.
+
 ## Setup and method
 
 - RT3Engine revision `9271981ba1495a128ed6bd38c1797f7e66675f5e`. PE32 RT3.exe
@@ -159,3 +166,28 @@ Warm-query timings include both a distinct address and a repeated address.
 The baseline measures complete workflows, including different tool
 granularity and the fresh import. The local project-backed control measures
 tool latency and agreement, without an additional agent productivity trial.
+
+## Completion
+
+- Recorded the executable digest and the exact tool versions; the installation
+  and the Ghidra project stayed untouched. Evidence: *Setup and method* above,
+  and the second pass independently confirms the Ghidra 12.2 archive by hash
+  (`2c2cd776...`).
+- Ran the two fresh sessions with the existing scripts and with persistent REA,
+  and saved both reports before the scoring reference was opened. Evidence:
+  *Known-answer findings* above, and the sealed reference in the second pass.
+- Scored the accessor, the destination layout and the related serialization
+  against the accepted findings. Evidence: *Known-answer findings*.
+- Recorded wall time, CPU, sampled memory, tokens and call counts, with the
+  setup cost separated and the measurement limits named. Evidence:
+  *Performance and retained analysis*.
+- Investigated a remaining speed question and cross-checked it against the
+  original data and independent disassembly. Evidence: *#140 follow-up* and
+  [train-record-fields-v1.md](evidence/train-record-fields-v1.md#current-speed-display-units).
+- Recorded the recommendation and the upstream ideas on
+  [#267](https://github.com/diegoami/rt3engine/issues/267#issuecomment-7757565526).
+
+The pilot did not perform a controlled train-stop capture; #140 stays open for
+its remaining field and movement questions. The second pass
+([rea-pilot-267-replication.md](rea-pilot-267-replication.md)) repeats the
+workflow comparison independently and adds the annotation-loss measurement.
