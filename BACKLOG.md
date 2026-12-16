@@ -58,6 +58,11 @@ compensates for absent engine mechanics.
    list unpinned), #89 (plan control-save coverage) and #90 (plan refusal
    list) — are tracked for one post-tag change. The rail field decode remains
    open in [#62](https://github.com/diegoami/rt3engine/issues/62).
+   **Milestone 9 is released as `v0.10.0`** (review PR #249, AGREE round 3
+   by Kimi K3.1 Pro). It includes the native 2D client, interactive track
+   laying and dispatch, and session save and resume. Building heading
+   corroboration remains deferred in #135. Host follow-ups #250 and #255
+   remain open.
 3. The prior-art survey [#3](https://github.com/diegoami/rt3engine/issues/3) is
    closed by the 2026-11-25 web/forum survey recorded in
    [`docs/prior-art.md`](docs/prior-art.md); new candidates are added there as
