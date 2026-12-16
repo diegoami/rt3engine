@@ -19,7 +19,8 @@ gate — including owner acceptance where named — plus the release process in
 | 7 | **Observer** | Browser observer over live headless runs: map, trains, economy panels; run controls | Owner watches a full campaign run |
 | 8 | **Original-save entry** | Boot a bounded original `.sav` into the native sim; capability/gaps report | Bounded save continues; differences visible and documented |
 | 9 | **Playable client, first slice** | Route decided: 2D first, native Windows, 3D later (decision 0005); declared building orientation; client core; interactive track laying and trains on an original map; checkpoint save/resume | Owner plays and saves/resumes on the native Windows client |
-| 10 | **Campaign breadth** | Stations/buildings; industry upgrades; stock market; competitor depth; campaign objectives | One shipped scenario playable end-to-end |
+| 10 | **Native 3D play and one shipped scenario** (3D-first by owner direction, 2026-12-16, decision [0007](decisions/0007-m10-native-3d-first.md); the row was *Campaign breadth*) | 3D view with real assets over the M9 loop; scenario start from a map; stations; one scenario's objective | One shipped scenario played end-to-end in 3D |
+| 10b | **Campaign breadth** (moved out of 10 by decision 0007; scoped when opened) | Industry upgrades; stock market; competitor depth; wider scenario coverage | scoped when opened |
 | 11 | **MCP stage 1 — headless read-only** | `rt3ctl mcp`: installation/map/save inspection, headless campaign runs, observer queries; bounded roots; read-only filesystem; byte-identical to CLI | An external assistant inspects and runs a campaign via MCP |
 | 12 | **MCP stages 2–3** | Client-attached advisory (filtered view, pending decisions); headless experimental agent play (validated, recorded orders) | Advisory survives reconnect; agent runs replay without the agent |
 | 13 | **Original save write** | Export `.sav` from native state | Original (oracle) loads/re-saves our output; differential evidence retained |
@@ -392,6 +393,177 @@ original.
 **Released as `v0.10.0`** on `42d8184b5c28772d50d8f0670e7151cf4ac310f6`
 after [round 3 AGREE](https://github.com/diegoami/rt3engine/pull/249#issuecomment-7742418944).
 
+## Milestone 10 — native 3D play and one shipped scenario (scope fixed 2026-12-16; 3D-first by owner direction, decision [0007](decisions/0007-m10-native-3d-first.md))
+
+**Promise:** the owner plays one shipped scenario, *Go West!*, on the
+native Windows client in a 3D view at game zoom — starts it from the map
+with no save, builds stations, lays track, runs a train, reaches the
+scenario's objective, and saves and resumes on the way. The 3D view draws
+terrain relief, track, stations and moving trains, a small set of them from
+real installation assets; the 2D view stays over the same session for
+overview and diagnostics; every orientation and rule is either corroborated
+or labelled `declared`; and the session resumes bit-for-bit. Track geometry
+and the laying rules remain the engine's declared model, and the client
+says so.
+
+**The scenario.** *Go West!* (`maps/Go West!.gmp`, version 9701) is the
+first campaign scenario: connect Boston to Buffalo from 1840 — bronze by
+1866, silver by 1861, gold by 1856 (Zoogz's scenario guide, 2007). Its own
+event collection carries the matching structure — the medal and lose
+events, a Boston/Buffalo event and two passed-deadline events — and its
+briefing asks for a railway linking the Midwest to the east coast. Both
+were read locally on 2026-12-16 by a probe, which is a probe: the issue
+that lands the reader turns them into evidence. It is chosen because it is
+the one shipped scenario whose objective needs only mechanics this release
+builds; every other candidate read also needs cargo hauled by count or
+several connections. Boston (column 340.4, row 99.0) and Buffalo (column
+6.3, row 148.9) are city records of the map.
+
+To complete it the player must be able to:
+
+1. start the scenario from the map — 1840, the player's company, no
+   track, station or train (C4);
+2. build a station serving Boston and one serving Buffalo (C5);
+3. lay a line of track between them, every path connected to the network
+   or to a station (C5), over ground that reaches about 20 % grade under
+   the declared sampler (C6);
+4. buy a train and dispatch a route that calls at both stations (C2, C5);
+5. read the date, the objective and the outcome (C7);
+6. save at any point, quit and resume (C2).
+
+Claims, each naming the check that proves it:
+
+- **C1 — 3D view.** An orthographic 3D view renders the scene the 2D view
+  draws — terrain relief, saved and player track, station and building
+  volumes, trains — with an isometric default preset, zoom from overview to
+  street level (the 2D view's four levels and two closer ones, 128 and 256
+  pixels per cell), pan, and rotation in declared yaw and pitch steps.
+  Picking is a ray cast against the heightfield and is the inverse of the
+  projection. The renderer is a new presentation crate (`raster3d`) and
+  adds no runtime dependency. Its offscreen path uses integer arithmetic
+  only, so its frame hash is the same on every platform. Check: tests over
+  the committed synthetic scenario — a 3D golden frame hash at the default
+  preset; moving the terrain, a footprint, the track and the train in turn,
+  and turning the camera, each changes the hash; a picking round trip over
+  the heightfield at every yaw and pitch step; `cargo tree -p raster3d`
+  naming no crate outside the workspace; and the M9 golden hash unchanged.
+  On the owner's native Windows host `rt3ctl render --3d` prints the same
+  hash, recorded in `docs/evidence/m10-windows-run.md`.
+- **C2 — The loop in the 3D client.** Driven through the real window host
+  by pixel input in the 3D view, with no display: the player lays track
+  from a station's connection point, buys and dispatches a train, runs
+  time, saves, exits, reopens the pair and continues. Check: `rt3play`
+  integration tests — the order log holds exactly `BuildTrackPath`,
+  `BuyTrain` and `AssignSchedule`; at sampled ticks the locomotive is drawn
+  at the pixel the 3D projection gives it, and the frame hash changes as it
+  moves; after the reopen the session digest equals the uninterrupted run's
+  and the 3D frame at equal ticks is bit-identical to the one before the
+  exit; and the pair passes `rt3ctl sim session resume`.
+- **C3 — Real assets in the 3D client.** A small set of real installation
+  assets is decoded and drawn in the 3D view: `.3dp` models — the `PlanetL`
+  locomotive with its bogies, one car type and one station building — with
+  their DXT3 textures, over the map's own terrain relief. Each decoder
+  lands with evidence over the whole corpus: every `.3dp` entry of the
+  three `Data/3D` archives parses with exact byte accounting, and the tag
+  and record layouts are recorded with their method. Graphics dependencies
+  stay at the presentation boundary, each is justified in its change, and
+  `engine` and `rt3-kit` stay dependency-free. Check: install-backed tests
+  that self-skip without `RT3_HOME` — the corpus parse, the chosen models
+  and their textures decoding, the models drawn on an original map; a
+  fixture-free test on a committed synthetic model in the decoded layout,
+  with a golden frame hash; `cargo tree` of the crates touched; and
+  `docs/evidence/three-dp-v1.md` and `docs/evidence/m10-assets-v1.md`.
+- **C4 — Scenario start from a map.** A session starts from a shipped map
+  with no save: the world (terrain, cities, buildings, cargo catalogue)
+  and the economy come from the map as the M5 kernel loads them; the
+  calendar starts at the scenario's start year, read from the map record's
+  year words; the player's company exists with a declared starting cash;
+  and there is no track, station or train. The start state is in the
+  session digest, and the order log and the checkpoint behave as in M9 C3.
+  Check: engine tests on a synthetic map — the digest, a replay from an
+  empty log, the first order at tick 0; install-backed tests on *Go West!*
+  — the year words 1840, Boston and Buffalo present, no company, four
+  players; and `rt3ctl sim session init --map` producing a pair the client
+  opens.
+- **C5 — Stations and the first connection.** A `BuildStation` order places
+  a station at a picked point with a chosen heading. It is refused outside
+  the map, in water (the declared point rule) and where its footprint
+  would overlap a building or another station, and it costs nothing
+  (declared). The station has a building footprint at the declared extent
+  of its type, the two connection points of the design on its axis, and a
+  declared catchment: it serves a city or industry whose marker lies within
+  a declared radius. Track may start from a connection point, the station
+  is offered as a stop once it is on a chain, and a train can be dispatched
+  between two built stations. Check: engine tests for the order, each
+  refusal, the digest and replay; `client-core` and `rt3play` tests that
+  pixel input in the 3D view produces `BuildStation` and then a path from
+  its connection point; and an install-backed test that builds a station
+  serving Boston and one serving Buffalo on *Go West!*.
+- **C6 — No grade refusal.** *Owner decision; the recommended default is
+  applied until the owner says otherwise (2026-12-16).* The declared 5 %
+  grade refusal is removed: a draft is never refused for its grade, and
+  the grade is still measured, shown as a percentage and banded green,
+  yellow or red. Basis: the original's track tool refuses for water,
+  rights, blocked, off-map and overpass cases and has no message for grade
+  ([track-refusals](evidence/track-refusals-v1.md)); its own track exceeds
+  5 % on every measured file
+  ([track-limits-corpus](evidence/track-limits-corpus-v1.md)); and under
+  the declared sampler no route from Boston to Buffalo exists below about
+  20 % (probe, 2026-12-16). Player-visible consequence: steep track can be
+  built, and trains do not yet slow on a grade nor does track cost anything
+  (gap G8). Check: a test that a path over ground steeper than 5 % is
+  accepted and banded red where M9's tests refused it, the other refusals
+  unchanged; and a declared route search on *Go West!* that finds a
+  connected path from Boston to Buffalo (install-backed).
+- **C7 — Objective and outcome.** The engine evaluates the scenario's
+  objective and keeps the outcome as session state. Under a declared
+  connection rule — a player train's running schedule calls at a station
+  serving Boston and at a station serving Buffalo — a connection made in
+  or before 1856, 1861 and 1866 earns the gold, silver and bronze medal,
+  and the date passing the end of 1866 without one loses the scenario; the
+  best outcome is kept and the session finishes at the scenario's end. The
+  deadlines' structure is read from the map's events; the connection rule
+  is declared, with its basis and an oracle check recorded as open. The
+  date shown is the scenario's start date plus the session's months. Check:
+  engine tests for each outcome and each boundary — a connection in 1856,
+  1857, 1861, 1862 and 1866, the loss in January 1867, and a later
+  connection changing nothing; the digest covering the outcome, with replay
+  and resume; an install-backed scripted playthrough of *Go West!* — two
+  stations, the C6 route, a train and a schedule — that ends with a medal;
+  and the client showing the date, the objective and the outcome.
+- **C8 — The 2D view stays.** The 2D view remains in the same client as a
+  toggle over the same session and view state. Check: the M9 golden hash
+  tests pass unchanged, and a `rt3play` test that switching views keeps
+  the session digest, the orders, and the view's centre and zoom.
+- **C9 — Owner play acceptance.** The owner plays *Go West!* on the native
+  Windows client in the 3D view from the scenario's start to a medal,
+  saving, quitting and resuming on the way. Check: the owner's recorded
+  session in an evidence doc (human acceptance, not automatable).
+
+**Decisions recorded with this scope.** Each has a recommended default that
+the work follows until the owner decides otherwise; none is signed by the
+owner.
+
+| Decision | Default applied | Reason | Mark |
+|---|---|---|---|
+| Renderer route for the 3D view | An integer CPU rasteriser in a new crate, no runtime dependency; a GPU backend is a later opt-in | The M9 gates depend on a bit-identical offscreen frame on Linux and Windows; a GPU route adds a large dependency tree and has no GPU on CI; under an orthographic camera affine texturing is exact, so real models do not force it | owner decision, pending |
+| The declared grade refusal | Removed; grade shown and banded (C6) | C6's basis: the original has no grade refusal, and the chosen scenario is uncompletable with one | owner decision, pending |
+| The player's starting cash | 250 000, the scenario's private capital per the guide; no investor capital, as there is no stock market | The map does not decode a start cash; building costs nothing in this release, so cash does not block the objective | owner decision, pending |
+| What "connected" means | One player train's schedule calls at a station serving each city | The map's events show a connection trigger, not its rule; the guide and play experience say a route is needed; an oracle session can settle it | owner decision, pending |
+
+**Not in this release:** costs for track, stations and trains, and revenue
+from carried cargo (the declared fare per trip stays); the stock market,
+bonds and investor capital; industry upgrades and placement; competitor
+behaviour beyond an idle competitor on a scenario start; bridges, tunnels
+and overpasses; ground-type textures and trees; TGA assets; animation and
+articulation of model parts beyond static placement; a perspective camera
+and a GPU backend; the original's track-laying rules (beds, curvature,
+snapping) and its exact connection rule; other scenarios and wider campaign
+coverage (milestone 10b); MCP (milestones 11–12); original save write
+(milestone 13); and any claim that rendering matches the original.
+
+**Gate:** C1–C8 met on the candidate and the owner's C9 session recorded.
+
 ## Selection and completion rules
 
 1. Work proceeds milestone by milestone in the order above unless the owner
@@ -409,3 +581,7 @@ after [round 3 AGREE](https://github.com/diegoami/rt3engine/pull/249#issuecommen
    always opt-in.
 6. Umbrella programs (authoring, fidelity) stay open across slices; a
    bounded story closes on its own evidence.
+7. Milestone 10 takes the 3D-first direction of decision
+   [0007](decisions/0007-m10-native-3d-first.md) (owner, 2026-12-16). The
+   campaign-breadth work it moved out of milestone 10 is milestone 10b and
+   is scoped when the owner opens it.

@@ -324,7 +324,11 @@ release gate.
   (`FUN_0049b180`) refuse for water, rights, blocked, off-map and overpass
   cases, with no message for grade or curvature, so the 5 % refusal looks
   invented: [track-refusals-v1.md](evidence/track-refusals-v1.md); dropping it
-  is an owner decision.
+  is an owner decision. **2026-12-16:** milestone 10's plan applies the
+  recommended default of that decision — the 5 % refusal is removed and the
+  grade stays shown and banded
+  ([milestones.md](milestones.md), M10 C6), because the chosen scenario has
+  no route under it.
 - **How to obtain (L):** static RE of the track-lay tool (the `tracklay.win`
   handler and its refusal sites, `RT3.lng` 736, 737, 746–748, 2904, 2905),
   checked by oracle sessions.
