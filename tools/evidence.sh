@@ -154,8 +154,68 @@ check_documented_totals() {
     return "$drift"
 }
 
+# same_artifact REGENERATED COMMITTED — true when the two files hold the
+# same artifact.
+#
+# The installation inventory names, on its "root" line, the folder that
+# RT3_HOME points at. That name is the machine's, not the installation's:
+# the installation lives at `.cache/RT3` (docs/artifacts.md), a GOG install
+# is named otherwise, and the same bytes sit under both on the owner's two
+# machines. So for that one artifact the "root" line is not compared; each
+# file must still have exactly one, or they are not the same artifact.
+same_artifact() {
+    case $2 in
+        */install-inventory-v1.json) ;;
+        *) cmp -s "$1" "$2" ;;
+    esac
+    case $2 in
+        */install-inventory-v1.json) ;;
+        *) return $? ;;
+    esac
+    roots=$(grep -c '^  "root": ' "$1") || return 1
+    [ "$roots" = 1 ] || return 1
+    roots=$(grep -c '^  "root": ' "$2") || return 1
+    [ "$roots" = 1 ] || return 1
+    left=$(mktemp) || return 2
+    right=$(mktemp) || { rm -f "$left"; return 2; }
+    grep -v '^  "root": ' "$1" > "$left"
+    grep -v '^  "root": ' "$2" > "$right"
+    cmp -s "$left" "$right"
+    result=$?
+    rm -f "$left" "$right"
+    return "$result"
+}
+
+# selftest_same_artifact — the comparison itself, with no installation: two
+# files that differ only where a comparison must not look are one artifact,
+# and two that differ anywhere else are two.
+selftest_same_artifact() {
+    ok=0
+    dir=$(mktemp -d) || return 2
+    inventory=$dir/install-inventory-v1.json
+    other=$dir/other-v1.json
+    printf '%s\n' '{' '  "root": "Railroad Tycoon 3",' '  "total": 1' '}' > "$dir/a"
+    printf '%s\n' '{' '  "root": "RT3",' '  "total": 1' '}' > "$inventory"
+    cp "$inventory" "$other"
+    printf '%s\n' '{' '  "root": "RT3",' '  "total": 2' '}' > "$dir/c"
+    same_artifact "$dir/a" "$inventory" \
+        || { echo "same-artifact self-test failed: the folder's name is compared" >&2; ok=1; }
+    same_artifact "$dir/c" "$inventory" \
+        && { echo "same-artifact self-test failed: a different total is one artifact" >&2; ok=1; }
+    same_artifact "$dir/a" "$other" \
+        && { echo "same-artifact self-test failed: the folder's name is not compared elsewhere" >&2; ok=1; }
+    # An inventory without exactly one "root" line is not the same artifact.
+    printf '%s\n' '{' '  "total": 1' '}' > "$dir/d"
+    same_artifact "$dir/d" "$inventory" \
+        && { echo "same-artifact self-test failed: a missing root is one artifact" >&2; ok=1; }
+    rm -rf "$dir"
+    [ "$ok" -eq 0 ] || echo "same-artifact self-test failed" >&2
+    return "$ok"
+}
+
 if [ "$mode" = "check" ]; then
     selftest_documented_totals || exit $?
+    selftest_same_artifact || exit $?
     check_documented_totals || exit $?
 fi
 
@@ -188,7 +248,7 @@ process() {
         return 2
     fi
     if [ "$mode" = "check" ]; then
-        if cmp -s "$tmp" "$target"; then
+        if same_artifact "$tmp" "$target"; then
             rm -f "$tmp"
             return 0
         fi
