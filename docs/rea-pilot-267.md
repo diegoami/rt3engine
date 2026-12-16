@@ -139,9 +139,9 @@ set `REA_GHIDRA_PROJECT_PATH` to a separate `.gpr` copy with its matching
 limits in empty agent directories. Record server startup, target binding,
 the first backend query, and warm queries individually.
 
-The private pilot record in the local ignored working area
-(`review-tmp/issue-267/private-record/`) holds the harness, sealed reports,
-call timings and selected raw evidence, with a SHA-256 manifest.
+The owner's private artifact store holds the harness, sealed reports,
+timings and selected tool evidence. The 62 files, including the SHA-256
+manifest, matched the local record on readback.
 
 Potential REA contributions:
 

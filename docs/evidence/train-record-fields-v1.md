@@ -90,7 +90,9 @@ speed, the cached limit); with `RT3_TRACK_SAVE` set, run
 which checks that every saved train stands within 0.2 cells of a piece anchor
 (it holds on both saves above, at 0.000).
 
-Still open: which end of the train `(+0xc4, +0xc0)` is
+Not settled: the units of the speed (`35.0` at `+0xb4` and `+0xf5` in `b1.gms`
+looks like the locomotive's top speed in the game's speed unit, mph by the
+Planet's period; unconfirmed); which end of the train `(+0xc4, +0xc0)` is
 (the lead car, by the owner's save: its loco car's placed position equals
 it); the heading and the fraction along the piece (the train is at the
 anchor in both saves, so a moving train's fraction is unobserved here: a
@@ -99,7 +101,8 @@ and the train name's storage.
 
 ## Current speed display units
 
-The original current-speed line displays the saved `+0xcc` float in
+The 2026-12-16 follow-up resolves the display-unit question from the
+preceding pass. The original current-speed line displays the saved `+0xcc` float in
 **miles per hour**. In the display routine containing `0x4befbb`, the code
 resolves the selected train at `0x4bef41`, then loads its four-byte
 `+0xcc` field at `0x4bef6d`. The float goes onto the x87 stack at
