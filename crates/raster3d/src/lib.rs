@@ -108,6 +108,12 @@ impl Camera3 {
         self.yaw
     }
 
+    /// A camera over `view` turned as the view's own state says: its yaw
+    /// step and pitch preset.
+    pub fn of(view: &ViewState, width: u32, height: u32) -> Result<Camera3, CameraError> {
+        Camera3::new(view, view.yaw(), view.pitch(), width, height)
+    }
+
     pub fn pitch(&self) -> u8 {
         self.pitch
     }

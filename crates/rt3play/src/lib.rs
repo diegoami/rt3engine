@@ -63,7 +63,190 @@ pub enum HostKey {
     Undo,
     /// A tool button or key: [`SessionHost`] selects the tool.
     Tool(Tool),
+    /// Turns the camera one yaw step to the left or to the right.
+    TurnLeft,
+    TurnRight,
+    /// Lowers or raises the camera by one pitch preset.
+    TiltDown,
+    TiltUp,
+    /// Switches between the 2D and the 3D view: the host's, not an event.
+    ToggleView,
     Other(u32),
+}
+
+/// How the window shows the world: the 2D north-up view, or the 3D view
+/// through the orthographic camera turned as the view state says. Both
+/// draw one session and share one view state (milestone 10 claims C2 and
+/// C8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Projection {
+    Planar,
+    ThreeD,
+}
+
+impl std::fmt::Display for Projection {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Projection::Planar => write!(f, "2D"),
+            Projection::ThreeD => write!(f, "3D"),
+        }
+    }
+}
+
+/// How far a drag turns the camera, in pixels: one yaw step across, one
+/// pitch preset down or up (declared). The world turns with the hand, as
+/// a pan moves it: the pointer going right turns the camera left, and
+/// going down raises it.
+pub const TURN_STEP_PX: f32 = 24.0;
+
+/// Where a pointer is sent when it leaves the world with a button held: so
+/// far from any press that its release is a drag, never a click.
+const OFF_WORLD: WorldPoint = [1.0e9, 1.0e9];
+
+/// How a view maps the frame's pixels to the world. The 2D view and the 3D
+/// view each implement it, so a host's translation of the pointer and of
+/// the keys is written once.
+pub trait Ground {
+    /// The world point under frame pixel `(x, y)`, if the pixel is over the
+    /// world.
+    fn world(&self, x: f64, y: f64) -> Option<WorldPoint>;
+    /// The ground point a zoom keeps still so that the point under the
+    /// pixel stays under it.
+    fn anchor(&self, x: f64, y: f64) -> Option<WorldPoint>;
+    /// The ground point a zoom about the frame's centre keeps still.
+    fn centre(&self) -> WorldPoint;
+    /// How far the view's content moves when the pointer moves `(dx, dy)`
+    /// pixels, so that the ground under the pointer follows it.
+    fn drag(&self, dx: f64, dy: f64) -> (f64, f64);
+}
+
+/// The 2D view's ground: the affine inverse of `raster2d`'s projection.
+pub struct PlanarGround<'a> {
+    view: &'a ViewState,
+    width: u32,
+    height: u32,
+}
+
+/// The 3D view's ground: the heightfield ray cast of `raster3d`, over the
+/// scene's terrain. Without a terrain no pixel is over the world.
+pub struct TerrainGround<'a> {
+    camera: raster3d::Camera3,
+    terrain: Option<&'a client_core::scene::TerrainLayer>,
+    /// The view's own centre, where a zoom about the frame's centre keeps
+    /// still when the centre is over no world.
+    centre: WorldPoint,
+}
+
+/// Either ground, for a host that can switch views.
+pub enum AnyGround<'a> {
+    Planar(PlanarGround<'a>),
+    Terrain(TerrainGround<'a>),
+}
+
+/// The ground of a projection over a view. The 3D view casts against the
+/// scene's terrain.
+pub fn ground<'a>(
+    projection: Projection,
+    view: &'a ViewState,
+    terrain: Option<&'a client_core::scene::TerrainLayer>,
+    width: u32,
+    height: u32,
+) -> Result<AnyGround<'a>, ViewError> {
+    Ok(match projection {
+        Projection::Planar => AnyGround::Planar(PlanarGround {
+            view,
+            width,
+            height,
+        }),
+        Projection::ThreeD => {
+            let camera = raster3d::Camera3::of(view, width, height).map_err(ViewError::Camera)?;
+            AnyGround::Terrain(TerrainGround {
+                camera,
+                terrain,
+                centre: view.centre(),
+            })
+        }
+    })
+}
+
+impl PlanarGround<'_> {
+    fn at(&self, x: f64, y: f64) -> WorldPoint {
+        screen_to_world(self.view, self.width, self.height, x, y)
+    }
+}
+
+impl Ground for PlanarGround<'_> {
+    fn world(&self, x: f64, y: f64) -> Option<WorldPoint> {
+        Some(self.at(x, y))
+    }
+
+    fn anchor(&self, x: f64, y: f64) -> Option<WorldPoint> {
+        Some(self.at(x, y))
+    }
+
+    fn centre(&self) -> WorldPoint {
+        self.at(f64::from(self.width) / 2.0, f64::from(self.height) / 2.0)
+    }
+
+    fn drag(&self, dx: f64, dy: f64) -> (f64, f64) {
+        let per_px = self.view.world_per_px();
+        (dx * per_px, -dy * per_px)
+    }
+}
+
+impl Ground for TerrainGround<'_> {
+    fn world(&self, x: f64, y: f64) -> Option<WorldPoint> {
+        let hit = self.camera.pick(self.terrain?, x, y)?;
+        Some([hit.x, hit.z])
+    }
+
+    fn anchor(&self, x: f64, y: f64) -> Option<WorldPoint> {
+        let hit = self.camera.pick(self.terrain?, x, y)?;
+        Some(self.camera.zoom_anchor(&hit))
+    }
+
+    fn centre(&self) -> WorldPoint {
+        let (width, height) = (
+            f64::from(self.camera.width()),
+            f64::from(self.camera.height()),
+        );
+        self.anchor(width / 2.0, height / 2.0)
+            .unwrap_or(self.centre)
+    }
+
+    fn drag(&self, dx: f64, dy: f64) -> (f64, f64) {
+        self.camera.drag(dx, dy)
+    }
+}
+
+impl Ground for AnyGround<'_> {
+    fn world(&self, x: f64, y: f64) -> Option<WorldPoint> {
+        match self {
+            AnyGround::Planar(ground) => ground.world(x, y),
+            AnyGround::Terrain(ground) => ground.world(x, y),
+        }
+    }
+
+    fn anchor(&self, x: f64, y: f64) -> Option<WorldPoint> {
+        match self {
+            AnyGround::Planar(ground) => ground.anchor(x, y),
+            AnyGround::Terrain(ground) => ground.anchor(x, y),
+        }
+    }
+
+    fn centre(&self) -> WorldPoint {
+        match self {
+            AnyGround::Planar(ground) => ground.centre(),
+            AnyGround::Terrain(ground) => ground.centre(),
+        }
+    }
+
+    fn drag(&self, dx: f64, dy: f64) -> (f64, f64) {
+        match self {
+            AnyGround::Planar(ground) => ground.drag(dx, dy),
+            AnyGround::Terrain(ground) => ground.drag(dx, dy),
+        }
+    }
 }
 
 /// One poll of the window.
@@ -156,9 +339,25 @@ pub fn draw_3d(
     Ok(raster3d::render(scene, &camera))
 }
 
-/// Applies an event's effect on the view: `Zoom` and `Pan`, the only ones a
-/// view-only host has a use for. Every other event is for the tools, which
-/// need a session (C5) and are not in this slice.
+/// Draws the scene as the window shows it in either view: the 2D view
+/// through [`draw`], the 3D view through [`draw_3d`] with the view's own
+/// turn. It is the same integer path the offscreen commands hash.
+pub fn draw_in(
+    scene: &client_core::scene::Scene,
+    view: &ViewState,
+    projection: Projection,
+    width: u32,
+    height: u32,
+) -> Result<Frame, ViewError> {
+    match projection {
+        Projection::Planar => draw(scene, view, width, height),
+        Projection::ThreeD => draw_3d(scene, view, view.yaw(), view.pitch(), width, height),
+    }
+}
+
+/// Applies an event's effect on the view: `Zoom`, `Pan` and `Turn`, the
+/// only ones a view-only host has a use for. Every other event is for the
+/// tools, which need a session (C5) and are not in this slice.
 pub fn apply_to_view(view: &mut ViewState, event: &InputEvent) {
     match *event {
         InputEvent::Zoom {
@@ -166,6 +365,7 @@ pub fn apply_to_view(view: &mut ViewState, event: &InputEvent) {
             anchor_world,
         } => view.zoom(steps, anchor_world),
         InputEvent::Pan { dx_world, dz_world } => view.pan(dx_world, dz_world),
+        InputEvent::Turn { yaw, pitch } => view.turn(yaw, pitch),
         _ => {}
     }
 }
@@ -174,6 +374,12 @@ pub fn apply_to_view(view: &mut ViewState, event: &InputEvent) {
 #[derive(Debug, Clone, Default)]
 pub struct Translator {
     previous: PointerState,
+    /// The pixels of a turning drag carried past the last whole step.
+    carried: (f32, f32),
+    /// For the primary, middle and secondary button, whether its press in
+    /// flight was reported: a release is reported only then, so a press
+    /// over no world leaves nothing to release.
+    reported: [bool; 3],
 }
 
 impl Translator {
@@ -181,16 +387,7 @@ impl Translator {
         Translator::default()
     }
 
-    /// The events of one poll, in order: keys, then the pointer's moves,
-    /// presses and releases, then the wheel. Positions are mapped through
-    /// `view` as it is now; apply the events (see [`apply_to_view`]) after
-    /// this call, so one poll never maps with a view an earlier event of the
-    /// same poll changed.
-    ///
-    /// A drag with the primary or the middle button held pans so the world
-    /// point grabbed stays under the pointer (design section 4: "drag in
-    /// Select"). The press and release are reported as well, as the core's
-    /// recogniser needs them to tell a click from a drag.
+    /// The events of one poll of the 2D view (see [`Translator::poll_on`]).
     pub fn poll(
         &mut self,
         view: &ViewState,
@@ -198,67 +395,125 @@ impl Translator {
         height: u32,
         poll: &Poll,
     ) -> Vec<InputEvent> {
-        let mut events = Vec::new();
-        let now = poll.pointer;
-        let before = self.previous;
-        let world = |position: (f32, f32)| {
-            screen_to_world(
+        self.poll_on(
+            &PlanarGround {
                 view,
                 width,
                 height,
-                f64::from(position.0),
-                f64::from(position.1),
-            )
-        };
+            },
+            poll,
+        )
+    }
+
+    /// The events of one poll over any ground, in order: keys, then the
+    /// pointer's moves, presses and releases, then the wheel. Positions are
+    /// mapped through `ground` as it is now; apply the events (see
+    /// [`apply_to_view`]) after this call, so one poll never maps with a
+    /// view an earlier event of the same poll changed.
+    ///
+    /// A drag with the primary or the middle button held pans so the world
+    /// point grabbed stays under the pointer (design section 4: "drag in
+    /// Select"). A drag with the secondary button held turns the camera
+    /// (milestone 10), by [`TURN_STEP_PX`] a step, the world turning with
+    /// the hand; a press and release of it without a drag is still a
+    /// cancel. The press and release are reported as well, as the core's
+    /// recogniser needs them to tell a click from a drag.
+    ///
+    /// A pointer over no world (beyond the map's edge in the 3D view)
+    /// presses nothing; a press in flight whose pointer leaves the world is
+    /// a drag, so its release is never a click.
+    pub fn poll_on(&mut self, ground: &dyn Ground, poll: &Poll) -> Vec<InputEvent> {
+        let mut events = Vec::new();
+        let now = poll.pointer;
+        let before = self.previous;
+        let world =
+            |position: (f32, f32)| ground.world(f64::from(position.0), f64::from(position.1));
 
         for key in &poll.keys {
-            if let Some(event) = key_event(*key, view, width, height) {
+            if let Some(event) = key_event(*key, ground) {
                 events.push(event);
             }
         }
 
         if let (Some(position), Some(last)) = (now.position, before.position) {
             if position != last {
-                events.push(InputEvent::PointerMove {
-                    id: MOUSE,
-                    world: world(position),
-                    t_ms: poll.t_ms,
-                });
+                let (dx, dy) = (
+                    f64::from(position.0 - last.0),
+                    f64::from(position.1 - last.1),
+                );
+                let held = before.primary || before.middle || before.secondary;
+                match world(position) {
+                    Some(world) => events.push(InputEvent::PointerMove {
+                        id: MOUSE,
+                        world,
+                        t_ms: poll.t_ms,
+                    }),
+                    // A press in flight is a drag from here on.
+                    None if held => events.push(InputEvent::PointerMove {
+                        id: MOUSE,
+                        world: OFF_WORLD,
+                        t_ms: poll.t_ms,
+                    }),
+                    None => {}
+                }
                 if (before.primary && now.primary) || (before.middle && now.middle) {
-                    let per_px = view.world_per_px();
-                    events.push(InputEvent::Pan {
-                        dx_world: f64::from(position.0 - last.0) * per_px,
-                        dz_world: -f64::from(position.1 - last.1) * per_px,
-                    });
+                    let (dx_world, dz_world) = ground.drag(dx, dy);
+                    events.push(InputEvent::Pan { dx_world, dz_world });
+                }
+                if before.secondary && now.secondary {
+                    // The world turns with the hand, as a pan moves it
+                    // with the hand: the pointer going right turns the
+                    // camera left, and going down raises it.
+                    self.carried.0 += last.0 - position.0;
+                    self.carried.1 += position.1 - last.1;
+                    let yaw = (self.carried.0 / TURN_STEP_PX).trunc() as i32;
+                    let pitch = (self.carried.1 / TURN_STEP_PX).trunc() as i32;
+                    self.carried.0 -= yaw as f32 * TURN_STEP_PX;
+                    self.carried.1 -= pitch as f32 * TURN_STEP_PX;
+                    if yaw != 0 || pitch != 0 {
+                        events.push(InputEvent::Turn { yaw, pitch });
+                    }
                 }
             }
         }
         if let Some(position) = now.position {
-            for (down, was, button) in [
+            for (index, (down, was, button)) in [
                 (now.primary, before.primary, Button::Primary),
                 (now.middle, before.middle, Button::Middle),
                 (now.secondary, before.secondary, Button::Secondary),
-            ] {
+            ]
+            .into_iter()
+            .enumerate()
+            {
                 if down && !was {
-                    events.push(InputEvent::PointerDown {
-                        id: MOUSE,
-                        world: world(position),
-                        button,
-                        t_ms: poll.t_ms,
-                    });
+                    self.reported[index] = match world(position) {
+                        Some(world) => {
+                            events.push(InputEvent::PointerDown {
+                                id: MOUSE,
+                                world,
+                                button,
+                                t_ms: poll.t_ms,
+                            });
+                            true
+                        }
+                        None => false,
+                    };
                 }
             }
         }
         if let Some(position) = now.position.or(before.position) {
-            for (down, was) in [
+            for (index, (down, was)) in [
                 (now.primary, before.primary),
                 (now.middle, before.middle),
                 (now.secondary, before.secondary),
-            ] {
-                if !down && was {
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                if !down && was && std::mem::replace(&mut self.reported[index], false) {
                     events.push(InputEvent::PointerUp {
                         id: MOUSE,
-                        world: world(position),
+                        world: world(position).unwrap_or(OFF_WORLD),
                         t_ms: poll.t_ms,
                     });
                 }
@@ -266,10 +521,14 @@ impl Translator {
         }
         if now.wheel != 0.0 && now.wheel.is_finite() {
             if let Some(position) = now.position {
-                events.push(InputEvent::Zoom {
-                    steps: if now.wheel > 0.0 { 1 } else { -1 },
-                    anchor_world: world(position),
-                });
+                if let Some(anchor_world) =
+                    ground.anchor(f64::from(position.0), f64::from(position.1))
+                {
+                    events.push(InputEvent::Zoom {
+                        steps: if now.wheel > 0.0 { 1 } else { -1 },
+                        anchor_world,
+                    });
+                }
             }
         }
 
@@ -278,41 +537,22 @@ impl Translator {
     }
 }
 
-fn key_event(key: HostKey, view: &ViewState, width: u32, height: u32) -> Option<InputEvent> {
-    let step = ARROW_STEP_PX * view.world_per_px();
-    let centre = screen_to_world(
-        view,
-        width,
-        height,
-        f64::from(width) / 2.0,
-        f64::from(height) / 2.0,
-    );
+fn key_event(key: HostKey, ground: &dyn Ground) -> Option<InputEvent> {
     // An arrow moves the view that way, so the content moves the other way:
-    // `Pan` is the content's movement.
+    // a drag of the content is the inverse.
+    let step = ARROW_STEP_PX;
+    let pan = |dx: f64, dy: f64| {
+        let (dx_world, dz_world) = ground.drag(dx, dy);
+        InputEvent::Pan { dx_world, dz_world }
+    };
     Some(match key {
-        HostKey::Left => InputEvent::Pan {
-            dx_world: step,
-            dz_world: 0.0,
-        },
-        HostKey::Right => InputEvent::Pan {
-            dx_world: -step,
-            dz_world: 0.0,
-        },
-        HostKey::Up => InputEvent::Pan {
-            dx_world: 0.0,
-            dz_world: -step,
-        },
-        HostKey::Down => InputEvent::Pan {
-            dx_world: 0.0,
-            dz_world: step,
-        },
-        HostKey::Plus => InputEvent::Zoom {
-            steps: 1,
-            anchor_world: centre,
-        },
-        HostKey::Minus => InputEvent::Zoom {
-            steps: -1,
-            anchor_world: centre,
+        HostKey::Left => pan(step, 0.0),
+        HostKey::Right => pan(-step, 0.0),
+        HostKey::Up => pan(0.0, step),
+        HostKey::Down => pan(0.0, -step),
+        HostKey::Plus | HostKey::Minus => InputEvent::Zoom {
+            steps: if key == HostKey::Plus { 1 } else { -1 },
+            anchor_world: ground.centre(),
         },
         HostKey::Enter => InputEvent::Key {
             key: Key::Enter,
@@ -322,8 +562,12 @@ fn key_event(key: HostKey, view: &ViewState, width: u32, height: u32) -> Option<
             key: Key::Escape,
             mods: Mods::default(),
         },
+        HostKey::TurnLeft => InputEvent::Turn { yaw: -1, pitch: 0 },
+        HostKey::TurnRight => InputEvent::Turn { yaw: 1, pitch: 0 },
+        HostKey::TiltDown => InputEvent::Turn { yaw: 0, pitch: -1 },
+        HostKey::TiltUp => InputEvent::Turn { yaw: 0, pitch: 1 },
         // The session host answers these itself; the core has no event for them.
-        HostKey::Undo | HostKey::Tool(_) => return None,
+        HostKey::Undo | HostKey::Tool(_) | HostKey::ToggleView => return None,
         HostKey::Other(code) => InputEvent::Key {
             key: Key::Other(code),
             mods: Mods::default(),
@@ -346,6 +590,7 @@ pub fn pixels(frame: &Frame) -> Vec<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use client_core::view::{DEFAULT_PITCH, DEFAULT_YAW};
 
     fn view() -> ViewState {
         ViewState::new([1000.0, 1500.0], 2)
@@ -647,6 +892,250 @@ mod tests {
         };
         poll.pointer.wheel = f32::NAN;
         assert!(translator.poll(&view, 800, 600, &poll).is_empty());
+    }
+
+    /// A small flat terrain, over which a view's frame reaches past the
+    /// edges.
+    fn flat() -> client_core::scene::TerrainLayer {
+        client_core::scene::TerrainLayer {
+            rows: 12,
+            cols: 12,
+            heights: vec![10 * 16; 144],
+            water: vec![false; 144],
+        }
+    }
+
+    /// A view over the middle of [`flat`], at the Game zoom, looking north
+    /// at the flattest pitch: a pixel right is 2.875 units east and a pixel
+    /// down about 8.4 units south of the centre, so the twelve-cell terrain
+    /// is 384 px wide and about 131 px tall on the screen, and the frame
+    /// shows ground far beyond it.
+    fn tiny_view() -> ViewState {
+        let mut view = ViewState::at([460.0, 460.0], 32).expect("a zoom");
+        view.turn(-i32::from(DEFAULT_YAW), -i32::from(DEFAULT_PITCH));
+        view
+    }
+    /// Over no world a pointer presses nothing, and a press in flight whose
+    /// pointer leaves the world is a drag: its release is never a click.
+    #[test]
+    fn a_pointer_that_leaves_the_world_presses_nothing_and_ends_a_press_as_a_drag() {
+        let terrain = flat();
+        let view = tiny_view();
+        let ground = ground(Projection::ThreeD, &view, Some(&terrain), 800, 600).expect("ground");
+        let over = ground
+            .world(400.0, 300.0)
+            .expect("the centre is over the terrain");
+        // Beyond the terrain's south edge, below it on the screen.
+        let off = (400.0, 590.0);
+        assert!(
+            ground.world(off.0, off.1).is_none(),
+            "{off:?} is over no world"
+        );
+        let mut translator = Translator::new();
+        let at = |position: Option<(f32, f32)>, held: bool| Poll {
+            pointer: PointerState {
+                position,
+                primary: held,
+                ..PointerState::default()
+            },
+            keys: Vec::new(),
+            t_ms: 0,
+        };
+        // A press over no world is nothing, and neither is its release.
+        let events = translator.poll_on(&ground, &at(Some((400.0, 590.0)), true));
+        assert!(events.is_empty(), "{events:?}");
+        let events = translator.poll_on(&ground, &at(Some((400.0, 590.0)), false));
+        assert!(events.is_empty(), "{events:?}");
+        // A press on the world (after the pointer has moved there), then
+        // the pointer leaves it, then releases.
+        let _ = translator.poll_on(&ground, &at(Some((400.0, 300.0)), false));
+        let events = translator.poll_on(&ground, &at(Some((400.0, 300.0)), true));
+        assert_eq!(
+            events,
+            vec![InputEvent::PointerDown {
+                id: MOUSE,
+                world: over,
+                button: Button::Primary,
+                t_ms: 0,
+            }]
+        );
+        let events = translator.poll_on(&ground, &at(Some((400.0, 590.0)), true));
+        let r#move = events
+            .iter()
+            .find(|event| matches!(event, InputEvent::PointerMove { .. }))
+            .expect("the leaving move is reported");
+        match r#move {
+            InputEvent::PointerMove { world, .. } => {
+                assert!(world[0] > 1.0e8, "far from any press: {world:?}")
+            }
+            other => unreachable!("{other:?}"),
+        }
+        let events = translator.poll_on(&ground, &at(Some((400.0, 590.0)), false));
+        match events.as_slice() {
+            [InputEvent::PointerUp { world, .. }] => assert!(world[0] > 1.0e8, "{world:?}"),
+            other => panic!("{other:?}"),
+        }
+        // The core reads that as a drag, never a click: the recogniser sees
+        // the press, a far move and the release.
+        let mut recogniser = client_core::input::ClickRecogniser::default();
+        recogniser.feed(
+            &InputEvent::PointerDown {
+                id: 0,
+                world: over,
+                button: Button::Primary,
+                t_ms: 0,
+            },
+            1.0,
+        );
+        assert!(recogniser
+            .feed(
+                &InputEvent::PointerMove {
+                    id: 0,
+                    world: OFF_WORLD,
+                    t_ms: 10
+                },
+                1.0
+            )
+            .is_none());
+        assert_eq!(
+            recogniser.feed(
+                &InputEvent::PointerUp {
+                    id: 0,
+                    world: OFF_WORLD,
+                    t_ms: 20
+                },
+                1.0
+            ),
+            None,
+            "no click"
+        );
+    }
+
+    /// A drag with the secondary button turns the world with the hand: the
+    /// pointer going right turns the camera left and going down raises it,
+    /// a step for every [`TURN_STEP_PX`] pixels and the rest carried; a
+    /// secondary press and release without a drag is still a cancel press.
+    #[test]
+    fn a_secondary_drag_turns_the_world_with_the_hand() {
+        let terrain = flat();
+        let view = tiny_view();
+        let ground = ground(Projection::ThreeD, &view, Some(&terrain), 800, 600).expect("ground");
+        let mut translator = Translator::new();
+        let drag = |translator: &mut Translator, from: (f32, f32), to: (f32, f32)| {
+            let state = |at: (f32, f32), held: bool| Poll {
+                pointer: PointerState {
+                    position: Some(at),
+                    secondary: held,
+                    ..PointerState::default()
+                },
+                keys: Vec::new(),
+                t_ms: 0,
+            };
+            let _ = translator.poll_on(&ground, &state(from, false));
+            let pressed = translator.poll_on(&ground, &state(from, true));
+            let moved = translator.poll_on(&ground, &state(to, true));
+            let released = translator.poll_on(&ground, &state(to, false));
+            (pressed, moved, released)
+        };
+        let (pressed, moved, _) = drag(&mut translator, (373.0, 290.0), (427.0, 320.0));
+        assert!(matches!(
+            pressed.as_slice(),
+            [InputEvent::PointerDown {
+                button: Button::Secondary,
+                ..
+            }]
+        ));
+        let turns: Vec<InputEvent> = moved
+            .iter()
+            .filter(|event| matches!(event, InputEvent::Turn { .. }))
+            .copied()
+            .collect();
+        assert_eq!(
+            turns,
+            vec![InputEvent::Turn { yaw: -2, pitch: 1 }],
+            "{moved:?}"
+        );
+        // Applied to a copy of the view the ground was made from: the
+        // camera turns as the events say.
+        let mut turned = view;
+        for event in &moved {
+            apply_to_view(&mut turned, event);
+        }
+        assert_eq!(
+            (turned.yaw(), turned.pitch()),
+            (
+                (i32::from(view.yaw()) - 2).rem_euclid(i32::from(client_core::view::YAW_STEPS))
+                    as u8,
+                view.pitch() + 1
+            )
+        );
+        // Six pixels of that drag were carried: eighteen more is a step.
+        let (_, moved, _) = drag(&mut translator, (373.0, 290.0), (391.0, 290.0));
+        assert!(
+            moved
+                .iter()
+                .any(|event| matches!(event, InputEvent::Turn { yaw: -1, pitch: 0 })),
+            "{moved:?}"
+        );
+        // A secondary click without a drag reports its press and release,
+        // which the core's recogniser turns into a cancel.
+        let (pressed, moved, released) = drag(&mut translator, (373.0, 290.0), (373.0, 290.0));
+        assert!(matches!(
+            pressed.as_slice(),
+            [InputEvent::PointerDown { .. }]
+        ));
+        assert!(
+            released
+                .iter()
+                .all(|event| matches!(event, InputEvent::PointerUp { .. })),
+            "{released:?}"
+        );
+        assert!(!moved
+            .iter()
+            .any(|event| matches!(event, InputEvent::Turn { .. })));
+    }
+
+    /// `Q`, `E`, `R` and `F` are turns; `V`, undo and the tools are the
+    /// host's and are no event. In the 2D view the same keys turn the view
+    /// state too: it is the camera's, whichever view draws it.
+    #[test]
+    fn the_turning_keys_are_turns_and_the_view_keys_are_the_hosts() {
+        let mut view = tiny_view();
+        let planar = PlanarGround {
+            view: &view,
+            width: 800,
+            height: 600,
+        };
+        let keys = |keys: Vec<HostKey>| Poll {
+            keys,
+            ..Poll::default()
+        };
+        let mut translator = Translator::new();
+        let events = translator.poll_on(
+            &planar,
+            &keys(vec![
+                HostKey::TurnLeft,
+                HostKey::TurnRight,
+                HostKey::TiltDown,
+                HostKey::TiltUp,
+                HostKey::ToggleView,
+                HostKey::Undo,
+                HostKey::Tool(Tool::Select),
+            ]),
+        );
+        assert_eq!(
+            events,
+            vec![
+                InputEvent::Turn { yaw: -1, pitch: 0 },
+                InputEvent::Turn { yaw: 1, pitch: 0 },
+                InputEvent::Turn { yaw: 0, pitch: -1 },
+                InputEvent::Turn { yaw: 0, pitch: 1 },
+            ]
+        );
+        for event in &events {
+            apply_to_view(&mut view, event);
+        }
+        assert_eq!((view.yaw(), view.pitch()), (0, 0), "the four turns cancel");
     }
 
     #[test]

@@ -69,9 +69,15 @@ collection (`session_scene::SavedTrack::from_collection`).
   forgets the last click and turns a press in flight into a drag: no click
   or double click spans a view change.
 - **View.** `Zoom{steps, anchor}` changes the level (clamped to Z0-Z3; to
-  Z5 since 2026-12-16) and
-  keeps the anchor at the same screen place; `Pan{dx, dz}` moves the content
-  by that distance, so the centre moves the opposite way.
+  Z5 since 2026-12-16) and keeps the anchor at the same screen place;
+  `Pan{dx, dz}` moves the content by that distance, so the centre moves the
+  opposite way. Since 2026-12-16 (milestone 10 C2) the view also carries the
+  camera's turn — a yaw step of 32 (11.25 degrees each) and a pitch preset
+  of 5, a new view at the isometric preset, yaw 4 and pitch 1 — and
+  `Turn{yaw, pitch}` turns it by whole steps, each table wrapping on its
+  own; it is a view change to the recogniser, as a zoom is. A host that
+  changes the projection it draws by other means calls
+  `ClientCore::view_changed`.
 - **Snapping.** A click snaps to the nearest legal target within 16 px: a
   chain end, an unattached station's connection point, or a free end of a
   path this tool committed. Only when none is in range does it snap to the

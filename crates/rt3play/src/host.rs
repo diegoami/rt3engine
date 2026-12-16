@@ -29,7 +29,8 @@ use client_core::{ClientCore, Tool, WorldPoint};
 use engine::session::{Refusal as SessionRefusal, Session, SessionOrder, StationPlace, TimedOrder};
 use engine::track::{grade_band, GradeBand};
 
-use crate::{draw, key_event, screen_to_world, HostKey, Poll, Translator, ViewError};
+use crate::{draw_in, ground, key_event, HostKey, Poll, Projection, Translator, ViewError};
+use client_core::scene::TerrainLayer;
 use raster2d::Frame;
 
 /// Where the host keeps what it does: called around each order, and when
@@ -50,7 +51,16 @@ pub enum ActionError {
     NotSaved(String),
 }
 
-/// The client core over a session.
+/// What one poll comes to, applied in the order the poll reported it.
+enum Pending {
+    /// A key the host answers itself.
+    Key(HostKey),
+    /// An input event for the core.
+    Event(InputEvent),
+}
+
+/// The client core over a session, shown in one of two views over the same
+/// view state: the 2D view (as in milestone 9) or the 3D view.
 pub struct SessionHost {
     session: Session,
     saved: SavedTrack,
@@ -58,6 +68,10 @@ pub struct SessionHost {
     translator: Translator,
     width: u32,
     height: u32,
+    projection: Projection,
+    /// The session's terrain as the scene draws it, for the 3D view's ray
+    /// cast. A session's terrain does not change, so it is read once.
+    terrain: Option<TerrainLayer>,
     /// How many of the core's drafts the session has been given.
     applied: usize,
     /// The last order the session refused after the core drafted it, until
@@ -78,6 +92,7 @@ impl std::fmt::Debug for SessionHost {
             .field("tick", &self.session.tick())
             .field("orders", &self.session.orders().len())
             .field("kept", &self.sink.is_some())
+            .field("projection", &self.projection)
             .finish()
     }
 }
@@ -102,7 +117,9 @@ impl SessionHost {
     /// A host over `session` with the caller's `core`, as it is: the host
     /// contract (the core and session start together) is the caller's. For
     /// a core restored some other way, and for testing how the host treats
-    /// a draft the session refuses.
+    /// a draft the session refuses. It opens in the 2D view, as in
+    /// milestone 9; the window opens it in the 3D view
+    /// ([`SessionHost::with_projection`]).
     pub fn with_core(
         session: Session,
         saved: SavedTrack,
@@ -110,6 +127,8 @@ impl SessionHost {
         width: u32,
         height: u32,
     ) -> SessionHost {
+        // The terrain the scene draws, read once for the 3D view's cast.
+        let terrain = scene::build(&scene_input(&session, &saved)).terrain;
         SessionHost {
             session,
             saved,
@@ -117,6 +136,8 @@ impl SessionHost {
             translator: Translator::new(),
             width,
             height,
+            projection: Projection::Planar,
+            terrain,
             applied: 0,
             session_refusal: None,
             sink: None,
@@ -129,6 +150,52 @@ impl SessionHost {
     pub fn with_sink(mut self, sink: Box<dyn OrderSink>) -> SessionHost {
         self.sink = Some(sink);
         self
+    }
+
+    /// Opens in the given view instead of the 2D view.
+    pub fn with_projection(mut self, projection: Projection) -> SessionHost {
+        self.projection = projection;
+        self
+    }
+
+    /// The view the frame is drawn in.
+    pub fn projection(&self) -> Projection {
+        self.projection
+    }
+
+    /// Switches between the 2D and the 3D view. The session, the orders,
+    /// the tool and the view's centre, zoom and turn stay: only the
+    /// projection changes. The recogniser is told the view changed, as a
+    /// click cannot span two projections.
+    pub fn toggle_view(&mut self) -> Projection {
+        self.projection = match self.projection {
+            Projection::Planar => Projection::ThreeD,
+            Projection::ThreeD => Projection::Planar,
+        };
+        self.core.view_changed();
+        self.projection
+    }
+
+    /// The session's terrain as the scene draws it, which the 3D view's
+    /// ray cast reads.
+    pub fn terrain(&self) -> Option<&TerrainLayer> {
+        self.terrain.as_ref()
+    }
+
+    /// The 3D view's camera over the view state, turned as it says.
+    pub fn camera(&self) -> Result<raster3d::Camera3, raster2d::CameraError> {
+        raster3d::Camera3::of(self.core.view(), self.width, self.height)
+    }
+
+    /// The ground of the current view: how its pixels map to the world.
+    pub fn ground(&self) -> Result<crate::AnyGround<'_>, ViewError> {
+        ground(
+            self.projection,
+            self.core.view(),
+            self.terrain.as_ref(),
+            self.width,
+            self.height,
+        )
     }
 
     /// Makes the session's current tick durable (save and quit). Without a
@@ -172,35 +239,67 @@ impl SessionHost {
     }
 
     /// Applies keys in the order reported by the poll, then pointer events.
-    /// All input positions use the view at the start of the poll.
+    /// All input positions use the view at the start of the poll, through
+    /// the current view's ground: the 2D view's affine inverse, or the 3D
+    /// view's ray cast. `V` switches the view and `Q`, `E`, `R` and `F`
+    /// turn the camera; a drag with the secondary button turns it too.
     pub fn poll(&mut self, poll: &Poll) {
-        let view = *self.core.view();
-        self.pointer = poll.pointer.position.map(|(x, y)| {
-            screen_to_world(&view, self.width, self.height, f64::from(x), f64::from(y))
-        });
-        for &key in &poll.keys {
-            match key {
-                HostKey::Undo => {
-                    let _ = self.undo();
-                }
-                HostKey::Tool(tool) => self.select_tool(tool),
-                other => {
-                    if let Some(event) = key_event(other, &view, self.width, self.height) {
-                        self.input(event);
+        // What the poll comes to, applied below in order, since each item
+        // needs the session alone while the ground borrows the view.
+        let mut pending = Vec::new();
+        {
+            // The free function borrows only the view and the terrain, so
+            // the pointer and the translator stay free to change.
+            let Ok(ground) = ground(
+                self.projection,
+                self.core.view(),
+                self.terrain.as_ref(),
+                self.width,
+                self.height,
+            ) else {
+                return;
+            };
+            let ground: &dyn crate::Ground = &ground;
+            self.pointer = poll
+                .pointer
+                .position
+                .and_then(|(x, y)| ground.world(f64::from(x), f64::from(y)));
+            for &key in &poll.keys {
+                match key {
+                    HostKey::Undo | HostKey::Tool(_) | HostKey::ToggleView => {
+                        pending.push(Pending::Key(key))
+                    }
+                    other => {
+                        if let Some(event) = key_event(other, ground) {
+                            pending.push(Pending::Event(event));
+                        }
                     }
                 }
             }
+            let pointer_poll = Poll {
+                pointer: poll.pointer,
+                keys: Vec::new(),
+                t_ms: poll.t_ms,
+            };
+            pending.extend(
+                self.translator
+                    .poll_on(ground, &pointer_poll)
+                    .into_iter()
+                    .map(Pending::Event),
+            );
         }
-        let pointer_poll = Poll {
-            pointer: poll.pointer,
-            keys: Vec::new(),
-            t_ms: poll.t_ms,
-        };
-        let events = self
-            .translator
-            .poll(&view, self.width, self.height, &pointer_poll);
-        for event in events {
-            self.input(event);
+        for item in pending {
+            match item {
+                Pending::Key(HostKey::Undo) => {
+                    let _ = self.undo();
+                }
+                Pending::Key(HostKey::Tool(tool)) => self.select_tool(tool),
+                Pending::Key(HostKey::ToggleView) => {
+                    self.toggle_view();
+                }
+                Pending::Key(_) => {}
+                Pending::Event(event) => self.input(event),
+            }
         }
     }
 
@@ -347,8 +446,18 @@ impl SessionHost {
     /// One line for the window's title: the clock, the tool and the message.
     pub fn status(&self) -> String {
         let session = &self.session;
+        // The 2D view's line is as milestone 9 wrote it; the 3D view names
+        // itself and the camera's turn.
+        let view = match self.projection {
+            Projection::Planar => String::new(),
+            Projection::ThreeD => format!(
+                "3D view (yaw {} deg, pitch {} deg) | ",
+                f64::from(self.core.view().yaw()) * 360.0 / f64::from(client_core::view::YAW_STEPS),
+                client_core::view::PITCH_DEGREES[self.core.view().pitch() as usize]
+            ),
+        };
         let mut text = format!(
-            "tick {} month {}{} | {:?} tool | {} order(s)",
+            "{view}tick {} month {}{} | {:?} tool | {} order(s)",
             session.tick(),
             session.month(),
             if session.finished() {
@@ -412,8 +521,15 @@ impl SessionHost {
         Some((steepest * 100.0, grade_band(steepest)))
     }
 
-    /// The frame the window shows now, through the one drawing path.
+    /// The frame the window shows now, through the one drawing path of
+    /// the current view.
     pub fn frame(&self) -> Result<Frame, ViewError> {
-        draw(&self.scene(), self.core.view(), self.width, self.height)
+        draw_in(
+            &self.scene(),
+            self.core.view(),
+            self.projection,
+            self.width,
+            self.height,
+        )
     }
 }

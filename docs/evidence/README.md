@@ -76,7 +76,11 @@ the window host, its input translation and its `minifb` dependency are in
 its heightfield ray cast, the declared geometry it draws, its golden frame
 hash and the checks behind them (M10 C1) — is in
 [raster3d-v1.md](raster3d-v1.md); the native Windows run of the 3D offscreen
-command is in [m10-windows-run.md](m10-windows-run.md).
+command is in [m10-windows-run.md](m10-windows-run.md). The window host in the
+3D view — the view switch, the ground the pointer is mapped through, the
+turning keys and drag, and the loop proven by pixel input in 3D (M10 C2 and
+C8) — is in [rt3play-v1.md](rt3play-v1.md), with the native 3D window runs
+in [m10-windows-run.md](m10-windows-run.md).
 What the shipped placements say about a footprint sample's size (an upper
 bound, and a contradiction of the declared extents) is in
 [building-extent-bound-v1.md](building-extent-bound-v1.md).

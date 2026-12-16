@@ -1,7 +1,8 @@
-//! `rt3play` — the live window over the 2D view (milestone 9 claims C4 and
-//! C6, #196 and #197). The window and its pixel buffer are `minifb`;
-//! everything the player's input means is in the library (`rt3play`), tested
-//! without a window. With `--scenario` (or nothing) it shows a scenario; with
+//! `rt3play` — the live window over the 3D view, with the 2D view on a key
+//! (milestone 10 claims C2 and C8; milestone 9 claims C4 and C6, #196 and
+//! #197). The window and its pixel buffer are `minifb`; everything the
+//! player's input means is in the library (`rt3play`), tested without a
+//! window. With `--scenario` (or nothing) it shows a scenario; with
 //! `--checkpoint` and `--log` it plays a session kept in that pair.
 
 use std::path::PathBuf;
@@ -16,20 +17,25 @@ use engine::session::Session;
 use engine::track::TERRAIN_CELL_UNITS;
 use minifb::{Key, KeyRepeat, MouseButton, MouseMode, Window, WindowOptions};
 use rt3play::{
-    apply_to_view, draw, pixels, store, view_for, HostKey, PointerState, Poll, SessionHost,
-    Translator,
+    apply_to_view, draw_in, ground, pixels, store, view_for, HostKey, PointerState, Poll,
+    Projection, SessionHost, Translator,
 };
 
-const USAGE: &str = "rt3play — the live window over the 2D view
+const USAGE: &str = "rt3play — the live window over the 3D view, the 2D view on a key
 
 Usage:
-  rt3play [--scenario <file>] [--size <width>x<height>] [--screenshot <output.png>] [--frames <n>]
-  rt3play --checkpoint <file> --log <file> [--path <install-root>] [--tick-ms <n>]
-          [--size <width>x<height>] [--screenshot <output.png>] [--frames <n>]
+  rt3play [--scenario <file>] [--2d] [--size <width>x<height>] [--screenshot <output.png>] [--frames <n>]
+  rt3play --checkpoint <file> --log <file> [--path <install-root>] [--tick-ms <n>] [--2d]
+           [--size <width>x<height>] [--screenshot <output.png>] [--frames <n>]
 
-  With neither --scenario nor --checkpoint, the committed C4 synthetic
-  scenario is shown. The window opens at the scenario's centre and zoom.
-  Left or middle drag, or the arrow keys, pan; the wheel, + and - zoom.
+  The window opens in the 3D view (an isometric camera) unless --2d is
+  given. With neither --scenario nor --checkpoint, the committed C4
+  synthetic scenario is shown. The window opens at the scenario's centre
+  and zoom.
+    V switches between the 3D and the 2D view: one session, one view.
+    Left or middle drag, or the arrow keys, pan; the wheel, + and - zoom.
+    Q and E turn the camera a step left or right; R and F raise or lower
+      it; a drag with the right button turns it.
   --screenshot writes the first frame shown as a PNG (the pixels the
   window got, not an operating-system capture).
   --frames closes the window after n frames (a smoke run).
@@ -57,6 +63,7 @@ struct Options {
     height: u32,
     screenshot: Option<PathBuf>,
     frames: Option<u64>,
+    projection: Projection,
 }
 
 fn parse(args: &[String]) -> Result<Option<Options>, String> {
@@ -70,11 +77,16 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
         height: 600,
         screenshot: None,
         frames: None,
+        projection: Projection::ThreeD,
     };
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         if arg == "--help" || arg == "help" {
             return Ok(None);
+        }
+        if arg == "--2d" {
+            options.projection = Projection::Planar;
+            continue;
         }
         let value = it
             .next()
@@ -126,10 +138,17 @@ fn host_key(key: Key) -> HostKey {
         Key::F1 => HostKey::Tool(Tool::Select),
         Key::F2 => HostKey::Tool(Tool::Track),
         Key::F3 => HostKey::Tool(Tool::Train),
+        Key::V => HostKey::ToggleView,
+        Key::Q => HostKey::TurnLeft,
+        Key::E => HostKey::TurnRight,
+        Key::R => HostKey::TiltUp,
+        Key::F => HostKey::TiltDown,
         other => HostKey::Other(other as u32),
     }
 }
 
+/// Shows a scenario, in no session: the view moves and turns, and nothing
+/// is ordered. A session pair is played instead.
 fn run(options: Options) -> Result<(), String> {
     if options.checkpoint.is_some() {
         return play(options);
@@ -142,9 +161,10 @@ fn run(options: Options) -> Result<(), String> {
     let scenario = scenario::parse(&text).map_err(|error| format!("scenario refused: {error}"))?;
     let scene = scene::build(&scenario.input);
     let mut view = view_for(&scenario.view).map_err(|error| error.to_string())?;
+    let mut projection = options.projection;
     let (width, height) = (options.width, options.height);
     let mut window = Window::new(
-        "rt3play — rt3engine 2D view",
+        "rt3play — rt3engine",
         width as usize,
         height as usize,
         WindowOptions::default(),
@@ -154,34 +174,39 @@ fn run(options: Options) -> Result<(), String> {
 
     let clock = Instant::now();
     let mut translator = Translator::new();
-    let mut frame = draw(&scene, &view, width, height).map_err(|error| error.to_string())?;
+    let mut frame =
+        draw_in(&scene, &view, projection, width, height).map_err(|error| error.to_string())?;
     let mut buffer = pixels(&frame);
     let mut shown = 0u64;
     let mut screenshot = options.screenshot.clone();
     while window.is_open() && options.frames.is_none_or(|frames| shown < frames) {
-        let position = window.get_mouse_pos(MouseMode::Discard);
-        let poll = Poll {
-            pointer: PointerState {
-                position,
-                primary: window.get_mouse_down(MouseButton::Left),
-                middle: window.get_mouse_down(MouseButton::Middle),
-                secondary: window.get_mouse_down(MouseButton::Right),
-                wheel: window.get_scroll_wheel().map_or(0.0, |(_, y)| y),
-            },
-            keys: window
-                .get_keys_pressed(KeyRepeat::Yes)
-                .into_iter()
-                .map(host_key)
+        let poll = poll_window(&window, &clock);
+        let switched = poll.keys.contains(&HostKey::ToggleView);
+        let ground = ground(projection, &view, scene.terrain.as_ref(), width, height)
+            .map_err(|error| error.to_string())?;
+        let keys = Poll {
+            pointer: poll.pointer,
+            keys: poll
+                .keys
+                .iter()
+                .copied()
+                .filter(|key| *key != HostKey::ToggleView)
                 .collect(),
-            t_ms: clock.elapsed().as_millis() as u64,
+            t_ms: poll.t_ms,
         };
-        let events = translator.poll(&view, width, height, &poll);
         let before = view;
-        for event in &events {
-            apply_to_view(&mut view, event);
+        for event in translator.poll_on(&ground, &keys) {
+            apply_to_view(&mut view, &event);
         }
-        if view != before {
-            frame = draw(&scene, &view, width, height).map_err(|error| error.to_string())?;
+        if switched {
+            projection = match projection {
+                Projection::Planar => Projection::ThreeD,
+                Projection::ThreeD => Projection::Planar,
+            };
+        }
+        if view != before || switched {
+            frame = draw_in(&scene, &view, projection, width, height)
+                .map_err(|error| error.to_string())?;
             buffer = pixels(&frame);
         }
         window
@@ -201,17 +226,11 @@ fn run(options: Options) -> Result<(), String> {
 /// The pointer, the keys and the clock as the window reports them now.
 fn poll_window(window: &Window, clock: &Instant) -> Poll {
     let ctrl = window.is_key_down(Key::LeftCtrl) || window.is_key_down(Key::RightCtrl);
-    let keys = window
-        .get_keys_pressed(KeyRepeat::Yes)
-        .into_iter()
-        .map(|key| {
-            if ctrl && key == Key::Z {
-                HostKey::Undo
-            } else {
-                host_key(key)
-            }
-        })
-        .collect();
+    let keys = host_keys(
+        window.get_keys_pressed(KeyRepeat::Yes),
+        window.is_key_pressed(Key::V, KeyRepeat::No),
+        ctrl,
+    );
     Poll {
         pointer: PointerState {
             position: window.get_mouse_pos(MouseMode::Discard),
@@ -223,6 +242,29 @@ fn poll_window(window: &Window, clock: &Instant) -> Poll {
         keys,
         t_ms: clock.elapsed().as_millis() as u64,
     }
+}
+
+/// The host keys of one poll. The keys pressed since the last poll come
+/// with repeat, as the arrows and the zoom keys want. A switch of the view
+/// is not among them: it is a toggle, read from `switch_view`, which the
+/// window reports once per press, so a `V` held down does not switch the
+/// view back and forth.
+fn host_keys(pressed: Vec<Key>, switch_view: bool, ctrl: bool) -> Vec<HostKey> {
+    let mut keys: Vec<HostKey> = pressed
+        .into_iter()
+        .map(|key| {
+            if ctrl && key == Key::Z {
+                HostKey::Undo
+            } else {
+                host_key(key)
+            }
+        })
+        .filter(|key| *key != HostKey::ToggleView)
+        .collect();
+    if switch_view {
+        keys.push(HostKey::ToggleView);
+    }
+    keys
 }
 
 /// The keys the host maps to the Train tool's buttons, and `S` and `P`.
@@ -295,7 +337,8 @@ fn play(options: Options) -> Result<(), String> {
         opening_view,
         width,
         height,
-    )?;
+    )?
+    .with_projection(options.projection);
 
     let mut window = Window::new(
         "rt3play — rt3engine",
@@ -328,9 +371,11 @@ fn play(options: Options) -> Result<(), String> {
             last_tick_ms = poll.t_ms;
         }
         // Draw when something that shows has changed: the view, the
-        // session's tick, its orders, the pointer's rubber band.
+        // projection, the session's tick, its orders, the pointer's
+        // rubber band.
         let state = (
             *host.view(),
+            host.projection(),
             host.session().tick(),
             host.orders().len(),
             host.core().track().draft().cloned(),
@@ -425,5 +470,52 @@ mod tests {
         assert_eq!(options.log, Some(PathBuf::from("l")));
         assert_eq!(options.tick_ms, 250);
         assert!(parse(&args(&["--tick-ms", "0"])).is_err());
+    }
+
+    #[test]
+    fn the_window_opens_in_3d_unless_told_otherwise() {
+        assert_eq!(
+            parse(&args(&[]))
+                .expect("parses")
+                .expect("options")
+                .projection,
+            Projection::ThreeD
+        );
+        assert_eq!(
+            parse(&args(&["--2d", "--size", "320x200"]))
+                .expect("parses")
+                .expect("options")
+                .projection,
+            Projection::Planar
+        );
+    }
+
+    #[test]
+    fn the_turning_keys_map_to_turns_and_v_switches_the_view() {
+        assert_eq!(host_key(Key::Q), HostKey::TurnLeft);
+        assert_eq!(host_key(Key::E), HostKey::TurnRight);
+        assert_eq!(host_key(Key::R), HostKey::TiltUp);
+        assert_eq!(host_key(Key::F), HostKey::TiltDown);
+        assert_eq!(host_key(Key::V), HostKey::ToggleView);
+    }
+
+    #[test]
+    fn v_switches_the_view_once_per_press_and_not_again_while_held() {
+        // Held down, the window reports V again on every repeat; a switch
+        // is a toggle, so only the press switches.
+        assert!(
+            host_keys(vec![Key::V, Key::V], false, false).is_empty(),
+            "a held V switches nothing"
+        );
+        assert_eq!(
+            host_keys(vec![Key::Q, Key::V], true, false),
+            vec![HostKey::TurnLeft, HostKey::ToggleView]
+        );
+        // The other keys keep their repeat, and undo is Ctrl+Z.
+        assert_eq!(
+            host_keys(vec![Key::Left, Key::Left], false, false),
+            vec![HostKey::Left, HostKey::Left]
+        );
+        assert_eq!(host_keys(vec![Key::Z], false, true), vec![HostKey::Undo]);
     }
 }

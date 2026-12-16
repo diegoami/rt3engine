@@ -320,6 +320,142 @@ works on a real session. Panels are the keys above. The owner's play
 session is C6 and is not claimed here; its steps are in
 [m9-windows-run.md](m9-windows-run.md).
 
+## The 3D view in the window host (M10 C2 and C8, #279 and #285)
+
+Added 2026-12-16 on the 3D renderer of
+[raster3d-v1.md](raster3d-v1.md) (claim C1). The window opens in the **3D
+view** — an orthographic camera over the same view state the 2D view uses,
+turned as the view says — and `V` switches to the 2D view and back over one
+session. A new view opens at the isometric preset: yaw step 4 (45 degrees),
+pitch preset 1 (30 degrees).
+
+**What changed where.**
+
+- **`client-core`**: the view state carries the camera's turn, a yaw step of
+  32 and a pitch preset of 5 ([client-core-v1.md](client-core-v1.md), the
+  zoom table's neighbours); `InputEvent::Turn { yaw, pitch }` turns it and
+  tells the click recogniser the view changed, as a zoom does; and
+  `ClientCore::view_changed` lets a host say the same for a switch of view.
+  A click cannot span a turn or a switch: a press in flight becomes a drag.
+- **`rt3play`**: a *ground* — how a view maps pixels to the world — is one
+  trait (`Ground`) with two implementations, the 2D affine inverse and the
+  3D ray cast over the session's terrain (`rt3play::ground`). The
+  translator, the key mapping and the session host are written once against
+  it: `Translator::poll_on(&ground, &poll)`; `Translator::poll(view, …)` is
+  the 2D view as before. `SessionHost::with_projection` opens a host in the
+  3D view; **the library's default stays the 2D view**, so milestone 9's
+  host contract and tests are unchanged, and the *window* is what opens in
+  3D (`--2d` opens it in 2D). `draw_in(scene, view, projection, …)` draws
+  either view; the session's terrain is read once for the cast.
+- **Keys** (declared): `V` switches the view — once per press: the window
+  reads it without repeat, as it reads `P`, so a toggle held down does not
+  flip back and forth; `Q` and `E` turn the camera
+  one yaw step left or right; `R` and `F` raise or lower it by one pitch
+  preset. A **drag with the secondary button** turns the camera too, one
+  step per 24 pixels (`TURN_STEP_PX`), the pixels past a step carried: the
+  world turns *with the hand*, as a pan moves it — the pointer going right
+  turns the camera left, and going down raises it. A secondary press and
+  release without a drag is still a cancel.
+- **A pointer over no world** (beyond the map's edge in the 3D view)
+  presses nothing, and its release is not reported; a press in flight whose
+  pointer leaves the world is a drag, so its release is never a click.
+- The wheel zooms about the picked point (`Camera3::zoom_anchor`), a drag
+  pans along the camera's ground axes (`Camera3::drag`), and the arrow keys
+  pan the same way.
+- The status line names the 3D view and its turn — `3D view (yaw 45 deg,
+  pitch 30 deg) | tick …` — and in the 2D view is exactly milestone 9's
+  line.
+
+### Checks
+
+```sh
+cargo test -p rt3play --lib                                   # the translator
+cargo test -p rt3play --test session_host_3d                  # the loop, no fixture
+cargo test -p rt3play --test session_pair_3d                  # the real pair, install-backed
+```
+
+`session_host_3d.rs` needs no display and no private fixture and cannot
+skip; it drives the real host by pixel input through the ray cast, on
+ground that rises to the north:
+
+- `in_the_3d_view_the_sequence_yields_the_exact_orders_and_replays`: the
+  design's `A₁ → V → B₀` by clicks, then the Train tool's purchase and
+  dispatch, give exactly `BuildTrackPath`, `BuyTrain` and `AssignSchedule`
+  at ticks 9, 10 and 10 — the log the 2D view gives — and replaying it over
+  the boot session reproduces the digest.
+- `the_same_pixels_in_the_2d_view_lay_nothing`: those pixels are the 3D
+  camera's. In the 2D view they fall elsewhere and lay nothing.
+- `a_click_on_rising_ground_lands_where_the_pixel_is`: on a slope a free
+  click lands under its pixel, within 6 units of the ground aimed at.
+- `the_train_is_drawn_where_the_3d_projection_puts_it_and_the_frame_moves_with_it`:
+  at the sampled ticks the pixel over the locomotive's roof is a face of
+  the locomotive's colour, and the frame hash changes whenever the train's
+  head has moved. **Made to fail first**: with the 3D mesh builder drawing
+  no trains, it fails naming the pixel — `[78, 113, 58]`, the terrain — and
+  passes when they are drawn.
+- `a_saved_session_reopens_in_3d_and_continues_as_the_uninterrupted_run`:
+  the session is rebuilt as the store rebuilds it, from the boot session and
+  the log replayed to the saved tick, in the 3D view; its 3D frame is
+  byte-identical to the one before the exit, and for 80 ticks beside the
+  uninterrupted run the digests agree at every tick and the frames at every
+  twentieth.
+- `v_switches_between_the_2d_and_3d_views_over_one_session` (claim C8): the
+  session, the orders, the tool and the view's centre, zoom and turn stay;
+  the 2D view is the 2D drawing path; switching back draws the same 3D
+  frame; a click cannot span the switch.
+- `the_camera_turns_by_keys_and_by_a_right_drag_without_touching_the_session`
+  and `the_status_line_names_the_3d_view_and_its_turn`.
+- In `src/lib.rs`: `a_pointer_that_leaves_the_world_presses_nothing_and_ends_a_press_as_a_drag`,
+  `a_secondary_drag_turns_the_world_with_the_hand`, and
+  `the_turning_keys_are_turns_and_the_view_keys_are_the_hosts`.
+
+**Made to fail first: the picking path.** With the host's 3D view mapping
+pixels through the 2D ground — a host that draws in 3D but picks in 2D —
+six of the eight tests fail
+(`in_the_3d_view_the_sequence_yields_the_exact_orders_and_replays`,
+`a_click_on_rising_ground_lands_where_the_pixel_is`,
+`the_train_is_drawn_where_the_3d_projection_puts_it_and_the_frame_moves_with_it`,
+`a_saved_session_reopens_in_3d_and_continues_as_the_uninterrupted_run`,
+`the_same_pixels_in_the_2d_view_lay_nothing` and
+`the_camera_turns_by_keys_and_by_a_right_drag_without_touching_the_session`),
+and in `src/lib.rs` does
+`a_pointer_that_leaves_the_world_presses_nothing_and_ends_a_press_as_a_drag`,
+since the 2D ground is over the world at every pixel. Milestone 9's 2D tests
+all pass under that break: none of them depends on the 3D mapping.
+
+`session_pair_3d.rs` needs `RT3_HOME` and `RT3_TRACK_SAVE` and skips
+without them, as `session_pair.rs` does: a session booted from the fixture
+save and the installation is played in the 3D view through
+`rt3play::store` — a purchase and a dispatch on the save's stations — saved,
+quit and resumed through the pair. The resumed host has the tick, the
+orders and the digest the played one had, its 3D frame is byte-identical to
+the one before the quit, and `rt3ctl sim session resume` on the pair exits
+0.
+
+### The native window (2026-12-16)
+
+On the owner's Windows host, a release build; the steps and outputs are in
+[m10-windows-run.md](m10-windows-run.md). The committed scenario in 3D and
+the fixture's real session in 3D both opened and ran in the window; the
+session pair saved on close and resumed.
+
+### Known of the declared geometry
+
+- **A building's declared box can hide a train standing at a station's
+  connection point.** In the check's synthetic site the station building is
+  footprint 1, a `House`-typed box 80 × 40 units with the connection point
+  8 units outside its east edge. From the isometric preset the box stands
+  between the camera and a train at that point: for its first four ticks on
+  the move (ticks 16 to 19) the pixel over the locomotive is the box's roof,
+  `[169, 162, 152]`; from tick 20 on it is the locomotive's own shade,
+  `[32, 45, 130]`. It is ordinary occlusion by the declared volumes — a
+  footprint stands 30 units over the ground, a station's 36, a vehicle 14 —
+  gone from another turn. The visibility check watches from the north for
+  that reason.
+- **The relief is flat-shaded**, each cell's two triangles one shade, and
+  buildings are plain boxes: visible at the Region zoom and expected of
+  temporary geometry. Textures and models are claim C3.
+
 ## Not in this slice
 
 - Station points from the save, labels and panels (see
@@ -328,3 +464,5 @@ session is C6 and is not claimed here; its steps are in
 - Resizing the window, touch, the mouse leaving the window with a button
   held.
 - A GPU path.
+- Smooth shading, labels and panels in the 3D view (the 2D view's labels are
+  not drawn there); the turn is not kept by a checkpoint.
