@@ -288,6 +288,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "raster3d"
+version = "0.1.0"
+dependencies = [
+ "client-core",
+ "raster2d",
+ "rt3-kit",
+]
+
+[[package]]
 name = "raw-window-handle"
 version = "0.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -312,6 +321,7 @@ version = "0.1.0"
 dependencies = [
  "engine",
  "raster2d",
+ "raster3d",
  "rt3-kit",
  "serde_json",
 ]
@@ -324,6 +334,7 @@ dependencies = [
  "engine",
  "minifb",
  "raster2d",
+ "raster3d",
  "rt3-kit",
  "rt3ctl",
 ]

@@ -19,6 +19,7 @@ client-core = { path = "../client-core" }
 engine = { path = "../engine" }
 rt3ctl = { path = "../rt3ctl" }
 raster2d = { path = "../raster2d" }
+raster3d = { path = "../raster3d" }
 # The window and its pixel buffer. Justified in docs/evidence/rt3play-v1.md
 # (decision 0001, item 5): the only dependency of the window host; the
 # library half uses none of it.

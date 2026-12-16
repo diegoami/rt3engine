@@ -54,7 +54,7 @@ collection (`session_scene::SavedTrack::from_collection`).
 | `MAX_GRADE` | 5 % | steepest grade between consecutive samples (`TooSteep`), red above it |
 | `EASY_GRADE` | 2 % | green up to it, yellow above |
 | sample spacing | `BUILD_STEP_UNITS` (30 units) | grade samples along each segment |
-| zoom levels | Z0 1 or 2, Z1 8, Z2 32 (default), Z3 64 px per cell | pixel thresholds become world units as `92 / px_per_cell` per px |
+| zoom levels | Z0 1 or 2, Z1 8, Z2 32 (default), Z3 64 px per cell; since 2026-12-16 also Z4 128 and Z5 256 (milestone 10 C1, [raster3d-v1](raster3d-v1.md)) | pixel thresholds become world units as `92 / px_per_cell` per px |
 | length bounds | `MIN_TRACK_LENGTH ..= MAX_TRACK_LENGTH` (2 to 100,000 units) | `TooShort` / `TooLong`, from `engine::orders` |
 
 ## Rules
@@ -68,7 +68,8 @@ collection (`session_scene::SavedTrack::from_collection`).
   after them. A pan or zoom changes how world points map to pixels, so it
   forgets the last click and turns a press in flight into a drag: no click
   or double click spans a view change.
-- **View.** `Zoom{steps, anchor}` changes the level (clamped to Z0–Z3) and
+- **View.** `Zoom{steps, anchor}` changes the level (clamped to Z0-Z3; to
+  Z5 since 2026-12-16) and
   keeps the anchor at the same screen place; `Pan{dx, dz}` moves the content
   by that distance, so the centre moves the opposite way.
 - **Snapping.** A click snaps to the nearest legal target within 16 px: a

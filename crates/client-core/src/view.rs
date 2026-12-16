@@ -17,14 +17,20 @@ pub enum ZoomLevel {
     Game,
     /// Z3: 64 px per cell.
     Close,
+    /// Z4: 128 px per cell, for models in the 3D view (milestone 10).
+    Detail,
+    /// Z5: 256 px per cell, the closest level (milestone 10).
+    Street,
 }
 
 impl ZoomLevel {
-    const ALL: [ZoomLevel; 4] = [
+    const ALL: [ZoomLevel; 6] = [
         ZoomLevel::Overview,
         ZoomLevel::Region,
         ZoomLevel::Game,
         ZoomLevel::Close,
+        ZoomLevel::Detail,
+        ZoomLevel::Street,
     ];
 
     fn index(self) -> i32 {
@@ -62,6 +68,20 @@ impl ViewState {
         self.zoom
     }
 
+    /// A view at `centre` at the zoom of `px_per_cell` pixels per cell,
+    /// or `None` when that is not one of the zooms.
+    pub fn at(centre: WorldPoint, px_per_cell: u32) -> Option<ViewState> {
+        if !crate::scenario::ZOOMS.contains(&px_per_cell) {
+            return None;
+        }
+        let mut view = ViewState::new(centre, if px_per_cell == 1 { 1 } else { 2 });
+        view.zoom(i32::MIN, centre);
+        while view.px_per_cell() != px_per_cell {
+            view.zoom(1, centre);
+        }
+        Some(view)
+    }
+
     /// Pixels per terrain cell at the current zoom.
     pub fn px_per_cell(&self) -> u32 {
         match self.zoom {
@@ -69,6 +89,8 @@ impl ViewState {
             ZoomLevel::Region => 8,
             ZoomLevel::Game => 32,
             ZoomLevel::Close => 64,
+            ZoomLevel::Detail => 128,
+            ZoomLevel::Street => 256,
         }
     }
 
@@ -77,10 +99,11 @@ impl ViewState {
         CELL_WORLD_UNITS / f64::from(self.px_per_cell())
     }
 
-    /// Changes the zoom by `steps` levels, clamped to Z0..=Z3, keeping
+    /// Changes the zoom by `steps` levels, clamped to Z0..=Z5, keeping
     /// `anchor` at the same place on the screen.
     pub fn zoom(&mut self, steps: i32, anchor: WorldPoint) {
-        let index = (i64::from(self.zoom.index()) + i64::from(steps)).clamp(0, 3) as usize;
+        let last = (ZoomLevel::ALL.len() - 1) as i64;
+        let index = (i64::from(self.zoom.index()) + i64::from(steps)).clamp(0, last) as usize;
         let before = self.world_per_px();
         self.zoom = ZoomLevel::ALL[index];
         let ratio = self.world_per_px() / before;
@@ -108,15 +131,18 @@ mod tests {
         assert_eq!(view.world_per_px(), 2.875);
         view.zoom(1, [0.0, 0.0]);
         assert_eq!(view.px_per_cell(), 64);
+        view.zoom(1, [0.0, 0.0]);
+        assert_eq!(view.px_per_cell(), 128);
         view.zoom(5, [0.0, 0.0]);
-        assert_eq!(view.zoom_level(), ZoomLevel::Close);
+        assert_eq!(view.zoom_level(), ZoomLevel::Street);
+        assert_eq!(view.px_per_cell(), 256);
         view.zoom(-2, [0.0, 0.0]);
-        assert_eq!(view.px_per_cell(), 8);
+        assert_eq!(view.px_per_cell(), 64);
         view.zoom(-9, [0.0, 0.0]);
         assert_eq!(view.px_per_cell(), 2, "overview clamped to 2");
         // Extreme steps clamp without overflowing.
         view.zoom(i32::MAX, [0.0, 0.0]);
-        assert_eq!(view.zoom_level(), ZoomLevel::Close);
+        assert_eq!(view.zoom_level(), ZoomLevel::Street);
         view.zoom(i32::MIN, [0.0, 0.0]);
         assert_eq!(view.zoom_level(), ZoomLevel::Overview);
     }

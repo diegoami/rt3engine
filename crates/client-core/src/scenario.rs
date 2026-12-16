@@ -18,8 +18,9 @@ use crate::WorldPoint;
 pub const HEADER: &str = "rt3-scenario 1";
 
 /// The zooms a view may use: the design's levels in pixels per terrain cell
-/// (Z0 at 1 or 2, Z1, Z2, Z3).
-pub const ZOOMS: [u32; 5] = [1, 2, 8, 32, 64];
+/// (Z0 at 1 or 2, Z1, Z2, Z3), and the two closer levels the 3D view adds
+/// for models (milestone 10): Z4 at 128 and Z5 at 256.
+pub const ZOOMS: [u32; 7] = [1, 2, 8, 32, 64, 128, 256];
 
 /// The largest frame side, in pixels (declared).
 pub const MAX_FRAME_SIDE: u32 = 4096;
