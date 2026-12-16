@@ -29,7 +29,7 @@ use client_core::{ClientCore, Tool, WorldPoint};
 use engine::session::{Refusal as SessionRefusal, Session, SessionOrder, StationPlace, TimedOrder};
 use engine::track::{grade_band, GradeBand};
 
-use crate::{draw, screen_to_world, HostKey, Poll, Translator, ViewError};
+use crate::{draw, key_event, screen_to_world, HostKey, Poll, Translator, ViewError};
 use raster2d::Frame;
 
 /// Where the host keeps what it does: called around each order, and when
@@ -164,37 +164,34 @@ impl SessionHost {
         self.session.step_ticks(ticks);
     }
 
-    /// Feeds one poll: the host's own keys (undo, tool selection) first,
-    /// then the rest through the translator, each event to the core with
-    /// the drafts it produces applied to the session before the next event.
+    /// Applies keys in the order reported by the poll, then pointer events.
+    /// All input positions use the view at the start of the poll.
     pub fn poll(&mut self, poll: &Poll) {
-        let mut forwarded = Vec::new();
-        for key in &poll.keys {
+        let view = *self.core.view();
+        self.pointer = poll.pointer.position.map(|(x, y)| {
+            screen_to_world(&view, self.width, self.height, f64::from(x), f64::from(y))
+        });
+        for &key in &poll.keys {
             match key {
                 HostKey::Undo => {
                     let _ = self.undo();
                 }
-                HostKey::Tool(tool) => self.select_tool(*tool),
-                other => forwarded.push(*other),
+                HostKey::Tool(tool) => self.select_tool(tool),
+                other => {
+                    if let Some(event) = key_event(other, &view, self.width, self.height) {
+                        self.input(event);
+                    }
+                }
             }
         }
-        self.pointer = poll.pointer.position.map(|(x, y)| {
-            screen_to_world(
-                self.core.view(),
-                self.width,
-                self.height,
-                f64::from(x),
-                f64::from(y),
-            )
-        });
-        let rest = Poll {
+        let pointer_poll = Poll {
             pointer: poll.pointer,
-            keys: forwarded,
+            keys: Vec::new(),
             t_ms: poll.t_ms,
         };
         let events = self
             .translator
-            .poll(self.core.view(), self.width, self.height, &rest);
+            .poll(&view, self.width, self.height, &pointer_poll);
         for event in events {
             self.input(event);
         }
