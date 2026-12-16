@@ -49,8 +49,8 @@ fn main() {
                     (&mut land, &mut land_cells)
                 };
                 *count += 1;
-                for k in 0..4 {
-                    sum[k] += u64::from(sections.cell_arrays[k][i]);
+                for (slot, array) in sum.iter_mut().zip(&sections.cell_arrays) {
+                    *slot += u64::from(array[i]);
                 }
             }
         }
