@@ -1,0 +1,401 @@
+{
+  "archives": [
+    {
+      "archive": "rt3_3DPF.PK4",
+      "entries": 2834,
+      "faces": 240434,
+      "lights": 620,
+      "lights_by_kind": {
+        "1": 354,
+        "2": 266
+      },
+      "meshes": 4240,
+      "models": 2808,
+      "not_models": [
+        {
+          "entries": 26,
+          "opens_with": "be ba 00 00"
+        }
+      ],
+      "vertices": 277895
+    },
+    {
+      "archive": "rt3_3DPW.PK4",
+      "entries": 401,
+      "faces": 16517,
+      "lights": 10,
+      "lights_by_kind": {
+        "1": 9,
+        "2": 1
+      },
+      "meshes": 782,
+      "models": 401,
+      "not_models": [],
+      "vertices": 22574
+    },
+    {
+      "archive": "rt3_Expansion.PK4",
+      "entries": 224,
+      "faces": 11630,
+      "lights": 27,
+      "lights_by_kind": {
+        "1": 12,
+        "2": 15
+      },
+      "meshes": 278,
+      "models": 224,
+      "not_models": [],
+      "vertices": 12142
+    }
+  ],
+  "named": [
+    {
+      "archive": "rt3_3DPF.PK4",
+      "chunks": [
+        {
+          "mesh": {
+            "faces": 406,
+            "vertices": 375
+          }
+        },
+        {
+          "mesh": {
+            "faces": 205,
+            "vertices": 184
+          }
+        },
+        {
+          "mesh": {
+            "faces": 102,
+            "vertices": 112
+          }
+        },
+        {
+          "mesh": {
+            "faces": 50,
+            "vertices": 67
+          }
+        },
+        {
+          "mesh": {
+            "faces": 27,
+            "vertices": 35
+          }
+        }
+      ],
+      "entry": "PlanetL_body.3dp",
+      "first_mesh_box_thousandths": {
+        "greatest": [
+          4250,
+          8380,
+          17605
+        ],
+        "least": [
+          -4250,
+          -9594,
+          1183
+        ]
+      },
+      "first_mesh_last_words": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    {
+      "archive": "rt3_3DPF.PK4",
+      "chunks": [
+        {
+          "mesh": {
+            "faces": 8,
+            "vertices": 16
+          }
+        }
+      ],
+      "entry": "PlanetL_bogie1.3dp",
+      "first_mesh_box_thousandths": {
+        "greatest": [
+          -2921,
+          -1478,
+          4654
+        ],
+        "least": [
+          -3241,
+          -6953,
+          -821
+        ]
+      },
+      "first_mesh_last_words": [
+        0
+      ]
+    },
+    {
+      "archive": "rt3_3DPF.PK4",
+      "chunks": [
+        {
+          "mesh": {
+            "faces": 8,
+            "vertices": 16
+          }
+        }
+      ],
+      "entry": "PlanetL_bogie2.3dp",
+      "first_mesh_box_thousandths": {
+        "greatest": [
+          3241,
+          -1478,
+          4654
+        ],
+        "least": [
+          2921,
+          -6953,
+          -821
+        ]
+      },
+      "first_mesh_last_words": [
+        0
+      ]
+    },
+    {
+      "archive": "rt3_3DPF.PK4",
+      "chunks": [
+        {
+          "mesh": {
+            "faces": 8,
+            "vertices": 16
+          }
+        }
+      ],
+      "entry": "PlanetL_bogie3.3dp",
+      "first_mesh_box_thousandths": {
+        "greatest": [
+          -2921,
+          6610,
+          7630
+        ],
+        "least": [
+          -3241,
+          -2315,
+          -1295
+        ]
+      },
+      "first_mesh_last_words": [
+        0
+      ]
+    },
+    {
+      "archive": "rt3_3DPF.PK4",
+      "chunks": [
+        {
+          "mesh": {
+            "faces": 8,
+            "vertices": 16
+          }
+        }
+      ],
+      "entry": "PlanetL_bogie4.3dp",
+      "first_mesh_box_thousandths": {
+        "greatest": [
+          3241,
+          6610,
+          7630
+        ],
+        "least": [
+          2921,
+          -2315,
+          -1295
+        ]
+      },
+      "first_mesh_last_words": [
+        0
+      ]
+    },
+    {
+      "archive": "rt3_3DPF.PK4",
+      "chunks": [
+        {
+          "mesh": {
+            "faces": 46,
+            "vertices": 50
+          }
+        },
+        {
+          "mesh": {
+            "faces": 28,
+            "vertices": 26
+          }
+        },
+        {
+          "mesh": {
+            "faces": 14,
+            "vertices": 10
+          }
+        },
+        {
+          "mesh": {
+            "faces": 8,
+            "vertices": 8
+          }
+        },
+        {
+          "mesh": {
+            "faces": 6,
+            "vertices": 8
+          }
+        }
+      ],
+      "entry": "boxA_body.3dp",
+      "first_mesh_box_thousandths": {
+        "greatest": [
+          4688,
+          8053,
+          11086
+        ],
+        "least": [
+          -4688,
+          -6339,
+          1686
+        ]
+      },
+      "first_mesh_last_words": [
+        0,
+        1,
+        2,
+        3,
+        5
+      ]
+    },
+    {
+      "archive": "rt3_3DPF.PK4",
+      "chunks": [
+        {
+          "mesh": {
+            "faces": 108,
+            "vertices": 128
+          }
+        },
+        {
+          "mesh": {
+            "faces": 62,
+            "vertices": 90
+          }
+        },
+        {
+          "mesh": {
+            "faces": 34,
+            "vertices": 62
+          }
+        },
+        {
+          "mesh": {
+            "faces": 14,
+            "vertices": 18
+          }
+        },
+        {
+          "mesh": {
+            "faces": 12,
+            "vertices": 16
+          }
+        }
+      ],
+      "entry": "ClpbrdStationSml_body.3dp",
+      "first_mesh_box_thousandths": {
+        "greatest": [
+          31475,
+          25778,
+          39691
+        ],
+        "least": [
+          -31577,
+          -25771,
+          0
+        ]
+      },
+      "first_mesh_last_words": [
+        0,
+        2,
+        3,
+        4,
+        5
+      ]
+    }
+  ],
+  "total": {
+    "corner_normal_length_hundred_thousandths": {
+      "greatest": 100009,
+      "least": 0
+    },
+    "entries": 3459,
+    "face_last_word": {
+      "greatest": 81,
+      "least": 0
+    },
+    "faces": 268581,
+    "later_mesh_box_moves_more_than": {
+      "1%": 1509,
+      "10%": 610,
+      "2%": 1336,
+      "25%": 294,
+      "5%": 993
+    },
+    "later_meshes": 2218,
+    "lights": 657,
+    "lights_by_kind": {
+      "1": 375,
+      "2": 282
+    },
+    "lights_off_origin": 0,
+    "lights_sharing_an_entry": 0,
+    "meshes": 5300,
+    "models": 3433,
+    "models_by_chunk_count": {
+      "1": 2214,
+      "2": 718,
+      "3": 73,
+      "4": 59,
+      "5": 366,
+      "6": 1,
+      "7": 1,
+      "9": 1
+    },
+    "models_of_points_only": 563,
+    "not_models": [
+      {
+        "entries": 26,
+        "opens_with": "be ba 00 00"
+      }
+    ],
+    "texture_coordinate_hundredths": {
+      "u": [
+        -510,
+        2393
+      ],
+      "v": [
+        -792,
+        4242
+      ]
+    },
+    "vertex_count_rises_in": [
+      "C132L_truck1.3dp",
+      "C132L_truck2.3dp",
+      "Chemicalplant_Body.3dp",
+      "FairlieL_truck1.3dp",
+      "FairlieL_truck2.3dp",
+      "flatB_CargoModel04.3dp",
+      "flatD_CargoModel02.3dp",
+      "PersianHouse104_body.3dp",
+      "RetailLrg_body.3dp",
+      "V200L_Body.3dp",
+      "dead2_1A_body.3dp",
+      "dead2_2A_body.3dp",
+      "dead2_3A_body.3dp",
+      "dead2_4A_body.3dp",
+      "PropellerSmall_Body.3dp"
+    ],
+    "vertices": 312611
+  }
+}

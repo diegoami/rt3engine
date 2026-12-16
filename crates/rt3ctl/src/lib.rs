@@ -21,6 +21,7 @@ pub mod durable;
 pub mod heading_cmd;
 pub mod inventory;
 pub mod map_cmd;
+pub mod models_cmd;
 pub mod observe_cmd;
 pub mod orders_cmd;
 pub mod pk4_cmd;

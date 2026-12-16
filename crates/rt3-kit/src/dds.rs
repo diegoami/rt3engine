@@ -4,7 +4,9 @@
 //! one DXT3 image (`width × height` bytes, 16 per 4 × 4 block) and no mip
 //! levels: the "mip levels" of a texture are separate files, `<name>_A.dds` at
 //! full size, `_B` at half, and so on. This reads that header and decodes the
-//! blocks to RGBA. Decoded pixels are never stored in the repository.
+//! blocks to RGBA. Decoded pixels are never stored in the repository. The
+//! texture archives of `Data/3D` hold 1,823 files of the same form
+//! ([`three_dp`](crate::three_dp)).
 
 /// The size of the DDS magic plus header.
 pub const HEADER_BYTES: usize = 128;
@@ -161,22 +163,35 @@ mod tests {
             eprintln!("RT3_HOME unset; skipping install-backed DDS check");
             return;
         };
-        let data = std::path::Path::new(&home).join("Data/2D");
-        let mut count = 0;
-        for archive in ["rt3_2DDS.PK4", "RT3_CoastToCoast.PK4"] {
-            let archive = crate::pk4::Pk4Archive::open(&data.join(archive)).expect("archive");
-            for entry in archive
-                .entries()
-                .iter()
-                .filter(|e| e.name.to_ascii_lowercase().ends_with(".dds"))
-            {
-                let bytes = archive.read(entry).expect("entry");
-                let header = read_header(&bytes)
-                    .unwrap_or_else(|| panic!("{} is not the shipped DXT3 form", entry.name));
-                assert_eq!(header.mip_maps, 0, "{}", entry.name);
-                count += 1;
+        for (directory, archives, shipped) in [
+            (
+                "Data/2D",
+                &["rt3_2DDS.PK4", "RT3_CoastToCoast.PK4"][..],
+                2_010,
+            ),
+            (
+                "Data/3D",
+                &["rt3_DDSF.PK4", "rt3_DDSW.PK4", "rt3_Expansion.PK4"][..],
+                1_823,
+            ),
+        ] {
+            let data = std::path::Path::new(&home).join(directory);
+            let mut count = 0;
+            for archive in archives {
+                let archive = crate::pk4::Pk4Archive::open(&data.join(archive)).expect("archive");
+                for entry in archive
+                    .entries()
+                    .iter()
+                    .filter(|e| e.name.to_ascii_lowercase().ends_with(".dds"))
+                {
+                    let bytes = archive.read(entry).expect("entry");
+                    let header = read_header(&bytes)
+                        .unwrap_or_else(|| panic!("{} is not the shipped DXT3 form", entry.name));
+                    assert_eq!(header.mip_maps, 0, "{}", entry.name);
+                    count += 1;
+                }
             }
+            assert_eq!(count, shipped, "{directory}");
         }
-        assert_eq!(count, 2_010);
     }
 }

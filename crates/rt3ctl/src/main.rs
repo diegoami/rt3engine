@@ -1,8 +1,8 @@
 //! The `rt3ctl` binary: argument parsing and dispatch over the library's commands.
 
 use rt3ctl::{
-    boot_cmd, company_cmd, heading_cmd, install_root, inventory, map_cmd, observe_cmd, orders_cmd,
-    pk4_cmd, render_cmd, save_cmd, save_diff, session_cmd, sim_cmd, typed_cmd,
+    boot_cmd, company_cmd, heading_cmd, install_root, inventory, map_cmd, models_cmd, observe_cmd,
+    orders_cmd, pk4_cmd, render_cmd, save_cmd, save_diff, session_cmd, sim_cmd, typed_cmd,
 };
 
 use std::path::PathBuf;
@@ -13,6 +13,7 @@ const USAGE: &str = "rt3ctl — RT3Engine command line
 Usage:
   rt3ctl inventory [--path <install-root>] [--json]
   rt3ctl pk4 list [--path <install-root>] [--archive <file>]... [--json]
+  rt3ctl models corpus [--path <install-root>] [--json]
   rt3ctl typed list [--path <install-root>] [--json]
   rt3ctl map list [--path <install-root>] [--json]
   rt3ctl map terrain <name> [--path <install-root>] [--png <output.png>]
@@ -37,7 +38,7 @@ Usage:
   rt3ctl sim session resume --checkpoint <file> --log <file> [--path <install-root>] [--json]
   rt3ctl sim session recover --checkpoint <file> --log <file> [--path <install-root>]
   rt3ctl sim company --track-save <file> [--path <install-root>] [--trips <n>] [--dwell <ticks>] [--competitor-start <tick>] [--competitor-interval <ticks>] [--json]
-  rt3ctl render [--scenario <file>] [--png <output.png>]
+  rt3ctl render [--scenario <file>] [--3d [--yaw <0-31>] [--pitch <0-4>]] [--png <output.png>]
   rt3ctl observe <map> --track-save <file> [--path <install-root>] [--port <n>] [--months <n>] [--seed <n>] [--dwell <ticks>]
   rt3ctl save inspect --path <save-file> [--calendar] [--consist] [--station-names] [--routes] [--json]
   rt3ctl save diff --path-a <first-save> --path-b <second-save> [--json]
@@ -50,6 +51,7 @@ Environment:
 enum Command {
     Inventory { path: Option<PathBuf>, json: bool },
     Pk4List(pk4_cmd::Pk4List),
+    ModelsCorpus(models_cmd::ModelsCorpus),
     TypedList(typed_cmd::TypedList),
     MapList(map_cmd::MapList),
     MapTerrain(map_cmd::MapTerrain),
@@ -103,6 +105,13 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
             Some("list") => Ok(Command::Pk4List(pk4_cmd::parse(it))),
             Some("--help") | Some("help") | None => Err("pk4 needs a subcommand: list".to_string()),
             Some(other) => Err(format!("unknown pk4 subcommand: {other}")),
+        },
+        "models" => match it.next().map(String::as_str) {
+            Some("corpus") => Ok(Command::ModelsCorpus(models_cmd::parse(it))),
+            Some("--help") | Some("help") | None => {
+                Err("models needs a subcommand: corpus".to_string())
+            }
+            Some(other) => Err(format!("unknown models subcommand: {other}")),
         },
         "map" => match it.next().map(String::as_str) {
             Some("list") => Ok(Command::MapList(map_cmd::parse(it))),
@@ -351,6 +360,7 @@ fn main() -> ExitCode {
             }
         }
         Command::Pk4List(list) => pk4_cmd::run(list),
+        Command::ModelsCorpus(corpus) => models_cmd::run(corpus),
         Command::TypedList(list) => typed_cmd::run(list),
         Command::MapList(list) => map_cmd::run(list),
         Command::MapTerrain(t) => map_cmd::run_terrain(t),

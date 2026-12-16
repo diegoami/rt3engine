@@ -18,6 +18,7 @@ shift
 case "$*" in
     'inventory --json') cat docs/evidence/install-inventory-v1.json ;;
     'pk4 list --json') cat docs/evidence/pk4-archives-v1.json ;;
+    'models corpus --json') cat docs/evidence/three-dp-corpus-v1.json ;;
     'typed list --json') cat docs/evidence/typed-tables-v1.json ;;
     'map list --json') cat docs/evidence/maps-inventory-v1.json ;;
     'map terrain --all --json') cat docs/evidence/terrain-scan-v1.json ;;
