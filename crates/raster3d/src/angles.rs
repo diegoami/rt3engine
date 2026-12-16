@@ -1,28 +1,17 @@
 //! The camera's angle tables (declared; milestone 10 claim C1).
 //!
-//! The camera turns about the vertical in whole yaw steps and looks down at
-//! one of a few pitch presets. Both are tables, not free angles, so a sine
-//! and cosine are integers in units of 2⁻³⁰: rounded once from the scene's
-//! deterministic [`sin_cos`], the same on every platform, and every later
-//! step of the projection is integer arithmetic.
+//! The tables live with the view state they belong to
+//! (`client_core::view`): the camera turns about the vertical in whole yaw
+//! steps and looks down at one of a few pitch presets. Both are tables, not
+//! free angles, so here a sine and cosine are integers in units of 2⁻³⁰:
+//! rounded once from the scene's deterministic [`sin_cos`], the same on
+//! every platform, and every later step of the projection is integer
+//! arithmetic.
 //!
 //! [`sin_cos`]: client_core::scene::sin_cos
 
 use client_core::scene::sin_cos;
-
-/// Yaw steps per turn. The step is 11.25 degrees, the one the Windows
-/// editor measured for a placed object's rotation; the original camera's
-/// own step is not recovered, so the choice is declared.
-pub const YAW_STEPS: u8 = 32;
-
-/// The pitch presets, in degrees above the ground plane, from the flattest.
-pub const PITCH_DEGREES: [u16; 5] = [20, 30, 45, 60, 70];
-
-/// The isometric preset's yaw step: 45 degrees.
-pub const DEFAULT_YAW: u8 = 4;
-
-/// The isometric preset's pitch index: 30 degrees.
-pub const DEFAULT_PITCH: u8 = 1;
+pub use client_core::view::{DEFAULT_PITCH, DEFAULT_YAW, PITCH_DEGREES, YAW_STEPS};
 
 /// The unit of the fixed-point sine and cosine: 2⁻³⁰.
 pub const ANGLE_UNIT: f64 = 1_073_741_824.0;

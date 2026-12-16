@@ -69,6 +69,11 @@ pub enum InputEvent {
         dx_world: f64,
         dz_world: f64,
     },
+    /// The camera turned by whole yaw and pitch steps (milestone 10).
+    Turn {
+        yaw: i32,
+        pitch: i32,
+    },
 }
 
 /// What the recogniser makes of the input.
@@ -184,7 +189,7 @@ impl ClickRecogniser {
             InputEvent::Key {
                 key: Key::Enter, ..
             } => Some(Gesture::Commit),
-            InputEvent::Zoom { .. } | InputEvent::Pan { .. } => {
+            InputEvent::Zoom { .. } | InputEvent::Pan { .. } | InputEvent::Turn { .. } => {
                 self.view_changed();
                 None
             }

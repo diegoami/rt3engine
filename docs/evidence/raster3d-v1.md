@@ -212,10 +212,13 @@ What each would have caught had the code been wrong:
 
 ## Not in this slice
 
-The window host's 3D view, its rotation keys and the play loop in 3D (claim
-C2); original models, textures and ground types (C3); smooth shading, a
+Original models, textures and ground types (claim C3); smooth shading, a
 perspective camera and a GPU backend; labels, badges and provenance marks in
-3D — the 2D view keeps them.
+3D — the 2D view keeps them. The window host's 3D view and the play loop
+proven in it are claim C2, landed the same day in
+[rt3play-v1.md](rt3play-v1.md); since then the angle tables live with the
+view state (`client_core::view`), which this crate reads, and
+`Camera3::of(view, width, height)` takes the turn from the view itself.
 
 ## Reproduce
 

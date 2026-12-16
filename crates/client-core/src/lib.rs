@@ -285,6 +285,13 @@ impl ClientCore {
         Err(refusal)
     }
 
+    /// Tells the core that the view changed other than by a zoom or a pan:
+    /// a host switching the projection it draws. A click cannot span the
+    /// change, and a press in flight becomes a drag.
+    pub fn view_changed(&mut self) {
+        self.recogniser.view_changed();
+    }
+
     /// The Commit button: the same as `Enter`.
     pub fn commit(&mut self, world: &dyn TrackWorld) -> Option<Outcome> {
         self.gesture(Gesture::Commit, world)
@@ -304,6 +311,11 @@ impl ClientCore {
             }
             InputEvent::Pan { dx_world, dz_world } => {
                 self.view.pan(dx_world, dz_world);
+                self.recogniser.view_changed();
+                None
+            }
+            InputEvent::Turn { yaw, pitch } => {
+                self.view.turn(yaw, pitch);
                 self.recogniser.view_changed();
                 None
             }
