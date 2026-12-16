@@ -276,18 +276,17 @@ release gate.
   current destination index ([saved consists](evidence/rail-v1.md#saved-consists),
   [train destinations](evidence/rail-v1.md#train-destinations),
   [resolved train destinations](evidence/rail-v1.md#resolved-train-destinations)).
-  Movement is the declared model. The record's delivered-amount and
-  period-accounting fields, purchase year and wear factors are read, and so
-  are the **position** (`+0xc4`, `+0xc0`, terrain cells, exactly on a track
-  piece in both saves) and the **current speed** (`+0xcc`)
-  ([train-record-fields](evidence/train-record-fields-v1.md)). Per-car load,
-  loading settings, the train name, a moving train's fraction along its
-  piece, and the speed unit are open. `sim boot` and `sim session init`
-  take `--saved-position` to start the boot trip at the saved position
-  ([save-entry](evidence/save-entry-v1.md)).
-- **How to obtain (M):** a controlled save diff on a moving train (two saves
-  a few ticks apart); static RE of the train record around the destination
-  lookup `0x4b2bd0`.
+  Movement is the declared model. The train's `+0xcc` current speed feeds
+  the original mph display. On the controlled Bath–Gloucester run, the
+  train's `+0xc4/+0xc0` pair retained the Bath anchor. Its lead car's
+  `+0x362/+0x366` fields followed the centreline and supplied a fraction
+  along one straight piece. See [the capture](evidence/train-position-capture-v1.md)
+  and [the train record](evidence/train-record-fields-v1.md). `sim boot`
+  and `sim session init` still use the train pair for `--saved-position`
+  ([save-entry](evidence/save-entry-v1.md)). Per-car loads, loading settings,
+  the train name and position interpretation at curves and junctions are open.
+- **How to obtain (M):** trace the relevant original car and train
+  readers and corroborate them with controlled captures.
 - **Blocks:** none. C4 draws the session's trains, mapped onto the saved
   pieces' world geometry (design section 2, item 7;
   [#149](https://github.com/diegoami/rt3engine/issues/149)).

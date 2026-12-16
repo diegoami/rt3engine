@@ -99,6 +99,15 @@ anchor in both saves, so a moving train's fraction is unobserved here: a
 controlled save of a moving train settles it); per-car load, loading settings
 and the train name's storage.
 
+### Controlled correction to the position reading
+
+The [Bath–Gloucester capture](train-position-capture-v1.md) found that the
+train's `+0xc4/+0xc0` pair stayed at Bath while its lead car travelled to
+Gloucester and departed. The lead car's `+0x362/+0x366` position moved
+along the saved track centreline, including between two points on one
+piece. Treat the position interpretation above as the earlier inference
+from two snapshots. The capture supplies the live placement evidence.
+
 ## Current speed display units
 
 The 2026-12-16 follow-up resolves the display-unit question from the
