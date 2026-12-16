@@ -99,6 +99,33 @@ anchor in both saves, so a moving train's fraction is unobserved here: a
 controlled save of a moving train settles it); per-car load, loading settings
 and the train name's storage.
 
+## Current speed display units
+
+The 2026-12-16 follow-up resolves the display-unit question from the
+preceding pass. The original current-speed line displays the saved `+0xcc` float in
+**miles per hour**. In the display routine containing `0x4befbb`, the code
+resolves the selected train at `0x4bef41`, then loads its four-byte
+`+0xcc` field at `0x4bef6d`. The float goes onto the x87 stack at
+`0x4bef89` and through the integer conversion at `0x4bef91`
+(`FISTP` inside the helper at `0x5a10df`). The result is formatted at
+`0x4befb5`. The same branch loads language ID 914 (`0x392`) at
+`0x4befbb` and substitutes the number at `0x4befce`. The shipped
+`Data/Language/RT3.lng` entry 914 labels the value in mph. The branch
+has no scaling operation between loading the float and converting it.
+
+The [REA pilot](../rea-pilot-267.md) found the branch in a project-backed
+session and retrieved its instructions. Independent `objdump -d -Mintel`
+of the same hashed PE confirmed the load, conversion, and label lookup.
+Reading the framed train records directly reproduced speeds of 13.79149
+and 0 in the respective `b1.gms` and `1.gms` fixtures on private Drive.
+The files' SHA-256 values are
+`2a8f6e723fffcdd7cf9d82fbcc5e9f5b309918108687f8ae985093803830a27a`
+and `ba3f150c0cfb20a2e9b2bf47feee238354c8b1662c7667a94f263928de336fec`.
+The two independently generated scenario-start saves contain no train
+records. The fixture readbacks establish the persisted values. They do
+not measure motion over time or capture the original UI. Position within a
+track piece and the other open #140 fields remain unresolved.
+
 ## What the first pass settles
 
 Where a train's **delivered amounts and period accounting** live, that
