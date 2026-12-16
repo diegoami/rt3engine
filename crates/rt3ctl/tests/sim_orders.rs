@@ -708,7 +708,9 @@ fn lock_file_for(path: &Path) -> PathBuf {
     ))
 }
 
-/// Files in `directory` other than the pair's lock files.
+/// Files in `directory` other than the pair's lock files. Its callers are
+/// the fault tests, which inject their failures with POSIX permission modes.
+#[cfg(unix)]
 fn entries(directory: &Path) -> Vec<String> {
     let mut names: Vec<String> = fs::read_dir(directory)
         .expect("dir")
