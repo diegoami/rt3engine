@@ -7,7 +7,9 @@
 //! | Module (planned) | Format | Source |
 //! | --- | --- | --- |
 //! | `pk4` | `Data/{2D,3D,Sound}/*.PK4` packed asset archives | milestone 1 |
-//! | `typed` | `CargoTypes/*.cty`, `BuildingTypes/*.bty`+`.bca`, `EngineTypes/*.car`+`.lco`, `TreeTypes.txt`, `AirplaneTypes.txt` | milestone 2 |//! | `config` | `Data/Configuration/*.cfg` | milestone 2 |
+//! | `three_dp` | the `.3dp` models inside `Data/3D/*.PK4` | milestone 10 |
+//! | `typed` | `CargoTypes/*.cty`, `BuildingTypes/*.bty`+`.bca`, `EngineTypes/*.car`+`.lco`, `TreeTypes.txt`, `AirplaneTypes.txt` | milestone 2 |
+//! | `config` | `Data/Configuration/*.cfg` | milestone 2 |
 //! | `language` | `Data/Language/RT3.lng` | milestone 2 |
 //! | `map` | `maps/*.gmp`, `Data/GrayscaleMaps/*.TGA` | milestone 3 |
 //! | `cities` | city collections and raw labels in `maps/*.gmp` | milestone 3b |
@@ -30,8 +32,9 @@
 //! (`.gmp` prelude); milestone 3b — `terrain` (coarse heightfield),
 //! `tiles` (per-tile records), `cities`, `buildings`, `events` and
 //! `render` (north-up PNG); milestone 4 — `save` (original GMC/GMS structural
-//! inventory), with `companies` and `players` fixed collections. The remaining
-//! families land with their milestones.
+//! inventory), with `companies` and `players` fixed collections; milestone
+//! 10 — `three_dp` (`.3dp` models). The remaining families land with their
+//! milestones.
 
 pub mod buildings;
 pub mod calendar;
@@ -50,6 +53,7 @@ pub mod render;
 pub mod save;
 pub mod sparse;
 pub mod terrain;
+pub mod three_dp;
 pub mod tiles;
 pub mod typed;
 pub mod win;
