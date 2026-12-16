@@ -43,6 +43,13 @@ pub trait OrderSink {
     fn save(&mut self, session: &Session) -> Result<(), String>;
 }
 
+/// A client action that was refused or could not be saved.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ActionError {
+    Refused(SessionRefusal),
+    NotSaved(String),
+}
+
 /// The client core over a session.
 pub struct SessionHost {
     session: Session,
@@ -201,7 +208,7 @@ impl SessionHost {
     /// applies what it drafts.
     pub fn input(&mut self, event: InputEvent) {
         self.core.input(event, &self.session.track_world());
-        self.flush();
+        let _ = self.flush();
     }
 
     pub fn select_tool(&mut self, tool: Tool) {
@@ -209,29 +216,29 @@ impl SessionHost {
     }
 
     /// The Undo button and `Ctrl+Z`: the core's `undo` over the session.
-    pub fn undo(&mut self) -> Result<(), SessionRefusal> {
-        let result = self.core.undo(&self.session);
-        self.flush();
-        result
+    pub fn undo(&mut self) -> Result<(), ActionError> {
+        let mut staged = self.core.clone();
+        let result = staged.undo(&self.session);
+        self.finish_action(staged, result)
     }
 
     /// The Dispatch button (S10).
-    pub fn dispatch(&mut self) -> Option<Result<(), SessionRefusal>> {
-        let result = self.core.dispatch(&self.session);
-        self.flush();
-        result
+    pub fn dispatch(&mut self) -> Option<Result<(), ActionError>> {
+        let mut staged = self.core.clone();
+        let result = staged.dispatch(&self.session)?;
+        Some(self.finish_action(staged, result))
     }
 
     /// The confirm button of S11.
-    pub fn buy(&mut self, locomotive: &str, cars: &[String]) -> Option<Result<(), SessionRefusal>> {
-        let result = self.core.buy(locomotive, cars, &self.session);
-        self.flush();
-        result
+    pub fn buy(&mut self, locomotive: &str, cars: &[String]) -> Option<Result<(), ActionError>> {
+        let mut staged = self.core.clone();
+        let result = staged.buy(locomotive, cars, &self.session)?;
+        Some(self.finish_action(staged, result))
     }
 
     /// The confirm button of S11 with the player's current consist: buys
     /// another train like the one the player has (the host's one-key buy).
-    pub fn buy_like_player(&mut self) -> Option<Result<(), SessionRefusal>> {
+    pub fn buy_like_player(&mut self) -> Option<Result<(), ActionError>> {
         let consist = self.session.player_consist().clone();
         self.buy(&consist.locomotive, &consist.cars)
     }
@@ -258,44 +265,67 @@ impl SessionHost {
         self.core.set_dwell(ticks);
     }
 
+    /// Keep a successful button action before updating the live tool state.
+    fn finish_action(
+        &mut self,
+        staged: ClientCore,
+        result: Result<(), SessionRefusal>,
+    ) -> Result<(), ActionError> {
+        if let Err(refusal) = result {
+            self.core = staged;
+            return Err(ActionError::Refused(refusal));
+        }
+        self.flush()?;
+        // Each successful button action drafts exactly one order.
+        let order = staged.orders()[self.applied].to_session_order();
+        self.apply(order)?;
+        self.core = staged;
+        self.applied += 1;
+        Ok(())
+    }
+
     /// Gives the session each draft it has not seen, in order. A draft the
     /// session refuses, or that cannot be kept, changes nothing; the host
     /// keeps the reason for the message area and puts the core back in step.
-    fn flush(&mut self) {
+    fn flush(&mut self) -> Result<(), ActionError> {
         while self.applied < self.core.orders().len() {
             let order = self.core.orders()[self.applied].to_session_order();
             self.applied += 1;
-            self.apply(order);
+            if let Err(error) = self.apply(order) {
+                self.core.adopt_session(&self.session);
+                return Err(error);
+            }
         }
+        Ok(())
     }
 
     /// One order: the sink's `before`, the order on a copy, the sink's
     /// commit, and then the copy is the session.
-    fn apply(&mut self, order: SessionOrder) {
+    fn apply(&mut self, order: SessionOrder) -> Result<(), ActionError> {
         if let Some(sink) = self.sink.as_mut() {
             if let Err(error) = sink.before(&self.session) {
-                return self.fail_to_keep(error);
+                return Err(self.fail_to_keep(error));
             }
         }
         let mut next = self.session.clone();
         if let Err(refusal) = next.apply(order.clone()) {
-            self.session_refusal = Some(refusal);
-            self.core.adopt_session(&self.session);
-            return;
+            self.session_refusal = Some(refusal.clone());
+            return Err(ActionError::Refused(refusal));
         }
         if let Some(sink) = self.sink.as_mut() {
             if let Err(error) = sink.committed(&next, &order) {
-                return self.fail_to_keep(error);
+                return Err(self.fail_to_keep(error));
             }
         }
         self.session = next;
         self.session_refusal = None;
         self.storage_error = None;
+        Ok(())
     }
 
-    fn fail_to_keep(&mut self, error: String) {
-        self.storage_error = Some(error);
-        self.core.adopt_session(&self.session);
+    fn fail_to_keep(&mut self, error: String) -> ActionError {
+        self.storage_error = Some(error.clone());
+        ActionError::NotSaved(error)
     }
 
     /// The message area (S12): a failure to keep the session, else why the

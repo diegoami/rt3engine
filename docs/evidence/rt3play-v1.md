@@ -243,6 +243,7 @@ fixture, cannot skip) with a recording sink:
 | `an_order_that_cannot_be_kept_changes_nothing_and_can_be_drawn_again` | a failing commit leaves the session as a fresh one at the same tick, says `Not saved`, and after the sink recovers the same drawing is an order and is kept |
 | `a_tick_that_cannot_be_made_durable_stops_the_order` | a failing `before` applies nothing |
 | `a_failed_save_is_reported_and_retried` | `save()` returns the sink's error, the message says so, a retry clears it |
+| Failed purchase, dispatch and Undo (#255) | The action returns `ActionError::NotSaved`. The prior selection, schedule or track draft stays available for retry. The session keeps each successful order once. |
 
 and `tests/session_pair.rs` (install-backed: `RT3_HOME` and
 `RT3_TRACK_SAVE`, skipped and reported without them): a pair booted from the

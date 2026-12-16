@@ -26,7 +26,7 @@ use raster2d::{Camera, CameraError, Frame};
 
 pub mod host;
 pub mod store;
-pub use host::{OrderSink, SessionHost};
+pub use host::{ActionError, OrderSink, SessionHost};
 
 /// How far an arrow key moves the view, in frame pixels.
 pub const ARROW_STEP_PX: f64 = 32.0;
