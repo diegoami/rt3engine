@@ -251,6 +251,45 @@ fn logged(host: &SessionHost) -> Vec<(u64, SessionOrder)> {
         .collect()
 }
 
+#[test]
+fn enter_commits_before_a_tool_switch_in_the_same_poll() {
+    let mut host = host();
+    key(&mut host, HostKey::Tool(Tool::Track), 0);
+    click(&mut host, pixel(A1), 100);
+    click(&mut host, pixel(V), 1100);
+    host.poll(&Poll {
+        pointer: PointerState::default(),
+        keys: vec![HostKey::Enter, HostKey::Tool(Tool::Train)],
+        t_ms: 2100,
+    });
+    assert!(matches!(
+        logged(&host).as_slice(),
+        [(_, SessionOrder::BuildTrackPath(_))]
+    ));
+    assert_eq!(host.core().tool(), Tool::Train);
+}
+
+#[test]
+fn enter_commits_before_undo_in_the_same_poll() {
+    let mut host = host();
+    key(&mut host, HostKey::Tool(Tool::Track), 0);
+    click(&mut host, pixel(A1), 100);
+    click(&mut host, pixel(V), 1100);
+    host.poll(&Poll {
+        pointer: PointerState::default(),
+        keys: vec![HostKey::Enter, HostKey::Undo],
+        t_ms: 2100,
+    });
+    assert!(matches!(
+        logged(&host).as_slice(),
+        [
+            (_, SessionOrder::BuildTrackPath(_)),
+            (_, SessionOrder::RemoveLastBuild)
+        ]
+    ));
+    assert!(host.session().network().paths().is_empty());
+}
+
 /// The design's synthetic sequence by input alone: the clicks yield the
 /// track, then the Train tool buys and dispatches. The session's log is
 /// exactly those three orders at their ticks, and replaying it over the boot
