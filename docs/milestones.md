@@ -389,6 +389,9 @@ original.
 
 **Gate:** C2–C5 met on the candidate and the owner's C6 session recorded.
 
+**Released as `v0.10.0`** on `42d8184b5c28772d50d8f0670e7151cf4ac310f6`
+after [round 3 AGREE](https://github.com/diegoami/rt3engine/pull/249#issuecomment-7742418944).
+
 ## Selection and completion rules
 
 1. Work proceeds milestone by milestone in the order above unless the owner

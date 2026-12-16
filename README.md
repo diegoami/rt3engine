@@ -34,7 +34,7 @@ staged MCP agent interface · enhanced playing (opt-in QoL).
 | Original formats | Read PK4 archives, typed data, maps and saves (`rt3ctl inventory`, `pk4`, `typed`, `map`, `save`) | released (up to `v0.9.0`) |
 | Headless simulation | Continue a bounded run from your own populated save (`rt3ctl sim boot`) | released (`v0.9.0`) |
 | Browser observer | Watch a run in your browser: map, train, cash, economy (`rt3ctl observe`) | released (`v0.8.0`) |
-| 2D window | Lay track, buy and dispatch a train, save and resume (`rt3play`) | in development: [milestone 9](docs/milestones.md); not released, and the track you lay is the engine's declared model, not the original's |
+| 2D window | Lay track, buy and dispatch a train, save and resume (`rt3play`) | released in `v0.10.0` ([milestone 9](docs/milestones.md)). Track laying uses the engine's declared model. |
 | Campaigns, MCP agent interface, 3D, enhanced play | | planned; see the [mission](docs/mission.md) and [milestones](docs/milestones.md) |
 
 ## Quick start
@@ -101,7 +101,7 @@ The [save-entry report](docs/evidence/save-entry-v1.md) lists the
 reconstructed fields, fixture requirements and simulation limits. The
 [observer notes](docs/evidence/observer-v1.md) describe what the page shows.
 
-**4. The 2D window (development).** `cargo run --release -p rt3play` shows the
+**4. The 2D window.** `cargo run --release -p rt3play` shows the
 committed synthetic scenario, with no installation needed. To play a session from
 your save, see [rt3play](docs/evidence/rt3play-v1.md) and the
 [steps for a Windows run](docs/evidence/m9-windows-run.md).
