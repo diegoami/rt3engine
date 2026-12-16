@@ -514,7 +514,7 @@ mod keeping {
     //! session as it was.
 
     use super::*;
-    use rt3play::OrderSink;
+    use rt3play::{ActionError, OrderSink};
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -669,6 +669,79 @@ mod keeping {
         host.save().expect("the retry");
         assert_eq!(host.message(), None);
         assert_eq!(*calls.borrow(), vec![Call::Save(4)]);
+    }
+
+    #[test]
+    fn a_failed_purchase_reports_failure_and_preserves_the_selection() {
+        let (mut host, _, failing) = kept();
+        host.select_tool(Tool::Train);
+        host.pick_train(0);
+        host.add_stop(5);
+        *failing.borrow_mut() = Some("committed");
+
+        let result = host.buy("Mogul", &[]);
+        assert_eq!(
+            result,
+            Some(Err(ActionError::NotSaved(
+                "the committed failed".to_owned()
+            )))
+        );
+        assert!(host.orders().is_empty());
+        assert_eq!(host.session().player_train_id(), 0);
+        assert_eq!(host.core().train().picked(), Some(0));
+        assert_eq!(host.core().train().stops(), &[5]);
+        assert_eq!(
+            host.message().as_deref(),
+            Some("Not saved: the committed failed")
+        );
+
+        assert_eq!(host.buy("Mogul", &[]), Some(Ok(())));
+        assert_eq!(host.orders().len(), 1);
+        assert_eq!(host.core().train().picked(), Some(1));
+    }
+
+    #[test]
+    fn a_failed_dispatch_reports_failure_and_keeps_the_schedule_for_retry() {
+        let (mut host, _, failing) = kept();
+        draw_between_stations(&mut host);
+        host.select_tool(Tool::Train);
+        host.pick_train(0);
+        host.add_stop(0);
+        host.add_stop(1);
+        host.set_dwell(5);
+        *failing.borrow_mut() = Some("before");
+
+        let result = host.dispatch();
+        assert_eq!(
+            result,
+            Some(Err(ActionError::NotSaved("the before failed".to_owned())))
+        );
+        assert_eq!(host.orders().len(), 1);
+        assert_eq!(host.core().train().picked(), Some(0));
+        assert_eq!(host.core().train().stops(), &[0, 1]);
+        assert_eq!(host.core().train().dwell_ticks(), 5);
+        assert_eq!(host.dispatch(), Some(Ok(())));
+        assert_eq!(host.orders().len(), 2);
+    }
+
+    #[test]
+    fn a_failed_undo_reports_failure_and_preserves_the_track_draft() {
+        let (mut host, _, failing) = kept();
+        draw_between_stations(&mut host);
+        click(&mut host, pixel([1800.0, 1500.0]), 3100);
+        let draft = host.core().track().draft().cloned().expect("a draft");
+        *failing.borrow_mut() = Some("committed");
+
+        let result = host.undo();
+        assert_eq!(
+            result,
+            Err(ActionError::NotSaved("the committed failed".to_owned()))
+        );
+        assert_eq!(host.orders().len(), 1);
+        assert_eq!(host.session().network().paths().len(), 1);
+        assert_eq!(host.core().track().draft(), Some(&draft));
+        assert_eq!(host.undo(), Ok(()));
+        assert!(host.session().network().paths().is_empty());
     }
 }
 
