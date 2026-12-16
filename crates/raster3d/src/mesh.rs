@@ -15,14 +15,14 @@
 //! the same sign.
 
 use client_core::scene::{
-    FixedPoint, GradeBand, Item, Scene, TerrainLayer, CELL_UNITS, FIXED_PER_UNIT,
+    Beside, FixedPoint, GradeBand, Item, Model, Scene, TerrainLayer, CELL_UNITS, FIXED_PER_UNIT,
     HEIGHT_FIXED_PER_UNIT,
 };
 use raster2d::palette;
 use raster2d::Rgb;
 
-use crate::raster::{shaded, Target};
-use crate::Camera3;
+use crate::raster::{level, shaded, Target};
+use crate::{Camera3, Textured, Vertex};
 
 /// Track lies this far above the ground it is draped on, in world units.
 pub const TRACK_LIFT: i64 = 2;
@@ -479,6 +479,15 @@ fn draw_terrain(target: &mut Target, camera: &Camera3, terrain: &TerrainLayer) {
 }
 
 fn draw_items(target: &mut Target, camera: &Camera3, terrain: &TerrainLayer, scene: &Scene) {
+    // What a placed model stands beside is not drawn as declared geometry.
+    let beside: Vec<Beside> = scene
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Model { beside, .. } => Some(*beside),
+            _ => None,
+        })
+        .collect();
     for item in &scene.items {
         match item {
             Item::SavedPiece { quad, .. } => {
@@ -517,7 +526,15 @@ fn draw_items(target: &mut Target, camera: &Camera3, terrain: &TerrainLayer, sce
                     }
                 }
             }
-            Item::Footprint { kind, corners, .. } => {
+            Item::Footprint {
+                slot,
+                kind,
+                corners,
+                ..
+            } => {
+                if beside.contains(&Beside::Footprint { slot: *slot }) {
+                    continue;
+                }
                 let mut corners = *corners;
                 let mut heights = [0; 4];
                 if !upward(&mut corners, &mut heights) {
@@ -543,7 +560,10 @@ fn draw_items(target: &mut Target, camera: &Camera3, terrain: &TerrainLayer, sce
                 };
                 prism(target, camera, roof, [base; 4], colours);
             }
-            Item::Train { vehicles, .. } => {
+            Item::Train { id, vehicles, .. } => {
+                if beside.contains(&Beside::Train { id: *id }) {
+                    continue;
+                }
                 for (index, quads) in vehicles.iter().enumerate() {
                     // The locomotive is the first vehicle of a train.
                     let colours = if index == 0 {
@@ -564,7 +584,33 @@ fn draw_items(target: &mut Target, camera: &Camera3, terrain: &TerrainLayer, sce
                     }
                 }
             }
+            Item::Model {
+                model, positions, ..
+            } => draw_model(target, camera, model, positions),
         }
+    }
+}
+
+/// Draws a placed model: each of its faces as seen from the side its
+/// winding turns to, shaded by its own slope and textured from the model's
+/// texture.
+fn draw_model(target: &mut Target, camera: &Camera3, model: &Model, positions: &[[i64; 3]]) {
+    let projected: Vec<Vertex> = positions
+        .iter()
+        .map(|point| camera.project(*point))
+        .collect();
+    for (face, uv) in model.faces.iter().zip(&model.uv) {
+        let corners = face.map(|corner| positions[corner as usize]);
+        let shade = level(outward(corners[0], corners[1], corners[2]));
+        target.textured(
+            std::array::from_fn(|side| Textured {
+                vertex: projected[face[side] as usize],
+                u: uv[side][0],
+                v: uv[side][1],
+            }),
+            &model.texture,
+            shade,
+        );
     }
 }
 

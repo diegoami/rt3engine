@@ -706,6 +706,9 @@ fn draw_item(frame: &mut Frame, camera: &Camera, rules: DrawRules, item: &Item) 
                 square(frame, camera.project(*head), 1, palette::LOCOMOTIVE);
             }
         }
+        // A placed model is the 3D view's: the 2D view keeps the declared
+        // geometry it stands beside, and draws nothing for the model.
+        Item::Model { .. } => {}
     }
 }
 

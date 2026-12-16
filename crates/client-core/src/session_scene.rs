@@ -414,6 +414,7 @@ pub fn scene_input(session: &Session, saved: &SavedTrack) -> SceneInput {
             .into_iter()
             .filter_map(|(id, train)| train_input(id, train.as_ref()?, saved))
             .collect(),
+        models: Vec::new(),
     }
 }
 
