@@ -262,6 +262,8 @@ change.
    reports, then score against the sealed reference.
 
 The harness, the sealed reference, both raw reports, the call logs and the
-sampler's output are outside the repository (private working area); the
-reference is derived from the target's own source and disassembly, so it can
-be regenerated from the description above.
+sampler's output are outside the repository, in the session's working area.
+This session could not back them up to the private Drive - the `rt3drive`
+remote is not configured here - so they exist on that machine only. The
+reference is derived from the target's own source and disassembly, and the
+method above regenerates it.
