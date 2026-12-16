@@ -60,15 +60,22 @@ impl Default for SessionRules {
 /// World units to a terrain cell (`docs/evidence/track-piece-accessors-v1.md`).
 const WORLD_UNITS_PER_CELL: f64 = 92.0;
 
-/// How far, in terrain cells, a saved train may stand from the nearest piece
-/// of the run's path and still be placed on it: a piece is about a third of a
-/// cell long and the saved trains stand on a piece's anchor.
+/// Maximum horizontal distance, in terrain cells, from a saved placement
+/// to the run's path. A track piece is about a third of a cell long.
 pub const SAVED_TRAIN_TOLERANCE: f64 = 0.2;
 
-/// Where [`Session::start_at_saved_train`] placed the boot trip.
+/// Which saved coordinates supplied the placement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SavedPositionBasis {
+    LeadCar,
+    TrainAnchor,
+}
+
+/// Where the boot trip started from the save.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SavedPlacement {
-    /// The graph piece index of the nearest path point.
+    pub basis: SavedPositionBasis,
+    /// The graph piece index of the nearest endpoint of the selected path segment.
     pub piece: usize,
     /// That point's index along the path.
     pub point: usize,
@@ -1118,8 +1125,8 @@ impl Session {
         self.receipts.clear();
     }
 
-    /// Places the boot trip at the saved train's position, and keeps it
-    /// there across [`Session::reset`].
+    /// Reproduces the train-anchor placement used by existing checkpoints.
+    /// The placement persists across [`Session::reset`].
     ///
     /// The save must carry exactly one train. Its position (terrain cells,
     /// `rt3_kit::rail::train_run`) is matched to the nearest piece of the
@@ -1136,6 +1143,13 @@ impl Session {
                 save.trains.records.len()
             ));
         };
+        self.start_at_train_anchor(record)
+    }
+
+    fn start_at_train_anchor(
+        &mut self,
+        record: &rt3_kit::fixed::FixedBlobRecord,
+    ) -> Result<SavedPlacement, String> {
         let run = rt3_kit::rail::train_run(record)
             .ok_or_else(|| "the saved train's position and speed do not read".to_string())?;
         let target = [
@@ -1150,14 +1164,76 @@ impl Session {
             .map(|(index, point)| (index, (point[0] - target[0]).hypot(point[1] - target[1])))
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .ok_or_else(|| "the path has no points".to_string())?;
-        let gap_cells = gap / WORLD_UNITS_PER_CELL;
+        self.place_saved_train(SavedPlacement {
+            basis: SavedPositionBasis::TrainAnchor,
+            piece: self.path.pieces[index],
+            point: index,
+            distance: self.path.cumulative[index],
+            position: run.position,
+            gap_cells: gap / WORLD_UNITS_PER_CELL,
+        })
+    }
+
+    /// Places the boot trip at the saved lead car projected onto the path.
+    /// Falls back to the old train anchor when the lead car's position is unavailable.
+    /// Call before the first step.
+    pub fn start_at_saved_lead_car(&mut self, save: &SaveGame) -> Result<SavedPlacement, String> {
+        let [record] = save.trains.records.as_slice() else {
+            return self.start_at_saved_train(save);
+        };
+        let Some(position) = rt3_kit::rail::lead_car_position(record, &save.cars) else {
+            return self.start_at_train_anchor(record);
+        };
+        let target = position.map(|value| f64::from(value) * WORLD_UNITS_PER_CELL);
+        let (index, fraction, gap) = self
+            .path
+            .points
+            .windows(2)
+            .enumerate()
+            .map(|(index, pair)| {
+                let [x, z] = [pair[0][0], pair[0][1]];
+                let [dx, dz] = [pair[1][0] - x, pair[1][1] - z];
+                let [tx, tz] = [target[0] - x, target[1] - z];
+                let square = dx * dx + dz * dz;
+                let fraction = if square == 0.0 {
+                    0.0
+                } else {
+                    ((tx * dx + tz * dz) / square).clamp(0.0, 1.0)
+                };
+                (
+                    index,
+                    fraction,
+                    (tx - fraction * dx).hypot(tz - fraction * dz),
+                )
+            })
+            .min_by(|a, b| a.2.total_cmp(&b.2))
+            .ok_or_else(|| "the path has no segments".to_string())?;
+        let start = self.path.cumulative[index];
+        let end = self.path.cumulative[index + 1];
+        let point = index + usize::from(fraction > 0.5);
+        self.place_saved_train(SavedPlacement {
+            basis: SavedPositionBasis::LeadCar,
+            piece: self.path.pieces[point],
+            point,
+            distance: start + fraction * (end - start),
+            position,
+            gap_cells: gap / WORLD_UNITS_PER_CELL,
+        })
+    }
+
+    fn place_saved_train(&mut self, placement: SavedPlacement) -> Result<SavedPlacement, String> {
+        let SavedPlacement {
+            position,
+            gap_cells,
+            distance,
+            ..
+        } = placement;
         if gap_cells > SAVED_TRAIN_TOLERANCE {
             return Err(format!(
                 "the saved train at ({:.2}, {:.2}) is {gap_cells:.2} cells from the nearest piece of the run's path",
-                run.position[0], run.position[1]
+                position[0], position[1]
             ));
         }
-        let distance = self.path.cumulative[index];
         let train = Train::starting_at(
             self.consist.clone(),
             self.schedule.clone(),
@@ -1172,13 +1248,7 @@ impl Session {
         self.start_distance = distance;
         self.boot_digest.take();
         self.player_train = Some(train);
-        Ok(SavedPlacement {
-            piece: self.path.pieces[index],
-            point: index,
-            distance,
-            position: run.position,
-            gap_cells,
-        })
+        Ok(placement)
     }
 
     /// The loaded world.

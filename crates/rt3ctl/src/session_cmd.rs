@@ -22,7 +22,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use engine::session::{Refusal as OrderRefusal, Session, SessionOrder, SESSION_VERSION};
+use engine::session::{
+    Refusal as OrderRefusal, SavedPositionBasis, Session, SessionOrder, SESSION_VERSION,
+};
 use engine::site::{station_marks, Extents, StationMark};
 use engine::track::{BuildTrackPath, Join};
 use rt3_kit::save::{self, sha256};
@@ -62,7 +64,7 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 8] = [
+const BOOT_FIELDS: [&str; 9] = [
     "save",
     "save_sha256",
     "months",
@@ -71,6 +73,7 @@ const BOOT_FIELDS: [&str; 8] = [
     "saved_consist",
     "saved_route",
     "saved_position",
+    "saved_position_basis",
 ];
 
 /// The log format's name, in the header line that opens every log.
@@ -442,6 +445,7 @@ struct Recorded {
     save: PathBuf,
     save_sha256: String,
     inputs: BootInputs,
+    saved_position_basis: SavedPositionBasis,
 }
 
 /// A loaded checkpoint.
@@ -490,9 +494,12 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
         "log_sha256": digest_hex(log),
         "state_sha256": hex(&session.state_digest()),
     });
-    // Written only when set, so checkpoints of runs without it are unchanged.
+    // Preserve the serialized basis of older checkpoints when updating them.
     if boot.inputs.saved_position {
         value["boot"]["saved_position"] = json!(true);
+        if boot.saved_position_basis == SavedPositionBasis::LeadCar {
+            value["boot"]["saved_position_basis"] = json!("lead_car");
+        }
     }
     canonical_checkpoint(&value)
 }
@@ -664,6 +671,22 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
             "the checkpoint's log {log:?} is not a relative path as init records it"
         )));
     }
+    // An absent basis predates lead-car placement and must replay the old anchor.
+    let saved_position = match boot.get("saved_position") {
+        Some(_) => bool_field(boot, "saved_position", what)?,
+        None => false,
+    };
+    let saved_position_basis = match boot.get("saved_position_basis") {
+        None => SavedPositionBasis::TrainAnchor,
+        Some(Value::String(basis)) if saved_position && basis == "lead_car" => {
+            SavedPositionBasis::LeadCar
+        }
+        Some(_) => {
+            return Err(corrupt(
+                "the checkpoint has an invalid saved position basis",
+            ))
+        }
+    };
     let recorded = Recorded {
         session_id: digest_field(object, "session_id", "the checkpoint")?,
         log: log.to_string(),
@@ -675,12 +698,9 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
             stations,
             saved_consist: bool_field(boot, "saved_consist", what)?,
             saved_route: bool_field(boot, "saved_route", what)?,
-            // Absent in checkpoints written before the flag existed.
-            saved_position: match boot.get("saved_position") {
-                None => false,
-                Some(_) => bool_field(boot, "saved_position", what)?,
-            },
+            saved_position,
         },
+        saved_position_basis,
     };
     let what = "the checkpoint";
     let horizon_months = match object.get("horizon_months") {
@@ -1258,12 +1278,19 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
             "{label}: not a supported version-9701 save with all proven sections"
         ))
     })?;
-    start_session(&root, &label, &save, &bytes, &recorded.inputs)
-        .map(|started| started.session)
-        .map_err(|failure| match failure {
-            StartFailure::MapNotInstalled(message) => Refusal::InstallMissing(message),
-            StartFailure::Other(message) => Refusal::BootFailed(message),
-        })
+    start_session(
+        &root,
+        &label,
+        &save,
+        &bytes,
+        &recorded.inputs,
+        recorded.saved_position_basis,
+    )
+    .map(|started| started.session)
+    .map_err(|failure| match failure {
+        StartFailure::MapNotInstalled(message) => Refusal::InstallMissing(message),
+        StartFailure::Other(message) => Refusal::BootFailed(message),
+    })
 }
 
 /// The command's one-line report.
@@ -1388,6 +1415,7 @@ fn init(command: &SessionCommand, save_path: &Path, inputs: &BootInputs) -> Resu
         save,
         save_sha256: digest_hex(&bytes),
         inputs: inputs.clone(),
+        saved_position_basis: SavedPositionBasis::LeadCar,
     };
     let session = boot(&recorded, command.path.clone())?;
     // The log first: it opens with the session's header, and a checkpoint is

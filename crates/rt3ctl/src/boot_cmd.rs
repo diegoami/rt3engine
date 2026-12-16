@@ -16,7 +16,8 @@ use engine::company::{CompanyRules, CompetitorPolicy};
 use engine::movement::Path;
 use engine::schedule::Consist;
 use engine::session::{
-    save_matches_consist, SaveConsistMode, SaveStart, SavedPlacement, Session, SessionRules,
+    save_matches_consist, SaveConsistMode, SaveStart, SavedPlacement, SavedPositionBasis, Session,
+    SessionRules,
 };
 use engine::world;
 use rt3_kit::calendar::{self, Calendar};
@@ -211,7 +212,14 @@ pub fn run(boot: Boot) -> ExitCode {
         start,
         saved,
         placement,
-    } = match start_session(&root, &label, &save, &bytes, &inputs) {
+    } = match start_session(
+        &root,
+        &label,
+        &save,
+        &bytes,
+        &inputs,
+        SavedPositionBasis::LeadCar,
+    ) {
         Ok(started) => started,
         Err(failure) => {
             eprintln!("rt3ctl: {}", failure.message());
@@ -410,6 +418,7 @@ pub(crate) fn start_session(
     save: &save::SaveGame,
     bytes: &[u8],
     inputs: &BootInputs,
+    saved_position_basis: SavedPositionBasis,
 ) -> Result<Started, StartFailure> {
     let map = root.join("maps").join(&save.source_map);
     if !map.is_file() {
@@ -512,11 +521,11 @@ pub(crate) fn start_session(
         StartFailure::Other(format!("{label}: a new session refused its track site"))
     })?;
     let placement = if inputs.saved_position {
-        Some(
-            session
-                .start_at_saved_train(save)
-                .map_err(|detail| StartFailure::Other(format!("{label}: {detail}")))?,
-        )
+        let placement = match saved_position_basis {
+            SavedPositionBasis::LeadCar => session.start_at_saved_lead_car(save),
+            SavedPositionBasis::TrainAnchor => session.start_at_saved_train(save),
+        };
+        Some(placement.map_err(|detail| StartFailure::Other(format!("{label}: {detail}")))?)
     } else {
         None
     };
@@ -713,8 +722,13 @@ fn report_json(
 }
 
 fn add_saved_position(report: &mut Value, placement: &SavedPlacement) {
+    let basis = match placement.basis {
+        SavedPositionBasis::LeadCar => "lead_car",
+        SavedPositionBasis::TrainAnchor => "train_anchor",
+    };
     report["start_position"] = json!({
         "source": "save",
+        "basis": basis,
         "x": placement.position[0],
         "z": placement.position[1],
         "path_point": placement.point,

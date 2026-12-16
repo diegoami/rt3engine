@@ -197,15 +197,14 @@ pub fn train_routes(collection: &FixedBlobCollection) -> Option<Vec<TrainRoute>>
     trailer.is_empty().then_some(routes)
 }
 
-/// A saved train's run state, read from its record.
+/// Run state recorded in the train record.
 ///
-/// Positions are in terrain cells (the unit of the placement check; a
-/// track piece's anchor divided by 92 gives the same unit). Speeds are in the
-/// game's own speed unit, not yet identified
-/// (`docs/evidence/train-record-fields-v1.md`).
+/// The anchor and speed-limit position are in terrain cells. The current
+/// speed feeds the original mph display. See `docs/evidence/train-record-fields-v1.md`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TrainRun {
-    /// The train's position `(x, z)`, record `+0xc4` and `+0xc0`.
+    /// Retained train anchor `(x, z)` at `+0xc4` and `+0xc0`.
+    /// Use [`lead_car_position`] for the measured placement on a moving save.
     pub position: [f32; 2],
     /// The current speed, `+0xcc`.
     pub speed: f32,
@@ -222,7 +221,7 @@ fn float_word(bytes: &[u8], offset: usize) -> Option<f32> {
     value.is_finite().then_some(value)
 }
 
-/// Decodes a train record's saved position and speed. `None` for a record
+/// Decodes a train record's retained anchor and speed. `None` for a record
 /// that is too short or holds a non-finite float in those fields.
 pub fn train_run(record: &FixedBlobRecord) -> Option<TrainRun> {
     let data = record.data.as_slice();
@@ -234,6 +233,14 @@ pub fn train_run(record: &FixedBlobRecord) -> Option<TrainRun> {
         average_speed: float_word(data, 0x3d)?,
         speed_limit: (limit != 0.0 || spot != [0.0, 0.0]).then_some((limit, spot)),
     })
+}
+
+/// The saved placement of the first car linked by a train, in terrain cells.
+/// The train's own position fields can retain an earlier anchor (#140).
+pub fn lead_car_position(train: &FixedBlobRecord, cars: &SparseBlobCollection) -> Option<[f32; 2]> {
+    let slot = decode_optional_slot(slot_word(&train.data, 0x41)?)??;
+    let car = cars.records.iter().find(|car| car.slot == slot as usize)?;
+    Some([float_word(&car.data, 0x362)?, float_word(&car.data, 0x366)?])
 }
 
 /// A saved destination with its database references resolved.

@@ -134,19 +134,20 @@ A track waypoint constrains travel order within its leg and adds no dwell.
 The flag can be combined with `--saved-consist` and `--calendar`.
 Explicit `--station` arguments conflict with the saved route.
 
-`--saved-position` starts the boot trip where the save's train stands
-instead of at the path's first station (#140). The save must carry one train;
-its position (`rt3_kit::rail::train_run`, terrain cells,
-[train-record-fields-v1.md](train-record-fields-v1.md)) is matched to the
-nearest piece of the run's path, which must lie within 0.2 cells, or the boot
-is refused naming the distance. The trip starts at that piece's distance, at
-rest, heading for the next stop beyond it, charged only for the part it runs;
-the saved speed and destination index are not applied (the declared movement
-and schedule drive the trip). The JSON gains a `start_position` object (the
-saved `x`, `z`, the path point and piece, the `distance` and the `gap_cells`)
-and the text a `start position` line. Without the flag nothing changes. On
-`b1.gms` and the owner's `1.gms` the train stands on piece 2, at distance
-66.6 and 66.9.
+`--saved-position` starts the boot trip using the single saved train's
+[lead-car coordinates](train-position-capture-v1.md) in terrain cells.
+The engine projects them onto the nearest segment of the declared path.
+If the linked car or its coordinates are unavailable, it uses the train
+record's retained anchor and the nearest path point. Either placement
+must be within 0.2 cells of the path. A readable lead-car position outside
+that tolerance is refused with its distance. The trip starts at the
+projected distance at rest, heading for the next stop beyond it. The
+declared movement and schedule still determine speed and direction.
+The JSON `start_position` reports `basis` (`lead_car` or `train_anchor`),
+saved `x`/`z`, the nearest endpoint's path point and piece, `distance`, and
+`gap_cells`. Existing checkpoints with `saved_position` and no
+`saved_position_basis` replay using the train anchor. New opt-in
+checkpoints record `saved_position_basis: "lead_car"`.
 
 The populated save uses Bath and Gloucester, station slots 1 and 2,
 on track slots 3 and 8. Its segment covers 57 pieces and about
