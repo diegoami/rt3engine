@@ -12,7 +12,7 @@ conventions. [Mission](docs/mission.md) · [Delivery plan](docs/plan.md) ·
 | Original-format compatibility | W1 Formats (`rt3-kit`) | 1–4 |
 | Reverse-engineering evidence | W2 RE (Ghidra + Wine oracle) | 1–5, 8, 13 |
 | Native simulation and campaigns | W3 Simulation (`engine`) | 5–10 |
-| Observer, then playable client | W4 Surfaces | 7, 9 |
+| Observer, then playable client (2D, then native 3D) | W4 Surfaces | 7, 9, 10 |
 | Persistence and save compatibility | W5 Persistence | 6, 8, 13 |
 | MCP agent interface | W6 MCP (`rt3ctl mcp`) | 11–12 |
 | Enhanced playing (QoL/analysis) | — | 14+ |
@@ -62,7 +62,12 @@ compensates for absent engine mechanics.
    by Kimi K3.1 Pro). It includes the native 2D client, interactive track
    laying and dispatch, and session save and resume. Building heading
    corroboration remains deferred in #135. Host follow-ups #250 and #255
-   remain open.
+   are closed (pull requests #265 and #266). **Milestone 10 is opened by
+   owner direction (2026-12-16, decision
+   [0007](docs/decisions/0007-m10-native-3d-first.md)): native 3D play and
+   one shipped scenario, *Go West!*; its claims are in
+   [`docs/milestones.md`](docs/milestones.md), and the campaign breadth it
+   moved out is milestone 10b.**
 3. The prior-art survey [#3](https://github.com/diegoami/rt3engine/issues/3) is
    closed by the 2026-11-25 web/forum survey recorded in
    [`docs/prior-art.md`](docs/prior-art.md); new candidates are added there as
