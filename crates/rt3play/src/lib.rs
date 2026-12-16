@@ -124,20 +124,7 @@ impl std::error::Error for ViewError {}
 
 /// The view a scenario opens at: its centre at its zoom.
 pub fn view_for(view: &client_core::scenario::ScenarioView) -> Result<ViewState, ViewError> {
-    let overview = if view.px_per_cell == 1 { 1 } else { 2 };
-    let mut state = ViewState::new(view.centre, overview);
-    state.zoom(-3, view.centre);
-    for _ in 0..3 {
-        if state.px_per_cell() == view.px_per_cell {
-            return Ok(state);
-        }
-        state.zoom(1, view.centre);
-    }
-    if state.px_per_cell() == view.px_per_cell {
-        Ok(state)
-    } else {
-        Err(ViewError::Zoom(view.px_per_cell))
-    }
+    ViewState::at(view.centre, view.px_per_cell).ok_or(ViewError::Zoom(view.px_per_cell))
 }
 
 /// Draws the scene as the window shows it: through [`camera`], with
@@ -150,6 +137,23 @@ pub fn draw(
 ) -> Result<Frame, ViewError> {
     let camera = camera(view, width, height).map_err(ViewError::Camera)?;
     Ok(raster2d::render(scene, &camera))
+}
+
+/// Draws the scene as the 3D view shows it: through the orthographic
+/// camera over the same view state, at yaw step `yaw` and pitch preset
+/// `pitch`, with `raster3d`. It is the same integer path `rt3ctl render
+/// --3d` hashes.
+pub fn draw_3d(
+    scene: &client_core::scene::Scene,
+    view: &ViewState,
+    yaw: u8,
+    pitch: u8,
+    width: u32,
+    height: u32,
+) -> Result<Frame, ViewError> {
+    let camera =
+        raster3d::Camera3::new(view, yaw, pitch, width, height).map_err(ViewError::Camera)?;
+    Ok(raster3d::render(scene, &camera))
 }
 
 /// Applies an event's effect on the view: `Zoom` and `Pan`, the only ones a

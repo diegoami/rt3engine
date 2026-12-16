@@ -531,8 +531,8 @@ pub fn draw_rules(zoom: ZoomLevel) -> DrawRules {
         footprints: zoom >= ZoomLevel::Game,
         consists: zoom >= ZoomLevel::Game,
         train_dots: zoom == ZoomLevel::Region,
-        piece_boundaries: zoom == ZoomLevel::Close,
-        badges: zoom == ZoomLevel::Close,
+        piece_boundaries: zoom >= ZoomLevel::Close,
+        badges: zoom >= ZoomLevel::Close,
     }
 }
 
@@ -999,6 +999,7 @@ mod tests {
             .iter()
             .map(|k| Camera::new([0.0, 0.0], *k, 8, 8).expect("camera").zoom())
             .collect();
+        // The two closer levels draw as Z3 does.
         assert_eq!(
             zooms,
             [
@@ -1006,8 +1007,15 @@ mod tests {
                 ZoomLevel::Overview,
                 ZoomLevel::Region,
                 ZoomLevel::Game,
+                ZoomLevel::Close,
+                ZoomLevel::Close,
                 ZoomLevel::Close
             ]
+        );
+        assert_eq!(
+            draw_rules(ZoomLevel::Street),
+            draw_rules(ZoomLevel::Close),
+            "a closer zoom draws as Z3"
         );
     }
 
@@ -1020,9 +1028,11 @@ mod tests {
             let k = i64::from(px_per_cell) * SUB;
             assert_eq!(camera.project(fixed_point([1012.0, 920.0])), [800 + k, 640]);
             assert_eq!(camera.project(fixed_point([920.0, 1012.0])), [800, 640 - k]);
-            // A point one fixed step west rounds down.
+            // A point one fixed step west rounds down: one pixel's worth at
+            // the far zooms, two or three subpixels more at the close ones.
             let centre = fixed_point([920.0, 920.0]);
-            assert_eq!(camera.project([centre[0] - 1, centre[1]])[0], 799);
+            let step = (-i64::from(px_per_cell) * SUB).div_euclid(CELL_UNITS * FIXED_PER_UNIT);
+            assert_eq!(camera.project([centre[0] - 1, centre[1]])[0], 800 + step);
         }
     }
 

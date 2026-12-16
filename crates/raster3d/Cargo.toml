@@ -1,0 +1,11 @@
+[package]
+name = "raster3d"
+version.workspace = true
+edition.workspace = true
+description = "Integer CPU rasteriser for the rt3engine 3D view: an orthographic camera with an isometric preset, heightfield picking, gates and golden frame hashes (milestone 10, claim C1)"
+[dependencies]
+client-core = { path = "../client-core" }
+raster2d = { path = "../raster2d" }
+rt3-kit = { path = "../rt3-kit" }
+[lints]
+workspace = true

@@ -72,7 +72,11 @@ frame hash (M9 C4, first slice) are in [raster2d-v1.md](raster2d-v1.md); the
 steps and result slots of the owner's native Windows run of the offscreen
 command and of the live window are in [m9-windows-run.md](m9-windows-run.md);
 the window host, its input translation and its `minifb` dependency are in
-[rt3play-v1.md](rt3play-v1.md).
+[rt3play-v1.md](rt3play-v1.md). The 3D view — its declared camera tables,
+its heightfield ray cast, the declared geometry it draws, its golden frame
+hash and the checks behind them (M10 C1) — is in
+[raster3d-v1.md](raster3d-v1.md); the native Windows run of the 3D offscreen
+command is in [m10-windows-run.md](m10-windows-run.md).
 What the shipped placements say about a footprint sample's size (an upper
 bound, and a contradiction of the declared extents) is in
 [building-extent-bound-v1.md](building-extent-bound-v1.md).

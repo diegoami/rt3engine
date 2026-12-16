@@ -29,7 +29,9 @@ file. No rendering is claimed to match the original.
 - **`raster2d`** (new crate): draws a `Scene` into an RGBA `Frame` with
   integer arithmetic only, hashes the frame (`frame_hash`) and writes a PNG
   for viewing (`png`). A `Camera` is made only by `Camera::new`, which
-  refuses a zoom outside the design's 1, 2, 8, 32 and 64 px per cell and a
+  refuses a zoom outside 1, 2, 8, 32 and 64 px per cell — and, since
+  2026-12-16 (milestone 10 C1), 128 and 256, which it draws as it draws 64
+  ([raster3d-v1](raster3d-v1.md)) — and a
   side of 0 or above 4096 pixels.
 - **The scenario format** (`client_core::scenario`): a declared text format.
   The committed file
