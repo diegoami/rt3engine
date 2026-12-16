@@ -281,8 +281,9 @@ release gate.
   train's `+0xc4/+0xc0` pair retained the Bath anchor. Its lead car's
   `+0x362/+0x366` fields followed the centreline and supplied a fraction
   along one straight piece. See [the capture](evidence/train-position-capture-v1.md)
-  and [the train record](evidence/train-record-fields-v1.md). `sim boot`
-  and `sim session init` still use the train pair for `--saved-position`
+  and [the train record](evidence/train-record-fields-v1.md). New
+  `--saved-position` boots use the lead-car coordinates with an anchor fallback.
+  Existing checkpoints keep the original anchor calculation
   ([save-entry](evidence/save-entry-v1.md)). Per-car loads, loading settings,
   the train name and position interpretation at curves and junctions are open.
 - **How to obtain (M):** trace the relevant original car and train

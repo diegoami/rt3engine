@@ -236,6 +236,14 @@ pub fn train_run(record: &FixedBlobRecord) -> Option<TrainRun> {
     })
 }
 
+/// The saved placement of the first car linked by a train, in terrain cells.
+/// The train's own position fields can retain an earlier anchor (#140).
+pub fn lead_car_position(train: &FixedBlobRecord, cars: &SparseBlobCollection) -> Option<[f32; 2]> {
+    let slot = decode_optional_slot(slot_word(&train.data, 0x41)?)??;
+    let car = cars.records.iter().find(|car| car.slot == slot as usize)?;
+    Some([float_word(&car.data, 0x362)?, float_word(&car.data, 0x366)?])
+}
+
 /// A saved destination with its database references resolved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ResolvedTrainDestination<'a> {

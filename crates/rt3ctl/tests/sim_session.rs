@@ -678,6 +678,7 @@ fn a_session_started_at_the_saved_train_resumes_to_the_same_state() {
     let recorded: Value =
         serde_json::from_slice(&fs::read(&placed.checkpoint).unwrap()).expect("checkpoint");
     assert_eq!(recorded["boot"]["saved_position"], true);
+    assert_eq!(recorded["boot"]["saved_position_basis"], "lead_car");
     let recorded_plain: Value =
         serde_json::from_slice(&fs::read(&plain.checkpoint).unwrap()).expect("checkpoint");
     assert!(

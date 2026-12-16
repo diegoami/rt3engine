@@ -509,6 +509,7 @@ fn boot_starts_at_the_saved_train_position_on_request() {
     let placed: Value = serde_json::from_slice(&placed.stdout).expect("placed report");
     let position = &placed["start_position"];
     assert_eq!(position["source"], "save");
+    assert_eq!(position["basis"], "lead_car");
     assert!(position["gap_cells"].as_f64().unwrap() < 0.01, "{position}");
     assert!(position["distance"].as_f64().unwrap() > 0.0, "{position}");
     assert_ne!(
@@ -524,9 +525,41 @@ fn boot_starts_at_the_saved_train_position_on_request() {
     let temp = Temp::new("saved-position");
     let mut bytes = std::fs::read(&save).expect("fixture save");
     let parsed = rt3_kit::save::from_bytes(&bytes).expect("parsed fixture");
-    assert_eq!(parsed.trains.records.len(), 1);
-    let head = parsed.trains.end_offset - parsed.trains.records[0].data.len();
-    bytes[head + 0xc4..head + 0xc8].copy_from_slice(&5.0f32.to_le_bytes());
+    let [train] = parsed.trains.records.as_slice() else {
+        panic!("one train");
+    };
+    let slot = u32::from_le_bytes(train.data[0x41..0x45].try_into().unwrap()) as usize;
+    let lead = parsed
+        .cars
+        .records
+        .iter()
+        .find(|car| car.slot == slot)
+        .unwrap();
+    let lead_start = parsed.cars.section_offset
+        + bytes[parsed.cars.section_offset..parsed.cars.end_offset]
+            .windows(lead.data.len())
+            .position(|record| record == lead.data)
+            .expect("lead car bytes");
+    let x_range = lead_start + 0x362..lead_start + 0x366;
+    let saved_x = f32::from_le_bytes(lead.data[0x362..0x366].try_into().unwrap());
+    let saved_z = f32::from_le_bytes(lead.data[0x366..0x36a].try_into().unwrap());
+    assert!((position["x"].as_f64().unwrap() - f64::from(saved_x)).abs() < 0.0001);
+    assert!((position["z"].as_f64().unwrap() - f64::from(saved_z)).abs() < 0.0001);
+    bytes[x_range.clone()].copy_from_slice(&f32::NAN.to_le_bytes());
+    let missing = copy_with(&bytes, &temp, "missing-position.gms");
+    let fallback = run(&missing, &["--saved-position"]);
+    assert!(
+        fallback.status.success(),
+        "{}",
+        String::from_utf8_lossy(&fallback.stderr)
+    );
+    let fallback: Value = serde_json::from_slice(&fallback.stdout).unwrap();
+    assert_eq!(fallback["start_position"]["basis"], "train_anchor");
+    assert!(
+        position["distance"].as_f64().unwrap()
+            > fallback["start_position"]["distance"].as_f64().unwrap()
+    );
+    bytes[x_range].copy_from_slice(&5.0f32.to_le_bytes());
     let copy = copy_with(&bytes, &temp, "off-path.gms");
     let refused = run(&copy, &["--saved-position"]);
     assert_eq!(refused.status.code(), Some(1));
