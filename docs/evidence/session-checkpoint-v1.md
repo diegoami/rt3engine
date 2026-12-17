@@ -14,6 +14,7 @@ session snapshot digest in [session-digest-v1.md](session-digest-v1.md).
 | Command | Effect | Writes |
 |---|---|---|
 | `init --save S --months N [--seed N] [--station slot:label]... [--saved-route] [--saved-consist] [--saved-position]` | boots the session as `sim boot` does, at tick 0 | a new log holding only its header, then a new checkpoint |
+| `init --map NAME --months N [--seed N]` | starts from a map of the installation with no save (M10 C4): [m10-scenario-start-v1.md](m10-scenario-start-v1.md) | a new log and a new checkpoint whose `boot` holds `map` and `map_sha256` in place of `save` and `save_sha256` |
 | `step --ticks N` | resumes and steps `N` ticks, stopping at the horizon | the checkpoint |
 | `set-horizon --months M\|none` | resumes and applies `SetHorizon` at the current tick | a log line, then the checkpoint |
 | `order --order '<json>'` | resumes and applies any order, given in its log form (below), at the current tick (#181) | a log line, then the checkpoint |

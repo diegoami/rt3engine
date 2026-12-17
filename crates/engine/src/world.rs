@@ -68,17 +68,23 @@ pub struct World {
 /// reported as a world; only version-9701 maps are accepted.
 pub fn load_map(map: &Path) -> Result<World, WorldError> {
     let bytes = fs::read(map).map_err(|e| WorldError::new(map, e))?;
-    GmpMap::from_bytes(map, &bytes).map_err(|e| {
+    load_map_bytes(map, &bytes)
+}
+
+/// Loads one map's structural world from its bytes, which the caller read
+/// from `map` (only its name is used). The checks are [`load_map`]'s.
+pub fn load_map_bytes(map: &Path, bytes: &[u8]) -> Result<World, WorldError> {
+    GmpMap::from_bytes(map, bytes).map_err(|e| {
         WorldError::new(
             map,
             format!("not a supported version-9701 map: {}", e.detail()),
         )
     })?;
-    let terrain = terrain::read_framed(&bytes)
+    let terrain = terrain::read_framed(bytes)
         .ok_or_else(|| WorldError::new(map, "no framed terrain grid"))?;
-    let city = cities::read(&bytes).ok_or_else(|| WorldError::new(map, "no city collection"))?;
+    let city = cities::read(bytes).ok_or_else(|| WorldError::new(map, "no city collection"))?;
     let building =
-        buildings::read(&bytes).ok_or_else(|| WorldError::new(map, "no building collection"))?;
+        buildings::read(bytes).ok_or_else(|| WorldError::new(map, "no building collection"))?;
     let map_name = map
         .file_stem()
         .and_then(|s| s.to_str())

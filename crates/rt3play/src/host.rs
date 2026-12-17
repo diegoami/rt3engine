@@ -483,7 +483,8 @@ impl SessionHost {
     /// The confirm button of S11 with the player's current consist: buys
     /// another train like the one the player has (the host's one-key buy).
     pub fn buy_like_player(&mut self) -> Option<Result<(), ActionError>> {
-        let consist = self.session.player_consist().clone();
+        // A map start has no train to copy.
+        let consist = self.session.player_consist()?.clone();
         self.buy(&consist.locomotive, &consist.cars)
     }
 

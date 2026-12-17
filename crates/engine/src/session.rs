@@ -57,6 +57,11 @@ impl Default for SessionRules {
     }
 }
 
+/// The player's starting cash at a map start (declared, milestone 10, claim
+/// C4): the private capital the scenario guide gives for *Go West!*. The map
+/// does not decode a start cash, and no investor capital is modelled.
+pub const SCENARIO_START_CASH: f64 = 250_000.0;
+
 /// World units to a terrain cell (`docs/evidence/track-piece-accessors-v1.md`).
 const WORLD_UNITS_PER_CELL: f64 = 92.0;
 
@@ -225,9 +230,13 @@ pub fn save_matches_consist(save: &SaveGame, consist: &Consist) -> bool {
 #[derive(Debug, Clone)]
 pub struct Session {
     world: World,
-    path: Path,
-    schedule: Schedule,
-    consist: Consist,
+    /// The boot rail line: `None` for a session that starts from a map, which
+    /// has no track, station or train (milestone 10, claim C4).
+    path: Option<Path>,
+    schedule: Option<Schedule>,
+    consist: Option<Consist>,
+    /// What a map start declared; `None` for a save-backed session.
+    start: Option<ScenarioStart>,
     /// The boot rules; private, because the clock's cadence and bound and
     /// the reset horizon derive from them. Read them with [`Session::rules`].
     rules: SessionRules,
@@ -273,15 +282,24 @@ pub struct Session {
     /// What each path in the network cleared when it was built, by commit
     /// index: the player's route, trip and stops, for `RemoveLastBuild`.
     cleared: Vec<ClearedRoute>,
-    /// The player's train's consist: the boot one until a `BuyTrain`. The
-    /// competitor keeps the boot consist.
-    player_consist: Consist,
+    /// The player's train's consist: the boot one until a `BuyTrain`, and
+    /// none at a map start. The competitor keeps the boot consist.
+    player_consist: Option<Consist>,
     /// The player's train's id: 0 at boot, the next after each `BuyTrain`.
     player_train_id: usize,
     /// The player's most recent completed trips, oldest first, at most
     /// [`RECEIPT_LIMIT`]. A view of what was credited, derived from the
     /// run: it is not in the digest, and a reset or a replay rebuilds it.
     receipts: Vec<TripReceipt>,
+}
+
+/// What a session started from a map declares (milestone 10, claim C4,
+/// `docs/evidence/m10-scenario-start-v1.md`): the start year read from the
+/// map record's year words. The month is January, as the fresh native game
+/// the year was checked against showed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScenarioStart {
+    pub year: u32,
 }
 
 /// How many of the player's latest trip receipts a session keeps.
@@ -652,12 +670,13 @@ impl Session {
         let player_train = Train::new(consist.clone(), schedule.clone(), path.clone())?;
         let chain = chain_points(&path);
         let player_route = Some((path.clone(), schedule.clone()));
-        let player_consist = consist.clone();
+        let player_consist = Some(consist.clone());
         Some(Session {
             world,
-            path,
-            schedule,
-            consist,
+            path: Some(path),
+            schedule: Some(schedule),
+            consist: Some(consist),
+            start: None,
             rules,
             economy,
             player,
@@ -682,6 +701,62 @@ impl Session {
             player_train_id: 0,
             receipts: Vec::new(),
         })
+    }
+
+    /// Starts a session from a map with no save (milestone 10, claim C4):
+    /// the world and the economy as the map gives them, the calendar at the
+    /// scenario's start year, the player's company with `rules`' cash, and no
+    /// track, station or train. The player has no route and no consist until
+    /// a `BuyTrain`; no competitor runs, as it has no path.
+    pub fn from_map(world: World, start_year: u32, rules: SessionRules) -> Option<Session> {
+        if rules.ticks_per_month == 0
+            || rules.months == 0
+            || rules.policy.interval_ticks == 0
+            || !rules.company.valid()
+            || !(1..=9999).contains(&start_year)
+        {
+            return None;
+        }
+        let economy_rules = ModelRules {
+            ticks_per_month: rules.ticks_per_month,
+            ..ModelRules::default()
+        };
+        let economy = Economy::new(&world, economy_rules, rules.seed);
+        Some(Session {
+            world,
+            path: None,
+            schedule: None,
+            consist: None,
+            start: Some(ScenarioStart { year: start_year }),
+            rules,
+            economy,
+            player: Company::new("player", rules.company.initial_cash),
+            competitor: Company::new("competitor", rules.company.initial_cash),
+            player_train: None,
+            competitor_train: None,
+            player_next_start: 0,
+            competitor_next_start: rules.policy.start_tick,
+            tick: 0,
+            horizon_months: Some(rules.months),
+            orders: Vec::new(),
+            site: TrackSite::default(),
+            start_distance: 0.0,
+            chain: Vec::new(),
+            network: Network::default(),
+            attachments: Vec::new(),
+            boot_digest: OnceLock::new(),
+            player_route: None,
+            player_stops: None,
+            cleared: Vec::new(),
+            player_consist: None,
+            player_train_id: 0,
+            receipts: Vec::new(),
+        })
+    }
+
+    /// What a map start declared, or `None` for a save-backed session.
+    pub fn scenario_start(&self) -> Option<ScenarioStart> {
+        self.start
     }
 
     /// Declares the saved stations on the saved chain, a boot input like
@@ -865,7 +940,7 @@ impl Session {
         stops: &[usize],
         dwell_ticks: u64,
     ) -> Result<(Path, Schedule), DispatchRefusal> {
-        if train != self.player_train_id {
+        if train != self.player_train_id || self.player_consist.is_none() {
             return Err(DispatchRefusal::UnknownTrain { train });
         }
         if stops.len() < 2 {
@@ -1104,12 +1179,15 @@ impl Session {
         self.economy = Economy::new(&self.world, economy_rules, self.rules.seed);
         self.player = Company::new("player", self.rules.company.initial_cash);
         self.competitor = Company::new("competitor", self.rules.company.initial_cash);
-        self.player_train = Train::starting_at(
-            self.consist.clone(),
-            self.schedule.clone(),
-            self.path.clone(),
-            self.start_distance,
-        );
+        self.player_train = match (&self.consist, &self.schedule, &self.path) {
+            (Some(consist), Some(schedule), Some(path)) => Train::starting_at(
+                consist.clone(),
+                schedule.clone(),
+                path.clone(),
+                self.start_distance,
+            ),
+            _ => None,
+        };
         self.competitor_train = None;
         self.player_next_start = 0;
         self.competitor_next_start = self.rules.policy.start_tick;
@@ -1117,7 +1195,10 @@ impl Session {
         self.horizon_months = Some(self.rules.months);
         self.orders.clear();
         self.network = Network::default();
-        self.player_route = Some((self.path.clone(), self.schedule.clone()));
+        self.player_route = match (&self.path, &self.schedule) {
+            (Some(path), Some(schedule)) => Some((path.clone(), schedule.clone())),
+            _ => None,
+        };
         self.player_stops = None;
         self.cleared.clear();
         self.player_consist = self.consist.clone();
@@ -1156,8 +1237,8 @@ impl Session {
             f64::from(run.position[0]) * WORLD_UNITS_PER_CELL,
             f64::from(run.position[1]) * WORLD_UNITS_PER_CELL,
         ];
-        let (index, gap) = self
-            .path
+        let path = self.path.as_ref().ok_or("the session has no path")?;
+        let (index, gap) = path
             .points
             .iter()
             .enumerate()
@@ -1166,9 +1247,9 @@ impl Session {
             .ok_or_else(|| "the path has no points".to_string())?;
         self.place_saved_train(SavedPlacement {
             basis: SavedPositionBasis::TrainAnchor,
-            piece: self.path.pieces[index],
+            piece: path.pieces[index],
             point: index,
-            distance: self.path.cumulative[index],
+            distance: path.cumulative[index],
             position: run.position,
             gap_cells: gap / WORLD_UNITS_PER_CELL,
         })
@@ -1185,8 +1266,8 @@ impl Session {
             return self.start_at_train_anchor(record);
         };
         let target = position.map(|value| f64::from(value) * WORLD_UNITS_PER_CELL);
-        let (index, fraction, gap) = self
-            .path
+        let path = self.path.as_ref().ok_or("the session has no path")?;
+        let (index, fraction, gap) = path
             .points
             .windows(2)
             .enumerate()
@@ -1208,12 +1289,13 @@ impl Session {
             })
             .min_by(|a, b| a.2.total_cmp(&b.2))
             .ok_or_else(|| "the path has no segments".to_string())?;
-        let start = self.path.cumulative[index];
-        let end = self.path.cumulative[index + 1];
+        let start = path.cumulative[index];
+        let end = path.cumulative[index + 1];
         let point = index + usize::from(fraction > 0.5);
+        let piece = path.pieces[point];
         self.place_saved_train(SavedPlacement {
             basis: SavedPositionBasis::LeadCar,
-            piece: self.path.pieces[point],
+            piece,
             point,
             distance: start + fraction * (end - start),
             position,
@@ -1234,13 +1316,13 @@ impl Session {
                 position[0], position[1]
             ));
         }
-        let train = Train::starting_at(
-            self.consist.clone(),
-            self.schedule.clone(),
-            self.path.clone(),
-            distance,
-        )
-        .ok_or_else(|| {
+        let (Some(consist), Some(schedule), Some(path)) =
+            (&self.consist, &self.schedule, &self.path)
+        else {
+            return Err("the session has no route".to_string());
+        };
+        let train = Train::starting_at(consist.clone(), schedule.clone(), path.clone(), distance)
+            .ok_or_else(|| {
             format!(
                 "the saved train stands at distance {distance:.1}, past the schedule's last stop"
             )
@@ -1256,24 +1338,26 @@ impl Session {
         &self.world
     }
 
-    /// The rail line's path.
-    pub fn path(&self) -> &Path {
-        &self.path
+    /// The boot rail line's path; `None` for a session started from a map.
+    pub fn path(&self) -> Option<&Path> {
+        self.path.as_ref()
     }
 
-    /// The rail line's schedule.
-    pub fn schedule(&self) -> &Schedule {
-        &self.schedule
+    /// The boot rail line's schedule; `None` for a session started from a map.
+    pub fn schedule(&self) -> Option<&Schedule> {
+        self.schedule.as_ref()
     }
 
-    /// The declared consist: the boot one, the competitor's throughout.
-    pub fn consist(&self) -> &Consist {
-        &self.consist
+    /// The declared consist: the boot one, the competitor's throughout;
+    /// `None` for a session started from a map.
+    pub fn consist(&self) -> Option<&Consist> {
+        self.consist.as_ref()
     }
 
-    /// The player's train's consist: the boot one until a `BuyTrain`.
-    pub fn player_consist(&self) -> &Consist {
-        &self.player_consist
+    /// The player's train's consist: the boot one until a `BuyTrain`; `None`
+    /// at a map start until one is bought.
+    pub fn player_consist(&self) -> Option<&Consist> {
+        self.player_consist.as_ref()
     }
 
     /// The player's train's id: 0 at boot, the next after each `BuyTrain`.
@@ -1388,11 +1472,10 @@ impl Session {
                     .map_err(Refusal::Dispatch)?;
                 // The new trip starts at the order's tick, at the first stop,
                 // as the boot trip starts at tick 0.
-                self.player_train = Train::new(
-                    self.player_consist.clone(),
-                    route.1.clone(),
-                    route.0.clone(),
-                );
+                self.player_train = self
+                    .player_consist
+                    .clone()
+                    .and_then(|consist| Train::new(consist, route.1.clone(), route.0.clone()));
                 self.player_route = Some(route);
                 self.player_stops = Some(stops.clone());
                 self.player_next_start = self.tick;
@@ -1414,10 +1497,10 @@ impl Session {
                 ref cars,
             } => {
                 check_purchase(locomotive, cars).map_err(Refusal::Buy)?;
-                self.player_consist = Consist {
+                self.player_consist = Some(Consist {
                     locomotive: locomotive.clone(),
                     cars: cars.clone(),
-                };
+                });
                 self.player_train_id += 1;
                 // The old train is retired: its trip ends without credit and
                 // its route is cleared. Nothing an earlier build kept can
@@ -1538,12 +1621,19 @@ impl Session {
                     };
                     (path, schedule)
                 } else {
-                    (&self.path, &self.schedule)
+                    // No boot route (a map start): no competitor runs.
+                    let (Some(path), Some(schedule)) = (&self.path, &self.schedule) else {
+                        return;
+                    };
+                    (path, schedule)
                 };
                 let consist = if player {
                     &self.player_consist
                 } else {
                     &self.consist
+                };
+                let Some(consist) = consist else {
+                    return;
                 };
                 let Some(created) = Train::new(consist.clone(), schedule.clone(), path.clone())
                 else {
@@ -1639,52 +1729,61 @@ impl Session {
                 terrain.cols,
                 digest_hex(&rt3_kit::save::sha256(&heights)),
             );
-            write!(out, "path-pieces {}", self.path.pieces.len()).unwrap();
-            for piece in &self.path.pieces {
-                write!(out, " {piece}").unwrap();
-            }
-            writeln!(out, "\npath-points {}", self.path.points.len()).unwrap();
-            for &[x, y, z] in &self.path.points {
+            if let (Some(path), Some(schedule), Some(consist)) =
+                (&self.path, &self.schedule, &self.consist)
+            {
+                write!(out, "path-pieces {}", path.pieces.len()).unwrap();
+                for piece in &path.pieces {
+                    write!(out, " {piece}").unwrap();
+                }
+                writeln!(out, "\npath-points {}", path.points.len()).unwrap();
+                for &[x, y, z] in &path.points {
+                    writeln!(
+                        out,
+                        "{:016x} {:016x} {:016x}",
+                        x.to_bits(),
+                        y.to_bits(),
+                        z.to_bits()
+                    )
+                    .unwrap();
+                }
+                write!(out, "path-distances {}", path.cumulative.len()).unwrap();
+                for distance in &path.cumulative {
+                    write!(out, " {:016x}", distance.to_bits()).unwrap();
+                }
                 writeln!(
                     out,
-                    "{:016x} {:016x} {:016x}",
-                    x.to_bits(),
-                    y.to_bits(),
-                    z.to_bits()
+                    "\nstart-distance {:016x}",
+                    self.start_distance.to_bits()
                 )
                 .unwrap();
-            }
-            write!(out, "path-distances {}", self.path.cumulative.len()).unwrap();
-            for distance in &self.path.cumulative {
-                write!(out, " {:016x}", distance.to_bits()).unwrap();
-            }
-            writeln!(
-                out,
-                "\nstart-distance {:016x}",
-                self.start_distance.to_bits()
-            )
-            .unwrap();
-            writeln!(out, "stops {}", self.schedule.stops.len()).unwrap();
-            for stop in &self.schedule.stops {
-                writeln!(
+                writeln!(out, "stops {}", schedule.stops.len()).unwrap();
+                for stop in &schedule.stops {
+                    writeln!(
+                        out,
+                        "{} {} {:016x} {}",
+                        stop.station.slot,
+                        escape(&stop.station.label),
+                        stop.distance.to_bits(),
+                        stop.dwell_ticks
+                    )
+                    .unwrap();
+                }
+                write!(
                     out,
-                    "{} {} {:016x} {}",
-                    stop.station.slot,
-                    escape(&stop.station.label),
-                    stop.distance.to_bits(),
-                    stop.dwell_ticks
+                    "consist {} {}",
+                    escape(&consist.locomotive),
+                    consist.cars.len()
                 )
                 .unwrap();
+                for car in &consist.cars {
+                    write!(out, " {}", escape(car)).unwrap();
+                }
+            } else {
+                out.push_str("route none\n");
             }
-            write!(
-                out,
-                "consist {} {}",
-                escape(&self.consist.locomotive),
-                self.consist.cars.len()
-            )
-            .unwrap();
-            for car in &self.consist.cars {
-                write!(out, " {}", escape(car)).unwrap();
+            if let Some(start) = &self.start {
+                writeln!(out, "scenario-start {}", start.year).unwrap();
             }
             writeln!(out, "\nchain {}", self.chain.len()).unwrap();
             for &(piece, [x, z]) in &self.chain {
@@ -2107,11 +2206,11 @@ mod tests {
         let mut empty = synthetic_session(400, Vec::new());
         let mut loaded = Session::new(
             empty.world.clone(),
-            empty.path.clone(),
-            empty.schedule.clone(),
+            empty.path.clone().unwrap(),
+            empty.schedule.clone().unwrap(),
             Consist {
                 cars: vec!["Car".to_owned()],
-                ..empty.consist.clone()
+                ..empty.consist.clone().unwrap()
             },
             empty.rules,
         )

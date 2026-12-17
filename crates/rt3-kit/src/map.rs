@@ -146,6 +146,23 @@ impl GmpMap {
             file_len: bytes.len() as u64,
         })
     }
+
+    /// The map record's three year words, read from the extent words 2 to 4
+    /// (`docs/evidence/m10-scenario-start-v1.md`). Over the 40 shipped
+    /// version-9701 maps the first is never above the third and the third
+    /// never above the second, and the three are equal in 28 of the 40.
+    pub fn year_words(&self) -> [u32; 3] {
+        [self.extents[2], self.extents[3], self.extents[4]]
+    }
+
+    /// The scenario's start year (declared): the third year word, the one
+    /// that lies between the other two. It is 1829 for *British Isles*, the
+    /// January 1829 a fresh native game showed, and 1840 for *Go West!*; the
+    /// tagged calendar's own year (1830, 1870, ...) is a template value the
+    /// game does not start from.
+    pub fn start_year(&self) -> u32 {
+        self.year_words()[2]
+    }
 }
 
 #[cfg(test)]
@@ -174,6 +191,17 @@ mod tests {
         assert_eq!(map.text_len, "A test brief.".len());
         assert_eq!(map.tail_offset, 4 + 20_268 + 4 + 6_002);
         assert_eq!(map.tail_len, 128);
+    }
+
+    #[test]
+    fn reads_the_year_words() {
+        let mut d = fixture("x");
+        for (index, year) in [1900u32, 1910, 1905].into_iter().enumerate() {
+            d[20 + 4 * index..24 + 4 * index].copy_from_slice(&year.to_le_bytes());
+        }
+        let map = GmpMap::from_bytes(Path::new("y.gmp"), &d).unwrap();
+        assert_eq!(map.year_words(), [1900, 1910, 1905]);
+        assert_eq!(map.start_year(), 1905);
     }
 
     #[test]

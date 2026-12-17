@@ -702,7 +702,7 @@ fn resolved_saved_consist_earns_fares_for_ordinary_cars() {
     )
     .expect("resolved save session");
     assert_eq!(start.cars, 4);
-    assert_eq!(session.consist().car_count(), 2);
+    assert_eq!(session.consist().unwrap().car_count(), 2);
     session.step_ticks(720);
     assert!(session.finished());
     assert_eq!(session.player().trips, 3);
