@@ -575,7 +575,7 @@ fn a_saved_route_session_builds_against_the_saved_graph() {
     let graph = TrackGraph::from_collection(&save.track).expect("graph");
     let full = Path::from_graph(&graph).expect("graph path");
     assert_ne!(
-        session.path().pieces.len(),
+        session.path().unwrap().pieces.len(),
         full.pieces.len(),
         "the itinerary must differ from the graph for this check"
     );

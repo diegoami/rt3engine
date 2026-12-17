@@ -763,7 +763,7 @@ fn boot_runs_and_dwells_at_an_intermediate_saved_station() {
         middle.departure.unwrap() - middle.arrival,
         DEFAULT_DWELL_TICKS
     );
-    assert!(middle.distance > 0.0 && middle.distance < session.path().length());
+    assert!(middle.distance > 0.0 && middle.distance < session.path().unwrap().length());
     session.step_ticks(session.horizon_ticks().unwrap() - session.tick());
     assert_eq!(report["end"]["state_sha256"], hex(&session.state_digest()));
 
@@ -868,10 +868,16 @@ fn boot_runs_a_saved_return_leg() {
     .expect("return session");
     let site = engine::site::site_from_save(&bytes, &engine::site::Extents::load(&home)).unwrap();
     let mut session = session.with_track_site(site).unwrap();
-    assert_eq!(session.path().points.first(), session.path().points.last());
-    let outbound = session.schedule().stops[1].distance;
-    assert!((session.path().length() - 2.0 * outbound).abs() < 1e-8);
-    assert_eq!(report["route"]["path_length"], session.path().length());
+    assert_eq!(
+        session.path().unwrap().points.first(),
+        session.path().unwrap().points.last()
+    );
+    let outbound = session.schedule().unwrap().stops[1].distance;
+    assert!((session.path().unwrap().length() - 2.0 * outbound).abs() < 1e-8);
+    assert_eq!(
+        report["route"]["path_length"],
+        session.path().unwrap().length()
+    );
     let mut saw_turn = false;
     while session.player().trips == 0 && !session.finished() {
         session.step();

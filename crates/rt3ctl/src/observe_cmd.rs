@@ -418,7 +418,9 @@ fn handle_connection(mut stream: TcpStream, live: &mut Live, png: &[u8]) {
 /// The JSON snapshot `GET /api/state` serves.
 fn state_json(live: &Live) -> Value {
     let session = &live.session;
-    let schedule = session.schedule();
+    let stops = session
+        .schedule()
+        .map_or(&[][..], |schedule| &schedule.stops);
     let rules = session.rules().company;
     let label = |stop: Option<&Stop>| stop.map(|stop| stop.station.label.clone());
     json!({
@@ -440,13 +442,13 @@ fn state_json(live: &Live) -> Value {
         // The player's route and what a trip is paid and charged (#111).
         // The labels are declared, not read from the save's station records.
         "route": {
-            "from": label(schedule.stops.first()),
-            "to": label(schedule.stops.last()),
-            "length": session.path().length(),
-            "dwell_ticks": schedule.stops.first().map_or(0, |stop| stop.dwell_ticks),
+            "from": label(stops.first()),
+            "to": label(stops.last()),
+            "length": session.path().map(|path| path.length()),
+            "dwell_ticks": stops.first().map_or(0, |stop| stop.dwell_ticks),
             "max_dwell_ticks": MAX_DWELL_TICKS,
-            "cars": session.player_consist().car_count(),
-            "locomotive": session.player_consist().locomotive.clone(),
+            "cars": session.player_consist().map(|consist| consist.car_count()),
+            "locomotive": session.player_consist().map(|consist| consist.locomotive.clone()),
         },
         "rules": {
             "fare_per_car_trip": rules.fare_per_car_trip,

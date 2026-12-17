@@ -301,7 +301,7 @@ fn the_design_sequence_dispatches_the_bought_train() {
     session.apply(between_stations()).expect("the path");
     session.apply(bought()).expect("the purchase");
     assert_eq!(session.player_train_id(), 1);
-    assert_eq!(session.player_consist().locomotive, "Big Boy");
+    assert_eq!(session.player_consist().unwrap().locomotive, "Big Boy");
     session.apply(assign(1, &[0, 1], 5)).expect("the schedule");
     let orders: Vec<&str> = session
         .orders()
@@ -319,7 +319,7 @@ fn the_design_sequence_dispatches_the_bought_train() {
         .contains("order 0 buy-train Big\\sBoy 3 Box Box Tank\n"));
     assert_eq!(
         session.player_train().as_ref().expect("the trip").consist,
-        *session.player_consist()
+        *session.player_consist().unwrap()
     );
     // Each trip, the first and the next the session starts, is the bought
     // train's and is credited by its three cars.
@@ -336,7 +336,7 @@ fn the_design_sequence_dispatches_the_bought_train() {
             .as_ref()
             .expect("the third trip")
             .consist,
-        *session.player_consist()
+        *session.player_consist().unwrap()
     );
 }
 
@@ -470,7 +470,7 @@ fn a_kept_route_of_the_bought_train_is_relabelled() {
     assert_eq!(path.pieces, [b, BUILT_PIECE_BASE + 1, BUILT_PIECE_BASE]);
     let train = session.player_train().clone().expect("the trip");
     assert_eq!(train.movement.position().0, b);
-    assert_eq!(train.consist, *session.player_consist());
+    assert_eq!(train.consist, *session.player_consist().unwrap());
 }
 
 /// Reset restores the boot train: id 0 and the boot consist.

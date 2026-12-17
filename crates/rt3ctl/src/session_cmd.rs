@@ -31,7 +31,7 @@ use rt3_kit::save::{self, sha256};
 use rt3_kit::sparse::SparseBlobCollection;
 use serde_json::{json, Map, Value};
 
-use crate::boot_cmd::{parse_named, start_session, BootInputs, StartFailure};
+use crate::boot_cmd::{parse_named, start_map_session, start_session, BootInputs, StartFailure};
 use crate::durable::{
     lock_pair_no_follow, lock_path, pair_command, parent_directory, publish_new,
     refuse_inside_installation, replace_file, same_file_path, shell_quote, sync_existing,
@@ -64,9 +64,11 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 9] = [
+const BOOT_FIELDS: [&str; 11] = [
     "save",
     "save_sha256",
+    "map",
+    "map_sha256",
     "months",
     "seed",
     "stations",
@@ -106,10 +108,26 @@ pub struct SessionCommand {
 
 /// What a `sim session` command does.
 pub enum Action {
-    Init { save: PathBuf, inputs: BootInputs },
-    Step { ticks: u64 },
-    SetHorizon { months: Option<u32> },
-    Order { order: SessionOrder },
+    Init {
+        save: PathBuf,
+        inputs: BootInputs,
+    },
+    /// Starts from a shipped map with no save (milestone 10, claim C4): the
+    /// map's name, as `maps/<name>.gmp` of the installation.
+    InitMap {
+        map: String,
+        months: u32,
+        seed: u64,
+    },
+    Step {
+        ticks: u64,
+    },
+    SetHorizon {
+        months: Option<u32>,
+    },
+    Order {
+        order: SessionOrder,
+    },
     Resume,
     Recover,
 }
@@ -203,6 +221,7 @@ where
     let mut months = None;
     let mut order = None;
     let mut boot_args: Vec<&'a String> = Vec::new();
+    let mut map: Option<String> = None;
     let value = |rest: &mut I, option: &str| -> Result<&'a String, String> {
         rest.next()
             .filter(|value| !value.starts_with("--"))
@@ -242,6 +261,12 @@ where
                     order_argument(text).map_err(|error| format!("{command}: --order: {error}"))?,
                 );
             }
+            "--map" if name == "init" => {
+                map = Some(
+                    map_name(value(&mut args, "--map")?)
+                        .map_err(|error| format!("{command}: --map: {error}"))?,
+                );
+            }
             "--save" | "--months" | "--seed" | "--station" if name == "init" => {
                 boot_args.push(arg);
                 boot_args.push(value(&mut args, arg)?);
@@ -258,6 +283,53 @@ where
     let checkpoint = checkpoint.ok_or_else(|| format!("{command}: --checkpoint is required"))?;
     let log = log.ok_or_else(|| format!("{command}: --log is required"))?;
     let action = match name {
+        "init" if map.is_some() => {
+            if boot_args.iter().any(|arg| {
+                matches!(
+                    arg.as_str(),
+                    "--save"
+                        | "--station"
+                        | "--saved-consist"
+                        | "--saved-route"
+                        | "--saved-position"
+                )
+            }) {
+                return Err(format!(
+                    "{command}: --map starts from a map alone: it takes no --save, --station or \
+                     --saved-* option"
+                ));
+            }
+            let mut months = None;
+            let mut seed = 0u64;
+            let mut rest = boot_args.into_iter();
+            while let Some(option) = rest.next() {
+                let text = rest.next().expect("a value follows its option");
+                match option.as_str() {
+                    "--months" => {
+                        months = Some(
+                            text.parse::<u32>()
+                                .ok()
+                                .filter(|months| *months > 0)
+                                .ok_or_else(|| {
+                                    format!(
+                                    "{command}: --months needs a whole number above 0, got {text}"
+                                )
+                                })?,
+                        )
+                    }
+                    _ => {
+                        seed = text.parse::<u64>().map_err(|_| {
+                            format!("{command}: --seed needs a whole number, got {text}")
+                        })?
+                    }
+                }
+            }
+            Action::InitMap {
+                map: map.take().expect("checked"),
+                months: months.ok_or_else(|| format!("{command} needs --months <n>"))?,
+                seed,
+            }
+        }
         "init" => {
             let boot = parse_named(&command, boot_args.into_iter())?;
             Action::Init {
@@ -310,6 +382,7 @@ fn guard(command: &SessionCommand) -> Result<(), Refusal> {
 pub fn run(command: SessionCommand) -> ExitCode {
     let result = guard(&command).and_then(|()| match &command.action {
         Action::Init { save, inputs } => init(&command, save, inputs),
+        Action::InitMap { map, months, seed } => init_map(&command, map, *months, *seed),
         Action::Step { ticks } => step(&command, *ticks),
         Action::SetHorizon { months } => {
             commit_order(&command, SessionOrder::SetHorizon { months: *months })
@@ -402,7 +475,7 @@ fn log_relative_to_checkpoint(command: &SessionCommand) -> Result<String, Refusa
 /// checkpoint's: a mismatch to name, not the plain error that resolving or
 /// locking it would give. `init` has no checkpoint yet and is not asked.
 fn require_log_directory(command: &SessionCommand) -> Result<(), Refusal> {
-    if matches!(command.action, Action::Init { .. }) {
+    if matches!(command.action, Action::Init { .. } | Action::InitMap { .. }) {
         return Ok(());
     }
     match fs::canonicalize(parent_directory(&command.log)) {
@@ -442,10 +515,36 @@ struct Recorded {
     /// The log's path relative to the checkpoint's directory, `/`-separated:
     /// the one log this checkpoint is resumed with.
     log: String,
-    save: PathBuf,
-    save_sha256: String,
+    source: BootSource,
     inputs: BootInputs,
     saved_position_basis: SavedPositionBasis,
+}
+
+/// What a session was booted from.
+#[derive(Debug, Clone)]
+enum BootSource {
+    /// An original save, by its absolute path and SHA-256.
+    Save { path: PathBuf, sha256: String },
+    /// A map of the installation (`maps/<name>.gmp`), by name and SHA-256.
+    Map { name: String, sha256: String },
+}
+
+/// A map name as `--map` takes it: a file stem of the installation's `maps`
+/// directory, with or without the `.gmp` extension, never a path.
+fn map_name(text: &str) -> Result<String, String> {
+    let name = text.strip_suffix(".gmp").unwrap_or(text);
+    if name.is_empty()
+        || name.starts_with('.')
+        || name
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '/' | '\\' | ':'))
+    {
+        return Err(format!(
+            "{text:?} is not a map name: give a map of the installation's maps directory, as \
+             in --map \"Go West!\""
+        ));
+    }
+    Ok(name.to_string())
 }
 
 /// A loaded checkpoint.
@@ -478,8 +577,6 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
         "session_id": boot.session_id,
         "log": boot.log,
         "boot": {
-            "save": boot.save.to_str().expect("init records only UTF-8 save paths"),
-            "save_sha256": boot.save_sha256,
             "months": boot.inputs.months,
             "seed": boot.inputs.seed,
             "stations": stations,
@@ -494,6 +591,17 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
         "log_sha256": digest_hex(log),
         "state_sha256": hex(&session.state_digest()),
     });
+    match &boot.source {
+        BootSource::Save { path, sha256 } => {
+            value["boot"]["save"] =
+                json!(path.to_str().expect("init records only UTF-8 save paths"));
+            value["boot"]["save_sha256"] = json!(sha256);
+        }
+        BootSource::Map { name, sha256 } => {
+            value["boot"]["map"] = json!(name);
+            value["boot"]["map_sha256"] = json!(sha256);
+        }
+    }
     // Preserve the serialized basis of older checkpoints when updating them.
     if boot.inputs.saved_position {
         value["boot"]["saved_position"] = json!(true);
@@ -655,13 +763,51 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
     if months == 0 {
         return Err(corrupt(format!("{what}'s months is 0")));
     }
-    let save = PathBuf::from(str_field(boot, "save", what)?);
-    if !save.is_absolute() {
-        return Err(corrupt(format!(
-            "{what}'s save {} is not an absolute path, which init always records",
-            save.display()
-        )));
-    }
+    let source = match (boot.get("save"), boot.get("map")) {
+        (Some(_), None) => {
+            let save = PathBuf::from(str_field(boot, "save", what)?);
+            if !save.is_absolute() {
+                return Err(corrupt(format!(
+                    "{what}'s save {} is not an absolute path, which init always records",
+                    save.display()
+                )));
+            }
+            if boot.contains_key("map_sha256") {
+                return Err(corrupt(format!("{what} has a map digest and no map")));
+            }
+            BootSource::Save {
+                path: save,
+                sha256: digest_field(boot, "save_sha256", what)?,
+            }
+        }
+        (None, Some(_)) => {
+            let name = str_field(boot, "map", what)?;
+            if map_name(name).as_deref() != Ok(name) || name.ends_with(".gmp") {
+                return Err(corrupt(format!(
+                    "{what}'s map {name:?} is not a map name as init records it"
+                )));
+            }
+            if boot.contains_key("save_sha256")
+                || !stations.is_empty()
+                || bool_field(boot, "saved_consist", what)?
+                || bool_field(boot, "saved_route", what)?
+                || boot.contains_key("saved_position")
+            {
+                return Err(corrupt(format!(
+                    "{what} combines a map start with an input only a save start takes"
+                )));
+            }
+            BootSource::Map {
+                name: name.to_string(),
+                sha256: digest_field(boot, "map_sha256", what)?,
+            }
+        }
+        _ => {
+            return Err(corrupt(format!(
+                "{what} names exactly one of a save and a map"
+            )))
+        }
+    };
     let log = str_field(object, "log", "the checkpoint")?;
     if log.is_empty()
         || log.starts_with('/')
@@ -690,8 +836,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
     let recorded = Recorded {
         session_id: digest_field(object, "session_id", "the checkpoint")?,
         log: log.to_string(),
-        save,
-        save_sha256: digest_field(boot, "save_sha256", what)?,
+        source,
         inputs: BootInputs {
             months,
             seed: u64_field(boot, "seed", what)?,
@@ -1248,7 +1393,7 @@ fn replay(
 }
 
 /// Boots the recorded session: the installation must be there, and the
-/// save must be the one recorded.
+/// save or map must be the one recorded.
 fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, Refusal> {
     let root = crate::install_root(explicit_root).ok_or_else(|| {
         Refusal::InstallMissing("no installation root: pass --path or set RT3_HOME".into())
@@ -1259,37 +1404,71 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
             root.display()
         )));
     }
-    let label = file_label(&recorded.save);
-    let bytes = fs::read(&recorded.save).map_err(|error| {
-        Refusal::MapMismatch(format!(
-            "cannot read the recorded save {} ({error})",
-            recorded.save.display()
-        ))
-    })?;
-    let digest = digest_hex(&bytes);
-    if digest != recorded.save_sha256 {
-        return Err(Refusal::MapMismatch(format!(
-            "{label} has SHA-256 {digest}; the session was booted from {}",
-            recorded.save_sha256
-        )));
+    match &recorded.source {
+        BootSource::Save { path, sha256 } => {
+            let label = file_label(path);
+            let bytes = fs::read(path).map_err(|error| {
+                Refusal::MapMismatch(format!(
+                    "cannot read the recorded save {} ({error})",
+                    path.display()
+                ))
+            })?;
+            let digest = digest_hex(&bytes);
+            if &digest != sha256 {
+                return Err(Refusal::MapMismatch(format!(
+                    "{label} has SHA-256 {digest}; the session was booted from {sha256}"
+                )));
+            }
+            let save = save::from_bytes(&bytes).ok_or_else(|| {
+                Refusal::BootFailed(format!(
+                    "{label}: not a supported version-9701 save with all proven sections"
+                ))
+            })?;
+            start_session(
+                &root,
+                &label,
+                &save,
+                &bytes,
+                &recorded.inputs,
+                recorded.saved_position_basis,
+            )
+            .map(|started| started.session)
+            .map_err(|failure| match failure {
+                StartFailure::MapNotInstalled(message) => Refusal::InstallMissing(message),
+                StartFailure::Other(message) => Refusal::BootFailed(message),
+            })
+        }
+        BootSource::Map { name, sha256 } => {
+            let bytes = read_map(&root, name)?;
+            let digest = digest_hex(&bytes);
+            if &digest != sha256 {
+                return Err(Refusal::MapMismatch(format!(
+                    "the installation's map {name} has SHA-256 {digest}; the session was booted \
+                     from {sha256}"
+                )));
+            }
+            start_map_session(
+                &root,
+                name,
+                &bytes,
+                recorded.inputs.months,
+                recorded.inputs.seed,
+            )
+            .map_err(|failure| match failure {
+                StartFailure::MapNotInstalled(message) => Refusal::InstallMissing(message),
+                StartFailure::Other(message) => Refusal::BootFailed(message),
+            })
+        }
     }
-    let save = save::from_bytes(&bytes).ok_or_else(|| {
-        Refusal::BootFailed(format!(
-            "{label}: not a supported version-9701 save with all proven sections"
+}
+
+/// The bytes of the installation's `maps/<name>.gmp`.
+fn read_map(root: &Path, name: &str) -> Result<Vec<u8>, Refusal> {
+    let file = root.join("maps").join(format!("{name}.gmp"));
+    fs::read(&file).map_err(|error| {
+        Refusal::InstallMissing(format!(
+            "the installation has no readable map {name} ({error})"
         ))
-    })?;
-    start_session(
-        &root,
-        &label,
-        &save,
-        &bytes,
-        &recorded.inputs,
-        recorded.saved_position_basis,
-    )
-    .map(|started| started.session)
-    .map_err(|failure| match failure {
-        StartFailure::MapNotInstalled(message) => Refusal::InstallMissing(message),
-        StartFailure::Other(message) => Refusal::BootFailed(message),
     })
 }
 
@@ -1412,11 +1591,59 @@ fn init(command: &SessionCommand, save_path: &Path, inputs: &BootInputs) -> Resu
     let recorded = Recorded {
         session_id: new_session_id(&command.checkpoint),
         log: log_relative_to_checkpoint(command)?,
-        save,
-        save_sha256: digest_hex(&bytes),
+        source: BootSource::Save {
+            path: save,
+            sha256: digest_hex(&bytes),
+        },
         inputs: inputs.clone(),
         saved_position_basis: SavedPositionBasis::LeadCar,
     };
+    publish_init(command, recorded)
+}
+
+/// `init --map`: a session from a map of the installation, with no save.
+fn init_map(command: &SessionCommand, map: &str, months: u32, seed: u64) -> Result<(), Refusal> {
+    if same_file_path(&command.checkpoint, &command.log) {
+        return Err("init: the checkpoint and the log must be different files"
+            .to_string()
+            .into());
+    }
+    let _locks = lock_session(command)?;
+    for path in [&command.checkpoint, &command.log] {
+        if fs::symlink_metadata(path).is_ok() {
+            return Err(format!(
+                "init: {} exists; refusing to replace a session",
+                path.display()
+            )
+            .into());
+        }
+    }
+    let root = crate::install_root(command.path.clone()).ok_or_else(|| {
+        Refusal::InstallMissing("no installation root: pass --path or set RT3_HOME".into())
+    })?;
+    let bytes = read_map(&root, map)?;
+    let recorded = Recorded {
+        session_id: new_session_id(&command.checkpoint),
+        log: log_relative_to_checkpoint(command)?,
+        source: BootSource::Map {
+            name: map.to_string(),
+            sha256: digest_hex(&bytes),
+        },
+        inputs: BootInputs {
+            months,
+            seed,
+            stations: Vec::new(),
+            saved_consist: false,
+            saved_route: false,
+            saved_position: false,
+        },
+        saved_position_basis: SavedPositionBasis::TrainAnchor,
+    };
+    publish_init(command, recorded)
+}
+
+/// Boots `recorded` and publishes its log and then its checkpoint.
+fn publish_init(command: &SessionCommand, recorded: Recorded) -> Result<(), Refusal> {
     let session = boot(&recorded, command.path.clone())?;
     // The log first: it opens with the session's header, and a checkpoint is
     // never published without the log it belongs to. A log left without a
@@ -1829,32 +2056,53 @@ impl SessionStore {
 }
 
 /// The save's track collection and station buildings, for a session's
-/// drawing.
+/// drawing. A map start has no track: an empty collection, and the map's
+/// own station buildings.
 fn saved_track(
     recorded: &Recorded,
     path: &Option<PathBuf>,
 ) -> Result<(SparseBlobCollection, Vec<StationMark>), Refusal> {
-    let bytes = fs::read(&recorded.save).map_err(|error| {
-        Refusal::MapMismatch(format!(
-            "cannot read the recorded save {} ({error})",
-            recorded.save.display()
-        ))
-    })?;
-    let label = file_label(&recorded.save);
-    let track = save::from_bytes(&bytes)
-        .map(|save| save.track)
-        .ok_or_else(|| {
-            Refusal::BootFailed(format!(
-                "{label}: not a supported version-9701 save with all proven sections"
-            ))
-        })?;
+    let (bytes, label) = match &recorded.source {
+        BootSource::Save { path, .. } => (
+            fs::read(path).map_err(|error| {
+                Refusal::MapMismatch(format!(
+                    "cannot read the recorded save {} ({error})",
+                    path.display()
+                ))
+            })?,
+            file_label(path),
+        ),
+        BootSource::Map { name, .. } => {
+            let root = crate::install_root(path.clone()).ok_or_else(|| {
+                Refusal::InstallMissing("no installation root: pass --path or set RT3_HOME".into())
+            })?;
+            (read_map(&root, name)?, format!("{name}.gmp"))
+        }
+    };
+    let track = match &recorded.source {
+        BootSource::Save { .. } => {
+            save::from_bytes(&bytes)
+                .map(|save| save.track)
+                .ok_or_else(|| {
+                    Refusal::BootFailed(format!(
+                        "{label}: not a supported version-9701 save with all proven sections"
+                    ))
+                })?
+        }
+        BootSource::Map { .. } => SparseBlobCollection {
+            section_offset: 0,
+            capacity: 0,
+            records: Vec::new(),
+            end_offset: 0,
+            trailer: Vec::new(),
+        },
+    };
     // Station extents come from the installation's grids, as the site's do.
     let extents = crate::install_root(path.clone())
         .map(|root| Extents::load(&root))
         .unwrap_or_default();
-    let stations = station_marks(&bytes, &extents).ok_or_else(|| {
-        Refusal::BootFailed(format!("{label}: the save's building markers do not read"))
-    })?;
+    let stations = station_marks(&bytes, &extents)
+        .ok_or_else(|| Refusal::BootFailed(format!("{label}: the building markers do not read")))?;
     Ok((track, stations))
 }
 

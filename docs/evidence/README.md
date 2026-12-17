@@ -92,6 +92,9 @@ to every vertex, a vehicle type's parts and texture, placement on the track
 unit, the winding, the texture's orientation, the placement, the textured
 triangle and its golden frames (M10 C3) - is in
 [m10-assets-v1.md](m10-assets-v1.md).
+The map record's year words, the session that starts from a map with no save
+and the pair `init --map` writes (M10 C4) are in
+[m10-scenario-start-v1.md](m10-scenario-start-v1.md).
 What the shipped placements say about a footprint sample's size (an upper
 bound, and a contradiction of the declared extents) is in
 [building-extent-bound-v1.md](building-extent-bound-v1.md).

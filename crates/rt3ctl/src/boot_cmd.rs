@@ -313,13 +313,19 @@ pub fn run(boot: Boot) -> ExitCode {
         }
         if let Some(route) = &start.saved_route {
             print!("saved route");
-            for (stop, track_slot) in session.schedule().stops.iter().zip(&route.track_slots) {
+            let stops = session
+                .schedule()
+                .map_or(&[][..], |schedule| &schedule.stops);
+            for (stop, track_slot) in stops.iter().zip(&route.track_slots) {
                 print!(
                     " station {}:{:?} track {track_slot}",
                     stop.station.slot, stop.station.label
                 );
             }
-            print!(" path_pieces {}", session.path().pieces.len());
+            print!(
+                " path_pieces {}",
+                session.path().map_or(0, |path| path.pieces.len())
+            );
             if !route.track_waypoints.is_empty() {
                 let waypoints = route
                     .track_waypoints
@@ -537,6 +543,43 @@ pub(crate) fn start_session(
     })
 }
 
+/// Starts a session from a shipped map with no save (milestone 10, claim
+/// C4): the world and economy as the map gives them, the calendar at the
+/// map's start year, the player's company with the declared starting cash,
+/// and no track, station or train. `bytes` are the map's bytes, read from
+/// `maps/<name>.gmp` of the installation.
+pub(crate) fn start_map_session(
+    root: &FsPath,
+    name: &str,
+    bytes: &[u8],
+    months: u32,
+    seed: u64,
+) -> Result<Session, StartFailure> {
+    let file = FsPath::new(name).with_extension("gmp");
+    let mut world = world::load_map_bytes(&file, bytes)
+        .map_err(|error| StartFailure::Other(format!("{name}: {}", error.detail())))?;
+    world.cargo =
+        world::load_cargo(root).map_err(|error| StartFailure::Other(error.to_string()))?;
+    let map = rt3_kit::map::GmpMap::from_bytes(&file, bytes)
+        .map_err(|error| StartFailure::Other(format!("{name}: {}", error.detail())))?;
+    let rules = SessionRules {
+        ticks_per_month: TICKS_PER_MONTH,
+        months,
+        seed,
+        company: CompanyRules {
+            initial_cash: engine::session::SCENARIO_START_CASH,
+            ..CompanyRules::default()
+        },
+        policy: CompetitorPolicy::default(),
+    };
+    let site = engine::site::site_from_save(bytes, &engine::site::Extents::load(root)).ok_or_else(
+        || StartFailure::Other(format!("{name}: the map's building markers do not read")),
+    )?;
+    Session::from_map(world, map.start_year(), rules)
+        .and_then(|session| session.with_track_site(site))
+        .ok_or_else(|| StartFailure::Other(format!("{name}: cannot start a session from this map")))
+}
+
 const ORDINARY_CAR_KIND: u32 = 1;
 const LOCOMOTIVE_KIND: u32 = 2;
 const TENDER_KIND: u32 = 3;
@@ -742,14 +785,16 @@ fn add_saved_route(report: &mut Value, start: &SaveStart, session: &Session) {
     let Some(route) = &start.saved_route else {
         return;
     };
-    let stops = &session.schedule().stops;
+    let stops = session
+        .schedule()
+        .map_or(&[][..], |schedule| &schedule.stops);
     report["route"] = json!({
         "station_slots": stops.iter().map(|stop| stop.station.slot).collect::<Vec<_>>(),
         "station_labels": stops.iter().map(|stop| &stop.station.label).collect::<Vec<_>>(),
         "track_slots": route.track_slots,
         "saved_current_destination": route.current_destination,
-        "path_length": session.path().length(),
-        "path_pieces": session.path().pieces.len(),
+        "path_length": session.path().map(|path| path.length()),
+        "path_pieces": session.path().map(|path| path.pieces.len()),
     });
     if !route.track_waypoints.is_empty() {
         report["route"]["track_waypoints"] = json!(route.track_waypoints.iter().map(|point| {
