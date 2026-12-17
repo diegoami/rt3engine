@@ -254,7 +254,11 @@ fn init_map_makes_a_pair_that_steps_takes_an_order_at_tick_zero_and_resumes() {
 #[test]
 fn init_map_refuses_what_it_cannot_start() {
     let temp = Temp::new("refusals");
-    let home = home().unwrap_or_else(|| temp.0.clone());
+    // Without an installation, an empty directory stands in for one: the
+    // refusals come before any map is read, but the last one needs it to
+    // lack the map. The pair must not lie inside it.
+    let stand_in = Temp::new("refusals-home");
+    let home = home().unwrap_or_else(|| stand_in.0.clone());
     let refused = |args: &[&str], needle: &str| {
         let output = rt3ctl(&home, &temp, args);
         assert!(!output.status.success(), "{args:?}");
