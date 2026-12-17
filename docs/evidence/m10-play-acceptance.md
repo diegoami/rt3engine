@@ -76,9 +76,14 @@ train movement, and identical state and frame after another save and reopen
 in February 1840. The resumed state SHA-256 was
 `d8760fdb3754a9788b594f10c4a738766a0857ca0782df6efb38f2551aeb11ce`.
 
-The automated run used the window host without a desktop window. The
-owner's C9 verdict is pending.
+The automated run used the window host without a desktop window.
 
 To check that the new test catches a missed stop, a temporary test change
 added only the first stop. Dispatch then failed with
 `Dispatch(TooFewStops { count: 1 })`. Restoring both stops restored the pass.
+
+## Owner verdict
+
+On 2026-12-17 the owner said, “well if the automated test works let us
+continue but we are far from playability”. The hands-on C9 check remains
+open. The missing town labels are tracked in #299.

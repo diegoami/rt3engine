@@ -539,6 +539,10 @@ Claims, each naming the check that proves it:
   Windows client in the 3D view from the scenario's start to a medal,
   saving, quitting and resuming on the way. Check: the owner's recorded
   session in an evidence doc (human acceptance, not automatable).
+  Owner verdict (2026-12-17): “we are far from playability”. The automated
+  3D playthrough reached gold, and the hands-on check remains open. See
+  [the play record](evidence/m10-play-acceptance.md) and
+  [#286](https://github.com/diegoami/rt3engine/issues/286).
 
 **Decisions recorded with this scope.** Each has a recommended default that
 the work follows until the owner decides otherwise; none is signed by the
