@@ -1,11 +1,11 @@
 //! #227: a player path draws in the declared grade bands. The colour changes
-//! across `EASY_GRADE` and `MAX_GRADE` on an accepted and a refused segment,
+//! across `EASY_GRADE` and `RED_GRADE` on an accepted and a refused segment,
 //! the hatch (a second channel) changes with it, and a path with no grades
 //! keeps the one declared player style, so the C4 golden hash is untouched.
 
 use client_core::scenario;
 use client_core::scene::{self, PlayerPathInput, SceneInput};
-use engine::track::{EASY_GRADE, MAX_GRADE};
+use engine::track::{EASY_GRADE, RED_GRADE};
 use raster2d::{palette, render, Camera, Frame, Rgb};
 
 /// A frame of one straight path carrying `grade` (or none), drawn in the
@@ -54,8 +54,8 @@ fn the_colour_changes_across_the_declared_grades() {
         (0.0, 0),
         (EASY_GRADE, 0),
         (EASY_GRADE + eps, 1),
-        (MAX_GRADE, 1),
-        (MAX_GRADE + eps, 2),
+        (RED_GRADE, 1),
+        (RED_GRADE + eps, 2),
         (0.3, 2),
     ];
     for (grade, band) in cases {

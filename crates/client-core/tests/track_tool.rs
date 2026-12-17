@@ -458,15 +458,22 @@ fn each_rule_refuses_a_click_or_commit_by_name() {
         0,
     );
 
-    // A steep interval between flat ends: the bump at x 1490–1520.
+    // A steep interval between flat ends (the bump at x 1490–1520) is no
+    // longer refused (milestone 10, claim C6): the draft takes it, and its
+    // grade is measured and banded red.
     let mut core = self::core();
-    let outcome = clicks(&mut core, &WORLD, &[[1400.0, 400.0], [1700.0, 400.0]], 0)
-        .pop()
-        .unwrap();
-    let refusal = refused(&core, outcome, Some(vec![[1400.0, 400.0]]), 0);
-    assert!(
-        matches!(refusal, Refusal::TooSteep { segment: 0, grade } if (grade - 1.0 / 3.0).abs() < 1e-9),
-        "{refusal:?}"
+    let outcomes = clicks(&mut core, &WORLD, &[[1400.0, 400.0], [1700.0, 400.0]], 0);
+    assert!(outcomes.iter().all(Option::is_none), "{outcomes:?}");
+    assert_eq!(track_refusal(&core), None);
+    assert_eq!(
+        draft_points(&core),
+        Some(vec![[1400.0, 400.0], [1700.0, 400.0]])
+    );
+    let grade = engine::track::steepest_grade([1400.0, 400.0], [1700.0, 400.0], &WORLD);
+    assert!((grade - 1.0 / 3.0).abs() < 1e-9, "{grade}");
+    assert_eq!(
+        engine::track::grade_band(grade),
+        engine::track::GradeBand::Red
     );
 
     // A sharp bend is refused at its click; the draft keeps its bends.
@@ -920,21 +927,25 @@ impl TrackWorld for WetSlope {
 }
 
 #[test]
-fn a_refused_bend_names_the_whole_drafts_first_rule() {
+fn a_wet_end_is_named_by_the_preview_and_refused_at_the_commit() {
     let world = WetSlope;
     let mut core = core();
     let px = core.view().world_per_px();
     clicks(&mut core, &world, &[[300.0, 600.0]], 0);
     let wet = [150.0, 600.0];
-    // The end in water comes before the steep interval in the table.
+    // The end in water is the rule a commit judges (the prefix rules while
+    // laying leave it, as they leave the length): the preview names it, the
+    // click adds the vertex (no grade rule stands before it any more:
+    // milestone 10, claim C6), and the commit is refused for it.
     let expected = Refusal::InWater { point: 1 };
     assert_eq!(
         core.track().preview(wet, &world, px),
         Some(expected.clone())
     );
-    let first = click_in(&mut core, &world, wet, 1_000);
-    assert_refused(&core, first, &expected, Some(vec![[300.0, 600.0]]), 0);
-    assert_eq!(click_in(&mut core, &world, wet, 1_200), None);
+    assert_eq!(click_in(&mut core, &world, wet, 1_000), None);
+    assert_eq!(draft_points(&core), Some(vec![[300.0, 600.0], wet]));
+    let committed = core.commit(&world);
+    assert_eq!(committed, Some(Outcome::Refused(expected.clone())));
     assert_eq!(track_refusal(&core), Some(&expected));
     assert!(core.orders().is_empty());
 }

@@ -33,10 +33,12 @@ pub fn distance(a: WorldPoint, b: WorldPoint) -> f64 {
 
 /// Declared: the sharpest turn allowed at a vertex, in degrees.
 pub const MAX_TURN_DEGREES: f64 = 45.0;
-/// Declared: the steepest grade allowed between consecutive samples.
-pub const MAX_GRADE: f64 = 0.05;
+/// Declared: grades above this are drawn red. A grade is measured, shown and
+/// banded, and never refused (milestone 10, claim C6: the original's track
+/// tool has no message for grade, `docs/evidence/track-refusals-v1.md`).
+pub const RED_GRADE: f64 = 0.05;
 /// Declared: grades up to this are drawn green; above it yellow, and red
-/// above [`MAX_GRADE`].
+/// above [`RED_GRADE`].
 pub const EASY_GRADE: f64 = 0.02;
 
 /// Where a provenance label comes from (design, *Provenance labels*).
@@ -255,10 +257,6 @@ pub enum Refusal {
         provenance: Provenance,
         segment: usize,
     },
-    TooSteep {
-        segment: usize,
-        grade: f64,
-    },
     TooSharp {
         vertex: usize,
         degrees: f64,
@@ -292,7 +290,6 @@ impl Refusal {
             Refusal::OutsideMap { .. } => "OutsideMap",
             Refusal::InWater { .. } => "InWater",
             Refusal::CrossesFootprint { .. } => "CrossesFootprint",
-            Refusal::TooSteep { .. } => "TooSteep",
             Refusal::TooSharp { .. } => "TooSharp",
             Refusal::TooShort { .. } => "TooShort",
             Refusal::TooLong { .. } => "TooLong",
@@ -339,7 +336,7 @@ pub enum GradeBand {
 
 /// The band for a grade (rise over run, unsigned).
 pub fn grade_band(grade: f64) -> GradeBand {
-    if grade > MAX_GRADE {
+    if grade > RED_GRADE {
         GradeBand::Red
     } else if grade > EASY_GRADE {
         GradeBand::Yellow
@@ -1005,12 +1002,6 @@ fn validate_geometry(
                     segment,
                 });
             }
-        }
-    }
-    for (segment, pair) in points.windows(2).enumerate() {
-        let grade = steepest_grade(pair[0], pair[1], world);
-        if grade > MAX_GRADE {
-            return Err(Refusal::TooSteep { segment, grade });
         }
     }
     for (index, triple) in points.windows(3).enumerate() {

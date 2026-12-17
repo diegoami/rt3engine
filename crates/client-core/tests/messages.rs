@@ -19,10 +19,6 @@ fn every_refusal() -> Vec<Refusal> {
             provenance: Provenance::Declared,
             segment: 0,
         },
-        TrackRefusal::TooSteep {
-            segment: 0,
-            grade: 0.0,
-        },
         TrackRefusal::TooSharp {
             vertex: 0,
             degrees: 0.0,
@@ -117,7 +113,7 @@ fn the_design_examples_use_the_strings_it_names() {
     assert_eq!(id("TrainOnTrack"), (423, Fit::Same));
     assert_eq!(id("InWater").0, 737);
     // What the original does not express stays the client's own.
-    for reason in ["CrossesFootprint", "TooSteep", "OutsideMap"] {
+    for reason in ["CrossesFootprint", "OutsideMap"] {
         assert!(matches!(message(reason).unwrap().source, Source::Own(_)));
     }
 }

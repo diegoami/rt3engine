@@ -10,8 +10,8 @@ use engine::session::{
     Refusal, ReplayError, SaveConsistMode, Session, SessionOrder, SessionRules, TimedOrder,
 };
 use engine::track::{
-    BuildTrackPath, Contact, Footprint, Join, Provenance, Refusal as TrackRefusal, SnapTarget,
-    TargetKind, TrackSite, TrackWorld, WorldPoint,
+    grade_band, steepest_grade, BuildTrackPath, Contact, Footprint, GradeBand, Join, Provenance,
+    Refusal as TrackRefusal, SnapTarget, TargetKind, TrackSite, TrackWorld, WorldPoint, RED_GRADE,
 };
 use engine::world::World;
 use rt3_kit::rail::{TrackGraph, TrackPiece};
@@ -260,6 +260,26 @@ fn the_synthetic_path_between_the_stations_is_applied() {
     ));
 }
 
+/// Milestone 10, claim C6: the declared grade refusal is gone. The slope
+/// north of z = 2500 rises half a unit a unit, 50 %: a path up it is
+/// accepted, and its grade is measured and banded red, where milestone 9
+/// refused it as `TooSteep`.
+#[test]
+fn a_path_over_steep_ground_is_accepted_and_banded_red() {
+    let mut session = session();
+    let points = [CHAIN_END, [1090.0, 2900.0]];
+    let grade = steepest_grade(points[0], points[1], &session.track_world());
+    assert!(grade > RED_GRADE, "{grade}");
+    assert_eq!(grade_band(grade), GradeBand::Red);
+    session
+        .apply(build(&points, [chain_end(3), None]))
+        .expect("a steep path is not refused for its grade");
+    assert_eq!(session.network().paths(), &[points.to_vec()]);
+    // A flat one is green, a gentle one yellow, with the same rule.
+    assert_eq!(grade_band(0.0), GradeBand::Green);
+    assert_eq!(grade_band(0.03), GradeBand::Yellow);
+}
+
 #[test]
 fn each_refusal_reason_changes_nothing() {
     let mut session = session();
@@ -276,10 +296,6 @@ fn each_refusal_reason_changes_nothing() {
         (
             build(&[A1, B0], [station(0, 1), station(1, 0)]),
             "CrossesFootprint",
-        ),
-        (
-            build(&[CHAIN_END, [1090.0, 2900.0]], [chain_end(3), None]),
-            "TooSteep",
         ),
         (
             build(&[A1, V, [700.0, 1300.0]], [station(0, 1), None]),

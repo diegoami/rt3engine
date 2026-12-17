@@ -83,7 +83,6 @@ pub const TABLE: &[Message] = &[
         "the original refuses a track that begins or ends in water; the engine refuses a point anywhere in water",
     ),
     own("CrossesFootprint", "The track crosses a building"),
-    own("TooSteep", "The track is too steep"),
     own("TooSharp", "The track bends too sharply"),
     own("TooShort", "The track is too short"),
     own("TooLong", "The track is too long"),

@@ -51,7 +51,7 @@ collection (`session_scene::SavedTrack::from_collection`).
 | `DOUBLE_CLICK_MS` | 400 ms | a second click this soon after the first (release to release) and within 8 px completes a double click |
 | `SNAP_RADIUS_PX` | 16 px | a click this close to a target snaps to the nearest |
 | `MAX_TURN_DEGREES` | 45° | sharpest turn at a vertex (`TooSharp`) |
-| `MAX_GRADE` | 5 % | steepest grade between consecutive samples (`TooSteep`), red above it |
+| `RED_GRADE` | 5 % | red above it; since milestone 10 claim C6 a band only, never a refusal (formerly `MAX_GRADE` and `TooSteep`) |
 | `EASY_GRADE` | 2 % | green up to it, yellow above |
 | sample spacing | `BUILD_STEP_UNITS` (30 units) | grade samples along each segment |
 | zoom levels | Z0 1 or 2, Z1 8, Z2 32 (default), Z3 64 px per cell; since 2026-12-16 also Z4 128 and Z5 256 (milestone 10 C1, [raster3d-v1](raster3d-v1.md)) | pixel thresholds become world units as `92 / px_per_cell` per px |
@@ -117,8 +117,7 @@ collection (`session_scene::SavedTrack::from_collection`).
 - **Validation**, first failing rule wins, in the design's table order:
   `OutsideMap` (any point), `InWater` (start or end), `CrossesFootprint`
   (a segment touches a footprint polygon, edges included, or lies inside
-  it), `TooSteep` (heights sampled at most 30 units apart, so a steep
-  interval between flat ends counts), `TooSharp`, `TooShort` / `TooLong`,
+  it), `TooSharp`, `TooShort` / `TooLong`,
   `SelfOverlap` (non-adjacent segments touch), `Unconnected` (no end
   joins, including when one end is an interior contact),
   `JunctionUnsupported` (an end on an interior contact),
@@ -227,7 +226,7 @@ close it is, or the client's own English:
 |---|---|
 | Same condition (`Fit::Same`) | `NoCompany` 335, `TrainOnTrack` 423, and the labels `UndoTip` 2044, `UndoLabel` 3451, `RotateMapClockwise` 1803, `RotateMapCounterclockwise` 1804, `RadarClick` 1783, `GradeLegend` 2857, `RotateBuildingAuto` 2207, `RotateBuildingKeys` 2208 |
 | Nearest original (`Fit::Near`) | `InWater` 737 (the original refuses a track that begins or ends in water), `Unconnected` 2575 (the original lets a first track stand alone), `TooFewStops` and `StopsOnDifferentChains` 1355 (worded for buying a train), `StopNotOnChain` 3091 |
-| The client's own (`Source::Own`) | `OutsideMap`, `CrossesFootprint`, `TooSteep`, `TooSharp`, `TooShort`, `TooLong`, `SelfOverlap`, `JunctionUnsupported`, `LoopUnsupported`, `JoinMismatch`, `HorizonNotRaised`, `NothingToRemove`, `UnknownTrain`, `RepeatedStop`, `BadLocomotiveName`, `BadCarName` |
+| The client's own (`Source::Own`) | `OutsideMap`, `CrossesFootprint`, `TooSharp`, `TooShort`, `TooLong`, `SelfOverlap`, `JunctionUnsupported`, `LoopUnsupported`, `JoinMismatch`, `HorizonNotRaised`, `NothingToRemove`, `UnknownTrain`, `RepeatedStop`, `BadLocomotiveName`, `BadCarName` |
 
 The table holds ids and the client's own strings only; the original text is
 read from the installation at run time and is never committed. The strings

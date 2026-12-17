@@ -98,6 +98,8 @@ and the pair `init --map` writes (M10 C4) are in
 The `BuildStation` order, the Station tool, the declared station rules and
 the first connection between two built stations (M10 C5) are in
 [m10-stations-v1.md](m10-stations-v1.md).
+The removal of the grade refusal, the declared route search and its result
+on *Go West!* (M10 C6) are in [m10-grade-v1.md](m10-grade-v1.md).
 What the shipped placements say about a footprint sample's size (an upper
 bound, and a contradiction of the declared extents) is in
 [building-extent-bound-v1.md](building-extent-bound-v1.md).

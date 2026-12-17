@@ -1,0 +1,70 @@
+# No grade refusal, and a route across *Go West!* (v1)
+
+Claim level: the **basis** is read from the original's strings and measured
+on its own track ([track-refusals-v1.md](track-refusals-v1.md),
+[track-limits-corpus-v1.md](track-limits-corpus-v1.md)); the **removal** is
+the milestone's recommended default of an owner decision that is still
+pending ([milestones.md](../milestones.md), M10 decisions table); the
+**route search** is declared. Established 2026-12-17, milestone 10 claim C6,
+issue [#283](https://github.com/diegoami/rt3engine/issues/283). Implemented
+in `crates/engine/src/track.rs` and `crates/engine/src/route.rs`; checked by
+`engine/tests/track_orders.rs`, `engine/tests/route.rs`,
+`client-core/tests/track_tool.rs` and the install-backed
+`rt3ctl/tests/route_go_west.rs`.
+
+## What changed
+
+- `Refusal::TooSteep` is gone. A draft and a `BuildTrackPath` are never
+  refused for their grade. The other refusals and their order are unchanged:
+  `OutsideMap`, `InWater`, `CrossesFootprint`, `TooSharp`, `TooShort`,
+  `TooLong`, `SelfOverlap`, `Unconnected`, `JunctionUnsupported`,
+  `LoopUnsupported`, `JoinMismatch`.
+- The grade is still measured (`steepest_grade`: heights sampled at most 30
+  units apart along each segment), shown as a percentage (the window title's
+  *draft grade*) and banded: green up to 2 %, yellow up to 5 %, red above
+  `RED_GRADE` (formerly `MAX_GRADE`, a refusal threshold). The path is drawn
+  in its bands in 2D and 3D.
+- The wording table of the client no longer has `TooSteep`.
+
+**Player-visible consequence (gap G8).** Steep track can be built anywhere
+the other rules allow. Trains do not slow on a grade, and track costs
+nothing (declared in this release); the original colours steep track red,
+charges for it and slows trains on it
+([track-refusals-v1.md](track-refusals-v1.md)).
+
+## The declared route search
+
+`engine::route::find_route(world, from, to)` is an A* search on a lattice
+of one terrain cell (92 units) in the eight compass directions, so every turn
+is 0 or 45 degrees. Every vertex and the midpoint of every segment is on the
+map and out of water, and no segment crosses a footprint; a segment costs its
+length times `1 + 20 × grade`. It is a planning aid: it plays no part in any
+order, and the session judges the path it returns as it judges any other.
+
+## *Go West!*
+
+From a station serving Boston to one serving Buffalo (stations built by
+`BuildStation` on the first legal point around each city's marker), 2026-12-17:
+
+| What | Value |
+|---|---|
+| straight distance | 31,155 world units |
+| route | 119 vertices, 46,762 units (1.5 times the straight line), found in about 1.4 s in a debug build |
+| steepest segment | 73.9 % |
+| segments above 20 % | eight (21.1, 23.2, 24.8, 27.7, 35.8, 40.0, 63.9 and 73.9 %), all above the 5 % the refusal allowed |
+| session | the pair takes the path (`BuildTrackPath` between the two stations' connection points) and both stations are on one chain |
+
+The search weighs grade, and raising the weight (100, 400) lengthens the
+route to 48,377 and 49,494 units and leaves the steepest segment at 73.9 %:
+the ranges between Boston and Buffalo have no gentler crossing on this
+lattice. With the refusal, *Go West!* could not be completed; without it a
+connected path exists. This matches the 2026-12-16 probe (no route below
+about 20 %).
+
+## Open
+
+- Whether the original's track tool refuses silently for grade in a case this
+  does not cover (an oracle session would settle it).
+- The original's cost and speed on a grade (gap G8).
+- The owner's decision on removing the refusal, which the work follows by
+  default.
