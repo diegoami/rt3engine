@@ -68,6 +68,34 @@ export PATH="$HOME/tools/bin:$PATH"
 export RT3_HOME="/mnt/c/Program Files/GOG Galaxy/Games/Railroad Tycoon 3"
 ```
 
+### The second host: Windows with WSL2 (2026-12-17)
+
+The owner's other machine ([0004](decisions/0004-windows-companion.md),
+`m9-windows-run.md` in the evidence) has the same tools in different places,
+and two things do not work as above:
+
+- In its WSL2 (Ubuntu), Ghidra 12.2 is `~/tools/ghidra_12.2_PUBLIC` and JDK
+  25 is `~/tools/jdk-25.0.5.1+2`; there is no `~/tools/bin`, and `make` is
+  `/usr/bin/make`. Its rclone has no `rt3drive` remote: the Drive is reached
+  with the Windows rclone (`%LOCALAPPDATA%\Programs\rclone`), which has it —
+  `rclone copy rt3drive:rt3engine/ghidra/rt3engine .cache\ghidra\rt3engine`
+  pulls the Ghidra project.
+- That checkout has `core.autocrlf=true`, so every shell script in the
+  working tree has CRLF line endings and `tools/ghidra/headless.sh` fails
+  under WSL (`set: Illegal option -`). Run what it does by hand there: copy
+  the project out of the repository (Ghidra refuses a path with a directory
+  starting with `.`), `export JAVA_TOOL_OPTIONS=-Duser.name=diego`, and
+
+  ```sh
+  "$HOME/tools/ghidra_12.2_PUBLIC/support/analyzeHeadless" ~/ghidra-rt3-project rt3 \
+    -process RT3.exe -noanalysis -readOnly \
+    -scriptPath /mnt/c/<checkout>/tools/ghidra -postScript <Script.java> <args>
+  ```
+
+  The project copy is made with
+  `cp -r .cache/ghidra/rt3engine ~/ghidra-rt3-project` from the checkout.
+  A Linux checkout, as in a cloud session, runs the script as it is.
+
 ## Conventions
 
 - **Capture-lock coordination (2026-11-23):** before booting the

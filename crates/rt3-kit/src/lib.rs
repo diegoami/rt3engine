@@ -8,6 +8,7 @@
 //! | --- | --- | --- |
 //! | `pk4` | `Data/{2D,3D,Sound}/*.PK4` packed asset archives | milestone 1 |
 //! | `three_dp` | the `.3dp` models inside `Data/3D/*.PK4` | milestone 10 |
+//! | `vehicle` | the models a vehicle type's `.car` record names, as the executable names them | milestone 10 |
 //! | `typed` | `CargoTypes/*.cty`, `BuildingTypes/*.bty`+`.bca`, `EngineTypes/*.car`+`.lco`, `TreeTypes.txt`, `AirplaneTypes.txt` | milestone 2 |
 //! | `config` | `Data/Configuration/*.cfg` | milestone 2 |
 //! | `language` | `Data/Language/RT3.lng` | milestone 2 |
@@ -56,4 +57,5 @@ pub mod terrain;
 pub mod three_dp;
 pub mod tiles;
 pub mod typed;
+pub mod vehicle;
 pub mod win;

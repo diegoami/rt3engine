@@ -22,14 +22,23 @@
 //! log pair (`rt3ctl`'s `SessionStore`).
 
 use client_core::input::InputEvent;
-use client_core::scene::{self, PlayerPathInput, Scene};
-use client_core::session_scene::{scene_input, segment_grades, SavedTrack};
+use client_core::scene::{
+    self, local_x_axis, vehicles_of, Beside, BuildingKind, Model, ModelInput, PlayerPathInput,
+    Scene, SceneInput, FIXED_PER_UNIT,
+};
+use client_core::session_scene::{scene_input, segment_grades, SavedTrack, COMPETITOR_TRAIN_ID};
 use client_core::view::ViewState;
 use client_core::{ClientCore, Tool, WorldPoint};
 use engine::session::{Refusal as SessionRefusal, Session, SessionOrder, StationPlace, TimedOrder};
 use engine::track::{grade_band, GradeBand};
 
-use crate::{draw_in, ground, key_event, HostKey, Poll, Projection, Translator, ViewError};
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use crate::{
+    assets::{Assets, VehicleModel},
+    draw_in, ground, key_event, HostKey, Poll, Projection, Translator, ViewError,
+};
 use client_core::scene::TerrainLayer;
 use raster2d::Frame;
 
@@ -72,6 +81,10 @@ pub struct SessionHost {
     /// The session's terrain as the scene draws it, for the 3D view's ray
     /// cast. A session's terrain does not change, so it is read once.
     terrain: Option<TerrainLayer>,
+    /// The original's models the 3D view draws over the session's trains
+    /// and stations (milestone 10 claim C3), read once from the
+    /// installation. `None` keeps the declared geometry.
+    assets: Option<Rc<Assets>>,
     /// How many of the core's drafts the session has been given.
     applied: usize,
     /// The last order the session refused after the core drafted it, until
@@ -138,6 +151,7 @@ impl SessionHost {
             height,
             projection: Projection::Planar,
             terrain,
+            assets: None,
             applied: 0,
             session_refusal: None,
             sink: None,
@@ -156,6 +170,137 @@ impl SessionHost {
     pub fn with_projection(mut self, projection: Projection) -> SessionHost {
         self.projection = projection;
         self
+    }
+
+    /// Draws the session's trains and stations with the original's models
+    /// in the 3D view (milestone 10 claim C3), from `assets`.
+    pub fn with_assets(mut self, assets: Rc<Assets>) -> SessionHost {
+        self.assets = Some(assets);
+        self
+    }
+
+    /// Whether the 3D view draws the original's models.
+    pub fn models_loaded(&self) -> bool {
+        self.assets.is_some()
+    }
+
+    /// The original's models placed over the session's trains and stations
+    /// (claim C3): each model of each covered train with its origin behind
+    /// its vehicle's front by the type's own front coupler, the tender
+    /// behind the engine, facing along the line and with its wheels on the
+    /// rail; each station at its footprint's centre, turned as the
+    /// footprint is and standing on the lowest ground under it, with the
+    /// model of its saved building type or the default station's.
+    fn placed(
+        &self,
+        input: &SceneInput,
+        trains: &[(usize, Vec<Rc<VehicleModel>>)],
+    ) -> Vec<ModelInput> {
+        let Some(assets) = &self.assets else {
+            return Vec::new();
+        };
+        let ground = |at: WorldPoint| {
+            self.terrain
+                .as_ref()
+                .and_then(|terrain| raster3d::ground_at(terrain, at[0], at[1]))
+                .unwrap_or(0.0)
+        };
+        let mut models = Vec::new();
+        for train in &input.trains {
+            let Some(covered) = trains.iter().find(|(id, _)| *id == train.id) else {
+                continue;
+            };
+            for (vehicle, model) in vehicles_of(train).into_iter().zip(&covered.1) {
+                let Some((front, _)) = model.couplers else {
+                    continue;
+                };
+                let mut placed = vec![(Rc::clone(model), front)];
+                if let Some((tender, behind)) = &model.tender {
+                    placed.push((Rc::clone(tender), front + behind));
+                }
+                for (model, from_front) in placed {
+                    let Some((at, along)) = vehicle.pose_at(&train.centre_line, from_front) else {
+                        continue;
+                    };
+                    models.push(ModelInput {
+                        beside: Beside::Train { id: train.id },
+                        model: Rc::clone(&model.model),
+                        at,
+                        // The wheels' bottom on the rail, which the view
+                        // draws this far over the ground.
+                        base: ground(at) + raster3d::TRACK_LIFT as f64 - model.lowest,
+                        along,
+                    });
+                }
+            }
+        }
+        let types: HashMap<usize, &str> = self
+            .session
+            .track_site()
+            .footprints
+            .iter()
+            .map(|footprint| (footprint.slot, footprint.building_type.as_str()))
+            .collect();
+        for footprint in input
+            .footprints
+            .iter()
+            .filter(|footprint| footprint.kind == BuildingKind::Station)
+        {
+            // The saved type's model, else the default station's.
+            let model = types
+                .get(&footprint.slot)
+                .and_then(|building_type| assets.building_of(building_type));
+            let Some(model) = model else {
+                continue;
+            };
+            // The footprint's local Z, a quarter turn from its local X.
+            let x_axis = local_x_axis(footprint.heading);
+            let along = [-x_axis[1], x_axis[0]];
+            models.push(ModelInput {
+                beside: Beside::Footprint {
+                    slot: footprint.slot,
+                },
+                model: Rc::clone(model),
+                at: footprint.centre,
+                base: self.lowest_ground(model, footprint.centre, x_axis, along),
+                along,
+            });
+        }
+        models
+    }
+
+    /// The lowest ground under a model placed at `at` with the axes given:
+    /// under its centre and under the four corners of its box, or 0 when
+    /// none of them is on the map.
+    fn lowest_ground(
+        &self,
+        model: &Model,
+        at: WorldPoint,
+        x_axis: WorldPoint,
+        along: WorldPoint,
+    ) -> f64 {
+        let Some(terrain) = &self.terrain else {
+            return 0.0;
+        };
+        let Some(box_) = model.bounds() else {
+            return 0.0;
+        };
+        let [[x0, y0, _], [x1, y1, _]] =
+            box_.map(|corner| corner.map(|steps| steps as f64 / FIXED_PER_UNIT as f64));
+        [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+            .into_iter()
+            .map(|[x, y]| {
+                [
+                    at[0] + x_axis[0] * x + along[0] * y,
+                    at[1] + x_axis[1] * x + along[1] * y,
+                ]
+            })
+            .chain([at])
+            .filter_map(|point| raster3d::ground_at(terrain, point[0], point[1]))
+            .fold(None, |lowest: Option<f64>, height| {
+                Some(lowest.map_or(height, |lowest| lowest.min(height)))
+            })
+            .unwrap_or(0.0)
     }
 
     /// The view the frame is drawn in.
@@ -499,7 +644,50 @@ impl SessionHost {
                 });
             }
         }
+        // The trains the models cover in full take the original's own
+        // lengths, coupled; then every model is placed.
+        let trains = self.covered();
+        for train in &mut input.trains {
+            if let Some((_, models)) = trains.iter().find(|(id, _)| *id == train.id) {
+                train.lengths = models.iter().filter_map(|model| model.length()).collect();
+            }
+        }
+        input.models = self.placed(&input, &trains);
         scene::build(&input)
+    }
+
+    /// The model of every vehicle of each train in the session that the
+    /// assets cover in full — the locomotive by its name, each car by its
+    /// display name, each with its couplers — beside the train's id. A
+    /// train with a vehicle the installation has no model for is left out
+    /// and keeps the declared geometry. None without assets.
+    fn covered(&self) -> Vec<(usize, Vec<Rc<VehicleModel>>)> {
+        let Some(assets) = &self.assets else {
+            return Vec::new();
+        };
+        let mut trains = Vec::new();
+        for (id, train) in [
+            (self.session.player_train_id(), self.session.player_train()),
+            (COMPETITOR_TRAIN_ID, self.session.competitor_train()),
+        ] {
+            let Some(train) = train else {
+                continue;
+            };
+            let found = (|| {
+                let mut models = vec![assets.vehicle(&train.consist.locomotive)?];
+                for car in &train.consist.cars {
+                    models.push(assets.vehicle(car)?);
+                }
+                models
+                    .iter()
+                    .all(|model| model.length().is_some())
+                    .then_some(models)
+            })();
+            if let Some(models) = found {
+                trains.push((id, models));
+            }
+        }
+        trains
     }
 
     /// The steepest grade of the Track tool's draft up to the pointer, as a

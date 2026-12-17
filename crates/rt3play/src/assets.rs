@@ -1,0 +1,475 @@
+//! The original's models for the 3D view (milestone 10 claim C3;
+//! `docs/evidence/m10-assets-v1.md`): read from the installation as the
+//! executable reads them, turned into the scene's fixed point, and placed
+//! by the host. This is the one place the window host reads the
+//! installation's models and textures; a session whose installation lacks
+//! them keeps the declared geometry.
+//!
+//! **The rules** are [`rt3_kit::vehicle`]'s, read from the executable
+//! (`docs/evidence/rt3-exe-assets-v1.md`): a vehicle type is a `.car`
+//! record; its body, trucks and wheel sets are named from the record's
+//! `id`, its texture's family chosen from `short` and `id`, and its coupler
+//! and wheel-set points read from two models that hold points, not shape. A
+//! building type is a `.bty` record: the model `<names[2]>_body.3dp` and
+//! the texture family `names[4]` (a rule of the data: 190 of 190 types; the
+//! executable's building loader was not located). A tender is the record of
+//! kind 3 whose `id` is its engine's with the last `L` turned to `T` (a
+//! rule of the data: every tender has one).
+//!
+//! Each entry's first mesh is drawn, its faces as wound, its vertices as
+//! stored: the executable turns each vertex about the mesh's origin and
+//! swaps two axes on load, which for a part drawn unturned is the same
+//! place.
+
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+use std::rc::Rc;
+
+use client_core::scene::{to_fixed, Model, Texture, FIXED_PER_UNIT, TEXTURE_FIXED_PER_UNIT};
+use rt3_kit::dds;
+use rt3_kit::pk4::Pk4Archive;
+use rt3_kit::three_dp::{self, Mesh};
+use rt3_kit::typed::{scan_family, BuildingType, CarType};
+use rt3_kit::vehicle::{self, LOCOMOTIVE_KIND, TENDER_KIND};
+
+/// The archive of models, and the archives of textures, under an
+/// installation's `Data/3D`.
+const MODELS: &str = "Data/3D/rt3_3DPF.PK4";
+const TEXTURES: [&str; 2] = ["rt3_DDSF.PK4", "rt3_DDSW.PK4"];
+
+/// The station drawn for a station whose saved building type has no record
+/// of its own.
+pub const DEFAULT_STATION: &str = "ClpbrdStationSml";
+
+/// The model of one vehicle type, as the host places it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VehicleModel {
+    /// The body with its wheel sets, merged: every part's vertices are in
+    /// the vehicle's own frame.
+    pub model: Rc<Model>,
+    /// The least height of the merged geometry: the wheels' bottom, which
+    /// the host sets on the rail.
+    pub lowest: f64,
+    /// Where the front and the rear couplers stand from the model's origin,
+    /// along the vehicle (`+` forward): the two points of the type's
+    /// `LengthPoint`. `None` for a type without one.
+    pub couplers: Option<(f64, f64)>,
+    /// The tender, when the type has one: its model, and how far behind
+    /// this model's origin its origin stands on a straight line (the
+    /// engine's rear coupler and the tender's front one meet).
+    pub tender: Option<(Rc<VehicleModel>, f64)>,
+}
+
+impl VehicleModel {
+    /// How far the vehicle reaches from its front coupler to its rear one,
+    /// the tender included; `None` without the points.
+    pub fn length(&self) -> Option<f64> {
+        let (front, rear) = self.couplers?;
+        Some(match &self.tender {
+            Some((tender, behind)) => front + behind - tender.couplers?.1,
+            None => front - rear,
+        })
+    }
+
+    /// The model's own reach, front coupler to rear.
+    pub fn span(&self) -> Option<f64> {
+        self.couplers.map(|(front, rear)| front - rear)
+    }
+}
+
+/// The archives under an installation, with their entries by lower-case
+/// name.
+struct Archives {
+    models: Pk4Archive,
+    model_index: HashMap<String, usize>,
+    textures: Vec<Pk4Archive>,
+    /// Every entry's name, lower case, in every archive of `Data/3D`: what
+    /// the executable's tests of a name ask.
+    names: HashSet<String>,
+}
+
+impl Archives {
+    fn open(root: &Path) -> Option<Archives> {
+        let models = Pk4Archive::open(&root.join(MODELS)).ok()?;
+        let model_index = by_name(&models);
+        let mut textures = Vec::new();
+        let mut names: HashSet<String> = model_index.keys().cloned().collect();
+        for archive in std::fs::read_dir(root.join("Data").join("3D")).ok()? {
+            let path = archive.ok()?.path();
+            let is_texture = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| TEXTURES.iter().any(|t| name.eq_ignore_ascii_case(t)));
+            let Ok(opened) = Pk4Archive::open(&path) else {
+                continue;
+            };
+            names.extend(
+                opened
+                    .entries()
+                    .iter()
+                    .map(|entry| entry.name.to_ascii_lowercase()),
+            );
+            if is_texture {
+                textures.push(opened);
+            }
+        }
+        if textures.is_empty() {
+            return None;
+        }
+        Some(Archives {
+            models,
+            model_index,
+            textures,
+            names,
+        })
+    }
+
+    /// Whether any archive holds an entry of this name, either case.
+    fn opens(&self, name: &str) -> bool {
+        self.names.contains(&name.to_ascii_lowercase())
+    }
+
+    /// The entry of the model archive, when there is one.
+    fn model(&self, name: &str) -> Option<three_dp::Model> {
+        let index = *self.model_index.get(&name.to_ascii_lowercase())?;
+        let bytes = self.models.read(&self.models.entries()[index]).ok()?;
+        three_dp::read(&bytes).ok()
+    }
+
+    /// The first mesh of a model of the model archive, the one that is
+    /// drawn.
+    fn first_mesh(&self, name: &str) -> Option<Mesh> {
+        self.model(name)?.meshes().next().cloned()
+    }
+
+    /// The images of a texture family: `<family>_A.dds`, `_B`, and so on
+    /// while the archive holds them, the largest first, decoded.
+    fn texture(&self, family: &str) -> Option<Texture> {
+        let mut levels = Vec::new();
+        for letter in 'A'..='H' {
+            let wanted = format!("{}_{letter}.dds", family).to_ascii_lowercase();
+            let decoded = self.textures.iter().find_map(|archive| {
+                let entry = archive
+                    .entries()
+                    .iter()
+                    .find(|entry| entry.name.to_ascii_lowercase() == wanted)?;
+                let bytes = archive.read(entry).ok()?;
+                let (header, rgba) = dds::decode(&bytes)?;
+                (header.width == header.height).then_some((header.width, rgba))
+            });
+            match decoded {
+                Some(level) => levels.push(level),
+                None => break,
+            }
+        }
+        Texture::new(levels)
+    }
+}
+
+/// An archive's entries by their names in lower case.
+fn by_name(archive: &Pk4Archive) -> HashMap<String, usize> {
+    archive
+        .entries()
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| (entry.name.to_ascii_lowercase(), index))
+        .collect()
+}
+
+/// A texture coordinate as the scene keeps it.
+fn texel(value: f32) -> i64 {
+    let value = (f64::from(value) * TEXTURE_FIXED_PER_UNIT as f64).round();
+    if value.is_finite() {
+        value as i64
+    } else {
+        0
+    }
+}
+
+/// Meshes in the decoded layout as one model in the scene's: the positions
+/// in fixed point, the corners as they are, and the coordinates in fixed
+/// point; the first mesh stands for the rest, which are its coarser
+/// levels.
+pub fn merged(meshes: &[Mesh], texture: Texture) -> Option<Model> {
+    let mut positions = Vec::new();
+    let mut corners = Vec::new();
+    let mut uv = Vec::new();
+    for mesh in meshes {
+        let base = positions.len() as u32;
+        positions.extend(
+            mesh.positions
+                .iter()
+                .map(|position| position.map(|value| to_fixed(f64::from(value)))),
+        );
+        corners.extend(
+            mesh.faces
+                .iter()
+                .map(|face| face.corners.map(|corner| corner + base)),
+        );
+        uv.extend(
+            mesh.faces
+                .iter()
+                // The coordinates are used as stored: `v` runs down the
+                // image, as it does for the original's renderer. The wheel
+                // quad of `PlanetL_bogie1` samples (0.79, 0.38), the place
+                // of the small orange wheel in its atlas counted from the
+                // top; turned over it lands on a riveted plate (the
+                // evidence).
+                .map(|face| face.uv.map(|[u, v]| [texel(u), texel(v)])),
+        );
+    }
+    Model::new(positions, corners, uv, texture)
+}
+
+/// The original's models a session's 3D view draws.
+pub struct Assets {
+    archives: Archives,
+    /// Every `.car` record.
+    cars: Vec<CarType>,
+    /// The vehicle types built so far, by the record's `id` in lower case:
+    /// a type is built the first time a train names it, since each takes a
+    /// texture of its own.
+    vehicles: RefCell<HashMap<String, Rc<VehicleModel>>>,
+    /// A building's model by the `.bty` record's name, in lower case: the
+    /// types the session names, and the default station.
+    pub buildings: HashMap<String, Rc<Model>>,
+}
+
+impl Assets {
+    /// Opens the installation's archives and catalogues, and reads a model
+    /// for each building type in `buildings` and for the default station.
+    /// `None` when an archive or a catalogue is missing: the view then
+    /// keeps the declared geometry. A building type without a record, a
+    /// model or a texture is left out.
+    pub fn load(root: &Path, buildings: &[String]) -> Option<Assets> {
+        let archives = Archives::open(root)?;
+        let cars = scan_family(
+            &root.join("Data").join("EngineTypes"),
+            "car",
+            CarType::parse,
+        );
+        let types = scan_family(
+            &root.join("Data").join("BuildingTypes"),
+            "bty",
+            BuildingType::parse,
+        );
+        if !cars.failures.is_empty() || !types.failures.is_empty() {
+            return None;
+        }
+        let mut wanted: Vec<String> = buildings.to_vec();
+        wanted.push(DEFAULT_STATION.to_string());
+        let mut loaded = HashMap::new();
+        for building_type in wanted {
+            let key = building_type.to_ascii_lowercase();
+            if loaded.contains_key(&key) {
+                continue;
+            }
+            let Some((_, record)) = types.records.iter().find(|(_, record)| {
+                [0, 2]
+                    .iter()
+                    .any(|at| record.names[*at].eq_ignore_ascii_case(&building_type))
+            }) else {
+                continue;
+            };
+            let Some(model) = building(&archives, &record.names[2], &record.names[4]) else {
+                continue;
+            };
+            loaded.insert(key, Rc::new(model));
+        }
+        Some(Assets {
+            archives,
+            cars: cars.records.into_iter().map(|(_, record)| record).collect(),
+            vehicles: RefCell::new(HashMap::new()),
+            buildings: loaded,
+        })
+    }
+
+    /// The model of the vehicle type a train's locomotive or car names — by
+    /// the record's `id` (a session booted from a save uses it), its
+    /// display name or its `.lco` reference, either case, the first record
+    /// that answers — built on first use. `None` for a name no record of
+    /// the installation answers to, or a type without a body.
+    pub fn vehicle(&self, name: &str) -> Option<Rc<VehicleModel>> {
+        let record = self.car_record(name)?;
+        let key = record.id_name.to_ascii_lowercase();
+        if let Some(found) = self.vehicles.borrow().get(&key) {
+            return Some(Rc::clone(found));
+        }
+        let built = Rc::new(self.built(record)?);
+        self.vehicles.borrow_mut().insert(key, Rc::clone(&built));
+        Some(built)
+    }
+
+    /// The record a train's vehicle names: the first whose `id`, display
+    /// name or `.lco` reference is the name, either case.
+    fn car_record(&self, name: &str) -> Option<&CarType> {
+        self.cars.iter().find(|record| {
+            record.id_name.eq_ignore_ascii_case(name)
+                || record.display_name.eq_ignore_ascii_case(name)
+                || record.lco_name.eq_ignore_ascii_case(name)
+        })
+    }
+
+    /// The model of a building type: its own, else the default station's.
+    pub fn building_of(&self, building_type: &str) -> Option<&Rc<Model>> {
+        self.buildings
+            .get(&building_type.to_ascii_lowercase())
+            .or_else(|| self.buildings.get(&DEFAULT_STATION.to_ascii_lowercase()))
+    }
+
+    /// How many vehicle types are built so far.
+    pub fn vehicles_built(&self) -> usize {
+        self.vehicles.borrow().len()
+    }
+
+    /// Builds a record's type, its tender behind it when it has one and
+    /// both have their points.
+    fn built(&self, record: &CarType) -> Option<VehicleModel> {
+        let id = &record.id_name;
+        let opens = |name: &str| self.archives.opens(name);
+        let parts = vehicle::Parts::of(id, opens);
+        if !parts.body {
+            return None;
+        }
+        let family = vehicle::texture_family(id, Some(&record.short_name), opens);
+        let mut meshes = vec![self.archives.first_mesh(&vehicle::body(id))?];
+        for n in 1..=parts.trucks {
+            meshes.push(self.archives.first_mesh(&format!("{id}_Truck{n}.3dp"))?);
+        }
+        for n in 1..=parts.wheel_sets {
+            let found = self
+                .archives
+                .first_mesh(&format!("{id}_Bogie{n}.3dp"))
+                .or_else(|| self.archives.first_mesh(&format!("{id}_Boggie{n}.3dp")))?;
+            meshes.push(found);
+        }
+        let model = Rc::new(merged(&meshes, self.archives.texture(&family)?)?);
+        let lowest = model
+            .bounds()
+            .map(|[[_, _, low], _]| f64::from(low as i32) / FIXED_PER_UNIT as f64)
+            .unwrap_or(0.0);
+        let couplers = self
+            .archives
+            .model(&vehicle::point_model(id, "LengthPoint"))
+            .and_then(|model| vehicle::points(&model))
+            .map(|(front, rear)| (f64::from(front), f64::from(rear)));
+        let mut own = VehicleModel {
+            model,
+            lowest,
+            couplers,
+            tender: None,
+        };
+        if record.flag == LOCOMOTIVE_KIND {
+            let found = vehicle::tender_id(id).and_then(|wanted| {
+                self.cars.iter().find(|other| {
+                    other.flag == TENDER_KIND && other.id_name.eq_ignore_ascii_case(&wanted)
+                })
+            });
+            if let Some(tender) = found {
+                let tender = Rc::new(self.built(tender)?);
+                let ((_, rear), (tender_front, _)) = (own.couplers?, tender.couplers?);
+                own.tender = Some((tender, -rear + tender_front));
+            }
+        }
+        Some(own)
+    }
+}
+
+/// A building type's model: `<names[2]>_body.3dp` with the texture chain of
+/// `names[4]`.
+fn building(archives: &Archives, model: &str, family: &str) -> Option<Model> {
+    let mesh = archives.first_mesh(&format!("{model}_body.3dp"))?;
+    merged(&[mesh], archives.texture(family)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rt3_kit::three_dp::Face;
+
+    fn face(corners: [u32; 3], uv: [[f32; 2]; 3]) -> Face {
+        Face {
+            corners,
+            normals: [[0.0, 1.0, 0.0]; 3],
+            uv,
+            material: 0,
+        }
+    }
+
+    fn mesh(positions: Vec<[f32; 3]>, faces: Vec<Face>) -> Mesh {
+        Mesh { positions, faces }
+    }
+
+    fn texture() -> Texture {
+        Texture::new(vec![(1, vec![255; 4])]).expect("a texture")
+    }
+
+    #[test]
+    fn parts_are_merged_in_their_own_frame_and_in_fixed_point() {
+        let body = mesh(
+            vec![[0.0, 0.0, 1.5], [1.25, -2.0, 0.0]],
+            vec![face([0, 1, 1], [[0.0, 0.0], [1.0, 0.0], [0.5, 42.25]])],
+        );
+        let bogie = mesh(
+            vec![[-3.0, -4.0, 0.0]],
+            vec![face([0, 0, 0], [[0.25, 0.75], [0.25, 0.75], [0.25, 0.75]])],
+        );
+        let whole = TEXTURE_FIXED_PER_UNIT;
+        let model = merged(&[body, bogie], texture()).expect("a model");
+        assert_eq!(
+            model.positions,
+            vec![[0, 0, 24], [20, -32, 0], [-48, -64, 0]]
+        );
+        assert_eq!(model.faces, vec![[0, 1, 1], [2, 2, 2]]);
+        // The coordinates are as stored, in fixed point.
+        assert_eq!(
+            model.uv,
+            vec![
+                [[0, 0], [whole, 0], [whole / 2, 42 * whole + whole / 4]],
+                [[whole / 4, whole * 3 / 4]; 3]
+            ]
+        );
+        assert_eq!(model.bounds(), Some([[-48, -64, 0], [20, 0, 24]]));
+        // A part without a mesh is not a model.
+        assert!(merged(&[], texture()).is_none());
+    }
+
+    #[test]
+    fn a_vehicle_reaches_from_its_front_coupler_to_its_tenders_rear() {
+        let model = Rc::new(
+            merged(&[mesh(vec![[0.0, 0.0, 0.0]], Vec::new())], texture()).expect("a model"),
+        );
+        let tender = VehicleModel {
+            model: Rc::clone(&model),
+            lowest: 0.0,
+            couplers: Some((7.0, -3.0)),
+            tender: None,
+        };
+        let engine = VehicleModel {
+            model: Rc::clone(&model),
+            lowest: 0.0,
+            couplers: Some((6.0, -10.0)),
+            tender: Some((Rc::new(tender), 17.0)),
+        };
+        // Front coupler to the engine's origin 6, on to the tender's origin
+        // 17 more, on to its rear coupler 3.
+        assert_eq!(engine.span(), Some(16.0));
+        assert_eq!(engine.length(), Some(26.0));
+        assert_eq!(
+            VehicleModel {
+                model,
+                lowest: 0.0,
+                couplers: None,
+                tender: None,
+            }
+            .length(),
+            None
+        );
+    }
+
+    #[test]
+    fn without_an_installation_there_are_no_assets() {
+        assert!(Assets::load(Path::new("no-such-installation"), &[]).is_none());
+    }
+}

@@ -49,6 +49,8 @@ const DEPTH_SHIFT: u32 = 56;
 /// Subpixels per pixel, as in `raster2d`.
 const SUB: i64 = raster2d::SUB;
 
+/// A projected vertex with a texture coordinate.
+pub(crate) use raster::Textured;
 /// A projected vertex: screen subpixels and depth.
 pub(crate) use raster::Vertex;
 

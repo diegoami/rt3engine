@@ -144,16 +144,26 @@ the nine tests fail, that one among them.
   is a reading (above), not something the files establish.
 - **Units and axes.** Positions are in the model's own units with `z` up
   (a station spans `z` 0 to 39.691, a locomotive body 1.183 to 17.605) and
-  `y` along it. What a unit is in world units is not established here.
-- **Which texture a model uses, and where its parts go**, is written in no
-  archive: the 18 archives hold entries of six extensions only — `dds`,
+  `y` along it. A model unit is a world unit to within about a tenth in the
+  middle, measured over 182 building types since this was first written:
+  [m10-assets-v1.md](m10-assets-v1.md). The original's reader makes every
+  vertex relative to the header's `origin` and swaps `y` and `z` on load, so
+  that in memory `y` is up ([rt3-exe-assets-v1.md](rt3-exe-assets-v1.md)).
+- **Which texture a model uses, and how its parts are named**, is written in
+  no archive: the 18 archives hold entries of six extensions only — `dds`,
   `3dp`, `imb`, `tga`, `wav` and `win` (`rt3ctl pk4 list --archive <file>`
-  lists an archive's entries). The family naming above is observed; the
-  binding is not.
-- **A light's six values and trailing three**, the header's `word` (always
-  1) and the `origin` of a mesh are read and not understood.
-- **Texture coordinates** run far outside 0 to 1, so textures tile; which
-  way `v` runs is not established.
+  lists an archive's entries). It is read from the executable since
+  2026-12-17: a vehicle type's parts are named from its `.car` record's
+  `id` and the texture's family chosen from its `short` and `id`; a
+  building type's from its `.bty` record
+  ([rt3-exe-assets-v1.md](rt3-exe-assets-v1.md)).
+- **A light's six values and trailing three** and the header's `word`
+  (always 1) are read and not understood; the `origin` is where a part is
+  placed and what it turns about (every body model's is 0).
+- **Texture coordinates** run far outside 0 to 1, so textures tile. The
+  vertical coordinate runs down the image, as stored, as it does for the
+  original's renderer: a wheel quad's coordinates land on the wheel
+  ([m10-assets-v1.md](m10-assets-v1.md)).
 - **The `*_anim.3dp` container** is not read.
 
 ## Reproduce

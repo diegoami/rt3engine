@@ -434,6 +434,7 @@ pub fn parse(text: &str) -> Result<Scenario, ScenarioError> {
                     fraction,
                     head_distance: None,
                     centre_line: line.points(3, "point")?,
+                    lengths: Vec::new(),
                     fallback: None,
                 });
             }

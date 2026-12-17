@@ -24,6 +24,7 @@ use client_core::view::ViewState;
 use client_core::{Tool, WorldPoint};
 use raster2d::{Camera, CameraError, Frame};
 
+pub mod assets;
 pub mod host;
 pub mod store;
 pub use host::{ActionError, OrderSink, SessionHost};

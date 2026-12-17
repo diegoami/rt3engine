@@ -342,6 +342,9 @@ pub fn placed_train(
         head_distance: Some(head),
         centre_line,
         vehicles,
+        // The declared geometry; the host that has the original's models
+        // gives the trains their own lengths.
+        lengths: Vec::new(),
         fallback,
     })
 }
@@ -414,6 +417,7 @@ pub fn scene_input(session: &Session, saved: &SavedTrack) -> SceneInput {
             .into_iter()
             .filter_map(|(id, train)| train_input(id, train.as_ref()?, saved))
             .collect(),
+        models: Vec::new(),
     }
 }
 

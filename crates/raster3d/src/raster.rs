@@ -24,6 +24,7 @@
 //! skipped. Which way round is the builder's convention
 //! ([`crate::mesh`]); here it is only the sign of the screen area.
 
+use client_core::scene::{Texture, TextureLevel, TEXTURE_FIXED_PER_UNIT};
 use raster2d::{Frame, Rgb, SUB};
 
 /// The largest subpixel coordinate the rasteriser works with (2⁴⁰, as in
@@ -54,9 +55,9 @@ const AMBIENT: f64 = 14.0;
 const DIFFUSE: f64 = 18.0;
 const LIGHT: [i128; 3] = [-5, 6, 5];
 
-/// Shades `base` by an outward surface `normal`, in any units. A zero
-/// normal leaves the colour as it is.
-pub fn shaded(base: Rgb, normal: [i128; 3]) -> Rgb {
+/// The shade of a surface with outward `normal`, in any units: a level of
+/// 32. A zero normal is fully lit.
+pub(crate) fn level(normal: [i128; 3]) -> i128 {
     let length = (normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]) as f64;
     let dot = normal[0] * LIGHT[0] + normal[1] * LIGHT[1] + normal[2] * LIGHT[2];
     let light = (LIGHT[0] * LIGHT[0] + LIGHT[1] * LIGHT[1] + LIGHT[2] * LIGHT[2]) as f64;
@@ -65,8 +66,18 @@ pub fn shaded(base: Rgb, normal: [i128; 3]) -> Rgb {
     } else {
         1.0
     };
-    let level = (AMBIENT + DIFFUSE * cosine).round() as i128;
+    (AMBIENT + DIFFUSE * cosine).round() as i128
+}
+
+/// `base` brought to a `level` of 32.
+fn shade(base: Rgb, level: i128) -> Rgb {
     base.map(|channel| ((i128::from(channel) * level) / 32) as u8)
+}
+
+/// Shades `base` by an outward surface `normal`, in any units. A zero
+/// normal leaves the colour as it is.
+pub fn shaded(base: Rgb, normal: [i128; 3]) -> Rgb {
+    shade(base, level(normal))
 }
 
 /// The frame and its depth buffer.
@@ -82,9 +93,35 @@ fn edge(a: Vertex, b: Vertex, px: i64, py: i64) -> i64 {
     (b.sx - a.sx) * (py - a.sy) - (b.sy - a.sy) * (px - a.sx)
 }
 
+/// Where the segment `a → b` meets the line on which `axis` (0 for x, 1
+/// for y) is `limit`: what each value has at the meeting point follows from
+/// what it has at the two ends, in proportion. The endpoints differ on
+/// `axis`, since one is inside and one outside.
+struct Crossing {
+    span: i128,
+    at: i128,
+}
+
+impl Crossing {
+    /// The crossing of a segment whose `axis` coordinate is `from` at one
+    /// end and `to` at the other, with the line at `limit`.
+    fn between(from: i64, to: i64, limit: i64) -> Crossing {
+        Crossing {
+            span: i128::from(to - from),
+            at: i128::from(limit) - i128::from(from),
+        }
+    }
+
+    /// The value at the crossing of one that is `from` at the first end of
+    /// the segment and `to` at the other.
+    fn value(&self, from: i64, to: i64) -> i64 {
+        let value = (i128::from(from) * self.span + i128::from(to - from) * self.at) / self.span;
+        value.clamp(-i128::from(COORDINATE_LIMIT), i128::from(COORDINATE_LIMIT)) as i64
+    }
+}
+
 /// Where the segment `a → b` crosses coordinate `limit` on `axis` (0 for
 /// x, 1 for y); the other coordinate and the depth follow in proportion.
-/// The endpoints differ on `axis`, since one is inside and one outside.
 fn cross(a: Vertex, b: Vertex, axis: usize, limit: i64) -> Vertex {
     let coordinate = |v: Vertex| {
         if axis == 0 {
@@ -93,26 +130,82 @@ fn cross(a: Vertex, b: Vertex, axis: usize, limit: i64) -> Vertex {
             v.sy
         }
     };
-    let span = i128::from(coordinate(b) - coordinate(a));
-    let at = i128::from(limit) - i128::from(coordinate(a));
-    let lerp = |from: i64, to: i64| -> i64 {
-        let value = (i128::from(from) * span + i128::from(to - from) * at) / span;
-        value.clamp(-i128::from(COORDINATE_LIMIT), i128::from(COORDINATE_LIMIT)) as i64
-    };
-    let depth = lerp(a.depth, b.depth);
+    let crossing = Crossing::between(coordinate(a), coordinate(b), limit);
+    let depth = crossing.value(a.depth, b.depth);
     if axis == 0 {
         Vertex {
             sx: limit,
-            sy: lerp(a.sy, b.sy),
+            sy: crossing.value(a.sy, b.sy),
             depth,
         }
     } else {
         Vertex {
-            sx: lerp(a.sx, b.sx),
+            sx: crossing.value(a.sx, b.sx),
             sy: limit,
             depth,
         }
     }
+}
+
+/// Clips a triangle to the frame grown by [`CLIP_MARGIN_PX`]: its corners
+/// in order round what is left — three to six — or fewer than three when
+/// nothing is. `coordinate` reads a corner's screen coordinate and `meet`
+/// gives the corner where a side meets a clip edge.
+fn clip<T: Copy>(
+    corners: [T; 3],
+    coordinate: impl Fn(&T, usize) -> i64,
+    meet: impl Fn(&T, &T, usize, i64) -> T,
+    width: u32,
+    height: u32,
+) -> Vec<T> {
+    let margin = CLIP_MARGIN_PX * SUB;
+    let bounds = [
+        (-margin, i64::from(width) * SUB + margin),
+        (-margin, i64::from(height) * SUB + margin),
+    ];
+    let outside = |axis: usize| {
+        corners.iter().all(|v| {
+            let value = coordinate(v, axis);
+            value < bounds[axis].0 || value > bounds[axis].1
+        })
+    };
+    if outside(0) || outside(1) {
+        return Vec::new();
+    }
+    let mut poly = corners.to_vec();
+    for (axis, low) in [(0usize, true), (0, false), (1, true), (1, false)] {
+        let limit = if low { bounds[axis].0 } else { bounds[axis].1 };
+        let inside = |v: &T| {
+            let value = coordinate(v, axis);
+            if low {
+                value >= limit
+            } else {
+                value <= limit
+            }
+        };
+        if poly.iter().all(&inside) {
+            continue;
+        }
+        let mut clipped = Vec::with_capacity(poly.len() + 1);
+        let mut previous = *poly.last().expect("a triangle has corners");
+        let mut previous_inside = inside(&previous);
+        for &current in poly.iter() {
+            let current_inside = inside(&current);
+            if current_inside != previous_inside {
+                clipped.push(meet(&previous, &current, axis, limit));
+            }
+            if current_inside {
+                clipped.push(current);
+            }
+            previous = current;
+            previous_inside = current_inside;
+        }
+        poly = clipped;
+        if poly.is_empty() {
+            return Vec::new();
+        }
+    }
+    poly
 }
 
 /// The smallest multiple of `unit` at or above `value`.
@@ -145,60 +238,210 @@ fn gradient(corners: [Vertex; 3], area: i64, first: [i64; 3], rows: i64) -> Opti
         .then_some([step_x as i64, step_y as i64, start as i64])
 }
 
+/// A projected vertex that carries a texture coordinate too, in
+/// [`TEXTURE_FIXED_PER_UNIT`] of the texture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Textured {
+    pub vertex: Vertex,
+    pub u: i64,
+    pub v: i64,
+}
+
+/// A textured corner's screen coordinate: `sx` for axis 0, `sy` for axis 1.
+fn coordinate(corner: &Textured, axis: usize) -> i64 {
+    if axis == 0 {
+        corner.vertex.sx
+    } else {
+        corner.vertex.sy
+    }
+}
+
+/// A texel of a texture with less alpha than this is left out of a face,
+/// and keeps no depth there.
+pub const ALPHA_CUT: u8 = 128;
+
+/// The image of `texture` that a triangle samples ([`Texture::levels`],
+/// the largest first): the largest whose texels are still at least a pixel
+/// wide, as the triangle's area on the screen and over the texture give it,
+/// so that none is skipped and no detail is given up. A triangle with no
+/// area on the screen takes the smallest; one with none over the texture,
+/// the largest.
+pub(crate) fn mip_level(corners: [Textured; 3], texture: &Texture) -> usize {
+    // Both areas are twice signed and in 128 bits: a projected corner may
+    // lie as far out as `COORDINATE_LIMIT`, whose product overflows 64.
+    let [a, b, c] = corners.map(|corner| corner.vertex);
+    let screen = (i128::from(b.sx - a.sx) * i128::from(c.sy - a.sy)
+        - i128::from(b.sy - a.sy) * i128::from(c.sx - a.sx))
+    .abs();
+    let [p, q, r] = corners.map(|corner| (i128::from(corner.u), i128::from(corner.v)));
+    let over = ((q.0 - p.0) * (r.1 - p.1) - (q.1 - p.1) * (r.0 - p.0)).abs();
+    let fixed = i128::from(TEXTURE_FIXED_PER_UNIT);
+    let pixel = screen * fixed * fixed;
+    // The image's texels over the triangle are no more than its pixels.
+    (0..texture.levels.len())
+        .find(|&level| {
+            let side = i128::from(texture.levels[level].side);
+            over * side * side * i128::from(SUB) * i128::from(SUB) <= pixel
+        })
+        .unwrap_or(texture.levels.len().saturating_sub(1))
+}
+
 impl Target<'_> {
     /// Draws one triangle of `colour`, clipped and depth-tested. A sample
     /// exactly on an edge is drawn: adjacent faces then share their edge
     /// without a gap, and the depth test orders what overlaps.
     pub fn triangle(&mut self, corners: [Vertex; 3], colour: Rgb) {
-        let margin = CLIP_MARGIN_PX * SUB;
-        let bounds = [
-            (-margin, i64::from(self.frame.width) * SUB + margin),
-            (-margin, i64::from(self.frame.height) * SUB + margin),
-        ];
-        let outside = |axis: usize| {
-            corners.iter().all(|v| {
-                let value = if axis == 0 { v.sx } else { v.sy };
-                value < bounds[axis].0 || value > bounds[axis].1
-            })
-        };
-        if outside(0) || outside(1) {
-            return;
-        }
-        let mut poly = corners.to_vec();
-        for (axis, low) in [(0usize, true), (0, false), (1, true), (1, false)] {
-            let limit = if low { bounds[axis].0 } else { bounds[axis].1 };
-            let inside = |v: &Vertex| {
-                let value = if axis == 0 { v.sx } else { v.sy };
-                if low {
-                    value >= limit
+        let poly = clip(
+            corners,
+            |v: &Vertex, axis| {
+                if axis == 0 {
+                    v.sx
                 } else {
-                    value <= limit
+                    v.sy
                 }
-            };
-            if poly.iter().all(&inside) {
-                continue;
-            }
-            let mut clipped = Vec::with_capacity(poly.len() + 1);
-            let mut previous = *poly.last().expect("a triangle has corners");
-            let mut previous_inside = inside(&previous);
-            for &current in poly.iter() {
-                let current_inside = inside(&current);
-                if current_inside != previous_inside {
-                    clipped.push(cross(previous, current, axis, limit));
-                }
-                if current_inside {
-                    clipped.push(current);
-                }
-                previous = current;
-                previous_inside = current_inside;
-            }
-            poly = clipped;
-            if poly.is_empty() {
-                return;
-            }
-        }
+            },
+            |a: &Vertex, b: &Vertex, axis, limit| cross(*a, *b, axis, limit),
+            self.frame.width,
+            self.frame.height,
+        );
         for index in 1..poly.len().saturating_sub(1) {
             self.fill([poly[0], poly[index], poly[index + 1]], colour);
+        }
+    }
+
+    /// Draws one textured triangle: clipped and depth-tested as a flat one,
+    /// and each sample takes the texel under it from the image
+    /// [`mip_level`] picks, nearest and wrapped over the image. A texel of
+    /// less alpha than [`ALPHA_CUT`] is left out and keeps no depth.
+    /// `shade` is the face's level of 32 ([`level`]).
+    pub fn textured(&mut self, corners: [Textured; 3], texture: &Texture, shade: i128) {
+        let Some(image) = texture.levels.get(mip_level(corners, texture)) else {
+            return;
+        };
+        let meet = |a: &Textured, b: &Textured, axis: usize, limit: i64| {
+            let crossing = Crossing::between(coordinate(a, axis), coordinate(b, axis), limit);
+            Textured {
+                vertex: cross(a.vertex, b.vertex, axis, limit),
+                u: crossing.value(a.u, b.u),
+                v: crossing.value(a.v, b.v),
+            }
+        };
+        let poly = clip(
+            corners,
+            coordinate,
+            meet,
+            self.frame.width,
+            self.frame.height,
+        );
+        for index in 1..poly.len().saturating_sub(1) {
+            self.cover([poly[0], poly[index], poly[index + 1]], image, shade);
+        }
+    }
+
+    /// Fills one textured triangle that lies within the clip rectangle.
+    /// The depth and the two coordinates of a sample are exact: each is the
+    /// quotient of the edge functions' weighted sum by the triangle's area,
+    /// as a flat face's depth is on the exact path.
+    fn cover(&mut self, corners: [Textured; 3], image: &TextureLevel, shade: i128) {
+        let [a, b, c] = corners.map(|corner| corner.vertex);
+        // Front faces wind so that this is negative (see the module docs).
+        let area = edge(a, b, c.sx, c.sy);
+        if area >= 0 {
+            return;
+        }
+        let (width, height) = (i64::from(self.frame.width), i64::from(self.frame.height));
+        let range = |low: i64, high: i64, count: i64| {
+            let first = ceil_div(low - SUB / 2, SUB).max(0);
+            let last = (high - SUB / 2).div_euclid(SUB).min(count - 1);
+            (first, last)
+        };
+        let lowest = |axis: usize| {
+            corners
+                .iter()
+                .map(|corner| coordinate(corner, axis))
+                .min()
+                .unwrap_or(0)
+        };
+        let highest = |axis: usize| {
+            corners
+                .iter()
+                .map(|corner| coordinate(corner, axis))
+                .max()
+                .unwrap_or(0)
+        };
+        let ((x_first, x_last), (y_first, y_last)) = (
+            range(lowest(0), highest(0), width),
+            range(lowest(1), highest(1), height),
+        );
+        if x_first > x_last || y_first > y_last {
+            return;
+        }
+        // The edge functions at the first sample of a row, and how each
+        // changes per pixel step along x and along y.
+        let functions = [(b, c), (c, a), (a, b)];
+        let at = |px: i64, py: i64| functions.map(|(p, q)| edge(p, q, px, py));
+        let increments: [(i64, i64); 3] =
+            functions.map(|(p, q)| (-(q.sy - p.sy) * SUB, (q.sx - p.sx) * SUB));
+        let start = at(x_first * SUB + SUB / 2, y_first * SUB + SUB / 2);
+        // What a sample carries: the numerator of its depth and of its two
+        // coordinates, each the edge functions weighed by a corner's value.
+        let values = [
+            [a.depth, b.depth, c.depth],
+            [corners[0].u, corners[1].u, corners[2].u],
+            [corners[0].v, corners[1].v, corners[2].v],
+        ];
+        let carried = |sample: [i64; 3]| -> [i128; 3] {
+            values.map(|value| {
+                sample
+                    .iter()
+                    .zip(value)
+                    .map(|(edge, value)| i128::from(*edge) * i128::from(value))
+                    .sum::<i128>()
+            })
+        };
+        let step = carried(increments.map(|(dx, _)| dx));
+        let row_step = carried(increments.map(|(_, dy)| dy));
+        let mut row_carried = carried(start);
+        let mut row = start;
+        // The texel a coordinate names: in texels of this image, down to a
+        // whole one, and wrapped over the image.
+        let side = i64::from(image.side);
+        let texel = |value: i64| {
+            (((value * side) >> TEXTURE_FIXED_PER_UNIT.trailing_zeros()) & (side - 1)) as usize
+        };
+        for y in y_first..=y_last {
+            let mut sample = row;
+            let mut here = row_carried;
+            for x in x_first..=x_last {
+                if sample.iter().all(|value| *value <= 0) {
+                    let depth = (here[0] * i128::from(1 << GRAD_BITS) / i128::from(area)) as i64;
+                    if depth < self.depth_at(x, y, width) {
+                        let divided = |numerator: i128| (numerator / i128::from(area)) as i64;
+                        let (u, v) = (texel(divided(here[1])), texel(divided(here[2])));
+                        let at = (v * side as usize + u) * 4;
+                        if image.rgba[at + 3] >= ALPHA_CUT {
+                            self.depth[(y * width + x) as usize] = depth;
+                            let index = (y * width + x) as usize * 4;
+                            for channel in 0..3 {
+                                self.frame.rgba[index + channel] =
+                                    ((i128::from(image.rgba[at + channel]) * shade) / 32) as u8;
+                            }
+                        }
+                    }
+                }
+                for (value, add) in here.iter_mut().zip(step) {
+                    *value += add;
+                }
+                for (value, (dx, _)) in sample.iter_mut().zip(increments) {
+                    *value += dx;
+                }
+            }
+            for (value, add) in row_carried.iter_mut().zip(row_step) {
+                *value += add;
+            }
+            for (value, (_, dy)) in row.iter_mut().zip(increments) {
+                *value += dy;
+            }
         }
     }
 
@@ -525,5 +768,264 @@ mod tests {
             up,
             "the normal's length does not matter"
         );
+    }
+
+    fn textured(sx: i64, sy: i64, u: i64, v: i64) -> Textured {
+        Textured {
+            vertex: vertex(sx, sy),
+            u: u * TEXTURE_FIXED_PER_UNIT,
+            v: v * TEXTURE_FIXED_PER_UNIT,
+        }
+    }
+
+    /// A texture of one image, `side × side`, whose texel `(x, y)` is
+    /// `texel(x, y)`.
+    fn image(side: u32, texel: impl Fn(u32, u32) -> [u8; 4]) -> Texture {
+        let rgba: Vec<u8> = (0..side)
+            .flat_map(|y| {
+                let texel = &texel;
+                (0..side).flat_map(move |x| texel(x, y))
+            })
+            .collect();
+        Texture::new(vec![(side, rgba)]).expect("a texture")
+    }
+
+    /// A textured square of `pixels` on a side from the frame's corner,
+    /// its coordinates running from (0, 0) at the top left to `span` at the
+    /// bottom right, seen from the front.
+    fn square(target: &mut Target, pixels: i64, span: i64, texture: &Texture, shade: i128) {
+        let (a, b, c, d) = (
+            textured(0, 0, 0, 0),
+            textured(pixels, 0, span, 0),
+            textured(pixels, pixels, span, span),
+            textured(0, pixels, 0, span),
+        );
+        target.textured([a, c, b], texture, shade);
+        target.textured([a, d, c], texture, shade);
+    }
+
+    #[test]
+    fn a_textured_face_takes_the_texel_under_each_sample() {
+        let texture = image(2, |x, y| match (x, y) {
+            (0, 0) => [200, 10, 10, 255],
+            (1, 0) => [10, 200, 10, 255],
+            (0, 1) => [10, 10, 200, 255],
+            _ => [230, 230, 230, 255],
+        });
+        let (frame, depth) = drawn(4, 4, |target| square(target, 4, 1, &texture, 32));
+        for (x, y) in [
+            (0, 0),
+            (1, 0),
+            (0, 1),
+            (1, 1),
+            (2, 0),
+            (3, 1),
+            (0, 3),
+            (1, 2),
+            (2, 2),
+            (3, 3),
+        ] {
+            let expected = match (x / 2, y / 2) {
+                (0, 0) => [200, 10, 10],
+                (1, 0) => [10, 200, 10],
+                (0, 1) => [10, 10, 200],
+                _ => [230, 230, 230],
+            };
+            assert_eq!(frame.pixel(x, y), expected, "pixel ({x}, {y})");
+        }
+        assert!(
+            depth.iter().all(|kept| *kept == 0),
+            "every sample keeps the face's depth"
+        );
+    }
+
+    #[test]
+    fn a_face_is_shaded_and_a_transparent_texel_is_left_out() {
+        let opaque = image(1, |_, _| [200, 10, 10, 255]);
+        // Half of a full level of 32.
+        let (frame, _) = drawn(2, 2, |target| square(target, 2, 1, &opaque, 16));
+        assert_eq!(frame.pixel(0, 0), [100, 5, 5]);
+        let clear = image(1, |_, _| [200, 10, 10, 127]);
+        let (frame, depth) = drawn(2, 2, |target| square(target, 2, 1, &clear, 32));
+        assert_eq!(frame.pixel(1, 1), [0, 0, 0], "nothing is drawn");
+        assert_eq!(depth[3], i64::MAX >> GRAD_BITS, "and no depth is kept");
+    }
+
+    /// Coordinates beyond 0 to 1 tile the image.
+    #[test]
+    fn a_coordinate_past_the_image_wraps_onto_it() {
+        let texture = image(2, |x, _| {
+            if x == 0 {
+                [200, 10, 10, 255]
+            } else {
+                [10, 10, 200, 255]
+            }
+        });
+        let (frame, _) = drawn(4, 2, |target| square(target, 4, 2, &texture, 32));
+        for (x, expected) in [[200, 10, 10], [10, 10, 200], [200, 10, 10], [10, 10, 200]]
+            .into_iter()
+            .enumerate()
+        {
+            assert_eq!(frame.pixel(x as u32, 0), expected, "column {x}");
+        }
+    }
+
+    #[test]
+    fn a_textured_face_obeys_the_winding_and_the_depth_rules() {
+        let texture = image(1, |_, _| [200, 10, 10, 255]);
+        // The same square the other way round is a back face.
+        let (frame, _) = drawn(4, 4, |target| {
+            target.textured(
+                [
+                    textured(0, 0, 0, 0),
+                    textured(4, 0, 1, 0),
+                    textured(4, 4, 1, 1),
+                ],
+                &texture,
+                32,
+            );
+        });
+        assert_eq!(frame.pixel(2, 2), [0, 0, 0]);
+        let at = |depth: i64| {
+            let mut corners = [
+                textured(0, 0, 0, 0),
+                textured(4, 0, 1, 0),
+                textured(4, 4, 1, 1),
+                textured(0, 4, 0, 1),
+            ];
+            for corner in &mut corners {
+                corner.vertex.depth = depth;
+            }
+            corners
+        };
+        let paint = |target: &mut Target, depth: i64| {
+            let [a, b, c, d] = at(depth);
+            target.textured([a, c, b], &texture, 32);
+            target.textured([a, d, c], &texture, 32);
+        };
+        // A flat face over the lower half, nearer: it hides the textured
+        // square there and keeps its own depth.
+        let (frame, depth) = drawn(4, 4, |target| {
+            paint(target, 20);
+            for triangle in [[(0, 2), (4, 4), (4, 2)], [(0, 2), (0, 4), (4, 4)]] {
+                target.triangle(
+                    triangle.map(|(x, y)| Vertex {
+                        depth: 5,
+                        ..vertex(x, y)
+                    }),
+                    [10, 200, 10],
+                );
+            }
+        });
+        assert_eq!(
+            frame.pixel(1, 1),
+            [200, 10, 10],
+            "the textured square above"
+        );
+        assert_eq!(
+            frame.pixel(1, 3),
+            [10, 200, 10],
+            "hidden by the nearer flat face below"
+        );
+        assert_eq!((depth[5], depth[13]), (20, 5));
+        // A textured square nearer still covers the flat face.
+        let (frame, depth) = drawn(4, 4, |target| {
+            paint(target, 20);
+            for triangle in [[(0, 2), (4, 4), (4, 2)], [(0, 2), (0, 4), (4, 4)]] {
+                target.triangle(
+                    triangle.map(|(x, y)| Vertex {
+                        depth: 5,
+                        ..vertex(x, y)
+                    }),
+                    [10, 200, 10],
+                );
+            }
+            paint(target, 2);
+        });
+        assert_eq!(frame.pixel(1, 3), [200, 10, 10]);
+        assert_eq!(depth[13], 2);
+    }
+
+    /// A face that runs off the frame is clipped, and its coordinates
+    /// follow the corners the clipping makes.
+    #[test]
+    fn a_clipped_textured_face_keeps_its_coordinates() {
+        // A 4 × 4 image whose texel (x, y) is (40x + 10, 40y + 10).
+        let texture = image(4, |x, y| [40 * x as u8 + 10, 40 * y as u8 + 10, 100, 255]);
+        // A face four pixels a side, its coordinates 0 to 1, its top left
+        // corner at (x, y).
+        let face = |target: &mut Target, x: i64, y: i64| {
+            let (a, b, c, d) = (
+                textured(x, y, 0, 0),
+                textured(x + 4, y, 1, 0),
+                textured(x + 4, y + 4, 1, 1),
+                textured(x, y + 4, 0, 1),
+            );
+            target.textured([a, c, b], &texture, 32);
+            target.textured([a, d, c], &texture, 32);
+        };
+        let texel = |x: u32, y: u32| [40 * x as u8 + 10, 40 * y as u8 + 10, 100];
+        // Whole: each pixel is a texel.
+        let (whole, _) = drawn(6, 6, |target| face(target, 1, 1));
+        for y in 0..4u32 {
+            for x in 0..4u32 {
+                assert_eq!(whole.pixel(x + 1, y + 1), texel(x, y), "pixel ({x}, {y})");
+            }
+        }
+        // Off the top left: a sample two pixels in from the frame's corner
+        // is two texels in from the face's.
+        let (part, depth) = drawn(6, 6, |target| face(target, -2, -2));
+        for y in 0..2u32 {
+            for x in 0..2u32 {
+                assert_eq!(part.pixel(x, y), texel(x + 2, y + 2), "pixel ({x}, {y})");
+                assert_eq!(depth[(y * 6 + x) as usize], 0, "the face's depth");
+            }
+        }
+        assert_eq!(
+            part.pixel(2, 0),
+            [0, 0, 0],
+            "the face ends at the second pixel"
+        );
+        // Off the bottom right of a 4 × 4 frame likewise.
+        let (part, _) = drawn(4, 4, |target| face(target, 2, 2));
+        for y in 0..2u32 {
+            for x in 0..2u32 {
+                assert_eq!(part.pixel(x + 2, y + 2), texel(x, y), "pixel ({x}, {y})");
+            }
+        }
+        assert_eq!(
+            part.pixel(1, 3),
+            [0, 0, 0],
+            "the face starts at the third pixel"
+        );
+    }
+
+    #[test]
+    fn the_image_is_the_largest_whose_texels_are_at_least_a_pixel_wide() {
+        let levels = (0..4)
+            .map(|level| {
+                let side = 8usize >> level;
+                (side as u32, vec![255; side * side * 4])
+            })
+            .collect();
+        let texture = Texture::new(levels).expect("a texture");
+        let triangle = |pixels: i64, span: i64| {
+            [
+                textured(0, 0, 0, 0),
+                textured(pixels, 0, span, 0),
+                textured(pixels, pixels, span, span),
+            ]
+        };
+        // Eight texels over 64 pixels: magnified, so the largest image.
+        assert_eq!(mip_level(triangle(64, 1), &texture), 0);
+        // Eight texels over four pixels: the image of four to a side still
+        // has a texel a pixel.
+        assert_eq!(mip_level(triangle(4, 1), &texture), 1);
+        // Sixteen textures of eight texels over 64 pixels: the same.
+        assert_eq!(mip_level(triangle(64, 16), &texture), 1);
+        // No area on the screen takes the smallest; none over the texture,
+        // the largest.
+        assert_eq!(mip_level(triangle(0, 1), &texture), 3);
+        assert_eq!(mip_level(triangle(64, 0), &texture), 0);
     }
 }
