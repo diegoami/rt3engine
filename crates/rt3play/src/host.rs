@@ -32,6 +32,7 @@ use client_core::{ClientCore, Tool, WorldPoint};
 use engine::session::{Refusal as SessionRefusal, Session, SessionOrder, StationPlace, TimedOrder};
 use engine::track::{grade_band, GradeBand};
 
+use engine::schedule::Consist;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -107,6 +108,16 @@ impl std::fmt::Debug for SessionHost {
             .field("kept", &self.sink.is_some())
             .field("projection", &self.projection)
             .finish()
+    }
+}
+
+/// The train the one-key buy gives a session that has none (a map start):
+/// the catalogue's *Planet* locomotive with two boxcars, by catalogue names,
+/// so the 3D view draws the original's models (declared).
+pub fn first_train() -> Consist {
+    Consist {
+        locomotive: "Planet Loco".to_string(),
+        cars: vec!["Boxcar".to_string(), "Boxcar".to_string()],
     }
 }
 
@@ -411,9 +422,10 @@ impl SessionHost {
                 .and_then(|(x, y)| ground.world(f64::from(x), f64::from(y)));
             for &key in &poll.keys {
                 match key {
-                    HostKey::Undo | HostKey::Tool(_) | HostKey::ToggleView => {
-                        pending.push(Pending::Key(key))
-                    }
+                    HostKey::Undo
+                    | HostKey::Tool(_)
+                    | HostKey::ToggleView
+                    | HostKey::TurnStation(_) => pending.push(Pending::Key(key)),
                     other => {
                         if let Some(event) = key_event(other, ground) {
                             pending.push(Pending::Event(event));
@@ -442,6 +454,7 @@ impl SessionHost {
                 Pending::Key(HostKey::ToggleView) => {
                     self.toggle_view();
                 }
+                Pending::Key(HostKey::TurnStation(steps)) => self.core.turn_station(steps),
                 Pending::Key(_) => {}
                 Pending::Event(event) => self.input(event),
             }
@@ -483,8 +496,12 @@ impl SessionHost {
     /// The confirm button of S11 with the player's current consist: buys
     /// another train like the one the player has (the host's one-key buy).
     pub fn buy_like_player(&mut self) -> Option<Result<(), ActionError>> {
-        // A map start has no train to copy.
-        let consist = self.session.player_consist()?.clone();
+        // A map start has no train to copy: the declared first train.
+        let consist = self
+            .session
+            .player_consist()
+            .cloned()
+            .unwrap_or_else(first_train);
         self.buy(&consist.locomotive, &consist.cars)
     }
 
@@ -614,6 +631,12 @@ impl SessionHost {
             self.core.tool(),
             session.orders().len()
         );
+        if self.core.tool() == Tool::Station {
+            text.push_str(&format!(
+                " | station heading {} deg",
+                f64::from(self.core.station_step()) * client_core::STATION_HEADING_STEP_DEGREES
+            ));
+        }
         if let Some(message) = self.message() {
             text.push_str(" | ");
             text.push_str(&message);

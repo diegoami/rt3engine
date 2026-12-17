@@ -159,6 +159,8 @@ pub enum Refusal {
     BuyRefused(String),
     /// The engine refused a `RemoveLastBuild`.
     UndoRefused(String),
+    /// The engine refused a `BuildStation`.
+    StationRefused(String),
     /// Anything else (a file that cannot be written, a held lock); worded for
     /// the user.
     Failed(String),
@@ -178,6 +180,7 @@ impl fmt::Display for Refusal {
             Refusal::DispatchRefused(detail) => ("DispatchRefused", detail),
             Refusal::BuyRefused(detail) => ("BuyRefused", detail),
             Refusal::UndoRefused(detail) => ("UndoRefused", detail),
+            Refusal::StationRefused(detail) => ("StationRefused", detail),
             Refusal::Failed(detail) => return f.write_str(detail),
         };
         write!(f, "{name}: {detail}")
@@ -921,6 +924,9 @@ fn order_json(order: &SessionOrder) -> Value {
             json!({"buy-train": {"cars": cars, "locomotive": locomotive}})
         }
         SessionOrder::RemoveLastBuild => json!({"remove-last-build": {}}),
+        SessionOrder::BuildStation { at, heading } => {
+            json!({"build-station": {"at": [at[0], at[1]], "heading": heading}})
+        }
     }
 }
 
@@ -1126,6 +1132,23 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
         "remove-last-build" => {
             members(fields, &[], "remove-last-build")?;
             Ok(SessionOrder::RemoveLastBuild)
+        }
+        "build-station" => {
+            let [at, heading] = members(fields, &["at", "heading"], "build-station")?[..] else {
+                unreachable!("two members")
+            };
+            let at = match at.as_array().map(Vec::as_slice) {
+                Some([x, z]) => [coordinate(x)?, coordinate(z)?],
+                _ => {
+                    return Err(format!(
+                        "bad station point {at} (an array of two coordinates)"
+                    ))
+                }
+            };
+            Ok(SessionOrder::BuildStation {
+                at,
+                heading: coordinate(heading)?,
+            })
         }
         other => Err(format!("unknown order {other:?}")),
     }
@@ -1742,6 +1765,7 @@ fn order_refusal(refusal: OrderRefusal) -> Refusal {
         OrderRefusal::Dispatch(refusal) => Refusal::DispatchRefused(format!("{refusal:?}")),
         OrderRefusal::Buy(refusal) => Refusal::BuyRefused(format!("{refusal:?}")),
         OrderRefusal::Undo(refusal) => Refusal::UndoRefused(format!("{refusal:?}")),
+        OrderRefusal::Station(refusal) => Refusal::StationRefused(format!("{refusal:?}")),
     }
 }
 
@@ -2304,6 +2328,14 @@ mod tests {
                 cars: Vec::new(),
             },
             SessionOrder::RemoveLastBuild,
+            SessionOrder::BuildStation {
+                at: [0.1 + 0.2, 1e21],
+                heading: -2.5,
+            },
+            SessionOrder::BuildStation {
+                at: [1200.0, 3400.5],
+                heading: 0.0,
+            },
         ]
     }
 
@@ -2330,6 +2362,14 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&order_json(&SessionOrder::RemoveLastBuild)).unwrap(),
             r#"{"remove-last-build":{}}"#
+        );
+        assert_eq!(
+            serde_json::to_string(&order_json(&SessionOrder::BuildStation {
+                at: [1200.0, 3400.5],
+                heading: 0.0,
+            }))
+            .unwrap(),
+            r#"{"build-station":{"at":[1200.0,3400.5],"heading":0.0}}"#
         );
         assert_eq!(
             serde_json::to_string(&order_json(&SessionOrder::AssignSchedule {

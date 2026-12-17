@@ -1,0 +1,80 @@
+# Stations and the first connection (v1)
+
+Claim level: **declared** throughout. The original's station rules (the
+placement tool, its refusals, the catchment, the cost) are not recovered
+(gaps G2, G7 and G8); the numbers below are the engine's own choices, each
+named in one place and tested. Established 2026-12-17, milestone 10 claim
+C5, issue [#282](https://github.com/diegoami/rt3engine/issues/282).
+Implemented in `crates/engine/src/track.rs` (the rules and
+`check_station`), `crates/engine/src/session.rs` (the `BuildStation` order,
+`BuiltStation`, `Place`), `crates/client-core/src/lib.rs` (the Station tool),
+`crates/rt3play` (keys `F4`, `T`, `G`) and `crates/rt3ctl/src/session_cmd.rs`
+(the order's log form). The checks are `engine/tests/station_orders.rs`,
+`client-core/tests/station_tool.rs`, `rt3play/tests/station_3d.rs` and
+`rt3ctl/tests/station_go_west.rs`. Nothing here claims that the original
+places or serves stations this way.
+
+## The order
+
+`BuildStation { at, heading }` builds one station of a declared type at `at`
+(world `x`, `z`), turned by `heading` (radians; local X is
+`(cos h, -sin h)`, the track axis, as every footprint's). It is checked
+against the session's map, water and footprints, recorded in the log with
+its tick, and **costs nothing** (declared: building costs nothing in this
+release). It clears no route and is not undone by `RemoveLastBuild`.
+
+| Declared | Value | Basis |
+|---|---|---|
+| building type | `ClpbrdStationSml` | the model the 3D view already draws for a station without one of its own |
+| half extents (track axis, across) | 34.5, 30.67 world units | the obstacle samples of `ClpbrdStationSml.bty`'s footprint grid at the declared 92/48 units a sample |
+| connection points | on the axis, 42.5 units from the centre (the half length plus 8), point 0 behind, point 1 ahead | the M9 design (`m9-client-ui.md`, *Supported topology*) |
+| catchment | cities whose marker lies within 368 units (4 cells) of the centre | declared |
+| id | `1,000,000` plus the index among built stations | apart from the save's station slots |
+| label | the nearest served city and "Station", else "Station n"; a repeat gets " 2", " 3" | declared |
+
+### Refusals, in the order checked
+
+| Name | When |
+|---|---|
+| `StationBadPlacement` | the point or the heading is not a finite number |
+| `StationOutsideMap` | the centre, a footprint corner or a connection point is off the terrain grid |
+| `StationInWater` | the same points, by the declared point rule (a corner of the triangle under it is 0 or NaN) |
+| `StationOverlapsBuilding` | the footprint touches a building's declared footprint |
+| `StationOverlapsStation` | the footprint touches a built station's |
+
+A refused order changes nothing, in the session or in the log.
+
+## Track and trains
+
+A built station's footprint and its two points join the session's track
+site, so M9's track model applies unchanged: the points are snap targets,
+a path may start from or end at one (`Join::Station`), no segment may cross
+the footprint, and a station is on a chain, and offered as a stop, once a
+path ends at its point. A train can be dispatched between two built
+stations (`AssignSchedule`, after a `BuyTrain`); the stops carry the
+stations' labels. A map start has no train to copy, so the one-key buy of
+the client gives the first one: a `Planet Loco` with two `Boxcar`s, by
+catalogue names, so the 3D view draws the original's models.
+
+## The client
+
+`F4` selects the Station tool: a click builds a station at the clicked
+point (in the 3D view, the heightfield ray cast's point), `T` and `G` turn
+the heading by 45 degrees (the title shows it), and a refusal is shown by
+its name in the message area. The tool judges a click with the session's own
+`check_station`; the session judges the order again when it is applied. The
+station is drawn in 2D and 3D from its footprint, with the model of its
+type.
+
+The cities a station may serve are a boot input of the session, in the
+digest: for a map start, the 35 cities of *Go West!* without the 24 region
+markers (the first 24 records of the city collection, at column 4 of the map,
+in each of the 40 version-9701 maps; [m10-scenario-start-v1.md](m10-scenario-start-v1.md)).
+
+## Not in this release
+
+Industries as served places (a station serves cities only); the cargo a
+station catchment would load; station cost; removing or upgrading a station;
+station types and sizes other than the one; a station in the middle of a
+chain (the model runs one simple chain and a station is at its end); the
+original's placement and its auto-orientation.

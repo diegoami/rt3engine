@@ -18,7 +18,7 @@ claim C3 compares this digest, so this page says what it covers.
 | `schedule` | the AI next-start counters `player_next_start`, `competitor_next_start` (added in version 2); not the rail line's `Session.schedule` stops, see below |
 | `economy` | rules and current random generator state |
 | `cargo` | count, then name, index, stock, price, base price, factor, production and demand per cargo |
-| `orders` | count, then one `order <at_tick> <canonical order>` line per applied session order, in order (version 3): `set-horizon <months or none>`, since #164 `build-track-path` with its points and joins ([track-orders-v1.md](track-orders-v1.md)), since #167 `assign-schedule` with its train, stops and dwell ([dispatch-orders-v1.md](dispatch-orders-v1.md)), since #170 `remove-last-build` ([undo-orders-v1.md](undo-orders-v1.md)), and since #173 `buy-train` with the locomotive and the cars ([buy-orders-v1.md](buy-orders-v1.md)) |
+| `orders` | count, then one `order <at_tick> <canonical order>` line per applied session order, in order (version 3): `set-horizon <months or none>`, since #164 `build-track-path` with its points and joins ([track-orders-v1.md](track-orders-v1.md)), since #167 `assign-schedule` with its train, stops and dwell ([dispatch-orders-v1.md](dispatch-orders-v1.md)), since #170 `remove-last-build` ([undo-orders-v1.md](undo-orders-v1.md)), and since #173 `buy-train` with the locomotive and the cars ([buy-orders-v1.md](buy-orders-v1.md)), and since M10 C5 `build-station <x> <z> <heading>` ([m10-stations-v1.md](m10-stations-v1.md)) |
 
 ## Session orders and replay
 
