@@ -631,6 +631,16 @@ impl SessionHost {
             self.core.tool(),
             session.orders().len()
         );
+        if let Some(date) = session.date() {
+            text = format!("{date} | {text}");
+        }
+        if let Some(objective) = session.objective() {
+            text.push_str(&format!(
+                " | objective: {} | outcome: {}",
+                objective.describe(),
+                session.outcome().describe()
+            ));
+        }
         if self.core.tool() == Tool::Station {
             text.push_str(&format!(
                 " | station heading {} deg",

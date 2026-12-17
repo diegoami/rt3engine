@@ -238,6 +238,10 @@ pub struct Session {
     consist: Option<Consist>,
     /// What a map start declared; `None` for a save-backed session.
     start: Option<ScenarioStart>,
+    /// The scenario's objective: a boot input; `None` without one.
+    objective: Option<Objective>,
+    /// How the objective stands; `Pending` without an objective.
+    outcome: Outcome,
     /// The boot rules; private, because the clock's cadence and bound and
     /// the reset horizon derive from them. Read them with [`Session::rules`].
     rules: SessionRules,
@@ -335,6 +339,112 @@ pub struct BuiltStation {
     /// The places served: those within [`STATION_CATCHMENT`] of the centre,
     /// nearest first.
     pub serves: Vec<String>,
+}
+
+/// A medal (milestone 10, claim C7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Medal {
+    Gold,
+    Silver,
+    Bronze,
+}
+
+impl Medal {
+    /// The medal's name as the log and the client write it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Medal::Gold => "gold",
+            Medal::Silver => "silver",
+            Medal::Bronze => "bronze",
+        }
+    }
+}
+
+/// A scenario's objective (milestone 10, claim C7,
+/// `docs/evidence/m10-objective-v1.md`): connect two cities, by the end of
+/// the year each medal names. A boot input, with the map.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Objective {
+    /// The two cities to connect, by the names of the session's places.
+    pub cities: [String; 2],
+    /// The last year a connection earns gold, silver and bronze.
+    pub gold: u32,
+    pub silver: u32,
+    pub bronze: u32,
+}
+
+/// A date of the scenario's calendar: the start year's January plus the
+/// session's months.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScenarioDate {
+    pub year: u32,
+    /// 1 for January to 12 for December.
+    pub month: u8,
+}
+
+impl std::fmt::Display for ScenarioDate {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        const NAMES: [&str; 12] = [
+            "January",
+            "February",
+            "March",
+            "April",
+            "May",
+            "June",
+            "July",
+            "August",
+            "September",
+            "October",
+            "November",
+            "December",
+        ];
+        write!(f, "{} {}", NAMES[usize::from(self.month - 1)], self.year)
+    }
+}
+
+/// How a scenario with an objective stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    /// No connection yet, and the last deadline has not passed.
+    Pending,
+    /// The first connection earned `medal`, on `date`; the best outcome is
+    /// kept, and a connection is only ever made once.
+    Medal { medal: Medal, date: ScenarioDate },
+    /// The date passed the end of the last deadline's year with no
+    /// connection.
+    Lost { date: ScenarioDate },
+}
+
+impl Objective {
+    /// The objective in words, for the client's status line.
+    pub fn describe(&self) -> String {
+        format!(
+            "connect {} and {}: gold by {}, silver by {}, bronze by {}",
+            self.cities[0], self.cities[1], self.gold, self.silver, self.bronze
+        )
+    }
+}
+
+impl Outcome {
+    /// The outcome in words: `pending`, `gold in March 1850`,
+    /// `lost in January 1867`.
+    pub fn describe(&self) -> String {
+        match self {
+            Outcome::Pending => "pending".to_string(),
+            Outcome::Medal { medal, date } => format!("{} in {date}", medal.name()),
+            Outcome::Lost { date } => format!("lost in {date}"),
+        }
+    }
+
+    fn canonical(&self) -> String {
+        match self {
+            Outcome::Pending => "pending".to_string(),
+            Outcome::Medal { medal, date } => {
+                format!("{} {} {}", medal.name(), date.year, date.month)
+            }
+            Outcome::Lost { date } => format!("lost {} {}", date.year, date.month),
+        }
+    }
 }
 
 /// How many of the player's latest trip receipts a session keeps.
@@ -723,6 +833,8 @@ impl Session {
             schedule: Some(schedule),
             consist: Some(consist),
             start: None,
+            objective: None,
+            outcome: Outcome::Pending,
             rules,
             economy,
             player,
@@ -777,6 +889,8 @@ impl Session {
             schedule: None,
             consist: None,
             start: Some(ScenarioStart { year: start_year }),
+            objective: None,
+            outcome: Outcome::Pending,
             rules,
             economy,
             player: Company::new("player", rules.company.initial_cash),
@@ -809,6 +923,101 @@ impl Session {
     /// What a map start declared, or `None` for a save-backed session.
     pub fn scenario_start(&self) -> Option<ScenarioStart> {
         self.start
+    }
+
+    /// Declares the scenario's objective, a boot input like the places: on a
+    /// map start, before any order, with deadlines that do not run backwards
+    /// and fall after the start year. The scenario ends with the bronze
+    /// year, and the session finishes there.
+    pub fn with_objective(mut self, objective: Objective) -> Option<Session> {
+        let start = self.start?;
+        if !self.orders.is_empty()
+            || !(start.year <= objective.gold
+                && objective.gold <= objective.silver
+                && objective.silver <= objective.bronze)
+            || objective.bronze >= 9999
+        {
+            return None;
+        }
+        self.objective = Some(objective);
+        self.boot_digest.take();
+        Some(self)
+    }
+
+    /// The scenario's objective, if it has one.
+    pub fn objective(&self) -> Option<&Objective> {
+        self.objective.as_ref()
+    }
+
+    /// How the objective stands.
+    pub fn outcome(&self) -> Outcome {
+        self.outcome
+    }
+
+    /// The scenario's date: the start year's January plus the session's
+    /// completed months. `None` without a map start.
+    pub fn date(&self) -> Option<ScenarioDate> {
+        let start = self.start?;
+        let months = self.economy.month();
+        Some(ScenarioDate {
+            year: start.year.saturating_add(months / 12),
+            month: (months % 12) as u8 + 1,
+        })
+    }
+
+    /// The months from the start to the end of the scenario: the end of the
+    /// bronze year. `None` without an objective.
+    fn scenario_end_months(&self) -> Option<u32> {
+        let (start, objective) = (self.start?, self.objective.as_ref()?);
+        Some((objective.bronze + 1 - start.year) * 12)
+    }
+
+    /// Settles the objective after a schedule is assigned: a running
+    /// schedule that calls at a station serving each of the two cities is
+    /// the connection (declared rule), and the first one earns its medal by
+    /// the date. Called only with a route assigned.
+    fn check_connection(&mut self) {
+        let (Some(objective), Some(date), Outcome::Pending, Some(stops)) = (
+            self.objective.as_ref(),
+            self.date(),
+            self.outcome,
+            self.player_stops.as_ref(),
+        ) else {
+            return;
+        };
+        let serves = |city: &String| {
+            stops.iter().any(|stop| {
+                self.stations
+                    .iter()
+                    .any(|station| station.id == *stop && station.serves.contains(city))
+            })
+        };
+        if !objective.cities.iter().all(serves) {
+            return;
+        }
+        let medal = if date.year <= objective.gold {
+            Medal::Gold
+        } else if date.year <= objective.silver {
+            Medal::Silver
+        } else if date.year <= objective.bronze {
+            Medal::Bronze
+        } else {
+            return;
+        };
+        self.outcome = Outcome::Medal { medal, date };
+    }
+
+    /// Loses the scenario when the date has passed the end of the last
+    /// deadline's year without a connection.
+    fn check_deadline(&mut self) {
+        let (Some(objective), Some(date), Outcome::Pending) =
+            (self.objective.as_ref(), self.date(), self.outcome)
+        else {
+            return;
+        };
+        if date.year > objective.bronze {
+            self.outcome = Outcome::Lost { date };
+        }
     }
 
     /// Declares the saved stations on the saved chain, a boot input like
@@ -1337,6 +1546,7 @@ impl Session {
         self.network = Network::default();
         self.live_site = self.site.clone();
         self.stations.clear();
+        self.outcome = Outcome::Pending;
         self.player_route = match (&self.path, &self.schedule) {
             (Some(path), Some(schedule)) => Some((path.clone(), schedule.clone())),
             _ => None,
@@ -1565,7 +1775,9 @@ impl Session {
     /// The months the session may run: the horizon, or for an unbounded
     /// session the most the economy's month counter holds.
     fn month_limit(&self) -> u32 {
-        self.horizon_months.unwrap_or(u32::MAX)
+        let horizon = self.horizon_months.unwrap_or(u32::MAX);
+        self.scenario_end_months()
+            .map_or(horizon, |end| horizon.min(end))
     }
 
     /// The clock's bound in ticks: the horizon in months times ticks per
@@ -1621,6 +1833,7 @@ impl Session {
                 self.player_route = Some(route);
                 self.player_stops = Some(stops.clone());
                 self.player_next_start = self.tick;
+                self.check_connection();
             }
             SessionOrder::RemoveLastBuild => {
                 self.check_undo().map_err(Refusal::Undo)?;
@@ -1719,6 +1932,7 @@ impl Session {
             && self.economy.month() < self.month_limit()
         {
             self.economy.step_month();
+            self.check_deadline();
         }
     }
 
@@ -1946,6 +2160,18 @@ impl Session {
                 )
                 .unwrap();
             }
+            if let Some(objective) = &self.objective {
+                writeln!(
+                    out,
+                    "objective {} {} {} {} {}",
+                    escape(&objective.cities[0]),
+                    escape(&objective.cities[1]),
+                    objective.gold,
+                    objective.silver,
+                    objective.bronze
+                )
+                .unwrap();
+            }
             if !self.places.is_empty() {
                 writeln!(out, "places {}", self.places.len()).unwrap();
                 for place in &self.places {
@@ -2067,6 +2293,9 @@ impl Session {
             "schedule {} {}\n",
             self.player_next_start, self.competitor_next_start
         ));
+        if self.objective.is_some() {
+            writeln!(out, "outcome {}", self.outcome.canonical()).unwrap();
+        }
         self.economy.write_session_state(&mut out);
         out.push_str(&format!("orders {}\n", self.orders.len()));
         for timed in &self.orders {

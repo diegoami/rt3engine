@@ -580,7 +580,14 @@ pub(crate) fn start_map_session(
     })?;
     Session::from_map(world, map.start_year(), rules)
         .and_then(|session| session.with_track_site(site))
-        .and_then(|session| session.with_places(places))
+        .and_then(|session| {
+            let objective = map_objective(bytes, &places);
+            let session = session.with_places(places)?;
+            match objective {
+                Some(objective) => session.with_objective(objective),
+                None => Some(session),
+            }
+        })
         .ok_or_else(|| StartFailure::Other(format!("{name}: cannot start a session from this map")))
 }
 
@@ -607,6 +614,67 @@ fn map_places(bytes: &[u8]) -> Option<Vec<engine::session::Place>> {
             })
             .collect(),
     )
+}
+
+/// The years of a medal apart: gold to silver to bronze (declared, from the
+/// scenario guide and the 5 years of the map's own "no gold" event).
+const MEDAL_SPACING_YEARS: u32 = 5;
+
+/// The objective a map's own event collection carries
+/// (`docs/evidence/m10-objective-v1.md`): the four medal and lose events
+/// (`SP - Gold`, `SP - Silver`, `SP - Bronze`, `SP - Lose`), and an event
+/// named for the two cities to connect (`Boston/Buffalo`, both names of the
+/// map's places). The bronze year is the one the briefing event gives
+/// ("until 1866 for Bronze"); silver and gold come five years apart before
+/// it. `None` for a map that does not have all of it.
+fn map_objective(
+    bytes: &[u8],
+    places: &[engine::session::Place],
+) -> Option<engine::session::Objective> {
+    let events = rt3_kit::events::read(bytes)?;
+    let name = |record: &rt3_kit::events::EventRecord| {
+        let field = rt3_kit::events::name_bytes(record)?;
+        let used = field.split(|byte| *byte == 0).next()?;
+        Some(String::from_utf8_lossy(used).into_owned())
+    };
+    let names: Vec<String> = events.records.iter().filter_map(name).collect();
+    for needed in ["SP - Gold", "SP - Silver", "SP - Bronze", "SP - Lose"] {
+        if !names.iter().any(|name| name == needed) {
+            return None;
+        }
+    }
+    let cities = names.iter().find_map(|name| {
+        let (a, b) = name.split_once('/')?;
+        let known = |city: &str| places.iter().any(|place| place.name == city);
+        (known(a) && known(b)).then(|| [a.to_string(), b.to_string()])
+    })?;
+    let bronze = events
+        .records
+        .iter()
+        .find_map(|record| bronze_year(&record.data))?;
+    let silver = bronze.checked_sub(MEDAL_SPACING_YEARS)?;
+    Some(engine::session::Objective {
+        cities,
+        gold: silver.checked_sub(MEDAL_SPACING_YEARS)?,
+        silver,
+        bronze,
+    })
+}
+
+/// The year in the text "until YYYY for Bronze" of an event record, in any
+/// letter case.
+fn bronze_year(data: &[u8]) -> Option<u32> {
+    let lower: Vec<u8> = data.iter().map(u8::to_ascii_lowercase).collect();
+    let needle = b"until ";
+    let tail = b" for bronze";
+    (0..lower.len().saturating_sub(needle.len() + 4 + tail.len())).find_map(|at| {
+        let rest = &lower[at..];
+        if !rest.starts_with(needle) || !rest[needle.len() + 4..].starts_with(tail) {
+            return None;
+        }
+        let digits = &rest[needle.len()..needle.len() + 4];
+        std::str::from_utf8(digits).ok()?.parse().ok()
+    })
 }
 
 const ORDINARY_CAR_KIND: u32 = 1;
