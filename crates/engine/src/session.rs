@@ -21,8 +21,9 @@ use crate::movement::Path;
 use crate::orders::clean_name;
 use crate::schedule::{Consist, Schedule, Station, Stop, Train, DEFAULT_DWELL_TICKS};
 use crate::track::{
-    BuildTrackPath, Chain, ChainPoint, Join, Network, Provenance, Refusal as TrackRefusal,
-    SessionTrackWorld, TargetKind, TrackSite, WorldPoint,
+    check_station, station_points, station_polygon, BuildTrackPath, Chain, ChainPoint, Footprint,
+    Join, Network, Provenance, Refusal as TrackRefusal, SessionTrackWorld, SnapTarget,
+    StationRefusal, TargetKind, TrackSite, WorldPoint, STATION_CATCHMENT, STATION_TYPE,
 };
 use crate::world::World;
 
@@ -260,6 +261,14 @@ pub struct Session {
     /// The declared footprints and station points track is validated
     /// against: a boot input, like the save.
     site: TrackSite,
+    /// The boot site and the stations the applied `BuildStation` orders
+    /// built: what track and stations are validated against and what the
+    /// client draws. Derived, so not in the digest.
+    live_site: TrackSite,
+    /// The cities a station may serve: a boot input.
+    places: Vec<Place>,
+    /// The stations the applied `BuildStation` orders built, in order.
+    stations: Vec<BuiltStation>,
     /// Where the boot trip starts along the path: 0 unless
     /// [`Session::start_at_saved_train`] placed it at the saved train.
     start_distance: f64,
@@ -300,6 +309,32 @@ pub struct Session {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScenarioStart {
     pub year: u32,
+}
+
+/// A city a station may serve (milestone 10, claim C5): its name and its
+/// marker's position in world units. A boot input, with the map.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Place {
+    pub name: String,
+    pub at: WorldPoint,
+}
+
+/// Declared: the id of the first built station; the next ones follow. Saved
+/// stations keep their small station-record slots.
+pub const BUILT_STATION_BASE: usize = 1_000_000;
+
+/// A station a `BuildStation` order built.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BuiltStation {
+    /// The station's id: [`BUILT_STATION_BASE`] plus its index.
+    pub id: usize,
+    pub at: WorldPoint,
+    pub heading: f64,
+    /// Its label: the nearest place served and "Station", else "Station n".
+    pub label: String,
+    /// The places served: those within [`STATION_CATCHMENT`] of the centre,
+    /// nearest first.
+    pub serves: Vec<String>,
 }
 
 /// How many of the player's latest trip receipts a session keeps.
@@ -383,6 +418,11 @@ pub enum SessionOrder {
     /// the player has no route, the route and trip the build cleared come
     /// back as the build found them.
     RemoveLastBuild,
+    /// Builds a station of the declared type at `at` turned by `heading`
+    /// (milestone 10, claim C5): validated against the map, water and the
+    /// footprints, then recorded. It costs nothing (declared) and clears no
+    /// route.
+    BuildStation { at: WorldPoint, heading: f64 },
 }
 
 impl SessionOrder {
@@ -393,6 +433,9 @@ impl SessionOrder {
                 format!("set-horizon {}", horizon_text(*months))
             }
             SessionOrder::RemoveLastBuild => "remove-last-build".to_string(),
+            SessionOrder::BuildStation { at, heading } => {
+                format!("build-station {} {} {}", at[0], at[1], heading)
+            }
             SessionOrder::BuyTrain { locomotive, cars } => {
                 let mut text = format!("buy-train {} {}", escape(locomotive), cars.len());
                 for car in cars {
@@ -504,6 +547,8 @@ pub enum Refusal {
     Undo(UndoRefusal),
     /// `BuyTrain` was refused, for the named reason.
     Buy(BuyRefusal),
+    /// `BuildStation` was refused, for the named reason.
+    Station(StationRefusal),
 }
 
 impl Refusal {
@@ -516,6 +561,7 @@ impl Refusal {
             Refusal::Dispatch(reason) => reason.name(),
             Refusal::Undo(reason) => reason.name(),
             Refusal::Buy(reason) => reason.name(),
+            Refusal::Station(reason) => reason.name(),
         }
     }
 }
@@ -689,6 +735,9 @@ impl Session {
             horizon_months: Some(rules.months),
             orders: Vec::new(),
             site: TrackSite::default(),
+            live_site: TrackSite::default(),
+            places: Vec::new(),
+            stations: Vec::new(),
             start_distance: 0.0,
             chain,
             network: Network::default(),
@@ -740,6 +789,9 @@ impl Session {
             horizon_months: Some(rules.months),
             orders: Vec::new(),
             site: TrackSite::default(),
+            live_site: TrackSite::default(),
+            places: Vec::new(),
+            stations: Vec::new(),
             start_distance: 0.0,
             chain: Vec::new(),
             network: Network::default(),
@@ -987,7 +1039,14 @@ impl Session {
             self.attachments
                 .iter()
                 .find(|attachment| attachment.slot == slot)
-                .map_or_else(|| format!("station {slot}"), |found| found.label.clone())
+                .map(|found| found.label.clone())
+                .or_else(|| {
+                    self.stations
+                        .iter()
+                        .find(|station| station.id == slot)
+                        .map(|station| station.label.clone())
+                })
+                .unwrap_or_else(|| format!("station {slot}"))
         };
         let schedule = Schedule::new(
             stops
@@ -1015,9 +1074,37 @@ impl Session {
         if !self.orders.is_empty() {
             return None;
         }
+        self.live_site = site.clone();
         self.site = site;
         self.boot_digest.take();
         Some(self)
+    }
+
+    /// Declares the cities stations may serve, a boot input like the site:
+    /// before any order, or `None`.
+    pub fn with_places(mut self, places: Vec<Place>) -> Option<Session> {
+        if !self.orders.is_empty() {
+            return None;
+        }
+        self.places = places;
+        self.boot_digest.take();
+        Some(self)
+    }
+
+    /// The cities stations may serve.
+    pub fn places(&self) -> &[Place] {
+        &self.places
+    }
+
+    /// The stations the applied orders built, in order.
+    pub fn built_stations(&self) -> &[BuiltStation] {
+        &self.stations
+    }
+
+    /// Checks a `BuildStation` as [`Session::apply`] would, without applying
+    /// it. A host (the client core's Station tool) judges a placement with it.
+    pub fn check_station(&self, at: WorldPoint, heading: f64) -> Result<(), StationRefusal> {
+        check_station(&self.track_world(), at, heading)
     }
 
     /// The world the session's track is validated against, for a host that
@@ -1026,13 +1113,66 @@ impl Session {
         SessionTrackWorld {
             terrain: &self.world.terrain,
             chain: &self.chain,
-            site: &self.site,
+            site: &self.live_site,
         }
     }
 
-    /// The declared track site, for a host that draws it.
+    /// The declared track site, for a host that draws it: the boot site and
+    /// the stations built since.
     pub fn track_site(&self) -> &TrackSite {
-        &self.site
+        &self.live_site
+    }
+
+    /// Records a station the order was checked for: its footprint and its
+    /// two connection points join the live site.
+    fn build_station(&mut self, at: WorldPoint, heading: f64) {
+        let id = BUILT_STATION_BASE + self.stations.len();
+        let mut near: Vec<(f64, &Place)> = self
+            .places
+            .iter()
+            .map(|place| (crate::track::distance(at, place.at), place))
+            .filter(|(distance, _)| *distance <= STATION_CATCHMENT)
+            .collect();
+        near.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.name.cmp(&b.1.name)));
+        let serves: Vec<String> = near.iter().map(|(_, place)| place.name.clone()).collect();
+        let base = match serves.first() {
+            Some(name) => format!("{name} Station"),
+            None => format!("Station {}", self.stations.len() + 1),
+        };
+        let same = self
+            .stations
+            .iter()
+            .filter(|station| {
+                station.label == base || station.label.starts_with(&format!("{base} "))
+            })
+            .count();
+        let label = if same == 0 {
+            base
+        } else {
+            format!("{base} {}", same + 1)
+        };
+        self.live_site.footprints.push(Footprint {
+            slot: id,
+            building_type: STATION_TYPE.to_string(),
+            provenance: Provenance::Declared,
+            polygon: station_polygon(at, heading),
+        });
+        for (point, target) in station_points(at, heading).into_iter().enumerate() {
+            self.live_site.stations.push(SnapTarget {
+                at: target,
+                kind: TargetKind::StationPoint {
+                    station: id,
+                    point: point as u8,
+                },
+            });
+        }
+        self.stations.push(BuiltStation {
+            id,
+            at,
+            heading,
+            label,
+            serves,
+        });
     }
 
     /// The track topology the applied paths built.
@@ -1195,6 +1335,8 @@ impl Session {
         self.horizon_months = Some(self.rules.months);
         self.orders.clear();
         self.network = Network::default();
+        self.live_site = self.site.clone();
+        self.stations.clear();
         self.player_route = match (&self.path, &self.schedule) {
             (Some(path), Some(schedule)) => Some((path.clone(), schedule.clone())),
             _ => None,
@@ -1491,6 +1633,10 @@ impl Session {
                 } else {
                     self.relabel_kept_route();
                 }
+            }
+            SessionOrder::BuildStation { at, heading } => {
+                self.check_station(at, heading).map_err(Refusal::Station)?;
+                self.build_station(at, heading);
             }
             SessionOrder::BuyTrain {
                 ref locomotive,
@@ -1799,6 +1945,19 @@ impl Session {
                     attachment.piece
                 )
                 .unwrap();
+            }
+            if !self.places.is_empty() {
+                writeln!(out, "places {}", self.places.len()).unwrap();
+                for place in &self.places {
+                    writeln!(
+                        out,
+                        "{} {:016x} {:016x}",
+                        escape(&place.name),
+                        place.at[0].to_bits(),
+                        place.at[1].to_bits()
+                    )
+                    .unwrap();
+                }
             }
             writeln!(out, "footprints {}", self.site.footprints.len()).unwrap();
             for footprint in &self.site.footprints {

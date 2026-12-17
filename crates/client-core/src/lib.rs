@@ -19,6 +19,7 @@ pub mod train;
 pub mod view;
 
 use engine::session::{check_purchase, Refusal, Session, SessionOrder};
+use engine::track::check_station;
 use input::{ClickRecogniser, Gesture, InputEvent};
 use track::{BuildTrackPath, Outcome, TrackTool, TrackWorld};
 use train::{DispatchWorld, StationPlace, TrainTool};
@@ -33,7 +34,17 @@ pub enum Tool {
     Select,
     Track,
     Train,
+    /// Places stations (milestone 10, claim C5): a click is a
+    /// `BuildStation` at the clicked point with the tool's heading.
+    Station,
 }
+
+/// Declared: the Station tool's heading turns in steps of this many
+/// degrees, so eight steps make a turn.
+pub const STATION_HEADING_STEP_DEGREES: f64 = 45.0;
+
+/// How many heading steps make a turn.
+pub const STATION_HEADING_STEPS: u8 = 8;
 
 /// One order the core has produced, in the order produced. Each is a
 /// session order (C5); the host applies it to the session.
@@ -50,6 +61,10 @@ pub enum OrderDraft {
         dwell_ticks: u64,
     },
     RemoveLastBuild,
+    BuildStation {
+        at: WorldPoint,
+        heading: f64,
+    },
 }
 
 impl OrderDraft {
@@ -71,6 +86,10 @@ impl OrderDraft {
                 dwell_ticks: *dwell_ticks,
             },
             OrderDraft::RemoveLastBuild => SessionOrder::RemoveLastBuild,
+            OrderDraft::BuildStation { at, heading } => SessionOrder::BuildStation {
+                at: *at,
+                heading: *heading,
+            },
         }
     }
 }
@@ -96,6 +115,9 @@ pub struct ClientCore {
     train: TrainTool,
     orders: Vec<OrderDraft>,
     last_refusal: Option<Refusal>,
+    /// The Station tool's heading, in steps of
+    /// [`STATION_HEADING_STEP_DEGREES`].
+    station_step: u8,
 }
 
 impl ClientCore {
@@ -109,6 +131,27 @@ impl ClientCore {
             train: TrainTool::default(),
             orders: Vec::new(),
             last_refusal: None,
+            station_step: 0,
+        }
+    }
+
+    /// The heading a station placed now would have, in radians: local X is
+    /// `(cos h, -sin h)`, so heading 0 puts the track axis along world +x.
+    pub fn station_heading(&self) -> f64 {
+        f64::from(self.station_step) * STATION_HEADING_STEP_DEGREES.to_radians()
+    }
+
+    /// The heading's step, 0 to 7.
+    pub fn station_step(&self) -> u8 {
+        self.station_step
+    }
+
+    /// Turns the Station tool's heading by `steps` (negative turns the
+    /// other way). Ignored in another tool.
+    pub fn turn_station(&mut self, steps: i32) {
+        if self.tool == Tool::Station {
+            self.station_step = (i32::from(self.station_step) + steps)
+                .rem_euclid(i32::from(STATION_HEADING_STEPS)) as u8;
         }
     }
 
@@ -327,6 +370,29 @@ impl ClientCore {
     }
 
     fn gesture(&mut self, gesture: Gesture, world: &dyn TrackWorld) -> Option<Outcome> {
+        if self.tool == Tool::Station {
+            // A single click places a station; a double click is two
+            // placements, of which the second overlaps the first and is
+            // refused, so only the first of a pair counts.
+            let Gesture::Click {
+                world: at,
+                count: 1,
+            } = gesture
+            else {
+                return None;
+            };
+            let heading = self.station_heading();
+            return Some(match check_station(world, at, heading) {
+                Ok(()) => {
+                    self.emit(OrderDraft::BuildStation { at, heading });
+                    Outcome::Station { at, heading }
+                }
+                Err(refusal) => {
+                    self.last_refusal = Some(Refusal::Station(refusal.clone()));
+                    Outcome::StationRefused(refusal)
+                }
+            });
+        }
         if self.tool != Tool::Track {
             return None;
         }
@@ -338,6 +404,7 @@ impl ClientCore {
             Outcome::Refused(refusal) => {
                 self.last_refusal = Some(Refusal::Track(refusal.clone()));
             }
+            Outcome::Station { .. } | Outcome::StationRefused(_) => {}
         }
         Some(outcome)
     }

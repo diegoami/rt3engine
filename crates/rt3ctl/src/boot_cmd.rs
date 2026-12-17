@@ -575,9 +575,38 @@ pub(crate) fn start_map_session(
     let site = engine::site::site_from_save(bytes, &engine::site::Extents::load(root)).ok_or_else(
         || StartFailure::Other(format!("{name}: the map's building markers do not read")),
     )?;
+    let places = map_places(bytes).ok_or_else(|| {
+        StartFailure::Other(format!("{name}: the map's city markers do not read"))
+    })?;
     Session::from_map(world, map.start_year(), rules)
         .and_then(|session| session.with_track_site(site))
+        .and_then(|session| session.with_places(places))
         .ok_or_else(|| StartFailure::Other(format!("{name}: cannot start a session from this map")))
+}
+
+/// The cities a station of a map may serve: every record of the city
+/// collection with its marker's position, except the 24 region markers
+/// (the first 24 records, all at column 4 of the map in every shipped
+/// version-9701 map; `docs/evidence/m10-scenario-start-v1.md`).
+fn map_places(bytes: &[u8]) -> Option<Vec<engine::session::Place>> {
+    let collection = rt3_kit::cities::read(bytes)?;
+    let markers = rt3_kit::cities::read_markers(bytes, &collection)?;
+    Some(
+        collection
+            .records
+            .iter()
+            .zip(&markers)
+            .filter(|(_, marker)| marker.position[0] / 92.0 != 4.0)
+            .filter_map(|(record, marker)| {
+                let label = record.label_bytes()?.split(|byte| *byte == 0).next()?;
+                let name = String::from_utf8_lossy(label).into_owned();
+                (!name.is_empty()).then(|| engine::session::Place {
+                    name,
+                    at: [f64::from(marker.position[0]), f64::from(marker.position[2])],
+                })
+            })
+            .collect(),
+    )
 }
 
 const ORDINARY_CAR_KIND: u32 = 1;

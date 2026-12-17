@@ -46,11 +46,17 @@ Usage:
   RT3_HOME). With an installation the 3D view draws the original's models
   for trains and stations; --boxes keeps the declared boxes instead. The
   window's title is the status line and the message area.
-    F1 Select, F2 Track, F3 Train     Ctrl+Z undo the last build
+    F1 Select, F2 Track, F3 Train,    Ctrl+Z undo the last build
+    F4 Station
+    Station: click to build a station there (free; refused in water, off
+      the map and over a building or a station); T and G turn its heading
+      by 45 degrees (the title shows it); its two connection points are
+      the track tool's snap points.
     Track: click points; click a station point or a track end, or double
       click, to finish a path; Enter finishes, Esc cancels the draft.
-    Train: B buys a train like yours; 1-9 add the nth offered stop;
-      Backspace removes the last stop; D dispatches.
+    Train: B buys a train like yours (the first one: a Planet Loco and
+      two Boxcars); 1-9 add the nth offered stop; Backspace removes the
+      last stop; D dispatches.
     S saves now; P pauses the clock; closing the window saves.
   --tick-ms is the real time of one session tick (default 500).
 ";
@@ -147,6 +153,9 @@ fn host_key(key: Key) -> HostKey {
         Key::F1 => HostKey::Tool(Tool::Select),
         Key::F2 => HostKey::Tool(Tool::Track),
         Key::F3 => HostKey::Tool(Tool::Train),
+        Key::F4 => HostKey::Tool(Tool::Station),
+        Key::T => HostKey::TurnStation(1),
+        Key::G => HostKey::TurnStation(-1),
         Key::V => HostKey::ToggleView,
         Key::Q => HostKey::TurnLeft,
         Key::E => HostKey::TurnRight,

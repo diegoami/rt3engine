@@ -109,7 +109,7 @@ Every city collection holds 24 **region markers** among its records: in
 *Go West!* the slots 1 to 24, all at column 4 of the map and the odd rows 1
 to 47, labelled `Water`, `NW - Fruit` ... `Mountains` ... `Region 15` to
 `Region 23` (the editor's region names, [gmp-cities-v1.md](gmp-cities-v1.md)).
-They are not cities. The session's world counts them in `city_records`
+They are not cities, in every one of the 40 version-9701 maps: the first 24 records, and the only ones at column 4. The session's world counts them in `city_records`
 (59 for *Go West!*, 35 cities) and the economy takes them as cities. What a
 region is for (the industry weights it holds) is open; a client or a rule
 that needs the cities of a map filters the slots whose column is 4.0, as the

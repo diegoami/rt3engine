@@ -71,6 +71,122 @@ pub enum TargetKind {
     StationPoint { station: usize, point: u8 },
 }
 
+/// Declared: the building type of every station a player builds
+/// (milestone 10, claim C5). The original's station buildings come in
+/// several styles and sizes; this release builds the small clapboard one,
+/// which is also the model the 3D view draws when a type has none of its
+/// own.
+pub const STATION_TYPE: &str = "ClpbrdStationSml";
+
+/// Declared: the half extents of a built station along its local X (the
+/// track axis) and Z, in world units. They are the half extents of the
+/// obstacle samples of `ClpbrdStationSml.bty`'s footprint grid at the
+/// declared scale of [`crate::site::SAMPLE_UNITS`] (34.5 by 30.67), so a
+/// built station is as large as a saved one of its type.
+pub const STATION_HALF_EXTENT: [f64; 2] = [34.5, 92.0 / 3.0];
+
+/// Declared (design section 4): a station's connection points lie on its
+/// axis, this far past the footprint's half length, in world units.
+pub const STATION_POINT_OFFSET: f64 = 8.0;
+
+/// Declared: a station serves a city whose marker lies within this many
+/// world units of its centre (four terrain cells).
+pub const STATION_CATCHMENT: f64 = 4.0 * TERRAIN_CELL_UNITS;
+
+/// A station's footprint polygon: the declared rectangle about `at`, turned
+/// by `heading`.
+pub fn station_polygon(at: WorldPoint, heading: f64) -> Vec<WorldPoint> {
+    crate::site::rectangle(at, heading, STATION_HALF_EXTENT)
+}
+
+/// A station's two connection points, on its axis: point 0 behind the
+/// centre, point 1 ahead of it, as the footprint's local X runs.
+pub fn station_points(at: WorldPoint, heading: f64) -> [WorldPoint; 2] {
+    let (sin, cos) = heading.sin_cos();
+    let reach = STATION_HALF_EXTENT[0] + STATION_POINT_OFFSET;
+    [-reach, reach].map(|along| [at[0] + along * cos, at[1] - along * sin])
+}
+
+/// Why a `BuildStation` is refused, in the order [`check_station`] checks.
+#[derive(Debug, Clone, PartialEq)]
+pub enum StationRefusal {
+    /// The point or the heading is not a finite number.
+    BadPlacement,
+    /// A corner of the footprint or a connection point is off the map.
+    OutsideMap,
+    /// The centre, a corner or a connection point is in water by the
+    /// declared point rule.
+    InWater,
+    /// The footprint overlaps a building's declared footprint.
+    OverlapsBuilding { slot: usize, building_type: String },
+    /// The footprint overlaps another station's.
+    OverlapsStation { slot: usize },
+}
+
+impl StationRefusal {
+    /// The reason's name, as the message area shows it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            StationRefusal::BadPlacement => "StationBadPlacement",
+            StationRefusal::OutsideMap => "StationOutsideMap",
+            StationRefusal::InWater => "StationInWater",
+            StationRefusal::OverlapsBuilding { .. } => "StationOverlapsBuilding",
+            StationRefusal::OverlapsStation { .. } => "StationOverlapsStation",
+        }
+    }
+}
+
+/// Whether two polygons share a point: an edge of one touches an edge of
+/// the other, or one lies inside the other.
+pub fn polygons_overlap(a: &[WorldPoint], b: &[WorldPoint]) -> bool {
+    let (n, m) = (a.len(), b.len());
+    (0..n).any(|i| (0..m).any(|j| segments_intersect(a[i], a[(i + 1) % n], b[j], b[(j + 1) % m])))
+        || a.first().is_some_and(|p| inside_polygon(*p, b))
+        || b.first().is_some_and(|p| inside_polygon(*p, a))
+}
+
+/// Checks a station at `at` turned by `heading` as the session applies the
+/// order, against the world's map, water and footprints (the buildings and
+/// the stations already built, which a session lists as footprints). The
+/// water rule is the declared point rule at the centre, the four corners and
+/// both connection points.
+pub fn check_station(
+    world: &dyn TrackWorld,
+    at: WorldPoint,
+    heading: f64,
+) -> Result<(), StationRefusal> {
+    if !at.iter().all(|value| value.is_finite()) || !heading.is_finite() {
+        return Err(StationRefusal::BadPlacement);
+    }
+    let polygon = station_polygon(at, heading);
+    let [behind, ahead] = station_points(at, heading);
+    let probes: Vec<WorldPoint> = std::iter::once(at)
+        .chain(polygon.iter().copied())
+        .chain([behind, ahead])
+        .collect();
+    if probes.iter().any(|point| !world.inside_map(*point)) {
+        return Err(StationRefusal::OutsideMap);
+    }
+    if probes.iter().any(|point| world.is_water(*point)) {
+        return Err(StationRefusal::InWater);
+    }
+    for footprint in world.footprints() {
+        if polygons_overlap(&polygon, &footprint.polygon) {
+            return Err(if footprint.building_type.contains("Station") {
+                StationRefusal::OverlapsStation {
+                    slot: footprint.slot,
+                }
+            } else {
+                StationRefusal::OverlapsBuilding {
+                    slot: footprint.slot,
+                    building_type: footprint.building_type,
+                }
+            });
+        }
+    }
+    Ok(())
+}
+
 /// A point a path end can snap to.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SnapTarget {

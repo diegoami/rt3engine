@@ -72,6 +72,9 @@ pub enum HostKey {
     TiltUp,
     /// Switches between the 2D and the 3D view: the host's, not an event.
     ToggleView,
+    /// Turns the Station tool's heading by this many steps (milestone 10,
+    /// claim C5): the core's `turn_station`, not an event.
+    TurnStation(i32),
     Other(u32),
 }
 
@@ -568,7 +571,9 @@ fn key_event(key: HostKey, ground: &dyn Ground) -> Option<InputEvent> {
         HostKey::TiltDown => InputEvent::Turn { yaw: 0, pitch: -1 },
         HostKey::TiltUp => InputEvent::Turn { yaw: 0, pitch: 1 },
         // The session host answers these itself; the core has no event for them.
-        HostKey::Undo | HostKey::Tool(_) | HostKey::ToggleView => return None,
+        HostKey::Undo | HostKey::Tool(_) | HostKey::ToggleView | HostKey::TurnStation(_) => {
+            return None
+        }
         HostKey::Other(code) => InputEvent::Key {
             key: Key::Other(code),
             mods: Mods::default(),

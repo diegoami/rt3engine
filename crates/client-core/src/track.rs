@@ -25,6 +25,13 @@ pub const SNAP_RADIUS_PX: f64 = 16.0;
 pub enum Outcome {
     Order(BuildTrackPath),
     Refused(Refusal),
+    /// The Station tool placed a station (milestone 10, claim C5).
+    Station {
+        at: WorldPoint,
+        heading: f64,
+    },
+    /// The Station tool's placement was refused.
+    StationRefused(engine::track::StationRefusal),
 }
 
 /// A draft being laid: its vertices and how its start touches the network.

@@ -114,6 +114,7 @@ sorted, as everywhere in the log.
 | `AssignSchedule` | `{"assign-schedule":{"dwell_ticks":D,"stops":[S,…],"train":T}}` |
 | `BuyTrain` | `{"buy-train":{"cars":["…",…],"locomotive":"…"}}` |
 | `RemoveLastBuild` | `{"remove-last-build":{}}` |
+| `BuildStation` | `{"build-station":{"at":[x,z],"heading":H}}`, the coordinates and the heading written as floats (M10 C5) |
 
 A join `J` (start, then end) is `null` for a free end, or one of
 `{"chain-end":{"chain":C,"piece":P}}`, `{"station":{"point":N,"station":S}}`
