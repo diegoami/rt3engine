@@ -48,6 +48,16 @@
       "vertices": 12142
     }
   ],
+  "buildings": {
+    "halves": 364,
+    "model_half_over_grid_half_thousandths": {
+      "greatest": 1607,
+      "least": 343,
+      "middle": 906
+    },
+    "types_compared": 182,
+    "within_15_percent_of_one": 195
+  },
   "named": [
     {
       "archive": "rt3_3DPF.PK4",
@@ -397,5 +407,145 @@
       "PropellerSmall_Body.3dp"
     ],
     "vertices": 312611
+  },
+  "vehicles": {
+    "by_kind": {
+      "0": 4,
+      "1": 37,
+      "2": 66,
+      "3": 33,
+      "4": 4,
+      "5": 1
+    },
+    "car_types": 145,
+    "most_trucks": 3,
+    "most_wheel_sets": 16,
+    "named": {
+      "242_A1L": {
+        "body": true,
+        "kind": 2,
+        "length_point_thousandths": null,
+        "tender": "242_A1T",
+        "texture": "242_A1",
+        "texture_images": 7,
+        "track_point_thousandths": null,
+        "trucks": 1,
+        "wheel_sets": 10
+      },
+      "AMD103L": {
+        "body": true,
+        "kind": 2,
+        "length_point_thousandths": [
+          42901,
+          -43564
+        ],
+        "tender": null,
+        "texture": "AMD103L",
+        "texture_images": 7,
+        "track_point_thousandths": [
+          27500,
+          -26250
+        ],
+        "trucks": 2,
+        "wheel_sets": 0
+      },
+      "BigBoyL": {
+        "body": true,
+        "kind": 2,
+        "length_point_thousandths": [
+          53660,
+          -55697
+        ],
+        "tender": "BigBoyT",
+        "texture": "BigBoyL",
+        "texture_images": 7,
+        "track_point_thousandths": [
+          19376,
+          -22579
+        ],
+        "trucks": 2,
+        "wheel_sets": 6
+      },
+      "BoxA": {
+        "body": true,
+        "kind": 1,
+        "length_point_thousandths": [
+          7589,
+          -6194
+        ],
+        "tender": null,
+        "texture": "BoxA",
+        "texture_images": 6,
+        "track_point_thousandths": [
+          3045,
+          -3029
+        ],
+        "trucks": 0,
+        "wheel_sets": 4
+      },
+      "PlanetL": {
+        "body": true,
+        "kind": 2,
+        "length_point_thousandths": [
+          6426,
+          -9515
+        ],
+        "tender": "PlanetT",
+        "texture": "PlanetL",
+        "texture_images": 7,
+        "track_point_thousandths": [
+          2140,
+          -4195
+        ],
+        "trucks": 0,
+        "wheel_sets": 4
+      },
+      "PlanetT": {
+        "body": true,
+        "kind": 3,
+        "length_point_thousandths": [
+          8189,
+          -8354
+        ],
+        "tender": null,
+        "texture": "PlanetT",
+        "texture_images": 6,
+        "track_point_thousandths": [
+          4068,
+          -2244
+        ],
+        "trucks": 0,
+        "wheel_sets": 4
+      }
+    },
+    "tenders_paired_engines_with_one": [
+      33,
+      33,
+      33
+    ],
+    "texture_family_id_short_other": [
+      126,
+      19,
+      0
+    ],
+    "with_body": 145,
+    "with_length_point": 132,
+    "without_body": [],
+    "without_length_point": [
+      "242_A1L",
+      "242_A1T",
+      "Class460L",
+      "ClassA1L",
+      "ClassA1T",
+      "ClassP8L",
+      "ClassP8T",
+      "classqjl",
+      "classqjt",
+      "GP35l",
+      "u1l",
+      "u1t",
+      "zephyrl"
+    ],
+    "without_texture": 0
   }
 }
