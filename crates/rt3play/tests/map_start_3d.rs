@@ -86,6 +86,18 @@ fn trains(host: &SessionHost) -> usize {
         .count()
 }
 
+fn assert_objective_label(frame: &raster2d::Frame, x: u32, y: u32, name: &str) {
+    let ink = [255, 222, 130];
+    assert_eq!(frame.pixel(x, y), ink, "missing marker for {name}");
+    // Both names begin with B. Check its first stroke above the marker.
+    let width = name.len() as u32 * 12 + 6;
+    assert_eq!(
+        frame.pixel(x - width / 2 + 4, y - 25),
+        ink,
+        "missing label for {name}"
+    );
+}
+
 #[test]
 fn a_map_pair_opens_draws_takes_an_order_and_resumes_in_both_views() {
     let Some(home) = home() else {
@@ -102,7 +114,7 @@ fn a_map_pair_opens_draws_takes_an_order_and_resumes_in_both_views() {
             seed: 7,
         },
     ));
-    let view = ViewState::new([4000.0, 4000.0], 1);
+    let view = ViewState::at([17_710.0, 11_822.0], 1).expect("overview zoom");
 
     let mut host = open(&temp, &home, view, Projection::ThreeD);
     assert_eq!(host.session().tick(), 0);
@@ -110,9 +122,23 @@ fn a_map_pair_opens_draws_takes_an_order_and_resumes_in_both_views() {
     let frame_3d = host.frame().expect("the map is drawn in 3D");
     assert_eq!((frame_3d.width, frame_3d.height), (640, 480));
     assert!(host.terrain().is_some(), "the map's terrain is read");
+    for (name, at) in [
+        ("Boston", [31_312.63, 9_111.49]),
+        ("Buffalo", [582.31, 13_696.86]),
+    ] {
+        let height = raster3d::ground_at(host.terrain().unwrap(), at[0], at[1]).unwrap();
+        let [x, z] = fixed_point(at);
+        let (x, y) = host
+            .camera()
+            .unwrap()
+            .pixel([x, (height * 16.0).round() as i64, z]);
+        assert_objective_label(&frame_3d, x.round() as u32, y.round() as u32, name);
+    }
     assert_eq!(host.toggle_view(), Projection::Planar);
     let frame_2d = host.frame().expect("the map is drawn in 2D");
     assert_ne!(frame_2d.rgba, frame_3d.rgba);
+    assert_objective_label(&frame_2d, 468, 269, "Boston");
+    assert_objective_label(&frame_2d, 134, 220, "Buffalo");
     assert_eq!(host.toggle_view(), Projection::ThreeD);
 
     // The first order at tick 0: a purchase. It has no route, so nothing
@@ -139,8 +165,7 @@ fn a_map_pair_opens_draws_takes_an_order_and_resumes_in_both_views() {
     succeeded(command(&temp, &home, Action::Resume));
 }
 
-/// Click a legal pixel near the scenario's city marker. The marker supplies
-/// the camera target because the play view has no town labels yet (#299).
+/// Click a legal pixel near the city marker used by the on-screen label.
 fn build_for_city(host: &mut SessionHost, city: &str, t_ms: u64) {
     let at = host
         .session()

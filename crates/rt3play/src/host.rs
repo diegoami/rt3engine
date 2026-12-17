@@ -746,12 +746,50 @@ impl SessionHost {
     /// The frame the window shows now, through the one drawing path of
     /// the current view.
     pub fn frame(&self) -> Result<Frame, ViewError> {
-        draw_in(
+        let view = self.core.view();
+        let mut frame = draw_in(
             &self.scene(),
-            self.core.view(),
+            view,
             self.projection,
             self.width,
             self.height,
-        )
+        )?;
+        if let Some(objective) = self.session.objective() {
+            for name in &objective.cities {
+                let Some(place) = self
+                    .session
+                    .places()
+                    .iter()
+                    .find(|place| &place.name == name)
+                else {
+                    continue;
+                };
+                let [x, y] = match self.projection {
+                    Projection::Planar => {
+                        let (x, y) =
+                            crate::world_to_screen(view, self.width, self.height, place.at);
+                        [f64::from(x), f64::from(y)]
+                    }
+                    Projection::ThreeD => {
+                        let Some(terrain) = self.terrain() else {
+                            continue;
+                        };
+                        let [x, z] = place.at;
+                        let Some(height) = raster3d::ground_at(terrain, x, z) else {
+                            continue;
+                        };
+                        let [x, z] = scene::fixed_point(place.at);
+                        let height = (height * scene::HEIGHT_FIXED_PER_UNIT as f64).round() as i64;
+                        let (x, y) = self
+                            .camera()
+                            .map_err(ViewError::Camera)?
+                            .pixel([x, height, z]);
+                        [x, y]
+                    }
+                };
+                crate::landmarks::draw(&mut frame, name, x.round() as i64, y.round() as i64);
+            }
+        }
+        Ok(frame)
     }
 }

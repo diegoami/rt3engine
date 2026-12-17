@@ -328,7 +328,8 @@ fn buttons(window: &Window, host: &mut SessionHost, paused: bool) -> bool {
     paused ^ pressed(Key::P)
 }
 
-/// The view a session opens at: the middle of its map, at the Region zoom.
+/// Open at the map centre. Start objective scenarios at the Overview zoom
+/// so the player can find the towns before choosing where to zoom in.
 fn opening_view(session: &Session) -> ViewState {
     let grid = &session.world().terrain;
     let centre = [
@@ -336,7 +337,12 @@ fn opening_view(session: &Session) -> ViewState {
         grid.rows as f64 * TERRAIN_CELL_UNITS / 2.0,
     ];
     let mut view = ViewState::new(centre, 1);
-    view.zoom(-1, centre);
+    let steps = if session.objective().is_some() {
+        -2
+    } else {
+        -1
+    };
+    view.zoom(steps, centre);
     view
 }
 
