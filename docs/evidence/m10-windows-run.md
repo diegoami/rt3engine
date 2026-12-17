@@ -1,8 +1,10 @@
-# M10 C1 and C2 on the owner's native Windows host
+# M10 C1, C2 and C3 on the owner's native Windows host
 
 The 3D offscreen command of milestone 10 claim C1
-([#278](https://github.com/diegoami/rt3engine/issues/278)) and the 3D
+([#278](https://github.com/diegoami/rt3engine/issues/278)), the 3D
 window of claim C2 ([#279](https://github.com/diegoami/rt3engine/issues/279))
+and the original's models of claim C3
+([#280](https://github.com/diegoami/rt3engine/issues/280))
 run natively on Windows, as [`m9-windows-run.md`](m9-windows-run.md)
 records milestone 9's.
 The frame is drawn in integer arithmetic only
@@ -174,11 +176,67 @@ target\release\rt3ctl.exe sim session set-horizon --checkpoint <pair>\session.js
   `Ctrl+Z` undoes, `Esc` cancels; closing the window saves.
 - `--size <width>x<height>` and `--tick-ms <n>` are as before; `--2d` opens
   in the 2D view.
+- With an installation the 3D view draws the original's models for trains
+  and stations, and says so in its first line; `--boxes` keeps the declared
+  boxes instead.
 
 ### Verdict on the Windows half of C2
 
 Met: the native 3D window ran over the committed scenario and over a real
 session pair; the pair saved on close and resumed. The owner's own play in
 3D is claim C9 and is not claimed here.
+
+## Run 3 (2026-12-17): the original's models in the window
+
+Claim C3 (#280), on the same host and build (`cargo build --release -p
+rt3ctl -p rt3play` finished in 13 s), at the branch of the models' pull
+request.
+
+### The steps
+
+1. A fresh pair from the track fixture, as in run 2, then a train of the
+   catalogue bought and dispatched through the CLI (the order is the
+   canonical JSON the log holds):
+
+   ```powershell
+   target\release\rt3ctl.exe sim session order --checkpoint <pair>\session.json --log <pair>\orders.jsonl --order '{"buy-train":{"cars":["Boxcar","Boxcar"],"locomotive":"Planet Loco"}}' --path <RT3_HOME>
+   target\release\rt3ctl.exe sim session order --checkpoint <pair>\session.json --log <pair>\orders.jsonl --order '{"assign-schedule":{"dwell_ticks":5,"stops":[1,2],"train":1}}' --path <RT3_HOME>
+   target\release\rt3ctl.exe sim session step --checkpoint <pair>\session.json --log <pair>\orders.jsonl --ticks 50 --path <RT3_HOME>
+   ```
+
+   `stops` are the stations on the save's chain (`[0,1]` is refused:
+   `DispatchRefused: StopNotOnChain { station: 0 }`).
+
+2. Open it for 240 frames with a screenshot of the first frame:
+
+   ```powershell
+   target\release\rt3play.exe --checkpoint <pair>\session.json --log <pair>\orders.jsonl --path <RT3_HOME> --frames 240 --screenshot <png>
+   ```
+
+   ```text
+   the original's models are drawn
+   frames 240 tick 58 orders 2
+   ```
+
+   It exited 0 in 5 s. The first frame is the fixture's map at the Region
+   zoom, the save's other buildings as boxes and the stations as pale
+   specks; a train is a few pixels at that zoom. The models up close are
+   `session_models`' viewing aids ([m10-assets-v1.md](m10-assets-v1.md)).
+
+3. The window saved on close, and the CLI resumes the pair:
+
+   ```text
+   tick 58 month 1 horizon 120 orders 2
+   ```
+
+4. With `--boxes` the same pair prints `declared geometry is drawn (no
+   models were loaded)` and runs 240 frames.
+
+### Verdict on the Windows half of C3
+
+Met: the native window draws a session's trains and stations with the
+original's models, by the executable's own rules, and the pair is kept. What
+the models look like is not judged here beyond the test's assertions; the
+owner's own look is claim C9.
 
 — Implementer (zai-coding-plan/glm-5.4)

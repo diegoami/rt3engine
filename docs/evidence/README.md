@@ -21,7 +21,7 @@ Checks self-skip without `RT3_HOME` (CI).
 | --- | --- | --- |
 | `install-inventory-v1.json` | Aggregate installation inventory: 1,177 files, ~2.03 GB; per-top-level-entry and per-extension counts/sizes (metadata only) | `rt3ctl inventory --json` |
 | `pk4-archives-v1.json` | PK4 aggregate: 18 archives, format version 1003, 8,375 entries, ~387 MB raw payload, per-archive totals (metadata only) | `rt3ctl pk4 list --json` |
-| `three-dp-corpus-v1.json` | `.3dp` model corpus: every entry of the three `Data/3D` model archives read to its last byte — 3,459 entries, 3,433 models (5,300 meshes, 312,611 vertices, 268,581 faces, 657 lights) and 26 animation entries refused by what they open with; with the models milestone 10 draws (metadata only) | `rt3ctl models corpus --json` |
+| `three-dp-corpus-v1.json` | `.3dp` model corpus: every entry of the three `Data/3D` model archives read to its last byte — 3,459 entries, 3,433 models (5,300 meshes, 312,611 vertices, 268,581 faces, 657 lights) and 26 animation entries refused by what they open with; the models milestone 10 draws; the model unit against the world unit — 182 building types' body models against their footprint grids; and the vehicle types by the executable's rules — 145 `.car` records' parts, textures, couplers and tenders (metadata only) | `rt3ctl models corpus --json` |
 | `typed-tables-v1.json` | Typed-data aggregate: 41 cargo, 190 building types, 67 behaviors (99 subrecords, 35 scripts), 66 locomotives, 145 car types, 268 tree rows, 3,868 language strings, engine.cfg 800×600 | `rt3ctl typed list --json` |
 | `maps-inventory-v1.json` | Map inventory: 43 shipped maps (40 version-9701 current, 3 legacy 9609/9610) with text lengths and tail sizes (metadata only) | `rt3ctl map list --json` |
 | `terrain-scan-v1.json` | Terrain and sparse-map collections: all 43 shipped maps verified, with exact offsets, dimensions, height statistics and per-map tile/city/building/company/player/event capacities, counts and company founding years | `rt3ctl map terrain --all --json` |
@@ -81,9 +81,17 @@ command is in [m10-windows-run.md](m10-windows-run.md). The window host in the
 3D view — the view switch, the ground the pointer is mapped through, the
 turning keys and drag, and the loop proven by pixel input in 3D (M10 C2 and
 C8) — is in [rt3play-v1.md](rt3play-v1.md), with the native 3D window runs
-in [m10-windows-run.md](m10-windows-run.md). The `.3dp` model container —
+in [m10-windows-run.md](m10-windows-run.md). The `.3dp` model container -
 its mesh and light records, the method, the corpus and what stays open (M10
-C3) — is in [three-dp-v1.md](three-dp-v1.md).
+C3) - is in [three-dp-v1.md](three-dp-v1.md); what the executable does with
+its models - how a resource is found, the texture chain, the reader's change
+to every vertex, a vehicle type's parts and texture, placement on the track
+(M10 C3, read with the Ghidra project) - is in
+[rt3-exe-assets-v1.md](rt3-exe-assets-v1.md); the original's models in the
+3D client - by the executable's rules, the model unit against the world
+unit, the winding, the texture's orientation, the placement, the textured
+triangle and its golden frames (M10 C3) - is in
+[m10-assets-v1.md](m10-assets-v1.md).
 What the shipped placements say about a footprint sample's size (an upper
 bound, and a contradiction of the declared extents) is in
 [building-extent-bound-v1.md](building-extent-bound-v1.md).

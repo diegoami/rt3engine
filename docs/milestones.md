@@ -562,7 +562,20 @@ snapping) and its exact connection rule; other scenarios and wider campaign
 coverage (milestone 10b); MCP (milestones 11–12); original save write
 (milestone 13); and any claim that rendering matches the original.
 
-**Gate:** C1–C8 met on the candidate and the owner's C9 session recorded.
+**Found while building C3 (2026-12-17).** Two things bear on C9 that no
+claim names; the claims stay as fixed above.
+
+- **A bought train's names are free labels.** The engine's `BuyTrain` takes
+  any clean name and the Train tool offers none, so a player has to know a
+  catalogue name (`PlanetL` or `Planet Loco`, `Boxcar`) for a train to get
+  the original's models; a train named otherwise keeps the declared boxes
+  ([rt3play-v1.md](evidence/rt3play-v1.md)).
+- **The closest zoom is 256 pixels a cell**, the design's last step, which
+  is 2.8 pixels a model unit: a `Planet` with its tender is 32.5 units long,
+  a `BoxA` car 13.8 and a small station 63. "Normal zoom" for the owner's
+  play is not a claim yet.
+
+**Gate:** C1-C8 met on the candidate and the owner's C9 session recorded.
 
 ## Selection and completion rules
 

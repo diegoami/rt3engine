@@ -234,6 +234,13 @@ pub struct TrainInput {
     pub fraction: f64,
     pub head_distance: Option<f64>,
     pub vehicles: usize,
+    /// The length of each vehicle along the line, from the locomotive —
+    /// the original's own, read from its type's model. Given, the vehicles
+    /// follow one another coupled, with no gap, each as long as its entry;
+    /// a vehicle without an entry, or with one that is not a positive
+    /// number, takes [`VEHICLE_LENGTH`] and leaves [`VEHICLE_GAP`] behind
+    /// it. Empty, every vehicle does (the declared geometry).
+    pub lengths: Vec<f64>,
     pub fallback: Option<Fallback>,
 }
 
@@ -300,9 +307,9 @@ pub struct Model {
 }
 
 impl Model {
-    /// `None` when a face names a vertex the model does not have, when the
-    /// texture coordinates are not one a face, or when a coordinate lies
-    /// beyond [`TEXTURE_LIMIT`].
+    /// `None` when the model has no vertex, when a face names a vertex the
+    /// model does not have, when the texture coordinates are not one a
+    /// face, or when a coordinate lies beyond [`TEXTURE_LIMIT`].
     pub fn new(
         positions: Vec<[i64; 3]>,
         faces: Vec<[u32; 3]>,
@@ -310,7 +317,8 @@ impl Model {
         texture: Texture,
     ) -> Option<Model> {
         let vertices = positions.len();
-        let whole = uv.len() == faces.len()
+        let whole = !positions.is_empty()
+            && uv.len() == faces.len()
             && faces
                 .iter()
                 .flatten()
@@ -430,11 +438,13 @@ pub enum Item {
     /// point `[x, height, z]`, shared with every other placement of the
     /// same model. It stands beside a footprint or a train, whose declared
     /// geometry the 3D view then leaves out; the 2D view keeps that geometry
-    /// and draws nothing for the model.
+    /// and draws nothing for the model. The vertices come before the model
+    /// in its order, so two placements are told apart without comparing the
+    /// model's pixels.
     Model {
         beside: Beside,
-        model: Rc<Model>,
         positions: Vec<[i64; 3]>,
+        model: Rc<Model>,
     },
 }
 
@@ -659,7 +669,40 @@ fn footprint(input: &FootprintInput) -> Item {
     }
 }
 
-fn train(input: &TrainInput) -> Item {
+/// A train's vehicle on its centre line: the points of the line it covers,
+/// from its back to its front, and those two distances along the line.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Vehicle {
+    pub points: Vec<WorldPoint>,
+    pub back: f64,
+    pub front: f64,
+}
+
+impl Vehicle {
+    /// The vehicle's middle on `line`, and the direction it faces, of unit
+    /// length; `None` when it has neither.
+    pub fn pose(&self, line: &[WorldPoint]) -> Option<(WorldPoint, WorldPoint)> {
+        self.pose_at(line, (self.front - self.back) / 2.0)
+    }
+
+    /// The point `from_front` behind the vehicle's front on `line` (at the
+    /// line's start when that is before it), and the direction the vehicle
+    /// faces, of unit length; `None` when it has neither.
+    pub fn pose_at(
+        &self,
+        line: &[WorldPoint],
+        from_front: f64,
+    ) -> Option<(WorldPoint, WorldPoint)> {
+        let at = point_along(line, self.front - from_front)?;
+        let facing = unit(sub(*self.points.last()?, *self.points.first()?))?;
+        Some((at, facing))
+    }
+}
+
+/// A train's centre line, every point clamped, and the distance along it of
+/// the train's head: the caller's measured distance when it has one, else
+/// the fraction of the line's length; either clamped to the line.
+fn line_and_head(input: &TrainInput) -> (Vec<WorldPoint>, f64) {
     let line: Vec<WorldPoint> = input.centre_line.iter().copied().map(clamp_point).collect();
     let total = line_length(&line);
     let fraction = if input.fraction.is_nan() {
@@ -671,24 +714,67 @@ fn train(input: &TrainInput) -> Item {
         Some(distance) if !distance.is_nan() => distance.clamp(0.0, total),
         _ => fraction * total,
     };
+    (line, head)
+}
+
+/// The length of vehicle `index` as the input gives it: its own entry, when
+/// that is a positive number, else the declared [`VEHICLE_LENGTH`], with
+/// `false` to say it is the declared one.
+fn length_of(input: &TrainInput, index: usize) -> (f64, bool) {
+    match input.lengths.get(index).copied() {
+        Some(length) if length.is_finite() && length > 0.0 => (length, true),
+        _ => (VEHICLE_LENGTH, false),
+    }
+}
+
+/// A train's vehicles along its line from the head at `head`, the
+/// locomotive first: each the stretch of the line between its back and its
+/// front. A vehicle of its own length is coupled to the next; a declared
+/// one leaves [`VEHICLE_GAP`]. A locomotive whose full length does not fit
+/// behind the head is taken shortened, from the line's start (round 3 of
+/// PR 187); a later vehicle that does not fit is left out.
+fn vehicles_on(line: &[WorldPoint], head: f64, input: &TrainInput) -> Vec<Vehicle> {
     let mut vehicles = Vec::new();
+    let mut front = head;
     for index in 0..input.vehicles {
-        let front = head - index as f64 * (VEHICLE_LENGTH + VEHICLE_GAP);
-        let mut back = front - VEHICLE_LENGTH;
+        let (length, own) = length_of(input, index);
+        let mut back = front - length;
         if back < 0.0 {
-            // A locomotive whose full length does not fit behind the head
-            // is drawn shortened, from the line's start (round 3 of PR
-            // 187), so a train is never invisible; a later vehicle that
-            // does not fit is not drawn.
             if index > 0 {
                 break;
             }
             back = 0.0;
         }
-        let Some(points) = stretch(&line, back, front) else {
+        let Some(points) = stretch(line, back, front) else {
             break;
         };
-        let quads: Vec<[FixedPoint; 4]> = points
+        vehicles.push(Vehicle {
+            points,
+            back,
+            front,
+        });
+        front = if own {
+            back
+        } else {
+            front - VEHICLE_LENGTH - VEHICLE_GAP
+        };
+    }
+    vehicles
+}
+
+/// A train's vehicles on its centre line as the scene places the train's
+/// boxes: the locomotive first, each the stretch of the line it covers.
+pub fn vehicles_of(input: &TrainInput) -> Vec<Vehicle> {
+    let (line, head) = line_and_head(input);
+    vehicles_on(&line, head, input)
+}
+
+fn train(input: &TrainInput) -> Item {
+    let (line, head) = line_and_head(input);
+    let mut vehicles = Vec::new();
+    for vehicle in vehicles_on(&line, head, input) {
+        let quads: Vec<[FixedPoint; 4]> = vehicle
+            .points
             .windows(2)
             .filter_map(|pair| band(pair[0], pair[1], VEHICLE_WIDTH / 2.0))
             .map(fixed_quad)
@@ -913,6 +999,7 @@ mod tests {
         let mut input = SceneInput {
             footprints: vec![footprint_at(2, [0.0, 0.0]), footprint_at(1, [0.0, 100.0])],
             trains: vec![TrainInput {
+                lengths: Vec::new(),
                 id: 0,
                 centre_line: vec![[0.0, 0.0], [100.0, 0.0]],
                 fraction: 1.0,
@@ -980,6 +1067,7 @@ mod tests {
     fn a_train_is_drawn_back_from_its_head() {
         let scene = build(&SceneInput {
             trains: vec![TrainInput {
+                lengths: Vec::new(),
                 id: 3,
                 centre_line: vec![[0.0, 0.0], [50.0, 0.0], [50.0, 100.0]],
                 fraction: 0.5,
@@ -1023,6 +1111,7 @@ mod tests {
         let head = |head_distance: Option<f64>| {
             let scene = build(&SceneInput {
                 trains: vec![TrainInput {
+                    lengths: Vec::new(),
                     id: 1,
                     centre_line: line.clone(),
                     fraction: at / total,
@@ -1046,6 +1135,7 @@ mod tests {
         // leg, along +z, and its first 4 before the bend, along +x.
         let scene = build(&SceneInput {
             trains: vec![TrainInput {
+                lengths: Vec::new(),
                 id: 1,
                 centre_line: vec![
                     [10.0, 100.0],
@@ -1083,6 +1173,7 @@ mod tests {
         let vehicles = |fraction: f64| {
             let scene = build(&SceneInput {
                 trains: vec![TrainInput {
+                    lengths: Vec::new(),
                     id: 1,
                     centre_line: vec![[-46.0, 0.0], [46.0, 0.0]],
                     fraction,
@@ -1285,5 +1376,87 @@ mod tests {
         });
         assert_eq!(scene.items[0].anchor(), [to_fixed(500.0), to_fixed(500.0)]);
         assert_eq!(scene.items[0].id(), 3);
+    }
+
+    /// A straight line of ten cells, east.
+    fn straight() -> Vec<WorldPoint> {
+        vec![[0.0, 0.0], [920.0, 0.0]]
+    }
+
+    fn four_vehicles(lengths: Vec<f64>) -> TrainInput {
+        TrainInput {
+            id: 0,
+            centre_line: straight(),
+            fraction: 0.0,
+            head_distance: Some(600.0),
+            vehicles: 4,
+            lengths,
+            fallback: None,
+        }
+    }
+
+    fn stretches(input: &TrainInput) -> Vec<(f64, f64)> {
+        vehicles_of(input)
+            .into_iter()
+            .map(|vehicle| (vehicle.front, vehicle.back))
+            .collect()
+    }
+
+    #[test]
+    fn vehicles_of_their_own_length_are_coupled_and_declared_ones_leave_a_gap() {
+        // Declared: 24 long, a gap of 4, each from the head.
+        assert_eq!(
+            stretches(&four_vehicles(Vec::new())),
+            vec![
+                (600.0, 576.0),
+                (572.0, 548.0),
+                (544.0, 520.0),
+                (516.0, 492.0)
+            ]
+        );
+        // Their own: each as long as given, the next coupled behind it. A
+        // length that is not a positive number is the declared one, and
+        // leaves the gap.
+        assert_eq!(
+            stretches(&four_vehicles(vec![16.0, 14.0, 0.0, 40.0])),
+            vec![
+                (600.0, 584.0),
+                (584.0, 570.0),
+                (570.0, 546.0),
+                (542.0, 502.0)
+            ]
+        );
+        assert_eq!(
+            stretches(&four_vehicles(vec![16.0, f64::NAN])),
+            vec![
+                (600.0, 584.0),
+                (584.0, 560.0),
+                (556.0, 532.0),
+                (528.0, 504.0)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_pose_is_taken_at_a_distance_behind_the_vehicles_front() {
+        let mut input = four_vehicles(vec![16.0]);
+        input.vehicles = 1;
+        let vehicles = vehicles_of(&input);
+        let [vehicle] = vehicles.as_slice() else {
+            panic!("one vehicle");
+        };
+        let (at, facing) = vehicle.pose_at(&input.centre_line, 6.0).expect("a pose");
+        assert_eq!(at, [594.0, 0.0]);
+        assert_eq!(facing, [1.0, 0.0]);
+        // The middle is half the stretch behind the front.
+        assert_eq!(
+            vehicle.pose(&input.centre_line),
+            vehicle.pose_at(&input.centre_line, 8.0)
+        );
+        // A point before the line's start is the start.
+        assert_eq!(
+            vehicle.pose_at(&input.centre_line, 700.0).map(|(at, _)| at),
+            Some([0.0, 0.0])
+        );
     }
 }

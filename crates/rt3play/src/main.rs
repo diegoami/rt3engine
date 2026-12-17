@@ -25,7 +25,7 @@ const USAGE: &str = "rt3play — the live window over the 3D view, the 2D view o
 
 Usage:
   rt3play [--scenario <file>] [--2d] [--size <width>x<height>] [--screenshot <output.png>] [--frames <n>]
-  rt3play --checkpoint <file> --log <file> [--path <install-root>] [--tick-ms <n>] [--2d]
+  rt3play --checkpoint <file> --log <file> [--path <install-root>] [--tick-ms <n>] [--2d] [--boxes]
            [--size <width>x<height>] [--screenshot <output.png>] [--frames <n>]
 
   The window opens in the 3D view (an isometric camera) unless --2d is
@@ -43,7 +43,9 @@ Usage:
   With --checkpoint and --log, a session made by `rt3ctl sim session init`
   is played, and every order and save goes into that pair (the pair is
   locked while the window is open; the installation root is --path, else
-  RT3_HOME). The window's title is the status line and the message area.
+  RT3_HOME). With an installation the 3D view draws the original's models
+  for trains and stations; --boxes keeps the declared boxes instead. The
+  window's title is the status line and the message area.
     F1 Select, F2 Track, F3 Train     Ctrl+Z undo the last build
     Track: click points; click a station point or a track end, or double
       click, to finish a path; Enter finishes, Esc cancels the draft.
@@ -64,6 +66,8 @@ struct Options {
     screenshot: Option<PathBuf>,
     frames: Option<u64>,
     projection: Projection,
+    /// The declared boxes instead of the installation's models.
+    boxes: bool,
 }
 
 fn parse(args: &[String]) -> Result<Option<Options>, String> {
@@ -78,6 +82,7 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
         screenshot: None,
         frames: None,
         projection: Projection::ThreeD,
+        boxes: false,
     };
     let mut it = args.iter();
     while let Some(arg) = it.next() {
@@ -86,6 +91,10 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
         }
         if arg == "--2d" {
             options.projection = Projection::Planar;
+            continue;
+        }
+        if arg == "--boxes" {
+            options.boxes = true;
             continue;
         }
         let value = it
@@ -330,15 +339,34 @@ fn play(options: Options) -> Result<(), String> {
         .zip(options.log.clone())
         .ok_or("--checkpoint and --log go together")?;
     let (width, height) = (options.width, options.height);
-    let mut host = store::open(
-        checkpoint,
-        log,
-        options.path.clone(),
-        opening_view,
-        width,
-        height,
-    )?
+    let mut host = if options.boxes {
+        store::open_declared(
+            checkpoint,
+            log,
+            options.path.clone(),
+            opening_view,
+            width,
+            height,
+        )?
+    } else {
+        store::open(
+            checkpoint,
+            log,
+            options.path.clone(),
+            opening_view,
+            width,
+            height,
+        )?
+    }
     .with_projection(options.projection);
+    println!(
+        "{}",
+        if host.models_loaded() {
+            "the original's models are drawn"
+        } else {
+            "declared geometry is drawn (no models were loaded)"
+        }
+    );
 
     let mut window = Window::new(
         "rt3play — rt3engine",
@@ -488,6 +516,12 @@ mod tests {
                 .projection,
             Projection::Planar
         );
+        // The declared boxes instead of the installation's models.
+        let options = parse(&args(&["--boxes", "--checkpoint", "c", "--log", "l"]))
+            .expect("parses")
+            .expect("options");
+        assert!(options.boxes);
+        assert!(!parse(&args(&[])).expect("parses").expect("options").boxes);
     }
 
     #[test]

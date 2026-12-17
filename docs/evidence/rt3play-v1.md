@@ -94,6 +94,12 @@ or graphics crate (`cargo tree -p client-core -e normal` lists only
 `engine` and `rt3-kit`, C2's check), and `raster2d` has none either. Only
 `rt3play` depends on `minifb`.
 
+Since milestone 10 C3 `rt3play` also depends on `rt3-kit`, which it had for
+its tests only: to read the installation's models and textures
+(`rt3play::assets`). `rt3-kit` is a workspace crate with no dependency of
+its own, so the table above is unchanged
+([m10-assets-v1.md](m10-assets-v1.md)).
+
 ## Checks
 
 Without a display, no private fixture, cannot skip
@@ -456,6 +462,37 @@ session pair saved on close and resumed.
   buildings are plain boxes: visible at the Region zoom and expected of
   temporary geometry. Textures and models are claim C3.
 
+## The original's models in the window host (M10 C3, #280)
+
+Added 2026-12-16 on the textured triangle of `raster3d`, and made to follow
+the executable on 2026-12-17. `rt3play::assets` opens the installation's
+archives and catalogues once and builds a model for a vehicle type the first
+time a train names it (each takes a texture of its own), by the executable's
+rules ([rt3-exe-assets-v1.md](rt3-exe-assets-v1.md)): the body with its
+wheel sets and trucks, the texture chain, the two couplers, and the tender
+behind an engine. A model for each building type the session's site names,
+and for the default station, is read at opening. `store::open` loads them
+when an installation is given; `SessionHost::with_assets` gives them to a
+host; `store::open_declared` and the window's `--boxes` play without them.
+
+A train every vehicle of which resolves to a record with its couplers takes
+the original's lengths through `TrainInput::lengths` — coupled, with no gap
+— and each model is placed with its origin behind its vehicle's front by the
+type's front coupler; a train with a name no record answers to keeps the
+declared geometry. The engine's `BuyTrain` takes any clean name, so a player
+has to name a type of the catalogue (`PlanetL`, `Planet Loco`, `Boxcar`, …).
+The rules, what they rest on and the checks are in
+[m10-assets-v1.md](m10-assets-v1.md). The 2D view draws nothing for a model
+and keeps the declared geometry it stands beside.
+
+`session_models.rs` (install-backed) plays the fixture's session twice from
+a fresh pair, once with the models and once without, to the same state
+digest, buying a `Planet Loco` with a `Boxcar`, and compares the two 3D
+frames at the train and at a station: more than 200 pixels differ at the
+train, and the declared boxes' pixels fall to under a tenth of theirs; more
+than 500 differ at the station, and the declared roof is there without the
+models and gone with them.
+
 ## Not in this slice
 
 - Station points from the save, labels and panels (see
@@ -466,3 +503,6 @@ session pair saved on close and resumed.
 - A GPU path.
 - Smooth shading, labels and panels in the 3D view (the 2D view's labels are
   not drawn there); the turn is not kept by a checkpoint.
+- Buildings other than stations as declared boxes; a train tool that offers
+  the catalogue's names; a steam locomotive's rods, drive wheels, lights and
+  smoke; cargo on a car; a tender on the curve behind its engine.

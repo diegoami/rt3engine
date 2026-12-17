@@ -110,6 +110,7 @@ fn scene(cut: bool, with_models: bool) -> SceneInput {
             extent: Extent::Declared,
         }],
         trains: vec![TrainInput {
+            lengths: Vec::new(),
             id: 0,
             centre_line: vec![[92.0, 368.0], [460.0, 368.0]],
             fraction: 0.5,

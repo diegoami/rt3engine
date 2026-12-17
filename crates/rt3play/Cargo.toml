@@ -20,13 +20,14 @@ engine = { path = "../engine" }
 rt3ctl = { path = "../rt3ctl" }
 raster2d = { path = "../raster2d" }
 raster3d = { path = "../raster3d" }
+# The original's models and textures for the 3D view, read once at
+# `rt3play::assets`. A workspace crate with no dependency of its own
+# (`cargo tree -p rt3-kit`); justified in docs/evidence/m10-assets-v1.md.
+rt3-kit = { path = "../rt3-kit" }
 # The window and its pixel buffer. Justified in docs/evidence/rt3play-v1.md
-# (decision 0001, item 5): the only dependency of the window host; the
+# (decision 0001, item 5): the only dependency outside the workspace; the
 # library half uses none of it.
 minifb = { version = "0.29", default-features = false, features = ["x11"] }
-
-[dev-dependencies]
-rt3-kit = { path = "../rt3-kit" }
 
 [lints]
 workspace = true

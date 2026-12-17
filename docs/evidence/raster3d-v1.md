@@ -116,11 +116,24 @@ first.
 | player paths | each band quad draped the same way, in its grade's colour or the declared player red, with a centre line 2 units wide 1 unit higher (`CENTRE_LINE_HALF_WIDTH`, `CENTRE_LINE_LIFT`) |
 | footprints | a box: its roof 30 units over the highest ground under a building and 36 under a station (`BUILDING_HEIGHT`, `STATION_HEIGHT`), its base 8 units into the lowest (`VOLUME_SINK`); a station's roof is the 2D marker's white, a building's the footprint's hatch |
 | trains | each vehicle's band quads as a box 14 units high riding 1 unit over the ground (`VEHICLE_HEIGHT`, `VEHICLE_LIFT`); the locomotive is the first vehicle and takes the 2D locomotive's blue, the cars its yellow |
+| a placed model (`Item::Model`) | each of its faces textured from its texture: the texel nearest each sample, wrapped over the image, from the largest image whose texels are still a pixel wide (chosen a face); a texel under the alpha cut of 128 is left out and keeps no depth; shaded flat by the face's own slope. What it stands beside is not drawn as declared geometry (milestone 10 C3, [m10-assets-v1.md](m10-assets-v1.md)) |
 
 A ribbon follows the ground at most 46 units apart (`DRAP_STEP`), so a long
 segment does not cut through a rise or float over a dip. Every face is
 shaded by its outward normal: the light comes from the west, above and
 north, with 14 of 32 ambient and up to 18 more.
+
+**Textured faces (milestone 10 C3).** A face that carries a texture
+coordinate a corner is clipped like a flat one, the coordinates following
+the corners the clipping makes, and filled by the same edge functions: each
+sample's depth and its two coordinates are exact quotients of the edge
+functions' weighted sums by the triangle's area, as a flat face's depth is
+on the exact path. The clipping of the two paths is one function, and the
+committed scenario's two hashes below did not move when it was factored
+out. A face takes the largest image whose texels are still a pixel wide
+(`mip_level`): its area over the texture against its area on the screen.
+A committed synthetic model pins two frame hashes in `tests/models.rs`
+(`138f4e06…` at the preset, `9ddbfcc0…` from the south at 45 degrees).
 
 **The map's relief is one height a cell.** At the Street zoom a cell is
 256 px wide, so the ground there is a few large flat facets: visible in play
@@ -208,14 +221,21 @@ What each would have caught had the code been wrong:
   `the_map_s_edge_walls_close_the_slab`: depth and coverage on the drawn
   frame, by pixel colours.
 - In `raster.rs`: one winding drawn and the other not, the nearer of two
-  faces kept, no gap on a shared edge, a sliver on the exact path.
+  faces kept, no gap on a shared edge, a sliver on the exact path; a
+  textured face's samples, its shading and its cut-out, a coordinate past
+  the image, its winding and depth rules against flat faces, a clipped
+  face's coordinates, and the image it takes (milestone 10 C3).
+- `tests/models.rs`: a committed synthetic model's two golden frames, what
+  it stands beside, the 2D view's frame unchanged, a transparent texel.
 
 ## Not in this slice
 
-Original models, textures and ground types (claim C3); smooth shading, a
-perspective camera and a GPU backend; labels, badges and provenance marks in
-3D — the 2D view keeps them. The window host's 3D view and the play loop
-proven in it are claim C2, landed the same day in
+Ground-type textures and trees; smooth shading (a model's own corner
+normals are not used), a perspective camera and a GPU backend; labels,
+badges and provenance marks in 3D — the 2D view keeps them. Original models
+are drawn since milestone 10 C3
+([m10-assets-v1.md](m10-assets-v1.md)). The window host's 3D view and the
+play loop proven in it are claim C2, landed the same day in
 [rt3play-v1.md](rt3play-v1.md); since then the angle tables live with the
 view state (`client_core::view`), which this crate reads, and
 `Camera3::of(view, width, height)` takes the turn from the view itself.

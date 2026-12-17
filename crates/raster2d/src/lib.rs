@@ -1170,6 +1170,7 @@ mod tests {
             let camera = Camera::new([0.0, 0.0], px_per_cell, 64, 64).expect("camera");
             let scene = build(&SceneInput {
                 trains: vec![TrainInput {
+                    lengths: Vec::new(),
                     id: 1,
                     centre_line: vec![[-40.0, 0.0], [40.0, 0.0]],
                     fraction: 0.5,
@@ -1277,6 +1278,7 @@ mod tests {
                         heights: vec![10.0; 16],
                     }),
                     trains: vec![TrainInput {
+                        lengths: Vec::new(),
                         id: 1,
                         centre_line: vec![[52.0, 92.0], [132.0, 92.0]],
                         fraction: 0.5,
@@ -1339,6 +1341,7 @@ mod tests {
         let camera = Camera::new([1.0, 12.0], 32, 64, 64).expect("camera");
         let scene = build(&SceneInput {
             trains: vec![TrainInput {
+                lengths: Vec::new(),
                 id: 1,
                 centre_line: vec![[0.0, 0.0], [1.0, 0.0], [1.0, 23.5]],
                 fraction: 1.0,
@@ -1426,6 +1429,7 @@ mod tests {
             for fraction in [0.0, 0.0001, 0.001, 0.01, 0.05, 0.1, 0.2, 0.25, 1.0] {
                 let scene = build(&SceneInput {
                     trains: vec![TrainInput {
+                        lengths: Vec::new(),
                         id: 1,
                         centre_line: vec![[-46.0, 0.0], [46.0, 0.0]],
                         fraction,

@@ -342,6 +342,9 @@ pub fn placed_train(
         head_distance: Some(head),
         centre_line,
         vehicles,
+        // The declared geometry; the host that has the original's models
+        // gives the trains their own lengths.
+        lengths: Vec::new(),
         fallback,
     })
 }
