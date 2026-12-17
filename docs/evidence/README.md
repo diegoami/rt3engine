@@ -103,6 +103,8 @@ on *Go West!* (M10 C6) are in [m10-grade-v1.md](m10-grade-v1.md).
 The scenario's objective read from the map's events, the declared connection
 rule, the medals, the loss, the date and the scripted playthrough of *Go West!*
 (M10 C7) are in [m10-objective-v1.md](m10-objective-v1.md).
+The owner's native Windows playthrough of *Go West!* (M10 C9) is recorded
+in [m10-play-acceptance.md](m10-play-acceptance.md).
 What the shipped placements say about a footprint sample's size (an upper
 bound, and a contradiction of the declared extents) is in
 [building-extent-bound-v1.md](building-extent-bound-v1.md).
