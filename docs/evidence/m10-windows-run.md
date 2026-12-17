@@ -260,7 +260,9 @@ the date, the objective (connect Boston and Buffalo: gold by 1856, silver by
 ([m10-objective-v1.md](m10-objective-v1.md)); the scenario ends in January
 1867 whatever the months say. Boston is at the east end of the map (column
 340, row 99) and Buffalo at the west (column 6, row 149); the original's
-models are drawn for stations and trains.
+models are drawn for stations and trains. The game opens at overview zoom
+with both objective towns labeled. The gold square below each name marks
+the town centre. Zoom around that square to choose a station site.
 
 1. `F4` (Station tool): click near Boston to build a station there, and near
    Buffalo to build the other. `T` and `G` turn the heading by 45 degrees

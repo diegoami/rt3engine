@@ -26,6 +26,7 @@ use raster2d::{Camera, CameraError, Frame};
 
 pub mod assets;
 pub mod host;
+mod landmarks;
 pub mod store;
 pub use host::{ActionError, OrderSink, SessionHost};
 
