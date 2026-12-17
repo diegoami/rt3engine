@@ -17,6 +17,7 @@ session snapshot digest in [session-digest-v1.md](session-digest-v1.md).
 | `init --map NAME --months N [--seed N]` | starts from a map of the installation with no save (M10 C4): [m10-scenario-start-v1.md](m10-scenario-start-v1.md) | a new log and a new checkpoint whose `boot` holds `map` and `map_sha256` in place of `save` and `save_sha256` |
 | `step --ticks N` | resumes and steps `N` ticks, stopping at the horizon | the checkpoint |
 | `set-horizon --months M\|none` | resumes and applies `SetHorizon` at the current tick | a log line, then the checkpoint |
+| `route --from N --to N` | resumes, finds a path between the N-th and the M-th built station (numbered from 1 in build order) with the declared route search ([m10-grade-v1.md](m10-grade-v1.md)) from the nearest pair of their free connection points, and commits it as one `BuildTrackPath` order at the current tick; refused, writing nothing, with no such station, a station that already has track, or no route | a log line, then the checkpoint |
 | `order --order '<json>'` | resumes and applies any order, given in its log form (below), at the current tick (#181) | a log line, then the checkpoint |
 | `resume [--json]` | resumes and reports tick, month, horizon, order count and digest | nothing |
 | `recover` | rolls the checkpoint forward over log lines committed after it | the checkpoint, after syncing the log |
