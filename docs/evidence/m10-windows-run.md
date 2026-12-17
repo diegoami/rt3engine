@@ -271,8 +271,13 @@ press `P` when you want time to run.
    (the title shows it); a refusal is named in the title
    (`StationOverlapsBuilding`, `StationInWater`, ...). It is free. A station
    serves the cities within four cells of it ([m10-stations-v1.md](m10-stations-v1.md)).
-2. **Either** let the engine lay the route: save and close the window, then
-   run (stations are numbered from 1 in the order you built them)
+2. Press `F2` (Track tool), then `L` to lay a route in the window. It uses
+   the first station built for each objective town and saves the route as
+   one order. The title confirms when the route is laid or explains a
+   refusal. Finish or cancel a manual draft before pressing `L`.
+
+   For terminal use, save and close the window, then run (stations are
+   numbered from 1 in the order you built them)
 
    ```powershell
    target\release\rt3ctl.exe sim session route --checkpoint <pair>\session.json --log <pair>\orders.jsonl --from 1 --to 2 --path <RT3_HOME>
@@ -280,7 +285,7 @@ press `P` when you want time to run.
 
    and open the pair again; the track is there, as one order in the log, with
    the grades the search found (up to 74 %; [m10-grade-v1.md](m10-grade-v1.md)).
-   **Or** lay it by hand: `F2` (Track tool): click a station's connection point (on its axis, a
+   To lay it by hand, press `F2` and click a station's connection point (on its axis, a
    little outside the building), then points across the map, and finish on
    the other station's point. There is no grade refusal: the title shows the
    draft's grade and its band, and the way between the two cities is steep in

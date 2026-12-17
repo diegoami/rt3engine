@@ -95,6 +95,8 @@ pub struct SessionHost {
     sink: Option<Box<dyn OrderSink>>,
     /// The last failure to keep an order or a save, until the next success.
     storage_error: Option<String>,
+    /// What happened on the last objective-route attempt in the Track tool.
+    route_notice: Option<String>,
     /// The world point under the pointer as of the last poll, for the
     /// rubber band of a draft.
     pointer: Option<WorldPoint>,
@@ -167,6 +169,7 @@ impl SessionHost {
             session_refusal: None,
             sink: None,
             storage_error: None,
+            route_notice: None,
             pointer: None,
         }
     }
@@ -425,6 +428,7 @@ impl SessionHost {
                     HostKey::Undo
                     | HostKey::Tool(_)
                     | HostKey::ToggleView
+                    | HostKey::RouteObjective
                     | HostKey::TurnStation(_) => pending.push(Pending::Key(key)),
                     other => {
                         if let Some(event) = key_event(other, ground) {
@@ -451,6 +455,7 @@ impl SessionHost {
                     let _ = self.undo();
                 }
                 Pending::Key(HostKey::Tool(tool)) => self.select_tool(tool),
+                Pending::Key(HostKey::RouteObjective) => self.lay_objective_route(),
                 Pending::Key(HostKey::ToggleView) => {
                     self.toggle_view();
                 }
@@ -464,12 +469,59 @@ impl SessionHost {
     /// Feeds one input event to the core over the session's track world and
     /// applies what it drafts.
     pub fn input(&mut self, event: InputEvent) {
+        if matches!(
+            event,
+            InputEvent::PointerDown { .. } | InputEvent::Key { .. } | InputEvent::Cancel
+        ) {
+            self.route_notice = None;
+        }
         self.core.input(event, &self.session.track_world());
         let _ = self.flush();
     }
 
     pub fn select_tool(&mut self, tool: Tool) {
+        self.route_notice = None;
         self.core.select_tool(tool);
+    }
+
+    /// The Track tool's shortcut between the stations serving the objective
+    /// towns. The same planner serves the CLI. This host commits its order
+    /// using the sink that already holds the pair's locks.
+    fn lay_objective_route(&mut self) {
+        if self.core.tool() != Tool::Track {
+            return;
+        }
+        let Some(objective) = self.session.objective() else {
+            return;
+        };
+        self.route_notice = None;
+        if self.core.track().draft().is_some() {
+            self.route_notice =
+                Some("Finish or cancel the track draft before routing towns".into());
+            return;
+        }
+        let mut endpoints = [0; 2];
+        for (number, name) in endpoints.iter_mut().zip(&objective.cities) {
+            let Some(index) = self
+                .session
+                .built_stations()
+                .iter()
+                .position(|station| station.serves.contains(name))
+            else {
+                self.route_notice = Some(format!("Build a station serving {name} first (F4)"));
+                return;
+            };
+            *number = index + 1;
+        }
+        match rt3ctl::session_cmd::route_order(&self.session, endpoints[0], endpoints[1]) {
+            Ok(order) => {
+                if self.apply(order).is_ok() {
+                    self.core.adopt_session(&self.session);
+                    self.route_notice = Some("Route laid. F3 opens the Train tool".into());
+                }
+            }
+            Err(error) => self.route_notice = Some(error),
+        }
     }
 
     /// The Undo button and `Ctrl+Z`: the core's `undo` over the session.
@@ -595,6 +647,9 @@ impl SessionHost {
     /// core made, else by the core. Declared wording until the original's
     /// strings are mapped (M9 gap G10).
     pub fn message(&self) -> Option<String> {
+        if let Some(notice) = &self.route_notice {
+            return Some(notice.clone());
+        }
         if let Some(error) = &self.storage_error {
             return Some(format!("Not saved: {error}"));
         }
@@ -635,6 +690,13 @@ impl SessionHost {
             text = format!("{date} | {text}");
         }
         if let Some(objective) = session.objective() {
+            if self.core.tool() == Tool::Track {
+                let hint = self
+                    .route_notice
+                    .as_deref()
+                    .unwrap_or("L lays the objective route");
+                text = format!("{hint} | {text}");
+            }
             text.push_str(&format!(
                 " | objective: {} | outcome: {}",
                 objective.describe(),
@@ -647,7 +709,7 @@ impl SessionHost {
                 f64::from(self.core.station_step()) * client_core::STATION_HEADING_STEP_DEGREES
             ));
         }
-        if let Some(message) = self.message() {
+        if let Some(message) = self.message().filter(|_| self.route_notice.is_none()) {
             text.push_str(" | ");
             text.push_str(&message);
         }

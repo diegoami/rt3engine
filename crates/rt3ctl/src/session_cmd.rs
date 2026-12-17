@@ -1864,16 +1864,23 @@ fn route(command: &SessionCommand, from: usize, to: usize) -> Result<(), Refusal
     Ok(())
 }
 
-/// The `BuildTrackPath` between the `from`-th and `to`-th built stations.
-fn route_order(session: &Session, from: usize, to: usize) -> Result<SessionOrder, String> {
+/// Plan the `BuildTrackPath` between two built stations, numbered from one.
+/// The caller commits the order through its own session persistence path.
+pub fn route_order(session: &Session, from: usize, to: usize) -> Result<SessionOrder, String> {
+    if from == to {
+        return Err("route: --from and --to are the same station".to_string());
+    }
     let stations = session.built_stations();
     let station = |number: usize| {
-        stations.get(number - 1).ok_or_else(|| {
-            format!(
-                "route: there is no station {number}: {} built",
-                stations.len()
-            )
-        })
+        number
+            .checked_sub(1)
+            .and_then(|index| stations.get(index))
+            .ok_or_else(|| {
+                format!(
+                    "route: there is no station {number}: {} built",
+                    stations.len()
+                )
+            })
     };
     let (a, b) = (station(from)?, station(to)?);
     let world = session.track_world();
