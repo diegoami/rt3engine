@@ -45,7 +45,8 @@ Usage:
   locked while the window is open; the installation root is --path, else
   RT3_HOME). With an installation the 3D view draws the original's models
   for trains and stations; --boxes keeps the declared boxes instead. The
-  window's title is the status line and the message area.
+  window's title is the status line and the message area. Objective scenarios
+  open paused so you can get oriented and build. Press P to start the clock.
     F1 Select, F2 Track, F3 Train,    Ctrl+Z undo the last build
     F4 Station
     Station: click to build a station there (free; refused in water, off
@@ -286,8 +287,8 @@ fn host_keys(pressed: Vec<Key>, switch_view: bool, ctrl: bool) -> Vec<HostKey> {
 }
 
 /// The keys the host maps to the Train tool's buttons, and `S` and `P`.
-/// Returns whether the clock is paused after them.
-fn buttons(window: &Window, host: &mut SessionHost, paused: bool) -> bool {
+/// Returns whether the player pressed the clock's pause key.
+fn buttons(window: &Window, host: &mut SessionHost) -> bool {
     let pressed = |key| window.is_key_pressed(key, KeyRepeat::No);
     if pressed(Key::S) {
         match host.save() {
@@ -325,7 +326,28 @@ fn buttons(window: &Window, host: &mut SessionHost, paused: bool) -> bool {
             }
         }
     }
-    paused ^ pressed(Key::P)
+    pressed(Key::P)
+}
+
+struct SessionClock {
+    tick_ms: u64,
+    last_tick_ms: u64,
+    paused: bool,
+}
+
+impl SessionClock {
+    fn due(&mut self, now_ms: u64, toggle_pause: bool) -> u64 {
+        if toggle_pause {
+            self.paused = !self.paused;
+        }
+        if self.paused || toggle_pause {
+            self.last_tick_ms = now_ms;
+            return 0;
+        }
+        let due = (now_ms - self.last_tick_ms) / self.tick_ms;
+        self.last_tick_ms += due * self.tick_ms;
+        due
+    }
 }
 
 /// Open at the map centre. Start objective scenarios at the Overview zoom
@@ -393,8 +415,11 @@ fn play(options: Options) -> Result<(), String> {
     window.set_target_fps(60);
 
     let clock = Instant::now();
-    let mut last_tick_ms = 0u64;
-    let mut paused = false;
+    let mut session_clock = SessionClock {
+        tick_ms: options.tick_ms,
+        last_tick_ms: 0,
+        paused: host.session().objective().is_some(),
+    };
     let mut shown = 0u64;
     let mut screenshot = options.screenshot.clone();
     let mut buffer = Vec::new();
@@ -403,15 +428,9 @@ fn play(options: Options) -> Result<(), String> {
     while window.is_open() && options.frames.is_none_or(|frames| shown < frames) {
         let poll = poll_window(&window, &clock);
         host.poll(&poll);
-        paused = buttons(&window, &mut host, paused);
-        if !paused {
-            let due = (poll.t_ms - last_tick_ms) / options.tick_ms;
-            if due > 0 {
-                host.advance(due);
-                last_tick_ms += due * options.tick_ms;
-            }
-        } else {
-            last_tick_ms = poll.t_ms;
+        let due = session_clock.due(poll.t_ms, buttons(&window, &mut host));
+        if due > 0 {
+            host.advance(due);
         }
         // Draw when something that shows has changed: the view, the
         // projection, the session's tick, its orders, the pointer's
@@ -438,7 +457,11 @@ fn play(options: Options) -> Result<(), String> {
             }
             drawn = Some(state);
         }
-        let status = host.status();
+        let status = if session_clock.paused {
+            format!("Paused (P to run) | {}", host.status())
+        } else {
+            host.status()
+        };
         if status != title {
             window.set_title(&format!("rt3play — {status}"));
             title = status;
@@ -484,6 +507,24 @@ mod tests {
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|item| item.to_string()).collect()
+    }
+
+    #[test]
+    fn resuming_the_clock_starts_a_full_tick_after_the_keypress() {
+        let mut clock = SessionClock {
+            tick_ms: 500,
+            last_tick_ms: 0,
+            paused: true,
+        };
+        assert_eq!(clock.due(12_000, false), 0);
+        assert_eq!(clock.due(14_000, true), 0);
+        assert!(!clock.paused);
+        assert_eq!(clock.due(14_499, false), 0);
+        assert_eq!(clock.due(14_600, false), 1);
+        assert_eq!(clock.due(15_500, false), 2);
+        assert_eq!(clock.due(16_000, true), 0);
+        assert!(clock.paused);
+        assert_eq!(clock.due(40_000, false), 0);
     }
 
     #[test]
