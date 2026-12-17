@@ -8,8 +8,8 @@
 pub use engine::track::{
     grade_band, inside_polygon, nearest_on_segment, segment_crosses_polygon, segments_intersect,
     steepest_grade, turn_degrees, BuildTrackPath, Contact, End, Footprint, GradeBand, Join,
-    Network, Provenance, Refusal, SnapTarget, TargetKind, TrackWorld, EASY_GRADE, MAX_GRADE,
-    MAX_TURN_DEGREES,
+    Network, Provenance, Refusal, SnapTarget, TargetKind, TrackWorld, EASY_GRADE, MAX_TURN_DEGREES,
+    RED_GRADE,
 };
 
 use engine::track::validate_prefix;

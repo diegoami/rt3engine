@@ -260,7 +260,7 @@ A player path (the Track tool's draft and the laid paths of a session) carries
 the steepest grade of each segment (`PlayerPathInput::grades`, measured by
 `engine::track::steepest_grade` against the session's terrain). The scene
 keeps the declared band of each segment (`engine::track::grade_band`: green up
-to `EASY_GRADE` 0.02, yellow up to `MAX_GRADE` 0.05, red above), and the
+to `EASY_GRADE` 0.02, yellow up to `RED_GRADE` 0.05, red above), and the
 rasteriser draws the segment's band and centre line in that band's colour
 (`palette::GRADE_GREEN`, `GRADE_YELLOW`, `GRADE_RED`) with a hatch that widens
 with the band (2, 4, 6 of 6 pixels), so colour is not the only channel. The

@@ -47,7 +47,8 @@ or mountainous areas may often have grades of 6% or higher" (3775).
 That agrees with the corpus finding
 ([track-limits-corpus-v1.md](track-limits-corpus-v1.md)): the original's own
 track follows ground steeper than the 5 % limit that `engine::track::MAX_GRADE`
-refuses. The reading best supported by both is that **the original does not
+refused (renamed `RED_GRADE`, the red band's lower bound, when the refusal was
+removed on 2026-12-17). The reading best supported by both is that **the original does not
 refuse steep track; it colours it red, charges for it and runs trains slower
 on it.** The engine's 5 % refusal is our own invention, and it is what the
 owner met as "blind refusal-chasing" (#227).
@@ -64,9 +65,11 @@ placement function behind `FUN_0049b180`'s caller to rule out.
 ## Owner decision
 
 Whether to drop `MAX_GRADE` as a refusal and keep only the bands (and, later,
-the grade's effect on cost and speed). It changes the declared laying model
-of `docs/m9-client-ui.md` section 4 and the `Refusal::TooSteep` tests, so it
-is the owner's call; nothing was changed.
+the grade's effect on cost and speed) is the owner's call. **2026-12-17:**
+milestone 10 claim C6 applies the recommended default, pending the owner:
+`Refusal::TooSteep` is gone, a draft is never refused for its grade, and the
+grade is still measured, shown as a percentage and banded
+([m10-grade-v1.md](m10-grade-v1.md)).
 
 ## Reproduce
 

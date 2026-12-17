@@ -312,7 +312,7 @@ owner's Windows run): a pair booted from the fixture save
 was the real map at the Region zoom; `F2` changed the title to `Track tool`;
 two clicks and a pointer move drew the rubber band (the screenshot shows the
 red line over the terrain) and the title showed the refusal
-`Refused: Track(TooSteep { segment: 0, grade: 0.82… })`; `Ctrl+Z` with
+`Refused: Track(TooSteep { segment: 0, grade: 0.82… })` (a refusal removed by milestone 10 claim C6); `Ctrl+Z` with
 nothing built showed `Refused: Undo(NothingToRemove)` and wrote no order;
 `S` printed `saved at tick 360` (the 12 months of the pair's horizon had
 run at `--tick-ms 200`); closing the window saved, and the pair resumed.

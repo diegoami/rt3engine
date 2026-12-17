@@ -480,7 +480,7 @@ below is the engine's declared model, and the client labels it so (M9 promise).
 | `OutsideMap` | any point outside the decoded terrain grid |
 | `InWater` | start or end on water. Declared point rule: a point is water if any corner of the sampler's triangle under it is water by the terrain PNG's rule (height 0 or NaN, [terrain evidence](evidence/gmp-terrain-v1.md#2d-png-render)), so a cell with mixed corners counts as water on each triangle that touches a water corner |
 | `CrossesFootprint{slot, type, provenance}` | a segment intersects a building footprint polygon. The polygon's orientation is the one C1 corroborates, or carries `declared` (C5); its extent is declared until G3 |
-| `TooSteep{grade}` | a declared maximum grade between consecutive samples |
+| ~~`TooSteep{grade}`~~ | removed by milestone 10 claim C6 (2026-12-17): the grade is measured and banded, never refused ([m10-grade-v1.md](evidence/m10-grade-v1.md)) |
 | `TooSharp{angle}` | a declared maximum turn per vertex |
 | `TooShort` / `TooLong` | path length outside `MIN_TRACK_LENGTH ..= MAX_TRACK_LENGTH` (`orders.rs`) |
 | `SelfOverlap` | the polyline crosses itself |

@@ -328,7 +328,10 @@ release gate.
   recommended default of that decision — the 5 % refusal is removed and the
   grade stays shown and banded
   ([milestones.md](milestones.md), M10 C6), because the chosen scenario has
-  no route under it.
+  no route under it. **2026-12-17, done:** `TooSteep` is gone; the
+  player-visible consequence is that steep track can be built, trains do not
+  slow on a grade and track costs nothing, all still gap G8
+  ([m10-grade-v1.md](evidence/m10-grade-v1.md)).
 - **How to obtain (L):** static RE of the track-lay tool (the `tracklay.win`
   handler and its refusal sites, `RT3.lng` 736, 737, 746–748, 2904, 2905),
   checked by oracle sessions.

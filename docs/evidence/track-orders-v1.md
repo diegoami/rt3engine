@@ -179,7 +179,7 @@ unattached stations, a house and a depot footprint:
 - `the_synthetic_path_between_the_stations_is_applied`: the design's path
   `A₁ → V → B₀` is applied, recorded in the network and in the order line.
 - `each_refusal_reason_changes_nothing`: `OutsideMap`, `InWater`,
-  `CrossesFootprint`, `TooSteep`, `TooSharp`, `TooShort`, `SelfOverlap`,
+  `CrossesFootprint`, `TooSharp`, `TooShort`, `SelfOverlap`,
   `Unconnected`, `JunctionUnsupported` (a join naming an interior piece,
   the other end joined), the rule order for that join (`Unconnected` with
   the other end free, `OutsideMap` before either), and `JoinMismatch` (an
