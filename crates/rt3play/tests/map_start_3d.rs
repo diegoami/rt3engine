@@ -8,13 +8,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use client_core::input::InputEvent;
+use client_core::input::{Button, InputEvent};
 use client_core::scene::{fixed_point, Item};
 use client_core::view::ViewState;
 use client_core::Tool;
 use engine::track::distance;
 use rt3ctl::session_cmd::{run, Action, SessionCommand};
-use rt3play::{store, Ground, PointerState, Poll, Projection, SessionHost};
+use rt3play::{store, Ground, HostKey, PointerState, Poll, Projection, SessionHost};
 
 fn home() -> Option<PathBuf> {
     let path = PathBuf::from(std::env::var_os("RT3_HOME")?);
@@ -239,6 +239,20 @@ fn go_west_3d_playthrough_builds_dispatches_and_resumes() {
     assert!(host.status().contains("outcome: pending"));
     assert!(host.orders().is_empty());
 
+    let route = |host: &mut SessionHost, t_ms| {
+        host.poll(&Poll {
+            keys: vec![HostKey::RouteObjective],
+            t_ms,
+            ..Poll::default()
+        })
+    };
+    host.select_tool(Tool::Track);
+    route(&mut host, 0);
+    assert!(host
+        .status()
+        .contains("Build a station serving Boston first"));
+    assert!(host.orders().is_empty());
+
     host.select_tool(Tool::Station);
     build_for_city(&mut host, "Boston", 100);
     build_for_city(&mut host, "Buffalo", 1_100);
@@ -248,13 +262,47 @@ fn go_west_3d_playthrough_builds_dispatches_and_resumes() {
     let view = *host.view();
     drop(host);
 
-    let host = open(&temp, &home, view, Projection::ThreeD);
-    assert_eq!(host.session().state_digest(), station_digest);
-    drop(host);
-    succeeded(command(&temp, &home, Action::Route { from: 1, to: 2 }));
-
     let mut host = open(&temp, &home, view, Projection::ThreeD);
+    assert_eq!(host.session().state_digest(), station_digest);
+    host.select_tool(Tool::Track);
+    let world = host.session().track_site().stations[0].at;
+    host.input(InputEvent::PointerDown {
+        id: 0,
+        world,
+        button: Button::Primary,
+        t_ms: 100,
+    });
+    host.input(InputEvent::PointerUp {
+        id: 0,
+        world,
+        t_ms: 140,
+    });
+    let draft = host
+        .core()
+        .track()
+        .draft()
+        .cloned()
+        .expect("manual track draft");
+    route(&mut host, 200);
+    assert!(host.status().contains("Finish or cancel the track draft"));
+    assert_eq!(host.core().track().draft(), Some(&draft));
+    assert_eq!(host.session().state_digest(), station_digest);
+    host.input(InputEvent::Cancel);
+    route(&mut host, 300);
+    assert!(host.status().contains("Route laid"), "{}", host.status());
     assert_eq!(host.orders().len(), 3);
+    assert!(matches!(
+        host.orders()[2].order,
+        engine::session::SessionOrder::BuildTrackPath(_)
+    ));
+    let route_digest = host.session().state_digest();
+    route(&mut host, 400);
+    assert!(
+        host.status().contains("already has track"),
+        "{}",
+        host.status()
+    );
+    assert_eq!(host.session().state_digest(), route_digest);
     assert!(host.status().contains("outcome: pending"));
     host.select_tool(Tool::Train);
     assert_eq!(host.buy_like_player(), Some(Ok(())));

@@ -55,6 +55,7 @@ Usage:
       the track tool's snap points.
     Track: click points; click a station point or a track end, or double
       click, to finish a path; Enter finishes, Esc cancels the draft.
+      L lays a route between the objective towns' stations in the window.
     Train: B buys a train like yours (the first one: a Planet Loco and
       two Boxcars); 1-9 add the nth offered stop; Backspace removes the
       last stop; D dispatches.
@@ -245,11 +246,14 @@ fn run(options: Options) -> Result<(), String> {
 /// The pointer, the keys and the clock as the window reports them now.
 fn poll_window(window: &Window, clock: &Instant) -> Poll {
     let ctrl = window.is_key_down(Key::LeftCtrl) || window.is_key_down(Key::RightCtrl);
-    let keys = host_keys(
+    let mut keys = host_keys(
         window.get_keys_pressed(KeyRepeat::Yes),
         window.is_key_pressed(Key::V, KeyRepeat::No),
         ctrl,
     );
+    if window.is_key_pressed(Key::L, KeyRepeat::No) {
+        keys.push(HostKey::RouteObjective);
+    }
     Poll {
         pointer: PointerState {
             position: window.get_mouse_pos(MouseMode::Discard),
@@ -267,10 +271,11 @@ fn poll_window(window: &Window, clock: &Instant) -> Poll {
 /// with repeat, as the arrows and the zoom keys want. A switch of the view
 /// is not among them: it is a toggle, read from `switch_view`, which the
 /// window reports once per press, so a `V` held down does not switch the
-/// view back and forth.
+/// view back and forth. The window also reads `L` once per press.
 fn host_keys(pressed: Vec<Key>, switch_view: bool, ctrl: bool) -> Vec<HostKey> {
     let mut keys: Vec<HostKey> = pressed
         .into_iter()
+        .filter(|key| *key != Key::L)
         .map(|key| {
             if ctrl && key == Key::Z {
                 HostKey::Undo
@@ -286,7 +291,7 @@ fn host_keys(pressed: Vec<Key>, switch_view: bool, ctrl: bool) -> Vec<HostKey> {
     keys
 }
 
-/// The keys the host maps to the Train tool's buttons, and `S` and `P`.
+/// The keys for train actions, saving and pausing.
 /// Returns whether the player pressed the clock's pause key.
 fn buttons(window: &Window, host: &mut SessionHost) -> bool {
     let pressed = |key| window.is_key_pressed(key, KeyRepeat::No);
@@ -607,5 +612,10 @@ mod tests {
             vec![HostKey::Left, HostKey::Left]
         );
         assert_eq!(host_keys(vec![Key::Z], false, true), vec![HostKey::Undo]);
+    }
+
+    #[test]
+    fn a_held_l_is_left_out_of_the_repeating_keys() {
+        assert!(host_keys(vec![Key::L, Key::L], false, false).is_empty());
     }
 }

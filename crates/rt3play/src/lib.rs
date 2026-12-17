@@ -65,6 +65,8 @@ pub enum HostKey {
     Undo,
     /// A tool button or key: [`SessionHost`] selects the tool.
     Tool(Tool),
+    /// Ask the Track tool to connect the two objective towns.
+    RouteObjective,
     /// Turns the camera one yaw step to the left or to the right.
     TurnLeft,
     TurnRight,
@@ -572,9 +574,11 @@ fn key_event(key: HostKey, ground: &dyn Ground) -> Option<InputEvent> {
         HostKey::TiltDown => InputEvent::Turn { yaw: 0, pitch: -1 },
         HostKey::TiltUp => InputEvent::Turn { yaw: 0, pitch: 1 },
         // The session host answers these itself; the core has no event for them.
-        HostKey::Undo | HostKey::Tool(_) | HostKey::ToggleView | HostKey::TurnStation(_) => {
-            return None
-        }
+        HostKey::Undo
+        | HostKey::Tool(_)
+        | HostKey::RouteObjective
+        | HostKey::ToggleView
+        | HostKey::TurnStation(_) => return None,
         HostKey::Other(code) => InputEvent::Key {
             key: Key::Other(code),
             mods: Mods::default(),
