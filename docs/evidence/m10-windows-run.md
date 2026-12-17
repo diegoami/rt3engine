@@ -240,3 +240,46 @@ the models look like is not judged here beyond the test's assertions; the
 owner's own look is claim C9.
 
 — Implementer (zai-coding-plan/glm-5.4)
+
+## How to play *Go West!* from its start (claims C4 to C7)
+
+Written 2026-12-17 for the owner's play (claim C9, not claimed here); the
+commit to build is the one named in the milestone report. Build as above,
+then make a pair from the map, with no save, and open it:
+
+```powershell
+cargo build --release -p rt3ctl -p rt3play
+target\release\rt3ctl.exe sim session init --checkpoint <pair>\session.json --log <pair>\orders.jsonl --map "Go West!" --months 324 --path <RT3_HOME>
+target\release\rt3play.exe --checkpoint <pair>\session.json --log <pair>\orders.jsonl --path <RT3_HOME>
+```
+
+The scenario starts in January 1840 with 250,000 and no track, station or
+train ([m10-scenario-start-v1.md](m10-scenario-start-v1.md)). The title shows
+the date, the objective (connect Boston and Buffalo: gold by 1856, silver by
+1861, bronze by 1866) and the outcome
+([m10-objective-v1.md](m10-objective-v1.md)); the scenario ends in January
+1867 whatever the months say. Boston is at the east end of the map (column
+340, row 99) and Buffalo at the west (column 6, row 149); the original's
+models are drawn for stations and trains.
+
+1. `F4` (Station tool): click near Boston to build a station there, and near
+   Buffalo to build the other. `T` and `G` turn the heading by 45 degrees
+   (the title shows it); a refusal is named in the title
+   (`StationOverlapsBuilding`, `StationInWater`, ...). It is free. A station
+   serves the cities within four cells of it ([m10-stations-v1.md](m10-stations-v1.md)).
+2. `F2` (Track tool): click a station's connection point (on its axis, a
+   little outside the building), then points across the map, and finish on
+   the other station's point. There is no grade refusal: the title shows the
+   draft's grade and its band, and the way between the two cities is steep in
+   places (a search found one with grades up to 74 % over 119 vertices,
+   46,000 units; [m10-grade-v1.md](m10-grade-v1.md)). Pan with the arrow
+   keys or by dragging as you go; the draft is kept.
+3. `F3` (Train tool): `B` buys the first train (a Planet Loco with two
+   Boxcars); `1` and `2` add the two stations offered as stops, once track
+   joins them; `D` dispatches. The dispatch is the connection, and the
+   medal is the year's.
+4. `S` saves; closing the window saves; opening the pair again resumes it.
+   The pair also passes `rt3ctl sim session resume`.
+
+A train bought under names that are not the catalogue's gets no models, so
+use the one-key buy.

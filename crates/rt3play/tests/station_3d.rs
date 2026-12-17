@@ -11,7 +11,7 @@ use client_core::session_scene::SavedTrack;
 use client_core::view::ViewState;
 use client_core::{Tool, WorldPoint};
 use engine::company::{CompanyRules, CompetitorPolicy};
-use engine::session::{Place, Session, SessionOrder, SessionRules, BUILT_STATION_BASE};
+use engine::session::{Objective, Place, Session, SessionOrder, SessionRules, BUILT_STATION_BASE};
 use engine::track::{station_points, Footprint, Join, Provenance, TrackSite};
 use engine::world::World;
 use rt3_kit::terrain::HeightGrid;
@@ -80,6 +80,13 @@ fn session() -> Session {
         },
     ])
     .expect("places")
+    .with_objective(Objective {
+        cities: ["Westville".to_string(), "Eastburg".to_string()],
+        gold: 1841,
+        silver: 1842,
+        bronze: 1843,
+    })
+    .expect("objective")
 }
 
 fn host() -> SessionHost {
@@ -156,6 +163,16 @@ fn stations_drawn(host: &SessionHost) -> usize {
 #[test]
 fn clicks_build_two_stations_and_the_first_connection_runs_a_train() {
     let mut host = host();
+    // The title shows the date, the objective and where it stands.
+    let status = host.status();
+    assert!(status.starts_with("January 1840 | "), "{status}");
+    assert!(
+        status.contains(
+            "objective: connect Westville and Eastburg: gold by 1841, silver by 1842, bronze by 1843"
+        ),
+        "{status}"
+    );
+    assert!(status.ends_with("outcome: pending"), "{status}");
     let empty_frame = host.frame().expect("frame").rgba;
     let drawn_before = stations_drawn(&host);
 
@@ -288,6 +305,11 @@ fn clicks_build_two_stations_and_the_first_connection_runs_a_train() {
     assert_eq!(host.dispatch(), Some(Ok(())));
     host.advance(400);
     assert!(host.session().player().trips >= 1, "the train ran a trip");
+    // The connection earned its medal on the date it was dispatched, and the
+    // title says so.
+    let status = host.status();
+    assert!(status.contains("outcome: gold in January 1840"), "{status}");
+    assert!(status.starts_with("September 1840 | "), "{status}");
     let (_, schedule) = host.session().player_route().expect("a route");
     assert_eq!(schedule.stops[0].station.label, "Westville Station");
     assert_eq!(schedule.stops[1].station.label, "Eastburg Station");

@@ -1497,14 +1497,22 @@ fn read_map(root: &Path, name: &str) -> Result<Vec<u8>, Refusal> {
 
 /// The command's one-line report.
 fn summary(session: &Session) -> Value {
-    json!({
+    let mut value = json!({
         "tick": session.tick(),
         "month": session.month(),
         "horizon_months": session.horizon_months(),
         "finished": session.finished(),
         "orders": session.orders().len(),
         "state_sha256": hex(&session.state_digest()),
-    })
+    });
+    // A scenario with an objective also reports its date and how it stands.
+    if session.objective().is_some() {
+        if let Some(date) = session.date() {
+            value["date"] = json!(date.to_string());
+        }
+        value["outcome"] = json!(session.outcome().describe());
+    }
+    value
 }
 
 /// The recovery command for the pair, with the installation root when it
