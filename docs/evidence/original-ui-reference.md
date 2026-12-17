@@ -34,7 +34,7 @@ The manual fills in the areas outside those captures, including multiplayer and 
 
 ## Private capture set
 
-The capture directory is `rt3drive:rt3engine/oracle/ui-reference/rt3-1.05-2026-12-18/`. Its `index.html` links the 38 selected original screenshots by the identifiers in the table. `SHA256SUMS.txt` covers the screenshots and the gallery. The British Isles run started from the existing private `saves/b1.gms` fixture, SHA-256 `2a8f6e723fffcdd7cf9d82fbcc5e9f5b309918108687f8ae985093803830a27a`. The local save reopened during the run, `ui-reference-run.gms`, had SHA-256 `e39221789bf156f9e7b1e3a63102b6fbea93577a815cb5422cbda2da2acacdfc`.
+The capture directory is `rt3drive:rt3engine/oracle/ui-reference/rt3-1.05-2026-12-18/`. Its `index.html` links 37 original screenshots by the identifiers in the table. `SHA256SUMS.txt` covers the screenshots and the gallery. The British Isles run started from the existing private `saves/b1.gms` fixture, SHA-256 `2a8f6e723fffcdd7cf9d82fbcc5e9f5b309918108687f8ae985093803830a27a`. The local save reopened during the run, `ui-reference-run.gms`, had SHA-256 `e39221789bf156f9e7b1e3a63102b6fbea93577a815cb5422cbda2da2acacdfc`.
 
 ## Reading the interface during play
 
