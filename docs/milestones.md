@@ -543,6 +543,9 @@ Claims, each naming the check that proves it:
   3D playthrough reached gold, and the hands-on check remains open. See
   [the play record](evidence/m10-play-acceptance.md) and
   [#286](https://github.com/diegoami/rt3engine/issues/286).
+  Owner direction (2026-12-17): hands-on acceptance waits until the native
+  client has an interface comparable to the original game. The interface
+  work is tracked in [#306](https://github.com/diegoami/rt3engine/issues/306).
 
 **Decisions recorded with this scope.** Each has a recommended default that
 the work follows until the owner decides otherwise; none is signed by the
