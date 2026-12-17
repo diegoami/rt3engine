@@ -267,7 +267,16 @@ models are drawn for stations and trains.
    (the title shows it); a refusal is named in the title
    (`StationOverlapsBuilding`, `StationInWater`, ...). It is free. A station
    serves the cities within four cells of it ([m10-stations-v1.md](m10-stations-v1.md)).
-2. `F2` (Track tool): click a station's connection point (on its axis, a
+2. **Either** let the engine lay the route: save and close the window, then
+   run (stations are numbered from 1 in the order you built them)
+
+   ```powershell
+   target\release\rt3ctl.exe sim session route --checkpoint <pair>\session.json --log <pair>\orders.jsonl --from 1 --to 2 --path <RT3_HOME>
+   ```
+
+   and open the pair again; the track is there, as one order in the log, with
+   the grades the search found (up to 74 %; [m10-grade-v1.md](m10-grade-v1.md)).
+   **Or** lay it by hand: `F2` (Track tool): click a station's connection point (on its axis, a
    little outside the building), then points across the map, and finish on
    the other station's point. There is no grade refusal: the title shows the
    draft's grade and its band, and the way between the two cities is steep in

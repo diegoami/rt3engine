@@ -128,6 +128,13 @@ pub enum Action {
     Order {
         order: SessionOrder,
     },
+    /// Lays a path between two built stations, found by the declared route
+    /// search (milestone 10, claim C6) and committed as one `BuildTrackPath`
+    /// order. The stations are numbered from 1 in the order they were built.
+    Route {
+        from: usize,
+        to: usize,
+    },
     Resume,
     Recover,
 }
@@ -208,10 +215,12 @@ where
 {
     let name =
         match args.next().map(String::as_str) {
-            Some(name @ ("init" | "step" | "set-horizon" | "order" | "resume" | "recover")) => name,
+            Some(name @ ("init" | "step" | "set-horizon" | "order" | "route" | "resume" | "recover")) => {
+                name
+            }
             Some(other) => return Err(format!("unknown sim session subcommand: {other}")),
             None => return Err(
-                "sim session needs a subcommand: init, step, set-horizon, order, resume, recover"
+                "sim session needs a subcommand: init, step, set-horizon, order, route, resume, recover"
                     .into(),
             ),
         };
@@ -223,6 +232,8 @@ where
     let mut ticks = None;
     let mut months = None;
     let mut order = None;
+    let mut route_from: Option<usize> = None;
+    let mut route_to: Option<usize> = None;
     let mut boot_args: Vec<&'a String> = Vec::new();
     let mut map: Option<String> = None;
     let value = |rest: &mut I, option: &str| -> Result<&'a String, String> {
@@ -257,6 +268,24 @@ where
                     })?)
                 };
                 months = Some(parsed);
+            }
+            "--from" | "--to" if name == "route" => {
+                let text = value(&mut args, arg)?;
+                let number = text
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|number| *number > 0)
+                    .ok_or_else(|| {
+                        format!(
+                            "{command}: {arg} needs a station number from 1 (the order the \
+                             stations were built in), got {text}"
+                        )
+                    })?;
+                if arg == "--from" {
+                    route_from = Some(number);
+                } else {
+                    route_to = Some(number);
+                }
             }
             "--order" if name == "order" => {
                 let text = value(&mut args, "--order")?;
@@ -356,6 +385,14 @@ where
         "order" => Action::Order {
             order: order.ok_or_else(|| format!("{command}: --order is required"))?,
         },
+        "route" => {
+            let from = route_from.ok_or_else(|| format!("{command}: --from is required"))?;
+            let to = route_to.ok_or_else(|| format!("{command}: --to is required"))?;
+            if from == to {
+                return Err(format!("{command}: --from and --to are the same station"));
+            }
+            Action::Route { from, to }
+        }
         "resume" => Action::Resume,
         _ => Action::Recover,
     };
@@ -391,6 +428,7 @@ pub fn run(command: SessionCommand) -> ExitCode {
             commit_order(&command, SessionOrder::SetHorizon { months: *months })
         }
         Action::Order { order } => commit_order(&command, order.clone()),
+        Action::Route { from, to } => route(&command, *from, *to),
         Action::Resume => resume(&command),
         Action::Recover => recover(&command),
     });
@@ -1795,6 +1833,114 @@ fn commit_order(command: &SessionCommand, order: SessionOrder) -> Result<(), Ref
     Ok(())
 }
 
+/// `route`: resumes, finds a path between two built stations with the
+/// declared route search from the nearest pair of their free connection
+/// points, and commits it as a `BuildTrackPath` order at the current tick.
+/// Nothing is written when there is no route or the session refuses it.
+fn route(command: &SessionCommand, from: usize, to: usize) -> Result<(), Refusal> {
+    let _locks = lock_session(command)?;
+    let (mut session, log, checkpoint) = resume_current(command)?;
+    let order = route_order(&session, from, to).map_err(Refusal::Failed)?;
+    session.apply(order.clone()).map_err(order_refusal)?;
+    write_order(
+        command,
+        &checkpoint.boot,
+        &checkpoint.file_sha256,
+        log,
+        &session,
+        &order,
+    )?;
+    if let SessionOrder::BuildTrackPath(path) = &order {
+        eprintln!(
+            "route: {} vertices, {:.0} world units",
+            path.points.len(),
+            path.points
+                .windows(2)
+                .map(|pair| engine::track::distance(pair[0], pair[1]))
+                .sum::<f64>()
+        );
+    }
+    println!("{}", summary(&session));
+    Ok(())
+}
+
+/// The `BuildTrackPath` between the `from`-th and `to`-th built stations.
+fn route_order(session: &Session, from: usize, to: usize) -> Result<SessionOrder, String> {
+    let stations = session.built_stations();
+    let station = |number: usize| {
+        stations.get(number - 1).ok_or_else(|| {
+            format!(
+                "route: there is no station {number}: {} built",
+                stations.len()
+            )
+        })
+    };
+    let (a, b) = (station(from)?, station(to)?);
+    let world = session.track_world();
+    // A station's free connection points: those of a station no path has
+    // joined yet.
+    let free = |id: usize| -> Vec<(u8, engine::track::WorldPoint)> {
+        let attached = session.network().joins().iter().flatten().flatten().any(
+            |join| matches!(join, engine::track::Join::Station { station, .. } if *station == id),
+        );
+        if attached {
+            return Vec::new();
+        }
+        session
+            .track_site()
+            .stations
+            .iter()
+            .filter_map(|target| match target.kind {
+                engine::track::TargetKind::StationPoint { station, point } if station == id => {
+                    Some((point, target.at))
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    let (starts, ends) = (free(a.id), free(b.id));
+    if starts.is_empty() || ends.is_empty() {
+        return Err(format!(
+            "route: station {} already has track at its connection point",
+            if starts.is_empty() { from } else { to }
+        ));
+    }
+    let mut best: Option<(
+        (u8, engine::track::WorldPoint),
+        (u8, engine::track::WorldPoint),
+    )> = None;
+    for &start in &starts {
+        for &end in &ends {
+            let better = best.is_none_or(|(s, e)| {
+                engine::track::distance(start.1, end.1) < engine::track::distance(s.1, e.1)
+            });
+            if better {
+                best = Some((start, end));
+            }
+        }
+    }
+    let ((start_point, start), (end_point, end)) = best.expect("two points");
+    let found = engine::route::find_route(&world, start, end).ok_or_else(|| {
+        format!(
+            "route: no route from station {from} to station {to} over the map's land (the \
+             search keeps out of water and off buildings)"
+        )
+    })?;
+    Ok(SessionOrder::BuildTrackPath(BuildTrackPath {
+        points: found.points,
+        joins: [
+            Some(Join::Station {
+                station: a.id,
+                point: start_point,
+            }),
+            Some(Join::Station {
+                station: b.id,
+                point: end_point,
+            }),
+        ],
+    }))
+}
+
 /// Commits `order`, which `session` has just applied: the log's line first,
 /// bound to the checkpoint file `file_sha256` it is appended against, and then
 /// the checkpoint (#112). `log` is the log as it is; returns the new log and
@@ -2173,6 +2319,76 @@ mod tests {
         assert_eq!(inputs.months, 2);
         assert_eq!(inputs.seed, 7);
         assert_eq!(inputs.stations.len(), 2);
+    }
+
+    #[test]
+    fn route_takes_two_different_station_numbers() {
+        let command = parse(
+            args(&[
+                "route",
+                "--checkpoint",
+                "c",
+                "--log",
+                "l",
+                "--from",
+                "1",
+                "--to",
+                "2",
+            ])
+            .iter(),
+        )
+        .expect("parse");
+        assert!(matches!(command.action, Action::Route { from: 1, to: 2 }));
+        for list in [
+            &["route", "--checkpoint", "c", "--log", "l", "--from", "1"][..],
+            &[
+                "route",
+                "--checkpoint",
+                "c",
+                "--log",
+                "l",
+                "--from",
+                "1",
+                "--to",
+                "1",
+            ][..],
+            &[
+                "route",
+                "--checkpoint",
+                "c",
+                "--log",
+                "l",
+                "--from",
+                "0",
+                "--to",
+                "1",
+            ][..],
+            &[
+                "route",
+                "--checkpoint",
+                "c",
+                "--log",
+                "l",
+                "--from",
+                "x",
+                "--to",
+                "1",
+            ][..],
+            &[
+                "step",
+                "--checkpoint",
+                "c",
+                "--log",
+                "l",
+                "--ticks",
+                "1",
+                "--from",
+                "1",
+            ][..],
+        ] {
+            let list = args(list);
+            assert!(parse(list.iter()).is_err(), "{list:?}");
+        }
     }
 
     #[test]

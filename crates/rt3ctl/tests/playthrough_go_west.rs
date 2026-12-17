@@ -10,9 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use engine::route::find_route;
 use engine::session::{Session, BUILT_STATION_BASE};
-use engine::track::station_points;
 use engine::track::WorldPoint;
 use rt3ctl::session_cmd::SessionStore;
 use serde_json::Value;
@@ -226,21 +224,39 @@ fn a_scripted_playthrough_of_go_west_ends_with_a_medal_that_the_scenario_keeps()
     assert_eq!(stations[0].serves, ["Boston"]);
     assert_eq!(stations[1].serves, ["Buffalo"]);
 
-    // The C6 route between their connection points.
-    let [_, from] = station_points(stations[0].at, stations[0].heading);
-    let [to, _] = station_points(stations[1].at, stations[1].heading);
-    let route = find_route(&session.track_world(), from, to).expect("a route");
-    let path = serde_json::to_string(&serde_json::json!({
-        "build-track-path": {
-            "joins": [
-                {"station": {"point": 1, "station": BUILT_STATION_BASE}},
-                {"station": {"point": 0, "station": BUILT_STATION_BASE + 1}},
-            ],
-            "points": route.points.iter().map(|p| [p[0], p[1]]).collect::<Vec<_>>(),
-        }
-    }))
-    .unwrap();
-    summary(session_command(&home, &temp, &["order", "--order", &path]));
+    // The C6 route between the stations, laid by the route command: one
+    // `BuildTrackPath` order from a connection point to the other's.
+    summary(session_command(
+        &home,
+        &temp,
+        &["route", "--from", "1", "--to", "2"],
+    ));
+    let session = open(&home, &temp);
+    let stations = session.built_stations();
+    let [path] = session.network().paths() else {
+        panic!("one path was laid");
+    };
+    assert!(path.len() > 50, "{} vertices", path.len());
+    let joins = session.network().joins()[0];
+    assert!(matches!(
+        joins,
+        [
+            Some(engine::track::Join::Station { station: a, .. }),
+            Some(engine::track::Join::Station { station: b, .. }),
+        ] if a == stations[0].id && b == stations[1].id
+    ));
+    let last = session.orders().last().expect("the route order");
+    assert!(matches!(
+        last.order,
+        engine::session::SessionOrder::BuildTrackPath(_)
+    ));
+    for args in [
+        ["route", "--from", "1", "--to", "2"],
+        ["route", "--from", "1", "--to", "3"],
+    ] {
+        let refused = session_command(&home, &temp, &args);
+        assert!(!refused.status.success(), "{args:?}");
+    }
     let laid = summary(session_command(&home, &temp, &["resume", "--json"]));
     assert_eq!(laid["outcome"], "pending", "track alone is no connection");
 

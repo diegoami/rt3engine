@@ -41,6 +41,20 @@ map and out of water, and no segment crosses a footprint; a segment costs its
 length times `1 + 20 × grade`. It is a planning aid: it plays no part in any
 order, and the session judges the path it returns as it judges any other.
 
+## The route command
+
+`rt3ctl sim session route --checkpoint C --log L --from N --to M` lays the
+route for a player who does not want to click a hundred vertices: it
+resumes the pair, takes the N-th and the M-th station built (numbered from 1
+in the order they were built), searches from the nearest pair of their free
+connection points, and commits the result as one `BuildTrackPath` order at
+the pair's current tick, joined to both stations. It is the order any other
+client could have made, so it is judged, logged, replayed and resumed as one.
+It is refused, writing nothing, when there is no such station, when a station
+already has track at a connection point (a station is on one chain end), or
+when the search finds no route. Close the window first: the window holds the
+pair's locks. `playthrough_go_west.rs` lays the *Go West!* route with it.
+
 ## *Go West!*
 
 From a station serving Boston to one serving Buffalo (stations built by
