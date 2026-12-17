@@ -87,3 +87,7 @@ added only the first stop. Dispatch then failed with
 On 2026-12-17 the owner said, “well if the automated test works let us
 continue but we are far from playability”. The hands-on C9 check remains
 open. The missing town labels are tracked in #299.
+
+The owner then deferred further hands-on acceptance until the game has an
+interface comparable to the original. The interface work is tracked in
+[#306](https://github.com/diegoami/rt3engine/issues/306).
