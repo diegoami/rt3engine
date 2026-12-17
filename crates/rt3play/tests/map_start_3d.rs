@@ -8,10 +8,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use client_core::scene::Item;
+use client_core::input::InputEvent;
+use client_core::scene::{fixed_point, Item};
 use client_core::view::ViewState;
+use client_core::Tool;
+use engine::track::distance;
 use rt3ctl::session_cmd::{run, Action, SessionCommand};
-use rt3play::{store, Projection, SessionHost};
+use rt3play::{store, Ground, PointerState, Poll, Projection, SessionHost};
 
 fn home() -> Option<PathBuf> {
     let path = PathBuf::from(std::env::var_os("RT3_HOME")?);
@@ -134,4 +137,133 @@ fn a_map_pair_opens_draws_takes_an_order_and_resumes_in_both_views() {
     drop(resumed);
 
     succeeded(command(&temp, &home, Action::Resume));
+}
+
+/// Click a legal pixel near the scenario's city marker. The marker supplies
+/// the camera target because the play view has no town labels yet (#299).
+fn build_for_city(host: &mut SessionHost, city: &str, t_ms: u64) {
+    let at = host
+        .session()
+        .places()
+        .iter()
+        .find(|place| place.name == city)
+        .unwrap_or_else(|| panic!("missing city marker for {city}"))
+        .at;
+    let centre = host.view().centre();
+    host.input(InputEvent::Pan {
+        dx_world: centre[0] - at[0],
+        dz_world: centre[1] - at[1],
+    });
+    let terrain = host.terrain().expect("Go West! terrain");
+    let camera = host.camera().expect("3D camera");
+    let ground = host.ground().expect("3D picking surface");
+    let height = raster3d::ground_at(terrain, at[0], at[1]).expect("city on the map");
+    let [x, z] = fixed_point(at);
+    let (screen_x, screen_y) = camera.pixel([x, (height * 16.0).round() as i64, z]);
+    let pixel = (-4_i32..=4)
+        .flat_map(|dx| (-4_i32..=4).map(move |dy| (dx, dy)))
+        .filter_map(|(dx, dy)| {
+            let x = screen_x.round() + f64::from(dx) * 4.0;
+            let y = screen_y.round() + f64::from(dy) * 4.0;
+            let point = ground.world(x, y)?;
+            host.session().check_station(point, 0.0).ok()?;
+            Some((distance(point, at), (x as f32, y as f32)))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .unwrap_or_else(|| panic!("no legal station pixel near {city}"))
+        .1;
+
+    for (primary, t_ms) in [(true, t_ms), (false, t_ms + 40)] {
+        host.poll(&Poll {
+            pointer: PointerState {
+                position: Some(pixel),
+                primary,
+                ..PointerState::default()
+            },
+            keys: Vec::new(),
+            t_ms,
+        });
+    }
+    let station = host
+        .session()
+        .built_stations()
+        .last()
+        .expect("built station");
+    assert_eq!(station.serves, [city], "{}", host.status());
+}
+
+#[test]
+fn go_west_3d_playthrough_builds_dispatches_and_resumes() {
+    let Some(home) = home() else {
+        eprintln!("RT3_HOME unset; skipping the Go West! 3D client playthrough");
+        return;
+    };
+    let temp = Temp::new("go-west-3d");
+    succeeded(command(
+        &temp,
+        &home,
+        Action::InitMap {
+            map: "Go West!".to_string(),
+            months: 324,
+            seed: 7,
+        },
+    ));
+    let view = ViewState::new([0.0, 0.0], 1);
+    let mut host = open(&temp, &home, view, Projection::ThreeD);
+    assert!(host.status().starts_with("January 1840 | 3D view"));
+    assert!(host.status().contains("outcome: pending"));
+    assert!(host.orders().is_empty());
+
+    host.select_tool(Tool::Station);
+    build_for_city(&mut host, "Boston", 100);
+    build_for_city(&mut host, "Buffalo", 1_100);
+    assert_eq!(host.orders().len(), 2);
+    let station_digest = host.session().state_digest();
+    host.save().expect("save both stations");
+    let view = *host.view();
+    drop(host);
+
+    let host = open(&temp, &home, view, Projection::ThreeD);
+    assert_eq!(host.session().state_digest(), station_digest);
+    drop(host);
+    succeeded(command(&temp, &home, Action::Route { from: 1, to: 2 }));
+
+    let mut host = open(&temp, &home, view, Projection::ThreeD);
+    assert_eq!(host.orders().len(), 3);
+    assert!(host.status().contains("outcome: pending"));
+    host.select_tool(Tool::Train);
+    assert_eq!(host.buy_like_player(), Some(Ok(())));
+    let stops = host.offered_stops();
+    assert_eq!(stops.len(), 2);
+    for stop in stops {
+        host.add_stop(stop.station);
+    }
+    assert_eq!(host.dispatch(), Some(Ok(())), "{}", host.status());
+    assert_eq!(host.orders().len(), 5);
+    assert!(host.status().contains("outcome: gold in January 1840"));
+    assert_eq!(trains(&host), 1);
+    let train_position = |host: &SessionHost| {
+        host.scene()
+            .items
+            .into_iter()
+            .find_map(|item| match item {
+                Item::Train { head, .. } => Some(head),
+                _ => None,
+            })
+            .expect("train in the 3D scene")
+    };
+    let train_at_dispatch = train_position(&host);
+    host.advance(40);
+    assert_ne!(train_position(&host), train_at_dispatch, "the train moved");
+    host.save().expect("save the running train");
+    let digest = host.session().state_digest();
+    let frame = host.frame().expect("3D frame before closing").rgba;
+    drop(host);
+
+    succeeded(command(&temp, &home, Action::Resume));
+    let resumed = open(&temp, &home, view, Projection::ThreeD);
+    assert_eq!(resumed.session().state_digest(), digest);
+    assert!(resumed.status().starts_with("February 1840 | 3D view"));
+    assert!(resumed.status().contains("outcome: gold in January 1840"));
+    assert_eq!(resumed.frame().expect("resumed 3D frame").rgba, frame);
 }
