@@ -1,0 +1,46 @@
+# Railroad Tycoon 3 play interface
+
+The target is a native railroad management window in which the map stays useful while the player builds, inspects, and manages the railway. A new player should be able to locate the objective towns, find the relevant tools, understand each preview, and get a train moving using the interface itself. This is the entry point for [the implementation plan](implementation-plan.md) and [the UI work in #306](https://github.com/diegoami/rt3engine/issues/306).
+
+## What we are trying to build
+
+The original puts persistent controls, a navigable map, and tool-specific information around its 3D world. The native design should carry over those jobs, the order in which the player needs information, and the feedback from a successful or refused action. The proposed layout below uses an original presentation with a top status bar, a side panel, and a message below the viewport. It is a functional sketch for planning.
+
+```mermaid
+flowchart TB
+    Time["Go West! · January 1840 · Pause / Run · Objective · Save"]
+    Tools["Inspect · Track · Station · Train"]
+    subgraph WorkArea["Railway workspace"]
+        direction LR
+        Map["3D map: Boston, Buffalo, track and trains<br/>Show placement preview and refusals at the cursor"]
+        Panel["Selected tool<br/>Overview map and town focus<br/>Build controls or the ordered train stops"]
+        Map <--> Panel
+    end
+    Feedback["Action feedback: choose a site within the town's catchment"]
+    Time --> Tools --> WorkArea --> Feedback
+```
+
+The opening view gives the player a date, an objective, and time controls. Construction adds a visible preview alongside the tool's options. Train planning shifts attention to a locomotive and ordered stops while keeping the route visible. The same window confirms what changed and lets the player find it again after reopening.
+
+## Screen and workflow catalog
+
+Capture IDs identify original screenshots in the [private gallery and capture manifest](../evidence/original-ui-reference.md#private-capture-set). The [public publisher manual's interface spread](https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/7610/manuals/manual_en.pdf?t=1569013196#page=11) shows the map, radar, action buttons, activity pane, and hover help together.
+
+| ID | Screen or state | Original example | Native direction and present gap |
+| --- | --- | --- | --- |
+| UI-01 | Scenario entry and briefing | Go West! briefing and company setup, captures `65`–`69` | A visible briefing and an obvious next action at the paused start. Today a command initializes the pair and the title carries the objective. |
+| UI-02 | Map and navigation | Radar navigation and persistent main view, captures `44` and `70` | The 3D viewport remains dominant. Show a navigable overview, the camera footprint, and quick focus on the two towns. Town labels and 3D/2D switching already exist. |
+| UI-03 | Track preview, refusal, and commit | Track pane, refusal, and first committed segment, captures `30`, `32`, `33`, `70`, `71` | Show which segment is proposed, its join points and grade, and why it can or cannot commit. Retain the current manual tool and offer the existing route search as a labeled action. Today the route shortcut and most feedback rely on keys and the title. |
+| UI-04 | Station preview and inspection | Coverage, placement, and station details, captures `45`, `53`, `72`, `73` | Show footprint, heading, connected track and towns served before committing. After placement, the station list should focus the station and show its service coverage. Today stations can be placed and refusals reach the title. |
+| UI-05 | Locomotive and route draft | Locomotive list, ordered stops, per-stop cargo, captures `46`–`48` | Show the supported locomotive and consist, a route map and ordered stops, editable selection and a clear confirmation state. Today train purchase, stop entry and dispatch use the keyboard. |
+| UI-06 | Train roster, focus and ongoing operation | Purchased train, detail view, and pause confirmation, captures `49`–`52` | Show the running train, its current or next stop, and a way to focus it on the map. Show actual simulation fields. Today the train is drawn in the world and the title reports the outcome. |
+| UI-07 | Save, reopen and outcome | File menu, named save, reload, and Game Status, captures `36`, `54`, `57`, `58`, `61` | Show save confirmation, a way to continue the selected session, and the objective result in the main view. The current persistence and deterministic replay already work through the command line and keyboard controls. |
+
+The original has additional company, ledger, market, cargo, multiplayer, and editor interfaces. Their evidence status is in the [original interface inventory](../evidence/original-ui-reference.md#interface-inventory-from-the-manual). Confirmed captures support the rows above. Manual descriptions give coverage for other screens until they are exercised.
+
+## Reference and implementation evidence
+
+- **Goal2** provides the pattern for a front-door design index that connects observations, decisions, current captures, and work order. [Goal2 design index](https://github.com/diegoami/goal2/blob/HEAD/docs/design/README.md)
+- **One-Nil** provides the screen catalog and workflow audit pattern. Each scenario or refusal has an observed state and an entry and exit path. [One-Nil original-game manual](https://github.com/diegoami/onenil-archaeology/blob/HEAD/docs/manual/README.md)
+- **TOTENGINE** provides the player-guide pattern of presenting the source interface alongside the current implementation. For RT3, use the public manual, private original captures, and redistributable screenshots from authored engine fixtures. [TOTENGINE user guide](https://github.com/diegoami/totengine/blob/HEAD/docs/manual.md)
+- **RT3 evidence** records the actual original play session, including its limitations, and the current native Windows acceptance attempts. [Original interface research](../evidence/original-ui-reference.md) · [Native play record](../evidence/m10-play-acceptance.md)

@@ -1,11 +1,11 @@
 # rt3engine
 
 An open, native **stand-in engine for Railroad Tycoon 3** (PopTop, 2003). The
-goal is to play the original game from your own installation. **Today it is
-not a playable game yet**: it is a command-line toolkit that reads the
-original files, a headless simulation that continues one of your saves, a
-browser *observer* that lets you watch that simulation, and a first 2D
-window (in development). There is no MCP server yet. Structured after the
+goal is to play the original game from your own installation. The project
+includes a command-line toolkit, a headless simulation that continues one
+of your saves, and a browser *observer*. The native client supports 2D and
+has a 3D *Go West!* play loop in development. Its hands-on acceptance is
+open. There is no MCP server yet. Structured after the
 sibling project [totengine](https://github.com/diegoami/totengine).
 
 Everything reads your original installation behind `RT3_HOME`; you need your
@@ -27,6 +27,13 @@ Product targets: playable stand-in · original-format compatibility (PK4,
 maps, typed data, saves) · headless campaigns · observation and recording ·
 staged MCP agent interface · enhanced playing (opt-in QoL).
 
+## The play interface
+
+The [UI reference](docs/ui/README.md) shows the original railway workflow,
+the native interface target, and how to find the original-game captures.
+The [implementation plan](docs/ui/implementation-plan.md) orders the work
+from visible controls through construction, train operation, and save/load.
+
 ## Status
 
 | | What you can do | State |
@@ -35,7 +42,8 @@ staged MCP agent interface · enhanced playing (opt-in QoL).
 | Headless simulation | Continue a bounded run from your own populated save (`rt3ctl sim boot`) | released (`v0.9.0`) |
 | Browser observer | Watch a run in your browser: map, train, cash, economy (`rt3ctl observe`) | released (`v0.8.0`) |
 | 2D window | Lay track, buy and dispatch a train, save and resume (`rt3play`) | released in `v0.10.0` ([milestone 9](docs/milestones.md)). Track laying uses the engine's declared model. |
-| Campaigns, MCP agent interface, 3D, enhanced play | | planned; see the [mission](docs/mission.md) and [milestones](docs/milestones.md) |
+| Native 3D window | Start and play *Go West!* in development builds | Automated playthrough verified. The interface and hands-on acceptance are open. See the [UI target](docs/ui/README.md). |
+| Wider campaigns, MCP agent interface, enhanced play | | planned; see the [mission](docs/mission.md) and [milestones](docs/milestones.md) |
 
 ## Quick start
 
@@ -101,10 +109,10 @@ The [save-entry report](docs/evidence/save-entry-v1.md) lists the
 reconstructed fields, fixture requirements and simulation limits. The
 [observer notes](docs/evidence/observer-v1.md) describe what the page shows.
 
-**4. The 2D window.** `cargo run --release -p rt3play` shows the
-committed synthetic scenario, with no installation needed. To play a session from
-your save, see [rt3play](docs/evidence/rt3play-v1.md) and the
-[steps for a Windows run](docs/evidence/m9-windows-run.md).
+**4. The native window.** `cargo run --release -p rt3play` shows the
+committed synthetic scenario without an installation. Press `V` to switch
+between 3D and 2D. To start *Go West!* with your installation, see the
+[steps for a Windows run](docs/evidence/m10-windows-run.md#how-to-play-go-west-from-its-start-claims-c4-to-c7).
 
 ## Install on a new computer
 
