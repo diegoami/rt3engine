@@ -107,7 +107,8 @@ The owner's native Windows playthrough of *Go West!* (M10 C9) is recorded
 in [m10-play-acceptance.md](m10-play-acceptance.md).
 The GOG manual and original-game observations of menus, construction,
 dispatch, inspection, and save/load are indexed in the
-[original interface reference](original-ui-reference.md).
+[original interface reference](original-ui-reference.md). The
+[native UI target and screen catalog](../ui/README.md) connect them to the work.
 What the shipped placements say about a footprint sample's size (an upper
 bound, and a contradiction of the declared extents) is in
 [building-extent-bound-v1.md](building-extent-bound-v1.md).
