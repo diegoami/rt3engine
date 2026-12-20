@@ -16,7 +16,7 @@ use rt3_kit::terrain::HeightGrid;
 use rt3play::chrome::{Chrome, Control, Rect, Routed};
 use rt3play::clock::SessionClock;
 use rt3play::host::OrderSink;
-use rt3play::{Ground, PointerState, Poll, Projection, SessionHost};
+use rt3play::{window, Ground, PointerState, Poll, Projection, SessionHost};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -170,38 +170,19 @@ impl Window {
         window
     }
 
-    /// One poll of the window: the controls take their clicks, the world
-    /// sees what is left, and the clock steps the session. The chrome is
-    /// hit-tested as it was last drawn, and is told what the host shows
-    /// now, so that the frame drawn from it is laid out for this text and
-    /// these offers.
+    /// One poll of the window, as the window's loop runs it: the controls
+    /// take their clicks, the world sees what is left, and the clock steps
+    /// the session. The chrome is hit-tested as it was last drawn, and is
+    /// told what the host shows now, so that the frame drawn from it is
+    /// laid out for this text and these offers.
     pub fn poll(&mut self, poll: &Poll) -> Routed {
-        let routed = self.chrome.route(poll);
-        self.host.poll(&routed.world);
-        for control in &routed.clicks {
-            control.apply(&mut self.host, &mut self.clock, &mut self.chrome, poll.t_ms);
-        }
-        if let Some(point) = routed.overview {
-            self.chrome.navigate(point, &mut self.host);
-        }
-        let due = self.clock.due(poll.t_ms);
-        if due > 0 {
-            self.host.advance(due);
-        }
-        self.chrome.set_tool(self.host.core().tool());
-        self.chrome.set_activity(&self.host.tool_panel());
-        self.chrome.set_train_to_pick(self.host.train_to_pick());
-        let outcome = self.host.chrome_state(self.clock.paused());
-        self.chrome
-            .set_outcome(outcome.outcome_title.as_deref(), outcome.outcome.as_deref());
-        if self.host.core().tool() == Tool::Train {
-            self.chrome.set_offers(&self.host.offers());
-            self.chrome
-                .set_train_to_follow(self.host.session().player_route().is_some());
-        } else {
-            self.chrome.set_offers(&[]);
-            self.chrome.set_train_to_follow(false);
-        }
+        let (routed, _state) = window::poll(
+            &mut self.chrome,
+            &mut self.host,
+            &mut self.clock,
+            poll,
+            &mut |_| false,
+        );
         routed
     }
 
