@@ -217,3 +217,21 @@ build, the branch of the change.
   unchanged.
 
 — Implementer (minimax/MiniMax-M4)
+
+## Completion (2026-12-20)
+
+Merged as [#316](https://github.com/diegoami/rt3engine/pull/316) at
+`46c751c`, merge commit `b493af4`.
+
+| done-when (#310) | closed by |
+|---|---|
+| pause/run, a tool and 2D/3D by clicking visible controls from a fresh 800 × 600 window | `a_fresh_window_is_worked_by_clicking_its_controls`; the Windows run at 800 × 600 |
+| controls consume their own clicks and scrolls, a world gesture crossing into them included | `a_control_consumes_its_own_clicks_and_scrolls`, `a_world_gesture_that_crosses_a_control_ends_as_a_drag`, `a_press_released_over_a_control_a_few_pixels_away_is_no_click`, `a_gesture_that_begins_on_a_control_is_not_the_worlds`; the wheel and drag steps of the Windows run |
+| existing shortcuts reach the same actions | `the_keys_reach_the_same_actions_as_the_controls` |
+| verified on Windows at the baseline size, a larger window and a display scale | the Windows run at 800 × 600, 1280 × 800 and 800 × 600 with `--scale 2`; Windows' own display scale is 100 % on the host and is not exercised |
+
+Gates on the head commit: `cargo fmt --all -- --check` and
+`cargo clippy --workspace --all-targets -- -D warnings` exit 0,
+`cargo test --workspace` exit 0 (76 test binaries, 649 tests),
+`evidence-check` self-skipped without `RT3_HOME`, `evidence-skip-test`
+passed; GitHub `check` and GitGuardian passed on `46c751c`.
