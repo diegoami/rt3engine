@@ -11,81 +11,9 @@ mod common;
 use client_core::Tool;
 use common::*;
 use engine::session::SessionOrder;
-use engine::track::{distance, station_points, End, Join};
+use engine::track::{station_points, End, Join};
 use rt3play::chrome::Control;
-use rt3play::{Ground, Projection};
-
-/// The window pixel whose ground point is nearest a world point, with
-/// the view centred on it. `legal` keeps only the pixels where a station
-/// would be accepted.
-fn pixel_over(window: &mut Window, at: [f64; 2], legal: bool) -> (f32, f32) {
-    window.host.look_at(at);
-    let ground = window.host.ground().expect("ground");
-    let v = window.chrome.viewport();
-    let (cx, cy) = (v.w as f64 / 2.0, v.h as f64 / 2.0);
-    (-8..=8)
-        .flat_map(|dx| (-8..=8).map(move |dy| (dx, dy)))
-        .filter_map(|(dx, dy)| {
-            let (x, y) = (cx + dx as f64 * 2.0, cy + dy as f64 * 2.0);
-            let point = ground.world(x, y)?;
-            if legal && window.host.session().check_station(point, 0.0).is_err() {
-                return None;
-            }
-            Some((distance(point, at), (x as f32, (y + v.y as f64) as f32)))
-        })
-        .min_by(|a, b| a.0.total_cmp(&b.0))
-        .expect("the point is on the map")
-        .1
-}
-
-/// The window pixel over a world point.
-fn pixel(window: &mut Window, at: [f64; 2]) -> (f32, f32) {
-    pixel_over(window, at, false)
-}
-
-/// The window pixel over a world point on the ground, in the view as it
-/// is: the 3D camera's own projection, so the view need not move.
-fn pixel_in(window: &Window, at: [f64; 2]) -> (f32, f32) {
-    let terrain = window.host.terrain().expect("terrain");
-    let height = raster3d::ground_at(terrain, at[0], at[1]).expect("on the map");
-    let [x, z] = client_core::scene::fixed_point(at);
-    let (x, y) =
-        window
-            .host
-            .camera()
-            .expect("camera")
-            .pixel([x, (height * 16.0).round() as i64, z]);
-    let v = window.chrome.viewport();
-    assert!(
-        (0.0..v.w as f64).contains(&x) && (0.0..v.h as f64).contains(&y),
-        "{at:?} is in the viewport, not at ({x}, {y})"
-    );
-    (x.round() as f32, (y + v.y as f64).round() as f32)
-}
-
-/// A legal station site as near a world point as the view shows.
-fn site(window: &mut Window, at: [f64; 2]) -> (f32, f32) {
-    pixel_over(window, at, true)
-}
-
-/// Two stations through the visible controls: each town's button, the
-/// Station tool's button, a site beside the town, a click.
-fn two_stations(window: &mut Window) -> [(f32, f32); 2] {
-    let towns = window.host.objective_towns();
-    let west = [towns[0].at[0] + 60.0, towns[0].at[1]];
-    let east = [towns[1].at[0] - 60.0, towns[1].at[1]];
-    window.click_control(Control::Start, 50);
-    window.click_control(Control::Tool(Tool::Station), 100);
-    window.click_control(Control::Focus(0), 200);
-    let west_pixel = site(window, west);
-    window.poll(&pointer(Some(west_pixel), false, 0.0, 300));
-    window.click(west_pixel, 400);
-    window.click_control(Control::Focus(1), 500);
-    let east_pixel = site(window, east);
-    window.poll(&pointer(Some(east_pixel), false, 0.0, 600));
-    window.click(east_pixel, 700);
-    [west_pixel, east_pixel]
-}
+use rt3play::Projection;
 
 /// Clicks through the normal UI — the briefing's Start, the towns'
 /// buttons, the Station tool and a site beside each town, then the

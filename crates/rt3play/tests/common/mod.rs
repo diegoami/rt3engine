@@ -7,14 +7,15 @@
 
 use client_core::session_scene::SavedTrack;
 use client_core::view::ViewState;
+use client_core::Tool;
 use engine::company::{CompanyRules, CompetitorPolicy};
 use engine::session::{Objective, Place, Session, SessionRules};
-use engine::track::{Footprint, Provenance, TrackSite};
+use engine::track::{distance, Footprint, Provenance, TrackSite};
 use engine::world::World;
 use rt3_kit::terrain::HeightGrid;
 use rt3play::chrome::{Chrome, Control, Rect, Routed};
 use rt3play::clock::SessionClock;
-use rt3play::{PointerState, Poll, Projection, SessionHost};
+use rt3play::{Ground, PointerState, Poll, Projection, SessionHost};
 
 pub const WIDTH: u32 = 800;
 pub const HEIGHT: u32 = 600;
@@ -145,9 +146,11 @@ impl Window {
     }
 
     /// One poll of the window: the controls take their clicks, the world
-    /// sees what is left, and the clock steps the session.
+    /// sees what is left, and the clock steps the session. The chrome is
+    /// hit-tested as it was last drawn, and is told what the host shows
+    /// now, so that the frame drawn from it is laid out for this text and
+    /// these offers.
     pub fn poll(&mut self, poll: &Poll) -> Routed {
-        self.chrome.set_tool(self.host.core().tool());
         let routed = self.chrome.route(poll);
         self.host.poll(&routed.world);
         for control in &routed.clicks {
@@ -159,6 +162,17 @@ impl Window {
         let due = self.clock.due(poll.t_ms);
         if due > 0 {
             self.host.advance(due);
+        }
+        self.chrome.set_tool(self.host.core().tool());
+        self.chrome.set_activity(&self.host.tool_panel());
+        self.chrome.set_train_to_pick(self.host.train_to_pick());
+        if self.host.core().tool() == Tool::Train {
+            self.chrome.set_offers(&self.host.offers());
+            self.chrome
+                .set_train_to_follow(self.host.session().player_route().is_some());
+        } else {
+            self.chrome.set_offers(&[]);
+            self.chrome.set_train_to_follow(false);
         }
         routed
     }
@@ -198,4 +212,83 @@ pub fn rect_of(chrome: &Chrome, control: Control) -> Rect {
 /// tool draws a preview.
 pub fn settle(window: &mut Window, t_ms: u64) {
     window.poll(&pointer(None, false, 0.0, t_ms));
+}
+
+/// The window pixel whose ground point is nearest a world point, with
+/// the view centred on it. `legal` keeps only the pixels where a station
+/// would be accepted.
+pub fn pixel_over(window: &mut Window, at: [f64; 2], legal: bool) -> (f32, f32) {
+    window.host.look_at(at);
+    let ground = window.host.ground().expect("ground");
+    let v = window.chrome.viewport();
+    let (cx, cy) = (v.w as f64 / 2.0, v.h as f64 / 2.0);
+    (-8..=8)
+        .flat_map(|dx| (-8..=8).map(move |dy| (dx, dy)))
+        .filter_map(|(dx, dy)| {
+            let (x, y) = (cx + dx as f64 * 2.0, cy + dy as f64 * 2.0);
+            let point = ground.world(x, y)?;
+            if legal && window.host.session().check_station(point, 0.0).is_err() {
+                return None;
+            }
+            Some((distance(point, at), (x as f32, (y + v.y as f64) as f32)))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .expect("the point is on the map")
+        .1
+}
+
+/// The window pixel over a world point.
+pub fn pixel(window: &mut Window, at: [f64; 2]) -> (f32, f32) {
+    pixel_over(window, at, false)
+}
+
+/// The window pixel over a world point on the ground, in the view as it
+/// is: the 3D camera's own projection, so the view need not move.
+pub fn pixel_in(window: &Window, at: [f64; 2]) -> (f32, f32) {
+    let terrain = window.host.terrain().expect("terrain");
+    let height = raster3d::ground_at(terrain, at[0], at[1]).expect("on the map");
+    let [x, z] = client_core::scene::fixed_point(at);
+    let (x, y) = window.host.camera().expect("camera").pixel([
+        x,
+        (height * client_core::scene::HEIGHT_FIXED_PER_UNIT as f64).round() as i64,
+        z,
+    ]);
+    let v = window.chrome.viewport();
+    assert!(
+        (0.0..v.w as f64).contains(&x) && (0.0..v.h as f64).contains(&y),
+        "{at:?} is in the viewport, not at ({x}, {y})"
+    );
+    (x.round() as f32, (y + v.y as f64).round() as f32)
+}
+
+/// A legal station site as near a world point as the view shows.
+pub fn site(window: &mut Window, at: [f64; 2]) -> (f32, f32) {
+    pixel_over(window, at, true)
+}
+
+/// Two stations through the visible controls: each town's button, the
+/// Station tool's button, a site beside the town, a click.
+pub fn two_stations(window: &mut Window) -> [(f32, f32); 2] {
+    let towns = window.host.objective_towns();
+    let west = [towns[0].at[0] + 60.0, towns[0].at[1]];
+    let east = [towns[1].at[0] - 60.0, towns[1].at[1]];
+    window.click_control(Control::Start, 50);
+    window.click_control(Control::Tool(Tool::Station), 100);
+    window.click_control(Control::Focus(0), 200);
+    let west_pixel = site(window, west);
+    window.poll(&pointer(Some(west_pixel), false, 0.0, 300));
+    window.click(west_pixel, 400);
+    window.click_control(Control::Focus(1), 500);
+    let east_pixel = site(window, east);
+    window.poll(&pointer(Some(east_pixel), false, 0.0, 600));
+    window.click(east_pixel, 700);
+    [west_pixel, east_pixel]
+}
+
+/// The two stations and the route between them, through the visible
+/// controls: the Track tool's button and its Route button.
+pub fn two_stations_and_route(window: &mut Window) {
+    two_stations(window);
+    window.click_control(Control::Tool(Tool::Track), 800);
+    window.click_control(Control::Route, 900);
 }

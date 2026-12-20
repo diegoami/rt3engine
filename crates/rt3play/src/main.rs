@@ -17,8 +17,11 @@ use engine::session::Session;
 use engine::track::TERRAIN_CELL_UNITS;
 use minifb::{Key, KeyRepeat, MouseButton, MouseMode, Scale, Window, WindowOptions};
 use rt3play::{
-    apply_to_view, chrome::Chrome, clock::SessionClock, draw_in, ground, pixels, store, view_for,
-    HostKey, PointerState, Poll, Projection, SessionHost, Translator,
+    apply_to_view,
+    chrome::{Chrome, Control},
+    clock::SessionClock,
+    draw_in, ground, pixels, store, view_for, HostKey, PointerState, Poll, Projection, SessionHost,
+    Translator,
 };
 
 const USAGE: &str = "rt3play — the live window over the 3D view, the 2D view on a key
@@ -59,10 +62,12 @@ Usage:
   in the panel, or its mark on the overview map, moves the view to the
   town at the play zoom; a click or a drag on the overview moves the view
   to that point.
-  The Station and Track tools have a panel over the map's bottom-left
-  corner: what the tool is doing, what it would refuse and what to do
-  next, and its buttons. Left and Right turn the Station tool's heading;
-  Commit, Cancel, Undo and Route are the Track tool's.
+  The Station, Track and Train tools have a panel over the map's
+  bottom-left corner: what the tool is doing, what it would refuse and
+  what to do next, and its buttons. Left and Right turn the Station
+  tool's heading; Commit, Cancel, Undo and Route are the Track tool's;
+  Buy, Pick, a button for each station offered as the next stop, Remove,
+  Clear and Dispatch are the Train tool's, with Focus Train once it runs.
     Station: click to build a station there (free; refused in water, off
       the map and over a building or a station); T and G turn its heading
       by 45 degrees (the title shows it); its two connection points are
@@ -72,7 +77,8 @@ Usage:
       L lays a route between the objective towns' stations in the window.
     Train: B buys a train like yours (the first one: a Planet Loco and
       two Boxcars); 1-9 add the nth offered stop; Backspace removes the
-      last stop; D dispatches.
+      last stop; D dispatches. A dispatch leaves no draft: Pick takes
+      the train again for a new schedule.
     S saves now; closing the window saves.
   --tick-ms is the real time of one session tick (default 500).
 ";
@@ -383,6 +389,20 @@ fn opening_view(session: &Session) -> ViewState {
     view
 }
 
+/// What the window's chrome shows, as far as redrawing goes: what the
+/// controls show about themselves, beside what the host's state shows.
+#[derive(Debug, Clone, PartialEq)]
+struct ChromeShown {
+    hover: Option<Control>,
+    pressed: Option<Control>,
+    selected: Option<usize>,
+    briefing: bool,
+    tool: Tool,
+    /// The stations the Train tool offers, by id.
+    offers: Vec<usize>,
+    train_to_follow: bool,
+}
+
 /// The size of a session window: at least the size the controls fit in.
 fn session_window_size(width: u32, height: u32) -> Result<(u32, u32), String> {
     if width < Chrome::MIN_WIDTH || height < Chrome::MIN_HEIGHT {
@@ -466,8 +486,8 @@ fn play(options: Options) -> Result<(), String> {
     while window.is_open() && options.frames.is_none_or(|frames| shown < frames) {
         let poll = poll_window(&window, &clock);
         // The controls take their own clicks and scrolls; the world sees
-        // what is left, in its own pixels.
-        chrome.set_tool(host.core().tool());
+        // what is left, in its own pixels. The chrome is hit-tested as it
+        // was last drawn.
         let routed = chrome.route(&poll);
         host.poll(&routed.world);
         if buttons(&window, &mut host) {
@@ -485,10 +505,36 @@ fn play(options: Options) -> Result<(), String> {
         if due > 0 {
             host.advance(due);
         }
+        // The chrome is told what the host shows now, so that the panel
+        // drawn below is laid out for this text and these offers, and the
+        // next poll is hit-tested against the same layout.
+        chrome.set_tool(host.core().tool());
+        chrome.set_activity(&host.tool_panel());
+        chrome.set_train_to_pick(host.train_to_pick());
+        if host.core().tool() == Tool::Train {
+            chrome.set_offers(&host.offers());
+            chrome.set_train_to_follow(host.session().player_route().is_some());
+        } else {
+            chrome.set_offers(&[]);
+            chrome.set_train_to_follow(false);
+        }
         // Draw when something that shows has changed: the view, the
         // projection, the session's tick, its orders, the pointer's
         // rubber band, and what the controls show.
         let state = host.chrome_state(session_clock.paused());
+        let chrome_shown = ChromeShown {
+            hover: chrome.hover(),
+            pressed: chrome.pressed(),
+            selected: chrome.selected(),
+            briefing: chrome.briefing_open(),
+            tool: chrome.tool(),
+            offers: chrome
+                .offers()
+                .iter()
+                .map(|(station, _)| *station)
+                .collect(),
+            train_to_follow: chrome.train_to_follow(),
+        };
         let shown_state = (
             *host.view(),
             host.projection(),
@@ -497,11 +543,7 @@ fn play(options: Options) -> Result<(), String> {
             host.core().track().draft().cloned(),
             routed.world.pointer.position,
             state.clone(),
-            chrome.hover(),
-            chrome.pressed(),
-            chrome.selected(),
-            chrome.briefing_open(),
-            chrome.tool(),
+            chrome_shown,
         );
         if drawn.as_ref() != Some(&shown_state) {
             let frame = chrome.compose(&host.frame().map_err(|error| error.to_string())?, &state);
