@@ -440,8 +440,14 @@ Claims, each naming the check that proves it:
   pixels per cell), pan, and rotation in declared yaw and pitch steps.
   Picking is a ray cast against the heightfield and is the inverse of the
   projection. The renderer is a new presentation crate (`raster3d`) and
-  adds no runtime dependency. Its offscreen path uses integer arithmetic
-  only, so its frame hash is the same on every platform. Check: tests over
+  adds no runtime dependency. Its projection, rasterisation and depth path
+  uses integer arithmetic; scene and mesh construction and flat shading use
+  IEEE `f64` basic operations, and its frame hash is the same on every
+  platform. *(Corrected 2026-12-20: the claim said "integer arithmetic
+  only". The milestone review of v0.11.0, round 1, found `f64` in mesh
+  construction and flat shading (#326), as `docs/evidence/raster3d-v1.md`
+  already recorded; the cross-platform hash and its check are unchanged.)*
+  Check: tests over
   the committed synthetic scenario — a 3D golden frame hash at the default
   preset; moving the terrain, a footprint, the track and the train in turn,
   and turning the camera, each changes the hash; a picking round trip over
