@@ -205,6 +205,12 @@ Writes reuse the order commands' durable path, now shared in
   refused. In a read-only directory with no lock file yet, a writing
   command fails at the lock, before it reads the checkpoint, and so reports
   that instead of a named refusal.
+- **The window's hold (#314).** The store the play window keeps a pair
+  with holds both locks for as long as it lives. The window's Reopen lets
+  them go (`release_locks`), opens the pair again (`reopen`, with the
+  same refusals as `resume`) and takes them back (`lock_again`) when the
+  pair cannot be opened. A store whose locks were released and not taken
+  back, or that lost them to another program, writes nothing more.
 
 `set-horizon` first makes the checkpoint it loaded durable (the file and its
 directory): an earlier `step` or order may have left it visible but unsynced,

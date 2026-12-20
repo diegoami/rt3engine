@@ -9,13 +9,16 @@ use client_core::session_scene::SavedTrack;
 use client_core::view::ViewState;
 use client_core::Tool;
 use engine::company::{CompanyRules, CompetitorPolicy};
-use engine::session::{Objective, Place, Session, SessionRules};
+use engine::session::{Objective, Place, Session, SessionOrder, SessionRules};
 use engine::track::{distance, Footprint, Provenance, TrackSite};
 use engine::world::World;
 use rt3_kit::terrain::HeightGrid;
 use rt3play::chrome::{Chrome, Control, Rect, Routed};
 use rt3play::clock::SessionClock;
+use rt3play::host::OrderSink;
 use rt3play::{Ground, PointerState, Poll, Projection, SessionHost};
+use std::cell::RefCell;
+use std::rc::Rc;
 
 pub const WIDTH: u32 = 800;
 pub const HEIGHT: u32 = 600;
@@ -118,9 +121,28 @@ impl Window {
     }
 
     pub fn in_view(projection: Projection) -> Window {
+        Window::built(projection, None)
+    }
+
+    /// A fresh objective scenario whose session is kept in a pair in
+    /// memory, which the test holds as well: it can make a save fail,
+    /// make the pair one that cannot be opened, or lock it as another
+    /// program would.
+    pub fn kept() -> (Window, Rc<RefCell<MemoryPair>>) {
+        let pair = Rc::new(RefCell::new(MemoryPair {
+            held: true,
+            ..MemoryPair::default()
+        }));
+        let sink = Box::new(MemorySink(Rc::clone(&pair)));
+        let mut window = Window::built(Projection::ThreeD, Some(sink));
+        window.chrome.open_briefing();
+        (window, pair)
+    }
+
+    fn built(projection: Projection, sink: Option<Box<dyn OrderSink>>) -> Window {
         let mut chrome = Chrome::new(WIDTH, HEIGHT);
         let viewport = chrome.viewport();
-        let host = SessionHost::new(
+        let mut host = SessionHost::new(
             session(),
             SavedTrack::new(Vec::new()),
             ViewState::new([1840.0, 1840.0], 1),
@@ -128,6 +150,9 @@ impl Window {
             viewport.h as u32,
         )
         .with_projection(projection);
+        if let Some(sink) = sink {
+            host = host.with_sink(sink);
+        }
         chrome.show_map(host.terrain(), &host.objective_towns());
         let clock = SessionClock::new(500, host.session().objective().is_some());
         Window {
@@ -166,6 +191,9 @@ impl Window {
         self.chrome.set_tool(self.host.core().tool());
         self.chrome.set_activity(&self.host.tool_panel());
         self.chrome.set_train_to_pick(self.host.train_to_pick());
+        let outcome = self.host.chrome_state(self.clock.paused());
+        self.chrome
+            .set_outcome(outcome.outcome_title.as_deref(), outcome.outcome.as_deref());
         if self.host.core().tool() == Tool::Train {
             self.chrome.set_offers(&self.host.offers());
             self.chrome
@@ -291,4 +319,94 @@ pub fn two_stations_and_route(window: &mut Window) {
     two_stations(window);
     window.click_control(Control::Tool(Tool::Track), 800);
     window.click_control(Control::Route, 900);
+}
+
+/// What a pair locked by another program says, and what a write to it
+/// says.
+pub const LOCKED: &str = "the pair is locked by another program; nothing more is written";
+
+/// A session pair kept in memory, as the window's session files (#314): a
+/// copy of the session as it was last saved or committed. Every order is
+/// kept as it is committed and a save keeps the current tick, as the
+/// real pair does; a test can make a save fail, make the pair one that
+/// cannot be opened, or lock it as another program would.
+#[derive(Default)]
+pub struct MemoryPair {
+    kept: Option<Session>,
+    /// Why a save fails, when one does.
+    pub fail_save: Option<String>,
+    /// Why the pair cannot be opened, when it cannot.
+    pub invalid: Option<String>,
+    /// Whether another program holds the pair.
+    pub locked: bool,
+    /// Whether the window holds the pair: it lets go to reopen it, and
+    /// takes it back when it cannot.
+    pub held: bool,
+    /// How many saves and reopens the window asked for.
+    pub saves: usize,
+    pub reopens: usize,
+}
+
+/// The pair as the host's sink holds it: shared with the test.
+#[derive(Clone)]
+pub struct MemorySink(pub Rc<RefCell<MemoryPair>>);
+
+impl OrderSink for MemorySink {
+    fn before(&mut self, _session: &Session) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn committed(&mut self, session: &Session, _order: &SessionOrder) -> Result<(), String> {
+        let mut pair = self.0.borrow_mut();
+        if !pair.held || pair.locked {
+            return Err(LOCKED.to_string());
+        }
+        pair.kept = Some(session.clone());
+        Ok(())
+    }
+
+    fn save(&mut self, session: &Session) -> Result<(), String> {
+        let mut pair = self.0.borrow_mut();
+        pair.saves += 1;
+        if !pair.held || pair.locked {
+            return Err(LOCKED.to_string());
+        }
+        if let Some(reason) = &pair.fail_save {
+            return Err(reason.clone());
+        }
+        pair.kept = Some(session.clone());
+        Ok(())
+    }
+
+    fn kept_in(&self) -> String {
+        "session.json + orders.jsonl".to_string()
+    }
+
+    fn reopen(&mut self) -> Result<(Session, SavedTrack), String> {
+        let mut pair = self.0.borrow_mut();
+        pair.reopens += 1;
+        pair.held = false;
+        if pair.locked {
+            return Err(
+                "another rt3ctl command is updating the pair; try again when it has finished"
+                    .to_string(),
+            );
+        }
+        if let Some(reason) = &pair.invalid {
+            return Err(reason.clone());
+        }
+        let session = pair.kept.clone().ok_or("nothing is kept")?;
+        pair.held = true;
+        Ok((session, SavedTrack::new(Vec::new())))
+    }
+
+    fn lock_again(&mut self) -> Result<(), String> {
+        let mut pair = self.0.borrow_mut();
+        if pair.locked {
+            Err(LOCKED.to_string())
+        } else {
+            pair.held = true;
+            Ok(())
+        }
+    }
 }

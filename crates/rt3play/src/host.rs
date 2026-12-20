@@ -42,7 +42,7 @@ use std::rc::Rc;
 
 use crate::{
     assets::{Assets, VehicleModel},
-    chrome::{Activity, ChromeState, Town},
+    chrome::{Activity, ChromeState, Files, Town},
     draw_in, ground, key_event, overlay, Ground, HostKey, Poll, Projection, Translator, ViewError,
 };
 use client_core::scene::TerrainLayer;
@@ -58,6 +58,32 @@ pub trait OrderSink {
     fn committed(&mut self, session: &Session, order: &SessionOrder) -> Result<(), String>;
     /// Save and quit: make the session's current tick durable.
     fn save(&mut self, session: &Session) -> Result<(), String>;
+
+    /// Where the session is kept, in a few words for the window (#314).
+    fn kept_in(&self) -> String {
+        String::new()
+    }
+
+    /// Opens the session again as it was last kept (#314): the session,
+    /// and the save's pieces to draw. The sink lets go of where it is
+    /// kept first, and takes it back with [`OrderSink::lock_again`] when
+    /// it cannot reopen.
+    fn reopen(&mut self) -> Result<(Session, SavedTrack), String> {
+        Err("this session is not kept in a file".to_string())
+    }
+
+    /// Takes back the hold on where the session is kept, after a
+    /// [`OrderSink::reopen`] that failed. An error means another program
+    /// has it: the sink writes nothing more.
+    fn lock_again(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+
+    /// The original's models the session is drawn with, when the sink read
+    /// them: a reopened session draws with the same.
+    fn models(&self) -> Option<Rc<Assets>> {
+        None
+    }
 }
 
 /// A client action that was refused or could not be saved.
@@ -65,6 +91,42 @@ pub trait OrderSink {
 pub enum ActionError {
     Refused(SessionRefusal),
     NotSaved(String),
+    /// The pair could not be reopened; the session in the window stays.
+    NotReopened(String),
+}
+
+/// What the last save or reopen did, as the window's message bar shows it
+/// (#314).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Kept {
+    /// Nothing has been saved or reopened yet.
+    Untried,
+    /// The session was saved at this tick.
+    Saved(u64),
+    /// The last save failed.
+    NotSaved,
+    /// The session was reopened at this tick.
+    Reopened(u64),
+    /// The last reopen failed; the session in the window stayed.
+    NotReopened,
+}
+
+impl Kept {
+    /// The few words the message bar shows beside Save and Reopen, if any.
+    pub fn label(&self) -> Option<String> {
+        match self {
+            Kept::Untried => None,
+            Kept::Saved(tick) => Some(format!("SAVED TICK {tick}")),
+            Kept::NotSaved => Some("NOT SAVED".to_string()),
+            Kept::Reopened(tick) => Some(format!("REOPENED TICK {tick}")),
+            Kept::NotReopened => Some("NOT REOPENED".to_string()),
+        }
+    }
+
+    /// Whether the last save or reopen succeeded.
+    pub fn ok(&self) -> bool {
+        matches!(self, Kept::Saved(_) | Kept::Reopened(_))
+    }
 }
 
 /// What the Station tool would build where the pointer is (#312).
@@ -133,6 +195,10 @@ pub struct SessionHost {
     sink: Option<Box<dyn OrderSink>>,
     /// The last failure to keep an order or a save, until the next success.
     storage_error: Option<String>,
+    /// Why the last reopen failed, until the next save or reopen succeeds.
+    reopen_error: Option<String>,
+    /// What the last save or reopen did (#314).
+    kept: Kept,
     /// What happened on the last objective-route attempt in the Track tool.
     route_notice: Option<String>,
     /// The world point under the pointer as of the last poll, for the
@@ -269,6 +335,8 @@ impl SessionHost {
             session_refusal: None,
             sink: None,
             storage_error: None,
+            reopen_error: None,
+            kept: Kept::Untried,
             route_notice: None,
             pointer: None,
             outline: Vec::new(),
@@ -459,8 +527,10 @@ impl SessionHost {
         )
     }
 
-    /// Makes the session's current tick durable (save and quit). Without a
-    /// sink there is nothing to save to and it succeeds.
+    /// Makes the session's current tick durable (the Save button, `S`,
+    /// and the save when the window closes). Without a sink there is
+    /// nothing to save to and it succeeds. The message area says what
+    /// was done, and [`Kept`] what the window shows beside Save.
     pub fn save(&mut self) -> Result<(), String> {
         let Some(sink) = self.sink.as_mut() else {
             return Ok(());
@@ -468,13 +538,60 @@ impl SessionHost {
         match sink.save(&self.session) {
             Ok(()) => {
                 self.storage_error = None;
+                self.reopen_error = None;
+                self.kept = Kept::Saved(self.session.tick());
                 Ok(())
             }
             Err(error) => {
                 self.storage_error = Some(error.clone());
+                self.kept = Kept::NotSaved;
                 Err(error)
             }
         }
+    }
+
+    /// The Reopen button (#314): opens the session again as it was last
+    /// kept, in place. The date, the railway, the train and the outcome
+    /// are the kept ones; the view stays where the player left it. On
+    /// refusal the session in the window stays as it is, the reason is in
+    /// the message area, and the hold on the pair is taken back — or, when
+    /// another program has the pair, nothing more is written.
+    pub fn reopen(&mut self) -> Result<(), ActionError> {
+        let view = *self.core.view();
+        let (projection, width, height) = (self.projection, self.width, self.height);
+        let opened = match self.sink.as_mut() {
+            Some(sink) => sink.reopen(),
+            None => Err("this session is not kept in a file".to_string()),
+        };
+        let (session, saved) = match opened {
+            Ok(reopened) => reopened,
+            Err(reason) => {
+                let lost = self
+                    .sink
+                    .as_mut()
+                    .is_some_and(|sink| sink.lock_again().is_err());
+                let reason = if lost {
+                    format!("{reason}; the pair is locked by another program, so nothing more is written")
+                } else {
+                    reason
+                };
+                self.reopen_error = Some(reason.clone());
+                self.kept = Kept::NotReopened;
+                return Err(ActionError::NotReopened(reason));
+            }
+        };
+        let models = self.sink.as_ref().and_then(|sink| sink.models());
+        let mut host =
+            SessionHost::new(session, saved, view, width, height).with_projection(projection);
+        if let Some(sink) = self.sink.take() {
+            host = host.with_sink(sink);
+        }
+        if let Some(models) = models {
+            host = host.with_assets(models);
+        }
+        *self = host;
+        self.kept = Kept::Reopened(self.session.tick());
+        Ok(())
     }
 
     pub fn session(&self) -> &Session {
@@ -758,6 +875,7 @@ impl SessionHost {
         self.session = next;
         self.session_refusal = None;
         self.storage_error = None;
+        self.reopen_error = None;
         Ok(())
     }
 
@@ -767,15 +885,19 @@ impl SessionHost {
     }
 
     /// The message area (S12): a failure to keep the session, else why the
-    /// last action was refused, by the session if it refused a draft the
-    /// core made, else by the core. Declared wording until the original's
-    /// strings are mapped (M9 gap G10).
+    /// last reopen failed, else why the last action was refused, by the
+    /// session if it refused a draft the core made, else by the core.
+    /// Declared wording until the original's strings are mapped (M9 gap
+    /// G10).
     pub fn message(&self) -> Option<String> {
         if let Some(notice) = &self.route_notice {
             return Some(notice.clone());
         }
         if let Some(error) = &self.storage_error {
             return Some(format!("Not saved: {error}"));
+        }
+        if let Some(error) = &self.reopen_error {
+            return Some(format!("Not reopened: {error}"));
         }
         if let Some(refusal) = &self.session_refusal {
             return Some(format!("The session refused the order: {refusal:?}"));
@@ -1360,6 +1482,18 @@ impl SessionHost {
                 })
                 .unwrap_or_default(),
             outcome: session.objective().map(|_| session.outcome().describe()),
+            outcome_title: session.objective().and_then(|_| match session.outcome() {
+                engine::session::Outcome::Pending => None,
+                engine::session::Outcome::Medal { medal, .. } => {
+                    Some(format!("{} medal", medal.name()))
+                }
+                engine::session::Outcome::Lost { .. } => Some("the scenario is lost".to_string()),
+            }),
+            files: self.sink.as_ref().map(|sink| Files {
+                kept_in: sink.kept_in(),
+                status: self.kept.label(),
+                ok: self.kept.ok(),
+            }),
             message: self.message(),
             footprint: self.outline.clone(),
             activity: self.activity(),

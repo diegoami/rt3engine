@@ -506,13 +506,14 @@ briefing, the objective's towns and the overview map (#311) are in
 [ui-briefing-v1.md](ui-briefing-v1.md); the Station and Track tools'
 panel and previews (#312) are in [ui-tools-v1.md](ui-tools-v1.md); the
 Train tool's panel, station chooser and roster row (#313) are in
-[ui-train-v1.md](ui-train-v1.md).
+[ui-train-v1.md](ui-train-v1.md); Save, Reopen and the outcome (#314) are
+in [ui-session-v1.md](ui-session-v1.md).
 
 ## Not in this slice
 
 - Station points from the save.
-- Save and reopen through visible controls: UI task 5
-  ([#314](https://github.com/diegoami/rt3engine/issues/314)).
+- A window-side browser of pairs other than the one the window was
+  started with.
 - Resizing the window, touch, the mouse leaving the window with a button
   held.
 - A GPU path.

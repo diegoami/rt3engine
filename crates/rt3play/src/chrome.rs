@@ -67,6 +67,9 @@ const OVERVIEW_MIN_H: i64 = 96;
 /// The briefing's size, cut to the viewport when that is smaller.
 const BRIEFING_W: i64 = 440;
 const BRIEFING_H: i64 = 216;
+/// The outcome's sheet: as wide as the briefing's, and as tall as its
+/// headline, two lines and its button.
+const RESULT_W: i64 = 440;
 /// The width of the selected tool's panel: wide enough for the longest
 /// refusal's name on a line of its own. The panel's height follows its
 /// text, which is wrapped to this width.
@@ -90,6 +93,10 @@ const INK: Rgb = [236, 232, 220];
 const INK_ON_ACTIVE: Rgb = [24, 22, 16];
 const MUTED: Rgb = [150, 156, 166];
 const MESSAGE_INK: Rgb = [255, 222, 130];
+/// The message bar's word for a save or reopen that succeeded, and for
+/// one that did not.
+const KEPT: Rgb = [120, 220, 140];
+const LOST: Rgb = [235, 96, 84];
 /// The overview map's water, and its land at its lowest and highest.
 const MAP_WATER: Rgb = [56, 104, 176];
 const MAP_LOW: Rgb = [70, 108, 56];
@@ -164,6 +171,12 @@ pub enum Control {
     Undo,
     /// Lays the route between the objective towns' stations (L).
     Route,
+    /// Saves the session now (S).
+    Save,
+    /// Opens the session again as it was last kept.
+    Reopen,
+    /// Dismisses the outcome's sheet.
+    Continue,
     /// Buys a train like the player's (B).
     Buy,
     /// Picks the player's train for a new schedule: the Train tool's
@@ -219,6 +232,18 @@ impl Control {
                 let _ = host.undo();
             }
             Control::Route => host.route_objective(),
+            Control::Save => {
+                let _ = host.save();
+            }
+            Control::Reopen => {
+                // The session is another one: the map and the towns it
+                // shows are read again, and no briefing is left open.
+                if host.reopen().is_ok() {
+                    chrome.show_map(host.terrain(), &host.objective_towns());
+                    chrome.close_briefing();
+                }
+            }
+            Control::Continue => chrome.close_result(),
             Control::Buy => {
                 let _ = host.buy_like_player();
             }
@@ -249,6 +274,19 @@ pub struct Activity {
     pub next: Option<String>,
     /// What the build would cost, when the engine computes a cost.
     pub cost: Option<String>,
+}
+
+/// Where the session is kept and what the last save or reopen did, as the
+/// message bar shows them (#314).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Files {
+    /// Where the session is kept, in a few words: the pair's file names.
+    pub kept_in: String,
+    /// What the last save or reopen did, in a few words: `SAVED TICK 12`,
+    /// `NOT SAVED`, `REOPENED TICK 12`, `NOT REOPENED`.
+    pub status: Option<String>,
+    /// Whether the last save or reopen succeeded.
+    pub ok: bool,
 }
 
 /// A town of the scenario's objective, as the panel and the overview show
@@ -289,6 +327,11 @@ pub struct ChromeState {
     pub medals: Vec<String>,
     /// How the scenario stands.
     pub outcome: Option<String>,
+    /// The outcome as a headline, once the scenario is decided: `gold
+    /// medal`, `the scenario is lost`. The window shows it over the world.
+    pub outcome_title: Option<String>,
+    /// Where the session is kept and what the last save or reopen did.
+    pub files: Option<Files>,
     /// The message area's text.
     pub message: Option<String>,
     /// The outline of the ground the viewport shows, in world units.
@@ -309,6 +352,8 @@ impl Default for ChromeState {
             objective: None,
             medals: Vec::new(),
             outcome: None,
+            outcome_title: None,
+            files: None,
             message: None,
             footprint: Vec::new(),
             activity: Activity::default(),
@@ -346,6 +391,8 @@ enum Region {
     Overview,
     /// The briefing's sheet, outside its button.
     Briefing,
+    /// The outcome's sheet, outside its button.
+    Result,
     /// The selected tool's panel, outside its buttons.
     Activity,
 }
@@ -402,6 +449,13 @@ pub struct Chrome {
     /// What the selected tool's panel shows; the window keeps it in step
     /// with the host, and the panel is laid out for its text.
     activity: Activity,
+    /// Whether the outcome's sheet is shown over the world.
+    result: bool,
+    /// The outcome's headline as the window last reported it: the sheet
+    /// opens when it changes to a decided one.
+    outcome_title: Option<String>,
+    /// The outcome in words, as the sheet gives it.
+    outcome_words: Option<String>,
     previous: PointerState,
     /// Whether the gesture in flight began on the window's own chrome,
     /// and so is the chrome's and not the world's.
@@ -447,6 +501,9 @@ impl Chrome {
             train_to_follow: false,
             train_to_pick: None,
             activity: Activity::default(),
+            result: false,
+            outcome_title: None,
+            outcome_words: None,
             previous: PointerState::default(),
             captured: false,
             pressed: None,
@@ -509,9 +566,11 @@ impl Chrome {
     }
 
     /// Lays the controls out: the top bar, the tools, then the objective's
-    /// towns under the objective's text.
+    /// towns under the objective's text, and Save and Reopen in the
+    /// message bar.
     fn layout(&mut self) {
         let w = i64::from(self.width);
+        let h = i64::from(self.height);
         let mut controls = Vec::new();
         let mut place = |control, x: i64, y: i64, w: i64, label: &str, hint: &'static str| {
             controls.push(Placed {
@@ -592,9 +651,23 @@ impl Chrome {
                 );
             }
         }
+        // The message bar's right end: Save and Reopen. What the bar says
+        // beside them is drawn up to Save's left edge.
+        let bar_y = h - BOTTOM_H + (BOTTOM_H - BUTTON_H) / 2;
+        let reopen_w = text::width("REOPEN", TEXT) + 2 * BUTTON_PAD;
+        let save_w = text::width("SAVE", TEXT) + 2 * BUTTON_PAD;
+        let reopen_x = w - PAD - reopen_w;
+        place(Control::Reopen, reopen_x, bar_y, reopen_w, "REOPEN", "");
+        place(
+            Control::Save,
+            reopen_x - BUTTON_GAP - save_w,
+            bar_y,
+            save_w,
+            "SAVE",
+            "S",
+        );
         self.controls = controls;
     }
-
     /// Where the panel's sections start. The objective's text and its
     /// towns take a fixed room, so the overview and the outcome do not
     /// move with the length of a town's name.
@@ -647,12 +720,14 @@ impl Chrome {
     }
 
     /// Every control as laid out now: the window's own, the briefing's
-    /// Start button while it is shown, and the selected tool's buttons.
+    /// Start button while it is shown, the outcome sheet's Continue button
+    /// while it is shown, and the selected tool's buttons.
     fn placed(&self) -> Vec<Placed> {
         self.controls
             .iter()
             .cloned()
             .chain(self.start())
+            .chain(self.go_on())
             .chain(self.activity_controls())
             .collect()
     }
@@ -703,6 +778,9 @@ impl Chrome {
         if self.briefing && self.briefing_rect().contains(x, y) {
             return Some(Region::Briefing);
         }
+        if self.result_rect().is_some_and(|rect| rect.contains(x, y)) {
+            return Some(Region::Result);
+        }
         if self.activity_rect().is_some_and(|rect| rect.contains(x, y)) {
             return Some(Region::Activity);
         }
@@ -723,7 +801,7 @@ impl Chrome {
     }
 
     /// The briefing's sheet: at the top of the viewport, over the world.
-    fn briefing_rect(&self) -> Rect {
+    pub fn briefing_rect(&self) -> Rect {
         let v = self.viewport;
         let w = BRIEFING_W.min(v.w - 24).max(120);
         let h = BRIEFING_H.min(v.h - 24).max(60);
@@ -752,6 +830,86 @@ impl Chrome {
             label: "START".to_string(),
             hint: "",
         })
+    }
+
+    /// Tells the chrome how the scenario stands (#314): its headline, once
+    /// it is decided, and the outcome in words. The outcome's sheet opens
+    /// over the world when the outcome becomes a decided one, and closes
+    /// when it is pending again.
+    pub fn set_outcome(&mut self, title: Option<&str>, words: Option<&str>) {
+        if title.is_none() {
+            self.result = false;
+        } else if title != self.outcome_title.as_deref() {
+            self.result = true;
+        }
+        self.outcome_title = title.map(str::to_string);
+        self.outcome_words = words.map(str::to_string);
+    }
+
+    /// Hides the outcome's sheet; the outcome stays in the side panel.
+    pub fn close_result(&mut self) {
+        self.result = false;
+    }
+
+    /// Whether the outcome's sheet is shown.
+    pub fn result_open(&self) -> bool {
+        self.result_rect().is_some()
+    }
+
+    /// The outcome's sheet, while it is shown: over the world's top, and
+    /// under the briefing's sheet while that is shown too.
+    pub fn result_rect(&self) -> Option<Rect> {
+        if self.result && self.outcome_title.is_some() {
+            Some(self.result_sheet())
+        } else {
+            None
+        }
+    }
+
+    fn result_sheet(&self) -> Rect {
+        let v = self.viewport;
+        let w = RESULT_W.min(v.w - 24).max(120);
+        let h = PAD + GLYPH_H + PAD + 2 * LINE_H + PAD + BUTTON_H + PAD;
+        let y = if self.briefing {
+            self.briefing_rect().bottom() + PAD
+        } else {
+            v.y + 12
+        };
+        Rect {
+            x: v.x + (v.w - w) / 2,
+            y,
+            w,
+            h,
+        }
+    }
+
+    /// The outcome sheet's Continue button, while the sheet is shown.
+    fn go_on(&self) -> Option<Placed> {
+        let sheet = self.result_rect()?;
+        Some(Placed {
+            control: Control::Continue,
+            rect: Rect {
+                x: sheet.x + PAD,
+                y: sheet.bottom() - PAD - BUTTON_H,
+                w: text::width("CONTINUE", TEXT) + 2 * BUTTON_PAD,
+                h: BUTTON_H,
+            },
+            label: "CONTINUE".to_string(),
+            hint: "",
+        })
+    }
+
+    /// The lowest edge of the sheets over the world's top: the briefing's
+    /// and the outcome's, as far as they are shown.
+    fn sheets_bottom(&self) -> i64 {
+        let mut bottom = self.viewport.y;
+        if self.briefing {
+            bottom = bottom.max(self.briefing_rect().bottom());
+        }
+        if let Some(sheet) = self.result_rect() {
+            bottom = bottom.max(sheet.bottom());
+        }
+        bottom
     }
 
     /// The selected tool, which chooses the tool panel's controls.
@@ -836,14 +994,11 @@ impl Chrome {
         let v = self.viewport;
         let w = ACTIVITY_W.min(v.w - 2 * PAD);
         // The panel grows upward from the viewport's bottom-left corner.
-        // It stops below the briefing's sheet while that is shown, and
-        // inside the viewport always: the text comes first, then the
-        // Train tool's chooser rows, and what does not fit is left out.
-        let top = if self.briefing {
-            self.briefing_rect().bottom() + PAD
-        } else {
-            v.y + PAD
-        };
+        // It stops below the briefing's sheet and the outcome's while
+        // either is shown, and inside the viewport always: the text comes
+        // first, then the Train tool's chooser rows, and what does not
+        // fit is left out.
+        let top = self.sheets_bottom() + PAD;
         let room = (v.bottom() - PAD - top - panel_height(0, 2)).max(0) / LINE_H;
         let lines = (self.activity_text(w - 2 * PAD).len() as i64).min(room);
         let rows = match self.tool {
@@ -1219,6 +1374,9 @@ impl Chrome {
             h - TOP_H - BOTTOM_H,
             PANEL,
         );
+        // The message bar's ground, under its own buttons and under the
+        // words drawn last, so that nothing of the panel runs over it.
+        text::rect(frame, 0, h - BOTTOM_H, w, BOTTOM_H, MESSAGE_BAR);
 
         // The briefing's sheet, over the world and under its own button.
         if self.briefing {
@@ -1247,6 +1405,58 @@ impl Chrome {
                     );
                     y += LINE_H;
                 }
+            }
+        }
+
+        // The outcome's sheet, over the world and under its own button:
+        // the headline, the outcome in words and what was to be done.
+        if let (Some(sheet), Some(title)) = (self.result_rect(), &self.outcome_title) {
+            text::rect(
+                frame,
+                sheet.x - 2,
+                sheet.y - 2,
+                sheet.w + 4,
+                sheet.h + 4,
+                BORDER,
+            );
+            text::rect(frame, sheet.x, sheet.y, sheet.w, sheet.h, PANEL);
+            let lost = title.contains("lost");
+            text::draw(
+                frame,
+                title,
+                sheet.x + PAD,
+                sheet.y + PAD,
+                TEXT,
+                if lost { LOST } else { ACTIVE },
+                sheet.right() - PAD,
+            );
+            let inner = sheet.w - 2 * PAD;
+            let mut y = sheet.y + PAD + GLYPH_H + PAD;
+            if let Some(words) = &self.outcome_words {
+                for line in text::wrap(words, TEXT, inner).into_iter().take(1) {
+                    text::draw(
+                        frame,
+                        &line,
+                        sheet.x + PAD,
+                        y,
+                        TEXT,
+                        INK,
+                        sheet.right() - PAD,
+                    );
+                }
+                y += LINE_H;
+            }
+            let objective = state.objective.clone().unwrap_or_default();
+            for line in text::wrap(&objective, TEXT, inner).into_iter().take(1) {
+                text::draw(
+                    frame,
+                    &line,
+                    sheet.x + PAD,
+                    y,
+                    TEXT,
+                    MUTED,
+                    sheet.right() - PAD,
+                );
             }
         }
 
@@ -1308,7 +1518,10 @@ impl Chrome {
                 | Control::RemoveStop
                 | Control::ClearStops
                 | Control::Dispatch
-                | Control::FocusTrain => false,
+                | Control::FocusTrain
+                | Control::Save
+                | Control::Reopen
+                | Control::Continue => false,
             };
             let hovered = self.hover == Some(placed.control);
             let pressed = self.pressed == Some(Region::Control(placed.control));
@@ -1359,11 +1572,25 @@ impl Chrome {
             }
         }
 
-        // The message bar last, so nothing of the panel runs over it.
-        text::rect(frame, 0, h - BOTTOM_H, w, BOTTOM_H, MESSAGE_BAR);
+        // The message bar's words: the message at the left, and beside
+        // Save where the session is kept or what the last save or reopen
+        // did. Nothing of the message runs under either.
+        let y = h - BOTTOM_H + (BOTTOM_H - GLYPH_H) / 2;
+        let beside = self
+            .rect_of(Control::Save)
+            .map_or(w - PAD, |save| save.x - PAD);
+        let mut limit = beside;
+        if let Some(files) = &state.files {
+            let (words, ink) = match &files.status {
+                Some(status) => (status.as_str(), if files.ok { KEPT } else { LOST }),
+                None => (files.kept_in.as_str(), MUTED),
+            };
+            let x = (beside - text::width(words, TEXT)).max(PAD);
+            limit = x - PAD;
+            text::draw(frame, words, x, y, TEXT, ink, beside);
+        }
         if let Some(message) = &state.message {
-            let y = h - BOTTOM_H + (BOTTOM_H - GLYPH_H) / 2;
-            text::draw(frame, message, PAD, y, TEXT, MESSAGE_INK, w - PAD);
+            text::draw(frame, message, PAD, y, TEXT, MESSAGE_INK, limit.max(PAD));
         }
     }
 
@@ -1757,7 +1984,10 @@ mod tests {
             chrome.rect_of(Control::Tool(Tool::Station)),
             rect(616, 126, 176, 22)
         );
-        assert_eq!(chrome.controls().len(), 8, "no towns, no briefing");
+        // Save and Reopen, at the message bar's right end.
+        assert_eq!(chrome.rect_of(Control::Save), rect(640, 578, 62, 22));
+        assert_eq!(chrome.rect_of(Control::Reopen), rect(706, 578, 86, 22));
+        assert_eq!(chrome.controls().len(), 10, "no towns, no briefing");
         // With the objective's towns: the briefing's control in the top
         // bar, and a button for each town in the panel, one under the
         // other where they do not fit in one row.
@@ -2019,6 +2249,8 @@ mod tests {
                 "bronze by 1866".to_string(),
             ],
             outcome: Some("pending".to_string()),
+            outcome_title: None,
+            files: None,
             message: None,
             footprint: Vec::new(),
             activity: Activity::default(),
@@ -2067,7 +2299,7 @@ mod tests {
             "the objective and the outcome"
         );
         assert!(
-            !lettered(&frame, 8, 578, 780, 18, MESSAGE_BAR),
+            !lettered(&frame, 8, 578, 620, 18, MESSAGE_BAR),
             "no message"
         );
 
@@ -2085,7 +2317,7 @@ mod tests {
         shown.message = Some("Build a station serving Boston first".to_string());
         let with_message = chrome.compose(&world, &shown);
         assert_ne!(with_message.rgba, frame.rgba);
-        assert!(lettered(&with_message, 8, 578, 780, 18, MESSAGE_BAR));
+        assert!(lettered(&with_message, 8, 578, 620, 18, MESSAGE_BAR));
         let mut switched = state;
         switched.tool = Tool::Station;
         let switched = chrome.compose(&world, &switched);
@@ -2580,6 +2812,129 @@ mod tests {
             .flat_map(|col| (last..last + GLYPH_H).map(move |row| (col, row)))
             .any(|(col, row)| frame.pixel(col as u32, row as u32) == INK);
         assert!(inked, "the outcome's last line is lettered");
+    }
+
+    /// The message bar: Save and Reopen at its right end, where the
+    /// session is kept beside them, and what the last save or reopen did
+    /// in its place. The message stops short of both.
+    #[test]
+    fn the_message_bar_shows_where_the_session_is_kept_and_what_a_save_did() {
+        let chrome = Chrome::new(800, 600);
+        let world = Frame::new(608, 550, [10, 20, 30]);
+        let save = chrome.rect_of(Control::Save).expect("Save");
+        let reopen = chrome.rect_of(Control::Reopen).expect("Reopen");
+        assert_eq!(save.y, 600 - BOTTOM_H);
+        assert_eq!(save.bottom(), 600);
+        assert_eq!(reopen.right(), 800 - PAD);
+        assert!(save.right() < reopen.x);
+        for control in [Control::Save, Control::Reopen] {
+            let (x, y) = chrome.rect_of(control).expect("a control").centre();
+            assert_eq!(chrome.control_at(x, y), Some(control));
+        }
+        let band = |frame: &Frame, colour: Rgb| {
+            (save.x - 400..save.x - PAD)
+                .flat_map(|x| (save.y..save.y + BUTTON_H).map(move |y| (x, y)))
+                .any(|(x, y)| frame.pixel(x as u32, y as u32) == colour)
+        };
+        // Where the session is kept, beside Save.
+        let files = |status: Option<&str>, ok: bool| ChromeState {
+            files: Some(Files {
+                kept_in: "session.json + orders.jsonl".to_string(),
+                status: status.map(str::to_string),
+                ok,
+            }),
+            ..ChromeState::default()
+        };
+        let kept = chrome.compose(&world, &files(None, false));
+        assert!(band(&kept, MUTED), "where the session is kept");
+        assert!(!band(&kept, KEPT) && !band(&kept, LOST));
+        // What a save did, in its place: green for one that worked, red
+        // for one that did not.
+        let saved = chrome.compose(&world, &files(Some("SAVED TICK 12"), true));
+        assert!(band(&saved, KEPT));
+        assert!(!band(&saved, MUTED));
+        let failed = chrome.compose(&world, &files(Some("NOT SAVED"), false));
+        assert!(band(&failed, LOST));
+        assert!(!band(&failed, KEPT));
+        // The message is lettered up to the words beside Save, no further.
+        let mut said = files(Some("NOT SAVED"), false);
+        said.message = Some("X".repeat(80));
+        let frame = chrome.compose(&world, &said);
+        let inked = |from: i64, to: i64| {
+            (from..to)
+                .flat_map(|x| (save.y..save.y + BUTTON_H).map(move |y| (x, y)))
+                .any(|(x, y)| frame.pixel(x as u32, y as u32) == MESSAGE_INK)
+        };
+        let words = save.x - PAD - text::width("NOT SAVED", TEXT);
+        assert!(inked(PAD, words - PAD), "the message");
+        assert!(
+            !inked(words - PAD, save.x - PAD),
+            "stops short of the words"
+        );
+    }
+
+    /// The outcome's sheet: it opens over the world when the outcome is
+    /// decided, under the briefing's sheet while that is shown, takes the
+    /// pointer for itself and is dismissed by Continue. It opens again
+    /// for another outcome and closes when the outcome is pending.
+    #[test]
+    fn the_outcome_is_shown_over_the_world_when_it_is_decided() {
+        let mut chrome = mapped();
+        assert_eq!(chrome.result_rect(), None);
+        chrome.set_outcome(None, Some("pending"));
+        assert_eq!(chrome.result_rect(), None);
+        chrome.set_outcome(Some("gold medal"), Some("gold in January 1840"));
+        let sheet = chrome.result_rect().expect("the sheet");
+        let viewport = chrome.viewport();
+        assert_eq!(sheet.x, viewport.x + (viewport.w - RESULT_W) / 2);
+        assert_eq!(sheet.y, viewport.y + 12);
+        // It takes the pointer for itself, beside its button.
+        let on_sheet = (sheet.right() as f32 - 20.0, sheet.y as f32 + 20.0);
+        let pressed = chrome.route(&poll(Some(on_sheet), true, 100));
+        assert_eq!(pressed.world.pointer, PointerState::default());
+        let released = chrome.route(&poll(Some(on_sheet), false, 140));
+        assert!(released.clicks.is_empty());
+        // Its button is hit where it is drawn, and Continue dismisses it.
+        let go_on = chrome.rect_of(Control::Continue).expect("Continue");
+        assert!(sheet.contains(go_on.x as f64, go_on.y as f64));
+        let (x, y) = go_on.centre();
+        assert_eq!(chrome.control_at(x, y), Some(Control::Continue));
+        chrome.close_result();
+        assert_eq!(chrome.result_rect(), None);
+        assert_eq!(chrome.rect_of(Control::Continue), None);
+        // The same outcome does not open it again; another one does.
+        chrome.set_outcome(Some("gold medal"), Some("gold in January 1840"));
+        assert_eq!(chrome.result_rect(), None);
+        chrome.set_outcome(Some("silver medal"), Some("silver in January 1842"));
+        assert!(chrome.result_rect().is_some());
+        // Under the briefing's sheet while that is shown.
+        chrome.open_briefing();
+        let under = chrome.result_rect().expect("the sheet");
+        assert_eq!(under.y, chrome.briefing_rect().bottom() + PAD);
+        // A pending outcome closes it.
+        chrome.set_outcome(None, Some("pending"));
+        assert_eq!(chrome.result_rect(), None);
+        // A loss is lettered in the colour of a refusal, the outcome in
+        // words and what was to be done under it.
+        chrome.set_outcome(Some("the scenario is lost"), Some("lost in January 1844"));
+        let world = Frame::new(608, 550, [10, 20, 30]);
+        let frame = chrome.compose(
+            &world,
+            &ChromeState {
+                objective: Some("connect Westville and Eastburg".to_string()),
+                ..ChromeState::default()
+            },
+        );
+        let sheet = chrome.result_rect().expect("the sheet");
+        let inked = |y: i64, colour: Rgb| {
+            (sheet.x..sheet.right())
+                .flat_map(|x| (y..y + GLYPH_H).map(move |y| (x, y)))
+                .any(|(x, y)| frame.pixel(x as u32, y as u32) == colour)
+        };
+        let top = sheet.y + PAD;
+        assert!(inked(top, LOST), "the headline of a loss");
+        assert!(inked(top + GLYPH_H + PAD, INK), "the outcome in words");
+        assert!(inked(top + GLYPH_H + PAD + LINE_H, MUTED), "the objective");
     }
 
     /// The overview is drawn only where the panel has room for it.

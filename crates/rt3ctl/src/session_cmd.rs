@@ -2111,6 +2111,9 @@ pub struct SessionStore {
     /// Set when a write failed part-way: the files may no longer be what
     /// this store last wrote, so it writes nothing more.
     stopped: bool,
+    /// Set when the pair's locks were released and another program took
+    /// them: this store writes nothing more.
+    lost_lock: bool,
     _locks: Vec<fs::File>,
 }
 
@@ -2156,12 +2159,53 @@ impl SessionStore {
                 log,
                 command,
                 stopped: false,
+                lost_lock: false,
                 _locks: locks,
             },
             session,
             track,
             stations,
         })
+    }
+
+    /// The pair this store keeps.
+    pub fn command(&self) -> &SessionCommand {
+        &self.command
+    }
+
+    /// Opens the same pair again, as [`SessionStore::open`] does and with
+    /// the same refusals, for a session that is reopened in place (the
+    /// window's Reopen). The store that is returned holds the locks;
+    /// release this one's with [`SessionStore::release_locks`] first.
+    pub fn reopen(&self) -> Result<Opened, Refusal> {
+        SessionStore::open(
+            self.command.checkpoint.clone(),
+            self.command.log.clone(),
+            self.command.path.clone(),
+        )
+    }
+
+    /// Releases the pair's locks, so that the pair can be opened again.
+    /// The store keeps what it last wrote and writes nothing until
+    /// [`SessionStore::lock_again`] has taken the locks back.
+    pub fn release_locks(&mut self) {
+        self._locks = Vec::new();
+    }
+
+    /// Takes the pair's locks again after [`SessionStore::release_locks`].
+    /// On refusal another program holds the pair: the store writes nothing
+    /// more.
+    pub fn lock_again(&mut self) -> Result<(), Refusal> {
+        match lock_session(&self.command) {
+            Ok(locks) => {
+                self._locks = locks;
+                Ok(())
+            }
+            Err(refusal) => {
+                self.lost_lock = true;
+                Err(refusal)
+            }
+        }
     }
 
     /// Writes the checkpoint at `session`'s tick, when it is not at the
@@ -2188,6 +2232,20 @@ impl SessionStore {
     }
 
     fn running(&self) -> Result<(), Refusal> {
+        if self.lost_lock {
+            return Err(Refusal::Failed(
+                "the pair is locked by another program; nothing more is written. Reopen the \
+                 pair when it is free"
+                    .into(),
+            ));
+        }
+        if self._locks.is_empty() {
+            return Err(Refusal::Failed(
+                "the pair's locks were released and not taken back; nothing is written. Reopen \
+                 the pair"
+                    .into(),
+            ));
+        }
         if self.stopped {
             return Err(Refusal::Failed(
                 "an earlier write failed, so the files may not be what this session last \

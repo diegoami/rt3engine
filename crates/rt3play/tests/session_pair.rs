@@ -12,6 +12,7 @@ use client_core::view::ViewState;
 use engine::session::SessionOrder;
 use rt3ctl::boot_cmd::BootInputs;
 use rt3ctl::session_cmd::{run, Action, SessionCommand};
+use rt3play::host::ActionError;
 use rt3play::store;
 
 fn env_path(name: &str) -> Option<PathBuf> {
@@ -151,6 +152,102 @@ fn a_played_session_is_kept_and_resumes() {
     assert_eq!(resumed.session().tick(), 17);
     assert_eq!(resumed.session().orders(), orders.as_slice());
     assert_eq!(resumed.session().state_digest(), digest);
+}
+
+/// A session reopened in place, as the window's Reopen does (#314): the
+/// pair is opened again from its files, and the reopened host has the
+/// tick, the orders and the digest the saved one had, and holds the pair's
+/// locks. A pair that cannot be opened is reported, and the session in
+/// the window stays.
+#[test]
+fn a_session_is_reopened_in_place_from_its_pair() {
+    let (Some(home), Some(save)) = (env_path("RT3_HOME"), env_path("RT3_TRACK_SAVE")) else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping the reopen run");
+        return;
+    };
+    let temp = Temp::new("reopen");
+    let checkpoint = temp.0.join("session.json");
+    let log = temp.0.join("orders.jsonl");
+    let init = SessionCommand {
+        checkpoint: checkpoint.clone(),
+        log: log.clone(),
+        path: Some(home.clone()),
+        json: false,
+        action: Action::Init {
+            save,
+            inputs: BootInputs {
+                months: 4,
+                seed: 7,
+                stations: Vec::new(),
+                saved_consist: false,
+                saved_position: false,
+                saved_route: false,
+            },
+        },
+    };
+    assert_eq!(
+        format!("{:?}", run(init)),
+        format!("{:?}", std::process::ExitCode::SUCCESS)
+    );
+
+    let view = ViewState::new([4000.0, 4000.0], 1);
+    let mut host = store::open(
+        checkpoint.clone(),
+        log.clone(),
+        Some(home.clone()),
+        |_| view,
+        640,
+        480,
+    )
+    .expect("open the pair");
+    host.select_tool(client_core::Tool::Train);
+    host.advance(12);
+    assert_eq!(host.buy("Mogul", &["Box".to_string()]), Some(Ok(())));
+    let offered: Vec<usize> = host.offered_stops().iter().map(|p| p.station).collect();
+    assert!(offered.len() >= 2, "the save's stations: {offered:?}");
+    host.add_stop(offered[0]);
+    host.add_stop(offered[1]);
+    host.set_dwell(5);
+    assert_eq!(host.dispatch(), Some(Ok(())));
+    host.advance(5);
+    host.save().expect("saved");
+    let digest = host.session().state_digest();
+    let orders = host.session().orders().to_vec();
+    // Time the save does not have.
+    host.advance(10);
+    assert_eq!(host.session().tick(), 27);
+
+    host.reopen().expect("reopened");
+    assert_eq!(host.session().tick(), 17);
+    assert_eq!(host.session().orders(), orders.as_slice());
+    assert_eq!(host.session().state_digest(), digest);
+    // The reopened host holds the pair: a second open is refused.
+    assert!(store::open(
+        checkpoint.clone(),
+        log.clone(),
+        Some(home.clone()),
+        |_| view,
+        640,
+        480
+    )
+    .is_err());
+    // And it keeps what follows.
+    host.advance(1);
+    host.save().expect("saved again");
+    assert_eq!(host.session().tick(), 18);
+
+    // A pair that cannot be opened: the session in the window stays, and
+    // the window holds the pair again.
+    let kept = fs::read(&log).expect("the log");
+    fs::write(&log, "not a log line\n").expect("tamper with the log");
+    let error = host.reopen().expect_err("the pair is refused");
+    assert!(
+        matches!(&error, ActionError::NotReopened(reason) if reason.contains("log")),
+        "{error:?}"
+    );
+    assert_eq!(host.session().tick(), 18);
+    fs::write(&log, &kept).expect("put the log back");
+    assert!(store::open(checkpoint, log, Some(home), |_| view, 640, 480).is_err());
 }
 
 /// The booted session carries the save's buildings as declared footprints

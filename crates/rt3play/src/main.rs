@@ -80,6 +80,11 @@ Usage:
       last stop; D dispatches. A dispatch leaves no draft: Pick takes
       the train again for a new schedule.
     S saves now; closing the window saves.
+  The message bar's right end holds Save and Reopen, beside the pair the
+  session is kept in; what the last save or reopen did is shown there in
+  its place. Save makes the current tick durable; Reopen opens the pair
+  again as it was last kept. When the scenario is decided, a sheet over
+  the map shows the medal or the loss; Continue dismisses it.
   --tick-ms is the real time of one session tick (default 500).
 ";
 
@@ -401,6 +406,9 @@ struct ChromeShown {
     /// The stations the Train tool offers, by id.
     offers: Vec<usize>,
     train_to_follow: bool,
+    /// Whether the outcome's sheet is shown, and its headline.
+    result: bool,
+    outcome_title: Option<String>,
 }
 
 /// The size of a session window: at least the size the controls fit in.
@@ -522,6 +530,7 @@ fn play(options: Options) -> Result<(), String> {
         // projection, the session's tick, its orders, the pointer's
         // rubber band, and what the controls show.
         let state = host.chrome_state(session_clock.paused());
+        chrome.set_outcome(state.outcome_title.as_deref(), state.outcome.as_deref());
         let chrome_shown = ChromeShown {
             hover: chrome.hover(),
             pressed: chrome.pressed(),
@@ -534,6 +543,8 @@ fn play(options: Options) -> Result<(), String> {
                 .map(|(station, _)| *station)
                 .collect(),
             train_to_follow: chrome.train_to_follow(),
+            result: chrome.result_open(),
+            outcome_title: state.outcome_title.clone(),
         };
         let shown_state = (
             *host.view(),
