@@ -144,3 +144,22 @@ other pairs, and the scenario viewer without a pair has no Save or
 Reopen.
 
 — Implementer (minimax/MiniMax-M4)
+
+## Completion (2026-12-20)
+
+Merged as [#320](https://github.com/diegoami/rt3engine/pull/320) at
+`6ec1839`, merge commit `695c637`.
+
+| done-when (#314) | closed by |
+|---|---|
+| the player can save progress and reopen the same pair from a discoverable entry point | `save_and_reopen_by_visible_controls_bring_the_date_railway_train_and_outcome_back`; `the_message_bar_shows_where_the_session_is_kept_and_what_a_save_did`; `a_session_is_reopened_in_place_from_its_pair` (installation) |
+| the saved date, railway, train and outcome return | `save_and_reopen_by_visible_controls_bring_the_date_railway_train_and_outcome_back`; `a_session_is_reopened_in_place_from_its_pair` (installation) |
+| an invalid or locked pair is reported clearly | `an_invalid_pair_is_reported_and_the_session_stays`, `a_locked_pair_is_reported_and_nothing_more_is_written`; `a_session_is_reopened_in_place_from_its_pair` (installation) |
+| a failed save is not presented as success | `a_failed_save_is_not_presented_as_success`; `the_message_bar_shows_where_the_session_is_kept_and_what_a_save_did` |
+
+Gates on the head commit: `cargo fmt --all -- --check` and
+`cargo clippy --workspace --all-targets -- -D warnings` exit 0,
+`cargo test --workspace` exit 0 (80 test binaries, 685 tests),
+`evidence-check` self-skipped without `RT3_HOME`, `evidence-skip-test`
+passed; GitHub `check` and GitGuardian passed on `6ec1839`. The
+installation-backed pair tests passed on the host (3 tests).
