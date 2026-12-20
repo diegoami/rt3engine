@@ -9,7 +9,7 @@ use client_core::session_scene::SavedTrack;
 use client_core::view::ViewState;
 use engine::company::{CompanyRules, CompetitorPolicy};
 use engine::session::{Objective, Place, Session, SessionRules};
-use engine::track::TrackSite;
+use engine::track::{Footprint, Provenance, TrackSite};
 use engine::world::World;
 use rt3_kit::terrain::HeightGrid;
 use rt3play::chrome::{Chrome, Control, Rect, Routed};
@@ -23,20 +23,24 @@ pub const WORLD: (f32, f32) = (300.0, 300.0);
 
 /// A 40 × 40 land grid at height 10 with two towns and the objective of
 /// connecting them, as a scenario start with no track, station or train.
+/// One cell is water and one house stands away from the towns, so the
+/// tools have something to refuse.
 pub fn session() -> Session {
     let size = 40;
+    let mut heights = vec![10.0; size * size];
+    heights[20 * size + 14] = 0.0;
     let world = World {
         map_name: "synthetic".to_string(),
         terrain: HeightGrid {
             offset: 0,
             rows: size,
             cols: size,
-            heights: vec![10.0; size * size],
+            heights,
             nan_cells: 0,
-            zero_cells: 0,
+            zero_cells: 1,
         },
         city_records: 2,
-        building_records: 0,
+        building_records: 1,
         cargo: Vec::new(),
     };
     Session::from_map(
@@ -51,7 +55,15 @@ pub fn session() -> Session {
         },
     )
     .expect("a map start")
-    .with_track_site(TrackSite::default())
+    .with_track_site(TrackSite {
+        footprints: vec![Footprint {
+            slot: 3,
+            building_type: "House".to_string(),
+            provenance: Provenance::Declared,
+            polygon: engine::site::rectangle([1450.0, 2300.0], 0.0, [46.0, 46.0]),
+        }],
+        stations: Vec::new(),
+    })
     .expect("site")
     .with_places(vec![
         Place {
@@ -72,6 +84,11 @@ pub fn session() -> Session {
     })
     .expect("objective")
 }
+
+/// The water cell of the session's map, as a world point.
+pub const WATER: [f64; 2] = [14.0 * 92.0 + 20.0, 20.0 * 92.0 + 20.0];
+/// The house of the session's map, as a world point.
+pub const HOUSE: [f64; 2] = [1450.0, 2300.0];
 
 pub fn pointer(position: Option<(f32, f32)>, primary: bool, wheel: f32, t_ms: u64) -> Poll {
     Poll {
@@ -130,6 +147,7 @@ impl Window {
     /// One poll of the window: the controls take their clicks, the world
     /// sees what is left, and the clock steps the session.
     pub fn poll(&mut self, poll: &Poll) -> Routed {
+        self.chrome.set_tool(self.host.core().tool());
         let routed = self.chrome.route(poll);
         self.host.poll(&routed.world);
         for control in &routed.clicks {
@@ -176,7 +194,8 @@ pub fn rect_of(chrome: &Chrome, control: Control) -> Rect {
     chrome.rect_of(control).expect("a control")
 }
 
-/// The pointer back over the world, so that no control is hovered.
+/// The pointer out of the window, so that no control is hovered and no
+/// tool draws a preview.
 pub fn settle(window: &mut Window, t_ms: u64) {
-    window.poll(&pointer(Some(WORLD), false, 0.0, t_ms));
+    window.poll(&pointer(None, false, 0.0, t_ms));
 }

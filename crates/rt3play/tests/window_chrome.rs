@@ -299,18 +299,31 @@ fn the_window_frame_is_the_world_in_the_viewport_and_the_controls_around_it() {
             .iter()
             .all(|(x, y)| rects.iter().any(|rect| rect.contains(*x as f64, *y as f64)))
     };
-    // A tool: the button that was selected and the one that is.
+    // A tool: the button that was selected, the one that is, and the
+    // selected tool's panel over the world.
     settle(&mut window, 50);
     let before = window.frame();
     window.click_control(Control::Tool(Tool::Track), 100);
     settle(&mut window, 150);
     let moved = changed(&before, &window.frame());
+    let panel = window
+        .chrome
+        .activity_rect()
+        .expect("the Track tool's panel");
+    // The panel's dark edge stands two pixels outside its rectangle.
+    let panel = Rect {
+        x: panel.x - 2,
+        y: panel.y - 2,
+        w: panel.w + 4,
+        h: panel.h + 4,
+    };
     assert!(
         !moved.is_empty()
             && inside(
                 &[
                     rect_of(&window.chrome, Control::Tool(Tool::Select)),
-                    rect_of(&window.chrome, Control::Tool(Tool::Track))
+                    rect_of(&window.chrome, Control::Tool(Tool::Track)),
+                    panel
                 ],
                 &moved
             ),
