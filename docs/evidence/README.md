@@ -109,6 +109,10 @@ The GOG manual and original-game observations of menus, construction,
 dispatch, inspection, and save/load are indexed in the
 [original interface reference](original-ui-reference.md). The
 [native UI target and screen catalog](../ui/README.md) connect them to the work.
+The window's own controls — the layout that is drawn and hit-tested, the
+input contract that keeps a control's clicks and scrolls from the world,
+the live clock, and the native Windows input run (#310) — are in
+[ui-layout-v1.md](ui-layout-v1.md).
 What the shipped placements say about a footprint sample's size (an upper
 bound, and a contradiction of the declared extents) is in
 [building-extent-bound-v1.md](building-extent-bound-v1.md).
