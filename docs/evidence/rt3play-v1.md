@@ -493,11 +493,24 @@ train, and the declared boxes' pixels fall to under a tenth of theirs; more
 than 500 differ at the station, and the declared roof is there without the
 models and gone with them.
 
+## The window's controls (#310)
+
+Added 2026-12-20: `rt3play::chrome` (the layout, drawn and hit-tested),
+`rt3play::clock` (the live clock, moved out of the binary) and
+`rt3play::text` (the lettering the town labels now share). The window's
+frame is the world's frame in a viewport, with a top bar, a side panel and
+a message bar around it; the host draws the viewport's size, and outside
+its frame both grounds report no world. The rules, the checks and the
+native Windows input run are in [ui-layout-v1.md](ui-layout-v1.md).
+
 ## Not in this slice
 
-- Station points from the save, labels and panels (see
-  *What is not there yet*).
-- Labels, panels, overlays and the message area.
+- Station points from the save.
+- Tool options and panels beyond the tool buttons (the Track and Station
+  options, the train setup panel, save and reopen), a navigable overview
+  and a briefing: UI tasks 2 to 5
+  ([#311](https://github.com/diegoami/rt3engine/issues/311) to
+  [#314](https://github.com/diegoami/rt3engine/issues/314)).
 - Resizing the window, touch, the mouse leaving the window with a button
   held.
 - A GPU path.

@@ -1,7 +1,7 @@
 //! `rt3play`'s window-free half (milestone 9 claim C4, slice 4, #196): what
 //! a window host does between the operating system and the client core,
-//! with no window, graphics or clock of its own, so it is tested without a
-//! display.
+//! with no window, graphics or wall clock of its own, so it is tested
+//! without a display.
 //!
 //! - [`Poll`] is what the window reports once a frame: the pointer, the
 //!   keys pressed and the host's clock in milliseconds.
@@ -14,6 +14,11 @@
 //!   projection (north up: larger `z` is higher on the screen).
 //! - [`pixels`] converts a `raster2d` frame to the `0RGB` words a window
 //!   blits.
+//! - [`chrome::Chrome`] is the window's own controls around the world
+//!   (#310): one layout, drawn and hit-tested, that routes each poll to
+//!   the world's host and to the controls.
+//! - [`clock::SessionClock`] is the live clock of a session in a window:
+//!   the time the window reports into session ticks, and the pause.
 //!
 //! The window is not hash-checked (C4). It draws the same integer frame the
 //! offscreen command hashes, so [`pixels`] is checked against that frame
@@ -25,9 +30,12 @@ use client_core::{Tool, WorldPoint};
 use raster2d::{Camera, CameraError, Frame};
 
 pub mod assets;
+pub mod chrome;
+pub mod clock;
 pub mod host;
 mod landmarks;
 pub mod store;
+mod text;
 pub use host::{ActionError, OrderSink, SessionHost};
 
 /// How far an arrow key moves the view, in frame pixels.
@@ -177,22 +185,32 @@ pub fn ground<'a>(
 }
 
 impl PlanarGround<'_> {
-    fn at(&self, x: f64, y: f64) -> WorldPoint {
-        screen_to_world(self.view, self.width, self.height, x, y)
+    /// The world point under a pixel of the frame, or `None` outside it:
+    /// the 2D view has no world beyond its own frame, as the 3D view has
+    /// none beyond the map's edge.
+    fn at(&self, x: f64, y: f64) -> Option<WorldPoint> {
+        ((0.0..f64::from(self.width)).contains(&x) && (0.0..f64::from(self.height)).contains(&y))
+            .then(|| screen_to_world(self.view, self.width, self.height, x, y))
     }
 }
 
 impl Ground for PlanarGround<'_> {
     fn world(&self, x: f64, y: f64) -> Option<WorldPoint> {
-        Some(self.at(x, y))
+        self.at(x, y)
     }
 
     fn anchor(&self, x: f64, y: f64) -> Option<WorldPoint> {
-        Some(self.at(x, y))
+        self.at(x, y)
     }
 
     fn centre(&self) -> WorldPoint {
-        self.at(f64::from(self.width) / 2.0, f64::from(self.height) / 2.0)
+        screen_to_world(
+            self.view,
+            self.width,
+            self.height,
+            f64::from(self.width) / 2.0,
+            f64::from(self.height) / 2.0,
+        )
     }
 
     fn drag(&self, dx: f64, dy: f64) -> (f64, f64) {
@@ -201,13 +219,28 @@ impl Ground for PlanarGround<'_> {
     }
 }
 
+impl TerrainGround<'_> {
+    /// Whether the pixel is inside the frame. The camera's ray cast has
+    /// no frame edge of its own, and there is no world outside the frame.
+    fn inside(&self, x: f64, y: f64) -> bool {
+        (0.0..f64::from(self.camera.width())).contains(&x)
+            && (0.0..f64::from(self.camera.height())).contains(&y)
+    }
+}
+
 impl Ground for TerrainGround<'_> {
     fn world(&self, x: f64, y: f64) -> Option<WorldPoint> {
+        if !self.inside(x, y) {
+            return None;
+        }
         let hit = self.camera.pick(self.terrain?, x, y)?;
         Some([hit.x, hit.z])
     }
 
     fn anchor(&self, x: f64, y: f64) -> Option<WorldPoint> {
+        if !self.inside(x, y) {
+            return None;
+        }
         let hit = self.camera.pick(self.terrain?, x, y)?;
         Some(self.camera.zoom_anchor(&hit))
     }
@@ -1020,6 +1053,49 @@ mod tests {
             None,
             "no click"
         );
+    }
+
+    /// Outside the frame there is no world, in either view: the 2D
+    /// view's inverse is defined over the frame's pixels only, and the 3D
+    /// view's ray cast is not followed past the frame's edge, where the
+    /// window's own controls are (#310).
+    #[test]
+    fn outside_the_frame_there_is_no_world_in_either_view() {
+        let view = view();
+        let planar = PlanarGround {
+            view: &view,
+            width: 800,
+            height: 600,
+        };
+        assert!(planar.world(400.0, 300.0).is_some());
+        assert!(planar.anchor(400.0, 300.0).is_some());
+        for (x, y) in [(-1.0, 300.0), (800.0, 300.0), (400.0, -1.0), (400.0, 600.0)] {
+            assert_eq!(planar.world(x, y), None, "2D ({x}, {y})");
+            assert_eq!(planar.anchor(x, y), None, "2D ({x}, {y})");
+        }
+
+        // A terrain wider than the frame, so the ray through a pixel
+        // beyond the frame's right edge would meet it.
+        let terrain = client_core::scene::TerrainLayer {
+            rows: 40,
+            cols: 40,
+            heights: vec![10 * 16; 1600],
+            water: vec![false; 1600],
+        };
+        let mut view = ViewState::at([1840.0, 1840.0], 32).expect("a zoom");
+        view.turn(-i32::from(DEFAULT_YAW), -i32::from(DEFAULT_PITCH));
+        let ground = ground(Projection::ThreeD, &view, Some(&terrain), 800, 600).expect("ground");
+        assert!(
+            ground.world(799.0, 300.0).is_some(),
+            "the last column is in the frame"
+        );
+        assert!(ground.anchor(799.0, 300.0).is_some());
+        for (x, y) in [(800.0, 300.0), (-1.0, 300.0), (400.0, -1.0), (400.0, 600.0)] {
+            assert_eq!(ground.world(x, y), None, "3D ({x}, {y})");
+            assert_eq!(ground.anchor(x, y), None, "3D ({x}, {y})");
+        }
+        // The centre of the frame is still the view's own.
+        assert!(ground.centre()[0].is_finite());
     }
 
     /// A drag with the secondary button turns the world with the hand: the

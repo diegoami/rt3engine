@@ -38,6 +38,7 @@ use std::rc::Rc;
 
 use crate::{
     assets::{Assets, VehicleModel},
+    chrome::ChromeState,
     draw_in, ground, key_event, HostKey, Poll, Projection, Translator, ViewError,
 };
 use client_core::scene::TerrainLayer;
@@ -659,6 +660,41 @@ impl SessionHost {
         self.core
             .last_refusal()
             .map(|refusal| format!("Refused: {refusal:?}"))
+    }
+
+    /// What the window's controls show about the session (#310): the
+    /// selected tool, the view, the date (or the tick and month of a
+    /// session with no calendar), the objective, the outcome and the
+    /// message. `paused` is the window's clock.
+    pub fn chrome_state(&self, paused: bool) -> ChromeState {
+        let session = &self.session;
+        ChromeState {
+            tool: self.core.tool(),
+            projection: self.projection,
+            paused,
+            date: Some(match session.date() {
+                Some(date) => date.to_string(),
+                None => format!("tick {} month {}", session.tick(), session.month()),
+            }),
+            objective: session.objective().map(|objective| {
+                format!(
+                    "connect {} and {}",
+                    objective.cities[0], objective.cities[1]
+                )
+            }),
+            medals: session
+                .objective()
+                .map(|objective| {
+                    vec![
+                        format!("gold by {}", objective.gold),
+                        format!("silver by {}", objective.silver),
+                        format!("bronze by {}", objective.bronze),
+                    ]
+                })
+                .unwrap_or_default(),
+            outcome: session.objective().map(|_| session.outcome().describe()),
+            message: self.message(),
+        }
     }
 
     /// One line for the window's title: the clock, the tool and the message.

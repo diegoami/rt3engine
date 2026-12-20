@@ -15,18 +15,18 @@ use client_core::view::ViewState;
 use client_core::Tool;
 use engine::session::Session;
 use engine::track::TERRAIN_CELL_UNITS;
-use minifb::{Key, KeyRepeat, MouseButton, MouseMode, Window, WindowOptions};
+use minifb::{Key, KeyRepeat, MouseButton, MouseMode, Scale, Window, WindowOptions};
 use rt3play::{
-    apply_to_view, draw_in, ground, pixels, store, view_for, HostKey, PointerState, Poll,
-    Projection, SessionHost, Translator,
+    apply_to_view, chrome::Chrome, clock::SessionClock, draw_in, ground, pixels, store, view_for,
+    HostKey, PointerState, Poll, Projection, SessionHost, Translator,
 };
 
 const USAGE: &str = "rt3play — the live window over the 3D view, the 2D view on a key
 
 Usage:
-  rt3play [--scenario <file>] [--2d] [--size <width>x<height>] [--screenshot <output.png>] [--frames <n>]
+  rt3play [--scenario <file>] [--2d] [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
   rt3play --checkpoint <file> --log <file> [--path <install-root>] [--tick-ms <n>] [--2d] [--boxes]
-           [--size <width>x<height>] [--screenshot <output.png>] [--frames <n>]
+           [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
 
   The window opens in the 3D view (an isometric camera) unless --2d is
   given. With neither --scenario nor --checkpoint, the committed C4
@@ -39,16 +39,21 @@ Usage:
   --screenshot writes the first frame shown as a PNG (the pixels the
   window got, not an operating-system capture).
   --frames closes the window after n frames (a smoke run).
+  --scale <n> opens the window at n times the frame's pixels (1, 2, 4, 8,
+  16 or 32). The frame and the pointer stay in the frame's own pixels.
+  A session window is at least 480x320, so the controls fit.
 
   With --checkpoint and --log, a session made by `rt3ctl sim session init`
   is played, and every order and save goes into that pair (the pair is
   locked while the window is open; the installation root is --path, else
   RT3_HOME). With an installation the 3D view draws the original's models
-  for trains and stations; --boxes keeps the declared boxes instead. The
-  window's title is the status line and the message area. Objective scenarios
-  open paused so you can get oriented and build. Press P to start the clock.
-    F1 Select, F2 Track, F3 Train,    Ctrl+Z undo the last build
-    F4 Station
+  for trains and stations; --boxes keeps the declared boxes instead.
+  The window has a top bar (the date, Run and Pause, 2D and 3D), a side
+  panel (the tools, the objective, the outcome) and a message bar. Every
+  control is clickable and has a key:
+    F1 Select, F2 Track, F3 Train, F4 Station; V switches the view; P
+      pauses or runs the clock; Ctrl+Z undoes the last build.
+  Objective scenarios open paused so you can get oriented and build.
     Station: click to build a station there (free; refused in water, off
       the map and over a building or a station); T and G turn its heading
       by 45 degrees (the title shows it); its two connection points are
@@ -59,7 +64,7 @@ Usage:
     Train: B buys a train like yours (the first one: a Planet Loco and
       two Boxcars); 1-9 add the nth offered stop; Backspace removes the
       last stop; D dispatches.
-    S saves now; P pauses the clock; closing the window saves.
+    S saves now; closing the window saves.
   --tick-ms is the real time of one session tick (default 500).
 ";
 
@@ -76,6 +81,8 @@ struct Options {
     projection: Projection,
     /// The declared boxes instead of the installation's models.
     boxes: bool,
+    /// The window's pixels per frame pixel: 1, 2, 4, 8, 16 or 32.
+    scale: Scale,
 }
 
 fn parse(args: &[String]) -> Result<Option<Options>, String> {
@@ -91,6 +98,7 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
         frames: None,
         projection: Projection::ThreeD,
         boxes: false,
+        scale: Scale::X1,
     };
     let mut it = args.iter();
     while let Some(arg) = it.next() {
@@ -129,6 +137,17 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
             }
             "--frames" => {
                 options.frames = Some(value.parse().map_err(|_| "--frames needs a number")?)
+            }
+            "--scale" => {
+                options.scale = match value.parse() {
+                    Ok(1) => Scale::X1,
+                    Ok(2) => Scale::X2,
+                    Ok(4) => Scale::X4,
+                    Ok(8) => Scale::X8,
+                    Ok(16) => Scale::X16,
+                    Ok(32) => Scale::X32,
+                    _ => return Err("--scale is 1, 2, 4, 8, 16 or 32".to_string()),
+                }
             }
             other => return Err(format!("unknown argument {other}")),
         }
@@ -187,7 +206,10 @@ fn run(options: Options) -> Result<(), String> {
         "rt3play — rt3engine",
         width as usize,
         height as usize,
-        WindowOptions::default(),
+        WindowOptions {
+            scale: options.scale,
+            ..WindowOptions::default()
+        },
     )
     .map_err(|error| format!("open the window: {error}"))?;
     window.set_target_fps(60);
@@ -334,27 +356,6 @@ fn buttons(window: &Window, host: &mut SessionHost) -> bool {
     pressed(Key::P)
 }
 
-struct SessionClock {
-    tick_ms: u64,
-    last_tick_ms: u64,
-    paused: bool,
-}
-
-impl SessionClock {
-    fn due(&mut self, now_ms: u64, toggle_pause: bool) -> u64 {
-        if toggle_pause {
-            self.paused = !self.paused;
-        }
-        if self.paused || toggle_pause {
-            self.last_tick_ms = now_ms;
-            return 0;
-        }
-        let due = (now_ms - self.last_tick_ms) / self.tick_ms;
-        self.last_tick_ms += due * self.tick_ms;
-        due
-    }
-}
-
 /// Open at the map centre. Start objective scenarios at the Overview zoom
 /// so the player can find the towns before choosing where to zoom in.
 fn opening_view(session: &Session) -> ViewState {
@@ -373,6 +374,18 @@ fn opening_view(session: &Session) -> ViewState {
     view
 }
 
+/// The size of a session window: at least the size the controls fit in.
+fn session_window_size(width: u32, height: u32) -> Result<(u32, u32), String> {
+    if width < Chrome::MIN_WIDTH || height < Chrome::MIN_HEIGHT {
+        return Err(format!(
+            "--size is at least {}x{} for a session window, got {width}x{height}",
+            Chrome::MIN_WIDTH,
+            Chrome::MIN_HEIGHT
+        ));
+    }
+    Ok((width, height))
+}
+
 /// Plays a session kept in a checkpoint and log pair.
 fn play(options: Options) -> Result<(), String> {
     let (checkpoint, log) = options
@@ -380,15 +393,20 @@ fn play(options: Options) -> Result<(), String> {
         .clone()
         .zip(options.log.clone())
         .ok_or("--checkpoint and --log go together")?;
-    let (width, height) = (options.width, options.height);
+    let (width, height) = session_window_size(options.width, options.height)?;
+    // The window's controls, and the frame the world's host draws: the
+    // viewport between them.
+    let mut chrome = Chrome::new(width, height);
+    let viewport = chrome.viewport();
+    let (view_width, view_height) = (viewport.w as u32, viewport.h as u32);
     let mut host = if options.boxes {
         store::open_declared(
             checkpoint,
             log,
             options.path.clone(),
             opening_view,
-            width,
-            height,
+            view_width,
+            view_height,
         )?
     } else {
         store::open(
@@ -396,8 +414,8 @@ fn play(options: Options) -> Result<(), String> {
             log,
             options.path.clone(),
             opening_view,
-            width,
-            height,
+            view_width,
+            view_height,
         )?
     }
     .with_projection(options.projection);
@@ -414,17 +432,17 @@ fn play(options: Options) -> Result<(), String> {
         "rt3play — rt3engine",
         width as usize,
         height as usize,
-        WindowOptions::default(),
+        WindowOptions {
+            scale: options.scale,
+            ..WindowOptions::default()
+        },
     )
     .map_err(|error| format!("open the window: {error}"))?;
     window.set_target_fps(60);
 
     let clock = Instant::now();
-    let mut session_clock = SessionClock {
-        tick_ms: options.tick_ms,
-        last_tick_ms: 0,
-        paused: host.session().objective().is_some(),
-    };
+    let mut session_clock =
+        SessionClock::new(options.tick_ms, host.session().objective().is_some());
     let mut shown = 0u64;
     let mut screenshot = options.screenshot.clone();
     let mut buffer = Vec::new();
@@ -432,37 +450,46 @@ fn play(options: Options) -> Result<(), String> {
     let mut title = String::new();
     while window.is_open() && options.frames.is_none_or(|frames| shown < frames) {
         let poll = poll_window(&window, &clock);
-        host.poll(&poll);
-        let due = session_clock.due(poll.t_ms, buttons(&window, &mut host));
+        // The controls take their own clicks and scrolls; the world sees
+        // what is left, in its own pixels.
+        let routed = chrome.route(&poll);
+        host.poll(&routed.world);
+        if buttons(&window, &mut host) {
+            session_clock.toggle(poll.t_ms);
+        }
+        for control in &routed.clicks {
+            control.apply(&mut host, &mut session_clock, poll.t_ms);
+        }
+        let due = session_clock.due(poll.t_ms);
         if due > 0 {
             host.advance(due);
         }
         // Draw when something that shows has changed: the view, the
         // projection, the session's tick, its orders, the pointer's
-        // rubber band.
-        let state = (
+        // rubber band, and what the controls show.
+        let state = host.chrome_state(session_clock.paused());
+        let shown_state = (
             *host.view(),
             host.projection(),
             host.session().tick(),
             host.orders().len(),
             host.core().track().draft().cloned(),
-            host.core()
-                .track()
-                .draft()
-                .is_some()
-                .then_some(poll.pointer.position),
+            routed.world.pointer.position,
+            state.clone(),
+            chrome.hover(),
+            chrome.pressed(),
         );
-        if drawn.as_ref() != Some(&state) {
-            let frame = host.frame().map_err(|error| error.to_string())?;
+        if drawn.as_ref() != Some(&shown_state) {
+            let frame = chrome.compose(&host.frame().map_err(|error| error.to_string())?, &state);
             buffer = pixels(&frame);
             if let Some(path) = screenshot.take() {
                 std::fs::write(&path, raster2d::png(&frame))
                     .map_err(|error| format!("write {}: {error}", path.display()))?;
                 println!("screenshot {}", path.display());
             }
-            drawn = Some(state);
+            drawn = Some(shown_state);
         }
-        let status = if session_clock.paused {
+        let status = if session_clock.paused() {
             format!("Paused (P to run) | {}", host.status())
         } else {
             host.status()
@@ -512,24 +539,6 @@ mod tests {
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|item| item.to_string()).collect()
-    }
-
-    #[test]
-    fn resuming_the_clock_starts_a_full_tick_after_the_keypress() {
-        let mut clock = SessionClock {
-            tick_ms: 500,
-            last_tick_ms: 0,
-            paused: true,
-        };
-        assert_eq!(clock.due(12_000, false), 0);
-        assert_eq!(clock.due(14_000, true), 0);
-        assert!(!clock.paused);
-        assert_eq!(clock.due(14_499, false), 0);
-        assert_eq!(clock.due(14_600, false), 1);
-        assert_eq!(clock.due(15_500, false), 2);
-        assert_eq!(clock.due(16_000, true), 0);
-        assert!(clock.paused);
-        assert_eq!(clock.due(40_000, false), 0);
     }
 
     #[test]
@@ -583,6 +592,42 @@ mod tests {
             .expect("options");
         assert!(options.boxes);
         assert!(!parse(&args(&[])).expect("parses").expect("options").boxes);
+    }
+
+    #[test]
+    fn a_session_window_too_small_for_the_controls_is_refused() {
+        assert_eq!(
+            session_window_size(320, 200),
+            Err("--size is at least 480x320 for a session window, got 320x200".to_string())
+        );
+        assert_eq!(
+            session_window_size(800, 200),
+            Err("--size is at least 480x320 for a session window, got 800x200".to_string())
+        );
+        assert_eq!(session_window_size(480, 320), Ok((480, 320)));
+        assert_eq!(session_window_size(800, 600), Ok((800, 600)));
+    }
+
+    #[test]
+    fn the_window_scale_is_a_whole_power_of_two_up_to_32() {
+        let scale = |list: &[&str]| {
+            let options = parse(&args(list)).expect("parses").expect("options");
+            options.scale
+        };
+        assert!(matches!(scale(&[]), Scale::X1));
+        assert!(matches!(scale(&["--scale", "1"]), Scale::X1));
+        assert!(matches!(scale(&["--scale", "2"]), Scale::X2));
+        assert!(matches!(scale(&["--scale", "4"]), Scale::X4));
+        assert!(matches!(scale(&["--scale", "8"]), Scale::X8));
+        assert!(matches!(scale(&["--scale", "16"]), Scale::X16));
+        assert!(matches!(scale(&["--scale", "32"]), Scale::X32));
+        for refused in ["0", "3", "64", "x2", "1.5"] {
+            assert!(
+                parse(&args(&["--scale", refused])).is_err(),
+                "{refused} is refused"
+            );
+        }
+        assert!(parse(&args(&["--scale"])).is_err());
     }
 
     #[test]
