@@ -169,3 +169,19 @@ the change.
 - A second host.
 
 — Implementer (minimax/MiniMax-M4)
+
+## Completion (2026-12-20)
+
+Merged as [#317](https://github.com/diegoami/rt3engine/pull/317) at
+`b020ab0`, merge commit `53a3cd4`.
+
+| done-when (#311) | closed by |
+|---|---|
+| from the paused opening, visible controls locate Boston and Buffalo without coordinates or a separate map | `the_paused_opening_shows_the_briefing_and_the_towns`, `a_town_button_focuses_the_town_and_leaves_the_session_alone`, `the_overview_moves_the_view_and_reaches_no_world_input`; the Windows run: Start, the Boston and Buffalo buttons, and the overview map |
+| switching projection or inspecting the objective does not change the simulation tick, order log or selected place | `switching_projection_or_inspecting_the_objective_changes_nothing_but_the_view`; the Windows run: the title after every click |
+
+Gates on the head commit: `cargo fmt --all -- --check` and
+`cargo clippy --workspace --all-targets -- -D warnings` exit 0,
+`cargo test --workspace` exit 0 (77 test binaries, 658 tests),
+`evidence-check` self-skipped without `RT3_HOME`, `evidence-skip-test`
+passed; GitHub `check` and GitGuardian passed on `b020ab0`.
