@@ -61,8 +61,10 @@ The objective's text and the towns' buttons take a fixed room, so the
 overview and the outcome do not move with the length of a town's name. The
 overview is drawn only where the panel has room for it above the message
 bar; at 640 × 480 it is not, and the towns' buttons are there all the
-same. The briefing's control lengthened the top bar, so the smallest
-session window is 528 × 320 (it was 480 × 320 in #310).
+same. Since #313 the overview keeps the room the outcome's two lines
+need: it is cut shorter, to no less than 96 pixels, or left out where the
+window is too short. The briefing's control lengthened the top bar, so
+the smallest session window is 528 × 320 (it was 480 × 320 in #310).
 
 ## Checks
 

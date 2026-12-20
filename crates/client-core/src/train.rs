@@ -109,6 +109,13 @@ impl TrainTool {
         self.stops.pop();
     }
 
+    /// Drops the stops chosen so far and keeps the picked train: the
+    /// Clear button of the schedule panel. It is a local draft, so
+    /// nothing is ordered.
+    pub(crate) fn clear_stops(&mut self) {
+        self.stops.clear();
+    }
+
     pub(crate) fn set_dwell(&mut self, ticks: u64) {
         self.dwell_ticks = ticks;
     }

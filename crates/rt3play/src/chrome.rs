@@ -59,11 +59,18 @@ const DATE_W: i64 = 166;
 /// not move with the length of a town's name.
 const GOAL_LINES: i64 = 3;
 const MEDAL_LINES: i64 = 3;
+/// The lines the outcome is given in the panel: two, for a medal or a
+/// loss with its date.
+const OUTCOME_LINES: i64 = 2;
+/// The shortest overview the panel draws; below it there is none.
+const OVERVIEW_MIN_H: i64 = 96;
 /// The briefing's size, cut to the viewport when that is smaller.
 const BRIEFING_W: i64 = 440;
 const BRIEFING_H: i64 = 216;
-/// The width of the selected tool's panel.
-const ACTIVITY_W: i64 = 248;
+/// The width of the selected tool's panel: wide enough for the longest
+/// refusal's name on a line of its own. The panel's height follows its
+/// text, which is wrapped to this width.
+const ACTIVITY_W: i64 = 320;
 /// The briefing's closing words (declared).
 const BRIEFING_NEXT: &str =
     "CLICK A TOWN NAME IN THE PANEL TO FIND IT, THEN BUILD A STATION BESIDE IT (F4).";
@@ -125,6 +132,12 @@ impl Rect {
     }
 }
 
+/// The height of a tool's panel with `lines` lines of text and `rows`
+/// rows of buttons.
+fn panel_height(lines: i64, rows: i64) -> i64 {
+    PAD + HEADER_H + lines * LINE_H + PAD + rows * BUTTON_H + (rows - 1) * BUTTON_GAP + PAD
+}
+
 /// What a click on a control does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Control {
@@ -151,14 +164,29 @@ pub enum Control {
     Undo,
     /// Lays the route between the objective towns' stations (L).
     Route,
+    /// Buys a train like the player's (B).
+    Buy,
+    /// Picks the player's train for a new schedule: the Train tool's
+    /// Pick button, shown while the tool holds no draft.
+    PickTrain,
+    /// Adds a station to the schedule being chosen (1 to 9).
+    AddStop(usize),
+    /// Removes the last stop chosen (Backspace).
+    RemoveStop,
+    /// Drops the stops chosen and keeps the train: a local draft, no order.
+    ClearStops,
+    /// Dispatches the picked train on its stops (D).
+    Dispatch,
+    /// Moves the view to the player's train.
+    FocusTrain,
 }
 
 impl Control {
     /// The action a click performs, the one its key performs where it has
     /// one: the tool is selected, the clock is put in the state asked
     /// for, the view is switched when it is not the one shown, the
-    /// briefing is shown or hidden, a town is focused, and the Station
-    /// and Track tools' own actions go to the host.
+    /// briefing is shown or hidden, a town is focused, and the tools'
+    /// own actions go to the host.
     pub fn apply(
         self,
         host: &mut SessionHost,
@@ -191,6 +219,21 @@ impl Control {
                 let _ = host.undo();
             }
             Control::Route => host.route_objective(),
+            Control::Buy => {
+                let _ = host.buy_like_player();
+            }
+            Control::PickTrain => {
+                let _ = host.pick_player_train();
+            }
+            Control::AddStop(station) => host.add_stop(station),
+            Control::RemoveStop => host.remove_last_stop(),
+            Control::ClearStops => host.clear_stops(),
+            Control::Dispatch => {
+                let _ = host.dispatch();
+            }
+            Control::FocusTrain => {
+                let _ = host.focus_train();
+            }
         }
     }
 }
@@ -250,7 +293,8 @@ pub struct ChromeState {
     pub message: Option<String>,
     /// The outline of the ground the viewport shows, in world units.
     pub footprint: Vec<WorldPoint>,
-    /// What the selected tool's panel shows.
+    /// What the selected tool's panel shows. The window hands it to the
+    /// chrome, which lays the panel out for its text.
     pub activity: Activity,
 }
 
@@ -345,6 +389,19 @@ pub struct Chrome {
     /// The selected tool, which chooses the tool panel's controls. The
     /// window keeps it in step with the host's tool.
     tool: Tool,
+    /// The stations the Train tool offers as the next stop, with the
+    /// labels their buttons show; the window keeps them in step with the
+    /// host.
+    offers: Vec<(usize, String)>,
+    /// Whether the player's train has a route, and so a roster row with
+    /// a Focus button.
+    train_to_follow: bool,
+    /// The player's train, when the Train tool holds no draft and can
+    /// pick it; the window keeps it in step with the host.
+    train_to_pick: Option<usize>,
+    /// What the selected tool's panel shows; the window keeps it in step
+    /// with the host, and the panel is laid out for its text.
+    activity: Activity,
     previous: PointerState,
     /// Whether the gesture in flight began on the window's own chrome,
     /// and so is the chrome's and not the world's.
@@ -386,6 +443,10 @@ impl Chrome {
             briefing: false,
             selected: None,
             tool: Tool::Select,
+            offers: Vec::new(),
+            train_to_follow: false,
+            train_to_pick: None,
+            activity: Activity::default(),
             previous: PointerState::default(),
             captured: false,
             pressed: None,
@@ -410,7 +471,9 @@ impl Chrome {
     }
 
     /// The overview's picture: the whole terrain, north up, one pixel a
-    /// cell step, drawn where the panel has room for it.
+    /// cell step, drawn where the panel has room for it. It keeps the
+    /// room the outcome's lines need, and is cut shorter, or left out,
+    /// where the window is too short for its height.
     fn picture(&self, terrain: &TerrainLayer) -> Option<Overview> {
         let (rows, cols) = (terrain.rows as i64, terrain.cols as i64);
         if rows < 2 || cols < 2 {
@@ -419,16 +482,24 @@ impl Chrome {
         let sections = self.sections();
         let w = PANEL_W - 2 * PAD;
         let h = (w * (rows - 1) / (cols - 1)).clamp(24, w);
+        // A scenario with an objective has an outcome to show under the
+        // overview: its header and its lines come first.
+        let outcome = if self.towns.is_empty() {
+            0
+        } else {
+            PAD + HEADER_H + OUTCOME_LINES * LINE_H
+        };
+        let bottom = i64::from(self.height) - BOTTOM_H - PAD - outcome;
+        let h = h.min(bottom - sections.map);
+        if h < OVERVIEW_MIN_H {
+            return None;
+        }
         let rect = Rect {
             x: i64::from(self.width) - PANEL_W + PAD,
             y: sections.map,
             w,
             h,
         };
-        let bottom = i64::from(self.height) - BOTTOM_H - PAD;
-        if rect.bottom() > bottom {
-            return None;
-        }
         Some(Overview {
             rect,
             world_w: (cols - 1) as f64 * CELL_UNITS as f64,
@@ -695,35 +766,182 @@ impl Chrome {
         self.tool = tool;
     }
 
+    /// Tells the chrome what the selected tool's panel shows. The window
+    /// keeps it in step with the host, and the panel is laid out for its
+    /// text.
+    pub fn set_activity(&mut self, activity: &Activity) {
+        self.activity = activity.clone();
+    }
+
+    /// Tells the chrome which stations the Train tool offers as the next
+    /// stop, with the labels their buttons show.
+    pub fn set_offers(&mut self, offers: &[(usize, String)]) {
+        self.offers = offers.to_vec();
+    }
+
+    /// The stations the Train tool offers, as the panel's buttons show
+    /// them.
+    pub fn offers(&self) -> &[(usize, String)] {
+        &self.offers
+    }
+
+    /// Tells the chrome whether the player's train has a route, and so a
+    /// roster row with a Focus button.
+    pub fn set_train_to_follow(&mut self, to_follow: bool) {
+        self.train_to_follow = to_follow;
+    }
+
+    /// Whether the panel shows the roster's Focus button.
+    pub fn train_to_follow(&self) -> bool {
+        self.train_to_follow
+    }
+
+    /// Tells the chrome whether the Train tool can pick the player's
+    /// train: its id while the tool holds no draft and the session has a
+    /// train, else `None`.
+    pub fn set_train_to_pick(&mut self, train: Option<usize>) {
+        self.train_to_pick = train;
+    }
+
+    /// The train the panel's Pick button picks, if it shows one.
+    pub fn train_to_pick(&self) -> Option<usize> {
+        self.train_to_pick
+    }
+
     /// The selected tool's panel: over the world's bottom-left corner,
     /// clear of the briefing's sheet. `None` for the Select tool, which
-    /// has no options.
+    /// has no options. Its height follows its text and the Train tool's
+    /// station chooser; it never leaves the viewport, and it stops below
+    /// the briefing's sheet where the window is tall enough for both.
     pub fn activity_rect(&self) -> Option<Rect> {
-        let (lines, rows) = match self.tool {
-            Tool::Select => return None,
-            Tool::Station => (4, 1),
-            Tool::Track | Tool::Train => (5, 2),
-        };
+        self.activity_layout().map(|(rect, _, _)| rect)
+    }
+
+    /// The lines the selected tool's panel shows, wrapped to its width
+    /// and cut to the lines it has room for. `None` for the Select tool.
+    pub fn panel_lines(&self) -> Option<Vec<String>> {
+        let (rect, lines, _) = self.activity_layout()?;
+        Some(
+            self.activity_text(rect.w - 2 * PAD)
+                .into_iter()
+                .take(lines as usize)
+                .map(|(line, _)| line)
+                .collect(),
+        )
+    }
+
+    /// The selected tool's panel as it is laid out now: its rectangle,
+    /// the number of lines of text it holds and its rows of buttons.
+    fn activity_layout(&self) -> Option<(Rect, i64, i64)> {
         let v = self.viewport;
         let w = ACTIVITY_W.min(v.w - 2 * PAD);
-        let h =
-            PAD + HEADER_H + lines * LINE_H + PAD + rows * BUTTON_H + (rows - 1) * BUTTON_GAP + PAD;
-        Some(Rect {
-            x: v.x + PAD,
-            y: v.bottom() - PAD - h,
-            w,
-            h,
-        })
+        // The panel grows upward from the viewport's bottom-left corner.
+        // It stops below the briefing's sheet while that is shown, and
+        // inside the viewport always: the text comes first, then the
+        // Train tool's chooser rows, and what does not fit is left out.
+        let top = if self.briefing {
+            self.briefing_rect().bottom() + PAD
+        } else {
+            v.y + PAD
+        };
+        let room = (v.bottom() - PAD - top - panel_height(0, 2)).max(0) / LINE_H;
+        let lines = (self.activity_text(w - 2 * PAD).len() as i64).min(room);
+        let rows = match self.tool {
+            Tool::Select => return None,
+            Tool::Station => 1,
+            Tool::Track => 2,
+            Tool::Train => {
+                let fixed = panel_height(lines, 2);
+                let room = (v.bottom() - PAD - top - fixed + BUTTON_GAP) / (BUTTON_H + BUTTON_GAP);
+                let wanted = self.offer_rows(v.x + PAD, v.x + w - PAD).len() as i64;
+                2 + wanted.min(room.max(0))
+            }
+        };
+        let h = panel_height(lines, rows);
+        Some((
+            Rect {
+                x: v.x + PAD,
+                y: v.bottom() - PAD - h,
+                w,
+                h,
+            },
+            lines,
+            rows,
+        ))
+    }
+
+    /// The lines the selected tool's panel draws, with their ink, each
+    /// wrapped to `width` pixels: the tool's lines, the refusal, what to
+    /// do about it, and a cost when the engine computes one.
+    fn activity_text(&self, width: i64) -> Vec<(String, Rgb)> {
+        let activity = &self.activity;
+        let mut lines: Vec<(String, Rgb)> = activity
+            .lines
+            .iter()
+            .flat_map(|line| text::wrap(line, TEXT, width))
+            .map(|line| (line, INK))
+            .collect();
+        let mut add = |words: String, ink: Rgb| {
+            lines.extend(
+                text::wrap(&words, TEXT, width)
+                    .into_iter()
+                    .map(|line| (line, ink)),
+            );
+        };
+        if let Some(notice) = &activity.notice {
+            add(format!("WOULD REFUSE: {notice}"), MESSAGE_INK);
+        }
+        if let Some(next) = &activity.next {
+            add(format!("NEXT: {next}"), INK);
+        }
+        if let Some(cost) = &activity.cost {
+            add(format!("COST: {cost}"), INK);
+        }
+        lines
+    }
+
+    /// The Train tool's station chooser: a button for each station the
+    /// tool offers as the next stop, in rows that fit between `left` and
+    /// `limit`, each button whole. A station whose button does not fit
+    /// the row begins the next one. The buttons' y is 0: the panel puts
+    /// each row on its own line.
+    fn offer_rows(&self, left: i64, limit: i64) -> Vec<Vec<Placed>> {
+        let mut rows: Vec<Vec<Placed>> = Vec::new();
+        let mut row: Vec<Placed> = Vec::new();
+        let mut x = left;
+        for (station, label) in &self.offers {
+            let w = (text::width(label, TEXT) + 2 * BUTTON_PAD).min(limit - left);
+            if x > left && x + w > limit {
+                rows.push(std::mem::take(&mut row));
+                x = left;
+            }
+            row.push(Placed {
+                control: Control::AddStop(*station),
+                rect: Rect {
+                    x,
+                    y: 0,
+                    w,
+                    h: BUTTON_H,
+                },
+                label: label.clone(),
+                hint: "",
+            });
+            x += w + BUTTON_GAP;
+        }
+        if !row.is_empty() {
+            rows.push(row);
+        }
+        rows
     }
 
     /// The selected tool's buttons, on its panel.
     fn activity_controls(&self) -> Vec<Placed> {
-        let Some(rect) = self.activity_rect() else {
+        let Some((rect, _, button_rows)) = self.activity_layout() else {
             return Vec::new();
         };
         let mut placed = Vec::new();
         let mut place = |control, x: i64, y: i64, label: &str| {
-            let w = text::width(label, TEXT) + 2 * BUTTON_PAD;
+            let w = (text::width(label, TEXT) + 2 * BUTTON_PAD).min(rect.right() - PAD - x);
             placed.push(Placed {
                 control,
                 rect: Rect {
@@ -751,7 +969,34 @@ impl Chrome {
                 let x = place(Control::Undo, rect.x + PAD, y, "UNDO");
                 place(Control::Route, x, y, "ROUTE");
             }
-            Tool::Train | Tool::Select => {}
+            Tool::Train => {
+                // From the bottom up: Dispatch and the roster's Focus;
+                // Buy, Remove and Clear; then the station chooser, a row
+                // for each row of offered stations the panel has room for.
+                let x = place(Control::Dispatch, x, y, "DISPATCH");
+                if self.train_to_follow {
+                    place(Control::FocusTrain, x, y, "FOCUS TRAIN");
+                }
+                let y = y - BUTTON_H - BUTTON_GAP;
+                let mut x = place(Control::Buy, rect.x + PAD, y, "BUY");
+                if self.train_to_pick.is_some() {
+                    x = place(Control::PickTrain, x, y, "PICK");
+                }
+                x = place(Control::RemoveStop, x, y, "REMOVE");
+                place(Control::ClearStops, x, y, "CLEAR");
+                let rows = self.offer_rows(rect.x + PAD, rect.right() - PAD);
+                let fit = (button_rows - 2).max(0);
+                for (index, row) in rows.iter().take(fit as usize).enumerate() {
+                    let y = y - (index as i64 + 1) * (BUTTON_H + BUTTON_GAP);
+                    for offered in row {
+                        placed.push(Placed {
+                            rect: Rect { y, ..offered.rect },
+                            ..offered.clone()
+                        });
+                    }
+                }
+            }
+            Tool::Select => {}
         }
         placed
     }
@@ -1006,8 +1251,9 @@ impl Chrome {
         }
 
         // The selected tool's panel, over the world's bottom-left corner
-        // and under its own buttons.
-        if let Some(rect) = self.activity_rect() {
+        // and under its own buttons. Its text is wrapped to its width; a
+        // cost line is drawn only when the engine computes a cost.
+        if let Some((rect, lines, _)) = self.activity_layout() {
             text::rect(
                 frame,
                 rect.x - 2,
@@ -1033,33 +1279,10 @@ impl Chrome {
                 rect.right() - PAD,
             );
             let mut y = rect.y + PAD + HEADER_H;
-            let activity = &state.activity;
-            for line in &activity.lines {
-                text::draw(frame, line, rect.x + PAD, y, TEXT, INK, rect.right() - PAD);
+            let text_lines = self.activity_text(rect.w - 2 * PAD);
+            for (line, ink) in text_lines.iter().take(lines as usize) {
+                text::draw(frame, line, rect.x + PAD, y, TEXT, *ink, rect.right() - PAD);
                 y += LINE_H;
-            }
-            if let Some(notice) = &activity.notice {
-                let line = format!("WOULD REFUSE: {notice}");
-                text::draw(
-                    frame,
-                    &line,
-                    rect.x + PAD,
-                    y,
-                    TEXT,
-                    MESSAGE_INK,
-                    rect.right() - PAD,
-                );
-                y += LINE_H;
-            }
-            if let Some(next) = &activity.next {
-                let line = format!("NEXT: {next}");
-                text::draw(frame, &line, rect.x + PAD, y, TEXT, INK, rect.right() - PAD);
-                y += LINE_H;
-            }
-            // A cost is shown only when the engine computes one.
-            if let Some(cost) = &activity.cost {
-                let line = format!("COST: {cost}");
-                text::draw(frame, &line, rect.x + PAD, y, TEXT, INK, rect.right() - PAD);
             }
         }
 
@@ -1078,7 +1301,14 @@ impl Chrome {
                 | Control::Commit
                 | Control::Cancel
                 | Control::Undo
-                | Control::Route => false,
+                | Control::Route
+                | Control::Buy
+                | Control::PickTrain
+                | Control::AddStop(_)
+                | Control::RemoveStop
+                | Control::ClearStops
+                | Control::Dispatch
+                | Control::FocusTrain => false,
             };
             let hovered = self.hover == Some(placed.control);
             let pressed = self.pressed == Some(Region::Control(placed.control));
@@ -1118,8 +1348,13 @@ impl Chrome {
             y = sections.outcome;
             text::draw(frame, "OUTCOME", x, y, 1, MUTED, w - PAD);
             y += HEADER_H;
-            for line in text::wrap(outcome, TEXT, PANEL_W - 2 * PAD) {
-                text::draw(frame, &line, x, y, TEXT, INK, w - PAD);
+            // No line of the outcome runs under the message bar.
+            let room = ((h - BOTTOM_H - PAD - y) / LINE_H).max(0);
+            for line in text::wrap(outcome, TEXT, PANEL_W - 2 * PAD)
+                .iter()
+                .take(room as usize)
+            {
+                text::draw(frame, line, x, y, TEXT, INK, w - PAD);
                 y += LINE_H;
             }
         }
@@ -1986,6 +2221,7 @@ mod tests {
         let viewport = chrome.viewport();
         assert_eq!(station.x, viewport.x + PAD);
         assert_eq!(station.bottom(), viewport.bottom() - PAD);
+        assert_eq!(station.w, ACTIVITY_W);
         assert!(
             station.y > chrome.briefing_rect().bottom(),
             "clear of the briefing"
@@ -2036,30 +2272,53 @@ mod tests {
     }
 
     /// The panel is drawn with the tool's lines, its refusal and what to
-    /// do about it; a cost only when the engine computes one.
+    /// do about it, each wrapped to the panel's width so that no line is
+    /// cut; a cost only when the engine computes one.
     #[test]
     fn the_tool_panel_is_drawn_with_the_tools_lines() {
         let mut chrome = Chrome::new(800, 600);
         chrome.set_tool(Tool::Track);
         let world = Frame::new(608, 550, [10, 20, 30]);
-        let rect = chrome.activity_rect().expect("the panel");
+        let bare = chrome.activity_rect().expect("the panel");
+        assert_eq!(bare.h, panel_height(0, 2), "no text, two rows of buttons");
         let plain = chrome.compose(&world, &ChromeState::default());
-        assert_eq!(plain.pixel((rect.x + 2) as u32, (rect.y + 2) as u32), PANEL);
+        assert_eq!(plain.pixel((bare.x + 2) as u32, (bare.y + 2) as u32), PANEL);
 
-        let state = ChromeState {
-            activity: Activity {
-                lines: vec![
-                    "2 POINT(S) LAID".to_string(),
-                    "SNAP: STATION POINT".to_string(),
-                    "GRADE 4.0% YELLOW".to_string(),
-                ],
-                notice: Some("CrossesFootprint".to_string()),
-                next: Some("TURN BEFORE THE BUILDING, OR CANCEL".to_string()),
-                cost: None,
-            },
-            ..ChromeState::default()
+        let activity = Activity {
+            lines: vec![
+                "2 POINT(S) LAID".to_string(),
+                "SNAP: STATION POINT".to_string(),
+                "GRADE 4.0% YELLOW".to_string(),
+            ],
+            notice: Some("StationOverlapsBuilding".to_string()),
+            next: Some("TURN BEFORE THE BUILDING, OR CANCEL".to_string()),
+            cost: None,
         };
-        let shown = chrome.compose(&world, &state);
+        chrome.set_activity(&activity);
+        let rect = chrome.activity_rect().expect("the panel");
+        // The longest refusal's name stands on a line of its own, and
+        // what to do about it is wrapped: nothing is cut at the edge.
+        let lines = chrome.panel_lines().expect("the panel's lines");
+        assert_eq!(
+            lines,
+            [
+                "2 POINT(S) LAID",
+                "SNAP: STATION POINT",
+                "GRADE 4.0% YELLOW",
+                "WOULD REFUSE:",
+                "StationOverlapsBuilding",
+                "NEXT: TURN BEFORE THE",
+                "BUILDING, OR CANCEL",
+            ]
+        );
+        for line in &lines {
+            assert!(
+                text::width(line, TEXT) <= rect.w - 2 * PAD,
+                "{line:?} is cut"
+            );
+        }
+        assert_eq!(rect.h, panel_height(7, 2), "a line for each wrapped line");
+        let shown = chrome.compose(&world, &ChromeState::default());
         assert_ne!(shown.rgba, plain.rgba);
         let inked = |frame: &Frame, colour: Rgb| {
             (rect.x..rect.right())
@@ -2070,11 +2329,259 @@ mod tests {
         assert!(inked(&shown, MESSAGE_INK), "the refusal");
 
         // No cost line while there is no cost; one when there is.
-        let mut costed = state.clone();
-        costed.activity.cost = Some("1,000".to_string());
-        assert_ne!(chrome.compose(&world, &costed).rgba, shown.rgba);
+        let mut costed = activity.clone();
+        costed.cost = Some("1,000".to_string());
+        chrome.set_activity(&costed);
+        assert_ne!(
+            chrome.compose(&world, &ChromeState::default()).rgba,
+            shown.rgba
+        );
         assert!(!inked(&shown, ACTIVE));
     }
+
+    /// With more text than fits, the panel stops below the briefing's
+    /// sheet and inside the viewport, and leaves out the lines it has no
+    /// room for. Closing the briefing gives it more room.
+    #[test]
+    fn a_panel_with_more_text_than_fits_leaves_out_what_does_not_fit() {
+        let mut chrome = mapped();
+        chrome.set_tool(Tool::Station);
+        chrome.open_briefing();
+        let sheet = chrome.briefing_rect();
+        let viewport = chrome.viewport();
+        let long = Activity {
+            lines: (0..40)
+                .map(|n| format!("LINE {n} OF A VERY LONG PANEL"))
+                .collect(),
+            notice: Some("StationOverlapsBuilding".to_string()),
+            next: Some("CHOOSE A SITE BESIDE IT".to_string()),
+            cost: None,
+        };
+        chrome.set_activity(&long);
+        let rect = chrome.activity_rect().expect("the panel");
+        assert!(rect.y >= sheet.bottom() + PAD, "below the briefing's sheet");
+        assert_eq!(rect.x, viewport.x + PAD);
+        assert_eq!(rect.bottom(), viewport.bottom() - PAD);
+        // The lines drawn are the beginning of the text, wrapped, and
+        // exactly as many as the panel holds.
+        let lines = chrome.panel_lines().expect("the panel's lines");
+        let room = (rect.h - panel_height(0, 1)) / LINE_H;
+        assert!(room > 0 && room < 40, "{room} lines of room");
+        assert_eq!(lines.len() as i64, room);
+        assert_eq!(lines[0], "LINE 0 OF A VERY LONG");
+        assert_eq!(lines[1], "PANEL");
+        assert_eq!(lines[2], "LINE 1 OF A VERY LONG");
+
+        // Without the briefing the panel is taller, and still inside the
+        // viewport.
+        chrome.close_briefing();
+        let taller = chrome.activity_rect().expect("the panel");
+        assert!(taller.y < rect.y);
+        assert!(taller.y >= viewport.y + PAD, "inside the viewport");
+    }
+
+    /// The Train tool's panel: Buy, Remove, Clear and Dispatch always; a
+    /// whole button for each station offered as the next stop, in rows
+    /// that fit the panel; and the roster's Focus only while the
+    /// player's train has a route. It takes the pointer for itself,
+    /// stays inside the viewport and never covers the briefing's sheet.
+    #[test]
+    fn the_train_panel_offers_each_station_and_follows_the_train() {
+        let mut chrome = mapped();
+        chrome.set_tool(Tool::Train);
+        let viewport = chrome.viewport();
+        // The text the Train tool's panel shows while a train runs: nine
+        // wrapped lines.
+        chrome.set_activity(&Activity {
+            lines: vec![
+                "CONSIST: Planet Loco + 2 CAR(S)".to_string(),
+                "TRAIN 1".to_string(),
+                "STOPS: Westville > Eastburg".to_string(),
+                "READY TO DISPATCH".to_string(),
+                "LAST: BOUGHT TRAIN 1".to_string(),
+                "TRAIN 1: AT Westville Station".to_string(),
+            ],
+            ..Activity::default()
+        });
+        assert_eq!(
+            chrome.panel_lines().expect("the panel's lines").len(),
+            9,
+            "the text wraps to nine lines"
+        );
+
+        // With nothing offered: the tool's own buttons, no chooser row,
+        // no roster button.
+        let bare = chrome.activity_rect().expect("the Train panel");
+        assert_eq!(bare.x, viewport.x + PAD);
+        assert_eq!(bare.bottom(), viewport.bottom() - PAD);
+        assert_eq!(bare.w, ACTIVITY_W);
+        for control in [
+            Control::Buy,
+            Control::RemoveStop,
+            Control::ClearStops,
+            Control::Dispatch,
+        ] {
+            let button = chrome.rect_of(control).expect("a train button");
+            assert!(
+                bare.contains(button.x as f64, button.y as f64),
+                "{control:?}"
+            );
+        }
+        assert_eq!(chrome.rect_of(Control::FocusTrain), None);
+        assert_eq!(chrome.rect_of(Control::PickTrain), None, "no train to pick");
+        assert!(chrome
+            .controls()
+            .iter()
+            .all(|(control, _)| !matches!(control, Control::AddStop(_))));
+
+        // The chooser: a whole button for each offered station, labelled
+        // with the station's name.
+        chrome.set_offers(&[(7, "Westville".to_string()), (9, "Eastburg".to_string())]);
+        let panel = chrome.activity_rect().expect("the Train panel");
+        assert!(panel.y < bare.y, "the chooser takes a row");
+        assert!(
+            panel.y > chrome.briefing_rect().bottom(),
+            "clear of the briefing"
+        );
+        for (station, label) in [(7, "Westville"), (9, "Eastburg")] {
+            let button = chrome.rect_of(Control::AddStop(station)).expect(label);
+            assert_eq!(button.w, text::width(label, TEXT) + 2 * BUTTON_PAD);
+            assert!(panel.contains(button.x as f64, button.y as f64), "{label}");
+        }
+
+        // More stations than one row holds: the chooser wraps, and every
+        // button is whole and on the panel.
+        let many: Vec<(usize, String)> = (0..7).map(|n| (n, format!("Station {n}"))).collect();
+        chrome.set_offers(&many);
+        let tall = chrome.activity_rect().expect("the Train panel");
+        assert!(tall.y < panel.y, "more rows");
+        assert!(tall.y >= viewport.y + PAD, "inside the viewport");
+        let mut rows = std::collections::BTreeSet::new();
+        for (station, label) in &many {
+            let button = chrome.rect_of(Control::AddStop(*station)).expect(label);
+            assert_eq!(button.w, text::width(label, TEXT) + 2 * BUTTON_PAD);
+            assert!(tall.contains(button.x as f64, button.y as f64), "{label}");
+            assert!(
+                button.right() <= tall.right() - PAD,
+                "{label} is inside the panel"
+            );
+            rows.insert(button.y);
+        }
+        assert_eq!(rows.len(), 4, "two stations to a row");
+
+        // Every button is hit where it is drawn.
+        for (control, rect) in chrome.controls() {
+            let (x, y) = rect.centre();
+            assert_eq!(chrome.control_at(x, y), Some(control));
+        }
+
+        // With the briefing shown the panel stops below the sheet: the
+        // chooser shows what fits, and closing the briefing brings the
+        // rest back.
+        chrome.open_briefing();
+        let sheet = chrome.briefing_rect();
+        let briefed = chrome.activity_rect().expect("the Train panel");
+        assert!(briefed.y >= sheet.bottom() + PAD, "clear of the briefing");
+        let offered = |chrome: &Chrome| {
+            chrome
+                .controls()
+                .iter()
+                .filter(|(control, _)| matches!(control, Control::AddStop(_)))
+                .count()
+        };
+        let shown = offered(&chrome);
+        assert!(shown < many.len() && shown >= 4, "{shown} stations");
+        chrome.close_briefing();
+        assert_eq!(chrome.activity_rect(), Some(tall));
+        assert_eq!(offered(&chrome), many.len());
+
+        // The roster's Focus is there only with a train to follow.
+        chrome.set_train_to_follow(true);
+        let focus = chrome.rect_of(Control::FocusTrain).expect("Focus Train");
+        assert!(chrome
+            .activity_rect()
+            .expect("the Train panel")
+            .contains(focus.x as f64, focus.y as f64));
+        chrome.set_train_to_follow(false);
+        assert_eq!(chrome.rect_of(Control::FocusTrain), None);
+
+        // The Pick button is there only while the tool holds no draft and
+        // the session has a train to pick.
+        chrome.set_train_to_pick(Some(1));
+        assert_eq!(chrome.train_to_pick(), Some(1));
+        let pick = chrome.rect_of(Control::PickTrain).expect("Pick");
+        let buy = chrome.rect_of(Control::Buy).expect("Buy");
+        assert!(pick.x > buy.right(), "beside Buy");
+        assert!(chrome
+            .activity_rect()
+            .expect("the Train panel")
+            .contains(pick.x as f64, pick.y as f64));
+        let (x, y) = pick.centre();
+        assert_eq!(chrome.control_at(x, y), Some(Control::PickTrain));
+        chrome.set_train_to_pick(None);
+        assert_eq!(chrome.rect_of(Control::PickTrain), None);
+
+        // A click on the panel, beside its buttons, is nothing at all.
+        let on_panel = (tall.x as f32 + 300.0, tall.y as f32 + 20.0);
+        let pressed = chrome.route(&poll(Some(on_panel), true, 100));
+        assert_eq!(pressed.world.pointer, PointerState::default());
+        let released = chrome.route(&poll(Some(on_panel), false, 140));
+        assert!(released.clicks.is_empty());
+
+        // Another tool: the Train tool's buttons are gone.
+        chrome.set_tool(Tool::Station);
+        assert_eq!(chrome.rect_of(Control::Buy), None);
+        assert_eq!(chrome.rect_of(Control::PickTrain), None);
+        assert_eq!(chrome.rect_of(Control::AddStop(7)), None);
+    }
+
+    /// The overview keeps the room the outcome's lines need: a medal with
+    /// its date is lettered whole under it, above the message bar.
+    #[test]
+    fn the_overview_keeps_room_for_the_outcome() {
+        // A square terrain: the overview is as tall as it is wide, and
+        // would reach the outcome's second line without the room kept.
+        let (rows, cols) = (40, 40);
+        let square = TerrainLayer {
+            rows,
+            cols,
+            heights: (0..rows * cols)
+                .map(|index| ((index / cols + index % cols) as i64) * 8)
+                .collect(),
+            water: vec![false; rows * cols],
+        };
+        let mut chrome = Chrome::new(800, 600);
+        chrome.show_map(Some(&square), &towns());
+        let map = chrome.overview_rect().expect("the overview");
+        let sections = chrome.sections();
+        let world = Frame::new(608, 550, [10, 20, 30]);
+        let outcome = "gold in September 1850".to_string();
+        let frame = chrome.compose(
+            &world,
+            &ChromeState {
+                outcome: Some(outcome.clone()),
+                ..ChromeState::default()
+            },
+        );
+        let lines = text::wrap(&outcome, TEXT, PANEL_W - 2 * PAD);
+        assert_eq!(lines.len() as i64, OUTCOME_LINES, "{lines:?}");
+        assert!(
+            map.bottom() <= sections.outcome,
+            "the overview ends above the outcome"
+        );
+        let bar = i64::from(chrome.height) - BOTTOM_H;
+        let last = sections.outcome + HEADER_H + (OUTCOME_LINES - 1) * LINE_H;
+        assert!(
+            last + GLYPH_H <= bar,
+            "the last line is above the message bar"
+        );
+        let x = i64::from(chrome.width) - PANEL_W + PAD;
+        let inked = (x..x + PANEL_W - 2 * PAD)
+            .flat_map(|col| (last..last + GLYPH_H).map(move |row| (col, row)))
+            .any(|(col, row)| frame.pixel(col as u32, row as u32) == INK);
+        assert!(inked, "the outcome's last line is lettered");
+    }
+
     /// The overview is drawn only where the panel has room for it.
     #[test]
     fn a_window_too_short_for_the_overview_has_none() {

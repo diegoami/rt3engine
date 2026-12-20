@@ -23,10 +23,11 @@
 
 use client_core::input::{InputEvent, Key, Mods};
 use client_core::scene::{
-    self, local_x_axis, vehicles_of, Beside, BuildingKind, Model, ModelInput, PlayerPathInput,
-    Scene, SceneInput, FIXED_PER_UNIT,
+    self, local_x_axis, vehicles_of, Beside, BuildingKind, Item, Model, ModelInput,
+    PlayerPathInput, Scene, SceneInput, FIXED_PER_UNIT,
 };
 use client_core::session_scene::{scene_input, segment_grades, SavedTrack, COMPETITOR_TRAIN_ID};
+use client_core::train::DispatchRefusal;
 use client_core::view::ViewState;
 use client_core::{ClientCore, Tool, WorldPoint, STATION_HEADING_STEP_DEGREES};
 use engine::session::{Refusal as SessionRefusal, Session, SessionOrder, StationPlace, TimedOrder};
@@ -151,6 +152,23 @@ fn end_name(end: End) -> &'static str {
         End::Join(Join::Station { .. }) => "STATION POINT",
         End::Join(Join::ChainEnd { .. } | Join::CommittedEnd { .. }) => "TRACK END",
         End::Interior(_) => "ON TRACK",
+    }
+}
+
+/// A station's label as the Train tool's panel shows it: without the
+/// word "Station".
+fn short_label(label: &str) -> String {
+    label.strip_suffix(" Station").unwrap_or(label).to_string()
+}
+
+/// What to do about a dispatch refusal (declared).
+fn dispatch_next(refusal: &DispatchRefusal) -> &'static str {
+    match refusal {
+        DispatchRefusal::UnknownTrain { .. } => "BUY A TRAIN FIRST",
+        DispatchRefusal::TooFewStops { .. } => "ADD A SECOND STOP",
+        DispatchRefusal::StopNotOnChain { .. } => "REMOVE THE STOP THAT IS NOT ON THE TRACK",
+        DispatchRefusal::StopsOnDifferentChains { .. } => "REMOVE THE STOP ON THE OTHER LINE",
+        DispatchRefusal::RepeatedStop { .. } => "REMOVE THE REPEATED STOP",
     }
 }
 
@@ -1007,13 +1025,229 @@ impl SessionHost {
         }
     }
 
+    /// The Train tool's Clear button (#313): drops the stops chosen so
+    /// far and keeps the picked train. It is a local draft: nothing is
+    /// ordered.
+    pub fn clear_stops(&mut self) {
+        self.core.clear_stops();
+    }
+
+    /// The id of the player's train, when the session has one: `None` at
+    /// a map start until a train is bought.
+    pub fn player_train(&self) -> Option<usize> {
+        self.session
+            .player_consist()
+            .map(|_| self.session.player_train_id())
+    }
+
+    /// The Train tool's Pick button (#313): picks the player's train, so
+    /// that a new schedule can be chosen for it. `false`, and nothing
+    /// changes, when the session has no train or one is already picked.
+    pub fn pick_player_train(&mut self) -> bool {
+        let Some(train) = self.train_to_pick() else {
+            return false;
+        };
+        self.core.pick_train(train);
+        true
+    }
+
+    /// The train the Train tool's Pick button offers (#313): the
+    /// player's train while the tool holds no draft, else `None`.
+    pub fn train_to_pick(&self) -> Option<usize> {
+        self.player_train()
+            .filter(|_| self.core.train().picked().is_none())
+    }
+
+    /// The label of a station of the session: a built station's, a saved
+    /// one's, else its number.
+    fn station_label(&self, station: usize) -> String {
+        self.session
+            .built_stations()
+            .iter()
+            .find(|built| built.id == station)
+            .map(|built| built.label.clone())
+            .or_else(|| {
+                self.session
+                    .station_attachments()
+                    .iter()
+                    .find(|attachment| attachment.slot == station)
+                    .map(|attachment| attachment.label.clone())
+            })
+            .unwrap_or_else(|| format!("Station {station}"))
+    }
+
+    /// The Train tool's station chooser (#313): the stations offered as
+    /// the next stop, each with the short label its button shows.
+    pub fn offers(&self) -> Vec<(usize, String)> {
+        self.offered_stops()
+            .into_iter()
+            .map(|place| {
+                (
+                    place.station,
+                    short_label(&self.station_label(place.station)),
+                )
+            })
+            .collect()
+    }
+
+    /// Where the player's train is, for the roster's Focus button
+    /// (#313): the head of the train the scene draws. `None` while no
+    /// train is drawn: with no route, and for the tick between two trips.
+    pub fn train_at(&self) -> Option<WorldPoint> {
+        let id = self.session.player_train_id();
+        let scene = self.scene();
+        let head = scene.items.iter().find_map(|item| match item {
+            Item::Train {
+                id: other, head, ..
+            } if *other == id => Some(*head),
+            _ => None,
+        })?;
+        Some([
+            head[0] as f64 / FIXED_PER_UNIT as f64,
+            head[1] as f64 / FIXED_PER_UNIT as f64,
+        ])
+    }
+
+    /// The roster's Focus button: moves the view's centre to the player's
+    /// train. `false`, and nothing changes, when there is no train to
+    /// follow.
+    pub fn focus_train(&mut self) -> bool {
+        let Some(at) = self.train_at() else {
+            return false;
+        };
+        self.look_at(at);
+        true
+    }
+
+    /// The roster row (#313): the player's train and the stop it is at or
+    /// going to. `None` while it has no route.
+    pub fn roster(&self) -> Option<String> {
+        let (_, schedule) = self.session.player_route()?;
+        let end = schedule
+            .stops
+            .last()
+            .map(|stop| stop.station.label.as_str());
+        let at = |label: &str| format!("AT {label}");
+        let status = match self.session.player_train().as_ref() {
+            // Dwelling at the stop it reached last, or on its way to the
+            // one after the stops it has reached.
+            Some(train) => match train.stops.last() {
+                Some(last) if last.departure.is_none() => format!("AT {}", last.station),
+                _ => match train.schedule.stops.get(train.stops.len()) {
+                    Some(next) => format!("NEXT {}", next.station.label),
+                    None => end.map_or_else(|| "RUNNING".to_string(), at),
+                },
+            },
+            // Between two trips, for the tick after one ends: the trip
+            // ended at the final stop.
+            None => end.map_or_else(|| "RUNNING".to_string(), at),
+        };
+        Some(format!(
+            "TRAIN {}: {status}",
+            self.session.player_train_id()
+        ))
+    }
+
+    /// The last order the session applied, in the panel's words (#313).
+    fn last_order(&self) -> String {
+        let orders = self.session.orders();
+        let Some(last) = orders.last() else {
+            return "LAST: NONE".to_string();
+        };
+        let text = match &last.order {
+            SessionOrder::BuildStation { .. } => "BUILT A STATION".to_string(),
+            SessionOrder::BuildTrackPath(_) => "LAID TRACK".to_string(),
+            SessionOrder::BuyTrain { .. } => {
+                format!("BOUGHT TRAIN {}", self.session.player_train_id())
+            }
+            SessionOrder::AssignSchedule { train, stops, .. } => {
+                format!("DISPATCHED TRAIN {train} ({} STOPS)", stops.len())
+            }
+            SessionOrder::RemoveLastBuild => "UNDID THE LAST BUILD".to_string(),
+            SessionOrder::SetHorizon { .. } => "SET THE HORIZON".to_string(),
+        };
+        format!("LAST: {text}")
+    }
+
+    /// What the selected tool's panel shows (#312, #313): its lines, what
+    /// it would refuse, what to do about it and a cost when the engine
+    /// computes one. The window hands it to the chrome, which lays the
+    /// panel out for its text.
+    pub fn tool_panel(&self) -> Activity {
+        self.activity()
+    }
+
     /// What the selected tool's panel shows (#312): its lines, what it
     /// would refuse and what to do about it. The cost is a line only when
     /// the engine computes a cost; it computes none for stations or track
     /// yet.
     fn activity(&self) -> Activity {
         match self.core.tool() {
-            Tool::Select | Tool::Train => Activity::default(),
+            Tool::Select => Activity::default(),
+            Tool::Train => {
+                let consist = self
+                    .session
+                    .player_consist()
+                    .cloned()
+                    .unwrap_or_else(first_train);
+                let mut lines = vec![format!(
+                    "CONSIST: {} + {} CAR(S)",
+                    consist.locomotive,
+                    consist.cars.len()
+                )];
+                let picked = self.core.train().picked();
+                let owned = self.player_train();
+                lines.push(match (picked, owned) {
+                    (Some(train), _) => format!("TRAIN {train}"),
+                    (None, Some(train)) => format!("TRAIN {train}: NOT PICKED"),
+                    (None, None) => "NO TRAIN: BUY ONE".to_string(),
+                });
+                let stops: Vec<String> = self
+                    .core
+                    .train()
+                    .stops()
+                    .iter()
+                    .map(|station| short_label(&self.station_label(*station)))
+                    .collect();
+                lines.push(if stops.is_empty() {
+                    "STOPS: NONE".to_string()
+                } else {
+                    format!("STOPS: {}", stops.join(" > "))
+                });
+                // What a dispatch would do now, by the session's own check.
+                let mut next = None;
+                match picked {
+                    Some(train) => {
+                        let tool = self.core.train();
+                        match self
+                            .session
+                            .check_schedule(train, tool.stops(), tool.dwell_ticks())
+                        {
+                            Ok(()) => lines.push("READY TO DISPATCH".to_string()),
+                            Err(refusal) => {
+                                lines.push(format!("REFUSED: {}", refusal.name()));
+                                next = Some(dispatch_next(&refusal).to_string());
+                            }
+                        }
+                    }
+                    None => match owned {
+                        Some(train) => {
+                            lines.push(format!("BUY ANOTHER TRAIN, OR PICK TRAIN {train}"))
+                        }
+                        None => lines.push("BUY A TRAIN TO START".to_string()),
+                    },
+                }
+                lines.push(self.last_order());
+                if let Some(row) = self.roster() {
+                    lines.push(row);
+                }
+                Activity {
+                    lines,
+                    notice: None,
+                    next,
+                    cost: None,
+                }
+            }
             Tool::Station => {
                 let mut lines = vec![format!(
                     "HEADING {} DEG",

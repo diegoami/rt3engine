@@ -504,16 +504,15 @@ its frame both grounds report no world. The rules, the checks and the
 native Windows input run are in [ui-layout-v1.md](ui-layout-v1.md). The
 briefing, the objective's towns and the overview map (#311) are in
 [ui-briefing-v1.md](ui-briefing-v1.md); the Station and Track tools'
-panel and previews (#312) are in [ui-tools-v1.md](ui-tools-v1.md).
+panel and previews (#312) are in [ui-tools-v1.md](ui-tools-v1.md); the
+Train tool's panel, station chooser and roster row (#313) are in
+[ui-train-v1.md](ui-train-v1.md).
 
 ## Not in this slice
 
 - Station points from the save.
-- Tool options and panels beyond the tool buttons (the Track and Station
-  options, the train setup panel, save and reopen), a navigable overview
-  and a briefing: UI tasks 2 to 5
-  ([#311](https://github.com/diegoami/rt3engine/issues/311) to
-  [#314](https://github.com/diegoami/rt3engine/issues/314)).
+- Save and reopen through visible controls: UI task 5
+  ([#314](https://github.com/diegoami/rt3engine/issues/314)).
 - Resizing the window, touch, the mouse leaving the window with a button
   held.
 - A GPU path.

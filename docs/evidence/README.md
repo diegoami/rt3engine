@@ -118,7 +118,9 @@ input rules, the checks and the native Windows input run (#311) — are in
 [ui-briefing-v1.md](ui-briefing-v1.md). The Station and Track tools'
 panel and previews — what they show, the picked-site rule, the checks
 and the failure-first pass (#312) — are in
-[ui-tools-v1.md](ui-tools-v1.md).
+[ui-tools-v1.md](ui-tools-v1.md). The Train tool's panel, station chooser
+and roster row — what they show, the rules, the checks and the
+failure-first pass (#313) — are in [ui-train-v1.md](ui-train-v1.md).
 What the shipped placements say about a footprint sample's size (an upper
 bound, and a contradiction of the declared extents) is in
 [building-extent-bound-v1.md](building-extent-bound-v1.md).

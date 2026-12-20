@@ -244,6 +244,15 @@ impl ClientCore {
         }
     }
 
+    /// Train tool, Schedule: the Clear button. It drops the stops chosen
+    /// so far and keeps the picked train; it is a local draft, so nothing
+    /// is ordered.
+    pub fn clear_stops(&mut self) {
+        if self.tool == Tool::Train {
+            self.train.clear_stops();
+        }
+    }
+
     /// Train tool: sets the dwell (default `DEFAULT_DWELL_TICKS`).
     pub fn set_dwell(&mut self, ticks: u64) {
         if self.tool == Tool::Train {

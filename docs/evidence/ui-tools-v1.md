@@ -49,7 +49,8 @@ not close [#286](https://github.com/diegoami/rt3engine/issues/286).
 
 ## The layout
 
-At 800 × 600:
+At 800 × 600, as merged (#313 changed the panel's width and height; see
+[ui-train-v1.md](ui-train-v1.md)):
 
 | part | x | y | w | h |
 |---|---|---|---|---|
@@ -61,6 +62,9 @@ At 800 × 600:
 
 The panel is cut to the viewport's width where that is narrower. The
 previews are drawn in the world's own frame, under the window's chrome.
+Since #313 the panel is 320 wide, its text is wrapped to that width
+instead of being cut at the edge, and its height follows its text; the
+buttons keep their places.
 
 ## Checks
 
