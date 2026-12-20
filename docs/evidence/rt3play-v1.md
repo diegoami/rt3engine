@@ -501,7 +501,9 @@ Added 2026-12-20: `rt3play::chrome` (the layout, drawn and hit-tested),
 frame is the world's frame in a viewport, with a top bar, a side panel and
 a message bar around it; the host draws the viewport's size, and outside
 its frame both grounds report no world. The rules, the checks and the
-native Windows input run are in [ui-layout-v1.md](ui-layout-v1.md).
+native Windows input run are in [ui-layout-v1.md](ui-layout-v1.md). The
+briefing, the objective's towns and the overview map (#311) are in
+[ui-briefing-v1.md](ui-briefing-v1.md).
 
 ## Not in this slice
 

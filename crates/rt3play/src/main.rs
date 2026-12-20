@@ -41,19 +41,24 @@ Usage:
   --frames closes the window after n frames (a smoke run).
   --scale <n> opens the window at n times the frame's pixels (1, 2, 4, 8,
   16 or 32). The frame and the pointer stay in the frame's own pixels.
-  A session window is at least 480x320, so the controls fit.
+  A session window is at least 528x320, so the controls fit.
 
   With --checkpoint and --log, a session made by `rt3ctl sim session init`
   is played, and every order and save goes into that pair (the pair is
   locked while the window is open; the installation root is --path, else
   RT3_HOME). With an installation the 3D view draws the original's models
   for trains and stations; --boxes keeps the declared boxes instead.
-  The window has a top bar (the date, Run and Pause, 2D and 3D), a side
-  panel (the tools, the objective, the outcome) and a message bar. Every
-  control is clickable and has a key:
+  The window has a top bar (the date, Run and Pause, 2D and 3D, and the
+  briefing), a side panel (the tools, the objective, its towns, an
+  overview map and the outcome) and a message bar. Every control is
+  clickable and has a key where a key reaches it:
     F1 Select, F2 Track, F3 Train, F4 Station; V switches the view; P
       pauses or runs the clock; Ctrl+Z undoes the last build.
-  Objective scenarios open paused so you can get oriented and build.
+  Objective scenarios open paused so you can get oriented and build. A
+  fresh one opens with its briefing; Start dismisses it. A town's button
+  in the panel, or its mark on the overview map, moves the view to the
+  town at the play zoom; a click or a drag on the overview moves the view
+  to that point.
     Station: click to build a station there (free; refused in water, off
       the map and over a building or a station); T and G turn its heading
       by 45 degrees (the title shows it); its two connection points are
@@ -419,6 +424,12 @@ fn play(options: Options) -> Result<(), String> {
         )?
     }
     .with_projection(options.projection);
+    // The session's map and the objective's towns; a fresh scenario opens
+    // with its briefing.
+    chrome.show_map(host.terrain(), &host.objective_towns());
+    if host.session().objective().is_some() && host.orders().is_empty() {
+        chrome.open_briefing();
+    }
     println!(
         "{}",
         if host.models_loaded() {
@@ -458,7 +469,12 @@ fn play(options: Options) -> Result<(), String> {
             session_clock.toggle(poll.t_ms);
         }
         for control in &routed.clicks {
-            control.apply(&mut host, &mut session_clock, poll.t_ms);
+            control.apply(&mut host, &mut session_clock, &mut chrome, poll.t_ms);
+        }
+        // A gesture on the overview map: a press on a town's mark focuses
+        // that town, any other point moves the view there.
+        if let Some(point) = routed.overview {
+            chrome.navigate(point, &mut host);
         }
         let due = session_clock.due(poll.t_ms);
         if due > 0 {
@@ -478,6 +494,8 @@ fn play(options: Options) -> Result<(), String> {
             state.clone(),
             chrome.hover(),
             chrome.pressed(),
+            chrome.selected(),
+            chrome.briefing_open(),
         );
         if drawn.as_ref() != Some(&shown_state) {
             let frame = chrome.compose(&host.frame().map_err(|error| error.to_string())?, &state);
@@ -598,13 +616,17 @@ mod tests {
     fn a_session_window_too_small_for_the_controls_is_refused() {
         assert_eq!(
             session_window_size(320, 200),
-            Err("--size is at least 480x320 for a session window, got 320x200".to_string())
+            Err("--size is at least 528x320 for a session window, got 320x200".to_string())
+        );
+        assert_eq!(
+            session_window_size(480, 320),
+            Err("--size is at least 528x320 for a session window, got 480x320".to_string())
         );
         assert_eq!(
             session_window_size(800, 200),
-            Err("--size is at least 480x320 for a session window, got 800x200".to_string())
+            Err("--size is at least 528x320 for a session window, got 800x200".to_string())
         );
-        assert_eq!(session_window_size(480, 320), Ok((480, 320)));
+        assert_eq!(session_window_size(528, 320), Ok((528, 320)));
         assert_eq!(session_window_size(800, 600), Ok((800, 600)));
     }
 
