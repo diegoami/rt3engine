@@ -152,3 +152,20 @@ is not shown, and a stop's dwell stays at the engine's default: the core
 can set it, the panel does not.
 
 — Implementer (minimax/MiniMax-M4)
+
+## Completion (2026-12-20)
+
+Merged as [#319](https://github.com/diegoami/rt3engine/pull/319) at
+`a21bba5`, merge commit `1018295`.
+
+| done-when (#313) | closed by |
+|---|---|
+| the player selects Boston and Buffalo by visible controls, can cancel a local draft without writes, sees a missing or disconnected stop refused with a reason, and dispatches the supported train | `the_train_panel_buys_selects_stops_by_visible_controls_and_dispatches`, `a_local_draft_is_canceled_without_writes`, `a_missing_or_disconnected_stop_is_refused_with_a_reason` (the synthetic session's two towns stand in for Boston and Buffalo) |
+| if the purchase succeeds and the dispatch is refused, the purchased train and the editable draft are still clear | `a_refused_dispatch_keeps_the_purchased_train_and_the_draft_clear` |
+| the window title alone is not needed to follow the train or read the outcome | `the_roster_row_follows_the_train_and_focuses_it`; `the_train_panel_buys_selects_stops_by_visible_controls_and_dispatches` (the outcome in the side panel); `the_overview_keeps_room_for_the_outcome` |
+
+Gates on the head commit: `cargo fmt --all -- --check` and
+`cargo clippy --workspace --all-targets -- -D warnings` exit 0,
+`cargo test --workspace` exit 0 (79 test binaries, 676 tests),
+`evidence-check` self-skipped without `RT3_HOME`, `evidence-skip-test`
+passed; GitHub `check` and GitGuardian passed on `a21bba5`.
