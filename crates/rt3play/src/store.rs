@@ -5,25 +5,34 @@
 //! The pair is the one `rt3ctl sim session init` makes and every
 //! `rt3ctl sim session` command reads: what the window writes, the CLI
 //! resumes, and the other way round. Opening takes both locks, so the CLI
-//! and a second window are refused while the window has the pair.
+//! and a second window are refused while the window has the pair. The
+//! window's Reopen (#314) lets go of the pair and opens it again.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use client_core::session_scene::SavedTrack;
 use client_core::view::ViewState;
 use engine::session::{Session, SessionOrder};
 use rt3ctl::session_cmd::SessionStore;
 
+use crate::assets::Assets;
 use crate::host::{OrderSink, SessionHost};
 
-/// `rt3ctl`'s store as the host's sink.
+/// `rt3ctl`'s store as the host's sink. It reopens the pair it keeps.
 pub struct StoreSink {
     store: SessionStore,
+    /// The original's models, read once, which a reopened session draws
+    /// with as well.
+    assets: Option<Rc<Assets>>,
 }
 
 impl StoreSink {
     pub fn new(store: SessionStore) -> StoreSink {
-        StoreSink { store }
+        StoreSink {
+            store,
+            assets: None,
+        }
     }
 }
 
@@ -41,6 +50,45 @@ impl OrderSink for StoreSink {
     fn save(&mut self, session: &Session) -> Result<(), String> {
         self.store.save(session).map_err(|error| error.to_string())
     }
+
+    fn kept_in(&self) -> String {
+        let command = self.store.command();
+        format!(
+            "{} + {}",
+            file_name(&command.checkpoint),
+            file_name(&command.log)
+        )
+    }
+
+    fn reopen(&mut self) -> Result<(Session, SavedTrack), String> {
+        // The pair is locked while this store holds it: let go of it, and
+        // take it back if it cannot be opened again.
+        self.store.release_locks();
+        let opened = self.store.reopen().map_err(|refusal| refusal.to_string())?;
+        let saved = SavedTrack::from_collection(&opened.track)
+            .ok_or("the save's track pieces have a footprint that cannot be decoded")?
+            .with_stations(opened.stations);
+        self.store = opened.store;
+        Ok((opened.session, saved))
+    }
+
+    fn lock_again(&mut self) -> Result<(), String> {
+        self.store
+            .lock_again()
+            .map_err(|refusal| refusal.to_string())
+    }
+
+    fn models(&self) -> Option<Rc<Assets>> {
+        self.assets.clone()
+    }
+}
+
+/// A pair's file name, else its path, as the window names where the
+/// session is kept.
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.display().to_string())
 }
 
 /// Opens the pair for play: the session as the checkpoint and log produce
@@ -97,14 +145,19 @@ fn play(
         .iter()
         .map(|footprint| footprint.building_type.clone())
         .collect();
-    let host = SessionHost::new(opened.session, saved, view, width, height)
-        .with_sink(Box::new(StoreSink::new(opened.store)));
     // No installation, or one without the models: the declared geometry.
     let assets = root
         .filter(|_| with_models)
-        .and_then(|root| crate::assets::Assets::load(&root, &stations));
+        .and_then(|root| crate::assets::Assets::load(&root, &stations))
+        .map(Rc::new);
+    let sink = StoreSink {
+        store: opened.store,
+        assets: assets.clone(),
+    };
+    let host =
+        SessionHost::new(opened.session, saved, view, width, height).with_sink(Box::new(sink));
     Ok(match assets {
-        Some(assets) => host.with_assets(std::rc::Rc::new(assets)),
+        Some(assets) => host.with_assets(assets),
         None => host,
     })
 }
