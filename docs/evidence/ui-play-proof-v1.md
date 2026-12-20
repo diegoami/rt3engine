@@ -129,3 +129,22 @@ afterwards):
   on this host.
 
 — Implementer (minimax/MiniMax-M4)
+
+## Completion (2026-12-20)
+
+Merged as [#321](https://github.com/diegoami/rt3engine/pull/321) at
+`e2255e2`, merge commit `5b9ccf7`.
+
+| done-when (#315) | closed by |
+|---|---|
+| a test drives the actual visible controls through a fresh start, rail construction, train dispatch, gold, save, close and reopen | `go_west_journey_through_the_visible_controls_is_saved_closed_and_reopened`; the native-window run |
+| the test checks both the rendered feedback and the durable order and digest changes | the same test: the briefing's sheet, the red and green previews and the medal's headline; no order, digest and log unchanged on the refused click, the log's header and five orders after the save, the digest back after the reopen |
+| the opening, the construction preview and refusal, the route setup, the medal and the reload are captured at the baseline window size | [`docs/ui/captures`](../ui/captures) (`window_captures.rs`); the native run's captures on the owner's machine |
+
+Gates on the head commit: `cargo fmt --all -- --check` and
+`cargo clippy --workspace --all-targets -- -D warnings` exit 0,
+`cargo test --workspace` exit 0 (81 test binaries, 686 tests),
+`evidence-check` self-skipped without `RT3_HOME`, `evidence-skip-test`
+passed; GitHub `check` and GitGuardian passed on `e2255e2`. Against the
+installation, `map_start_3d` passed (3 tests); the native-window run
+passed all checks.
