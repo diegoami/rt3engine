@@ -22,15 +22,18 @@ size, and that one layout is both drawn and hit-tested.
 | viewport | what is left | the world, drawn by `SessionHost` at the viewport's size |
 
 At 800 × 600 the viewport is 608 × 550 at (0, 28); at 1280 × 800 it is
-1088 × 750. A session window is at least 480 × 320 (`Chrome::MIN_WIDTH`,
-`Chrome::MIN_HEIGHT`), so the controls fit and the world keeps 288 × 270;
-a smaller `--size` is refused by name. The controls' rectangles at
+1088 × 750. A session window is at least 528 × 320 (`Chrome::MIN_WIDTH`,
+`Chrome::MIN_HEIGHT`), so the controls fit and the world keeps 336 × 270;
+a smaller `--size` is refused by name. (It was 480 × 320 in this change;
+[#311](ui-briefing-v1.md) lengthened the top bar with the briefing's
+control.) The controls' rectangles at
 800 × 600, pinned by
 `the_baseline_window_lays_its_controls_out_at_fixed_pixels`:
 
 | control | x | y | w | h | key |
 |---|---|---|---|---|---|
 | Run | 186 | 3 | 50 | 22 | P |
+| Briefing (with an objective's towns, [#311](ui-briefing-v1.md)) | 410 | 3 | 110 | 22 | — |
 | Pause | 236 | 3 | 74 | 22 | P |
 | 2D | 322 | 3 | 38 | 22 | V |
 | 3D | 360 | 3 | 38 | 22 | V |
@@ -83,7 +86,7 @@ No display, no private fixture, cannot skip
 
 | test | what it pins |
 |---|---|
-| `the_layout_drawn_is_the_layout_hit_tested` | every control is hit at its middle, no two share a pixel, none is over the world, at 800 × 600, 1280 × 800 and 640 × 480 |
+| `the_layout_drawn_is_the_layout_hit_tested` | every control is hit at its middle, no two share a pixel, none is over the world but the briefing's Start button on its sheet, at 800 × 600, 1280 × 800 and 640 × 480, with and without the map and the briefing |
 | `the_baseline_window_lays_its_controls_out_at_fixed_pixels` | the table above |
 | `a_click_is_a_press_and_a_release_over_the_same_control` | a click needs both ends on one control; a press that ends on another control or in the world is none |
 | `a_gesture_that_begins_on_a_control_is_not_the_worlds` | the world's poll is empty for the whole gesture, its release included |
@@ -202,7 +205,8 @@ build, the branch of the change.
    rt3play: --size is at least 480x320 for a session window, got 320x200
    ```
 
-   It exited 1.
+   It exited 1. (The minimum was 480 × 320 when this ran; it is 528 × 320
+   since [#311](ui-briefing-v1.md).)
 
 ### What this run does not show
 

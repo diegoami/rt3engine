@@ -38,10 +38,11 @@ use std::rc::Rc;
 
 use crate::{
     assets::{Assets, VehicleModel},
-    chrome::ChromeState,
-    draw_in, ground, key_event, HostKey, Poll, Projection, Translator, ViewError,
+    chrome::{ChromeState, Town},
+    draw_in, ground, key_event, Ground, HostKey, Poll, Projection, Translator, ViewError,
 };
 use client_core::scene::TerrainLayer;
+use client_core::view::ZoomLevel;
 use raster2d::Frame;
 
 /// Where the host keeps what it does: called around each order, and when
@@ -101,6 +102,11 @@ pub struct SessionHost {
     /// The world point under the pointer as of the last poll, for the
     /// rubber band of a draft.
     pointer: Option<WorldPoint>,
+    /// The outline of the ground the viewport shows, and the view it was
+    /// taken from: it is read again only when the view or the projection
+    /// changes.
+    outline: Vec<WorldPoint>,
+    outline_key: Option<(ViewState, Projection)>,
 }
 
 impl std::fmt::Debug for SessionHost {
@@ -172,6 +178,8 @@ impl SessionHost {
             storage_error: None,
             route_notice: None,
             pointer: None,
+            outline: Vec::new(),
+            outline_key: None,
         }
     }
 
@@ -662,11 +670,111 @@ impl SessionHost {
             .map(|refusal| format!("Refused: {refusal:?}"))
     }
 
-    /// What the window's controls show about the session (#310): the
-    /// selected tool, the view, the date (or the tick and month of a
-    /// session with no calendar), the objective, the outcome and the
-    /// message. `paused` is the window's clock.
-    pub fn chrome_state(&self, paused: bool) -> ChromeState {
+    /// The towns of the scenario's objective, in the objective's order,
+    /// with their places: what the window's panel and overview show
+    /// (#311). Empty for a session with no objective.
+    pub fn objective_towns(&self) -> Vec<Town> {
+        let Some(objective) = self.session.objective() else {
+            return Vec::new();
+        };
+        objective
+            .cities
+            .iter()
+            .filter_map(|name| {
+                self.session
+                    .places()
+                    .iter()
+                    .find(|place| &place.name == name)
+                    .map(|place| Town {
+                        name: place.name.clone(),
+                        at: place.at,
+                    })
+            })
+            .collect()
+    }
+
+    /// The outline of the ground the viewport shows: points along its
+    /// border, in world units, through the current view's ground. Where
+    /// the 3D view's border is over no map, the point is the one on the
+    /// plane at height zero, so the outline still runs round the view.
+    pub fn view_outline(&self) -> Vec<WorldPoint> {
+        let Ok(ground) = self.ground() else {
+            return Vec::new();
+        };
+        let camera = self.camera().ok();
+        let at = |x: f64, y: f64| {
+            ground
+                .world(x, y)
+                .or_else(|| camera.map(|camera| camera.ground(x, y, 0.0)))
+        };
+        let (w, h) = (f64::from(self.width), f64::from(self.height));
+        const STEPS: usize = 16;
+        let mut points = Vec::with_capacity(4 * STEPS);
+        for step in 0..STEPS {
+            let t = step as f64 / STEPS as f64;
+            points.extend(at(t * w, 0.0));
+            points.extend(at(w, t * h));
+            points.extend(at((1.0 - t) * w, h));
+            points.extend(at(0.0, (1.0 - t) * h));
+        }
+        points
+    }
+
+    /// Moves the view's centre to a world point, keeping the zoom and the
+    /// camera's turn. Nothing but the view changes.
+    pub fn look_at(&mut self, at: WorldPoint) {
+        let centre = self.core.view().centre();
+        self.input(InputEvent::Pan {
+            dx_world: centre[0] - at[0],
+            dz_world: centre[1] - at[1],
+        });
+    }
+
+    /// Focuses the nth town of the scenario's objective: the view's centre
+    /// becomes the town, at the play zoom. `false`, and nothing changes,
+    /// when the session has no such town. Nothing but the view changes.
+    pub fn focus_town(&mut self, index: usize) -> bool {
+        let Some(objective) = self.session.objective() else {
+            return false;
+        };
+        let Some(at) = objective
+            .cities
+            .get(index)
+            .and_then(|name| {
+                self.session
+                    .places()
+                    .iter()
+                    .find(|place| &place.name == name)
+            })
+            .map(|place| place.at)
+        else {
+            return false;
+        };
+        for _ in 0..8 {
+            let zoom = self.core.view().zoom_level();
+            if zoom == ZoomLevel::Game {
+                break;
+            }
+            self.input(InputEvent::Zoom {
+                steps: if zoom < ZoomLevel::Game { 1 } else { -1 },
+                anchor_world: at,
+            });
+        }
+        self.look_at(at);
+        true
+    }
+
+    /// What the window's controls show about the session (#310, #311):
+    /// the selected tool, the view, the date (or the tick and month of a
+    /// session with no calendar), the scenario's name, the objective, the
+    /// outcome, the message and the outline of the ground the viewport
+    /// shows. `paused` is the window's clock.
+    pub fn chrome_state(&mut self, paused: bool) -> ChromeState {
+        let key = (*self.core.view(), self.projection);
+        if self.outline_key != Some(key) {
+            self.outline = self.view_outline();
+            self.outline_key = Some(key);
+        }
         let session = &self.session;
         ChromeState {
             tool: self.core.tool(),
@@ -676,6 +784,9 @@ impl SessionHost {
                 Some(date) => date.to_string(),
                 None => format!("tick {} month {}", session.tick(), session.month()),
             }),
+            scenario: session
+                .objective()
+                .map(|_| session.world().map_name.clone()),
             objective: session.objective().map(|objective| {
                 format!(
                     "connect {} and {}",
@@ -694,6 +805,7 @@ impl SessionHost {
                 .unwrap_or_default(),
             outcome: session.objective().map(|_| session.outcome().describe()),
             message: self.message(),
+            footprint: self.outline.clone(),
         }
     }
 

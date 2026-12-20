@@ -112,7 +112,10 @@ dispatch, inspection, and save/load are indexed in the
 The window's own controls — the layout that is drawn and hit-tested, the
 input contract that keeps a control's clicks and scrolls from the world,
 the live clock, and the native Windows input run (#310) — are in
-[ui-layout-v1.md](ui-layout-v1.md).
+[ui-layout-v1.md](ui-layout-v1.md). The briefing a fresh scenario opens
+with, the objective's towns and the overview map — what they show, the
+input rules, the checks and the native Windows input run (#311) — are in
+[ui-briefing-v1.md](ui-briefing-v1.md).
 What the shipped placements say about a footprint sample's size (an upper
 bound, and a contradiction of the declared extents) is in
 [building-extent-bound-v1.md](building-extent-bound-v1.md).
