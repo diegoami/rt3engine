@@ -171,3 +171,113 @@ fn a_walled_in_start_has_no_route() {
     let from = [21.0 * 92.0, 15.0 * 92.0];
     assert!(find_route(&session.track_world(), from, [4500.0, 1750.0]).is_none());
 }
+
+/// A flat 40 × 40 map with no water and no building.
+fn flat() -> Session {
+    let world = World {
+        map_name: "synthetic".to_string(),
+        terrain: HeightGrid {
+            offset: 0,
+            rows: 40,
+            cols: 40,
+            heights: vec![10.0_f32; 40 * 40],
+            nan_cells: 0,
+            zero_cells: 0,
+        },
+        city_records: 0,
+        building_records: 0,
+        cargo: Vec::new(),
+    };
+    Session::from_map(
+        world,
+        1840,
+        SessionRules {
+            ticks_per_month: 30,
+            months: 12,
+            seed: 0,
+            company: CompanyRules::default(),
+            policy: CompetitorPolicy::default(),
+        },
+    )
+    .unwrap()
+    .with_track_site(TrackSite::default())
+    .unwrap()
+}
+
+/// Two stations on the flat map, the route the search finds from the
+/// first station's ahead point to the second's behind point, and what the
+/// session says of that route as a path. `None` when the second station
+/// cannot be built there; `Some(None)` when the search finds no route.
+fn routed(a: WorldPoint, b: WorldPoint, heading: f64) -> Option<Option<Result<(), String>>> {
+    let mut session = flat();
+    session
+        .apply(SessionOrder::BuildStation {
+            at: a,
+            heading: 0.0,
+        })
+        .expect("the first station");
+    if session
+        .apply(SessionOrder::BuildStation { at: b, heading })
+        .is_err()
+    {
+        return None;
+    }
+    let [_, from] = station_points(a, 0.0);
+    let [to, _] = station_points(b, heading);
+    let route = find_route(&session.track_world(), from, to)?;
+    Some(Some(
+        session
+            .apply(SessionOrder::BuildTrackPath(BuildTrackPath {
+                points: route.points,
+                joins: [
+                    Some(Join::Station {
+                        station: BUILT_STATION_BASE,
+                        point: 1,
+                    }),
+                    Some(Join::Station {
+                        station: BUILT_STATION_BASE + 1,
+                        point: 0,
+                    }),
+                ],
+            }))
+            .map_err(|refusal| format!("{refusal:?}")),
+    ))
+}
+
+/// The route search never returns a path whose last turn the session
+/// refuses as `TooSharp` (#323): the pair from the milestone review, whose
+/// last vertex turned 46.52°.
+#[test]
+fn a_route_never_ends_in_a_turn_the_session_refuses() {
+    for heading in [std::f64::consts::FRAC_PI_2, std::f64::consts::FRAC_PI_4] {
+        let verdict = routed([1000.0, 1000.0], [1300.0, 880.0], heading)
+            .expect("the second station is legal")
+            .expect("a route between the stations");
+        assert_eq!(verdict, Ok(()), "heading {heading}");
+    }
+}
+
+/// Every route the search returns, over a sweep of second stations and
+/// headings on the flat map, is accepted by the session as a path.
+#[test]
+fn every_route_the_search_returns_is_accepted_by_the_session() {
+    let (mut routes, mut none, mut skipped) = (0, 0, 0);
+    for step in 0..8 {
+        let heading = f64::from(step) * std::f64::consts::FRAC_PI_4;
+        for ix in 0..9 {
+            for iz in 0..10 {
+                let b = [900.0 + 100.0 * f64::from(ix), 600.0 + 100.0 * f64::from(iz)];
+                match routed([1000.0, 1000.0], b, heading) {
+                    Some(Some(Ok(()))) => routes += 1,
+                    Some(Some(Err(refusal))) => panic!("{b:?} heading {heading}: {refusal}"),
+                    Some(None) => none += 1,
+                    None => skipped += 1,
+                }
+            }
+        }
+    }
+    assert!(
+        routes > 600,
+        "{routes} routes, {none} without one, {skipped} skipped"
+    );
+}
