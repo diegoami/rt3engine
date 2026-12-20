@@ -37,6 +37,7 @@ mod landmarks;
 mod overlay;
 pub mod store;
 mod text;
+pub mod window;
 pub use host::{ActionError, OrderSink, SessionHost};
 
 /// How far an arrow key moves the view, in frame pixels.

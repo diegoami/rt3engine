@@ -11,17 +11,14 @@ use std::time::Instant;
 
 use client_core::scenario;
 use client_core::scene;
-use client_core::view::ViewState;
 use client_core::Tool;
-use engine::session::Session;
-use engine::track::TERRAIN_CELL_UNITS;
 use minifb::{Key, KeyRepeat, MouseButton, MouseMode, Scale, Window, WindowOptions};
 use rt3play::{
     apply_to_view,
     chrome::{Chrome, Control},
     clock::SessionClock,
-    draw_in, ground, pixels, store, view_for, HostKey, PointerState, Poll, Projection, SessionHost,
-    Translator,
+    draw_in, ground, pixels, store, view_for, window, HostKey, PointerState, Poll, Projection,
+    SessionHost, Translator,
 };
 
 const USAGE: &str = "rt3play — the live window over the 3D view, the 2D view on a key
@@ -376,24 +373,6 @@ fn buttons(window: &Window, host: &mut SessionHost) -> bool {
     pressed(Key::P)
 }
 
-/// Open at the map centre. Start objective scenarios at the Overview zoom
-/// so the player can find the towns before choosing where to zoom in.
-fn opening_view(session: &Session) -> ViewState {
-    let grid = &session.world().terrain;
-    let centre = [
-        grid.cols as f64 * TERRAIN_CELL_UNITS / 2.0,
-        grid.rows as f64 * TERRAIN_CELL_UNITS / 2.0,
-    ];
-    let mut view = ViewState::new(centre, 1);
-    let steps = if session.objective().is_some() {
-        -2
-    } else {
-        -1
-    };
-    view.zoom(steps, centre);
-    view
-}
-
 /// What the window's chrome shows, as far as redrawing goes: what the
 /// controls show about themselves, beside what the host's state shows.
 #[derive(Debug, Clone, PartialEq)]
@@ -441,7 +420,7 @@ fn play(options: Options) -> Result<(), String> {
             checkpoint,
             log,
             options.path.clone(),
-            opening_view,
+            window::opening_view,
             view_width,
             view_height,
         )?
@@ -450,7 +429,7 @@ fn play(options: Options) -> Result<(), String> {
             checkpoint,
             log,
             options.path.clone(),
-            opening_view,
+            window::opening_view,
             view_width,
             view_height,
         )?
@@ -493,44 +472,20 @@ fn play(options: Options) -> Result<(), String> {
     let mut title = String::new();
     while window.is_open() && options.frames.is_none_or(|frames| shown < frames) {
         let poll = poll_window(&window, &clock);
-        // The controls take their own clicks and scrolls; the world sees
-        // what is left, in its own pixels. The chrome is hit-tested as it
-        // was last drawn.
-        let routed = chrome.route(&poll);
-        host.poll(&routed.world);
-        if buttons(&window, &mut host) {
-            session_clock.toggle(poll.t_ms);
-        }
-        for control in &routed.clicks {
-            control.apply(&mut host, &mut session_clock, &mut chrome, poll.t_ms);
-        }
-        // A gesture on the overview map: a press on a town's mark focuses
-        // that town, any other point moves the view there.
-        if let Some(point) = routed.overview {
-            chrome.navigate(point, &mut host);
-        }
-        let due = session_clock.due(poll.t_ms);
-        if due > 0 {
-            host.advance(due);
-        }
-        // The chrome is told what the host shows now, so that the panel
-        // drawn below is laid out for this text and these offers, and the
-        // next poll is hit-tested against the same layout.
-        chrome.set_tool(host.core().tool());
-        chrome.set_activity(&host.tool_panel());
-        chrome.set_train_to_pick(host.train_to_pick());
-        if host.core().tool() == Tool::Train {
-            chrome.set_offers(&host.offers());
-            chrome.set_train_to_follow(host.session().player_route().is_some());
-        } else {
-            chrome.set_offers(&[]);
-            chrome.set_train_to_follow(false);
-        }
+        // One poll of the window, as the window tests and the journey test
+        // drive it: the controls take their clicks, the world sees what is
+        // left, the window's own keys are answered, the clock steps the
+        // session, and the chrome is told what the host shows now.
+        let (routed, state) = window::poll(
+            &mut chrome,
+            &mut host,
+            &mut session_clock,
+            &poll,
+            &mut |host| buttons(&window, host),
+        );
         // Draw when something that shows has changed: the view, the
         // projection, the session's tick, its orders, the pointer's
         // rubber band, and what the controls show.
-        let state = host.chrome_state(session_clock.paused());
-        chrome.set_outcome(state.outcome_title.as_deref(), state.outcome.as_deref());
         let chrome_shown = ChromeShown {
             hover: chrome.hover(),
             pressed: chrome.pressed(),

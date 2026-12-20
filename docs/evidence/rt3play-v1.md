@@ -507,7 +507,9 @@ briefing, the objective's towns and the overview map (#311) are in
 panel and previews (#312) are in [ui-tools-v1.md](ui-tools-v1.md); the
 Train tool's panel, station chooser and roster row (#313) are in
 [ui-train-v1.md](ui-train-v1.md); Save, Reopen and the outcome (#314) are
-in [ui-session-v1.md](ui-session-v1.md).
+in [ui-session-v1.md](ui-session-v1.md); the *Go West!* journey through
+the visible controls and its native-window run (#315) are in
+[ui-play-proof-v1.md](ui-play-proof-v1.md).
 
 ## Not in this slice
 
