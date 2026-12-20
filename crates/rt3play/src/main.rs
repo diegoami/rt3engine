@@ -59,6 +59,10 @@ Usage:
   in the panel, or its mark on the overview map, moves the view to the
   town at the play zoom; a click or a drag on the overview moves the view
   to that point.
+  The Station and Track tools have a panel over the map's bottom-left
+  corner: what the tool is doing, what it would refuse and what to do
+  next, and its buttons. Left and Right turn the Station tool's heading;
+  Commit, Cancel, Undo and Route are the Track tool's.
     Station: click to build a station there (free; refused in water, off
       the map and over a building or a station); T and G turn its heading
       by 45 degrees (the title shows it); its two connection points are
@@ -463,6 +467,7 @@ fn play(options: Options) -> Result<(), String> {
         let poll = poll_window(&window, &clock);
         // The controls take their own clicks and scrolls; the world sees
         // what is left, in its own pixels.
+        chrome.set_tool(host.core().tool());
         let routed = chrome.route(&poll);
         host.poll(&routed.world);
         if buttons(&window, &mut host) {
@@ -496,6 +501,7 @@ fn play(options: Options) -> Result<(), String> {
             chrome.pressed(),
             chrome.selected(),
             chrome.briefing_open(),
+            chrome.tool(),
         );
         if drawn.as_ref() != Some(&shown_state) {
             let frame = chrome.compose(&host.frame().map_err(|error| error.to_string())?, &state);

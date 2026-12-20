@@ -62,6 +62,8 @@ const MEDAL_LINES: i64 = 3;
 /// The briefing's size, cut to the viewport when that is smaller.
 const BRIEFING_W: i64 = 440;
 const BRIEFING_H: i64 = 216;
+/// The width of the selected tool's panel.
+const ACTIVITY_W: i64 = 248;
 /// The briefing's closing words (declared).
 const BRIEFING_NEXT: &str =
     "CLICK A TOWN NAME IN THE PANEL TO FIND IT, THEN BUILD A STATION BESIDE IT (F4).";
@@ -139,13 +141,24 @@ pub enum Control {
     /// Focuses the nth town of the objective: the view's centre, at the
     /// play zoom.
     Focus(usize),
+    /// Turns the Station tool's heading by this many steps (T and G).
+    TurnStation(i32),
+    /// Finishes the Track tool's draft where it stands (Enter).
+    Commit,
+    /// Drops the Track tool's draft (Esc).
+    Cancel,
+    /// Removes the last build (Ctrl+Z).
+    Undo,
+    /// Lays the route between the objective towns' stations (L).
+    Route,
 }
 
 impl Control {
     /// The action a click performs, the one its key performs where it has
     /// one: the tool is selected, the clock is put in the state asked
     /// for, the view is switched when it is not the one shown, the
-    /// briefing is shown or hidden, and a town is focused.
+    /// briefing is shown or hidden, a town is focused, and the Station
+    /// and Track tools' own actions go to the host.
     pub fn apply(
         self,
         host: &mut SessionHost,
@@ -154,7 +167,10 @@ impl Control {
         now_ms: u64,
     ) {
         match self {
-            Control::Tool(tool) => host.select_tool(tool),
+            Control::Tool(tool) => {
+                host.select_tool(tool);
+                chrome.set_tool(tool);
+            }
             Control::Clock { paused } => clock.set_paused(paused, now_ms),
             Control::View(projection) => {
                 if host.projection() != projection {
@@ -168,8 +184,28 @@ impl Control {
                     chrome.select(index);
                 }
             }
+            Control::TurnStation(steps) => host.turn_station(steps),
+            Control::Commit => host.commit_draft(),
+            Control::Cancel => host.cancel(),
+            Control::Undo => {
+                let _ = host.undo();
+            }
+            Control::Route => host.route_objective(),
         }
     }
+}
+
+/// What the selected tool's panel shows (#312).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Activity {
+    /// The tool's lines of text, in order.
+    pub lines: Vec<String>,
+    /// What the tool would refuse where the pointer is, if anything.
+    pub notice: Option<String>,
+    /// What to do about it.
+    pub next: Option<String>,
+    /// What the build would cost, when the engine computes a cost.
+    pub cost: Option<String>,
 }
 
 /// A town of the scenario's objective, as the panel and the overview show
@@ -214,6 +250,8 @@ pub struct ChromeState {
     pub message: Option<String>,
     /// The outline of the ground the viewport shows, in world units.
     pub footprint: Vec<WorldPoint>,
+    /// What the selected tool's panel shows.
+    pub activity: Activity,
 }
 
 impl Default for ChromeState {
@@ -229,6 +267,7 @@ impl Default for ChromeState {
             outcome: None,
             message: None,
             footprint: Vec::new(),
+            activity: Activity::default(),
         }
     }
 }
@@ -263,6 +302,8 @@ enum Region {
     Overview,
     /// The briefing's sheet, outside its button.
     Briefing,
+    /// The selected tool's panel, outside its buttons.
+    Activity,
 }
 
 /// The overview map: a small picture of the whole map, where it is
@@ -301,6 +342,9 @@ pub struct Chrome {
     briefing: bool,
     /// The town the player focused last, of the objective's towns.
     selected: Option<usize>,
+    /// The selected tool, which chooses the tool panel's controls. The
+    /// window keeps it in step with the host's tool.
+    tool: Tool,
     previous: PointerState,
     /// Whether the gesture in flight began on the window's own chrome,
     /// and so is the chrome's and not the world's.
@@ -341,6 +385,7 @@ impl Chrome {
             overview: None,
             briefing: false,
             selected: None,
+            tool: Tool::Select,
             previous: PointerState::default(),
             captured: false,
             pressed: None,
@@ -530,29 +575,39 @@ impl Chrome {
         self.viewport
     }
 
-    /// Every control with its rectangle, in the order they are laid out.
-    /// The briefing's Start button is among them only while the briefing
-    /// is shown.
-    pub fn controls(&self) -> Vec<(Control, Rect)> {
+    /// Every control as laid out now: the window's own, the briefing's
+    /// Start button while it is shown, and the selected tool's buttons.
+    fn placed(&self) -> Vec<Placed> {
         self.controls
             .iter()
-            .chain(self.start().iter())
+            .cloned()
+            .chain(self.start())
+            .chain(self.activity_controls())
+            .collect()
+    }
+
+    /// Every control with its rectangle, in the order they are laid out.
+    /// The briefing's Start button is among them only while the briefing
+    /// is shown, and the selected tool's buttons only while that tool is
+    /// selected.
+    pub fn controls(&self) -> Vec<(Control, Rect)> {
+        self.placed()
+            .into_iter()
             .map(|placed| (placed.control, placed.rect))
             .collect()
     }
 
     /// The rectangle of one control.
     pub fn rect_of(&self, control: Control) -> Option<Rect> {
-        self.controls
-            .iter()
-            .chain(self.start().iter())
+        self.placed()
+            .into_iter()
             .find(|placed| placed.control == control)
             .map(|placed| placed.rect)
     }
 
     /// The control under a window pixel, if any: the hit test of the
-    /// layout that is drawn. The overview map and the briefing's sheet
-    /// take the pointer too, and are not controls.
+    /// layout that is drawn. The overview map, the briefing's sheet and
+    /// the tool's panel take the pointer too, and are not controls.
     pub fn control_at(&self, x: f64, y: f64) -> Option<Control> {
         match self.region_at(x, y) {
             Some(Region::Control(control)) => Some(control),
@@ -563,9 +618,8 @@ impl Chrome {
     /// The region under a window pixel that takes the pointer for itself.
     fn region_at(&self, x: f64, y: f64) -> Option<Region> {
         if let Some(placed) = self
-            .controls
-            .iter()
-            .chain(self.start().iter())
+            .placed()
+            .into_iter()
             .find(|placed| placed.rect.contains(x, y))
         {
             return Some(Region::Control(placed.control));
@@ -577,6 +631,9 @@ impl Chrome {
         }
         if self.briefing && self.briefing_rect().contains(x, y) {
             return Some(Region::Briefing);
+        }
+        if self.activity_rect().is_some_and(|rect| rect.contains(x, y)) {
+            return Some(Region::Activity);
         }
         None
     }
@@ -624,6 +681,79 @@ impl Chrome {
             label: "START".to_string(),
             hint: "",
         })
+    }
+
+    /// The selected tool, which chooses the tool panel's controls.
+    pub fn tool(&self) -> Tool {
+        self.tool
+    }
+
+    /// Tells the chrome which tool is selected. The window keeps it in
+    /// step with the host's tool, so the panel's controls are the ones
+    /// the tool has.
+    pub fn set_tool(&mut self, tool: Tool) {
+        self.tool = tool;
+    }
+
+    /// The selected tool's panel: over the world's bottom-left corner,
+    /// clear of the briefing's sheet. `None` for the Select tool, which
+    /// has no options.
+    pub fn activity_rect(&self) -> Option<Rect> {
+        let (lines, rows) = match self.tool {
+            Tool::Select => return None,
+            Tool::Station => (4, 1),
+            Tool::Track | Tool::Train => (5, 2),
+        };
+        let v = self.viewport;
+        let w = ACTIVITY_W.min(v.w - 2 * PAD);
+        let h =
+            PAD + HEADER_H + lines * LINE_H + PAD + rows * BUTTON_H + (rows - 1) * BUTTON_GAP + PAD;
+        Some(Rect {
+            x: v.x + PAD,
+            y: v.bottom() - PAD - h,
+            w,
+            h,
+        })
+    }
+
+    /// The selected tool's buttons, on its panel.
+    fn activity_controls(&self) -> Vec<Placed> {
+        let Some(rect) = self.activity_rect() else {
+            return Vec::new();
+        };
+        let mut placed = Vec::new();
+        let mut place = |control, x: i64, y: i64, label: &str| {
+            let w = text::width(label, TEXT) + 2 * BUTTON_PAD;
+            placed.push(Placed {
+                control,
+                rect: Rect {
+                    x,
+                    y,
+                    w,
+                    h: BUTTON_H,
+                },
+                label: label.to_string(),
+                hint: "",
+            });
+            x + w + BUTTON_GAP
+        };
+        let y = rect.bottom() - PAD - BUTTON_H;
+        let x = rect.x + PAD;
+        match self.tool {
+            Tool::Station => {
+                let x = place(Control::TurnStation(-1), x, y, "LEFT");
+                place(Control::TurnStation(1), x, y, "RIGHT");
+            }
+            Tool::Track => {
+                let x = place(Control::Commit, x, y, "COMMIT");
+                place(Control::Cancel, x, y, "CANCEL");
+                let y = y - BUTTON_H - BUTTON_GAP;
+                let x = place(Control::Undo, rect.x + PAD, y, "UNDO");
+                place(Control::Route, x, y, "ROUTE");
+            }
+            Tool::Train | Tool::Select => {}
+        }
+        placed
     }
 
     /// Shows the briefing.
@@ -875,17 +1005,80 @@ impl Chrome {
             }
         }
 
+        // The selected tool's panel, over the world's bottom-left corner
+        // and under its own buttons.
+        if let Some(rect) = self.activity_rect() {
+            text::rect(
+                frame,
+                rect.x - 2,
+                rect.y - 2,
+                rect.w + 4,
+                rect.h + 4,
+                BORDER,
+            );
+            text::rect(frame, rect.x, rect.y, rect.w, rect.h, PANEL);
+            let title = match self.tool {
+                Tool::Station => "STATION",
+                Tool::Track => "TRACK",
+                Tool::Train => "TRAIN",
+                Tool::Select => "",
+            };
+            text::draw(
+                frame,
+                title,
+                rect.x + PAD,
+                rect.y + PAD,
+                1,
+                MUTED,
+                rect.right() - PAD,
+            );
+            let mut y = rect.y + PAD + HEADER_H;
+            let activity = &state.activity;
+            for line in &activity.lines {
+                text::draw(frame, line, rect.x + PAD, y, TEXT, INK, rect.right() - PAD);
+                y += LINE_H;
+            }
+            if let Some(notice) = &activity.notice {
+                let line = format!("WOULD REFUSE: {notice}");
+                text::draw(
+                    frame,
+                    &line,
+                    rect.x + PAD,
+                    y,
+                    TEXT,
+                    MESSAGE_INK,
+                    rect.right() - PAD,
+                );
+                y += LINE_H;
+            }
+            if let Some(next) = &activity.next {
+                let line = format!("NEXT: {next}");
+                text::draw(frame, &line, rect.x + PAD, y, TEXT, INK, rect.right() - PAD);
+                y += LINE_H;
+            }
+            // A cost is shown only when the engine computes one.
+            if let Some(cost) = &activity.cost {
+                let line = format!("COST: {cost}");
+                text::draw(frame, &line, rect.x + PAD, y, TEXT, INK, rect.right() - PAD);
+            }
+        }
+
         if let Some(date) = &state.date {
             text::draw(frame, date, PAD, (TOP_H - GLYPH_H) / 2, TEXT, INK, w - PAD);
         }
-        for placed in self.controls.iter().chain(self.start().iter()) {
+        for placed in &self.placed() {
             let active = match placed.control {
                 Control::Tool(tool) => state.tool == tool,
                 Control::Clock { paused } => state.paused == paused,
                 Control::View(projection) => state.projection == projection,
                 Control::Briefing => self.briefing,
                 Control::Focus(index) => self.selected == Some(index),
-                Control::Start => false,
+                Control::Start
+                | Control::TurnStation(_)
+                | Control::Commit
+                | Control::Cancel
+                | Control::Undo
+                | Control::Route => false,
             };
             let hovered = self.hover == Some(placed.control);
             let pressed = self.pressed == Some(Region::Control(placed.control));
@@ -1593,6 +1786,7 @@ mod tests {
             outcome: Some("pending".to_string()),
             message: None,
             footprint: Vec::new(),
+            activity: Activity::default(),
         };
         let frame = chrome.compose(&world, &state);
         assert_eq!((frame.width, frame.height), (800, 600));
@@ -1771,6 +1965,116 @@ mod tests {
         assert!(lettered, "the briefing's words");
     }
 
+    /// The selected tool's panel: over the world's bottom-left corner,
+    /// clear of the briefing's sheet, with the tool's own buttons. It
+    /// takes the pointer for itself.
+    #[test]
+    fn the_tool_panel_shows_the_selected_tool_and_takes_its_own_clicks() {
+        let mut chrome = mapped();
+        assert_eq!(
+            chrome.activity_rect(),
+            None,
+            "the Select tool has no options"
+        );
+        assert!(chrome
+            .controls()
+            .iter()
+            .all(|(control, _)| !matches!(control, Control::Commit | Control::Route)));
+
+        chrome.set_tool(Tool::Station);
+        let station = chrome.activity_rect().expect("the Station panel");
+        let viewport = chrome.viewport();
+        assert_eq!(station.x, viewport.x + PAD);
+        assert_eq!(station.bottom(), viewport.bottom() - PAD);
+        assert!(
+            station.y > chrome.briefing_rect().bottom(),
+            "clear of the briefing"
+        );
+        for control in [Control::TurnStation(-1), Control::TurnStation(1)] {
+            let button = chrome.rect_of(control).expect("a heading button");
+            assert!(station.contains(button.x as f64, button.y as f64));
+        }
+        // A click on the panel, beside its buttons, is nothing at all.
+        let on_panel = (station.x as f32 + 200.0, station.y as f32 + 20.0);
+        let pressed = chrome.route(&poll(Some(on_panel), true, 100));
+        assert_eq!(pressed.world.pointer, PointerState::default());
+        let released = chrome.route(&poll(Some(on_panel), false, 140));
+        assert!(released.clicks.is_empty());
+
+        chrome.set_tool(Tool::Track);
+        let track = chrome.activity_rect().expect("the Track panel");
+        assert!(track.y < station.y, "two rows of buttons");
+        for control in [
+            Control::Commit,
+            Control::Cancel,
+            Control::Undo,
+            Control::Route,
+        ] {
+            let button = chrome.rect_of(control).expect("a track button");
+            assert!(track.contains(button.x as f64, button.y as f64));
+        }
+        assert_eq!(
+            chrome.rect_of(Control::TurnStation(1)),
+            None,
+            "another tool's buttons are gone"
+        );
+        // The buttons are hit where they are drawn. The tool's own
+        // buttons lie on its panel, over the world, which they take for
+        // themselves; no other control is over the world.
+        for (control, rect) in chrome.controls() {
+            let (x, y) = rect.centre();
+            assert_eq!(chrome.control_at(x, y), Some(control));
+            if matches!(
+                control,
+                Control::Commit | Control::Cancel | Control::Undo | Control::Route
+            ) {
+                assert!(track.contains(x, y), "{control:?} is on the tool's panel");
+            } else {
+                assert!(!viewport.contains(x, y), "{control:?} is over the world");
+            }
+        }
+    }
+
+    /// The panel is drawn with the tool's lines, its refusal and what to
+    /// do about it; a cost only when the engine computes one.
+    #[test]
+    fn the_tool_panel_is_drawn_with_the_tools_lines() {
+        let mut chrome = Chrome::new(800, 600);
+        chrome.set_tool(Tool::Track);
+        let world = Frame::new(608, 550, [10, 20, 30]);
+        let rect = chrome.activity_rect().expect("the panel");
+        let plain = chrome.compose(&world, &ChromeState::default());
+        assert_eq!(plain.pixel((rect.x + 2) as u32, (rect.y + 2) as u32), PANEL);
+
+        let state = ChromeState {
+            activity: Activity {
+                lines: vec![
+                    "2 POINT(S) LAID".to_string(),
+                    "SNAP: STATION POINT".to_string(),
+                    "GRADE 4.0% YELLOW".to_string(),
+                ],
+                notice: Some("CrossesFootprint".to_string()),
+                next: Some("TURN BEFORE THE BUILDING, OR CANCEL".to_string()),
+                cost: None,
+            },
+            ..ChromeState::default()
+        };
+        let shown = chrome.compose(&world, &state);
+        assert_ne!(shown.rgba, plain.rgba);
+        let inked = |frame: &Frame, colour: Rgb| {
+            (rect.x..rect.right())
+                .flat_map(|x| (rect.y..rect.bottom()).map(move |y| (x, y)))
+                .any(|(x, y)| frame.pixel(x as u32, y as u32) == colour)
+        };
+        assert!(inked(&shown, INK), "the tool's lines");
+        assert!(inked(&shown, MESSAGE_INK), "the refusal");
+
+        // No cost line while there is no cost; one when there is.
+        let mut costed = state.clone();
+        costed.activity.cost = Some("1,000".to_string());
+        assert_ne!(chrome.compose(&world, &costed).rgba, shown.rgba);
+        assert!(!inked(&shown, ACTIVE));
+    }
     /// The overview is drawn only where the panel has room for it.
     #[test]
     fn a_window_too_short_for_the_overview_has_none() {

@@ -88,7 +88,7 @@ impl TrackTool {
         world_per_px: f64,
     ) -> Option<Refusal> {
         let draft = self.draft.as_ref()?;
-        let (at, end) = self.snap(pointer, world, world_per_px);
+        let (at, end) = self.snap_at(pointer, world, world_per_px);
         let mut points = draft.points.clone();
         points.push(at);
         self.validate(&points, [draft.start, end], world).err()
@@ -116,7 +116,7 @@ impl TrackTool {
             Gesture::Click { count: 2, .. } => self.commit_draft(world),
             Gesture::Click { world: at, .. } => {
                 self.absorb_double = false;
-                let (at, end) = self.snap(at, world, world_per_px);
+                let (at, end) = self.snap_at(at, world, world_per_px);
                 let outcome = self.click(at, end, world);
                 // A click that commits or is refused has acted for its pair:
                 // the second click of a double click is absorbed, so it does
@@ -234,8 +234,14 @@ impl TrackTool {
 
     /// Snaps a click: the nearest legal target within the snap radius;
     /// failing that, the nearest interior contact (so that a refusal can
-    /// name it); failing that, the point itself, free.
-    fn snap(&self, at: WorldPoint, world: &dyn TrackWorld, world_per_px: f64) -> (WorldPoint, End) {
+    /// name it); failing that, the point itself, free. A host's preview
+    /// shows what a click at `at` would take before it is made.
+    pub fn snap_at(
+        &self,
+        at: WorldPoint,
+        world: &dyn TrackWorld,
+        world_per_px: f64,
+    ) -> (WorldPoint, End) {
         let radius = SNAP_RADIUS_PX * world_per_px;
         let (legal, interior) = self.network.snap_candidates(at, world);
         let nearest = |candidates: &[(WorldPoint, End)]| {

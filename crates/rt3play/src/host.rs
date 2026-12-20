@@ -21,16 +21,19 @@
 //! message area. `rt3play::store` is the sink over a joined checkpoint and
 //! log pair (`rt3ctl`'s `SessionStore`).
 
-use client_core::input::InputEvent;
+use client_core::input::{InputEvent, Key, Mods};
 use client_core::scene::{
     self, local_x_axis, vehicles_of, Beside, BuildingKind, Model, ModelInput, PlayerPathInput,
     Scene, SceneInput, FIXED_PER_UNIT,
 };
 use client_core::session_scene::{scene_input, segment_grades, SavedTrack, COMPETITOR_TRAIN_ID};
 use client_core::view::ViewState;
-use client_core::{ClientCore, Tool, WorldPoint};
+use client_core::{ClientCore, Tool, WorldPoint, STATION_HEADING_STEP_DEGREES};
 use engine::session::{Refusal as SessionRefusal, Session, SessionOrder, StationPlace, TimedOrder};
-use engine::track::{grade_band, GradeBand};
+use engine::track::{
+    distance, grade_band, station_points, station_polygon, End, GradeBand, Join,
+    Refusal as TrackRefusal, StationRefusal, TargetKind, TrackWorld, STATION_CATCHMENT,
+};
 
 use engine::schedule::Consist;
 use std::collections::HashMap;
@@ -38,8 +41,8 @@ use std::rc::Rc;
 
 use crate::{
     assets::{Assets, VehicleModel},
-    chrome::{ChromeState, Town},
-    draw_in, ground, key_event, Ground, HostKey, Poll, Projection, Translator, ViewError,
+    chrome::{Activity, ChromeState, Town},
+    draw_in, ground, key_event, overlay, Ground, HostKey, Poll, Projection, Translator, ViewError,
 };
 use client_core::scene::TerrainLayer;
 use client_core::view::ZoomLevel;
@@ -61,6 +64,38 @@ pub trait OrderSink {
 pub enum ActionError {
     Refused(SessionRefusal),
     NotSaved(String),
+}
+
+/// What the Station tool would build where the pointer is (#312).
+#[derive(Debug, Clone, PartialEq)]
+pub struct StationPreview {
+    /// The picked site: the world point under the pointer.
+    pub at: WorldPoint,
+    /// The heading a station there would have, in radians.
+    pub heading: f64,
+    /// The footprint's corners, in order.
+    pub polygon: Vec<WorldPoint>,
+    /// The two connection points on its axis.
+    pub points: [WorldPoint; 2],
+    /// The towns it would serve, nearest first.
+    pub serves: Vec<String>,
+    /// Why the session would refuse it, if it would.
+    pub refusal: Option<StationRefusal>,
+}
+
+/// What the Track tool's next click would do where the pointer is (#312).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TrackPreview {
+    /// The point the click would take.
+    pub at: WorldPoint,
+    /// What the draft's end would be there.
+    pub end: End,
+    /// Why a draft ending at the pointer would be refused now, if it
+    /// would.
+    pub refusal: Option<TrackRefusal>,
+    /// The steepest grade of the draft up to the pointer, as a percentage
+    /// and its declared band.
+    pub grade: Option<(f64, GradeBand)>,
 }
 
 /// What one poll comes to, applied in the order the poll reported it.
@@ -107,6 +142,46 @@ pub struct SessionHost {
     /// changes.
     outline: Vec<WorldPoint>,
     outline_key: Option<(ViewState, Projection)>,
+}
+
+/// The words for what a Track tool's click would snap to.
+fn end_name(end: End) -> &'static str {
+    match end {
+        End::Free => "FREE",
+        End::Join(Join::Station { .. }) => "STATION POINT",
+        End::Join(Join::ChainEnd { .. } | Join::CommittedEnd { .. }) => "TRACK END",
+        End::Interior(_) => "ON TRACK",
+    }
+}
+
+/// What to do about a station refusal (declared).
+fn station_next(refusal: &StationRefusal) -> &'static str {
+    match refusal {
+        StationRefusal::BadPlacement | StationRefusal::OutsideMap => {
+            "MOVE THE POINTER ONTO THE MAP"
+        }
+        StationRefusal::InWater => "CHOOSE DRY GROUND",
+        StationRefusal::OverlapsBuilding { .. } | StationRefusal::OverlapsStation { .. } => {
+            "CHOOSE A SITE BESIDE IT"
+        }
+    }
+}
+
+/// What to do about a track refusal (declared).
+fn track_next(refusal: &TrackRefusal) -> &'static str {
+    match refusal {
+        TrackRefusal::OutsideMap { .. } => "TURN BACK TOWARD THE MAP",
+        TrackRefusal::InWater { .. } => "TURN BACK TO DRY GROUND",
+        TrackRefusal::CrossesFootprint { .. } => "TURN BEFORE THE BUILDING, OR CANCEL",
+        TrackRefusal::TooSharp { .. } => "WIDEN THE TURN, OR CANCEL",
+        TrackRefusal::TooShort { .. } | TrackRefusal::TooLong { .. } => "ADD A POINT, OR CANCEL",
+        TrackRefusal::SelfOverlap { .. } | TrackRefusal::LoopUnsupported => {
+            "CANCEL AND LAY THE PATH AGAIN"
+        }
+        TrackRefusal::Unconnected => "END ON A STATION POINT OR A TRACK END",
+        TrackRefusal::JunctionUnsupported { .. } => "START FROM A TRACK END OR A STATION POINT",
+        TrackRefusal::JoinMismatch { .. } => "CANCEL AND LAY THE PATH AGAIN",
+    }
 }
 
 impl std::fmt::Debug for SessionHost {
@@ -464,7 +539,7 @@ impl SessionHost {
                     let _ = self.undo();
                 }
                 Pending::Key(HostKey::Tool(tool)) => self.select_tool(tool),
-                Pending::Key(HostKey::RouteObjective) => self.lay_objective_route(),
+                Pending::Key(HostKey::RouteObjective) => self.route_objective(),
                 Pending::Key(HostKey::ToggleView) => {
                     self.toggle_view();
                 }
@@ -493,10 +568,32 @@ impl SessionHost {
         self.core.select_tool(tool);
     }
 
-    /// The Track tool's shortcut between the stations serving the objective
-    /// towns. The same planner serves the CLI. This host commits its order
-    /// using the sink that already holds the pair's locks.
-    fn lay_objective_route(&mut self) {
+    /// The Station tool's heading buttons (`T` and `G`): turns the heading
+    /// by `steps` of 45 degrees. Ignored in another tool.
+    pub fn turn_station(&mut self, steps: i32) {
+        self.core.turn_station(steps);
+    }
+
+    /// The Track tool's Commit button (`Enter`): finishes the draft where
+    /// it stands, if the session accepts it.
+    pub fn commit_draft(&mut self) {
+        self.input(InputEvent::Key {
+            key: Key::Enter,
+            mods: Mods::default(),
+        });
+    }
+
+    /// The Cancel button (`Esc`): drops the Track tool's draft. Nothing
+    /// is ordered and nothing is removed.
+    pub fn cancel(&mut self) {
+        self.input(InputEvent::Cancel);
+    }
+
+    /// The Track tool's Route button (`L`): the shortcut between the
+    /// stations serving the objective towns. The same planner serves the
+    /// CLI. This host commits its order using the sink that already holds
+    /// the pair's locks. What it says is in the message area.
+    pub fn route_objective(&mut self) {
         if self.core.tool() != Tool::Track {
             return;
         }
@@ -764,6 +861,231 @@ impl SessionHost {
         true
     }
 
+    /// The towns a station at `at` would serve, nearest first: the
+    /// session's own rule, read from its places.
+    fn serves(&self, at: WorldPoint) -> Vec<String> {
+        let mut near: Vec<(f64, &str)> = self
+            .session
+            .places()
+            .iter()
+            .map(|place| (distance(at, place.at), place.name.as_str()))
+            .filter(|(distance, _)| *distance <= STATION_CATCHMENT)
+            .collect();
+        near.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(b.1)));
+        near.into_iter().map(|(_, name)| name.to_string()).collect()
+    }
+
+    /// The Station tool's preview where the pointer is (#312): the picked
+    /// site, the heading, the footprint, the connection points, the towns
+    /// it would serve and the refusal the session would give. `None` in
+    /// another tool, or with the pointer over no world.
+    pub fn station_preview(&self) -> Option<StationPreview> {
+        if self.core.tool() != Tool::Station {
+            return None;
+        }
+        let at = self.pointer?;
+        let heading = self.core.station_heading();
+        Some(StationPreview {
+            at,
+            heading,
+            polygon: station_polygon(at, heading),
+            points: station_points(at, heading),
+            serves: self.serves(at),
+            refusal: self.session.check_station(at, heading).err(),
+        })
+    }
+
+    /// The Track tool's preview where the pointer is (#312): the point a
+    /// click would take and what the draft's end would be there, the
+    /// refusal a draft ending at the pointer would get now, and the
+    /// draft's steepest grade up to the pointer. `None` in another tool,
+    /// or with the pointer over no world.
+    pub fn track_preview(&self) -> Option<TrackPreview> {
+        if self.core.tool() != Tool::Track {
+            return None;
+        }
+        let pointer = self.pointer?;
+        let world = self.session.track_world();
+        let per_px = self.core.view().world_per_px();
+        let (at, end) = self.core.track().snap_at(pointer, &world, per_px);
+        Some(TrackPreview {
+            at,
+            end,
+            refusal: self.core.track().preview(pointer, &world, per_px),
+            grade: self.draft_grade(),
+        })
+    }
+
+    /// The points a track can join where the session offers them: the
+    /// connection points of stations with no track, and the ends of the
+    /// saved chain.
+    pub fn join_points(&self) -> Vec<WorldPoint> {
+        self.session
+            .track_world()
+            .targets()
+            .into_iter()
+            .filter(|target| {
+                matches!(
+                    target.kind,
+                    TargetKind::StationPoint { .. } | TargetKind::ChainEnd { .. }
+                )
+            })
+            .map(|target| target.at)
+            .collect()
+    }
+
+    /// The frame pixel over a world point on the ground, in the current
+    /// view: `None` where the 3D view's ray leaves the map.
+    fn screen(&self, at: WorldPoint) -> Option<(f64, f64)> {
+        match self.projection {
+            Projection::Planar => {
+                let (x, y) = crate::world_to_screen(self.core.view(), self.width, self.height, at);
+                Some((f64::from(x), f64::from(y)))
+            }
+            Projection::ThreeD => {
+                let height = raster3d::ground_at(self.terrain.as_ref()?, at[0], at[1])?;
+                let [x, z] = scene::fixed_point(at);
+                let height = (height * scene::HEIGHT_FIXED_PER_UNIT as f64).round() as i64;
+                Some(self.camera().ok()?.pixel([x, height, z]))
+            }
+        }
+    }
+
+    /// Draws the tools' previews over the world's frame: the Station
+    /// tool's catchment, footprint, connection points and the towns it
+    /// would serve; the Track tool's join points and the point a click
+    /// would snap to.
+    fn draw_previews(&self, frame: &mut Frame) {
+        if let Some(preview) = self.station_preview() {
+            let colour = if preview.refusal.is_some() {
+                overlay::REFUSED
+            } else {
+                overlay::OK
+            };
+            let ring: Vec<(f64, f64)> = (0..32)
+                .filter_map(|step| {
+                    let angle = step as f64 / 32.0 * std::f64::consts::TAU;
+                    self.screen([
+                        preview.at[0] + STATION_CATCHMENT * angle.cos(),
+                        preview.at[1] + STATION_CATCHMENT * angle.sin(),
+                    ])
+                })
+                .collect();
+            overlay::outline(frame, &ring, colour);
+            let corners: Vec<(f64, f64)> = preview
+                .polygon
+                .iter()
+                .filter_map(|at| self.screen(*at))
+                .collect();
+            overlay::outline(frame, &corners, colour);
+            for point in preview.points {
+                if let Some(at) = self.screen(point) {
+                    overlay::mark(frame, at, colour);
+                }
+            }
+            for name in &preview.serves {
+                let served = self
+                    .session
+                    .places()
+                    .iter()
+                    .find(|place| &place.name == name)
+                    .and_then(|place| self.screen(place.at));
+                if let Some(at) = served {
+                    overlay::ring(frame, at, colour);
+                }
+            }
+        }
+        if let Some(preview) = self.track_preview() {
+            for point in self.join_points() {
+                if let Some(at) = self.screen(point) {
+                    overlay::mark(frame, at, overlay::JOIN);
+                }
+            }
+            if let Some(at) = self.screen(preview.at) {
+                overlay::mark(frame, at, overlay::SNAP);
+            }
+        }
+    }
+
+    /// What the selected tool's panel shows (#312): its lines, what it
+    /// would refuse and what to do about it. The cost is a line only when
+    /// the engine computes a cost; it computes none for stations or track
+    /// yet.
+    fn activity(&self) -> Activity {
+        match self.core.tool() {
+            Tool::Select | Tool::Train => Activity::default(),
+            Tool::Station => {
+                let mut lines = vec![format!(
+                    "HEADING {} DEG",
+                    (f64::from(self.core.station_step()) * STATION_HEADING_STEP_DEGREES).round()
+                )];
+                let (notice, next) = match self.station_preview() {
+                    Some(preview) => {
+                        lines.push(if preview.serves.is_empty() {
+                            "SERVES NO TOWN".to_string()
+                        } else {
+                            format!("SERVES {}", preview.serves.join(", "))
+                        });
+                        (
+                            preview
+                                .refusal
+                                .as_ref()
+                                .map(|refusal| refusal.name().to_string()),
+                            preview
+                                .refusal
+                                .as_ref()
+                                .map(|refusal| station_next(refusal).to_string()),
+                        )
+                    }
+                    None => {
+                        lines.push("POINT AT THE MAP TO CHOOSE A SITE".to_string());
+                        (None, None)
+                    }
+                };
+                Activity {
+                    lines,
+                    notice,
+                    next,
+                    cost: None,
+                }
+            }
+            Tool::Track => {
+                let mut lines = vec![match self.core.track().draft() {
+                    Some(draft) => format!("{} POINT(S) LAID", draft.points.len()),
+                    None => "CLICK TO START A PATH".to_string(),
+                }];
+                let (notice, next) = match self.track_preview() {
+                    Some(preview) => {
+                        lines.push(format!("SNAP: {}", end_name(preview.end)));
+                        if let Some((percent, band)) = preview.grade {
+                            lines.push(format!("GRADE {percent:.1}% {band:?}"));
+                        }
+                        (
+                            preview
+                                .refusal
+                                .as_ref()
+                                .map(|refusal| refusal.name().to_string()),
+                            preview
+                                .refusal
+                                .as_ref()
+                                .map(|refusal| track_next(refusal).to_string()),
+                        )
+                    }
+                    None => {
+                        lines.push("SNAP: -".to_string());
+                        (None, None)
+                    }
+                };
+                Activity {
+                    lines,
+                    notice,
+                    next,
+                    cost: None,
+                }
+            }
+        }
+    }
+
     /// What the window's controls show about the session (#310, #311):
     /// the selected tool, the view, the date (or the tick and month of a
     /// session with no calendar), the scenario's name, the objective, the
@@ -806,6 +1128,7 @@ impl SessionHost {
             outcome: session.objective().map(|_| session.outcome().describe()),
             message: self.message(),
             footprint: self.outline.clone(),
+            activity: self.activity(),
         }
     }
 
@@ -1000,6 +1323,7 @@ impl SessionHost {
                 crate::landmarks::draw(&mut frame, name, x.round() as i64, y.round() as i64);
             }
         }
+        self.draw_previews(&mut frame);
         Ok(frame)
     }
 }

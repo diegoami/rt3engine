@@ -34,6 +34,7 @@ pub mod chrome;
 pub mod clock;
 pub mod host;
 mod landmarks;
+mod overlay;
 pub mod store;
 mod text;
 pub use host::{ActionError, OrderSink, SessionHost};

@@ -503,7 +503,8 @@ a message bar around it; the host draws the viewport's size, and outside
 its frame both grounds report no world. The rules, the checks and the
 native Windows input run are in [ui-layout-v1.md](ui-layout-v1.md). The
 briefing, the objective's towns and the overview map (#311) are in
-[ui-briefing-v1.md](ui-briefing-v1.md).
+[ui-briefing-v1.md](ui-briefing-v1.md); the Station and Track tools'
+panel and previews (#312) are in [ui-tools-v1.md](ui-tools-v1.md).
 
 ## Not in this slice
 
