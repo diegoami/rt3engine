@@ -174,7 +174,10 @@ pub fn check_station(
     }
     for footprint in world.footprints() {
         if polygons_overlap(&polygon, &footprint.polygon) {
-            return Err(if footprint.building_type.contains("Station") {
+            // A station this session built carries its id, at or above
+            // BUILT_STATION_BASE; every other footprint is a building,
+            // whatever its type is called (#325).
+            return Err(if footprint.slot >= crate::session::BUILT_STATION_BASE {
                 StationRefusal::OverlapsStation {
                     slot: footprint.slot,
                 }

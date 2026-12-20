@@ -11,7 +11,7 @@ use engine::session::{
 };
 use engine::track::{
     station_points, BuildTrackPath, Footprint, Join, Provenance, StationRefusal, TargetKind,
-    TrackSite, WorldPoint, STATION_CATCHMENT, STATION_HALF_EXTENT, STATION_TYPE,
+    TrackSite, TrackWorld, WorldPoint, STATION_CATCHMENT, STATION_HALF_EXTENT, STATION_TYPE,
 };
 use engine::world::World;
 use rt3_kit::terrain::HeightGrid;
@@ -231,6 +231,101 @@ fn each_refusal_names_its_reason_and_changes_nothing() {
     assert_eq!(session.track_site(), &site_before);
     // Clear of all of it, the same call succeeds.
     session.apply(build([1000.0 + 70.0, 1000.0], 0.0)).unwrap();
+}
+
+/// The water and map rules probe the two connection points as well as the
+/// centre and the four corners (#324): a station whose only offending
+/// probe is a connection point is refused for that.
+#[test]
+fn a_connection_point_alone_in_water_or_off_the_map_is_refused() {
+    let mut session = session();
+    let probes = |at: WorldPoint| {
+        let polygon = engine::track::station_polygon(at, 0.0);
+        let [behind, ahead] = station_points(at, 0.0);
+        std::iter::once(at)
+            .chain(polygon.iter().copied())
+            .chain([behind, ahead])
+            .collect::<Vec<_>>()
+    };
+    // West of the water: the centre at (3545.5, 1750), its corners and its
+    // behind point are on land; only the ahead point, at (3588, 1750), is
+    // in the water around the corner at (3680, 1840).
+    let wet = [3545.5, 1750.0];
+    // At the east edge: the centre at 5390 and its corners are on the
+    // grid; the ahead point, at 5432.5, is past the last column.
+    let edge = [5390.0, 1000.0];
+    {
+        let world = session.track_world();
+        let in_water: Vec<bool> = probes(wet).iter().map(|p| world.is_water(*p)).collect();
+        assert_eq!(
+            in_water,
+            [false, false, false, false, false, false, true],
+            "only the ahead point is in water"
+        );
+        let off_map: Vec<bool> = probes(edge).iter().map(|p| !world.inside_map(*p)).collect();
+        assert_eq!(
+            off_map,
+            [false, false, false, false, false, false, true],
+            "only the ahead point is off the map"
+        );
+    }
+    assert_eq!(
+        session.apply(build(wet, 0.0)),
+        Err(Refusal::Station(StationRefusal::InWater))
+    );
+    assert_eq!(
+        session.apply(build(edge, 0.0)),
+        Err(Refusal::Station(StationRefusal::OutsideMap))
+    );
+    assert!(session.orders().is_empty());
+}
+
+/// A map building is a building whatever its type is called (#325): the
+/// refusal names the building. Only a station this session built is
+/// another station.
+#[test]
+fn a_map_building_named_like_a_station_is_reported_as_a_building() {
+    let at = [3000.0, 1500.0];
+    let mut session = Session::from_map(world(), 1840, rules())
+        .unwrap()
+        .with_track_site(TrackSite {
+            footprints: vec![
+                Footprint {
+                    slot: 9,
+                    building_type: "RadioStation".to_string(),
+                    provenance: Provenance::Declared,
+                    polygon: engine::site::rectangle(at, 0.0, [50.0, 50.0]),
+                },
+                // A saved station building, with its small record slot.
+                Footprint {
+                    slot: 3,
+                    building_type: "Station".to_string(),
+                    provenance: Provenance::Declared,
+                    polygon: engine::site::rectangle([4000.0, 1500.0], 0.0, [50.0, 50.0]),
+                },
+            ],
+            stations: Vec::new(),
+        })
+        .unwrap();
+    for (at, slot, building_type) in [(at, 9, "RadioStation"), ([4000.0, 1500.0], 3, "Station")] {
+        let refusal = session.apply(build(at, 0.0)).unwrap_err();
+        assert_eq!(refusal.name(), "StationOverlapsBuilding", "{building_type}");
+        assert_eq!(
+            refusal,
+            Refusal::Station(StationRefusal::OverlapsBuilding {
+                slot,
+                building_type: building_type.to_string(),
+            })
+        );
+    }
+    // A station this session built is another station.
+    session.apply(build(A, 0.0)).unwrap();
+    assert_eq!(
+        session.apply(build(A, 0.0)),
+        Err(Refusal::Station(StationRefusal::OverlapsStation {
+            slot: BUILT_STATION_BASE,
+        }))
+    );
 }
 
 #[test]
