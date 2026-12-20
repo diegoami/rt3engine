@@ -20,8 +20,8 @@ use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
 
 use crate::track::{
-    distance, segment_crosses_polygon, steepest_grade, Footprint, TrackWorld, WorldPoint,
-    MAX_TURN_DEGREES, TERRAIN_CELL_UNITS,
+    distance, segment_crosses_polygon, steepest_grade, turn_degrees, validate_prefix, Footprint,
+    TrackWorld, WorldPoint, MAX_TURN_DEGREES, TERRAIN_CELL_UNITS,
 };
 
 /// Declared: the distance between lattice vertices, in world units.
@@ -143,11 +143,33 @@ fn turn_allowed(a: usize, b: usize) -> bool {
     f64::from(difference.min(8 - difference) as u32) * 45.0 <= MAX_TURN_DEGREES
 }
 
-/// The direction index of the compass direction nearest to a vector.
-fn direction_of(from: WorldPoint, to: WorldPoint) -> usize {
-    let angle = (to[1] - from[1]).atan2(to[0] - from[0]);
-    let index = (angle / std::f64::consts::FRAC_PI_4).round() as i64;
-    index.rem_euclid(8) as usize
+/// The turn at `here` between the compass direction `d` this vertex was
+/// entered in and the last segment to `to`, in degrees, as the track rules
+/// measure it. The nearest compass index is not the turn: a last segment
+/// a little more than 45 degrees off the incoming direction rounds to the
+/// next compass step, and the session refuses the path as `TooSharp`
+/// (#323).
+fn last_turn(d: usize, here: WorldPoint, to: WorldPoint) -> f64 {
+    let (di, dj) = DIRECTIONS[d];
+    let previous = [
+        here[0] - di as f64 * ROUTE_STEP,
+        here[1] - dj as f64 * ROUTE_STEP,
+    ];
+    turn_degrees(previous, here, to)
+}
+
+/// A polyline without the vertices in the middle of a straight run.
+fn simplify(points: &[WorldPoint]) -> Vec<WorldPoint> {
+    let mut simple: Vec<WorldPoint> = vec![points[0]];
+    for window in points.windows(3) {
+        let (a, b, c) = (window[0], window[1], window[2]);
+        let cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+        if cross.abs() > 1e-6 {
+            simple.push(b);
+        }
+    }
+    simple.push(*points.last().expect("a route has points"));
+    simple
 }
 
 /// Finds a route from `from` to `to`, or `None` when the lattice has none
@@ -200,15 +222,20 @@ pub fn find_route(world: &dyn TrackWorld, from: WorldPoint, to: WorldPoint) -> O
         if cost - estimate(i, j) > best[state] + 1e-9 {
             continue;
         }
-        // Near the end: try the last segment to the exact point.
+        // Near the end: try the last segment to the exact point. Its turn
+        // is the real angle from the direction this vertex was entered in,
+        // and the whole path is then judged by the track rules' own
+        // geometry check, so the search returns nothing the session would
+        // refuse.
         if distance(here, to) <= 1.5 * ROUTE_STEP
             && distance(here, to) > 0.0
             && (i, j) != (0, 0)
-            && turn_allowed(d, direction_of(here, to))
+            && last_turn(d, here, to) <= MAX_TURN_DEGREES
             && world.inside_map(to)
             && !world.is_water(to)
             && !world.is_water([(here[0] + to[0]) / 2.0, (here[1] + to[1]) / 2.0])
             && !obstacles.crossed(here, to)
+            && validate_prefix(&path_to(state, &parent, &decode, &vertex, to), world).is_ok()
         {
             finish = Some(state);
             break;
@@ -244,7 +271,33 @@ pub fn find_route(world: &dyn TrackWorld, from: WorldPoint, to: WorldPoint) -> O
             }
         }
     }
-    let mut states = vec![finish?];
+    let simple = path_to(finish?, &parent, &decode, &vertex, to);
+    let length = simple
+        .windows(2)
+        .map(|pair| distance(pair[0], pair[1]))
+        .sum();
+    let steepest = simple
+        .windows(2)
+        .map(|pair| steepest_grade(pair[0], pair[1], world))
+        .fold(0.0, f64::max);
+    Some(Route {
+        points: simple,
+        length,
+        steepest_grade: steepest,
+    })
+}
+
+/// The route that ends at `state` and then at `end`: the vertices from the
+/// start to `state` in order, `end` last, with the vertices in the middle
+/// of a straight run dropped.
+fn path_to(
+    state: usize,
+    parent: &[usize],
+    decode: &impl Fn(usize) -> (i64, i64, usize),
+    vertex: &impl Fn(i64, i64) -> WorldPoint,
+    end: WorldPoint,
+) -> Vec<WorldPoint> {
+    let mut states = vec![state];
     while let Some(&last) = states.last() {
         let up = parent[last];
         if up == usize::MAX {
@@ -260,28 +313,6 @@ pub fn find_route(world: &dyn TrackWorld, from: WorldPoint, to: WorldPoint) -> O
             vertex(i, j)
         })
         .collect();
-    points.push(to);
-    // Drop vertices in the middle of a straight run.
-    let mut simple: Vec<WorldPoint> = vec![points[0]];
-    for window in points.windows(3) {
-        let (a, b, c) = (window[0], window[1], window[2]);
-        let cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
-        if cross.abs() > 1e-6 {
-            simple.push(b);
-        }
-    }
-    simple.push(*points.last().expect("a route has points"));
-    let length = simple
-        .windows(2)
-        .map(|pair| distance(pair[0], pair[1]))
-        .sum();
-    let steepest = simple
-        .windows(2)
-        .map(|pair| steepest_grade(pair[0], pair[1], world))
-        .fold(0.0, f64::max);
-    Some(Route {
-        points: simple,
-        length,
-        steepest_grade: steepest,
-    })
+    points.push(end);
+    simplify(&points)
 }
