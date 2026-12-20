@@ -110,3 +110,21 @@ native-window run through the visible controls is UI task 6
 ([#315](https://github.com/diegoami/rt3engine/issues/315)).
 
 — Implementer (minimax/MiniMax-M4)
+
+## Completion (2026-12-20)
+
+Merged as [#318](https://github.com/diegoami/rt3engine/pull/318) at
+`c94b27a`, merge commit `95acb7f`.
+
+| done-when (#312) | closed by |
+|---|---|
+| clicks through the normal UI place two stations that serve different objective towns and lay a route | `clicks_through_the_ui_place_two_stations_and_lay_a_route` |
+| a refused or canceled placement leaves the log and digest unchanged | `a_refused_or_canceled_placement_leaves_the_log_and_digest_unchanged` |
+| a cost is shown only when the engine actually computes it | `no_cost_is_shown_while_the_engine_computes_none`; `the_tool_panel_is_drawn_with_the_tools_lines` |
+| the same picked site is used for the preview and for the commit | `the_preview_and_the_commit_use_the_same_picked_site` |
+
+Gates on the head commit: `cargo fmt --all -- --check` and
+`cargo clippy --workspace --all-targets -- -D warnings` exit 0,
+`cargo test --workspace` exit 0 (78 test binaries, 668 tests),
+`evidence-check` self-skipped without `RT3_HOME`, `evidence-skip-test`
+passed; GitHub `check` and GitGuardian passed on `c94b27a`.
