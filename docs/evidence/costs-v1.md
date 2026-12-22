@@ -65,3 +65,9 @@ arrives.
 
 The checks are `engine/tests/prices.rs`, `rt3play/tests/mouse_journey.rs` (with the
 mouse, over the installation) and `rt3play/tests/launcher.rs`.
+
+## Private evidence
+
+`rt3drive:rt3engine/evidence/ui-costs-2026-12-22-01/` holds the Windows files of
+this change (`windows/`, cross-compiled and not run) and pictures of the start
+screen and of the journey with costs (`screens/`). They show the original's art.
