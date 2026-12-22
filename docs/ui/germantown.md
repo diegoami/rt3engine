@@ -1,6 +1,6 @@
 # GermanTown · industry, freight and finance
 
-**[Open the illustrated draft on the project Drive](https://drive.google.com/file/d/1IGwPG5OIc0Bavm8Ul3v3wXO5AeIdmyC2/view)** · 26 pages · 48 screenshots · 2026-12-22
+**[Open the illustrated draft on the project Drive](https://drive.google.com/file/d/128uDc8e-NOodVU4TMcsxanVZqSMdcoOy/view)** · 29 pages · 54 screenshots · 2026-12-22
 
 This second guide follows the original *Germantown, U.S.A.* campaign.
 For laying the first line and buying a locomotive, start with [Go West!](gameplay-guide.md).
@@ -20,7 +20,7 @@ ledger separately from cash and the market value of your shares.
 | Gold | $40M | $10M | Be the only railroad still in business |
 
 E01 00:00–00:10, PDF chapter 1. The briefing establishes the goals.
-The final adjudication is still open.
+See the [gold result](#verify-the-gold-result) in draft 02.
 
 ## Find freight before building
 
@@ -107,6 +107,23 @@ PDF chapters 11–15 and 21–22. These examples show competing businesses
 and the tools for dealing with them. They leave the computer's internal
 choices and completed merger mechanics open.
 
+## Verify the gold result
+
+Draft 02 adds chapters 25–27. E86 at 48:24 shows a crash prompt over
+an upgraded steel mill. Its label establishes an upgraded building,
+leaving the upgrade transaction itself open.
+
+1. At **E86 49:21** the gold victory panel is visible in January 1872.
+   After OK, the game offers to continue at 49:40. The income statement
+   is open by 49:59. The award alone does not identify the exact trigger.
+2. Open **Ledger → Game Status**. At **E87 00:40** it shows 22 of 30
+   years elapsed, one railroad, $216,099K company book value, $145,672K
+   cumulative industry profit and St. Louis connected to Cleveland.
+   Compare these four measures with the opening briefing. One surviving
+   company does not tell us how each rival disappeared.
+3. At E87 20:00 the train list still offers service inspection. Compare
+   supplies, speed and profit before centring the camera on a service.
+
 ## Recording log and continuation
 
 Draft 01 uses local FFmpeg contact sheets and selected source-size
@@ -126,25 +143,29 @@ Private source series by lynxsupercluster, *Let's play Railroad Tycoon III
 | E05 `tImj1Bt7Kz4` | 41:40–42:18 |
 | E15 `2W6TLfGOkqs` | 00:30–00:35, 01:35–01:45, 02:26–02:28, 06:03–06:07 |
 | E20 `qqvdVuvIjYA` | 27:30, 30:25–30:28, 32:00–32:01 |
+| E86 `XQm1U02ffnM` | 48:24–49:59, plus ledger checks at 50:18 and 51:34 |
+| E87 `fkX5EYY66ag` | 00:40, 20:00 |
 | Go West 1 `bJdf1tbNUpg` | 07:43–07:48, comparative example only |
 
-Additional timeline scouting sampled E06, E09, E30 and E40. Other
-GermanTown episodes and intervening footage remain unreviewed. At the
-inventory check E11 was absent and E47 still downloading. Re-list
+Additional timeline scouting sampled E06, E09, E30 and E40. Draft 02
+sampled E86 from 43:20 to 52:31 every 19 seconds and E87 from 00:00
+to 23:20 every 40 seconds, with a further check at 23:54. The other
+episodes and intervening footage remain unreviewed. At this pass 84
+finished filenames spanned E01–E87. E11 and E36 were absent, E27 partial. Re-list
 completed files before the next pass. Skip partial files.
 
 **Next pass.** Capture a completed personal sale, an accepted upgrade,
 a fixed-camera sequence of non-rail freight over several game dates,
-the development of a rival network, a shareholder vote and the scenario
-result. Pair each with the preceding state and the first visible consequence.
+the development of a rival network, a shareholder vote and the steps leading to the last rival’s exit. Pair each with the preceding state and the first visible consequence.
 Keep this draft retrievable when adding a dated successor.
 
-Private file on the project remote:
+[Draft 01](https://drive.google.com/file/d/1IGwPG5OIc0Bavm8Ul3v3wXO5AeIdmyC2/view)
+remains in the same folder. Retrieve the current private edition with
 
 ```sh
 mkdir -p review-tmp/guide
-rclone copyto rt3drive:rt3engine/guides/germantown-2026-12-22/GermanTown-economy-draft-01.pdf review-tmp/guide/GermanTown.pdf
+rclone copyto rt3drive:rt3engine/guides/germantown-2026-12-22/GermanTown-economy-draft-02.pdf review-tmp/guide/GermanTown.pdf
 sha256sum review-tmp/guide/GermanTown.pdf
 ```
 
-SHA-256 `df4e13c0b2ddb5064c713cb772b725f2b9997dac9acb90acdeeacfd4f8184bfd`.
+SHA-256 `d92bc41c3aaa68bf1e2f57b123b9c3eae697faa9eed02a519088661a8da5d580`.

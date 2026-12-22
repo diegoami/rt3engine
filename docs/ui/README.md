@@ -2,7 +2,7 @@
 
 **[Go West! illustrated gameplay guide](gameplay-guide.md)** · 56 screenshots from the original game · [Private PDF](https://drive.google.com/file/d/1O7Lz42ouFWKWIyhp6GJwFO18b5l8Cmfx/view)
 
-**[GermanTown industry and finance guide](germantown.md)** · [Illustrated draft, 48 screenshots](https://drive.google.com/file/d/1IGwPG5OIc0Bavm8Ul3v3wXO5AeIdmyC2/view) · [Strategy guides and tutorials](strategy.md)
+**[GermanTown industry and finance guide](germantown.md)** · [Illustrated draft, 54 screenshots](https://drive.google.com/file/d/128uDc8e-NOodVU4TMcsxanVZqSMdcoOy/view) · [Strategy guides and tutorials](strategy.md)
 
 The target is a native railroad management window in which the map stays useful while the player builds, inspects, and manages the railway. A new player should be able to locate the objective towns, find the relevant tools, understand each preview, and get a train moving using the interface itself. This is the entry point for [the implementation plan](implementation-plan.md) and [the UI work in #306](https://github.com/diegoami/rt3engine/issues/306).
 

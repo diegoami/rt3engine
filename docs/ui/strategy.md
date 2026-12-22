@@ -80,3 +80,27 @@ explanation and a recording as evidence of a particular run. Record the
 specific map, date, control and before/after values when testing an engine
 rule. Preserve contradictory observations and link to the source rather
 than copying a guide into Git.
+
+## Texas Tea · first recording pass
+
+The lynxsupercluster Texas Tea E01 recording (`m1V9L87lP48`) opens in
+January 1888. Read both pages of the briefing at 00:00 and 00:19.
+The 30-year challenge tests three distinct kinds of progress.
+
+| Medal | Additional condition to track |
+| --- | --- |
+| Bronze | $15M company cash and 50 loads of oil hauled |
+| Silver | Also haul at least 30 loads of coffee from Mexico to the US |
+| Gold | Also reach $15M personal net worth |
+
+Do not substitute GermanTown's book value for cash, or an industry's
+output for qualifying deliveries. At 03:30 a bond offer quotes $500K,
+11% interest and a 2% fee. At 11:00 a $1.3M toy factory purchase is
+refused against a treasury of $330,055. The two frames show an offer
+and a refusal. They do not prove which earlier expenses caused the gap.
+
+This pass sampled 00:00–14:30 every 30 seconds and checked the briefing
+transition at 00:17–00:27. Next, compare the ledger before and after an
+oil delivery and a cross-border coffee delivery. Track personal holdings
+separately. Identify episodes by video ID because two different files
+carry E25 and two carry E58. Skip incomplete downloads.
