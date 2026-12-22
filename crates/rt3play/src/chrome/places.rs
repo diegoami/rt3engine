@@ -1,0 +1,638 @@
+//! Where each control stands, which control of the original it is, and what
+//! its help says (U1, V2; `docs/evidence/ui-widget-art-v1.md`).
+//!
+//! A control of the original is named by its window layout and its id. With
+//! an installation the layout itself places it; the rectangle here, a
+//! rounded fraction of the 4:3 board, serves a window without one. A
+//! control this client adds has no original and says so in its help.
+
+use client_core::Tool;
+
+use super::{Control, List, MapMove};
+use crate::Projection;
+
+/// An operation of the original this version does not have. Its control is
+/// drawn, dimmed, where the original has it, and explains itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Closed {
+    Companies,
+    CompanyDetail,
+    Stock,
+    Overview,
+    Ledger,
+    VerySlow,
+    Slow,
+    Fast,
+    VeryFast,
+    Settings,
+    Resign,
+    DoubleTrack,
+    Bulldoze,
+    WoodenBridge,
+    StoneBridge,
+    MediumStation,
+    LargeStation,
+    ServiceTower,
+    Maintenance,
+    OtherBuilding,
+    FlexibleHeading,
+    Cargo,
+}
+
+/// The one choice this version offers of a group of the original's: it is
+/// drawn chosen, and a click changes nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Only {
+    SingleTrack,
+    SmallStation,
+    LockedHeading,
+}
+
+pub(super) const FILE: [Control; 7] = [
+    Control::Reopen,
+    Control::Save,
+    Control::Briefing,
+    Control::Closed(Closed::Settings),
+    Control::Closed(Closed::Resign),
+    Control::Quit,
+    Control::CloseFile,
+];
+
+/// The lower strip: always there.
+pub(super) const STRIP: [Control; 17] = [
+    Control::Tool(Tool::Track),
+    Control::Tool(Tool::Station),
+    Control::Tool(Tool::Train),
+    Control::Closed(Closed::Companies),
+    Control::List(List::Stations),
+    Control::List(List::Trains),
+    Control::Closed(Closed::CompanyDetail),
+    Control::Closed(Closed::Stock),
+    Control::Closed(Closed::Overview),
+    Control::File,
+    Control::Clock { paused: true },
+    Control::Closed(Closed::VerySlow),
+    Control::Closed(Closed::Slow),
+    Control::Clock { paused: false },
+    Control::Closed(Closed::Fast),
+    Control::Closed(Closed::VeryFast),
+    Control::Closed(Closed::Ledger),
+];
+
+pub(super) const STATION: [Control; 9] = [
+    Control::Only(Only::SmallStation),
+    Control::Closed(Closed::MediumStation),
+    Control::Closed(Closed::LargeStation),
+    Control::Closed(Closed::ServiceTower),
+    Control::Closed(Closed::Maintenance),
+    Control::Closed(Closed::OtherBuilding),
+    Control::Only(Only::LockedHeading),
+    Control::Closed(Closed::FlexibleHeading),
+    Control::Tool(Tool::Select),
+];
+
+pub(super) const TRACK: [Control; 7] = [
+    Control::Only(Only::SingleTrack),
+    Control::Closed(Closed::DoubleTrack),
+    Control::Closed(Closed::Bulldoze),
+    Control::Closed(Closed::WoodenBridge),
+    Control::Closed(Closed::StoneBridge),
+    Control::Undo,
+    Control::Tool(Tool::Select),
+];
+
+/// A control of the original: its layout, its id there, and its place for
+/// a window without the layout.
+pub(super) struct Place {
+    pub window: &'static str,
+    pub id: u16,
+    pub rect: [f64; 4],
+}
+
+const fn place(window: &'static str, id: u16, rect: [f64; 4]) -> Option<Place> {
+    Some(Place { window, id, rect })
+}
+
+/// The radar's glass, the date, the cash and the help strip.
+pub(super) const RADAR: Place = Place {
+    window: "Game",
+    id: 2056,
+    rect: [0.015, 0.636, 0.2075, 0.277],
+};
+pub(super) const DATE: Place = Place {
+    window: "Game",
+    id: 2052,
+    rect: [0.013, 0.9225, 0.1025, 0.024],
+};
+pub(super) const CASH: Place = Place {
+    window: "Game",
+    id: 2053,
+    rect: [0.124, 0.9225, 0.1025, 0.024],
+};
+pub(super) const HELP: Place = Place {
+    window: "Game",
+    id: 2005,
+    rect: [0.041, 0.947, 0.919, 0.053],
+};
+/// The station pane's dial, and its picture and its three lines of words.
+pub(super) const DIAL: Place = Place {
+    window: "StationPlace",
+    id: 27015,
+    rect: [0.859, 0.7, 0.124, 0.148],
+};
+pub(super) const PICTURE: Place = Place {
+    window: "StationPlace",
+    id: 27012,
+    rect: [0.4056, 0.7067, 0.2456, 0.1425],
+};
+/// The activity pane's felt: the inside of the station list's rectangle.
+pub(super) const PANE: Place = Place {
+    window: "StationList",
+    id: 25002,
+    rect: [0.4075, 0.706, 0.587, 0.234],
+};
+
+/// The station list at its full height.
+pub(super) const TALL: Place = Place {
+    window: "StationList",
+    id: 25001,
+    rect: [0.4075, 0.064, 0.587, 0.876],
+};
+/// The train window's felts and its map, from the window's corner.
+pub(super) const FACTS: Place = Place {
+    window: "TrainBuy",
+    id: 11005,
+    rect: [0.079, 0.076, 0.2875, 0.388],
+};
+pub(super) const ROUTE_MAP: Place = Place {
+    window: "TrainBuy",
+    id: 11004,
+    rect: [0.3744, 0.076, 0.289, 0.387],
+};
+pub(super) const ENGINES: Place = Place {
+    window: "TrainBuy",
+    id: 11006,
+    rect: [0.087, 0.482, 0.261, 0.23],
+};
+pub(super) const STOPS: Place = Place {
+    window: "TrainBuy",
+    id: 11007,
+    rect: [0.381, 0.482, 0.261, 0.17],
+};
+
+/// The parts of the lower strip that take the pointer, besides its
+/// controls: the original's own hit areas (`Game.win`, 2071 to 2075).
+pub(super) const SOLID: [Place; 5] = [
+    Place {
+        window: "Game",
+        id: 2071,
+        rect: [0.0, 0.617, 0.239, 0.383],
+    },
+    Place {
+        window: "Game",
+        id: 2072,
+        rect: [0.011, 0.586, 0.216, 0.032],
+    },
+    Place {
+        window: "Game",
+        id: 2073,
+        rect: [0.239, 0.626, 0.046, 0.375],
+    },
+    Place {
+        window: "Game",
+        id: 2074,
+        rect: [0.283, 0.654, 0.139, 0.346],
+    },
+    Place {
+        window: "Game",
+        id: 2075,
+        rect: [0.4225, 0.697, 0.5775, 0.303],
+    },
+];
+
+/// The original's control a control is, if it is one. The file menu's
+/// rectangles are fractions of the board from the menu's own corner.
+pub(super) fn original(control: Control) -> Option<Place> {
+    let grid = |id, col: usize, row: usize| {
+        place(
+            "Game",
+            id,
+            [
+                [0.2387, 0.2863, 0.335][col],
+                [0.67, 0.7442, 0.8192][row],
+                0.0474,
+                0.065,
+            ],
+        )
+    };
+    let lamp = |id: u16| {
+        let nth = f64::from(id - 2060);
+        place("Game", id, [0.2587 + 0.0169 * nth, 0.9008, 0.0169, 0.0425])
+    };
+    let file = |id, col: usize, row: usize| {
+        place(
+            "FileOpt",
+            id,
+            [
+                [0.0813, 0.1775][col],
+                [0.1292, 0.2033, 0.2792][row],
+                0.08,
+                0.0617,
+            ],
+        )
+    };
+    let size = |id, col: usize, row: usize| {
+        place(
+            "StationPlace",
+            id,
+            [
+                [0.67, 0.7694][col],
+                [0.7175, 0.7967, 0.8742][row],
+                0.0706,
+                0.0575,
+            ],
+        )
+    };
+    match control {
+        Control::Tool(Tool::Track) => grid(2011, 0, 0),
+        Control::Tool(Tool::Station) => grid(2012, 1, 0),
+        Control::Tool(Tool::Train) => grid(2013, 2, 0),
+        Control::Closed(Closed::Companies) => grid(2017, 0, 1),
+        Control::List(List::Stations) => grid(2018, 1, 1),
+        Control::List(List::Trains) => grid(2019, 2, 1),
+        Control::Closed(Closed::CompanyDetail) => grid(2035, 0, 2),
+        Control::Closed(Closed::Stock) => grid(2014, 1, 2),
+        Control::Closed(Closed::Overview) => grid(2016, 2, 2),
+        Control::File => place("Game", 2015, [0.2294, 0.8975, 0.029, 0.045]),
+        Control::Closed(Closed::Ledger) => place("Game", 2021, [0.3602, 0.8975, 0.0338, 0.045]),
+        Control::Clock { paused: true } => lamp(2060),
+        Control::Closed(Closed::VerySlow) => lamp(2061),
+        Control::Closed(Closed::Slow) => lamp(2062),
+        Control::Clock { paused: false } => lamp(2063),
+        Control::Closed(Closed::Fast) => lamp(2064),
+        Control::Closed(Closed::VeryFast) => lamp(2065),
+        Control::Reopen => file(7002, 0, 0),
+        Control::Save => file(7003, 1, 0),
+        Control::Briefing => file(7004, 0, 1),
+        Control::Closed(Closed::Settings) => file(7005, 1, 1),
+        Control::Closed(Closed::Resign) => file(7006, 0, 2),
+        Control::Quit => file(7007, 1, 2),
+        Control::CloseFile => place("FileOpt", 7008, [0.1312, 0.3525, 0.08, 0.0617]),
+        Control::Only(Only::SmallStation) => size(27004, 0, 0),
+        Control::Closed(Closed::MediumStation) => size(27005, 0, 1),
+        Control::Closed(Closed::LargeStation) => size(27006, 0, 2),
+        Control::Closed(Closed::ServiceTower) => size(27007, 1, 0),
+        Control::Closed(Closed::Maintenance) => size(27008, 1, 1),
+        Control::Closed(Closed::OtherBuilding) => size(27009, 1, 2),
+        Control::Only(Only::LockedHeading) => {
+            place("StationPlace", 27014, [0.8588, 0.8675, 0.1325, 0.03])
+        }
+        Control::Closed(Closed::FlexibleHeading) => {
+            place("StationPlace", 27013, [0.8588, 0.91, 0.1325, 0.03])
+        }
+        Control::Undo => place("tracklay", 39000, [0.9125, 0.7133, 0.0856, 0.0608]),
+        Control::Only(Only::SingleTrack) => {
+            place("tracklay", 39006, [0.4144, 0.7125, 0.1069, 0.0608])
+        }
+        Control::Closed(Closed::DoubleTrack) => {
+            place("tracklay", 39007, [0.4144, 0.7883, 0.1069, 0.0625])
+        }
+        Control::Closed(Closed::Bulldoze) => {
+            place("tracklay", 39008, [0.4144, 0.8633, 0.1069, 0.0717])
+        }
+        Control::Closed(Closed::WoodenBridge) => {
+            place("tracklay", 39009, [0.5375, 0.7142, 0.0787, 0.1058])
+        }
+        Control::Closed(Closed::StoneBridge) => {
+            place("tracklay", 39010, [0.5375, 0.8275, 0.0787, 0.1058])
+        }
+        Control::Expand(true) => place("StationList", 25006, [0.9463, 0.6692, 0.0381, 0.03]),
+        Control::Expand(false) => place("StationList", 25005, [0.9463, 0.0275, 0.0381, 0.03]),
+        Control::Buy | Control::Dispatch | Control::PickTrain => {
+            place("TrainBuy", 11002, [0.2706, 0.7608, 0.0906, 0.0617])
+        }
+        Control::LeaveTrain => place("TrainBuy", 11003, [0.3819, 0.7608, 0.0906, 0.0617]),
+        Control::RemoveStop => place("TrainBuy", 11011, [0.4781, 0.6617, 0.0819, 0.0458]),
+        Control::AddNext => place("TrainBuy", 11010, [0.3856, 0.6617, 0.0819, 0.0458]),
+        Control::Closed(Closed::Cargo) => {
+            place("TrainBuy", 11012, [0.5706, 0.6617, 0.0819, 0.0458])
+        }
+        Control::Map(by) => match by {
+            MapMove::In => place("TrainBuy", 11008, [0.3787, 0.0883, 0.0144, 0.0383]),
+            MapMove::Out => place("TrainBuy", 11009, [0.3863, 0.08, 0.0275, 0.0208]),
+            MapMove::North => place("TrainBuy", 10300, [0.3787, 0.4133, 0.0325, 0.0183]),
+            MapMove::South => place("TrainBuy", 10301, [0.3787, 0.4442, 0.0325, 0.0183]),
+            MapMove::East => place("TrainBuy", 10302, [0.3988, 0.4167, 0.0137, 0.0433]),
+            MapMove::West => place("TrainBuy", 10303, [0.3763, 0.4167, 0.0137, 0.0433]),
+        },
+        // The pane's own close tab.
+        Control::Tool(Tool::Select) => {
+            place("StationDetail", 46009, [0.4194, 0.6708, 0.0188, 0.0258])
+        }
+        _ => None,
+    }
+}
+
+/// What a control without art shows.
+pub(super) fn label(control: Control) -> &'static str {
+    match control {
+        Control::Tool(Tool::Select) => "X",
+        Control::Tool(Tool::Track) => "+Track",
+        Control::Tool(Tool::Station) => "+Depot",
+        Control::Tool(Tool::Train) => "+Train",
+        Control::Closed(closed) => match closed {
+            Closed::Companies => "Firms",
+            Closed::CompanyDetail => "Firm",
+            Closed::Stock => "Stock",
+            Closed::Overview => "World",
+            Closed::Ledger => "$",
+            Closed::VerySlow => "1",
+            Closed::Slow => "2",
+            Closed::Fast => "4",
+            Closed::VeryFast => "5",
+            Closed::Settings => "Settings",
+            Closed::Resign => "Resign",
+            Closed::DoubleTrack => "Double",
+            Closed::Bulldoze => "Bulldoze",
+            Closed::WoodenBridge => "Wood",
+            Closed::StoneBridge => "Stone",
+            Closed::MediumStation => "Medium",
+            Closed::LargeStation => "Large",
+            Closed::ServiceTower => "Tower",
+            Closed::Maintenance => "Shed",
+            Closed::OtherBuilding => "Other",
+            Closed::FlexibleHeading => "Flexible",
+            Closed::Cargo => "Cargo",
+        },
+        Control::Only(Only::SingleTrack) => "Single",
+        Control::Only(Only::SmallStation) => "Small",
+        Control::Only(Only::LockedHeading) => "Locked",
+        Control::Clock { paused: true } => "||",
+        Control::Clock { paused: false } => ">",
+        Control::View(Projection::Planar) => "2D",
+        Control::View(Projection::ThreeD) => "3D",
+        Control::Camera(camera) => match camera {
+            super::Camera::MapLeft => "<",
+            super::Camera::MapRight => ">",
+            super::Camera::ZoomIn => "+",
+            super::Camera::ZoomOut => "-",
+            super::Camera::Lower => "v",
+            super::Camera::Raise => "^",
+            super::Camera::Reset => "Reset",
+        },
+        Control::File => "File",
+        Control::CloseFile => "Cancel",
+        Control::Quit => "Quit",
+        Control::Briefing => "Briefing",
+        Control::Start => "Start",
+        Control::TurnStation(steps) => {
+            if steps < 0 {
+                "<"
+            } else {
+                ">"
+            }
+        }
+        Control::Commit => "Finish",
+        Control::Cancel => "Cancel",
+        Control::Undo => "Undo",
+        Control::Route => "Route",
+        Control::Save => "Save",
+        Control::Reopen => "Load",
+        Control::Continue => "Continue",
+        Control::Buy => "Buy",
+        Control::PickTrain => "New stops",
+        Control::RemoveStop => "Remove",
+        Control::ClearStops => "Clear stops",
+        Control::AddNext => "+ Stop",
+        Control::Dispatch => "Dispatch",
+        Control::FocusTrain => "Find train",
+        Control::Follow => "Follow",
+        Control::LeaveTrain => "Cancel",
+        Control::List(List::Stations) => "Depots",
+        Control::List(List::Trains) => "Trains",
+        Control::Expand(up) => {
+            if up {
+                "^"
+            } else {
+                "v"
+            }
+        }
+        Control::Scroll(rows) => {
+            if rows < 0 {
+                "^"
+            } else {
+                "v"
+            }
+        }
+        Control::Map(by) => match by {
+            MapMove::In => "+",
+            MapMove::Out => "-",
+            MapMove::North => "^",
+            MapMove::South => "v",
+            MapMove::East => ">",
+            MapMove::West => "<",
+        },
+        // Their names are the session's.
+        Control::Focus(_) | Control::AddStop(_) | Control::Station(_) => "",
+    }
+}
+
+/// What a control does here: its name, and what a click does. With an
+/// installation the name is the first line of the original's own help.
+pub(super) fn help(control: Control) -> (&'static str, &'static str) {
+    const NOT_YET: &str = "Not in this version.";
+    match control {
+        Control::Tool(Tool::Select) => (
+            "Close this pane",
+            "Go back to the objective. What is built stays. (F1)",
+        ),
+        Control::Tool(Tool::Track) => (
+            "Lay track",
+            "Join two stations with Route, or click points on the map. (F2)",
+        ),
+        Control::Tool(Tool::Station) => (
+            "Build station",
+            "Point at dry ground near a town, turn the station with the dial, and click. (F4)",
+        ),
+        Control::Tool(Tool::Train) => (
+            "Add train",
+            "Buy a train, choose its stops and send it off. (F3)",
+        ),
+        Control::Closed(closed) => (
+            match closed {
+                Closed::Companies => "View companies",
+                Closed::CompanyDetail => "Company detail",
+                Closed::Stock => "Stock market",
+                Closed::Overview => "Overview mode",
+                Closed::Ledger => "View ledger",
+                Closed::VerySlow => "Very slow",
+                Closed::Slow => "Slow",
+                Closed::Fast => "Fast",
+                Closed::VeryFast => "Very fast",
+                Closed::Settings => "Settings",
+                Closed::Resign => "Resign",
+                Closed::DoubleTrack => "Lay double track",
+                Closed::Bulldoze => "Bulldoze",
+                Closed::WoodenBridge => "Wooden bridges",
+                Closed::StoneBridge => "Stone bridges",
+                Closed::MediumStation => "Medium station",
+                Closed::LargeStation => "Large station",
+                Closed::ServiceTower => "Service tower",
+                Closed::Maintenance => "Maintenance facility",
+                Closed::OtherBuilding => "Other buildings",
+                Closed::FlexibleHeading => "Flexible heading",
+                Closed::Cargo => "Adjust the cargo",
+            },
+            match closed {
+                Closed::VerySlow | Closed::Slow | Closed::Fast | Closed::VeryFast => {
+                    "Not in this version: the clock is paused or runs at one speed."
+                }
+                Closed::DoubleTrack => "Not in this version: track is single.",
+                Closed::Bulldoze => "Not in this version: Undo takes back the last build.",
+                Closed::WoodenBridge | Closed::StoneBridge => {
+                    "Not in this version: track keeps to dry ground."
+                }
+                Closed::MediumStation | Closed::LargeStation => {
+                    "Not in this version: every station has one size."
+                }
+                Closed::FlexibleHeading => {
+                    "Not in this version: a station stands as the dial shows."
+                }
+                Closed::Cargo => "Not in this version: the train keeps the cars it is bought with.",
+                _ => NOT_YET,
+            },
+        ),
+        Control::Only(Only::SingleTrack) => {
+            ("Lay single track", "The one kind of track in this version.")
+        }
+        Control::Only(Only::SmallStation) => (
+            "Place a small station",
+            "The one size in this version. It serves towns inside the ring.",
+        ),
+        Control::Only(Only::LockedHeading) => (
+            "Locked",
+            "The station stands exactly as the dial shows. Click the dial to turn it.",
+        ),
+        Control::Clock { paused: true } => (
+            "Pause",
+            "Stop the clock. You can build and plan while it is stopped. (P)",
+        ),
+        Control::Clock { paused: false } => ("Run", "Run the clock at its one speed. (P)"),
+        Control::View(Projection::Planar) => {
+            ("Plan view", "Show the map from above, north up. (V)")
+        }
+        Control::View(Projection::ThreeD) => ("3D view", "Show the world in three dimensions. (V)"),
+        Control::Camera(camera) => match camera {
+            super::Camera::MapLeft => (
+                "Rotate the map counterclockwise",
+                "Or drag with the right button. (E)",
+            ),
+            super::Camera::MapRight => (
+                "Rotate the map clockwise",
+                "Or drag with the right button. (Q)",
+            ),
+            super::Camera::ZoomIn => ("Zoom in", "Or turn the wheel over the map. (+)"),
+            super::Camera::ZoomOut => ("Zoom out", "Or turn the wheel over the map. (-)"),
+            super::Camera::Lower => ("Lower the camera", "Look along the ground. (F)"),
+            super::Camera::Raise => ("Raise the camera", "Look down on the ground. (R)"),
+            super::Camera::Reset => (
+                "Reset the view",
+                "Go back to the town you chose last, at the usual height and distance.",
+            ),
+        },
+        Control::File => ("File options", "Load, save, read the briefing or quit."),
+        Control::CloseFile => ("Cancel", "Close this menu and change nothing."),
+        Control::Quit => (
+            "Quit",
+            "Save this railway and close the window. Continue finds it again.",
+        ),
+        Control::Briefing => (
+            "View the scenario briefing",
+            "Read what is asked for, and by when.",
+        ),
+        Control::Start => (
+            "Start",
+            "Close the briefing. The clock stays paused until you run it.",
+        ),
+        Control::Focus(_) => ("Find this town", "Move the view to it. Nothing is built."),
+        Control::TurnStation(steps) => {
+            if steps < 0 {
+                ("Turn the station left", "By 45 degrees. (G)")
+            } else {
+                ("Turn the station right", "By 45 degrees. (T)")
+            }
+        }
+        Control::Commit => (
+            "Finish the path",
+            "Build the drafted track up to its last point. (Enter)",
+        ),
+        Control::Cancel => (
+            "Drop the draft",
+            "Nothing is built and nothing is removed. (Esc)",
+        ),
+        Control::Undo => (
+            "Undo last placement",
+            "Take back the last station or track you built. (Ctrl+Z)",
+        ),
+        Control::Route => (
+            "Route between the towns",
+            "This client's own shortcut: lay the whole line between the two stations. (L)",
+        ),
+        Control::Save => ("Save", "Keep this railway as it is now. (S)"),
+        Control::Reopen => (
+            "Load",
+            "Go back to this railway as it was last kept. One saved railway belongs to a window.",
+        ),
+        Control::Continue => ("Continue", "Close this and keep playing."),
+        Control::Buy => (
+            "Buy",
+            "The train is yours at once, even if you do not send it off now. (B)",
+        ),
+        Control::PickTrain => (
+            "Give it new stops",
+            "Choose a new list of stops for your train.",
+        ),
+        Control::AddStop(_) => (
+            "Add this stop",
+            "Put this station at the end of the train's list.",
+        ),
+        Control::RemoveStop => ("Remove the last stop", "The train stays yours. (Backspace)"),
+        Control::ClearStops => ("Clear the stops", "The train stays yours."),
+        Control::AddNext => (
+            "Add a station",
+            "Put the next station not yet listed at the end of the stops.",
+        ),
+        Control::Dispatch => (
+            "Dispatch",
+            "Send the train to its stops, in the order listed. (D)",
+        ),
+        Control::FocusTrain => ("Find your train", "Move the view to it."),
+        Control::Follow => (
+            "Follow your train",
+            "Keep it in the middle of the view. Drag the map to let it go.",
+        ),
+        Control::LeaveTrain => (
+            "Cancel",
+            "Close this window. A train you bought stays yours; its drafted stops are dropped.",
+        ),
+        Control::List(List::Stations) => (
+            "View stations",
+            "List your stations. Click one to go to it.",
+        ),
+        Control::List(List::Trains) => {
+            ("View trains", "See your train, its stops and where it is.")
+        }
+        Control::Station(_) => (
+            "Go to this station",
+            "See it, the ground it covers and the towns it serves. Nothing is built.",
+        ),
+        Control::Expand(true) => ("Expand this list", "Show more rows."),
+        Control::Expand(false) => ("Reduce this list", "Back to its normal size."),
+        Control::Scroll(_) => ("Scroll the list", "One row at a time."),
+        Control::Map(by) => match by {
+            MapMove::In => ("Zoom in", "This map only: the world's view stays."),
+            MapMove::Out => ("Zoom out", "This map only: the world's view stays."),
+            _ => ("Move this map", "The world's view stays."),
+        },
+    }
+}

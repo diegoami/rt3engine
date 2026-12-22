@@ -1,0 +1,1169 @@
+//! Draws the window's controls: the original's pictures where the skin has
+//! them, and the same layout in plain shapes and words where it does not.
+
+use raster2d::{Frame, Rgb};
+
+use super::places::{self, Closed, Only};
+use super::{Camera, Chrome, ChromeState, Control, Overview, Pane, Placed, Rect, Region};
+use super::{BRIEFING_NEXT, SHEET_BOTTOM, SHEET_TOP};
+use crate::skin::Face;
+use crate::text;
+use client_core::Tool;
+
+/// The words' inks: on the felt, a note, a refusal, a success, and the
+/// original's help strip and radar figures.
+pub(super) const INK: Rgb = [238, 236, 214];
+pub(super) const NOTE: Rgb = [255, 222, 130];
+pub(super) const REFUSED: Rgb = [255, 132, 116];
+pub(super) const KEPT: Rgb = [132, 226, 150];
+pub(super) const MUTED: Rgb = [172, 186, 170];
+const HELP_INK: Rgb = [208, 200, 186];
+const FIGURE: Rgb = [36, 196, 48];
+pub(super) const DARK: Rgb = [38, 28, 12];
+/// The plain look: wood, felt, a brass button and its edge.
+pub(super) const WOOD: Rgb = [64, 38, 26];
+pub(super) const WOOD_EDGE: Rgb = [28, 16, 10];
+pub(super) const FELT: Rgb = [24, 78, 48];
+pub(super) const BRASS: Rgb = [214, 192, 112];
+const BRASS_DOWN: Rgb = [170, 146, 74];
+pub(super) const GLASS: Rgb = [6, 8, 8];
+const LAMP_OFF: Rgb = [58, 70, 60];
+const FOOTPRINT: Rgb = [250, 250, 240];
+const TOWN: Rgb = [236, 236, 236];
+const STATION: Rgb = [255, 206, 84];
+const CHOSEN_EDGE: Rgb = [226, 232, 206];
+
+/// The bag of the game window, and the images in it drawn without a
+/// control: the two bodies of the strip, the close tab, and the list
+/// arrows that raise and lower the camera.
+const GAME: &str = "GameWindow.imb";
+const MAIN_LEFT: usize = 0;
+const MAIN_RIGHT: usize = 1;
+const CLOSE_TAB: usize = 130;
+const ARROW_UP: usize = 50;
+const ARROW_DOWN: usize = 52;
+const EXPAND_TAB: usize = 60;
+const FELT_SHEET: usize = 65;
+/// The blank button of the file menu, down and up, which carries this
+/// client's own words.
+const BLANK: (&str, usize, usize) = ("FileOpt.imb", 1, 2);
+/// The picture of the station this version builds.
+const STATION_PICTURE: &str = "2DClpbrdStationSml.imb";
+/// How far the station's picture shows, `[x, y, w, h]` of the board: the
+/// opening of the pane's art.
+const PANE_CORNER: [f64; 4] = [0.3994, 0.6967, 0.0, 0.0];
+
+/// How a control is drawn beside its picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Look {
+    active: bool,
+    hovered: bool,
+    pressed: bool,
+}
+
+/// Mixes a rectangle of the frame toward a colour, by `share` of 256.
+fn wash(frame: &mut Frame, rect: Rect, colour: Rgb, share: u32) {
+    let (width, height) = (i64::from(frame.width), i64::from(frame.height));
+    for y in rect.y.max(0)..rect.bottom().min(height) {
+        for x in rect.x.max(0)..rect.right().min(width) {
+            let at = ((y * width + x) * 4) as usize;
+            for (under, over) in frame.rgba[at..at + 3].iter_mut().zip(colour) {
+                let mixed = u32::from(*under) * (256 - share) + u32::from(over) * share;
+                *under = (mixed >> 8) as u8;
+            }
+        }
+    }
+}
+
+pub(super) fn fill(frame: &mut Frame, r: Rect, colour: Rgb) {
+    text::rect(frame, r.x, r.y, r.w, r.h, colour);
+}
+
+/// A rectangle's edge, one pixel wide.
+pub(super) fn edge(frame: &mut Frame, r: Rect, colour: Rgb) {
+    text::rect(frame, r.x, r.y, r.w, 1, colour);
+    text::rect(frame, r.x, r.bottom() - 1, r.w, 1, colour);
+    text::rect(frame, r.x, r.y, 1, r.h, colour);
+    text::rect(frame, r.right() - 1, r.y, 1, r.h, colour);
+}
+
+impl Chrome {
+    /// The window's frame: the world's frame in the viewport, with the
+    /// controls around it and the sheets over it.
+    pub fn compose(&self, world: &Frame, state: &ChromeState) -> Frame {
+        let mut frame = Frame::new(self.width, self.height, WOOD);
+        let v = self.viewport;
+        let rows = v.h.min(i64::from(world.height));
+        let cols = v.w.min(i64::from(world.width)) as usize * 4;
+        for row in 0..rows {
+            let from = (row * i64::from(world.width)) as usize * 4;
+            let to = ((v.y + row) * i64::from(self.width) + v.x) as usize * 4;
+            frame.rgba[to..to + cols].copy_from_slice(&world.rgba[from..from + cols]);
+        }
+        self.draw(&mut frame, state);
+        frame
+    }
+
+    /// Draws the bar, the strip, the pane and the sheets into a frame of
+    /// the window's size, over whatever is there.
+    pub fn draw(&self, frame: &mut Frame, state: &ChromeState) {
+        self.draw_pointer_note(frame);
+        self.draw_banner(frame);
+        self.draw_bodies(frame);
+        if let Some(overview) = &self.overview {
+            self.draw_overview(frame, overview, state);
+        }
+        for (place, words) in [(&places::DATE, &state.date), (&places::CASH, &state.cash)] {
+            if let Some(words) = words {
+                // A month has three letters here, as in the original.
+                let words = match words.split_once(' ') {
+                    Some((month, year)) if month.len() > 3 && year.len() == 4 => {
+                        format!("{} {year}", &month[..3])
+                    }
+                    _ => words.clone(),
+                };
+                self.centred(frame, Face::Body, &words, self.of_place(place), FIGURE);
+            }
+        }
+        self.draw_pane(frame, state);
+        for placed in self
+            .bar()
+            .into_iter()
+            .chain(
+                places::STRIP
+                    .into_iter()
+                    .filter_map(|control| self.bound(control, (0, 0))),
+            )
+            .chain(self.activity_controls())
+        {
+            self.draw_control(frame, &placed, state);
+        }
+        // The chosen tool's edge, over the neighbours' pictures.
+        if let Some(tool) = self
+            .bound(Control::Tool(self.tool), (0, 0))
+            .filter(|_| self.tool != Tool::Select)
+        {
+            let r = tool.rect;
+            edge(frame, r, CHOSEN_EDGE);
+            edge(
+                frame,
+                Rect {
+                    x: r.x + 1,
+                    y: r.y + 1,
+                    w: r.w - 2,
+                    h: r.h - 2,
+                },
+                CHOSEN_EDGE,
+            );
+        }
+        self.draw_next(frame, state);
+        self.draw_help(frame, state);
+        self.draw_train_window(frame);
+        for placed in self.train_controls() {
+            // A marker is drawn on the map itself.
+            if placed.label.is_empty() {
+                continue;
+            }
+            self.draw_control(frame, &placed, state);
+        }
+        self.draw_sheets(frame, state);
+    }
+
+    /// Words in the middle of a rectangle, on one line.
+    fn centred(&self, frame: &mut Frame, face: Face, words: &str, r: Rect, ink: Rgb) {
+        let w = self.skin.width(&self.board, face, words);
+        let line = self.skin.line(&self.board, face);
+        let at = (r.x + ((r.w - w) / 2).max(0), r.y + (r.h - line) / 2);
+        self.skin
+            .write(frame, &self.board, face, words, at, ink, r.right());
+    }
+
+    /// The guide bar, and the strip's bodies under everything in them.
+    fn draw_bodies(&self, frame: &mut Frame) {
+        let (w, h) = (i64::from(self.width), i64::from(self.height));
+        let v = self.viewport;
+        text::rect(frame, 0, 0, w, v.y, WOOD);
+        text::rect(frame, 0, v.y - 1, w, 1, WOOD_EDGE);
+        text::rect(frame, 0, v.bottom(), w, h - v.bottom(), WOOD);
+        let right = self.board.place([0.425, 0.6867, 0.0, 0.0]);
+        let left = self.board.place([0.0, 0.5833, 0.0, 0.0]);
+        let drawn = self.skin.image(
+            frame,
+            &self.board,
+            (GAME, MAIN_RIGHT),
+            (right[0], right[1]),
+            None,
+        ) && self.skin.image(
+            frame,
+            &self.board,
+            (GAME, MAIN_LEFT),
+            (left[0], left[1]),
+            None,
+        );
+        if !drawn {
+            for place in &places::SOLID {
+                fill(frame, self.of_place(place), WOOD);
+            }
+            fill(frame, self.pane(), FELT);
+            edge(frame, self.pane(), WOOD_EDGE);
+            fill(frame, self.of_place(&places::RADAR), GLASS);
+            fill(frame, self.of_place(&places::DATE), GLASS);
+            fill(frame, self.of_place(&places::CASH), GLASS);
+        }
+    }
+
+    /// How a control looks now.
+    fn look(&self, control: Control, state: &ChromeState) -> Look {
+        let active = match control {
+            Control::Tool(Tool::Select) => false,
+            Control::Tool(tool) => state.tool == tool,
+            Control::Clock { paused } => state.paused == paused,
+            Control::View(projection) => state.projection == projection,
+            Control::File => self.file,
+            Control::Focus(index) => self.selected == Some(index),
+            Control::Only(_) => true,
+            Control::Follow => self.railway.following,
+            Control::Station(id) => self.inspected == Some(id),
+            _ => false,
+        };
+        Look {
+            active,
+            hovered: self.hover == Some(control),
+            pressed: self.pressed == Some(Region::Control(control)),
+        }
+    }
+
+    /// Whether the pane's own art shows the control, so that only its
+    /// state is drawn over it. The dial is drawn with the pane, with an
+    /// installation and without.
+    fn in_the_art(&self, control: Control) -> bool {
+        if matches!(control, Control::TurnStation(_)) {
+            return true;
+        }
+        self.skin.installed()
+            && matches!(
+                control,
+                Control::Only(_)
+                    | Control::Closed(
+                        Closed::FlexibleHeading
+                            | Closed::WoodenBridge
+                            | Closed::StoneBridge
+                            | Closed::DoubleTrack
+                            | Closed::Bulldoze
+                            | Closed::MediumStation
+                            | Closed::LargeStation
+                            | Closed::ServiceTower
+                            | Closed::Maintenance
+                            | Closed::OtherBuilding
+                    )
+            )
+    }
+
+    fn draw_control(&self, frame: &mut Frame, placed: &Placed, state: &ChromeState) {
+        let look = self.look(placed.control, state);
+        let r = placed.rect;
+        if self.in_the_art(placed.control) {
+            self.draw_state(frame, placed, look);
+            // The two words under the dial are written, not painted.
+            let ink = match placed.control {
+                Control::Only(Only::LockedHeading) => INK,
+                Control::Closed(Closed::FlexibleHeading) => MUTED,
+                _ => return,
+            };
+            self.centred(frame, Face::Body, &placed.label, r, ink);
+            return;
+        }
+        if let Control::Station(id) = placed.control {
+            self.draw_station_row(frame, id, r, look);
+            return;
+        }
+        if let Control::Focus(index) = placed.control {
+            self.button(frame, placed, look);
+            // The lamp of a served town: lit, and with a ring when not.
+            let served = state.guide.served.get(index).copied().unwrap_or(false);
+            self.lamp(frame, r.x + r.h / 2, r.y + r.h / 2, served);
+            return;
+        }
+        // The clock's lamp of the state it is in is the one that is down;
+        // the other controls are down while they are held.
+        let down = look.pressed || (look.active && matches!(placed.control, Control::Clock { .. }));
+        let art = match placed.control {
+            Control::Scroll(rows) => {
+                let arrow = if rows < 0 { ARROW_UP } else { ARROW_DOWN };
+                self.game_image(frame, arrow + usize::from(down), r)
+            }
+            Control::Camera(camera) => match camera {
+                Camera::MapRight => self.game_control(frame, 2043, r, down),
+                Camera::MapLeft => self.game_control(frame, 2044, r, down),
+                Camera::ZoomIn => self.game_control(frame, 2045, r, down),
+                Camera::ZoomOut => self.game_control(frame, 2046, r, down),
+                Camera::Raise => self.game_image(frame, ARROW_UP + usize::from(down), r),
+                Camera::Lower => self.game_image(frame, ARROW_DOWN + usize::from(down), r),
+                Camera::Reset => false,
+            },
+            control => places::original(control).is_some_and(|place| {
+                self.skin.control(
+                    frame,
+                    &self.board,
+                    (place.window, place.id),
+                    r.array(),
+                    down,
+                )
+            }),
+        };
+        if !art {
+            self.button(frame, placed, look);
+            return;
+        }
+        if places::FILE.contains(&placed.control)
+            || matches!(
+                placed.control,
+                Control::Buy | Control::Dispatch | Control::PickTrain | Control::LeaveTrain
+            )
+        {
+            self.centred(frame, Face::Body, &placed.label, r, DARK);
+        }
+        self.draw_state(frame, placed, look);
+    }
+
+    fn game_control(&self, frame: &mut Frame, id: u16, r: Rect, down: bool) -> bool {
+        self.skin
+            .control(frame, &self.board, ("Game", id), r.array(), down)
+    }
+
+    fn game_image(&self, frame: &mut Frame, index: usize, r: Rect) -> bool {
+        self.skin.image(
+            frame,
+            &self.board,
+            (GAME, index),
+            (r.x, r.y),
+            Some((r.w, r.h)),
+        )
+    }
+
+    /// What a control's state adds to its picture: a closed one is
+    /// darkened, a chosen one is lit with a pale edge, and the one under
+    /// the pointer is a little lighter.
+    fn draw_state(&self, frame: &mut Frame, placed: &Placed, look: Look) {
+        let r = placed.rect;
+        if placed.control.is_closed() {
+            wash(frame, r, WOOD_EDGE, 120);
+        } else if matches!(placed.control, Control::Only(_)) {
+            wash(frame, r, CHOSEN_EDGE, 60);
+            edge(frame, r, CHOSEN_EDGE);
+        }
+        if look.hovered {
+            wash(
+                frame,
+                r,
+                [255, 250, 220],
+                if look.pressed { 20 } else { 44 },
+            );
+        }
+    }
+
+    /// A button of this client's own: the file menu's blank button with
+    /// words on it, or a plain one.
+    fn button(&self, frame: &mut Frame, placed: &Placed, look: Look) {
+        let r = placed.rect;
+        let (bag, down, up) = BLANK;
+        let sunk = look.pressed || look.active;
+        let index = if sunk { down } else { up };
+        let size = Some((r.w, r.h));
+        if !self
+            .skin
+            .image(frame, &self.board, (bag, index), (r.x, r.y), size)
+        {
+            fill(frame, r, if sunk { BRASS_DOWN } else { BRASS });
+            edge(frame, r, WOOD_EDGE);
+        }
+        let mut words = r;
+        if matches!(placed.control, Control::Focus(_)) {
+            words.x += r.h * 3 / 4;
+            words.w -= r.h * 3 / 4;
+        }
+        self.centred(frame, Face::Body, &placed.label, words, DARK);
+        if look.active {
+            edge(frame, r, CHOSEN_EDGE);
+        }
+        self.draw_state(frame, placed, Look { ..look });
+    }
+
+    /// A lamp: a lit disc, or a dark one with a ring.
+    fn lamp(&self, frame: &mut Frame, x: i64, y: i64, lit: bool) {
+        let radius = self.art(10.0).max(3);
+        for row in -radius..=radius {
+            for col in -radius..=radius {
+                let far = row * row + col * col;
+                if far > radius * radius {
+                    continue;
+                }
+                let ring = far > (radius - 1) * (radius - 1);
+                let colour = match (ring, lit) {
+                    (true, _) => WOOD_EDGE,
+                    (false, true) => KEPT,
+                    (false, false) => LAMP_OFF,
+                };
+                text::rect(frame, x + col, y + row, 1, 1, colour);
+            }
+        }
+        if lit {
+            // A tick, so that the lamp is read without its colour.
+            line(frame, WHOLE, (x - 2, y), (x - 1, y + 2), WOOD_EDGE);
+            line(frame, WHOLE, (x - 1, y + 2), (x + 2, y - 2), WOOD_EDGE);
+        }
+    }
+
+    /// What to do next, in the guide bar between the towns and the
+    /// camera's buttons.
+    fn draw_next(&self, frame: &mut Frame, state: &ChromeState) {
+        let bar = self.bar();
+        let left = bar
+            .iter()
+            .filter(|placed| matches!(placed.control, Control::Focus(_)))
+            .map(|placed| placed.rect.right())
+            .max()
+            .unwrap_or(0)
+            + self.art(20.0);
+        let right = bar
+            .iter()
+            .filter(|placed| !matches!(placed.control, Control::Focus(_)))
+            .map(|placed| placed.rect.x)
+            .min()
+            .unwrap_or(left)
+            - self.art(12.0);
+        let line = self.skin.line(&self.board, Face::Body);
+        self.skin.write(
+            frame,
+            &self.board,
+            Face::Body,
+            &state.guide.next,
+            (left, (self.viewport.y - line) / 2),
+            NOTE,
+            right,
+        );
+    }
+
+    /// The pane: the objective, or the selected tool's.
+    fn draw_pane(&self, frame: &mut Frame, state: &ChromeState) {
+        let corner = self.board.place(PANE_CORNER);
+        let corner = (corner[0], corner[1]);
+        match self.showing() {
+            Pane::Objective | Pane::Draft => self.draw_objective(frame, state),
+            Pane::Stations => self.draw_station_list(frame),
+            Pane::Service => self.draw_service(frame),
+            Pane::Station => {
+                self.skin
+                    .image(frame, &self.board, ("StationPlace.imb", 0), corner, None);
+                let picture = self.of_place(&places::PICTURE);
+                self.skin.image(
+                    frame,
+                    &self.board,
+                    (STATION_PICTURE, 0),
+                    (picture.x, picture.y),
+                    Some((picture.w, picture.h)),
+                );
+                self.draw_dial(frame, state);
+            }
+            Pane::Track => {
+                // The body with its two bridge kinds.
+                self.skin
+                    .image(frame, &self.board, ("tracklay.imb", 0), corner, None);
+                for (index, at) in [
+                    (6, [0.5375, 0.7425]),
+                    (7, [0.5375, 0.8558]),
+                    (5, [0.5362, 0.8183]),
+                ] {
+                    let at = self.board.place([at[0], at[1], 0.0, 0.0]);
+                    self.skin.image(
+                        frame,
+                        &self.board,
+                        ("tracklay.imb", index),
+                        (at[0], at[1]),
+                        None,
+                    );
+                }
+            }
+        }
+        {
+            if let Some(tab) = self.close_tab() {
+                self.skin
+                    .image(frame, &self.board, (GAME, CLOSE_TAB), (tab.x, tab.y), None);
+            }
+            let room = self.words_rect();
+            let line = self.skin.line(&self.board, Face::Body);
+            let words = if matches!(self.showing(), Pane::Station | Pane::Track) {
+                self.activity_text()
+            } else {
+                Vec::new()
+            };
+            for (index, (words, ink)) in words.iter().enumerate() {
+                let at = (room.x, room.y + index as i64 * line);
+                self.skin.write(
+                    frame,
+                    &self.board,
+                    Face::Body,
+                    words,
+                    at,
+                    *ink,
+                    room.right(),
+                );
+            }
+        }
+        // The strip's lower edge covers what a pane draws over it.
+        if self.skin.installed() {
+            let help = self.of_place(&places::HELP);
+            let right = self.board.place([0.425, 0.6867, 1.0, 1.0]);
+            self.skin.strip(
+                frame,
+                &self.board,
+                (GAME, MAIN_RIGHT),
+                (right[0], right[1]),
+                help.y - self.art(6.0),
+            );
+        }
+    }
+
+    /// The stations' list, under its rows; tall, it stands over the world.
+    fn draw_station_list(&self, frame: &mut Frame) {
+        if self.tall() {
+            let room = self.of_place(&places::TALL);
+            let felt = Rect {
+                h: self.pane().y - room.y + self.art(4.0),
+                ..room
+            };
+            if !self.game_image(frame, FELT_SHEET, felt) {
+                fill(frame, felt, FELT);
+            }
+            edge(frame, felt, WOOD_EDGE);
+        }
+        if let Some(tab) = self.expand_tab() {
+            self.skin
+                .image(frame, &self.board, (GAME, EXPAND_TAB), (tab.x, tab.y), None);
+        }
+        if self.railway.stations.is_empty() {
+            let words = "You have no station yet. Build one with the station hammer.";
+            self.paragraphs(frame, self.pane(), &[(words.to_string(), MUTED)]);
+        }
+    }
+
+    /// One station of the list: its name, and what it serves and joins.
+    fn draw_station_row(&self, frame: &mut Frame, id: usize, r: Rect, look: Look) {
+        let stations = &self.railway.stations;
+        let Some(station) = stations.iter().find(|station| station.id == id) else {
+            return;
+        };
+        if look.active {
+            wash(frame, r, CHOSEN_EDGE, 50);
+            edge(frame, r, CHOSEN_EDGE);
+        } else {
+            text::rect(frame, r.x, r.bottom(), r.w, 1, WOOD);
+        }
+        if look.hovered {
+            wash(frame, r, [255, 250, 220], 30);
+        }
+        let line = self.skin.line(&self.board, Face::Body);
+        let serves = if station.serves.is_empty() {
+            "Serves no town".to_string()
+        } else {
+            format!("Serves {}", station.serves.join(", "))
+        };
+        let track = if station.joined {
+            "track reaches it"
+        } else {
+            "no track yet"
+        };
+        let x = r.x + self.art(12.0);
+        for (index, (words, ink)) in [
+            (station.name.clone(), INK),
+            (format!("{serves}; {track}"), MUTED),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let at = (x, r.y + self.art(3.0) + index as i64 * line);
+            self.skin
+                .write(frame, &self.board, Face::Body, &words, at, ink, r.right());
+        }
+    }
+
+    /// The active service: the train, what it is doing, and its stops in
+    /// order, the current one marked. A new draft is never shown here.
+    fn draw_service(&self, frame: &mut Frame) {
+        let railway = &self.railway;
+        let [x, _, w, _] = self.board.place([0.41, 0.0, 0.29, 0.0]);
+        let room = Rect {
+            x,
+            w,
+            ..self.pane()
+        };
+        let mut lines = Vec::new();
+        match (&railway.status, railway.owned) {
+            (Some(status), _) => {
+                lines.push((status.clone(), NOTE));
+                lines.push((railway.consist.clone(), MUTED));
+                for (index, stop) in railway.route.iter().enumerate() {
+                    let mark = if stop.current { "> " } else { "   " };
+                    let ink = if stop.current { INK } else { MUTED };
+                    lines.push((format!("{mark}{}) {}", index + 1, stop.name), ink));
+                }
+                if railway.following {
+                    lines.push(("The view follows it.".to_string(), KEPT));
+                }
+            }
+            (None, Some(train)) => {
+                lines.push((format!("Train {train} is yours"), NOTE));
+                lines.push((railway.consist.clone(), MUTED));
+                lines.push(("It has no route: give it new stops.".to_string(), INK));
+            }
+            (None, None) => lines.push((
+                "You have no train yet. Buy one with the train hammer.".to_string(),
+                MUTED,
+            )),
+        }
+        self.paragraphs(frame, room, &lines);
+    }
+
+    /// The station's dial: its axis as the view shows it, its front end
+    /// marked.
+    fn draw_dial(&self, frame: &mut Frame, state: &ChromeState) {
+        let dial = self.of_place(&places::DIAL);
+        if !self.skin.installed() {
+            fill(frame, dial, GLASS);
+            edge(frame, dial, BRASS);
+        }
+        let Some((dx, dy)) = state.needle else {
+            return;
+        };
+        let length = dx.hypot(dy).max(1e-9);
+        let radius = dial.h.min(dial.w) as f64 * 0.36;
+        let (dx, dy) = (dx / length * radius, dy / length * radius);
+        let (cx, cy) = dial.centre();
+        let at = |t: f64, side: f64| {
+            (
+                (cx + dx * t - dy / radius * side).round() as i64,
+                (cy + dy * t + dx / radius * side).round() as i64,
+            )
+        };
+        for side in -2..=2 {
+            let side = f64::from(side) * 0.6;
+            line(frame, dial, at(-1.0, side), at(1.0, side), STATION);
+        }
+        for side in [-1.0, 1.0] {
+            line(
+                frame,
+                dial,
+                at(1.0, 0.0),
+                at(0.62, side * radius * 0.3),
+                STATION,
+            );
+        }
+    }
+
+    /// The objective's pane: what is asked for, by when, and what of it is
+    /// done.
+    fn draw_objective(&self, frame: &mut Frame, state: &ChromeState) {
+        let room = self.words_rect();
+        let step = self.skin.line(&self.board, Face::Body);
+        let mut y = room.y;
+        let mut write = |frame: &mut Frame, words: &str, x: i64, ink: Rgb| {
+            self.skin.write(
+                frame,
+                &self.board,
+                Face::Body,
+                words,
+                (x, y),
+                ink,
+                room.right(),
+            );
+            y += step;
+            y - step
+        };
+        let Some(objective) = &state.objective else {
+            write(
+                frame,
+                "No objective: build and run as you like.",
+                room.x,
+                INK,
+            );
+            return;
+        };
+        let title = match &state.scenario {
+            Some(name) => format!("{name} {objective}."),
+            None => objective.clone(),
+        };
+        write(frame, &title, room.x, INK);
+        write(frame, &state.medals.join(", "), room.x, MUTED);
+        let mut steps: Vec<(String, bool)> = self
+            .towns
+            .iter()
+            .zip(&state.guide.served)
+            .map(|(town, served)| {
+                let words = if *served {
+                    format!("{} has a station", town.name)
+                } else {
+                    format!("{} needs a station", town.name)
+                };
+                (words, *served)
+            })
+            .collect();
+        steps.push(if state.guide.joined {
+            ("Track joins them".to_string(), true)
+        } else {
+            ("Track does not join them yet".to_string(), false)
+        });
+        steps.push(match (state.guide.train, state.guide.running) {
+            (_, true) => ("Your train has its route".to_string(), true),
+            (true, false) => ("Your train needs a route".to_string(), false),
+            (false, _) => ("You have no train yet".to_string(), false),
+        });
+        let indent = self.art(36.0);
+        for (words, done) in steps {
+            let ink = if done { INK } else { MUTED };
+            let at = write(frame, &words, room.x + indent, ink);
+            self.lamp(frame, room.x + indent / 2, at + step / 2, done);
+        }
+        if let Some(outcome) = &state.outcome {
+            write(frame, &format!("Outcome: {outcome}"), room.x, NOTE);
+        }
+    }
+
+    /// The help strip: what the pointer is over, else what the last action
+    /// came to, else what the tool or the file menu says.
+    fn draw_help(&self, frame: &mut Frame, state: &ChromeState) {
+        let (title, words) = self.help_text(state);
+        let strip = self.of_place(&places::HELP);
+        let step = self.skin.line(&self.board, Face::Body);
+        let step = step.min(strip.h / 2);
+        for (index, (line, ink)) in [title, words].into_iter().enumerate() {
+            let row = Rect {
+                y: strip.y + index as i64 * step,
+                h: step,
+                ..strip
+            };
+            self.centred(frame, Face::Body, &line, row, ink);
+        }
+    }
+
+    /// The help strip's two lines and their inks.
+    pub(super) fn help_text(&self, state: &ChromeState) -> ((String, Rgb), (String, Rgb)) {
+        let line =
+            |title: &str, words: &str| ((title.to_string(), INK), (words.to_string(), HELP_INK));
+        // What went wrong with a save is said while the pointer is still on
+        // the button that asked for it.
+        let failed = self.file
+            && matches!(
+                self.hover,
+                Some(Control::Save | Control::Reopen | Control::Quit)
+            )
+            && state
+                .files
+                .as_ref()
+                .is_some_and(|files| files.status.is_some() && !files.ok);
+        if let Some(control) = self.hover.filter(|_| !failed) {
+            let (title, words) = places::help(control);
+            if let Control::AddStop(id) | Control::Station(id) = control {
+                return line(&self.railway.name(id), words);
+            }
+            if let Control::Focus(index) = control {
+                if let Some(town) = self.towns.get(index) {
+                    return line(&format!("Find {}", town.name), words);
+                }
+            }
+            // The original's own name for what is the original's.
+            let own = places::original(control)
+                .and_then(|place| self.skin.help(place.window, place.id))
+                .and_then(|help| help.lines().next().map(str::to_string))
+                .filter(|name| name.len() <= 60);
+            return line(own.as_deref().unwrap_or(title), words);
+        }
+        if let Some(files) = state.files.as_ref().filter(|_| self.file) {
+            let status = files.status.clone().unwrap_or_default();
+            let ink = if files.ok || files.status.is_none() {
+                KEPT
+            } else {
+                REFUSED
+            };
+            let words = state
+                .message
+                .clone()
+                .unwrap_or_else(|| format!("This railway is kept in {}.", files.kept_in));
+            return ((status, ink), (words, HELP_INK));
+        }
+        if let Some(message) = &state.message {
+            return ((String::new(), INK), (message.clone(), NOTE));
+        }
+        if let Some(notice) = &self.activity.notice {
+            let next = self.activity.next.clone().unwrap_or_default();
+            return (
+                (format!("Cannot build: {notice}"), REFUSED),
+                (next, HELP_INK),
+            );
+        }
+        match self.showing() {
+            Pane::Stations => return line("Your stations", "Click a row to go to that station."),
+            Pane::Service => {
+                return line(
+                    "Your train",
+                    "Find moves the view to it. Follow keeps it in view.",
+                )
+            }
+            _ => {}
+        }
+        match self.tool {
+            Tool::Select => line("", "Drag to move the map, turn the wheel to zoom. Point at a button to read what it does."),
+            Tool::Station => line("Build station", "Click to build here. Click the dial to turn the station."),
+            Tool::Track => line("Lay track", "Click to start or extend a path, or use Route to join the two towns."),
+            Tool::Train => line("Your train", "Buy it, choose two stops, then Dispatch."),
+        }
+    }
+
+    /// Why the site under the pointer is refused, beside the pointer (P3).
+    fn draw_pointer_note(&self, frame: &mut Frame) {
+        let Some(rect) = self.pointer_note_rect() else {
+            return;
+        };
+        let line = self.skin.line(&self.board, Face::Body);
+        let pad = self.art(8.0);
+        wash(frame, rect, [16, 10, 8], 190);
+        edge(frame, rect, REFUSED);
+        for (index, (words, ink)) in self.pointer_note().iter().enumerate() {
+            let at = (rect.x + pad, rect.y + pad + index as i64 * line);
+            self.skin.write(
+                frame,
+                &self.board,
+                Face::Body,
+                words,
+                at,
+                *ink,
+                rect.right(),
+            );
+        }
+    }
+
+    /// The note's lines: the reason, then the remedy.
+    fn pointer_note(&self) -> Vec<(String, Rgb)> {
+        let Some(notice) = &self.activity.notice else {
+            return Vec::new();
+        };
+        let room = self.art(420.0);
+        let mut lines: Vec<(String, Rgb)> = self
+            .skin
+            .wrap(&self.board, Face::Body, &format!("X  {notice}"), room)
+            .into_iter()
+            .map(|line| (line, REFUSED))
+            .collect();
+        if let Some(next) = &self.activity.next {
+            lines.extend(
+                self.skin
+                    .wrap(&self.board, Face::Body, next, room)
+                    .into_iter()
+                    .map(|line| (line, INK)),
+            );
+        }
+        lines
+    }
+
+    /// Where the note about a refused site stands: beside the pointer and
+    /// whole inside the world's view. `None` while nothing is refused
+    /// there or the pointer is not over the world.
+    pub fn pointer_note_rect(&self) -> Option<Rect> {
+        let (x, y) = self.previous.position?;
+        let (px, py) = (f64::from(x), f64::from(y));
+        if self.captured || self.region_at(px, py).is_some() {
+            return None;
+        }
+        let lines = self.pointer_note();
+        if lines.is_empty() {
+            return None;
+        }
+        let pad = self.art(8.0);
+        let w = lines
+            .iter()
+            .map(|(line, _)| self.skin.width(&self.board, Face::Body, line))
+            .max()?
+            + 2 * pad;
+        let h = lines.len() as i64 * self.skin.line(&self.board, Face::Body) + 2 * pad;
+        let v = self.viewport;
+        let away = self.art(36.0);
+        let (x, y) = (px as i64, py as i64);
+        let left = if x + away + w <= v.right() {
+            x + away
+        } else {
+            x - away - w
+        };
+        let top = if y - away - h >= v.y {
+            y - away - h
+        } else {
+            y + away
+        };
+        Some(Rect {
+            x: left.clamp(v.x, (v.right() - w).max(v.x)),
+            y: top.clamp(v.y, (v.bottom() - h).max(v.y)),
+            w,
+            h,
+        })
+    }
+
+    /// What the clock or the file menu just did, for a moment, over the
+    /// world (U2).
+    fn draw_banner(&self, frame: &mut Frame) {
+        let Some(words) = self.banner() else {
+            return;
+        };
+        let v = self.viewport;
+        let row = Rect {
+            y: v.y + v.h / 5,
+            h: self.skin.line(&self.board, Face::Large),
+            ..v
+        };
+        for (x, y, ink) in [(2, 2, WOOD_EDGE), (0, 0, INK)] {
+            let row = Rect {
+                x: row.x + x,
+                y: row.y + y,
+                ..row
+            };
+            self.centred(frame, Face::Large, words, row, ink);
+        }
+    }
+
+    /// The sheets over the world: the outcome's, the briefing's, and the
+    /// file menu over both.
+    fn draw_sheets(&self, frame: &mut Frame, state: &ChromeState) {
+        if let (Some(sheet), Some(title)) = (self.result_rect(), &self.outcome_title) {
+            let ink = if title.to_lowercase().contains("lost") {
+                REFUSED
+            } else {
+                NOTE
+            };
+            self.draw_frame(frame, sheet);
+            let mut page = self.sheet_page(sheet);
+            let large = self.skin.line(&self.board, Face::Large);
+            self.centred(frame, Face::Large, title, Rect { h: large, ..page }, ink);
+            page.y += large;
+            page.h -= large;
+            let words = [
+                self.outcome_words.clone().unwrap_or_default(),
+                state.objective.clone().unwrap_or_default(),
+            ];
+            self.page(frame, page, &words.map(|words| (words, INK)));
+        }
+        if self.briefing {
+            let sheet = self.briefing_rect();
+            self.draw_frame(frame, sheet);
+            self.page(frame, self.sheet_page(sheet), &self.briefing_words(state));
+        }
+        for placed in self.start().into_iter().chain(self.go_on()) {
+            let look = self.look(placed.control, state);
+            self.button(frame, &placed, look);
+        }
+        if let Some(menu) = self.file_rect() {
+            let at = (menu.x, menu.y);
+            if !self
+                .skin
+                .image(frame, &self.board, ("FileOpt.imb", 0), at, None)
+            {
+                fill(frame, menu, WOOD);
+                edge(frame, menu, BRASS);
+            }
+            let corner = (menu.x - self.board.x as i64, menu.y - self.board.y as i64);
+            for control in places::FILE {
+                if let Some(placed) = self.bound(control, corner) {
+                    self.draw_control(frame, &placed, state);
+                }
+            }
+        }
+    }
+
+    /// The original's dialog frame at a sheet's rectangle: its top, its
+    /// bottom, and its middle repeated between them.
+    fn draw_frame(&self, frame: &mut Frame, sheet: Rect) {
+        const BAG: &str = "DefaultDialog.imb";
+        let (top, bottom) = (self.art(SHEET_TOP), self.art(SHEET_BOTTOM));
+        let middle = sheet.h - top - bottom;
+        let across = self.skin.size(&self.board, BAG, 1).map(|(w, _)| w);
+        let drawn = across.is_some_and(|w| {
+            self.skin.image(
+                frame,
+                &self.board,
+                (BAG, 1),
+                (sheet.x, sheet.y + top),
+                Some((w, middle)),
+            )
+        });
+        if !drawn {
+            fill(frame, sheet, WOOD);
+            let page = self.sheet_page(sheet);
+            fill(frame, page, FELT);
+            edge(frame, sheet, BRASS);
+            return;
+        }
+        for (index, y) in [(2, sheet.bottom() - bottom), (0, sheet.y)] {
+            self.skin
+                .image(frame, &self.board, (BAG, index), (sheet.x, y), None);
+        }
+    }
+
+    /// Paragraphs on a sheet, each line in its middle, as many as fit.
+    fn page(&self, frame: &mut Frame, page: Rect, words: &[(String, Rgb)]) {
+        let step = self.skin.line(&self.board, Face::Body);
+        let mut y = page.y;
+        for (paragraph, ink) in words {
+            for line in self.skin.wrap(&self.board, Face::Body, paragraph, page.w) {
+                if y + step > page.bottom() {
+                    return;
+                }
+                self.centred(frame, Face::Body, &line, Rect { y, h: step, ..page }, *ink);
+                y += step;
+            }
+            y += step / 3;
+        }
+    }
+
+    /// The briefing's paragraphs: the scenario's name, the objective, its
+    /// deadlines, and the state of the clock with what to do next.
+    pub(super) fn briefing_words(&self, state: &ChromeState) -> Vec<(String, Rgb)> {
+        let clock = if state.paused {
+            "The clock is paused."
+        } else {
+            "The clock is running."
+        };
+        let name = state.scenario.clone();
+        vec![
+            (name.unwrap_or_else(|| "Briefing".to_string()), NOTE),
+            (
+                format!("{}.", state.objective.clone().unwrap_or_default()),
+                INK,
+            ),
+            (state.medals.join("\n"), INK),
+            (
+                format!("Your company has {} to begin with.", {
+                    state.cash.clone().unwrap_or_else(|| "its charter".into())
+                }),
+                MUTED,
+            ),
+            (format!("{clock} {BRIEFING_NEXT}"), INK),
+        ]
+    }
+
+    /// The radar: the map, the outline of the ground the viewport shows,
+    /// the map's towns and stations, and the objective's towns by name.
+    fn draw_overview(&self, frame: &mut Frame, overview: &Overview, state: &ChromeState) {
+        let r = overview.rect;
+        for (py, row) in overview.pixels.chunks(r.w as usize).enumerate() {
+            for (px, colour) in row.iter().enumerate() {
+                plot(frame, r, r.x + px as i64, r.y + py as i64, *colour);
+            }
+        }
+        for at in &state.places {
+            if let Some((x, y)) = self.overview_pixel(*at) {
+                plot(frame, r, x, y, TOWN);
+                plot(frame, r, x + 1, y, TOWN);
+            }
+        }
+        // The camera's footprint: the outline of what the viewport shows.
+        let points: Vec<(i64, i64)> = state
+            .footprint
+            .iter()
+            .filter_map(|at| self.overview_pixel(*at))
+            .collect();
+        if let (Some(first), Some(last)) = (points.first(), points.last()) {
+            let closing = [*last, *first];
+            for pair in points.windows(2).chain(std::iter::once(&closing[..])) {
+                line(frame, r, pair[0], pair[1], FOOTPRINT);
+            }
+        }
+        for at in &state.stations {
+            if let Some((x, y)) = self.overview_pixel(*at) {
+                for (dx, dy) in [(0, -1), (-1, 0), (0, 0), (1, 0), (0, 1)] {
+                    plot(frame, r, x + dx, y + dy, STATION);
+                }
+            }
+        }
+        // The objective's towns: a mark, and the name over or under it, so
+        // that two towns of one latitude keep their names apart.
+        for (index, town) in self.towns.iter().enumerate() {
+            let Some((x, y)) = self.overview_pixel(town.at) else {
+                continue;
+            };
+            let (x, y) = (
+                x.clamp(r.x + 3, r.right() - 4),
+                y.clamp(r.y + 3, r.bottom() - 4),
+            );
+            let ink = if self.selected == Some(index) {
+                NOTE
+            } else {
+                TOWN
+            };
+            text::rect(frame, x - 3, y - 3, 7, 7, WOOD_EDGE);
+            text::rect(frame, x - 2, y - 2, 5, 5, ink);
+            let width = self.skin.width(&self.board, Face::Small, &town.name);
+            let high = self.skin.line(&self.board, Face::Small);
+            let left = (x - width / 2).clamp(r.x, (r.right() - width).max(r.x));
+            let over = index % 2 == 0;
+            let top = if over && y - 4 - high >= r.y {
+                y - 4 - high
+            } else {
+                y + 4
+            };
+            for (dx, dy, ink) in [(1, 1, WOOD_EDGE), (0, 0, ink)] {
+                self.skin.write(
+                    frame,
+                    &self.board,
+                    Face::Small,
+                    &town.name,
+                    (left + dx, top + dy),
+                    ink,
+                    r.right() + 1,
+                );
+            }
+        }
+    }
+}
+
+/// No clip but the frame's own.
+const WHOLE: Rect = Rect {
+    x: 0,
+    y: 0,
+    w: 1 << 16,
+    h: 1 << 16,
+};
+
+/// One pixel of a rectangle, if it is inside it.
+pub(super) fn plot(frame: &mut Frame, rect: Rect, x: i64, y: i64, colour: Rgb) {
+    if x < rect.x.max(0)
+        || y < rect.y.max(0)
+        || x >= rect.right().min(i64::from(frame.width))
+        || y >= rect.bottom().min(i64::from(frame.height))
+    {
+        return;
+    }
+    let offset = (y as usize * frame.width as usize + x as usize) * 4;
+    frame.rgba[offset..offset + 3].copy_from_slice(&colour);
+}
+
+/// A straight line of pixels inside a rectangle.
+pub(super) fn line(frame: &mut Frame, rect: Rect, from: (i64, i64), to: (i64, i64), colour: Rgb) {
+    let (mut x, mut y) = from;
+    let (dx, dy) = ((to.0 - from.0).abs(), -(to.1 - from.1).abs());
+    let (sx, sy) = (
+        if from.0 < to.0 { 1 } else { -1 },
+        if from.1 < to.1 { 1 } else { -1 },
+    );
+    let mut error = dx + dy;
+    loop {
+        plot(frame, rect, x, y, colour);
+        if (x, y) == to {
+            break;
+        }
+        let twice = 2 * error;
+        if twice >= dy {
+            error += dy;
+            x += sx;
+        }
+        if twice <= dx {
+            error += dx;
+            y += sy;
+        }
+    }
+}

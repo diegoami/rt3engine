@@ -138,31 +138,6 @@ pub(crate) fn draw(
     }
 }
 
-/// `text` broken into lines no wider than `max_width` at `scale`, at the
-/// spaces between words. A word wider than a line stands alone on its
-/// line, and is clipped where it is drawn.
-pub(crate) fn wrap(text: &str, scale: i64, max_width: i64) -> Vec<String> {
-    let mut lines = Vec::new();
-    let mut line = String::new();
-    for word in text.split_whitespace() {
-        let candidate = if line.is_empty() {
-            word.to_string()
-        } else {
-            format!("{line} {word}")
-        };
-        if line.is_empty() || width(&candidate, scale) <= max_width {
-            line = candidate;
-        } else {
-            lines.push(std::mem::take(&mut line));
-            line = word.to_string();
-        }
-    }
-    if !line.is_empty() {
-        lines.push(line);
-    }
-    lines
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -196,16 +171,5 @@ mod tests {
         draw(&mut clipped, "ABC", 0, 0, 1, ink, 16);
         assert_eq!(clipped.pixel(9, 0), ink, "the B is drawn");
         assert_eq!(clipped.pixel(14, 0), [0, 0, 0], "the C is left out");
-    }
-
-    #[test]
-    fn words_wrap_at_the_spaces_and_a_long_word_stands_alone() {
-        assert_eq!(
-            wrap("CONNECT BOSTON AND BUFFALO", 2, 166),
-            ["CONNECT BOSTON", "AND BUFFALO"]
-        );
-        assert_eq!(wrap("GOLD BY 1856", 2, 60), ["GOLD", "BY", "1856"]);
-        assert_eq!(wrap("UNBREAKABLE", 2, 60), ["UNBREAKABLE"]);
-        assert!(wrap("   ", 2, 60).is_empty());
     }
 }

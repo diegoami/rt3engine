@@ -566,7 +566,7 @@ fn go_west_journey_through_the_visible_controls_is_saved_closed_and_reopened() {
     ] {
         assert_eq!(
             opening.pixel(x as u32, y as u32),
-            [32, 37, 44],
+            [64, 38, 26],
             "the briefing's sheet is drawn over the world at ({x}, {y})"
         );
     }
@@ -677,13 +677,9 @@ fn go_west_journey_through_the_visible_controls_is_saved_closed_and_reopened() {
     smoke.step("stop-boston", at, true, None, &window);
     let at = window.click_control(Control::AddStop(offers[1].0), 1_400);
     smoke.step("stop-buffalo", at, true, Some("route-setup"), &window);
-    assert!(window
-        .host
-        .chrome_state(true)
-        .activity
-        .lines
-        .iter()
-        .any(|line| line == "READY TO DISPATCH"));
+    let railway = window.host.railway();
+    assert_eq!(railway.draft.len(), 2);
+    assert_eq!(railway.blocked, None, "ready to dispatch");
     let at = window.click_control(Control::Dispatch, 1_500);
     smoke.step("dispatch", at, true, Some("medal"), &window);
     assert_eq!(window.orders(), 5);
@@ -693,17 +689,20 @@ fn go_west_journey_through_the_visible_controls_is_saved_closed_and_reopened() {
     let sheet = window.chrome.result_rect().expect("the outcome's sheet");
     let medal = window.frame();
     let lettered = (sheet.x..sheet.right())
-        .flat_map(|x| (sheet.y + 8..sheet.y + 22).map(move |y| (x, y)))
-        .any(|(x, y)| medal.pixel(x as u32, y as u32) == [212, 168, 72]);
-    assert!(lettered, "the medal's headline");
+        .flat_map(|x| (sheet.y..sheet.bottom()).map(move |y| (x, y)))
+        .filter(|(x, y)| medal.pixel(*x as u32, *y as u32) == [255, 222, 130])
+        .count();
+    assert!(lettered > 100, "the medal's headline");
     let at = window.click_control(Control::Continue, 1_600);
     smoke.step("continue", at, true, None, &window);
 
-    // Save by its button; the log holds every order.
+    // Save by its button in the file menu; the log holds every order.
+    let at = window.click_control(Control::File, 1_650);
+    smoke.step("file", at, true, None, &window);
     let at = window.click_control(Control::Save, 1_700);
     smoke.step("save", at, true, Some("saved"), &window);
     let files = window.host.chrome_state(true).files.expect("the pair");
-    assert_eq!(files.status.as_deref(), Some("SAVED TICK 0"));
+    assert_eq!(files.status.as_deref(), Some("Saved at tick 0"));
     assert_eq!(fs::read_to_string(&log).expect("log").lines().count(), 6);
     let digest = window.host.session().state_digest();
 

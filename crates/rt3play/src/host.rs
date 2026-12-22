@@ -23,11 +23,9 @@
 
 use client_core::input::{InputEvent, Key, Mods};
 use client_core::scene::{
-    self, local_x_axis, vehicles_of, Beside, BuildingKind, Item, Model, ModelInput,
-    PlayerPathInput, Scene, SceneInput, FIXED_PER_UNIT,
+    self, Item, ModelInput, PlayerPathInput, Scene, SceneInput, FIXED_PER_UNIT,
 };
 use client_core::session_scene::{scene_input, segment_grades, SavedTrack, COMPETITOR_TRAIN_ID};
-use client_core::train::DispatchRefusal;
 use client_core::view::ViewState;
 use client_core::{ClientCore, Tool, WorldPoint, STATION_HEADING_STEP_DEGREES};
 use engine::session::{Refusal as SessionRefusal, Session, SessionOrder, StationPlace, TimedOrder};
@@ -40,10 +38,13 @@ use engine::schedule::Consist;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use crate::railway::{Railway, StationView, StopView};
+use crate::skin::Skin;
 use crate::{
     assets::{Assets, VehicleModel},
-    chrome::{Activity, ChromeState, Files, Town},
-    draw_in, ground, key_event, overlay, Ground, HostKey, Poll, Projection, Translator, ViewError,
+    chrome::{Activity, Camera, ChromeState, Files, Guide, Town},
+    draw_in, ground, key_event, overlay, words, world, Ground, HostKey, Poll, Projection,
+    Translator, ViewError,
 };
 use client_core::scene::TerrainLayer;
 use client_core::view::ZoomLevel;
@@ -116,10 +117,10 @@ impl Kept {
     pub fn label(&self) -> Option<String> {
         match self {
             Kept::Untried => None,
-            Kept::Saved(tick) => Some(format!("SAVED TICK {tick}")),
-            Kept::NotSaved => Some("NOT SAVED".to_string()),
-            Kept::Reopened(tick) => Some(format!("REOPENED TICK {tick}")),
-            Kept::NotReopened => Some("NOT REOPENED".to_string()),
+            Kept::Saved(tick) => Some(format!("Saved at tick {tick}")),
+            Kept::NotSaved => Some("Not saved".to_string()),
+            Kept::Reopened(tick) => Some(format!("Loaded at tick {tick}")),
+            Kept::NotReopened => Some("Not loaded".to_string()),
         }
     }
 
@@ -186,6 +187,15 @@ pub struct SessionHost {
     /// and stations (milestone 10 claim C3), read once from the
     /// installation. `None` keeps the declared geometry.
     assets: Option<Rc<Assets>>,
+    /// The lettering of the towns' names, when the window has the
+    /// original's.
+    skin: Option<Rc<Skin>>,
+    /// The authored houses that mark a town the map holds no dwellings for.
+    town_houses: world::TownHouses,
+    /// Whether the view follows the player's train (V6).
+    following: bool,
+    /// The station being inspected, whose coverage stays drawn (P6).
+    inspected: Option<usize>,
     /// How many of the core's drafts the session has been given.
     applied: usize,
     /// The last order the session refused after the core drafted it, until
@@ -214,58 +224,61 @@ pub struct SessionHost {
 /// The words for what a Track tool's click would snap to.
 fn end_name(end: End) -> &'static str {
     match end {
-        End::Free => "FREE",
-        End::Join(Join::Station { .. }) => "STATION POINT",
-        End::Join(Join::ChainEnd { .. } | Join::CommittedEnd { .. }) => "TRACK END",
-        End::Interior(_) => "ON TRACK",
+        End::Free => "free ground",
+        End::Join(Join::Station { .. }) => "a station",
+        End::Join(Join::ChainEnd { .. } | Join::CommittedEnd { .. }) => "a track end",
+        End::Interior(_) => "track, not its end",
     }
+}
+
+/// A sum of money as the radar shows it: `$2,720K` from ten thousand on.
+fn money(sum: f64) -> String {
+    let (whole, unit) = if sum.abs() >= 10_000.0 {
+        ((sum / 1_000.0).round() as i64, "K")
+    } else {
+        (sum.round() as i64, "")
+    };
+    let digits = whole.unsigned_abs().to_string();
+    let mut grouped = String::new();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            grouped.push(',');
+        }
+        grouped.push(digit);
+    }
+    let sign = if whole < 0 { "-" } else { "" };
+    format!("{sign}${grouped}{unit}")
+}
+
+/// A refusal's reason and remedy as the panel takes them.
+fn spoken(words: Option<words::Words>) -> (Option<String>, Option<String>) {
+    match words {
+        Some((reason, remedy)) => (Some(reason.to_string()), Some(remedy.to_string())),
+        None => (None, None),
+    }
+}
+
+/// `words` with their first letter small, or large.
+fn lower(words: &str) -> String {
+    let mut letters = words.chars();
+    letters
+        .next()
+        .map(|first| first.to_lowercase().chain(letters).collect())
+        .unwrap_or_default()
+}
+
+fn capital(words: &str) -> String {
+    let mut letters = words.chars();
+    letters
+        .next()
+        .map(|first| first.to_uppercase().chain(letters).collect())
+        .unwrap_or_default()
 }
 
 /// A station's label as the Train tool's panel shows it: without the
 /// word "Station".
 fn short_label(label: &str) -> String {
     label.strip_suffix(" Station").unwrap_or(label).to_string()
-}
-
-/// What to do about a dispatch refusal (declared).
-fn dispatch_next(refusal: &DispatchRefusal) -> &'static str {
-    match refusal {
-        DispatchRefusal::UnknownTrain { .. } => "BUY A TRAIN FIRST",
-        DispatchRefusal::TooFewStops { .. } => "ADD A SECOND STOP",
-        DispatchRefusal::StopNotOnChain { .. } => "REMOVE THE STOP THAT IS NOT ON THE TRACK",
-        DispatchRefusal::StopsOnDifferentChains { .. } => "REMOVE THE STOP ON THE OTHER LINE",
-        DispatchRefusal::RepeatedStop { .. } => "REMOVE THE REPEATED STOP",
-    }
-}
-
-/// What to do about a station refusal (declared).
-fn station_next(refusal: &StationRefusal) -> &'static str {
-    match refusal {
-        StationRefusal::BadPlacement | StationRefusal::OutsideMap => {
-            "MOVE THE POINTER ONTO THE MAP"
-        }
-        StationRefusal::InWater => "CHOOSE DRY GROUND",
-        StationRefusal::OverlapsBuilding { .. } | StationRefusal::OverlapsStation { .. } => {
-            "CHOOSE A SITE BESIDE IT"
-        }
-    }
-}
-
-/// What to do about a track refusal (declared).
-fn track_next(refusal: &TrackRefusal) -> &'static str {
-    match refusal {
-        TrackRefusal::OutsideMap { .. } => "TURN BACK TOWARD THE MAP",
-        TrackRefusal::InWater { .. } => "TURN BACK TO DRY GROUND",
-        TrackRefusal::CrossesFootprint { .. } => "TURN BEFORE THE BUILDING, OR CANCEL",
-        TrackRefusal::TooSharp { .. } => "WIDEN THE TURN, OR CANCEL",
-        TrackRefusal::TooShort { .. } | TrackRefusal::TooLong { .. } => "ADD A POINT, OR CANCEL",
-        TrackRefusal::SelfOverlap { .. } | TrackRefusal::LoopUnsupported => {
-            "CANCEL AND LAY THE PATH AGAIN"
-        }
-        TrackRefusal::Unconnected => "END ON A STATION POINT OR A TRACK END",
-        TrackRefusal::JunctionUnsupported { .. } => "START FROM A TRACK END OR A STATION POINT",
-        TrackRefusal::JoinMismatch { .. } => "CANCEL AND LAY THE PATH AGAIN",
-    }
 }
 
 impl std::fmt::Debug for SessionHost {
@@ -331,6 +344,10 @@ impl SessionHost {
             projection: Projection::Planar,
             terrain,
             assets: None,
+            skin: None,
+            town_houses: world::TownHouses::new(),
+            following: false,
+            inspected: None,
             applied: 0,
             session_refusal: None,
             sink: None,
@@ -363,61 +380,31 @@ impl SessionHost {
         self
     }
 
+    /// Writes the towns' names over the world with `skin`'s lettering.
+    pub fn with_skin(mut self, skin: Rc<Skin>) -> SessionHost {
+        self.skin = Some(skin);
+        self
+    }
+
     /// Whether the 3D view draws the original's models.
     pub fn models_loaded(&self) -> bool {
         self.assets.is_some()
     }
 
-    /// The original's models placed over the session's trains and stations
-    /// (claim C3): each model of each covered train with its origin behind
-    /// its vehicle's front by the type's own front coupler, the tender
-    /// behind the engine, facing along the line and with its wheels on the
-    /// rail; each station at its footprint's centre, turned as the
-    /// footprint is and standing on the lowest ground under it, with the
-    /// model of its saved building type or the default station's.
+    /// The models placed in the scene ([`crate::world`]): the original's
+    /// over the trains, the stations and the map's buildings, and in the 3D
+    /// view the marker of each town the map holds no dwellings for.
     fn placed(
         &self,
         input: &SceneInput,
         trains: &[(usize, Vec<Rc<VehicleModel>>)],
     ) -> Vec<ModelInput> {
-        let Some(assets) = &self.assets else {
-            return Vec::new();
-        };
-        let ground = |at: WorldPoint| {
-            self.terrain
-                .as_ref()
-                .and_then(|terrain| raster3d::ground_at(terrain, at[0], at[1]))
-                .unwrap_or(0.0)
-        };
-        let mut models = Vec::new();
-        for train in &input.trains {
-            let Some(covered) = trains.iter().find(|(id, _)| *id == train.id) else {
-                continue;
-            };
-            for (vehicle, model) in vehicles_of(train).into_iter().zip(&covered.1) {
-                let Some((front, _)) = model.couplers else {
-                    continue;
-                };
-                let mut placed = vec![(Rc::clone(model), front)];
-                if let Some((tender, behind)) = &model.tender {
-                    placed.push((Rc::clone(tender), front + behind));
-                }
-                for (model, from_front) in placed {
-                    let Some((at, along)) = vehicle.pose_at(&train.centre_line, from_front) else {
-                        continue;
-                    };
-                    models.push(ModelInput {
-                        beside: Beside::Train { id: train.id },
-                        model: Rc::clone(&model.model),
-                        at,
-                        // The wheels' bottom on the rail, which the view
-                        // draws this far over the ground.
-                        base: ground(at) + raster3d::TRACK_LIFT as f64 - model.lowest,
-                        along,
-                    });
-                }
-            }
+        let terrain = self.terrain.as_ref();
+        let sight = match self.projection {
+            Projection::ThreeD => self.camera().ok(),
+            Projection::Planar => None,
         }
+        .map(|camera| world::Sight::new(camera, self.core.view().px_per_cell()));
         let types: HashMap<usize, &str> = self
             .session
             .track_site()
@@ -425,66 +412,28 @@ impl SessionHost {
             .iter()
             .map(|footprint| (footprint.slot, footprint.building_type.as_str()))
             .collect();
-        for footprint in input
-            .footprints
-            .iter()
-            .filter(|footprint| footprint.kind == BuildingKind::Station)
-        {
-            // The saved type's model, else the default station's.
-            let model = types
-                .get(&footprint.slot)
-                .and_then(|building_type| assets.building_of(building_type));
-            let Some(model) = model else {
-                continue;
-            };
-            // The footprint's local Z, a quarter turn from its local X.
-            let x_axis = local_x_axis(footprint.heading);
-            let along = [-x_axis[1], x_axis[0]];
-            models.push(ModelInput {
-                beside: Beside::Footprint {
-                    slot: footprint.slot,
-                },
-                model: Rc::clone(model),
-                at: footprint.centre,
-                base: self.lowest_ground(model, footprint.centre, x_axis, along),
-                along,
-            });
+        let mut models = Vec::new();
+        if let Some(assets) = &self.assets {
+            models.extend(world::trains(input, trains, terrain));
+            models.extend(world::buildings(
+                &input.footprints,
+                &types,
+                &assets.buildings,
+                terrain,
+                sight.as_ref(),
+            ));
+        }
+        if let (Some(terrain), Some(sight)) = (terrain, &sight) {
+            models.extend(self.town_houses.stand(
+                self.session.places(),
+                &input.footprints,
+                &types,
+                self.session.network().paths(),
+                terrain,
+                sight,
+            ));
         }
         models
-    }
-
-    /// The lowest ground under a model placed at `at` with the axes given:
-    /// under its centre and under the four corners of its box, or 0 when
-    /// none of them is on the map.
-    fn lowest_ground(
-        &self,
-        model: &Model,
-        at: WorldPoint,
-        x_axis: WorldPoint,
-        along: WorldPoint,
-    ) -> f64 {
-        let Some(terrain) = &self.terrain else {
-            return 0.0;
-        };
-        let Some(box_) = model.bounds() else {
-            return 0.0;
-        };
-        let [[x0, y0, _], [x1, y1, _]] =
-            box_.map(|corner| corner.map(|steps| steps as f64 / FIXED_PER_UNIT as f64));
-        [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
-            .into_iter()
-            .map(|[x, y]| {
-                [
-                    at[0] + x_axis[0] * x + along[0] * y,
-                    at[1] + x_axis[1] * x + along[1] * y,
-                ]
-            })
-            .chain([at])
-            .filter_map(|point| raster3d::ground_at(terrain, point[0], point[1]))
-            .fold(None, |lowest: Option<f64>, height| {
-                Some(lowest.map_or(height, |lowest| lowest.min(height)))
-            })
-            .unwrap_or(0.0)
     }
 
     /// The view the frame is drawn in.
@@ -581,6 +530,7 @@ impl SessionHost {
             }
         };
         let models = self.sink.as_ref().and_then(|sink| sink.models());
+        let skin = self.skin.take();
         let mut host =
             SessionHost::new(session, saved, view, width, height).with_projection(projection);
         if let Some(sink) = self.sink.take() {
@@ -589,9 +539,15 @@ impl SessionHost {
         if let Some(models) = models {
             host = host.with_assets(models);
         }
+        host.skin = skin;
         *self = host;
         self.kept = Kept::Reopened(self.session.tick());
         Ok(())
+    }
+
+    /// What the last save or reopen did (#314).
+    pub fn kept(&self) -> &Kept {
+        &self.kept
     }
 
     pub fn session(&self) -> &Session {
@@ -667,6 +623,13 @@ impl SessionHost {
                     .into_iter()
                     .map(Pending::Event),
             );
+        }
+        // A drag or an arrow key takes the view from the train.
+        if pending
+            .iter()
+            .any(|item| matches!(item, Pending::Event(InputEvent::Pan { .. })))
+        {
+            self.following = false;
         }
         for item in pending {
             match item {
@@ -947,12 +910,17 @@ impl SessionHost {
         let (w, h) = (f64::from(self.width), f64::from(self.height));
         const STEPS: usize = 16;
         let mut points = Vec::with_capacity(4 * STEPS);
-        for step in 0..STEPS {
-            let t = step as f64 / STEPS as f64;
-            points.extend(at(t * w, 0.0));
-            points.extend(at(w, t * h));
-            points.extend(at((1.0 - t) * w, h));
-            points.extend(at(0.0, (1.0 - t) * h));
+        // Round the border in order, a side after another.
+        for side in 0..4 {
+            for step in 0..STEPS {
+                let t = step as f64 / STEPS as f64;
+                points.extend(match side {
+                    0 => at(t * w, 0.0),
+                    1 => at(w, t * h),
+                    2 => at((1.0 - t) * w, h),
+                    _ => at(0.0, (1.0 - t) * h),
+                });
+            }
         }
         points
     }
@@ -965,6 +933,351 @@ impl SessionHost {
             dx_world: centre[0] - at[0],
             dz_world: centre[1] - at[1],
         });
+    }
+
+    /// What the message area says to the player: [`SessionHost::message`]
+    /// with a refusal in the window's own words.
+    pub fn notice(&self) -> Option<String> {
+        let first = self.route_notice.is_some()
+            || self.storage_error.is_some()
+            || self.reopen_error.is_some();
+        let refused = self
+            .session_refusal
+            .as_ref()
+            .or_else(|| self.core.last_refusal());
+        match refused {
+            _ if first => self.message(),
+            // The train window says what its draft wants as it stands now,
+            // so a dispatch refused earlier is not repeated beside it.
+            None | Some(SessionRefusal::Dispatch(_)) => None,
+            Some(refusal) => {
+                let (reason, remedy) = words::refusal(refusal);
+                Some(format!("{reason}. {remedy}").trim_end().to_string())
+            }
+        }
+    }
+
+    /// How far the player is with the scenario's objective, and what to do
+    /// next (P2): read from the stations built, the towns they serve, the
+    /// chains of track that join them and the player's train, so a resumed
+    /// session says what a played one does.
+    pub fn guide(&self) -> Guide {
+        let train = self.session.player_consist().is_some();
+        let running = self.session.player_route().is_some();
+        let Some(objective) = self.session.objective() else {
+            return Guide {
+                train,
+                running,
+                ..Guide::default()
+            };
+        };
+        let stations = self.session.built_stations();
+        let served: Vec<bool> = objective
+            .cities
+            .iter()
+            .map(|city| stations.iter().any(|station| station.serves.contains(city)))
+            .collect();
+        // The chains that hold a station serving each town.
+        let places = self.session.station_places();
+        let chains = |city: &String| -> Vec<usize> {
+            stations
+                .iter()
+                .filter(|station| station.serves.contains(city))
+                .flat_map(|station| places.iter().filter(|place| place.station == station.id))
+                .map(|place| place.chain)
+                .collect()
+        };
+        let [from, to] = [&objective.cities[0], &objective.cities[1]].map(chains);
+        let joined = from.iter().any(|chain| to.contains(chain));
+        let tool = self.core.tool();
+        let missing = objective
+            .cities
+            .iter()
+            .zip(&served)
+            .find(|(_, served)| !**served)
+            .map(|(city, _)| city);
+        let next = match (missing, self.session.outcome()) {
+            (_, engine::session::Outcome::Lost { .. }) => {
+                "The time is over. Load goes back to your last save.".to_string()
+            }
+            (Some(city), _) if tool == Tool::Station => {
+                format!("Next: find {city} and click dry ground beside it.")
+            }
+            (Some(city), _) => format!("Next: build a station at {city} (the station hammer)."),
+            (None, _) if !joined && tool == Tool::Track => {
+                "Next: click Route to join the two stations.".to_string()
+            }
+            (None, _) if !joined => "Next: join the two stations (the track hammer).".to_string(),
+            (None, _) if !train && tool == Tool::Train => "Next: click Buy.".to_string(),
+            (None, _) if !train => "Next: buy a train (the train hammer).".to_string(),
+            (None, _) if !running && tool == Tool::Train => {
+                "Next: add both stations as stops, then Dispatch.".to_string()
+            }
+            (None, _) if !running => {
+                "Next: give your train its stops (the train hammer).".to_string()
+            }
+            (None, _) => "Your line is open. Run the clock and follow your train.".to_string(),
+        };
+        Guide {
+            served,
+            joined,
+            train,
+            running,
+            next,
+        }
+    }
+
+    /// The railway as the window's lists and its route map show it.
+    pub fn railway(&self) -> Railway {
+        let session = &self.session;
+        let places = session.station_places();
+        let chains = session.chains();
+        let joined = |id: usize| places.iter().any(|place| place.station == id);
+        let mut stations: Vec<StationView> = session
+            .built_stations()
+            .iter()
+            .map(|station| StationView {
+                id: station.id,
+                name: short_label(&station.label),
+                at: station.at,
+                serves: station.serves.clone(),
+                joined: joined(station.id),
+            })
+            .collect();
+        // A saved station stands where its track does.
+        for saved in session.station_attachments() {
+            let at = places
+                .iter()
+                .find(|place| place.station == saved.slot)
+                .and_then(|place| Some(chains.get(place.chain)?.points.get(place.point)?.1));
+            if let Some(at) = at {
+                stations.push(StationView {
+                    id: saved.slot,
+                    name: short_label(&saved.label),
+                    at,
+                    serves: Vec::new(),
+                    joined: true,
+                });
+            }
+        }
+        let consist = session
+            .player_consist()
+            .cloned()
+            .unwrap_or_else(first_train);
+        let tool = self.core.train();
+        let blocked = tool.picked().and_then(|train| {
+            session
+                .check_schedule(train, tool.stops(), tool.dwell_ticks())
+                .err()
+                .map(|refusal| {
+                    let (reason, remedy) = words::dispatch(&refusal);
+                    (reason.to_string(), remedy.to_string())
+                })
+        });
+        let route = session
+            .player_route()
+            .map(|(_, schedule)| {
+                let count = schedule.stops.len();
+                // Dwelling at the stop reached last, else bound for the next.
+                let current = match session.player_train().as_ref() {
+                    Some(train) => match train.stops.last() {
+                        Some(last) if last.departure.is_none() => train.stops.len() - 1,
+                        _ => train.stops.len(),
+                    },
+                    None => count,
+                }
+                .min(count.saturating_sub(1));
+                schedule
+                    .stops
+                    .iter()
+                    .enumerate()
+                    .map(|(index, stop)| StopView {
+                        name: short_label(&stop.station.label),
+                        current: index == current,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        Railway {
+            stations,
+            track: chains
+                .iter()
+                .map(|chain| chain.points.iter().map(|(_, at)| *at).collect())
+                .collect(),
+            owned: self.player_train(),
+            consist: format!("{} with {} cars", consist.locomotive, consist.cars.len()),
+            drafting: tool.picked().is_some(),
+            draft: tool.stops().to_vec(),
+            blocked,
+            route,
+            status: self.roster(),
+            following: self.following,
+        }
+    }
+
+    /// Inspects a station (P6): the view goes to it at the play zoom, and
+    /// its coverage stays drawn while no tool is chosen. `false`, and
+    /// nothing changes, for no such station. Nothing is ordered.
+    pub fn inspect_station(&mut self, id: usize) -> bool {
+        let railway = self.railway();
+        let Some(station) = railway.stations.iter().find(|station| station.id == id) else {
+            return false;
+        };
+        self.following = false;
+        self.look_closely(station.at, ZoomLevel::Game);
+        self.inspected = Some(id);
+        true
+    }
+
+    /// The station being inspected, if any.
+    pub fn inspected(&self) -> Option<usize> {
+        self.inspected
+    }
+
+    /// Stops inspecting a station.
+    pub fn leave_station(&mut self) {
+        self.inspected = None;
+    }
+
+    /// Moves the view over a point at a zoom.
+    fn look_closely(&mut self, at: WorldPoint, zoom: ZoomLevel) {
+        for _ in 0..8 {
+            let now = self.core.view().zoom_level();
+            if now == zoom {
+                break;
+            }
+            self.input(InputEvent::Zoom {
+                steps: if now < zoom { 1 } else { -1 },
+                anchor_world: at,
+            });
+        }
+        self.look_at_ground(at);
+    }
+
+    /// Moves the view so that the ground at `at` is in its middle: in the
+    /// 3D view a point on high ground is drawn above the plane the view's
+    /// centre lies in.
+    fn look_at_ground(&mut self, at: WorldPoint) {
+        let over = match self.projection {
+            Projection::Planar => at,
+            Projection::ThreeD => self
+                .terrain
+                .as_ref()
+                .and_then(|terrain| raster3d::ground_at(terrain, at[0], at[1]))
+                .zip(self.camera().ok())
+                .map_or(at, |(height, camera)| {
+                    camera.zoom_anchor(&raster3d::Hit {
+                        x: at[0],
+                        z: at[1],
+                        y: height,
+                    })
+                }),
+        };
+        self.look_at(over);
+    }
+
+    /// Whether the view follows the player's train.
+    pub fn following(&self) -> bool {
+        self.following
+    }
+
+    /// Follows the player's train, or stops (V6). There is nothing to
+    /// follow before the train has a route.
+    pub fn set_following(&mut self, following: bool) {
+        self.following = following && self.session.player_route().is_some() && self.focus_train();
+    }
+
+    /// Keeps a followed train in the middle of the view. For the tick
+    /// between two trips no train is drawn, and the view waits.
+    pub fn follow(&mut self) {
+        if self.following {
+            if let Some(at) = self.train_at() {
+                self.look_at_ground(at);
+            }
+        }
+    }
+
+    /// The player moved the view by hand: it no longer follows.
+    pub fn stop_following(&mut self) {
+        self.following = false;
+    }
+
+    /// Moves the camera by a button of the window (V3): the ground at the
+    /// middle of the view stays there. Nothing but the view changes, and
+    /// the camera stops at its lowest and highest preset.
+    pub fn move_camera(&mut self, camera: Camera) {
+        let middle = match self.ground() {
+            Ok(ground) => ground.centre(),
+            Err(_) => return,
+        };
+        let turn = |yaw, pitch| InputEvent::Turn { yaw, pitch };
+        let zoom = |steps| InputEvent::Zoom {
+            steps,
+            anchor_world: middle,
+        };
+        let pitch = self.core.view().pitch();
+        let last = client_core::view::PITCH_DEGREES.len() as u8 - 1;
+        let event = match camera {
+            Camera::MapRight => turn(-1, 0),
+            Camera::MapLeft => turn(1, 0),
+            Camera::Lower if pitch > 0 => turn(0, -1),
+            Camera::Raise if pitch < last => turn(0, 1),
+            Camera::ZoomIn => zoom(1),
+            Camera::ZoomOut => zoom(-1),
+            Camera::Lower | Camera::Raise | Camera::Reset => return,
+        };
+        // A turn is about the view's centre at height zero: on higher
+        // ground the point in the middle is another one, and is put back.
+        let turned = matches!(event, InputEvent::Turn { .. });
+        let (w, h) = (f64::from(self.width) / 2.0, f64::from(self.height) / 2.0);
+        let kept = self
+            .ground()
+            .ok()
+            .filter(|_| turned)
+            .and_then(|ground| ground.world(w, h));
+        self.input(event);
+        if let Some((x, y)) = kept.and_then(|at| self.screen(at)) {
+            let Ok(ground) = self.ground() else {
+                return;
+            };
+            let (dx_world, dz_world) = ground.drag(w - x, h - y);
+            self.input(InputEvent::Pan { dx_world, dz_world });
+        }
+    }
+
+    /// Puts the camera back (V3): over the town given, else the first of
+    /// the objective's, at the play zoom, the usual turn and the usual
+    /// height. It says which town it went to.
+    pub fn reset_view(&mut self, town: Option<usize>) -> Option<usize> {
+        let view = *self.core.view();
+        self.input(InputEvent::Turn {
+            yaw: i32::from(client_core::view::DEFAULT_YAW) - i32::from(view.yaw()),
+            pitch: i32::from(client_core::view::DEFAULT_PITCH) - i32::from(view.pitch()),
+        });
+        let town = town.unwrap_or(0);
+        self.focus_town(town).then_some(town)
+    }
+
+    /// Which way the Station tool's station faces on the screen, across
+    /// and down.
+    fn needle(&self) -> Option<(f64, f64)> {
+        if self.core.tool() != Tool::Station {
+            return None;
+        }
+        let at = self.core.view().centre();
+        let [behind, ahead] = station_points(at, self.core.station_heading());
+        let pixel = |at: WorldPoint| match self.projection {
+            Projection::Planar => {
+                let (x, y) = crate::world_to_screen(self.core.view(), self.width, self.height, at);
+                Some((f64::from(x), f64::from(y)))
+            }
+            Projection::ThreeD => {
+                let [x, z] = scene::fixed_point(at);
+                Some(self.camera().ok()?.pixel([x, 0, z]))
+            }
+        };
+        let (from, to) = (pixel(behind)?, pixel(ahead)?);
+        Some((to.0 - from.0, to.1 - from.1))
     }
 
     /// Focuses the nth town of the scenario's objective: the view's centre
@@ -987,17 +1300,8 @@ impl SessionHost {
         else {
             return false;
         };
-        for _ in 0..8 {
-            let zoom = self.core.view().zoom_level();
-            if zoom == ZoomLevel::Game {
-                break;
-            }
-            self.input(InputEvent::Zoom {
-                steps: if zoom < ZoomLevel::Game { 1 } else { -1 },
-                anchor_world: at,
-            });
-        }
-        self.look_at(at);
+        self.following = false;
+        self.look_closely(at, ZoomLevel::Game);
         true
     }
 
@@ -1096,6 +1400,32 @@ impl SessionHost {
     /// would serve; the Track tool's join points and the point a click
     /// would snap to.
     fn draw_previews(&self, frame: &mut Frame) {
+        let inspected = self
+            .inspected
+            .filter(|_| self.core.tool() == Tool::Select)
+            .and_then(|id| {
+                self.session
+                    .built_stations()
+                    .iter()
+                    .find(|station| station.id == id)
+            });
+        if let Some(station) = inspected {
+            let ring: Vec<(f64, f64)> = (0..32)
+                .filter_map(|step| {
+                    let angle = step as f64 / 32.0 * std::f64::consts::TAU;
+                    self.screen([
+                        station.at[0] + STATION_CATCHMENT * angle.cos(),
+                        station.at[1] + STATION_CATCHMENT * angle.sin(),
+                    ])
+                })
+                .collect();
+            overlay::outline(frame, &ring, overlay::JOIN);
+            let corners: Vec<(f64, f64)> = station_polygon(station.at, station.heading)
+                .iter()
+                .filter_map(|at| self.screen(*at))
+                .collect();
+            overlay::outline(frame, &corners, overlay::JOIN);
+        }
         if let Some(preview) = self.station_preview() {
             let colour = if preview.refusal.is_some() {
                 overlay::REFUSED
@@ -1231,13 +1561,17 @@ impl SessionHost {
     }
 
     /// The roster's Focus button: moves the view's centre to the player's
-    /// train. `false`, and nothing changes, when there is no train to
+    /// train, near enough to see its cars. `false`, and nothing changes, when there is no train to
     /// follow.
     pub fn focus_train(&mut self) -> bool {
         let Some(at) = self.train_at() else {
             return false;
         };
-        self.look_at(at);
+        if self.core.view().zoom_level() < ZoomLevel::Detail {
+            self.look_closely(at, ZoomLevel::Detail);
+        } else {
+            self.look_at_ground(at);
+        }
         true
     }
 
@@ -1249,23 +1583,23 @@ impl SessionHost {
             .stops
             .last()
             .map(|stop| stop.station.label.as_str());
-        let at = |label: &str| format!("AT {label}");
+        let at = |label: &str| format!("at {label}");
         let status = match self.session.player_train().as_ref() {
             // Dwelling at the stop it reached last, or on its way to the
             // one after the stops it has reached.
             Some(train) => match train.stops.last() {
-                Some(last) if last.departure.is_none() => format!("AT {}", last.station),
+                Some(last) if last.departure.is_none() => format!("at {}", last.station),
                 _ => match train.schedule.stops.get(train.stops.len()) {
-                    Some(next) => format!("NEXT {}", next.station.label),
-                    None => end.map_or_else(|| "RUNNING".to_string(), at),
+                    Some(next) => format!("next stop {}", next.station.label),
+                    None => end.map_or_else(|| "running".to_string(), at),
                 },
             },
             // Between two trips, for the tick after one ends: the trip
             // ended at the final stop.
-            None => end.map_or_else(|| "RUNNING".to_string(), at),
+            None => end.map_or_else(|| "running".to_string(), at),
         };
         Some(format!(
-            "TRAIN {}: {status}",
+            "Train {}: {status}",
             self.session.player_train_id()
         ))
     }
@@ -1274,21 +1608,21 @@ impl SessionHost {
     fn last_order(&self) -> String {
         let orders = self.session.orders();
         let Some(last) = orders.last() else {
-            return "LAST: NONE".to_string();
+            return "Last: nothing yet".to_string();
         };
         let text = match &last.order {
-            SessionOrder::BuildStation { .. } => "BUILT A STATION".to_string(),
-            SessionOrder::BuildTrackPath(_) => "LAID TRACK".to_string(),
+            SessionOrder::BuildStation { .. } => "built a station".to_string(),
+            SessionOrder::BuildTrackPath(_) => "laid track".to_string(),
             SessionOrder::BuyTrain { .. } => {
-                format!("BOUGHT TRAIN {}", self.session.player_train_id())
+                format!("bought train {}", self.session.player_train_id())
             }
             SessionOrder::AssignSchedule { train, stops, .. } => {
-                format!("DISPATCHED TRAIN {train} ({} STOPS)", stops.len())
+                format!("dispatched train {train} ({} stops)", stops.len())
             }
-            SessionOrder::RemoveLastBuild => "UNDID THE LAST BUILD".to_string(),
-            SessionOrder::SetHorizon { .. } => "SET THE HORIZON".to_string(),
+            SessionOrder::RemoveLastBuild => "undid the last build".to_string(),
+            SessionOrder::SetHorizon { .. } => "set the horizon".to_string(),
         };
-        format!("LAST: {text}")
+        format!("Last: {text}")
     }
 
     /// What the selected tool's panel shows (#312, #313): its lines, what
@@ -1313,16 +1647,16 @@ impl SessionHost {
                     .cloned()
                     .unwrap_or_else(first_train);
                 let mut lines = vec![format!(
-                    "CONSIST: {} + {} CAR(S)",
+                    "{} with {} cars",
                     consist.locomotive,
                     consist.cars.len()
                 )];
                 let picked = self.core.train().picked();
                 let owned = self.player_train();
                 lines.push(match (picked, owned) {
-                    (Some(train), _) => format!("TRAIN {train}"),
-                    (None, Some(train)) => format!("TRAIN {train}: NOT PICKED"),
-                    (None, None) => "NO TRAIN: BUY ONE".to_string(),
+                    (Some(train), _) => format!("Train {train} is yours"),
+                    (None, Some(train)) => format!("Train {train} is yours"),
+                    (None, None) => "You have no train".to_string(),
                 });
                 let stops: Vec<String> = self
                     .core
@@ -1332,9 +1666,9 @@ impl SessionHost {
                     .map(|station| short_label(&self.station_label(*station)))
                     .collect();
                 lines.push(if stops.is_empty() {
-                    "STOPS: NONE".to_string()
+                    "New stops: none".to_string()
                 } else {
-                    format!("STOPS: {}", stops.join(" > "))
+                    format!("New stops: {}", stops.join(" > "))
                 });
                 // What a dispatch would do now, by the session's own check.
                 let mut next = None;
@@ -1345,18 +1679,17 @@ impl SessionHost {
                             .session
                             .check_schedule(train, tool.stops(), tool.dwell_ticks())
                         {
-                            Ok(()) => lines.push("READY TO DISPATCH".to_string()),
+                            Ok(()) => lines.push("Ready to dispatch".to_string()),
                             Err(refusal) => {
-                                lines.push(format!("REFUSED: {}", refusal.name()));
-                                next = Some(dispatch_next(&refusal).to_string());
+                                let (reason, remedy) = words::dispatch(&refusal);
+                                lines.push(format!("Not ready: {}", lower(reason)));
+                                next = Some(remedy.to_string());
                             }
                         }
                     }
                     None => match owned {
-                        Some(train) => {
-                            lines.push(format!("BUY ANOTHER TRAIN, OR PICK TRAIN {train}"))
-                        }
-                        None => lines.push("BUY A TRAIN TO START".to_string()),
+                        Some(train) => lines.push(format!("Pick gives train {train} new stops")),
+                        None => lines.push("Buy keeps the train, routed or not".to_string()),
                     },
                 }
                 lines.push(self.last_order());
@@ -1372,29 +1705,20 @@ impl SessionHost {
             }
             Tool::Station => {
                 let mut lines = vec![format!(
-                    "HEADING {} DEG",
+                    "Heading {} degrees",
                     (f64::from(self.core.station_step()) * STATION_HEADING_STEP_DEGREES).round()
                 )];
                 let (notice, next) = match self.station_preview() {
                     Some(preview) => {
                         lines.push(if preview.serves.is_empty() {
-                            "SERVES NO TOWN".to_string()
+                            "Serves no town".to_string()
                         } else {
-                            format!("SERVES {}", preview.serves.join(", "))
+                            format!("Serves {}", preview.serves.join(", "))
                         });
-                        (
-                            preview
-                                .refusal
-                                .as_ref()
-                                .map(|refusal| refusal.name().to_string()),
-                            preview
-                                .refusal
-                                .as_ref()
-                                .map(|refusal| station_next(refusal).to_string()),
-                        )
+                        spoken(preview.refusal.as_ref().map(words::station))
                     }
                     None => {
-                        lines.push("POINT AT THE MAP TO CHOOSE A SITE".to_string());
+                        lines.push("Point at the map".to_string());
                         (None, None)
                     }
                 };
@@ -1407,28 +1731,27 @@ impl SessionHost {
             }
             Tool::Track => {
                 let mut lines = vec![match self.core.track().draft() {
-                    Some(draft) => format!("{} POINT(S) LAID", draft.points.len()),
-                    None => "CLICK TO START A PATH".to_string(),
+                    Some(draft) => match draft.points.len() {
+                        1 => "1 point drafted".to_string(),
+                        count => format!("{count} points drafted"),
+                    },
+                    None => "Click to start a path".to_string(),
                 }];
                 let (notice, next) = match self.track_preview() {
                     Some(preview) => {
-                        lines.push(format!("SNAP: {}", end_name(preview.end)));
+                        lines.push(format!("Pointer on {}", end_name(preview.end)));
                         if let Some((percent, band)) = preview.grade {
-                            lines.push(format!("GRADE {percent:.1}% {band:?}"));
+                            let steep = match band {
+                                GradeBand::Green => "easy",
+                                GradeBand::Yellow => "steep",
+                                GradeBand::Red => "very steep",
+                            };
+                            lines.push(format!("Grade {percent:.1}%, {steep}"));
                         }
-                        (
-                            preview
-                                .refusal
-                                .as_ref()
-                                .map(|refusal| refusal.name().to_string()),
-                            preview
-                                .refusal
-                                .as_ref()
-                                .map(|refusal| track_next(refusal).to_string()),
-                        )
+                        spoken(preview.refusal.as_ref().map(words::track))
                     }
                     None => {
-                        lines.push("SNAP: -".to_string());
+                        lines.push("Pointer off the map".to_string());
                         (None, None)
                     }
                 };
@@ -1462,12 +1785,14 @@ impl SessionHost {
                 Some(date) => date.to_string(),
                 None => format!("tick {} month {}", session.tick(), session.month()),
             }),
+            cash: Some(money(session.player().cash)),
+            guide: self.guide(),
             scenario: session
                 .objective()
                 .map(|_| session.world().map_name.clone()),
             objective: session.objective().map(|objective| {
                 format!(
-                    "connect {} and {}",
+                    "Connect {} and {}",
                     objective.cities[0], objective.cities[1]
                 )
             }),
@@ -1475,9 +1800,9 @@ impl SessionHost {
                 .objective()
                 .map(|objective| {
                     vec![
-                        format!("gold by {}", objective.gold),
-                        format!("silver by {}", objective.silver),
-                        format!("bronze by {}", objective.bronze),
+                        format!("Gold by {}", objective.gold),
+                        format!("Silver by {}", objective.silver),
+                        format!("Bronze by {}", objective.bronze),
                     ]
                 })
                 .unwrap_or_default(),
@@ -1485,17 +1810,24 @@ impl SessionHost {
             outcome_title: session.objective().and_then(|_| match session.outcome() {
                 engine::session::Outcome::Pending => None,
                 engine::session::Outcome::Medal { medal, .. } => {
-                    Some(format!("{} medal", medal.name()))
+                    Some(capital(&format!("{} medal", medal.name())))
                 }
-                engine::session::Outcome::Lost { .. } => Some("the scenario is lost".to_string()),
+                engine::session::Outcome::Lost { .. } => Some("The scenario is lost".to_string()),
             }),
             files: self.sink.as_ref().map(|sink| Files {
                 kept_in: sink.kept_in(),
                 status: self.kept.label(),
                 ok: self.kept.ok(),
             }),
-            message: self.message(),
+            message: self.notice(),
             footprint: self.outline.clone(),
+            places: session.places().iter().map(|place| place.at).collect(),
+            stations: session
+                .built_stations()
+                .iter()
+                .map(|station| station.at)
+                .collect(),
+            needle: self.needle(),
             activity: self.activity(),
         }
     }
@@ -1565,14 +1897,16 @@ impl SessionHost {
         let mut input = scene_input(&self.session, &self.saved);
         if let Some(draft) = self.core.track().draft() {
             let mut points = draft.points.clone();
-            if let Some(at) = self.pointer {
+            // Where a click would put the next point: a join snaps to it.
+            let end = self.track_preview().map(|preview| preview.at);
+            if let Some(at) = end.or(self.pointer) {
                 if points.last() != Some(&at) {
                     points.push(at);
                 }
             }
             if points.len() >= 2 {
                 let grades = segment_grades(&points, &self.session.track_world());
-                input.player_track.push(PlayerPathInput {
+                input.draft_track.push(PlayerPathInput {
                     path: self.session.network().paths().len(),
                     points,
                     grades,
@@ -1688,7 +2022,13 @@ impl SessionHost {
                         [x, y]
                     }
                 };
-                crate::landmarks::draw(&mut frame, name, x.round() as i64, y.round() as i64);
+                crate::landmarks::draw(
+                    &mut frame,
+                    self.skin.as_deref(),
+                    name,
+                    x.round() as i64,
+                    y.round() as i64,
+                );
             }
         }
         self.draw_previews(&mut frame);

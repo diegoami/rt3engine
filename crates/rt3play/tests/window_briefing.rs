@@ -11,24 +11,17 @@ use client_core::input::InputEvent;
 use client_core::view::ZoomLevel;
 use client_core::Tool;
 use common::*;
+use engine::track::distance;
 use rt3play::chrome::Control;
 use rt3play::{HostKey, PointerState, Poll, Projection};
 
 /// The mark of a town on the overview, and the outline of what the
 /// viewport shows, are drawn in these colours (the window's palette).
-const MARK: [u8; 3] = [236, 232, 220];
+const MARK: [u8; 3] = [236, 236, 236];
 const FOOTPRINT: [u8; 3] = [250, 250, 240];
 
 fn close(a: [f64; 2], b: [f64; 2]) -> bool {
-    (a[0] - b[0]).abs() < 1e-6 && (a[1] - b[1]).abs() < 1e-6
-}
-
-/// The pixels of a frame that differ from another's.
-fn changed(before: &raster2d::Frame, after: &raster2d::Frame) -> Vec<(i64, i64)> {
-    (0..i64::from(HEIGHT))
-        .flat_map(|y| (0..i64::from(WIDTH)).map(move |x| (x, y)))
-        .filter(|(x, y)| before.pixel(*x as u32, *y as u32) != after.pixel(*x as u32, *y as u32))
-        .collect()
+    distance(a, b) < 1e-6
 }
 
 /// A fresh objective scenario opens paused, with its briefing over the
@@ -50,7 +43,11 @@ fn the_paused_opening_shows_the_briefing_and_the_towns() {
             .chrome
             .rect_of(Control::Focus(index))
             .expect("a town's button");
-        assert_eq!(button.w, town.name.len() as i64 * 12 + 6);
+        assert!(
+            button.w >= town.name.len() as i64 * 6,
+            "{} is whole",
+            town.name
+        );
     }
     // The overview map is there, with a mark on each town.
     let map = window.chrome.overview_rect().expect("the overview");
@@ -63,24 +60,23 @@ fn the_paused_opening_shows_the_briefing_and_the_towns() {
         );
     }
 
-    // The briefing is drawn over the world, and nowhere else but its own
-    // control in the top bar.
+    // The briefing is drawn on its sheet, and nowhere else but for the
+    // help strip, which says what the pointer is over.
     let open = window.frame();
     let start = window.chrome.rect_of(Control::Start).expect("Start");
     let on_sheet = (start.right() as f32 + 60.0, start.y as f32 + 10.0);
     window.click_control(Control::Start, 100);
+    settle(&mut window, 150);
     assert!(!window.chrome.briefing_open());
     let closed = window.frame();
     let moved = changed(&open, &closed);
     assert!(!moved.is_empty());
-    let viewport = window.chrome.viewport();
-    let briefing = rect_of(&window.chrome, Control::Briefing);
+    let sheet = window.chrome.briefing_rect();
     assert!(
         moved
             .iter()
-            .all(|(x, y)| viewport.contains(*x as f64, *y as f64)
-                || briefing.contains(*x as f64, *y as f64)),
-        "the sheet is drawn over the world: {moved:?}"
+            .all(|(x, y)| sheet.contains(*x as f64, *y as f64) || *y >= 566),
+        "the sheet and nothing else"
     );
     assert!(window.clock.paused(), "Start does not run the clock");
     assert!(window.host.orders().is_empty());
@@ -121,12 +117,12 @@ fn a_town_button_focuses_the_town_and_leaves_the_session_alone() {
     assert_eq!(window.host.view().zoom_level(), ZoomLevel::Overview);
 
     window.click_control(Control::Focus(0), 100);
-    assert!(close(window.host.view().centre(), towns[0].at));
+    assert!(from_middle(&window, towns[0].at) < 1.5);
     assert_eq!(window.host.view().zoom_level(), ZoomLevel::Game);
     assert_eq!(window.chrome.selected(), Some(0));
 
     window.click_control(Control::Focus(1), 200);
-    assert!(close(window.host.view().centre(), towns[1].at));
+    assert!(from_middle(&window, towns[1].at) < 1.5);
     assert_eq!(window.chrome.selected(), Some(1));
 
     // From closer in, the button zooms out to the play zoom.
@@ -137,7 +133,7 @@ fn a_town_button_focuses_the_town_and_leaves_the_session_alone() {
     assert_eq!(window.host.view().zoom_level(), ZoomLevel::Detail);
     window.click_control(Control::Focus(1), 300);
     assert_eq!(window.host.view().zoom_level(), ZoomLevel::Game);
-    assert!(close(window.host.view().centre(), towns[1].at));
+    assert!(from_middle(&window, towns[1].at) < 1.5);
 
     // Nothing but the view changed, and a town the objective does not
     // name is refused.
@@ -219,7 +215,7 @@ fn the_overview_moves_the_view_and_reaches_no_world_input() {
     let (mx, my) = window.chrome.overview_pixel(towns[0].at).expect("a mark");
     window.click((mx as f32, my as f32), 200);
     assert_eq!(window.chrome.selected(), Some(0));
-    assert!(close(window.host.view().centre(), towns[0].at));
+    assert!(from_middle(&window, towns[0].at) < 1.5);
 
     // A drag over the overview moves the view with the pointer, and
     // passing a town's mark focuses nothing.
@@ -278,7 +274,7 @@ fn the_overview_moves_the_view_and_reaches_no_world_input() {
 }
 
 /// The window's frame: the world in the viewport as its host draws it,
-/// the overview map in the panel with a mark on each town and the
+/// the overview map in the radar with a mark on each town and the
 /// outline of what the viewport shows, and the briefing over the world.
 #[test]
 fn the_window_frame_shows_the_overview_and_the_camera_footprint() {
@@ -288,7 +284,7 @@ fn the_window_frame_shows_the_overview_and_the_camera_footprint() {
     let world = window.host.frame().expect("drawable");
     let frame = window.frame();
     let v = window.chrome.viewport();
-    for (x, y) in [(0, 0), (607, 549), (304, 275), (100, 400)] {
+    for (x, y) in [(0, 0), (799, 380), (304, 275), (100, 300)] {
         assert_eq!(
             frame.pixel((v.x + x) as u32, (v.y + y) as u32),
             world.pixel(x as u32, y as u32),
@@ -308,8 +304,8 @@ fn the_window_frame_shows_the_overview_and_the_camera_footprint() {
     assert_ne!(land, MARK);
     assert_ne!(
         land,
-        [32, 37, 44],
-        "the map's picture is drawn, not the panel"
+        [6, 8, 8],
+        "the map's picture is drawn, not the empty glass"
     );
 
     // The outline of what the viewport shows is drawn in the overview,

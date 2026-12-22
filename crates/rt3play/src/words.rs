@@ -1,0 +1,85 @@
+//! The window's own words for what the engine refuses: a short reason a
+//! player can act on, and what to do about it (P3; declared wording).
+
+use engine::session::{DispatchRefusal, Refusal, UndoRefusal};
+use engine::track::{Refusal as TrackRefusal, StationRefusal};
+
+/// A refusal's reason, and the remedy.
+pub(crate) type Words = (&'static str, &'static str);
+
+pub(crate) fn station(refusal: &StationRefusal) -> Words {
+    match refusal {
+        StationRefusal::BadPlacement | StationRefusal::OutsideMap => {
+            ("Off the map", "Move the pointer onto the map.")
+        }
+        StationRefusal::InWater => ("In the water", "Choose dry ground."),
+        StationRefusal::OverlapsBuilding { .. } => {
+            ("A building is in the way", "Choose a site beside it.")
+        }
+        StationRefusal::OverlapsStation { .. } => {
+            ("A station is in the way", "Choose a site beside it.")
+        }
+    }
+}
+
+pub(crate) fn track(refusal: &TrackRefusal) -> Words {
+    const AGAIN: &str = "Cancel and lay the path again.";
+    match refusal {
+        TrackRefusal::OutsideMap { .. } => ("Off the map", "Turn back toward the map."),
+        TrackRefusal::InWater { .. } => ("In the water", "Turn back to dry ground."),
+        TrackRefusal::CrossesFootprint { .. } => (
+            "A building or station is in the way",
+            "Go round it, or cancel.",
+        ),
+        TrackRefusal::TooSharp { .. } => ("The turn is too sharp", "Widen the turn, or cancel."),
+        TrackRefusal::TooShort { .. } => ("The path is too short", "Add a point farther on."),
+        TrackRefusal::TooLong { .. } => ("The stretch is too long", "Add a point nearer."),
+        TrackRefusal::SelfOverlap { .. } => ("The path crosses itself", AGAIN),
+        TrackRefusal::LoopUnsupported => ("The path closes a loop", AGAIN),
+        TrackRefusal::Unconnected => (
+            "Track must join your railway",
+            "End on a station point or a track end.",
+        ),
+        TrackRefusal::JunctionUnsupported { .. } => (
+            "Track cannot branch here",
+            "Start from a track end or a station point.",
+        ),
+        TrackRefusal::JoinMismatch { .. } => ("The join does not fit", AGAIN),
+    }
+}
+
+pub(crate) fn dispatch(refusal: &DispatchRefusal) -> Words {
+    match refusal {
+        DispatchRefusal::UnknownTrain { .. } => ("No train is chosen", "Buy a train first."),
+        DispatchRefusal::TooFewStops { count: 0 } => {
+            ("The route needs two stops", "Add the first stop.")
+        }
+        DispatchRefusal::TooFewStops { .. } => ("The route needs two stops", "Add a second stop."),
+        DispatchRefusal::StopNotOnChain { .. } => (
+            "A stop has no track",
+            "Remove the stop that is not on the track.",
+        ),
+        DispatchRefusal::StopsOnDifferentChains { .. } => (
+            "No track joins the stops",
+            "Remove the stop on the other line.",
+        ),
+        DispatchRefusal::RepeatedStop { .. } => {
+            ("A stop is listed twice", "Remove the repeated stop.")
+        }
+    }
+}
+
+pub(crate) fn refusal(refusal: &Refusal) -> Words {
+    match refusal {
+        Refusal::Station(reason) => station(reason),
+        Refusal::Track(reason) => track(reason),
+        Refusal::Dispatch(reason) => dispatch(reason),
+        Refusal::Undo(UndoRefusal::NothingToRemove) => ("There is nothing to undo", ""),
+        Refusal::Undo(UndoRefusal::TrainOnTrack { .. }) => (
+            "Your train runs on that track",
+            "Track with a dispatched train stays.",
+        ),
+        Refusal::Buy(_) => ("That train cannot be bought", ""),
+        Refusal::HorizonNotRaised { .. } => ("The horizon cannot be lowered", ""),
+    }
+}

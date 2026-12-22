@@ -1,14 +1,14 @@
 //! Save, reopen and the outcome through the window's visible controls
-//! (#314): Save and Reopen in the message bar keep the session and bring
+//! (#314, U2): Save and Load in the file menu keep the session and bring
 //! it back — the date, the railway, the train and the outcome — a failed
-//! save is not shown as a success, an invalid or locked pair is reported
+//! save is not shown as a success and does not close the window, an invalid or locked pair is reported
 //! and the session in the window stays, and the medal is presented over
 //! the world. No display and no private fixture; it cannot skip.
 
 mod common;
 use client_core::Tool;
 use common::*;
-use rt3play::chrome::Control;
+use rt3play::chrome::{Control, Rect};
 use rt3play::PointerState;
 
 /// The railway, a bought train and a dispatch, through the visible
@@ -54,13 +54,13 @@ fn save_and_reopen_by_visible_controls_bring_the_date_railway_train_and_outcome_
     let date = window.host.session().date().map(|date| date.to_string());
     assert_eq!(date.as_deref(), Some("March 1840"), "{date:?}");
 
-    // Save by its button: the bar says what was done, and where the
+    // Save by its button: the menu says what was done, and where the
     // session is kept.
     window.click_control(Control::Save, 1_600);
     assert_eq!(pair.borrow().saves, 1);
     let kept = files(&mut window);
     assert_eq!(kept.kept_in, "session.json + orders.jsonl");
-    assert_eq!(kept.status.as_deref(), Some("SAVED TICK 120"));
+    assert_eq!(kept.status.as_deref(), Some("Saved at tick 120"));
     assert!(kept.ok);
     assert_eq!(message(&mut window), "", "a save that worked says nothing");
 
@@ -88,9 +88,9 @@ fn save_and_reopen_by_visible_controls_bring_the_date_railway_train_and_outcome_
         "the train runs"
     );
     let row = window.host.roster().expect("a roster row");
-    assert!(row.starts_with("TRAIN 1: "), "{row}");
+    assert!(row.starts_with("Train 1: "), "{row}");
     assert!(window.host.train_at().is_some(), "the train is drawn");
-    // The outcome, in the side panel and in the window's own words.
+    // The outcome, in the objective's pane and in the window's own words.
     let state = window.host.chrome_state(true);
     assert!(
         state
@@ -100,9 +100,9 @@ fn save_and_reopen_by_visible_controls_bring_the_date_railway_train_and_outcome_
         "{:?}",
         state.outcome
     );
-    assert_eq!(state.outcome_title.as_deref(), Some("gold medal"));
+    assert_eq!(state.outcome_title.as_deref(), Some("Gold medal"));
     let kept = state.files.expect("files");
-    assert_eq!(kept.status.as_deref(), Some("REOPENED TICK 120"));
+    assert_eq!(kept.status.as_deref(), Some("Loaded at tick 120"));
     assert!(kept.ok);
     // The view stays where the player left it, and no draft is held.
     assert_eq!(*window.host.view(), view);
@@ -121,28 +121,35 @@ fn a_failed_save_is_not_presented_as_success() {
     window.click_control(Control::Save, 1_500);
     assert_eq!(pair.borrow().saves, 1);
     let kept = files(&mut window);
-    assert_eq!(kept.status.as_deref(), Some("NOT SAVED"));
+    assert_eq!(kept.status.as_deref(), Some("Not saved"));
     assert!(!kept.ok);
     assert_eq!(message(&mut window), "Not saved: the disk is full");
     assert_eq!(window.host.session().state_digest(), digest);
 
-    // It is drawn in the colour of a refusal, beside Save — not in the
-    // colour of a save that worked.
+    // It is said over the world, and written in the help strip in the
+    // colour of a refusal while the pointer is still on Save.
+    assert_eq!(window.chrome.banner(), Some("Not saved"));
+    let help = Rect {
+        x: 0,
+        y: 566,
+        w: i64::from(WIDTH),
+        h: 34,
+    };
     let frame = window.frame();
-    let save = rect_of(&window.chrome, Control::Save);
-    let beside = (save.x - 200..save.x - 8)
-        .flat_map(|x| (save.y..save.y + save.h).map(move |y| (x, y)))
-        .map(|(x, y)| frame.pixel(x as u32, y as u32))
-        .collect::<Vec<_>>();
-    assert!(beside.contains(&[235, 96, 84]), "NOT SAVED is drawn in red");
-    assert!(!beside.contains(&[120, 220, 140]), "and not in green");
+    assert!(count(&frame, help, REFUSED) > 50, "in the refusal's ink");
+    assert_eq!(count(&frame, help, KEPT), 0, "and not in a success's");
 
-    // When the pair saves again, the bar says so.
+    // When the pair saves again, the menu says so.
     pair.borrow_mut().fail_save = None;
     window.click_control(Control::Save, 1_600);
     let kept = files(&mut window);
-    assert_eq!(kept.status.as_deref(), Some("SAVED TICK 0"));
+    assert_eq!(kept.status.as_deref(), Some("Saved at tick 0"));
     assert!(kept.ok);
+    assert_eq!(window.chrome.banner(), Some("Saved at tick 0"));
+    settle(&mut window, 1_700);
+    let frame = window.frame();
+    assert!(count(&frame, help, KEPT) > 50);
+    assert_eq!(count(&frame, help, REFUSED), 0);
     assert_eq!(message(&mut window), "");
 }
 
@@ -160,7 +167,7 @@ fn an_invalid_pair_is_reported_and_the_session_stays() {
     window.click_control(Control::Reopen, 1_600);
     assert_eq!(pair.borrow().reopens, 1);
     let kept = files(&mut window);
-    assert_eq!(kept.status.as_deref(), Some("NOT REOPENED"));
+    assert_eq!(kept.status.as_deref(), Some("Not loaded"));
     assert!(!kept.ok);
     assert_eq!(
         message(&mut window),
@@ -174,7 +181,7 @@ fn an_invalid_pair_is_reported_and_the_session_stays() {
     window.click_control(Control::Save, 1_700);
     assert_eq!(pair.borrow().saves, 1);
     let kept = files(&mut window);
-    assert_eq!(kept.status.as_deref(), Some("SAVED TICK 10"));
+    assert_eq!(kept.status.as_deref(), Some("Saved at tick 10"));
     assert!(kept.ok);
 }
 
@@ -190,7 +197,7 @@ fn a_locked_pair_is_reported_and_nothing_more_is_written() {
 
     window.click_control(Control::Reopen, 1_600);
     let kept = files(&mut window);
-    assert_eq!(kept.status.as_deref(), Some("NOT REOPENED"));
+    assert_eq!(kept.status.as_deref(), Some("Not loaded"));
     let said = message(&mut window);
     assert!(
         said.starts_with("Not reopened: another rt3ctl command is updating the pair"),
@@ -202,7 +209,7 @@ fn a_locked_pair_is_reported_and_nothing_more_is_written() {
     // Nothing more is written: the next save fails and says why.
     window.click_control(Control::Save, 1_700);
     let kept = files(&mut window);
-    assert_eq!(kept.status.as_deref(), Some("NOT SAVED"));
+    assert_eq!(kept.status.as_deref(), Some("Not saved"));
     assert!(!kept.ok);
     assert_eq!(message(&mut window), format!("Not saved: {LOCKED}"));
     assert_eq!(window.host.session().state_digest(), digest);
@@ -228,22 +235,11 @@ fn the_medal_is_presented_in_the_game_view_and_dismissed() {
     let viewport = window.chrome.viewport();
     assert!(viewport.contains(sheet.x as f64, sheet.y as f64));
     assert!(sheet.bottom() <= viewport.bottom());
-    // The headline and the outcome are lettered on it.
+    // The headline is written on it in the note's ink, the outcome and the
+    // objective in the words' own.
     let frame = window.frame();
-    let inked = |y: i64, h: i64, colour: [u8; 3]| {
-        (sheet.x..sheet.right())
-            .flat_map(|x| (y..y + h).map(move |y| (x, y)))
-            .any(|(x, y)| frame.pixel(x as u32, y as u32) == colour)
-    };
-    assert!(inked(sheet.y + 8, 14, [212, 168, 72]), "GOLD MEDAL");
-    assert!(
-        inked(sheet.y + 30, 14, [236, 232, 220]),
-        "gold in January 1840"
-    );
-    assert!(
-        inked(sheet.y + 48, 14, [150, 156, 166]),
-        "connect Westville and Eastburg"
-    );
+    assert!(count(&frame, sheet, NOTE) > 100, "the headline");
+    assert!(count(&frame, sheet, [238, 236, 214]) > 200, "the words");
 
     // The sheet takes the pointer for itself: a click on it, beside its
     // button, reaches no world.
@@ -253,7 +249,7 @@ fn the_medal_is_presented_in_the_game_view_and_dismissed() {
     let released = window.poll(&pointer(Some(on_sheet), false, 0.0, 1_540));
     assert!(released.clicks.is_empty());
 
-    // Continue dismisses it; the outcome stays in the side panel, and
+    // Continue dismisses it; the outcome stays in the objective's pane, and
     // the sheet does not open again while the outcome is the same.
     window.click_control(Control::Continue, 1_600);
     assert_eq!(window.chrome.result_rect(), None);
@@ -265,36 +261,49 @@ fn the_medal_is_presented_in_the_game_view_and_dismissed() {
         .outcome
         .as_deref()
         .is_some_and(|o| o.starts_with("gold")));
-    assert_eq!(state.outcome_title.as_deref(), Some("gold medal"));
+    assert_eq!(state.outcome_title.as_deref(), Some("Gold medal"));
 }
 
-/// The outcome's sheet sits under the briefing's while that is shown, and
-/// the briefing's own button stays the briefing's.
+/// One sheet at a time: the briefing takes the place of the outcome's
+/// sheet, its button is its own, and closing it leaves the world open.
 #[test]
-fn the_outcome_sheet_keeps_clear_of_the_briefing() {
+fn the_briefing_takes_the_place_of_the_outcomes_sheet() {
     let (mut window, _pair) = Window::kept();
     railway_and_train(&mut window);
+    assert!(window.chrome.result_open());
     window.click_control(Control::Briefing, 1_500);
-    let sheet = window.chrome.result_rect().expect("the outcome's sheet");
-    let briefing = window.chrome.briefing_rect();
-    assert!(
-        sheet.y >= briefing.bottom() + 8,
-        "under the briefing's sheet"
-    );
-    assert_eq!(
-        window
-            .chrome
-            .control_at(sheet.x as f64 + 300.0, sheet.y as f64 + 20.0),
-        None
-    );
-    // The briefing's Start button is still the briefing's own.
-    let start = rect_of(&window.chrome, Control::Start);
-    assert_eq!(
-        window.chrome.control_at(start.centre().0, start.centre().1),
-        Some(Control::Start)
-    );
-    // The tool's panel stops below both sheets.
-    window.click_control(Control::Tool(Tool::Train), 1_600);
-    let panel = window.chrome.activity_rect().expect("the Train panel");
-    assert!(panel.y >= sheet.bottom() + 8, "under the outcome's sheet");
+    assert!(window.chrome.briefing_open());
+    assert_eq!(window.chrome.result_rect(), None);
+    assert_eq!(window.chrome.rect_of(Control::Continue), None);
+    let (x, y) = rect_of(&window.chrome, Control::Start).centre();
+    assert_eq!(window.chrome.control_at(x, y), Some(Control::Start));
+    window.click_control(Control::Start, 1_600);
+    assert!(!window.chrome.briefing_open());
+    assert_eq!(window.chrome.result_rect(), None, "it was seen");
+}
+
+/// Quit saves and closes. When the save fails the window stays and says
+/// why, and only a second click on Quit leaves without the railway.
+#[test]
+fn quit_saves_first_and_a_failed_save_keeps_the_window_open() {
+    let (mut window, pair) = Window::kept();
+    window.click_control(Control::Start, 50);
+    window.click_control(Control::Quit, 100);
+    assert!(window.chrome.quitting());
+    assert_eq!(pair.borrow().saves, 1);
+
+    let (mut window, pair) = Window::kept();
+    window.click_control(Control::Start, 50);
+    pair.borrow_mut().fail_save = Some("the disk is full".to_string());
+    window.click_control(Control::Quit, 100);
+    assert!(!window.chrome.quitting(), "the window stays");
+    assert!(window.chrome.file_open());
+    assert_eq!(window.chrome.banner(), Some("Not saved"));
+    assert_eq!(message(&mut window), "Not saved: the disk is full");
+    // Another click in between: Quit warns again.
+    window.click_control(Control::CloseFile, 1_000);
+    window.click_control(Control::Quit, 2_000);
+    assert!(!window.chrome.quitting(), "the warning is given again");
+    window.click_control(Control::Quit, 3_000);
+    assert!(window.chrome.quitting(), "the second click leaves");
 }
