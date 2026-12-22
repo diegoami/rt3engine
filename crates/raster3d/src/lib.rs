@@ -27,6 +27,7 @@ mod angles;
 mod mesh;
 mod pick;
 mod raster;
+mod track;
 
 pub use angles::{DEFAULT_PITCH, DEFAULT_YAW, PITCH_DEGREES, YAW_STEPS};
 pub use mesh::{
@@ -37,6 +38,11 @@ pub use mesh::{
 pub use pick::{ground_at, Hit};
 pub use raster::{shaded, CLIP_MARGIN_PX, COORDINATE_LIMIT};
 pub use raster2d::{CameraError, Frame, Rgb};
+pub use track::{
+    BALLAST_HALF_WIDTH, BED_HALF_WIDTH, CLOSE_PIXELS, DASH_LENGTH, DASH_PIXELS, DASH_SPACING,
+    FAR_CORE_PIXELS, FAR_LINE_PIXELS, FORESHORTENED, JOIN_REACH, JOIN_TOLERANCE, RAIL_OFFSET,
+    RAIL_WIDTH, SLEEPER_HALF_LENGTH, SLEEPER_SPACING, SLEEPER_WIDTH, STATION_REACH, STRIP_PIXELS,
+};
 
 use client_core::scene::{fixed_point, FixedPoint, Scene, CELL_UNITS, FIXED_PER_UNIT};
 use client_core::view::{ViewState, ZoomLevel};

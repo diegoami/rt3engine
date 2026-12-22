@@ -8,26 +8,29 @@ use client_core::Tool;
 use engine::session::Session;
 use engine::track::TERRAIN_CELL_UNITS;
 
-use crate::chrome::{Chrome, ChromeState, Routed};
+use crate::chrome::{Chrome, ChromeState, Control, Routed};
 use crate::clock::SessionClock;
 use crate::host::SessionHost;
 use crate::Poll;
 
-/// Open at the map centre. Start objective scenarios at the Overview zoom
-/// so the player can find the towns before choosing where to zoom in.
+/// Open an objective scenario over the first of its towns at the play zoom,
+/// so that the town, its shore and a site to build on are in view (V1), and
+/// another session at the map's centre.
 pub fn opening_view(session: &Session) -> ViewState {
+    let town = session.objective().and_then(|objective| {
+        let name = &objective.cities[0];
+        session.places().iter().find(|place| &place.name == name)
+    });
+    if let Some(town) = town {
+        return ViewState::new(town.at, 1);
+    }
     let grid = &session.world().terrain;
     let centre = [
         grid.cols as f64 * TERRAIN_CELL_UNITS / 2.0,
         grid.rows as f64 * TERRAIN_CELL_UNITS / 2.0,
     ];
     let mut view = ViewState::new(centre, 1);
-    let steps = if session.objective().is_some() {
-        -2
-    } else {
-        -1
-    };
-    view.zoom(steps, centre);
+    view.zoom(-1, centre);
     view
 }
 
@@ -47,6 +50,7 @@ pub fn poll(
     keys: &mut dyn FnMut(&mut SessionHost) -> bool,
 ) -> (Routed, ChromeState) {
     let routed = chrome.route(poll);
+    let was = (clock.paused(), host.kept().clone());
     host.poll(&routed.world);
     if keys(host) {
         clock.toggle(poll.t_ms);
@@ -57,21 +61,37 @@ pub fn poll(
     if let Some(point) = routed.overview {
         chrome.navigate(point, host);
     }
+    // Say what the clock or the file menu just did.
+    chrome.tick(poll.t_ms);
+    if clock.paused() != was.0 {
+        let words = if clock.paused() { "Paused" } else { "Running" };
+        chrome.announce(words, poll.t_ms);
+    }
+    let filed = routed
+        .clicks
+        .iter()
+        .any(|control| matches!(control, Control::Save | Control::Reopen | Control::Quit));
+    if let Some(label) = host
+        .kept()
+        .label()
+        .filter(|_| filed || *host.kept() != was.1)
+    {
+        chrome.announce(&label, poll.t_ms);
+    }
     let due = clock.due(poll.t_ms);
     if due > 0 {
         host.advance(due);
+        host.follow();
     }
     chrome.set_tool(host.core().tool());
     chrome.set_activity(&host.tool_panel());
-    chrome.set_train_to_pick(host.train_to_pick());
+    chrome.set_railway(host.railway(), host.inspected());
     let state = host.chrome_state(clock.paused());
     chrome.set_outcome(state.outcome_title.as_deref(), state.outcome.as_deref());
     if host.core().tool() == Tool::Train {
         chrome.set_offers(&host.offers());
-        chrome.set_train_to_follow(host.session().player_route().is_some());
     } else {
         chrome.set_offers(&[]);
-        chrome.set_train_to_follow(false);
     }
     (routed, state)
 }

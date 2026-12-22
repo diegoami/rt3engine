@@ -22,6 +22,8 @@ below. Real installation assets are claim C3.
 - **The mesh builder** (`mesh.rs`): the scene as faces — terrain relief, the
   map's edge walls, track draped on the ground, footprints and trains as
   boxes.
+- **The track** (`track.rs`): rails, sleepers, drafts, end marks and the
+  far line ([below](#track-as-a-railway-visual-task-v5)).
 - **The rasteriser** (`raster.rs`): clipping to the frame and a margin,
   edge functions at pixel centres, a depth buffer, and flat shading.
 - **The zoom ladder** gains two levels the 3D view needs for models: Z4
@@ -112,8 +114,9 @@ first.
 | terrain | two triangles a cell on the decoded sampler's diagonal, `(r, c)–(r, c+1)–(r+1, c+1)` and `(r, c)–(r+1, c+1)–(r+1, c)`, at the corners' heights; a triangle with a water corner is water, flat in colour, as the 2D view draws it |
 | terrain mesh at far zooms | blocks of 2, 4 or 8 cells, so a block is at least 16 px on a side (`BLOCK_PIXELS`, `MAX_BLOCK_CELLS`): one cell from the Game zoom in, 2 at Region, 8 at Overview. Only blocks whose ground rectangle meets the frame's are visited |
 | the map's edge | a wall from the ground down to 60 units under the lowest point (`SKIRT_DEPTH`), seen from outside the map only |
-| saved pieces | the measured quad draped on the ground, 2 units above it (`TRACK_LIFT`) |
-| player paths | each band quad draped the same way, in its grade's colour or the declared player red, with a centre line 2 units wide 1 unit higher (`CENTRE_LINE_HALF_WIDTH`, `CENTRE_LINE_LIFT`) |
+| saved pieces, at the Game zoom | the measured quad draped on the ground, 2 units above it (`TRACK_LIFT`) |
+| player paths, at the Game zoom | each band quad draped the same way, in its grade's colour or the declared player red, with a centre line 2 units wide 1 unit higher (`CENTRE_LINE_HALF_WIDTH`, `CENTRE_LINE_LIFT`) |
+| track at every other zoom, and every draft | [Track as a railway](#track-as-a-railway-visual-task-v5) |
 | footprints | a box: its roof 30 units over the highest ground under a building and 36 under a station (`BUILDING_HEIGHT`, `STATION_HEIGHT`), its base 8 units into the lowest (`VOLUME_SINK`); a station's roof is the 2D marker's white, a building's the footprint's hatch |
 | trains | each vehicle's band quads as a box 14 units high riding 1 unit over the ground (`VEHICLE_HEIGHT`, `VEHICLE_LIFT`); the locomotive is the first vehicle and takes the 2D locomotive's blue, the cars its yellow |
 | a placed model (`Item::Model`) | each of its faces textured from its texture: the texel nearest each sample, wrapped over the image, from the largest image whose texels are still a pixel wide (chosen a face); a texel under the alpha cut of 128 is left out and keeps no depth; shaded flat by the face's own slope. What it stands beside is not drawn as declared geometry (milestone 10 C3, [m10-assets-v1.md](m10-assets-v1.md)) |
@@ -134,6 +137,48 @@ out. A face takes the largest image whose texels are still a pixel wide
 (`mip_level`): its area over the texture against its area on the screen.
 A committed synthetic model pins two frame hashes in `tests/models.rs`
 (`138f4e06…` at the preset, `9ddbfcc0…` from the south at 45 degrees).
+
+### Track as a railway (visual task V5)
+
+Added 2026-12-22 (`track.rs`). All of it is declared geometry. Only the
+rails' offset is measured: the wheels of the *Planet* and the *Boxcar*
+models stand 47 to 52 sixteenths of a unit from the middle.
+
+| Pixels per cell | Built track | A draft (`SceneInput::draft_track`) |
+|---|---|---|
+| 64, 128, 256 (`CLOSE_PIXELS`) | a bed 12 units wide, its outer unit each side in the grade's colour (brown for saved track); sleepers 9 × 2.5 units, 8 apart; two rails 3 units either side of the middle, 0.75 wide | dashes 10 units wide, 16 long, 28 apart, in the grade's colour half way to white; pale sleepers; no rails |
+| 32 (`STRIP_PIXELS`) | the strip and the centre line of the table above, unchanged | dashes 12 units wide, no centre line |
+| 1, 2, 8 | a dark line 3.2 pixels wide with a 1.5 pixel line on it in the path's colour | dashes at least 6 pixels long, no dark line |
+
+- **Ends** (player paths and drafts; for built track at the close zooms, for
+  a draft also at the Game zoom). An end within 1 unit of another built path
+  or a saved piece, or within 9 of a station's footprint, lies on a pale
+  diamond plate reaching 10 units. Any other end has a red buffer stop, a
+  bar across the line 7 units high. Two paths that only cross have no mark.
+  This is read from the drawn geometry and is not the network's own record
+  of joins. A saved piece's ends carry no mark.
+- **Heights.** The layers lie 6 (verge), 10 (bed), 14 (plate), 18
+  (sleepers), 26 (the rail's dark foot) and 32 (its top) sixteenths of a unit
+  over the ground. The top is `TRACK_LIFT`, 2 units, as before: a host that
+  stands wheels at the ground plus `TRACK_LIFT` stands them on the rails.
+- **Laid on the drawn ground.** Each piece is cut along the edges of the
+  terrain mesh's own triangles, blocks of cells at the far zooms included,
+  and takes its triangle's plane and shade. The ground then cannot come
+  through at a crease, and crossing paths keep one order of layers at every
+  turn. The strip of the Game zoom still follows the ground by its corners
+  only, every 46 units, and relief can hide a small part of it.
+- **Bends** are mitred. Where a bend turns 90 degrees or more, or a leg is
+  too short, the legs end square and a wedge fills the outside.
+- **Whole at every turn.** A rail and a sleeper are drawn at least a pixel
+  wide as seen, for the direction, the pitch and the slope they lie on
+  (widened for a slope at most 2 times). Every second or fourth sleeper is
+  drawn where they would run together. Where the rails would be under two
+  pixels apart, one line stands for both.
+- **A saved piece** is a square of about 33 units in the original's saves,
+  wider than its railway. At the close zooms and far out its line runs from
+  the middle of its first end edge (corners 0 and 1, `rail-v1.md`) to that
+  of the other. If the piece shares more of its other two edges with other
+  pieces, those are taken as its ends.
 
 **The map's relief is one height a cell.** At the Street zoom a cell is
 256 px wide, so the ground there is a few large flat facets: visible in play
@@ -163,7 +208,11 @@ Both were printed by one build of the same commit on two platforms:
 natively on the owner's Windows host with rustc 1.99.1, and on Linux under
 WSL2 with rustc 1.100.1 — the toolchain CI runs
 ([`m10-windows-run.md`](m10-windows-run.md)). CI pins them again on every
-run. The 2D frame of the same scenario keeps milestone 9's hash,
+run. Visual task V5 (2026-12-22) left both hashes, and the two of
+`tests/models.rs`, as they were: the scenario is drawn at 32 pixels a cell,
+where built track is still the strip, and it has no draft.
+
+The 2D frame of the same scenario keeps milestone 9's hash,
 `be881dbfdd6b0238026b77d7e9a514057d8a87cfa81da5ecef74ea9c9561bb63`.
 
 ## Performance (indicative, not a gate)
@@ -225,6 +274,15 @@ What each would have caught had the code been wrong:
   textured face's samples, its shading and its cut-out, a coordinate past
   the image, its winding and depth rules against flat faces, a clipped
   face's coordinates, and the image it takes (milestone 10 C3).
+- `tests/track.rs` (V5), eight checks. On the strip that was drawn before,
+  six of the first seven failed; the check of a train on the rails passed.
+  They require two like rails with sleepers between them on a close curve;
+  a dashed draft beside an unbroken built bed; no ground seen through the
+  bed over hills, bends and a crossing at all 160 turns; a whole far line
+  at the same turns; a plate at a join, none at a near miss or a crossing;
+  and rails across saved pieces' shared edges. The eighth, a rail without a
+  break at every turn, was added after an inspected frame showed one dashed
+  at the lowest pitch.
 - `tests/models.rs`: a committed synthetic model's two golden frames, what
   it stands beside, the 2D view's frame unchanged, a transparent texel.
 

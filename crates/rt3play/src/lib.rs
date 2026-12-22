@@ -35,10 +35,13 @@ pub mod clock;
 pub mod host;
 mod landmarks;
 mod overlay;
+pub mod railway;
 pub mod skin;
 pub mod store;
 mod text;
 pub mod window;
+mod words;
+pub mod world;
 pub use host::{ActionError, OrderSink, SessionHost};
 
 /// How far an arrow key moves the view, in frame pixels.

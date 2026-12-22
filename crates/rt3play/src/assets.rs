@@ -22,7 +22,7 @@
 //! place.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::rc::Rc;
 
@@ -32,6 +32,8 @@ use rt3_kit::pk4::Pk4Archive;
 use rt3_kit::three_dp::{self, Mesh};
 use rt3_kit::typed::{scan_family, BuildingType, CarType};
 use rt3_kit::vehicle::{self, LOCOMOTIVE_KIND, TENDER_KIND};
+
+use crate::world::BuildingModels;
 
 /// The archive of models, and the archives of textures, under an
 /// installation's `Data/3D`.
@@ -191,7 +193,7 @@ fn texel(value: f32) -> i64 {
 /// in fixed point, the corners as they are, and the coordinates in fixed
 /// point; the first mesh stands for the rest, which are its coarser
 /// levels.
-pub fn merged(meshes: &[Mesh], texture: Texture) -> Option<Model> {
+pub fn merged(meshes: &[Mesh], texture: impl Into<Rc<Texture>>) -> Option<Model> {
     let mut positions = Vec::new();
     let mut corners = Vec::new();
     let mut uv = Vec::new();
@@ -231,9 +233,9 @@ pub struct Assets {
     /// a type is built the first time a train names it, since each takes a
     /// texture of its own.
     vehicles: RefCell<HashMap<String, Rc<VehicleModel>>>,
-    /// A building's model by the `.bty` record's name, in lower case: the
-    /// types the session names, and the default station.
-    pub buildings: HashMap<String, Rc<Model>>,
+    /// The models of the building types the session names, and the default
+    /// station's.
+    pub buildings: BuildingModels,
 }
 
 impl Assets {
@@ -257,31 +259,42 @@ impl Assets {
         if !cars.failures.is_empty() || !types.failures.is_empty() {
             return None;
         }
-        let mut wanted: Vec<String> = buildings.to_vec();
-        wanted.push(DEFAULT_STATION.to_string());
-        let mut loaded = HashMap::new();
-        for building_type in wanted {
-            let key = building_type.to_ascii_lowercase();
-            if loaded.contains_key(&key) {
-                continue;
-            }
-            let Some((_, record)) = types.records.iter().find(|(_, record)| {
-                [0, 2]
+        // A family's texture is read once and shared by its types.
+        let mut textures: HashMap<String, Option<Rc<Texture>>> = HashMap::new();
+        let mut model_of = |building_type: &str| {
+            // A marker carries the third name of its type's record; the
+            // display name stands in for a type named by that alone.
+            let record = [2, 0].iter().find_map(|at| {
+                types
+                    .records
                     .iter()
-                    .any(|at| record.names[*at].eq_ignore_ascii_case(&building_type))
-            }) else {
-                continue;
-            };
-            let Some(model) = building(&archives, &record.names[2], &record.names[4]) else {
-                continue;
-            };
-            loaded.insert(key, Rc::new(model));
-        }
+                    .map(|(_, record)| record)
+                    .find(|record| record.names[*at].eq_ignore_ascii_case(building_type))
+            })?;
+            let mesh = archives.first_mesh(&format!("{}_body.3dp", record.names[2]))?;
+            let texture = textures
+                .entry(record.names[4].to_ascii_lowercase())
+                .or_insert_with(|| archives.texture(&record.names[4]).map(Rc::new))
+                .clone()?;
+            merged(&[mesh], texture).map(Rc::new)
+        };
+        let named: BTreeSet<String> = buildings
+            .iter()
+            .map(|building_type| building_type.to_ascii_lowercase())
+            .collect();
+        let models: Vec<(String, Rc<Model>)> = named
+            .into_iter()
+            .filter_map(|building_type| {
+                let model = model_of(&building_type)?;
+                Some((building_type, model))
+            })
+            .collect();
+        let station = model_of(DEFAULT_STATION);
         Some(Assets {
             archives,
             cars: cars.records.into_iter().map(|(_, record)| record).collect(),
             vehicles: RefCell::new(HashMap::new()),
-            buildings: loaded,
+            buildings: BuildingModels::new(models, station),
         })
     }
 
@@ -309,13 +322,6 @@ impl Assets {
                 || record.display_name.eq_ignore_ascii_case(name)
                 || record.lco_name.eq_ignore_ascii_case(name)
         })
-    }
-
-    /// The model of a building type: its own, else the default station's.
-    pub fn building_of(&self, building_type: &str) -> Option<&Rc<Model>> {
-        self.buildings
-            .get(&building_type.to_ascii_lowercase())
-            .or_else(|| self.buildings.get(&DEFAULT_STATION.to_ascii_lowercase()))
     }
 
     /// How many vehicle types are built so far.
@@ -374,13 +380,6 @@ impl Assets {
         }
         Some(own)
     }
-}
-
-/// A building type's model: `<names[2]>_body.3dp` with the texture chain of
-/// `names[4]`.
-fn building(archives: &Archives, model: &str, family: &str) -> Option<Model> {
-    let mesh = archives.first_mesh(&format!("{model}_body.3dp"))?;
-    merged(&[mesh], archives.texture(family)?)
 }
 
 #[cfg(test)]

@@ -398,6 +398,8 @@ pub fn scene_input(session: &Session, saved: &SavedTrack) -> SceneInput {
                 grades: segment_grades(points, &session.track_world()),
             })
             .collect(),
+        // The session holds what is built; a host adds its tool's draft.
+        draft_track: Vec::new(),
         footprints: footprints
             .iter()
             .filter_map(footprint_input)

@@ -7,7 +7,8 @@ read or seen. Established 2026-12-16 and corrected 2026-12-17, milestone 10
 claim C3, issue [#280](https://github.com/diegoami/rt3engine/issues/280).
 Implemented in `rt3_kit::vehicle` (`crates/rt3-kit/src/vehicle.rs`: the
 rules), `rt3play::assets` (`crates/rt3play/src/assets.rs`: the loader), the
-host's placement (`crates/rt3play/src/host.rs`), the scene's per-vehicle
+placement (`rt3play::world`, `crates/rt3play/src/world.rs`; until
+2026-12-22 in `host.rs`), the scene's per-vehicle
 lengths (`crates/client-core/src/scene.rs`) and the textured triangle of
 `raster3d` (`crates/raster3d/src/raster.rs`); the models and the corpus are in
 [three-dp-v1.md](three-dp-v1.md) and
@@ -28,7 +29,13 @@ With an installation, the 3D view of a session pair draws:
   model, a player must name a type of the catalogue.)
 - **every station by its saved building type's model** — the `.bty` record's
   `names[2]` — with the texture the same record names in `names[4]`; a type
-  without a record draws as `ClpbrdStationSml`.
+  without a record draws as `ClpbrdStationSml`;
+- **every other building of the map by its saved building type's model**
+  (since 2026-12-22, the [visual plan](../ui/visual-plan.md)'s V4). A type no
+  record answers to keeps the declared box: only a station takes the default
+  station's model;
+- **a town the map holds no dwellings for by a marker**, a cluster of plain
+  authored houses ([below](#buildings-and-towns-the-visual-plans-v4)).
 
 Each is drawn with its texture chain, the largest image whose texels are
 still a pixel wide. Vehicles follow one another **coupled, with no gap, each
@@ -149,6 +156,57 @@ and `PlanetT_body`), 497 of 497 (`BigBoyL_body`), 662 of 663 with one flat
 (`TudorStationLrg_body`). By the 3D view's rule a face is seen from the side
 that product points to, so the faces are drawn as wound.
 
+## Buildings and towns (the visual plan's V4)
+
+Added 2026-12-22. Placement is presentation only: a placed model is no
+obstacle, is not picked, is in no digest and is not saved.
+
+**What the maps hold** (measured on the 41 maps of `maps/`):
+
+- 627 placed buildings, and **every one names a `.bty` record by its
+  `names[2]`**: 627 known, 0 unknown; no two of the 190 records share that
+  name. A 515-building save (`RT3_TRACK_SAVE`) is 515 known, 0 unknown.
+- ***Go West!* holds one building**, a `Port` east of Boston. The towns'
+  own buildings are not in the map file: the original's fresh game shows them
+  (the private captures `69-go-west-ready` and `72-go-west-station-preview`),
+  so it makes them when the game starts. How it does is not read (gap); the
+  cities' nested records name what a city may hold
+  ([gmp-cities-v1.md](gmp-cities-v1.md)), not where.
+- A building's saved elevation is the ground at its place for most types (the
+  middle difference is 0; trackside towers on slopes differ), but **every one
+  of the 9 `Port`s is saved 70 units below it**. A `Port` is therefore set 70
+  units below the ground at its middle, and its piles go into the water;
+  every other type stands as a station does.
+- The Boston port corroborates the heading: turned as footprints are, its
+  pier (the model's `+x`) ends over water and its other side reaches land.
+  Turned half round, the pier would lie on land.
+
+**The town marker is declared**, geometry and rule. The map gives no place,
+number or type for a town's houses, so none of the original's models is used:
+the marker says that a town is here and stands for no building of the game,
+and for no industry.
+
+- Three authored gabled houses, about the size of the shipped dwellings, on
+  one street plan of 18 places turned differently for each town. The middle
+  stays open.
+- It is drawn for a session's place with no dwelling of the map's own (a
+  type named `<style>House<number>`) within five terrain cells. A `Port`,
+  `SchoolHouse` or `Warehouse` is not a dwelling.
+- A place in the plan stays empty in the water, on a footprint or on laid
+  track; the other houses do not move. **The player can build where a house
+  stands**, and the house gives way.
+- It is drawn without an installation and with `--boxes` too, in the 3D view
+  only.
+
+**Distance.** Outside the frame, or under 3 pixels across, a building keeps
+its declared box and a marker's house is left out. A station is always
+placed. A family's texture is read once and shared by its types.
+
+**Time**, release build, 800 × 446, one cloud machine, one frame each: Boston
+14 ms at the Game zoom and 12 to 13 ms closer in, 19 ms with a station built;
+Buffalo 6 to 9 ms. At the densest place of the 515-building save: 27 ms at
+Game (19 ms with the declared boxes), 34 ms at Region (26 ms).
+
 ## Declared
 
 - **Placement.** A vehicle's model stands with its origin behind its
@@ -177,6 +235,8 @@ cargo test -p rt3play --lib assets         # the conversion and the lengths
 cargo test -p rt3ctl --test model_vehicles # the executable's rules over the catalogue
 cargo test -p rt3ctl --test model_scale    # the model unit against the world unit
 cargo test -p rt3play --test session_models  # the models on the fixture's map
+cargo test -p rt3play --test world_buildings # known, unknown and station; the town marker
+cargo test -p rt3play --test go_west_towns   # Boston and Buffalo, the port, built stations
 make evidence-check                        # includes three-dp-corpus-v1.json
 ```
 
@@ -200,7 +260,19 @@ make evidence-check                        # includes three-dp-corpus-v1.json
   pixels fall to under a tenth; at a station more than 500 differ, and the
   declared roof is there without the models and gone with them.
 
-**Made to fail first.** With a transparent texel drawn, two tests fail; with
+- `rt3play/tests/world_buildings.rs` (no fixture; cannot skip): two known
+  types, an unknown one and a station of an unknown type each have their own
+  silhouette, by colour and by size, and the unknown one is never the
+  station; the marker's houses keep off water, footprints and track.
+- `rt3play/tests/go_west_towns.rs` (install-backed): Boston and Buffalo have
+  at least 6 houses each, the port has its own model with its foot under the
+  water, a station built beside each town has the station's model on the
+  axis it was built with, and drawing changes neither the digest nor the
+  track site.
+
+**Made to fail first.** With the default station's model given to every type
+without one, as the loader had it for stations, `world_buildings` fails on
+the unknown type ("drawn as the station: true"). With a transparent texel drawn, two tests fail; with
 the two texture coordinates swapped, three fail in `models.rs`, the golden
 frame among them. The mip choice was first written inverted and its own test
 caught it; the scale comparison first divided the models' positions by 32
@@ -217,8 +289,9 @@ and its test caught it.
 - A train's names are free labels in the engine's `BuyTrain`; the train tool
   offers no catalogue names yet, so a player has to know them.
 - The cargo icons and cargo models a car type has (32 each at most) are not
-  drawn; the special engines without a `LengthPoint`; buildings other than
-  stations.
+  drawn; the special engines without a `LengthPoint`.
+- How the original fills a town with buildings when a game starts, so what
+  the marker stands in for.
 - The face's last word, a light's six floats and the `*_anim.3dp` container
   are read and not used ([three-dp-v1.md](three-dp-v1.md)). Shading is flat
   per face; the models' own corner normals are not used.

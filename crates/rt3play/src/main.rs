@@ -7,6 +7,7 @@
 
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::rc::Rc;
 use std::time::Instant;
 
 use client_core::scenario;
@@ -14,11 +15,8 @@ use client_core::scene;
 use client_core::Tool;
 use minifb::{Key, KeyRepeat, MouseButton, MouseMode, Scale, Window, WindowOptions};
 use rt3play::{
-    apply_to_view,
-    chrome::{Chrome, Control},
-    clock::SessionClock,
-    draw_in, ground, pixels, store, view_for, window, HostKey, PointerState, Poll, Projection,
-    SessionHost, Translator,
+    apply_to_view, chrome::Chrome, clock::SessionClock, draw_in, ground, pixels, skin::Skin, store,
+    view_for, window, HostKey, PointerState, Poll, Projection, SessionHost, Translator,
 };
 
 const USAGE: &str = "rt3play — the live window over the 3D view, the 2D view on a key
@@ -373,21 +371,20 @@ fn buttons(window: &Window, host: &mut SessionHost) -> bool {
     pressed(Key::P)
 }
 
-/// What the window's chrome shows, as far as redrawing goes: what the
-/// controls show about themselves, beside what the host's state shows.
-#[derive(Debug, Clone, PartialEq)]
-struct ChromeShown {
-    hover: Option<Control>,
-    pressed: Option<Control>,
-    selected: Option<usize>,
-    briefing: bool,
-    tool: Tool,
-    /// The stations the Train tool offers, by id.
-    offers: Vec<usize>,
-    train_to_follow: bool,
-    /// Whether the outcome's sheet is shown, and its headline.
-    result: bool,
-    outcome_title: Option<String>,
+/// The original's window art and lettering, where the installation has
+/// them: `--path`, else `RT3_HOME`. A window without them is drawn plainly,
+/// and the reason is said once.
+fn installed_skin(options: &Options) -> Rc<Skin> {
+    let root = rt3ctl::install_root(options.path.clone()).filter(|_| !options.boxes);
+    let skin = match root.map(|root| Skin::load(&root)) {
+        Some(Ok(skin)) => skin,
+        Some(Err(error)) => {
+            eprintln!("rt3play: the window is drawn plainly: {error}");
+            Skin::plain()
+        }
+        None => Skin::plain(),
+    };
+    Rc::new(skin)
 }
 
 /// The size of a session window: at least the size the controls fit in.
@@ -412,7 +409,8 @@ fn play(options: Options) -> Result<(), String> {
     let (width, height) = session_window_size(options.width, options.height)?;
     // The window's controls, and the frame the world's host draws: the
     // viewport between them.
-    let mut chrome = Chrome::new(width, height);
+    let skin = installed_skin(&options);
+    let mut chrome = Chrome::new(width, height).with_skin(Rc::clone(&skin));
     let viewport = chrome.viewport();
     let (view_width, view_height) = (viewport.w as u32, viewport.h as u32);
     let mut host = if options.boxes {
@@ -434,7 +432,8 @@ fn play(options: Options) -> Result<(), String> {
             view_height,
         )?
     }
-    .with_projection(options.projection);
+    .with_projection(options.projection)
+    .with_skin(skin);
     // The session's map and the objective's towns; a fresh scenario opens
     // with its briefing.
     chrome.show_map(host.terrain(), &host.objective_towns());
@@ -470,7 +469,10 @@ fn play(options: Options) -> Result<(), String> {
     let mut buffer = Vec::new();
     let mut drawn = None;
     let mut title = String::new();
-    while window.is_open() && options.frames.is_none_or(|frames| shown < frames) {
+    while window.is_open()
+        && !chrome.quitting()
+        && options.frames.is_none_or(|frames| shown < frames)
+    {
         let poll = poll_window(&window, &clock);
         // One poll of the window, as the window tests and the journey test
         // drive it: the controls take their clicks, the world sees what is
@@ -486,21 +488,7 @@ fn play(options: Options) -> Result<(), String> {
         // Draw when something that shows has changed: the view, the
         // projection, the session's tick, its orders, the pointer's
         // rubber band, and what the controls show.
-        let chrome_shown = ChromeShown {
-            hover: chrome.hover(),
-            pressed: chrome.pressed(),
-            selected: chrome.selected(),
-            briefing: chrome.briefing_open(),
-            tool: chrome.tool(),
-            offers: chrome
-                .offers()
-                .iter()
-                .map(|(station, _)| *station)
-                .collect(),
-            train_to_follow: chrome.train_to_follow(),
-            result: chrome.result_open(),
-            outcome_title: state.outcome_title.clone(),
-        };
+        let chrome_shown = chrome.shown();
         let shown_state = (
             *host.view(),
             host.projection(),
@@ -630,17 +618,17 @@ mod tests {
     fn a_session_window_too_small_for_the_controls_is_refused() {
         assert_eq!(
             session_window_size(320, 200),
-            Err("--size is at least 528x320 for a session window, got 320x200".to_string())
+            Err("--size is at least 640x480 for a session window, got 320x200".to_string())
         );
         assert_eq!(
             session_window_size(480, 320),
-            Err("--size is at least 528x320 for a session window, got 480x320".to_string())
+            Err("--size is at least 640x480 for a session window, got 480x320".to_string())
         );
         assert_eq!(
             session_window_size(800, 200),
-            Err("--size is at least 528x320 for a session window, got 800x200".to_string())
+            Err("--size is at least 640x480 for a session window, got 800x200".to_string())
         );
-        assert_eq!(session_window_size(528, 320), Ok((528, 320)));
+        assert_eq!(session_window_size(640, 480), Ok((640, 480)));
         assert_eq!(session_window_size(800, 600), Ok((800, 600)));
     }
 

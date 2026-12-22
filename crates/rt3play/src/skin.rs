@@ -464,6 +464,31 @@ impl Skin {
         true
     }
 
+    /// Draws again the part of an image at `(x, y)` that lies at or under
+    /// the window's row `from`: a body's lower edge over what stands on it.
+    pub fn strip(
+        &self,
+        frame: &mut Frame,
+        board: &Board,
+        (bag, index): (&str, usize),
+        (x, y): (i64, i64),
+        from: i64,
+    ) {
+        let Some((w, h)) = self.size(board, bag, index) else {
+            return;
+        };
+        let Some(picture) = self.picture(bag, index, w as u32, h as u32) else {
+            return;
+        };
+        let skip = (from - y).clamp(0, h);
+        let part = Picture {
+            w: picture.w,
+            h: (h - skip) as u32,
+            rgba: picture.rgba[(skip * w * 4) as usize..].to_vec(),
+        };
+        part.over(frame, x, y + skip, None);
+    }
+
     /// Draws a control at its place: its *Down* image while `down`, else
     /// its image at rest. `false` when it has no art.
     pub fn control(

@@ -2,7 +2,8 @@
 //!
 //! Everything here is the 3D view's own model of what the scene holds,
 //! not the original's: the terrain is the scene's heights as two triangles
-//! a cell on the decoded sampler's diagonal; track is draped on the ground;
+//! a cell on the decoded sampler's diagonal; track is draped on the ground
+//! (its rails, its drafts and its far line are [`crate::track`]'s);
 //! a footprint or a train is a box. The constants are declared and are
 //! recorded in `docs/evidence/raster3d-v1.md`.
 //!
@@ -22,9 +23,11 @@ use raster2d::palette;
 use raster2d::Rgb;
 
 use crate::raster::{level, shaded, Target};
-use crate::{Camera3, Textured, Vertex};
+use crate::{track, Camera3, Textured, Vertex};
 
-/// Track lies this far above the ground it is draped on, in world units.
+/// The top of the track — the rails at the close zooms, the strip at the
+/// middle one — lies this far above the ground, in world units: a host
+/// stands a vehicle's wheels here.
 pub const TRACK_LIFT: i64 = 2;
 /// The centre line of a player path lies this far above the track.
 pub const CENTRE_LINE_LIFT: i64 = 1;
@@ -49,8 +52,8 @@ pub const BLOCK_PIXELS: i64 = 16;
 pub const MAX_BLOCK_CELLS: usize = 8;
 
 /// A world cell in fixed point, and a height unit in fixed point.
-const CELL: i64 = CELL_UNITS * FIXED_PER_UNIT;
-const H: i64 = HEIGHT_FIXED_PER_UNIT;
+pub(crate) const CELL: i64 = CELL_UNITS * FIXED_PER_UNIT;
+pub(crate) const H: i64 = HEIGHT_FIXED_PER_UNIT;
 
 const SKIRT: Rgb = [40, 44, 52];
 const CENTRE_LINE: Rgb = [252, 236, 150];
@@ -60,7 +63,7 @@ type Point = [i64; 3];
 
 /// The terrain height at a fixed-point world point, through the engine's
 /// sampler (the decoded diagonal split); 0 off the grid.
-fn ground(terrain: &TerrainLayer, x: i64, z: i64) -> i64 {
+pub(crate) fn ground(terrain: &TerrainLayer, x: i64, z: i64) -> i64 {
     let (rows, cols) = (terrain.rows as i64, terrain.cols as i64);
     if rows < 2 || cols < 2 {
         return 0;
@@ -111,8 +114,9 @@ fn face(target: &mut Target, camera: &Camera3, corners: [Point; 3], base: Rgb) {
     target.triangle(projected, colour);
 }
 
-/// Draws a face of one colour whatever its slope (water).
-fn flat(target: &mut Target, camera: &Camera3, corners: [Point; 3], colour: Rgb) {
+/// Draws a face of one colour whatever its slope (water, and what is
+/// shaded by the ground it lies on).
+pub(crate) fn flat(target: &mut Target, camera: &Camera3, corners: [Point; 3], colour: Rgb) {
     let projected = corners.map(|point| camera.project(point));
     if turned(projected[0], projected[1], projected[2]) {
         target.triangle(projected, colour);
@@ -143,7 +147,7 @@ impl Colours {
 
 /// A solid with a roof over the loop `top` and walls down to the heights
 /// `bottom`, each under its corner of the roof.
-fn prism(
+pub(crate) fn prism(
     target: &mut Target,
     camera: &Camera3,
     top: [Point; 4],
@@ -311,7 +315,7 @@ fn volume(
     );
 }
 
-fn grade_colour(grade: GradeBand) -> Rgb {
+pub(crate) fn grade_colour(grade: GradeBand) -> Rgb {
     match grade {
         GradeBand::Green => palette::GRADE_GREEN,
         GradeBand::Yellow => palette::GRADE_YELLOW,
@@ -343,7 +347,7 @@ fn lines(count: usize, step: usize) -> Vec<usize> {
 /// The ground rectangle the frame can show: the least and greatest `x` and
 /// `z` over its corners' rays at the lowest and the highest terrain
 /// heights. A block outside it cannot draw a pixel.
-fn visible(terrain: &TerrainLayer, camera: &Camera3) -> (f64, f64, f64, f64) {
+pub(crate) fn visible(terrain: &TerrainLayer, camera: &Camera3) -> (f64, f64, f64, f64) {
     let highest = (terrain.heights.iter().copied().max().unwrap_or(0).max(0)) as f64 / H as f64;
     let (width, height) = (f64::from(camera.width()), f64::from(camera.height()));
     let mut bounds = (
@@ -488,9 +492,12 @@ fn draw_items(target: &mut Target, camera: &Camera3, terrain: &TerrainLayer, sce
             _ => None,
         })
         .collect();
+    track::draw(target, camera, terrain, block_step(camera), scene);
+    // At the middle zoom built track is a strip of its own width.
+    let strips = !track::draws_built(camera);
     for item in &scene.items {
         match item {
-            Item::SavedPiece { quad, .. } => {
+            Item::SavedPiece { quad, .. } if strips => {
                 draped(
                     target,
                     camera,
@@ -504,8 +511,9 @@ fn draw_items(target: &mut Target, camera: &Camera3, terrain: &TerrainLayer, sce
                 centre,
                 band: bands,
                 grades,
+                draft: false,
                 ..
-            } => {
+            } if strips => {
                 for (index, quad) in bands.iter().enumerate() {
                     let colour = grades
                         .get(index)
@@ -587,6 +595,8 @@ fn draw_items(target: &mut Target, camera: &Camera3, terrain: &TerrainLayer, sce
             Item::Model {
                 model, positions, ..
             } => draw_model(target, camera, model, positions),
+            // Drawn with the track.
+            Item::SavedPiece { .. } | Item::PlayerTrack { .. } => {}
         }
     }
 }

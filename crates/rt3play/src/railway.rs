@@ -1,0 +1,56 @@
+//! What the window's lists, its route map and its live train pane show of
+//! the session's railway (U4, U5, P4, P6): read from the session each poll,
+//! with nothing of its own.
+
+use client_core::WorldPoint;
+
+/// A station the player can list, inspect and send a train to.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct StationView {
+    pub id: usize,
+    pub name: String,
+    pub at: WorldPoint,
+    /// The towns it serves, nearest first.
+    pub serves: Vec<String>,
+    /// Whether track reaches it.
+    pub joined: bool,
+}
+
+/// A stop of the active service.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StopView {
+    pub name: String,
+    /// Whether the train stands at it, or it is the next one.
+    pub current: bool,
+}
+
+/// The railway as the window shows it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Railway {
+    pub stations: Vec<StationView>,
+    /// The lines of track, for the route map.
+    pub track: Vec<Vec<WorldPoint>>,
+    /// The player's train, and what it is made of.
+    pub owned: Option<usize>,
+    pub consist: String,
+    /// The draft of a new schedule: whether one is open, its stops in
+    /// order, and what a dispatch would be refused for.
+    pub drafting: bool,
+    pub draft: Vec<usize>,
+    pub blocked: Option<(String, String)>,
+    /// The active service: its stops in order, and what the train is doing.
+    pub route: Vec<StopView>,
+    pub status: Option<String>,
+    /// Whether the view follows the train.
+    pub following: bool,
+}
+
+impl Railway {
+    /// A station's name by its id.
+    pub fn name(&self, id: usize) -> String {
+        self.stations
+            .iter()
+            .find(|station| station.id == id)
+            .map_or_else(|| format!("Station {id}"), |station| station.name.clone())
+    }
+}

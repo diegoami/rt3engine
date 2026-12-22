@@ -7,7 +7,11 @@ The target is a native railroad management window in which the map stays useful 
 
 See the [native 3D visual plan](visual-plan.md) for the revised layout and the
 [combined backlog](../../BACKLOG.md#native-3d-play-backlog-2026-12-22) for the order of work.
-The sketch below records the earlier layout.
+Since 2026-12-22 the window has the original's own layout, drawn with the
+installation's art: what stands where, what is this client's own, and what is
+not established is in [ui-lower-strip-v1.md](../evidence/ui-lower-strip-v1.md).
+The sketch below records the earlier layout, and the native column of the
+catalog the state before it.
 
 ## What we are trying to build
 
@@ -35,7 +39,7 @@ The 2026-12-22 additions use [video file keys and elapsed times](../evidence/ori
 
 Capture IDs identify original screenshots in the [private gallery and capture manifest](../evidence/original-ui-reference.md#private-capture-set). The [public publisher manual's interface spread](https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/7610/manuals/manual_en.pdf?t=1569013196#page=11) shows the map, radar, action buttons, activity pane, and hover help together. What the native window shows since UI task 1 ([#310](https://github.com/diegoami/rt3engine/issues/310)) is recorded in [ui-layout-v1.md](../evidence/ui-layout-v1.md), and since UI task 2 ([#311](https://github.com/diegoami/rt3engine/issues/311)) in [ui-briefing-v1.md](../evidence/ui-briefing-v1.md), and since UI task 3 ([#312](https://github.com/diegoami/rt3engine/issues/312)) in [ui-tools-v1.md](../evidence/ui-tools-v1.md), and since UI task 4 ([#313](https://github.com/diegoami/rt3engine/issues/313)) in [ui-train-v1.md](../evidence/ui-train-v1.md), and since UI task 5 ([#314](https://github.com/diegoami/rt3engine/issues/314)) in [ui-session-v1.md](../evidence/ui-session-v1.md), and since UI task 6 ([#315](https://github.com/diegoami/rt3engine/issues/315)) in [ui-play-proof-v1.md](../evidence/ui-play-proof-v1.md). The native captures from the authored fixture at the baseline size are in [captures/](captures/), beside the rows they show.
 
-| ID | Screen or state | Original example | Native direction and present gap | Native capture (authored fixture, 800 × 600) |
+| ID | Screen or state | Original example | Native direction and gap before the new layout | Native capture (authored fixture, 800 × 600) |
 | --- | --- | --- | --- | --- |
 | UI-01 | Scenario entry and briefing | Go West! briefing and company setup, captures `65`–`69`. E1 00:10–00:17 moves from conditions to company row to financing. | A visible briefing and an obvious next action at the paused start. A fresh scenario opens paused with its briefing over the map — the objective, the deadlines and the next step — and Start dismisses it; the Briefing control shows it again. A command still initializes the pair. Explain that the company already exists and keep the next action visible after Start. | [ui-01-opening.png](captures/ui-01-opening.png) |
 | UI-02 | Map and navigation | Radar navigation and persistent main view, captures `44` and `70`. E1 01:54 shows highlighted buildings and a station marker above station figures. | The 3D viewport remains dominant. Show a navigable overview, the camera footprint, and quick focus on the two towns. Town labels exist, 2D/3D switching is a visible control in the top bar, the side panel has an overview map with the camera's footprint and a button for each objective town, and a click on the overview or on a town's mark moves the view there. At baseline the overview labels overlap in the opening fixture. Keep both names readable and distinguish a served town from a camera target. | — |

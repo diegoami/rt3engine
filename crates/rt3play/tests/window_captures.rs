@@ -14,7 +14,7 @@
 mod common;
 use client_core::Tool;
 use common::*;
-use rt3play::chrome::Control;
+use rt3play::chrome::{Camera, Control, List};
 
 fn capture(window: &mut Window, name: &str) {
     let dir = std::env::var("RT3_CAPTURES_DIR").expect("RT3_CAPTURES_DIR is set");
@@ -95,4 +95,139 @@ fn the_catalog_states_are_captured_at_the_baseline_size() {
     window.click_control(Control::Reopen, 5_000);
     assert_eq!(window.host.session().tick(), 120);
     capture(&mut window, "ui-07-reload");
+}
+
+/// The same states of *Go West!* with the installation's own art, for the
+/// private comparison with the original's captures: never committed.
+#[test]
+#[ignore = "writes private captures to RT3_CAPTURES_DIR; run it on request"]
+fn the_installed_states_are_captured() {
+    let Some(dir) = std::env::var_os("RT3_CAPTURES_DIR") else {
+        eprintln!("RT3_CAPTURES_DIR unset; nothing is captured");
+        return;
+    };
+    let size = std::env::var("RT3_CAPTURES_SIZE").unwrap_or_else(|_| "800x600".to_string());
+    let (width, height) = size.split_once('x').expect("a size");
+    let Some(mut window) = Installed::open(
+        std::path::Path::new(&dir),
+        width.parse().unwrap(),
+        height.parse().unwrap(),
+    ) else {
+        eprintln!("RT3_HOME unset; nothing is captured");
+        return;
+    };
+    capture(&mut window, "01-opening");
+    window.click_control(Control::Start, 100);
+    capture(&mut window, "02-started");
+    let (x, y) = rect_of(&window.chrome, Control::Tool(Tool::Station)).centre();
+    window.poll(&pointer(Some((x as f32, y as f32)), false, 0.0, 200));
+    capture(&mut window, "03-hammer-help");
+    window.click_control(Control::File, 300);
+    capture(&mut window, "04-file");
+    window.click_control(Control::CloseFile, 400);
+    window.click_control(Control::Tool(Tool::Station), 500);
+    let towns = window.host.objective_towns();
+    for (index, town) in towns.iter().enumerate() {
+        let t = 1_000 * (index as u64 + 1);
+        window.click_control(Control::Focus(index), t);
+        let at = site(&mut window, town.at);
+        window.poll(&pointer(Some(at), false, 0.0, t + 100));
+        capture(&mut window, &format!("05-station-{index}"));
+        window.click(at, t + 200);
+        settle(&mut window, t + 300);
+    }
+    window.click_control(Control::Tool(Tool::Track), 4_000);
+    capture(&mut window, "06-track");
+    // A draft from Buffalo's station, then dropped.
+    let end = window.host.join_points()[2];
+    window.click_control(Control::Camera(Camera::ZoomIn), 4_020);
+    let at = pixel_in(&window, end);
+    window.click(at, 4_030);
+    let free = (at.0 + 150.0, at.1 + 30.0);
+    window.poll(&pointer(Some(free), false, 0.0, 4_080));
+    capture(&mut window, "06-track-draft");
+    window.click_control(Control::Cancel, 4_090);
+    window.click_control(Control::Route, 4_100);
+    capture(&mut window, "07-route");
+    window.click_control(Control::Tool(Tool::Train), 4_300);
+    window.click_control(Control::Buy, 4_400);
+    window.click_control(Control::Dispatch, 4_450);
+    settle(&mut window, 4_480);
+    capture(&mut window, "08-train-refused");
+    for (index, (station, _)) in window.chrome.offers().to_vec().into_iter().enumerate() {
+        window.click_control(Control::AddStop(station), 4_500 + index as u64 * 100);
+    }
+    settle(&mut window, 6_000);
+    capture(&mut window, "08-train");
+    window.click_control(Control::Dispatch, 6_100);
+    capture(&mut window, "09-medal");
+    window.click_control(Control::Continue, 6_200);
+    window.click_control(Control::Tool(Tool::Select), 6_300);
+    settle(&mut window, 6_400);
+    capture(&mut window, "10-objective");
+    window.click_control(Control::List(List::Stations), 6_500);
+    let first = window.host.railway().stations[0].id;
+    window.click_control(Control::Station(first), 6_600);
+    settle(&mut window, 6_700);
+    capture(&mut window, "11-stations");
+    window.click_control(Control::List(List::Trains), 6_800);
+    window.click_control(Control::Follow, 6_900);
+    window.click_control(Control::Clock { paused: false }, 7_000);
+    for step in 0..40 {
+        settle(&mut window, 7_100 + step * 500);
+    }
+    window.click_control(Control::Clock { paused: true }, 27_200);
+    settle(&mut window, 27_300);
+    capture(&mut window, "12-following");
+}
+
+/// How long a frame of *Go West!* takes to draw while the view pans and
+/// while it follows the train (V7): printed, never asserted, since it is
+/// the machine's as much as the program's.
+#[test]
+#[ignore = "measures frame times over the installation; run it on request with --release"]
+fn frame_times_of_a_pan_and_a_followed_train() {
+    for (width, height) in [(800, 600), (1280, 960)] {
+        let dir = std::env::temp_dir().join(format!("rt3play-times-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a directory");
+        let Some(mut window) = Installed::open(&dir, width, height) else {
+            eprintln!("RT3_HOME unset; nothing is measured");
+            return;
+        };
+        two_stations_and_route(&mut window);
+        let mut times = Vec::new();
+        let mut timed = |window: &mut Window| {
+            let start = std::time::Instant::now();
+            window.frame();
+            times.push(start.elapsed().as_secs_f64() * 1e3);
+        };
+        window.click_control(Control::Focus(0), 2_000);
+        for _ in 0..100 {
+            let at = window.host.view().centre();
+            window.host.look_at([at[0] - 40.0, at[1]]);
+            timed(&mut window);
+        }
+        window.click_control(Control::Tool(Tool::Train), 3_000);
+        window.click_control(Control::Buy, 3_100);
+        for (index, station) in window.host.railway().stations.iter().enumerate() {
+            window.click_control(Control::AddStop(station.id), 3_200 + 100 * index as u64);
+        }
+        window.click_control(Control::Dispatch, 3_500);
+        window.click_control(Control::Continue, 3_600);
+        window.click_control(Control::Follow, 3_700);
+        window.click_control(Control::Clock { paused: false }, 3_800);
+        for step in 1..=100 {
+            settle(&mut window, 3_900 + 500 * step);
+            timed(&mut window);
+        }
+        times.sort_by(f64::total_cmp);
+        println!(
+            "{width}x{height}: median {:.1} ms, 95th percentile {:.1} ms, longest {:.1} ms",
+            times[times.len() / 2],
+            times[times.len() * 95 / 100],
+            times[times.len() - 1]
+        );
+        drop(window);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

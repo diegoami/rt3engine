@@ -90,8 +90,8 @@ fn a_refused_or_canceled_placement_leaves_the_log_and_digest_unchanged() {
         Some("StationInWater")
     );
     let activity = window.host.chrome_state(true).activity;
-    assert_eq!(activity.notice.as_deref(), Some("StationInWater"));
-    assert_eq!(activity.next.as_deref(), Some("CHOOSE DRY GROUND"));
+    assert_eq!(activity.notice.as_deref(), Some("In the water"));
+    assert_eq!(activity.next.as_deref(), Some("Choose dry ground."));
     window.click(water, 300);
     assert!(window.host.orders().is_empty());
     // The message bar names the refusal in the core's declared form.
@@ -239,14 +239,14 @@ fn the_track_panel_shows_the_join_points_the_grade_and_the_manual_actions() {
         activity
             .lines
             .iter()
-            .any(|line| line == "SNAP: STATION POINT"),
+            .any(|line| line == "Pointer on a station"),
         "{:?}",
         activity.lines
     );
     assert!(activity
         .lines
         .iter()
-        .any(|line| line == "CLICK TO START A PATH"));
+        .any(|line| line == "Click to start a path"));
 
     // The click starts the draft there; the panel counts the point.
     window.click(start, 1_000);
@@ -265,7 +265,7 @@ fn the_track_panel_shows_the_join_points_the_grade_and_the_manual_actions() {
         .activity
         .lines
         .iter()
-        .any(|line| line == "1 POINT(S) LAID"));
+        .any(|line| line == "1 point drafted"));
 
     // Over open ground the panel shows the draft's grade and its band.
     window.poll(&pointer(Some(middle), false, 0.0, 1_100));
@@ -277,7 +277,7 @@ fn the_track_panel_shows_the_join_points_the_grade_and_the_manual_actions() {
         activity
             .lines
             .iter()
-            .any(|line| line == &format!("GRADE {percent:.1}% {band:?}")),
+            .any(|line| line == &format!("Grade {percent:.1}%, {}", steepness(band))),
         "{:?}",
         activity.lines
     );
@@ -385,4 +385,13 @@ fn the_previews_are_drawn_over_the_world_and_follow_the_pointer() {
     let flat = pixel(&mut window, [1500.0, 1500.0]);
     window.poll(&pointer(Some(flat), false, 0.0, 800));
     assert!(count(&window.host.frame().expect("drawable"), [120, 220, 140]) > 50);
+}
+
+/// A grade's band in the pane's words.
+fn steepness(band: engine::track::GradeBand) -> &'static str {
+    match band {
+        engine::track::GradeBand::Green => "easy",
+        engine::track::GradeBand::Yellow => "steep",
+        engine::track::GradeBand::Red => "very steep",
+    }
 }

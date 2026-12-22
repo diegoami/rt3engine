@@ -16,13 +16,14 @@ use rt3_kit::terrain::HeightGrid;
 use rt3play::chrome::{Chrome, Control, Rect, Routed};
 use rt3play::clock::SessionClock;
 use rt3play::host::OrderSink;
+use rt3play::skin::Skin;
 use rt3play::{window, Ground, PointerState, Poll, Projection, SessionHost};
 use std::cell::RefCell;
 use std::rc::Rc;
 
 pub const WIDTH: u32 = 800;
 pub const HEIGHT: u32 = 600;
-/// A pixel of the world, in the window: the middle of the viewport.
+/// A pixel of the open world, in the window.
 pub const WORLD: (f32, f32) = (300.0, 300.0);
 
 /// A 40 × 40 land grid at height 10 with two towns and the objective of
@@ -113,6 +114,8 @@ pub struct Window {
     pub chrome: Chrome,
     pub host: SessionHost,
     pub clock: SessionClock,
+    /// Every pixel clicked, in order.
+    pub clicked: Vec<(f32, f32)>,
 }
 
 impl Window {
@@ -159,6 +162,7 @@ impl Window {
             chrome,
             host,
             clock,
+            clicked: Vec::new(),
         }
     }
 
@@ -188,13 +192,21 @@ impl Window {
 
     /// A click as two polls: the press, then the release 40 ms later.
     pub fn click(&mut self, at: (f32, f32), t_ms: u64) -> Routed {
+        self.clicked.push(at);
         let pressed = self.poll(&pointer(Some(at), true, 0.0, t_ms));
         assert!(pressed.clicks.is_empty(), "a press is not a click");
         self.poll(&pointer(Some(at), false, 0.0, t_ms + 40))
     }
 
-    /// A click on a control, at its middle.
+    /// A click on a control, at its middle. A control of the file menu opens the menu first.
     pub fn click_control(&mut self, control: Control, t_ms: u64) -> Routed {
+        let filed = matches!(
+            control,
+            Control::Save | Control::Reopen | Control::Briefing | Control::Quit
+        );
+        if filed && !self.chrome.file_open() {
+            self.click_control(Control::File, t_ms);
+        }
         let (x, y) = self.chrome.rect_of(control).expect("a control").centre();
         self.click((x as f32, y as f32), t_ms)
     }
@@ -209,6 +221,66 @@ impl Window {
         let state = self.host.chrome_state(self.clock.paused());
         self.chrome
             .compose(&self.host.frame().expect("drawable"), &state)
+    }
+}
+
+/// A fresh *Go West!* window over a real pair in a directory, with the
+/// installation's models and art.
+pub struct Installed;
+
+impl Installed {
+    pub fn open(dir: &std::path::Path, width: u32, height: u32) -> Option<Window> {
+        let home = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from)?;
+        let (checkpoint, log) = (dir.join("session.json"), dir.join("orders.jsonl"));
+        let _ = std::fs::remove_file(&checkpoint);
+        let _ = std::fs::remove_file(&log);
+        let made = rt3ctl::session_cmd::run(rt3ctl::session_cmd::SessionCommand {
+            checkpoint,
+            log,
+            path: Some(home),
+            json: false,
+            action: rt3ctl::session_cmd::Action::InitMap {
+                map: "Go West!".to_string(),
+                months: 400,
+                seed: 7,
+            },
+        });
+        assert_eq!(
+            format!("{made:?}"),
+            format!("{:?}", std::process::ExitCode::SUCCESS)
+        );
+        let mut window = Installed::resume(dir, width, height)?;
+        window.chrome.open_briefing();
+        Some(window)
+    }
+
+    /// The window over a pair already in the directory, as a program
+    /// started again opens it.
+    pub fn resume(dir: &std::path::Path, width: u32, height: u32) -> Option<Window> {
+        let home = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from)?;
+        let (checkpoint, log) = (dir.join("session.json"), dir.join("orders.jsonl"));
+        let skin = Rc::new(Skin::load(&home).expect("the installation's art"));
+        let mut chrome = Chrome::new(width, height).with_skin(Rc::clone(&skin));
+        let v = chrome.viewport();
+        let host = rt3play::store::open(
+            checkpoint,
+            log,
+            Some(home),
+            window::opening_view,
+            v.w as u32,
+            v.h as u32,
+        )
+        .expect("the pair opens")
+        .with_projection(Projection::ThreeD)
+        .with_skin(skin);
+        chrome.show_map(host.terrain(), &host.objective_towns());
+        let clock = SessionClock::new(500, true);
+        Some(Window {
+            chrome,
+            host,
+            clock,
+            clicked: Vec::new(),
+        })
     }
 }
 
@@ -269,6 +341,36 @@ pub fn pixel_in(window: &Window, at: [f64; 2]) -> (f32, f32) {
     );
     (x.round() as f32, (y + v.y as f64).round() as f32)
 }
+
+/// How many pixels the ground at a world point is from the middle of the
+/// world's view.
+pub fn from_middle(window: &Window, at: [f64; 2]) -> f64 {
+    let (x, y) = pixel_in(window, at);
+    let (cx, cy) = window.chrome.viewport().centre();
+    (f64::from(x) - cx).hypot(f64::from(y) - cy)
+}
+
+/// How many pixels of a rectangle of a frame have a colour.
+pub fn count(frame: &raster2d::Frame, rect: Rect, colour: [u8; 3]) -> usize {
+    (rect.y..rect.bottom())
+        .flat_map(|y| (rect.x..rect.right()).map(move |x| (x as u32, y as u32)))
+        .filter(|(x, y)| frame.pixel(*x, *y) == colour)
+        .count()
+}
+
+/// The pixels of the window that differ between two frames.
+pub fn changed(before: &raster2d::Frame, after: &raster2d::Frame) -> Vec<(i64, i64)> {
+    (0..i64::from(HEIGHT))
+        .flat_map(|y| (0..i64::from(WIDTH)).map(move |x| (x, y)))
+        .filter(|(x, y)| before.pixel(*x as u32, *y as u32) != after.pixel(*x as u32, *y as u32))
+        .collect()
+}
+
+/// The inks of a refusal, of a success and of a note in the window's own
+/// controls.
+pub const REFUSED: [u8; 3] = [255, 132, 116];
+pub const KEPT: [u8; 3] = [132, 226, 150];
+pub const NOTE: [u8; 3] = [255, 222, 130];
 
 /// A legal station site as near a world point as the view shows.
 pub fn site(window: &mut Window, at: [f64; 2]) -> (f32, f32) {

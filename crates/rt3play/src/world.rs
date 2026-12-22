@@ -1,0 +1,584 @@
+//! The world's models: what the 3D view stands in the scene beside the
+//! declared geometry (milestone 10 claim C3; the visual plan's V4). The
+//! trains, the stations, the map's own buildings and the towns are placed
+//! here; the rules and what they rest on are in
+//! `docs/evidence/m10-assets-v1.md`.
+//!
+//! **Presentation only.** Nothing here is read by the simulation: a placed
+//! model is not an obstacle, is not picked, is not saved and is in no
+//! digest.
+//!
+//! - A **train** or a **station** is drawn with its type's model, as C3
+//!   set.
+//! - A **building** of the map is drawn with the model of its saved type
+//!   when the installation has a record of that name. A type without one
+//!   keeps the declared box: it is never drawn as another type, and never
+//!   as a station.
+//! - A **town** whose dwellings the map does not hold (the original builds
+//!   them when a game starts; the map file has none) is marked by a cluster
+//!   of plain authored houses, [`TownHouses`]. They say "a town is here"
+//!   and nothing more: they stand for no building of the game and for no
+//!   industry, and they give way to what the player builds.
+
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use client_core::scene::{
+    local_x_axis, to_fixed, vehicles_of, Beside, BuildingKind, FootprintInput, Model, ModelInput,
+    SceneInput, TerrainLayer, Texture, CELL_UNITS, FIXED_PER_UNIT, HEIGHT_FIXED_PER_UNIT,
+    TEXTURE_FIXED_PER_UNIT,
+};
+use client_core::WorldPoint;
+use engine::session::Place;
+use raster3d::Camera3;
+
+use crate::assets::VehicleModel;
+
+/// A building whose model would be smaller than this many pixels across is
+/// left as its declared box, and a town's house is left out (declared).
+pub const LEAST_PIXELS: f64 = 3.0;
+
+/// A town has its own dwellings when one stands within this many world
+/// units of its marker (declared: five terrain cells).
+pub const TOWN_REACH: f64 = 5.0 * CELL_UNITS as f64;
+
+/// How far below the ground at its marker a building type's model stands,
+/// in world units, for the one type the shipped maps do not set on the
+/// ground: every shipped `Port` is saved 70 units below it, so its piles
+/// reach the sea bed (measured; the evidence).
+fn sunk(building_type: &str) -> Option<f64> {
+    building_type.eq_ignore_ascii_case("Port").then_some(70.0)
+}
+
+/// The models of the building types, by the saved type name in lower case.
+#[derive(Debug, Clone, Default)]
+pub struct BuildingModels {
+    models: HashMap<String, Rc<Model>>,
+    /// The station drawn for a station whose own type has no model.
+    station: Option<Rc<Model>>,
+}
+
+impl BuildingModels {
+    pub fn new(
+        models: impl IntoIterator<Item = (String, Rc<Model>)>,
+        station: Option<Rc<Model>>,
+    ) -> BuildingModels {
+        BuildingModels {
+            models: models
+                .into_iter()
+                .map(|(name, model)| (name.to_ascii_lowercase(), model))
+                .collect(),
+            station,
+        }
+    }
+
+    /// The model of a saved building type: its own; for a station without
+    /// one, the default station's; for any other building none, so an
+    /// unknown type is never drawn as something it is not.
+    pub fn of(&self, kind: BuildingKind, building_type: &str) -> Option<&Rc<Model>> {
+        let own = self.models.get(&building_type.to_ascii_lowercase());
+        match kind {
+            BuildingKind::Station => own.or(self.station.as_ref()),
+            BuildingKind::Building => own,
+        }
+    }
+
+    /// Whether a type has a model of its own.
+    pub fn knows(&self, building_type: &str) -> bool {
+        self.models
+            .contains_key(&building_type.to_ascii_lowercase())
+    }
+}
+
+/// What the camera sees, to leave out what would not show.
+#[derive(Debug, Clone, Copy)]
+pub struct Sight {
+    camera: Camera3,
+    px_per_unit: f64,
+}
+
+impl Sight {
+    pub fn new(camera: Camera3, px_per_cell: u32) -> Sight {
+        Sight {
+            camera,
+            px_per_unit: f64::from(px_per_cell) / CELL_UNITS as f64,
+        }
+    }
+
+    /// Whether a thing `reach` world units about `at`, standing on
+    /// `base`, is in the frame and [`LEAST_PIXELS`] across.
+    fn shows(&self, at: WorldPoint, base: f64, reach: f64) -> bool {
+        let margin = reach * self.px_per_unit;
+        if 2.0 * margin < LEAST_PIXELS {
+            return false;
+        }
+        let height = (base * HEIGHT_FIXED_PER_UNIT as f64).round() as i64;
+        let (x, y) = self
+            .camera
+            .pixel([to_fixed(at[0]), height, to_fixed(at[1])]);
+        let within = |value: f64, side: u32| value >= -margin && value <= f64::from(side) + margin;
+        within(x, self.camera.width()) && within(y, self.camera.height())
+    }
+}
+
+/// A box's reach from its model's origin, the farthest corner in space.
+fn reach(model: &Model) -> f64 {
+    let Some(bounds) = model.bounds() else {
+        return 0.0;
+    };
+    let far = |axis: usize| {
+        let [low, high] = bounds.map(|corner| corner[axis].abs());
+        low.max(high) as f64 / FIXED_PER_UNIT as f64
+    };
+    (far(0) * far(0) + far(1) * far(1) + far(2) * far(2)).sqrt()
+}
+
+/// The ground at a point, or 0 off the map.
+fn ground(terrain: Option<&TerrainLayer>, at: WorldPoint) -> f64 {
+    terrain
+        .and_then(|terrain| raster3d::ground_at(terrain, at[0], at[1]))
+        .unwrap_or(0.0)
+}
+
+/// The models of the trains the assets cover in full (claim C3): each
+/// model with its origin behind its vehicle's front by the type's own front
+/// coupler, the tender behind the engine, facing along the line and with
+/// its wheels on the rail.
+pub fn trains(
+    input: &SceneInput,
+    covered: &[(usize, Vec<Rc<VehicleModel>>)],
+    terrain: Option<&TerrainLayer>,
+) -> Vec<ModelInput> {
+    let mut models = Vec::new();
+    for train in &input.trains {
+        let Some(covered) = covered.iter().find(|(id, _)| *id == train.id) else {
+            continue;
+        };
+        for (vehicle, model) in vehicles_of(train).into_iter().zip(&covered.1) {
+            let Some((front, _)) = model.couplers else {
+                continue;
+            };
+            let mut placed = vec![(Rc::clone(model), front)];
+            if let Some((tender, behind)) = &model.tender {
+                placed.push((Rc::clone(tender), front + behind));
+            }
+            for (model, from_front) in placed {
+                let Some((at, along)) = vehicle.pose_at(&train.centre_line, from_front) else {
+                    continue;
+                };
+                models.push(ModelInput {
+                    beside: Beside::Train { id: train.id },
+                    model: Rc::clone(&model.model),
+                    at,
+                    // The wheels' bottom on the rail, which the view
+                    // draws this far over the ground.
+                    base: ground(terrain, at) + raster3d::TRACK_LIFT as f64 - model.lowest,
+                    along,
+                });
+            }
+        }
+    }
+    models
+}
+
+/// The models of the footprints whose saved type, by slot in `types`, has
+/// one: each at its footprint's centre, turned as the footprint is and
+/// standing on the lowest ground under it. With a `sight`, a building that
+/// would not show keeps its declared box; a station is always placed.
+pub fn buildings(
+    footprints: &[FootprintInput],
+    types: &HashMap<usize, &str>,
+    models: &BuildingModels,
+    terrain: Option<&TerrainLayer>,
+    sight: Option<&Sight>,
+) -> Vec<ModelInput> {
+    footprints
+        .iter()
+        .filter_map(|footprint| {
+            let building_type = types.get(&footprint.slot)?;
+            let model = models.of(footprint.kind, building_type)?;
+            // The footprint's local Z, a quarter turn from its local X.
+            let x_axis = local_x_axis(footprint.heading);
+            let along = [-x_axis[1], x_axis[0]];
+            let base = match sunk(building_type) {
+                Some(depth) => ground(terrain, footprint.centre) - depth,
+                None => lowest_ground(terrain, model, footprint.centre, x_axis, along),
+            };
+            let shows = footprint.kind == BuildingKind::Station
+                || sight.is_none_or(|sight| sight.shows(footprint.centre, base, reach(model)));
+            shows.then(|| ModelInput {
+                beside: Beside::Footprint {
+                    slot: footprint.slot,
+                },
+                model: Rc::clone(model),
+                at: footprint.centre,
+                base,
+                along,
+            })
+        })
+        .collect()
+}
+
+/// The lowest ground under a model placed at `at` with the axes given:
+/// under its centre and under the four corners of its box, or 0 when none
+/// of them is on the map.
+fn lowest_ground(
+    terrain: Option<&TerrainLayer>,
+    model: &Model,
+    at: WorldPoint,
+    x_axis: WorldPoint,
+    along: WorldPoint,
+) -> f64 {
+    let (Some(terrain), Some(bounds)) = (terrain, model.bounds()) else {
+        return 0.0;
+    };
+    let [[x0, y0, _], [x1, y1, _]] =
+        bounds.map(|corner| corner.map(|steps| steps as f64 / FIXED_PER_UNIT as f64));
+    corners(at, x_axis, along, [x0, y0], [x1, y1])
+        .into_iter()
+        .chain([at])
+        .filter_map(|point| raster3d::ground_at(terrain, point[0], point[1]))
+        .fold(None, |lowest: Option<f64>, height| {
+            Some(lowest.map_or(height, |lowest| lowest.min(height)))
+        })
+        .unwrap_or(0.0)
+}
+
+/// The corners on the ground of the box from `low` to `high` along the
+/// axes given, about `at`.
+fn corners(
+    at: WorldPoint,
+    x_axis: WorldPoint,
+    along: WorldPoint,
+    low: [f64; 2],
+    high: [f64; 2],
+) -> [WorldPoint; 4] {
+    [
+        [low[0], low[1]],
+        [high[0], low[1]],
+        [high[0], high[1]],
+        [low[0], high[1]],
+    ]
+    .map(|[x, y]| {
+        [
+            at[0] + x_axis[0] * x + along[0] * y,
+            at[1] + x_axis[1] * x + along[1] * y,
+        ]
+    })
+}
+
+/// Whether a saved type is a dwelling: a style's name, `House` and a
+/// number, as the shipped types are named (`TudorHouse03`). `SchoolHouse`
+/// and `Warehouse` are not.
+fn is_dwelling(building_type: &str) -> bool {
+    building_type
+        .rsplit_once("House")
+        .is_some_and(|(style, number)| {
+            !style.is_empty()
+                && !number.is_empty()
+                && number.bytes().all(|byte| byte.is_ascii_digit())
+        })
+}
+
+/// Half a marker house's box, across and along, in world units: about the
+/// size of the shipped dwellings.
+const HOUSE_HALF: [[f64; 2]; 3] = [[26.0, 18.0], [21.0, 17.0], [17.0, 15.0]];
+/// How high each house's eaves and ridge stand.
+const HOUSE_HEIGHTS: [[f64; 2]; 3] = [[22.0, 42.0], [30.0, 48.0], [16.0, 32.0]];
+/// The walls and the roof of each house.
+const HOUSE_COLOURS: [[[u8; 3]; 2]; 3] = [
+    [[236, 226, 200], [176, 62, 44]],
+    [[226, 206, 168], [150, 52, 40]],
+    [[244, 240, 230], [198, 88, 58]],
+];
+const WINDOW: [u8; 3] = [70, 78, 96];
+/// How far a house's walls go down below the ground at its middle, so none
+/// hangs over a slope.
+const HOUSE_FOOTING: f64 = 30.0;
+
+/// The street plan every town marker takes, before it is turned: where
+/// each house stands, whether its front runs along the main street (local
+/// X) or across it, and which house it is. The nearest to the middle come
+/// first; the middle itself stays open.
+const PLAN: [([f64; 2], bool, usize); 18] = [
+    ([-46.0, 44.0], true, 1),
+    ([46.0, -44.0], true, 1),
+    ([48.0, 44.0], true, 0),
+    ([-48.0, -44.0], true, 0),
+    ([-112.0, 42.0], true, 0),
+    ([112.0, -42.0], true, 2),
+    ([112.0, 42.0], true, 1),
+    ([-110.0, -42.0], true, 2),
+    ([-34.0, 108.0], false, 0),
+    ([36.0, 110.0], false, 2),
+    ([-36.0, -108.0], false, 1),
+    ([34.0, -110.0], false, 0),
+    ([-174.0, 40.0], true, 2),
+    ([176.0, -42.0], true, 0),
+    ([180.0, 44.0], true, 2),
+    ([-36.0, 168.0], false, 2),
+    ([38.0, -172.0], false, 1),
+    ([-180.0, -44.0], true, 1),
+];
+
+/// The authored houses of a town marker (declared): three plain gabled
+/// models with textures of their own, drawn with or without an
+/// installation.
+#[derive(Debug, Clone)]
+pub struct TownHouses {
+    houses: [Rc<Model>; 3],
+}
+
+impl Default for TownHouses {
+    fn default() -> TownHouses {
+        TownHouses::new()
+    }
+}
+
+impl TownHouses {
+    pub fn new() -> TownHouses {
+        TownHouses {
+            houses: std::array::from_fn(|house| Rc::new(authored(house))),
+        }
+    }
+
+    /// The houses of every town of `places` that `footprints` has no
+    /// dwelling for: up to eighteen about the town's marker, on dry ground,
+    /// clear of the footprints and of the `track` already laid, and shown
+    /// in `sight`. A place of the plan that is not free is left empty: the
+    /// others do not move when the player builds.
+    pub fn stand(
+        &self,
+        places: &[Place],
+        footprints: &[FootprintInput],
+        types: &HashMap<usize, &str>,
+        track: &[Vec<WorldPoint>],
+        terrain: &TerrainLayer,
+        sight: &Sight,
+    ) -> Vec<ModelInput> {
+        let mut models = Vec::new();
+        for (town, place) in places.iter().enumerate() {
+            let base = ground(Some(terrain), place.at);
+            if !sight.shows(place.at, base, TOWN_REACH) {
+                continue;
+            }
+            let near = |at: WorldPoint, reach: f64| distance(at, place.at) <= reach;
+            if footprints.iter().any(|footprint| {
+                near(footprint.centre, TOWN_REACH)
+                    && types
+                        .get(&footprint.slot)
+                        .is_some_and(|building_type| is_dwelling(building_type))
+            }) {
+                continue;
+            }
+            let near_track: Vec<[WorldPoint; 2]> = track
+                .iter()
+                .flat_map(|line| line.windows(2))
+                .map(|pair| [pair[0], pair[1]])
+                .filter(|[a, b]| from_segment(place.at, *a, *b) <= TOWN_REACH)
+                .collect();
+            // Each town's streets run their own way.
+            let main = local_x_axis(town as f64 * 0.7);
+            let cross = [-main[1], main[0]];
+            for ([x, y], along_main, house) in PLAN {
+                let at = [
+                    place.at[0] + main[0] * x + cross[0] * y,
+                    place.at[1] + main[1] * x + cross[1] * y,
+                ];
+                let x_axis = if along_main { main } else { cross };
+                let along = [-x_axis[1], x_axis[0]];
+                let [half_x, half_y] = HOUSE_HALF[house];
+                let model = &self.houses[house];
+                let box_ = corners(at, x_axis, along, [-half_x, -half_y], [half_x, half_y]);
+                let half = length([half_x, half_y]);
+                let free = box_.iter().chain([&at]).all(|point| dry(terrain, *point))
+                    && !footprints
+                        .iter()
+                        .any(|footprint| within(footprint, at, half))
+                    && !near_track
+                        .iter()
+                        .any(|[a, b]| from_segment(at, *a, *b) < half + TRACK_CLEARANCE);
+                let base = ground(Some(terrain), at);
+                if free && sight.shows(at, base, reach(model)) {
+                    models.push(ModelInput {
+                        beside: Beside::Town { town },
+                        model: Rc::clone(model),
+                        at,
+                        base,
+                        along,
+                    });
+                }
+            }
+        }
+        models
+    }
+}
+
+/// How far a house keeps from a track's centre line, over its own half
+/// diagonal: the track's half width and a little.
+const TRACK_CLEARANCE: f64 = 8.0;
+
+/// By `sqrt`, which gives the same bits everywhere; `hypot` may not.
+fn length(a: [f64; 2]) -> f64 {
+    (a[0] * a[0] + a[1] * a[1]).sqrt()
+}
+
+fn distance(a: WorldPoint, b: WorldPoint) -> f64 {
+    length([a[0] - b[0], a[1] - b[1]])
+}
+
+/// How far `at` is from the segment `a → b`.
+fn from_segment(at: WorldPoint, a: WorldPoint, b: WorldPoint) -> f64 {
+    let step = [b[0] - a[0], b[1] - a[1]];
+    let squared = step[0] * step[0] + step[1] * step[1];
+    let part = if squared > 0.0 {
+        (((at[0] - a[0]) * step[0] + (at[1] - a[1]) * step[1]) / squared).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    distance(at, [a[0] + step[0] * part, a[1] + step[1] * part])
+}
+
+/// Whether `at` lies within `margin` of a footprint's rectangle.
+fn within(footprint: &FootprintInput, at: WorldPoint, margin: f64) -> bool {
+    let x_axis = local_x_axis(footprint.heading);
+    let offset = [at[0] - footprint.centre[0], at[1] - footprint.centre[1]];
+    let x = offset[0] * x_axis[0] + offset[1] * x_axis[1];
+    let y = offset[1] * x_axis[0] - offset[0] * x_axis[1];
+    x.abs() <= footprint.half_extent[0] + margin && y.abs() <= footprint.half_extent[1] + margin
+}
+
+/// Whether the terrain cell under `at` is land at all four corners, so no
+/// part of it is drawn as water.
+fn dry(terrain: &TerrainLayer, at: WorldPoint) -> bool {
+    let cell = CELL_UNITS as f64;
+    let (col, row) = ((at[0] / cell).floor(), (at[1] / cell).floor());
+    if !(col >= 0.0 && row >= 0.0) {
+        return false;
+    }
+    let (col, row) = (col as usize, row as usize);
+    col + 1 < terrain.cols
+        && row + 1 < terrain.rows
+        && [(0, 0), (0, 1), (1, 0), (1, 1)]
+            .iter()
+            .all(|(r, c)| terrain.water.get((row + r) * terrain.cols + col + c) == Some(&false))
+}
+
+/// The side of a house's texture: its left half is the wall with one
+/// window, its right half the roof.
+const IMAGE_SIDE: usize = 16;
+
+fn image(wall: [u8; 3], roof: [u8; 3]) -> Texture {
+    let mut texels: Vec<[u8; 3]> = Vec::with_capacity(IMAGE_SIDE * IMAGE_SIDE);
+    for y in 0..IMAGE_SIDE {
+        for x in 0..IMAGE_SIDE {
+            texels.push(if x >= IMAGE_SIDE / 2 {
+                // Courses of tiles.
+                if y % 4 == 3 {
+                    roof.map(|channel| channel - channel / 5)
+                } else {
+                    roof
+                }
+            } else if (2..6).contains(&x) && (4..11).contains(&y) {
+                WINDOW
+            } else {
+                wall
+            });
+        }
+    }
+    let mut levels = Vec::new();
+    let mut side = IMAGE_SIDE;
+    // Down to the image of one texel for the wall and one for the roof.
+    loop {
+        levels.push((
+            side as u32,
+            texels
+                .iter()
+                .flat_map(|[r, g, b]| [*r, *g, *b, 255])
+                .collect(),
+        ));
+        if side == 2 {
+            break;
+        }
+        side /= 2;
+        texels = (0..side * side)
+            .map(|index| {
+                let (x, y) = (index % side * 2, index / side * 2);
+                std::array::from_fn(|channel| {
+                    let sum: u32 = [(0, 0), (1, 0), (0, 1), (1, 1)]
+                        .iter()
+                        .map(|(dx, dy)| u32::from(texels[(y + dy) * side * 2 + x + dx][channel]))
+                        .sum();
+                    (sum / 4) as u8
+                })
+            })
+            .collect();
+    }
+    Texture::new(levels).expect("halving sides of a power of two")
+}
+
+/// A plain gabled house: four walls with windows, two gables and a roof,
+/// its ridge along local X.
+fn authored(house: usize) -> Model {
+    let [half_x, half_y] = HOUSE_HALF[house];
+    let [eaves, ridge] = HOUSE_HEIGHTS[house];
+    let [wall, roof] = HOUSE_COLOURS[house];
+    let mut positions: Vec<[i64; 3]> = Vec::new();
+    let mut faces: Vec<[u32; 3]> = Vec::new();
+    let mut uv: Vec<[[i64; 2]; 3]> = Vec::new();
+    // A polygon seen from outside with its corners counter-clockwise, and
+    // where in the image each corner is, in fractions of it.
+    let mut polygon = |corners: &[([f64; 3], [f64; 2])]| {
+        let first = positions.len() as u32;
+        positions.extend(corners.iter().map(|(corner, _)| corner.map(to_fixed)));
+        for index in 1..corners.len() - 1 {
+            faces.push([first, first + index as u32, first + index as u32 + 1]);
+            uv.push([0, index, index + 1].map(|corner| {
+                corners[corner]
+                    .1
+                    .map(|part| (part * TEXTURE_FIXED_PER_UNIT as f64) as i64)
+            }));
+        }
+    };
+    let plan = [
+        [-half_x, -half_y],
+        [half_x, -half_y],
+        [half_x, half_y],
+        [-half_x, half_y],
+    ];
+    for side in 0..4 {
+        let (p, q) = (plan[side], plan[(side + 1) % 4]);
+        // The footing repeats the wall's plain edge.
+        polygon(&[
+            ([p[0], p[1], -HOUSE_FOOTING], [0.0, 0.99]),
+            ([q[0], q[1], -HOUSE_FOOTING], [0.06, 0.99]),
+            ([q[0], q[1], 0.0], [0.06, 0.99]),
+            ([p[0], p[1], 0.0], [0.0, 0.99]),
+        ]);
+        // Each half of a wall has a window.
+        let middle = [(p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0];
+        for (from, to) in [(p, middle), (middle, q)] {
+            polygon(&[
+                ([from[0], from[1], 0.0], [0.0, 0.99]),
+                ([to[0], to[1], 0.0], [0.49, 0.99]),
+                ([to[0], to[1], eaves], [0.49, 0.0]),
+                ([from[0], from[1], eaves], [0.0, 0.0]),
+            ]);
+        }
+    }
+    for (x, y) in [(half_x, half_y), (-half_x, -half_y)] {
+        polygon(&[
+            ([x, -y, eaves], [0.0, 0.99]),
+            ([x, y, eaves], [0.06, 0.99]),
+            ([x, 0.0, ridge], [0.03, 0.9]),
+        ]);
+        // The slope over this side, from one gable to the other.
+        polygon(&[
+            ([-x, -y, eaves], [0.51, 0.99]),
+            ([x, -y, eaves], [0.99, 0.99]),
+            ([x, 0.0, ridge], [0.99, 0.0]),
+            ([-x, 0.0, ridge], [0.51, 0.0]),
+        ]);
+    }
+    Model::new(positions, faces, uv, Rc::new(image(wall, roof))).expect("the authored house")
+}

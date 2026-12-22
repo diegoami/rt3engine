@@ -8,7 +8,8 @@
 mod common;
 use client_core::Tool;
 use common::*;
-use rt3play::chrome::{Control, Rect};
+use rt3play::chrome::{Chrome, Closed, Control, Only, Rect};
+use rt3play::skin::Skin;
 use rt3play::{Ground, HostKey, PointerState, Poll, Projection};
 
 /// From a fresh window, the visible controls run and pause the clock,
@@ -41,13 +42,16 @@ fn a_fresh_window_is_worked_by_clicking_its_controls() {
     for (tool, t_ms) in [
         (Tool::Track, 30_100),
         (Tool::Station, 30_200),
+        (Tool::Select, 30_250),
         (Tool::Train, 30_300),
-        (Tool::Select, 30_400),
     ] {
         let clicked = window.click_control(Control::Tool(tool), t_ms);
         assert_eq!(clicked.clicks, [Control::Tool(tool)]);
         assert_eq!(window.host.core().tool(), tool);
     }
+    // The train window is left by its own button.
+    window.click_control(Control::LeaveTrain, 30_400);
+    assert_eq!(window.host.core().tool(), Tool::Select);
 
     // The view: one session, one view state.
     let view = *window.host.view();
@@ -106,9 +110,11 @@ fn a_control_consumes_its_own_clicks_and_scrolls() {
         for (control, t_ms) in [
             (Control::Tool(Tool::Track), 200),
             (Control::Tool(Tool::Station), 300),
-            (Control::Tool(Tool::Train), 400),
+            (Control::Closed(Closed::Stock), 400),
             (Control::Clock { paused: true }, 500),
             (Control::View(projection), 600),
+            (Control::File, 620),
+            (Control::CloseFile, 640),
             (Control::Tool(Tool::Station), 700),
         ] {
             window.click_control(control, t_ms);
@@ -121,11 +127,10 @@ fn a_control_consumes_its_own_clicks_and_scrolls() {
 
         // The wheel over a control is the control's; over the world it zooms.
         let zoom = window.host.view().zoom_level();
-        let (x, y) = window
-            .chrome
-            .rect_of(Control::Tool(Tool::Station))
-            .expect("a control")
-            .centre();
+        // The hammer stands over the lower edge of the world's frame.
+        let hammer = rect_of(&window.chrome, Control::Tool(Tool::Station));
+        let (x, y) = (hammer.centre().0, hammer.y as f64 + 2.0);
+        assert!(window.chrome.viewport().contains(x, y));
         window.poll(&pointer(Some((x as f32, y as f32)), false, 1.0, 800));
         assert_eq!(window.host.view().zoom_level(), zoom, "{projection:?}");
         window.poll(&pointer(Some(WORLD), false, 1.0, 900));
@@ -147,10 +152,11 @@ fn a_press_released_over_a_control_a_few_pixels_away_is_no_click() {
     // Six pixels: inside the click slop, so only the frame's edge makes
     // the difference. The press is seen over the world; by the next frame
     // the pointer has moved over the control and the button is up. Under
-    // the top bar, then over it; beside the side panel, then over it.
+    // the guide bar, then over it; over the strip's body, which stands on
+    // the world's frame, then on it.
     for (from, over) in [
         ((300.0, 30.0), (300.0, 24.0)),
-        ((606.0, 300.0), (612.0, 300.0)),
+        ((250.0, 389.0), (250.0, 395.0)),
     ] {
         window.poll(&pointer(Some(from), true, 0.0, 200));
         let released = window.poll(&pointer(Some(over), false, 0.0, 220));
@@ -187,7 +193,7 @@ fn a_world_gesture_that_crosses_a_control_ends_as_a_drag() {
     window.click_control(Control::Tool(Tool::Track), 100);
     let (x, y) = window
         .chrome
-        .rect_of(Control::Tool(Tool::Select))
+        .rect_of(Control::Tool(Tool::Track))
         .expect("a control")
         .centre();
     let over = (x as f32, y as f32);
@@ -251,7 +257,7 @@ fn a_gesture_that_begins_on_a_control_is_not_the_worlds() {
     let centre = window.host.view().centre();
     let (x, y) = window
         .chrome
-        .rect_of(Control::Tool(Tool::Select))
+        .rect_of(Control::Tool(Tool::Track))
         .expect("a control")
         .centre();
 
@@ -275,10 +281,10 @@ fn the_window_frame_is_the_world_in_the_viewport_and_the_controls_around_it() {
     let mut window = Window::new();
     let world = window.host.frame().expect("drawable");
     let v = window.chrome.viewport();
-    assert_eq!((world.width, world.height), (608, 550));
+    assert_eq!((world.width, world.height), (800, 392));
     let frame = window.frame();
     assert_eq!((frame.width, frame.height), (WIDTH, HEIGHT));
-    for (x, y) in [(0, 0), (607, 549), (304, 275), (100, 400), (500, 60)] {
+    for (x, y) in [(0, 0), (799, 380), (304, 275), (100, 300), (500, 60)] {
         assert_eq!(
             frame.pixel((v.x + x) as u32, (v.y + y) as u32),
             world.pixel(x as u32, y as u32),
@@ -286,21 +292,23 @@ fn the_window_frame_is_the_world_in_the_viewport_and_the_controls_around_it() {
         );
     }
 
-    let changed = |before: &raster2d::Frame, after: &raster2d::Frame| -> Vec<(i64, i64)> {
-        (0..i64::from(HEIGHT))
-            .flat_map(|y| (0..i64::from(WIDTH)).map(move |x| (x, y)))
-            .filter(|(x, y)| {
-                before.pixel(*x as u32, *y as u32) != after.pixel(*x as u32, *y as u32)
-            })
-            .collect()
-    };
-    let inside = |rects: &[Rect], pixels: &[(i64, i64)]| {
+    // The pixels outside the places a change may show in.
+    let outside = |rects: &[Rect], pixels: &[(i64, i64)]| -> Vec<(i64, i64)> {
         pixels
             .iter()
-            .all(|(x, y)| rects.iter().any(|rect| rect.contains(*x as f64, *y as f64)))
+            .copied()
+            .filter(|(x, y)| !rects.iter().any(|rect| rect.contains(*x as f64, *y as f64)))
+            .collect()
     };
-    // A tool: the button that was selected, the one that is, and the
-    // selected tool's panel over the world.
+    // The help strip: the lower edge of the window.
+    let help = Rect {
+        x: 0,
+        y: 566,
+        w: i64::from(WIDTH),
+        h: 34,
+    };
+    // A tool: its hammer, its pane with the tab that closes it, and what
+    // the help strip says of it.
     settle(&mut window, 50);
     let before = window.frame();
     window.click_control(Control::Tool(Tool::Track), 100);
@@ -310,60 +318,221 @@ fn the_window_frame_is_the_world_in_the_viewport_and_the_controls_around_it() {
         .chrome
         .activity_rect()
         .expect("the Track tool's panel");
-    // The panel's dark edge stands two pixels outside its rectangle.
-    let panel = Rect {
-        x: panel.x - 2,
-        y: panel.y - 2,
-        w: panel.w + 4,
-        h: panel.h + 4,
-    };
-    assert!(
-        !moved.is_empty()
-            && inside(
-                &[
-                    rect_of(&window.chrome, Control::Tool(Tool::Select)),
-                    rect_of(&window.chrome, Control::Tool(Tool::Track)),
-                    panel
-                ],
-                &moved
-            ),
-        "{moved:?}"
+    assert!(!moved.is_empty());
+    assert_eq!(
+        outside(
+            &[
+                rect_of(&window.chrome, Control::Tool(Tool::Select)),
+                rect_of(&window.chrome, Control::Tool(Tool::Track)),
+                // The original's own place for it passes the felt.
+                rect_of(&window.chrome, Control::Undo),
+                panel,
+                help
+            ],
+            &moved
+        ),
+        []
     );
 
-    // The clock: the button that was selected and the one that is.
+    // The clock: the lamp that was down and the one that is, once the
+    // banner over the world is gone.
     let before = window.frame();
     window.click_control(Control::Clock { paused: false }, 200);
-    settle(&mut window, 250);
+    settle(&mut window, 1_800);
     let moved = changed(&before, &window.frame());
-    assert!(
-        !moved.is_empty()
-            && inside(
-                &[
-                    rect_of(&window.chrome, Control::Clock { paused: true }),
-                    rect_of(&window.chrome, Control::Clock { paused: false })
-                ],
-                &moved
-            ),
-        "{moved:?}"
+    assert!(!moved.is_empty());
+    assert_eq!(
+        outside(
+            &[
+                rect_of(&window.chrome, Control::Clock { paused: true }),
+                rect_of(&window.chrome, Control::Clock { paused: false })
+            ],
+            &moved
+        ),
+        []
     );
 
-    // A message: the message bar alone.
+    // A message: the help strip alone.
     let before = window.frame();
     window.host.poll(&Poll {
         pointer: PointerState::default(),
         keys: vec![HostKey::Undo],
-        t_ms: 300,
+        t_ms: 1_900,
     });
     assert!(
         window.host.message().is_some(),
         "nothing to undo: a refusal"
     );
-    let bar = Rect {
-        x: 0,
-        y: i64::from(HEIGHT) - 22,
-        w: i64::from(WIDTH),
-        h: 22,
-    };
     let moved = changed(&before, &window.frame());
-    assert!(!moved.is_empty() && inside(&[bar], &moved), "{moved:?}");
+    assert!(!moved.is_empty());
+    assert_eq!(outside(&[help], &moved), []);
+}
+
+/// What nothing but an order, a tick or a tool may change.
+fn standing(window: &Window) -> (usize, u64, String, Tool, bool, client_core::view::ViewState) {
+    (
+        window.host.orders().len(),
+        window.host.session().tick(),
+        format!("{:?}", window.host.session().state_digest()),
+        window.host.core().tool(),
+        window.clock.paused(),
+        *window.host.view(),
+    )
+}
+
+/// A control of something this version does not have changes nothing, and
+/// neither does the one choice of a group.
+#[test]
+fn closed_controls_and_only_choices_change_nothing() {
+    let mut window = Window::new();
+    let mut t_ms = 1_000;
+    for (tool, controls) in [
+        (
+            None,
+            vec![
+                Control::Closed(Closed::Stock),
+                Control::Closed(Closed::Ledger),
+                Control::Closed(Closed::VeryFast),
+            ],
+        ),
+        (
+            Some(Tool::Track),
+            vec![
+                Control::Closed(Closed::DoubleTrack),
+                Control::Closed(Closed::Bulldoze),
+                Control::Only(Only::SingleTrack),
+            ],
+        ),
+        (
+            Some(Tool::Station),
+            vec![
+                Control::Closed(Closed::LargeStation),
+                Control::Closed(Closed::FlexibleHeading),
+                Control::Only(Only::SmallStation),
+                Control::Only(Only::LockedHeading),
+            ],
+        ),
+    ] {
+        if let Some(tool) = tool {
+            window.click_control(Control::Tool(tool), t_ms);
+        }
+        let before = standing(&window);
+        for control in controls {
+            t_ms += 1_000;
+            let routed = window.click_control(control, t_ms);
+            assert_eq!(routed.clicks, [control], "it is hit");
+            assert_eq!(standing(&window), before, "{control:?}");
+            assert_eq!(window.chrome.banner(), None);
+        }
+    }
+}
+
+/// The file button opens a menu; while it is open a click anywhere else
+/// reaches neither the world nor the strip, and Cancel closes it.
+#[test]
+fn the_file_menu_opens_from_its_button_and_takes_every_click() {
+    let mut window = Window::new();
+    window.click_control(Control::Tool(Tool::Track), 100);
+    let before = standing(&window);
+    let radar = window.chrome.overview_rect().expect("the radar").centre();
+    let hammer = rect_of(&window.chrome, Control::Tool(Tool::Station)).centre();
+    let run = rect_of(&window.chrome, Control::Clock { paused: false }).centre();
+    let town = rect_of(&window.chrome, Control::Focus(0)).centre();
+
+    let closed = window.frame();
+    window.click_control(Control::File, 200);
+    assert!(window.chrome.file_open());
+    let menu = window.chrome.file_rect().expect("the menu");
+    let open = window.frame();
+    let drawn = changed(&closed, &open);
+    let over = drawn
+        .iter()
+        .filter(|(x, y)| menu.contains(*x as f64, *y as f64))
+        .count();
+    assert!(
+        over as i64 > menu.w * menu.h / 2,
+        "{over} pixels of the menu"
+    );
+
+    for (x, y) in [
+        (60.0, 60.0),
+        (740.0, 200.0),
+        radar,
+        hammer,
+        run,
+        town,
+        (menu.x as f64 + 5.0, menu.y as f64 + 5.0),
+    ] {
+        let routed = window.click((x as f32, y as f32), 1_000);
+        assert!(routed.clicks.is_empty(), "({x}, {y})");
+        assert_eq!(routed.world.pointer, PointerState::default());
+        assert_eq!(routed.overview, None);
+        assert_eq!(standing(&window), before, "({x}, {y})");
+        assert!(window.host.core().track().draft().is_none());
+    }
+    window.click_control(Control::CloseFile, 2_000);
+    assert!(!window.chrome.file_open());
+    assert_eq!(standing(&window), before);
+    // The world takes clicks again.
+    window.click(WORLD, 3_000);
+    assert!(window.host.core().track().draft().is_some());
+}
+
+/// The clock's change is said over the world for a moment.
+#[test]
+fn the_clock_says_that_it_runs_or_is_paused_for_a_moment() {
+    let mut window = Window::new();
+    for (paused, words, t_ms) in [(false, "Running", 1_000), (true, "Paused", 10_000)] {
+        window.click_control(Control::Clock { paused }, t_ms);
+        assert_eq!(window.chrome.banner(), Some(words));
+        let with = window.frame();
+        settle(&mut window, t_ms + 40 + 1_499);
+        assert_eq!(window.chrome.banner(), Some(words));
+        settle(&mut window, t_ms + 40 + 1_500);
+        assert_eq!(window.chrome.banner(), None);
+        let v = window.chrome.viewport();
+        let gone = changed(&with, &window.frame())
+            .iter()
+            .filter(|(x, y)| v.contains(*x as f64, *y as f64))
+            .count();
+        assert!(gone > 100, "{words}: {gone} pixels of the banner");
+        // The lamp pressed when it is down already says nothing.
+        window.click_control(Control::Clock { paused }, t_ms + 3_000);
+        assert_eq!(window.chrome.banner(), None);
+    }
+}
+
+/// The installation's own layouts: every control whole in the window and
+/// hit at its middle, and two of them meet by a sliver at most.
+#[test]
+fn the_installations_layout_is_hit_tested_as_it_is_drawn() {
+    let Some(home) = std::env::var_os("RT3_HOME") else {
+        eprintln!("RT3_HOME unset; the installation's layout is not checked");
+        return;
+    };
+    let skin = Skin::load(std::path::Path::new(&home)).expect("the installation's art");
+    let skin = std::rc::Rc::new(skin);
+    for (width, height) in [(800, 600), (1280, 960), (1600, 900)] {
+        for tool in [Tool::Select, Tool::Station, Tool::Track] {
+            let mut chrome = Chrome::new(width, height).with_skin(std::rc::Rc::clone(&skin));
+            chrome.set_tool(tool);
+            let controls = chrome.controls();
+            for (index, (control, rect)) in controls.iter().enumerate() {
+                let name = format!("{width} x {height}, {control:?} {rect:?}");
+                assert!(rect.x >= 0 && rect.right() <= i64::from(width), "{name}");
+                assert!(rect.y >= 0 && rect.bottom() <= i64::from(height), "{name}");
+                let (x, y) = rect.centre();
+                assert_eq!(chrome.control_at(x, y), Some(*control), "{name}");
+                for (other, with) in &controls[index + 1..] {
+                    let w = rect.right().min(with.right()) - rect.x.max(with.x);
+                    let h = rect.bottom().min(with.bottom()) - rect.y.max(with.y);
+                    let least = rect.w.min(with.w).min(rect.h).min(with.h);
+                    assert!(
+                        w.min(h) <= least / 3,
+                        "{name} and {other:?} {with:?} share {w} x {h}"
+                    );
+                }
+            }
+        }
+    }
 }
