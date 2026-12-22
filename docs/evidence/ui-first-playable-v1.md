@@ -69,3 +69,14 @@ game's folder on `play.cmd`. (The `windows/` folder of `-01` is an earlier build
 installation's art, made a new game by a click, closed the briefing, opened the
 station pane, and saved and ended by Quit with code 0. It has **not been run on
 Windows**.
+
+## The build with stations' own track (#353)
+
+`rt3drive:rt3engine/evidence/ui-trackside-2026-12-22-01/` holds the Windows files
+of the change that gives a station its own track (`windows/`, use these), a
+capture before every click of the journey played again in the real program under
+Xvfb with its final pair (`journey/`), and close views of both stations before
+and after the line joins them (`stations/`). The first process ended with 0 and
+three orders, the objective pending; the second with 0 and five orders, gold in
+January 1840, the train on its way in March 1840. The Windows files were
+cross-compiled and have not been run anywhere.
