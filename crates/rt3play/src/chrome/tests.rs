@@ -1082,6 +1082,7 @@ fn the_tools_pane_is_drawn_with_the_tools_lines() {
             notice: Some("A building is in the way".to_string()),
             next: Some("Turn before the building, or cancel.".to_string()),
             cost: None,
+            hint: None,
         };
         chrome.set_activity(&activity);
         let lines = chrome.panel_lines().expect("the pane's lines");

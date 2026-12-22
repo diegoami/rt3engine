@@ -22,6 +22,7 @@
 //! competitor v0) and `session` (the joined live run for the observer).
 
 pub mod company;
+pub mod curve;
 pub mod economy;
 pub mod movement;
 pub mod orders;

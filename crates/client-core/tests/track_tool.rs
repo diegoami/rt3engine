@@ -249,7 +249,17 @@ fn the_synthetic_sequence_builds_one_path_between_the_stations() {
     // The second click of the double click on B₀ is absorbed.
     assert_eq!(click(&mut core, [B0[0] - 4.0, B0[1] + 6.0], 2_200), None);
 
-    let expected = path(&[A1, V, B0], [Some(STATION_A1), Some(STATION_B0)]);
+    // The bend at V is rounded, and the line still passes close to it.
+    let line = engine::curve::round(&[A1, V, B0], None, None, &WORLD);
+    assert!(
+        line.len() > 5
+            && line
+                .windows(3)
+                .all(|p| { engine::track::turn_degrees(p[0], p[1], p[2]) < 11.0 })
+    );
+    let near = |at: &WorldPoint| (at[0] - V[0]).hypot(at[1] - V[1]) < 20.0;
+    assert!(line.iter().any(near));
+    let expected = path(&line, [Some(STATION_A1), Some(STATION_B0)]);
     let OrderDraft::BuildTrackPath(built) = &expected else {
         panic!("a track path");
     };
@@ -703,13 +713,17 @@ fn a_continued_path_end_is_an_interior_contact() {
         key(&mut core, Key::Enter),
         Some(Outcome::Order(_))
     ));
+    // The second path runs on from the first without a corner.
+    let OrderDraft::BuildTrackPath(second) = &core.orders()[1] else {
+        panic!("a path");
+    };
     assert_eq!(
-        core.orders()[1],
-        path(
-            &[V, [1400.0, 1300.0]],
-            [Some(Join::CommittedEnd { path: 0, end: 1 }), None]
-        )
+        second.joins,
+        [Some(Join::CommittedEnd { path: 0, end: 1 }), None]
     );
+    assert_eq!(second.points.first(), Some(&V));
+    assert_eq!(second.points.last(), Some(&[1400.0, 1300.0]));
+    assert!(engine::track::turn_degrees(A1, V, second.points[1]) < 11.0);
     key(&mut core, Key::Escape);
     // V is now inside the network: aiming a new path at it is a junction.
     let outcome = clicks(&mut core, &WORLD, &[B0, V], 10_000).pop().unwrap();
@@ -994,7 +1008,7 @@ fn joining_two_chains_by_clicks_then_closing_them_is_a_loop() {
     let joined = clicks(
         &mut core,
         &world,
-        &[[1000.0, 1500.0], [1500.0, 1500.0], [2000.0, 1500.0]],
+        &[[1000.0, 1500.0], [2000.0, 1500.0]],
         20_000,
     )
     .pop()

@@ -73,8 +73,10 @@ Offer a short drag from a marked end to free ground. Go West 1 at 04:10–04:13 
 
 Reuse the current draft validation, snap, Commit and Undo. Reserve dragging from a marked end for extension only when no draft is open. Keep ordinary ground drags for panning, including during point editing. Retain Route. Exclude new curves, grading mechanics and pricing.
 
-- [ ] In Track with no open draft, drag from a valid end, preview the destination and grade and release to commit one accepted segment. Undo restores the prior geometry.
-- [ ] First drive that gesture through the visible tool and require one new order matching the preview. Verify the old input path fails. Test short clicks, invalid terrain and release over controls. A canceled gesture neither buys track nor activates the crossed control.
+Done for #353, with curves after all, at the owner's request to return to track laying: [ui-track-drag-v1.md](../evidence/ui-track-drag-v1.md).
+
+- [x] In Track with no open draft, drag from a valid end, preview the destination and grade and release to commit one accepted segment. Undo restores the prior geometry.
+- [x] First drive that gesture through the visible tool and require one new order matching the preview. Verify the old input path fails. Test short clicks, invalid terrain and release over controls. A canceled gesture neither buys track nor activates the crossed control.
 
 ### E8 Establish evidence for per-stop cargo rules
 

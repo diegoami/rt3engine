@@ -15,6 +15,7 @@ mod common;
 use client_core::Tool;
 use common::*;
 use rt3play::chrome::{Camera, Control, List};
+use rt3play::Poll;
 
 fn capture(window: &mut Window, name: &str) {
     let dir = std::env::var("RT3_CAPTURES_DIR").expect("RT3_CAPTURES_DIR is set");
@@ -148,6 +149,18 @@ fn the_installed_states_are_captured() {
     window.poll(&pointer(Some(free), false, 0.0, 4_080));
     capture(&mut window, "06-track-draft");
     window.click_control(Control::Cancel, 4_090);
+    // A stretch drawn with one drag, before it is let go.
+    let start = pixel_in(&window, end);
+    window.poll(&pointer(Some(start), true, 0.0, 4_091));
+    for step in 1..=4 {
+        let at = (start.0 + step as f32 * 45.0, start.1 + step as f32 * 12.0);
+        window.poll(&pointer(Some(at), true, 0.0, 4_091 + step));
+    }
+    capture(&mut window, "06-track-drag");
+    window.poll(&Poll {
+        keys: vec![rt3play::HostKey::Escape],
+        ..pointer(None, false, 0.0, 4_097)
+    });
     window.click_control(Control::Route, 4_100);
     capture(&mut window, "07-route");
     for index in 0..2 {

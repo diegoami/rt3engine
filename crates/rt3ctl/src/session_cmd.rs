@@ -2001,7 +2001,11 @@ pub fn route_order(session: &Session, from: usize, to: usize) -> Result<SessionO
     let tries = if trackside { pairs.len() } else { 1 };
     let found = pairs[..tries].iter().find_map(|(start, end)| {
         engine::route::find_route_between(&world, start.0, start.2, end.0, end.2)
-            .map(|route| (route, [Some(start.1), Some(end.1)]))
+            // The lattice's corners become bends, where there is room.
+            .map(|route| {
+                let points = engine::curve::round(&route.points, start.2, end.2, &world);
+                (points, [Some(start.1), Some(end.1)])
+            })
     });
     let (found, joins) = found.ok_or_else(|| {
         format!(
@@ -2010,7 +2014,7 @@ pub fn route_order(session: &Session, from: usize, to: usize) -> Result<SessionO
         )
     })?;
     Ok(SessionOrder::BuildTrackPath(BuildTrackPath {
-        points: found.points,
+        points: found,
         joins,
     }))
 }

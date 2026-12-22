@@ -818,7 +818,7 @@ impl Chrome {
         match self.tool {
             Tool::Select => line("", "Drag to move the map, turn the wheel to zoom. Point at a button to read what it does."),
             Tool::Station => line("Build station", "Click to build here. Click the dial to turn the station."),
-            Tool::Track => line("Lay track", "Click to start or extend a path, or use Route to join the two towns."),
+            Tool::Track => line("Lay track", "Drag from a track end or a station, and let go to lay it. Esc gives up."),
             Tool::Train => line("Your train", "Buy it, choose two stops, then Dispatch."),
         }
     }
@@ -849,7 +849,8 @@ impl Chrome {
     /// The note's lines: the reason, then the remedy.
     fn pointer_note(&self) -> Vec<(String, Rgb)> {
         let Some(notice) = &self.activity.notice else {
-            return Vec::new();
+            let hint = self.activity.hint.iter();
+            return hint.map(|hint| (hint.clone(), INK)).collect();
         };
         let room = self.art(420.0);
         let mut lines: Vec<(String, Rgb)> = self

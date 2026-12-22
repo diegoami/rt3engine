@@ -242,7 +242,12 @@ fn draw_between_stations(host: &mut SessionHost) -> BuildTrackPath {
     host.advance(4);
     click(host, pixel(host, [B0[0] - 4.0, B0[1] + 6.0]), 2_100);
     BuildTrackPath {
-        points: vec![A1, under(host, bend), B0],
+        points: engine::curve::round(
+            &[A1, under(host, bend), B0],
+            None,
+            None,
+            &host.session().track_world(),
+        ),
         joins: [
             Some(Join::Station {
                 station: 0,
