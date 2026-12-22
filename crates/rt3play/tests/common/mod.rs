@@ -114,6 +114,8 @@ pub struct Window {
     pub chrome: Chrome,
     pub host: SessionHost,
     pub clock: SessionClock,
+    /// Every pixel clicked, in order.
+    pub clicked: Vec<(f32, f32)>,
 }
 
 impl Window {
@@ -160,6 +162,7 @@ impl Window {
             chrome,
             host,
             clock,
+            clicked: Vec::new(),
         }
     }
 
@@ -189,6 +192,7 @@ impl Window {
 
     /// A click as two polls: the press, then the release 40 ms later.
     pub fn click(&mut self, at: (f32, f32), t_ms: u64) -> Routed {
+        self.clicked.push(at);
         let pressed = self.poll(&pointer(Some(at), true, 0.0, t_ms));
         assert!(pressed.clicks.is_empty(), "a press is not a click");
         self.poll(&pointer(Some(at), false, 0.0, t_ms + 40))
@@ -230,7 +234,7 @@ impl Installed {
         let (checkpoint, log) = (dir.join("session.json"), dir.join("orders.jsonl"));
         let _ = std::fs::remove_file(&checkpoint);
         let _ = std::fs::remove_file(&log);
-        rt3ctl::session_cmd::run(rt3ctl::session_cmd::SessionCommand {
+        let made = rt3ctl::session_cmd::run(rt3ctl::session_cmd::SessionCommand {
             checkpoint,
             log,
             path: Some(home),
@@ -241,6 +245,10 @@ impl Installed {
                 seed: 7,
             },
         });
+        assert_eq!(
+            format!("{made:?}"),
+            format!("{:?}", std::process::ExitCode::SUCCESS)
+        );
         let mut window = Installed::resume(dir, width, height)?;
         window.chrome.open_briefing();
         Some(window)
@@ -271,6 +279,7 @@ impl Installed {
             chrome,
             host,
             clock,
+            clicked: Vec::new(),
         })
     }
 }

@@ -25,7 +25,7 @@ fn go_west_is_played_with_the_mouse_and_resumed_before_the_purchase() {
 
     // A site in the water is refused beside the pointer and orders nothing.
     window.click_control(Control::Focus(0), 300);
-    let water = refused(&mut window);
+    let water = in_view(&window, towns[0].at, false);
     window.poll(&pointer(Some(water), false, 0.0, 400));
     assert!(window.chrome.pointer_note_rect().is_some());
     window.click(water, 450);
@@ -35,7 +35,7 @@ fn go_west_is_played_with_the_mouse_and_resumed_before_the_purchase() {
     for (index, town) in towns.iter().enumerate() {
         let t = 1_000 * (index as u64 + 1);
         window.click_control(Control::Focus(index), t);
-        let at = site(&mut window, town.at);
+        let at = in_view(&window, town.at, true);
         window.click(at, t + 200);
         assert_eq!(window.host.orders().len(), index + 1);
         assert!(window.host.guide().served[index], "{}", town.name);
@@ -49,6 +49,7 @@ fn go_west_is_played_with_the_mouse_and_resumed_before_the_purchase() {
     window.click_control(Control::Save, 4_200);
     window.click_control(Control::Quit, 4_300);
     assert!(window.chrome.quitting());
+    record(&window, "before-purchase.txt");
     let digest = window.host.session().state_digest();
     drop(window);
 
@@ -104,6 +105,7 @@ fn go_west_is_played_with_the_mouse_and_resumed_before_the_purchase() {
     window.click_control(Control::Station(ids[1]), 17_200);
     assert_eq!(window.host.orders().len(), 5, "looking orders nothing");
     window.click_control(Control::Quit, 17_300);
+    record(&window, "after-resume.txt");
     let (digest, tick) = (
         window.host.session().state_digest(),
         window.host.session().tick(),
@@ -117,19 +119,37 @@ fn go_west_is_played_with_the_mouse_and_resumed_before_the_purchase() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A pixel of the view where a station is refused.
-fn refused(window: &mut Window) -> (f32, f32) {
+/// The pixel nearest a point, in the view as it is, where a station would
+/// be accepted, or refused. The view does not move: a player's hand could
+/// not move it either without a click.
+fn in_view(window: &Window, near: [f64; 2], legal: bool) -> (f32, f32) {
     use rt3play::Ground;
     let v = window.chrome.viewport();
     let ground = window.host.ground().expect("ground");
     (20..v.h - 80)
-        .step_by(12)
-        .flat_map(|y| (200..v.w - 200).step_by(12).map(move |x| (x, y)))
-        .find(|(x, y)| {
-            ground
-                .world(*x as f64, *y as f64)
-                .is_some_and(|at| window.host.session().check_station(at, 0.0).is_err())
+        .step_by(6)
+        .flat_map(|y| (200..v.w - 200).step_by(6).map(move |x| (x, y)))
+        .filter_map(|(x, y)| {
+            let at = ground.world(x as f64, y as f64)?;
+            let accepted = window.host.session().check_station(at, 0.0).is_ok();
+            let away = engine::track::distance(at, near);
+            (accepted == legal).then_some((away, ((x + v.x) as f32, (y + v.y) as f32)))
         })
-        .map(|(x, y)| ((x + v.x) as f32, (y + v.y) as f32))
-        .expect("Boston has a shore")
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .expect("a site in view")
+        .1
+}
+
+/// Writes the clicks of a part of the journey for the native window to be
+/// driven with, when `RT3_JOURNEY_CLICKS` names a directory.
+fn record(window: &Window, part: &str) {
+    let Some(dir) = std::env::var_os("RT3_JOURNEY_CLICKS") else {
+        return;
+    };
+    let lines: String = window
+        .clicked
+        .iter()
+        .map(|(x, y)| format!("{x} {y}\n"))
+        .collect();
+    std::fs::write(std::path::Path::new(&dir).join(part), lines).expect("written");
 }
