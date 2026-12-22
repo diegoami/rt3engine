@@ -9,6 +9,7 @@
 use client_core::Tool;
 
 use super::{Control, List, MapMove};
+use crate::clock::Speed;
 use crate::Projection;
 
 /// An operation of the original this version does not have. Its control is
@@ -20,10 +21,6 @@ pub enum Closed {
     Stock,
     Overview,
     Ledger,
-    VerySlow,
-    Slow,
-    Fast,
-    VeryFast,
     Settings,
     Resign,
     DoubleTrack,
@@ -71,11 +68,11 @@ pub(super) const STRIP: [Control; 17] = [
     Control::Closed(Closed::Overview),
     Control::File,
     Control::Clock { paused: true },
-    Control::Closed(Closed::VerySlow),
-    Control::Closed(Closed::Slow),
+    Control::Speed(Speed::VerySlow),
+    Control::Speed(Speed::Slow),
     Control::Clock { paused: false },
-    Control::Closed(Closed::Fast),
-    Control::Closed(Closed::VeryFast),
+    Control::Speed(Speed::Fast),
+    Control::Speed(Speed::VeryFast),
     Control::Closed(Closed::Ledger),
 ];
 
@@ -266,11 +263,11 @@ pub(super) fn original(control: Control) -> Option<Place> {
         Control::File => place("Game", 2015, [0.2294, 0.8975, 0.029, 0.045]),
         Control::Closed(Closed::Ledger) => place("Game", 2021, [0.3602, 0.8975, 0.0338, 0.045]),
         Control::Clock { paused: true } => lamp(2060),
-        Control::Closed(Closed::VerySlow) => lamp(2061),
-        Control::Closed(Closed::Slow) => lamp(2062),
+        Control::Speed(Speed::VerySlow) => lamp(2061),
+        Control::Speed(Speed::Slow) => lamp(2062),
         Control::Clock { paused: false } => lamp(2063),
-        Control::Closed(Closed::Fast) => lamp(2064),
-        Control::Closed(Closed::VeryFast) => lamp(2065),
+        Control::Speed(Speed::Fast) => lamp(2064),
+        Control::Speed(Speed::VeryFast) => lamp(2065),
         Control::Reopen => file(7002, 0, 0),
         Control::Save => file(7003, 1, 0),
         Control::Briefing => file(7004, 0, 1),
@@ -346,10 +343,6 @@ pub(super) fn label(control: Control) -> &'static str {
             Closed::Stock => "Stock",
             Closed::Overview => "World",
             Closed::Ledger => "$",
-            Closed::VerySlow => "1",
-            Closed::Slow => "2",
-            Closed::Fast => "4",
-            Closed::VeryFast => "5",
             Closed::Settings => "Settings",
             Closed::Resign => "Resign",
             Closed::DoubleTrack => "Double",
@@ -369,6 +362,13 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::Only(Only::LockedHeading) => "Locked",
         Control::Clock { paused: true } => "||",
         Control::Clock { paused: false } => ">",
+        Control::Speed(speed) => match speed {
+            Speed::VerySlow => "1",
+            Speed::Slow => "2",
+            Speed::Normal => ">",
+            Speed::Fast => "4",
+            Speed::VeryFast => "5",
+        },
         Control::View(Projection::Planar) => "2D",
         Control::View(Projection::ThreeD) => "3D",
         Control::Camera(camera) => match camera {
@@ -465,10 +465,6 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
                 Closed::Stock => "Stock market",
                 Closed::Overview => "Overview mode",
                 Closed::Ledger => "View ledger",
-                Closed::VerySlow => "Very slow",
-                Closed::Slow => "Slow",
-                Closed::Fast => "Fast",
-                Closed::VeryFast => "Very fast",
                 Closed::Settings => "Settings",
                 Closed::Resign => "Resign",
                 Closed::DoubleTrack => "Lay double track",
@@ -484,9 +480,6 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
                 Closed::Cargo => "Adjust the cargo",
             },
             match closed {
-                Closed::VerySlow | Closed::Slow | Closed::Fast | Closed::VeryFast => {
-                    "Not in this version: the clock is paused or runs at one speed."
-                }
                 Closed::DoubleTrack => "Not in this version: track is single.",
                 Closed::Bulldoze => "Not in this version: Undo takes back the last build.",
                 Closed::WoodenBridge | Closed::StoneBridge => {
@@ -517,7 +510,14 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "Pause",
             "Stop the clock. You can build and plan while it is stopped. (P)",
         ),
-        Control::Clock { paused: false } => ("Run", "Run the clock at its one speed. (P)"),
+        Control::Clock { paused: false } => ("Run", "Run the clock at normal speed. (P)"),
+        Control::Speed(speed) => match speed {
+            Speed::VerySlow => ("Very slow", "Run the clock at a quarter of normal speed."),
+            Speed::Slow => ("Slow", "Run the clock at half of normal speed."),
+            Speed::Normal => ("Run", "Run the clock at normal speed. (P)"),
+            Speed::Fast => ("Fast", "Run the clock at four times normal speed."),
+            Speed::VeryFast => ("Very fast", "Run the clock at sixteen times normal speed."),
+        },
         Control::View(Projection::Planar) => {
             ("Plan view", "Show the map from above, north up. (V)")
         }

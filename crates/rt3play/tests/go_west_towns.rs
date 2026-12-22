@@ -50,6 +50,7 @@ fn host(temp: &Temp, home: &Path) -> SessionHost {
             map: "Go West!".to_string(),
             months: 324,
             seed: 7,
+            costs: false,
         },
     };
     assert_eq!(

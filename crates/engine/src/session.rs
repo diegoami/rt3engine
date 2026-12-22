@@ -19,11 +19,13 @@ use crate::company::{Company, CompanyRules, CompetitorPolicy};
 use crate::economy::{CargoState, Economy, ModelRules};
 use crate::movement::Path;
 use crate::orders::clean_name;
+use crate::prices::{afford, Funds, Prices, Shortfall};
 use crate::schedule::{Consist, Schedule, Station, Stop, Train, DEFAULT_DWELL_TICKS};
 use crate::track::{
-    check_station, check_trackside_station, station_points, station_polygon, BuildTrackPath, Chain,
-    ChainPoint, Footprint, Join, Network, Provenance, Refusal as TrackRefusal, SessionTrackWorld,
-    SnapTarget, StationRefusal, TargetKind, TrackSite, WorldPoint, STATION_CATCHMENT, STATION_TYPE,
+    check_station, check_trackside_station, path_length, station_points, station_polygon,
+    BuildTrackPath, Chain, ChainPoint, Footprint, Join, Network, Provenance,
+    Refusal as TrackRefusal, SessionTrackWorld, SnapTarget, StationRefusal, TargetKind, TrackSite,
+    WorldPoint, STATION_CATCHMENT, STATION_TYPE,
 };
 use crate::world::World;
 
@@ -292,6 +294,9 @@ pub struct Session {
     /// The stops of the player's dispatched route; `None` for the boot route
     /// (on the saved chain) and without a route.
     player_stops: Option<Vec<usize>>,
+    /// What building costs and trains earn: a boot input; `None` in a
+    /// sandbox, where building is free.
+    prices: Option<Prices>,
     /// What each path in the network cleared when it was built, by commit
     /// index: the player's route, trip and stops, for `RemoveLastBuild`.
     cleared: Vec<ClearedRoute>,
@@ -492,6 +497,8 @@ impl TripReceipt {
 /// The player's route, trip and stops as a build found them.
 #[derive(Debug, Clone, PartialEq)]
 struct ClearedRoute {
+    /// What the build cost, which `RemoveLastBuild` pays back.
+    paid: f64,
     route: Option<(Path, Schedule)>,
     train: Option<Train>,
     stops: Option<Vec<usize>>,
@@ -706,6 +713,11 @@ pub enum BuyRefusal {
     BadLocomotiveName,
     /// Car `index`'s name is empty or has a control character.
     BadCarName { index: usize },
+    /// The installation names no price for the locomotive. Only in a game
+    /// with costs, as the next.
+    NoPrice,
+    /// The company cannot pay for the train.
+    TooExpensive(Shortfall),
 }
 
 impl BuyRefusal {
@@ -714,6 +726,8 @@ impl BuyRefusal {
         match self {
             BuyRefusal::BadLocomotiveName => "BadLocomotiveName",
             BuyRefusal::BadCarName { .. } => "BadCarName",
+            BuyRefusal::NoPrice => "NoPrice",
+            BuyRefusal::TooExpensive(_) => "TrainTooExpensive",
         }
     }
 }
@@ -867,6 +881,7 @@ impl Session {
             player_route,
             player_stops: None,
             cleared: Vec::new(),
+            prices: None,
             player_consist,
             player_train_id: 0,
             receipts: Vec::new(),
@@ -923,6 +938,7 @@ impl Session {
             player_route: None,
             player_stops: None,
             cleared: Vec::new(),
+            prices: None,
             player_consist: None,
             player_train_id: 0,
             receipts: Vec::new(),
@@ -1351,6 +1367,11 @@ impl Session {
             terrain: &self.world.terrain,
             chain: &self.chain,
             site: &self.live_site,
+            funds: self.prices.as_ref().map(|prices| Funds {
+                cash: self.player.cash,
+                station: prices.station,
+                track_per_unit: prices.track_per_unit,
+            }),
         }
     }
 
@@ -1410,6 +1431,57 @@ impl Session {
             serves,
         });
         id
+    }
+
+    /// Makes the session a game with costs, a boot input: before any order,
+    /// or `None`. The company starts with the cash its rules give.
+    pub fn with_prices(mut self, prices: Prices) -> Option<Session> {
+        if !self.orders.is_empty() || !prices.valid() {
+            return None;
+        }
+        self.prices = Some(prices);
+        self.boot_digest.take();
+        Some(self)
+    }
+
+    /// The prices of a game with costs; `None` in a sandbox.
+    pub fn prices(&self) -> Option<&Prices> {
+        self.prices.as_ref()
+    }
+
+    /// Checks a `BuyTrain` as [`Session::apply`] would: the names, then the
+    /// price.
+    pub fn check_buy(&self, locomotive: &str, cars: &[String]) -> Result<(), BuyRefusal> {
+        check_purchase(locomotive, cars)?;
+        let Some(prices) = &self.prices else {
+            return Ok(());
+        };
+        let engine = prices.locomotive(locomotive).ok_or(BuyRefusal::NoPrice)?;
+        afford(engine.price, self.player.cash).map_err(BuyRefusal::TooExpensive)
+    }
+
+    /// What the company's railway costs to keep for a year: a part of what
+    /// its track and stations cost to build, and its locomotive's upkeep. 0
+    /// in a sandbox.
+    pub fn yearly_upkeep(&self) -> f64 {
+        let Some(prices) = &self.prices else {
+            return 0.0;
+        };
+        // A station with its own track is among the builds; an older one is
+        // not.
+        let apart = self
+            .stations
+            .iter()
+            .filter(|station| self.network.track_of(station.id).is_none())
+            .count();
+        let built: f64 = self.cleared.iter().map(|build| build.paid).sum::<f64>()
+            + apart as f64 * prices.station;
+        let engine = self
+            .player_consist
+            .as_ref()
+            .and_then(|consist| prices.locomotive(&consist.locomotive))
+            .map_or(0.0, |engine| engine.upkeep);
+        built * prices.upkeep_per_year + engine
     }
 
     /// The track topology the applied paths built.
@@ -1835,10 +1907,15 @@ impl Session {
                     .check_order(path, &self.track_world())
                     .map_err(Refusal::Track)?;
                 self.network.record(path);
+                let paid = self.prices.as_ref().map_or(0.0, |prices| {
+                    prices.track_per_unit * path_length(&path.points)
+                });
+                self.player.cash -= paid;
                 // Building clears the schedule (orders-v1.md): the current
                 // trip ends and no other starts until one is assigned. The
                 // build keeps what it cleared, for `RemoveLastBuild`.
                 self.cleared.push(ClearedRoute {
+                    paid,
                     route: self.player_route.take(),
                     train: self.player_train.take(),
                     stops: self.player_stops.take(),
@@ -1876,6 +1953,7 @@ impl Session {
                 }
                 self.network = self.network.without_last().expect("checked");
                 let cleared = self.cleared.pop().expect("one cleared route per path");
+                self.player.cash += cleared.paid;
                 if self.player_route.is_none() {
                     self.player_route = cleared.route;
                     self.player_train = cleared.train;
@@ -1887,6 +1965,7 @@ impl Session {
             SessionOrder::BuildStation { at, heading } => {
                 self.check_station(at, heading).map_err(Refusal::Station)?;
                 let id = self.build_station(at, heading);
+                self.player.cash -= self.prices.as_ref().map_or(0.0, |prices| prices.station);
                 for (point, target) in station_points(at, heading).into_iter().enumerate() {
                     self.live_site.stations.push(SnapTarget {
                         at: target,
@@ -1903,7 +1982,10 @@ impl Session {
                 let id = self.build_station(at, heading);
                 self.network.record_station(id, at, heading);
                 // It changes no track a train runs on, so it clears no route.
+                let paid = self.prices.as_ref().map_or(0.0, |prices| prices.station);
+                self.player.cash -= paid;
                 self.cleared.push(ClearedRoute {
+                    paid,
                     route: None,
                     train: None,
                     stops: None,
@@ -1913,7 +1995,10 @@ impl Session {
                 ref locomotive,
                 ref cars,
             } => {
-                check_purchase(locomotive, cars).map_err(Refusal::Buy)?;
+                self.check_buy(locomotive, cars).map_err(Refusal::Buy)?;
+                if let Some(engine) = self.prices.as_ref().and_then(|p| p.locomotive(locomotive)) {
+                    self.player.cash -= engine.price;
+                }
                 self.player_consist = Some(Consist {
                     locomotive: locomotive.clone(),
                     cars: cars.clone(),
@@ -1925,11 +2010,14 @@ impl Session {
                 self.player_route = None;
                 self.player_train = None;
                 self.player_stops = None;
-                self.cleared.fill(ClearedRoute {
-                    route: None,
-                    train: None,
-                    stops: None,
-                });
+                for build in &mut self.cleared {
+                    *build = ClearedRoute {
+                        paid: build.paid,
+                        route: None,
+                        train: None,
+                        stops: None,
+                    };
+                }
             }
         }
         self.orders.push(TimedOrder {
@@ -1990,6 +2078,11 @@ impl Session {
             && self.economy.month() < self.month_limit()
         {
             self.economy.step_month();
+            // Upkeep is due at the end of each month. It can take the cash
+            // below zero; then nothing more can be built.
+            let upkeep = self.yearly_upkeep() / 12.0;
+            self.player.cash -= upkeep;
+            self.player.costs += upkeep;
             self.check_deadline();
         }
     }
@@ -2067,7 +2160,11 @@ impl Session {
             // A trip placed mid-route is charged for the part it ran.
             let distance = train.movement.path.length() - train.start_distance;
             // The train's own cars: the player's consist can be a bought one.
-            let revenue = self.rules.company.fare_per_car_trip * train.consist.car_count() as f64;
+            let fare = match &self.prices {
+                Some(prices) => prices.fare_per_car_unit * distance,
+                None => self.rules.company.fare_per_car_trip,
+            };
+            let revenue = fare * train.consist.car_count() as f64;
             let costs = self.rules.company.cost_per_tick * ticks as f64
                 + self.rules.company.cost_per_unit * distance;
             let company = if player {
@@ -2239,6 +2336,28 @@ impl Session {
                         escape(&place.name),
                         place.at[0].to_bits(),
                         place.at[1].to_bits()
+                    )
+                    .unwrap();
+                }
+            }
+            if let Some(prices) = &self.prices {
+                write!(out, "prices").unwrap();
+                for value in [
+                    prices.station,
+                    prices.track_per_unit,
+                    prices.fare_per_car_unit,
+                    prices.upkeep_per_year,
+                ] {
+                    write!(out, " {:016x}", value.to_bits()).unwrap();
+                }
+                writeln!(out, " {}", prices.locomotives.len()).unwrap();
+                for engine in &prices.locomotives {
+                    writeln!(
+                        out,
+                        "{} {:016x} {:016x}",
+                        escape(&engine.name),
+                        engine.price.to_bits(),
+                        engine.upkeep.to_bits()
                     )
                     .unwrap();
                 }

@@ -244,6 +244,9 @@ impl Chrome {
         }
         let railway = &self.railway;
         let mut lines = vec![(railway.consist.clone(), paint::NOTE)];
+        if let Some(price) = railway.price.as_ref().filter(|_| railway.owned.is_none()) {
+            lines.push((price.clone(), paint::INK));
+        }
         lines.push((
             match railway.owned {
                 Some(train) => format!("Train {train} is yours. Cancel keeps it."),
@@ -260,7 +263,9 @@ impl Chrome {
             ),
         });
         self.paragraphs(frame, facts, &lines);
-        let heading = if self.offers.is_empty() {
+        let heading = if !railway.drafting && railway.stations.iter().any(|s| s.joined) {
+            "Its stops come next."
+        } else if self.offers.is_empty() {
             "No station has track yet."
         } else {
             "Add a stop here or on the map:"

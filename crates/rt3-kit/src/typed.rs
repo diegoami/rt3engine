@@ -379,6 +379,17 @@ pub struct Locomotive {
 }
 
 impl Locomotive {
+    /// The purchase price in dollars: the word at 63 as a float. The original's
+    /// buy screen shows it (`docs/evidence/costs-v1.md`).
+    pub fn price(&self) -> f32 {
+        f32::from_bits(self.u32s[3])
+    }
+
+    /// The upkeep for a year in dollars, the word at 75 likewise.
+    pub fn yearly_upkeep(&self) -> f32 {
+        f32::from_bits(self.u32s[6])
+    }
+
     pub fn parse(path: &Path, d: &[u8]) -> Result<Locomotive, TypedError> {
         if d.len() != 91 {
             return Err(TypedError::new(

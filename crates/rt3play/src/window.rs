@@ -50,7 +50,7 @@ pub fn poll(
     keys: &mut dyn FnMut(&mut SessionHost) -> bool,
 ) -> (Routed, ChromeState) {
     let routed = chrome.route(poll);
-    let was = (clock.paused(), host.kept().clone());
+    let was = ((clock.paused(), clock.speed()), host.kept().clone());
     host.poll(&routed.world);
     if keys(host) {
         clock.toggle(poll.t_ms);
@@ -63,8 +63,12 @@ pub fn poll(
     }
     // Say what the clock or the file menu just did.
     chrome.tick(poll.t_ms);
-    if clock.paused() != was.0 {
-        let words = if clock.paused() { "Paused" } else { "Running" };
+    if (clock.paused(), clock.speed()) != was.0 {
+        let words = if clock.paused() {
+            "Paused"
+        } else {
+            clock.speed().words()
+        };
         chrome.announce(words, poll.t_ms);
     }
     let filed = routed
@@ -86,7 +90,8 @@ pub fn poll(
     chrome.set_tool(host.core().tool());
     chrome.set_activity(&host.tool_panel());
     chrome.set_railway(host.railway(), host.inspected());
-    let state = host.chrome_state(clock.paused());
+    let mut state = host.chrome_state(clock.paused());
+    state.speed = clock.speed();
     chrome.set_outcome(state.outcome_title.as_deref(), state.outcome.as_deref());
     if host.core().tool() == Tool::Train {
         chrome.set_offers(&host.offers());

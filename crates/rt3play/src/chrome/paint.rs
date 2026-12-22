@@ -6,6 +6,7 @@ use raster2d::{Frame, Rgb};
 use super::places::{self, Closed, Only};
 use super::{Camera, Chrome, ChromeState, Control, Overview, Pane, Placed, Rect, Region};
 use super::{BRIEFING_NEXT, SHEET_BOTTOM, SHEET_TOP};
+use crate::clock::Speed;
 use crate::skin::Face;
 use crate::text;
 use client_core::Tool;
@@ -217,7 +218,9 @@ impl Chrome {
         let active = match control {
             Control::Tool(Tool::Select) => false,
             Control::Tool(tool) => state.tool == tool,
-            Control::Clock { paused } => state.paused == paused,
+            Control::Clock { paused: true } => state.paused,
+            Control::Clock { paused: false } => !state.paused && state.speed == Speed::Normal,
+            Control::Speed(speed) => !state.paused && state.speed == speed,
             Control::View(projection) => state.projection == projection,
             Control::File => self.file,
             Control::Focus(index) => self.selected == Some(index),
@@ -286,7 +289,8 @@ impl Chrome {
         }
         // The clock's lamp of the state it is in is the one that is down;
         // the other controls are down while they are held.
-        let down = look.pressed || (look.active && matches!(placed.control, Control::Clock { .. }));
+        let down = look.pressed
+            || (look.active && matches!(placed.control, Control::Clock { .. } | Control::Speed(_)));
         let art = match placed.control {
             Control::Scroll(rows) => {
                 let arrow = if rows < 0 { ARROW_UP } else { ARROW_DOWN };
@@ -607,6 +611,7 @@ impl Chrome {
                     let ink = if stop.current { INK } else { MUTED };
                     lines.push((format!("{mark}{}) {}", index + 1, stop.name), ink));
                 }
+                lines.extend(railway.earnings.iter().map(|line| (line.clone(), INK)));
                 if railway.following {
                     lines.push(("The view follows it.".to_string(), KEPT));
                 }
@@ -1037,9 +1042,15 @@ impl Chrome {
             ),
             (state.medals.join("\n"), INK),
             (
-                format!("Your company has {} to begin with.", {
-                    state.cash.clone().unwrap_or_else(|| "its charter".into())
-                }),
+                if state.costs {
+                    format!(
+                        "Your company has {}. The whole line costs more: join two near towns \
+                         first, and let a train earn.",
+                        state.cash.clone().unwrap_or_default()
+                    )
+                } else {
+                    "Building costs nothing in this game.".to_string()
+                },
                 MUTED,
             ),
             (format!("{clock} {BRIEFING_NEXT}"), INK),

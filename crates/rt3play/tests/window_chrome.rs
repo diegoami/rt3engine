@@ -392,7 +392,7 @@ fn closed_controls_and_only_choices_change_nothing() {
             vec![
                 Control::Closed(Closed::Stock),
                 Control::Closed(Closed::Ledger),
-                Control::Closed(Closed::VeryFast),
+                Control::Closed(Closed::Companies),
             ],
         ),
         (

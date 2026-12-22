@@ -39,7 +39,7 @@ use client_core::scene::{TerrainLayer, CELL_UNITS};
 use client_core::{Tool, WorldPoint};
 use raster2d::Rgb;
 
-use crate::clock::SessionClock;
+use crate::clock::{SessionClock, Speed};
 use crate::host::SessionHost;
 use crate::railway::Railway;
 use crate::skin::{Board, Face, Skin};
@@ -163,6 +163,8 @@ pub enum Control {
     Tool(Tool),
     /// Runs or pauses the clock (P).
     Clock { paused: bool },
+    /// Runs the clock at another speed than normal.
+    Speed(Speed),
     /// Shows the world in the 2D or the 3D view (V).
     View(Projection),
     /// Moves the camera (Q, E, R, F, + and -).
@@ -282,7 +284,9 @@ impl Control {
             Control::Scroll(rows) => chrome.scroll(rows),
             Control::Map(by) => chrome.move_map(by),
             Control::Follow => host.set_following(!host.following()),
-            Control::Clock { paused } => clock.set_paused(paused, now_ms),
+            Control::Clock { paused: true } => clock.set_paused(true, now_ms),
+            Control::Clock { paused: false } => clock.run(Speed::Normal, now_ms),
+            Control::Speed(speed) => clock.run(speed, now_ms),
             Control::View(projection) => {
                 if host.projection() != projection {
                     host.toggle_view();
@@ -445,6 +449,10 @@ pub struct ChromeState {
     pub date: Option<String>,
     /// The company's cash.
     pub cash: Option<String>,
+    /// Whether building costs money.
+    pub costs: bool,
+    /// The speed the clock runs at when it is not paused.
+    pub speed: Speed,
     /// The scenario's name.
     pub scenario: Option<String>,
     /// The scenario's objective in words: the two cities to connect.
@@ -483,6 +491,8 @@ impl Default for ChromeState {
             paused: false,
             date: None,
             cash: None,
+            costs: false,
+            speed: Speed::Normal,
             scenario: None,
             objective: None,
             medals: Vec::new(),

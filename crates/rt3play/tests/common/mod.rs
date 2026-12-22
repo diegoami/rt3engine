@@ -207,7 +207,11 @@ impl Window {
         if filed && !self.chrome.file_open() {
             self.click_control(Control::File, t_ms);
         }
-        let (x, y) = self.chrome.rect_of(control).expect("a control").centre();
+        let (x, y) = self
+            .chrome
+            .rect_of(control)
+            .unwrap_or_else(|| panic!("{control:?} is shown"))
+            .centre();
         self.click((x as f32, y as f32), t_ms)
     }
 
@@ -218,7 +222,8 @@ impl Window {
 
     /// The frame the window shows.
     pub fn frame(&mut self) -> raster2d::Frame {
-        let state = self.host.chrome_state(self.clock.paused());
+        let mut state = self.host.chrome_state(self.clock.paused());
+        state.speed = self.clock.speed();
         self.chrome
             .compose(&self.host.frame().expect("drawable"), &state)
     }
@@ -229,7 +234,18 @@ impl Window {
 pub struct Installed;
 
 impl Installed {
+    /// A sandbox.
     pub fn open(dir: &std::path::Path, width: u32, height: u32) -> Option<Window> {
+        Installed::open_game(dir, width, height, false)
+    }
+
+    /// A sandbox, or a game with costs.
+    pub fn open_game(
+        dir: &std::path::Path,
+        width: u32,
+        height: u32,
+        costs: bool,
+    ) -> Option<Window> {
         let home = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from)?;
         let (checkpoint, log) = (dir.join("session.json"), dir.join("orders.jsonl"));
         let _ = std::fs::remove_file(&checkpoint);
@@ -243,6 +259,7 @@ impl Installed {
                 map: "Go West!".to_string(),
                 months: 400,
                 seed: 7,
+                costs,
             },
         });
         assert_eq!(
@@ -286,7 +303,9 @@ impl Installed {
 
 /// The rectangle of a control.
 pub fn rect_of(chrome: &Chrome, control: Control) -> Rect {
-    chrome.rect_of(control).expect("a control")
+    chrome
+        .rect_of(control)
+        .unwrap_or_else(|| panic!("{control:?} is shown"))
 }
 
 /// The pointer out of the window, so that no control is hovered and no

@@ -2,12 +2,49 @@
 //! and the pause the player controls. It has no clock of its own: the
 //! window tells it the time in milliseconds.
 
+/// How fast the clock runs: the original's five speeds by name. The factors
+/// are declared.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Speed {
+    VerySlow,
+    Slow,
+    #[default]
+    Normal,
+    Fast,
+    VeryFast,
+}
+
+impl Speed {
+    /// How long a tick lasts at this speed, of `normal` milliseconds.
+    fn tick(self, normal: u64) -> u64 {
+        match self {
+            Speed::VerySlow => normal * 4,
+            Speed::Slow => normal * 2,
+            Speed::Normal => normal,
+            Speed::Fast => (normal / 4).max(1),
+            Speed::VeryFast => (normal / 16).max(1),
+        }
+    }
+
+    /// What the window says when the clock starts to run at this speed.
+    pub fn words(self) -> &'static str {
+        match self {
+            Speed::VerySlow => "Running very slowly",
+            Speed::Slow => "Running slowly",
+            Speed::Normal => "Running",
+            Speed::Fast => "Running fast",
+            Speed::VeryFast => "Running very fast",
+        }
+    }
+}
+
 /// A clock whose tick lasts `tick_ms` milliseconds, running or paused.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionClock {
     tick_ms: u64,
     last_tick_ms: u64,
     paused: bool,
+    speed: Speed,
 }
 
 impl SessionClock {
@@ -19,6 +56,7 @@ impl SessionClock {
             tick_ms,
             last_tick_ms: 0,
             paused,
+            speed: Speed::Normal,
         }
     }
 
@@ -37,6 +75,20 @@ impl SessionClock {
         }
     }
 
+    pub fn speed(&self) -> Speed {
+        self.speed
+    }
+
+    /// Runs the clock at `speed` as of `now_ms`. A change counts time from
+    /// `now_ms`, as [`SessionClock::set_paused`] does.
+    pub fn run(&mut self, speed: Speed, now_ms: u64) {
+        if self.speed != speed {
+            self.speed = speed;
+            self.last_tick_ms = now_ms;
+        }
+        self.set_paused(false, now_ms);
+    }
+
     /// Pauses a running clock and resumes a paused one, as of `now_ms`.
     pub fn toggle(&mut self, now_ms: u64) {
         self.set_paused(!self.paused, now_ms);
@@ -49,8 +101,9 @@ impl SessionClock {
             self.last_tick_ms = now_ms;
             return 0;
         }
-        let due = now_ms.saturating_sub(self.last_tick_ms) / self.tick_ms;
-        self.last_tick_ms += due * self.tick_ms;
+        let tick = self.speed.tick(self.tick_ms);
+        let due = now_ms.saturating_sub(self.last_tick_ms) / tick;
+        self.last_tick_ms += due * tick;
         due
     }
 }
@@ -73,6 +126,22 @@ mod tests {
         assert!(clock.paused());
         assert_eq!(clock.due(16_000), 0);
         assert_eq!(clock.due(40_000), 0);
+    }
+
+    #[test]
+    fn a_speed_changes_how_often_a_tick_is_due_and_not_the_ticks_before() {
+        let mut clock = SessionClock::new(480, true);
+        clock.run(Speed::VeryFast, 1_000);
+        assert!(!clock.paused());
+        assert_eq!(clock.due(1_300), 10);
+        clock.run(Speed::Slow, 1_320);
+        assert_eq!(clock.due(2_279), 0);
+        assert_eq!(clock.due(2_280), 1);
+        // A pause keeps the speed.
+        clock.toggle(2_300);
+        clock.toggle(5_000);
+        assert_eq!(clock.speed(), Speed::Slow);
+        assert_eq!(clock.due(5_960), 1);
     }
 
     #[test]

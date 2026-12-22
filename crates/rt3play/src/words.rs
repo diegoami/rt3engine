@@ -1,8 +1,10 @@
 //! The window's own words for what the engine refuses: a short reason a
 //! player can act on, and what to do about it (P3; declared wording).
 
-use engine::session::{DispatchRefusal, Refusal, UndoRefusal};
+use engine::session::{BuyRefusal, DispatchRefusal, Refusal, UndoRefusal};
 use engine::track::{Refusal as TrackRefusal, StationRefusal};
+
+const EARN: &str = "Build less, or let a train earn first.";
 
 /// A refusal's reason, and the remedy.
 pub(crate) type Words = (&'static str, &'static str);
@@ -22,6 +24,7 @@ pub(crate) fn station(refusal: &StationRefusal) -> Words {
         StationRefusal::OverlapsTrack { .. } => {
             ("Track is in the way", "Choose a site clear of the track.")
         }
+        StationRefusal::TooExpensive(_) => ("You cannot pay for it", EARN),
     }
 }
 
@@ -48,6 +51,7 @@ pub(crate) fn track(refusal: &TrackRefusal) -> Words {
             "Start from a track end or a station point.",
         ),
         TrackRefusal::JoinMismatch { .. } => ("The join does not fit", AGAIN),
+        TrackRefusal::TooExpensive(_) => ("You cannot pay for it", EARN),
     }
 }
 
@@ -82,6 +86,7 @@ pub(crate) fn refusal(refusal: &Refusal) -> Words {
             "Your train runs on that track",
             "Track with a dispatched train stays.",
         ),
+        Refusal::Buy(BuyRefusal::TooExpensive(_)) => ("You cannot pay for the train", EARN),
         Refusal::Buy(_) => ("That train cannot be bought", ""),
         Refusal::HorizonNotRaised { .. } => ("The horizon cannot be lowered", ""),
     }
