@@ -1,0 +1,597 @@
+//! The launcher's screen (P1, #337), driven by polls and read from its
+//! frames: New and Continue are shown and clicked, a new game never writes
+//! over another, a saved session comes back with its digest and orders, and
+//! a pair that cannot be opened says why and stays as it is. What opens a
+//! map needs the installation (`RT3_HOME`) and skips without it; the
+//! program itself needs a display and skips without one.
+
+mod common;
+
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, SystemTime};
+
+use common::{pointer, HEIGHT, WIDTH};
+use engine::session::{Outcome, SessionOrder};
+use rt3ctl::session_cmd::{run, Action, SessionCommand};
+use rt3play::launch::{explain, Choice, Launcher, Pair, Play, Shelf, Started, Target, REMEMBERED};
+use rt3play::skin::Skin;
+use rt3play::Projection;
+
+const PLAY: Play = Play {
+    width: WIDTH,
+    height: HEIGHT,
+    projection: Projection::ThreeD,
+    boxes: false,
+};
+
+struct Temp(PathBuf);
+
+impl Temp {
+    fn new(tag: &str) -> Temp {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let path = std::env::temp_dir().join(format!(
+            "rt3play-launcher-{}-{}-{tag}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&path).expect("temp dir");
+        Temp(path)
+    }
+
+    fn shelf(&self) -> Shelf {
+        Shelf::new(self.0.join("saves"), "the saves folder".to_string())
+    }
+
+    /// A folder that looks like an installation and holds no real map.
+    fn stub(&self) -> PathBuf {
+        let root = self.0.join("game");
+        fs::create_dir_all(root.join("maps")).expect("maps");
+        fs::write(root.join("maps/Go West!.gmp"), b"no map").expect("a stub");
+        root
+    }
+
+    /// A pair of made-up files, with a note of the synthetic session,
+    /// saved `age` seconds ago.
+    fn noted(&self, name: &str, age: u64) {
+        let saves = self.0.join("saves");
+        fs::create_dir_all(&saves).expect("saves");
+        for (ending, text) in [(".json", "a checkpoint"), (".orders.jsonl", "a log")] {
+            fs::write(saves.join(format!("{name}{ending}")), text).expect("a file");
+        }
+        self.pair(name).note(&common::session()).expect("a note");
+        self.age(name, age);
+    }
+
+    fn age(&self, name: &str, age: u64) {
+        let file = fs::File::options()
+            .write(true)
+            .open(self.0.join("saves").join(format!("{name}.json")))
+            .expect("the checkpoint");
+        file.set_modified(SystemTime::now() - Duration::from_secs(age))
+            .expect("a time");
+    }
+
+    fn pair(&self, name: &str) -> Pair {
+        self.shelf()
+            .games(None)
+            .into_iter()
+            .map(|game| game.pair)
+            .find(|pair| pair.name == name)
+            .expect("the pair")
+    }
+}
+
+impl Drop for Temp {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn launcher(shelf: Shelf, root: Result<PathBuf, String>) -> Launcher {
+    let skin = match &root {
+        Ok(root) => Skin::load(root).unwrap_or_else(|_| Skin::plain()),
+        Err(_) => Skin::plain(),
+    };
+    Launcher::new((WIDTH, HEIGHT), Rc::new(skin), Some(shelf), root)
+}
+
+/// The installation, or `None` with the reason said.
+fn home() -> Option<PathBuf> {
+    let Some(home) = std::env::var_os("RT3_HOME") else {
+        eprintln!("RT3_HOME unset; skipping");
+        return None;
+    };
+    Some(PathBuf::from(home))
+}
+
+/// A click in two polls over a pixel, whatever is there.
+fn click_at(launcher: &mut Launcher, (x, y): (f64, f64)) {
+    let at = Some((x as f32, y as f32));
+    launcher.route(&pointer(at, true, 0.0, 0));
+    assert_eq!(launcher.opening(), None, "a press is not a click");
+    launcher.route(&pointer(at, false, 0.0, 40));
+}
+
+fn click(launcher: &mut Launcher, target: Target) {
+    let rect = launcher.rect_of(target).expect("the target is shown");
+    click_at(launcher, rect.centre());
+}
+
+fn placed(launcher: &Launcher, target: Target) -> rt3play::launch::Placed {
+    launcher
+        .targets()
+        .into_iter()
+        .find(|placed| placed.target == target)
+        .expect("the target is shown")
+}
+
+/// Every pair file's bytes, notes and lock files left out.
+fn pair_files(dir: &Path) -> BTreeMap<String, Vec<u8>> {
+    fs::read_dir(dir)
+        .expect("saves")
+        .map(|entry| entry.expect("an entry"))
+        .map(|entry| (entry.file_name().into_string().unwrap(), entry.path()))
+        .filter(|(name, _)| !name.starts_with('.'))
+        .filter(|(name, _)| name.ends_with(".json") || name.ends_with(".jsonl"))
+        .map(|(name, path)| (name, fs::read(path).expect("bytes")))
+        .collect()
+}
+
+/// How many pixels of a rectangle have a colour.
+fn inked(frame: &raster2d::Frame, r: rt3play::chrome::Rect, colour: [u8; 3]) -> usize {
+    (r.y..r.bottom())
+        .flat_map(|y| (r.x..r.right()).map(move |x| (x, y)))
+        .filter(|(x, y)| frame.pixel(*x as u32, *y as u32) == colour)
+        .count()
+}
+
+const DARK: [u8; 3] = [38, 28, 12];
+const REFUSED: [u8; 3] = [255, 132, 116];
+const NOTE: [u8; 3] = [255, 222, 130];
+
+#[test]
+fn the_first_start_shows_new_continue_and_quit() {
+    let temp = Temp::new("first");
+    let mut screen = launcher(temp.shelf(), Ok(temp.stub()));
+    let targets = screen.targets();
+    let shown: Vec<(Target, &str, bool)> = targets
+        .iter()
+        .map(|placed| (placed.target, placed.label.as_str(), placed.enabled))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            (Target::New, "New Go West!", true),
+            (Target::Continue, "Continue", false),
+            (Target::Quit, "Quit", true),
+        ]
+    );
+    let frame = screen.draw();
+    assert_eq!((frame.width, frame.height), (WIDTH, HEIGHT));
+    for (index, a) in targets.iter().enumerate() {
+        let r = a.rect;
+        assert!(r.x >= 0 && r.y >= 0 && r.right() <= 800 && r.bottom() <= 600);
+        assert!(
+            r.w >= 60 && r.h >= 20,
+            "{:?} is large enough to hit",
+            a.target
+        );
+        for b in &targets[index + 1..] {
+            let clear = r.right() <= b.rect.x
+                || b.rect.right() <= r.x
+                || r.bottom() <= b.rect.y
+                || b.rect.bottom() <= r.y;
+            assert!(clear, "{:?} and {:?} overlap", a.target, b.target);
+        }
+        if a.enabled {
+            assert!(inked(&frame, r, DARK) > 40, "{:?} is lettered", a.target);
+        }
+    }
+    // Continue has nothing to open: it is shown, and does nothing.
+    click(&mut screen, Target::Continue);
+    assert_eq!(screen.opening(), None);
+    // A press that is let go elsewhere is no click.
+    let (x, y) = screen.rect_of(Target::New).unwrap().centre();
+    screen.route(&pointer(Some((x as f32, y as f32)), true, 0.0, 0));
+    screen.route(&pointer(Some((5.0, 5.0)), true, 0.0, 10));
+    screen.route(&pointer(Some((5.0, 5.0)), false, 0.0, 20));
+    assert_eq!(screen.opening(), None);
+    let (qx, qy) = screen.rect_of(Target::Quit).unwrap().centre();
+    screen.route(&pointer(Some((x as f32, y as f32)), true, 0.0, 30));
+    screen.route(&pointer(Some((qx as f32, qy as f32)), false, 0.0, 40));
+    assert!(screen.opening().is_none() && !screen.quitting());
+    click(&mut screen, Target::Quit);
+    assert!(screen.quitting());
+}
+
+#[test]
+fn without_an_installation_the_screen_says_how_to_name_one() {
+    let temp = Temp::new("nowhere");
+    temp.noted("go-west-001", 0);
+    let shelf = temp.shelf();
+    let root = shelf.installation(None, None);
+    let mut screen = launcher(shelf, root);
+    assert!(!placed(&screen, Target::New).enabled);
+    assert!(!placed(&screen, Target::Continue).enabled);
+    let (words, _) = screen.words();
+    for part in ["was not found", "folder", REMEMBERED, "RT3_HOME"] {
+        assert!(words.contains(part), "{part} in {words}");
+    }
+    // The saved game is still named, and the words are drawn.
+    assert_eq!(
+        placed(&screen, Target::Continue).detail,
+        "synthetic, January 1840, medal pending"
+    );
+    let frame = screen.draw();
+    let panel = rt3play::chrome::Rect {
+        x: 222,
+        y: 288,
+        w: 356,
+        h: 240,
+    };
+    assert!(inked(&frame, panel, NOTE) > 300, "the explanation is drawn");
+    click(&mut screen, Target::New);
+    assert_eq!(screen.opening(), None);
+    assert!(screen.open(PLAY).is_none());
+    assert_eq!(
+        pair_files(&temp.0.join("saves")).len(),
+        2,
+        "nothing is made"
+    );
+}
+
+#[test]
+fn the_games_are_listed_newest_first_and_a_row_chooses_what_continue_opens() {
+    let temp = Temp::new("list");
+    for number in 1..=7 {
+        // The higher the number the older, so that names do not order them.
+        temp.noted(&format!("go-west-{number:03}"), 100 * number);
+    }
+    let mut screen = launcher(temp.shelf(), Ok(temp.stub()));
+    let names: Vec<&str> = screen
+        .games()
+        .iter()
+        .map(|g| g.pair.name.as_str())
+        .collect();
+    assert_eq!(names[0], "go-west-001");
+    assert_eq!(names[6], "go-west-007");
+    assert_eq!(screen.chosen().unwrap().pair.name, "go-west-001");
+    let row = placed(&screen, Target::Game(2));
+    assert_eq!(
+        (row.label.as_str(), row.detail.as_str()),
+        ("synthetic, January 1840", "medal pending")
+    );
+    assert!(screen.rect_of(Target::Game(5)).is_none(), "five to a page");
+    assert!(screen.rect_of(Target::Newer).is_none());
+    click(&mut screen, Target::Older);
+    click(&mut screen, Target::Game(5));
+    assert_eq!(screen.chosen().unwrap().pair.name, "go-west-006");
+    assert!(screen.words().0.contains("go-west-006"));
+    assert!(screen.rect_of(Target::Older).is_none(), "the last page");
+    click(&mut screen, Target::Newer);
+    assert!(screen.rect_of(Target::Game(0)).is_some());
+    click(&mut screen, Target::Continue);
+    assert_eq!(screen.opening(), Some(Choice::Continue(5)));
+}
+
+#[test]
+fn a_damaged_game_says_so_and_the_others_stay_usable() {
+    let temp = Temp::new("damaged");
+    temp.noted("go-west-001", 100);
+    // The newest: its checkpoint changed after its note was written.
+    temp.noted("go-west-002", 0);
+    let saves = temp.0.join("saves");
+    fs::write(saves.join("go-west-002.json"), "{ broken").expect("a file");
+    let before = pair_files(&saves);
+
+    let mut screen = launcher(temp.shelf(), Ok(temp.stub()));
+    assert_eq!(screen.games()[0].pair.name, "go-west-002");
+    assert_eq!(placed(&screen, Target::Game(0)).detail, "cannot be opened");
+    assert_eq!(
+        screen.chosen().unwrap().pair.name,
+        "go-west-001",
+        "Continue offers the newest that can be opened"
+    );
+    click(&mut screen, Target::Game(0));
+    click(&mut screen, Target::Continue);
+    assert_eq!(screen.opening(), Some(Choice::Continue(0)));
+    assert!(screen.open(PLAY).is_none());
+    let (words, _) = screen.words();
+    assert!(words.contains("is damaged"), "{words}");
+    assert!(words.contains("left as they are"), "{words}");
+    let frame = screen.draw();
+    let panel = rt3play::chrome::Rect {
+        x: 222,
+        y: 288,
+        w: 356,
+        h: 240,
+    };
+    assert!(inked(&frame, panel, REFUSED) > 100, "the reason is drawn");
+    assert_eq!(pair_files(&saves), before);
+    // The other is one click away.
+    click(&mut screen, Target::Game(1));
+    assert!(placed(&screen, Target::Continue).enabled);
+    assert!(screen.words().0.contains("go-west-001"));
+}
+
+#[test]
+fn a_new_game_takes_a_number_no_file_has() {
+    let temp = Temp::new("number");
+    assert_eq!(temp.shelf().next_pair().name, "go-west-001");
+    temp.noted("go-west-004", 0);
+    // A log left without its checkpoint is no game, and keeps its number.
+    fs::write(temp.0.join("saves/go-west-009.orders.jsonl"), "left").expect("a file");
+    assert_eq!(temp.shelf().next_pair().name, "go-west-010");
+    assert_eq!(temp.shelf().games(None).len(), 1);
+    // A map that is no map makes no game, and the screen says so.
+    let mut screen = launcher(temp.shelf(), Ok(temp.stub()));
+    click(&mut screen, Target::New);
+    assert!(screen.open(PLAY).is_none());
+    assert!(screen.words().0.contains("could not be made"));
+    assert_eq!(screen.games().len(), 1);
+}
+
+#[test]
+fn the_saves_and_the_installation_are_found_where_they_are_named() {
+    let find = |windows, set: &[(&str, &str)]| {
+        let set: Vec<(String, OsString)> = set
+            .iter()
+            .map(|(name, value)| (name.to_string(), value.into()))
+            .collect();
+        Shelf::find(windows, |name| {
+            set.iter()
+                .find(|(set, _)| set == name)
+                .map(|(_, value)| value.clone())
+        })
+        .map(|shelf| shelf.dir().to_path_buf())
+    };
+    let home = ("HOME", "/h");
+    assert_eq!(find(false, &[]), None);
+    assert_eq!(
+        find(false, &[home]),
+        Some("/h/.local/share/rt3engine/saves".into())
+    );
+    assert_eq!(
+        find(false, &[home, ("XDG_DATA_HOME", "/x")]),
+        Some("/x/rt3engine/saves".into())
+    );
+    assert_eq!(
+        find(false, &[home, ("XDG_DATA_HOME", "x")]),
+        Some("/h/.local/share/rt3engine/saves".into()),
+        "a relative one is ignored"
+    );
+    assert_eq!(
+        find(true, &[home, ("APPDATA", "/a")]),
+        Some("/a/rt3engine/saves".into())
+    );
+    assert_eq!(
+        find(true, &[("APPDATA", "/a"), ("RT3_SAVES", "/s")]),
+        Some("/s".into())
+    );
+
+    let temp = Temp::new("found");
+    let (shelf, root) = (temp.shelf(), temp.stub());
+    let wrong = shelf.installation(Some(&temp.0), None);
+    assert!(wrong.unwrap_err().contains("--path has no map"));
+    assert!(
+        shelf.installation(None, None).is_err(),
+        "a wrong folder is not remembered"
+    );
+    assert_eq!(shelf.installation(Some(&root), None), Ok(root.clone()));
+    assert_eq!(
+        shelf.installation(None, None),
+        Ok(root.clone()),
+        "the next start from an icon finds it"
+    );
+    // As a player's editor may leave it.
+    let file = temp.0.join("saves").join(REMEMBERED);
+    fs::write(&file, format!("\u{feff}\"{}\"\r\n", root.display())).expect("a file");
+    assert_eq!(shelf.installation(None, None), Ok(root));
+}
+
+#[test]
+fn refusals_are_said_in_plain_words() {
+    for (refusal, words) in [
+        (
+            "another rt3ctl command is updating x or its log",
+            "open in another window",
+        ),
+        ("CheckpointVersion: 9", "another version"),
+        (
+            "LogMismatch: Run `rt3ctl sim session recover x`",
+            "recover finishes it",
+        ),
+        ("LogMismatch: changed", "was changed"),
+        ("MapMismatch: x", "has changed since"),
+        ("InstallMissing: x", "does not have this game's map"),
+    ] {
+        assert!(explain(refusal).contains(words), "{refusal}");
+    }
+}
+
+fn order(pair: &Pair, home: &Path, action: Action) {
+    let code = run(SessionCommand {
+        checkpoint: pair.checkpoint.clone(),
+        log: pair.log.clone(),
+        path: Some(home.to_path_buf()),
+        json: false,
+        action,
+    });
+    assert_eq!(
+        format!("{code:?}"),
+        format!("{:?}", std::process::ExitCode::SUCCESS)
+    );
+}
+
+/// Starts what is clicked, as the window does: the frame that says it is
+/// being opened, then the opening.
+fn start(screen: &mut Launcher, target: Target) -> Option<Started> {
+    let before = screen.draw();
+    click(screen, target);
+    assert!(screen.opening().is_some(), "{target:?} starts something");
+    let shown = screen.draw();
+    assert_ne!(shown.rgba, before.rgba);
+    // The lower half of the large word, where the list's heading is not.
+    let word = rt3play::chrome::Rect {
+        x: 330,
+        y: 266,
+        w: 140,
+        h: 16,
+    };
+    assert!(inked(&shown, word, NOTE) > 20, "Opening is shown first");
+    assert!(
+        screen.targets().is_empty(),
+        "nothing else is clicked meanwhile"
+    );
+    screen.open(PLAY)
+}
+
+/// The two stations and the route between them, ordered into a pair.
+fn three_orders(started: Started, home: &Path) -> Pair {
+    let Started { host, pair, .. } = started;
+    let mut session = host.session().clone();
+    // The window lets go of the pair, and the orders go in by the CLI.
+    drop(host);
+    for town in ["Boston", "Buffalo"] {
+        let centre = session
+            .places()
+            .iter()
+            .find(|place| place.name == town)
+            .expect("the town")
+            .at;
+        let site = (0..400)
+            .map(|step| {
+                let (ring, turn) = (f64::from(step / 16), f64::from(step % 16));
+                let angle = turn * std::f64::consts::TAU / 16.0;
+                let far = 80.0 + 40.0 * ring;
+                [centre[0] + far * angle.cos(), centre[1] + far * angle.sin()]
+            })
+            .map(|at| SessionOrder::BuildStation { at, heading: 0.0 })
+            .find(|order| session.clone().apply(order.clone()).is_ok())
+            .expect("a site");
+        session.apply(site.clone()).expect("built");
+        order(&pair, home, Action::Order { order: site });
+    }
+    order(&pair, home, Action::Route { from: 1, to: 2 });
+    pair
+}
+
+#[test]
+fn new_starts_paused_in_3d_beside_the_saved_games() {
+    let Some(home) = home() else { return };
+    let temp = Temp::new("new");
+    let saves = temp.0.join("saves");
+    let mut screen = launcher(temp.shelf(), Ok(home.clone()));
+    let first = start(&mut screen, Target::New).expect("a new game");
+    assert_eq!(first.pair.name, "go-west-001");
+    assert_eq!(first.host.projection(), Projection::ThreeD);
+    assert_eq!(first.host.session().tick(), 0);
+    assert_eq!(first.host.session().outcome(), Outcome::Pending);
+    // The end of 1866 is 27 years of months from January 1840.
+    assert!(first.host.session().horizon_months() >= Some(27 * 12));
+    assert!(first.chrome.briefing_open(), "it opens with its briefing");
+    drop(first);
+    let before = pair_files(&saves);
+    assert_eq!(before.len(), 2);
+
+    let mut screen = launcher(temp.shelf(), Ok(home));
+    assert_eq!(
+        placed(&screen, Target::Continue).detail,
+        "Go West!, January 1840, medal pending"
+    );
+    let second = start(&mut screen, Target::New).expect("another new game");
+    assert_eq!(second.pair.name, "go-west-002");
+    let after = pair_files(&saves);
+    assert_eq!(after.len(), 4);
+    for (name, bytes) in &before {
+        assert_eq!(after.get(name), Some(bytes), "{name} is as it was");
+    }
+}
+
+#[test]
+fn continue_brings_back_the_digest_and_the_three_orders() {
+    let Some(home) = home() else { return };
+    let temp = Temp::new("resume");
+    let saves = temp.0.join("saves");
+    let mut screen = launcher(temp.shelf(), Ok(home.clone()));
+    let started = start(&mut screen, Target::New).expect("a new game");
+    let pair = three_orders(started, &home);
+    order(&pair, &home, Action::Step { ticks: 40 });
+    let kept = rt3ctl::session_cmd::SessionStore::open(
+        pair.checkpoint.clone(),
+        pair.log.clone(),
+        Some(home.clone()),
+    )
+    .expect("the pair opens")
+    .session;
+    let before = pair_files(&saves);
+
+    // The note is of the game before the orders: the pair says what it is.
+    let mut screen = launcher(temp.shelf(), Ok(home.clone()));
+    assert_eq!(screen.chosen().unwrap().about.as_ref().unwrap().orders, 3);
+    assert!(screen.words().0.contains("3 orders"));
+    let resumed = start(&mut screen, Target::Continue).expect("the saved game");
+    let session = resumed.host.session();
+    assert_eq!(session.state_digest(), kept.state_digest());
+    assert_eq!(session.tick(), 40);
+    assert_eq!(session.orders(), kept.orders());
+    assert_eq!(session.orders().len(), 3);
+    assert_eq!(session.built_stations().len(), 2);
+    assert_eq!(session.outcome(), Outcome::Pending);
+    assert!(
+        !resumed.chrome.briefing_open(),
+        "a resumed game has no briefing"
+    );
+    assert_eq!(pair_files(&saves), before, "opening writes nothing");
+
+    // While that window has the game, another start cannot open it.
+    let mut other = launcher(temp.shelf(), Ok(home.clone()));
+    assert!(start(&mut other, Target::Continue).is_none());
+    let (words, _) = other.words();
+    assert!(words.contains("open in another window"), "{words}");
+    assert_eq!(pair_files(&saves), before);
+    // It can still start a new one, and open this one when it is free.
+    drop(resumed);
+    let again = start(&mut other, Target::Continue).expect("it is free now");
+    assert_eq!(again.host.session().state_digest(), kept.state_digest());
+    drop(again);
+
+    // A changed log is refused, said, and left as it is.
+    let log = fs::read(&pair.log).expect("the log");
+    fs::write(&pair.log, &log[..log.len() / 2]).expect("cut the log");
+    let cut = pair_files(&saves);
+    let mut screen = launcher(temp.shelf(), Ok(home));
+    assert!(start(&mut screen, Target::Continue).is_none());
+    let (words, _) = screen.words();
+    assert!(words.contains("list of orders"), "{words}");
+    assert_eq!(pair_files(&saves), cut);
+    assert!(start(&mut screen, Target::New).is_some());
+}
+
+/// The program as an icon starts it: no arguments that say what to show.
+#[test]
+fn the_program_without_arguments_opens_the_launcher() {
+    if std::env::var_os("DISPLAY").is_none() {
+        eprintln!("DISPLAY unset; skipping the program's own window");
+        return;
+    }
+    let temp = Temp::new("program");
+    let output = Command::new(env!("CARGO_BIN_EXE_rt3play"))
+        .args(["--frames", "3"])
+        .env("RT3_SAVES", temp.0.join("saves"))
+        .env_remove("RT3_HOME")
+        .output()
+        .expect("the program runs");
+    let said = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        said.contains("launcher: New Go West!, Continue, Quit"),
+        "the launcher's targets are shown: {said}"
+    );
+    assert!(output.status.success());
+}

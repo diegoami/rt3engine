@@ -123,7 +123,10 @@ and roster row — what they show, the rules, the checks and the
 failure-first pass (#313) — are in [ui-train-v1.md](ui-train-v1.md). Save,
 Reopen and the outcome in the play window — what they show, the rules, the
 checks and the failure-first pass (#314) — are in
-[ui-session-v1.md](ui-session-v1.md). The *Go West!* journey through the
+[ui-session-v1.md](ui-session-v1.md). The launcher that starts or continues
+*Go West!* with the mouse — where games are kept, how the installation is
+found, what cannot be opened (#337) — is in
+[ui-launch-v1.md](ui-launch-v1.md). The *Go West!* journey through the
 visible controls — the journey test, the catalog captures and the
 native-window run with the real mouse (#315) — is in
 [ui-play-proof-v1.md](ui-play-proof-v1.md).

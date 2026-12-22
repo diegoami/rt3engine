@@ -2,10 +2,12 @@
 //! (milestone 10 claims C2 and C8; milestone 9 claims C4 and C6, #196 and
 //! #197). The window and its pixel buffer are `minifb`; everything the
 //! player's input means is in the library (`rt3play`), tested without a
-//! window. With `--scenario` (or nothing) it shows a scenario; with
-//! `--checkpoint` and `--log` it plays a session kept in that pair.
+//! window. Started as an icon starts it, it opens the launcher (P1, #337),
+//! which starts or continues a game. With `--demo` or `--scenario` it shows
+//! a scenario; with `--checkpoint` and `--log` it plays a session kept in
+//! that pair.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::rc::Rc;
 use std::time::Instant;
@@ -15,21 +17,37 @@ use client_core::scene;
 use client_core::Tool;
 use minifb::{Key, KeyRepeat, MouseButton, MouseMode, Scale, Window, WindowOptions};
 use rt3play::{
-    apply_to_view, chrome::Chrome, clock::SessionClock, draw_in, ground, pixels, skin::Skin, store,
+    apply_to_view,
+    chrome::Chrome,
+    clock::SessionClock,
+    draw_in, ground,
+    launch::{prepare, Launcher, Pair, Play, Shelf, Started, Target},
+    pixels,
+    skin::Skin,
     view_for, window, HostKey, PointerState, Poll, Projection, SessionHost, Translator,
 };
 
 const USAGE: &str = "rt3play — the live window over the 3D view, the 2D view on a key
 
 Usage:
-  rt3play [--scenario <file>] [--2d] [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
+  rt3play [--path <install-root>] [--tick-ms <n>] [--2d] [--boxes]
+           [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
+  rt3play --demo | --scenario <file> [--2d] [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
   rt3play --checkpoint <file> --log <file> [--path <install-root>] [--tick-ms <n>] [--2d] [--boxes]
            [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
 
+  With none of --demo, --scenario and --checkpoint, the launcher opens:
+  New Go West! starts a new game, Continue opens the saved game chosen in
+  the list (the newest at first), and Quit ends the program. All three are
+  worked with the mouse. The installation is --path, else RT3_HOME, else
+  the folder remembered in installation.txt beside the saved games; --path
+  is remembered there. The games are kept in RT3_SAVES, else in
+  rt3engine/saves under %APPDATA% (Windows), $XDG_DATA_HOME or
+  ~/.local/share. A new game never replaces another.
+
   The window opens in the 3D view (an isometric camera) unless --2d is
-  given. With neither --scenario nor --checkpoint, the committed C4
-  synthetic scenario is shown. The window opens at the scenario's centre
-  and zoom.
+  given. --demo shows the committed C4 synthetic scenario, which needs no
+  installation. A scenario's window opens at its centre and zoom.
     V switches between the 3D and the 2D view: one session, one view.
     Left or middle drag, or the arrow keys, pan; the wheel, + and - zoom.
     Q and E turn the camera a step left or right; R and F raise or lower
@@ -39,7 +57,7 @@ Usage:
   --frames closes the window after n frames (a smoke run).
   --scale <n> opens the window at n times the frame's pixels (1, 2, 4, 8,
   16 or 32). The frame and the pointer stay in the frame's own pixels.
-  A session window is at least 528x320, so the controls fit.
+  A session window is at least 640x480, so the controls fit.
 
   With --checkpoint and --log, a session made by `rt3ctl sim session init`
   is played, and every order and save goes into that pair (the pair is
@@ -84,6 +102,8 @@ Usage:
 ";
 
 struct Options {
+    /// The committed synthetic scenario.
+    demo: bool,
     scenario: Option<PathBuf>,
     checkpoint: Option<PathBuf>,
     log: Option<PathBuf>,
@@ -102,6 +122,7 @@ struct Options {
 
 fn parse(args: &[String]) -> Result<Option<Options>, String> {
     let mut options = Options {
+        demo: false,
         scenario: None,
         checkpoint: None,
         log: None,
@@ -122,6 +143,10 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
         }
         if arg == "--2d" {
             options.projection = Projection::Planar;
+            continue;
+        }
+        if arg == "--demo" {
+            options.demo = true;
             continue;
         }
         if arg == "--boxes" {
@@ -170,6 +195,9 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
     if options.checkpoint.is_some() != options.log.is_some() {
         return Err("--checkpoint and --log go together".to_string());
     }
+    if options.demo && (options.scenario.is_some() || options.checkpoint.is_some()) {
+        return Err("--demo is a scenario of its own".to_string());
+    }
     if options.scenario.is_some() && options.checkpoint.is_some() {
         return Err("--scenario and --checkpoint are two different modes".to_string());
     }
@@ -201,22 +229,19 @@ fn host_key(key: Key) -> HostKey {
     }
 }
 
-/// Shows a scenario, in no session: the view moves and turns, and nothing
-/// is ordered. A session pair is played instead.
+/// Opens what the arguments ask for: a pair, a scenario, or the launcher.
 fn run(options: Options) -> Result<(), String> {
     if options.checkpoint.is_some() {
-        return play(options);
+        play(options)
+    } else if options.demo || options.scenario.is_some() {
+        show(options)
+    } else {
+        launch(options)
     }
-    let text = match &options.scenario {
-        Some(path) => std::fs::read_to_string(path)
-            .map_err(|error| format!("read {}: {error}", path.display()))?,
-        None => raster2d::C4_SCENARIO.to_string(),
-    };
-    let scenario = scenario::parse(&text).map_err(|error| format!("scenario refused: {error}"))?;
-    let scene = scene::build(&scenario.input);
-    let mut view = view_for(&scenario.view).map_err(|error| error.to_string())?;
-    let mut projection = options.projection;
-    let (width, height) = (options.width, options.height);
+}
+
+/// The program's window, `width` by `height` pixels of the frame.
+fn open_window(options: &Options, width: u32, height: u32) -> Result<Window, String> {
     let mut window = Window::new(
         "rt3play — rt3engine",
         width as usize,
@@ -228,6 +253,36 @@ fn run(options: Options) -> Result<(), String> {
     )
     .map_err(|error| format!("open the window: {error}"))?;
     window.set_target_fps(60);
+    Ok(window)
+}
+
+fn present(window: &mut Window, buffer: &[u32], width: u32, height: u32) -> Result<(), String> {
+    window
+        .update_with_buffer(buffer, width as usize, height as usize)
+        .map_err(|error| format!("show the frame: {error}"))
+}
+
+fn write_screenshot(path: &Path, frame: &raster2d::Frame) -> Result<(), String> {
+    std::fs::write(path, raster2d::png(frame))
+        .map_err(|error| format!("write {}: {error}", path.display()))?;
+    println!("screenshot {}", path.display());
+    Ok(())
+}
+
+/// Shows a scenario, in no session: the view moves and turns, and nothing
+/// is ordered.
+fn show(options: Options) -> Result<(), String> {
+    let text = match &options.scenario {
+        Some(path) => std::fs::read_to_string(path)
+            .map_err(|error| format!("read {}: {error}", path.display()))?,
+        None => raster2d::C4_SCENARIO.to_string(),
+    };
+    let scenario = scenario::parse(&text).map_err(|error| format!("scenario refused: {error}"))?;
+    let scene = scene::build(&scenario.input);
+    let mut view = view_for(&scenario.view).map_err(|error| error.to_string())?;
+    let mut projection = options.projection;
+    let (width, height) = (options.width, options.height);
+    let mut window = open_window(&options, width, height)?;
 
     let clock = Instant::now();
     let mut translator = Translator::new();
@@ -266,14 +321,10 @@ fn run(options: Options) -> Result<(), String> {
                 .map_err(|error| error.to_string())?;
             buffer = pixels(&frame);
         }
-        window
-            .update_with_buffer(&buffer, width as usize, height as usize)
-            .map_err(|error| format!("show the frame: {error}"))?;
+        present(&mut window, &buffer, width, height)?;
         shown += 1;
         if let Some(path) = screenshot.take() {
-            std::fs::write(&path, raster2d::png(&frame))
-                .map_err(|error| format!("write {}: {error}", path.display()))?;
-            println!("screenshot {}", path.display());
+            write_screenshot(&path, &frame)?;
         }
     }
     println!("frames {shown}");
@@ -372,11 +423,10 @@ fn buttons(window: &Window, host: &mut SessionHost) -> bool {
 }
 
 /// The original's window art and lettering, where the installation has
-/// them: `--path`, else `RT3_HOME`. A window without them is drawn plainly,
-/// and the reason is said once.
-fn installed_skin(options: &Options) -> Rc<Skin> {
-    let root = rt3ctl::install_root(options.path.clone()).filter(|_| !options.boxes);
-    let skin = match root.map(|root| Skin::load(&root)) {
+/// them. A window without them is drawn plainly, and the reason is said
+/// once.
+fn installed_skin(root: Option<&Path>, boxes: bool) -> Rc<Skin> {
+    let skin = match root.filter(|_| !boxes).map(Skin::load) {
         Some(Ok(skin)) => skin,
         Some(Err(error)) => {
             eprintln!("rt3play: the window is drawn plainly: {error}");
@@ -399,6 +449,74 @@ fn session_window_size(width: u32, height: u32) -> Result<(u32, u32), String> {
     Ok((width, height))
 }
 
+/// How a session is shown, from the arguments.
+fn how(options: &Options) -> Result<Play, String> {
+    let (width, height) = session_window_size(options.width, options.height)?;
+    Ok(Play {
+        width,
+        height,
+        projection: options.projection,
+        boxes: options.boxes,
+    })
+}
+
+/// Opens the launcher, and plays the game it starts in the same window.
+/// `--frames` counts the launcher's frames and the game's together.
+fn launch(mut options: Options) -> Result<(), String> {
+    let how = how(&options)?;
+    let (width, height) = (how.width, how.height);
+    let mut window = open_window(&options, width, height)?;
+    // Reading the art and the saved games takes a moment.
+    let blank = raster2d::Frame::new(width, height, [64, 38, 26]);
+    present(&mut window, &pixels(&blank), width, height)?;
+    let shelf = Shelf::find(cfg!(windows), |name| std::env::var_os(name));
+    let root = match &shelf {
+        Some(shelf) => shelf.installation(options.path.as_deref(), std::env::var_os("RT3_HOME")),
+        None => Err("There is no folder for saved games.".to_string()),
+    };
+    let skin = installed_skin(root.as_deref().ok(), options.boxes);
+    let mut launcher = Launcher::new((width, height), skin, shelf, root);
+    let shown: Vec<String> = launcher
+        .targets()
+        .into_iter()
+        .filter(|placed| !matches!(placed.target, Target::Game(_)))
+        .map(|placed| placed.label)
+        .collect();
+    println!("launcher: {}", shown.join(", "));
+
+    let clock = Instant::now();
+    let mut drawn: Vec<u8> = Vec::new();
+    let mut buffer = Vec::new();
+    let mut frames = 0u64;
+    while window.is_open()
+        && !launcher.quitting()
+        && options.frames.is_none_or(|limit| frames < limit)
+    {
+        launcher.route(&poll_window(&window, &clock));
+        let frame = launcher.draw();
+        if frame.rgba != drawn {
+            buffer = pixels(&frame);
+            if let Some(path) = options.screenshot.take() {
+                write_screenshot(&path, &frame)?;
+            }
+            drawn = frame.rgba;
+        }
+        present(&mut window, &buffer, width, height)?;
+        frames += 1;
+        if launcher.opening().is_some() {
+            // Once more, so that the words are on the screen for the wait.
+            present(&mut window, &buffer, width, height)?;
+            if let Some(started) = launcher.open(how) {
+                options.frames = options.frames.map(|limit| limit - frames);
+                let Started { chrome, host, pair } = started;
+                return play_in(&mut window, chrome, host, Some(&pair), &options);
+            }
+        }
+    }
+    println!("frames {frames}");
+    Ok(())
+}
+
 /// Plays a session kept in a checkpoint and log pair.
 fn play(options: Options) -> Result<(), String> {
     let (checkpoint, log) = options
@@ -406,40 +524,24 @@ fn play(options: Options) -> Result<(), String> {
         .clone()
         .zip(options.log.clone())
         .ok_or("--checkpoint and --log go together")?;
-    let (width, height) = session_window_size(options.width, options.height)?;
-    // The window's controls, and the frame the world's host draws: the
-    // viewport between them.
-    let skin = installed_skin(&options);
-    let mut chrome = Chrome::new(width, height).with_skin(Rc::clone(&skin));
-    let viewport = chrome.viewport();
-    let (view_width, view_height) = (viewport.w as u32, viewport.h as u32);
-    let mut host = if options.boxes {
-        store::open_declared(
-            checkpoint,
-            log,
-            options.path.clone(),
-            window::opening_view,
-            view_width,
-            view_height,
-        )?
-    } else {
-        store::open(
-            checkpoint,
-            log,
-            options.path.clone(),
-            window::opening_view,
-            view_width,
-            view_height,
-        )?
-    }
-    .with_projection(options.projection)
-    .with_skin(skin);
-    // The session's map and the objective's towns; a fresh scenario opens
-    // with its briefing.
-    chrome.show_map(host.terrain(), &host.objective_towns());
-    if host.session().objective().is_some() && host.orders().is_empty() {
-        chrome.open_briefing();
-    }
+    let how = how(&options)?;
+    let root = rt3ctl::install_root(options.path.clone());
+    let skin = installed_skin(root.as_deref(), options.boxes);
+    let (chrome, host) = prepare(checkpoint, log, options.path.clone(), skin, how)?;
+    let mut window = open_window(&options, how.width, how.height)?;
+    play_in(&mut window, chrome, host, None, &options)
+}
+
+/// Plays an open session in the window until it is closed or quit, and
+/// saves it. A game of the launcher's has its note kept beside its `pair`.
+fn play_in(
+    window: &mut Window,
+    mut chrome: Chrome,
+    mut host: SessionHost,
+    pair: Option<&Pair>,
+    options: &Options,
+) -> Result<(), String> {
+    let (width, height) = chrome.size();
     println!(
         "{}",
         if host.models_loaded() {
@@ -448,18 +550,14 @@ fn play(options: Options) -> Result<(), String> {
             "declared geometry is drawn (no models were loaded)"
         }
     );
-
-    let mut window = Window::new(
-        "rt3play — rt3engine",
-        width as usize,
-        height as usize,
-        WindowOptions {
-            scale: options.scale,
-            ..WindowOptions::default()
-        },
-    )
-    .map_err(|error| format!("open the window: {error}"))?;
-    window.set_target_fps(60);
+    // The launcher reads a game without a good note by opening it, so a
+    // note that cannot be written is no failure of the save.
+    let note = |host: &SessionHost| {
+        if let Some(Err(error)) = pair.map(|pair| pair.note(host.session())) {
+            eprintln!("rt3play: no note beside the saved game: {error}");
+        }
+    };
+    let mut noted = (host.orders().len(), host.kept().clone());
 
     let clock = Instant::now();
     let mut session_clock =
@@ -473,7 +571,7 @@ fn play(options: Options) -> Result<(), String> {
         && !chrome.quitting()
         && options.frames.is_none_or(|frames| shown < frames)
     {
-        let poll = poll_window(&window, &clock);
+        let poll = poll_window(window, &clock);
         // One poll of the window, as the window tests and the journey test
         // drive it: the controls take their clicks, the world sees what is
         // left, the window's own keys are answered, the clock steps the
@@ -483,8 +581,13 @@ fn play(options: Options) -> Result<(), String> {
             &mut host,
             &mut session_clock,
             &poll,
-            &mut |host| buttons(&window, host),
+            &mut |host| buttons(window, host),
         );
+        let now = (host.orders().len(), host.kept().clone());
+        if now != noted {
+            note(&host);
+            noted = now;
+        }
         // Draw when something that shows has changed: the view, the
         // projection, the session's tick, its orders, the pointer's
         // rubber band, and what the controls show.
@@ -503,9 +606,7 @@ fn play(options: Options) -> Result<(), String> {
             let frame = chrome.compose(&host.frame().map_err(|error| error.to_string())?, &state);
             buffer = pixels(&frame);
             if let Some(path) = screenshot.take() {
-                std::fs::write(&path, raster2d::png(&frame))
-                    .map_err(|error| format!("write {}: {error}", path.display()))?;
-                println!("screenshot {}", path.display());
+                write_screenshot(&path, &frame)?;
             }
             drawn = Some(shown_state);
         }
@@ -518,12 +619,11 @@ fn play(options: Options) -> Result<(), String> {
             window.set_title(&format!("rt3play — {status}"));
             title = status;
         }
-        window
-            .update_with_buffer(&buffer, width as usize, height as usize)
-            .map_err(|error| format!("show the frame: {error}"))?;
+        present(window, &buffer, width, height)?;
         shown += 1;
     }
     host.save().map_err(|error| format!("not saved: {error}"))?;
+    note(&host);
     println!(
         "frames {shown} tick {} orders {}",
         host.session().tick(),
@@ -588,6 +688,15 @@ mod tests {
         assert_eq!(options.log, Some(PathBuf::from("l")));
         assert_eq!(options.tick_ms, 250);
         assert!(parse(&args(&["--tick-ms", "0"])).is_err());
+    }
+
+    #[test]
+    fn the_demo_is_asked_for_and_is_no_other_mode() {
+        let demo = |list: &[&str]| parse(&args(list)).expect("parses").expect("options").demo;
+        assert!(!demo(&[]), "no arguments open the launcher");
+        assert!(demo(&["--demo", "--frames", "3"]));
+        assert!(parse(&args(&["--demo", "--scenario", "s"])).is_err());
+        assert!(parse(&args(&["--demo", "--checkpoint", "c", "--log", "l"])).is_err());
     }
 
     #[test]
