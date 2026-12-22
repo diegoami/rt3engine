@@ -97,10 +97,22 @@ pair — `5 order(s)`, `outcome: gold in January 1840` — captured the
 reload and closed it. All eighteen steps and the reload read as the test
 says they would, and the script reported `all checks passed`.
 
-The captures and the run log are on the owner's machine
-(`%TEMP%\opencode\smoke-captures`, `smoke-run-315.txt`); they show the
-installation's map and are not uploaded. The catalog's captures are from
-the authored fixture and are in the repository.
+The pair the run closed on, the captures and the run log show the
+installation's map: they are private evidence, kept out of the
+repository. They were backed up on 2026-12-22 to the private project Drive
+under `rt3drive:rt3engine/saves/acceptance/m10-315-2026-12-20-01/` —
+`session.json`, `orders.jsonl`, `smoke-run-315.txt` and `captures/` — as
+[artifacts.md](../artifacts.md) prescribes. `rclone check --one-way`
+reported two matching files and zero differences for the pair and seven
+matching files and zero differences for the captures, and the SHA-256 of
+each of the ten files on Drive equals the local file's. The client is
+the release build of this change (tree `e2255e2`, merged as `5b9ccf7`),
+in engine session version 5. The pair's input is the installation's
+`maps/Go West!.gmp`, SHA-256
+`e57bfa7a6c412761f5ec09c6456afcca7387a4e4257fe8293510e6fa3acb4f70`,
+which the installation archive `rt3drive:rt3engine/RT3.tar.gz` holds.
+The catalog's captures are from the authored fixture and are in the
+repository.
 
 ## Made to fail first
 
@@ -125,8 +137,6 @@ afterwards):
 - The journey at a larger window or display scale: the briefing and
   overview run of [#311](ui-briefing-v1.md) covered 1280 × 960 and a
   scale of 2 for the controls it uses.
-- Nothing was uploaded to Drive: the `rt3drive` remote is not configured
-  on this host.
 
 — Implementer (minimax/MiniMax-M4)
 
