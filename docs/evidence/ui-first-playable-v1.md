@@ -58,6 +58,14 @@ Clicks count what the journey needed; the refusals were deliberate.
 `rt3drive:rt3engine/evidence/ui-v7-2026-12-22-01/`: the installed frames of each
 state at both sizes, the captures of the real program, its final pair, the
 clicks, the launcher's screens and `SHA256SUMS.txt`. They show the original's
-art and stay private. `windows/` holds `rt3play.exe`, `rt3ctl.exe` and `play.cmd`,
-cross-compiled with MinGW on Linux and **not run on Windows**: put the three in
-one folder and drop the game's folder on `play.cmd`.
+art and stay private.
+
+`rt3drive:rt3engine/evidence/ui-v7-2026-12-22-02/windows/` holds `rt3play.exe`,
+`rt3ctl.exe` and `play.cmd`, cross-compiled with MinGW on Linux from the code of
+the change that adds this record. Put the three in one folder and drop the
+game's folder on `play.cmd`. (The `windows/` folder of `-01` is an earlier build.)
+
+**Under Wine 9 on Linux** that `rt3play.exe` opened the launcher with the
+installation's art, made a new game by a click, closed the briefing, opened the
+station pane, and saved and ended by Quit with code 0. It has **not been run on
+Windows**.
