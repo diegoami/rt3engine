@@ -204,10 +204,10 @@ fn track_leaves_a_station_the_way_its_track_runs() {
         .expect("45 degrees is allowed");
 }
 
-/// The two ends of one station cannot be joined to each other, and a path
-/// into the middle of its track would be a junction.
+/// The two ends of one station can be joined to each other since #360, but a
+/// path into the middle of its track would be a junction.
 #[test]
-fn a_station_track_makes_no_loop_and_no_junction() {
+fn a_station_track_makes_a_loop_and_no_junction() {
     let mut session = session();
     session.apply(station(A, 0.0)).unwrap();
     let [behind, middle, ahead] = station_track(A, 0.0);
@@ -227,9 +227,12 @@ fn a_station_track_makes_no_loop_and_no_junction() {
         Refusal::Track(refusal) => refusal.name(),
         other => panic!("{other:?}"),
     };
-    let loop_ = session.apply(track(round, [end(0, 1), end(0, 0)]));
-    assert_eq!(name(loop_.unwrap_err()), "LoopUnsupported");
     session.apply(station(B, 0.0)).unwrap();
+    let mut closed = session.clone();
+    closed
+        .apply(track(round, [end(0, 1), end(0, 0)]))
+        .expect("a loop");
+    assert_eq!(closed.chains().len(), 2);
     let from = station_track(B, 0.0)[0];
     let into = session.apply(track(vec![from, middle], [end(1, 0), None]));
     assert_eq!(name(into.unwrap_err()), "JunctionUnsupported");

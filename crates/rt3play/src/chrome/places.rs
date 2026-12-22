@@ -448,7 +448,7 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         ),
         Control::Tool(Tool::Track) => (
             "Lay track",
-            "Drag from a station or a track end. Route joins two stations for you. (F2)",
+            "Drag from a station or your track. Route joins two stations for you. (F2)",
         ),
         Control::Tool(Tool::Station) => (
             "Build station",

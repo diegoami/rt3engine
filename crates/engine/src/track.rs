@@ -50,6 +50,10 @@ pub const RED_GRADE: f64 = 0.05;
 /// above [`RED_GRADE`].
 pub const EASY_GRADE: f64 = 0.02;
 
+/// Declared: a branch, or a path that closes a loop, may lie on track that is
+/// there for this many world units in all, near where it leaves it.
+pub const MOST_ON_TRACK: f64 = 100.0;
+
 /// Where a provenance label comes from (design, *Provenance labels*).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Provenance {
@@ -328,6 +332,9 @@ pub enum Join {
     /// committed to the network; the next path starts from the last one's
     /// end.
     CommittedEnd { path: usize, end: u8 },
+    /// A point of the line of path `path` that is not a free end: the new
+    /// track branches off there (#360). The point is the new path's own.
+    Branch { path: usize },
 }
 
 /// The order draft for one committed polyline (design section 4: the
@@ -373,6 +380,11 @@ pub enum Refusal {
         contact: Contact,
     },
     LoopUnsupported,
+    /// A branch or a loop would lie on track that is there for `length`
+    /// units, more than [`MOST_ON_TRACK`].
+    OverTrack {
+        length: f64,
+    },
     /// An order's join at end `end` (0 start, 1 end) is not one the network
     /// offers now, or the path's end point is not at it. The client core
     /// never drafts one; a log can hold one.
@@ -397,6 +409,7 @@ impl Refusal {
             Refusal::Unconnected => "Unconnected",
             Refusal::JunctionUnsupported { .. } => "JunctionUnsupported",
             Refusal::LoopUnsupported => "LoopUnsupported",
+            Refusal::OverTrack { .. } => "OverTrack",
             Refusal::JoinMismatch { .. } => "JoinMismatch",
             Refusal::TooExpensive(_) => "TooExpensive",
         }
@@ -446,13 +459,6 @@ pub fn grade_band(grade: f64) -> GradeBand {
     }
 }
 
-/// A chain: one from the world, or one a committed path belongs to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-enum ChainRef {
-    World(usize),
-    Committed(usize),
-}
-
 /// A point a click could snap to, and the end it would make.
 pub type Candidate = (WorldPoint, End);
 
@@ -462,11 +468,8 @@ pub type Candidate = (WorldPoint, End);
 /// one.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Network {
-    /// Chain references by group: each committed path merges the groups of
-    /// the chains its ends join.
-    groups: Vec<(ChainRef, usize)>,
-    /// Stations a commit attached, with the group of their chain.
-    attached: Vec<(usize, usize)>,
+    /// Stations a commit attached.
+    attached: Vec<usize>,
     /// World chain ends a commit extended: interior now.
     extended: Vec<usize>,
     /// Ends of committed paths that are still chain ends: point, path, end.
@@ -482,6 +485,27 @@ pub struct Network {
     /// The stations that stand on track that was there, in build order.
     stands: Vec<Stand>,
     commits: usize,
+    /// Everything built, oldest first: what an undo builds again without the
+    /// last.
+    builds: Vec<Build>,
+}
+
+/// One thing built on the network.
+#[derive(Debug, Clone, PartialEq)]
+enum Build {
+    Path(BuildTrackPath),
+    /// A station with its own track.
+    Station {
+        station: usize,
+        at: WorldPoint,
+        heading: f64,
+    },
+    /// A station on track that was there.
+    Stand {
+        station: usize,
+        path: usize,
+        at: WorldPoint,
+    },
 }
 
 /// A station on a path that was there before it.
@@ -491,10 +515,6 @@ struct Stand {
     path: usize,
     /// Where trains stop: a point of the path.
     at: WorldPoint,
-    /// Whether the station gave the path that point.
-    added: bool,
-    /// How many paths there were when it was built.
-    commits: usize,
 }
 
 /// A place on a path where a station can stand.
@@ -557,45 +577,30 @@ pub fn check_station_on_track(
 
 impl Network {
     /// The network without the last thing built, equal to the network before
-    /// it: a station on track goes with the point it gave its path; a path
-    /// goes by recording the others again in commit order. `None` without a
-    /// path.
+    /// it: everything else is recorded again in order. `None` without a
+    /// build.
     pub fn without_last(&self) -> Option<Network> {
-        if let Some(stand) = self.last_stand() {
-            let mut network = self.clone();
-            network.stands.pop();
-            if stand.added {
-                network.paths[stand.path].retain(|point| *point != stand.at);
-            }
-            return Some(network);
-        }
-        let kept = self.paths.len().checked_sub(1)?;
+        let (_, kept) = self.builds.split_last()?;
         let mut network = Network::default();
-        for (path, (points, joins)) in self.paths.iter().zip(&self.joins).take(kept).enumerate() {
-            network.record(&BuildTrackPath {
-                points: points.clone(),
-                joins: *joins,
-            });
-            if let Some(station) = self.station_of(path) {
-                network.station_tracks.push((path, station));
+        for build in kept {
+            match build {
+                Build::Path(path) => network.record(path),
+                Build::Station {
+                    station,
+                    at,
+                    heading,
+                } => network.record_station(*station, *at, *heading),
+                Build::Stand { station, path, at } => network.record_stand(*station, *path, *at),
             }
         }
-        network.stands = self.stands.clone();
         Some(network)
-    }
-
-    /// The station on track that was built after every path, if one was.
-    fn last_stand(&self) -> Option<&Stand> {
-        self.stands
-            .last()
-            .filter(|stand| stand.commits == self.commits)
     }
 
     /// The station that is the last thing built, on track or with its own.
     pub fn last_station(&self) -> Option<usize> {
-        match self.last_stand() {
-            Some(stand) => Some(stand.station),
-            None => self.station_of(self.commits.checked_sub(1)?),
+        match self.builds.last()? {
+            Build::Path(_) => None,
+            Build::Station { station, .. } | Build::Stand { station, .. } => Some(*station),
         }
     }
 
@@ -610,27 +615,112 @@ impl Network {
     }
 
     /// Records a station that stands at `at`, a point of the line of `path`.
-    /// The path gets that point if it has none there, so its line stays as it
-    /// was.
     pub fn record_stand(&mut self, station: usize, path: usize, at: WorldPoint) {
+        self.give_point(path, at);
+        self.stands.push(Stand { station, path, at });
+        self.builds.push(Build::Stand { station, path, at });
+    }
+
+    /// Gives path `path` the point `at` of its line, if it has none there, so
+    /// the line stays as it was.
+    fn give_point(&mut self, path: usize, at: WorldPoint) {
         let points = &mut self.paths[path];
-        let added = !points.contains(&at);
-        if added {
-            let (segment, _) = points
-                .windows(2)
-                .map(|pair| distance(nearest_on_segment(at, pair[0], pair[1]), at))
-                .enumerate()
-                .min_by(|a, b| a.1.total_cmp(&b.1))
-                .expect("a path has a segment");
+        if !points.contains(&at) {
+            let (segment, _) = nearest_segment(points, at);
             points.insert(segment + 1, at);
         }
-        self.stands.push(Stand {
-            station,
-            path,
-            at,
-            added,
-            commits: self.commits,
-        });
+    }
+
+    /// The branch that track touching the line at `at` makes there, and the
+    /// point it starts from: a little off a point of the line is that point,
+    /// and beside a station it leaves the line at the end of the station's
+    /// own track. `None` where track that came with the save is touched.
+    pub fn branch_at(&self, contact: Contact, at: WorldPoint) -> Option<(WorldPoint, Join)> {
+        let (path, at) = match contact {
+            Contact::Piece { .. } => return None,
+            Contact::Committed { path, end } => {
+                let points = &self.paths[path];
+                (path, points[if end == 0 { 0 } else { points.len() - 1 }])
+            }
+            Contact::Path { path, .. } => {
+                let points = &self.paths[path];
+                let near = |point: &&WorldPoint| distance(**point, at) < 1.0;
+                (path, points.iter().find(near).copied().unwrap_or(at))
+            }
+        };
+        if self.station_of(path).is_none() {
+            return self
+                .is_branch_point(path, at)
+                .then_some((at, Join::Branch { path }));
+        }
+        // The station's track stays clear: the track that goes on from its
+        // nearer end branches.
+        let own = &self.paths[path];
+        let end = [own[0], own[own.len() - 1]]
+            .into_iter()
+            .min_by(|a, b| distance(*a, at).total_cmp(&distance(*b, at)))?;
+        (0..self.paths.len())
+            .find(|other| *other != path && self.is_branch_point(*other, end))
+            .map(|other| (end, Join::Branch { path: other }))
+    }
+
+    /// The branch nearest to `near` off any of `paths`. `None` where that is
+    /// a free end, which track goes on from instead.
+    pub fn branch_nearest(
+        &self,
+        paths: impl Iterator<Item = usize>,
+        near: WorldPoint,
+    ) -> Option<(WorldPoint, Join)> {
+        let (at, path, segment) = paths
+            .map(|path| {
+                let points = &self.paths[path];
+                let (segment, _) = nearest_segment(points, near);
+                let at = nearest_on_segment(near, points[segment], points[segment + 1]);
+                (at, path, segment)
+            })
+            .min_by(|a, b| distance(a.0, near).total_cmp(&distance(b.0, near)))?;
+        self.branch_at(Contact::Path { path, segment }, at)
+    }
+
+    /// Whether track can branch off path `path` at exactly `at`: on its line,
+    /// not at a free end, and not on a station's own track.
+    fn is_branch_point(&self, path: usize, at: WorldPoint) -> bool {
+        let Some(points) = self.paths.get(path) else {
+            return false;
+        };
+        let live = |end: &(WorldPoint, usize, u8)| end.0 == at;
+        self.station_of(path).is_none()
+            && !self.live_ends.iter().any(live)
+            && (points.contains(&at)
+                || (nearest_segment(points, at).1 <= CONTACT_TOLERANCE
+                    && points.iter().all(|point| distance(*point, at) > 1e-3)))
+    }
+
+    /// The two unit directions in which a branch can leave path `path` at
+    /// `at`, a point of its line: along the line, either way.
+    pub fn branch_ways(&self, path: usize, at: WorldPoint) -> [WorldPoint; 2] {
+        let points = &self.paths[path];
+        let toward = |to: WorldPoint| {
+            let length = distance(at, to);
+            [(to[0] - at[0]) / length, (to[1] - at[1]) / length]
+        };
+        let back = |way: WorldPoint| [-way[0], -way[1]];
+        let last = points.len() - 1;
+        match points.iter().position(|point| *point == at) {
+            Some(0) => {
+                let way = toward(points[1]);
+                [way, back(way)]
+            }
+            Some(vertex) if vertex == last => {
+                let way = back(toward(points[last - 1]));
+                [way, back(way)]
+            }
+            Some(vertex) => [toward(points[vertex + 1]), toward(points[vertex - 1])],
+            None => {
+                let (segment, _) = nearest_segment(points, at);
+                [toward(points[segment + 1]), toward(points[segment])]
+            }
+        }
     }
 
     /// The place on path `path` nearest to `near` where a station can stand:
@@ -682,9 +772,14 @@ impl Network {
     /// with two free ends. It needs no join, unlike a path the player lays.
     pub fn record_station(&mut self, station: usize, at: WorldPoint, heading: f64) {
         self.station_tracks.push((self.commits, station));
-        self.record(&BuildTrackPath {
+        self.add_path(&BuildTrackPath {
             points: station_track(at, heading).to_vec(),
             joins: [None, None],
+        });
+        self.builds.push(Build::Station {
+            station,
+            at,
+            heading,
         });
     }
 
@@ -730,10 +825,19 @@ impl Network {
         self.live_ends.iter().map(|(at, _, _)| *at).collect()
     }
 
-    /// The unit direction in which track leads out of an end it joins, where
-    /// the network knows it: at the ends of its own paths. Not where a path
-    /// ends at a station without track of its own, which it may leave any way.
-    pub fn way_out(&self, end: End) -> Option<WorldPoint> {
+    /// The unit directions in which track can lead out of `at`, where it
+    /// touches the network as `end` says and the network knows them: one at
+    /// the end of a path, two at a branch, none on free ground. None either
+    /// where a path ends at a station without track of its own, which it may
+    /// leave any way.
+    pub fn ways_out(&self, end: End, at: WorldPoint) -> Vec<WorldPoint> {
+        match end {
+            End::Join(Join::Branch { path }) => self.branch_ways(path, at).to_vec(),
+            _ => self.way_out(end).into_iter().collect(),
+        }
+    }
+
+    fn way_out(&self, end: End) -> Option<WorldPoint> {
         match end {
             End::Join(Join::CommittedEnd { path, end }) => {
                 let join = self.joins.get(path)?[usize::from(end)];
@@ -756,19 +860,26 @@ impl Network {
     }
 
     /// A path that joins a station's own track runs on from it: its first
-    /// leg there turns at most [`MAX_TURN_DEGREES`]. The rule holds for
-    /// station track alone, so that paths of older logs stay valid.
+    /// leg there turns at most [`MAX_TURN_DEGREES`]. A branch leaves the line
+    /// it joins the same way, to either side. The rule holds for these
+    /// alone, so that paths of older logs stay valid.
     pub fn check_leads(&self, points: &[WorldPoint], ends: [End; 2]) -> Result<(), Refusal> {
         let last = points.len() - 1;
         for (end, vertex, next) in [(ends[0], 0, 1), (ends[1], last, last.saturating_sub(1))] {
-            let End::Join(Join::CommittedEnd { path, end }) = end else {
-                continue;
+            let bound = match end {
+                End::Join(Join::CommittedEnd { path, .. }) => self.station_of(path).is_some(),
+                End::Join(Join::Branch { .. }) => true,
+                _ => false,
             };
-            if last == 0 || self.station_of(path).is_none() {
+            if last == 0 || !bound {
                 continue;
             }
-            let (at, out) = (points[vertex], self.outward(path, end));
-            let degrees = turn_degrees([at[0] - out[0], at[1] - out[1]], at, points[next]);
+            let at = points[vertex];
+            let degrees = self
+                .ways_out(end, at)
+                .into_iter()
+                .map(|out| turn_degrees([at[0] - out[0], at[1] - out[1]], at, points[next]))
+                .fold(f64::INFINITY, f64::min);
             if degrees > MAX_TURN_DEGREES + 1e-6 {
                 return Err(Refusal::TooSharp { vertex, degrees });
             }
@@ -812,8 +923,7 @@ impl Network {
                 TargetKind::InteriorPiece { piece, chain } => {
                     interior.push((target.at, End::Interior(Contact::Piece { piece, chain })))
                 }
-                TargetKind::StationPoint { station, .. }
-                    if self.attached.iter().any(|(s, _)| *s == station) => {}
+                TargetKind::StationPoint { station, .. } if self.attached.contains(&station) => {}
                 TargetKind::StationPoint { station, point } => {
                     legal.push((target.at, End::Join(Join::Station { station, point })))
                 }
@@ -874,7 +984,9 @@ impl Network {
     ///   there, which the client core takes as the next start after a
     ///   commit. A join that names an interior contact at that point (an
     ///   extended chain end, a continued committed end, an interior piece)
-    ///   is that contact. Any other join is `JoinMismatch`;
+    ///   is that contact. A branch must name a path whose line the point is
+    ///   on, away from free ends and stations' own track. Any other join is
+    ///   `JoinMismatch`;
     /// - a free end on a legal target is `JoinMismatch` (the client core
     ///   would have joined it), and a free end on existing track (an
     ///   interior contact, a committed path, or a declared leg of the saved
@@ -912,6 +1024,13 @@ impl Network {
                 }
                 continue;
             };
+            if let Join::Branch { path } = *join {
+                if !self.is_branch_point(path, at) {
+                    return Err(mismatch);
+                }
+                ends[index] = End::Join(*join);
+                continue;
+            }
             let snapped = legal.iter().find(|(target, _)| *target == at);
             let continuation = index == 0
                 && self.commits > 0
@@ -935,7 +1054,7 @@ impl Network {
             let contact = match *join {
                 Join::ChainEnd { piece, chain } => Contact::Piece { piece, chain },
                 Join::CommittedEnd { path, end } => Contact::Committed { path, end },
-                Join::Station { .. } => return Err(mismatch),
+                Join::Station { .. } | Join::Branch { .. } => return Err(mismatch),
             };
             if !interior
                 .iter()
@@ -979,9 +1098,12 @@ impl Network {
                 return Err(Refusal::LoopUnsupported);
             }
         }
-        let (a, b) = (self.group_of(ends[0]), self.group_of(ends[1]));
-        if a.is_some() && a == b {
-            return Err(Refusal::LoopUnsupported);
+        let branches = |end: &End| matches!(end, End::Join(Join::Branch { .. }));
+        if ends.iter().any(branches) || self.closes_loop(ends) {
+            let length = self.length_on_track(points, world);
+            if length > MOST_ON_TRACK {
+                return Err(Refusal::OverTrack { length });
+            }
         }
         if let Some(funds) = world.funds() {
             afford(funds.track_per_unit * path_length(points), funds.cash)
@@ -990,71 +1112,78 @@ impl Network {
         Ok(())
     }
 
-    fn find(&self, chain: ChainRef) -> Option<usize> {
-        self.groups
-            .iter()
-            .find(|(c, _)| *c == chain)
-            .map(|(_, g)| *g)
-    }
-
-    /// The chain group an end belongs to, if it touches a chain. A world
-    /// chain no commit touched has its own group, distinct from every
-    /// recorded one.
-    fn group_of(&self, end: End) -> Option<usize> {
-        match end {
-            End::Join(Join::ChainEnd { chain, .. }) => Some(
-                self.find(ChainRef::World(chain))
-                    .unwrap_or(usize::MAX - chain),
-            ),
-            End::Join(Join::Station { station, .. }) => self
-                .attached
-                .iter()
-                .find(|(s, _)| *s == station)
-                .map(|(_, g)| *g),
-            End::Join(Join::CommittedEnd { path, .. }) => self.find(ChainRef::Committed(path)),
-            End::Free | End::Interior(_) => None,
+    /// Whether a path with these ends joins two places that hang together
+    /// already.
+    fn closes_loop(&self, ends: [End; 2]) -> bool {
+        let part = |join: Join| match join {
+            Join::ChainEnd { .. } => Some(Part::Saved),
+            Join::CommittedEnd { path, .. } | Join::Branch { path } => Some(Part::Path(path)),
+            Join::Station { .. } => None,
+        };
+        let [End::Join(from), End::Join(to)] = ends else {
+            return false;
+        };
+        let (Some(from), Some(to)) = (part(from), part(to)) else {
+            return false;
+        };
+        let mut reached = vec![from];
+        let mut next = 0;
+        while let Some(&here) = reached.get(next) {
+            next += 1;
+            for (path, joins) in self.joins.iter().enumerate() {
+                let own = Part::Path(path);
+                for other in joins.iter().flatten().filter_map(|join| part(*join)) {
+                    for (a, b) in [(own, other), (other, own)] {
+                        if a == here && !reached.contains(&b) {
+                            reached.push(b);
+                        }
+                    }
+                }
+            }
         }
+        reached.contains(&to)
     }
 
-    /// Records a committed path: it and the chains its ends touch become
-    /// one group; its ends become chain ends unless they continue one.
+    /// How much of a polyline lies along track that is there: its segments
+    /// whose ends and middle are within a unit of it.
+    fn length_on_track(&self, points: &[WorldPoint], world: &dyn TrackWorld) -> f64 {
+        let built = self.paths.iter().flat_map(|line| line.windows(2));
+        let legs: Vec<[WorldPoint; 2]> = built
+            .map(|pair| [pair[0], pair[1]])
+            .chain(world.saved_legs().iter().map(|leg| leg.map(|end| end.at)))
+            .collect();
+        let on = |at: WorldPoint| {
+            legs.iter()
+                .any(|[a, b]| distance(nearest_on_segment(at, *a, *b), at) <= 1.0)
+        };
+        points
+            .windows(2)
+            .filter(|pair| {
+                let [a, b] = [pair[0], pair[1]];
+                on(a) && on(b) && on([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0])
+            })
+            .map(|pair| distance(pair[0], pair[1]))
+            .sum()
+    }
+
+    /// Records a committed path: its ends become free ends unless they join
+    /// something, and a line it branches off gets the point of the branch.
     pub fn record(&mut self, path: &BuildTrackPath) {
+        self.add_path(path);
+        self.builds.push(Build::Path(path.clone()));
+    }
+
+    fn add_path(&mut self, path: &BuildTrackPath) {
         let index = self.commits;
         self.commits += 1;
-        // Group ids are commit indices: unique, and apart from the ids of
-        // untouched world chains (`usize::MAX - chain`).
-        let group = index;
-        let touched: Vec<usize> = path
-            .joins
-            .iter()
-            .flatten()
-            .filter_map(|join| self.group_of(End::Join(*join)))
-            .collect();
-        for old in touched {
-            for entry in self.groups.iter_mut() {
-                if entry.1 == old {
-                    entry.1 = group;
-                }
-            }
-            for entry in self.attached.iter_mut() {
-                if entry.1 == old {
-                    entry.1 = group;
-                }
-            }
-        }
-        self.groups.push((ChainRef::Committed(index), group));
         self.paths.push(path.points.clone());
         self.joins.push(path.joins);
         let last = path.points.len() - 1;
         for (end, join) in path.joins.iter().enumerate() {
             let at = path.points[if end == 0 { 0 } else { last }];
             match join {
-                Some(Join::ChainEnd { piece, chain }) => {
-                    self.extended.push(*piece);
-                    if self.find(ChainRef::World(*chain)).is_none() {
-                        self.groups.push((ChainRef::World(*chain), group));
-                    }
-                }
+                Some(Join::ChainEnd { piece, .. }) => self.extended.push(*piece),
+                Some(Join::Branch { path }) => self.give_point(*path, at),
                 Some(Join::CommittedEnd { path, end }) => {
                     if let Some(found) = self
                         .live_ends
@@ -1067,7 +1196,7 @@ impl Network {
                 }
                 // The station is attached; its point stays the chain's end.
                 Some(Join::Station { station, .. }) => {
-                    self.attached.push((*station, group));
+                    self.attached.push(*station);
                     self.live_ends.push((at, index, end as u8));
                 }
                 None => self.live_ends.push((at, index, end as u8)),
@@ -1083,33 +1212,168 @@ pub enum ChainPoint {
     Built { path: usize, vertex: usize },
 }
 
-/// One simple chain of the network, as an ordered polyline from one end to
-/// the other. Where two parts join, the shared point appears once: as the
-/// saved piece if one of the parts is the saved chain, otherwise as the end
-/// of the part walked first. The other part's id for that point is kept in
-/// `merged`, so every point of every part still has a position.
+/// One connected part of the network. Without branches it is one polyline,
+/// from one end to the other; with them it is several lines that share the
+/// points where they meet. Where two parts join, the shared point appears
+/// once: as the saved piece if one of the parts is the saved chain, otherwise
+/// as the end of the part walked first. The other part's id for that point is
+/// kept in `merged`, so every point of every part still has a position.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Chain {
     pub points: Vec<(ChainPoint, WorldPoint)>,
     /// The ids a join merged into a point of `points`, with that point's
     /// index.
     pub merged: Vec<(ChainPoint, usize)>,
+    /// The lines the points form. A chain without branches has one, through
+    /// all points in order.
+    pub lines: Vec<Line>,
+}
+
+/// A line of a [`Chain`]: parts joined end to end.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Line {
+    /// The indices of its points in the chain, in order. A line that comes
+    /// back to its start names that point twice.
+    pub points: Vec<usize>,
+    /// The paths in it, in commit order.
+    pub paths: Vec<usize>,
+    /// Whether the saved chain is in it.
+    pub saved: bool,
+}
+
+/// Declared: what turning round where the line does not end costs a train
+/// when it chooses its way, in world units. It takes a way round that is not
+/// longer than this instead.
+pub const TURN_BACK_COST: f64 = 1_000.0;
+
+/// A place in the search for a way: the leg that led there, and its cost.
+#[derive(Clone, Copy, PartialEq)]
+struct Reached {
+    cost: f64,
+    leg: usize,
+}
+
+impl Eq for Reached {}
+
+impl Ord for Reached {
+    fn cmp(&self, other: &Reached) -> std::cmp::Ordering {
+        // A min-heap on the cost.
+        other
+            .cost
+            .total_cmp(&self.cost)
+            .then_with(|| other.leg.cmp(&self.leg))
+    }
+}
+
+impl PartialOrd for Reached {
+    fn partial_cmp(&self, other: &Reached) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+fn position(
+    points: &[(ChainPoint, WorldPoint)],
+    merged: &[(ChainPoint, usize)],
+    point: ChainPoint,
+) -> Option<usize> {
+    points.iter().position(|(id, _)| *id == point).or_else(|| {
+        merged
+            .iter()
+            .find(|(id, _)| *id == point)
+            .map(|(_, index)| *index)
+    })
 }
 
 impl Chain {
     /// The index of a point in the chain, under its own id or the id a join
     /// merged into it.
     pub fn position(&self, point: ChainPoint) -> Option<usize> {
-        self.points
-            .iter()
-            .position(|(id, _)| *id == point)
-            .or_else(|| {
-                self.merged
-                    .iter()
-                    .find(|(id, _)| *id == point)
-                    .map(|(_, index)| *index)
-            })
+        position(&self.points, &self.merged, point)
     }
+
+    /// The points a train passes from point `from` to point `to`, both among
+    /// them: the shortest way over the chain's lines, where turning round at
+    /// a branch counts as [`TURN_BACK_COST`].
+    pub fn way(&self, from: usize, to: usize) -> Option<Vec<usize>> {
+        if let [line] = self.lines.as_slice() {
+            // A plain line has one way between two points.
+            if line.points.len() == self.points.len() {
+                let mut way: Vec<usize> = (from.min(to)..=from.max(to)).collect();
+                if from > to {
+                    way.reverse();
+                }
+                return Some(way);
+            }
+        }
+        if from == to {
+            return Some(vec![from]);
+        }
+        // Each stretch between two neighbouring points, both ways.
+        let legs: Vec<[usize; 2]> = self
+            .lines
+            .iter()
+            .flat_map(|line| line.points.windows(2))
+            .flat_map(|pair| [[pair[0], pair[1]], [pair[1], pair[0]]])
+            .collect();
+        let mut leaving: Vec<Vec<usize>> = vec![Vec::new(); self.points.len()];
+        for (leg, [start, _]) in legs.iter().enumerate() {
+            leaving[*start].push(leg);
+        }
+        let at = |point: usize| self.points[point].1;
+        let length = |leg: usize| distance(at(legs[leg][0]), at(legs[leg][1]));
+        let mut before: Vec<Option<usize>> = vec![None; legs.len()];
+        let mut best = vec![f64::INFINITY; legs.len()];
+        let mut open = std::collections::BinaryHeap::new();
+        for &leg in leaving.get(from)? {
+            best[leg] = length(leg);
+            open.push(Reached {
+                cost: best[leg],
+                leg,
+            });
+        }
+        while let Some(Reached { cost, leg }) = open.pop() {
+            if cost > best[leg] {
+                continue;
+            }
+            let [start, end] = legs[leg];
+            if end == to {
+                let mut way = vec![end];
+                let mut last = Some(leg);
+                while let Some(leg) = last {
+                    way.push(legs[leg][0]);
+                    last = before[leg];
+                }
+                way.reverse();
+                return Some(way);
+            }
+            for &next in &leaving[end] {
+                let beyond = legs[next][1];
+                if beyond == start {
+                    continue;
+                }
+                let back = turn_degrees(at(start), at(end), at(beyond)) > 90.0;
+                let cost = cost + length(next) + if back { TURN_BACK_COST } else { 0.0 };
+                if cost < best[next] {
+                    best[next] = cost;
+                    before[next] = Some(leg);
+                    open.push(Reached { cost, leg: next });
+                }
+            }
+        }
+        None
+    }
+}
+
+/// Parts joined end to end, before the lines that meet at branches become
+/// one chain.
+struct Strand {
+    points: Vec<(ChainPoint, WorldPoint)>,
+    merged: Vec<(ChainPoint, usize)>,
+    parts: Vec<Part>,
+    /// The parts' ends at the strand's two ends.
+    ends: [(Part, u8); 2],
+    /// Whether the last point is the first one again.
+    closed: bool,
 }
 
 /// A part of the network for the chain walk: the saved chain or a
@@ -1121,13 +1385,113 @@ enum Part {
 }
 
 impl Network {
-    /// The simple chains of the saved chain (chain 0, pieces in travel
-    /// order with their world points) and the committed paths. The topology
-    /// has no junctions or loops, so each connected part is one polyline.
-    /// Each chain runs from its first end in the order (saved chain, then
-    /// paths by commit; end 0 before end 1), so the result is a function of
-    /// the saved chain and the orders.
+    /// The connected parts of the saved chain (chain 0, pieces in travel
+    /// order with their world points) and the committed paths. Lines that
+    /// meet at branches are one chain, the line of the oldest part first.
     pub fn chains(&self, saved: &[(usize, WorldPoint)]) -> Vec<Chain> {
+        let strands = self.strands(saved);
+        // The line and the end of it where a branch's other line has it.
+        let host = |(part, end): (Part, u8)| -> Option<(usize, usize)> {
+            let Part::Path(path) = part else {
+                return None;
+            };
+            let Some(Join::Branch { path: onto }) = self.joins[path][usize::from(end)] else {
+                return None;
+            };
+            let points = &self.paths[path];
+            let at = points[if end == 0 { 0 } else { points.len() - 1 }];
+            let vertex = self.paths[onto].iter().position(|point| *point == at)?;
+            let id = ChainPoint::Built { path: onto, vertex };
+            strands.iter().enumerate().find_map(|(index, strand)| {
+                position(&strand.points, &strand.merged, id).map(|point| (index, point))
+            })
+        };
+        let hosts: Vec<[Option<(usize, usize)>; 2]> =
+            strands.iter().map(|strand| strand.ends.map(host)).collect();
+        // The strands that hang together, each under the first of them.
+        let mut root: Vec<usize> = (0..strands.len()).collect();
+        for (strand, ends) in hosts.iter().enumerate() {
+            for (other, _) in ends.iter().flatten() {
+                let (a, b) = (root[strand], root[*other]);
+                for entry in root.iter_mut().filter(|entry| **entry == a.max(b)) {
+                    *entry = a.min(b);
+                }
+            }
+        }
+        // The point of a strand that a strand's point is, where it is not
+        // its own: at a branch, and where a line closes.
+        let original = |mut strand: usize, mut point: usize| loop {
+            let last = strands[strand].points.len() - 1;
+            if point == last && strands[strand].closed {
+                point = 0;
+            } else if let Some(end) = [0, last].iter().position(|end| *end == point) {
+                match hosts[strand][end] {
+                    Some(found) => (strand, point) = found,
+                    None => return (strand, point),
+                }
+            } else {
+                return (strand, point);
+            }
+        };
+        let mut chains = Vec::new();
+        for first in (0..strands.len()).filter(|strand| root[*strand] == *strand) {
+            let members: Vec<usize> = (first..strands.len())
+                .filter(|strand| root[*strand] == first)
+                .collect();
+            let mut index = std::collections::HashMap::new();
+            let mut points = Vec::new();
+            for &strand in &members {
+                for (point, entry) in strands[strand].points.iter().enumerate() {
+                    if original(strand, point) == (strand, point) {
+                        index.insert((strand, point), points.len());
+                        points.push(*entry);
+                    }
+                }
+            }
+            let place = |strand: usize, point: usize| index[&original(strand, point)];
+            let mut merged = Vec::new();
+            let mut lines = Vec::new();
+            for &strand in &members {
+                let walked = &strands[strand];
+                for (point, (id, _)) in walked.points.iter().enumerate() {
+                    if original(strand, point) != (strand, point) {
+                        merged.push((*id, place(strand, point)));
+                    }
+                }
+                for (id, point) in &walked.merged {
+                    merged.push((*id, place(strand, *point)));
+                }
+                let mut paths: Vec<usize> = walked
+                    .parts
+                    .iter()
+                    .filter_map(|part| match part {
+                        Part::Path(path) => Some(*path),
+                        Part::Saved => None,
+                    })
+                    .collect();
+                paths.sort_unstable();
+                lines.push(Line {
+                    points: (0..walked.points.len())
+                        .map(|point| place(strand, point))
+                        .collect(),
+                    paths,
+                    saved: walked.parts.contains(&Part::Saved),
+                });
+            }
+            chains.push(Chain {
+                points,
+                merged,
+                lines,
+            });
+        }
+        chains
+    }
+
+    /// The parts joined end to end. Each strand runs from its first end in
+    /// the order (saved chain, then paths by commit; end 0 before end 1), so
+    /// the result is a function of the saved chain and the orders. One that
+    /// closes on itself starts at its first part.
+    fn strands(&self, saved: &[(usize, WorldPoint)]) -> Vec<Strand> {
         let mut parts = Vec::new();
         if saved.len() >= 2 {
             parts.push(Part::Saved);
@@ -1143,7 +1507,7 @@ impl Network {
                             Some((Part::Saved, if piece == first { 0 } else { 1 }))
                         }
                         Join::CommittedEnd { path, end } => Some((Part::Path(path), end)),
-                        Join::Station { .. } => None,
+                        Join::Station { .. } | Join::Branch { .. } => None,
                     }
                 }
                 Part::Saved => {
@@ -1185,7 +1549,7 @@ impl Network {
             }
         };
         let mut visited = Vec::new();
-        let mut chains = Vec::new();
+        let mut strands = Vec::new();
         for &part in &parts {
             if visited.contains(&part) {
                 continue;
@@ -1208,13 +1572,14 @@ impl Network {
                 .flat_map(|part| [(*part, 0u8), (*part, 1u8)])
                 .filter(|(part, end)| linked(*part, *end).is_none())
                 .min();
-            let Some((mut current, mut entered)) = start else {
-                continue;
-            };
+            let first = start.unwrap_or((part, 0));
+            let (mut current, mut entered) = first;
+            let mut walked = Vec::new();
             let mut chain: Vec<(ChainPoint, WorldPoint)> = Vec::new();
             let mut merged = Vec::new();
             loop {
                 visited.push(current);
+                walked.push(current);
                 let mut part_points = points(current);
                 if entered == 1 {
                     part_points.reverse();
@@ -1240,12 +1605,15 @@ impl Network {
                     _ => break,
                 }
             }
-            chains.push(Chain {
+            strands.push(Strand {
                 points: chain,
                 merged,
+                parts: walked,
+                ends: [first, (current, 1 - entered)],
+                closed: start.is_none(),
             });
         }
-        chains
+        strands
     }
 }
 
@@ -1487,6 +1855,16 @@ pub fn nearest_on_segment(p: WorldPoint, a: WorldPoint, b: WorldPoint) -> WorldP
     }
     let t = (((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / length2).clamp(0.0, 1.0);
     [a[0] + d[0] * t, a[1] + d[1] * t]
+}
+
+/// The segment of a polyline nearest to `at`, and how far away it is.
+fn nearest_segment(points: &[WorldPoint], at: WorldPoint) -> (usize, f64) {
+    points
+        .windows(2)
+        .map(|pair| distance(nearest_on_segment(at, pair[0], pair[1]), at))
+        .enumerate()
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .expect("a path has a segment")
 }
 
 /// Whether a point lies inside a polygon (even-odd rule).

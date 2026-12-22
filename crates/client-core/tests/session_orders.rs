@@ -461,12 +461,26 @@ fn a_core_that_adopts_a_session_is_in_step_with_its_history() {
 
     let mut core = new_core();
     core.adopt_session(&session);
-    // Its own refusal is for its own clicks: the used station points are
-    // no longer targets, so the same clicks make another path.
-    let Some(Outcome::Refused(_)) = draw(&mut core, &session) else {
-        panic!("an adopting core refuses the second build");
+    // It draws for the track that is there: the used station points are no
+    // longer targets, so the first click takes the path's end and the second
+    // branches off the path, which the session takes too.
+    let world = session.track_world();
+    click(&mut core, &world, [A1[0] + 5.0, A1[1] - 3.0], 0);
+    let Some(Outcome::Order(other)) = click(&mut core, &world, V, 1_000) else {
+        panic!("an adopting core joins the track it knows");
     };
-    assert_eq!(core.orders().len(), 0);
+    assert_eq!(
+        other.joins,
+        [
+            Some(Join::CommittedEnd { path: 0, end: 0 }),
+            Some(Join::Branch { path: 0 })
+        ]
+    );
+    let mut with_branch = session.clone();
+    with_branch
+        .apply(SessionOrder::BuildTrackPath(other))
+        .expect("the session agrees");
+    assert_eq!(core.track().network(), with_branch.network());
     let again = match stranger.orders().last() {
         Some(OrderDraft::BuildTrackPath(path)) => SessionOrder::BuildTrackPath(path.clone()),
         other => panic!("{other:?}"),

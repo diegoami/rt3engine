@@ -85,7 +85,7 @@ Usage:
       the map and over a building or a station); T and G turn its heading
       by 45 degrees (the title shows it); the two ends of its track are
       the track tool's snap points.
-    Track: click points; click a station point or a track end, or double
+    Track: click points; click a station point or your track, or double
       click, to finish a path; Enter finishes, Esc cancels the draft.
       L lays a route between the objective towns' stations in the window.
     Train: B buys a train like yours (the first one: a Planet Loco and

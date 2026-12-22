@@ -481,8 +481,9 @@ fn a_draft_the_session_refuses_changes_nothing_and_the_message_says_so() {
 }
 
 /// A host over a resumed session (one with a path already built) adopts its
-/// history: the core refuses to lay over it, the undo key removes the
-/// session's own last path, and the same drawing is then an order again.
+/// history: the same clicks now branch off the track that is there, the undo
+/// key removes that and then the session's own last path, and the same
+/// drawing is then the same order again.
 #[test]
 fn a_host_over_a_resumed_session_is_in_step_with_its_history() {
     let mut session = attached();
@@ -494,17 +495,20 @@ fn a_host_over_a_resumed_session_is_in_step_with_its_history() {
 
     let mut host = SessionHost::new(session, SavedTrack::new(Vec::new()), view(), WIDTH, HEIGHT);
     draw_between_stations(&mut host);
-    assert_eq!(host.orders().len(), 1, "no second build");
-    let message = host.message().expect("a message");
-    assert!(
-        message.starts_with("Refused"),
-        "the core refused it, not the session: {message}"
-    );
+    // One path from the end to the line, and one from there to the other end.
+    assert_eq!(host.orders().len(), 3, "{:?}", host.message());
+    let SessionOrder::BuildTrackPath(second) = &host.orders()[1].order else {
+        panic!("a path");
+    };
+    assert_eq!(second.joins[1], Some(Join::Branch { path: 0 }));
+    assert_eq!(host.core().track().network(), host.session().network());
 
-    key(&mut host, HostKey::Undo, 10_000);
+    for undo in 0..3 {
+        key(&mut host, HostKey::Undo, 10_000 + 100 * undo);
+    }
     assert!(host.session().network().paths().is_empty());
     let drawn = draw_between_stations(&mut host);
-    assert_eq!(host.orders().len(), 3);
+    assert_eq!(host.orders().len(), 7);
     assert_eq!(
         host.orders().last().map(|timed| timed.order.clone()),
         Some(SessionOrder::BuildTrackPath(drawn))

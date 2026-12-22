@@ -701,7 +701,7 @@ fn extending_a_chain_end_makes_it_an_interior_contact() {
 }
 
 #[test]
-fn a_continued_path_end_is_an_interior_contact() {
+fn a_branch_leaves_from_a_continued_path_end() {
     let mut core = core();
     clicks(&mut core, &WORLD, &[A1, V], 0);
     assert!(matches!(
@@ -725,16 +725,18 @@ fn a_continued_path_end_is_an_interior_contact() {
     assert_eq!(second.points.last(), Some(&[1400.0, 1300.0]));
     assert!(engine::track::turn_degrees(A1, V, second.points[1]) < 11.0);
     key(&mut core, Key::Escape);
-    // V is now inside the network: aiming a new path at it is a junction.
+    // V is now inside the network: a new path aimed at it branches there,
+    // along the line.
     let outcome = clicks(&mut core, &WORLD, &[B0, V], 10_000).pop().unwrap();
-    assert_refused(
-        &core,
-        outcome,
-        &Refusal::JunctionUnsupported {
-            contact: Contact::Committed { path: 0, end: 1 },
-        },
-        Some(vec![B0]),
-        2,
+    let Some(Outcome::Order(third)) = outcome else {
+        panic!("a branch: {outcome:?}");
+    };
+    assert_eq!(third.joins[1], Some(Join::Branch { path: 0 }));
+    assert_eq!(third.points.last(), Some(&V));
+    // The next draft goes on from there, as another branch.
+    assert_eq!(
+        core.track().draft().unwrap().start,
+        End::Join(Join::Branch { path: 0 })
     );
 }
 
@@ -774,9 +776,9 @@ fn the_rubber_band_previews_the_first_refusal() {
 }
 
 #[test]
-fn a_point_inside_a_committed_path_is_a_contact() {
+fn a_point_inside_a_committed_path_takes_a_branch() {
     let v2 = [1400.0, 1250.0];
-    for (target, segment) in [(V, 0), ([1250.0, 1200.0], 1)] {
+    for target in [V, [1250.0, 1200.0]] {
         let mut core = core();
         clicks(&mut core, &WORLD, &[A1, V, v2], 0);
         assert!(matches!(
@@ -786,16 +788,14 @@ fn a_point_inside_a_committed_path_is_a_contact() {
         key(&mut core, Key::Escape);
         click(&mut core, B0, 5_000);
         let px = core.view().world_per_px();
-        let contact = Refusal::JunctionUnsupported {
-            contact: Contact::Path { path: 0, segment },
-        };
-        assert_eq!(
-            core.track().preview(target, &WORLD, px),
-            Some(contact.clone())
-        );
+        assert_eq!(core.track().preview(target, &WORLD, px), None);
         let outcome = click(&mut core, target, 6_000);
-        assert_refused(&core, outcome, &contact, Some(vec![B0]), 1);
-        assert_eq!(key(&mut core, Key::Enter), None, "a one-point draft");
+        let Some(Outcome::Order(branch)) = outcome else {
+            panic!("a branch: {outcome:?}");
+        };
+        assert_eq!(branch.joins[1], Some(Join::Branch { path: 0 }));
+        let at = *branch.points.last().unwrap();
+        assert!(core.track().network().paths()[0].contains(&at));
     }
 }
 
@@ -992,7 +992,7 @@ impl TrackWorld for TwoChains {
 }
 
 #[test]
-fn joining_two_chains_by_clicks_then_closing_them_is_a_loop() {
+fn two_chains_joined_by_clicks_can_be_closed_into_a_loop() {
     let world = TwoChains;
     let mut core = core();
     // Extend each chain north with a free end.
@@ -1014,13 +1014,13 @@ fn joining_two_chains_by_clicks_then_closing_them_is_a_loop() {
     .pop()
     .unwrap();
     assert!(matches!(joined, Some(Outcome::Order(_))), "{joined:?}");
-    // Its end joined path 1's end: the next start is that contact.
+    // Its end joined path 1's end: the next draft branches off there.
     assert_eq!(
         core.track().draft().unwrap().start,
-        End::Interior(Contact::Committed { path: 1, end: 1 })
+        End::Join(Join::Branch { path: 1 })
     );
     key_in(&mut core, &world, Key::Escape);
-    // Joining the remaining ends would close a loop.
+    // Joining the remaining ends closes a loop.
     let outcome = clicks(
         &mut core,
         &world,
@@ -1029,23 +1029,17 @@ fn joining_two_chains_by_clicks_then_closing_them_is_a_loop() {
     )
     .pop()
     .unwrap();
-    assert_refused(
-        &core,
-        outcome,
-        &Refusal::LoopUnsupported,
-        Some(vec![[1000.0, 1000.0], [1500.0, 1000.0]]),
-        3,
-    );
+    assert!(matches!(outcome, Some(Outcome::Order(_))), "{outcome:?}");
 }
 
 #[test]
-fn validate_refuses_loops_on_one_chain_or_one_station_and_short_input() {
+fn validate_refuses_a_station_joined_to_itself_and_short_input() {
     let tool = TrackTool::default();
     let points = [[1000.0, 600.0], [1100.0, 600.0]];
     let chain_end = |piece| End::Join(Join::ChainEnd { piece, chain: 0 });
     assert_eq!(
         tool.validate(&points, [chain_end(10), chain_end(13)], &WORLD),
-        Err(Refusal::LoopUnsupported)
+        Ok(())
     );
     assert_eq!(
         tool.validate(

@@ -1033,6 +1033,7 @@ fn join_json(join: &Option<Join>) -> Value {
         Some(Join::CommittedEnd { path, end }) => {
             json!({"committed-end": {"end": end, "path": path}})
         }
+        Some(Join::Branch { path }) => json!({"branch": {"path": path}}),
     }
 }
 
@@ -1103,6 +1104,14 @@ fn join_from_json(value: &Value) -> Result<Option<Join>, String> {
             Join::CommittedEnd {
                 path: whole(path, "path")?,
                 end: whole(end, "path end")?,
+            }
+        }
+        "branch" => {
+            let [path] = members(fields, &["path"], "a branch join")?[..] else {
+                unreachable!("one member")
+            };
+            Join::Branch {
+                path: whole(path, "path")?,
             }
         }
         other => return Err(format!("unknown join kind {other:?}")),
@@ -1985,12 +1994,14 @@ pub fn route_order(session: &Session, from: usize, to: usize) -> Result<SessionO
     // Where a station takes track, each with the join a path there names
     // and the way track leads out: the free ends of a trackside station's
     // own track, or both connection points of a station no path has joined
-    // yet, from which a path may leave any way.
-    let free = |id: usize| -> Vec<Outlet> {
+    // yet, from which a path may leave any way. A line that is there also
+    // takes a branch, where it comes nearest to the other station.
+    let free = |id: usize, other: engine::track::WorldPoint| -> Vec<Outlet> {
         if network.track_of(id).is_some() || network.stand_of(id).is_some() {
             return session
                 .line_ends(id)
                 .into_iter()
+                .chain(session.branch_toward(id, other))
                 .map(|(at, join, out)| (at, join, Some(out)))
                 .collect();
         }
@@ -2012,7 +2023,7 @@ pub fn route_order(session: &Session, from: usize, to: usize) -> Result<SessionO
             })
             .collect()
     };
-    let (starts, ends) = (free(a.id), free(b.id));
+    let (starts, ends) = (free(a.id, b.at), free(b.id, a.at));
     if starts.is_empty() || ends.is_empty() {
         return Err(format!(
             "route: station {} already has track at its connection point",
@@ -2712,6 +2723,10 @@ mod tests {
                     Some(Join::CommittedEnd { path: 2, end: 1 }),
                 ],
             }),
+            SessionOrder::BuildTrackPath(BuildTrackPath {
+                points: vec![[1.0, 2.0], [3.0, 4.0]],
+                joins: [Some(Join::Branch { path: 2 }), None],
+            }),
             SessionOrder::AssignSchedule {
                 train: 1,
                 stops: vec![0, 1],
@@ -2847,6 +2862,13 @@ mod tests {
     #[test]
     fn the_log_forms_are_pinned() {
         let pinned = [
+            (
+                SessionOrder::BuildTrackPath(BuildTrackPath {
+                    points: vec![[1.5, -2.0], [3.0, 4.25]],
+                    joins: [None, Some(Join::Branch { path: 2 })],
+                }),
+                r#"{"build-track-path":{"joins":[null,{"branch":{"path":2}}],"points":[[1.5,-2.0],[3.0,4.25]]}}"#,
+            ),
             (
                 SessionOrder::BuildTrackPath(BuildTrackPath {
                     points: vec![[1.5, -2.0], [3.0, 4.25]],

@@ -279,6 +279,7 @@ fn end_name(end: End, network: &Network) -> &'static str {
         End::Free => "free ground",
         End::Join(Join::Station { .. }) => "a station",
         End::Join(Join::ChainEnd { .. } | Join::CommittedEnd { .. }) => "a track end",
+        End::Join(Join::Branch { .. }) => "a branch off your track",
         End::Interior(_) => "track, not its end",
     }
 }
@@ -2105,7 +2106,7 @@ impl SessionHost {
                     None if self.join_points().is_empty() => {
                         "Drag on the map to lay your first track".to_string()
                     }
-                    None => "Drag from a track end or a station".to_string(),
+                    None => "Drag from your track or a station".to_string(),
                 }];
                 let (notice, next) = match self.track_preview() {
                     // What the Route button just said, until something else

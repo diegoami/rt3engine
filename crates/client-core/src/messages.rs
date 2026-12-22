@@ -92,8 +92,9 @@ pub const TABLE: &[Message] = &[
         2575,
         "the original lets a company's first track stand alone; the engine's draft needs a snapped end",
     ),
-    own("JunctionUnsupported", "Track cannot join in the middle of other track yet"),
-    own("LoopUnsupported", "Track cannot close a loop yet"),
+    own("JunctionUnsupported", "Track that came with the save cannot be branched yet"),
+    own("LoopUnsupported", "A station cannot be joined to itself"),
+    own("OverTrack", "There is track there already"),
     own("JoinMismatch", "The track does not join where the order says"),
     // Session orders (`engine::session::Refusal`).
     own("HorizonNotRaised", "The run can only be extended, not shortened"),

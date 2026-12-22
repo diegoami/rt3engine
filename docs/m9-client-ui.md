@@ -397,6 +397,11 @@ log stays the single source of truth; together with the order ticks of section
 
 ### Supported topology (declared)
 
+**Superseded in part by #360:** the player's own track takes branches and closes
+loops, and a train runs the shortest way
+([track-branches-v1.md](evidence/track-branches-v1.md)). What follows still holds for
+saved track.
+
 The declared movement model runs a train on **one simple chain**: it rejects a
 graph with any piece of degree above two, and one without exactly two ends
 (`crates/engine/src/movement.rs`). The interaction respects that rather than
