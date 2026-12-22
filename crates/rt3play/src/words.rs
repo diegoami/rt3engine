@@ -24,6 +24,7 @@ pub(crate) fn station(refusal: &StationRefusal) -> Words {
         StationRefusal::OverlapsTrack { .. } => {
             ("Track is in the way", "Choose a site clear of the track.")
         }
+        StationRefusal::NotOnTrack => ("No track there", "Point at your track."),
         StationRefusal::TooExpensive(_) => ("You cannot pay for it", EARN),
     }
 }

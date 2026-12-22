@@ -19,7 +19,10 @@ pub mod train;
 pub mod view;
 
 use engine::session::{Refusal, Session, SessionOrder, BUILT_STATION_BASE};
-use engine::track::check_trackside_station;
+use engine::track::{
+    check_station_on_track, check_trackside_station, distance, station_on_track, Network,
+    StationRefusal, TrackSpot, STATION_TRACK_OFFSET,
+};
 use input::{ClickRecogniser, Gesture, InputEvent};
 use track::{BuildTrackPath, Outcome, TrackTool, TrackWorld};
 use train::{DispatchWorld, StationPlace, TrainTool};
@@ -65,7 +68,41 @@ pub enum OrderDraft {
         at: WorldPoint,
         heading: f64,
     },
+    BuildStationOnTrack {
+        path: usize,
+        at: WorldPoint,
+        flipped: bool,
+    },
 }
+
+/// What the Station tool would build where the pointer is.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StationSite {
+    /// The building's centre and heading.
+    pub at: WorldPoint,
+    pub heading: f64,
+    /// The track it would stand on, and whether on the other side of it;
+    /// `None` for a station that brings its own.
+    pub on_track: Option<(TrackSpot, bool)>,
+}
+
+impl StationSite {
+    /// The session's check of the site.
+    fn check(&self, network: &Network, world: &dyn TrackWorld) -> Result<(), StationRefusal> {
+        match self.on_track {
+            Some((spot, flipped)) => {
+                check_station_on_track(world, network, spot.path, spot.at, flipped).map(|_| ())
+            }
+            None => check_trackside_station(world, network, self.at, self.heading),
+        }
+    }
+}
+
+/// Declared: the Station tool puts a station on track this near to the
+/// pointer, in world units: a little farther than the building stands from
+/// its line, so that pointing at either will do. From far away it is
+/// [`track::SNAP_RADIUS_PX`] on the screen.
+pub const STAND_REACH: f64 = STATION_TRACK_OFFSET + 25.0;
 
 impl OrderDraft {
     /// The session order the host applies for this draft.
@@ -86,6 +123,13 @@ impl OrderDraft {
                 dwell_ticks: *dwell_ticks,
             },
             OrderDraft::RemoveLastBuild => SessionOrder::RemoveLastBuild,
+            OrderDraft::BuildStationOnTrack { path, at, flipped } => {
+                SessionOrder::BuildStationOnTrack {
+                    path: *path,
+                    at: *at,
+                    flipped: *flipped,
+                }
+            }
             OrderDraft::BuildStation { at, heading } => SessionOrder::BuildTracksideStation {
                 at: *at,
                 heading: *heading,
@@ -147,6 +191,43 @@ impl ClientCore {
     /// The heading's step, 0 to 7.
     pub fn station_step(&self) -> u8 {
         self.station_step
+    }
+
+    /// Where the Station tool would build for a pointer at `pointer`: on
+    /// track that is near, on the side of it the pointer is on, else there
+    /// with the tool's heading and track of its own.
+    pub fn station_site(&self, pointer: WorldPoint) -> StationSite {
+        let reach = STAND_REACH.max(track::SNAP_RADIUS_PX * self.view.world_per_px());
+        let near = self
+            .track
+            .network()
+            .spot_near(pointer)
+            .filter(|spot| distance(spot.at, pointer) <= reach);
+        let Some(spot) = near else {
+            return StationSite {
+                at: pointer,
+                heading: self.station_heading(),
+                on_track: None,
+            };
+        };
+        let sides = [false, true].map(|flipped| (flipped, station_on_track(&spot, flipped)));
+        // On the line itself, the side whose heading is nearer the tool's.
+        let turned = |heading: f64| -(heading - self.station_heading()).cos();
+        let on_line = distance(spot.at, pointer) < 3.0;
+        let (flipped, (at, heading)) = if on_line {
+            sides
+                .into_iter()
+                .min_by(|a, b| turned(a.1 .1).total_cmp(&turned(b.1 .1)))
+        } else {
+            let away = |site: &(bool, (WorldPoint, f64))| distance(site.1 .0, pointer);
+            sides.into_iter().min_by(|a, b| away(a).total_cmp(&away(b)))
+        }
+        .expect("two sides");
+        StationSite {
+            at,
+            heading,
+            on_track: Some((spot, flipped)),
+        }
     }
 
     /// Turns the Station tool's heading by `steps` (negative turns the
@@ -397,9 +478,20 @@ impl ClientCore {
             else {
                 return None;
             };
-            let heading = self.station_heading();
-            let network = self.track.network();
-            return Some(match check_trackside_station(world, network, at, heading) {
+            let site = self.station_site(at);
+            let (at, heading) = (site.at, site.heading);
+            return Some(match site.check(self.track.network(), world) {
+                Ok(()) if site.on_track.is_some() => {
+                    let (spot, flipped) = site.on_track.expect("on track");
+                    self.track.record_stand(self.next_station, &spot);
+                    self.next_station += 1;
+                    self.emit(OrderDraft::BuildStationOnTrack {
+                        path: spot.path,
+                        at: spot.at,
+                        flipped,
+                    });
+                    Outcome::Station { at, heading }
+                }
                 Ok(()) => {
                     self.track.record_station(self.next_station, at, heading);
                     self.next_station += 1;

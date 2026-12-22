@@ -157,6 +157,9 @@ pub enum StationRefusal {
     OverlapsStation { slot: usize },
     /// A trackside station's building or track lies across built track.
     OverlapsTrack { path: usize },
+    /// A station on track names no point of a path, or one at its very end.
+    /// The client core never drafts one; a log can hold one.
+    NotOnTrack,
     /// The company cannot pay for it. Only in a game with costs.
     TooExpensive(Shortfall),
 }
@@ -171,6 +174,7 @@ impl StationRefusal {
             StationRefusal::OverlapsBuilding { .. } => "StationOverlapsBuilding",
             StationRefusal::OverlapsStation { .. } => "StationOverlapsStation",
             StationRefusal::OverlapsTrack { .. } => "StationOverlapsTrack",
+            StationRefusal::NotOnTrack => "StationNotOnTrack",
             StationRefusal::TooExpensive(_) => "StationTooExpensive",
         }
     }
@@ -475,14 +479,96 @@ pub struct Network {
     joins: Vec<[Option<Join>; 2]>,
     /// The paths that are a station's own track, with the station's id.
     station_tracks: Vec<(usize, usize)>,
+    /// The stations that stand on track that was there, in build order.
+    stands: Vec<Stand>,
     commits: usize,
 }
 
+/// A station on a path that was there before it.
+#[derive(Debug, Clone, PartialEq)]
+struct Stand {
+    station: usize,
+    path: usize,
+    /// Where trains stop: a point of the path.
+    at: WorldPoint,
+    /// Whether the station gave the path that point.
+    added: bool,
+    /// How many paths there were when it was built.
+    commits: usize,
+}
+
+/// A place on a path where a station can stand.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TrackSpot {
+    pub path: usize,
+    /// The point of the path's line, where trains would stop.
+    pub at: WorldPoint,
+    /// The unit direction the path runs there, from its start to its end.
+    pub along: WorldPoint,
+}
+
+/// Declared: a station on track stands at least this far from either end of
+/// the path, so that its building does not reach past it.
+pub const STAND_FROM_END: f64 = 40.0;
+
+/// Where the building of a station on track at `spot` stands: its centre and
+/// its heading. Its track side faces the line, as a trackside station's does;
+/// `flipped` puts it on the other side.
+pub fn station_on_track(spot: &TrackSpot, flipped: bool) -> (WorldPoint, f64) {
+    let way = if flipped { -1.0 } else { 1.0 };
+    let [x, z] = spot.along.map(|part| part * way);
+    let heading = (-z).atan2(x);
+    let (sin, cos) = heading.sin_cos();
+    let at = [
+        spot.at[0] - STATION_TRACK_OFFSET * sin,
+        spot.at[1] - STATION_TRACK_OFFSET * cos,
+    ];
+    (at, heading)
+}
+
+/// Checks a station on the track of path `path` at `at` (`BuildStationOnTrack`):
+/// the point is on the line and clear of its ends, and the building meets the
+/// rules of the other stations. Returns the building's centre and heading.
+pub fn check_station_on_track(
+    world: &dyn TrackWorld,
+    network: &Network,
+    path: usize,
+    at: WorldPoint,
+    flipped: bool,
+) -> Result<(WorldPoint, f64), StationRefusal> {
+    let spot = network
+        .spot_on(path, at)
+        .filter(|spot| distance(spot.at, at) <= CONTACT_TOLERANCE)
+        .ok_or(StationRefusal::NotOnTrack)?;
+    // The point as the order names it, whatever finding it again made of it.
+    let (centre, heading) = station_on_track(&TrackSpot { at, ..spot }, flipped);
+    check_site(world, centre, heading, &[at], &[])?;
+    let polygon = station_polygon(centre, heading);
+    let crossed = network.paths().iter().position(|line| {
+        line.windows(2)
+            .any(|pair| segment_crosses_polygon(pair[0], pair[1], &polygon))
+    });
+    if let Some(path) = crossed {
+        return Err(StationRefusal::OverlapsTrack { path });
+    }
+    pay_station(world)?;
+    Ok((centre, heading))
+}
+
 impl Network {
-    /// The network without its last committed path, rebuilt by recording
-    /// the others in commit order: equal to the network before that path
-    /// was recorded. `None` without a path.
+    /// The network without the last thing built, equal to the network before
+    /// it: a station on track goes with the point it gave its path; a path
+    /// goes by recording the others again in commit order. `None` without a
+    /// path.
     pub fn without_last(&self) -> Option<Network> {
+        if let Some(stand) = self.last_stand() {
+            let mut network = self.clone();
+            network.stands.pop();
+            if stand.added {
+                network.paths[stand.path].retain(|point| *point != stand.at);
+            }
+            return Some(network);
+        }
         let kept = self.paths.len().checked_sub(1)?;
         let mut network = Network::default();
         for (path, (points, joins)) in self.paths.iter().zip(&self.joins).take(kept).enumerate() {
@@ -494,7 +580,102 @@ impl Network {
                 network.station_tracks.push((path, station));
             }
         }
+        network.stands = self.stands.clone();
         Some(network)
+    }
+
+    /// The station on track that was built after every path, if one was.
+    fn last_stand(&self) -> Option<&Stand> {
+        self.stands
+            .last()
+            .filter(|stand| stand.commits == self.commits)
+    }
+
+    /// The station that is the last thing built, on track or with its own.
+    pub fn last_station(&self) -> Option<usize> {
+        match self.last_stand() {
+            Some(stand) => Some(stand.station),
+            None => self.station_of(self.commits.checked_sub(1)?),
+        }
+    }
+
+    /// The path a station on track stands on, and the point there trains stop
+    /// at, by its place among the path's points.
+    pub fn stand_of(&self, station: usize) -> Option<(usize, usize)> {
+        let stand = self.stands.iter().find(|stand| stand.station == station)?;
+        let vertex = self.paths[stand.path]
+            .iter()
+            .position(|point| *point == stand.at)?;
+        Some((stand.path, vertex))
+    }
+
+    /// Records a station that stands at `at`, a point of the line of `path`.
+    /// The path gets that point if it has none there, so its line stays as it
+    /// was.
+    pub fn record_stand(&mut self, station: usize, path: usize, at: WorldPoint) {
+        let points = &mut self.paths[path];
+        let added = !points.contains(&at);
+        if added {
+            let (segment, _) = points
+                .windows(2)
+                .map(|pair| distance(nearest_on_segment(at, pair[0], pair[1]), at))
+                .enumerate()
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .expect("a path has a segment");
+            points.insert(segment + 1, at);
+        }
+        self.stands.push(Stand {
+            station,
+            path,
+            at,
+            added,
+            commits: self.commits,
+        });
+    }
+
+    /// The place on path `path` nearest to `near` where a station can stand:
+    /// not nearer than [`STAND_FROM_END`] to its ends. `None` for a path
+    /// too short for one, and for a station's own track.
+    pub fn spot_on(&self, path: usize, near: WorldPoint) -> Option<TrackSpot> {
+        let points = self.paths.get(path)?;
+        let length = path_length(points);
+        if self.station_of(path).is_some() || length < 2.0 * STAND_FROM_END {
+            return None;
+        }
+        let mut walked = 0.0;
+        let mut nearest: Option<(f64, TrackSpot)> = None;
+        for pair in points.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            let span = distance(a, b);
+            // What of this segment is clear of the path's ends.
+            let low = (STAND_FROM_END - walked).max(0.0);
+            let high = (length - STAND_FROM_END - walked).min(span);
+            walked += span;
+            if span == 0.0 || low > high {
+                continue;
+            }
+            let along = [(b[0] - a[0]) / span, (b[1] - a[1]) / span];
+            let on = |part: f64| [a[0] + along[0] * part, a[1] + along[1] * part];
+            let part = (near[0] - a[0]) * along[0] + (near[1] - a[1]) * along[1];
+            // A point a little off a vertex is that vertex.
+            let at = match part.clamp(low, high) {
+                part if part < 1.0 && low == 0.0 => a,
+                part if span - part < 1.0 && high == span => b,
+                part => on(part),
+            };
+            let away = distance(at, near);
+            if nearest.is_none_or(|(least, _)| away < least) {
+                nearest = Some((away, TrackSpot { path, at, along }));
+            }
+        }
+        nearest.map(|(_, spot)| spot)
+    }
+
+    /// The place on any path nearest to `near` where a station can stand.
+    pub fn spot_near(&self, near: WorldPoint) -> Option<TrackSpot> {
+        (0..self.paths.len())
+            .filter_map(|path| self.spot_on(path, near))
+            .min_by(|a, b| distance(a.at, near).total_cmp(&distance(b.at, near)))
     }
 
     /// Records the track a trackside station brings along: a path of its own
@@ -781,7 +962,9 @@ impl Network {
         validate_geometry(points, world, true)?;
         self.check_leads(points, ends)?;
         let joined = |end: End| matches!(end, End::Join(_));
-        if !joined(ends[0]) && !joined(ends[1]) {
+        // The first track of a railway has nothing to join.
+        let first = self.paths.is_empty() && world.targets().is_empty();
+        if !joined(ends[0]) && !joined(ends[1]) && !first {
             return Err(Refusal::Unconnected);
         }
         for end in ends {

@@ -143,6 +143,9 @@ pub struct StationPreview {
     /// The track it would bring along: both ends, where the player's track
     /// can join, and the middle, where trains stop.
     pub track: [WorldPoint; 3],
+    /// On track that is there: where its trains would stop. Then it brings
+    /// none along.
+    pub stands_at: Option<WorldPoint>,
     /// The towns it would serve, nearest first.
     pub serves: Vec<String>,
     /// Why the session would refuse it, if it would.
@@ -643,11 +646,14 @@ impl SessionHost {
         self.pressed = poll.pointer.primary;
     }
 
+    fn in_frame(&self, (x, y): (f32, f32)) -> bool {
+        (0.0..self.width as f32).contains(&x) && (0.0..self.height as f32).contains(&y)
+    }
+
     /// Where a pointer in the world's frame points at the ground; `None` off
     /// the frame or the map.
     fn under(&self, (x, y): (f32, f32)) -> Option<WorldPoint> {
-        let inside =
-            (0.0..self.width as f32).contains(&x) && (0.0..self.height as f32).contains(&y);
+        let inside = self.in_frame((x, y));
         let (x, y) = (f64::from(x), f64::from(y));
         self.ground().ok().filter(|_| inside)?.world(x, y)
     }
@@ -698,6 +704,10 @@ impl SessionHost {
                     self.core.lay_from(grab.world, &self.session.track_world());
                     self.set_grab(Laying::Drag, poll.t_ms);
                 }
+            }
+            // Let go over a control or off the frame: no click.
+            (Laying::Pressed, false) if now.position.is_none_or(|at| !self.in_frame(at)) => {
+                self.grab = None;
             }
             // It never moved: a click, which the core is still to see.
             (Laying::Pressed, false) => {
@@ -1654,15 +1664,23 @@ impl SessionHost {
         if self.core.tool() != Tool::Station {
             return None;
         }
-        let at = self.pointer?;
-        let heading = self.core.station_heading();
+        let site = self.core.station_site(self.pointer?);
+        let (at, heading) = (site.at, site.heading);
+        let refusal = match site.on_track {
+            Some((spot, flipped)) => self
+                .session
+                .check_station_on_track(spot.path, spot.at, flipped)
+                .err(),
+            None => self.session.check_trackside_station(at, heading).err(),
+        };
         Some(StationPreview {
             at,
             heading,
             polygon: station_polygon(at, heading),
             track: station_track(at, heading),
+            stands_at: site.on_track.map(|(spot, _)| spot.at),
             serves: self.serves(at),
-            refusal: self.session.check_trackside_station(at, heading).err(),
+            refusal,
         })
     }
 
@@ -1779,7 +1797,10 @@ impl SessionHost {
             // The track the station brings along, marked where it can be
             // joined.
             let [behind, _, ahead] = preview.track;
-            let ends = [behind, ahead].map(|end| self.screen(end));
+            let ends = match preview.stands_at {
+                Some(at) => [self.screen(at), None],
+                None => [behind, ahead].map(|end| self.screen(end)),
+            };
             if let [Some(from), Some(to)] = ends {
                 overlay::outline(frame, &[from, to], colour);
             }
@@ -1944,9 +1965,9 @@ impl SessionHost {
             return "Last: nothing yet".to_string();
         };
         let text = match &last.order {
-            SessionOrder::BuildStation { .. } | SessionOrder::BuildTracksideStation { .. } => {
-                "built a station".to_string()
-            }
+            SessionOrder::BuildStation { .. }
+            | SessionOrder::BuildTracksideStation { .. }
+            | SessionOrder::BuildStationOnTrack { .. } => "built a station".to_string(),
             SessionOrder::BuildTrackPath(_) => "laid track".to_string(),
             SessionOrder::BuyTrain { .. } => {
                 format!("bought train {}", self.session.player_train_id())
@@ -2051,6 +2072,9 @@ impl SessionHost {
                 )];
                 let (notice, next) = match self.station_preview() {
                     Some(preview) => {
+                        if preview.stands_at.is_some() {
+                            lines[0] = "On your track".to_string();
+                        }
                         lines.push(if preview.serves.is_empty() {
                             "Serves no town".to_string()
                         } else {
@@ -2078,6 +2102,9 @@ impl SessionHost {
                         1 => "1 point drafted".to_string(),
                         count => format!("{count} points drafted"),
                     },
+                    None if self.join_points().is_empty() => {
+                        "Drag on the map to lay your first track".to_string()
+                    }
                     None => "Drag from a track end or a station".to_string(),
                 }];
                 let (notice, next) = match self.track_preview() {
