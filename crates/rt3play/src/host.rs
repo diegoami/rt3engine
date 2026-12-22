@@ -211,6 +211,10 @@ pub struct SessionHost {
     reopen_error: Option<String>,
     /// What the last save or reopen did (#314).
     kept: Kept,
+    /// The drag that lays track, from its press to its release.
+    grab: Option<Grab>,
+    /// Whether the last poll had the primary button down.
+    pressed: bool,
     /// What happened on the last objective-route attempt in the Track tool.
     route_notice: Option<String>,
     /// How many stations there were and what the line cost when Route last
@@ -224,6 +228,40 @@ pub struct SessionHost {
     /// changes.
     outline: Vec<WorldPoint>,
     outline_key: Option<(ViewState, Projection)>,
+}
+
+/// A press on an end of track in the Track tool, and what became of it.
+#[derive(Debug, Clone)]
+struct Grab {
+    /// The pixel and the ground pressed.
+    at: (f32, f32),
+    world: WorldPoint,
+    state: Laying,
+    /// When it was last seen.
+    t_ms: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Laying {
+    /// Not moved yet: a click, if it is let go now.
+    Pressed,
+    Drag,
+    /// Given up while the button is still down.
+    Dropped,
+}
+
+/// Declared: a press that moves farther than this lays track.
+const LAY_SLOP_PX: f64 = 8.0;
+/// Declared: the frame's edge that moves the view under a drag, and how fast.
+const EDGE_PX: f64 = 28.0;
+const SCROLL_PX_PER_MS: f64 = 0.5;
+
+fn steepness(band: GradeBand) -> &'static str {
+    match band {
+        GradeBand::Green => "easy",
+        GradeBand::Yellow => "steep",
+        GradeBand::Red => "very steep",
+    }
 }
 
 /// Every town is named from this many pixels a cell.
@@ -368,6 +406,8 @@ impl SessionHost {
             storage_error: None,
             reopen_error: None,
             kept: Kept::Untried,
+            grab: None,
+            pressed: false,
             route_notice: None,
             unpaid_route: None,
             pointer: None,
@@ -592,7 +632,144 @@ impl SessionHost {
     /// the current view's ground: the 2D view's affine inverse, or the 3D
     /// view's ray cast. `V` switches the view and `Q`, `E`, `R` and `F`
     /// turn the camera; a drag with the secondary button turns it too.
+    ///
+    /// In the Track tool a press on a free end of track or a station begins
+    /// a stretch laid with one drag (P7): the gesture is the host's until it
+    /// ends, and the core sees neither the press nor a pan.
     pub fn poll(&mut self, poll: &Poll) {
+        let mut rest = poll.clone();
+        self.lay(&mut rest);
+        self.poll_core(&rest);
+        self.pressed = poll.pointer.primary;
+    }
+
+    /// Where a pointer in the world's frame points at the ground; `None` off
+    /// the frame or the map.
+    fn under(&self, (x, y): (f32, f32)) -> Option<WorldPoint> {
+        let inside =
+            (0.0..self.width as f32).contains(&x) && (0.0..self.height as f32).contains(&y);
+        let (x, y) = (f64::from(x), f64::from(y));
+        self.ground().ok().filter(|_| inside)?.world(x, y)
+    }
+
+    /// Follows a drag that lays track, and takes its button out of `poll`.
+    fn lay(&mut self, poll: &mut Poll) {
+        let now = poll.pointer;
+        let began = now.primary && !self.pressed && !now.middle && !now.secondary;
+        if began && self.grab.is_none() && self.core.tool() == Tool::Track {
+            let end = now.position.and_then(|at| {
+                let world = self.under(at)?;
+                let mut trial = self.core.clone();
+                trial
+                    .lay_from(world, &self.session.track_world())
+                    .then_some((at, world))
+            });
+            self.grab = end.map(|(at, world)| Grab {
+                at,
+                world,
+                state: Laying::Pressed,
+                t_ms: poll.t_ms,
+            });
+        }
+        let Some(grab) = self.grab.clone() else {
+            return;
+        };
+        poll.pointer.primary = false;
+        let given_up = now.secondary || poll.keys.contains(&HostKey::Escape);
+        match (grab.state, now.primary) {
+            // Given up: the rest of the gesture is nothing.
+            (Laying::Dropped, held) => {
+                poll.pointer.secondary = false;
+                if !held && !now.secondary {
+                    self.grab = None;
+                }
+            }
+            _ if given_up || self.core.tool() != Tool::Track => {
+                poll.pointer.secondary = false;
+                self.core.cancel_draft();
+                self.set_grab(Laying::Dropped, poll.t_ms);
+            }
+            (Laying::Pressed, true) => {
+                let far = now.position.is_none_or(|(x, y)| {
+                    f64::from((x - grab.at.0).hypot(y - grab.at.1)) > LAY_SLOP_PX
+                });
+                if far {
+                    self.route_notice = None;
+                    self.core.lay_from(grab.world, &self.session.track_world());
+                    self.set_grab(Laying::Drag, poll.t_ms);
+                }
+            }
+            // It never moved: a click, which the core is still to see.
+            (Laying::Pressed, false) => {
+                self.grab = None;
+                let mut press = Poll {
+                    t_ms: grab.t_ms,
+                    ..Poll::default()
+                };
+                press.pointer.position = Some(grab.at);
+                press.pointer.primary = true;
+                self.poll_core(&press);
+                poll.pointer.position = Some(grab.at);
+            }
+            (Laying::Drag, true) => {
+                self.scroll_at_edge(now.position, poll.t_ms.saturating_sub(grab.t_ms));
+                self.set_grab(Laying::Drag, poll.t_ms);
+            }
+            (Laying::Drag, false) => {
+                self.grab = None;
+                match now.position.and_then(|at| self.under(at)) {
+                    Some(at) => {
+                        self.core.lay_to(at, &self.session.track_world());
+                        let _ = self.flush();
+                    }
+                    None => self.core.cancel_draft(),
+                }
+            }
+        }
+    }
+
+    fn set_grab(&mut self, state: Laying, t_ms: u64) {
+        if let Some(grab) = self.grab.as_mut() {
+            (grab.state, grab.t_ms) = (state, t_ms);
+        }
+    }
+
+    /// Whether a drag is laying track now.
+    pub fn laying(&self) -> bool {
+        self.grab
+            .as_ref()
+            .is_some_and(|grab| grab.state == Laying::Drag)
+    }
+
+    /// Moves the view on while track is dragged to the frame's edge, so that
+    /// a stretch can be longer than the view.
+    fn scroll_at_edge(&mut self, position: Option<(f32, f32)>, ms: u64) {
+        let Some((x, y)) = position else {
+            return;
+        };
+        let step = ms.min(50) as f64 * SCROLL_PX_PER_MS;
+        let toward = |at: f32, size: u32| {
+            let at = f64::from(at);
+            if at < EDGE_PX {
+                step
+            } else if at > f64::from(size) - EDGE_PX {
+                -step
+            } else {
+                0.0
+            }
+        };
+        let (dx, dy) = (toward(x, self.width), toward(y, self.height));
+        if dx == 0.0 && dy == 0.0 {
+            return;
+        }
+        let Ok((dx_world, dz_world)) = self.ground().map(|ground| ground.drag(dx, dy)) else {
+            return;
+        };
+        self.following = false;
+        self.input(InputEvent::Pan { dx_world, dz_world });
+    }
+
+    fn poll_core(&mut self, poll: &Poll) {
         // What the poll comes to, applied below in order, since each item
         // needs the session alone while the ground borrows the view.
         let mut pending = Vec::new();
@@ -1136,12 +1313,35 @@ impl SessionHost {
         last.into_iter().chain([upkeep]).collect()
     }
 
+    /// The Track tool's draft run on to where a click or a release would end
+    /// it now: what is drawn, measured, priced and laid.
+    fn drawn_draft(&self) -> Option<Vec<WorldPoint>> {
+        let track = self.core.track();
+        let draft = track.draft()?;
+        let Some(pointer) = self.pointer else {
+            return Some(draft.points.clone());
+        };
+        let per_px = self.core.view().world_per_px();
+        let world = self.session.track_world();
+        let (at, end) = track.snap_at(pointer, &world, per_px);
+        Some(track.laid(at, end, &world))
+    }
+
+    /// What the draft up to the pointer comes to, for the note beside it.
+    fn draft_hint(&self) -> Option<String> {
+        self.core.track().draft()?;
+        let grade = self
+            .draft_grade()
+            .map(|(percent, band)| format!("grade {percent:.1}%, {}", steepness(band)));
+        let parts: Vec<String> = self.draft_cost().into_iter().chain(grade).collect();
+        (!parts.is_empty()).then(|| capital(&parts.join(", ")))
+    }
+
     /// What the Track tool's draft up to the pointer would cost, in a game
     /// with costs.
     fn draft_cost(&self) -> Option<String> {
         let prices = self.session.prices()?;
-        let mut points = self.core.track().draft()?.points.clone();
-        points.extend(self.track_preview().map(|preview| preview.at));
+        let points = self.drawn_draft()?;
         Some(money(prices.track_per_unit * path_length(&points)))
     }
 
@@ -1488,17 +1688,9 @@ impl SessionHost {
     }
 
     /// The points a track can join where the session offers them: the
-    /// free ends of the stations' own tracks, the connection points of older
+    /// free ends of track, the stations' own among it, the connection points of older
     /// stations with no track, and the ends of the saved chain.
     pub fn join_points(&self) -> Vec<WorldPoint> {
-        let network = self.session.network();
-        let stations = self
-            .session
-            .built_stations()
-            .iter()
-            .filter_map(|station| network.track_of(station.id))
-            .flat_map(|path| network.free_ends(path))
-            .map(|(at, _, _)| at);
         self.session
             .track_world()
             .targets()
@@ -1510,7 +1702,7 @@ impl SessionHost {
                 )
             })
             .map(|target| target.at)
-            .chain(stations)
+            .chain(self.session.network().all_free_ends())
             .collect()
     }
 
@@ -1849,6 +2041,7 @@ impl SessionHost {
                             .map(|engine| money(engine.price)),
                         _ => None,
                     },
+                    hint: None,
                 }
             }
             Tool::Station => {
@@ -1875,15 +2068,17 @@ impl SessionHost {
                     notice,
                     next,
                     cost: self.session.prices().map(|prices| money(prices.station)),
+                    hint: None,
                 }
             }
             Tool::Track => {
                 let mut lines = vec![match self.core.track().draft() {
+                    Some(_) if self.laying() => "Let go to lay it, Esc to give up".to_string(),
                     Some(draft) => match draft.points.len() {
                         1 => "1 point drafted".to_string(),
                         count => format!("{count} points drafted"),
                     },
-                    None => "Click to start a path".to_string(),
+                    None => "Drag from a track end or a station".to_string(),
                 }];
                 let (notice, next) = match self.track_preview() {
                     // What the Route button just said, until something else
@@ -1899,12 +2094,7 @@ impl SessionHost {
                             end_name(preview.end, self.session.network())
                         ));
                         if let Some((percent, band)) = preview.grade {
-                            let steep = match band {
-                                GradeBand::Green => "easy",
-                                GradeBand::Yellow => "steep",
-                                GradeBand::Red => "very steep",
-                            };
-                            lines.push(format!("Grade {percent:.1}%, {steep}"));
+                            lines.push(format!("Grade {percent:.1}%, {}", steepness(band)));
                         }
                         spoken(preview.refusal.as_ref().map(words::track))
                     }
@@ -1918,6 +2108,7 @@ impl SessionHost {
                     notice,
                     next,
                     cost: self.draft_cost(),
+                    hint: self.draft_hint(),
                 }
             }
         }
@@ -2059,15 +2250,7 @@ impl SessionHost {
     /// to the pointer (declared, as the paths are).
     pub fn scene(&self) -> Scene {
         let mut input = scene_input(&self.session, &self.saved);
-        if let Some(draft) = self.core.track().draft() {
-            let mut points = draft.points.clone();
-            // Where a click would put the next point: a join snaps to it.
-            let end = self.track_preview().map(|preview| preview.at);
-            if let Some(at) = end.or(self.pointer) {
-                if points.last() != Some(&at) {
-                    points.push(at);
-                }
-            }
+        if let Some(points) = self.drawn_draft() {
             if points.len() >= 2 {
                 let grades = segment_grades(&points, &self.session.track_world());
                 input.draft_track.push(PlayerPathInput {
@@ -2127,13 +2310,7 @@ impl SessionHost {
     /// percentage and its declared band, for the title: the number is the
     /// channel that is not colour.
     pub fn draft_grade(&self) -> Option<(f64, GradeBand)> {
-        let draft = self.core.track().draft()?;
-        let mut points = draft.points.clone();
-        if let Some(at) = self.pointer {
-            if points.last() != Some(&at) {
-                points.push(at);
-            }
-        }
+        let points = self.drawn_draft()?;
         let steepest = segment_grades(&points, &self.session.track_world())
             .into_iter()
             .fold(None, |most: Option<f64>, grade| {

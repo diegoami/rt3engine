@@ -168,7 +168,7 @@ fn the_session_applies_what_the_core_drafts_on_its_world() {
         assert_eq!(
             outcome,
             Some(Outcome::Order(BuildTrackPath {
-                points: vec![A1, V, B0],
+                points: engine::curve::round(&[A1, V, B0], None, None, &world),
                 joins: [
                     Some(Join::Station {
                         station: 0,

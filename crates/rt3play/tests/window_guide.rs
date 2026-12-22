@@ -218,7 +218,9 @@ fn a_refused_draft_is_explained_beside_the_pointer_until_it_can_join() {
     window.poll(&pointer(Some(end), false, 0.0, 1_100));
     let refusal = window.host.track_preview().expect("a preview").refusal;
     assert_eq!(refusal, None);
-    assert_eq!(window.chrome.pointer_note_rect(), None);
+    // The note says what the stretch comes to instead.
+    let panel = window.host.tool_panel();
+    assert!(panel.notice.is_none() && panel.hint.is_some());
 
     window.click_control(Control::Cancel, 1_200);
     assert_eq!(window.chrome.pointer_note_rect(), None);

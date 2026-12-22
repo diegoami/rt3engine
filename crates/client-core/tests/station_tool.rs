@@ -181,7 +181,7 @@ fn a_turned_station_drafts_its_heading_and_a_path_joins_its_track() {
     // drawn, not only at the end.
     let end = [ahead[0], ahead[1] - 300.0];
     click(&mut core, &session.track_world(), ahead, 8_000);
-    let back = [ahead[0] + 200.0, ahead[1] + 200.0];
+    let back = [ahead[0] + 60.0, ahead[1] + 40.0];
     let refused = click(&mut core, &session.track_world(), back, 9_000);
     assert!(
         matches!(

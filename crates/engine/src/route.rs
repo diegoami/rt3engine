@@ -236,6 +236,21 @@ pub fn find_route_between(
             d,
         )
     };
+    // What a step from a vertex in a direction costs, once it was needed:
+    // infinite where it may not be taken. A vertex is reached in up to three
+    // directions that may go on in the same one.
+    let mut steps = vec![f64::NAN; total];
+    let step_cost = |here: WorldPoint, next: WorldPoint| {
+        let middle = [(here[0] + next[0]) / 2.0, (here[1] + next[1]) / 2.0];
+        if !world.inside_map(next)
+            || world.is_water(next)
+            || world.is_water(middle)
+            || obstacles.crossed(here, next)
+        {
+            return f64::INFINITY;
+        }
+        distance(here, next) * (1.0 + GRADE_COST * steepest_grade(here, next, world))
+    };
     let mut finish: Option<usize> = None;
     while let Some(Entry { state, cost }) = open.pop() {
         let (i, j, d) = decode(state);
@@ -274,17 +289,14 @@ pub fn find_route_between(
             if (i, j) == (0, 0) && !runs_on(from, leaving, next) {
                 continue;
             }
-            let middle = [(here[0] + next[0]) / 2.0, (here[1] + next[1]) / 2.0];
-            if !world.inside_map(next)
-                || world.is_water(next)
-                || world.is_water(middle)
-                || obstacles.crossed(here, next)
-            {
+            let known = &mut steps[index(i, j, e)];
+            if known.is_nan() {
+                *known = step_cost(here, next);
+            }
+            if known.is_infinite() {
                 continue;
             }
-            let grade = steepest_grade(here, next, world);
-            let length = distance(here, next);
-            let step = best[state] + length * (1.0 + GRADE_COST * grade);
+            let step = best[state] + *known;
             let target_state = index(ni, nj, e);
             if step < best[target_state] {
                 best[target_state] = step;

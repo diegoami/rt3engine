@@ -47,17 +47,17 @@ was measured. The original's price also depends on grade and on difficulty
 
 ## Can Go West! be won?
 
-The whole line by the declared route search is 46,075 units: $3.2 million, more
+The whole line by the declared route search is 45,897 units: $3.2 million, more
 than the company has. A line from Boston to a near town earns the rest. With one
 Planet and two boxcars, always running, and the rest of the line laid as soon as
 it can be paid for (engine runs, seed 7):
 
 | First line | Gold in |
 |---|---|
-| Boston to Lowell | June 1845 |
-| Boston to Worcester | September 1845 |
+| Boston to Lowell | April 1845 |
+| Boston to Worcester | August 1845 |
 | Boston to Providence | October 1845 |
-| Boston to Springfield | November 1847 |
+| Boston to Springfield | September 1847 |
 
 The gold year is 1856. After that the company is in debt for years, since the
 train's one trip across the map takes over ten years and pays only when it

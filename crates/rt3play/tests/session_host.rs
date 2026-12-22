@@ -230,7 +230,12 @@ fn draw_between_stations(host: &mut SessionHost) -> BuildTrackPath {
     host.advance(4);
     click(host, pixel([B0[0] - 4.0, B0[1] + 6.0]), 2_100);
     BuildTrackPath {
-        points: vec![A1, under(pixel(V)), B0],
+        points: engine::curve::round(
+            &[A1, under(pixel(V)), B0],
+            None,
+            None,
+            &host.session().track_world(),
+        ),
         joins: [
             Some(Join::Station {
                 station: 0,
@@ -788,12 +793,9 @@ fn the_draft_is_drawn_as_a_rubber_band() {
 fn the_status_line_names_the_clock_the_tool_the_orders_and_the_message() {
     let mut host = host();
     draw_between_stations(&mut host);
-    // The click that ended the path leaves a new draft at its end, drawn
-    // as a rubber band to the pointer, so the title carries its grade.
-    assert_eq!(
-        host.status(),
-        "tick 9 month 0 | Track tool | 1 order(s) | draft grade 0.0% (Green)"
-    );
+    // The click that ended the path leaves a new draft at its end. The
+    // pointer is still there, so there is no stretch to measure yet.
+    assert_eq!(host.status(), "tick 9 month 0 | Track tool | 1 order(s)");
     key(&mut host, HostKey::Undo, 5_000);
     key(&mut host, HostKey::Undo, 6_000);
     let status = host.status();

@@ -5,6 +5,7 @@
 //! the original's grade, curvature and snapping rules are not recovered
 //! (gaps G4 and G8). The thresholds are declared constants.
 
+use engine::curve::{bend, round};
 pub use engine::track::{
     grade_band, inside_polygon, nearest_on_segment, segment_crosses_polygon, segments_intersect,
     steepest_grade, turn_degrees, BuildTrackPath, Contact, End, Footprint, GradeBand, Join,
@@ -101,9 +102,98 @@ impl TrackTool {
     ) -> Option<Refusal> {
         let draft = self.draft.as_ref()?;
         let (at, end) = self.snap_at(pointer, world, world_per_px);
-        let mut points = draft.points.clone();
-        points.push(at);
+        let points = self.course(at, end);
         self.validate(&points, [draft.start, end], world).err()
+    }
+
+    /// The draft run on to `at`, whose end there is `end`. The first stretch
+    /// leaves the way the track it joins runs and bends as widely as it can;
+    /// one that ends at track meets it along that. Where no bend gets there
+    /// it goes straight, and the validator says that it turns too sharply.
+    /// Empty without a draft.
+    fn course(&self, at: WorldPoint, end: End) -> Vec<WorldPoint> {
+        let Some(draft) = self.draft.as_ref() else {
+            return Vec::new();
+        };
+        let mut points = draft.points.clone();
+        let last = *points.last().expect("a draft has its start");
+        if last == at {
+            return points;
+        }
+        // Points laid by clicks are kept where they are.
+        let leaving = (points.len() == 1)
+            .then(|| self.network.way_out(draft.start))
+            .flatten();
+        match bend(last, leaving, at, self.network.way_out(end)) {
+            Some(tail) => points.extend(tail),
+            None => points.push(at),
+        }
+        points
+    }
+
+    /// The line that would be laid if the draft ended at `at` now, with its
+    /// corners rounded: what a host draws and measures. Empty without a draft.
+    pub fn laid(&self, at: WorldPoint, end: End, world: &dyn TrackWorld) -> Vec<WorldPoint> {
+        self.rounded(self.course(at, end), end, world)
+    }
+
+    /// A draft's line with its corners rounded where there is room, if it is
+    /// still one the validator accepts.
+    fn rounded(
+        &self,
+        points: Vec<WorldPoint>,
+        end: End,
+        world: &dyn TrackWorld,
+    ) -> Vec<WorldPoint> {
+        let Some(draft) = self.draft.as_ref().filter(|_| points.len() > 2) else {
+            return points;
+        };
+        let smooth = round(&points, None, None, world);
+        match self.validate(&smooth, [draft.start, end], world) {
+            Ok(()) => smooth,
+            Err(_) => points,
+        }
+    }
+
+    /// Begins to lay a stretch with one drag, where a click at `at` would
+    /// take a free end of track or a station; `false`, and nothing changes,
+    /// anywhere else and while points are being laid by clicks.
+    pub(crate) fn lay_from(
+        &mut self,
+        at: WorldPoint,
+        world: &dyn TrackWorld,
+        world_per_px: f64,
+    ) -> bool {
+        let (at, end) = self.snap_at(at, world, world_per_px);
+        let busy = self
+            .draft
+            .as_ref()
+            .is_some_and(|draft| draft.points.len() > 1);
+        if busy || !matches!(end, End::Join(_)) || world.is_water(at) {
+            return false;
+        }
+        self.absorb_double = false;
+        self.draft = Some(Draft {
+            points: vec![at],
+            start: end,
+        });
+        true
+    }
+
+    /// Lets go of the drag at `at`: lays the stretch as the preview showed
+    /// it, or says why not. The tool is idle after it either way, so that
+    /// the next drag may begin at any end.
+    pub(crate) fn lay_to(
+        &mut self,
+        at: WorldPoint,
+        world: &dyn TrackWorld,
+        world_per_px: f64,
+    ) -> Option<Outcome> {
+        self.draft.as_ref()?;
+        let (at, end) = self.snap_at(at, world, world_per_px);
+        let outcome = self.commit(self.course(at, end), end, world);
+        self.cancel();
+        outcome
     }
 
     /// Acts on one gesture.
@@ -150,8 +240,7 @@ impl TrackTool {
             }
             // A bend: the draft so far must stay valid, or the click is
             // refused and the draft is unchanged.
-            let mut points = draft.points.clone();
-            points.push(at);
+            let points = self.course(at, end);
             // The refusal named is the whole draft's first failing rule with
             // this point as its end, as the preview shows: it fails too,
             // since it checks every rule the prefix does.
@@ -167,8 +256,7 @@ impl TrackTool {
         }
         // A click on a target (or an interior contact) commits at once with
         // that end.
-        let mut points = draft.points.clone();
-        points.push(at);
+        let points = self.course(at, end);
         self.commit(points, end, world)
     }
 
@@ -214,6 +302,7 @@ impl TrackTool {
         if let Err(refusal) = self.validate(&points, [start, end], world) {
             return Some(Outcome::Refused(refusal));
         }
+        let points = self.rounded(points, end, world);
         let join = |end: End| match end {
             End::Join(join) => Some(join),
             _ => None,

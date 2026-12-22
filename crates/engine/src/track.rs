@@ -544,6 +544,24 @@ impl Network {
             .collect()
     }
 
+    /// The free ends of every path, stations' own tracks among them.
+    pub fn all_free_ends(&self) -> Vec<WorldPoint> {
+        self.live_ends.iter().map(|(at, _, _)| *at).collect()
+    }
+
+    /// The unit direction in which track leads out of an end it joins, where
+    /// the network knows it: at the ends of its own paths. Not where a path
+    /// ends at a station without track of its own, which it may leave any way.
+    pub fn way_out(&self, end: End) -> Option<WorldPoint> {
+        match end {
+            End::Join(Join::CommittedEnd { path, end }) => {
+                let join = self.joins.get(path)?[usize::from(end)];
+                (!matches!(join, Some(Join::Station { .. }))).then(|| self.outward(path, end))
+            }
+            _ => None,
+        }
+    }
+
     fn outward(&self, path: usize, end: u8) -> WorldPoint {
         let points = &self.paths[path];
         let last = points.len() - 1;

@@ -389,6 +389,8 @@ pub struct Activity {
     pub next: Option<String>,
     /// What the build would cost, when the engine computes a cost.
     pub cost: Option<String>,
+    /// What the track being drawn comes to, for the note beside the pointer.
+    pub hint: Option<String>,
 }
 
 /// Where the session is kept and what the last save or reopen did, as the

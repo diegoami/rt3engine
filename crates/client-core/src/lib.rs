@@ -418,13 +418,39 @@ impl ClientCore {
         let outcome = self
             .track
             .gesture(gesture, world, self.view.world_per_px())?;
-        match &outcome {
+        self.told(&outcome);
+        Some(outcome)
+    }
+
+    /// Begins to lay track with a drag from `at` (P7): `true` where the Track
+    /// tool is chosen and a click there would take a free end of track or a
+    /// station. The host then keeps the pointer's events to itself until it
+    /// calls [`ClientCore::lay_to`] or cancels.
+    pub fn lay_from(&mut self, at: WorldPoint, world: &dyn TrackWorld) -> bool {
+        self.tool == Tool::Track && self.track.lay_from(at, world, self.view.world_per_px())
+    }
+
+    /// Drops the Track tool's draft, and nothing else.
+    pub fn cancel_draft(&mut self) {
+        self.track.cancel();
+        self.recogniser = ClickRecogniser::default();
+    }
+
+    /// Lets go of the drag at `at`: the stretch is ordered, or refused.
+    pub fn lay_to(&mut self, at: WorldPoint, world: &dyn TrackWorld) -> Option<Outcome> {
+        let outcome = self.track.lay_to(at, world, self.view.world_per_px())?;
+        self.told(&outcome);
+        Some(outcome)
+    }
+
+    /// Emits what the Track tool ordered, or records what it was refused.
+    fn told(&mut self, outcome: &Outcome) {
+        match outcome {
             Outcome::Order(path) => self.emit(OrderDraft::BuildTrackPath(path.clone())),
             Outcome::Refused(refusal) => {
                 self.last_refusal = Some(Refusal::Track(refusal.clone()));
             }
             Outcome::Station { .. } | Outcome::StationRefused(_) => {}
         }
-        Some(outcome)
     }
 }
