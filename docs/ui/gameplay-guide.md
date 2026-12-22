@@ -18,7 +18,17 @@ index and use Index to return. Download the PDF if the preview ignores links.
 | 22–24 | Add a train with Boston first. Compare both cargo rows after applying one consist to all stops. Check the speed banner. | E1 27:56–29:00 |
 | 25–28 | Inspect a longer route, pause, read the expanded roster, compare reports and return to the line. | E2 12:00, 33:00 · E13 03:00, 31:30, 64:00 · Recap 01:15, 01:45, 03:45 |
 
-### Evidence and retrieval
+## Industry, freight, competitors and financing
+
+Continue with the [illustrated GermanTown guide](germantown.md) for buying
+a brewery, building a mill, trading shares and dealing with competitors.
+Its chapters 23–24 revisit Go West E1 07:43–07:48. Gateway Eastern opens
+Company Detail → Bonds, checks a $500K offer at 11% with a 2% fee and
+returns with debt still zero. Compare GermanTown chapter 19 for an accepted
+issue. The [freight exercise](strategy.md#follow-the-freight) explains
+how a factory can receive supplies even before you serve it by rail.
+
+## Evidence and retrieval
 
 [File keys and initial sampling](../evidence/original-ui-reference.md#coverage) ·
 [Original widget inventory](original-widgets.md) · [Native plan](visual-plan.md)

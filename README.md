@@ -2,6 +2,7 @@
 
 **[Go West! illustrated gameplay guide](docs/ui/gameplay-guide.md)** · 56 screenshots from the original game · [Private PDF](https://drive.google.com/file/d/1O7Lz42ouFWKWIyhp6GJwFO18b5l8Cmfx/view)
 
+**[GermanTown industry and finance guide](docs/ui/germantown.md)** · [Illustrated draft, 48 screenshots](https://drive.google.com/file/d/1IGwPG5OIc0Bavm8Ul3v3wXO5AeIdmyC2/view) · [Strategy guides and tutorials](docs/ui/strategy.md)
 
 An open, native **stand-in engine for Railroad Tycoon 3** (PopTop, 2003). The
 goal is to play the original game from your own installation. The project

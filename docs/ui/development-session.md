@@ -18,7 +18,10 @@ untracked play/ alone. Use the repository process for ordinary implementation
 issues, branches, PRs, gates, CI and merge commits. Do not tag or change
 release claims. Keep local work and handoffs resumable by task ID.
 
-Read docs/ui/gameplay-guide.md and retrieve the private PDF. Study the
+Read docs/ui/strategy.md and the relevant in-game lesson text. Use
+docs/ui/gameplay-guide.md and docs/ui/germantown.md to retrieve the
+private illustrated guides. Check industry, freight and finance examples
+against the original before proposing mechanics beyond current scope. Study the
 actual screenshots for each workflow before changing it, especially
 chapters 3–10, 12–21 and 24. Read docs/ui/original-widgets.md,
 visual-plan.md, playability-tasks.md and implementation-plan.md.
