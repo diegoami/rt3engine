@@ -1,0 +1,73 @@
+# What building costs, and the sandbox (v1)
+
+The owner asked on 2026-12-22 for building costs that can be turned off, so that
+both the economy and the game's mechanics can be tested, as the original's sandbox
+mode allows ([#356](https://github.com/diegoami/rt3engine/issues/356)). Implemented in
+`crates/engine/src/prices.rs` and `session.rs`; the installation's prices are read
+in `crates/rt3ctl/src/boot_cmd.rs`.
+
+A new game is one of two kinds, chosen at its start and kept in its checkpoint:
+
+- **with costs**: `rt3ctl sim session init --map ... --costs`, or **New Go West!** in
+  the launcher;
+- **a sandbox**, where building is free: `init --map ...` without the option, or
+  **New sandbox**. Every game made before this change is one, and replays to
+  the same digests. Unlike the original's, it keeps the scenario's medals.
+
+## The prices
+
+| What | Value | Claim and basis |
+|---|---|---|
+| small station | $50,000 | **read**: the cost field of `Small Station.bca`. The original showed `$50K` (capture 72) |
+| a locomotive's price | per type; Planet $10,000 | **read**: the word at offset 63 of its `.lco`, as a float. The original's buy screen shows Planet at `$10K` (capture 46), and the recorded play's cash falls by $40K at a purchase in 1840, the value of both the American and the Norris |
+| a locomotive's upkeep | per type; Planet $6,000 a year | **read**: the word at offset 75, likewise; the same screen shows `$6K` |
+| upkeep of track and stations | 5% a year of what they cost | **original's text**: `RT3.lng` 1306 and 1307 ("normally runs 5% per year") |
+| starting cash | $2,720,000 | **declared**: what *Go West!* on Easy shows once the company is founded with all the investment offered (captures 69, 70) |
+| single track | $70 a world unit | **declared estimate**, below |
+| what a car earns | $20 a world unit | **declared for play**; the engine loads no cargo |
+
+**Track.** In the recorded play the cash is $2,520K after Boston's station and
+$2,282K before Lowell's, so about $238K went into the line between them. The towns'
+markers are 3,212 units apart, which gives $74 a unit if the line is straight
+and nothing else was bought. The first stub of another run cost $16K. Neither length
+was measured. The original's price also depends on grade and on difficulty
+(`RT3.lng` 2372 to 2374, the manual's *Skill level*); here it does not.
+
+## The rules
+
+- A build or a purchase the company cannot pay for is refused after every
+  other rule (`TooExpensive`, `StationTooExpensive`, `TrainTooExpensive`), and
+  changes nothing. Previews apply the same check.
+- `RemoveLastBuild` pays back all of what the build cost.
+- A trip earns by its cars and its distance when it arrives. Upkeep is taken at
+  each month's end and can take the cash below zero. Nothing else follows from a
+  debt: there are no bonds, no bankruptcy and no interest.
+- The prices are in the boot digest. A checkpoint names the version of the
+  declared rates (`"costs": 1`), so that a game is never resumed under other ones.
+
+## Can Go West! be won?
+
+The whole line by the declared route search is 46,075 units: $3.2 million, more
+than the company has. A line from Boston to a near town earns the rest. With one
+Planet and two boxcars, always running, and the rest of the line laid as soon as
+it can be paid for (engine runs, seed 7):
+
+| First line | Gold in |
+|---|---|
+| Boston to Lowell | June 1845 |
+| Boston to Worcester | September 1845 |
+| Boston to Providence | October 1845 |
+| Boston to Springfield | November 1847 |
+
+The gold year is 1856. After that the company is in debt for years, since the
+train's one trip across the map takes over ten years and pays only when it
+arrives.
+
+The checks are `engine/tests/prices.rs`, `rt3play/tests/mouse_journey.rs` (with the
+mouse, over the installation) and `rt3play/tests/launcher.rs`.
+
+## Private evidence
+
+`rt3drive:rt3engine/evidence/ui-costs-2026-12-22-01/` holds the Windows files of
+this change (`windows/`, cross-compiled and not run) and pictures of the start
+screen and of the journey with costs (`screens/`). They show the original's art.

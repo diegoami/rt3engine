@@ -30,14 +30,15 @@ use client_core::view::ViewState;
 use client_core::{ClientCore, Tool, WorldPoint, STATION_HEADING_STEP_DEGREES};
 use engine::session::{Refusal as SessionRefusal, Session, SessionOrder, StationPlace, TimedOrder};
 use engine::track::{
-    distance, grade_band, station_polygon, station_track, End, GradeBand, Join, Network,
-    Refusal as TrackRefusal, StationRefusal, TargetKind, TrackWorld, STATION_CATCHMENT,
+    distance, grade_band, path_length, station_polygon, station_track, End, GradeBand, Join,
+    Network, Refusal as TrackRefusal, StationRefusal, TargetKind, TrackWorld, STATION_CATCHMENT,
 };
 
 use engine::schedule::Consist;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use crate::clock::Speed;
 use crate::railway::{Railway, StationView, StopView};
 use crate::skin::Skin;
 use crate::{
@@ -212,6 +213,9 @@ pub struct SessionHost {
     kept: Kept,
     /// What happened on the last objective-route attempt in the Track tool.
     route_notice: Option<String>,
+    /// How many stations there were and what the line cost when Route last
+    /// found one the company could not pay for.
+    unpaid_route: Option<(usize, i64)>,
     /// The world point under the pointer as of the last poll, for the
     /// rubber band of a draft.
     pointer: Option<WorldPoint>,
@@ -221,6 +225,9 @@ pub struct SessionHost {
     outline: Vec<WorldPoint>,
     outline_key: Option<(ViewState, Projection)>,
 }
+
+/// Every town is named from this many pixels a cell.
+const NAMES_FROM: u32 = 16;
 
 /// The words for what a Track tool's click would snap to.
 fn end_name(end: End, network: &Network) -> &'static str {
@@ -237,6 +244,9 @@ fn end_name(end: End, network: &Network) -> &'static str {
 
 /// A sum of money as the radar shows it: `$2,720K` from ten thousand on.
 fn money(sum: f64) -> String {
+    if sum < 0.0 {
+        return format!("-{}", money(-sum));
+    }
     let (whole, unit) = if sum.abs() >= 10_000.0 {
         ((sum / 1_000.0).round() as i64, "K")
     } else {
@@ -359,6 +369,7 @@ impl SessionHost {
             reopen_error: None,
             kept: Kept::Untried,
             route_notice: None,
+            unpaid_route: None,
             pointer: None,
             outline: Vec::new(),
             outline_key: None,
@@ -708,6 +719,12 @@ impl SessionHost {
                 Some("Finish or cancel the track draft before routing towns".into());
             return;
         }
+        // A new station joins the one nearest to it; once every station has
+        // track, the objective's towns are what is left to join.
+        if let Some([from, to]) = self.unjoined_pair() {
+            self.lay_route(from, to);
+            return;
+        }
         let mut endpoints = [0; 2];
         for (number, name) in endpoints.iter_mut().zip(&objective.cities) {
             let Some(index) = self
@@ -721,13 +738,43 @@ impl SessionHost {
             };
             *number = index + 1;
         }
-        match rt3ctl::session_cmd::route_order(&self.session, endpoints[0], endpoints[1]) {
-            Ok(order) => {
-                if self.apply(order).is_ok() {
+        self.lay_route(endpoints[0], endpoints[1]);
+    }
+
+    /// The newest station no track joins yet and the station nearest to it,
+    /// by their numbers from 1, the older first.
+    fn unjoined_pair(&self) -> Option<[usize; 2]> {
+        let stations = self.session.built_stations();
+        let places = self.session.station_places();
+        let newest = stations
+            .iter()
+            .rposition(|station| places.iter().all(|place| place.station != station.id))?;
+        let away = |index: usize| distance(stations[index].at, stations[newest].at);
+        let nearest = (0..stations.len())
+            .filter(|index| *index != newest)
+            .min_by(|a, b| away(*a).total_cmp(&away(*b)))?;
+        Some([newest.min(nearest) + 1, newest.max(nearest) + 1])
+    }
+
+    fn lay_route(&mut self, from: usize, to: usize) {
+        match rt3ctl::session_cmd::route_order(&self.session, from, to) {
+            Ok(order) => match self.apply(order) {
+                Ok(()) => {
                     self.core.adopt_session(&self.session);
                     self.route_notice = Some("Route laid. F3 opens the Train tool".into());
                 }
-            }
+                Err(ActionError::Refused(SessionRefusal::Track(TrackRefusal::TooExpensive(
+                    short,
+                )))) => {
+                    self.unpaid_route = Some((self.session.built_stations().len(), short.cost));
+                    self.route_notice = Some(format!(
+                        "That line costs {} and you have {}. Join nearer towns first and let a train earn",
+                        money(short.cost as f64),
+                        money(short.cash as f64)
+                    ));
+                }
+                Err(_) => {}
+            },
             Err(error) => self.route_notice = Some(error),
         }
     }
@@ -1000,7 +1047,11 @@ impl SessionHost {
             .zip(&served)
             .find(|(_, served)| !**served)
             .map(|(city, _)| city);
+        let costs = self.session.prices().is_some();
         let next = match (missing, self.session.outcome()) {
+            (_, engine::session::Outcome::Pending) if costs && !joined => {
+                self.next_with_costs(missing.map(String::as_str), running)
+            }
             (_, engine::session::Outcome::Lost { .. }) => {
                 "The time is over. Load goes back to your last save.".to_string()
             }
@@ -1029,6 +1080,69 @@ impl SessionHost {
             running,
             next,
         }
+    }
+
+    /// What to do next in a game with costs until the objective's towns are
+    /// joined: the whole line costs more than the company starts with, so a
+    /// short one has to earn first.
+    fn next_with_costs(&self, missing: Option<&str>, running: bool) -> String {
+        let places = self.session.station_places();
+        let tool = self.core.tool();
+        if running {
+            return match missing {
+                Some(city) => format!("Next: save up, then build toward {city}."),
+                None => "Next: save up, then join the two towns with track.".to_string(),
+            };
+        }
+        let line = places
+            .iter()
+            .enumerate()
+            .any(|(index, a)| places[index + 1..].iter().any(|b| a.chain == b.chain));
+        match self.session.built_stations().len() {
+            0 => "Next: build stations at two towns near each other.",
+            1 => "Next: build a second station at a town nearby.",
+            _ if !line && self.too_far() => {
+                "Next: these stations are too far apart for your money. Build a nearer one."
+            }
+            _ if !line && tool == Tool::Track => "Next: click Route to join the nearest stations.",
+            _ if !line => "Next: join two near stations (the track hammer).",
+            _ if self.session.player_consist().is_none() => "Next: buy a train (the train hammer).",
+            _ => "Next: give your train its stops, and earn.",
+        }
+        .to_string()
+    }
+
+    /// Whether the line the Route button last found, between the stations
+    /// that stand now, is still more than the company can pay.
+    fn too_far(&self) -> bool {
+        self.unpaid_route.is_some_and(|(stations, cost)| {
+            stations == self.session.built_stations().len()
+                && cost as f64 > self.session.player().cash
+        })
+    }
+
+    /// What the train earned and what the railway costs to keep, in a game
+    /// with costs.
+    fn earnings(&self) -> Vec<String> {
+        if self.session.prices().is_none() {
+            return Vec::new();
+        }
+        let last = self
+            .session
+            .trip_receipts()
+            .last()
+            .map(|trip| format!("Last trip earned {}", money(trip.fare)));
+        let upkeep = format!("Upkeep {} a year", money(self.session.yearly_upkeep()));
+        last.into_iter().chain([upkeep]).collect()
+    }
+
+    /// What the Track tool's draft up to the pointer would cost, in a game
+    /// with costs.
+    fn draft_cost(&self) -> Option<String> {
+        let prices = self.session.prices()?;
+        let mut points = self.core.track().draft()?.points.clone();
+        points.extend(self.track_preview().map(|preview| preview.at));
+        Some(money(prices.track_per_unit * path_length(&points)))
     }
 
     /// The railway as the window's lists and its route map show it.
@@ -1110,12 +1224,21 @@ impl SessionHost {
                 .collect(),
             owned: self.player_train(),
             consist: format!("{} with {} cars", consist.locomotive, consist.cars.len()),
+            price: session.prices().and_then(|prices| {
+                let engine = prices.locomotive(&consist.locomotive)?;
+                Some(format!(
+                    "It costs {}, and {} a year to keep.",
+                    money(engine.price),
+                    money(engine.upkeep)
+                ))
+            }),
             drafting: tool.picked().is_some(),
             draft: tool.stops().to_vec(),
             blocked,
             route,
             status: self.roster(),
             following: self.following,
+            earnings: self.earnings(),
         }
     }
 
@@ -1720,7 +1843,12 @@ impl SessionHost {
                     lines,
                     notice: None,
                     next,
-                    cost: None,
+                    cost: match (picked.or(owned), self.session.prices()) {
+                        (None, Some(prices)) => prices
+                            .locomotive(&consist.locomotive)
+                            .map(|engine| money(engine.price)),
+                        _ => None,
+                    },
                 }
             }
             Tool::Station => {
@@ -1746,7 +1874,7 @@ impl SessionHost {
                     lines,
                     notice,
                     next,
-                    cost: None,
+                    cost: self.session.prices().map(|prices| money(prices.station)),
                 }
             }
             Tool::Track => {
@@ -1758,6 +1886,13 @@ impl SessionHost {
                     None => "Click to start a path".to_string(),
                 }];
                 let (notice, next) = match self.track_preview() {
+                    // What the Route button just said, until something else
+                    // is done: its own help hides the message bar.
+                    _ if self.route_notice.is_some() => {
+                        lines.clear();
+                        lines.extend(self.route_notice.clone());
+                        (None, None)
+                    }
                     Some(preview) => {
                         lines.push(format!(
                             "Pointer on {}",
@@ -1782,7 +1917,7 @@ impl SessionHost {
                     lines,
                     notice,
                     next,
-                    cost: None,
+                    cost: self.draft_cost(),
                 }
             }
         }
@@ -1808,7 +1943,13 @@ impl SessionHost {
                 Some(date) => date.to_string(),
                 None => format!("tick {} month {}", session.tick(), session.month()),
             }),
-            cash: Some(money(session.player().cash)),
+            // A sandbox has no use for money, and a save's is not decoded.
+            cash: Some(match (session.prices(), session.scenario_start()) {
+                (None, Some(_)) => "Sandbox".to_string(),
+                _ => money(session.player().cash),
+            }),
+            costs: session.prices().is_some(),
+            speed: Speed::Normal,
             guide: self.guide(),
             scenario: session
                 .objective()
@@ -2013,15 +2154,16 @@ impl SessionHost {
             self.height,
         )?;
         if let Some(objective) = self.session.objective() {
-            for name in &objective.cities {
-                let Some(place) = self
-                    .session
-                    .places()
-                    .iter()
-                    .find(|place| &place.name == name)
-                else {
+            // Every town has its name, the objective's in large letters: a
+            // line that has to earn starts between two near ones. From far
+            // away only the objective's are named.
+            let near = view.px_per_cell() >= NAMES_FROM;
+            for place in self.session.places() {
+                let goal = objective.cities.contains(&place.name);
+                if !goal && !near {
                     continue;
-                };
+                }
+                let name = &place.name;
                 let [x, y] = match self.projection {
                     Projection::Planar => {
                         let (x, y) =
@@ -2049,8 +2191,8 @@ impl SessionHost {
                     &mut frame,
                     self.skin.as_deref(),
                     name,
-                    x.round() as i64,
-                    y.round() as i64,
+                    (x.round() as i64, y.round() as i64),
+                    goal,
                 );
             }
         }

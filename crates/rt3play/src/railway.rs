@@ -33,6 +33,8 @@ pub struct Railway {
     /// The player's train, and what it is made of.
     pub owned: Option<usize>,
     pub consist: String,
+    /// What such a train costs, in a game with costs.
+    pub price: Option<String>,
     /// The draft of a new schedule: whether one is open, its stops in
     /// order, and what a dispatch would be refused for.
     pub drafting: bool,
@@ -43,6 +45,9 @@ pub struct Railway {
     pub status: Option<String>,
     /// Whether the view follows the train.
     pub following: bool,
+    /// What the last trip earned and what the railway costs to keep. Empty
+    /// in a sandbox.
+    pub earnings: Vec<String>,
 }
 
 impl Railway {

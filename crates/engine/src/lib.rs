@@ -25,6 +25,7 @@ pub mod company;
 pub mod economy;
 pub mod movement;
 pub mod orders;
+pub mod prices;
 pub mod route;
 pub mod schedule;
 pub mod session;

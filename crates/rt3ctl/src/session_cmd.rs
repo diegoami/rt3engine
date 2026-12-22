@@ -64,11 +64,12 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 11] = [
+const BOOT_FIELDS: [&str; 12] = [
     "save",
     "save_sha256",
     "map",
     "map_sha256",
+    "costs",
     "months",
     "seed",
     "stations",
@@ -81,6 +82,9 @@ const BOOT_FIELDS: [&str; 11] = [
 /// The log format's name, in the header line that opens every log.
 const LOG_FORMAT: &str = "rt3ctl-session-log";
 
+/// The version of the declared costs a checkpoint names. Another set of rates
+/// takes another number, so that a game is never resumed under changed ones.
+const COSTS_VERSION: u64 = 1;
 /// The log format version.
 const LOG_VERSION: u64 = 1;
 
@@ -118,6 +122,8 @@ pub enum Action {
         map: String,
         months: u32,
         seed: u64,
+        /// A game with costs; otherwise a sandbox, where building is free.
+        costs: bool,
     },
     Step {
         ticks: u64,
@@ -231,6 +237,7 @@ where
     let mut json = false;
     let mut ticks = None;
     let mut months = None;
+    let mut costs = false;
     let mut order = None;
     let mut route_from: Option<usize> = None;
     let mut route_to: Option<usize> = None;
@@ -303,6 +310,7 @@ where
                 boot_args.push(arg);
                 boot_args.push(value(&mut args, arg)?);
             }
+            "--costs" if name == "init" => costs = true,
             "--saved-consist" | "--saved-route" | "--saved-position" if name == "init" => {
                 boot_args.push(arg)
             }
@@ -360,7 +368,11 @@ where
                 map: map.take().expect("checked"),
                 months: months.ok_or_else(|| format!("{command} needs --months <n>"))?,
                 seed,
+                costs,
             }
+        }
+        "init" if costs => {
+            return Err(format!("{command}: --costs goes with --map alone"));
         }
         "init" => {
             let boot = parse_named(&command, boot_args.into_iter())?;
@@ -422,7 +434,12 @@ fn guard(command: &SessionCommand) -> Result<(), Refusal> {
 pub fn run(command: SessionCommand) -> ExitCode {
     let result = guard(&command).and_then(|()| match &command.action {
         Action::Init { save, inputs } => init(&command, save, inputs),
-        Action::InitMap { map, months, seed } => init_map(&command, map, *months, *seed),
+        Action::InitMap {
+            map,
+            months,
+            seed,
+            costs,
+        } => init_map(&command, map, *months, *seed, *costs),
         Action::Step { ticks } => step(&command, *ticks),
         Action::SetHorizon { months } => {
             commit_order(&command, SessionOrder::SetHorizon { months: *months })
@@ -567,7 +584,12 @@ enum BootSource {
     /// An original save, by its absolute path and SHA-256.
     Save { path: PathBuf, sha256: String },
     /// A map of the installation (`maps/<name>.gmp`), by name and SHA-256.
-    Map { name: String, sha256: String },
+    /// `costs` makes it a game with costs instead of a sandbox.
+    Map {
+        name: String,
+        sha256: String,
+        costs: bool,
+    },
 }
 
 /// A map name as `--map` takes it: a file stem of the installation's `maps`
@@ -638,9 +660,17 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
                 json!(path.to_str().expect("init records only UTF-8 save paths"));
             value["boot"]["save_sha256"] = json!(sha256);
         }
-        BootSource::Map { name, sha256 } => {
+        BootSource::Map {
+            name,
+            sha256,
+            costs,
+        } => {
             value["boot"]["map"] = json!(name);
             value["boot"]["map_sha256"] = json!(sha256);
+            // Absent means a sandbox, as every map start was before.
+            if *costs {
+                value["boot"]["costs"] = json!(COSTS_VERSION);
+            }
         }
     }
     // Preserve the serialized basis of older checkpoints when updating them.
@@ -813,8 +843,10 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                     save.display()
                 )));
             }
-            if boot.contains_key("map_sha256") {
-                return Err(corrupt(format!("{what} has a map digest and no map")));
+            if boot.contains_key("map_sha256") || boot.contains_key("costs") {
+                return Err(corrupt(format!(
+                    "{what} has a map digest or costs and no map"
+                )));
             }
             BootSource::Save {
                 path: save,
@@ -838,9 +870,20 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                     "{what} combines a map start with an input only a save start takes"
                 )));
             }
+            let costs = match boot.get("costs") {
+                None => false,
+                Some(version) if version.as_u64() == Some(COSTS_VERSION) => true,
+                Some(version) => {
+                    return Err(Refusal::CheckpointVersion(format!(
+                        "{what} has costs of version {version}; this rt3ctl reads version \
+                         {COSTS_VERSION}"
+                    )))
+                }
+            };
             BootSource::Map {
                 name: name.to_string(),
                 sha256: digest_field(boot, "map_sha256", what)?,
+                costs,
             }
         }
         _ => {
@@ -1504,7 +1547,11 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
                 StartFailure::Other(message) => Refusal::BootFailed(message),
             })
         }
-        BootSource::Map { name, sha256 } => {
+        BootSource::Map {
+            name,
+            sha256,
+            costs,
+        } => {
             let bytes = read_map(&root, name)?;
             let digest = digest_hex(&bytes);
             if &digest != sha256 {
@@ -1519,6 +1566,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
                 &bytes,
                 recorded.inputs.months,
                 recorded.inputs.seed,
+                *costs,
             )
             .map_err(|failure| match failure {
                 StartFailure::MapNotInstalled(message) => Refusal::InstallMissing(message),
@@ -1676,7 +1724,13 @@ fn init(command: &SessionCommand, save_path: &Path, inputs: &BootInputs) -> Resu
 }
 
 /// `init --map`: a session from a map of the installation, with no save.
-fn init_map(command: &SessionCommand, map: &str, months: u32, seed: u64) -> Result<(), Refusal> {
+fn init_map(
+    command: &SessionCommand,
+    map: &str,
+    months: u32,
+    seed: u64,
+    costs: bool,
+) -> Result<(), Refusal> {
     if same_file_path(&command.checkpoint, &command.log) {
         return Err("init: the checkpoint and the log must be different files"
             .to_string()
@@ -1702,6 +1756,7 @@ fn init_map(command: &SessionCommand, map: &str, months: u32, seed: u64) -> Resu
         source: BootSource::Map {
             name: map.to_string(),
             sha256: digest_hex(&bytes),
+            costs,
         },
         inputs: BootInputs {
             months,

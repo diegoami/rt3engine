@@ -11,6 +11,7 @@
 use rt3_kit::terrain::HeightGrid;
 
 use crate::orders::{BUILD_STEP_UNITS, MAX_TRACK_LENGTH, MIN_TRACK_LENGTH};
+use crate::prices::{afford, Funds, Shortfall};
 
 /// A point in world units on the ground plane: `[x, z]`.
 pub type WorldPoint = [f64; 2];
@@ -29,6 +30,14 @@ pub const CONTACT_TOLERANCE: f64 = 1e-6;
 /// Distance between two world points.
 pub fn distance(a: WorldPoint, b: WorldPoint) -> f64 {
     (a[0] - b[0]).hypot(a[1] - b[1])
+}
+
+/// The length of a polyline, in world units.
+pub fn path_length(points: &[WorldPoint]) -> f64 {
+    points
+        .windows(2)
+        .map(|pair| distance(pair[0], pair[1]))
+        .sum()
 }
 
 /// Declared: the sharpest turn allowed at a vertex, in degrees.
@@ -148,6 +157,8 @@ pub enum StationRefusal {
     OverlapsStation { slot: usize },
     /// A trackside station's building or track lies across built track.
     OverlapsTrack { path: usize },
+    /// The company cannot pay for it. Only in a game with costs.
+    TooExpensive(Shortfall),
 }
 
 impl StationRefusal {
@@ -160,6 +171,7 @@ impl StationRefusal {
             StationRefusal::OverlapsBuilding { .. } => "StationOverlapsBuilding",
             StationRefusal::OverlapsStation { .. } => "StationOverlapsStation",
             StationRefusal::OverlapsTrack { .. } => "StationOverlapsTrack",
+            StationRefusal::TooExpensive(_) => "StationTooExpensive",
         }
     }
 }
@@ -183,7 +195,16 @@ pub fn check_station(
     at: WorldPoint,
     heading: f64,
 ) -> Result<(), StationRefusal> {
-    check_site(world, at, heading, &station_points(at, heading), &[])
+    check_site(world, at, heading, &station_points(at, heading), &[])?;
+    pay_station(world)
+}
+
+/// The last rule of a station: a site is judged before its price.
+fn pay_station(world: &dyn TrackWorld) -> Result<(), StationRefusal> {
+    match world.funds() {
+        Some(funds) => afford(funds.station, funds.cash).map_err(StationRefusal::TooExpensive),
+        None => Ok(()),
+    }
 }
 
 /// Checks a trackside station: the rules of [`check_station`] with the
@@ -208,7 +229,7 @@ pub fn check_trackside_station(
         .position(|path| path.windows(2).any(|pair| across(pair[0], pair[1])))
     {
         Some(path) => Err(StationRefusal::OverlapsTrack { path }),
-        None => Ok(()),
+        None => pay_station(world),
     }
 }
 
@@ -286,6 +307,10 @@ pub trait TrackWorld {
     fn saved_legs(&self) -> Vec<[SnapTarget; 2]> {
         Vec::new()
     }
+    /// The company's cash and the prices; `None` where building is free.
+    fn funds(&self) -> Option<Funds> {
+        None
+    }
 }
 
 /// How an end of a committed path joins the existing network.
@@ -350,6 +375,8 @@ pub enum Refusal {
     JoinMismatch {
         end: u8,
     },
+    /// The company cannot pay for the path. Only in a game with costs.
+    TooExpensive(Shortfall),
 }
 
 impl Refusal {
@@ -367,6 +394,7 @@ impl Refusal {
             Refusal::JunctionUnsupported { .. } => "JunctionUnsupported",
             Refusal::LoopUnsupported => "LoopUnsupported",
             Refusal::JoinMismatch { .. } => "JoinMismatch",
+            Refusal::TooExpensive(_) => "TooExpensive",
         }
     }
 }
@@ -754,6 +782,10 @@ impl Network {
         if a.is_some() && a == b {
             return Err(Refusal::LoopUnsupported);
         }
+        if let Some(funds) = world.funds() {
+            afford(funds.track_per_unit * path_length(points), funds.cash)
+                .map_err(Refusal::TooExpensive)?;
+        }
         Ok(())
     }
 
@@ -1038,6 +1070,8 @@ pub struct SessionTrackWorld<'a> {
     /// (the piece anchor `(+12, +16)` read as world `(x, z)`).
     pub chain: &'a [(usize, WorldPoint)],
     pub site: &'a TrackSite,
+    /// `None` where building is free.
+    pub funds: Option<Funds>,
 }
 
 impl SessionTrackWorld<'_> {
@@ -1119,6 +1153,10 @@ impl TrackWorld for SessionTrackWorld<'_> {
 
     fn footprints(&self) -> Vec<Footprint> {
         self.site.footprints.clone()
+    }
+
+    fn funds(&self) -> Option<Funds> {
+        self.funds
     }
 }
 
@@ -1297,6 +1335,7 @@ mod tests {
         let terrain = grid();
         let site = TrackSite::default();
         let world = SessionTrackWorld {
+            funds: None,
             terrain: &terrain,
             chain: &[],
             site: &site,
@@ -1324,6 +1363,7 @@ mod tests {
             terrain.heights[1] = f32::NAN;
             let site = TrackSite::default();
             let nan = SessionTrackWorld {
+                funds: None,
                 terrain: &terrain,
                 chain: &[],
                 site: &site,

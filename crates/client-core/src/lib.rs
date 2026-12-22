@@ -18,7 +18,7 @@ pub mod track;
 pub mod train;
 pub mod view;
 
-use engine::session::{check_purchase, Refusal, Session, SessionOrder, BUILT_STATION_BASE};
+use engine::session::{Refusal, Session, SessionOrder, BUILT_STATION_BASE};
 use engine::track::check_trackside_station;
 use input::{ClickRecogniser, Gesture, InputEvent};
 use track::{BuildTrackPath, Outcome, TrackTool, TrackWorld};
@@ -301,7 +301,7 @@ impl ClientCore {
         if self.tool != Tool::Train {
             return None;
         }
-        if let Err(refusal) = check_purchase(locomotive, cars) {
+        if let Err(refusal) = world.check_buy(locomotive, cars) {
             return Some(self.refuse(Refusal::Buy(refusal)));
         }
         self.emit(OrderDraft::BuyTrain {

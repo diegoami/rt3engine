@@ -168,6 +168,7 @@ fn the_first_start_shows_new_continue_and_quit() {
         shown,
         [
             (Target::New, "New Go West!", true),
+            (Target::Sandbox, "New sandbox", true),
             (Target::Continue, "Continue", false),
             (Target::Quit, "Quit", true),
         ]
@@ -226,12 +227,12 @@ fn without_an_installation_the_screen_says_how_to_name_one() {
     // The saved game is still named, and the words are drawn.
     assert_eq!(
         placed(&screen, Target::Continue).detail,
-        "synthetic, January 1840, medal pending"
+        "synthetic sandbox, January 1840, medal pending"
     );
     let frame = screen.draw();
     let panel = rt3play::chrome::Rect {
         x: 222,
-        y: 288,
+        y: 292,
         w: 356,
         h: 240,
     };
@@ -265,7 +266,7 @@ fn the_games_are_listed_newest_first_and_a_row_chooses_what_continue_opens() {
     let row = placed(&screen, Target::Game(2));
     assert_eq!(
         (row.label.as_str(), row.detail.as_str()),
-        ("synthetic, January 1840", "medal pending")
+        ("synthetic sandbox, January 1840", "medal pending")
     );
     assert!(screen.rect_of(Target::Game(5)).is_none(), "five to a page");
     assert!(screen.rect_of(Target::Newer).is_none());
@@ -308,7 +309,7 @@ fn a_damaged_game_says_so_and_the_others_stay_usable() {
     let frame = screen.draw();
     let panel = rt3play::chrome::Rect {
         x: 222,
-        y: 288,
+        y: 292,
         w: 356,
         h: 240,
     };
@@ -492,6 +493,11 @@ fn new_starts_paused_in_3d_beside_the_saved_games() {
     assert_eq!(first.pair.name, "go-west-001");
     assert_eq!(first.host.projection(), Projection::ThreeD);
     assert_eq!(first.host.session().tick(), 0);
+    let prices = first.host.session().prices().expect("a game with costs");
+    assert_eq!(prices.station, 50_000.0);
+    let planet = prices.locomotive("Planet Loco").expect("the first engine");
+    assert_eq!((planet.price, planet.upkeep), (10_000.0, 6_000.0));
+    assert_eq!(first.host.session().player().cash, 2_720_000.0);
     assert_eq!(first.host.session().outcome(), Outcome::Pending);
     // The end of 1866 is 27 years of months from January 1840.
     assert!(first.host.session().horizon_months() >= Some(27 * 12));
@@ -500,17 +506,36 @@ fn new_starts_paused_in_3d_beside_the_saved_games() {
     let before = pair_files(&saves);
     assert_eq!(before.len(), 2);
 
-    let mut screen = launcher(temp.shelf(), Ok(home));
+    let mut screen = launcher(temp.shelf(), Ok(home.clone()));
     assert_eq!(
         placed(&screen, Target::Continue).detail,
         "Go West!, January 1840, medal pending"
     );
-    let second = start(&mut screen, Target::New).expect("another new game");
+    let second = start(&mut screen, Target::Sandbox).expect("a sandbox");
     assert_eq!(second.pair.name, "go-west-002");
+    assert!(second.host.session().prices().is_none());
+    assert_eq!(second.host.session().outcome(), Outcome::Pending);
     let after = pair_files(&saves);
     assert_eq!(after.len(), 4);
     for (name, bytes) in &before {
         assert_eq!(after.get(name), Some(bytes), "{name} is as it was");
+    }
+    drop(second);
+    // The list tells a sandbox from a game with costs, and each opens as
+    // what it is.
+    let mut screen = launcher(temp.shelf(), Ok(home));
+    let mut listed: Vec<String> = screen
+        .games()
+        .iter()
+        .map(|game| game.about.as_ref().unwrap().scenario.clone())
+        .collect();
+    listed.sort();
+    assert_eq!(listed, ["Go West!", "Go West! sandbox"]);
+    for index in 0..2 {
+        click(&mut screen, Target::Game(index));
+        let sandbox = screen.chosen().unwrap().about.as_ref().unwrap().scenario != "Go West!";
+        let opened = start(&mut screen, Target::Continue).expect("it opens");
+        assert_eq!(opened.host.session().prices().is_none(), sandbox);
     }
 }
 
@@ -520,7 +545,7 @@ fn continue_brings_back_the_digest_and_the_three_orders() {
     let temp = Temp::new("resume");
     let saves = temp.0.join("saves");
     let mut screen = launcher(temp.shelf(), Ok(home.clone()));
-    let started = start(&mut screen, Target::New).expect("a new game");
+    let started = start(&mut screen, Target::Sandbox).expect("a new game");
     let pair = three_orders(started, &home);
     order(&pair, &home, Action::Step { ticks: 40 });
     let kept = rt3ctl::session_cmd::SessionStore::open(
@@ -590,7 +615,7 @@ fn the_program_without_arguments_opens_the_launcher() {
         .expect("the program runs");
     let said = String::from_utf8_lossy(&output.stdout);
     assert!(
-        said.contains("launcher: New Go West!, Continue, Quit"),
+        said.contains("launcher: New Go West!, New sandbox, Continue, Quit"),
         "the launcher's targets are shown: {said}"
     );
     assert!(output.status.success());

@@ -554,6 +554,7 @@ pub(crate) fn start_map_session(
     bytes: &[u8],
     months: u32,
     seed: u64,
+    costs: bool,
 ) -> Result<Session, StartFailure> {
     let file = FsPath::new(name).with_extension("gmp");
     let mut world = world::load_map_bytes(&file, bytes)
@@ -567,7 +568,11 @@ pub(crate) fn start_map_session(
         months,
         seed,
         company: CompanyRules {
-            initial_cash: engine::session::SCENARIO_START_CASH,
+            initial_cash: if costs {
+                engine::prices::START_CASH
+            } else {
+                engine::session::SCENARIO_START_CASH
+            },
             ..CompanyRules::default()
         },
         policy: CompetitorPolicy::default(),
@@ -578,7 +583,15 @@ pub(crate) fn start_map_session(
     let places = map_places(bytes).ok_or_else(|| {
         StartFailure::Other(format!("{name}: the map's city markers do not read"))
     })?;
+    let prices = costs
+        .then(|| load_prices(root))
+        .transpose()
+        .map_err(StartFailure::Other)?;
     Session::from_map(world, map.start_year(), rules)
+        .and_then(|session| match prices {
+            Some(prices) => session.with_prices(prices),
+            None => Some(session),
+        })
         .and_then(|session| session.with_track_site(site))
         .and_then(|session| {
             let objective = map_objective(bytes, &places);
@@ -589,6 +602,47 @@ pub(crate) fn start_map_session(
             }
         })
         .ok_or_else(|| StartFailure::Other(format!("{name}: cannot start a session from this map")))
+}
+
+/// The prices of a game with costs: the small station's and every
+/// locomotive's as the installation has them, the other rates declared
+/// (`docs/evidence/costs-v1.md`).
+fn load_prices(root: &FsPath) -> Result<engine::prices::Prices, String> {
+    use rt3_kit::typed::{BuildingBehavior, Locomotive};
+    let path = root.join("Data/BuildingTypes/Small Station.bca");
+    let bytes = std::fs::read(&path).map_err(|error| format!("Small Station.bca: {error}"))?;
+    let station = BuildingBehavior::parse(&path, &bytes)
+        .map_err(|error| format!("Small Station.bca: {}", error.detail()))?;
+    let dir = root.join("Data/EngineTypes");
+    let mut locomotives = Vec::new();
+    let entries = std::fs::read_dir(&dir).map_err(|error| format!("Data/EngineTypes: {error}"))?;
+    for entry in entries {
+        let path = entry
+            .map_err(|error| format!("Data/EngineTypes: {error}"))?
+            .path();
+        let shown = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        if !shown.to_ascii_lowercase().ends_with(".lco") {
+            continue;
+        }
+        let bytes = std::fs::read(&path).map_err(|error| format!("{shown}: {error}"))?;
+        let engine = Locomotive::parse(&path, &bytes)
+            .map_err(|error| format!("{shown}: {}", error.detail()))?;
+        locomotives.push(engine::prices::LocomotivePrice {
+            name: shown[..shown.len() - 4].to_string(),
+            price: f64::from(engine.price()),
+            upkeep: f64::from(engine.yearly_upkeep()),
+        });
+    }
+    // The directory's own order is the machine's.
+    locomotives.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(engine::prices::Prices::new(
+        f64::from(station.cost),
+        locomotives,
+    ))
 }
 
 /// The cities a station of a map may serve: every record of the city

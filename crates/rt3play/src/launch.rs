@@ -42,7 +42,7 @@ pub const MONTHS: u32 = 400;
 const SEED: u64 = 7;
 const STEM: &str = "go-west-";
 const LOG: &str = ".orders.jsonl";
-const NOTE_FORMAT: &str = "rt3play saved game note 1";
+const NOTE_FORMAT: &str = "rt3play saved game note 2";
 /// The file beside the saves that remembers the installation's folder.
 pub const REMEMBERED: &str = "installation.txt";
 
@@ -68,7 +68,14 @@ pub struct About {
 impl About {
     pub fn of(session: &Session) -> About {
         About {
-            scenario: session.world().map_name.trim_end_matches(".gmp").into(),
+            scenario: {
+                let name = session.world().map_name.trim_end_matches(".gmp");
+                if session.prices().is_some() {
+                    name.to_string()
+                } else {
+                    format!("{name} sandbox")
+                }
+            },
             date: match session.date() {
                 Some(date) => date.to_string(),
                 None => format!("month {}", session.month()),
@@ -277,8 +284,9 @@ impl Shelf {
         Pair::new(&self.dir, &format!("{STEM}{:03}", last.saturating_add(1)))
     }
 
-    /// Makes a new game of [`SCENARIO`] from the installation's map.
-    pub fn create(&self, root: &Path) -> Result<Pair, String> {
+    /// Makes a new game of [`SCENARIO`] from the installation's map: with
+    /// costs, or a sandbox, where building is free.
+    pub fn create(&self, root: &Path, costs: bool) -> Result<Pair, String> {
         fs::create_dir_all(&self.dir).map_err(|error| {
             format!(
                 "The folder for saved games, {}, cannot be made: {error}.",
@@ -298,6 +306,7 @@ impl Shelf {
                 map: SCENARIO.to_string(),
                 months: MONTHS,
                 seed: SEED,
+                costs,
             },
         });
         if !pair.checkpoint.is_file() || !pair.log.is_file() {
@@ -443,6 +452,8 @@ pub fn prepare(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
     New,
+    /// A new game where building is free.
+    Sandbox,
     /// Continue the chosen game.
     Continue,
     /// Choose a game, by its place in the list.
@@ -468,7 +479,7 @@ pub struct Placed {
 /// [`Launcher::open`] does it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Choice {
-    New,
+    New { costs: bool },
     Continue(usize),
 }
 
@@ -507,9 +518,10 @@ const PAGE: usize = 5;
 /// The layout, in pixels of the 800 × 600 window: `[x, y, w, h]`. The
 /// column stands between the two windows of the original's menu.
 const NEW: [i64; 4] = [222, 128, 356, 50];
-const CONTINUE: [i64; 4] = [222, 182, 356, 50];
-const PANEL: [i64; 4] = [222, 238, 356, 298];
-const ROWS_TOP: i64 = 266;
+const SANDBOX: [i64; 4] = [222, 182, 356, 50];
+const CONTINUE: [i64; 4] = [222, 236, 356, 50];
+const PANEL: [i64; 4] = [222, 292, 356, 244];
+const ROWS_TOP: i64 = 320;
 const ROW: i64 = 22;
 const QUIT: [i64; 4] = [300, 542, 200, 44];
 const MARGIN: i64 = 10;
@@ -637,7 +649,14 @@ impl Launcher {
                 Target::New,
                 NEW,
                 &format!("New {SCENARIO}"),
-                "From January 1840. Saved games are kept".to_string(),
+                "Track, stations and trains cost money".to_string(),
+                ready,
+            ),
+            placed(
+                Target::Sandbox,
+                SANDBOX,
+                "New sandbox",
+                format!("{SCENARIO} with free building"),
                 ready,
             ),
             placed(
@@ -717,7 +736,8 @@ impl Launcher {
             self.failure = None;
         }
         match target {
-            Target::New => self.opening = Some(Choice::New),
+            Target::New => self.opening = Some(Choice::New { costs: true }),
+            Target::Sandbox => self.opening = Some(Choice::New { costs: false }),
             Target::Continue => self.opening = self.chosen.map(Choice::Continue),
             Target::Game(index) => self.chosen = Some(index),
             Target::Newer => self.first = self.first.saturating_sub(PAGE),
@@ -735,7 +755,7 @@ impl Launcher {
         match self.start(choice, play) {
             Ok(started) => Some(started),
             Err(failure) => {
-                if choice == Choice::New {
+                if matches!(choice, Choice::New { .. }) {
                     self.list();
                 }
                 self.failure = Some(failure);
@@ -747,11 +767,11 @@ impl Launcher {
     fn start(&self, choice: Choice, play: Play) -> Result<Started, String> {
         let root = self.root.clone()?;
         let pair = match choice {
-            Choice::New => self
+            Choice::New { costs } => self
                 .shelf
                 .as_ref()
                 .ok_or("There is no folder for saved games.")?
-                .create(&root)?,
+                .create(&root, costs)?,
             Choice::Continue(index) => self
                 .games
                 .get(index)
@@ -789,9 +809,8 @@ impl Launcher {
         }
         match self.chosen() {
             None => (
-                format!(
-                    "New {SCENARIO} starts paused, with its briefing. Quitting saves the game."
-                ),
+                "A new game starts paused, in January 1840, with its briefing. Quitting saves it."
+                    .to_string(),
                 INK,
             ),
             Some(Game {
@@ -871,7 +890,8 @@ impl Launcher {
     fn draw_opening(&self, frame: &mut Frame, choice: Choice) {
         self.felt(frame, self.place([222, 230, 356, 120]));
         let what = match choice {
-            Choice::New => format!("A new {SCENARIO}"),
+            Choice::New { costs: true } => format!("A new {SCENARIO}"),
+            Choice::New { costs: false } => format!("A new {SCENARIO} sandbox"),
             Choice::Continue(index) => match self.games.get(index) {
                 Some(Game {
                     about: Ok(about), ..

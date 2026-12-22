@@ -29,6 +29,10 @@ pub trait DispatchWorld {
     ) -> Result<(), DispatchRefusal>;
     /// The session's check of a `RemoveLastBuild`.
     fn check_undo(&self) -> Result<(), UndoRefusal>;
+    /// The session's check of a `BuyTrain`: the names, unless it has prices.
+    fn check_buy(&self, locomotive: &str, cars: &[String]) -> Result<(), BuyRefusal> {
+        engine::session::check_purchase(locomotive, cars)
+    }
 }
 
 impl DispatchWorld for Session {
@@ -51,6 +55,10 @@ impl DispatchWorld for Session {
 
     fn check_undo(&self) -> Result<(), UndoRefusal> {
         Session::check_undo(self)
+    }
+
+    fn check_buy(&self, locomotive: &str, cars: &[String]) -> Result<(), BuyRefusal> {
+        Session::check_buy(self, locomotive, cars)
     }
 }
 
