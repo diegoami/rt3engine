@@ -112,10 +112,16 @@ The [save-entry report](docs/evidence/save-entry-v1.md) lists the
 reconstructed fields, fixture requirements and simulation limits. The
 [observer notes](docs/evidence/observer-v1.md) describe what the page shows.
 
-**4. The native window.** `cargo run --release -p rt3play` shows the
-committed synthetic scenario without an installation. Press `V` to switch
-between 3D and 2D. To start *Go West!* with your installation, see the
-[steps for a Windows run](docs/evidence/m10-windows-run.md#how-to-play-go-west-from-its-start-claims-c4-to-c7).
+**4. Play *Go West!* in the native window.** Build once with `cargo build
+--release -p rt3play`. Then, on Windows, drop your Railroad Tycoon 3 folder
+on `tools\play.cmd`; from then on, double-click `tools\play.cmd` (right-click
+it, *Send to*, *Desktop* for an icon). On Linux, run
+`target/release/rt3play --path "<the game's folder>"` once, then
+`target/release/rt3play`. The launcher's three buttons start a new game,
+continue a saved one and quit; quitting a game saves it.
+[How it works](docs/evidence/ui-launch-v1.md). `rt3play --demo` shows the
+committed synthetic scenario without an installation, and `rt3play --help`
+lists the rest.
 
 ## Install on a new computer
 

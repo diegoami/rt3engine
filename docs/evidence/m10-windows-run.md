@@ -243,6 +243,10 @@ owner's own look is claim C9.
 
 ## How to play *Go West!* from its start (claims C4 to C7)
 
+The mouse alone starts and continues this game since
+[ui-launch-v1.md](ui-launch-v1.md): double-click `tools\play.cmd`. The
+commands below still work.
+
 Written 2026-12-17 for the owner's play (claim C9, not claimed here); the
 commit to build is the one named in the milestone report. Build as above,
 then make a pair from the map, with no save, and open it:

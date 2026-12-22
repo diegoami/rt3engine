@@ -34,6 +34,7 @@ pub mod chrome;
 pub mod clock;
 pub mod host;
 mod landmarks;
+pub mod launch;
 mod overlay;
 pub mod railway;
 pub mod skin;

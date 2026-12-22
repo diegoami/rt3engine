@@ -42,6 +42,10 @@ Two halves in one crate, `crates/rt3play`:
 rt3play [--scenario <file>] [--size <width>x<height>] [--screenshot <output.png>] [--frames <n>]
 ```
 
+(Since [ui-launch-v1.md](ui-launch-v1.md), `rt3play` without a scenario or a
+pair opens the launcher, and `--demo` shows the committed scenario. The
+runs recorded below without `--scenario` are reproduced with `--demo`.)
+
 With no `--scenario` it shows the committed C4 scenario, at the
 scenario's centre and zoom, in an 800 × 600 window (the original game's
 `engine.cfg` size). `--screenshot` writes the first frame shown as a PNG

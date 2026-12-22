@@ -1,0 +1,21 @@
+@echo off
+rem Opens rt3engine's launcher: New Go West!, Continue and Quit.
+rem Double-click it. The first time, drop the folder of your Railroad
+rem Tycoon 3 (the one with RT3.exe) on it instead: it is remembered.
+rem This console holds the program's messages; it closes with the game.
+setlocal
+title rt3engine
+set "GAME=%~dp0..\target\release\rt3play.exe"
+if exist "%~dp0rt3play.exe" set "GAME=%~dp0rt3play.exe"
+if not exist "%GAME%" (
+  echo rt3play.exe is not built yet. In the repository's folder run:
+  echo   cargo build --release -p rt3play
+  pause
+  exit /b 1
+)
+if "%~1"=="" (
+  "%GAME%"
+) else (
+  "%GAME%" --path "%~1"
+)
+if errorlevel 1 pause

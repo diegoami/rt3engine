@@ -26,7 +26,9 @@ from Xlib.ext import xtest
 NUMBER = ":97"
 
 
-def click(screen, x, y, hold=0.12):
+def click(screen, x, y, hold=0.12, between=0.6):
+    """One click at a person's pace: Route holds the window for some tenths of
+    a second, and a press and release inside that time are not seen."""
     xtest.fake_input(screen, X.MotionNotify, x=int(x), y=int(y))
     screen.sync()
     time.sleep(hold)
@@ -35,7 +37,7 @@ def click(screen, x, y, hold=0.12):
     time.sleep(hold)
     xtest.fake_input(screen, X.ButtonRelease, 1)
     screen.sync()
-    time.sleep(hold)
+    time.sleep(between)
 
 
 def capture(env, path):

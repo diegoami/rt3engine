@@ -1,0 +1,1031 @@
+//! What a double-clicked icon opens (P1, #337): the player's saved games,
+//! and the screen that starts a new *Go West!* or continues one of them
+//! with the mouse. Nothing here opens a window. The binary shows
+//! [`Launcher::draw`]'s frame and hands its polls to [`Launcher::route`];
+//! the tests do the same.
+//!
+//! A game is a checkpoint and log pair as `rt3ctl sim session init --map`
+//! makes it, in the player's own directory:
+//!
+//! ```text
+//! go-west-003.json            the checkpoint
+//! go-west-003.orders.jsonl    its log
+//! go-west-003.note            what the screen says about it
+//! installation.txt            the game folder, remembered
+//! ```
+//!
+//! The note is a convenience: it holds the digests of the two files it
+//! describes, and one that does not match them is not believed. The pair
+//! is then opened to see what it is. Neither changes the pair.
+
+use std::collections::BTreeSet;
+use std::ffi::OsString;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::SystemTime;
+
+use engine::session::{Outcome, Session};
+use raster2d::{Frame, Rgb};
+use rt3_kit::save::sha256;
+use rt3ctl::session_cmd::{self, Action, SessionCommand, SessionStore};
+
+use crate::chrome::{Chrome, Rect};
+use crate::skin::{Board, Face, Skin};
+use crate::{store, text, window, Poll, Projection, SessionHost};
+
+/// The scenario the launcher starts, by its map's name.
+pub const SCENARIO: &str = "Go West!";
+/// The months a new game may run: past the end of 1866, the bronze year,
+/// from January 1840, with years to go on playing.
+pub const MONTHS: u32 = 400;
+const SEED: u64 = 7;
+const STEM: &str = "go-west-";
+const LOG: &str = ".orders.jsonl";
+const NOTE_FORMAT: &str = "rt3play saved game note 1";
+/// The file beside the saves that remembers the installation's folder.
+pub const REMEMBERED: &str = "installation.txt";
+
+/// Where the player's games are kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shelf {
+    dir: PathBuf,
+    /// The directory as the screen names it.
+    shown: String,
+}
+
+/// What a game is, for the player.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct About {
+    pub scenario: String,
+    /// `January 1840`.
+    pub date: String,
+    /// `medal pending`, `gold medal won`, `scenario lost`.
+    pub outcome: String,
+    pub orders: usize,
+}
+
+impl About {
+    pub fn of(session: &Session) -> About {
+        About {
+            scenario: session.world().map_name.trim_end_matches(".gmp").into(),
+            date: match session.date() {
+                Some(date) => date.to_string(),
+                None => format!("month {}", session.month()),
+            },
+            outcome: match (session.objective(), session.outcome()) {
+                (None, _) => "no medal to win".to_string(),
+                (_, Outcome::Pending) => "medal pending".to_string(),
+                (_, Outcome::Medal { medal, .. }) => format!("{} medal won", medal.name()),
+                (_, Outcome::Lost { .. }) => "scenario lost".to_string(),
+            },
+            orders: session.orders().len(),
+        }
+    }
+
+    /// `Go West!, January 1840, medal pending`.
+    pub fn words(&self) -> String {
+        format!("{}, {}, {}", self.scenario, self.date, self.outcome)
+    }
+}
+
+/// A saved game's files.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pair {
+    pub checkpoint: PathBuf,
+    pub log: PathBuf,
+    note: PathBuf,
+    /// The checkpoint's name without its ending.
+    pub name: String,
+}
+
+impl Pair {
+    fn new(dir: &Path, name: &str) -> Pair {
+        Pair {
+            checkpoint: dir.join(format!("{name}.json")),
+            log: dir.join(format!("{name}{LOG}")),
+            note: dir.join(format!("{name}.note")),
+            name: name.to_string(),
+        }
+    }
+
+    /// The digests of the pair's files as they are now.
+    fn digests(&self) -> Option<[String; 2]> {
+        let digest = |path: &Path| {
+            let bytes = fs::read(path).ok()?;
+            Some(sha256(&bytes).iter().map(|b| format!("{b:02x}")).collect())
+        };
+        Some([digest(&self.checkpoint)?, digest(&self.log)?])
+    }
+
+    /// Writes down what the game is, beside its pair, as `session` was just
+    /// kept there.
+    pub fn note(&self, session: &Session) -> Result<(), String> {
+        self.write_note(&About::of(session))
+    }
+
+    fn write_note(&self, about: &About) -> Result<(), String> {
+        let [checkpoint, log] = self.digests().ok_or("the saved game cannot be read")?;
+        let text = format!(
+            "{NOTE_FORMAT}\n{checkpoint}\n{log}\n{}\n{}\n{}\n{}\n",
+            about.scenario, about.date, about.outcome, about.orders
+        );
+        fs::write(&self.note, text).map_err(|error| error.to_string())
+    }
+
+    /// The note, if it describes the pair as it is.
+    fn noted(&self) -> Option<About> {
+        let text = fs::read_to_string(&self.note).ok()?;
+        let lines: Vec<&str> = text.lines().collect();
+        let &[format, checkpoint, log, scenario, date, outcome, orders] = lines.as_slice() else {
+            return None;
+        };
+        let now = self.digests()?;
+        if format != NOTE_FORMAT || [checkpoint, log] != [now[0].as_str(), now[1].as_str()] {
+            return None;
+        }
+        Some(About {
+            scenario: scenario.to_string(),
+            date: date.to_string(),
+            outcome: outcome.to_string(),
+            orders: orders.parse().ok()?,
+        })
+    }
+
+    /// What the game is: its note, else what opening it says. Opening a
+    /// pair checks it and writes nothing to it.
+    fn about(&self, root: Option<&Path>) -> Result<About, String> {
+        if let Some(about) = self.noted() {
+            return Ok(about);
+        }
+        let root = root.ok_or("It can be read once the installation is found.")?;
+        let opened = SessionStore::open(
+            self.checkpoint.clone(),
+            self.log.clone(),
+            Some(root.to_path_buf()),
+        )
+        .map_err(|refusal| explain(&refusal.to_string()))?;
+        let about = About::of(&opened.session);
+        // Best effort: without a note the pair is opened again next time.
+        let _ = self.write_note(&about);
+        Ok(about)
+    }
+}
+
+/// A saved game on the screen: what it is, or why it cannot be opened.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Game {
+    pub pair: Pair,
+    pub about: Result<About, String>,
+}
+
+impl Shelf {
+    pub fn new(dir: PathBuf, shown: String) -> Shelf {
+        Shelf { dir, shown }
+    }
+
+    /// The player's directory: `RT3_SAVES`, else `%APPDATA%` on Windows,
+    /// else `$XDG_DATA_HOME` or `~/.local/share`. `None` when none is set.
+    pub fn find(windows: bool, get: impl Fn(&str) -> Option<OsString>) -> Option<Shelf> {
+        let set = |name: &str| get(name).filter(|value| !value.is_empty());
+        if let Some(dir) = set("RT3_SAVES").map(PathBuf::from) {
+            let shown = dir.display().to_string();
+            return Some(Shelf { dir, shown });
+        }
+        let under = |base: PathBuf, shown: &str| Shelf {
+            dir: base.join("rt3engine").join("saves"),
+            shown: if windows {
+                format!("{shown}\\rt3engine\\saves")
+            } else {
+                format!("{shown}/rt3engine/saves")
+            },
+        };
+        if windows {
+            return set("APPDATA").map(|base| under(base.into(), "%APPDATA%"));
+        }
+        // A relative XDG directory is to be ignored, by its specification.
+        set("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .filter(|base| base.is_absolute())
+            .map(|base| under(base, "$XDG_DATA_HOME"))
+            .or_else(|| {
+                set("HOME")
+                    .map(|home| under(PathBuf::from(home).join(".local/share"), "~/.local/share"))
+            })
+    }
+
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    fn names(&self) -> BTreeSet<String> {
+        fs::read_dir(&self.dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .collect()
+    }
+
+    /// The saved games, the most recently saved first. A checkpoint without
+    /// its log is listed too: it is a game that cannot be opened.
+    fn pairs(&self) -> Vec<Pair> {
+        let mut found: Vec<(SystemTime, Pair)> = self
+            .names()
+            .iter()
+            .filter(|name| !name.starts_with('.'))
+            .filter_map(|name| name.strip_suffix(".json"))
+            .map(|name| Pair::new(&self.dir, name))
+            .map(|pair| {
+                let saved = fs::metadata(&pair.checkpoint)
+                    .and_then(|metadata| metadata.modified())
+                    .unwrap_or(SystemTime::UNIX_EPOCH);
+                (saved, pair)
+            })
+            .collect();
+        found.sort_by(|(a, x), (b, y)| b.cmp(a).then_with(|| y.name.cmp(&x.name)));
+        found.into_iter().map(|(_, pair)| pair).collect()
+    }
+
+    pub fn games(&self, root: Option<&Path>) -> Vec<Game> {
+        self.pairs()
+            .into_iter()
+            .map(|pair| Game {
+                about: pair.about(root),
+                pair,
+            })
+            .collect()
+    }
+
+    /// The files of the next new game: a number past every number in use,
+    /// by any file, so that nothing that is there is ever written over.
+    pub fn next_pair(&self) -> Pair {
+        let last = self
+            .names()
+            .iter()
+            .filter_map(|name| {
+                let digits: String = name
+                    .trim_start_matches('.')
+                    .strip_prefix(STEM)?
+                    .chars()
+                    .take_while(char::is_ascii_digit)
+                    .collect();
+                digits.parse::<u32>().ok()
+            })
+            .max()
+            .unwrap_or(0);
+        Pair::new(&self.dir, &format!("{STEM}{:03}", last.saturating_add(1)))
+    }
+
+    /// Makes a new game of [`SCENARIO`] from the installation's map.
+    pub fn create(&self, root: &Path) -> Result<Pair, String> {
+        fs::create_dir_all(&self.dir).map_err(|error| {
+            format!(
+                "The folder for saved games, {}, cannot be made: {error}.",
+                self.shown
+            )
+        })?;
+        let pair = self.next_pair();
+        // The session's own initialization, which refuses to replace a file.
+        // It says why it failed on the console only, and its exit code cannot
+        // be compared, so the files it leaves tell.
+        let _ = session_cmd::run(SessionCommand {
+            checkpoint: pair.checkpoint.clone(),
+            log: pair.log.clone(),
+            path: Some(root.to_path_buf()),
+            json: false,
+            action: Action::InitMap {
+                map: SCENARIO.to_string(),
+                months: MONTHS,
+                seed: SEED,
+            },
+        });
+        if !pair.checkpoint.is_file() || !pair.log.is_file() {
+            return Err(format!(
+                "The new game could not be made. Check that {} can be written to and that the \
+                 installation's map {SCENARIO} is whole.",
+                self.shown
+            ));
+        }
+        Ok(pair)
+    }
+
+    /// The installation: `--path`, else `RT3_HOME`, else the folder
+    /// remembered beside the saves. The first that is named is used; the
+    /// error is for the player, and names what to change.
+    pub fn installation(
+        &self,
+        explicit: Option<&Path>,
+        home: Option<OsString>,
+    ) -> Result<PathBuf, String> {
+        let file = self.dir.join(REMEMBERED);
+        let remembered = || {
+            let text = fs::read_to_string(&file).ok()?;
+            let line = text.trim_start_matches('\u{feff}').lines().next()?.trim();
+            let line = line.trim_matches('"');
+            (!line.is_empty()).then(|| PathBuf::from(line))
+        };
+        let home = home.filter(|value| !value.is_empty()).map(PathBuf::from);
+        let (root, named) = if let Some(path) = explicit {
+            (path.to_path_buf(), "The folder given with --path")
+        } else if let Some(home) = home {
+            (home, "The folder in RT3_HOME")
+        } else if let Some(root) = remembered() {
+            (root, "The remembered folder")
+        } else {
+            return Err(format!(
+                "Railroad Tycoon 3 was not found. {}",
+                self.how_to_configure()
+            ));
+        };
+        if !root.join("maps").join(format!("{SCENARIO}.gmp")).is_file() {
+            return Err(format!(
+                "{named} has no map {SCENARIO} in it. {}",
+                self.how_to_configure()
+            ));
+        }
+        let root = std::path::absolute(&root).unwrap_or(root);
+        // The next start from an icon has no --path and no RT3_HOME.
+        if explicit.is_some() || remembered().is_none() {
+            if let Some(text) = root.to_str() {
+                let _ = fs::create_dir_all(&self.dir)
+                    .and_then(|()| fs::write(&file, format!("{text}\n")));
+            }
+        }
+        Ok(root)
+    }
+
+    fn how_to_configure(&self) -> String {
+        let first = if cfg!(windows) {
+            "Drop the game's folder (the one with RT3.exe) on tools\\play.cmd"
+        } else {
+            "Start rt3play once with --path and the game's folder"
+        };
+        format!(
+            "{first}, or write its path in the file {REMEMBERED} in {}, or set RT3_HOME. Then \
+             start again.",
+            self.shown
+        )
+    }
+}
+
+/// A refusal to open a pair, in words for the player.
+pub fn explain(refusal: &str) -> String {
+    let words = if refusal.contains("another rt3ctl command is updating") {
+        return "This game is open in another window or program. Close it there, then choose \
+                Continue again."
+            .to_string();
+    } else if refusal.starts_with("CheckpointCorrupt") {
+        "This game's saved file is damaged and cannot be opened."
+    } else if refusal.starts_with("CheckpointVersion") {
+        "This game was saved by another version of rt3engine."
+    } else if refusal.starts_with("LogMismatch") && refusal.contains("sim session recover") {
+        "The program stopped while an order was being saved. The command rt3ctl sim session \
+         recover finishes it."
+    } else if refusal.starts_with("LogMismatch") {
+        "This game's list of orders is missing or was changed, so it cannot be opened."
+    } else if refusal.starts_with("MapMismatch") {
+        "This game was started from a file that is gone or has changed since."
+    } else if refusal.starts_with("InstallMissing") {
+        "The installation does not have this game's map."
+    } else if refusal.contains("cannot create the lock file") {
+        "The folder for saved games cannot be written to."
+    } else {
+        return format!("This game cannot be opened: {refusal}");
+    };
+    format!("{words} Its files were left as they are.")
+}
+
+/// How a chosen game is played.
+#[derive(Debug, Clone, Copy)]
+pub struct Play {
+    pub width: u32,
+    pub height: u32,
+    pub projection: Projection,
+    /// The declared boxes instead of the installation's models.
+    pub boxes: bool,
+}
+
+/// Opens a pair for the window: its controls, with the session's map, and
+/// its host. A fresh scenario opens with its briefing.
+pub fn prepare(
+    checkpoint: PathBuf,
+    log: PathBuf,
+    root: Option<PathBuf>,
+    skin: Rc<Skin>,
+    play: Play,
+) -> Result<(Chrome, SessionHost), String> {
+    let mut chrome = Chrome::new(play.width, play.height).with_skin(Rc::clone(&skin));
+    let viewport = chrome.viewport();
+    let open = if play.boxes {
+        store::open_declared
+    } else {
+        store::open
+    };
+    let host = open(
+        checkpoint,
+        log,
+        root,
+        window::opening_view,
+        viewport.w as u32,
+        viewport.h as u32,
+    )?
+    .with_projection(play.projection)
+    .with_skin(skin);
+    chrome.show_map(host.terrain(), &host.objective_towns());
+    if host.session().objective().is_some() && host.orders().is_empty() {
+        chrome.open_briefing();
+    }
+    Ok((chrome, host))
+}
+
+/// A target of the launcher's screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Target {
+    New,
+    /// Continue the chosen game.
+    Continue,
+    /// Choose a game, by its place in the list.
+    Game(usize),
+    /// Turn the list's page.
+    Newer,
+    Older,
+    Quit,
+}
+
+/// A target as it is placed and drawn.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Placed {
+    pub target: Target,
+    pub rect: Rect,
+    pub label: String,
+    /// The second line of a large button.
+    pub detail: String,
+    pub enabled: bool,
+}
+
+/// What the player started: the window has to say so, and draw it, before
+/// [`Launcher::open`] does it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Choice {
+    New,
+    Continue(usize),
+}
+
+/// A game opened for play.
+pub struct Started {
+    pub chrome: Chrome,
+    pub host: SessionHost,
+    /// The pair, for its note.
+    pub pair: Pair,
+}
+
+/// The launcher's screen.
+pub struct Launcher {
+    width: u32,
+    height: u32,
+    skin: Rc<Skin>,
+    board: Board,
+    shelf: Option<Shelf>,
+    root: Result<PathBuf, String>,
+    games: Vec<Game>,
+    /// The game Continue opens.
+    chosen: Option<usize>,
+    /// The first game of the list's page.
+    first: usize,
+    /// Why the last choice failed.
+    failure: Option<String>,
+    opening: Option<Choice>,
+    quitting: bool,
+    hover: Option<Target>,
+    /// What the held press began on; the outer `Some` is a held press.
+    pressed: Option<Option<Target>>,
+}
+
+/// The games on a page of the list.
+const PAGE: usize = 5;
+/// The layout, in pixels of the 800 × 600 window: `[x, y, w, h]`. The
+/// column stands between the two windows of the original's menu.
+const NEW: [i64; 4] = [222, 128, 356, 50];
+const CONTINUE: [i64; 4] = [222, 182, 356, 50];
+const PANEL: [i64; 4] = [222, 238, 356, 298];
+const ROWS_TOP: i64 = 266;
+const ROW: i64 = 22;
+const QUIT: [i64; 4] = [300, 542, 200, 44];
+const MARGIN: i64 = 10;
+
+const INK: Rgb = [238, 236, 214];
+const NOTE: Rgb = [255, 222, 130];
+const REFUSED: Rgb = [255, 132, 116];
+const DARK: Rgb = [38, 28, 12];
+const WOOD: Rgb = [64, 38, 26];
+const WOOD_EDGE: Rgb = [28, 16, 10];
+const FELT: Rgb = [24, 78, 48];
+const FELT_DARK: Rgb = [14, 52, 32];
+const FELT_PALE: Rgb = [40, 104, 66];
+const BRASS: Rgb = [214, 192, 112];
+const BRASS_DOWN: Rgb = [170, 146, 74];
+
+/// The original's menu wood with its two windows, and its blank buttons:
+/// the pressed one, and two at rest.
+const BACKGROUND: (&str, usize) = ("Setup_Background.imb", 0);
+const BUTTONS: &str = "Setup_Buttons.imb";
+const BUTTON_DOWN: usize = 1;
+const BUTTON_UP: usize = 3;
+
+impl Launcher {
+    /// The screen for the player's games in `shelf`, or for no directory at
+    /// all. Games without a note are opened to see what they are, so the
+    /// caller shows something first.
+    pub fn new(
+        (width, height): (u32, u32),
+        skin: Rc<Skin>,
+        shelf: Option<Shelf>,
+        root: Result<PathBuf, String>,
+    ) -> Launcher {
+        let mut launcher = Launcher {
+            width,
+            height,
+            skin,
+            board: Board::of(width, height),
+            shelf,
+            root,
+            games: Vec::new(),
+            chosen: None,
+            first: 0,
+            failure: None,
+            opening: None,
+            quitting: false,
+            hover: None,
+            pressed: None,
+        };
+        launcher.list();
+        launcher
+    }
+
+    /// Reads the games again. The newest that can be opened is chosen, else
+    /// the newest.
+    fn list(&mut self) {
+        let root = self.root.as_deref().ok();
+        self.games = self
+            .shelf
+            .as_ref()
+            .map(|shelf| shelf.games(root))
+            .unwrap_or_default();
+        self.chosen = self
+            .games
+            .iter()
+            .position(|game| game.about.is_ok())
+            .or((!self.games.is_empty()).then_some(0));
+        self.first = self.chosen.map_or(0, |index| index / PAGE * PAGE);
+    }
+
+    pub fn games(&self) -> &[Game] {
+        &self.games
+    }
+
+    pub fn chosen(&self) -> Option<&Game> {
+        self.games.get(self.chosen?)
+    }
+
+    pub fn quitting(&self) -> bool {
+        self.quitting
+    }
+
+    /// What was started and is still to be opened.
+    pub fn opening(&self) -> Option<Choice> {
+        self.opening
+    }
+
+    /// Window pixels of a layout rectangle: the 4:3 board in the middle.
+    fn place(&self, [x, y, w, h]: [i64; 4]) -> Rect {
+        let scale = self.board.w / 800.0;
+        let left = (f64::from(self.width) - self.board.w) / 2.0;
+        let top = (f64::from(self.height) - self.board.h) / 2.0;
+        let at = |from: f64, v: i64| (from + v as f64 * scale).round() as i64;
+        let (x0, y0) = (at(left, x), at(top, y));
+        Rect {
+            x: x0,
+            y: y0,
+            w: at(left, x + w) - x0,
+            h: at(top, y + h) - y0,
+        }
+    }
+
+    /// Every target that is shown, as it is drawn and hit.
+    pub fn targets(&self) -> Vec<Placed> {
+        if self.opening.is_some() {
+            return Vec::new();
+        }
+        let ready = self.root.is_ok() && self.shelf.is_some();
+        let placed = |target, rect, label: &str, detail: String, enabled| Placed {
+            target,
+            rect: self.place(rect),
+            label: label.to_string(),
+            detail,
+            enabled,
+        };
+        let continued = match self.chosen() {
+            None => "No saved game yet".to_string(),
+            Some(Game {
+                about: Ok(about), ..
+            }) => about.words(),
+            Some(game) => format!("{} cannot be opened", game.pair.name),
+        };
+        let mut targets = vec![
+            placed(
+                Target::New,
+                NEW,
+                &format!("New {SCENARIO}"),
+                "From January 1840. Saved games are kept".to_string(),
+                ready,
+            ),
+            placed(
+                Target::Continue,
+                CONTINUE,
+                "Continue",
+                continued,
+                ready && self.chosen.is_some(),
+            ),
+        ];
+        for (row, index) in (self.first..self.games.len()).take(PAGE).enumerate() {
+            let game = &self.games[index];
+            let (label, detail) = match &game.about {
+                Ok(about) => (
+                    format!("{}, {}", about.scenario, about.date),
+                    about.outcome.clone(),
+                ),
+                Err(_) => (game.pair.name.clone(), "cannot be opened".to_string()),
+            };
+            let rect = [PANEL[0] + 4, ROWS_TOP + row as i64 * ROW, PANEL[2] - 8, ROW];
+            targets.push(placed(Target::Game(index), rect, &label, detail, true));
+        }
+        let turn = |right: i64| [PANEL[0] + PANEL[2] - right, PANEL[1] + 4, 62, 22];
+        if self.first > 0 {
+            targets.push(placed(
+                Target::Newer,
+                turn(134),
+                "Newer",
+                String::new(),
+                true,
+            ));
+        }
+        if self.first + PAGE < self.games.len() {
+            targets.push(placed(
+                Target::Older,
+                turn(68),
+                "Older",
+                String::new(),
+                true,
+            ));
+        }
+        targets.push(placed(Target::Quit, QUIT, "Quit", String::new(), true));
+        targets
+    }
+
+    pub fn rect_of(&self, target: Target) -> Option<Rect> {
+        self.targets()
+            .into_iter()
+            .find(|placed| placed.target == target)
+            .map(|placed| placed.rect)
+    }
+
+    /// Answers a poll of the window: a click is a press and a release over
+    /// the same target. While a game is being opened nothing is clicked.
+    pub fn route(&mut self, poll: &Poll) {
+        let targets = self.targets();
+        let over = poll.pointer.position.and_then(|(x, y)| {
+            targets
+                .iter()
+                .filter(|placed| placed.enabled)
+                .find(|placed| placed.rect.contains(f64::from(x), f64::from(y)))
+                .map(|placed| placed.target)
+        });
+        self.hover = over;
+        if poll.pointer.primary {
+            self.pressed.get_or_insert(over);
+            return;
+        }
+        // A click ends over the target it began on.
+        let Some(target) = self.pressed.take().flatten() else {
+            return;
+        };
+        if over != Some(target) {
+            return;
+        }
+        if !matches!(target, Target::Newer | Target::Older) {
+            self.failure = None;
+        }
+        match target {
+            Target::New => self.opening = Some(Choice::New),
+            Target::Continue => self.opening = self.chosen.map(Choice::Continue),
+            Target::Game(index) => self.chosen = Some(index),
+            Target::Newer => self.first = self.first.saturating_sub(PAGE),
+            Target::Older => self.first += PAGE,
+            Target::Quit => self.quitting = true,
+        }
+    }
+
+    /// Does what was started, once the window has shown that it is being
+    /// done: `None` when nothing was, or when it failed, which the screen
+    /// then explains. A pair that cannot be opened stays as it is.
+    pub fn open(&mut self, play: Play) -> Option<Started> {
+        let choice = self.opening.take()?;
+        self.pressed = None;
+        match self.start(choice, play) {
+            Ok(started) => Some(started),
+            Err(failure) => {
+                if choice == Choice::New {
+                    self.list();
+                }
+                self.failure = Some(failure);
+                None
+            }
+        }
+    }
+
+    fn start(&self, choice: Choice, play: Play) -> Result<Started, String> {
+        let root = self.root.clone()?;
+        let pair = match choice {
+            Choice::New => self
+                .shelf
+                .as_ref()
+                .ok_or("There is no folder for saved games.")?
+                .create(&root)?,
+            Choice::Continue(index) => self
+                .games
+                .get(index)
+                .ok_or("There is no such game.")?
+                .pair
+                .clone(),
+        };
+        let (chrome, host) = prepare(
+            pair.checkpoint.clone(),
+            pair.log.clone(),
+            Some(root),
+            Rc::clone(&self.skin),
+            play,
+        )
+        .map_err(|refusal| explain(&refusal))?;
+        // Best effort: without a note the next start opens the pair to see.
+        let _ = pair.note(host.session());
+        Ok(Started { chrome, host, pair })
+    }
+
+    /// What the panel says under the list, and in which ink.
+    pub fn words(&self) -> (String, Rgb) {
+        if self.shelf.is_none() {
+            return (
+                "There is no folder for saved games. Set RT3_SAVES to one, then start again."
+                    .to_string(),
+                REFUSED,
+            );
+        }
+        if let Err(missing) = &self.root {
+            return (missing.clone(), NOTE);
+        }
+        if let Some(failure) = &self.failure {
+            return (failure.clone(), REFUSED);
+        }
+        match self.chosen() {
+            None => (
+                format!(
+                    "New {SCENARIO} starts paused, with its briefing. Quitting saves the game."
+                ),
+                INK,
+            ),
+            Some(Game {
+                about: Err(why), ..
+            }) => (why.clone(), REFUSED),
+            Some(Game {
+                pair,
+                about: Ok(about),
+            }) => (
+                format!(
+                    "This game has {} order{} and is kept as {}. Continue opens it paused, as it \
+                     was saved. A new game never replaces it.",
+                    about.orders,
+                    if about.orders == 1 { "" } else { "s" },
+                    pair.name
+                ),
+                INK,
+            ),
+        }
+    }
+
+    /// The screen's frame.
+    pub fn draw(&self) -> Frame {
+        let mut frame = Frame::new(self.width, self.height, WOOD);
+        let size = Some((i64::from(self.width), i64::from(self.height)));
+        if !self
+            .skin
+            .image(&mut frame, &self.board, BACKGROUND, (0, 0), size)
+        {
+            let title = self.place([200, 40, 400, 60]);
+            self.centred(&mut frame, Face::Large, "rt3engine", title, NOTE);
+        }
+        if let Some(choice) = self.opening {
+            self.draw_opening(&mut frame, choice);
+            return frame;
+        }
+        let panel = self.place(PANEL);
+        self.felt(&mut frame, panel);
+        let heading = if self.games.is_empty() {
+            "No saved games"
+        } else {
+            "Saved games, newest first"
+        };
+        let margin = self.place([0, 0, MARGIN, 0]).w;
+        let mut at = self.place([PANEL[0] + MARGIN, PANEL[1] + 6, PANEL[2] - 2 * MARGIN, ROW]);
+        if self.games.len() > PAGE {
+            at.w -= self.place([0, 0, 134, 0]).w;
+        }
+        self.left(&mut frame, Face::Body, heading, at, NOTE);
+        let (words, ink) = self.words();
+        let rows = (self.games.len() - self.first).min(PAGE) as i64;
+        let top = ROWS_TOP + rows * ROW + MARGIN * rows.min(1);
+        let mut line = self.place([
+            PANEL[0] + MARGIN,
+            top,
+            PANEL[2] - 2 * MARGIN,
+            PANEL[1] + PANEL[3] - MARGIN / 2 - top,
+        ]);
+        let (bottom, step) = (line.bottom(), self.skin.line(&self.board, Face::Body));
+        line.h = step;
+        for text in self.wrap(&words, line.w) {
+            if line.bottom() > bottom {
+                break;
+            }
+            self.left(&mut frame, Face::Body, &text, line, ink);
+            line.y += step;
+        }
+        for placed in self.targets() {
+            match placed.target {
+                Target::Game(index) => self.draw_game(&mut frame, &placed, index, margin),
+                _ => self.draw_button(&mut frame, &placed),
+            }
+        }
+        frame
+    }
+
+    fn draw_opening(&self, frame: &mut Frame, choice: Choice) {
+        self.felt(frame, self.place([222, 230, 356, 120]));
+        let what = match choice {
+            Choice::New => format!("A new {SCENARIO}"),
+            Choice::Continue(index) => match self.games.get(index) {
+                Some(Game {
+                    about: Ok(about), ..
+                }) => about.words(),
+                Some(game) => game.pair.name.clone(),
+                None => String::new(),
+            },
+        };
+        let large = self.place([226, 245, 348, 46]);
+        self.centred(frame, Face::Large, "Opening...", large, NOTE);
+        let small = self.place([226, 300, 348, 26]);
+        self.centred(frame, Face::Body, &what, small, INK);
+    }
+
+    fn draw_game(&self, frame: &mut Frame, placed: &Placed, index: usize, margin: i64) {
+        let r = placed.rect;
+        let chosen = self.chosen == Some(index);
+        if chosen {
+            fill(frame, r, FELT_DARK);
+            edge(frame, r, NOTE);
+        } else if self.hover == Some(placed.target) {
+            fill(frame, r, FELT_PALE);
+        }
+        let broken = self.games[index].about.is_err();
+        let ink = match (chosen, broken) {
+            (_, true) => REFUSED,
+            (true, _) => NOTE,
+            _ => INK,
+        };
+        let inner = Rect {
+            x: r.x + margin / 2,
+            w: r.w - margin,
+            ..r
+        };
+        self.left(frame, Face::Body, &placed.label, inner, ink);
+        let w = self.skin.width(&self.board, Face::Body, &placed.detail);
+        let right = Rect {
+            x: inner.right() - w,
+            w,
+            ..r
+        };
+        self.left(frame, Face::Body, &placed.detail, right, ink);
+    }
+
+    fn draw_button(&self, frame: &mut Frame, placed: &Placed) {
+        let r = placed.rect;
+        let down = self.pressed == Some(Some(placed.target)) && self.hover == Some(placed.target);
+        let index = if down { BUTTON_DOWN } else { BUTTON_UP };
+        let size = Some((r.w, r.h));
+        if !self
+            .skin
+            .image(frame, &self.board, (BUTTONS, index), (r.x, r.y), size)
+        {
+            fill(frame, r, if down { BRASS_DOWN } else { BRASS });
+            edge(frame, r, WOOD_EDGE);
+        }
+        let turns = matches!(placed.target, Target::Newer | Target::Older);
+        let face = if turns { Face::Body } else { Face::Large };
+        if placed.detail.is_empty() {
+            self.centred(frame, face, &placed.label, r, DARK);
+        } else {
+            let upper = r.h * 3 / 5;
+            self.centred(frame, face, &placed.label, Rect { h: upper, ..r }, DARK);
+            let lower = Rect {
+                y: r.y + upper - r.h / 10,
+                h: r.h - upper,
+                ..r
+            };
+            self.centred(frame, Face::Body, &placed.detail, lower, DARK);
+        }
+        if !placed.enabled {
+            wash(frame, r, WOOD, 150);
+        } else if self.hover == Some(placed.target) && !down {
+            // Inside the picture's rim and its shadow.
+            let inset = r.h / 10;
+            let lit = Rect {
+                x: r.x + inset / 2,
+                y: r.y + inset / 2,
+                w: r.w - 2 * inset,
+                h: r.h - 2 * inset,
+            };
+            wash(frame, lit, [255, 255, 255], 20);
+        }
+    }
+
+    /// A felt panel with the original's sunk edge.
+    fn felt(&self, frame: &mut Frame, r: Rect) {
+        fill(frame, r, FELT);
+        text::rect(frame, r.x, r.y, r.w, 3, FELT_DARK);
+        text::rect(frame, r.x, r.y, 3, r.h, FELT_DARK);
+        text::rect(frame, r.x, r.bottom() - 2, r.w, 2, FELT_PALE);
+        text::rect(frame, r.right() - 2, r.y, 2, r.h, FELT_PALE);
+    }
+
+    fn centred(&self, frame: &mut Frame, face: Face, words: &str, r: Rect, ink: Rgb) {
+        let spare = r.w - self.skin.width(&self.board, face, words);
+        let shifted = Rect {
+            x: r.x + (spare / 2).max(0),
+            w: r.w - (spare / 2).max(0),
+            ..r
+        };
+        self.left(frame, face, words, shifted, ink);
+    }
+
+    fn left(&self, frame: &mut Frame, face: Face, words: &str, r: Rect, ink: Rgb) {
+        let line = self.skin.line(&self.board, face);
+        let at = (r.x, r.y + (r.h - line) / 2);
+        self.skin
+            .write(frame, &self.board, face, words, at, ink, r.right());
+    }
+
+    /// Words in lines no wider than `room`. A path has no spaces to break
+    /// at, so a word wider than a line is broken where the line is full.
+    fn wrap(&self, words: &str, room: i64) -> Vec<String> {
+        let mut lines = Vec::new();
+        for line in self.skin.wrap(&self.board, Face::Body, words, room) {
+            let mut part = String::new();
+            for letter in line.chars() {
+                part.push(letter);
+                if part.chars().count() > 1
+                    && self.skin.width(&self.board, Face::Body, &part) > room
+                {
+                    part.pop();
+                    lines.push(std::mem::replace(&mut part, letter.to_string()));
+                }
+            }
+            lines.push(part);
+        }
+        lines
+    }
+}
+
+fn fill(frame: &mut Frame, r: Rect, colour: Rgb) {
+    text::rect(frame, r.x, r.y, r.w, r.h, colour);
+}
+
+fn edge(frame: &mut Frame, r: Rect, colour: Rgb) {
+    text::rect(frame, r.x, r.y, r.w, 1, colour);
+    text::rect(frame, r.x, r.bottom() - 1, r.w, 1, colour);
+    text::rect(frame, r.x, r.y, 1, r.h, colour);
+    text::rect(frame, r.right() - 1, r.y, 1, r.h, colour);
+}
+
+/// Mixes a rectangle of the frame toward a colour, by `share` of 256.
+fn wash(frame: &mut Frame, r: Rect, colour: Rgb, share: u32) {
+    let (width, height) = (i64::from(frame.width), i64::from(frame.height));
+    for y in r.y.max(0)..r.bottom().min(height) {
+        for x in r.x.max(0)..r.right().min(width) {
+            let at = ((y * width + x) * 4) as usize;
+            for (channel, over) in colour.into_iter().enumerate() {
+                let under = u32::from(frame.rgba[at + channel]);
+                frame.rgba[at + channel] =
+                    ((under * (256 - share) + u32::from(over) * share) >> 8) as u8;
+            }
+        }
+    }
+}
