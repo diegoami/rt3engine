@@ -20,6 +20,8 @@ const WINDOW_END_TAG: u32 = 2004;
 const TOOLTIP_TAG: u32 = 3000;
 const BAG_TAG: u32 = 3001;
 const WINDOW_BLOCK_BYTES: usize = 49;
+/// The part of a widget's fixed block every kind shares.
+const COMMON_BLOCK_BYTES: usize = 95;
 
 /// A widget's kind word, as the loader switches on it. Names are not given by
 /// the executable; the number and the constructor are.
@@ -140,10 +142,56 @@ pub struct Widget {
     /// parent window (`x + w` and `y + h` stay within 1 in 1,884 of 1,891).
     pub rect: [f32; 4],
     /// The whole fixed block, raw (its first byte after the id repeats the
-    /// kind). Further fields are not decoded.
+    /// kind). [`Widget::images`] reads the kind's image positions from it;
+    /// further fields are not decoded.
     pub block: Vec<u8>,
     /// The kind's trailing blobs, raw, in file order.
     pub trailing: Vec<Vec<u8>>,
+}
+
+/// Which images of its bag a widget draws, as positions in the bag's list
+/// of images (`docs/evidence/ui-widget-art-v1.md`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WidgetImages {
+    /// The image at rest: a button's or a choice's *Up*, or the one picture
+    /// of a kind-`0x4` widget.
+    pub rest: usize,
+    /// A button's or a choice's *Down*, for the kinds that have one.
+    pub down: Option<usize>,
+}
+
+impl Widget {
+    /// The images the widget draws, for the kinds whose block names them:
+    /// `0x1`, `0x4` and `0x20`. `None` for the other kinds and for a widget
+    /// with no bag. The positions follow the 95-byte common block: two
+    /// `u16`, up then down, for a button; one `u16` for a picture; and for
+    /// a choice two `u32`, down at byte 103 and up at byte 107.
+    pub fn images(&self) -> Option<WidgetImages> {
+        self.image_bag.as_ref()?;
+        let word = |at: usize| {
+            let bytes = self.block.get(at..at + 2)?;
+            Some(usize::from(u16::from_le_bytes([bytes[0], bytes[1]])))
+        };
+        let double = |at: usize| {
+            let bytes = self.block.get(at..at + 4)?;
+            usize::try_from(u32::from_le_bytes(bytes.try_into().ok()?)).ok()
+        };
+        Some(match self.kind {
+            WidgetKind::K1 => WidgetImages {
+                rest: word(COMMON_BLOCK_BYTES)?,
+                down: Some(word(COMMON_BLOCK_BYTES + 2)?),
+            },
+            WidgetKind::K4 => WidgetImages {
+                rest: word(COMMON_BLOCK_BYTES)?,
+                down: None,
+            },
+            WidgetKind::K32 => WidgetImages {
+                rest: double(COMMON_BLOCK_BYTES + 12)?,
+                down: Some(double(COMMON_BLOCK_BYTES + 8)?),
+            },
+            _ => return None,
+        })
+    }
 }
 
 /// A parsed window layout.
@@ -373,6 +421,18 @@ mod tests {
         assert_eq!(second.trailing, vec![vec![7, 8]]);
         assert_eq!(second.caption.as_deref(), Some("\u{7}\u{8}"));
         assert_eq!(second.block.len(), 0xa5);
+        // A button's two image positions follow the common block.
+        let mut button = second.clone();
+        button.block[95..99].copy_from_slice(&[12, 0, 13, 0]);
+        assert_eq!(
+            button.images(),
+            Some(WidgetImages {
+                rest: 12,
+                down: Some(13)
+            })
+        );
+        button.image_bag = None;
+        assert_eq!(button.images(), None, "no bag, no image");
     }
 
     #[test]
@@ -489,5 +549,68 @@ mod tests {
             unresolved.is_empty(),
             "image bags no archive holds: {unresolved:?}"
         );
+    }
+
+    /// The positions a widget names are its bag's own: every one is in the
+    /// bag, and wherever the bag's comments call an image *up* or *down*
+    /// (or `dn`), the button's two positions agree with them.
+    #[test]
+    fn the_shipped_widgets_name_images_their_bags_label_up_and_down() {
+        use crate::pk4::Pk4Archive;
+        use std::collections::HashMap;
+
+        let Ok(home) = std::env::var("RT3_HOME") else {
+            eprintln!("RT3_HOME unset; skipping install-backed widget image check");
+            return;
+        };
+        let data = std::path::Path::new(&home).join("Data/2D");
+        let mut bags = HashMap::new();
+        for name in ["rt3_2IMB.PK4", "RT3_CoastToCoast.PK4"] {
+            let archive = Pk4Archive::open(&data.join(name)).expect("archive");
+            for entry in archive.entries() {
+                let name = entry.name.to_ascii_lowercase();
+                if name.ends_with(".imb") {
+                    let bag = crate::imb::parse(&archive.read(entry).unwrap()).expect("a bag");
+                    bags.entry(name).or_insert(bag);
+                }
+            }
+        }
+        let says = |label: &str, words: &[&str]| {
+            label
+                .to_ascii_lowercase()
+                .split(|c: char| !c.is_ascii_alphanumeric())
+                .any(|word| words.contains(&word))
+        };
+        let windows = Pk4Archive::open(&data.join("rt3_2WIN.PK4")).expect("windows");
+        let (mut named, mut labelled) = (0, 0);
+        for entry in windows.entries() {
+            for widget in parse(&windows.read(entry).unwrap()).unwrap().widgets {
+                let Some(images) = widget.images() else {
+                    continue;
+                };
+                let bag = &bags[&widget.image_bag.as_ref().unwrap().to_ascii_lowercase()];
+                named += 1;
+                let label = |index: usize| {
+                    &bag.images
+                        .get(index)
+                        .unwrap_or_else(|| panic!("{} {}: {index}", entry.name, widget.control_id))
+                        .label
+                };
+                let rest = label(images.rest);
+                let Some(down) = images.down.map(label) else {
+                    continue;
+                };
+                if says(rest, &["up"]) || says(down, &["down", "dn"]) {
+                    labelled += 1;
+                    assert!(
+                        says(rest, &["up"]) && says(down, &["down", "dn"]),
+                        "{} {}: {rest:?} / {down:?}",
+                        entry.name,
+                        widget.control_id
+                    );
+                }
+            }
+        }
+        assert_eq!((named, labelled), (976, 321));
     }
 }

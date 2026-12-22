@@ -35,6 +35,7 @@ pub mod clock;
 pub mod host;
 mod landmarks;
 mod overlay;
+pub mod skin;
 pub mod store;
 mod text;
 pub mod window;

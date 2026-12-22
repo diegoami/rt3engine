@@ -1,0 +1,722 @@
+//! The window's art and lettering (U1; `docs/evidence/ui-widget-art-v1.md`):
+//! the original's own window layouts, image bags, textures, fonts and help
+//! texts, read from the installation while the game runs, or nothing at
+//! all. Every drawing call says whether it drew, so that a control whose
+//! art is missing is drawn plainly by its caller and stays usable.
+//!
+//! **The binding of a control** follows the installation's own chain, with
+//! nothing chosen by eye: the window layout (`Game.win`) places a control
+//! by its id and names its image bag and the positions of its images in it
+//! (`rt3_kit::win::Widget::images`); the bag (`GameWindow.imb`) gives each
+//! image's rectangle in a texture; the texture's mip files (`_A.dds`,
+//! `_B.dds`…) give the pixels at the size the window needs; and the
+//! control's help is the language file's string of the layout's id.
+//!
+//! **Sizes.** The art is drawn for a screen 1600 pixels wide. A [`Board`]
+//! is the 4:3 area of the window the interface occupies, and an image is
+//! drawn at the board's width over 1600.
+
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
+use std::rc::Rc;
+
+use raster2d::{Frame, Rgb};
+use rt3_kit::dds;
+use rt3_kit::imb::{self, ImageBag, ImageKind};
+use rt3_kit::pk4::Pk4Archive;
+use rt3_kit::typed::LanguageFile;
+use rt3_kit::win::{self, Widget, WidgetImages};
+
+use crate::text;
+
+/// The layouts the window draws from, without their `.win`.
+const WINDOWS: [&str; 11] = [
+    "Game",
+    "FileOpt",
+    "FileRqst",
+    "StationPlace",
+    "tracklay",
+    "StationList",
+    "StationDetail",
+    "TrainList",
+    "TrainDetail",
+    "TrainBuy",
+    "DefaultDialog",
+];
+
+/// The width of the screen the interface art is drawn for.
+const ART_WIDTH: f64 = 1600.0;
+/// The screen widths the installation has fonts for.
+const FONT_WIDTHS: [u32; 5] = [640, 800, 1024, 1280, 1600];
+
+/// The part of the window the interface is laid out in: 4:3, as large as
+/// the window allows, at its bottom-left corner.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Board {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+impl Board {
+    pub fn of(width: u32, height: u32) -> Board {
+        let (width, height) = (f64::from(width), f64::from(height));
+        let w = width.min(height * 4.0 / 3.0);
+        let h = w * 3.0 / 4.0;
+        Board {
+            x: 0.0,
+            y: height - h,
+            w,
+            h,
+        }
+    }
+
+    /// The window pixels of a rectangle given as fractions of the board:
+    /// its left, top, width and height.
+    pub fn place(&self, [x, y, w, h]: [f64; 4]) -> [i64; 4] {
+        let left = (self.x + x * self.w).round();
+        let top = (self.y + y * self.h).round();
+        let right = (self.x + (x + w) * self.w).round();
+        let bottom = (self.y + (y + h) * self.h).round();
+        [
+            left as i64,
+            top as i64,
+            (right - left) as i64,
+            (bottom - top) as i64,
+        ]
+    }
+
+    /// Board pixels per pixel of the art.
+    pub fn scale(&self) -> f64 {
+        self.w / ART_WIDTH
+    }
+}
+
+/// A size of lettering.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Face {
+    /// Lists and small notes.
+    Small,
+    /// Help, labels and most of a pane.
+    Body,
+    /// Headlines and the names of towns.
+    Large,
+}
+
+impl Face {
+    /// The face's size in the installation's font names.
+    fn size(self) -> u32 {
+        match self {
+            Face::Small => 22,
+            Face::Body => 26,
+            Face::Large => 53,
+        }
+    }
+
+    /// The dot size of the plain lettering for a board `w` pixels wide.
+    fn dots(self, w: f64) -> i64 {
+        let unit = ((w / 800.0).floor() as i64).max(1);
+        match self {
+            Face::Small | Face::Body => unit,
+            Face::Large => 2 * unit,
+        }
+    }
+}
+
+/// The texels one pixel covers along an axis, and how much of each.
+type Span = Vec<(usize, f64)>;
+
+/// The spans of `count` pixels over `size` texels from `from`, of a picture
+/// `limit` texels long.
+fn spans(from: f64, size: f64, count: u32, limit: u32) -> Vec<Span> {
+    let step = size / f64::from(count);
+    (0..count)
+        .map(|index| {
+            let a = from + f64::from(index) * step;
+            let b = a + step;
+            let mut span = Vec::new();
+            let mut at = a.floor();
+            while at < b {
+                let share = (at + 1.0).min(b) - at.max(a);
+                if share > 1e-9 && at >= 0.0 && at < f64::from(limit) {
+                    span.push((at as usize, share));
+                }
+                at += 1.0;
+            }
+            span
+        })
+        .collect()
+}
+
+/// A decoded picture.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Picture {
+    w: u32,
+    h: u32,
+    rgba: Vec<u8>,
+}
+
+impl Picture {
+    /// The picture's part `[x, y, w, h]` drawn `to_w` × `to_h` pixels large:
+    /// each pixel is the mean of what it covers, colours weighed by alpha.
+    fn part(&self, [x, y, w, h]: [f64; 4], to_w: u32, to_h: u32) -> Picture {
+        let mut rgba = Vec::with_capacity((to_w * to_h * 4) as usize);
+        let across = spans(x, w, to_w, self.w);
+        let down = spans(y, h, to_h, self.h);
+        let area = (w / f64::from(to_w)) * (h / f64::from(to_h));
+        for rows in &down {
+            for cols in &across {
+                let mut sum = [0.0f64; 4];
+                for (row, share_y) in rows {
+                    for (col, share_x) in cols {
+                        let at = (row * self.w as usize + col) * 4;
+                        let texel = &self.rgba[at..at + 4];
+                        let weight = share_x * share_y * f64::from(texel[3]);
+                        for channel in 0..3 {
+                            sum[channel] += f64::from(texel[channel]) * weight;
+                        }
+                        sum[3] += weight;
+                    }
+                }
+                let alpha = sum[3];
+                for channel in &sum[..3] {
+                    rgba.push(if alpha > 0.0 {
+                        (channel / alpha).round() as u8
+                    } else {
+                        0
+                    });
+                }
+                rgba.push((alpha / area).round().min(255.0) as u8);
+            }
+        }
+        Picture {
+            w: to_w,
+            h: to_h,
+            rgba,
+        }
+    }
+
+    /// Draws the picture over the frame at `(x, y)`; `tint` replaces its
+    /// colours by one colour times them.
+    fn over(&self, frame: &mut Frame, x: i64, y: i64, tint: Option<Rgb>) {
+        let (width, height) = (i64::from(frame.width), i64::from(frame.height));
+        for row in 0..i64::from(self.h) {
+            let to_y = y + row;
+            if !(0..height).contains(&to_y) {
+                continue;
+            }
+            for col in 0..i64::from(self.w) {
+                let to_x = x + col;
+                if !(0..width).contains(&to_x) {
+                    continue;
+                }
+                let from = ((row * i64::from(self.w) + col) * 4) as usize;
+                let alpha = u32::from(self.rgba[from + 3]);
+                if alpha == 0 {
+                    continue;
+                }
+                let to = ((to_y * width + to_x) * 4) as usize;
+                for channel in 0..3 {
+                    let mut ink = u32::from(self.rgba[from + channel]);
+                    if let Some(tint) = tint {
+                        ink = ink * u32::from(tint[channel]) / 255;
+                    }
+                    let under = u32::from(frame.rgba[to + channel]);
+                    frame.rgba[to + channel] =
+                        ((ink * alpha + under * (255 - alpha) + 127) / 255) as u8;
+                }
+            }
+        }
+    }
+}
+
+/// A font of the installation: a glyph's place in the texture by its
+/// character code.
+struct Font {
+    bag: ImageBag,
+    texture: Rc<Picture>,
+    glyphs: RefCell<HashMap<u8, Rc<Picture>>>,
+}
+
+/// A cell of the glyph sheet as the font's texture has it.
+fn code(letter: char) -> u8 {
+    u8::try_from(u32::from(letter)).unwrap_or(b'?')
+}
+
+impl Font {
+    /// How far a letter moves the pen.
+    fn advance(&self, letter: char) -> f64 {
+        self.bag
+            .images
+            .get(usize::from(code(letter)))
+            .map_or(0.0, |image| f64::from(image.numbers[2]))
+    }
+
+    fn glyph(&self, letter: char) -> Option<Rc<Picture>> {
+        let code = code(letter);
+        if let Some(glyph) = self.glyphs.borrow().get(&code) {
+            return Some(Rc::clone(glyph));
+        }
+        let [x, y, w, h] = self
+            .bag
+            .images
+            .get(usize::from(code))?
+            .numbers
+            .map(f64::from);
+        let (w, h) = (w.ceil(), h.ceil());
+        let glyph = Rc::new(self.texture.part([x, y, w, h], w as u32, h as u32));
+        self.glyphs.borrow_mut().insert(code, Rc::clone(&glyph));
+        Some(glyph)
+    }
+
+    fn height(&self) -> i64 {
+        self.bag
+            .images
+            .get(usize::from(b'A'))
+            .map_or(0, |image| image.numbers[3].ceil() as i64)
+    }
+}
+
+/// An image drawn at a size, by its bag, its position, its size in pixels
+/// and whether it is mirrored.
+type Drawn = (String, usize, u32, u32);
+
+/// What was made of a thing asked for once, which may be nothing.
+type Made<K, V> = RefCell<HashMap<K, Option<Rc<V>>>>;
+
+/// What is read from the installation.
+struct Art {
+    windows: HashMap<String, win::Window>,
+    bags: HashMap<String, ImageBag>,
+    textures: Pk4Archive,
+    /// The texture archive's entries by lower-case name.
+    texture_index: HashMap<String, usize>,
+    strings: BTreeMap<i64, String>,
+    levels: Made<String, Picture>,
+    drawn: Made<Drawn, Picture>,
+    fonts: Made<(Face, u32), Font>,
+}
+
+/// The window's art, or none.
+#[derive(Default)]
+pub struct Skin {
+    art: Option<Art>,
+}
+
+impl std::fmt::Debug for Skin {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Skin")
+            .field("installed", &self.installed())
+            .finish()
+    }
+}
+
+impl Skin {
+    /// No art: every control is drawn plainly.
+    pub fn plain() -> Skin {
+        Skin::default()
+    }
+
+    /// The installation's art. The error names the file that could not be
+    /// read; the caller then plays with [`Skin::plain`].
+    pub fn load(root: &Path) -> Result<Skin, String> {
+        let data = root.join("Data").join("2D");
+        let open = |name: &str| {
+            Pk4Archive::open(&data.join(name)).map_err(|error| format!("{name}: {error}"))
+        };
+        let index = |archive: &Pk4Archive| -> HashMap<String, usize> {
+            archive
+                .entries()
+                .iter()
+                .enumerate()
+                .map(|(at, entry)| (entry.name.to_ascii_lowercase(), at))
+                .collect()
+        };
+        let layouts = open("rt3_2WIN.PK4")?;
+        let layout_index = index(&layouts);
+        let mut windows = HashMap::new();
+        for name in WINDOWS {
+            let file = format!("{name}.win").to_ascii_lowercase();
+            let at = *layout_index
+                .get(&file)
+                .ok_or_else(|| format!("{file}: not in rt3_2WIN.PK4"))?;
+            let bytes = layouts
+                .read(&layouts.entries()[at])
+                .map_err(|error| format!("{file}: {error}"))?;
+            let window = win::parse(&bytes).map_err(|error| format!("{file}: {error}"))?;
+            windows.insert(name.to_ascii_lowercase(), window);
+        }
+        let sheets = open("rt3_2IMB.PK4")?;
+        let mut bags = HashMap::new();
+        for entry in sheets.entries() {
+            let name = entry.name.to_ascii_lowercase();
+            // A bag that cannot be read is a control without art.
+            if let Some(bag) = sheets
+                .read(entry)
+                .ok()
+                .filter(|_| name.ends_with(".imb"))
+                .and_then(|bytes| imb::parse(&bytes).ok())
+            {
+                bags.insert(name, bag);
+            }
+        }
+        let textures = open("rt3_2DDS.PK4")?;
+        let language = root.join("Data").join("Language").join("RT3.lng");
+        let words = std::fs::read(&language).map_err(|error| format!("RT3.lng: {error}"))?;
+        // The file's bytes are Latin-1, one a character.
+        let words: String = words.iter().map(|byte| char::from(*byte)).collect();
+        let strings = LanguageFile::parse(&language, &words)
+            .map_err(|error| format!("RT3.lng: {error}"))?
+            .strings;
+        Ok(Skin {
+            art: Some(Art {
+                windows,
+                bags,
+                texture_index: index(&textures),
+                textures,
+                strings,
+                levels: RefCell::default(),
+                drawn: RefCell::default(),
+                fonts: RefCell::default(),
+            }),
+        })
+    }
+
+    /// Whether the installation's art was read.
+    pub fn installed(&self) -> bool {
+        self.art.is_some()
+    }
+
+    /// The widget of a window with a control id.
+    fn widget(&self, window: &str, id: u16) -> Option<&Widget> {
+        self.art
+            .as_ref()?
+            .windows
+            .get(&window.to_ascii_lowercase())?
+            .widgets
+            .iter()
+            .find(|widget| widget.control_id == id)
+    }
+
+    /// Where a window's layout places a control, as fractions of the
+    /// board: a widget of a full-screen window is a fraction of it.
+    pub fn rect(&self, window: &str, id: u16) -> Option<[f64; 4]> {
+        self.widget(window, id)
+            .map(|widget| widget.rect.map(f64::from))
+    }
+
+    /// The bag and the images a control draws.
+    pub fn images(&self, window: &str, id: u16) -> Option<(&str, WidgetImages)> {
+        let widget = self.widget(window, id)?;
+        Some((widget.image_bag.as_deref()?, widget.images()?))
+    }
+
+    /// A control's help text: the language file's string of the id its
+    /// layout names, a line for its name and lines for what it does.
+    pub fn help(&self, window: &str, id: u16) -> Option<String> {
+        let tooltip = self.widget(window, id)?.tooltip_id?;
+        self.string(i64::from(tooltip))
+    }
+
+    /// A string of the language file without its quotes.
+    pub fn string(&self, id: i64) -> Option<String> {
+        let text = self.art.as_ref()?.strings.get(&id)?;
+        Some(text.trim_matches('"').to_string())
+    }
+
+    /// The size of an image on the board, in window pixels.
+    pub fn size(&self, board: &Board, bag: &str, index: usize) -> Option<(i64, i64)> {
+        let bag = self.art.as_ref()?.bags.get(&bag.to_ascii_lowercase())?;
+        let [w, h] = bag.screen_size(index)?.map(f64::from);
+        let scale = board.w / f64::from(bag.target_screen[0].max(1));
+        Some((
+            ((w * scale).round() as i64).max(1),
+            ((h * scale).round() as i64).max(1),
+        ))
+    }
+
+    /// Draws an image of a bag with its top-left at `(x, y)`, at its own
+    /// size on the board or at the size given. `false`, and nothing is
+    /// drawn, when there is no such image or its texture cannot be read.
+    pub fn image(
+        &self,
+        frame: &mut Frame,
+        board: &Board,
+        (bag, index): (&str, usize),
+        (x, y): (i64, i64),
+        size: Option<(i64, i64)>,
+    ) -> bool {
+        let Some((w, h)) = size.or_else(|| self.size(board, bag, index)) else {
+            return false;
+        };
+        let (Ok(w), Ok(h)) = (u32::try_from(w), u32::try_from(h)) else {
+            return false;
+        };
+        if w == 0 || h == 0 {
+            return false;
+        }
+        let Some(picture) = self.picture(bag, index, w, h) else {
+            return false;
+        };
+        picture.over(frame, x, y, None);
+        true
+    }
+
+    /// Draws a control at its place: its *Down* image while `down`, else
+    /// its image at rest. `false` when it has no art.
+    pub fn control(
+        &self,
+        frame: &mut Frame,
+        board: &Board,
+        (window, id): (&str, u16),
+        rect: [i64; 4],
+        down: bool,
+    ) -> bool {
+        let Some((bag, images)) = self.images(window, id) else {
+            return false;
+        };
+        let index = images.down.filter(|_| down).unwrap_or(images.rest);
+        self.image(
+            frame,
+            board,
+            (bag, index),
+            (rect[0], rect[1]),
+            Some((rect[2], rect[3])),
+        )
+    }
+
+    /// An image at a size, from the coarsest mip file that still has as
+    /// many pixels as asked for.
+    fn picture(&self, bag: &str, index: usize, w: u32, h: u32) -> Option<Rc<Picture>> {
+        let art = self.art.as_ref()?;
+        let key = (bag.to_ascii_lowercase(), index, w, h);
+        if let Some(found) = art.drawn.borrow().get(&key) {
+            return found.clone();
+        }
+        let drawn = art.bags.get(&key.0).and_then(|bag| {
+            let rect = bag.texture_rect(index)?.map(f64::from);
+            if rect[2] <= 0.0 || rect[3] <= 0.0 {
+                return None;
+            }
+            let mut best = None;
+            for (step, letter) in ('a'..='h').enumerate() {
+                let share = f64::from(1u32 << step);
+                if step > 0 && rect[2] / share < f64::from(w) - 0.51 {
+                    break;
+                }
+                let Some(level) = art.level(&format!("{}_{letter}.dds", bag.texture)) else {
+                    break;
+                };
+                // The file's own size says how far it is from the bag's.
+                let across = f64::from(level.w) / f64::from(bag.width.max(1));
+                let down = f64::from(level.h) / f64::from(bag.height.max(1));
+                best = Some((level, [across, down]));
+            }
+            let (level, [across, down]) = best?;
+            let part = [
+                rect[0] * across,
+                rect[1] * down,
+                rect[2] * across,
+                rect[3] * down,
+            ];
+            Some(Rc::new(level.part(part, w, h)))
+        });
+        art.drawn.borrow_mut().insert(key, drawn.clone());
+        drawn
+    }
+
+    /// The installation's font of a face for a board, where it has one.
+    fn font(&self, board: &Board, face: Face) -> Option<Rc<Font>> {
+        let art = self.art.as_ref()?;
+        let wide = FONT_WIDTHS
+            .into_iter()
+            .rev()
+            .find(|width| f64::from(*width) <= board.w + 0.5)
+            .unwrap_or(FONT_WIDTHS[0]);
+        if let Some(font) = art.fonts.borrow().get(&(face, wide)) {
+            return font.clone();
+        }
+        let font = art
+            .bags
+            .get(&format!("arial_{}_{wide}.imb", face.size()))
+            .filter(|bag| {
+                bag.images.len() == 256
+                    && bag
+                        .images
+                        .iter()
+                        .all(|image| image.kind == ImageKind::ImageWHWithRef)
+            })
+            .and_then(|bag| {
+                Some(Rc::new(Font {
+                    texture: art.level(&format!("{}_a.dds", bag.texture))?,
+                    bag: bag.clone(),
+                    glyphs: RefCell::default(),
+                }))
+            });
+        art.fonts.borrow_mut().insert((face, wide), font.clone());
+        font
+    }
+
+    /// How wide `words` are, in pixels.
+    pub fn width(&self, board: &Board, face: Face, words: &str) -> i64 {
+        match self.font(board, face) {
+            Some(font) => words
+                .chars()
+                .map(|letter| font.advance(letter))
+                .sum::<f64>()
+                .ceil() as i64,
+            None => text::width(words, face.dots(board.w)),
+        }
+    }
+
+    /// The height of a line of a face, in pixels, its leading included.
+    pub fn line(&self, board: &Board, face: Face) -> i64 {
+        match self.font(board, face) {
+            Some(font) => font.height(),
+            None => 10 * face.dots(board.w),
+        }
+    }
+
+    /// Writes `words` with the top of their line at `y`, starting at `x`.
+    /// A letter that would pass `limit` is left out.
+    #[allow(clippy::too_many_arguments)]
+    pub fn write(
+        &self,
+        frame: &mut Frame,
+        board: &Board,
+        face: Face,
+        words: &str,
+        (x, y): (i64, i64),
+        ink: Rgb,
+        limit: i64,
+    ) {
+        let Some(font) = self.font(board, face) else {
+            let dots = face.dots(board.w);
+            text::draw(frame, words, x, y + dots, dots, ink, limit);
+            return;
+        };
+        let mut pen = x as f64;
+        for letter in words.chars() {
+            let advance = font.advance(letter);
+            if (pen + advance).round() as i64 > limit {
+                break;
+            }
+            if letter != ' ' {
+                if let Some(glyph) = font.glyph(letter) {
+                    glyph.over(frame, pen.round() as i64, y, Some(ink));
+                }
+            }
+            pen += advance;
+        }
+    }
+
+    /// `words` broken at their spaces and line ends into lines no wider
+    /// than `room` pixels. A word wider than a line stands alone on its
+    /// own.
+    pub fn wrap(&self, board: &Board, face: Face, words: &str, room: i64) -> Vec<String> {
+        let mut lines = Vec::new();
+        for paragraph in words.lines() {
+            let mut line = String::new();
+            for word in paragraph.split_whitespace() {
+                let candidate = if line.is_empty() {
+                    word.to_string()
+                } else {
+                    format!("{line} {word}")
+                };
+                if line.is_empty() || self.width(board, face, &candidate) <= room {
+                    line = candidate;
+                } else {
+                    lines.push(std::mem::replace(&mut line, word.to_string()));
+                }
+            }
+            if !line.is_empty() {
+                lines.push(line);
+            }
+        }
+        lines
+    }
+}
+
+impl Art {
+    /// A texture file by its name, decoded once.
+    fn level(&self, name: &str) -> Option<Rc<Picture>> {
+        let name = name.to_ascii_lowercase();
+        if let Some(level) = self.levels.borrow().get(&name) {
+            return level.clone();
+        }
+        let level = self.texture_index.get(&name).and_then(|at| {
+            let bytes = self.textures.read(&self.textures.entries()[*at]).ok()?;
+            let (header, rgba) = dds::decode(&bytes)?;
+            Some(Rc::new(Picture {
+                w: header.width,
+                h: header.height,
+                rgba,
+            }))
+        });
+        self.levels.borrow_mut().insert(name, level.clone());
+        level
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_board_is_four_by_three_at_the_bottom_left() {
+        let baseline = Board::of(800, 600);
+        assert_eq!(baseline.place([0.0, 0.0, 1.0, 1.0]), [0, 0, 800, 600]);
+        assert_eq!(baseline.scale(), 0.5);
+        let wide = Board::of(1600, 900);
+        assert_eq!(wide.place([0.0, 0.0, 1.0, 1.0]), [0, 0, 1200, 900]);
+        let tall = Board::of(800, 1000);
+        assert_eq!(tall.place([0.0, 0.0, 1.0, 1.0]), [0, 400, 800, 600]);
+    }
+
+    #[test]
+    fn a_part_is_the_mean_of_what_it_covers() {
+        // Two columns, white and a transparent red: the mean keeps the
+        // opaque colour and half the alpha.
+        let picture = Picture {
+            w: 2,
+            h: 1,
+            rgba: vec![255, 255, 255, 255, 255, 0, 0, 0],
+        };
+        let half = picture.part([0.0, 0.0, 2.0, 1.0], 1, 1);
+        assert_eq!(half.rgba, [255, 255, 255, 128]);
+        assert_eq!(picture.part([0.0, 0.0, 1.0, 1.0], 1, 1).rgba, [255; 4]);
+        // What lies outside the picture is clear.
+        let beyond = picture.part([1.0, 0.0, 2.0, 1.0], 2, 1);
+        assert_eq!(beyond.rgba[3], 0);
+        assert_eq!(beyond.rgba[7], 0);
+    }
+
+    #[test]
+    fn without_an_installation_nothing_is_drawn_and_words_still_are() {
+        let skin = Skin::plain();
+        let board = Board::of(800, 600);
+        let mut frame = Frame::new(100, 20, [1, 2, 3]);
+        let before = frame.rgba.clone();
+        assert!(!skin.control(&mut frame, &board, ("Game", 2011), [0, 0, 39, 39], false));
+        assert!(!skin.image(&mut frame, &board, ("GameWindow.imb", 0), (0, 0), None));
+        assert_eq!(frame.rgba, before);
+        assert_eq!(skin.help("Game", 2011), None);
+        skin.write(
+            &mut frame,
+            &board,
+            Face::Body,
+            "Track",
+            (0, 0),
+            [255; 3],
+            100,
+        );
+        assert_ne!(frame.rgba, before, "the plain lettering is drawn");
+        assert_eq!(
+            skin.wrap(&board, Face::Body, "one two\nthree", 45),
+            ["one two", "three"]
+        );
+        assert!(Skin::load(Path::new("no-such-installation")).is_err());
+    }
+}
