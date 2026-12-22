@@ -95,6 +95,44 @@ pub struct ImageBag {
     pub images: Vec<ImageRecord>,
 }
 
+impl ImageBag {
+    /// Where an image lies in the texture, `(x, y, width, height)` in
+    /// texture pixels. A `…Scaled` image's numbers are pixels of the target
+    /// screen, so its place in the texture is they over the bag's scale
+    /// modifiers; the other forms are texture pixels already. `None` for a
+    /// position the bag does not have.
+    pub fn texture_rect(&self, index: usize) -> Option<[f32; 4]> {
+        let image = self.images.get(index)?;
+        let [x, y, w, h] = image.rect();
+        let scaled = matches!(
+            image.kind,
+            ImageKind::ImageScaled | ImageKind::ImageWHScaled
+        );
+        let [across, down] = if scaled {
+            [
+                self.horizontal_scale.unwrap_or(1.0),
+                self.vertical_scale.unwrap_or(1.0),
+            ]
+        } else {
+            [1.0, 1.0]
+        };
+        Some([x / across, y / down, w / across, h / down])
+    }
+
+    /// The size an image has on the target screen, in its pixels: the
+    /// line's width and height, times its own scale for
+    /// `ImageWHForceScale`.
+    pub fn screen_size(&self, index: usize) -> Option<[f32; 2]> {
+        let image = self.images.get(index)?;
+        let [_, _, w, h] = image.rect();
+        let [sx, sy] = match (image.kind, image.extra) {
+            (ImageKind::ImageWHForceScale, Some(scale)) => scale,
+            _ => [1.0, 1.0],
+        };
+        Some([w * sx, h * sy])
+    }
+}
+
 /// Why a file is not an image bag.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ImbError {
@@ -362,5 +400,24 @@ mod tests {
             ]
         );
         assert_eq!(buildings, 111);
+    }
+
+    /// A scaled image is given in the target screen's pixels, so with its
+    /// bag's modifiers undone it lies inside the texture: the full-pane
+    /// bodies of three shipped bags do, and as written they do not.
+    #[test]
+    fn a_scaled_image_lies_in_the_texture_once_the_modifiers_are_undone() {
+        let text = "TGAName Pane\nTGAWidth 1024\nTGAHeight 512\n\
+            TGATargetScreenWidth 1600\nTGATargetScreenHeight 1200\n\
+            MaxPercentOfInterfaceVRAM 0.1\nHorizontalScaleModifier 1.25\n\
+            VerticalScaleModifier 0.5\n\
+            ImageWHScaled 100 50 1000 200 ; Body\nImageWH 10 20 30 40 ; Plain\n\
+            ImageWHForceScale 8 4 18 11 4.0 2.0 ; Shadow\n";
+        let bag = parse(text.as_bytes()).expect("a bag");
+        assert_eq!(bag.texture_rect(0), Some([80.0, 100.0, 800.0, 400.0]));
+        assert_eq!(bag.screen_size(0), Some([1000.0, 200.0]));
+        assert_eq!(bag.texture_rect(1), Some([10.0, 20.0, 30.0, 40.0]));
+        assert_eq!(bag.screen_size(2), Some([72.0, 22.0]));
+        assert_eq!(bag.texture_rect(3), None);
     }
 }

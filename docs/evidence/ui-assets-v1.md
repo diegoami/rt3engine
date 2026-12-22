@@ -174,11 +174,10 @@ overview). The names are labels for the reader; the kind word is the format.
 
 The tag-`3001` name resolves in the shipped archives: **every named bag is one of
 the 608** (115 distinct names; `GameWindow.imb` 184 times), which is what ties a
-layout to its images. **Not decoded:** the kind-specific fields beyond the common block (a text size,
+layout to its images. **Decoded since** (2026-12-22): which image of its bag a widget draws, and the
+scale modifiers, in [ui-widget-art-v1.md](ui-widget-art-v1.md). **Not decoded:** the other kind-specific fields beyond the common block (a text size,
 a font, a list's rows and so on; the constructors copy them by offset and the
-consumers were not read), the 49-byte window block, how a widget picks an image
-*within* a bag (the bag's records are in order, so the likely rule is an
-index in a field of the kind block), and the three trailing blobs' use beyond
+consumers were not read), the 49-byte window block, and the three trailing blobs' use beyond
 the caption.
 
 ## What the layouts say about the original's tools
@@ -199,7 +198,7 @@ the installation.
 ## What this changes
 
 For a later 2D or isometric view the texture side is ready: bag parse, DXT3
-decode, the mip chain by name. Not ready: the kind-specific widget fields (which image of a bag a widget draws) and the original building pictures' use (there is one view per
+decode, the mip chain by name. Not ready: the original building pictures' use (there is one view per
 building, so a faithful look is a single drawn picture, not a heading set).
 Decision 0005 (our own glyphs for M9) is unchanged.
 
