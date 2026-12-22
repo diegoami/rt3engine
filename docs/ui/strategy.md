@@ -83,6 +83,10 @@ than copying a guide into Git.
 
 ## Texas Tea · first recording pass
 
+**2026-12-23 follow-up.** The [Texas Tea guide](texas-tea.md) now covers
+the El Paso crossing, a coffee service to McAllen, stock issuance and
+the victory ledger. The original sampling notes below describe day one.
+
 The lynxsupercluster Texas Tea E01 recording (`m1V9L87lP48`) opens in
 January 1888. Read both pages of the briefing at 00:00 and 00:19.
 The 30-year challenge tests three distinct kinds of progress.

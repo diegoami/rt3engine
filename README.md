@@ -4,6 +4,8 @@
 
 **[GermanTown industry and finance guide](docs/ui/germantown.md)** · [Illustrated draft, 54 screenshots](https://drive.google.com/file/d/128uDc8e-NOodVU4TMcsxanVZqSMdcoOy/view) · [Strategy guides and tutorials](docs/ui/strategy.md)
 
+**[Texas Tea · borders and freight](docs/ui/texas-tea.md)** · [Illustrated guide, 30 screenshots](https://drive.google.com/file/d/1g6vpyKyv_AR963MdMOQ4s9BfwusoWQyK/view)
+
 An open, native **stand-in engine for Railroad Tycoon 3** (PopTop, 2003). The
 goal is to play the original game from your own installation. The project
 includes a command-line toolkit, a headless simulation that continues one

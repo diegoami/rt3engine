@@ -25,7 +25,8 @@ I authorize rclone access to rt3drive:rt3engine using the credentials already
 in the environment. Never print tokens, inspect credential files or pass
 secrets in prompts. Pull the private gallery with
 `python3 tools/artifacts.py pull oracle/ui-reference` and retrieve the
-two illustrated PDFs as docs/ui/gameplay-guide.md and docs/ui/germantown.md
+three illustrated PDFs as docs/ui/gameplay-guide.md, docs/ui/germantown.md
+and docs/ui/texas-tea.md
 describe. Until PR #355 lands, read missing guide documents from that
 PR's head without merging it. Verify inputs. Cache once for all agents.
 Keep installation assets read-only. Store new private evidence in dated
@@ -35,11 +36,12 @@ independent work.
 
 ## Start with the first unresolved result
 
-At the 2026-12-22 check, #332–#348 including V7 were closed. The owner
+At the 2026-12-23 check, #332–#348 including V7 were closed. The owner
 already gave feedback. Read docs/evidence/ui-first-playable-v1.md,
 costs-v1.md and ui-track-drag-v1.md in docs/evidence. PRs #354, #357 and
 #358 added station track, costs and sandbox, and drag construction with
-curves. Preserve them. Check current status before acting. Leave remaining
+curves. PR #361 added branches and loops (track-branches-v1.md).
+Preserve them. Check current status before acting. Leave remaining
 #353 candidates deferred unless explicitly assigned.
 
 Start with P5 (#349) if still open. Compare its acceptance lines with
@@ -82,9 +84,15 @@ Use docs/ui/original-widgets.md, visual-plan.md, playability-tasks.md,
 implementation-plan.md, strategy.md and the actual guide screenshots.
 Verify installed .win, .imb, DDS and RT3.lng bindings. Keep the original
 controls, help and mouse affordances. GermanTown chapters 25–27 show the
-award, continuation choice and status ledger. Texas Tea distinguishes
-company cash, personal net worth and qualifying deliveries. Treat those
-as reference evidence. Do not add scenario mechanics to M10 or equate
+award, continuation choice and status ledger. Read docs/ui/texas-tea.md. At E60 distinguish
+territory rights (unverified), bridge geometry, station coverage and train loading. E125
+shows that oil hauled, directional coffee deliveries, company cash and
+personal net worth have separate counters. Never infer delivery credit
+from a connected route or encode a river as a territory boundary.
+For future scope, compare every proposed objective rule against all
+three briefings and status screens. Keep unverified transfer and timing
+rules explicit. Treat these examples as reference evidence.
+Do not add scenario mechanics to M10 or equate
 an award with a successful restart.
 
 I authorize ordinary implementation issues, branches, tests, commits,

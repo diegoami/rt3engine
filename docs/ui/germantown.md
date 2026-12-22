@@ -154,6 +154,11 @@ episodes and intervening footage remain unreviewed. At this pass 84
 finished filenames spanned E01–E87. E11 and E36 were absent, E27 partial. Re-list
 completed files before the next pass. Skip partial files.
 
+**2026-12-23 inventory update.** E01–E87 are now present. FFprobe read
+the durations for E11, E27 and E36. These three have yet to be reviewed.
+For a comparison with territory-specific cargo and cash targets, see
+[Texas Tea](texas-tea.md).
+
 **Next pass.** Capture a completed personal sale, an accepted upgrade,
 a fixed-camera sequence of non-rail freight over several game dates,
 the development of a rival network, a shareholder vote and the steps leading to the last rival’s exit. Pair each with the preceding state and the first visible consequence.
