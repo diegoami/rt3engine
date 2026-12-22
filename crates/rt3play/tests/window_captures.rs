@@ -72,7 +72,7 @@ fn the_catalog_states_are_captured_at_the_baseline_size() {
     capture(&mut window, "ui-03-track-refusal");
     window.click_control(Control::Cancel, 2_300);
     window.click_control(Control::Route, 2_600);
-    assert_eq!(window.host.session().network().paths().len(), 1);
+    assert_eq!(window.host.session().network().paths().len(), 3);
 
     // UI-05: the Train tool's panel with both stops chosen.
     window.click_control(Control::Tool(Tool::Train), 2_900);
@@ -135,6 +135,7 @@ fn the_installed_states_are_captured() {
         capture(&mut window, &format!("05-station-{index}"));
         window.click(at, t + 200);
         settle(&mut window, t + 300);
+        close(&mut window, &format!("05-station-{index}-close"), index);
     }
     window.click_control(Control::Tool(Tool::Track), 4_000);
     capture(&mut window, "06-track");
@@ -149,6 +150,9 @@ fn the_installed_states_are_captured() {
     window.click_control(Control::Cancel, 4_090);
     window.click_control(Control::Route, 4_100);
     capture(&mut window, "07-route");
+    for index in 0..2 {
+        close(&mut window, &format!("07-route-{index}-close"), index);
+    }
     window.click_control(Control::Tool(Tool::Train), 4_300);
     window.click_control(Control::Buy, 4_400);
     window.click_control(Control::Dispatch, 4_450);
@@ -179,6 +183,30 @@ fn the_installed_states_are_captured() {
     window.click_control(Control::Clock { paused: true }, 27_200);
     settle(&mut window, 27_300);
     capture(&mut window, "12-following");
+}
+
+/// A station up close: the building, its own track and what joins it.
+fn close(window: &mut Window, name: &str, index: usize) {
+    let station = window.host.session().built_stations()[index].clone();
+    assert!(window.host.inspect_station(station.id));
+    window.host.leave_station();
+    for _ in 0..3 {
+        window.click_control(Control::Camera(Camera::ZoomIn), 4_110);
+    }
+    window.poll(&pointer(None, false, 0.0, 4_120));
+    capture(window, name);
+    // From the other side too, where the platform and the track are.
+    for turn in [Camera::MapLeft, Camera::MapRight] {
+        for _ in 0..8 {
+            window.click_control(Control::Camera(turn), 4_125);
+        }
+        if turn == Camera::MapLeft {
+            capture(window, &format!("{name}-behind"));
+        }
+    }
+    for _ in 0..3 {
+        window.click_control(Control::Camera(Camera::ZoomOut), 4_130);
+    }
 }
 
 /// How long a frame of *Go West!* takes to draw while the view pans and

@@ -12,7 +12,7 @@ use client_core::view::ViewState;
 use client_core::{Tool, WorldPoint};
 use engine::company::{CompanyRules, CompetitorPolicy};
 use engine::session::{Objective, Place, Session, SessionOrder, SessionRules, BUILT_STATION_BASE};
-use engine::track::{station_points, Footprint, Join, Provenance, TrackSite};
+use engine::track::{station_track, Footprint, Join, Provenance, TrackSite};
 use engine::world::World;
 use rt3_kit::terrain::HeightGrid;
 use rt3play::{Ground, HostKey, PointerState, Poll, Projection, SessionHost};
@@ -196,14 +196,14 @@ fn clicks_build_two_stations_and_the_first_connection_runs_a_train() {
         vec![
             (
                 2,
-                SessionOrder::BuildStation {
+                SessionOrder::BuildTracksideStation {
                     at: a_at,
                     heading: 0.0
                 }
             ),
             (
                 3,
-                SessionOrder::BuildStation {
+                SessionOrder::BuildTracksideStation {
                     at: b_at,
                     heading: 0.0
                 }
@@ -250,11 +250,11 @@ fn clicks_build_two_stations_and_the_first_connection_runs_a_train() {
     key(&mut host, HostKey::TurnStation(1), 5_200);
     assert!(host.status().contains("station heading 0 deg"));
 
-    // From A's ahead point to B's behind point by clicks with the Track
-    // tool: the station is a track target.
+    // From the ahead end of A's track to the behind end of B's by clicks
+    // with the Track tool: a station's own track is a track target.
     key(&mut host, HostKey::Tool(Tool::Track), 6_000);
-    let [_, a_ahead] = station_points(a_at, 0.0);
-    let [b_behind, _] = station_points(b_at, 0.0);
+    let [_, _, a_ahead] = station_track(a_at, 0.0);
+    let [b_behind, _, _] = station_track(b_at, 0.0);
     host.advance(2);
     let clicks = [
         (pixel(&host, a_ahead), 7_000),
@@ -274,14 +274,8 @@ fn clicks_build_two_stations_and_the_first_connection_runs_a_train() {
     assert_eq!(
         path.joins,
         [
-            Some(Join::Station {
-                station: BUILT_STATION_BASE,
-                point: 1
-            }),
-            Some(Join::Station {
-                station: BUILT_STATION_BASE + 1,
-                point: 0
-            }),
+            Some(Join::CommittedEnd { path: 0, end: 1 }),
+            Some(Join::CommittedEnd { path: 1, end: 0 }),
         ]
     );
     assert_eq!(path.points[0], a_ahead);
@@ -336,11 +330,15 @@ fn the_station_tool_turns_only_in_its_own_tool_and_the_turn_is_kept() {
     assert_eq!(host.message(), None, "{}", host.status());
     assert_eq!(
         host.orders()[0].order,
-        SessionOrder::BuildStation { at: world, heading }
+        SessionOrder::BuildTracksideStation { at: world, heading }
     );
-    // The turned station's connection points are on the turned axis, and the
-    // 3D frame draws it.
-    let [behind, ahead] = station_points(world, heading);
-    assert!((behind[0] - world[0]).abs() < 1e-9 && (ahead[0] - world[0]).abs() < 1e-9);
+    // The turned station's track runs along the turned axis, beside the
+    // building.
+    let [behind, _, ahead] = station_track(world, heading);
+    assert_eq!(
+        host.session().network().paths()[0],
+        [behind, station_track(world, heading)[1], ahead]
+    );
+    assert!((behind[0] - ahead[0]).abs() < 1e-9 && ahead[0] - world[0] > 40.0);
     assert!(ahead[1] < world[1] && behind[1] > world[1]);
 }

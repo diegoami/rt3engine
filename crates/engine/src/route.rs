@@ -177,6 +177,27 @@ fn simplify(points: &[WorldPoint]) -> Vec<WorldPoint> {
 /// `to`, the last segment being the one segment of the route that need not
 /// lie on a compass direction (its turn is still within the limit).
 pub fn find_route(world: &dyn TrackWorld, from: WorldPoint, to: WorldPoint) -> Option<Route> {
+    find_route_between(world, from, None, to, None)
+}
+
+/// As [`find_route`], running on from track at its ends: `leaving` is the
+/// unit direction that leads out of the track at `from`, `meeting` the one
+/// that leads out of the track at `to`. The route turns at most
+/// [`MAX_TURN_DEGREES`] from each.
+pub fn find_route_between(
+    world: &dyn TrackWorld,
+    from: WorldPoint,
+    leaving: Option<WorldPoint>,
+    to: WorldPoint,
+    meeting: Option<WorldPoint>,
+) -> Option<Route> {
+    // How far the leg from `at` to `next` turns from the track that ends at
+    // `at`, against the limit.
+    let runs_on = |at: WorldPoint, out: Option<WorldPoint>, next: WorldPoint| {
+        out.is_none_or(|out| {
+            turn_degrees([at[0] - out[0], at[1] - out[1]], at, next) <= MAX_TURN_DEGREES + 1e-6
+        })
+    };
     let obstacles = Obstacles::new(world.footprints());
     let vertex = |i: i64, j: i64| {
         [
@@ -231,6 +252,7 @@ pub fn find_route(world: &dyn TrackWorld, from: WorldPoint, to: WorldPoint) -> O
             && distance(here, to) > 0.0
             && (i, j) != (0, 0)
             && last_turn(d, here, to) <= MAX_TURN_DEGREES
+            && runs_on(to, meeting, here)
             && world.inside_map(to)
             && !world.is_water(to)
             && !world.is_water([(here[0] + to[0]) / 2.0, (here[1] + to[1]) / 2.0])
@@ -249,6 +271,9 @@ pub fn find_route(world: &dyn TrackWorld, from: WorldPoint, to: WorldPoint) -> O
                 continue;
             }
             let next = vertex(ni, nj);
+            if (i, j) == (0, 0) && !runs_on(from, leaving, next) {
+                continue;
+            }
             let middle = [(here[0] + next[0]) / 2.0, (here[1] + next[1]) / 2.0];
             if !world.inside_map(next)
                 || world.is_water(next)

@@ -197,7 +197,7 @@ fn build_for_city(host: &mut SessionHost, city: &str, t_ms: u64) {
             let x = screen_x.round() + f64::from(dx) * 4.0;
             let y = screen_y.round() + f64::from(dy) * 4.0;
             let point = ground.world(x, y)?;
-            host.session().check_station(point, 0.0).ok()?;
+            host.session().check_trackside_station(point, 0.0).ok()?;
             Some((distance(point, at), (x as f32, y as f32)))
         })
         .min_by(|a, b| a.0.total_cmp(&b.0))
@@ -271,7 +271,7 @@ fn go_west_3d_playthrough_builds_dispatches_and_resumes() {
     let mut host = open(&temp, &home, view, Projection::ThreeD);
     assert_eq!(host.session().state_digest(), station_digest);
     host.select_tool(Tool::Track);
-    let world = host.session().track_site().stations[0].at;
+    let world = host.join_points()[0];
     host.input(InputEvent::PointerDown {
         id: 0,
         world,
@@ -304,7 +304,7 @@ fn go_west_3d_playthrough_builds_dispatches_and_resumes() {
     let route_digest = host.session().state_digest();
     route(&mut host, 400);
     assert!(
-        host.status().contains("already has track"),
+        host.status().contains("already joined"),
         "{}",
         host.status()
     );
@@ -475,7 +475,13 @@ fn site(window: &Window, city: &str, legal: bool) -> (f32, f32) {
             let x = screen_x.round() + f64::from(dx) * 4.0;
             let y = screen_y.round() + f64::from(dy) * 4.0;
             let point = ground.world(x, y)?;
-            if window.host.session().check_station(point, 0.0).is_ok() != legal {
+            if window
+                .host
+                .session()
+                .check_trackside_station(point, 0.0)
+                .is_ok()
+                != legal
+            {
                 return None;
             }
             let at_pixel = (x as f32, (y + v.y as f64) as f32);
@@ -657,7 +663,7 @@ fn go_west_journey_through_the_visible_controls_is_saved_closed_and_reopened() {
     let at = window.click_control(Control::Route, 1_000);
     smoke.step("route", at, true, None, &window);
     assert_eq!(window.orders(), 3);
-    assert_eq!(window.host.session().network().paths().len(), 1);
+    assert_eq!(window.host.session().network().paths().len(), 3);
 
     // The Train tool: Buy, both stations by their buttons, Dispatch.
     let at = window.click_control(Control::Tool(Tool::Train), 1_100);
@@ -725,7 +731,7 @@ fn go_west_journey_through_the_visible_controls_is_saved_closed_and_reopened() {
         Some("January 1840")
     );
     assert_eq!(reopened.host.session().built_stations().len(), 2);
-    assert_eq!(reopened.host.session().network().paths().len(), 1);
+    assert_eq!(reopened.host.session().network().paths().len(), 3);
     assert!(
         reopened.host.session().player_route().is_some(),
         "the train runs"

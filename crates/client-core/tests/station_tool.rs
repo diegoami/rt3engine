@@ -10,7 +10,7 @@ use client_core::view::ViewState;
 use client_core::{ClientCore, OrderDraft, Tool, WorldPoint};
 use engine::company::{CompanyRules, CompetitorPolicy};
 use engine::session::{Refusal, Session, SessionOrder, SessionRules, BUILT_STATION_BASE};
-use engine::track::{station_points, Join, StationRefusal, TrackWorld};
+use engine::track::{station_track, Join, StationRefusal, TrackWorld};
 use engine::world::World;
 use rt3_kit::terrain::HeightGrid;
 
@@ -109,7 +109,7 @@ fn a_click_in_the_station_tool_drafts_a_build_station_the_session_accepts() {
     assert_eq!(core.orders().len(), 1, "a refusal drafts nothing");
     // The session says the same of the same order.
     assert_eq!(
-        session.apply(SessionOrder::BuildStation {
+        session.apply(SessionOrder::BuildTracksideStation {
             at: [1010.0, 1000.0],
             heading: 0.0
         }),
@@ -156,7 +156,7 @@ fn the_heading_turns_in_steps_of_45_degrees_and_wraps() {
 }
 
 #[test]
-fn a_turned_station_drafts_its_heading_and_its_path_starts_at_a_connection_point() {
+fn a_turned_station_drafts_its_heading_and_a_path_joins_its_track() {
     let mut session = session();
     let mut core = ClientCore::new(ViewState::new([1000.0, 1000.0], 1));
     core.select_tool(Tool::Station);
@@ -168,25 +168,94 @@ fn a_turned_station_drafts_its_heading_and_its_path_starts_at_a_connection_point
     assert_eq!(draft, OrderDraft::BuildStation { at, heading });
     session.apply(draft.to_session_order()).unwrap();
 
-    // The Track tool starts at the station's connection point and the path
-    // it drafts, from there to open ground, is accepted by the session.
+    // The Track tool knows the station's track at once, with no session to
+    // adopt: a click beside its end, or anywhere on it, takes that end.
     core.select_tool(Tool::Track);
-    core.adopt_session(&session);
-    let [_, ahead] = station_points(at, heading);
+    let [behind, _, ahead] = station_track(at, heading);
+    let world = session.track_world();
+    for (from, to) in [(0.45, behind), (0.7, ahead)] {
+        let on = [0, 1].map(|axis| behind[axis] + from * (ahead[axis] - behind[axis]));
+        assert_eq!(core.track().snap_at(on, &world, 1.0).0, to);
+    }
+    // A bend that folds back over the station's track is refused when it is
+    // drawn, not only at the end.
     let end = [ahead[0], ahead[1] - 300.0];
-    click(&mut core, &session.track_world(), ahead, 10_000);
+    click(&mut core, &session.track_world(), ahead, 8_000);
+    let back = [ahead[0] + 200.0, ahead[1] + 200.0];
+    let refused = click(&mut core, &session.track_world(), back, 9_000);
+    assert!(
+        matches!(
+            refused,
+            Some(Outcome::Refused(engine::track::Refusal::TooSharp {
+                vertex: 0,
+                ..
+            }))
+        ),
+        "{refused:?}"
+    );
     click(&mut core, &session.track_world(), end, 11_000);
     let Some(Outcome::Order(path)) = core.commit(&session.track_world()) else {
         panic!("a path: {:?}", core.last_refusal());
     };
-    assert_eq!(
-        path.joins[0],
-        Some(Join::Station {
-            station: BUILT_STATION_BASE,
-            point: 1
-        })
-    );
+    assert_eq!(path.joins[0], Some(Join::CommittedEnd { path: 0, end: 1 }));
     session
         .apply(SessionOrder::BuildTrackPath(path))
-        .expect("the session accepts the path from the connection point");
+        .expect("the session accepts the path from the station's track");
+    assert_eq!(core.track().network(), session.network());
+
+    // Two undos take the path and then the station; the next station is
+    // again the session's.
+    for _ in 0..2 {
+        core.undo(&session).unwrap();
+        session.apply(SessionOrder::RemoveLastBuild).unwrap();
+        assert_eq!(core.track().network(), session.network());
+    }
+    core.select_tool(Tool::Station);
+    click(&mut core, &session.track_world(), at, 20_000);
+    let draft = core.orders().last().unwrap().to_session_order();
+    session.apply(draft).unwrap();
+    assert_eq!(core.track().network(), session.network());
+}
+
+/// The player's track and the station track it joins are drawn as one line,
+/// so the rails run on through the join; track that joins nothing is its own.
+#[test]
+fn track_that_joins_a_station_is_drawn_as_one_line_with_the_stations_track() {
+    let mut session = session();
+    let (a, b) = ([1000.0, 1000.0], [1000.0, 2000.0]);
+    for at in [a, b] {
+        session
+            .apply(SessionOrder::BuildTracksideStation { at, heading: 0.0 })
+            .unwrap();
+    }
+    let saved = client_core::session_scene::SavedTrack::default();
+    let lines = |session: &Session| {
+        client_core::session_scene::scene_input(session, &saved)
+            .player_track
+            .into_iter()
+            .map(|line| {
+                assert_eq!(line.grades.len(), line.points.len() - 1);
+                (line.path, line.points)
+            })
+            .collect::<Vec<_>>()
+    };
+    let (track_a, track_b) = (station_track(a, 0.0), station_track(b, 0.0));
+    assert_eq!(
+        lines(&session),
+        [(0, track_a.to_vec()), (1, track_b.to_vec())]
+    );
+    let end = [track_a[0][0] - 300.0, track_a[0][1]];
+    session
+        .apply(SessionOrder::BuildTrackPath(
+            engine::track::BuildTrackPath {
+                points: vec![end, track_a[0]],
+                joins: [None, Some(Join::CommittedEnd { path: 0, end: 0 })],
+            },
+        ))
+        .unwrap();
+    let drawn = lines(&session);
+    assert_eq!(drawn.len(), 2);
+    assert_eq!((drawn[0].0, drawn[0].1.len()), (0, 4));
+    assert!(drawn[0].1.contains(&end) && drawn[0].1.contains(&track_a[1]));
+    assert_eq!(drawn[1], (1, track_b.to_vec()));
 }

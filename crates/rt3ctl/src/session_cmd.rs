@@ -962,6 +962,9 @@ fn order_json(order: &SessionOrder) -> Value {
             json!({"buy-train": {"cars": cars, "locomotive": locomotive}})
         }
         SessionOrder::RemoveLastBuild => json!({"remove-last-build": {}}),
+        SessionOrder::BuildTracksideStation { at, heading } => {
+            json!({"build-trackside-station": {"at": [at[0], at[1]], "heading": heading}})
+        }
         SessionOrder::BuildStation { at, heading } => {
             json!({"build-station": {"at": [at[0], at[1]], "heading": heading}})
         }
@@ -1171,8 +1174,8 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
             members(fields, &[], "remove-last-build")?;
             Ok(SessionOrder::RemoveLastBuild)
         }
-        "build-station" => {
-            let [at, heading] = members(fields, &["at", "heading"], "build-station")?[..] else {
+        "build-station" | "build-trackside-station" => {
+            let [at, heading] = members(fields, &["at", "heading"], name)?[..] else {
                 unreachable!("two members")
             };
             let at = match at.as_array().map(Vec::as_slice) {
@@ -1183,9 +1186,11 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                     ))
                 }
             };
-            Ok(SessionOrder::BuildStation {
-                at,
-                heading: coordinate(heading)?,
+            let heading = coordinate(heading)?;
+            Ok(if name == "build-station" {
+                SessionOrder::BuildStation { at, heading }
+            } else {
+                SessionOrder::BuildTracksideStation { at, heading }
             })
         }
         other => Err(format!("unknown order {other:?}")),
@@ -1884,9 +1889,26 @@ pub fn route_order(session: &Session, from: usize, to: usize) -> Result<SessionO
     };
     let (a, b) = (station(from)?, station(to)?);
     let world = session.track_world();
-    // A station's free connection points: those of a station no path has
-    // joined yet.
-    let free = |id: usize| -> Vec<(u8, engine::track::WorldPoint)> {
+    let network = session.network();
+    let places = session.station_places();
+    let chain = |id: usize| places.iter().find(|p| p.station == id).map(|p| p.chain);
+    if chain(a.id).is_some() && chain(a.id) == chain(b.id) {
+        return Err(format!(
+            "route: stations {from} and {to} are already joined"
+        ));
+    }
+    // Where a station takes track, each with the join a path there names
+    // and the way track leads out: the free ends of a trackside station's
+    // own track, or both connection points of a station no path has joined
+    // yet, from which a path may leave any way.
+    let free = |id: usize| -> Vec<Outlet> {
+        if let Some(path) = network.track_of(id) {
+            return network
+                .free_ends(path)
+                .into_iter()
+                .map(|(at, join, out)| (at, join, Some(out)))
+                .collect();
+        }
         let attached = session.network().joins().iter().flatten().flatten().any(
             |join| matches!(join, engine::track::Join::Station { station, .. } if *station == id),
         );
@@ -1899,7 +1921,7 @@ pub fn route_order(session: &Session, from: usize, to: usize) -> Result<SessionO
             .iter()
             .filter_map(|target| match target.kind {
                 engine::track::TargetKind::StationPoint { station, point } if station == id => {
-                    Some((point, target.at))
+                    Some((target.at, Join::Station { station, point }, None))
                 }
                 _ => None,
             })
@@ -1912,22 +1934,21 @@ pub fn route_order(session: &Session, from: usize, to: usize) -> Result<SessionO
             if starts.is_empty() { from } else { to }
         ));
     }
-    let mut best: Option<(
-        (u8, engine::track::WorldPoint),
-        (u8, engine::track::WorldPoint),
-    )> = None;
-    for &start in &starts {
-        for &end in &ends {
-            let better = best.is_none_or(|(s, e)| {
-                engine::track::distance(start.1, end.1) < engine::track::distance(s.1, e.1)
-            });
-            if better {
-                best = Some((start, end));
-            }
-        }
-    }
-    let ((start_point, start), (end_point, end)) = best.expect("two points");
-    let found = engine::route::find_route(&world, start, end).ok_or_else(|| {
+    let mut pairs: Vec<(Outlet, Outlet)> = starts
+        .iter()
+        .flat_map(|start| ends.iter().map(move |end| (*start, *end)))
+        .collect();
+    let apart = |pair: &(Outlet, Outlet)| engine::track::distance(pair.0 .0, pair.1 .0);
+    pairs.sort_by(|a, b| apart(a).total_cmp(&apart(b)));
+    // The nearest pair first. Track beside a station can lead out into water
+    // or a building there; then the next pair is tried.
+    let trackside = starts[0].2.is_some() || ends[0].2.is_some();
+    let tries = if trackside { pairs.len() } else { 1 };
+    let found = pairs[..tries].iter().find_map(|(start, end)| {
+        engine::route::find_route_between(&world, start.0, start.2, end.0, end.2)
+            .map(|route| (route, [Some(start.1), Some(end.1)]))
+    });
+    let (found, joins) = found.ok_or_else(|| {
         format!(
             "route: no route from station {from} to station {to} over the map's land (the \
              search keeps out of water and off buildings)"
@@ -1935,18 +1956,17 @@ pub fn route_order(session: &Session, from: usize, to: usize) -> Result<SessionO
     })?;
     Ok(SessionOrder::BuildTrackPath(BuildTrackPath {
         points: found.points,
-        joins: [
-            Some(Join::Station {
-                station: a.id,
-                point: start_point,
-            }),
-            Some(Join::Station {
-                station: b.id,
-                point: end_point,
-            }),
-        ],
+        joins,
     }))
 }
+
+/// Where a station takes track: the point, the join a path there names, and
+/// the unit direction track leads out of it, where that is fixed.
+type Outlet = (
+    engine::track::WorldPoint,
+    Join,
+    Option<engine::track::WorldPoint>,
+);
 
 /// Commits `order`, which `session` has just applied: the log's line first,
 /// bound to the checkpoint file `file_sha256` it is appended against, and then
@@ -2624,6 +2644,10 @@ mod tests {
             SessionOrder::BuildStation {
                 at: [1200.0, 3400.5],
                 heading: 0.0,
+            },
+            SessionOrder::BuildTracksideStation {
+                at: [1200.0, 3400.5],
+                heading: 0.1 + 0.2,
             },
         ]
     }

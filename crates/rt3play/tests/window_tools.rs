@@ -11,7 +11,7 @@ mod common;
 use client_core::Tool;
 use common::*;
 use engine::session::SessionOrder;
-use engine::track::{station_points, End, Join};
+use engine::track::{station_track, End, Join};
 use rt3play::chrome::Control;
 use rt3play::Projection;
 
@@ -48,17 +48,23 @@ fn clicks_through_the_ui_place_two_stations_and_lay_a_route() {
         .map(|timed| timed.order.clone())
         .collect();
     assert_eq!(orders.len(), 3, "{orders:?}");
-    assert!(matches!(orders[0], SessionOrder::BuildStation { .. }));
-    assert!(matches!(orders[1], SessionOrder::BuildStation { .. }));
+    assert!(matches!(
+        orders[0],
+        SessionOrder::BuildTracksideStation { .. }
+    ));
+    assert!(matches!(
+        orders[1],
+        SessionOrder::BuildTracksideStation { .. }
+    ));
     let SessionOrder::BuildTrackPath(path) = &orders[2] else {
         panic!("the third order is the route: {orders:?}");
     };
     // The route runs from the first station to the second.
-    let [_, ahead] = station_points(stations[0].at, stations[0].heading);
-    let [behind, _] = station_points(stations[1].at, stations[1].heading);
+    let [_, _, ahead] = station_track(stations[0].at, stations[0].heading);
+    let [behind, _, _] = station_track(stations[1].at, stations[1].heading);
     assert_eq!(path.points.first(), Some(&ahead));
     assert_eq!(path.points.last(), Some(&behind));
-    assert_eq!(window.host.session().network().paths().len(), 1);
+    assert_eq!(window.host.session().network().paths().len(), 3);
     // The route was laid without leaving the window, and the tool's
     // panel says so in the message bar.
     assert!(
@@ -165,7 +171,7 @@ fn the_preview_and_the_commit_use_the_same_picked_site() {
     assert_eq!(preview.refusal, None);
     assert_eq!(preview.serves, [towns[0].name.clone()]);
     window.click(pixel, 400);
-    let Some(SessionOrder::BuildStation { at, heading }) =
+    let Some(SessionOrder::BuildTracksideStation { at, heading }) =
         window.host.orders().first().map(|t| &t.order)
     else {
         panic!("a station was built: {:?}", window.host.orders());
@@ -197,9 +203,9 @@ fn the_track_panel_shows_the_join_points_the_grade_and_the_manual_actions() {
     let stations = window.host.session().built_stations().to_vec();
     window.click_control(Control::Tool(Tool::Track), 800);
 
-    // The join points are the two connection points of each station.
-    let [west_behind, west_ahead] = station_points(stations[0].at, stations[0].heading);
-    let [east_behind, east_ahead] = station_points(stations[1].at, stations[1].heading);
+    // The join points are the two ends of each station's own track.
+    let [west_behind, _, west_ahead] = station_track(stations[0].at, stations[0].heading);
+    let [east_behind, _, east_ahead] = station_track(stations[1].at, stations[1].heading);
     let mut joins = window.host.join_points();
     joins.sort_by(|a, b| a[0].total_cmp(&b[0]));
     let mut expected = [west_behind, west_ahead, east_behind, east_ahead];
@@ -233,7 +239,7 @@ fn the_track_panel_shows_the_join_points_the_grade_and_the_manual_actions() {
     window.poll(&pointer(Some(start), false, 0.0, 900));
     let preview = window.host.track_preview().expect("a preview");
     assert_eq!(preview.at, ahead);
-    assert!(matches!(preview.end, End::Join(Join::Station { .. })));
+    assert!(matches!(preview.end, End::Join(Join::CommittedEnd { .. })));
     let activity = window.host.chrome_state(true).activity;
     assert!(
         activity
@@ -298,18 +304,23 @@ fn the_track_panel_shows_the_join_points_the_grade_and_the_manual_actions() {
     };
     assert_eq!(path.points.first(), Some(&ahead));
     assert_eq!(path.points.len(), 2);
-    assert_eq!(window.host.session().network().paths().len(), 1);
+    assert_eq!(window.host.session().network().paths().len(), 3);
     window.click_control(Control::Undo, 1_600);
     assert_eq!(window.host.orders().len(), 4);
     assert!(matches!(
         window.host.orders()[3].order,
         SessionOrder::RemoveLastBuild
     ));
-    assert!(window.host.session().network().paths().is_empty());
-    // Nothing is left to remove: the message says so and no order is
-    // logged.
+    assert_eq!(window.host.session().network().paths().len(), 2);
+    // Two more take the stations back, each with its track. Then nothing is
+    // left to remove: the message says so and no order is logged.
     window.click_control(Control::Undo, 1_700);
-    assert_eq!(window.host.orders().len(), 4);
+    window.click_control(Control::Undo, 1_800);
+    assert!(window.host.session().network().paths().is_empty());
+    assert!(window.host.session().built_stations().is_empty());
+    assert_eq!(window.host.orders().len(), 6);
+    window.click_control(Control::Undo, 1_900);
+    assert_eq!(window.host.orders().len(), 6);
     assert!(window.host.message().is_some());
 }
 

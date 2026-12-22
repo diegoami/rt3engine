@@ -308,7 +308,13 @@ pub fn pixel_over(window: &mut Window, at: [f64; 2], legal: bool) -> (f32, f32) 
         .filter_map(|(dx, dy)| {
             let (x, y) = (cx + dx as f64 * 2.0, cy + dy as f64 * 2.0);
             let point = ground.world(x, y)?;
-            if legal && window.host.session().check_station(point, 0.0).is_err() {
+            if legal
+                && window
+                    .host
+                    .session()
+                    .check_trackside_station(point, 0.0)
+                    .is_err()
+            {
                 return None;
             }
             Some((distance(point, at), (x as f32, (y + v.y as f64) as f32)))

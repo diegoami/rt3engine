@@ -109,6 +109,29 @@ pub fn station_points(at: WorldPoint, heading: f64) -> [WorldPoint; 2] {
     [-reach, reach].map(|along| [at[0] + along * cos, at[1] - along * sin])
 }
 
+/// A station's own track lies this far from the building's centre along its
+/// local Z: the mean of the 15 saved `ClpbrdStationSml` joins, which hold 49.81
+/// to 49.92 (`docs/evidence/rail-v1.md`, *Station buildings*).
+pub const STATION_TRACK_OFFSET: f64 = 49.87;
+
+/// Declared: half the length of a station's own track. The track lane of
+/// `ClpbrdStationSml.bty`'s footprint grid is 125 samples long, which is 239.6
+/// units at [`crate::site::SAMPLE_UNITS`].
+pub const STATION_TRACK_HALF_LENGTH: f64 = 120.0;
+
+/// The track a trackside station brings along: a straight line beside the
+/// building, parallel to its local X. The middle point is where a train
+/// stops; either end takes the player's track.
+pub fn station_track(at: WorldPoint, heading: f64) -> [WorldPoint; 3] {
+    let (sin, cos) = heading.sin_cos();
+    let middle = [
+        at[0] + STATION_TRACK_OFFSET * sin,
+        at[1] + STATION_TRACK_OFFSET * cos,
+    ];
+    [-STATION_TRACK_HALF_LENGTH, 0.0, STATION_TRACK_HALF_LENGTH]
+        .map(|along| [middle[0] + along * cos, middle[1] - along * sin])
+}
+
 /// Why a `BuildStation` is refused, in the order [`check_station`] checks.
 #[derive(Debug, Clone, PartialEq)]
 pub enum StationRefusal {
@@ -123,6 +146,8 @@ pub enum StationRefusal {
     OverlapsBuilding { slot: usize, building_type: String },
     /// The footprint overlaps another station's.
     OverlapsStation { slot: usize },
+    /// A trackside station's building or track lies across built track.
+    OverlapsTrack { path: usize },
 }
 
 impl StationRefusal {
@@ -134,6 +159,7 @@ impl StationRefusal {
             StationRefusal::InWater => "StationInWater",
             StationRefusal::OverlapsBuilding { .. } => "StationOverlapsBuilding",
             StationRefusal::OverlapsStation { .. } => "StationOverlapsStation",
+            StationRefusal::OverlapsTrack { .. } => "StationOverlapsTrack",
         }
     }
 }
@@ -157,14 +183,51 @@ pub fn check_station(
     at: WorldPoint,
     heading: f64,
 ) -> Result<(), StationRefusal> {
+    check_site(world, at, heading, &station_points(at, heading), &[])
+}
+
+/// Checks a trackside station: the rules of [`check_station`] with the
+/// station's own track in place of the connection points. The track must be
+/// on the map and out of water at its middle and both ends, and must cross no
+/// footprint; neither it nor the building may lie across track of `network`.
+pub fn check_trackside_station(
+    world: &dyn TrackWorld,
+    network: &Network,
+    at: WorldPoint,
+    heading: f64,
+) -> Result<(), StationRefusal> {
+    let track = station_track(at, heading);
+    check_site(world, at, heading, &track, &track)?;
+    let polygon = station_polygon(at, heading);
+    let across = |a: WorldPoint, b: WorldPoint| {
+        segment_crosses_polygon(a, b, &polygon) || segments_intersect(a, b, track[0], track[2])
+    };
+    match network
+        .paths()
+        .iter()
+        .position(|path| path.windows(2).any(|pair| across(pair[0], pair[1])))
+    {
+        Some(path) => Err(StationRefusal::OverlapsTrack { path }),
+        None => Ok(()),
+    }
+}
+
+/// The rules both kinds of station share: `points` are probed for the map
+/// and water beside the building, and `track` may cross no footprint.
+fn check_site(
+    world: &dyn TrackWorld,
+    at: WorldPoint,
+    heading: f64,
+    points: &[WorldPoint],
+    track: &[WorldPoint],
+) -> Result<(), StationRefusal> {
     if !at.iter().all(|value| value.is_finite()) || !heading.is_finite() {
         return Err(StationRefusal::BadPlacement);
     }
     let polygon = station_polygon(at, heading);
-    let [behind, ahead] = station_points(at, heading);
     let probes: Vec<WorldPoint> = std::iter::once(at)
         .chain(polygon.iter().copied())
-        .chain([behind, ahead])
+        .chain(points.iter().copied())
         .collect();
     if probes.iter().any(|point| !world.inside_map(*point)) {
         return Err(StationRefusal::OutsideMap);
@@ -173,7 +236,10 @@ pub fn check_station(
         return Err(StationRefusal::InWater);
     }
     for footprint in world.footprints() {
-        if polygons_overlap(&polygon, &footprint.polygon) {
+        let crossed = track
+            .windows(2)
+            .any(|pair| segment_crosses_polygon(pair[0], pair[1], &footprint.polygon));
+        if crossed || polygons_overlap(&polygon, &footprint.polygon) {
             // A station this session built carries its id, at or above
             // BUILT_STATION_BASE; every other footprint is a building,
             // whatever its type is called (#325).
@@ -379,6 +445,8 @@ pub struct Network {
     paths: Vec<Vec<WorldPoint>>,
     /// The joins of each committed path, by commit index.
     joins: Vec<[Option<Join>; 2]>,
+    /// The paths that are a station's own track, with the station's id.
+    station_tracks: Vec<(usize, usize)>,
     commits: usize,
 }
 
@@ -389,13 +457,96 @@ impl Network {
     pub fn without_last(&self) -> Option<Network> {
         let kept = self.paths.len().checked_sub(1)?;
         let mut network = Network::default();
-        for (points, joins) in self.paths.iter().zip(&self.joins).take(kept) {
+        for (path, (points, joins)) in self.paths.iter().zip(&self.joins).take(kept).enumerate() {
             network.record(&BuildTrackPath {
                 points: points.clone(),
                 joins: *joins,
             });
+            if let Some(station) = self.station_of(path) {
+                network.station_tracks.push((path, station));
+            }
         }
         Some(network)
+    }
+
+    /// Records the track a trackside station brings along: a path of its own
+    /// with two free ends. It needs no join, unlike a path the player lays.
+    pub fn record_station(&mut self, station: usize, at: WorldPoint, heading: f64) {
+        self.station_tracks.push((self.commits, station));
+        self.record(&BuildTrackPath {
+            points: station_track(at, heading).to_vec(),
+            joins: [None, None],
+        });
+    }
+
+    /// The station whose own track path `path` is.
+    pub fn station_of(&self, path: usize) -> Option<usize> {
+        self.station_tracks
+            .iter()
+            .find(|(track, _)| *track == path)
+            .map(|(_, station)| *station)
+    }
+
+    /// The path that is a trackside station's own track.
+    pub fn track_of(&self, station: usize) -> Option<usize> {
+        self.station_tracks
+            .iter()
+            .find(|(_, id)| *id == station)
+            .map(|(track, _)| *track)
+    }
+
+    /// Whether other track continues path `path` at either end.
+    pub fn is_continued(&self, path: usize) -> bool {
+        self.consumed_ends.iter().any(|(_, p, _)| *p == path)
+    }
+
+    /// The ends of path `path` that are still free: the point, the join a
+    /// path there names, and the unit direction that leads out of it.
+    pub fn free_ends(&self, path: usize) -> Vec<(WorldPoint, Join, WorldPoint)> {
+        self.live_ends
+            .iter()
+            .filter(|(_, p, _)| *p == path)
+            .map(|(at, path, end)| {
+                let join = Join::CommittedEnd {
+                    path: *path,
+                    end: *end,
+                };
+                (*at, join, self.outward(*path, *end))
+            })
+            .collect()
+    }
+
+    fn outward(&self, path: usize, end: u8) -> WorldPoint {
+        let points = &self.paths[path];
+        let last = points.len() - 1;
+        let (at, inner) = if end == 0 {
+            (points[0], points[1])
+        } else {
+            (points[last], points[last - 1])
+        };
+        let length = distance(at, inner);
+        [(at[0] - inner[0]) / length, (at[1] - inner[1]) / length]
+    }
+
+    /// A path that joins a station's own track runs on from it: its first
+    /// leg there turns at most [`MAX_TURN_DEGREES`]. The rule holds for
+    /// station track alone, so that paths of older logs stay valid.
+    pub fn check_leads(&self, points: &[WorldPoint], ends: [End; 2]) -> Result<(), Refusal> {
+        let last = points.len() - 1;
+        for (end, vertex, next) in [(ends[0], 0, 1), (ends[1], last, last.saturating_sub(1))] {
+            let End::Join(Join::CommittedEnd { path, end }) = end else {
+                continue;
+            };
+            if last == 0 || self.station_of(path).is_none() {
+                continue;
+            }
+            let (at, out) = (points[vertex], self.outward(path, end));
+            let degrees = turn_degrees([at[0] - out[0], at[1] - out[1]], at, points[next]);
+            if degrees > MAX_TURN_DEGREES + 1e-6 {
+                return Err(Refusal::TooSharp { vertex, degrees });
+            }
+        }
+        Ok(())
     }
 
     /// How many paths have been committed.
@@ -582,6 +733,7 @@ impl Network {
             return Err(Refusal::TooShort { length: 0.0 });
         }
         validate_geometry(points, world, true)?;
+        self.check_leads(points, ends)?;
         let joined = |end: End| matches!(end, End::Join(_));
         if !joined(ends[0]) && !joined(ends[1]) {
             return Err(Refusal::Unconnected);

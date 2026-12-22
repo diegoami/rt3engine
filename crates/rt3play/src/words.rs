@@ -19,6 +19,9 @@ pub(crate) fn station(refusal: &StationRefusal) -> Words {
         StationRefusal::OverlapsStation { .. } => {
             ("A station is in the way", "Choose a site beside it.")
         }
+        StationRefusal::OverlapsTrack { .. } => {
+            ("Track is in the way", "Choose a site clear of the track.")
+        }
     }
 }
 

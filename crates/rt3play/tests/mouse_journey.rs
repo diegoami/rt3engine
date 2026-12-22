@@ -131,7 +131,11 @@ fn in_view(window: &Window, near: [f64; 2], legal: bool) -> (f32, f32) {
         .flat_map(|y| (200..v.w - 200).step_by(6).map(move |x| (x, y)))
         .filter_map(|(x, y)| {
             let at = ground.world(x as f64, y as f64)?;
-            let accepted = window.host.session().check_station(at, 0.0).is_ok();
+            let accepted = window
+                .host
+                .session()
+                .check_trackside_station(at, 0.0)
+                .is_ok();
             let away = engine::track::distance(at, near);
             (accepted == legal).then_some((away, ((x + v.x) as f32, (y + v.y) as f32)))
         })

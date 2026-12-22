@@ -56,9 +56,47 @@ stations' labels. A map start has no train to copy, so the one-key buy of
 the client gives the first one: a `Planet Loco` with two `Boxcar`s, by
 catalogue names, so the 3D view draws the original's models.
 
+## Trackside stations (#353)
+
+The owner's report on the first playable build was that a station starts with
+a track next to it, and that built track connects to that track. The original
+agrees: every one of the 222 stations in the shipped maps has its piece of
+track beside the building, on its local `+Z` side
+([rail-v1.md](rail-v1.md#station-buildings)), and its captures `52` and `53`
+show a stub with a buffer at each end. The client therefore builds stations with
+a second order, `BuildTracksideStation { at, heading }`. `BuildStation` keeps
+its meaning, so older logs replay to the same digests, and no version changes.
+
+| Value | Number | Basis |
+|---|---|---|
+| the track's distance from the building's centre, along local `+Z` | 49.87 units | measured: the 15 saved `ClpbrdStationSml` joins hold 49.81 to 49.92 |
+| its half length, along local `X` | 120 units | declared: the lane in the type's footprint grid is 125 samples, 239.6 units at the declared scale |
+
+- The order records the building, and the track as a path of the network with
+  two free ends (`Network::record_station`). There are no separate connection
+  points: the player's track joins either end as it joins any track end, so a
+  line can run on through a station.
+- A train stops at the middle of the station's track. The station is offered as
+  a stop once other track continues its own.
+- A path turns at most 45 degrees where it joins a station's track
+  (`TooSharp`). Other joins have no such rule, as before.
+- The site rules above hold with the track's middle and ends in place of the
+  connection points. The track may cross no footprint either, and
+  `StationOverlapsTrack` refuses a building or a station track across built
+  track.
+- `RemoveLastBuild` takes back the last thing built, which may now be a station
+  with its track.
+- Where track is joined end to end it is drawn as one line, so the rails run on
+  through the join.
+
+Not claimed: the original's own station rules, how it lays the stub, or its
+length. The original can also place a station on track that exists; this build
+refuses that. The checks are `engine/tests/trackside_stations.rs`,
+`client-core/tests/station_tool.rs` and the window tests of `rt3play`.
+
 ## The client
 
-`F4` selects the Station tool: a click builds a station at the clicked
+`F4` selects the Station tool: a click builds a trackside station at the clicked
 point (in the 3D view, the heightfield ray cast's point), `T` and `G` turn
 the heading by 45 degrees (the title shows it), and a refusal is shown by
 its name in the message area. The tool judges a click with the session's own
