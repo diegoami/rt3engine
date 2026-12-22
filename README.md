@@ -1,5 +1,8 @@
 # rt3engine
 
+**[Go West! illustrated gameplay guide](docs/ui/gameplay-guide.md)** · 56 screenshots from the original game · [Private PDF](https://drive.google.com/file/d/1O7Lz42ouFWKWIyhp6GJwFO18b5l8Cmfx/view)
+
+
 An open, native **stand-in engine for Railroad Tycoon 3** (PopTop, 2003). The
 goal is to play the original game from your own installation. The project
 includes a command-line toolkit, a headless simulation that continues one

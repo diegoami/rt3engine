@@ -75,6 +75,49 @@ compensates for absent engine mechanics.
    the tagged marker stream between the city collection and `0x520b` is scoped
    as [#58](https://github.com/diegoami/rt3engine/issues/58).
 
+## Native 3D play backlog (2026-12-22)
+
+**[Illustrated gameplay guide](docs/ui/gameplay-guide.md)** · [Widget tasks](docs/ui/original-widgets.md)
+
+W4 · Go West! · [Visual plan and acceptance](docs/ui/visual-plan.md) ·
+[Interaction tasks](docs/ui/playability-tasks.md) ·
+[Implementation session prompt](docs/ui/development-session.md)
+
+This is the proposed execution order across both plans. Use one ordinary
+PR per ID. Link the live issue here when filed. Keep #286 for owner
+acceptance. This queue changes no release claim or review candidate.
+
+| Order | Task | Player-visible result |
+| --- | --- | --- |
+| 1 | U1 Bind original control art and hover help | Verify the three hammer buttons against the game |
+| 2 | V2 Build the map controls and activity pane | A persistent radar, tool strip, status and contextual help |
+| 3 | U2 Operate the clock and file menu from the lower strip | Pause, save, reopen and quit without keys |
+| 4 | V1 Establish the playable 3D view | Boston, its shoreline and an unobstructed building site at launch |
+| 5 | V3 Give the player mouse camera controls | Orbit, tilt, zoom and recover the selected town |
+| 6 | P1 Launch and resume Go West! with the mouse | Return to a saved railway after quitting |
+| 7 | U3 Operate station and track tools in their original panes | Rotate, lay, cancel and undo by mouse |
+| 8 | P2 Guide construction from town to route | Know which town still needs service and when to lay rail |
+| 9 | V4 Make towns and stations recognizable | Distinct settlements, station models and coverage |
+| 10 | V5 Draw readable railway track | Trace the connection and see where a draft would join |
+| 11 | P3 Explain refusals at the pointer | Repair a bad placement without leaving the tool |
+| 12 | U4 Choose stops on the original train route map | Add numbered stops on the route map |
+| 13 | P4 Keep the dispatched route visible | Distinguish the active service from an empty draft |
+| 14 | P6 Inspect built stations | Focus either site without opening a draft |
+| 15 | V6 Follow a moving train | Find the consist and follow it between stops |
+| 16 | U5 Inspect stations and trains from the original lists | Reach a service from a list and return |
+| 17 | V7 Demonstrate the first playable build | Show a tested, restartable journey for optional owner feedback |
+| 18 | P5 Rehearse the interrupted journey | Prepare full Windows evidence for C9 after addressing findings |
+
+After C9, take P7 drag extension and E8 cargo
+evidence from the interaction tasks. Schedule the following visual work
+under separate scope after M10, independently of the cargo investigation.
+
+| Order | Task | Player-visible result |
+| --- | --- | --- |
+| 19 | V8 Texture the landscape and add vegetation | Legible ground cover, riverbanks and woods |
+| 20 | V9 Add an optional perspective camera | A closer view along the line with correct picking |
+| 21 | V10 Animate the train and its surroundings | Motion cues tied to simulation time |
+
 ## Story contract
 
 Before implementation work starts, a story names:
