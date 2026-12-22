@@ -56,8 +56,6 @@ Use the existing 3D window loop, clock, pair and scenario outcome. Keep the prio
 - [ ] On an authorized Windows desktop run the visible mouse path from the launch icon at 800 × 600 and a larger scaled size. Read rendered labels and map changes independently of the title. Record actions and retries, refused site, restart, corrected draft, five orders and medal. Compare the saved and resumed digests at the interruption.
 - [ ] Continue, focus, run, observe movement and a stop update, pause and repeat save/quit/resume. Compare active route, tick and result. Keep installation frames private and publish only derived results. Leave C9 open for the owner's session.
 
-## After C9
-
 ### P6 Inspect built stations
 
 Offer a station list with direct focus and persistent coverage in Select. Go West 1 at 01:54 and 05:13 shows station inspection. Compare UI-04 in docs/ui/README.md.
@@ -66,6 +64,8 @@ Use stored station sites, headings, served towns and camera focus. Exclude freig
 
 - [ ] From Select, choose Boston or Buffalo in one activation. Centre the built site, show its footprint and served towns and return to the list without entering construction.
 - [ ] First click Select after building both sites and require two visible station targets. Confirm they are absent. Drive each after reload, compare the rendered marker with the saved site and verify unchanged paused tick, digest and orders.
+
+## After C9
 
 ### P7 Extend track in one drag
 

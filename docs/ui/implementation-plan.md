@@ -68,6 +68,11 @@ The largest apparent multiplier is manual extension, conditional on the gesture 
 
 ### Delivery order
 
+Update 2026-12-22 · Interleave the tasks below with the [visual plan](visual-plan.md)
+in [backlog order](../../BACKLOG.md#native-3d-play-backlog-2026-12-22).
+Use V7 for the first optional feedback request. P5 remains the full
+rehearsal before the owner decides C9.
+
 One PR per row. The [issue bodies](playability-tasks.md) form the detailed part of this plan, including dependencies, exclusions and failing checks. Before C9, keep the existing operations and close the gaps in the middle of the journey first. After C9, reprioritize from the owner's actual wrong turns.
 
 | Phase | Task | Exit check |
@@ -76,8 +81,8 @@ One PR per row. The [issue bodies](playability-tasks.md) form the detailed part 
 | Before C9 | P2 Guide construction from town to route | Reach both stations and Route without a recipe |
 | Before C9 | P3 Explain refusals at the pointer | Recover without changing the saved network |
 | Before C9 | P4 Keep the dispatched route visible | Distinguish paid, drafted and running states |
+| Before C9 | P6 Inspect built stations | Focus either site without opening a draft |
 | Before C9 | P5 Rehearse the interrupted journey | Verify restart, medal and movement without title reads |
-| After C9 | P6 Inspect built stations | Focus either site without opening a draft |
 | After C9 | P7 Extend track in one drag | Keep point editing and cancel safely |
 | After C9 | E8 Establish evidence for per-stop cargo rules | Seek a separate engine scope decision |
 

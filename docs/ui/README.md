@@ -1,6 +1,13 @@
 # Railroad Tycoon 3 play interface
 
+**[Go West! illustrated gameplay guide](gameplay-guide.md)** · 56 screenshots from the original game · [Private PDF](https://drive.google.com/file/d/1O7Lz42ouFWKWIyhp6GJwFO18b5l8Cmfx/view)
+
+
 The target is a native railroad management window in which the map stays useful while the player builds, inspects, and manages the railway. A new player should be able to locate the objective towns, find the relevant tools, understand each preview, and get a train moving using the interface itself. This is the entry point for [the implementation plan](implementation-plan.md) and [the UI work in #306](https://github.com/diegoami/rt3engine/issues/306).
+
+See the [native 3D visual plan](visual-plan.md) for the revised layout and the
+[combined backlog](../../BACKLOG.md#native-3d-play-backlog-2026-12-22) for the order of work.
+The sketch below records the earlier layout.
 
 ## What we are trying to build
 
