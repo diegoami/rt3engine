@@ -8,7 +8,7 @@ use client_core::input::InputEvent;
 use client_core::view::{ZoomLevel, DEFAULT_PITCH, DEFAULT_YAW, PITCH_DEGREES};
 use client_core::Tool;
 use common::*;
-use engine::track::{distance, station_points};
+use engine::track::{distance, station_track};
 use rt3play::chrome::{Camera, Control};
 use rt3play::Ground;
 
@@ -197,8 +197,8 @@ fn a_refused_draft_is_explained_beside_the_pointer_until_it_can_join() {
     two_stations(&mut window);
     window.click_control(Control::Tool(Tool::Track), 800);
     let stations = window.host.session().built_stations().to_vec();
-    let [_, ahead] = station_points(stations[0].at, stations[0].heading);
-    let [behind, _] = station_points(stations[1].at, stations[1].heading);
+    let [_, _, ahead] = station_track(stations[0].at, stations[0].heading);
+    let [behind, _, _] = station_track(stations[1].at, stations[1].heading);
     let digest = window.host.session().state_digest();
     window
         .host

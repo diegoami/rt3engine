@@ -30,7 +30,7 @@ use client_core::view::ViewState;
 use client_core::{ClientCore, Tool, WorldPoint, STATION_HEADING_STEP_DEGREES};
 use engine::session::{Refusal as SessionRefusal, Session, SessionOrder, StationPlace, TimedOrder};
 use engine::track::{
-    distance, grade_band, station_points, station_polygon, End, GradeBand, Join,
+    distance, grade_band, station_polygon, station_track, End, GradeBand, Join, Network,
     Refusal as TrackRefusal, StationRefusal, TargetKind, TrackWorld, STATION_CATCHMENT,
 };
 
@@ -139,8 +139,9 @@ pub struct StationPreview {
     pub heading: f64,
     /// The footprint's corners, in order.
     pub polygon: Vec<WorldPoint>,
-    /// The two connection points on its axis.
-    pub points: [WorldPoint; 2],
+    /// The track it would bring along: both ends, where the player's track
+    /// can join, and the middle, where trains stop.
+    pub track: [WorldPoint; 3],
     /// The towns it would serve, nearest first.
     pub serves: Vec<String>,
     /// Why the session would refuse it, if it would.
@@ -222,8 +223,11 @@ pub struct SessionHost {
 }
 
 /// The words for what a Track tool's click would snap to.
-fn end_name(end: End) -> &'static str {
+fn end_name(end: End, network: &Network) -> &'static str {
     match end {
+        End::Join(Join::CommittedEnd { path, .. }) if network.station_of(path).is_some() => {
+            "a station"
+        }
         End::Free => "free ground",
         End::Join(Join::Station { .. }) => "a station",
         End::Join(Join::ChainEnd { .. } | Join::CommittedEnd { .. }) => "a track end",
@@ -1265,7 +1269,7 @@ impl SessionHost {
             return None;
         }
         let at = self.core.view().centre();
-        let [behind, ahead] = station_points(at, self.core.station_heading());
+        let [behind, _, ahead] = station_track(at, self.core.station_heading());
         let pixel = |at: WorldPoint| match self.projection {
             Projection::Planar => {
                 let (x, y) = crate::world_to_screen(self.core.view(), self.width, self.height, at);
@@ -1320,7 +1324,7 @@ impl SessionHost {
     }
 
     /// The Station tool's preview where the pointer is (#312): the picked
-    /// site, the heading, the footprint, the connection points, the towns
+    /// site, the heading, the footprint, the track, the towns
     /// it would serve and the refusal the session would give. `None` in
     /// another tool, or with the pointer over no world.
     pub fn station_preview(&self) -> Option<StationPreview> {
@@ -1333,9 +1337,9 @@ impl SessionHost {
             at,
             heading,
             polygon: station_polygon(at, heading),
-            points: station_points(at, heading),
+            track: station_track(at, heading),
             serves: self.serves(at),
-            refusal: self.session.check_station(at, heading).err(),
+            refusal: self.session.check_trackside_station(at, heading).err(),
         })
     }
 
@@ -1361,9 +1365,17 @@ impl SessionHost {
     }
 
     /// The points a track can join where the session offers them: the
-    /// connection points of stations with no track, and the ends of the
-    /// saved chain.
+    /// free ends of the stations' own tracks, the connection points of older
+    /// stations with no track, and the ends of the saved chain.
     pub fn join_points(&self) -> Vec<WorldPoint> {
+        let network = self.session.network();
+        let stations = self
+            .session
+            .built_stations()
+            .iter()
+            .filter_map(|station| network.track_of(station.id))
+            .flat_map(|path| network.free_ends(path))
+            .map(|(at, _, _)| at);
         self.session
             .track_world()
             .targets()
@@ -1375,6 +1387,7 @@ impl SessionHost {
                 )
             })
             .map(|target| target.at)
+            .chain(stations)
             .collect()
     }
 
@@ -1396,7 +1409,7 @@ impl SessionHost {
     }
 
     /// Draws the tools' previews over the world's frame: the Station
-    /// tool's catchment, footprint, connection points and the towns it
+    /// tool's catchment, footprint, track and the towns it
     /// would serve; the Track tool's join points and the point a click
     /// would snap to.
     fn draw_previews(&self, frame: &mut Frame) {
@@ -1448,10 +1461,15 @@ impl SessionHost {
                 .filter_map(|at| self.screen(*at))
                 .collect();
             overlay::outline(frame, &corners, colour);
-            for point in preview.points {
-                if let Some(at) = self.screen(point) {
-                    overlay::mark(frame, at, colour);
-                }
+            // The track the station brings along, marked where it can be
+            // joined.
+            let [behind, _, ahead] = preview.track;
+            let ends = [behind, ahead].map(|end| self.screen(end));
+            if let [Some(from), Some(to)] = ends {
+                overlay::outline(frame, &[from, to], colour);
+            }
+            for at in ends.into_iter().flatten() {
+                overlay::mark(frame, at, colour);
             }
             for name in &preview.serves {
                 let served = self
@@ -1611,7 +1629,9 @@ impl SessionHost {
             return "Last: nothing yet".to_string();
         };
         let text = match &last.order {
-            SessionOrder::BuildStation { .. } => "built a station".to_string(),
+            SessionOrder::BuildStation { .. } | SessionOrder::BuildTracksideStation { .. } => {
+                "built a station".to_string()
+            }
             SessionOrder::BuildTrackPath(_) => "laid track".to_string(),
             SessionOrder::BuyTrain { .. } => {
                 format!("bought train {}", self.session.player_train_id())
@@ -1739,7 +1759,10 @@ impl SessionHost {
                 }];
                 let (notice, next) = match self.track_preview() {
                     Some(preview) => {
-                        lines.push(format!("Pointer on {}", end_name(preview.end)));
+                        lines.push(format!(
+                            "Pointer on {}",
+                            end_name(preview.end, self.session.network())
+                        ));
                         if let Some((percent, band)) = preview.grade {
                             let steep = match band {
                                 GradeBand::Green => "easy",

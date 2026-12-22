@@ -30,7 +30,7 @@ use engine::movement::{Movement, Path, Pose};
 use engine::schedule::Train;
 use engine::session::{Session, BUILT_PIECE_BASE};
 use engine::site::StationMark;
-use engine::track::{steepest_grade, TrackWorld};
+use engine::track::{steepest_grade, ChainPoint, TrackWorld};
 use rt3_kit::rail::track_footprint;
 use rt3_kit::sparse::SparseBlobCollection;
 
@@ -358,6 +358,37 @@ pub fn segment_grades(points: &[WorldPoint], world: &dyn TrackWorld) -> Vec<f64>
         .collect()
 }
 
+/// The lines the built track is drawn as, each with the first path in it.
+/// Paths joined end to end are one line, so the bed, the sleepers and the
+/// rails run on through a join, such as one with a station's own track. The
+/// paths of a chain with saved pieces are drawn each on its own, since the
+/// pieces between them are drawn from the save.
+fn built_lines(session: &Session) -> Vec<(usize, Vec<WorldPoint>)> {
+    let paths = session.network().paths();
+    let mut lines: Vec<(usize, Vec<WorldPoint>)> = Vec::new();
+    for chain in session.chains() {
+        let mut within: Vec<usize> = Vec::new();
+        let mut saved = false;
+        // A join may have given a path's only points another path's ids.
+        let merged = chain.merged.iter().map(|(id, _)| id);
+        for id in chain.points.iter().map(|(id, _)| id).chain(merged) {
+            match id {
+                ChainPoint::Built { path, .. } => within.push(*path),
+                ChainPoint::Saved { .. } => saved = true,
+            }
+        }
+        within.sort_unstable();
+        within.dedup();
+        if saved {
+            lines.extend(within.iter().map(|path| (*path, paths[*path].clone())));
+        } else if let Some(first) = within.first() {
+            lines.push((*first, chain.points.iter().map(|(_, at)| *at).collect()));
+        }
+    }
+    lines.sort_by_key(|(path, _)| *path);
+    lines
+}
+
 /// The scene input of a session: the world's terrain, the saved pieces'
 /// quads, the player's committed paths, and the running trains placed by
 /// the pose contract. A train whose path names a saved piece `saved` does
@@ -387,15 +418,12 @@ pub fn scene_input(session: &Session, saved: &SavedTrack) -> SceneInput {
                 corners: piece.corners,
             })
             .collect(),
-        player_track: session
-            .network()
-            .paths()
-            .iter()
-            .enumerate()
+        player_track: built_lines(session)
+            .into_iter()
             .map(|(path, points)| PlayerPathInput {
                 path,
-                points: points.clone(),
-                grades: segment_grades(points, &session.track_world()),
+                grades: segment_grades(&points, &session.track_world()),
+                points,
             })
             .collect(),
         // The session holds what is built; a host adds its tool's draft.

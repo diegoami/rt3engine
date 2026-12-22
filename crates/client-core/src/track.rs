@@ -58,11 +58,23 @@ impl TrackTool {
     }
 
     /// Forgets the last committed path, after the session accepted its
-    /// undo: the network is as before that commit.
-    pub(crate) fn remove_last_commit(&mut self) {
-        if let Some(network) = self.network.without_last() {
-            self.network = network;
-        }
+    /// undo: the network is as before that commit. Returns the station whose
+    /// own track the path was.
+    pub(crate) fn remove_last_commit(&mut self) -> Option<usize> {
+        let network = self.network.without_last()?;
+        let station = self.network.station_of(self.network.commits() - 1);
+        self.network = network;
+        station
+    }
+
+    /// The committed paths' topology, the stations' own tracks among them.
+    pub fn network(&self) -> &Network {
+        &self.network
+    }
+
+    /// Records the track of a station the Station tool placed.
+    pub(crate) fn record_station(&mut self, station: usize, at: WorldPoint, heading: f64) {
+        self.network.record_station(station, at, heading);
     }
 
     /// Takes `network` as the committed paths' topology and drops any draft:
@@ -143,7 +155,8 @@ impl TrackTool {
             // The refusal named is the whole draft's first failing rule with
             // this point as its end, as the preview shows: it fails too,
             // since it checks every rule the prefix does.
-            if validate_prefix(&points, world).is_err() {
+            let leads = self.network.check_leads(&points, [draft.start, End::Free]);
+            if validate_prefix(&points, world).is_err() || leads.is_err() {
                 let refusal = self
                     .validate(&points, [draft.start, End::Free], world)
                     .expect_err("the whole draft checks every prefix rule");
@@ -234,8 +247,10 @@ impl TrackTool {
 
     /// Snaps a click: the nearest legal target within the snap radius;
     /// failing that, the nearest interior contact (so that a refusal can
-    /// name it); failing that, the point itself, free. A host's preview
-    /// shows what a click at `at` would take before it is made.
+    /// name it); failing that, the point itself, free. A contact with a
+    /// station's own track counts as its nearer free end: a click anywhere
+    /// on that track means the station. A host's preview shows what a click
+    /// at `at` would take before it is made.
     pub fn snap_at(
         &self,
         at: WorldPoint,
@@ -252,8 +267,19 @@ impl TrackTool {
                 .min_by(|a, b| a.0.total_cmp(&b.0))
                 .map(|(_, target, end)| (target, end))
         };
+        let station_end = |contact: &(WorldPoint, End)| {
+            let End::Interior(Contact::Path { path, .. }) = contact.1 else {
+                return None;
+            };
+            self.network.station_of(path)?;
+            self.network
+                .free_ends(path)
+                .into_iter()
+                .min_by(|a, b| distance(at, a.0).total_cmp(&distance(at, b.0)))
+                .map(|(end, join, _)| (end, End::Join(join)))
+        };
         nearest(&legal)
-            .or_else(|| nearest(&interior))
+            .or_else(|| nearest(&interior).map(|contact| station_end(&contact).unwrap_or(contact)))
             .unwrap_or((at, End::Free))
     }
 

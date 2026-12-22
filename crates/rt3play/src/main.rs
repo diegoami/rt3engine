@@ -83,7 +83,7 @@ Usage:
   Clear and Dispatch are the Train tool's, with Focus Train once it runs.
     Station: click to build a station there (free; refused in water, off
       the map and over a building or a station); T and G turn its heading
-      by 45 degrees (the title shows it); its two connection points are
+      by 45 degrees (the title shows it); the two ends of its track are
       the track tool's snap points.
     Track: click points; click a station point or a track end, or double
       click, to finish a path; Enter finishes, Esc cancels the draft.

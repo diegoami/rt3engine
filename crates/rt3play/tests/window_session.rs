@@ -81,7 +81,7 @@ fn save_and_reopen_by_visible_controls_bring_the_date_railway_train_and_outcome_
     assert_eq!(window.host.session().state_digest(), digest);
     // The railway: two stations and the route between them.
     assert_eq!(window.host.session().built_stations().len(), 2);
-    assert_eq!(window.host.session().network().paths().len(), 1);
+    assert_eq!(window.host.session().network().paths().len(), 3);
     // The train: bought, dispatched, and in the roster.
     assert!(
         window.host.session().player_route().is_some(),

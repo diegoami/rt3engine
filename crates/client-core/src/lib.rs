@@ -18,8 +18,8 @@ pub mod track;
 pub mod train;
 pub mod view;
 
-use engine::session::{check_purchase, Refusal, Session, SessionOrder};
-use engine::track::check_station;
+use engine::session::{check_purchase, Refusal, Session, SessionOrder, BUILT_STATION_BASE};
+use engine::track::check_trackside_station;
 use input::{ClickRecogniser, Gesture, InputEvent};
 use track::{BuildTrackPath, Outcome, TrackTool, TrackWorld};
 use train::{DispatchWorld, StationPlace, TrainTool};
@@ -35,7 +35,7 @@ pub enum Tool {
     Track,
     Train,
     /// Places stations (milestone 10, claim C5): a click is a
-    /// `BuildStation` at the clicked point with the tool's heading.
+    /// `BuildTracksideStation` at the clicked point with the tool's heading.
     Station,
 }
 
@@ -86,7 +86,7 @@ impl OrderDraft {
                 dwell_ticks: *dwell_ticks,
             },
             OrderDraft::RemoveLastBuild => SessionOrder::RemoveLastBuild,
-            OrderDraft::BuildStation { at, heading } => SessionOrder::BuildStation {
+            OrderDraft::BuildStation { at, heading } => SessionOrder::BuildTracksideStation {
                 at: *at,
                 heading: *heading,
             },
@@ -118,6 +118,8 @@ pub struct ClientCore {
     /// The Station tool's heading, in steps of
     /// [`STATION_HEADING_STEP_DEGREES`].
     station_step: u8,
+    /// The id the session gives the next station.
+    next_station: usize,
 }
 
 impl ClientCore {
@@ -132,6 +134,7 @@ impl ClientCore {
             orders: Vec::new(),
             last_refusal: None,
             station_step: 0,
+            next_station: BUILT_STATION_BASE,
         }
     }
 
@@ -163,6 +166,7 @@ impl ClientCore {
     /// later drafts still need the host to apply each to the session.
     pub fn adopt_session(&mut self, session: &Session) {
         self.track.adopt(session.network().clone());
+        self.next_station = session.next_station_id();
         self.recogniser = ClickRecogniser::default();
     }
 
@@ -322,7 +326,10 @@ impl ClientCore {
         }
         self.track.cancel();
         self.recogniser = ClickRecogniser::default();
-        self.track.remove_last_commit();
+        if let Some(station) = self.track.remove_last_commit() {
+            // The station went with its track, and its id is free again.
+            self.next_station = station;
+        }
         self.emit(OrderDraft::RemoveLastBuild);
         Ok(())
     }
@@ -391,8 +398,11 @@ impl ClientCore {
                 return None;
             };
             let heading = self.station_heading();
-            return Some(match check_station(world, at, heading) {
+            let network = self.track.network();
+            return Some(match check_trackside_station(world, network, at, heading) {
                 Ok(()) => {
+                    self.track.record_station(self.next_station, at, heading);
+                    self.next_station += 1;
                     self.emit(OrderDraft::BuildStation { at, heading });
                     Outcome::Station { at, heading }
                 }

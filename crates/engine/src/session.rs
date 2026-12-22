@@ -21,9 +21,9 @@ use crate::movement::Path;
 use crate::orders::clean_name;
 use crate::schedule::{Consist, Schedule, Station, Stop, Train, DEFAULT_DWELL_TICKS};
 use crate::track::{
-    check_station, station_points, station_polygon, BuildTrackPath, Chain, ChainPoint, Footprint,
-    Join, Network, Provenance, Refusal as TrackRefusal, SessionTrackWorld, SnapTarget,
-    StationRefusal, TargetKind, TrackSite, WorldPoint, STATION_CATCHMENT, STATION_TYPE,
+    check_station, check_trackside_station, station_points, station_polygon, BuildTrackPath, Chain,
+    ChainPoint, Footprint, Join, Network, Provenance, Refusal as TrackRefusal, SessionTrackWorld,
+    SnapTarget, StationRefusal, TargetKind, TrackSite, WorldPoint, STATION_CATCHMENT, STATION_TYPE,
 };
 use crate::world::World;
 
@@ -330,7 +330,8 @@ pub const BUILT_STATION_BASE: usize = 1_000_000;
 /// A station a `BuildStation` order built.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BuiltStation {
-    /// The station's id: [`BUILT_STATION_BASE`] plus its index.
+    /// The station's id: [`BUILT_STATION_BASE`] for the first, then one more
+    /// than the last station's.
     pub id: usize,
     pub at: WorldPoint,
     pub heading: f64,
@@ -533,6 +534,11 @@ pub enum SessionOrder {
     /// footprints, then recorded. It costs nothing (declared) and clears no
     /// route.
     BuildStation { at: WorldPoint, heading: f64 },
+    /// Builds a station as `BuildStation` does, but with its own track beside
+    /// the building ([`crate::track::station_track`]), as the original's
+    /// stations have. The player's track joins either end of it, and
+    /// `RemoveLastBuild` takes the station back while nothing was built since.
+    BuildTracksideStation { at: WorldPoint, heading: f64 },
 }
 
 impl SessionOrder {
@@ -543,6 +549,9 @@ impl SessionOrder {
                 format!("set-horizon {}", horizon_text(*months))
             }
             SessionOrder::RemoveLastBuild => "remove-last-build".to_string(),
+            SessionOrder::BuildTracksideStation { at, heading } => {
+                format!("build-trackside-station {} {} {}", at[0], at[1], heading)
+            }
             SessionOrder::BuildStation { at, heading } => {
                 format!("build-station {} {} {}", at[0], at[1], heading)
             }
@@ -1085,6 +1094,15 @@ impl Session {
                 }
             }
         }
+        // A trackside station stands on its own track. It is on a chain in
+        // the sense of the trains once other track continues that.
+        for station in &self.stations {
+            if let Some(path) = self.network.track_of(station.id) {
+                if self.network.is_continued(path) {
+                    push(station.id, find(ChainPoint::Built { path, vertex: 1 }));
+                }
+            }
+        }
         places
     }
 
@@ -1316,6 +1334,16 @@ impl Session {
         check_station(&self.track_world(), at, heading)
     }
 
+    /// Checks a `BuildTracksideStation` as [`Session::apply`] would, without
+    /// applying it.
+    pub fn check_trackside_station(
+        &self,
+        at: WorldPoint,
+        heading: f64,
+    ) -> Result<(), StationRefusal> {
+        check_trackside_station(&self.track_world(), &self.network, at, heading)
+    }
+
     /// The world the session's track is validated against, for a host that
     /// drafts paths (the client core's `TrackWorld`).
     pub fn track_world(&self) -> SessionTrackWorld<'_> {
@@ -1332,10 +1360,18 @@ impl Session {
         &self.live_site
     }
 
-    /// Records a station the order was checked for: its footprint and its
-    /// two connection points join the live site.
-    fn build_station(&mut self, at: WorldPoint, heading: f64) {
-        let id = BUILT_STATION_BASE + self.stations.len();
+    /// The id the next station gets: one more than the last station's. An
+    /// undo gives a station's id back.
+    pub fn next_station_id(&self) -> usize {
+        self.stations
+            .last()
+            .map_or(BUILT_STATION_BASE, |station| station.id + 1)
+    }
+
+    /// Records a station the order was checked for, with its footprint, and
+    /// returns its id.
+    fn build_station(&mut self, at: WorldPoint, heading: f64) -> usize {
+        let id = self.next_station_id();
         let mut near: Vec<(f64, &Place)> = self
             .places
             .iter()
@@ -1366,15 +1402,6 @@ impl Session {
             provenance: Provenance::Declared,
             polygon: station_polygon(at, heading),
         });
-        for (point, target) in station_points(at, heading).into_iter().enumerate() {
-            self.live_site.stations.push(SnapTarget {
-                at: target,
-                kind: TargetKind::StationPoint {
-                    station: id,
-                    point: point as u8,
-                },
-            });
-        }
         self.stations.push(BuiltStation {
             id,
             at,
@@ -1382,6 +1409,7 @@ impl Session {
             label,
             serves,
         });
+        id
     }
 
     /// The track topology the applied paths built.
@@ -1837,6 +1865,15 @@ impl Session {
             }
             SessionOrder::RemoveLastBuild => {
                 self.check_undo().map_err(Refusal::Undo)?;
+                let last = self.network.paths().len() - 1;
+                if let Some(station) = self.network.station_of(last) {
+                    // The last thing built is a station: it goes with its
+                    // track.
+                    self.stations.retain(|built| built.id != station);
+                    self.live_site
+                        .footprints
+                        .retain(|footprint| footprint.slot != station);
+                }
                 self.network = self.network.without_last().expect("checked");
                 let cleared = self.cleared.pop().expect("one cleared route per path");
                 if self.player_route.is_none() {
@@ -1849,7 +1886,28 @@ impl Session {
             }
             SessionOrder::BuildStation { at, heading } => {
                 self.check_station(at, heading).map_err(Refusal::Station)?;
-                self.build_station(at, heading);
+                let id = self.build_station(at, heading);
+                for (point, target) in station_points(at, heading).into_iter().enumerate() {
+                    self.live_site.stations.push(SnapTarget {
+                        at: target,
+                        kind: TargetKind::StationPoint {
+                            station: id,
+                            point: point as u8,
+                        },
+                    });
+                }
+            }
+            SessionOrder::BuildTracksideStation { at, heading } => {
+                self.check_trackside_station(at, heading)
+                    .map_err(Refusal::Station)?;
+                let id = self.build_station(at, heading);
+                self.network.record_station(id, at, heading);
+                // It changes no track a train runs on, so it clears no route.
+                self.cleared.push(ClearedRoute {
+                    route: None,
+                    train: None,
+                    stops: None,
+                });
             }
             SessionOrder::BuyTrain {
                 ref locomotive,
