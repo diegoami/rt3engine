@@ -7,6 +7,7 @@
   "layout": {
     "RT3.tar.gz": "the original installation as one archive (directory RT3/, which RT3_HOME names)",
     "saves": "the save fixtures (RT3_SAVE, RT3_CONTROL_SAVE, RT3_CONTROL_SAVE_2, RT3_TRACK_SAVE; RT3_C1_SAVES is the folder saves/c1 of the editor session's files)",
+    "oracle/ui-reference": "the original interface captures of game 1.05 (private gallery: 37 screenshots, index.html, SHA256SUMS.txt), the native play interface's reference",
     "ghidra/rt3engine": "the Ghidra project of the executable",
     "wine-rt3.tar.gz": "the oracle's Wine prefix as one archive (directory wine-rt3/), without its copy of the game at drive_c/RT3"
   },

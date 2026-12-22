@@ -14,6 +14,7 @@ git-ignored `.cache/`.
 | The original installation (`RT3_HOME`), as one archive of the directory `RT3/` | `RT3.tar.gz` | 1.9 GB unpacked | every install-backed test and evidence check |
 | The save fixtures | `saves/` | 38 MB | `RT3_SAVE`, `RT3_CONTROL_SAVE`, `RT3_CONTROL_SAVE_2`, `RT3_TRACK_SAVE` checks and evidence; the editor session's files go in `saves/c1/` (`RT3_C1_SAVES`, [c1-heading-protocol](evidence/c1-heading-protocol.md)) |
 | Native play sessions used as evidence | `saves/acceptance/<run-id>/` | Varies | The checkpoint and order log needed to resume the owner's session |
+| The original interface captures of game 1.05: 37 screenshots, `index.html` and `SHA256SUMS.txt` | `oracle/ui-reference/rt3-1.05-2026-12-18/` | 18.5 MB (2026-12-22) | the native play interface's reference; [`docs/evidence/original-ui-reference.md`](evidence/original-ui-reference.md) says what each capture shows |
 | The Ghidra project of `RT3.exe` | `ghidra/rt3engine/` | 37 MB | decompilation work (`docs/evidence/pk4-format-v1.md`) |
 | The oracle's Wine prefix, without its copy of the game, as one archive | `wine-rt3.tar.gz` | 0.6 GB unpacked | the oracle (`tools/oracle/`) |
 
@@ -129,6 +130,8 @@ APIs (`www.googleapis.com`, `oauth2.googleapis.com`).
 2. `python3 tools/artifacts.py pull` copies everything into `.cache/` and
    unpacks each `.tar.gz` part there (`.cache/RT3/`, `.cache/wine-rt3/`);
    `pull RT3.tar.gz saves` takes only the parts the tests need.
+   `pull oracle/ui-reference` adds the original interface captures under
+   `.cache/oracle/ui-reference/`.
 3. `eval "$(python3 tools/artifacts.py env)"` points `RT3_HOME` and the
    save variables at `.cache/`. Then `make test` runs the install-backed
    checks.

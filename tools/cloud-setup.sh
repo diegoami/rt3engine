@@ -41,7 +41,7 @@ fi
 
 parts=(RT3.tar.gz saves)
 if [ "${1:-}" = all ]; then
-  parts+=(ghidra/rt3engine wine-rt3.tar.gz)
+  parts+=(ghidra/rt3engine oracle/ui-reference wine-rt3.tar.gz)
 fi
 mkdir -p .cache
 for part in "${parts[@]}"; do
