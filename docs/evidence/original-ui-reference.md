@@ -71,3 +71,49 @@ The capture directory is `rt3drive:rt3engine/oracle/ui-reference/rt3-1.05-2026-1
 | Return to the game | Save, close, reopen, and identify the same railway, timetable, date, and outcome from the visible interface. Compare session state as part of the automated round trip. |
 
 These are checks for the native interface. The original's construction costs, cargo decisions, and route behavior remain mechanics questions with their own evidence. The existing automated engine run covers the declared *Go West!* rules. [Native play record](m10-play-acceptance.md) · [Original track constraints](track-refusals-v1.md) · [Native scenario objective](m10-objective-v1.md)
+
+## Play observations from video (2026-12-22)
+
+### Coverage
+
+Private lynxsupercluster files, each named `NNNNN - Let's play Railroad Tycoon III - Go West X [id].mkv`. Times are elapsed mm:ss, including minutes past 59. File keys below apply throughout the catalog and plan. I inspected local FFmpeg contact sheets in time order and sought back to individual frames at source resolution. No audio, input trace or continuous playback. Actions inferred from successive frames are marked *i*. Times bound the change, not the game's response latency.
+
+| Key | NNNNN / X / id | Samples inspected (inclusive) |
+| --- | --- | --- |
+| E1 | 00001 / 1 / bJdf1tbNUpg | 00:00–41:00 every minute. Detail below. |
+| R | 00014 / Recap / sqHeozusoS8 | 00:00–04:00 every 15 s, detail at 01:15 |
+| E2 | 00002 / 2 / KN_zLzq4l5A | 00:00–54:00 every 3 min, detail at 12:00 |
+| E13 | 00013 / 13 / EGqQ_OjOk8g | 60:00–71:20 every 40 s, then 71:20–71:32 every 3 s, detail at 64:00 |
+
+E1 detail, with additional single frames inside those ranges:
+
+- Every 6 s from 00:01–01:55 and every 4 s from 03:42–05:38.
+- Every 2 s from 01:23–01:51, 04:53–05:15, 05:40–06:28, 06:34–07:02, 07:04–07:52 and 27:50–28:38.
+- Every second from 00:10–00:29, 03:59–04:18, 06:10–06:33, 07:03–07:06 and 27:56–28:11. Also checked 01:50, 01:52 and 01:54 at full size.
+
+Skipped E3–E12 entirely and everything between or outside the listed samples. Normal is the supplied description. E1 00:00 starts in the briefing, so the difficulty selection is unverified.
+
+### What changes on screen
+
+| Video and timestamp | Screen or action | What the player did | What the game showed back | What happened next |
+| --- | --- | --- | --- | --- |
+| E1 00:01–00:22 | Start | Advanced past goals and special conditions, opened startup row and accepted (*i*) | Conditions at 00:10, row by 00:11, Gateway Eastern with $250K personal and $2,500K outside at 00:15 | Company row at 00:17, then an empty station list at 00:22 |
+| E1 01:50–01:55 | Boston | Placed a large station (*i*), pointed at station list | Yellow coverage and $200K price, then $2,720K falls to $2,520K by 01:52. Town changes from prospective connection to already connected | At 01:54 a marker, green buildings and Boston's To/From figures share the view. No approach line visible |
+| E1 04:09–04:14 | Track | Moved off the Boston line then back to its end (*i*) | Red connection warning at pointer and ownership explanation below. At 04:10 the warning gives way to connection feedback | Green extension by 04:11, longer dark line by 04:13, same tool still open |
+| E1 03:48, 04:53–05:15 | Lowell | Tried a medium preview, extended rail, returned to Station and placed (*i*) | Yellow area at 03:48, track cost at 04:53, green coverage along rail at 05:02. Cash drops $2,282K to $2,182K by 05:09 | Already connected label with tool still open, Lowell figures at 05:13 and livestock detail by 05:15 |
+| E1 06:10–06:17 | Premature Buy | Tried Buy with no stops, dismissed warning, pointed to Lowell then Boston (*i*) | At 06:11 the warning requires at least two stations and connectivity. Same empty picker at 06:12, one row at 06:16, two at 06:17 | Route map and rows agree on order. Help offers insertion above the selected stop |
+| E1 06:20–06:26, 07:04–07:06 | Finish train | Used cargo button, returned to picker, chose Buy (*i*) | Lowell cargo sheet then both stops again. Buy highlighted at 07:04, train detail at 07:05 | At 07:06 Lowell is loading, both rows and numbered map remain, cash $2,142K against $2,182K at 06:17 |
+| E1 27:56–28:11 | Another train | Opened Add Train, chose Boston then Lowell, edited Boston and applied across route (*i*) | Empty at 27:57, one stop at 27:59, two at 28:00. At 28:04 maximum five, caboose and apply-all checked. Both rows show five icons plus caboose at 28:05 | Buy highlighted at 28:08, detail by 28:09, naming dialog by 28:11 |
+| E2 12:00, E13 64:00 | Inspect during operation | Entered a name (*i*, E2), paused (*i*, E13) | E2 retains Boston unloading and six-stop help under the dialog. E13 overlays pause on the train view | Route rows remain readable in both frames. Return action unknown |
+| R 01:00–01:45 | Inspect the network | Changed views (*i*) | Boston world view with Textile Mill annual and lifetime figures, Sell and Upgrade at 01:15 | Wider map at 01:30 and a coloured overlay with analysis controls at 01:45 |
+
+### Reading the earlier rows
+
+- **Correction to the track-first generalization** beside `70-go-west-radar`, `71-go-west-track`, `72-go-west-station-preview` and `73-go-west-first-station`. E1 01:50–01:55 and 04:09 support station first at Boston (inference), while E1 04:53–05:09 shows rail first at Lowell. Keep both examples. A yellow preview can carry connection text (E1 03:48). Neither colour nor that word alone proves a rail link or a committed building.
+- E1 00:01–00:17 supports the sequence in `65-go-west-briefing` through `69-go-west-ready` and matches the Easy investment figures. It cannot establish difficulty scaling. E1 04:09 confirms the two warning locations in `71-go-west-track` and the connection case in `33-track-local`, leaving the release/commit boundary and `32-track-drag` territory case open.
+- E1 06:10–06:26 extends `46-locomotive-picker`, `47-train-route` and `48-cargo-rule` to this campaign. E1 07:04–07:06 and 28:08–28:09 qualify `49-purchased-train` and `50-running-train-detail`. Detail follows Buy without an intervening roster selection visible in either sample. E13 64:00 supports the pause feedback in `52-station-details`.
+- E1 00:00 cannot confirm `05-main-menu` or `20-campaign`. No sampled round trip like `54-save-dialog` to `58-save-reopened`, radar click like `70-go-west-radar`, or decisive medal boundary for `61-game-status` was established (coverage above). R 01:45 supports the analysis pane in `59-overview`, not the overlay's calculation.
+
+The frames cannot settle exact button events, intervening shortcuts, invisible track under Boston (E1 01:54), persistence of the cargo settings beyond the displayed draft (E1 28:05), or whether every purchase opens detail automatically (E1 07:05, 28:09).
+
+— Codex (GPT-6), 2026-12-22
