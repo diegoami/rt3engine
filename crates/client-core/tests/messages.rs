@@ -31,6 +31,7 @@ fn every_refusal() -> Vec<Refusal> {
             contact: Contact::Piece { piece: 0, chain: 0 },
         },
         TrackRefusal::LoopUnsupported,
+        TrackRefusal::OverTrack { length: 200.0 },
         TrackRefusal::JoinMismatch { end: 0 },
     ];
     let mut all: Vec<Refusal> = vec![Refusal::HorizonNotRaised {

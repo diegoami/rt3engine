@@ -407,15 +407,16 @@ fn topology_is_the_sessions_network() {
         }
     );
     // Joining the extension's free end back to the chain's other end closes
-    // a loop.
-    let refusal = refused(
-        &mut session,
-        build(
+    // a loop, which is allowed since #360.
+    let mut closed = session.clone();
+    closed
+        .apply(build(
             &[[1300.0, 2300.0], CHAIN_START],
             [Some(Join::CommittedEnd { path: 0, end: 1 }), chain_end(0)],
-        ),
-    );
-    assert_eq!(refusal, TrackRefusal::LoopUnsupported);
+        ))
+        .expect("a loop");
+    let line = &closed.chains()[0].lines[0];
+    assert_eq!(line.points.first(), line.points.last());
     // A station a path attached is no longer offered.
     session.apply(between_stations()).expect("stations");
     let refusal = refused(

@@ -818,7 +818,7 @@ impl Chrome {
         match self.tool {
             Tool::Select => line("", "Drag to move the map, turn the wheel to zoom. Point at a button to read what it does."),
             Tool::Station => line("Build station", "Click to build here, or beside your track. Click the dial to turn the station."),
-            Tool::Track => line("Lay track", "Drag from a track end or a station, and let go to lay it. Esc gives up."),
+            Tool::Track => line("Lay track", "Drag from your track or a station, and let go to lay it. Esc gives up."),
             Tool::Train => line("Your train", "Buy it, choose two stops, then Dispatch."),
         }
     }

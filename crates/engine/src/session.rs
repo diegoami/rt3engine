@@ -517,7 +517,7 @@ pub enum SessionOrder {
     /// `AssignSchedule`.
     BuildTrackPath(BuildTrackPath),
     /// Binds a train to the chain its stops are on and runs it through the
-    /// stops in order (design section 4, *Dispatch*). `stops` are station
+    /// stops in order, each by the shortest way (design section 4, *Dispatch*). `stops` are station
     /// slots; the train dwells `dwell_ticks` at every stop but the last.
     AssignSchedule {
         train: usize,
@@ -624,11 +624,12 @@ fn chain_points(path: &Path) -> Vec<(usize, WorldPoint)> {
         .collect()
 }
 
-/// A chain's movement path (declared): its points in world space as
-/// `[x, z, 0]`, so distance is 2D world distance. Saved pieces keep their
-/// graph indices; a built vertex is `BUILT_PIECE_BASE` plus its index among
-/// all committed vertices.
-fn chain_path(chain: &Chain, paths: &[Vec<WorldPoint>]) -> Path {
+/// The movement path (declared) through the points `anchors` of a chain in
+/// turn, each by the shortest way, and the anchors' offsets in it. Its points
+/// are in world space as `[x, z, 0]`, so distance is 2D world distance. Saved
+/// pieces keep their graph indices; a built vertex is `BUILT_PIECE_BASE` plus
+/// its index among all committed vertices.
+fn route_path(chain: &Chain, paths: &[Vec<WorldPoint>], anchors: &[usize]) -> (Path, Vec<usize>) {
     let offsets: Vec<usize> = paths
         .iter()
         .scan(0, |total, points| {
@@ -637,20 +638,27 @@ fn chain_path(chain: &Chain, paths: &[Vec<WorldPoint>]) -> Path {
             Some(offset)
         })
         .collect();
-    let pieces = chain
-        .points
+    let mut way = vec![anchors[0]];
+    let mut stops = vec![0];
+    for pair in anchors.windows(2) {
+        let leg = chain.way(pair[0], pair[1]).expect("a chain hangs together");
+        way.extend(&leg[1..]);
+        stops.push(way.len() - 1);
+    }
+    let pieces = way
         .iter()
-        .map(|(id, _)| match id {
+        .map(|&index| match &chain.points[index].0 {
             ChainPoint::Saved { piece } => *piece,
             ChainPoint::Built { path, vertex } => BUILT_PIECE_BASE + offsets[*path] + vertex,
         })
         .collect();
-    let points = chain
-        .points
+    let points = way
         .iter()
-        .map(|(_, at)| [at[0], at[1], 0.0])
+        .map(|&index| chain.points[index].1)
+        .map(|at| [at[0], at[1], 0.0])
         .collect();
-    Path::from_points(pieces, points).expect("a chain has points")
+    let path = Path::from_points(pieces, points).expect("a way has points");
+    (path, stops)
 }
 
 /// A join's canonical text.
@@ -660,6 +668,7 @@ fn join_text(join: Option<Join>) -> String {
         Some(Join::ChainEnd { piece, chain }) => format!("chain-end:{piece}:{chain}"),
         Some(Join::Station { station, point }) => format!("station:{station}:{point}"),
         Some(Join::CommittedEnd { path, end }) => format!("committed:{path}:{end}"),
+        Some(Join::Branch { path }) => format!("branch:{path}"),
     }
 }
 
@@ -1080,7 +1089,7 @@ impl Session {
         &self.attachments
     }
 
-    /// The simple chains of the saved chain and the committed paths
+    /// The connected parts of the saved chain and the committed paths
     /// (`Network::chains`).
     pub fn chains(&self) -> Vec<Chain> {
         self.network.chains(&self.chain)
@@ -1211,8 +1220,8 @@ impl Session {
     }
 
     /// True if the player's dispatched route runs along the network's last
-    /// path: the route's span on its chain, from its lowest to its highest
-    /// stop point, shares a segment with the path. A route touching the
+    /// path: its way between two of its stops shares a segment with the path.
+    /// A route touching the
     /// path at one point does not run along it. The boot route runs on the
     /// saved chain only. Every build clears the route, so a route was
     /// dispatched on the current network or kept by an earlier undo from a
@@ -1244,15 +1253,19 @@ impl Session {
             return true;
         }
         let chain = &self.chains()[found[0].chain];
-        let low = found.iter().map(|place| place.point).min().expect("stops");
-        let high = found.iter().map(|place| place.point).max().expect("stops");
-        let along: Vec<usize> = (0..self.network.paths()[last].len())
-            .filter_map(|vertex| chain.position(ChainPoint::Built { path: last, vertex }))
+        let vertices = 0..self.network.paths()[last].len();
+        let along: Vec<Option<usize>> = vertices
+            .map(|vertex| chain.position(ChainPoint::Built { path: last, vertex }))
             .collect();
-        match (along.iter().min(), along.iter().max()) {
-            (Some(&first), Some(&end)) => first.max(low) < end.min(high),
-            _ => false,
-        }
+        found.windows(2).any(|pair| {
+            let way = chain.way(pair[0].point, pair[1].point).expect("one chain");
+            way.windows(2).any(|leg| {
+                let leg = [Some(leg[0]), Some(leg[1])];
+                along
+                    .windows(2)
+                    .any(|own| own == leg || own == [leg[1], leg[0]])
+            })
+        })
     }
 
     fn dispatch(
@@ -1290,10 +1303,7 @@ impl Session {
             return Err(DispatchRefusal::RepeatedStop { index: index + 1 });
         }
         let chain = &self.chains()[chain_index];
-        let path = chain_path(chain, self.network.paths());
-        let (segment, offsets) = path
-            .through_points(&anchors)
-            .expect("distinct anchors on the chain");
+        let (segment, offsets) = route_path(chain, self.network.paths(), &anchors);
         // Two points of the chain can share a 2D position (saved pieces
         // that differ only in the value the projection drops): a leg of
         // length 0 between consecutive stops.
@@ -1411,18 +1421,48 @@ impl Session {
             let own = self.network.track_of(id);
             return own.map_or_else(Vec::new, |path| self.network.free_ends(path));
         };
-        let ends = [chain.points.first(), chain.points.last()];
-        ends.into_iter()
-            .flatten()
-            .filter_map(|(point, at)| match point {
-                ChainPoint::Built { path, .. } => self
-                    .network
-                    .free_ends(*path)
-                    .into_iter()
-                    .find(|end| end.0 == *at),
-                ChainPoint::Saved { .. } => None,
-            })
-            .collect()
+        let ends = chain
+            .lines
+            .iter()
+            .flat_map(|line| [line.points.first(), line.points.last()])
+            .flatten();
+        ends.filter_map(|index| match chain.points[*index] {
+            (ChainPoint::Built { path, .. }, at) => self
+                .network
+                .free_ends(path)
+                .into_iter()
+                .find(|end| end.0 == at),
+            (ChainPoint::Saved { .. }, _) => None,
+        })
+        .collect()
+    }
+
+    /// Where the line station `id` is on comes nearest to `toward`, if track
+    /// can branch off there: the point, the join, and the unit direction the
+    /// branch leaves in, once for each way along the line. The way that leads
+    /// on from the station comes first.
+    pub fn branch_toward(
+        &self,
+        id: usize,
+        toward: WorldPoint,
+    ) -> Vec<(WorldPoint, Join, WorldPoint)> {
+        let places = self.station_places();
+        let Some(place) = places.iter().find(|place| place.station == id) else {
+            return Vec::new();
+        };
+        let chain = &self.chains()[place.chain];
+        let paths = chain.lines.iter().flat_map(|line| &line.paths).copied();
+        let Some((at, Join::Branch { path })) = self.network.branch_nearest(paths, toward) else {
+            return Vec::new();
+        };
+        let station = chain.points[place.point].1;
+        let mut ways = self.network.branch_ways(path, at);
+        let onward =
+            |way: WorldPoint| way[0] * (at[0] - station[0]) + way[1] * (at[1] - station[1]);
+        if onward(ways[1]) > onward(ways[0]) {
+            ways.reverse();
+        }
+        ways.map(|way| (at, Join::Branch { path }, way)).to_vec()
     }
 
     /// The world the session's track is validated against, for a host that

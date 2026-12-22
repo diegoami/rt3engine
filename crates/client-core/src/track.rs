@@ -14,7 +14,7 @@ pub use engine::track::{
     RED_GRADE,
 };
 
-use engine::track::validate_prefix;
+use engine::track::{path_length, validate_prefix};
 
 use crate::input::{distance, Gesture};
 use crate::WorldPoint;
@@ -127,10 +127,24 @@ impl TrackTool {
             return points;
         }
         // Points laid by clicks are kept where they are.
-        let leaving = (points.len() == 1)
-            .then(|| self.network.way_out(draft.start))
-            .flatten();
-        match bend(last, leaving, at, self.network.way_out(end)) {
+        let leaving = match points.len() {
+            1 => self.network.ways_out(draft.start, last),
+            _ => Vec::new(),
+        };
+        let some = |ways: Vec<WorldPoint>| match ways.is_empty() {
+            true => vec![None],
+            false => ways.into_iter().map(Some).collect(),
+        };
+        let (leaving, meeting) = (some(leaving), some(self.network.ways_out(end, at)));
+        // At a branch the track may run along the line either way: the
+        // shorter bend is meant.
+        let length = |tail: &Vec<WorldPoint>| distance(last, tail[0]) + path_length(tail);
+        let tail = leaving
+            .iter()
+            .flat_map(|out| meeting.iter().map(move |into| (*out, *into)))
+            .filter_map(|(out, into)| bend(last, out, at, into))
+            .min_by(|a, b| length(a).total_cmp(&length(b)));
+        match tail {
             Some(tail) => points.extend(tail),
             None => points.push(at),
         }
@@ -162,7 +176,7 @@ impl TrackTool {
     }
 
     /// Begins to lay a stretch with one drag, where a click at `at` would
-    /// take a free end of track or a station; `false`, and nothing changes,
+    /// take the company's track or a station; `false`, and nothing changes,
     /// anywhere else and while points are being laid by clicks.
     pub(crate) fn lay_from(
         &mut self,
@@ -324,9 +338,10 @@ impl TrackTool {
         self.network.record(&path);
         // The end becomes the next start (design, tool state machine). A
         // free end or a station point is still a chain end, so the next path
-        // continues the chain. An end that joined a chain end or a committed
-        // end is interior now: the next draft starts on that contact, and the
-        // validator refuses any commit from it as a junction.
+        // continues the chain. An end that joined the company's own track is
+        // inside it now, so the next draft branches off there; one that joined
+        // a saved chain's end starts on that contact, and the validator
+        // refuses any commit from it as a junction.
         let start = match path.joins[1] {
             None | Some(Join::Station { .. }) => End::Join(Join::CommittedEnd {
                 path: self.network.commits() - 1,
@@ -334,8 +349,14 @@ impl TrackTool {
             }),
             Some(Join::ChainEnd { piece, chain }) => End::Interior(Contact::Piece { piece, chain }),
             Some(Join::CommittedEnd { path, end }) => {
-                End::Interior(Contact::Committed { path, end })
+                let contact = Contact::Committed { path, end };
+                let at = *points.last().unwrap();
+                match self.network.branch_at(contact, at) {
+                    Some((_, join)) => End::Join(join),
+                    None => End::Interior(contact),
+                }
             }
+            Some(join @ Join::Branch { .. }) => End::Join(join),
         };
         self.draft = Some(Draft {
             points: vec![*points.last().unwrap()],
@@ -345,8 +366,9 @@ impl TrackTool {
     }
 
     /// Snaps a click: the nearest legal target within the snap radius;
-    /// failing that, the nearest interior contact (so that a refusal can
-    /// name it); failing that, the point itself, free. A contact with a
+    /// failing that, the nearest point of the company's own track, where a
+    /// branch leaves it, or of saved track (so that a refusal can name it);
+    /// failing that, the point itself, free. A contact with a
     /// station's own track counts as its nearer free end: a click anywhere
     /// on that track means the station. A host's preview shows what a click
     /// at `at` would take before it is made.
@@ -378,7 +400,17 @@ impl TrackTool {
                 .map(|(end, join, _)| (end, End::Join(join)))
         };
         nearest(&legal)
-            .or_else(|| nearest(&interior).map(|contact| station_end(&contact).unwrap_or(contact)))
+            .or_else(|| {
+                nearest(&interior).map(|touched| {
+                    let branch = || match touched.1 {
+                        End::Interior(contact) => self.network.branch_at(contact, touched.0),
+                        _ => None,
+                    };
+                    station_end(&touched)
+                        .or_else(|| branch().map(|(at, join)| (at, End::Join(join))))
+                        .unwrap_or(touched)
+                })
+            })
             .unwrap_or((at, End::Free))
     }
 

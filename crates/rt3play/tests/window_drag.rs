@@ -6,7 +6,7 @@ mod common;
 use client_core::Tool;
 use common::*;
 use engine::session::SessionOrder;
-use engine::track::{distance, station_track, turn_degrees, Join};
+use engine::track::{distance, station_track, turn_degrees, End, Join};
 use rt3play::chrome::Control;
 use rt3play::{Ground, HostKey, PointerState, Poll};
 
@@ -340,4 +340,103 @@ fn route_goes_on_from_the_end_of_the_line() {
     assert_eq!(path.joins[0], Some(Join::CommittedEnd { path: 2, end: 1 }));
     assert_eq!(*path.points.last().unwrap(), behind);
     assert!(window.host.guide().joined);
+}
+
+/// The two stations joined, and the middle of the line between them.
+fn joined() -> (Window, [f64; 2]) {
+    let (mut window, ahead, behind) = ready();
+    window.click_control(Control::Route, 800);
+    assert!(window.host.guide().joined);
+    let path = window.host.session().network().paths().last().unwrap();
+    let middle = [(ahead[0] + behind[0]) / 2.0, (ahead[1] + behind[1]) / 2.0];
+    let on = |pair: &[[f64; 2]]| engine::track::nearest_on_segment(middle, pair[0], pair[1]);
+    let from = path
+        .windows(2)
+        .map(on)
+        .min_by(|a, b| distance(*a, middle).total_cmp(&distance(*b, middle)))
+        .unwrap();
+    (window, from)
+}
+
+/// A drag that begins in the middle of a line lays a branch, which leaves the
+/// line without a corner; undo leaves the line as it was (#360).
+#[test]
+fn a_drag_from_the_middle_of_a_line_lays_a_branch() {
+    let (mut window, from) = joined();
+    let before = window.host.session().network().clone();
+    let start = pixel_in(&window, from);
+    window.poll(&pointer(Some(start), false, 0.0, 900));
+    let shown = window.host.track_preview().expect("a preview");
+    assert!(matches!(shown.end, End::Join(Join::Branch { .. })));
+    let end = pixel_in(&window, [from[0] + 200.0, from[1] + 220.0]);
+    hold(&mut window, start, 1_000);
+    hold(&mut window, end, 1_100);
+    assert!(window.host.laying());
+    let_go(&mut window, end, 1_200);
+    let order = window.host.orders().last().unwrap().order.clone();
+    let SessionOrder::BuildTrackPath(branch) = order else {
+        panic!("a branch: {:?}", window.host.notice());
+    };
+    assert!(matches!(branch.joins, [Some(Join::Branch { .. }), None]));
+    let session = window.host.session();
+    assert_eq!(session.chains().len(), 1);
+    assert_eq!(session.chains()[0].lines.len(), 2);
+    let Some(Join::Branch { path }) = branch.joins[0] else {
+        unreachable!("matched above")
+    };
+    let way = session.network().branch_ways(path, branch.points[0])[0];
+    let lead = turn_degrees(
+        [branch.points[0][0] - way[0], branch.points[0][1] - way[1]],
+        branch.points[0],
+        branch.points[1],
+    );
+    assert!(lead.min(180.0 - lead) < 11.0, "{lead}");
+    assert_eq!(window.host.core().track().network(), session.network());
+
+    window.click_control(Control::Undo, 2_000);
+    assert_eq!(*window.host.session().network(), before);
+    assert_eq!(*window.host.core().track().network(), before);
+}
+
+/// Let go on a line, a drag from a station joins it there. Route does the
+/// same for a station that lies beside the line, and the train then runs
+/// between the old stations and the new one.
+#[test]
+fn a_third_station_joins_the_middle_of_the_line() {
+    for by_route in [false, true] {
+        let (mut window, from) = joined();
+        window.click_control(Control::Tool(Tool::Station), 1_000);
+        let site = [from[0] - 60.0, from[1] - 420.0];
+        window.host.look_at([from[0], from[1] - 200.0]);
+        let at = pixel_in(&window, site);
+        window.click(at, 2_000);
+        let stations = window.host.session().built_stations().to_vec();
+        assert_eq!(stations.len(), 3, "{:?}", window.host.notice());
+        window.click_control(Control::Tool(Tool::Track), 3_000);
+        if by_route {
+            window.click_control(Control::Route, 3_500);
+        } else {
+            let own = station_track(stations[2].at, stations[2].heading);
+            let (start, end) = (pixel_in(&window, own[2]), pixel_in(&window, from));
+            hold(&mut window, start, 4_000);
+            hold(&mut window, end, 4_100);
+            let_go(&mut window, end, 4_200);
+        }
+        let session = window.host.session();
+        let SessionOrder::BuildTrackPath(path) = &session.orders().last().unwrap().order else {
+            panic!("no track: {:?}", window.host.notice());
+        };
+        let branches = |join: &Option<Join>| matches!(join, Some(Join::Branch { .. }));
+        assert_eq!(path.joins.iter().filter(|join| branches(join)).count(), 1);
+        assert_eq!(session.chains().len(), 1, "one railway");
+        assert_eq!(session.station_places().len(), 3);
+
+        window.click_control(Control::Tool(Tool::Train), 5_000);
+        window.click_control(Control::Buy, 5_100);
+        assert_eq!(window.chrome.offers().len(), 3);
+        window.click_control(Control::AddStop(stations[0].id), 5_200);
+        window.click_control(Control::AddStop(stations[2].id), 5_300);
+        window.click_control(Control::Dispatch, 5_400);
+        assert!(window.host.session().player_route().is_some());
+    }
 }

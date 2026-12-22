@@ -42,14 +42,18 @@ pub(crate) fn track(refusal: &TrackRefusal) -> Words {
         TrackRefusal::TooShort { .. } => ("The path is too short", "Add a point farther on."),
         TrackRefusal::TooLong { .. } => ("The stretch is too long", "Add a point nearer."),
         TrackRefusal::SelfOverlap { .. } => ("The path crosses itself", AGAIN),
-        TrackRefusal::LoopUnsupported => ("The path closes a loop", AGAIN),
+        TrackRefusal::LoopUnsupported => ("A station cannot join itself", AGAIN),
         TrackRefusal::Unconnected => (
             "Track must join your railway",
-            "End on a station point or a track end.",
+            "Start or end on your track or a station.",
         ),
         TrackRefusal::JunctionUnsupported { .. } => (
             "Track cannot branch here",
-            "Start from a track end or a station point.",
+            "Start from track you built, or from a track end.",
+        ),
+        TrackRefusal::OverTrack { .. } => (
+            "There is track there already",
+            "Lead the new track away from it.",
         ),
         TrackRefusal::JoinMismatch { .. } => ("The join does not fit", AGAIN),
         TrackRefusal::TooExpensive(_) => ("You cannot pay for it", EARN),

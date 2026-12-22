@@ -30,7 +30,7 @@ use engine::movement::{Movement, Path, Pose};
 use engine::schedule::Train;
 use engine::session::{Session, BUILT_PIECE_BASE};
 use engine::site::StationMark;
-use engine::track::{steepest_grade, ChainPoint, TrackWorld};
+use engine::track::{steepest_grade, TrackWorld};
 use rt3_kit::rail::track_footprint;
 use rt3_kit::sparse::SparseBlobCollection;
 
@@ -360,29 +360,21 @@ pub fn segment_grades(points: &[WorldPoint], world: &dyn TrackWorld) -> Vec<f64>
 
 /// The lines the built track is drawn as, each with the first path in it.
 /// Paths joined end to end are one line, so the bed, the sleepers and the
-/// rails run on through a join, such as one with a station's own track. The
-/// paths of a chain with saved pieces are drawn each on its own, since the
-/// pieces between them are drawn from the save.
+/// rails run on through a join, such as one with a station's own track; a
+/// branch is a line of its own from the point it leaves the other. The paths
+/// of a line with saved pieces are drawn each on its own, since the pieces
+/// between them are drawn from the save.
 fn built_lines(session: &Session) -> Vec<(usize, Vec<WorldPoint>)> {
     let paths = session.network().paths();
     let mut lines: Vec<(usize, Vec<WorldPoint>)> = Vec::new();
     for chain in session.chains() {
-        let mut within: Vec<usize> = Vec::new();
-        let mut saved = false;
-        // A join may have given a path's only points another path's ids.
-        let merged = chain.merged.iter().map(|(id, _)| id);
-        for id in chain.points.iter().map(|(id, _)| id).chain(merged) {
-            match id {
-                ChainPoint::Built { path, .. } => within.push(*path),
-                ChainPoint::Saved { .. } => saved = true,
+        for line in &chain.lines {
+            if line.saved {
+                lines.extend(line.paths.iter().map(|path| (*path, paths[*path].clone())));
+            } else {
+                let points = line.points.iter().map(|index| chain.points[*index].1);
+                lines.push((line.paths[0], points.collect()));
             }
-        }
-        within.sort_unstable();
-        within.dedup();
-        if saved {
-            lines.extend(within.iter().map(|path| (*path, paths[*path].clone())));
-        } else if let Some(first) = within.first() {
-            lines.push((*first, chain.points.iter().map(|(_, at)| *at).collect()));
         }
     }
     lines.sort_by_key(|(path, _)| *path);

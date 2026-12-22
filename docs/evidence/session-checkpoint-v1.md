@@ -121,7 +121,8 @@ sorted, as everywhere in the log.
 
 A join `J` (start, then end) is `null` for a free end, or one of
 `{"chain-end":{"chain":C,"piece":P}}`, `{"station":{"point":N,"station":S}}`
-and `{"committed-end":{"end":E,"path":P}}`. A coordinate is a JSON number in
+`{"committed-end":{"end":E,"path":P}}` and, since #360,
+`{"branch":{"path":P}}`. A coordinate is a JSON number in
 the serializer's canonical round-trip spelling (`serde_json` with
 `float_roundtrip`): the exact text it writes for the `f64`, which reads back
 to the same value and always has a fraction or an exponent (`1.0`, `-0.0`,

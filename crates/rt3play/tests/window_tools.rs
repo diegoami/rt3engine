@@ -252,7 +252,7 @@ fn the_track_panel_shows_the_join_points_the_grade_and_the_manual_actions() {
     assert!(activity
         .lines
         .iter()
-        .any(|line| line == "Drag from a track end or a station"));
+        .any(|line| line == "Drag from your track or a station"));
 
     // The click starts the draft there; the panel counts the point.
     window.click(start, 1_000);
