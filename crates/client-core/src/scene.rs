@@ -303,7 +303,9 @@ pub struct Model {
     pub positions: Vec<[i64; 3]>,
     pub faces: Vec<[u32; 3]>,
     pub uv: Vec<[[i64; 2]; 3]>,
-    pub texture: Texture,
+    /// Shared: the types of one family (twelve houses of a style, say) are
+    /// drawn from one texture.
+    pub texture: Rc<Texture>,
 }
 
 impl Model {
@@ -314,7 +316,7 @@ impl Model {
         positions: Vec<[i64; 3]>,
         faces: Vec<[u32; 3]>,
         uv: Vec<[[i64; 2]; 3]>,
-        texture: Texture,
+        texture: impl Into<Rc<Texture>>,
     ) -> Option<Model> {
         let vertices = positions.len();
         let whole = !positions.is_empty()
@@ -332,7 +334,7 @@ impl Model {
             positions,
             faces,
             uv,
-            texture,
+            texture: texture.into(),
         })
     }
 
@@ -352,11 +354,13 @@ impl Model {
 
 /// What a placed model stands beside, and so replaces in the 3D view. A
 /// footprint's slot and a train's id are counted separately, so the kind is
-/// part of it.
+/// part of it. A town's marker replaces nothing: it stands at the town
+/// (counted in the session's order of places) and is only drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Beside {
     Footprint { slot: usize },
     Train { id: usize },
+    Town { town: usize },
 }
 
 /// A model placed in the world: standing on `base` at `at`, its `y` axis
@@ -378,6 +382,10 @@ pub struct SceneInput {
     pub terrain: Option<TerrainInput>,
     pub saved_track: Vec<SavedPieceInput>,
     pub player_track: Vec<PlayerPathInput>,
+    /// The paths being planned and not built: the track tool's draft. The
+    /// 2D view draws them as it draws a built path; the 3D view gives them
+    /// a shape of their own.
+    pub draft_track: Vec<PlayerPathInput>,
     pub footprints: Vec<FootprintInput>,
     pub trains: Vec<TrainInput>,
     pub models: Vec<ModelInput>,
@@ -407,6 +415,8 @@ pub enum Item {
         centre: Vec<FixedPoint>,
         band: Vec<[FixedPoint; 4]>,
         grades: Vec<GradeBand>,
+        /// Whether the path is a draft: planned, not built.
+        draft: bool,
     },
     /// A footprint's corners, in order around it, starting at the corner on
     /// local `(+X, +Z)`; its centre; and the notch on its front (local +X,
@@ -488,6 +498,7 @@ impl Item {
             Item::Model { beside, .. } => match *beside {
                 Beside::Footprint { slot } => slot,
                 Beside::Train { id } => id,
+                Beside::Town { town } => town,
             },
         }
     }
@@ -868,7 +879,9 @@ pub fn build(input: &SceneInput) -> Scene {
         });
     let mut items = Vec::new();
     items.extend(input.saved_track.iter().map(saved_piece));
-    for path in &input.player_track {
+    let built = input.player_track.iter().map(|path| (path, false));
+    let drafts = input.draft_track.iter().map(|path| (path, true));
+    for (path, draft) in built.chain(drafts) {
         let points: Vec<WorldPoint> = path.points.iter().copied().map(clamp_point).collect();
         // A segment with no band (degenerate) drops its grade with it, so
         // `band` and `grades` stay index for index.
@@ -888,6 +901,7 @@ pub fn build(input: &SceneInput) -> Scene {
             centre: points.iter().copied().map(fixed_point).collect(),
             band: quads,
             grades,
+            draft,
         });
     }
     items.extend(input.footprints.iter().map(footprint));
