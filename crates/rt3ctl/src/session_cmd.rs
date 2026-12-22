@@ -1005,6 +1005,13 @@ fn order_json(order: &SessionOrder) -> Value {
             json!({"buy-train": {"cars": cars, "locomotive": locomotive}})
         }
         SessionOrder::RemoveLastBuild => json!({"remove-last-build": {}}),
+        SessionOrder::BuildStationOnTrack { path, at, flipped } => {
+            json!({"build-station-on-track": {
+                "at": [at[0], at[1]],
+                "flipped": flipped,
+                "path": path,
+            }})
+        }
         SessionOrder::BuildTracksideStation { at, heading } => {
             json!({"build-trackside-station": {"at": [at[0], at[1]], "heading": heading}})
         }
@@ -1216,6 +1223,29 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
         "remove-last-build" => {
             members(fields, &[], "remove-last-build")?;
             Ok(SessionOrder::RemoveLastBuild)
+        }
+        "build-station-on-track" => {
+            let [at, flipped, path] = members(fields, &["at", "flipped", "path"], name)?[..] else {
+                unreachable!("three members")
+            };
+            let at = match at.as_array().map(Vec::as_slice) {
+                Some([x, z]) => [coordinate(x)?, coordinate(z)?],
+                _ => {
+                    return Err(format!(
+                        "bad station point {at} (an array of two coordinates)"
+                    ))
+                }
+            };
+            Ok(SessionOrder::BuildStationOnTrack {
+                path: path
+                    .as_u64()
+                    .and_then(|path| usize::try_from(path).ok())
+                    .ok_or_else(|| format!("bad path {path}"))?,
+                at,
+                flipped: flipped
+                    .as_bool()
+                    .ok_or_else(|| format!("bad flipped {flipped}"))?,
+            })
         }
         "build-station" | "build-trackside-station" => {
             let [at, heading] = members(fields, &["at", "heading"], name)?[..] else {
@@ -1957,9 +1987,9 @@ pub fn route_order(session: &Session, from: usize, to: usize) -> Result<SessionO
     // own track, or both connection points of a station no path has joined
     // yet, from which a path may leave any way.
     let free = |id: usize| -> Vec<Outlet> {
-        if let Some(path) = network.track_of(id) {
-            return network
-                .free_ends(path)
+        if network.track_of(id).is_some() || network.stand_of(id).is_some() {
+            return session
+                .line_ends(id)
                 .into_iter()
                 .map(|(at, join, out)| (at, join, Some(out)))
                 .collect();
@@ -2703,6 +2733,11 @@ mod tests {
             SessionOrder::BuildStation {
                 at: [1200.0, 3400.5],
                 heading: 0.0,
+            },
+            SessionOrder::BuildStationOnTrack {
+                path: 3,
+                at: [0.1 + 0.2, 1200.0],
+                flipped: true,
             },
             SessionOrder::BuildTracksideStation {
                 at: [1200.0, 3400.5],

@@ -6,6 +6,7 @@
 //! (gaps G4 and G8). The thresholds are declared constants.
 
 use engine::curve::{bend, round};
+use engine::track::TrackSpot;
 pub use engine::track::{
     grade_band, inside_polygon, nearest_on_segment, segment_crosses_polygon, segments_intersect,
     steepest_grade, turn_degrees, BuildTrackPath, Contact, End, Footprint, GradeBand, Join,
@@ -59,11 +60,11 @@ impl TrackTool {
     }
 
     /// Forgets the last committed path, after the session accepted its
-    /// undo: the network is as before that commit. Returns the station whose
-    /// own track the path was.
+    /// undo: the network is as before that commit. Returns the station that
+    /// went with it.
     pub(crate) fn remove_last_commit(&mut self) -> Option<usize> {
         let network = self.network.without_last()?;
-        let station = self.network.station_of(self.network.commits() - 1);
+        let station = self.network.last_station();
         self.network = network;
         station
     }
@@ -71,6 +72,11 @@ impl TrackTool {
     /// The committed paths' topology, the stations' own tracks among them.
     pub fn network(&self) -> &Network {
         &self.network
+    }
+
+    /// Records a station the Station tool placed on track.
+    pub(crate) fn record_stand(&mut self, station: usize, spot: &TrackSpot) {
+        self.network.record_stand(station, spot.path, spot.at);
     }
 
     /// Records the track of a station the Station tool placed.
@@ -169,7 +175,11 @@ impl TrackTool {
             .draft
             .as_ref()
             .is_some_and(|draft| draft.points.len() > 1);
-        if busy || !matches!(end, End::Join(_)) || world.is_water(at) {
+        // The first track of a railway may begin anywhere on land.
+        let first =
+            self.draft.is_none() && self.network.paths().is_empty() && world.targets().is_empty();
+        let begins = matches!(end, End::Join(_)) || (first && world.inside_map(at));
+        if busy || !begins || world.is_water(at) {
             return false;
         }
         self.absorb_double = false;

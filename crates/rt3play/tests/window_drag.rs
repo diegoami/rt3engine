@@ -8,7 +8,7 @@ use common::*;
 use engine::session::SessionOrder;
 use engine::track::{distance, station_track, turn_degrees, Join};
 use rt3play::chrome::Control;
-use rt3play::{HostKey, PointerState, Poll};
+use rt3play::{Ground, HostKey, PointerState, Poll};
 
 /// The Track tool over both stations, and the ends that face each other.
 fn ready() -> (Window, [f64; 2], [f64; 2]) {
@@ -145,6 +145,28 @@ fn other_drags_move_the_map_and_a_click_is_a_click() {
     assert_eq!(window.host.orders().len(), 3);
 }
 
+/// A press on an end, let go a few pixels away over a control, is no click.
+#[test]
+fn a_press_on_an_end_let_go_over_a_control_is_no_click() {
+    let (mut window, ahead, _) = ready();
+    // The end lies just under the guide bar.
+    let (x, y) = pixel_in(&window, ahead);
+    let at = |row: f64| {
+        let ground = window.host.ground().expect("ground");
+        ground.world(f64::from(x), row).expect("on the map")
+    };
+    let (now, goal) = (at(f64::from(y) - 28.0), at(3.0));
+    let centre = window.host.view().centre();
+    window
+        .host
+        .look_at([centre[0] + now[0] - goal[0], centre[1] + now[1] - goal[1]]);
+    let end = pixel_in(&window, ahead);
+    assert!((28.0..34.0).contains(&end.1), "{end:?}");
+    hold(&mut window, end, 1_000);
+    let_go(&mut window, (end.0, 25.0), 1_050);
+    assert!(window.host.core().track().draft().is_none());
+}
+
 /// Escape, the right button, and letting go over a button or off the map give
 /// the drag up: nothing is ordered, nothing is pressed, and the rest of the
 /// gesture does nothing.
@@ -232,4 +254,90 @@ fn a_drag_at_the_edge_moves_the_map_on() {
         ..pointer(Some((400.0, 200.0)), false, 0.0, 2_000)
     });
     assert_eq!(window.host.orders().len(), 2);
+}
+
+/// Track first, as the original is played: the first stretch is dragged over
+/// open ground, a station is put on it at each town, and a train wins the
+/// medal. Undo takes a station off the track again.
+#[test]
+fn the_first_track_is_dragged_anywhere_and_stations_are_put_on_it() {
+    let mut window = Window::opened();
+    window.click_control(Control::Start, 50);
+    window.click_control(Control::Tool(Tool::Track), 100);
+    let towns = window.host.objective_towns();
+    let (west, east) = (towns[0].at, towns[1].at);
+    window
+        .host
+        .look_at([(west[0] + east[0]) / 2.0, west[1] + 100.0]);
+    let lines = window.host.tool_panel().lines;
+    assert!(lines[0].contains("first track"), "{lines:?}");
+    let centre = window.host.view().centre();
+    let start = pixel_in(&window, [west[0] - 150.0, west[1]]);
+    let end = pixel_in(&window, [east[0] + 150.0, east[1]]);
+    hold(&mut window, start, 1_000);
+    hold(&mut window, end, 1_100);
+    assert!(window.host.laying());
+    let_go(&mut window, end, 1_200);
+    assert_eq!(window.host.view().centre(), centre);
+    assert_eq!(window.host.orders().len(), 1, "{:?}", window.host.notice());
+
+    // Off the track by about where the building will stand, either side.
+    window.click_control(Control::Tool(Tool::Station), 2_000);
+    for (index, (town, side)) in [(west, -45.0), (east, 45.0)].into_iter().enumerate() {
+        let at = pixel_in(&window, [town[0], town[1] + side]);
+        let t = 3_000 + 1_000 * index as u64;
+        window.poll(&pointer(Some(at), false, 0.0, t));
+        let preview = window.host.station_preview().expect("a preview");
+        assert_eq!(preview.refusal, None);
+        let stop = preview.stands_at.expect("on the track");
+        assert_eq!(window.host.tool_panel().lines[0], "On your track");
+        // On the side the pointer is on.
+        assert!((preview.at[1] - stop[1]) * side > 0.0, "{preview:?}");
+        window.click(at, t + 100);
+        let built = window.host.session().built_stations().last().cloned();
+        let built = built.expect("a station");
+        assert_eq!((built.at, built.heading), (preview.at, preview.heading));
+        assert!(matches!(
+            window.host.orders().last().unwrap().order,
+            SessionOrder::BuildStationOnTrack { path: 0, .. }
+        ));
+    }
+    assert!(window.host.guide().joined);
+    window.click_control(Control::Tool(Tool::Track), 5_900);
+    window.click_control(Control::Undo, 6_000);
+    assert_eq!(window.host.session().built_stations().len(), 1);
+    window.click_control(Control::Tool(Tool::Station), 6_100);
+    let at = pixel_in(&window, [east[0], east[1] - 45.0]);
+    window.click(at, 7_000);
+    window.click_control(Control::Tool(Tool::Train), 8_000);
+    window.click_control(Control::Buy, 8_100);
+    for (id, _) in window.chrome.offers().to_vec() {
+        window.click_control(Control::AddStop(id), 8_200);
+    }
+    window.click_control(Control::Dispatch, 8_400);
+    assert!(window.chrome.result_open(), "the medal");
+    // The core and the session agree on the track after all of it.
+    assert_eq!(
+        window.host.core().track().network(),
+        window.host.session().network()
+    );
+}
+
+/// Route goes on from where the player's own track ended, not from the
+/// station's other end.
+#[test]
+fn route_goes_on_from_the_end_of_the_line() {
+    let (mut window, ahead, behind) = ready();
+    let start = pixel_in(&window, ahead);
+    let goal = pixel_in(&window, [ahead[0] + 200.0, ahead[1]]);
+    hold(&mut window, start, 1_000);
+    hold(&mut window, goal, 1_050);
+    let_go(&mut window, goal, 1_100);
+    window.click_control(Control::Route, 2_000);
+    let SessionOrder::BuildTrackPath(path) = &window.host.orders()[3].order else {
+        panic!("a route");
+    };
+    assert_eq!(path.joins[0], Some(Join::CommittedEnd { path: 2, end: 1 }));
+    assert_eq!(*path.points.last().unwrap(), behind);
+    assert!(window.host.guide().joined);
 }

@@ -90,9 +90,39 @@ its meaning, so older logs replay to the same digests, and no version changes.
   through the join.
 
 Not claimed: the original's own station rules, how it lays the stub, or its
-length. The original can also place a station on track that exists; this build
-refuses that. The checks are `engine/tests/trackside_stations.rs`,
+length. The checks are `engine/tests/trackside_stations.rs`,
 `client-core/tests/station_tool.rs` and the window tests of `rt3play`.
+
+## Stations on track (#353)
+
+The original's usual order is track first, then a station on it (its captures
+`71` to `73`). A third order does that:
+`BuildStationOnTrack { path, at, flipped }`. `at` is a point of the line of a path
+that is there.
+
+- The building stands beside the line there, parallel to it and as far from it as a
+  trackside station's, on one side or, `flipped`, on the other. It brings no track.
+- Trains stop at `at`. The path gets that point if it has none there; its line stays
+  as it was, so a running train keeps its route.
+- `at` is at least 40 units from either end of the path (`StationNotOnTrack`), and
+  the path is not a station's own track. The site rules hold for the building, and
+  no track may cross it.
+- `RemoveLastBuild` takes back what was built last, in the order of building: a
+  path, or a station of this or the trackside kind. A station the train calls at
+  stays.
+- The Station tool uses this order where the pointer is within 75 units of such a
+  place (16 pixels, from far away), for the side the pointer is on.
+- The Route button and `session route` go on from the free ends of the line a station
+  is on.
+
+**A railway's first track joins nothing.** Before, every path had to join a
+station or track. Now a path with two free ends is accepted while there is no
+track and no station point at all; after that the rule is as it was. No log
+that was accepted before is refused by this. In the Track tool the first stretch is
+dragged from any dry ground.
+
+The checks are `engine/tests/stations_on_track.rs` and `rt3play/tests/window_drag.rs`.
+Not here: a station on the pieces of an original save.
 
 ## The client
 

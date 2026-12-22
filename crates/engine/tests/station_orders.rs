@@ -441,6 +441,8 @@ fn line(from: WorldPoint, to: WorldPoint) -> Vec<WorldPoint> {
 fn the_first_connection_runs_between_two_built_stations() {
     let mut session = session();
     let (a, b) = (BUILT_STATION_BASE, BUILT_STATION_BASE + 1);
+    session.apply(build(A, 0.0)).unwrap();
+    session.apply(build(B, 0.0)).unwrap();
     // On empty ground a path joined to nothing is refused.
     let free = BuildTrackPath {
         points: line([1100.0, 1200.0], [1500.0, 1200.0]),
@@ -453,9 +455,6 @@ fn the_first_connection_runs_between_two_built_stations() {
             .name(),
         "Unconnected"
     );
-
-    session.apply(build(A, 0.0)).unwrap();
-    session.apply(build(B, 0.0)).unwrap();
     let [_, a_ahead] = station_points(A, 0.0);
     let [b_behind, _] = station_points(B, 0.0);
     // Not on a chain yet: not offered as a stop.

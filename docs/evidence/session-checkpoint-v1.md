@@ -116,6 +116,7 @@ sorted, as everywhere in the log.
 | `BuyTrain` | `{"buy-train":{"cars":["…",…],"locomotive":"…"}}` |
 | `RemoveLastBuild` | `{"remove-last-build":{}}` |
 | `BuildStation` | `{"build-station":{"at":[x,z],"heading":H}}`, the coordinates and the heading written as floats (M10 C5) |
+| `BuildStationOnTrack` | `{"build-station-on-track":{"at":[x,z],"flipped":true,"path":P}}`: a point of the line of path `P`, counted from 0 in build order, and the side of it ([m10-stations-v1.md](m10-stations-v1.md), *Stations on track*, #353) |
 | `BuildTracksideStation` | `{"build-trackside-station":{"at":[x,z],"heading":H}}`, as `BuildStation` ([m10-stations-v1.md](m10-stations-v1.md), *Trackside stations*, #353) |
 
 A join `J` (start, then end) is `null` for a free end, or one of

@@ -48,6 +48,5 @@ It was not run on Windows.
 
 ## Not here
 
-No branch or crossing, no bridge or tunnel, no double track. A station cannot be
-placed on track that exists: build it near the end of the line and join the two with
-a drag.
+No branch or crossing, no bridge or tunnel, no double track. Stations on track came
+after this: [m10-stations-v1.md](m10-stations-v1.md), *Stations on track*.
