@@ -55,30 +55,35 @@ const GOLD_AND_SILVER: &str = "Only bronze can be won in this version";
 
 /// The scenarios, the first campaign's first one first and then those that can
 /// be judged most fully. `launcher.rs` checks the list against the maps.
-pub const OFFERS: [Offer; 23] = [
+pub const OFFERS: [Offer; 28] = [
     offer(SCENARIO, ""),
     offer("Eastern Canada", ""),
     offer("Italy", ""),
     offer("Rhodes Unfinished", ""),
     offer("Louisiana", ""),
-    offer("Crossing the Alps", GOLD),
+    offer("Crossing the Alps", ""),
+    offer("Eastern China", ""),
+    offer("Japan Trembles", ""),
+    offer("Pacific NW", ""),
+    offer("Dutchlantis", ""),
+    offer("War Effort", ""),
     offer("Central Pacific", GOLD),
     offer("Coast to Coast", GOLD),
     offer("East Coast, USA", GOLD),
     offer("South East Australia", GOLD),
     offer("South East USA", GOLD),
+    offer("Texas Tea", GOLD),
     offer("Argentina Opens Up", GOLD_AND_SILVER),
     offer("Britain", GOLD_AND_SILVER),
     offer("British Isles", GOLD_AND_SILVER),
     offer("Chicago to New York", GOLD_AND_SILVER),
-    offer("Eastern China", GOLD_AND_SILVER),
     offer("Germantown", GOLD_AND_SILVER),
     offer("Germany", GOLD_AND_SILVER),
     offer("Ireland", GOLD_AND_SILVER),
     offer("Mississippi Valley", GOLD_AND_SILVER),
     offer("Orient Express", GOLD_AND_SILVER),
     offer("Spanish Mainline", GOLD_AND_SILVER),
-    offer("Texas Tea", GOLD_AND_SILVER),
+    offer("Tex-Mex", GOLD_AND_SILVER),
 ];
 
 const fn offer(map: &'static str, unjudged: &'static str) -> Offer {
@@ -498,6 +503,7 @@ pub fn prepare(
     .with_skin(skin);
     chrome.set_asked(host.goal().is_some());
     chrome.show_map(host.terrain(), &host.objective_towns());
+    chrome.show_borders(host.borders());
     if host.goal().is_some() && host.orders().is_empty() {
         chrome.open_briefing();
     }

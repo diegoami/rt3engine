@@ -196,7 +196,8 @@ the largest maps.
   (`0x0047e690`, `0x004676a0`, `0x00467a10`). Rules that count one of them stay
   unanswered. A rule that counts all loads gets the freight alone, which is less than
   the original would count.
-- Loads by territory, load-miles and speeds, and the medals that ask for them.
+- Load-miles and speeds, and the medals that ask for them. Loads by territory came with
+  [territory-rules-v1.md](territory-rules-v1.md).
 - Settings for a stop's cargo and its least and most cars; fuel, breakdowns and service
   towers; the share of other companies' track.
 - What events do to prices and production.

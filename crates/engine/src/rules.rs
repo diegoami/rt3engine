@@ -158,6 +158,10 @@ pub struct Fired {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Standing<'a> {
     pub condition: &'a Condition,
+    /// The event it is a condition of.
+    pub event: &'a ScenarioEvent,
+    /// Whom it is tested for: the first the event is about, if there is any.
+    pub subject: Option<Subject>,
     /// Of an event that gives the verdict, not of one that changes a variable
     /// it reads.
     pub direct: bool,
@@ -213,6 +217,8 @@ impl Rules {
             for condition in &event.conditions {
                 all.push(Standing {
                     condition,
+                    event,
+                    subject,
                     direct,
                     value: subject.and_then(|subject| present(condition, facts, state, subject)),
                     holds: subject.and_then(|subject| test(condition, facts, state, subject)),
@@ -286,6 +292,20 @@ impl Rules {
                         && matches!(condition.operand, Operand::Value(_))
                         && (own(measure) || known(measure, condition.cargo.as_deref()))
                 })
+    }
+
+    /// Whether an answer to one of the scenario's choices gives the right to a
+    /// territory. No choice is applied yet, so nothing would give back one that
+    /// an event took.
+    pub fn given_by_choice(&self, territory: i32) -> bool {
+        self.events.iter().any(|event| {
+            let asked = event.display == Display::Choice || event.trigger == Trigger::AfterChoice;
+            let mut effects = event.effects.iter().flat_map(|list| &list.effects);
+            asked
+                && event.mode != Mode::Multiplayer
+                && event.territory == Territory::One(territory as u32)
+                && effects.any(|one| one.action == Action::TerritoryAccess && one.value != 0)
+        })
     }
 
     /// Evaluates every event of one moment, in order, and returns those that

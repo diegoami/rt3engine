@@ -47,6 +47,18 @@ pub struct CargoSheet {
     pub foot: String,
 }
 
+/// A territory the company has no rights in, and can buy them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RightsView {
+    pub id: i32,
+    pub name: String,
+    /// What they cost, in the window's words; `None` in a sandbox, which takes
+    /// nothing for them.
+    pub price: Option<String>,
+    /// Whether the company can pay that now.
+    pub payable: bool,
+}
+
 /// The railway as the window shows it.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Railway {
@@ -80,6 +92,12 @@ pub struct Railway {
     /// a game with freight.
     pub goods: Option<CargoSheet>,
     pub aboard: Option<CargoSheet>,
+    /// The rights the company can buy, and the territory something was refused in
+    /// for want of them, while the tool that wanted it is chosen.
+    pub rights: Vec<RightsView>,
+    pub wanted: Option<i32>,
+    /// The company's cash.
+    pub cash: String,
 }
 
 impl Railway {

@@ -92,8 +92,8 @@ after the founding.
 
 In both British Isles saves the owner's Great Republic has access to
 territories 1 and 5, which are restricted at 5,000,000, while its cash is the
-full starting sum. What granted it (an event of the scenario, or the founding
-dialog) is open.
+full starting sum. An event of the map gives every company every right when it is
+founded ([territory-rules-v1.md](territory-rules-v1.md)).
 
 ## Texas Tea
 
@@ -130,7 +130,6 @@ Mexico at 1,000,000.
 
 ## Open
 
-- Who grants the player of the British Isles saves the restricted territories.
 - The first bit array, the corner bytes' meaning, and the fields from `+0xd6d`
   on (25 words, cleared by the constructor).
 - Whether a station straddling a border counts by its anchor alone. The

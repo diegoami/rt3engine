@@ -87,8 +87,14 @@ fn every_offered_scenario_starts_and_says_what_it_cannot_judge() {
             assert_eq!(cannot, said, "{}", offer.map);
         }
         let goal = window.host.goal().expect("a goal");
-        // Lines to lay, or else goods or money or towns to reach.
-        let lines = goal.steps.iter().any(|(words, _)| words.contains(" to "));
+        // Lines to lay between two towns, or else goods, money or towns to
+        // reach, some of them of a territory.
+        let line = |words: &str| {
+            let loads = words.starts_with(|first: char| first.is_ascii_digit());
+            words.contains(" to ") && !loads && !words.contains(" joined to ")
+        };
+        let lines = goal.steps.iter().any(|(words, _)| line(words));
+        println!("{}: {goal:?}, {}", offer.map, window.host.guide().next);
         let pair = if lines || goal.steps.is_empty() { 2 } else { 0 };
         assert_eq!(goal.pair.len(), pair, "{}: {goal:?}", offer.map);
         if pair == 0 {

@@ -745,10 +745,32 @@ impl Session {
         if !owned {
             return Err(DispatchRefusal::UnknownTrain { train });
         }
-        match self.fleet {
+        let route = match self.fleet {
             Some(_) => self.rails().route(&ring(stops), dwell_ticks),
             None => self.rails().route(stops, dwell_ticks),
+        }?;
+        // The original's finder of ways takes no track in a territory the train's
+        // company may not run in (`0x004a5280`).
+        if let Some(rights) = self.rights().filter(|rights| !rights.everywhere()) {
+            let line: Vec<WorldPoint> = route
+                .way
+                .0
+                .points
+                .iter()
+                .map(|[x, z, _]| [*x, *z])
+                .collect();
+            // The way's pieces lie otherwise than those of the paths it is made
+            // of, which may end half a piece over a border: two in a row count.
+            let middles = piece_middles(&line);
+            let closed = middles.windows(2).find_map(|pair| {
+                rights.lacking(pair[0])?;
+                rights.lacking(pair[1])
+            });
+            if let Some(none) = closed {
+                return Err(DispatchRefusal::NoRights(none));
+            }
         }
+        Ok(route)
     }
 
     pub(super) fn add_train(&mut self, consist: Consist) {

@@ -207,6 +207,45 @@ pub struct Backdrop {
     depth: Vec<i64>,
 }
 
+/// How far a line on the ground may lie under what is drawn there and still be
+/// seen, in world units: the ground between the line's ends is not quite flat.
+const LINE_SINK: i64 = 30;
+
+impl Backdrop {
+    /// Draws a line of single pixels between two world points in the scene's
+    /// fixed point, mixed into what is there by `share` of 256 and hidden behind
+    /// what stands before it. It keeps no depth: it lies on the ground.
+    pub fn ground_line(&mut self, camera: &Camera3, ends: [[i64; 3]; 2], colour: Rgb, share: u32) {
+        let [a, b] = ends.map(|end| camera.project(end));
+        let (width, height) = (i64::from(self.frame.width), i64::from(self.frame.height));
+        let (dx, dy) = (b.sx - a.sx, b.sy - a.sy);
+        let steps = dx.abs().max(dy.abs()) / SUB + 1;
+        // No line on the ground is as long: its end is out of all bounds.
+        if steps > 4 * (width + height) {
+            return;
+        }
+        for step in 0..=steps {
+            let along = |from: i64, by: i64| from + by * step / steps;
+            let (x, y) = (
+                along(a.sx, dx).div_euclid(SUB),
+                along(a.sy, dy).div_euclid(SUB),
+            );
+            if !(0..width).contains(&x) || !(0..height).contains(&y) {
+                continue;
+            }
+            let at = (y * width + x) as usize;
+            let depth = along(a.depth, b.depth - a.depth) - LINE_SINK * 256;
+            if i128::from(depth) << raster::GRAD_BITS > i128::from(self.depth[at]) {
+                continue;
+            }
+            for (under, over) in self.frame.rgba[at * 4..at * 4 + 3].iter_mut().zip(colour) {
+                let mixed = u32::from(*under) * (256 - share) + u32::from(over) * share;
+                *under = (mixed >> 8) as u8;
+            }
+        }
+    }
+}
+
 /// [`render`], keeping the depths.
 pub fn backdrop(scene: &Scene, camera: &Camera3) -> Backdrop {
     let mut frame = Frame::new(camera.width, camera.height, palette::BACKGROUND);

@@ -170,6 +170,7 @@ pub fn over(session: Session) -> Window {
     )
     .with_projection(Projection::ThreeD);
     chrome.show_map(host.terrain(), &host.objective_towns());
+    chrome.show_borders(host.borders());
     chrome.open_briefing();
     Window {
         chrome,
@@ -243,6 +244,7 @@ impl Window {
             host = host.with_sink(sink);
         }
         chrome.show_map(host.terrain(), &host.objective_towns());
+        chrome.show_borders(host.borders());
         let clock = SessionClock::new(500, host.session().objective().is_some());
         Window {
             chrome,
@@ -375,6 +377,7 @@ impl Installed {
         .with_projection(Projection::ThreeD)
         .with_skin(skin);
         chrome.show_map(host.terrain(), &host.objective_towns());
+        chrome.show_borders(host.borders());
         let clock = SessionClock::new(500, true);
         Some(Window {
             chrome,

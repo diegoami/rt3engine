@@ -41,7 +41,7 @@ use raster2d::Rgb;
 
 use crate::clock::{SessionClock, Speed};
 use crate::host::SessionHost;
-use crate::railway::{CargoSheet, Railway};
+use crate::railway::{CargoSheet, Railway, RightsView};
 use crate::skin::{Board, Face, Skin};
 use crate::{PointerState, Poll, Projection};
 pub use places::{Closed, Only};
@@ -235,6 +235,12 @@ pub enum Control {
     Retire,
     RetireNow,
     KeepTrain,
+    /// Lists the rights the company can buy, or closes the list.
+    Rights,
+    /// Asks whether to buy the rights in a territory, by its id, does it, or not.
+    AskRights(i32),
+    BuyRights,
+    LeaveRights,
     /// Goes to a station of the list, by its id.
     Station(usize),
     /// Makes the list tall, or normal again.
@@ -266,6 +272,8 @@ impl Control {
             chrome.unsaved = false;
         }
         chrome.retiring = false;
+        let asked = chrome.asking.take();
+        let listed = std::mem::take(&mut chrome.rights);
         match self {
             Control::Tool(tool) => {
                 host.select_tool(tool);
@@ -305,7 +313,19 @@ impl Control {
                 }
                 chrome.one_train = false;
             }
-            Control::KeepTrain => {}
+            Control::KeepTrain | Control::LeaveRights => {}
+            Control::Rights => chrome.rights = !listed,
+            Control::AskRights(territory) => chrome.asking = Some(territory),
+            Control::BuyRights => {
+                let name = asked
+                    .and_then(|id| chrome.sale(id))
+                    .map(|one| one.name.clone());
+                if let (Some(territory), Some(name)) = (asked, name) {
+                    if host.buy_rights(territory).is_ok() {
+                        chrome.announce(&format!("You may build in {name}"), now_ms);
+                    }
+                }
+            }
             Control::Expand(tall) => {
                 (chrome.expanded, chrome.scrolled) = (tall, 0);
             }
@@ -364,6 +384,7 @@ impl Control {
                 // shows are read again, and no sheet is left open.
                 if host.reopen().is_ok() {
                     chrome.show_map(host.terrain(), &host.objective_towns());
+                    chrome.show_borders(host.borders());
                     chrome.close_briefing();
                     chrome.file = false;
                     clock.set_paused(true, now_ms);
@@ -514,6 +535,8 @@ pub struct ChromeState {
     pub files: Option<Files>,
     /// The message area's text.
     pub message: Option<String>,
+    /// The territory under the pointer, on a map with more than one.
+    pub territory: Option<String>,
     /// The outline of the ground the viewport shows, in world units.
     pub footprint: Vec<WorldPoint>,
     /// Every town of the map, and every station, for the radar.
@@ -547,6 +570,7 @@ impl Default for ChromeState {
             outcome_title: None,
             files: None,
             message: None,
+            territory: None,
             footprint: Vec::new(),
             places: Vec::new(),
             stations: Vec::new(),
@@ -612,6 +636,7 @@ pub struct Shown {
     tool: Tool,
     list: (Option<List>, bool, usize),
     train: [bool; 2],
+    rights: (bool, Option<i32>),
     offers: Vec<(usize, String)>,
     railway: Railway,
     map: routes::MapView,
@@ -684,6 +709,10 @@ pub struct Chrome {
     /// and whether it asks if that one is to be retired.
     one_train: bool,
     retiring: bool,
+    /// Whether the rights for sale are listed, and the territory whose rights
+    /// the window asks about.
+    rights: bool,
+    asking: Option<i32>,
     map: routes::MapView,
 }
 
@@ -741,6 +770,8 @@ impl Chrome {
             scrolled: 0,
             one_train: false,
             retiring: false,
+            rights: false,
+            asking: None,
             map: routes::MapView::default(),
         }
     }
@@ -769,6 +800,33 @@ impl Chrome {
         self.terrain = terrain.cloned().map(Rc::new);
         self.map = routes::MapView::default();
         self.list = None;
+    }
+
+    /// Draws the borders of the map's territories on the radar, after
+    /// [`Chrome::show_map`].
+    pub fn show_borders(&mut self, borders: &[[WorldPoint; 2]]) {
+        let Some(mut overview) = self.overview.take() else {
+            return;
+        };
+        let r = overview.rect;
+        for line in borders {
+            let [from, to] = line.map(|[x, z]| {
+                [
+                    x / overview.world_w * r.w as f64,
+                    (1.0 - z / overview.world_h) * r.h as f64,
+                ]
+            });
+            let far = [0, 1].map(|axis| to[axis] - from[axis]);
+            let steps = far[0].abs().max(far[1].abs()).ceil().max(1.0);
+            for step in 0..=steps as usize {
+                let [px, py] =
+                    [0, 1].map(|axis| (from[axis] + far[axis] * step as f64 / steps) as i64);
+                if (0..r.w).contains(&px) && (0..r.h).contains(&py) {
+                    overview.pixels[(py * r.w + px) as usize] = MAP_BORDER;
+                }
+            }
+        }
+        self.overview = Some(overview);
     }
 
     /// Tells the chrome whether the scenario asks for something. One can ask
@@ -920,6 +978,8 @@ impl Chrome {
         placed.extend(self.start());
         placed.extend(self.go_on());
         placed.extend(self.retire_buttons());
+        placed.extend(self.rights_buttons());
+        placed.extend(self.wanted_button());
         placed.extend(self.train_controls());
         let strip = places::STRIP
             .into_iter()
@@ -970,6 +1030,9 @@ impl Chrome {
             Some(vec![Control::Continue])
         } else if self.retire_rect().is_some_and(|rect| rect.contains(x, y)) {
             Some(vec![Control::RetireNow, Control::KeepTrain])
+        } else if self.rights_rect().is_some_and(|rect| rect.contains(x, y)) {
+            let own = self.rights_buttons().into_iter();
+            Some(own.map(|placed| placed.control).collect())
         } else if self.train_rect().is_some_and(|rect| rect.contains(x, y)) {
             Some(
                 self.train_controls()
@@ -1009,7 +1072,8 @@ impl Chrome {
             || self.close_tab().is_some_and(|tab| tab.contains(x, y))
             || self.expand_tab().is_some_and(|tab| tab.contains(x, y))
             || (self.tall() && self.of_place(&places::TALL).contains(x, y))
-            || self.cargo_rect().is_some_and(|sheet| sheet.contains(x, y));
+            || self.cargo_rect().is_some_and(|sheet| sheet.contains(x, y))
+            || self.wanted_rect().is_some_and(|note| note.contains(x, y));
         solid.then_some(Region::Solid)
     }
 
@@ -1187,6 +1251,7 @@ impl Chrome {
             tool: self.tool,
             list: (self.list, self.expanded, self.scrolled),
             train: [self.one_train, self.retiring],
+            rights: (self.rights, self.asking),
             offers: self.offers.clone(),
             railway: self.railway.clone(),
             map: self.map,
@@ -1322,6 +1387,109 @@ impl Chrome {
             .collect()
     }
 
+    /// A territory whose rights are for sale.
+    fn sale(&self, id: i32) -> Option<&RightsView> {
+        self.railway.rights.iter().find(|one| one.id == id)
+    }
+
+    /// The question about the rights in a territory, or the list of all that are
+    /// for sale, over the world (declared: the original has them in the company's
+    /// detail window).
+    pub fn rights_rect(&self) -> Option<Rect> {
+        if let Some(id) = self.asking {
+            return self.sale(id).map(|_| self.sheet(110.0));
+        }
+        let rows = self.railway.rights.len() as f64;
+        (self.rights && rows > 0.0).then(|| self.sheet((rows * 56.0 - 90.0).clamp(40.0, 270.0)))
+    }
+
+    /// The buttons of the rights' sheet: the two answers of the question, or a
+    /// row for each territory and the way out.
+    fn rights_buttons(&self) -> Vec<Placed> {
+        let Some(sheet) = self.rights_rect() else {
+            return Vec::new();
+        };
+        if let Some(one) = self.asking.and_then(|id| self.sale(id)) {
+            let mut leave = self.sheet_button(sheet, Control::LeaveRights);
+            if !one.payable {
+                return vec![leave];
+            }
+            let mut buy = self.sheet_button(sheet, Control::BuyRights);
+            let aside = self.art(105.0);
+            buy.rect.x -= aside;
+            leave.rect.x += aside;
+            return vec![buy, leave];
+        }
+        let page = self.sheet_page(sheet);
+        let top = page.y + self.skin.line(&self.board, Face::Body) + self.art(10.0);
+        let rows = self.railway.rights.len() as i64;
+        // Two columns where one would be too long.
+        let columns = if rows > 8 { 2 } else { 1 };
+        let deep = ((rows + columns - 1) / columns).max(1);
+        let gap = self.art(8.0);
+        let h = ((page.bottom() - top) / deep - gap).min(self.art(48.0));
+        let w = (page.w - gap * (columns - 1)) / columns;
+        let mut placed: Vec<Placed> = self
+            .railway
+            .rights
+            .iter()
+            .enumerate()
+            .map(|(index, one)| {
+                let (column, row) = (index as i64 / deep, index as i64 % deep);
+                Placed {
+                    control: Control::AskRights(one.id),
+                    rect: Rect {
+                        x: page.x + column * (w + gap),
+                        y: top + row * (h + gap),
+                        w,
+                        h,
+                    },
+                    label: match &one.price {
+                        Some(price) => format!("{}: {price}", one.name),
+                        None => one.name.clone(),
+                    },
+                }
+            })
+            .collect();
+        placed.push(self.sheet_button(sheet, Control::LeaveRights));
+        placed
+    }
+
+    /// The territory the chosen tool was refused in for want of rights that are
+    /// for sale.
+    fn wanted(&self) -> Option<&RightsView> {
+        let building = matches!(self.showing(), Pane::Station | Pane::Track);
+        self.sale(self.railway.wanted.filter(|_| building)?)
+    }
+
+    /// The offer of those rights: over the world, on the tool's pane.
+    pub fn wanted_rect(&self) -> Option<Rect> {
+        self.wanted()?;
+        let h = self.art(64.0);
+        let [_, bottom, ..] = self.board.place([0.0, 0.664, 0.0, 0.0]);
+        Some(Rect {
+            y: bottom - h,
+            h,
+            ..self.pane()
+        })
+    }
+
+    fn wanted_button(&self) -> Option<Placed> {
+        let (one, note) = (self.wanted()?, self.wanted_rect()?);
+        let pad = self.art(8.0);
+        let w = self.art(170.0);
+        Some(Placed {
+            control: Control::AskRights(one.id),
+            rect: Rect {
+                x: note.right() - w - pad,
+                y: note.y + pad,
+                w,
+                h: note.h - 2 * pad,
+            },
+            label: "Rights".to_string(),
+        })
+    }
+
     /// The selected tool, which chooses the pane's controls.
     pub fn tool(&self) -> Tool {
         self.tool
@@ -1452,7 +1620,23 @@ impl Chrome {
                 .collect()
         };
         match self.showing() {
-            Pane::Objective | Pane::Draft => Vec::new(),
+            Pane::Draft => Vec::new(),
+            // The rights for sale, at the foot of the objective.
+            Pane::Objective if self.railway.rights.is_empty() => Vec::new(),
+            Pane::Objective => {
+                let pane = self.pane();
+                let (w, h) = (self.art(150.0), self.art(44.0));
+                vec![Placed {
+                    control: Control::Rights,
+                    rect: Rect {
+                        x: pane.right() - w - self.art(12.0),
+                        y: pane.bottom() - h - self.art(8.0),
+                        w,
+                        h,
+                    },
+                    label: places::label(Control::Rights).to_string(),
+                }]
+            }
             list @ (Pane::Stations | Pane::Trains) => {
                 let mut placed =
                     bound(&[Control::Tool(Tool::Select), Control::Expand(!self.expanded)]);
@@ -1800,6 +1984,9 @@ impl Chrome {
 const MAP_WATER: Rgb = [42, 62, 110];
 const MAP_LOW: Rgb = [48, 78, 40];
 const MAP_HIGH: Rgb = [150, 146, 104];
+
+/// A border between two territories (declared).
+const MAP_BORDER: Rgb = [214, 200, 156];
 
 /// How the maps colour the ground: water, and land shaded from its lowest
 /// to its highest point, in whole numbers.

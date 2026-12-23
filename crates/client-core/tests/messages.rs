@@ -6,7 +6,16 @@ use std::path::Path;
 
 use client_core::messages::{for_refusal, message, placeholders, Fit, Source, TABLE};
 use engine::session::{BuyRefusal, DispatchRefusal, Refusal, UndoRefusal};
-use engine::track::{Contact, Provenance, Refusal as TrackRefusal};
+use engine::territory::NoRights;
+use engine::track::{Contact, Provenance, Refusal as TrackRefusal, StationRefusal};
+
+fn abroad() -> NoRights {
+    NoRights {
+        territory: 2,
+        name: "Abroad".to_string(),
+        price: Some(1_000_000),
+    }
+}
 
 /// One of each engine refusal, in the order the enums declare them.
 fn every_refusal() -> Vec<Refusal> {
@@ -36,6 +45,7 @@ fn every_refusal() -> Vec<Refusal> {
             length: 900.0,
             year: 1860,
         },
+        TrackRefusal::NoRights(abroad()),
         TrackRefusal::JoinMismatch { end: 0 },
     ];
     let mut all: Vec<Refusal> = vec![Refusal::HorizonNotRaised {
@@ -50,6 +60,7 @@ fn every_refusal() -> Vec<Refusal> {
             DispatchRefusal::StopNotOnChain { station: 0 },
             DispatchRefusal::StopsOnDifferentChains { station: 0 },
             DispatchRefusal::RepeatedStop { index: 0 },
+            DispatchRefusal::NoRights(abroad()),
         ]
         .into_iter()
         .map(Refusal::Dispatch),
@@ -70,6 +81,7 @@ fn every_refusal() -> Vec<Refusal> {
         .into_iter()
         .map(Refusal::Buy),
     );
+    all.push(Refusal::Station(StationRefusal::NoRights(abroad())));
     all
 }
 

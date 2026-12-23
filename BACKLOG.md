@@ -123,6 +123,25 @@ under separate scope after M10, independently of the cargo investigation.
 | 20 | V9 Add an optional perspective camera | A closer view along the line with correct picking |
 | 21 | V10 Animate the train and its surroundings | Motion cues tied to simulation time |
 
+## Milestone 10b, proposed steps in progress (2026-12-23)
+
+**Milestone 10 is unchanged and waits for the owner's play (#286).** The steps below were
+taken by owner direction of 2026-12-23, to continue toward the milestones. They are proposed
+for 10b, which the owner has not opened, and **no release claim is made for them**. *Go
+West!* has none of them but the bridges. The steps are those of the
+[capability matrix](docs/scenario-capability-matrix.md).
+
+| Step | Done | Left |
+| --- | --- | --- |
+| 10b-1 rules, connections, variables | medals judged by the maps' own events, every version-9701 map starts (#372, #374) | choices, news and what events do to cash, prices and buildings; variables set for a time |
+| 10b-2 company accounts | book value, revenue and profit (#375) | yearly lines, bonds |
+| 10b-3 freight and loads | the map's freight (#379), cargo on trains (#381), several trains (#383) | passengers, mail and troops; average speed; double track |
+| 10b-4 territories | rights to build and run, loads by territory (#385) | track by territory; other companies' rights |
+| 10b-5 industry | recipes are read | buying, building, profit |
+| 10b-6 personal money and shares | the formulas are read | all of it |
+| 10b-7 rivals | nothing | all of it |
+| beside the steps | bridges over water (#377) | tunnels, stone and steel bridges, overpasses |
+
 ## Story contract
 
 Before implementation work starts, a story names:

@@ -38,6 +38,7 @@ use engine::session::{
 use engine::track::{
     distance, grade_band, station_polygon, station_track, End, GradeBand, Join, Network,
     Refusal as TrackRefusal, StationRefusal, TargetKind, TrackWorld, STATION_CATCHMENT,
+    TERRAIN_CELL_UNITS,
 };
 
 use engine::schedule::Consist;
@@ -46,7 +47,7 @@ use std::rc::Rc;
 
 use crate::clock::Speed;
 use crate::goal::{self, Goal};
-use crate::railway::{CargoSheet, Railway, StationView, StopView, TrainView};
+use crate::railway::{CargoSheet, Railway, RightsView, StationView, StopView, TrainView};
 use crate::skin::Skin;
 use crate::{
     assets::{Assets, VehicleModel},
@@ -250,6 +251,10 @@ pub struct SessionHost {
     outline_key: Option<(ViewState, Projection)>,
     /// What the scenario asks for, as it was last read.
     goal: RefCell<Option<ReadGoal>>,
+    /// The territory the chosen tool was refused in for want of rights.
+    wanted: Option<i32>,
+    /// The borders on the ground: the map's, which do not change.
+    borders: Vec<[WorldPoint; 2]>,
 }
 
 /// What stands still in the view, drawn, and what it was drawn for.
@@ -347,10 +352,21 @@ pub(crate) fn money(sum: f64) -> String {
 
 /// A refusal's reason and remedy as the panel takes them.
 fn spoken(words: Option<words::Words>) -> (Option<String>, Option<String>) {
-    match words {
-        Some((reason, remedy)) => (Some(reason.to_string()), Some(remedy.to_string())),
-        None => (None, None),
-    }
+    words.unzip()
+}
+
+/// The borders between a session's territories and round the regions its goal
+/// asks about, but not out at sea.
+fn borders(session: &Session) -> Vec<[WorldPoint; 2]> {
+    let Some(map) = session.territories() else {
+        return Vec::new();
+    };
+    let world = session.track_world();
+    let asked = goal::goal(session).map_or(Vec::new(), |goal| goal.regions);
+    map.borders(&asked, |col, row| {
+        let middle = [col, row].map(|cell| (cell as f64 + 0.5) * TERRAIN_CELL_UNITS);
+        world.is_water(middle) && world.is_open_water(middle)
+    })
 }
 
 /// `words` with their first letter small, or large.
@@ -458,6 +474,7 @@ impl SessionHost {
     ) -> SessionHost {
         // The terrain the scene draws, read once for the 3D view's cast.
         let terrain = scene::build(&scene_input(&session, &saved)).terrain;
+        let borders = borders(&session);
         SessionHost {
             session,
             saved,
@@ -491,6 +508,8 @@ impl SessionHost {
             outline_read: Vec::new(),
             outline_key: None,
             goal: RefCell::new(None),
+            wanted: None,
+            borders,
         }
     }
 
@@ -726,6 +745,79 @@ impl SessionHost {
         self.lay(&mut rest);
         self.poll_core(&rest);
         self.pressed = poll.pointer.primary;
+        if let Some(territory) = self.lacking_at_pointer() {
+            self.wanted = Some(territory);
+        }
+    }
+
+    /// The territory whose rights the chosen tool lacks where the pointer is, if
+    /// they are for sale.
+    fn lacking_at_pointer(&self) -> Option<i32> {
+        self.session
+            .rights()
+            .filter(|rights| !rights.everywhere())?;
+        let refused = match self.core.tool() {
+            Tool::Station => match self.station_preview()?.refusal? {
+                StationRefusal::NoRights(none) => none,
+                _ => return None,
+            },
+            Tool::Track => match self.track_preview()?.refusal? {
+                TrackRefusal::NoRights(none) => none,
+                _ => return None,
+            },
+            _ => return None,
+        };
+        refused.price.map(|_| refused.territory)
+    }
+
+    /// The Buy button of the rights' sheet: buys the right to build and run
+    /// trains in a territory.
+    pub fn buy_rights(&mut self, territory: i32) -> Result<(), ActionError> {
+        self.flush()?;
+        self.apply(SessionOrder::BuyAccess { territory })?;
+        self.core.forget_refusal();
+        (self.wanted, self.route_notice) = (None, None);
+        Ok(())
+    }
+
+    /// The rights the company lacks and can buy, by the map's own order.
+    fn rights_for_sale(&self) -> Vec<RightsView> {
+        let Some(rights) = self.session.rights() else {
+            return Vec::new();
+        };
+        let cash = self.session.player().cash;
+        let view = |one: &engine::territory::Territory| {
+            let price = rights.price(one)?;
+            Some(RightsView {
+                id: one.id,
+                name: one.name.clone(),
+                price: (price > 0).then(|| money(price as f64)),
+                payable: price == 0 || price as f64 <= cash,
+            })
+        };
+        rights.map.shown().into_iter().filter_map(view).collect()
+    }
+
+    /// The territory under the pointer, on a map with more than one: its name,
+    /// and whether the company may build there; or the region of it that the goal
+    /// asks about.
+    fn territory_under(&self) -> Option<String> {
+        let rights = self.session.rights()?;
+        let at = self.pointer?;
+        let one = rights.map.at(at)?;
+        let own = rights.map.counted_at(at).filter(|own| *own != one.id);
+        let asked = own.filter(|own| self.goal().is_some_and(|goal| goal.regions.contains(own)));
+        if let Some(region) = asked.and_then(|own| rights.map.get(own)) {
+            return Some(format!("{}, in {}", region.name, one.name));
+        }
+        if rights.map.shown().len() < 2 {
+            return None;
+        }
+        Some(if rights.has(one.id) {
+            one.name.clone()
+        } else {
+            format!("{}, where you have no rights", one.name)
+        })
     }
 
     /// Sets how far the clock is from the last tick to the next, for drawing
@@ -992,6 +1084,7 @@ impl SessionHost {
 
     pub fn select_tool(&mut self, tool: Tool) {
         self.route_notice = None;
+        self.wanted = None;
         self.core.select_tool(tool);
     }
 
@@ -1024,7 +1117,7 @@ impl SessionHost {
         if self.core.tool() != Tool::Track {
             return;
         }
-        let Some(goal) = self.goal().filter(|goal| goal.pair.len() == 2) else {
+        let Some(goal) = self.goal() else {
             return;
         };
         self.route_notice = None;
@@ -1037,6 +1130,14 @@ impl SessionHost {
         // track, the objective's towns are what is left to join.
         if let Some([from, to]) = self.unjoined_pair() {
             self.lay_route(from, to);
+            return;
+        }
+        // A scenario that asks for goods or money names no towns to join.
+        if goal.pair.len() != 2 {
+            self.route_notice = Some(match self.session.built_stations().len() {
+                0 | 1 => "Build two stations first, then Route joins them".to_string(),
+                _ => "Every station has its track".to_string(),
+            });
             return;
         }
         let mut endpoints = [0; 2];
@@ -1237,6 +1338,11 @@ impl SessionHost {
         let mut next = self.session.clone();
         if let Err(refusal) = next.apply(order.clone()) {
             self.session_refusal = Some(refusal.clone());
+            if let SessionRefusal::Track(TrackRefusal::NoRights(none))
+            | SessionRefusal::Station(StationRefusal::NoRights(none)) = &refusal
+            {
+                self.wanted = none.price.map(|_| none.territory);
+            }
             return Err(ActionError::Refused(refusal));
         }
         if let Some(sink) = self.sink.as_mut() {
@@ -1409,6 +1515,7 @@ impl SessionHost {
 
     /// [`SessionHost::guide`] for a company with a train, or one at work.
     fn guide_to(&self, train: bool, running: bool) -> Guide {
+        let rights = self.rights_next(running);
         let Some(goal) = self.goal().filter(|goal| goal.pair.len() == 2) else {
             // Goods or money are asked for and no line.
             let next = match (self.goal(), self.session.outcome()) {
@@ -1419,6 +1526,7 @@ impl SessionHost {
                 (_, engine::session::Outcome::Lost { .. }) => {
                     "The time is over. Load goes back to your last save.".to_string()
                 }
+                _ if running && rights.is_some() => rights.unwrap_or_default(),
                 _ if running && self.session.trains().len() > 1 => {
                     "Your trains are at work. See in the stations' list what pays where."
                         .to_string()
@@ -1473,6 +1581,11 @@ impl SessionHost {
             {
                 "Every line is there. Run the clock to the day it counts.".to_string()
             }
+            (_, engine::session::Outcome::Pending)
+                if !joined && rights.is_some() && (running || !costs) =>
+            {
+                rights.unwrap_or_default()
+            }
             (_, engine::session::Outcome::Pending) if costs && !joined => {
                 self.next_with_costs(missing.map(String::as_str), running)
             }
@@ -1504,6 +1617,30 @@ impl SessionHost {
             running,
             next,
         }
+    }
+
+    /// The rights to buy next for what the scenario asks, or to earn for: the
+    /// cheapest first. In a game with costs a train has to earn something before.
+    fn rights_next(&self, running: bool) -> Option<String> {
+        let goal = self.goal()?;
+        let priced = goal
+            .rights
+            .iter()
+            .filter_map(|none| Some((none.price?, none)));
+        let (price, none) = priced.min_by_key(|(price, _)| *price)?;
+        let cost = money(price as f64);
+        Some(match price {
+            0 => format!(
+                "Next: take the rights in {} (the Rights button).",
+                none.name
+            ),
+            _ if price as f64 <= self.session.player().cash => format!(
+                "Next: buy the rights in {} for {cost} (the Rights button).",
+                none.name
+            ),
+            _ if running => format!("Next: earn {cost} for the rights in {}.", none.name),
+            _ => return None,
+        })
     }
 
     /// What to do next in a game with costs until the objective's towns are
@@ -1656,10 +1793,7 @@ impl SessionHost {
             session
                 .check_schedule(train, tool.stops(), tool.dwell_ticks())
                 .err()
-                .map(|refusal| {
-                    let (reason, remedy) = words::dispatch(&refusal);
-                    (reason.to_string(), remedy.to_string())
-                })
+                .map(|refusal| words::dispatch(&refusal))
         });
         let several = self.several_trains();
         let route = self
@@ -1723,6 +1857,9 @@ impl SessionHost {
             earnings: self.earnings(),
             goods: self.inspected.and_then(|id| self.goods_sheet(id)),
             aboard: self.aboard_sheet(),
+            rights: self.rights_for_sale(),
+            wanted: self.wanted,
+            cash: money(session.player().cash),
         }
     }
 
@@ -2376,6 +2513,7 @@ impl SessionHost {
                 format!("dispatched train {train} ({} stops)", stops.len())
             }
             SessionOrder::RetireTrain { train } => format!("retired train {train}"),
+            SessionOrder::BuyAccess { .. } => "bought rights".to_string(),
             SessionOrder::RemoveLastBuild => "undid the last build".to_string(),
             SessionOrder::SetHorizon { .. } => "set the horizon".to_string(),
         };
@@ -2438,8 +2576,8 @@ impl SessionHost {
                             Ok(()) => lines.push("Ready to dispatch".to_string()),
                             Err(refusal) => {
                                 let (reason, remedy) = words::dispatch(&refusal);
-                                lines.push(format!("Not ready: {}", lower(reason)));
-                                next = Some(remedy.to_string());
+                                lines.push(format!("Not ready: {}", lower(&reason)));
+                                next = Some(remedy);
                             }
                         }
                     }
@@ -2614,6 +2752,7 @@ impl SessionHost {
                 ok: self.kept.ok(),
             }),
             message: self.notice(),
+            territory: self.territory_under(),
             footprint: self.outline.clone(),
             places: session.places().iter().map(|place| place.at).collect(),
             stations: session
@@ -2754,9 +2893,11 @@ impl SessionHost {
         if kept.as_ref().is_none_or(|behind| behind.key != key) {
             let input = self.still_input();
             let scene = scene::build(&input);
+            let mut backdrop = raster3d::backdrop(&scene, &camera);
+            self.draw_borders(&mut backdrop, &camera);
             *kept = Some(Behind {
                 key,
-                backdrop: raster3d::backdrop(&scene, &camera),
+                backdrop,
                 track: input.player_track,
                 scene,
             });
@@ -2770,6 +2911,43 @@ impl SessionHost {
             &trains,
             &camera,
         ))
+    }
+
+    /// Draws the borders on the ground, under everything that moves.
+    fn draw_borders(&self, backdrop: &mut raster3d::Backdrop, camera: &raster3d::Camera3) {
+        let Some(terrain) = self.terrain.as_ref() else {
+            return;
+        };
+        let (w, h) = (f64::from(self.width), f64::from(self.height));
+        for [from, to] in &self.borders {
+            // Hills lift a line on the screen, by no more than this.
+            let [x, z] = scene::fixed_point(*from);
+            let (sx, sy) = camera.pixel([x, 0, z]);
+            if !(-w..2.0 * w).contains(&sx) || !(-h..3.0 * h).contains(&sy) {
+                continue;
+            }
+            // In parts, so that each lies on the ground.
+            const PARTS: usize = 3;
+            let at = |part: usize| {
+                let share = part as f64 / PARTS as f64;
+                let at = [0, 1].map(|axis| from[axis] + (to[axis] - from[axis]) * share);
+                let height = raster3d::ground_at(terrain, at[0], at[1])?;
+                let [x, z] = scene::fixed_point(at);
+                let height = (height * scene::HEIGHT_FIXED_PER_UNIT as f64).round() as i64;
+                Some([x, height, z])
+            };
+            for part in 0..PARTS {
+                if let (Some(a), Some(b)) = (at(part), at(part + 1)) {
+                    let share = overlay::BORDER_SHARE;
+                    backdrop.ground_line(camera, [a, b], overlay::BORDER, share);
+                }
+            }
+        }
+    }
+
+    /// The borders of the map's territories, for the radar.
+    pub fn borders(&self) -> &[[WorldPoint; 2]] {
+        &self.borders
     }
 
     /// The model of every vehicle of each drawn train that the
@@ -2819,13 +2997,23 @@ impl SessionHost {
         let view = self.core.view();
         let mut frame = match self.projection {
             Projection::ThreeD => self.world_frame()?,
-            Projection::Planar => draw_in(
-                &self.scene(),
-                view,
-                self.projection,
-                self.width,
-                self.height,
-            )?,
+            Projection::Planar => {
+                let mut frame = draw_in(
+                    &self.scene(),
+                    view,
+                    self.projection,
+                    self.width,
+                    self.height,
+                )?;
+                for line in &self.borders {
+                    let [from, to] = line.map(|at| {
+                        let (x, y) = crate::world_to_screen(view, self.width, self.height, at);
+                        (f64::from(x), f64::from(y))
+                    });
+                    overlay::faint(&mut frame, from, to, overlay::BORDER, overlay::BORDER_SHARE);
+                }
+                frame
+            }
         };
         if let Some(goal) = self.goal() {
             // Every town has its name, the objective's in large letters: a

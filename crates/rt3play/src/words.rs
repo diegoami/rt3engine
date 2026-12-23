@@ -2,15 +2,35 @@
 //! player can act on, and what to do about it (P3; declared wording).
 
 use engine::session::{BuyRefusal, DispatchRefusal, Refusal, UndoRefusal};
+use engine::territory::{AccessRefusal, NoRights};
 use engine::track::{Refusal as TrackRefusal, StationRefusal};
 
 const EARN: &str = "Build less, or let a train earn first.";
 
 /// A refusal's reason, and the remedy.
-pub(crate) type Words = (&'static str, &'static str);
+pub(crate) type Words = (String, String);
+
+fn said((reason, remedy): (&str, &str)) -> Words {
+    (reason.to_string(), remedy.to_string())
+}
+
+/// What a territory without rights takes: the original refers to the company's
+/// detail window, which this client has not.
+fn rights(none: &NoRights) -> Words {
+    let remedy = match none.price {
+        Some(0) => "They are free here: click Rights.".to_string(),
+        Some(price) => format!(
+            "They cost {}: click Rights.",
+            crate::host::money(price as f64)
+        ),
+        None => "They are not for sale. Build elsewhere.".to_string(),
+    };
+    (format!("You have no rights in {}", none.name), remedy)
+}
 
 pub(crate) fn station(refusal: &StationRefusal) -> Words {
-    match refusal {
+    said(match refusal {
+        StationRefusal::NoRights(none) => return rights(none),
         StationRefusal::BadPlacement | StationRefusal::OutsideMap => {
             ("Off the map", "Move the pointer onto the map.")
         }
@@ -30,12 +50,13 @@ pub(crate) fn station(refusal: &StationRefusal) -> Words {
             "Point at track away from the bridge.",
         ),
         StationRefusal::TooExpensive(_) => ("You cannot pay for it", EARN),
-    }
+    })
 }
 
 pub(crate) fn track(refusal: &TrackRefusal) -> Words {
     const AGAIN: &str = "Cancel and lay the path again.";
-    match refusal {
+    said(match refusal {
+        TrackRefusal::NoRights(none) => return rights(none),
         TrackRefusal::OutsideMap { .. } => ("Off the map", "Turn back toward the map."),
         TrackRefusal::InWater { point: 0 } => ("In the water", "Start on dry ground."),
         TrackRefusal::InWater { .. } => (
@@ -69,11 +90,12 @@ pub(crate) fn track(refusal: &TrackRefusal) -> Words {
         ),
         TrackRefusal::JoinMismatch { .. } => ("The join does not fit", AGAIN),
         TrackRefusal::TooExpensive(_) => ("You cannot pay for it", EARN),
-    }
+    })
 }
 
 pub(crate) fn dispatch(refusal: &DispatchRefusal) -> Words {
-    match refusal {
+    said(match refusal {
+        DispatchRefusal::NoRights(none) => return rights(none),
         DispatchRefusal::UnknownTrain { .. } => ("No train is chosen", "Buy a train first."),
         DispatchRefusal::TooFewStops { count: 0 } => {
             ("The route needs two stops", "Add the first stop.")
@@ -90,14 +112,14 @@ pub(crate) fn dispatch(refusal: &DispatchRefusal) -> Words {
         DispatchRefusal::RepeatedStop { .. } => {
             ("A stop is listed twice", "Remove the repeated stop.")
         }
-    }
+    })
 }
 
 pub(crate) fn refusal(refusal: &Refusal) -> Words {
-    match refusal {
-        Refusal::Station(reason) => station(reason),
-        Refusal::Track(reason) => track(reason),
-        Refusal::Dispatch(reason) => dispatch(reason),
+    said(match refusal {
+        Refusal::Station(reason) => return station(reason),
+        Refusal::Track(reason) => return track(reason),
+        Refusal::Dispatch(reason) => return dispatch(reason),
         Refusal::Undo(UndoRefusal::NothingToRemove) => ("There is nothing to undo", ""),
         Refusal::Undo(UndoRefusal::TrainOnTrack { .. }) => (
             "Your train runs on that track",
@@ -105,7 +127,28 @@ pub(crate) fn refusal(refusal: &Refusal) -> Words {
         ),
         Refusal::Buy(BuyRefusal::TooExpensive(_)) => ("You cannot pay for the train", EARN),
         Refusal::Buy(_) => ("That train cannot be bought", ""),
+        Refusal::Access(reason) => return access(reason),
         Refusal::Retire(_) => ("There is no such train to retire", ""),
         Refusal::HorizonNotRaised { .. } => ("The horizon cannot be lowered", ""),
-    }
+    })
+}
+
+fn access(refusal: &AccessRefusal) -> Words {
+    let (reason, remedy) = match refusal {
+        AccessRefusal::UnknownTerritory { .. } => {
+            ("There is no such territory".to_string(), String::new())
+        }
+        AccessRefusal::HasAccess { name } => {
+            (format!("You may build in {name} already"), String::new())
+        }
+        AccessRefusal::NotForSale { name } => (
+            format!("The rights in {name} are not for sale"),
+            String::new(),
+        ),
+        AccessRefusal::TooExpensive { name, .. } => (
+            format!("You cannot pay for the rights in {name}"),
+            EARN.to_string(),
+        ),
+    };
+    (reason, remedy)
 }

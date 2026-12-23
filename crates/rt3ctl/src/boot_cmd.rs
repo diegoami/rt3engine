@@ -545,7 +545,8 @@ pub(crate) fn start_session(
 
 /// What kind of game a map start is: with costs or a sandbox, judged by the
 /// map's own rules with the facts of a version, with bridges, with the map's
-/// freight on its trains in place of declared fares, and with several trains.
+/// freight on its trains in place of declared fares, with several trains, and
+/// with the map's territories.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct MapGame {
     pub costs: bool,
@@ -553,6 +554,7 @@ pub(crate) struct MapGame {
     pub bridges: bool,
     pub freight: bool,
     pub trains: bool,
+    pub territories: bool,
 }
 
 /// Starts a session from a shipped map with no save (milestone 10, claim
@@ -572,6 +574,7 @@ pub(crate) fn start_map_session(
         bridges,
         freight,
         trains,
+        territories,
     }: MapGame,
 ) -> Result<Session, StartFailure> {
     let file = FsPath::new(name).with_extension("gmp");
@@ -615,6 +618,13 @@ pub(crate) fn start_map_session(
         .then(|| opened_freight(root, &root.join("maps").join(&file), seed))
         .transpose()
         .map_err(|error| StartFailure::Other(format!("{name}: {}", error.detail())))?;
+    let territories = territories
+        .then(|| {
+            map_territories(bytes).ok_or_else(|| {
+                StartFailure::Other(format!("{name}: the map's territories do not read"))
+            })
+        })
+        .transpose()?;
     let prices = costs
         .then(|| load_prices(root))
         .transpose()
@@ -635,6 +645,10 @@ pub(crate) fn start_map_session(
         .and_then(|session| match trains {
             true => session.with_trains(),
             false => Some(session),
+        })
+        .and_then(|session| match territories {
+            Some(territories) => session.with_territories(territories),
+            None => Some(session),
         })
         .and_then(|session| session.with_track_site(site))
         .and_then(|session| {
@@ -789,6 +803,26 @@ fn map_rules(bytes: &[u8], version: u32) -> Option<engine::session::ScenarioRule
         cities,
         territories,
     })
+}
+
+/// A map's territories with the cells they hold
+/// (`docs/evidence/territory-rules-v1.md`). A price is rounded as the original
+/// quotes it, with no effect of an event on it.
+fn map_territories(bytes: &[u8]) -> Option<engine::territory::Territories> {
+    let map = rt3_kit::territories::read_map(bytes)?;
+    let records = rt3_kit::territories::read(bytes)?
+        .iter()
+        .map(|record| engine::territory::Territory {
+            id: record.id(),
+            name: String::from_utf8_lossy(record.name_bytes()).into_owned(),
+            restricted: record.restricted(),
+            price: record.quoted_access_price(1.0),
+            drawn_as: record.border_territory(),
+        })
+        .collect();
+    let cells = (0..map.rows).flat_map(|row| (0..map.cols).map(move |col| (col, row)));
+    let cells = cells.filter_map(|(col, row)| Some(map.cell(col, row)? >> 3));
+    engine::territory::Territories::new(records, cells.collect(), map.cols)
 }
 
 /// The years of a medal apart: gold to silver to bronze (declared, from the

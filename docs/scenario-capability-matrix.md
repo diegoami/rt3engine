@@ -46,11 +46,11 @@ open.
 | Medal rules from the map's events | 41 | P L S K O G | used by every map but *Go West!* ([scenario-rules-v1.md](evidence/scenario-rules-v1.md)); a medal that needs a row below without S is named as not judged | `rt3_kit::events`, `engine::rules`, `rt3play::goal` | 10b-1 |
 | Cities connected | 26 | P L S K O G | what a station covers is declared; track, stations and companies a map starts with are not loaded; *Go West!* keeps its train | `engine::session` | 10b-1 |
 | Scenario variables | 17 | P L S K | those set for a time | `engine::rules` | 10b-1 |
-| Choices, news, status lines and effects | 41 | P L | shown and applied: cash, prices, access, buildings | `engine::rules` hands them over | 10b-1 |
+| Choices, news, status lines and effects | 41 | P L | shown and applied: cash, prices, buildings, the answers of choices | `engine::rules` hands them over; the right to a territory is applied | 10b-1 |
 | Book value, cash, accounts | 14 | P L S K O G | income by line and by year, bonds; express revenue ([company-accounts-v1.md](evidence/company-accounts-v1.md)) | `engine::session::Assets`, `engine::prices` | 10b-2 |
-| Loads hauled, by cargo | 13 | P L S K O G | passengers, mail and troops; loads by territory. A train takes on, carries and is paid for freight by the original's rules, and its loads are counted ([train-cargo-v1.md](evidence/train-cargo-v1.md)); *Go West!* keeps its fares. The company owns several trains that wait for each other ([several-trains-v1.md](evidence/several-trains-v1.md)) | `engine::carriage`, `engine::session`, `engine::freight`, `rt3_kit::recipes`, `trade` | 10b-3 |
+| Loads hauled, by cargo | 13 | P L S K O G | passengers, mail and troops. A train takes on, carries and is paid for freight by the original's rules, and its loads are counted ([train-cargo-v1.md](evidence/train-cargo-v1.md)); *Go West!* keeps its fares. The company owns several trains that wait for each other ([several-trains-v1.md](evidence/several-trains-v1.md)) | `engine::carriage`, `engine::session`, `engine::freight`, `rt3_kit::recipes`, `trade` | 10b-3 |
 | Average speed | 5 | P | load-miles and speeds, with cargo | none | 10b-3 |
-| Territories and access | 12 | P | rights to build and run; loads by territory | `rt3_kit::territories` | 10b-4 |
+| Territories and access | 12 | P L S K O G | track pieces by territory and territories connected; other companies' rights. Rights are asked for, bought and given by events, and loads are counted by territory ([territory-rules-v1.md](evidence/territory-rules-v1.md)) | `engine::territory`, `rt3_kit::territories` | 10b-4 |
 | Industry ownership and profit | 12 | P | buy, build, upgrade, sell; yearly accounts | `rt3_kit::recipes` | 10b-5 |
 | Personal net worth and shares | 12 | P | the chairman's money, share price, trading | `rt3_kit::players`, `companies` | 10b-6 |
 | Other companies and control | 4 | P *S* | rivals that build, own and can disappear | `engine::company` (idle competitor) | 10b-7 |
@@ -72,6 +72,7 @@ an event's effect can still be in the way.
 | 10b-3 | freight, loads hauled, speed | Central Pacific, Louisiana, Russia | 9 |
 | | *so far (#381):* freight | *Louisiana. The other two count troops* | *7* |
 | 10b-4 | territories | Alternate USA, Crossing the Alps, Dutchlantis, Eastern China, Japan Trembles, Pacific Coastal, Pacific NW, South East USA, War Effort | 18 |
+| | *so far (#385):* territories | *Crossing the Alps, Dutchlantis, Eastern China, Japan Trembles, Pacific NW, War Effort. Pacific Coastal does not start; Alternate USA and South East USA (gold) ask for more* | *13* |
 | 10b-5 | industry | Argentina Opens Up, Chicago to New York, East Coast USA, France, Germany, Ireland, Mexico, Spanish Mainline | 26 |
 | 10b-6 | personal money and shares | California Island, East of Mississippi, Mississippi Valley, New Beginnings, Orient Express, Poland, South East Australia, State of Germany, Tex-Mex, **Texas Tea**, Third Republic | 37 |
 | 10b-7 | rivals | Britain, British Isles, Coast to Coast, **Germantown** | 41 |

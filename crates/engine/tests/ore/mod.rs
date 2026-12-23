@@ -1,5 +1,7 @@
 //! Authored ground for the tests of trains and their cargo: a mine at one end
-//! of a line and a town that wants its ore at the other.
+//! of a line and a town that wants its ore at the other. No one file of tests
+//! uses all of it.
+#![allow(dead_code)]
 
 use std::collections::{BTreeMap, BTreeSet};
 
