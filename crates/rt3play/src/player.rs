@@ -35,7 +35,7 @@ mod works;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use engine::bridge::SUSPENSION_YEAR;
+use engine::bridge::{PIECE, SUSPENSION_YEAR};
 use engine::carriage::{CargoChoice, Goods};
 use engine::market::Offer;
 use engine::prices::Prices;
@@ -43,7 +43,7 @@ use engine::rules::{Standing, Verdict};
 use engine::session::{Outcome, Refusal, Session, SessionOrder, TimedOrder};
 use engine::territory::Way;
 use engine::track::{distance, TrackWorld, STATION_CATCHMENT, TERRAIN_CELL_UNITS};
-use rt3_kit::events::kind::{Action, Measure, Period};
+use rt3_kit::events::kind::{Action, Measure, Period, TrainClass};
 use rt3_kit::events::scenario::{Comparison, EffectList, Operand};
 use rt3ctl::session_cmd::{new_map_session, route_order};
 
@@ -102,6 +102,10 @@ pub struct Year {
     pub debt: f64,
     pub share_price: i64,
     pub net_worth: i64,
+    /// Miles of track, and the mean speeds in miles an hour since the founding of all
+    /// that was hauled, of passengers, mail and troops, and of goods.
+    pub miles: usize,
+    pub speeds: [f64; 3],
 }
 
 /// A whole play.
@@ -198,6 +202,10 @@ struct Player {
     apart: BTreeSet<[usize; 2]>,
     /// The land each town lies on, as the map shows it.
     lands: Vec<usize>,
+    /// The rights it had when it last looked round.
+    held: Vec<bool>,
+    /// The date of the goal is near, and it no longer looks for cheaper ways.
+    hurries: bool,
     diary: Vec<String>,
     trips_seen: u64,
     start: i32,
@@ -366,6 +374,8 @@ impl Player {
             services: Vec::new(),
             apart: BTreeSet::new(),
             lands: Vec::new(),
+            held: Vec::new(),
+            hurries: false,
             diary: Vec::new(),
             trips_seen: 0,
             start,
@@ -476,6 +486,7 @@ impl Player {
         let lines = takings.iter().filter(|one| one.year == year);
         let express = lines.flat_map(|one| &one.lines);
         let express = express.filter(|line| session.is_express(&line.cargo));
+        let classes = [TrainClass::All, TrainClass::Express, TrainClass::Freight];
         Year {
             express: express.map(|line| line.dollars).sum(),
             year,
@@ -494,6 +505,11 @@ impl Player {
                 .share_price()
                 .zip(session.purse())
                 .map_or(0, |(price, purse)| purse.net_worth(price)),
+            miles: session.track_pieces(None) / 2,
+            speeds: classes.map(|class| {
+                let kept = session.speed(class, Period::LifeToDate);
+                kept.unwrap_or(0.0)
+            }),
         }
     }
 
@@ -664,12 +680,18 @@ impl Player {
                 self.towns[town].shut = true;
             }
         }
+        self.held = self.access();
         let open = self
             .towns
             .iter()
             .filter(|town| !town.goods.is_empty())
             .count();
         self.note(format!("looked at {open} of {} towns", self.towns.len()));
+    }
+
+    fn access(&self) -> Vec<bool> {
+        let rights = self.session.rights();
+        rights.map_or_else(Vec::new, |rights| rights.access.to_vec())
     }
 
     /// Prices move: at the end of a year in which nothing was built the player looks
@@ -957,10 +979,17 @@ impl Player {
 
     // ---- acting ----------------------------------------------------------
 
+    /// What its stations and track cost.
+    fn stands_for(&self) -> f64 {
+        let assets = self.session.assets();
+        assets.stations + assets.track
+    }
+
     /// Joins two towns by track, with stations where there are none. What it
     /// cost, or `None`, and then nothing is changed. `most` is all it may cost.
     fn lay(&mut self, ends: [usize; 2], most: f64) -> Option<f64> {
-        let before = self.cash();
+        // By the books: the map can pay a reward for a line as it is laid.
+        let before = self.stands_for();
         let away = self.away(ends);
         let mut built = 0;
         let mut good = true;
@@ -980,13 +1009,14 @@ impl Player {
             };
             let [from, to] = ends.map(|town| number(town).expect("it was built"));
             if let Ok(order) = route_order(&self.session, from, to) {
-                let asked = self.cash();
+                let asked = self.stands_for();
                 if self.order(order).is_ok() {
+                    let now = self.stands_for();
                     // A line that is taken back taught what track costs too.
-                    self.laid[0] += asked - self.cash();
+                    self.laid[0] += now - asked;
                     self.laid[1] += away;
-                    if before - self.cash() <= most {
-                        return Some(before - self.cash());
+                    if now - before <= most {
+                        return Some(now - before);
                     }
                     built += 1;
                 }
@@ -1147,6 +1177,11 @@ impl Player {
     fn manage(&mut self) {
         self.look_at_engines();
         self.look_at_stations();
+        // The news said that a country is open now, or closed.
+        if self.access() != self.held {
+            self.apart.clear();
+            self.look_round();
+        }
         // Without a goal it plays to earn.
         let goal = goal(&self.session).unwrap_or_default();
         let left = self.years_left(&goal);
@@ -1256,6 +1291,7 @@ impl Player {
                     }
                 }
                 What::Towns(count) => keep += self.work_on_towns(*count, left),
+                What::Track(miles) => keep += self.work_on_track(*miles, left),
                 What::Loads {
                     count,
                     now,
@@ -1391,6 +1427,11 @@ impl Player {
     /// Lays the next hop of a line that is asked for when it can be paid for in
     /// good time: at once when the rest of it is cheap or the date is near.
     fn work_on_line(&mut self, ends: [usize; 2], left: f64) -> f64 {
+        let near = left < 9.0;
+        if near && !std::mem::replace(&mut self.hurries, true) {
+            // What was too dear is looked at again.
+            self.apart.clear();
+        }
         for _ in 0..12 {
             let Some(way) = self.way(ends[0], ends[1]) else {
                 return 0.0;
@@ -1405,7 +1446,6 @@ impl Player {
             let Some(hop) = hops.first() else {
                 return 0.0;
             };
-            let near = left < 9.0;
             if self.spare() < rest * if near { 1.1 } else { 3.0 } {
                 return if near { rest * 1.2 } else { 0.0 };
             }
@@ -1414,7 +1454,11 @@ impl Player {
             for (territory, _) in closed.into_iter().flatten() {
                 self.buy_right(territory);
             }
-            let most = self.spare();
+            // While there is time it looks for a cheaper way round.
+            let most = match near {
+                true => self.spare(),
+                false => (1.5 * self.hop_cost(*hop, &chains)).min(self.spare() / 2.0),
+            };
             if let Some(cost) = self.lay(*hop, most) {
                 self.note(format!(
                     "laid {names} for the goal, ${:.0}K",
@@ -1473,6 +1517,97 @@ impl Player {
         0.0
     }
 
+    /// Lays lines where miles of track are counted: to towns that have none, the longest
+    /// for its cost first, and when there are no more to a station in open country. Once
+    /// all that is missing can be paid for three times over, or the date is near.
+    fn work_on_track(&mut self, miles: i64, left: f64) -> f64 {
+        let near = left < 9.0;
+        for _ in 0..6 {
+            let missing = (2 * miles) as f64 - self.session.track_pieces(None) as f64;
+            if missing <= 0.0 {
+                break;
+            }
+            let missing = missing * PIECE;
+            let chains = self.chains();
+            let all = self.towns.len();
+            let hop = (0..all)
+                .flat_map(|a| (a + 1..all).map(move |b| [a, b]))
+                .filter(|pair| self.allowed(*pair) && self.open(*pair))
+                .filter(|pair| pair.iter().any(|town| chains[*town].is_none()))
+                .map(|pair| (self.hop_cost(pair, &chains) / self.away(pair), pair))
+                .min_by(|a, b| a.0.total_cmp(&b.0));
+            let each = match hop {
+                Some((each, _)) => each,
+                None => self.track_per_unit(1.2),
+            };
+            let (rest, most) = (each * missing, self.spare());
+            if most < rest * if near { 1.1 } else { 3.0 } {
+                return if near { rest * 1.2 } else { 0.0 };
+            }
+            let Some((_, hop)) = hop else {
+                let long = missing.clamp(3_000.0, 12_000.0);
+                let ways = [long, long / 2.0, long / 4.0];
+                if !ways
+                    .iter()
+                    .any(|away| self.lay_into_the_country(*away, most))
+                {
+                    break;
+                }
+                continue;
+            };
+            let names = hop.map(|town| self.towns[town].name.clone()).join(" to ");
+            if let Some(cost) = self.lay(hop, most) {
+                let cost = cost / 1_000.0;
+                self.note(format!("laid {names} for its miles, ${cost:.0}K"));
+                let plan = self.plan(hop, &self.chains(), None);
+                if plan.net > 10_000.0 {
+                    self.run_train(hop, plan.engine, None);
+                }
+            }
+        }
+        0.0
+    }
+
+    /// Lays a line of about so many units to a new station where nobody lives. `false`
+    /// where none can be laid.
+    fn lay_into_the_country(&mut self, away: f64, most: f64) -> bool {
+        let stations: Vec<[f64; 2]> = (self.session.built_stations().iter())
+            .map(|one| one.at)
+            .collect();
+        let round = [[1.0, 0.0], [0.0, 1.0], [-1.0, 0.0], [0.0, -1.0]];
+        let places = (stations.iter().enumerate()).flat_map(|(from, at)| {
+            round.map(|way| (from, [at[0] + way[0] * away, at[1] + way[1] * away]))
+        });
+        let lonely = |at: [f64; 2]| {
+            let near = |other: &[f64; 2]| distance(*other, at) < away * 0.7;
+            !stations.iter().any(near)
+        };
+        let places: Vec<(usize, [f64; 2])> = places.filter(|(_, at)| lonely(*at)).collect();
+        for (from, at) in places {
+            let before = self.stands_for();
+            let order = SessionOrder::BuildTracksideStation { at, heading: 0.0 };
+            if self.session.check_trackside_station(at, 0.0).is_err() || self.order(order).is_err()
+            {
+                continue;
+            }
+            let last = self.session.built_stations().len();
+            let laid = route_order(&self.session, from + 1, last).map(|order| self.order(order));
+            let done = matches!(laid, Ok(Ok(())));
+            let cost = self.stands_for() - before;
+            if done && cost <= most {
+                self.note(format!(
+                    "laid track into the country, ${:.0}K",
+                    cost / 1_000.0
+                ));
+                return true;
+            }
+            for _ in 0..1 + usize::from(done) {
+                self.undo();
+            }
+        }
+        false
+    }
+
     /// Puts trains where the cargo that is asked for goes, until enough of it
     /// should arrive in time: what came in the last year, and what the trains
     /// sent since should bring.
@@ -1513,14 +1648,23 @@ impl Player {
         if full && least.is_none() {
             return keep;
         }
-        let plans = self.plans(self.spare(), Some(cargo), at);
         let score = |plan: &Plan| (plan.loads * 40_000.0 + plan.net) / plan.cost.max(60_000.0);
-        let best = plans
-            .into_iter()
-            .filter(|plan| plan.loads > 0.3)
-            // One far line for it does not take all there is.
-            .filter(|plan| plan.cost < 0.5 * self.cash().max(1_500_000.0))
-            .max_by(|a, b| score(a).total_cmp(&score(b)));
+        // One far line for it does not take all there is.
+        let bearable = 0.5 * self.cash().max(1_500_000.0);
+        let good = |plan: &Plan| plan.loads > 0.3 && plan.cost < bearable;
+        let best = |most: f64| {
+            let plans = self.plans(most, Some(cargo), at).into_iter();
+            plans
+                .filter(good)
+                .max_by(|a, b| score(a).total_cmp(&score(b)))
+        };
+        let best = best(self.spare()).or_else(|| {
+            // It saves for the best there is.
+            if let Some(plan) = best(f64::INFINITY) {
+                keep += 1.1 * plan.cost;
+            }
+            None
+        });
         if let Some(plan) = best {
             let done = self.carry_out(plan, Some(cargo), |_| true);
             if let Some((train, _)) = least.filter(|_| done) {

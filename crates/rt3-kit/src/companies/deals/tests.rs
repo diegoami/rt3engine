@@ -1,5 +1,5 @@
 use super::*;
-use crate::companies::read;
+use crate::companies::{i32_at, read, speed_to_date};
 
 const START: i32 = (1_850 * 12) * 28 * 1_440;
 
@@ -330,4 +330,82 @@ fn one_economy_a_year_gives_both_companies_ratings_and_prices() {
     }
     let far = off.iter().filter(|off| off.abs() > 2.0).count();
     assert_eq!((off.len(), far), (15, 1), "{off:?}");
+}
+
+/// The same map holds the mean speed of each year, of all that was hauled, of express
+/// and of freight, and the one since the founding, which the formula gives.
+#[test]
+fn the_speeds_since_the_founding_of_a_played_map_are_the_formulas() {
+    const SPEED: usize = 38;
+    let Some(companies) = played() else { return };
+    for finance in &companies {
+        let founded = usize::from(finance.founded_year);
+        for line in SPEED..SPEED + 3 {
+            let mut speed = 0.0;
+            for year in founded..1_879 {
+                let of_year = finance.ledger[line][1_879 - year];
+                speed = speed_to_date(speed, of_year, (year - founded) as i32);
+            }
+            let held = finance.lifetime[line];
+            assert!((held - speed).abs() < 1e-4, "{line}: {held} {speed}");
+        }
+    }
+    // A year without any haul changes nothing, and the first that has one is taken whole.
+    assert_eq!(speed_to_date(20.0, 0.0, 5), 20.0);
+    assert_eq!(speed_to_date(0.0, 12.0, 5), 12.0);
+}
+
+/// Every company of the shipped maps holds the pieces of track that stand there as its
+/// own, by single, double and in between, and those of its territories come to the same.
+/// Two single ones are a mile. Which territory each lies in says no map: they were
+/// divided anew after the track was laid.
+#[test]
+fn the_track_companies_hold_is_what_stands_on_the_maps() {
+    use crate::rail::{self, TrackLayout};
+    let Ok(home) = std::env::var("RT3_HOME") else {
+        eprintln!("RT3_HOME unset; skipping the count of the maps' track");
+        return;
+    };
+    let mut companies = 0;
+    for dir in ["maps", "Data/Tutorial"] {
+        for entry in std::fs::read_dir(std::path::Path::new(&home).join(dir)).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_none_or(|kind| kind != "gmp") {
+                continue;
+            }
+            let bytes = std::fs::read(&path).unwrap();
+            let track = rail::track(&bytes).unwrap().records;
+            for record in &read(&bytes).unwrap().records {
+                let finance = Finance::read(record).unwrap();
+                let mut stands = [0; 3];
+                for piece in track.iter().map(|one| rail::track_state(one).unwrap()) {
+                    if u32::from(piece.owner) == finance.id {
+                        stands[match piece.layout {
+                            TrackLayout::Single => 0,
+                            TrackLayout::Double => 1,
+                            TrackLayout::Transition => 2,
+                        }] += 1;
+                    }
+                }
+                let held = [0x7664, 0x7668, 0x766c].map(|at| i32_at(&record.data, at).unwrap());
+                companies += i32::from(stands != [0; 3]);
+                if path.ends_with("War Effort.gmp") {
+                    // The one map where a company's counters are off, by 27 pieces of 6,296.
+                    let off = [0, 1, 2].map(|kind| (held[kind] - stands[kind]).abs());
+                    assert!(off == [0; 3] || off == [27, 1, 1], "{off:?}");
+                    continue;
+                }
+                assert_eq!(held, stands, "{path:?}");
+                let lands = finance.territories.iter();
+                let sum = lands.fold([0; 3], |sum: [i32; 3], land| {
+                    [0, 1, 2].map(|kind| sum[kind] + land.track_pieces[kind])
+                });
+                assert_eq!(sum, stands, "{path:?}");
+                if path.ends_with("Tutorial_2.gmp") {
+                    assert_eq!(finance.ledger[37][0], f64::from(held[0]) / 2.0);
+                }
+            }
+        }
+    }
+    assert_eq!(companies, 19);
 }

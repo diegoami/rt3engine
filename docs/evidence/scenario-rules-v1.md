@@ -124,16 +124,20 @@ by year, is in [scenario-plays-v1.md](scenario-plays-v1.md).
 **Since version 8** ([money-and-shares-v1.md](money-and-shares-v1.md), #403) a game with costs knows the player's cash,
 shares and net worth, total assets, debt, and the revenue and profit of the year. Every medal of *British Isles*,
 *California Island*, *Mississippi Valley*, *New Beginnings*, *Poland*, *South East Australia* and *Texas Tea* can be judged in
-one. A sandbox has no money and judges them as before. What still cannot be judged with costs:
+one. A sandbox has no money and judges them as before.
+
+**Since version 9** ([speeds-and-lines-v1.md](speeds-and-lines-v1.md), #411) the facts have the company's average speed of all it hauls, of
+express and of freight, its miles and pieces of track, the last by territory too, and how many territories it joins. 14 medals more
+can be judged with costs: gold and silver of *Germany*, *Orient Express* and *Tex-Mex*, silver of *Britain*, gold of *South East USA*, and every one
+of *East of Mississippi* and *State of Germany*. What still cannot be:
 
 | Scenario | Not judged | It asks for |
 | --- | --- | --- |
-| *Britain* | gold, silver | average speed; gold also the number of companies |
-| *Germantown* | gold | the number of companies |
-| *Germany*, *Orient Express*, *Tex-Mex* | gold, silver | average speed |
-| *South East USA* | gold | miles of track |
+| *Britain*, *Germantown* | gold | the number of companies, which would be a gift without rivals |
 | *Third Republic* | gold | the highest net worth of all players |
-| *East of Mississippi*, *France*, *Greenland Growing*, *Southern Pacific*, *State of Germany* | every medal | average speed (*East of Mississippi*), territories joined (*State of Germany*), electricity (*France*), seeded land (*Greenland Growing*); *Southern Pacific* was not looked into |
+| *Southern Pacific* | every medal | the highest of all companies |
+| *France* | every medal | electricity |
+| *Greenland Growing* | every medal | seeded land |
 
 ## Checks
 

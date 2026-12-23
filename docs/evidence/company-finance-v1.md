@@ -30,7 +30,7 @@ Offsets are from the start of the record.
 | `+0x157` | 8 | founding date, packed | `0x00428420` |
 | `+0x163` | i32 | year of bankruptcy, 0 for none | `0x00425a90` |
 | `+0x17b`, `+0x24f` | 53 f32 each | loads hauled per cargo, before and in this year | `0x0042e580` |
-| `+0x323` … `+0x343` | 9 f32 | this year's loads, load-miles and load-miles × speed: all, express, freight | `0x00423ef0` |
+| `+0x323` … `+0x343` | 9 f32 | this year's loads, load-miles and load-miles × speed: all, express, freight ([what they are](speeds-and-lines-v1.md)) | `0x00423ef0` |
 | `+0x35b` | 614 i32 | effect table in percent; entries 43 to 46 (`+0x407`) are the company variables | `0x00436590`, `0x0042e580` |
 | `+0xd07` | i32 | founding time in minutes | `0x00428420` |
 | `+0xd7b` | f32 | share price as last computed | `0x00424fd0` |

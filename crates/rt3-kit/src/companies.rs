@@ -270,6 +270,22 @@ fn f64_at(data: &[u8], at: usize) -> Option<f64> {
     Some(f64::from_le_bytes(bytes_at(data, at)?))
 }
 
+/// A company's mean speed since its founding once a year has ended whose own mean was
+/// `year` (`0x00425bc0`): the mean of the years, but the first two and those with less
+/// than a tenth of a mile an hour in a way of its own. `years` is how many after the
+/// founding's the year is.
+pub fn speed_to_date(before: f64, year: f64, years: i32) -> f64 {
+    const LEAST: f64 = 0.1;
+    if year < LEAST {
+        return before;
+    }
+    if before <= LEAST {
+        return year;
+    }
+    let years = f64::from(years.max(1));
+    (years * before + year) / (years + 1.0)
+}
+
 /// An entry of an effect table as a factor.
 fn effect_factor(effect: i32) -> f64 {
     1.0 + f64::from(effect.max(-99)) / 100.0

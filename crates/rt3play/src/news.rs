@@ -85,7 +85,7 @@ fn latin1(bytes: &[u8]) -> String {
     shown.map(|byte| char::from(*byte)).collect()
 }
 
-fn grouped(value: i64) -> String {
+pub fn grouped(value: i64) -> String {
     let digits = value.unsigned_abs().to_string();
     let mut out = String::new();
     if value < 0 {

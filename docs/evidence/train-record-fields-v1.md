@@ -33,7 +33,7 @@ chain, a link slot each), `+0x45` `0`, `+0x8c` `-1.0`, `+0xdc`, `+0xe0`,
 
 | offset | type | what | where it is read |
 |---|---|---|---|
-| `+0x39` | float | running total of the amounts the train has delivered (`b1.gms`: 33.0; `1.gms`: 0) | added to by `FUN_004a6e70(amount, cargo)` |
+| `+0x39` | float | pieces of track run since it left its last station (`b1.gms`: 33.0; `1.gms`: 0). *Corrected 2026-12-23 by #411*; this said amounts delivered, and so the rows below: `+0x65` is the same since the last week's end, `+0x1ac` to `+0x1b8` the other companies whose track it ran on and how many pieces ([speeds-and-lines-v1.md](speeds-and-lines-v1.md)) | added to by `FUN_004a6e70(amount, cargo)` |
 | `+0x65` | float | the same amounts in the current accounting period (`b1.gms`: 11.0) | `FUN_004a6e70`, cleared by `FUN_004aead0` |
 | `+0x61` | float | the period amount times the factor at `+0xb4` (`b1.gms`: 385 = 11 × 35.0) | `FUN_004a6e70`, `FUN_004aead0`, cleared there |
 | `+0xb4` | float | that factor (35.0 in `b1.gms`) | `FUN_004a6e70` |

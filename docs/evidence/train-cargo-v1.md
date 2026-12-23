@@ -192,7 +192,7 @@ the largest maps.
 
 - Passengers, mail and troops were missing here. They travel since #399, and a train can be told what to take on:
   [express-v1.md](express-v1.md).
-- Load-miles and speeds, and the medals that ask for them. Loads by territory came with
+- Load-miles and speeds came with #411 ([speeds-and-lines-v1.md](speeds-and-lines-v1.md)), loads by territory with
   [territory-rules-v1.md](territory-rules-v1.md).
 - Settings for a stop's cargo and its least and most cars; fuel, breakdowns and service
   towers; the share of other companies' track.

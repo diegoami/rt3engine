@@ -390,8 +390,11 @@ impl Session {
     }
 
     fn end_year(&mut self) {
+        // The year that begins is the date's now.
+        let years = self.date().zip(self.start);
+        let years = years.map_or(0, |(date, start)| date.year as i32 - 1 - start.year as i32);
         if let Some(carriage) = &mut self.carriage {
-            carriage.end_year();
+            carriage.end_year(years);
         }
         self.end_industry_year();
         self.close_money_year();

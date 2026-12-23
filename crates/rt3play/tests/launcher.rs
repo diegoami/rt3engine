@@ -354,7 +354,10 @@ fn the_notes_say_what_was_reached() {
         ("South East Australia", "Our test player won no medal here"),
         ("Texas Tea", "Our test player won gold here"),
         ("Germantown", "No gold in this version; a test won silver"),
-        ("Orient Express", "Only bronze here; our test player won it"),
+        ("Orient Express", "Our test player won bronze here"),
+        ("South East USA", "Our test player won gold here"),
+        ("Britain", "No gold in this version; a test won bronze"),
+        ("Poland", "Our test player won no medal here"),
     ] {
         assert_eq!(notes[map], words, "{map}");
     }

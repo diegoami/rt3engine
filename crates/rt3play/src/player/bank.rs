@@ -3,11 +3,13 @@
 //!
 //! - **Borrow** one bond a month where the best line or train it cannot pay for would
 //!   bring twice the bond's interest a year on what it costs, while the company's cash is
-//!   not overdrawn and more than five years are left.
+//!   not overdrawn and more than five years are left. After its first year only while last
+//!   year's profit, before interest, is twice the interest on all bonds with that one (#411).
 //! - **Repay** the dearest bond when nothing was found to build and three times its sum
 //!   is there.
 //! - **Dividend:** as the company was founded. Where the goal asks for the player's own
-//!   worth, half of last year's profit, looked at each January.
+//!   worth, half of last year's profit, looked at each January; none while it saves for
+//!   something else the goal asks (#411).
 //! - **Its own money** goes into shares of the company, with cash alone: it never borrows
 //!   for them. (Tried once: buying on margin all it could took *Texas Tea*'s player to $15M
 //!   in three years and to a debt of $2M in six, as the broker sold and the price fell.)
@@ -20,12 +22,12 @@
 
 use engine::money::Deal;
 use engine::session::SessionOrder;
-use rt3_kit::companies::BOND;
+use rt3_kit::companies::{Line, BOND};
 
 use super::Player;
 use crate::goal::{Goal, Want, What};
 
-/// How many times its interest a bond should bring.
+/// How many times its interest a bond should bring, and the company earn that owes it.
 const WORTH_BORROWING: f64 = 2.0;
 /// The most purchases of shares in a month.
 const LOTS_A_MONTH: usize = 20;
@@ -53,6 +55,14 @@ impl Player {
         let Ok(bond) = self.session.quote(Deal::IssueBond) else {
             return;
         };
+        if let Some(books) = self.session.books().filter(|_| self.session.month() >= 12) {
+            let paid = -books.line(Line::Interest, 1).unwrap_or(0.0).min(0.0);
+            let earned = books.profit(1).unwrap_or(0.0) + paid;
+            let due = books.debt() * books.mean_bond_rate() + f64::from(BOND) * bond.rate;
+            if earned < WORTH_BORROWING * due {
+                return;
+            }
+        }
         let have = self.spare();
         let with = have + (bond.sum - bond.fee) as f64;
         let best = self
@@ -94,7 +104,11 @@ impl Player {
             let profit = books.profit(1).unwrap_or(0.0).max(0.0);
             let half = (profit / 2.0 / f64::from(books.shares) * 100.0) as u32;
             let most = self.session.most_dividend().unwrap_or(0);
-            let new = if saving { 0 } else { half.min(most) };
+            let new = if saving || keep > 0.0 {
+                0
+            } else {
+                half.min(most)
+            };
             let now = (f64::from(books.dividend_rate) * 100.0).round() as u32;
             // The founder's stands until there is a year to go by.
             if month > 0 && new != now && self.deal(Deal::SetDividend(new)) {

@@ -151,9 +151,10 @@ fn as_csv(play: &Play) -> String {
         .map(thousands);
         let outcome = play.outcome.describe();
         let outcome = if index == last { outcome.as_str() } else { "" };
+        let [all, fast, slow] = year.speeds;
         format!(
-            "\"{}\",{},{},{cash},{book},{},{},{:.0},{revenue},{express},{industry},{costs},{built},{debt},{},{worth},{outcome}\n",
-            play.map, play.seed, year.year, year.trains, year.stations, year.loads, year.share_price
+            "\"{}\",{},{},{cash},{book},{},{},{:.0},{revenue},{express},{industry},{costs},{built},{debt},{},{worth},{},{all:.1},{fast:.1},{slow:.1},{outcome}\n",
+            play.map, play.seed, year.year, year.trains, year.stations, year.loads, year.share_price, year.miles
         )
     };
     play.years.iter().enumerate().map(line).collect()
@@ -198,11 +199,11 @@ fn as_text(play: &Play, asked: &Asked, seconds: f64) -> String {
     }
     if asked.years {
         out.push_str(
-            "  year   cash    book  trains stations loads revenue express industry   costs   built    debt share   worth\n",
+            "  year   cash    book  trains stations loads revenue express industry   costs   built    debt share   worth miles   mph\n",
         );
         for year in &play.years {
             out.push_str(&format!(
-                "  {} {:>7} {:>7} {:>5} {:>6} {:>8.1} {:>7} {:>7} {:>7} {:>7} {:>7} {:>7} {:>5} {:>7}\n",
+                "  {} {:>7} {:>7} {:>5} {:>6} {:>8.1} {:>7} {:>7} {:>7} {:>7} {:>7} {:>7} {:>5} {:>7} {:>5} {:>5.1}\n",
                 year.year,
                 millions(year.cash),
                 millions(year.book_value),
@@ -216,7 +217,9 @@ fn as_text(play: &Play, asked: &Asked, seconds: f64) -> String {
                 millions(year.built),
                 millions(year.debt),
                 year.share_price,
-                millions(year.net_worth as f64)
+                millions(year.net_worth as f64),
+                year.miles,
+                year.speeds[0]
             ));
         }
     }
@@ -328,7 +331,7 @@ fn main() {
     } else {
         if asked.csv {
             println!(
-                "map,seed,year,cash,book_value,trains,stations,loads,revenue,express,industry,costs,built,debt,share_price,net_worth,outcome"
+                "map,seed,year,cash,book_value,trains,stations,loads,revenue,express,industry,costs,built,debt,share_price,net_worth,miles,mph,express_mph,freight_mph,outcome"
             );
         }
         print!("{}", told.concat());

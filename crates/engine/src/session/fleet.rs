@@ -1068,11 +1068,16 @@ impl Session {
             .collect();
         let (carriage, tick) = (self.carriage.as_deref(), self.tick);
         fleet.run(&|aboard| carriage.map_or(0.0, |carriage| carriage.worth(aboard, tick)));
+        let week_ends = self.week_ends();
         for (train, before) in fleet.trains.iter_mut().zip(before) {
             let (Some(trip), Some(before)) = (train.trip.take(), before) else {
                 continue;
             };
             let mut aboard = std::mem::take(&mut train.aboard);
+            if let Some(carriage) = &self.carriage {
+                let speed = week_ends.then_some(trip.movement.speed);
+                carriage.move_on(&mut aboard, self.tick, train.moved, speed);
+            }
             let mut receipt = None;
             self.with_aboard(&mut aboard, |session| {
                 session.work_stops(&trip, before, &train.choices);
