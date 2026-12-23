@@ -1072,8 +1072,7 @@ impl Chrome {
             (
                 if state.costs {
                     format!(
-                        "Your company has {}. The whole line costs more: join two near towns \
-                         first, and let a train earn.",
+                        "You have {}. Join two near towns first, and let a train earn the rest.",
                         state.cash.clone().unwrap_or_default()
                     )
                 } else {

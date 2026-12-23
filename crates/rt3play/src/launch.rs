@@ -876,8 +876,7 @@ impl Launcher {
         }
         match self.chosen() {
             None => (
-                "A new game starts paused, in January 1840, with its briefing. Quitting saves it."
-                    .to_string(),
+                "A new game starts paused, with its briefing. Quitting saves it.".to_string(),
                 INK,
             ),
             Some(Game {

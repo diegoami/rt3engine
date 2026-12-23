@@ -27,6 +27,9 @@ pub struct Goal {
     pub steps: Vec<(String, bool)>,
 }
 
+/// Two towns to join, and whether they are.
+type Line = ([String; 2], bool);
+
 const MEDALS: [(Medal, &str); 3] = [
     (Medal::Gold, "Gold"),
     (Medal::Silver, "Silver"),
@@ -55,8 +58,8 @@ pub fn goal(session: &Session) -> Option<Goal> {
     let offered = scenario.rules.verdicts();
     // A line between two towns, by name, and whether it is there. Some medals
     // count their lines in a variable; then those are the lines.
-    let lines = |standing: &[Standing]| -> Vec<([String; 2], bool)> {
-        let mut found: Vec<([String; 2], bool)> = Vec::new();
+    let lines = |standing: &[Standing]| -> Vec<Line> {
+        let mut found: Vec<Line> = Vec::new();
         for one in standing {
             if !matches!(one.condition.measure, Measure::CityToCity { .. }) {
                 continue;
@@ -78,7 +81,7 @@ pub fn goal(session: &Session) -> Option<Goal> {
     let mut medals = Vec::new();
     let mut unjudged: Vec<&str> = Vec::new();
     // The best medal that can be judged and whose date has not passed.
-    let mut within: Option<(Vec<([String; 2], bool)>, Vec<Sum>)> = None;
+    let mut within: Option<(Vec<Line>, Vec<Sum>)> = None;
     for (medal, name) in MEDALS {
         let verdict = Verdict::Won(medal);
         if !offered.contains(&verdict) {
@@ -112,7 +115,7 @@ pub fn goal(session: &Session) -> Option<Goal> {
     }
     let (within, sums) = within.unwrap_or_default();
     // A medal that takes the lines the objective names needs no list of its own.
-    let same = |asked: &[([String; 2], bool)]| {
+    let same = |asked: &[Line]| {
         asked.len() == within.len()
             && asked
                 .iter()
@@ -212,7 +215,7 @@ fn dollars(sum: i64) -> String {
 }
 
 /// Lines between towns in words: `A to B, C and D` where all start in one town.
-fn connect(lines: &[([String; 2], bool)]) -> String {
+fn connect(lines: &[Line]) -> String {
     let list = |names: Vec<String>| match names.split_last() {
         None => String::new(),
         Some((last, [])) => last.clone(),
