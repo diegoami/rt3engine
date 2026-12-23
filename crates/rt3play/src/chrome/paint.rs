@@ -132,11 +132,7 @@ impl Chrome {
         for placed in self
             .bar()
             .into_iter()
-            .chain(
-                places::STRIP
-                    .into_iter()
-                    .filter_map(|control| self.bound(control, (0, 0))),
-            )
+            .chain(self.strip())
             .chain(self.activity_controls())
         {
             self.draw_control(frame, &placed, state);
@@ -160,6 +156,9 @@ impl Chrome {
             );
         }
         self.draw_cargo(frame);
+        for placed in self.table_buttons() {
+            self.draw_control(frame, &placed, state);
+        }
         self.draw_wanted(frame, state);
         self.draw_next(frame, state);
         self.draw_help(frame, state);
@@ -233,6 +232,10 @@ impl Chrome {
             Control::Station(id) => self.inspected == Some(id),
             Control::Train(id) => self.railway.owned == Some(id),
             Control::OtherBuildings => self.railway.siting,
+            Control::TakeAny
+            | Control::TakeGoods
+            | Control::TakeExpress
+            | Control::TakeNamed(_) => self.is_taken(control),
             Control::Engine(index) => {
                 let engines = &self.railway.engines;
                 engines.get(index).is_some_and(|engine| engine.chosen)
@@ -320,7 +323,10 @@ impl Chrome {
         let down = look.pressed
             || (look.active && matches!(placed.control, Control::Clock { .. } | Control::Speed(_)));
         let art = match placed.control {
-            Control::Scroll(rows) | Control::NewsScroll(rows) => {
+            Control::Scroll(rows)
+            | Control::NewsScroll(rows)
+            | Control::CargoScroll(rows)
+            | Control::TableScroll(rows) => {
                 let arrow = if rows < 0 { ARROW_UP } else { ARROW_DOWN };
                 self.game_image(frame, arrow + usize::from(down), r)
             }
@@ -710,6 +716,12 @@ impl Chrome {
         (sheet.rows.len().min(lines - foot.len()), foot)
     }
 
+    /// How many rows of the table over the pane fit.
+    pub(super) fn table_rows(&self) -> usize {
+        let sheet = self.cargo_sheet();
+        sheet.map_or(0, |sheet| self.cargo_words(sheet).0)
+    }
+
     /// Where the cargo sheet is: over the world, on the pane.
     pub fn cargo_rect(&self) -> Option<Rect> {
         let sheet = self.cargo_sheet()?;
@@ -746,7 +758,8 @@ impl Chrome {
         };
         write(frame, &sheet.title, left, y, NOTE);
         y += line;
-        for [cargo, loads, price, more] in &sheet.rows[..rows] {
+        let first = self.table_first(rows);
+        for [cargo, loads, price, more] in &sheet.rows[first..first + rows] {
             write(frame, cargo, left, y, INK);
             // The figures end below each other.
             for (words, end) in [(loads, 0.30), (price, 0.46)] {
@@ -801,6 +814,7 @@ impl Chrome {
             (Some(status), _) => {
                 lines.push((status.clone(), NOTE));
                 lines.push((railway.consist.clone(), MUTED));
+                lines.extend(railway.takes.iter().map(|takes| (takes.clone(), INK)));
                 for (index, stop) in railway.route.iter().enumerate() {
                     let mark = if stop.current { "> " } else { "   " };
                     let ink = if stop.current { INK } else { MUTED };
@@ -1215,6 +1229,7 @@ impl Chrome {
             ];
             self.page(frame, page, &words.map(|words| (words, INK)));
         }
+        self.draw_cargo_desk(frame, state);
         self.draw_news(frame, state);
         if self.briefing {
             let sheet = self.briefing_rect();

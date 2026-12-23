@@ -80,33 +80,34 @@ const GOLD_AND_SILVER: &str = "Only bronze can be won in this version";
 
 /// The scenarios, the first campaign's first one first and then those that can
 /// be judged most fully. `launcher.rs` checks the list against the maps.
-pub const OFFERS: [Offer; 27] = [
+pub const OFFERS: [Offer; 28] = [
     offer(SCENARIO, "", None),
     offer("Eastern Canada", "", WON_GOLD),
-    offer("Italy", "", WON_SILVER),
+    offer("Italy", "", WON_GOLD),
     offer("Rhodes Unfinished", "", WON_GOLD),
     offer("Louisiana", "", WON_GOLD),
     offer("Crossing the Alps", "", WON_GOLD),
     offer("Eastern China", "", WON_GOLD),
     offer("Ireland", "", WON_GOLD),
     offer("Argentina Opens Up", "", WON_GOLD),
-    offer("Spanish Mainline", "", None),
+    offer("Spanish Mainline", "", WON_GOLD),
     offer("Dutchlantis", "", WON_GOLD),
     offer("Coast to Coast", "", WON_GOLD),
     offer("Chicago to New York", "", WON_SILVER),
-    offer("East Coast, USA", "", WON_BRONZE),
+    offer("East Coast, USA", "", WON_GOLD),
     offer("Japan Trembles", "", None),
     offer("Pacific NW", "", None),
-    offer("Central Pacific", GOLD, WON_SILVER),
+    offer("Central Pacific", "", WON_GOLD),
+    offer("Russia", "", WON_GOLD),
     offer("Germantown", GOLD, WON_SILVER),
-    offer("South East Australia", GOLD, WON_BRONZE),
+    offer("South East Australia", GOLD, None),
     offer("South East USA", GOLD, WON_SILVER),
     offer("Texas Tea", GOLD, WON_SILVER),
     offer("Britain", GOLD_AND_SILVER, WON_BRONZE),
     offer("British Isles", GOLD_AND_SILVER, WON_BRONZE),
     offer("Germany", GOLD_AND_SILVER, WON_BRONZE),
     offer("Mississippi Valley", GOLD_AND_SILVER, WON_BRONZE),
-    offer("Orient Express", GOLD_AND_SILVER, None),
+    offer("Orient Express", GOLD_AND_SILVER, WON_BRONZE),
     offer("Tex-Mex", GOLD_AND_SILVER, WON_BRONZE),
 ];
 

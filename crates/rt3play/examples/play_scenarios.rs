@@ -101,7 +101,7 @@ fn as_json(play: &Play) -> String {
         .map(|year| {
             format!(
                 "{{\"year\":{},\"cash\":{:.0},\"book_value\":{:.0},\"trains\":{},\"stations\":{},\
-                 \"loads\":{:.1},\"revenue\":{:.0},\"industry\":{:.0},\"costs\":{:.0},\"built\":{:.0}}}",
+                 \"loads\":{:.1},\"revenue\":{:.0},\"express\":{:.0},\"industry\":{:.0},\"costs\":{:.0},\"built\":{:.0}}}",
                 year.year,
                 year.cash,
                 year.book_value,
@@ -109,6 +109,7 @@ fn as_json(play: &Play) -> String {
                 year.stations,
                 year.loads,
                 year.revenue,
+                year.express,
                 year.industry,
                 year.costs,
                 year.built
@@ -132,10 +133,11 @@ fn as_csv(play: &Play) -> String {
     let thousands = |sum: f64| (sum / 1_000.0).round() as i64;
     let last = play.years.len().saturating_sub(1);
     let line = |(index, year): (usize, &rt3play::player::Year)| {
-        let [cash, book, revenue, industry, costs, built] = [
+        let [cash, book, revenue, express, industry, costs, built] = [
             year.cash,
             year.book_value,
             year.revenue,
+            year.express,
             year.industry,
             year.costs,
             year.built,
@@ -144,7 +146,7 @@ fn as_csv(play: &Play) -> String {
         let outcome = play.outcome.describe();
         let outcome = if index == last { outcome.as_str() } else { "" };
         format!(
-            "\"{}\",{},{},{cash},{book},{},{},{:.0},{revenue},{industry},{costs},{built},{outcome}\n",
+            "\"{}\",{},{},{cash},{book},{},{},{:.0},{revenue},{express},{industry},{costs},{built},{outcome}\n",
             play.map, play.seed, year.year, year.trains, year.stations, year.loads
         )
     };
@@ -189,11 +191,11 @@ fn as_text(play: &Play, asked: &Asked, seconds: f64) -> String {
     }
     if asked.years {
         out.push_str(
-            "  year   cash    book  trains stations loads revenue industry   costs   built\n",
+            "  year   cash    book  trains stations loads revenue express industry   costs   built\n",
         );
         for year in &play.years {
             out.push_str(&format!(
-                "  {} {:>7} {:>7} {:>5} {:>6} {:>8.1} {:>7} {:>7} {:>7} {:>7}\n",
+                "  {} {:>7} {:>7} {:>5} {:>6} {:>8.1} {:>7} {:>7} {:>7} {:>7} {:>7}\n",
                 year.year,
                 millions(year.cash),
                 millions(year.book_value),
@@ -201,6 +203,7 @@ fn as_text(play: &Play, asked: &Asked, seconds: f64) -> String {
                 year.stations,
                 year.loads,
                 millions(year.revenue),
+                millions(year.express),
                 millions(year.industry),
                 millions(year.costs),
                 millions(year.built)
@@ -315,7 +318,7 @@ fn main() {
     } else {
         if asked.csv {
             println!(
-                "map,seed,year,cash,book_value,trains,stations,loads,revenue,industry,costs,built,outcome"
+                "map,seed,year,cash,book_value,trains,stations,loads,revenue,express,industry,costs,built,outcome"
             );
         }
         print!("{}", told.concat());

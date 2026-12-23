@@ -19,7 +19,10 @@ use rt3_kit::rail::{
 use rt3_kit::save::SaveGame;
 use rt3_kit::typed::CargoType;
 
-use crate::carriage::{Aboard, CargoLine, Carriage, Goods, Opening};
+use crate::carriage::{
+    Aboard, CargoChoice, CargoChoices, CargoLine, Carriage, Goods, Leg, Opening, Takings,
+    Travellers, EXPRESS_VERSION,
+};
 use crate::company::{Company, CompanyRules, CompetitorPolicy};
 use crate::economy::{CargoState, Economy, ModelRules};
 use crate::freight::Unhashed;
@@ -46,7 +49,7 @@ mod fleet;
 mod industry;
 
 pub use events::{Asked, ChoiceRefusal, Said, Voice};
-pub use fleet::{TrainStatus, TRAINS_VERSION, VEHICLE_SPACE};
+pub use fleet::{CargoRefusal, TrainStatus, TRAINS_VERSION, VEHICLE_SPACE};
 pub use industry::{BuiltIndustry, IndustryView, Trade};
 
 use events::{Happenings, Moment};
@@ -549,8 +552,9 @@ pub struct ScenarioRules {
 
 /// The version of the facts a new game is judged by: 2 since the company's
 /// accounts, 3 since the loads it hauls, 4 since territories, 5 since industry, 6
-/// since the rules draw numbers and the economy moves.
-pub const RULES_VERSION: u32 = 6;
+/// since the rules draw numbers and the economy moves, 7 since passengers, mail and
+/// troops travel and count among the loads.
+pub const RULES_VERSION: u32 = 7;
 
 /// Whether a game started with a version's facts can give a measure. A rule
 /// that needs another cannot be answered, and says so.
@@ -827,6 +831,13 @@ pub enum SessionOrder {
     /// Retires a train, in a game with several: it goes with what it carries,
     /// and its value leaves the books. Nothing is paid back for it.
     RetireTrain { train: usize },
+    /// Says what a train takes on, in a game with passengers, mail and troops: at all
+    /// of its stops, or at one of its stations. It holds from its next loading on.
+    ChooseCargo {
+        train: usize,
+        station: Option<usize>,
+        cargo: CargoChoice,
+    },
     /// Buys the right to build and run trains in a territory, for good.
     BuyAccess { territory: i32 },
     /// Buys an industry that stands on the map, by its number
@@ -879,6 +890,14 @@ impl SessionOrder {
             }
             SessionOrder::RemoveLastBuild => "remove-last-build".to_string(),
             SessionOrder::RetireTrain { train } => format!("retire-train {train}"),
+            SessionOrder::ChooseCargo {
+                train,
+                station,
+                cargo,
+            } => {
+                let station = station.map_or("all".to_string(), |id| id.to_string());
+                format!("choose-cargo {train} {station} {}", choice_text(cargo))
+            }
             SessionOrder::BuyAccess { territory } => format!("buy-access {territory}"),
             SessionOrder::BuyIndustry { works } => format!("buy-industry {works}"),
             SessionOrder::SellIndustry { works } => format!("sell-industry {works}"),
@@ -933,6 +952,19 @@ impl SessionOrder {
                 }
                 text
             }
+        }
+    }
+}
+
+/// A choice of cargo as the digest has it.
+fn choice_text(choice: &CargoChoice) -> String {
+    match choice {
+        CargoChoice::AsItComes => "any".to_string(),
+        CargoChoice::Goods => "goods".to_string(),
+        CargoChoice::Express => "express".to_string(),
+        CargoChoice::Named(names) => {
+            let names: Vec<String> = names.iter().map(|name| escape(name)).collect();
+            format!("named {} {}", names.len(), names.join(" "))
         }
     }
 }
@@ -1040,6 +1072,8 @@ pub enum Refusal {
     Station(StationRefusal),
     /// `RetireTrain` was refused, for the named reason.
     Retire(RetireRefusal),
+    /// `ChooseCargo` was refused, for the named reason.
+    Cargo(CargoRefusal),
     /// `BuyAccess` was refused, for the named reason.
     Access(AccessRefusal),
     /// An order for an industry was refused, for the named reason.
@@ -1060,6 +1094,7 @@ impl Refusal {
             Refusal::Buy(reason) => reason.name(),
             Refusal::Station(reason) => reason.name(),
             Refusal::Retire(reason) => reason.name(),
+            Refusal::Cargo(reason) => reason.name(),
             Refusal::Access(reason) => reason.name(),
             Refusal::Industry(reason) => reason.name(),
             Refusal::Choice(reason) => reason.name(),
@@ -2290,6 +2325,33 @@ impl Session {
         carriage.map_or_else(Vec::new, |carriage| carriage.goods(self.tick, station))
     }
 
+    /// Whether passengers, mail and troops travel in this game.
+    pub fn has_express(&self) -> bool {
+        let carriage = self.carriage.as_ref();
+        carriage.is_some_and(|carriage| carriage.has_express())
+    }
+
+    /// The passengers, mail and troops that wait at a station for a place further off,
+    /// by kind and town, those that pay most first.
+    pub fn travellers(&self, station: usize) -> Vec<Travellers> {
+        let year = self.date().map_or(0, |date| date.year as i32);
+        self.carriage.as_ref().map_or_else(Vec::new, |carriage| {
+            carriage.travellers(self.tick, year, station)
+        })
+    }
+
+    /// What each year's cargo was paid, by cargo, the present year first.
+    pub fn takings(&self) -> Vec<Takings> {
+        let carriage = self.carriage.as_ref();
+        carriage.map_or_else(Vec::new, |carriage| carriage.takings())
+    }
+
+    /// Whether a cargo is one of passengers, mail and troops.
+    pub fn is_express(&self, cargo: &str) -> bool {
+        let carriage = self.carriage.as_ref();
+        carriage.is_some_and(|carriage| carriage.is_express(cargo))
+    }
+
     /// What a station at a place would have of a cargo, given by its name, and
     /// what a load is worth there. `None` off the map, for a cargo the map does not
     /// trade and in a game without goods.
@@ -2328,8 +2390,8 @@ impl Session {
     }
 
     /// Loads the company has hauled, counted as they arrive: of one cargo by its
-    /// name or of all, this year or since the start. Passengers, mail and troops
-    /// are not carried yet: `None`, and not in the sum.
+    /// name or of all, this year or since the start. Where passengers, mail and troops
+    /// do not travel, `None` for them.
     pub fn hauled(&self, cargo: Option<&[u8]>, period: Period) -> Option<f64> {
         let carriage = self.carriage.as_ref()?;
         carriage.hauled(cargo, period == Period::YearToDate)
@@ -2376,7 +2438,7 @@ impl Session {
 
     /// Loads the player's train at a stop of its schedule for the next, or tops
     /// it up as it leaves.
-    fn load_goods(&mut self, train: &Train, stop: usize, leaving: bool) {
+    fn load_goods(&mut self, train: &Train, stop: usize, leaving: bool, choices: &CargoChoices) {
         let year = self.date().map_or(0, |date| date.year as i32);
         let stops = &train.schedule.stops;
         let (Some(carriage), Some(from), Some(to)) =
@@ -2385,17 +2447,25 @@ impl Session {
             return;
         };
         let (from, to) = (from.station.slot, to.station.slot);
-        let cars = train.consist.car_count();
+        let leg = Leg {
+            from,
+            to,
+            cars: train.consist.car_count(),
+            locomotive: &train.consist.locomotive,
+            choice: choices.at(from),
+        };
         if leaving {
-            carriage.top_up(self.tick, year, from, to, cars);
+            carriage.top_up(self.tick, year, leg);
+            let stops: Vec<usize> = stops.iter().map(|stop| stop.station.slot).collect();
+            carriage.announce(self.tick, &stops, choices);
         } else {
-            carriage.load(self.tick, year, from, to, cars);
+            carriage.load(self.tick, year, leg);
         }
     }
 
     /// Unloads and loads the player's train after a tick in which it may have
     /// reached or left a stop. `before` are the stops it had reached and left.
-    fn work_stops(&mut self, train: &Train, before: (usize, usize)) {
+    fn work_stops(&mut self, train: &Train, before: (usize, usize), choices: &CargoChoices) {
         if self.carriage.is_none() || calls(train) == before {
             return;
         }
@@ -2404,7 +2474,7 @@ impl Session {
             return;
         };
         if calls(train).0 == before.0 {
-            self.load_goods(train, stop, true);
+            self.load_goods(train, stop, true, choices);
             return;
         }
         if let Some(carriage) = &mut self.carriage {
@@ -2412,7 +2482,7 @@ impl Session {
             self.player.cash += paid;
             self.player.revenue += paid;
         }
-        self.load_goods(train, stop, false);
+        self.load_goods(train, stop, false, choices);
     }
 
     /// Makes the session a game with costs, a boot input: before any order,
@@ -3055,7 +3125,7 @@ impl Session {
                 self.player_next_start = self.tick;
                 self.set_goods_aside();
                 if let Some(train) = self.player_train.take() {
-                    self.load_goods(&train, 0, false);
+                    self.load_goods(&train, 0, false, &CargoChoices::default());
                     self.player_train = Some(train);
                 }
                 self.check_connection(stops);
@@ -3096,6 +3166,7 @@ impl Session {
                 } else {
                     self.relabel_kept_route();
                 }
+                self.count_track();
             }
             SessionOrder::BuildStation { at, heading } => {
                 self.check_station(at, heading).map_err(Refusal::Station)?;
@@ -3152,6 +3223,16 @@ impl Session {
             SessionOrder::SellIndustry { works } => {
                 self.sell_industry(works).map_err(Refusal::Industry)?;
             }
+            SessionOrder::ChooseCargo {
+                train,
+                station,
+                ref cargo,
+            } => {
+                let choice = self
+                    .check_cargo(train, station, cargo)
+                    .map_err(Refusal::Cargo)?;
+                self.choose_cargo(train, station, choice);
+            }
             SessionOrder::RetireTrain { train } => {
                 self.check_retire(train).map_err(Refusal::Retire)?;
                 self.retire_train(train);
@@ -3205,6 +3286,7 @@ impl Session {
             order,
         });
         if places {
+            self.count_track();
             let month = u64::from(self.rules.ticks_per_month);
             self.go_through([Moment::Judge {
                 trigger: Trigger::TrackOrStationPlaced,
@@ -3212,6 +3294,19 @@ impl Session {
                 day: (self.tick % month * 28 / month) as u32 + 1,
             }]);
         }
+    }
+
+    /// Tells passengers, mail and troops how much track there is, by which more or
+    /// fewer of them travel: in the original's pieces.
+    fn count_track(&mut self) {
+        let Some(carriage) = self.carriage.as_ref().filter(|_| self.has_express()) else {
+            return;
+        };
+        let pieces = |path: &Vec<WorldPoint>| {
+            (crate::track::path_length(path) / crate::bridge::PIECE).ceil() as usize
+        };
+        let count = self.network.paths().iter().map(pieces).sum();
+        carriage.freight(self.tick).count_track(count);
     }
 
     /// Replays `orders` over `boot`: steps to each order's `at_tick`, applies
@@ -3387,7 +3482,7 @@ impl Session {
                     self.player_train = Some(created);
                     self.set_cruise();
                     let created = self.player_train.take().expect("just put there");
-                    self.load_goods(&created, 0, false);
+                    self.load_goods(&created, 0, false, &CargoChoices::default());
                     created
                 } else {
                     created
@@ -3400,7 +3495,7 @@ impl Session {
         train.step();
         self.moved[usize::from(!player)] = train.movement.distance - from;
         if player {
-            self.work_stops(&train, before);
+            self.work_stops(&train, before, &CargoChoices::default());
         }
         if train.finished() {
             let cargo = match &mut self.carriage {
@@ -3660,6 +3755,9 @@ impl Session {
             }
             if let Some(trade) = &self.trade {
                 out.push_str(&trade.market.canonical());
+            }
+            if self.has_express() {
+                writeln!(out, "express {EXPRESS_VERSION}").unwrap();
             }
             if self.events.is_some() {
                 writeln!(out, "events {}", crate::effects::EVENTS_VERSION).unwrap();

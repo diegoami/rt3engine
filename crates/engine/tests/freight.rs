@@ -290,7 +290,7 @@ fn served(seed: u64) -> Freight {
 }
 
 fn haul(freight: &mut Freight) -> f32 {
-    freight.reckon(7, 9, 4);
+    freight.reckon(7, 9, 4, u64::MAX);
     let loads = freight.take(7, 9, ORE, 1.0).loads;
     freight.bring(9, ORE, loads);
     loads

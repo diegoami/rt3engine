@@ -138,7 +138,7 @@ the medals; it has none of the others. The steps are those of the
 | --- | --- | --- |
 | 10b-1 rules, connections, variables | medals judged by the maps' own events, every version-9701 map starts (#372, #374); news shown, choices asked and answered, and effects applied where the engine has what they change (#397) | effects on what is not built yet ([list](docs/evidence/scenario-effects-v1.md#not-applied-and-why)) |
 | 10b-2 company accounts | book value, revenue and profit (#375) | yearly lines, bonds |
-| 10b-3 freight and loads | the map's freight (#379), cargo on trains (#381), several trains (#383) | passengers, mail and troops; average speed; double track |
+| 10b-3 freight and loads | the map's freight (#379), cargo on trains (#381), several trains (#383), passengers, mail and troops with a train's choice of cargo (#399) | hotels and post offices; average speed; double track |
 | 10b-4 territories | rights to build and run, loads by territory (#385) | track by territory; other companies' rights |
 | 10b-5 industry | bought, built and sold, its profit paid, counted and judged ([industry-ownership-v1.md](docs/evidence/industry-ownership-v1.md), #393) | upgrades for money; hotels and post offices; towns that grow and shrink; *War Effort*'s own mode, below |
 | 10b-6 personal money and shares | the formulas are read | all of it |

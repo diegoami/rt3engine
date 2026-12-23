@@ -190,12 +190,8 @@ the largest maps.
 
 ## Missing
 
-- **Passengers, mail and troops are not carried.** Each goes to a place of its own: the
-  original keeps groups of them at stations with a destination, a time and a fare, finds
-  their way over the network and has hotels and post offices work on them
-  (`0x0047e690`, `0x004676a0`, `0x00467a10`). Rules that count one of them stay
-  unanswered. A rule that counts all loads gets the freight alone, which is less than
-  the original would count.
+- Passengers, mail and troops were missing here. They travel since #399, and a train can be told what to take on:
+  [express-v1.md](express-v1.md).
 - Load-miles and speeds, and the medals that ask for them. Loads by territory came with
   [territory-rules-v1.md](territory-rules-v1.md).
 - Settings for a stop's cargo and its least and most cars; fuel, breakdowns and service

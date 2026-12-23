@@ -1,0 +1,199 @@
+# Passengers, mail and troops (v1)
+
+2026-12-23 · [#399](https://github.com/diegoami/rt3engine/issues/399) · step 10b-3 of the
+[capability matrix](../scenario-capability-matrix.md). Implemented in `engine::freight` (`express.rs`),
+`engine::carriage` and `engine::session`; the window's part in `rt3play::chrome` (`cargo.rs`) and
+`rt3play::host` (`cargo.rs`); a save's groups are read by `rt3_kit::express`.
+
+Claim levels, given for each rule below:
+
+- **corroborated**: read in the original 1.05 program by static analysis, *and* found in saves or maps of the
+  original, or stated in its manual;
+- **read**: read in the program alone. It is inferred that it does in play what it says there;
+- **unknown**: not found.
+
+No original game was run. Addresses are the image's (base `0x00400000`). Saves and pictures are private.
+
+## In short
+
+A house sends out **groups**, a fifth of a load each, with a building somewhere else to go to. They set out
+whether there is a railway or not, and give up after a year or two. A train takes a group that comes nearer by
+it. What a group pays is settled as it sets out: so much for each terrain cell of the straight way, less the
+faster the trains of the time are. Where it changes trains, each train is paid for its part of the way. So
+unlike goods they have no price at a place, and unlike goods a load of them pays by distance.
+
+## Where they come from
+
+| Rule | Level | Where |
+| --- | --- | --- |
+| Every building has six weights: how much it invites passengers, mail and troops, and how many of each set out from it (`.bca` words from 102). They count houses, shops and works; troops come from barracks and a few others | corroborated: the sums in four saves | `0x0040f6d0` |
+| Each building has its turn once a month. It sends out *weight × 0.25* groups of passengers, *× 0.12* of mail, *× 1.3* of troops; what is left of a whole one is a chance | corroborated: [below](#against-the-original) | `0x004101e0`, `0x005f3424` |
+| All of that times 0.5 with fewer than 150 pieces of track on the map, 0.6 from 150, 0.7 from 300, 0.8 from 600, 0.86 from 900, 0.92 from 1,200, and slowly down again from 1,900. *More railway, more travel* | corroborated for 0.5, in five openings | `0x004101e0` |
+| Passengers × 0.666 from 1920 and × 0.4436 from 1958 | read | `0x004101e0` |
+| Effects of events on the output of all, of farms and of the cargo itself multiply it. The state of the economy does not | read | `0x00436590` |
+| The size of the town counts only by its buildings | read | |
+
+**Where they go** (`0x0040fef0`, read; the distances and the numbers it gives are corroborated). The group looks at the
+buildings from one at random on. It passes over any within 15 terrain cells, east-west and north-south added up, and
+any beyond what it cares to travel: 50 to 400 cells by a draw, one in ten any distance, less where there is
+little track. Each invites it by its weight times 1 to 20 by chance, times 1.8 where a station is near. The first
+that comes to 40 is taken, or the best of about a tenth of them. A place that a station near the house serves too is
+no journey, and the group does not set out.
+
+## What they pay
+
+`0x00467f50`, `0x00433bd0`; corroborated.
+
+```text
+fare  = (cells × rate + $1,000) × kind        cells: whole terrain cells of the straight way
+rate  = (50 / v × 0.7 + 0.3) × $75            v = speed of the time × 0.9, 1.05 or 0.7
+kind  = 1 for passengers, 1.3 for mail, 0.6 for troops
+```
+
+The *speed of the time* is a table by year: 25 mph in 1830, 38 in 1840, 45 in 1850, 60 in 1880, 80 in 1920, 65 in
+1930 (a dip, kept as it is), 95 in 1950 and 123 from 2000. A passenger's rate for a cell is $139 in 1830, $76 in 1870 and
+$56 in 1939. **All 8,581 groups in six saves have the fare this gives**, to the dollar.
+
+A train is paid what a group has left of it, times
+
+- **its part of the way**: the stations' straight distance over that and the distance from there to the last station;
+  all of it where the train goes there (`0x004676a0`, corroborated by the cars of nine trains);
+- **the locomotive's looks**, for passengers: 0.9, 1, 1.1 or 1.2 by the word at 55 of its `.lco`
+  (`0x005f349c`). The manual's −15 to +30 % is the table of an earlier version, which the program still has and
+  which the one save with a railway was made by (corroborated there);
+- the level of difficulty and the age of both towns' railways, as for goods (`0x0041bb40`, corroborated);
+- **what is kept of it on the way** (`0x0041bee0`, corroborated): each day a train is under way a passenger's
+  fare loses *(v / 50 × 0.65 + 0.35) × 0.137 %*, half of that standing at a station. That is 0.09 % in 1830 and 0.14 % in
+  1880, more than most goods. It is the only reward for speed.
+- 1.2 for passengers with a dining car, and 1.2 on a train that has a name for a record (read; neither is in
+  this version).
+
+**What events do to the price of passengers, mail or troops has no effect** in the original: nothing that settles a
+fare asks for it (read: no call of `0x00437d20` on that way). Nine effects in the shipped maps are of this kind.
+
+## Waiting
+
+A group waits 72 weeks for passengers, 62 for mail and 102 for troops, then it is gone (`0x004675a0`,
+corroborated: in every save as many have one week left as have seventy). The fare does not fall while it waits. Aboard a train
+it gets a week back a month (read). **A post office** within 7 terrain cells of the station lets mail lose only every other week
+(read; the manual says the same).
+
+**Hotels, taverns and restaurants** do nothing for the passengers (read, `0x00467a10`; the manual agrees). They earn when a group sets out, changes
+or arrives at a station with one: $1,800, $300 and $600, by chances of 10 to 40 %. Nothing builds them for a town, so
+they need a company that buys them, which this version does not offer.
+
+## Which train they take
+
+- **Stations know the ways of the trains** (`0x004a89a0`, `0x004adf30`, `0x0047df70`; corroborated by the tables of seven
+  stations in a save). When a train is given stops, each station guesses how long it takes to the next, by far
+  too long. When a train arrives, the time it took goes in if it is shorter. Each month every known way grows a month
+  older, and a station asks those it reaches how far they can get. There is a table for each of the three, and a
+  train that takes no mail tells nothing about mail. So a way that is no longer served is slowly forgotten.
+- **A group boards** if the known time from the train's next stop to where it goes is less than from here (`0x004676a0`).
+- **It gets off at every stop**, as the cars are emptied there. If a station there serves its goal it has arrived;
+  else it waits for the next train, or boards the same one again.
+
+## What a train takes
+
+At a stop the cars are put on one by one (`0x004ac6d0`, `0x0047f910`). For each the station weighs all that is there: for goods what a
+load gains, for each of the three **what the five dearest groups that would board pay together**, before the terms of the game. The most wins; it
+must pass $1,500, and three groups at least. So express and freight compete by money alone, and a mixed train is
+filled with whatever pays (corroborated: the save's trains are all on this setting and carry both).
+
+**The player's choice** (the original's cargo sheet, `0x0041e260`; corroborated by the private picture `48-cargo-rule`). For each stop:
+any cargo, any freight, any express, or one cargo by name; the least and the most cars; a caboose and a dining car. A
+*custom consist* gives each of the eight cars such a choice of its own.
+
+## Against the original
+
+**What waits at an opening.** `express_against_save` puts a save's buildings on the map, runs the three years before the game and on to
+the save's day, with twelve seeds:
+
+| Save | Passengers: groups | Model, mean and range | Mean fare | Model | Mail: groups | Model | Mean fare | Model |
+| --- | ---: | --- | ---: | ---: | ---: | --- | ---: | ---: |
+| *British Isles*, 520 buildings | 921 | 936 (899 to 971) | $10,584 | $10,385 | 344 | 356 (324 to 381) | $11,759 | $12,224 |
+| 491 buildings, a day on | 806 | 808 (722 to 866) | $11,253 | $10,713 | 314 | 328 (291 to 354) | $12,241 | $12,384 |
+| 543 buildings | 933 | 940 (889 to 975) | $10,835 | $10,958 | 376 | 376 (351 to 406) | $12,421 | $12,323 |
+| 515 buildings, 40 days on | 876 | 890 (840 to 921) | $9,999 | $10,613 | 326 | 347 (326 to 357) | $11,491 | $12,238 |
+| *Go West!*, 410 buildings | 707 | 698 (657 to 747) | $7,201 | $7,618 | 304 | 280 (253 to 310) | $8,834 | $8,816 |
+
+The mean is off by 0 to 2 % for passengers and up to 8 % for mail, and **every count lies in the range of the seeds**. Mean fares are off by
+0 to 7 %. How long the groups still wait is spread alike. A first reading took the number of *buildings*
+for that of the pieces of track and gave 30 to 40 % too many: the saves showed it, and the program was read again.
+
+**A railway of the original.** *Tutorial 2* is the one save with a railway that has run: twelve trains of two companies, seven stations, in 1879.
+`express_railway_against_save` runs its trains over the model for three years and compares the last with the ledgers' last full year:
+
+| | Ledger | Model, 12 seeds | |
+| --- | ---: | ---: | ---: |
+| Company 1, express | $977K | $1,088K | +11 % |
+| Company 1, freight | $427K | $433K | +1 % |
+| Company 2, express | $521K | $433K | −17 % |
+| Company 2, freight | $267K | $59K | −78 % |
+| Both, express | $1,498K | $1,521K | +2 % |
+| Groups that wait where a line can take them | 200 | 172 | −14 % |
+
+What the example takes from the save are the buildings, stations, stops and mean speeds; the terms (1.06) and the looks (1.22) are
+those its cars show. It does not know the shape of the lines (a seventh is added to the straight way), when trains stood still, and which trains were
+bought in the year. Company 2's freight is far off, and why was not found: its three towns lie close together, and what goods were worth there in 1878 is not
+in the save. Nothing was fitted.
+
+**A load** of express paid $17K in the mean in that game. In the scripted plays a kind's
+mean load pays $10K (*Japan Trembles*) to $53K (*South East USA*), on the easy level ([scenario-plays-v1.md](scenario-plays-v1.md)).
+
+## In this engine
+
+- **New games beside *Go West!*** have it: the checkpoint has `express: 1` and `rules: 7`. Games without the field carry goods alone and keep
+  their digests; one of the version before, in three games, is pinned in `playthrough_eastern_canada.rs`.
+- **The groups draw from a stream of random numbers of their own**, so the goods of a map open as before.
+- **They are part of the state**: who waits, who is aboard, and what stations know of the ways; so of the digest.
+- **`choose-cargo`** is an order: a train, a station or all of its stops, and `any`, `goods`, `express` or a list of names. It holds from the next
+  loading. Refused with `GoodsAlone` (an older game), `UnknownTrain`, `NoStop`, `NothingNamed` or `NotTraded`.
+- **Rules** of version 7 count passengers, mail and troops, by name and among all loads, by company and by territory. All medals of
+  *Russia*, *Alternate USA* and *Central Pacific* can be judged with that.
+- **Events** that make more or fewer of them set out do so.
+
+**In the window**, by mouse:
+
+- a station's table begins with who waits, how many loads, what a load would pay for the whole way, and where to, if track of the company's leads
+  there; a sentence says how many want to go elsewhere, and where most of them;
+- the last button under the train window's stops, where the original has it, opens the cargo's sheet; *Cargo* in a train's pane does too. It has
+  the original's arrows from stop to stop, its three general choices and every cargo of the map;
+- a train's table says what it carries, passengers and mail too, and what its last trip was paid for each;
+- the original's ledger button shows what each year's cargo brought, by kind;
+- tables longer than their room scroll by arrow and wheel.
+
+## Declared
+
+- The looks' table is that of version 1.05. Terms and level are those of goods: *Easy*'s 1.37.
+- A train can be told **several cargoes at a stop**, and any car takes the best of them; the original gives each car one. The least and the most cars
+  are not offered.
+- The pieces of track are counted as the length of all lines over 33 units. Every station is small.
+- Who waits at a station that is taken away stays where it was. Who is aboard a train that is retired or gets new stops is lost with its goods.
+- Between groups that pay the same, who came first boards first.
+- The sheet stands on the original's dialog frame with lettered buttons; the art of the original's own sheet is not identified. The ledger shows the trains'
+  earnings only.
+- A town's name stands for the building a group goes to. A region without a name of its own is called as the map calls it.
+
+## Missing
+
+- Hotels, taverns, restaurants and post offices to buy; dining cars and cabooses; named trains.
+- The fares of *Go West!* stay as they are until the owner decides.
+- Average speeds and load-miles, which the original counts for express and freight apart.
+- Why Company 2's freight is so far off.
+
+## Checks and commands
+
+`crates/engine/tests/express.rs` (authored maps: each rule above, change of trains, choice, refusals, resuming and replay with passengers aboard, rules),
+`crates/rt3play/tests/window_express.rs` (by clicks at 800 × 600, and *Ireland* with the installation's art), unit tests in the modules
+(the rates held by five maps), `crates/rt3-kit/src/express.rs`.
+
+```sh
+export RT3_HOME=...           # the installation
+cargo test -p engine --test express
+cargo test -p rt3play --test window_express
+cargo run --release -p rt3ctl --example express_against_save -- \
+  "$RT3_HOME" "$RT3_HOME/maps/British Isles.gmp" "$RT3_CONTROL_SAVE" 12
+cargo run --release -p rt3ctl --example express_railway_against_save -- \
+  "$RT3_HOME" "$RT3_HOME/Data/Tutorial/Tutorial_2.gmp" 12
+```

@@ -58,10 +58,10 @@ fn it_lays_the_line_that_pays_and_plays_the_same_twice() {
 }
 
 /// *Eastern Canada* for its gold, with industry bought on the way, and played again
-/// from its orders alone; *War Effort*, whose map forbids industry and whose
+/// from its orders alone; *East Coast, USA*, whose gold industry earns; *War Effort*, whose map forbids industry and whose
 /// ammunition only the original's own mode gives, to its loss.
 #[test]
-fn two_scenarios_end_as_the_record_says() {
+fn three_scenarios_end_as_the_record_says() {
     let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
         eprintln!("RT3_HOME unset; skipping the scripted player's scenarios");
         return;
@@ -79,7 +79,7 @@ fn two_scenarios_end_as_the_record_says() {
     };
     assert!(gold(canada.outcome), "{}", canada.outcome.describe());
     println!("{} {:?}", canada.outcome.describe(), canada.years.last());
-    assert_eq!(canada.outcome.describe(), "gold in January 1906");
+    assert_eq!(canada.outcome.describe(), "gold in July 1895");
     // The map asks once on the way, and is answered (#397).
     let answers = canada.orders().iter();
     let answers = answers.filter(|one| matches!(one.order, SessionOrder::AnswerChoice { .. }));
@@ -91,12 +91,22 @@ fn two_scenarios_end_as_the_record_says() {
             assert_eq!(cars.len(), 4);
         }
     }
-    assert!(canada.session.industries_owned() > 10);
-    assert!(canada.session.industry_profit(false) > Some(1_000_000.0));
+    // It wins in its third year (#399), so it has bought few works by then.
+    assert_eq!(canada.session.industries_owned(), 7);
+    assert!(canada.session.industry_profit(false) > Some(0.0));
+    // Passengers and mail paid most of it (#399).
+    let last = canada.years.last().expect("a year");
+    assert!(last.express > 0.5 * last.revenue, "{last:?}");
     let boot = new_map_session(&home, "Eastern Canada", 1_200, 7, true).expect("a start");
     let ticks = canada.session.tick();
     let again = Session::replay(boot, canada.orders(), ticks).expect("replays");
     assert_eq!(again.state_digest(), canada.session.state_digest());
+
+    // Its gold asks for $5M that industry earned.
+    let coast = play(&home, "East Coast, USA", 7, &window).expect("a play");
+    assert_eq!(coast.outcome.describe(), "gold in December 1838");
+    assert!(coast.session.industries_owned() > 10);
+    assert!(coast.session.industry_profit(false) > Some(1_000_000.0));
 
     let war = play(&home, "War Effort", 7, &window).expect("a play");
     assert_eq!(war.outcome.describe(), "lost in January 1949");

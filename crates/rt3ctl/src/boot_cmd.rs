@@ -547,7 +547,8 @@ pub(crate) fn start_session(
 /// map's own rules with the facts of a version, with bridges, with the map's
 /// freight on its trains in place of declared fares, with several trains, with
 /// the map's territories, with industry the company can own, with the
-/// original's market, and with the map's news, choices and effects.
+/// original's market, with the map's news, choices and effects, and with passengers,
+/// mail and troops.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct MapGame {
     pub costs: bool,
@@ -560,6 +561,7 @@ pub(crate) struct MapGame {
     pub industry: bool,
     pub market: bool,
     pub events: bool,
+    pub express: bool,
 }
 
 /// Starts a session from a shipped map with no save (milestone 10, claim
@@ -583,6 +585,7 @@ pub(crate) fn start_map_session(
         industry,
         market,
         events,
+        express,
     }: MapGame,
 ) -> Result<Session, StartFailure> {
     let file = FsPath::new(name).with_extension("gmp");
@@ -623,7 +626,7 @@ pub(crate) fn start_map_session(
         cells.unwrap_or_else(engine::track::OpenWater::everywhere)
     });
     let freight = freight
-        .then(|| opened_freight(root, &root.join("maps").join(&file), seed))
+        .then(|| opened_freight(root, &root.join("maps").join(&file), seed, express))
         .transpose()
         .map_err(|error| StartFailure::Other(format!("{name}: {}", error.detail())))?;
     let territories = territories
@@ -700,15 +703,16 @@ fn opened_freight(
     root: &FsPath,
     map: &FsPath,
     seed: u64,
+    express: bool,
 ) -> Result<engine::carriage::Opening, world::WorldError> {
-    type Kept = Option<((PathBuf, u64), engine::carriage::Opening)>;
+    type Kept = Option<((PathBuf, u64, bool), engine::carriage::Opening)>;
     static KEPT: std::sync::Mutex<Kept> = std::sync::Mutex::new(None);
     let mut kept = KEPT.lock().unwrap_or_else(|broken| broken.into_inner());
-    let key = (map.to_path_buf(), seed);
+    let key = (map.to_path_buf(), seed, express);
     if let Some((_, opening)) = kept.as_ref().filter(|(at, _)| *at == key) {
         return Ok(opening.clone());
     }
-    let opening = engine::carriage::Opening::read(map, root, seed)?;
+    let opening = engine::carriage::Opening::read_as(map, root, seed, express)?;
     *kept = Some((key, opening.clone()));
     Ok(opening)
 }

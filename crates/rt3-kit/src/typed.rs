@@ -431,6 +431,12 @@ impl Locomotive {
         self.floats[0]
     }
 
+    /// How it looks to passengers, 0 to 3: the word at 55 (`0x00461f10`, the record's
+    /// `+0x14`). The buy screen calls a *Planet*'s 3 the best there is.
+    pub fn looks(&self) -> u32 {
+        self.u32s[1]
+    }
+
     /// What drives it: the word at 67, by which the original takes the effects on
     /// one kind (`0x0041d550`, `0x004619c0`). `None` for another number.
     pub fn power(&self) -> Option<Power> {

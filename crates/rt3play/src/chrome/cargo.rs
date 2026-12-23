@@ -1,0 +1,353 @@
+//! What a train takes on, and what the cargo brought by the year (#399): two sheets
+//! over the world.
+//!
+//! The first stands where the original opens its own, from the last button under the
+//! train window's stops, and has what that one has: the stop it is about with an arrow
+//! to either side, any cargo, any freight or any express, and each cargo by name.
+//! Declared: it stands on the original's dialog frame with this client's lettered
+//! buttons, a train can be told several cargoes, and the least and the most cars, the
+//! caboose and the dining car are not offered. The second stands at the original's
+//! button for the ledger, and shows of it what trains earned.
+
+use engine::carriage::CargoChoice;
+use raster2d::Frame;
+
+use super::*;
+use crate::railway::ChoiceView;
+
+/// Names beside each other on the sheet.
+const COLUMNS: usize = 3;
+
+/// The state of the two sheets.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct CargoDesk {
+    /// Whether the cargo is being chosen, and for which place of the list: all stops
+    /// first, then each.
+    choosing: bool,
+    place: usize,
+    /// Whether the ledger is open.
+    ledger: bool,
+    /// The first row that shows, of the names or of the ledger's lines, and of the
+    /// table over the pane.
+    first: usize,
+    table: usize,
+}
+
+impl Chrome {
+    /// Opens the sheet of a train's cargo, or the ledger; `None` closes both.
+    pub(super) fn open_cargo(&mut self, control: Option<Control>) {
+        self.cargo = CargoDesk {
+            choosing: control == Some(Control::Cargo),
+            ledger: control == Some(Control::Ledger),
+            ..CargoDesk::default()
+        };
+    }
+
+    /// What the train the window is on takes on, while it is being chosen.
+    fn choice(&self) -> Option<&ChoiceView> {
+        self.railway.choice.as_ref().filter(|_| self.cargo.choosing)
+    }
+
+    /// The place of the list the sheet is about.
+    fn choice_place(&self) -> usize {
+        let count = self
+            .railway
+            .choice
+            .as_ref()
+            .map_or(1, |one| one.places.len());
+        self.cargo.place.min(count.saturating_sub(1))
+    }
+
+    /// The order a click on the sheet stands for: the train, the station and what it
+    /// takes on.
+    pub(super) fn chosen_cargo(
+        &self,
+        control: Control,
+    ) -> Option<(usize, Option<usize>, CargoChoice)> {
+        let view = self.choice()?;
+        let place = view.places.get(self.choice_place())?;
+        let choice = match control {
+            Control::TakeAny => CargoChoice::AsItComes,
+            Control::TakeGoods => CargoChoice::Goods,
+            Control::TakeExpress => CargoChoice::Express,
+            Control::TakeNamed(index) => {
+                let name = view.cargo.get(index)?;
+                let mut names = match &place.choice {
+                    CargoChoice::Named(names) => names.clone(),
+                    _ => Vec::new(),
+                };
+                match names.iter().position(|one| one == name) {
+                    Some(there) => {
+                        names.remove(there);
+                    }
+                    None => names.push(name.clone()),
+                }
+                if names.is_empty() {
+                    CargoChoice::AsItComes
+                } else {
+                    CargoChoice::Named(names)
+                }
+            }
+            _ => return None,
+        };
+        Some((view.train, place.station, choice))
+    }
+
+    /// Shows the next place of the list, or the one before.
+    pub(super) fn turn_choice(&mut self, by: i32) {
+        let count = self
+            .railway
+            .choice
+            .as_ref()
+            .map_or(1, |one| one.places.len()) as i32;
+        let place = self.choice_place() as i32 + by;
+        (self.cargo.place, self.cargo.first) = (place.rem_euclid(count.max(1)) as usize, 0);
+    }
+
+    /// The open sheet of the two.
+    pub fn cargo_desk_rect(&self) -> Option<Rect> {
+        let ledger = self.cargo.ledger && self.railway.express;
+        (ledger || self.choice().is_some()).then(|| self.sheet(310.0))
+    }
+
+    pub(super) fn cargo_desk_shown(&self) -> CargoDesk {
+        self.cargo
+    }
+
+    fn line_height(&self) -> i64 {
+        self.skin.line(&self.board, Face::Body)
+    }
+
+    /// How deep the sheet's two rows of buttons are.
+    fn head_height(&self) -> i64 {
+        (self.line_height() + self.art(12.0)).max(self.art(44.0))
+    }
+
+    /// The room of the cargoes' names, how deep a row is and how many fit.
+    fn names_room(&self, sheet: Rect) -> (Rect, i64, usize) {
+        let page = self.sheet_page(sheet);
+        let top = page.y + 2 * (self.head_height() + self.art(8.0));
+        let room = Rect {
+            y: top,
+            h: page.bottom() - top,
+            ..page
+        };
+        let h = (self.line_height() + self.art(12.0)).max(self.art(40.0));
+        (room, h, (room.h / h).max(1) as usize)
+    }
+
+    /// The buttons of the open sheet.
+    pub(super) fn cargo_buttons(&self) -> Vec<Placed> {
+        let Some(sheet) = self.cargo_desk_rect() else {
+            return Vec::new();
+        };
+        let page = self.sheet_page(sheet);
+        let mut placed = Vec::new();
+        let (room, rows, all) =
+            if let Some(view) = self.choice() {
+                let h = self.head_height();
+                if view.places.len() > 1 {
+                    for (by, x) in [(-1, page.x), (1, page.right() - h)] {
+                        let control = Control::TurnChoice(by);
+                        placed.push(Placed {
+                            control,
+                            rect: Rect {
+                                x,
+                                y: page.y,
+                                w: h,
+                                h,
+                            },
+                            label: places::label(control).to_string(),
+                        });
+                    }
+                }
+                let gap = self.art(8.0);
+                let w = (page.w - 2 * gap) / 3;
+                let kinds = [Control::TakeAny, Control::TakeGoods, Control::TakeExpress];
+                placed.extend(kinds.into_iter().enumerate().map(|(nth, control)| Placed {
+                    control,
+                    rect: Rect {
+                        x: page.x + nth as i64 * (w + gap),
+                        y: page.y + h + self.art(8.0),
+                        w,
+                        h,
+                    },
+                    label: places::label(control).to_string(),
+                }));
+                let (room, h, rows) = self.names_room(sheet);
+                let w = room.w / COLUMNS as i64;
+                let first = self.cargo.first * COLUMNS;
+                let names = view.cargo.iter().enumerate().skip(first);
+                placed.extend(names.take(rows * COLUMNS).enumerate().map(
+                    |(nth, (index, name))| Placed {
+                        control: Control::TakeNamed(index),
+                        rect: Rect {
+                            x: room.x + (nth % COLUMNS) as i64 * w,
+                            y: room.y + (nth / COLUMNS) as i64 * h,
+                            w: w - self.art(6.0),
+                            h: h - self.art(4.0),
+                        },
+                        label: name.clone(),
+                    },
+                ));
+                (room, rows, view.cargo.len().div_ceil(COLUMNS))
+            } else {
+                let rows = (page.h / self.line_height()).max(1) as usize;
+                (page, rows, self.railway.ledger.len())
+            };
+        let size = self.art(44.0);
+        for (by, there) in [
+            (-1, self.cargo.first > 0),
+            (1, self.cargo.first + rows < all),
+        ] {
+            let y = if by < 0 { room.y } else { room.bottom() - size };
+            let control = Control::CargoScroll(by * (rows as i32 - 1).max(1));
+            if there {
+                placed.push(Placed {
+                    control,
+                    rect: Rect {
+                        x: page.right() + self.art(8.0),
+                        y,
+                        w: size,
+                        h: size,
+                    },
+                    label: places::label(control).to_string(),
+                });
+            }
+        }
+        placed.push(self.sheet_button(sheet, Control::LeaveCargo));
+        placed
+    }
+
+    /// Scrolls the open sheet by rows, no further than its end.
+    pub(super) fn scroll_cargo(&mut self, by: i32) {
+        let Some(sheet) = self.cargo_desk_rect() else {
+            return;
+        };
+        let (rows, all) = match self.choice() {
+            Some(view) => (self.names_room(sheet).2, view.cargo.len().div_ceil(COLUMNS)),
+            None => (
+                (self.sheet_page(sheet).h / self.line_height()).max(1) as usize,
+                self.railway.ledger.len(),
+            ),
+        };
+        let last = all.saturating_sub(rows);
+        self.cargo.first = (self.cargo.first)
+            .saturating_add_signed(by as isize)
+            .min(last);
+    }
+
+    /// Whether what a button of the sheet stands for is chosen.
+    pub(super) fn is_taken(&self, control: Control) -> bool {
+        let Some(view) = self.choice() else {
+            return false;
+        };
+        let place = view.places.get(self.choice_place());
+        let Some(choice) = place.map(|place| &place.choice) else {
+            return false;
+        };
+        match (control, choice) {
+            (Control::TakeAny, CargoChoice::AsItComes)
+            | (Control::TakeGoods, CargoChoice::Goods)
+            | (Control::TakeExpress, CargoChoice::Express) => true,
+            (Control::TakeNamed(index), CargoChoice::Named(names)) => view
+                .cargo
+                .get(index)
+                .is_some_and(|name| names.contains(name)),
+            _ => false,
+        }
+    }
+
+    /// The open sheet, its words and its buttons.
+    pub(super) fn draw_cargo_desk(&self, frame: &mut Frame, state: &ChromeState) {
+        let Some(sheet) = self.cargo_desk_rect() else {
+            return;
+        };
+        self.draw_frame(frame, sheet);
+        let page = self.sheet_page(sheet);
+        let line = self.line_height();
+        if let Some(view) = self.choice() {
+            let place = &view.places[self.choice_place()];
+            let title = Rect {
+                h: self.head_height(),
+                ..page
+            };
+            let words = format!("Train {} takes on, {}", view.train, place.name);
+            self.centred(frame, Face::Body, &words, title, paint::NOTE);
+        } else {
+            let rows = (page.h / line).max(1) as usize;
+            let shown = self.railway.ledger.iter().skip(self.cargo.first).take(rows);
+            for (nth, row) in shown.enumerate() {
+                let y = page.y + nth as i64 * line;
+                let ink = if row.head { paint::NOTE } else { paint::INK };
+                let mut write = |words: &str, x: i64| {
+                    let at = (x, y);
+                    self.skin
+                        .write(frame, &self.board, Face::Body, words, at, ink, page.right());
+                };
+                let indent = if row.head { 0 } else { self.art(16.0) };
+                write(&row.name, page.x + indent);
+                // The figures end below each other.
+                for (words, end) in [(&row.loads, 0.68), (&row.dollars, 0.98)] {
+                    let w = self.skin.width(&self.board, Face::Body, words);
+                    write(words, page.x + (page.w as f64 * end) as i64 - w);
+                }
+            }
+        }
+        for placed in self.cargo_buttons() {
+            self.draw_control(frame, &placed, state);
+        }
+    }
+
+    /// The first row of the table over the pane that shows, of so many that fit.
+    pub(super) fn table_first(&self, rows: usize) -> usize {
+        let all = self.cargo_sheet().map_or(0, |sheet| sheet.rows.len());
+        self.cargo.table.min(all.saturating_sub(rows))
+    }
+
+    pub(super) fn scroll_table(&mut self, by: i32) {
+        let rows = self.table_rows();
+        let all = self.cargo_sheet().map_or(0, |sheet| sheet.rows.len());
+        self.cargo.table = self
+            .table_first(rows)
+            .saturating_add_signed(by as isize)
+            .min(all.saturating_sub(rows));
+    }
+
+    /// Whether the ledger is to be read from the session.
+    pub fn wants_ledger(&self) -> bool {
+        self.cargo.ledger
+    }
+
+    /// The arrows beside the table over the pane, where it has more rows than fit.
+    pub(super) fn table_buttons(&self) -> Vec<Placed> {
+        let (Some(sheet), Some(rect)) = (self.cargo_sheet(), self.cargo_rect()) else {
+            return Vec::new();
+        };
+        let rows = self.table_rows();
+        let first = self.table_first(rows);
+        let size = self.art(40.0);
+        let ways = [(-1, first > 0), (1, first + rows < sheet.rows.len())];
+        ways.into_iter()
+            .filter(|(_, there)| *there)
+            .map(|(by, _)| {
+                let control = Control::TableScroll(by * (rows as i32 - 1).max(1));
+                let pad = self.art(8.0);
+                Placed {
+                    control,
+                    rect: Rect {
+                        x: rect.right() - size - pad,
+                        y: if by < 0 {
+                            rect.y + pad
+                        } else {
+                            rect.bottom() - size - pad
+                        },
+                        w: size,
+                        h: size,
+                    },
+                    label: places::label(control).to_string(),
+                }
+            })
+            .collect()
+    }
+}

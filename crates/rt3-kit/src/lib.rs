@@ -47,6 +47,7 @@ pub mod cities;
 pub mod companies;
 pub mod dds;
 pub mod events;
+pub mod express;
 pub mod fixed;
 pub mod imb;
 pub mod locomotives;

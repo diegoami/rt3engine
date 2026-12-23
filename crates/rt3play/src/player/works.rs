@@ -264,6 +264,7 @@ impl Player {
         for index in others {
             if self.send(index, [town, there]) {
                 self.services[index].asked = Some((cargo.to_string(), 0.0));
+                self.tell(self.services[index].train, [town, there], cargo);
             }
         }
     }

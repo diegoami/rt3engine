@@ -14,8 +14,8 @@ use rt3_kit::{buildings, cellstate, cities, terrain, tiles, trade};
 
 use super::settle::{Class, Model, Settlement, Town, Trait};
 use super::{
-    settle, BuildingKind, Cargo, Freight, FreightError, FreightMap, Ground, Land, Placed, Recipe,
-    Special, CELL_UNITS, WARM_UP_YEARS,
+    settle, BuildingKind, Cargo, Draw, Freight, FreightError, FreightMap, Ground, Land, Placed,
+    Recipe, Special, CELL_UNITS, WARM_UP_YEARS,
 };
 use crate::world::WorldError;
 
@@ -36,6 +36,8 @@ pub struct Loaded {
     pub land: Land,
     pub settlement: Settlement,
     pub towns: Vec<Site>,
+    /// What each kind of building is to passengers, mail and troops.
+    pub draws: Vec<Draw>,
     /// What the map or the installation holds that the model could not use.
     pub missing: Vec<String>,
 }
@@ -45,6 +47,14 @@ impl Loaded {
     /// run.
     pub fn open(&self, seed: u64) -> Result<Freight, FreightError> {
         let mut freight = Freight::new(self.settled(seed), seed, WARM_UP_YEARS)?;
+        freight.warm_up();
+        Ok(freight)
+    }
+
+    /// [`Loaded::open`] with passengers, mail and troops.
+    pub fn open_with_express(&self, seed: u64) -> Result<Freight, FreightError> {
+        let mut freight = Freight::new(self.settled(seed), seed, WARM_UP_YEARS)?;
+        freight.let_travel(self.draws.clone(), seed);
         freight.warm_up();
         Ok(freight)
     }
@@ -143,6 +153,7 @@ pub fn load(map: &Path, home: &Path) -> Result<Loaded, WorldError> {
         cargo: &cargo,
         kinds: Vec::new(),
         traits: Vec::new(),
+        draws: Vec::new(),
         missing: &mut missing,
     };
     for industry in &industries {
@@ -168,7 +179,12 @@ pub fn load(map: &Path, home: &Path) -> Result<Loaded, WorldError> {
             kinds.add(industry, allowed, true);
         }
     }
-    let Kinds { kinds, traits, .. } = kinds;
+    let Kinds {
+        kinds,
+        traits,
+        draws,
+        ..
+    } = kinds;
     let kind = |name: &str| kinds.iter().position(|k| k.name.eq_ignore_ascii_case(name));
 
     let mut placed = Vec::new();
@@ -282,6 +298,7 @@ pub fn load(map: &Path, home: &Path) -> Result<Loaded, WorldError> {
         },
         land,
         towns: sites,
+        draws,
         missing,
     })
 }
@@ -296,6 +313,7 @@ struct Kinds<'a> {
     cargo: &'a [Cargo],
     kinds: Vec<BuildingKind>,
     traits: Vec<Traits>,
+    draws: Vec<Draw>,
     missing: &'a mut Vec<String>,
 }
 
@@ -316,6 +334,11 @@ impl Kinds<'_> {
             "recycling plant" => Special::Recycling,
             _ => Special::None,
         };
+        self.draws.push(Draw {
+            wants: industry.express.map(|[wants, _]| wants),
+            sends: industry.express.map(|[_, sends]| sends),
+            post: industry.support_kind == 3,
+        });
         self.traits.push(Traits {
             traits: Trait {
                 class: match industry.class {

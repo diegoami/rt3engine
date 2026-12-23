@@ -23,6 +23,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use engine::carriage::CargoChoice;
 use engine::session::{
     Refusal as OrderRefusal, SavedPositionBasis, Session, SessionOrder, SESSION_VERSION,
 };
@@ -68,7 +69,7 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 20] = [
+const BOOT_FIELDS: [&str; 21] = [
     "save",
     "save_sha256",
     "map",
@@ -82,6 +83,7 @@ const BOOT_FIELDS: [&str; 20] = [
     "industry",
     "market",
     "events",
+    "express",
     "months",
     "seed",
     "stations",
@@ -190,6 +192,8 @@ pub enum Refusal {
     UndoRefused(String),
     /// The engine refused a `RetireTrain`.
     RetireRefused(String),
+    /// The engine refused a `ChooseCargo`.
+    CargoRefused(String),
     /// The engine refused a `BuyAccess`.
     AccessRefused(String),
     /// The engine refused an order for an industry.
@@ -218,6 +222,7 @@ impl fmt::Display for Refusal {
             Refusal::BuyRefused(detail) => ("BuyRefused", detail),
             Refusal::UndoRefused(detail) => ("UndoRefused", detail),
             Refusal::RetireRefused(detail) => ("RetireRefused", detail),
+            Refusal::CargoRefused(detail) => ("CargoRefused", detail),
             Refusal::AccessRefused(detail) => ("AccessRefused", detail),
             Refusal::IndustryRefused(detail) => ("IndustryRefused", detail),
             Refusal::ChoiceRefused(detail) => ("ChoiceRefused", detail),
@@ -619,7 +624,9 @@ enum BootSource {
     /// `territories` the company builds where it has the rights. With `industry`
     /// it can own the map's and build its own; with `market` it pays the original's
     /// prices and buys the locomotives of the date. With `events` it is told the
-    /// map's news, asked its choices, and changed by what its events do.
+    /// map's news, asked its choices, and changed by what its events do. With
+    /// `express` passengers, mail and troops travel, and a train can be told what to
+    /// take on.
     Map {
         name: String,
         sha256: String,
@@ -632,6 +639,7 @@ enum BootSource {
         industry: bool,
         market: bool,
         events: bool,
+        express: bool,
     },
 }
 
@@ -715,6 +723,7 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
             industry,
             market,
             events,
+            express,
         } => {
             value["boot"]["map"] = json!(name);
             value["boot"]["map_sha256"] = json!(sha256);
@@ -753,6 +762,10 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
             // Absent where a choice is never asked and most effects pass.
             if *events {
                 value["boot"]["events"] = json!(engine::effects::EVENTS_VERSION);
+            }
+            // Absent where trains carry goods alone.
+            if *express {
+                value["boot"]["express"] = json!(engine::carriage::EXPRESS_VERSION);
             }
         }
     }
@@ -937,11 +950,12 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 "industry",
                 "market",
                 "events",
+                "express",
             ];
             if map_only.iter().any(|field| boot.contains_key(*field)) {
                 return Err(corrupt(format!(
                     "{what} has a map digest, costs, rules, bridges, freight, trains, \
-                     territories, industry, a market or events and no map"
+                     territories, industry, a market, events or express and no map"
                 )));
             }
             BootSource::Save {
@@ -997,6 +1011,8 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                     .is_some(),
                 market: versioned("market", u64::from(engine::market::MARKET_VERSION))?.is_some(),
                 events: versioned("events", u64::from(engine::effects::EVENTS_VERSION))?.is_some(),
+                express: versioned("express", u64::from(engine::carriage::EXPRESS_VERSION))?
+                    .is_some(),
             }
         }
         _ => {
@@ -1119,6 +1135,19 @@ fn order_json(order: &SessionOrder) -> Value {
         }
         SessionOrder::RemoveLastBuild => json!({"remove-last-build": {}}),
         SessionOrder::RetireTrain { train } => json!({"retire-train": {"train": train}}),
+        SessionOrder::ChooseCargo {
+            train,
+            station,
+            cargo,
+        } => {
+            let cargo = match cargo {
+                CargoChoice::AsItComes => json!("any"),
+                CargoChoice::Goods => json!("goods"),
+                CargoChoice::Express => json!("express"),
+                CargoChoice::Named(names) => json!(names),
+            };
+            json!({"choose-cargo": {"cargo": cargo, "station": station, "train": train}})
+        }
         SessionOrder::BuyAccess { territory } => {
             json!({"buy-access": {"territory": territory}})
         }
@@ -1370,6 +1399,31 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
             };
             Ok(SessionOrder::RetireTrain {
                 train: whole(train, "train")?,
+            })
+        }
+        "choose-cargo" => {
+            let [cargo, station, train] =
+                members(fields, &["cargo", "station", "train"], name)?[..]
+            else {
+                unreachable!("three members")
+            };
+            Ok(SessionOrder::ChooseCargo {
+                train: whole(train, "train")?,
+                station: match station {
+                    Value::Null => None,
+                    station => Some(whole(station, "station")?),
+                },
+                cargo: match cargo.as_str() {
+                    Some("any") => CargoChoice::AsItComes,
+                    Some("goods") => CargoChoice::Goods,
+                    Some("express") => CargoChoice::Express,
+                    Some(other) => {
+                        return Err(format!(
+                            "bad cargo {other:?}: any, goods, express or a list of names"
+                        ))
+                    }
+                    None => CargoChoice::Named(strings(cargo, "cargo")?),
+                },
             })
         }
         "buy-access" => {
@@ -1828,6 +1882,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
             industry,
             market,
             events,
+            express,
         } => {
             let bytes = read_map(&root, name)?;
             let digest = digest_hex(&bytes);
@@ -1853,6 +1908,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
                     industry: *industry,
                     market: *market,
                     events: *events,
+                    express: *express,
                 },
             )
             .map_err(|failure| match failure {
@@ -2103,6 +2159,7 @@ fn new_map_game(
             industry: whole,
             market: whole,
             events: whole,
+            express: whole,
         },
         inputs: BootInputs {
             months,
@@ -2242,6 +2299,7 @@ fn order_refusal(refusal: OrderRefusal) -> Refusal {
         OrderRefusal::Buy(refusal) => Refusal::BuyRefused(format!("{refusal:?}")),
         OrderRefusal::Undo(refusal) => Refusal::UndoRefused(format!("{refusal:?}")),
         OrderRefusal::Retire(refusal) => Refusal::RetireRefused(format!("{refusal:?}")),
+        OrderRefusal::Cargo(refusal) => Refusal::CargoRefused(format!("{refusal:?}")),
         OrderRefusal::Industry(refusal) => {
             Refusal::IndustryRefused(format!("{}: {refusal:?}", refusal.name()))
         }
@@ -3109,6 +3167,21 @@ mod tests {
             },
             SessionOrder::RemoveLastBuild,
             SessionOrder::RetireTrain { train: 3 },
+            SessionOrder::ChooseCargo {
+                train: 3,
+                station: Some(1_000_001),
+                cargo: CargoChoice::Named(vec!["Meat".to_string(), "Goods".to_string()]),
+            },
+            SessionOrder::ChooseCargo {
+                train: 3,
+                station: None,
+                cargo: CargoChoice::Named(Vec::new()),
+            },
+            SessionOrder::ChooseCargo {
+                train: 3,
+                station: None,
+                cargo: CargoChoice::Goods,
+            },
             SessionOrder::BuyAccess { territory: 2 },
             SessionOrder::BuyIndustry { works: 41 },
             SessionOrder::SellIndustry { works: 41 },
@@ -3294,6 +3367,22 @@ mod tests {
             (
                 SessionOrder::RetireTrain { train: 2 },
                 r#"{"retire-train":{"train":2}}"#,
+            ),
+            (
+                SessionOrder::ChooseCargo {
+                    train: 2,
+                    station: Some(1_000_000),
+                    cargo: CargoChoice::Named(vec!["Meat".to_string()]),
+                },
+                r#"{"choose-cargo":{"cargo":["Meat"],"station":1000000,"train":2}}"#,
+            ),
+            (
+                SessionOrder::ChooseCargo {
+                    train: 2,
+                    station: None,
+                    cargo: CargoChoice::AsItComes,
+                },
+                r#"{"choose-cargo":{"cargo":"any","station":null,"train":2}}"#,
             ),
             (
                 SessionOrder::BuyAccess { territory: 2 },

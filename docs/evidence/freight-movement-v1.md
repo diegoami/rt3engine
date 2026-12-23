@@ -56,7 +56,7 @@ river when at least 2 are of class 2, 4 or 5.
 `0x0042c960` is the price every other part of the game sees: `price × 16`
 times two scenario percentages, one general and one for the cargo. A cell
 starts at the cargo's base price (`.cty +24`). Passengers, mail and troops are
-excluded from everything below.
+excluded from everything below: they have rules of their own ([express-v1.md](express-v1.md)).
 
 ## When it runs
 

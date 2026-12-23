@@ -107,6 +107,7 @@ pub fn poll(
     chrome.set_findable(host.findable());
     chrome.set_tool(host.core().tool());
     chrome.set_activity(&host.tool_panel());
+    host.read_ledger(chrome.wants_ledger());
     chrome.set_railway(host.railway(), host.inspected());
     let mut state = host.chrome_state(clock.paused());
     state.speed = clock.speed();

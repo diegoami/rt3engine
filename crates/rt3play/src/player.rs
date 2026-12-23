@@ -10,8 +10,8 @@
 //!   built. It learns a town's prices as a person can: it builds a station there,
 //!   reads its list and takes it back, which costs nothing;
 //! - what a line would cost before it is laid (the Route button's way);
-//! - what each train brought on its last trips.
-//!
+//! - what each train brought on its last trips;
+//! - who waits at a station for which town, and what they pay (#399);
 //! - what an industry earned and costs, and what can be built (#393,
 //!   `player/works.rs`).
 //!
@@ -21,7 +21,8 @@
 //!
 //! The strategy, in short: lay the line that should pay its cost back soonest,
 //! put a train on it, repeat with what comes in; put more trains on track that
-//! has goods left; send trains that earn little elsewhere; keep money for what
+//! has goods left; tell a train that is sent for a cargo to take nothing else where that
+//! is loaded; send trains that earn little elsewhere; keep money for what
 //! the goal asks as its date comes near; buy industry with what no line wants, and
 //! build what the goal asks for where too little is made; stop building where cash is the goal
 //! and a line could not pay for itself in time.
@@ -32,7 +33,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use engine::bridge::SUSPENSION_YEAR;
-use engine::carriage::Goods;
+use engine::carriage::{CargoChoice, Goods};
 use engine::market::Offer;
 use engine::prices::Prices;
 use engine::rules::{Standing, Verdict};
@@ -57,6 +58,8 @@ const MONTHS: u32 = 1_200;
 pub const MOST_TRAINS: usize = 60;
 /// What a further train on track that is there should bring in a year.
 const WORTH_A_TRAIN: f64 = 40_000.0;
+/// What the easy level multiplies a gain by.
+const EASY: f64 = 1.37;
 
 /// What the player buys, where it is not what the window sells at its price.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -83,6 +86,8 @@ pub struct Year {
     pub loads: f64,
     /// Of trains and of industry.
     pub revenue: f64,
+    /// Of the revenue, what passengers, mail and troops paid.
+    pub express: f64,
     /// Of the revenue, what the company's industry earned.
     pub industry: f64,
     /// Running costs and upkeep of this year.
@@ -116,13 +121,24 @@ impl Play {
     }
 }
 
+/// Passengers, mail or troops of a town that want to go to another.
+#[derive(Debug, Clone)]
+struct Heading {
+    cargo: String,
+    to: usize,
+    loads: f64,
+    /// Dollars a load for the whole way.
+    fare: f64,
+}
+
 /// A town as the player knows it.
 #[derive(Debug, Clone)]
 struct Town {
     name: String,
     at: [f64; 2],
-    /// Its goods when they were looked at last.
+    /// Its goods when they were looked at last, and who waited there for a train.
     goods: Vec<Goods>,
+    travellers: Vec<Heading>,
     /// The player's station, by its id.
     station: Option<usize>,
     /// No station can stand here.
@@ -139,7 +155,8 @@ struct Service {
     since: u64,
     earned: Vec<(u64, f64)>,
     /// It hauls a cargo the goal asks for, and so many loads a year of it, as far
-    /// as was seen.
+    /// as was seen. Where that is loaded it takes nothing else, in a game where a
+    /// train can be told so.
     asked: Option<(String, f64)>,
 }
 
@@ -269,33 +286,46 @@ fn regions(session: &Session) -> Vec<(String, [f64; 2])> {
         .collect()
 }
 
-/// What a train of so many cars takes on at one place for another, and what it
-/// gains, before the easy level's factor: the dearest gains first, as the
-/// loading does it.
-fn load(from: &[Goods], to: &[Goods], cars: usize, asked: Option<&str>) -> (f64, f64) {
+/// So much of a cargo that gains so many dollars a load by a trip.
+#[derive(Debug, Clone, PartialEq)]
+struct Lot<'a> {
+    cargo: &'a str,
+    gain: f64,
+    loads: f64,
+}
+
+/// The goods at one place that are worth more at another.
+fn lots<'a>(from: &'a [Goods], to: &[Goods]) -> Vec<Lot<'a>> {
     let there: BTreeMap<&str, i32> = to
         .iter()
         .map(|one| (one.cargo.as_str(), one.price))
         .collect();
-    let mut found: Vec<(f64, f64, &str)> = from
-        .iter()
-        .filter_map(|one| {
-            let gain = f64::from(there.get(one.cargo.as_str())? - one.price);
-            (gain > 1_500.0 && one.loads >= 0.5).then_some((gain, one.loads, one.cargo.as_str()))
+    let gains = from.iter().filter_map(|one| {
+        let gain = f64::from(there.get(one.cargo.as_str())? - one.price);
+        (gain > 1_500.0 && one.loads >= 0.5).then_some(Lot {
+            cargo: &one.cargo,
+            gain,
+            loads: one.loads,
         })
-        .collect();
+    });
+    gains.collect()
+}
+
+/// What a train of so many cars takes on of what there is, and what it gains, before
+/// the easy level's factor: the dearest gains first, as the loading does it.
+fn load(mut found: Vec<Lot>, cars: usize, asked: Option<&str>) -> (f64, f64) {
     let (mut value, mut loads) = (0.0, 0.0);
     for _ in 0..cars {
-        let worth = |one: &(f64, f64, &str)| one.0 * one.1.min(1.0);
-        let best = found.iter_mut().filter(|one| one.1 >= 0.5);
-        let Some(best) = best.max_by(|a, b| worth(a).total_cmp(&worth(b)).then(b.2.cmp(a.2)))
-        else {
+        let worth = |one: &Lot| one.gain * one.loads.min(1.0);
+        let best = found.iter_mut().filter(|one| one.loads >= 0.5);
+        let best = best.max_by(|a, b| worth(a).total_cmp(&worth(b)).then(b.cargo.cmp(a.cargo)));
+        let Some(best) = best else {
             break;
         };
-        let taken = best.1.min(1.0);
-        value += best.0 * taken;
-        best.1 -= taken;
-        if asked == Some(best.2) {
+        let taken = best.loads.min(1.0);
+        value += best.gain * taken;
+        best.loads -= taken;
+        if asked == Some(best.cargo) {
             loads += taken;
         }
     }
@@ -308,6 +338,7 @@ impl Player {
             name: name.to_string(),
             at,
             goods: Vec::new(),
+            travellers: Vec::new(),
             station: None,
             shut: false,
             closed: None,
@@ -433,7 +464,12 @@ impl Player {
 
     fn close(&self, year: i32, from: [f64; 5], to: [f64; 5]) -> Year {
         let session = &self.session;
+        let takings = session.takings();
+        let lines = takings.iter().filter(|one| one.year == year);
+        let express = lines.flat_map(|one| &one.lines);
+        let express = express.filter(|line| session.is_express(&line.cargo));
         Year {
+            express: express.map(|line| line.dollars).sum(),
             year,
             cash: session.player().cash,
             book_value: session.assets().book_value(),
@@ -563,8 +599,21 @@ impl Player {
             .expect("it was built")
             .id;
         self.towns[town].station = Some(id);
-        self.towns[town].goods = self.session.goods(id);
+        self.read_lists(town, id);
         true
+    }
+
+    fn read_lists(&mut self, town: usize, id: usize) {
+        self.towns[town].goods = self.session.goods(id);
+        let headings = self.session.travellers(id).into_iter().filter_map(|one| {
+            Some(Heading {
+                to: self.town(&one.to).filter(|to| *to != town)?,
+                cargo: one.cargo,
+                loads: one.loads,
+                fare: one.fare,
+            })
+        });
+        self.towns[town].travellers = headings.collect();
     }
 
     /// Takes back the last thing built.
@@ -679,7 +728,7 @@ impl Player {
     fn look_at_stations(&mut self) {
         for town in 0..self.towns.len() {
             if let Some(id) = self.towns[town].station {
-                self.towns[town].goods = self.session.goods(id);
+                self.read_lists(town, id);
             }
         }
     }
@@ -736,11 +785,20 @@ impl Player {
     /// as often as it can go in a year. The goods run short after a time, which
     /// `lasting` allows for.
     fn plan(&self, ends: [usize; 2], chains: &[Option<usize>], asked: Option<&str>) -> Plan {
-        const EASY: f64 = 1.37;
         let [a, b] = ends.map(|town| &self.towns[town]);
         let cars = self.cars();
-        let (there, loads_there) = load(&a.goods, &b.goods, cars, asked);
-        let (back, loads_back) = load(&b.goods, &a.goods, cars, asked);
+        // Where the cargo that is asked for is, the train takes that alone.
+        let told = asked.filter(|_| self.session.has_express());
+        let told = told.and_then(|cargo| Some((self.source(ends, chains, cargo)?, cargo)));
+        let way = |from: usize, to: usize| {
+            let mut lots = self.lots([from, to], chains);
+            if let Some((_, cargo)) = told.filter(|(source, _)| *source == from) {
+                lots.retain(|lot| lot.cargo == cargo);
+            }
+            load(lots, cars, asked)
+        };
+        let (there, loads_there) = way(ends[0], ends[1]);
+        let (back, loads_back) = way(ends[1], ends[0]);
         let joined = chains[ends[0]].is_some() && chains[ends[0]] == chains[ends[1]];
         let length = distance(a.at, b.at) * if joined { 1.3 } else { 1.15 };
         let same = |one: &&Service| one.ends == ends || one.ends == [ends[1], ends[0]];
@@ -779,6 +837,48 @@ impl Player {
             engine,
             price,
         }
+    }
+
+    /// What a train from one town finds for another: the goods that gain, and those who
+    /// want to go there or on from there, for the part of their way that it is.
+    fn lots(&self, [from, to]: [usize; 2], chains: &[Option<usize>]) -> Vec<Lot<'_>> {
+        let mut found = lots(&self.towns[from].goods, &self.towns[to].goods);
+        let here = &self.towns[from];
+        let mut kinds: BTreeMap<&str, (f64, f64)> = BTreeMap::new();
+        for one in &here.travellers {
+            let end = one.to;
+            let onward = end != to;
+            if onward && (chains[to].is_none() || chains[to] != chains[end]) {
+                continue;
+            }
+            let (leg, rest) = (self.away([from, to]), self.away([to, end]));
+            if onward && rest >= self.away([from, end]) {
+                continue;
+            }
+            let part = leg / (leg + rest).max(1.0);
+            let sum = kinds.entry(one.cargo.as_str()).or_default();
+            sum.0 += one.loads;
+            sum.1 += one.loads * one.fare * part / EASY;
+        }
+        let kinds = kinds.into_iter().filter(|(_, (loads, _))| *loads >= 0.5);
+        found.extend(kinds.map(|(cargo, (loads, sum))| Lot {
+            cargo,
+            gain: sum / loads,
+            loads,
+        }));
+        found
+    }
+
+    /// The end of a line where more of a cargo waits that gains by the way to the other.
+    fn source(&self, ends: [usize; 2], chains: &[Option<usize>], cargo: &str) -> Option<usize> {
+        let there = |from: usize, to: usize| {
+            let lots = self.lots([from, to], chains);
+            let found = lots.iter().find(|lot| lot.cargo == cargo);
+            found.map_or(0.0, |lot| lot.loads)
+        };
+        let found = [there(ends[0], ends[1]), there(ends[1], ends[0])];
+        let source = usize::from(found[1] > found[0]);
+        (found[source] > 0.0).then_some(ends[source])
     }
 
     /// The ticks a train takes there and back: it gathers and loses 2 units a
@@ -905,16 +1005,59 @@ impl Player {
             ends,
             since: self.session.tick(),
             earned: Vec::new(),
-            asked,
+            asked: asked.clone(),
         });
-        self.send(self.services.len() - 1, ends)
+        let sent = self.send(self.services.len() - 1, ends);
+        if let Some((cargo, _)) = asked.filter(|_| sent) {
+            self.tell(train, ends, &cargo);
+        }
+        sent
+    }
+
+    /// Tells a train to take a cargo alone where it is found, and anything on its way
+    /// back.
+    fn tell(&mut self, train: usize, ends: [usize; 2], cargo: &str) {
+        if !self.session.has_express() {
+            return;
+        }
+        let source = self.source(ends, &self.chains(), cargo);
+        let Some(station) = source.and_then(|town| self.towns[town].station) else {
+            return;
+        };
+        let _ = self.order(SessionOrder::ChooseCargo {
+            train,
+            station: Some(station),
+            cargo: CargoChoice::Named(vec![cargo.to_string()]),
+        });
+    }
+
+    /// What the goal asked for is there: its trains take again what gains most.
+    fn let_go(&mut self, cargo: &str) {
+        let mut free = Vec::new();
+        for service in &mut self.services {
+            if service.asked.as_ref().is_some_and(|asked| asked.0 == cargo) {
+                service.asked = None;
+                free.push(service.train);
+            }
+        }
+        if !self.session.has_express() {
+            return;
+        }
+        for train in free {
+            let _ = self.order(SessionOrder::ChooseCargo {
+                train,
+                station: None,
+                cargo: CargoChoice::AsItComes,
+            });
+        }
     }
 
     fn send(&mut self, service: usize, ends: [usize; 2]) -> bool {
         // It starts where the dearer load is.
-        let [a, b] = ends.map(|town| &self.towns[town]);
-        let gain = |from: &Town, to: &Town| load(&from.goods, &to.goods, self.cars(), None).0;
-        let ends = if gain(a, b) >= gain(b, a) {
+        let chains = self.chains();
+        let gain =
+            |from: usize, to: usize| load(self.lots([from, to], &chains), self.cars(), None).0;
+        let ends = if gain(ends[0], ends[1]) >= gain(ends[1], ends[0]) {
             ends
         } else {
             [ends[1], ends[0]]
@@ -1081,6 +1224,7 @@ impl Player {
         let early = self.session.month() < 36 && left > 12.0;
         for (index, want) in goal.wants.iter().enumerate() {
             if want.done {
+                self.release(goal, index);
                 continue;
             }
             match &want.what {
@@ -1108,6 +1252,21 @@ impl Player {
             }
         }
         keep
+    }
+
+    /// Lets the trains for a cargo go once no part of the goal asks for it any more.
+    fn release(&mut self, goal: &Goal, index: usize) {
+        let asks = |want: &Want| match &want.what {
+            What::Loads { cargo, .. } => cargo.clone(),
+            _ => None,
+        };
+        let Some(cargo) = asks(&goal.wants[index]).filter(|_| self.session.has_express()) else {
+            return;
+        };
+        let mut others = goal.wants.iter().filter(|want| !want.done);
+        if !others.any(|want| asks(want).as_ref() == Some(&cargo)) {
+            self.let_go(&cargo);
+        }
     }
 
     fn town(&self, name: &str) -> Option<usize> {
