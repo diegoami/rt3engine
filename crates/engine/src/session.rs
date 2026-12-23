@@ -9,9 +9,9 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
-use rt3_kit::events::kind::{Haul, Measure, Period};
+use rt3_kit::events::kind::{Action, Haul, Measure, Period};
 use rt3_kit::events::scenario::Trigger;
 use rt3_kit::rail::{
     resolved_train_routes, station_links, station_name, ResolvedTrainDestination, TrackGraph,
@@ -27,6 +27,9 @@ use crate::orders::clean_name;
 use crate::prices::{afford, Funds, Prices, Shortfall};
 use crate::rules::{self, Facts, Party, Question, Rules, Standing, Verdict};
 use crate::schedule::{Consist, Schedule, Station, Stop, Train, DEFAULT_DWELL_TICKS};
+use crate::territory::{
+    piece_middles, AccessRefusal, NoRights, Rights, Territories, Territory, Way,
+};
 use crate::track::{
     check_station, check_station_on_track, check_trackside_station, station_points,
     station_polygon, BuildTrackPath, Chain, ChainPoint, Footprint, Join, Network, OpenWater,
@@ -336,11 +339,22 @@ pub struct Session {
     /// that follows. `None` where a purchase replaces the one train, whose state
     /// is then in the `player_` fields.
     fleet: Option<Fleet>,
+    /// The map's territories and where the company may build, in a game that has
+    /// them: a boot input and the state that follows. `None` where anybody
+    /// builds anywhere.
+    land: Option<Land>,
     /// How far the player's one train and the competitor's came in the last
     /// tick, and the player's trip that ended in it: views for a client that
     /// draws between the ticks. Not in the digest.
     moved: [f64; 2],
     ended: Option<Train>,
+}
+
+/// The map's territories, and the company's rights by their ids.
+#[derive(Debug, Clone)]
+struct Land {
+    map: Arc<Territories>,
+    access: Vec<bool>,
 }
 
 /// What a session started from a map declares (milestone 10, claim C4,
@@ -511,8 +525,8 @@ pub struct ScenarioRules {
 }
 
 /// The version of the facts a new game is judged by: 2 since the company's
-/// accounts, 3 since the loads it hauls.
-pub const RULES_VERSION: u32 = 3;
+/// accounts, 3 since the loads it hauls, 4 since territories.
+pub const RULES_VERSION: u32 = 4;
 
 /// Whether a game started with a version's facts can give a measure. A rule
 /// that needs another cannot be answered, and says so.
@@ -528,10 +542,27 @@ fn measured(measure: Measure, version: u32) -> bool {
         | Measure::CompanyRevenue(Period::LifeToDate)
         | Measure::CompanyProfit(Period::LifeToDate) => version >= 2,
         Measure::CompanyCitiesConnected => version >= 3,
-        // By territory they are not counted yet.
         Measure::Loads(Haul::Game | Haul::Company, _)
         | Measure::CargoLoads(Haul::Game | Haul::Company, _, _) => version >= 3,
+        // The rest are by territory.
+        Measure::Loads(..)
+        | Measure::CargoLoads(..)
+        | Measure::TerritoryRevenue(..)
+        | Measure::CompanyHasAccess
+        | Measure::TerritoryToTerritory { .. }
+        | Measure::TerritoryToCity { .. } => version >= 4,
         _ => false,
+    }
+}
+
+/// The end of a haul that a measure by territory counts at; `None` for one of
+/// the whole game or company. The company is the only one, so what it hauled is
+/// what anybody did.
+fn way(haul: Haul) -> Option<Way> {
+    match haul {
+        Haul::Game | Haul::Company => None,
+        Haul::ToTerritory | Haul::ToTerritoryByCompany => Some(Way::To),
+        Haul::FromTerritory | Haul::FromTerritoryByCompany => Some(Way::From),
     }
 }
 
@@ -592,12 +623,62 @@ impl Facts for At<'_> {
                 (self.session.player.revenue - self.session.player.costs) as i64
             }
             // The player's company is the only one, so the game's are its own.
-            Measure::Loads(_, period) => self.session.hauled(None, period)? as i64,
-            Measure::CargoLoads(_, period, _) => {
-                self.session.hauled(Some(question.cargo?), period)? as i64
+            Measure::Loads(haul, period) => self.loads(question, haul, None, period)?,
+            Measure::CargoLoads(haul, period, _) => {
+                self.loads(question, haul, Some(question.cargo?), period)?
+            }
+            Measure::TerritoryRevenue(haul, period) => {
+                let territory = question.subject.territory?;
+                self.session.paid_by(territory, way(haul)?, period)? as i64
+            }
+            Measure::CompanyHasAccess => {
+                i64::from(self.session.has_access(question.subject.territory?)?)
+            }
+            // One end is the territory tested, the other the first place.
+            Measure::TerritoryToTerritory { .. } => {
+                let (one, other) = (question.subject.territory?, question.places[0]);
+                let session = self.session;
+                session.land.as_ref()?;
+                // Not with itself, whatever is built in it.
+                let joined = one != other
+                    && session.stations_joined(
+                        |station| session.stands_in(station, one),
+                        |station| session.stands_in(station, other),
+                    );
+                i64::from(joined)
+            }
+            Measure::TerritoryToCity { .. } => {
+                let (territory, city) = (question.subject.territory?, question.places[0]);
+                let city = self.cities.get(&city)?;
+                let session = self.session;
+                session.land.as_ref()?;
+                i64::from(session.stations_joined(
+                    |station| session.stands_in(station, territory),
+                    |station| station.serves.contains(city),
+                ))
             }
             _ => 1,
         })
+    }
+}
+
+impl At<'_> {
+    /// Loads as a measure counts them, whole ones.
+    fn loads(
+        &self,
+        question: &Question,
+        haul: Haul,
+        cargo: Option<&[u8]>,
+        period: Period,
+    ) -> Option<i64> {
+        let loads = match way(haul) {
+            None => self.session.hauled(cargo, period)?,
+            Some(way) => {
+                let territory = question.subject.territory?;
+                self.session.hauled_by(territory, way, cargo, period)?
+            }
+        };
+        Some(loads as i64)
     }
 }
 
@@ -708,6 +789,8 @@ pub enum SessionOrder {
     /// Retires a train, in a game with several: it goes with what it carries,
     /// and its value leaves the books. Nothing is paid back for it.
     RetireTrain { train: usize },
+    /// Buys the right to build and run trains in a territory, for good.
+    BuyAccess { territory: i32 },
     /// Removes the last path still in the network (design section 4,
     /// *Laying track*, item 5): an order, not a truncation of the log. If
     /// the player has no route, the route and trip the build cleared come
@@ -743,6 +826,7 @@ impl SessionOrder {
             }
             SessionOrder::RemoveLastBuild => "remove-last-build".to_string(),
             SessionOrder::RetireTrain { train } => format!("retire-train {train}"),
+            SessionOrder::BuyAccess { territory } => format!("buy-access {territory}"),
             SessionOrder::BuildStationOnTrack { path, at, flipped } => {
                 format!(
                     "build-station-on-track {path} {} {} {flipped}",
@@ -889,6 +973,8 @@ pub enum Refusal {
     Station(StationRefusal),
     /// `RetireTrain` was refused, for the named reason.
     Retire(RetireRefusal),
+    /// `BuyAccess` was refused, for the named reason.
+    Access(AccessRefusal),
 }
 
 impl Refusal {
@@ -903,6 +989,7 @@ impl Refusal {
             Refusal::Buy(reason) => reason.name(),
             Refusal::Station(reason) => reason.name(),
             Refusal::Retire(reason) => reason.name(),
+            Refusal::Access(reason) => reason.name(),
         }
     }
 }
@@ -1001,6 +1088,8 @@ pub enum DispatchRefusal {
     StopsOnDifferentChains { station: usize },
     /// Stop `index` is at the same point as the stop before it.
     RepeatedStop { index: usize },
+    /// The way runs through a territory the company has no rights in.
+    NoRights(NoRights),
 }
 
 impl DispatchRefusal {
@@ -1012,6 +1101,7 @@ impl DispatchRefusal {
             DispatchRefusal::StopNotOnChain { .. } => "StopNotOnChain",
             DispatchRefusal::StopsOnDifferentChains { .. } => "StopsOnDifferentChains",
             DispatchRefusal::RepeatedStop { .. } => "RepeatedStop",
+            DispatchRefusal::NoRights(_) => "TrainNoRights",
         }
     }
 }
@@ -1124,6 +1214,7 @@ impl Session {
             receipts: Vec::new(),
             carriage: None,
             fleet: None,
+            land: None,
             moved: [0.0; 2],
             ended: None,
         })
@@ -1188,6 +1279,7 @@ impl Session {
             receipts: Vec::new(),
             carriage: None,
             fleet: None,
+            land: None,
             moved: [0.0; 2],
             ended: None,
         })
@@ -1251,9 +1343,21 @@ impl Session {
     pub fn can_judge(&self, verdict: Verdict) -> bool {
         self.scenario.as_ref().is_some_and(|scenario| {
             let known = |measure, cargo: Option<&[u8]>| {
+                let ever = Period::LifeToDate;
                 measured(measure, scenario.version)
-                    && (!matches!(measure, Measure::Loads(..) | Measure::CargoLoads(..))
-                        || self.hauled(cargo, Period::LifeToDate).is_some())
+                    && match measure {
+                        Measure::Loads(haul, _) | Measure::CargoLoads(haul, ..) => {
+                            match way(haul) {
+                                None => self.hauled(cargo, ever).is_some(),
+                                Some(way) => self.hauled_by(0, way, cargo, ever).is_some(),
+                            }
+                        }
+                        Measure::TerritoryRevenue(..) => self.paid_by(0, Way::To, ever).is_some(),
+                        Measure::CompanyHasAccess
+                        | Measure::TerritoryToTerritory { .. }
+                        | Measure::TerritoryToCity { .. } => self.land.is_some(),
+                        _ => true,
+                    }
             };
             scenario.rules.answerable(verdict, known)
         })
@@ -1279,19 +1383,33 @@ impl Session {
     /// Whether two different stations, one serving each city, hang together
     /// by track (`0x004815d0`): no train is needed.
     pub fn cities_joined(&self, from: &str, to: &str) -> bool {
+        let serves = |station: &BuiltStation, city: &str| station.serves.iter().any(|s| s == city);
+        self.stations_joined(
+            |station| serves(station, from),
+            |station| serves(station, to),
+        )
+    }
+
+    /// Whether a station of the one kind hangs together by track with another
+    /// one, of the other kind.
+    fn stations_joined(
+        &self,
+        from: impl Fn(&BuiltStation) -> bool,
+        to: impl Fn(&BuiltStation) -> bool,
+    ) -> bool {
         let places = self.station_places();
-        let chains = |city: &str| -> Vec<(usize, usize)> {
+        let chains = |of: &dyn Fn(&BuiltStation) -> bool| -> Vec<(usize, usize)> {
             self.stations
                 .iter()
-                .filter(|station| station.serves.iter().any(|name| name == city))
+                .filter(|station| of(station))
                 .filter_map(|station| {
                     let place = places.iter().find(|place| place.station == station.id)?;
                     Some((station.id, place.chain))
                 })
                 .collect()
         };
-        let to = chains(to);
-        chains(from)
+        let to = chains(&to);
+        chains(&from)
             .iter()
             .any(|(a, chain)| to.iter().any(|(b, other)| a != b && chain == other))
     }
@@ -1322,14 +1440,19 @@ impl Session {
 
     fn start_rules(&mut self) {
         self.rules_state = rules::State::default();
+        if let Some(land) = &mut self.land {
+            land.access = land.map.at_the_founding();
+        }
         let date = self.date();
         for trigger in [Trigger::ScenarioStart, Trigger::CompanyStarted] {
             self.judge(trigger, date);
         }
     }
 
-    /// Evaluates the rules of a moment, whose date is `date`. What an event
-    /// changes beyond the rules' own variables is not applied yet.
+    /// Evaluates the rules of a moment, whose date is `date`. Of what an event
+    /// changes beyond the rules' own variables, the right to a territory is
+    /// given or taken once the moment is over (`0x00431b20`, effect 3), in a game
+    /// that has territories. The rest is not applied yet.
     fn judge(&mut self, trigger: Trigger, date: Option<ScenarioDate>) {
         if self.outcome != Outcome::Pending {
             return;
@@ -1347,7 +1470,29 @@ impl Session {
             start: start.year,
             date,
         };
-        scenario.rules.evaluate(trigger, &facts, &mut state);
+        let fired = scenario.rules.evaluate(trigger, &facts, &mut state);
+        if let Some(land) = self.land.as_mut().filter(|_| scenario.version >= 4) {
+            for change in fired.iter().flat_map(|event| &event.changes) {
+                let ends = change.lasts.is_some();
+                let (Action::TerritoryAccess, Some(_), Some(territory), false) = (
+                    change.action,
+                    change.subject.company,
+                    change.subject.territory,
+                    ends,
+                ) else {
+                    continue;
+                };
+                // Declared: a right that only a choice would give back is not
+                // taken, or the scenario could not be won.
+                if change.value == 0 && scenario.rules.given_by_choice(territory) {
+                    continue;
+                }
+                let held = usize::try_from(territory).ok();
+                if let Some(held) = held.and_then(|id| land.access.get_mut(id)) {
+                    *held = change.value != 0;
+                }
+            }
+        }
         self.outcome = match state.verdict() {
             None => Outcome::Pending,
             Some(Verdict::Lost) => Outcome::Lost { date },
@@ -1742,7 +1887,102 @@ impl Session {
                 .as_ref()
                 .zip(self.date())
                 .map(|(open, date)| (open, date.year)),
+            rights: self.rights(),
         }
+    }
+
+    /// Gives the game its map's territories ([`crate::territory`]), a boot
+    /// input: on a map start, before any order, or `None`. The company starts
+    /// with the rights in every open one, and what it hauls is counted by them.
+    pub fn with_territories(mut self, map: Territories) -> Option<Session> {
+        self.start?;
+        if !self.orders.is_empty() || self.tick != 0 {
+            return None;
+        }
+        let map = Arc::new(map);
+        self.land = Some(Land {
+            access: map.at_the_founding(),
+            map,
+        });
+        self.count_by_territory();
+        self.boot_digest.take();
+        if self.scenario.is_some() {
+            // An event of the founding can give rights.
+            self.outcome = Outcome::Pending;
+            self.start_rules();
+        }
+        Some(self)
+    }
+
+    fn count_by_territory(&mut self) {
+        if let (Some(land), Some(carriage)) = (&self.land, &mut self.carriage) {
+            carriage.count_by(Arc::clone(&land.map));
+        }
+    }
+
+    /// The map's territories, in a game that has them.
+    pub fn territories(&self) -> Option<&Territories> {
+        self.land.as_ref().map(|land| &*land.map)
+    }
+
+    /// The company's rights over the map; `None` where it may build anywhere.
+    pub fn rights(&self) -> Option<Rights<'_>> {
+        self.land.as_ref().map(|land| Rights {
+            map: &land.map,
+            access: &land.access,
+            free: self.prices.is_none(),
+        })
+    }
+
+    /// Whether the company may build and run trains in a territory. `None` in a
+    /// game without territories.
+    pub fn has_access(&self, territory: i32) -> Option<bool> {
+        self.rights().map(|rights| rights.has(territory))
+    }
+
+    /// The territory a station stands in, as its loads are counted.
+    fn stands_in(&self, station: &BuiltStation, territory: i32) -> bool {
+        let map = self.territories();
+        map.and_then(|map| map.counted_at(station.at)) == Some(territory)
+    }
+
+    /// Checks a `BuyAccess` as [`Session::apply`] would, without applying it:
+    /// what it costs.
+    pub fn check_access(&self, territory: i32) -> Result<i64, AccessRefusal> {
+        let unknown = AccessRefusal::UnknownTerritory { territory };
+        let rights = self.rights().ok_or(unknown.clone())?;
+        let one: &Territory = rights.map.get(territory).ok_or(unknown)?;
+        let name = one.name.clone();
+        if rights.has(territory) {
+            return Err(AccessRefusal::HasAccess { name });
+        }
+        let Some(price) = rights.price(one) else {
+            return Err(AccessRefusal::NotForSale { name });
+        };
+        match afford(price as f64, self.player.cash) {
+            // Nothing is paid in a sandbox, whatever the cash there.
+            Err(short) if price > 0 => Err(AccessRefusal::TooExpensive { name, short }),
+            _ => Ok(price),
+        }
+    }
+
+    /// Loads hauled to or from a territory, as [`Session::hauled`] counts them:
+    /// from where the train stopped last and to where it arrived.
+    pub fn hauled_by(
+        &self,
+        territory: i32,
+        way: Way,
+        cargo: Option<&[u8]>,
+        period: Period,
+    ) -> Option<f64> {
+        let carriage = self.carriage.as_ref()?;
+        carriage.hauled_by(territory, way, cargo, period == Period::YearToDate)
+    }
+
+    /// What those loads were paid.
+    pub fn paid_by(&self, territory: i32, way: Way, period: Period) -> Option<f64> {
+        let carriage = self.carriage.as_ref()?;
+        carriage.revenue_by(territory, way, period == Period::YearToDate)
     }
 
     /// Makes the session a game with bridges ([`crate::bridge`]), a boot
@@ -1856,6 +2096,7 @@ impl Session {
             return None;
         }
         self.carriage = Some(Box::new(Carriage::new(opening, self.rules.ticks_per_month)));
+        self.count_by_territory();
         self.boot_digest.take();
         Some(self)
     }
@@ -2587,6 +2828,15 @@ impl Session {
                 self.network.record_station(id, at, heading);
                 self.pay_for_station();
             }
+            SessionOrder::BuyAccess { territory } => {
+                // Cash alone pays for it: it is no asset, and no cost of the
+                // year (`0x004c6a00`).
+                let price = self.check_access(territory).map_err(Refusal::Access)?;
+                self.player.cash -= price as f64;
+                if let (Some(land), Ok(id)) = (&mut self.land, usize::try_from(territory)) {
+                    land.access[id] = true;
+                }
+            }
             SessionOrder::RetireTrain { train } => {
                 self.check_retire(train).map_err(Refusal::Retire)?;
                 self.retire_train(train);
@@ -3067,6 +3317,9 @@ impl Session {
             if self.fleet.is_some() {
                 writeln!(out, "trains {TRAINS_VERSION}").unwrap();
             }
+            if let Some(land) = &self.land {
+                writeln!(out, "territories {}", land.map.canonical()).unwrap();
+            }
             writeln!(out, "footprints {}", self.site.footprints.len()).unwrap();
             for footprint in &self.site.footprints {
                 let provenance = match footprint.provenance {
@@ -3163,6 +3416,13 @@ impl Session {
             writeln!(out, "freight {}", carriage.state_line(self.tick)).unwrap();
         }
         self.write_fleet(&mut out);
+        if let Some(land) = &self.land {
+            out.push_str("access");
+            for id in (0..land.access.len()).filter(|id| land.access[*id]) {
+                write!(out, " {id}").unwrap();
+            }
+            out.push('\n');
+        }
         out.push_str(&format!("orders {}\n", self.orders.len()));
         for timed in &self.orders {
             out.push_str(&format!(

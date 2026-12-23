@@ -99,17 +99,27 @@ impl TrackTool {
     }
 
     /// The refusal the draft would get if it ended at `pointer` now: the
-    /// rubber band's live preview. `None` when it would be accepted.
+    /// rubber band's live preview. `None` when it would be accepted. Before a
+    /// draft it is why none may begin there: for want of the rights, as the
+    /// original says at the pointer.
     pub fn preview(
         &self,
         pointer: WorldPoint,
         world: &dyn TrackWorld,
         world_per_px: f64,
     ) -> Option<Refusal> {
-        let draft = self.draft.as_ref()?;
         let (at, end) = self.snap_at(pointer, world, world_per_px);
+        let Some(draft) = self.draft.as_ref() else {
+            return Self::lacking(at, end, world);
+        };
         let points = self.course(at, end);
         self.validate(&points, [draft.start, end], world).err()
+    }
+
+    /// The rights the company lacks to begin on free ground at `at`.
+    fn lacking(at: WorldPoint, end: End, world: &dyn TrackWorld) -> Option<Refusal> {
+        let free = end == End::Free;
+        free.then(|| world.no_rights(at))?.map(Refusal::NoRights)
     }
 
     /// The draft run on to `at`, whose end there is `end`. The first stretch
@@ -193,7 +203,7 @@ impl TrackTool {
         let first =
             self.draft.is_none() && self.network.paths().is_empty() && world.targets().is_empty();
         let begins = matches!(end, End::Join(_)) || (first && world.inside_map(at));
-        if busy || !begins || world.is_water(at) {
+        if busy || !begins || world.is_water(at) || Self::lacking(at, end, world).is_some() {
             return false;
         }
         self.absorb_double = false;
@@ -295,7 +305,7 @@ impl TrackTool {
         } else if let End::Interior(contact) = end {
             Some(Refusal::JunctionUnsupported { contact })
         } else {
-            None
+            Self::lacking(at, end, world)
         };
         if let Some(refusal) = refusal {
             return Some(Outcome::Refused(refusal));

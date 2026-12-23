@@ -13,6 +13,9 @@ pub(crate) const REFUSED: Rgb = [235, 96, 84];
 pub(crate) const JOIN: Rgb = [255, 170, 60];
 /// The point a click would snap to.
 pub(crate) const SNAP: Rgb = [255, 255, 255];
+/// The border between two territories, and how much of it shows, of 256.
+pub(crate) const BORDER: Rgb = [250, 238, 196];
+pub(crate) const BORDER_SHARE: u32 = 176;
 const EDGE: Rgb = [12, 14, 18];
 
 fn plot(frame: &mut Frame, x: i64, y: i64, colour: Rgb) {
@@ -43,6 +46,28 @@ pub(crate) fn line(frame: &mut Frame, from: (f64, f64), to: (f64, f64), colour: 
         if twice <= dx {
             error += dx;
             y += sy;
+        }
+    }
+}
+
+/// A quiet line, mixed into what is there: a border, which must not
+/// be taken for track.
+pub(crate) fn faint(frame: &mut Frame, from: (f64, f64), to: (f64, f64), colour: Rgb, share: u32) {
+    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+    let steps = dx.abs().max(dy.abs()).ceil().clamp(1.0, 4_096.0) as i64;
+    for step in 0..=steps {
+        let part = step as f64 / steps as f64;
+        let (x, y) = (
+            (from.0 + dx * part).floor() as i64,
+            (from.1 + dy * part).floor() as i64,
+        );
+        if x < 0 || y < 0 || x >= i64::from(frame.width) || y >= i64::from(frame.height) {
+            continue;
+        }
+        let at = (y as usize * frame.width as usize + x as usize) * 4;
+        for (under, over) in frame.rgba[at..at + 3].iter_mut().zip(colour) {
+            let mixed = u32::from(*under) * (256 - share) + u32::from(over) * share;
+            *under = (mixed >> 8) as u8;
         }
     }
 }

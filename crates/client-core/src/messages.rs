@@ -104,6 +104,15 @@ pub const TABLE: &[Message] = &[
         },
         note: "before 1895 neither crosses open water; a river is crossed at any time",
     },
+    Message {
+        reason: "NoRights",
+        source: Source::Original {
+            id: 739,
+            fit: Fit::Same,
+            placeholders: 1,
+        },
+        note: "the original says it of laying track and of running trains",
+    },
     own("JoinMismatch", "The track does not join where the order says"),
     // Session orders (`engine::session::Refusal`).
     own("HorizonNotRaised", "The run can only be extended, not shortened"),
@@ -130,6 +139,24 @@ pub const TABLE: &[Message] = &[
         "the original says every station on a route must be connected",
     ),
     own("RepeatedStop", "A stop repeats the stop before it"),
+    Message {
+        reason: "TrainNoRights",
+        source: Source::Original {
+            id: 739,
+            fit: Fit::Same,
+            placeholders: 1,
+        },
+        note: "the same text, for the way of a train",
+    },
+    Message {
+        reason: "StationNoRights",
+        source: Source::Original {
+            id: 2900,
+            fit: Fit::Same,
+            placeholders: 1,
+        },
+        note: "the original's refusal of a building",
+    },
     own("BadLocomotiveName", "Choose a locomotive"),
     own("BadCarName", "Choose a car"),
     // Reasons the client raises itself.

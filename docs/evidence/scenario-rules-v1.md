@@ -66,6 +66,10 @@ so a rule that counts one of them is not answered, and one that counts all loads
 freight alone. What each scenario now has is in
 [*What can be judged*](#what-can-be-judged).
 
+**Since version 4** ([territory-rules-v1.md](territory-rules-v1.md), #385) they have loads
+and revenue by territory, the company's rights and track between a territory and a town or
+another territory; and an event that gives or takes the rights in a territory does so.
+
 **In the window** the bar names the two towns to join next, the nearest pair that is
 not joined; the pane lists each line with a lamp; the briefing says what each medal
 takes and which cannot be won.
@@ -76,13 +80,13 @@ on prices and cash are not shown or applied; there is no rival.
 
 ## What can be judged
 
-Of the 40 maps that start, with the facts of version 3. **Bold** is new with it.
+Of the 40 maps that start, with the facts of version 4. **Bold** is new with it.
 
 | Scenario | Medals |
 | --- | --- |
-| *Eastern Canada*, *Italy*, *Rhodes Unfinished*, *Louisiana* (**gold, silver**) | all |
-| *Central Pacific*, *Coast to Coast*, *Crossing the Alps*, ***East Coast, USA***, ***South East Australia***, ***South East USA*** | silver and bronze |
-| ***Argentina Opens Up***, *Britain*, ***British Isles***, *Chicago to New York*, *Eastern China*, *Germantown*, ***Germany***, ***Ireland***, *Mississippi Valley*, *Orient Express*, *Spanish Mainline*, ***Texas Tea*** | bronze |
+| *Eastern Canada*, *Italy*, *Rhodes Unfinished*, *Louisiana*, **Crossing the Alps** (gold), **Eastern China** (gold, silver), **Japan Trembles**, **Pacific NW**, **Dutchlantis**, **War Effort** | all |
+| *Central Pacific*, *Coast to Coast*, *East Coast, USA*, *South East Australia*, *South East USA*, **Texas Tea** (silver) | silver and bronze |
+| *Argentina Opens Up*, *Britain*, *British Isles*, *Chicago to New York*, *Germantown*, *Germany*, *Ireland*, *Mississippi Valley*, *Orient Express*, *Spanish Mainline*, **Tex-Mex** | bronze |
 
 The launcher offers these and *Go West!*. *Third Republic* (bronze), *Poland* and *Mexico*
 (silver) can be judged too and are not offered: their medals hang on what has not been

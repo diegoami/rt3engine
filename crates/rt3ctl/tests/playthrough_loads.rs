@@ -5,8 +5,10 @@
 use std::path::{Path, PathBuf};
 
 use engine::rules::Verdict;
-use engine::session::{Session, SessionOrder};
-use rt3_kit::events::kind::{Medal, Period};
+use engine::session::{Refusal, Session, SessionOrder};
+use engine::territory::Way;
+use engine::track::StationRefusal;
+use rt3_kit::events::kind::{Haul, Measure, Medal, Period};
 use rt3ctl::session_cmd::{route_order, run, Action, Opened, SessionCommand, SessionStore};
 
 const MONTH: u64 = 30;
@@ -250,4 +252,111 @@ fn louisiana_is_won_with_what_a_train_earns() {
         game.session().outcome().describe(),
         "bronze in December 1900"
     );
+}
+
+/// *Texas Tea* asks for coffee from Mexico, which is closed until its rights are
+/// bought for $1,000,000. What comes from Monterrey counts, and what goes on from
+/// Laredo, in the United States, does not.
+#[test]
+fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
+    let Some(home) = home() else { return };
+    const MEXICO: i32 = 2;
+    let mut game = Game::new(&home, "Texas Tea", "coffee");
+    let silver = Verdict::Won(Medal::Silver);
+    assert!(game.session().can_judge(silver));
+    assert!(!game.session().can_judge(Verdict::Won(Medal::Gold)));
+
+    // Monterrey lies in Mexico: refused, and nothing changes.
+    let session = game.session();
+    let town = |name: &str| {
+        let places = session.places();
+        places.iter().find(|p| p.name == name).expect("a town").at
+    };
+    let map = session.territories().expect("territories");
+    let country = |name: &str| map.at(town(name)).expect("on the map").name.clone();
+    assert_eq!(country("Monterrey"), "Mexico");
+    assert_eq!(country("Laredo"), "United States");
+    let at = town("Monterrey");
+    let mut tried = session.clone();
+    let refused = tried.apply(SessionOrder::BuildTracksideStation { at, heading: 0.0 });
+    let Err(Refusal::Station(StationRefusal::NoRights(none))) = refused else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(
+        (none.name.as_str(), none.price),
+        ("Mexico", Some(1_000_000))
+    );
+
+    let (cash, worth) = (session.player().cash, session.assets().book_value());
+    game.order(SessionOrder::BuyAccess { territory: MEXICO });
+    let session = game.session();
+    assert_eq!(session.player().cash, cash - 1_000_000.0);
+    assert_eq!(session.assets().book_value(), worth - 1_000_000.0);
+    game.save_and_open();
+
+    game.line(&["Monterrey", "Laredo"], "American 4-4-0 Loco");
+    let coffee = |game: &Game, way| {
+        let hauled = |id| {
+            let session = game.session();
+            session.hauled_by(id, way, Some(b"Coffee"), Period::LifeToDate)
+        };
+        [hauled(1), hauled(MEXICO)].map(|loads| loads.expect("counted"))
+    };
+    assert!(game.session().aboard().iter().any(|l| l.cargo == "Coffee"));
+    game.step(40);
+    game.save_and_open();
+    game.step(4 * YEAR);
+    let [_, brought] = coffee(&game, Way::From);
+    assert!(brought > 3.0, "{brought}");
+    // It may carry what Laredo has too, but no coffee goes to Mexico.
+    let all = game.hauled("Coffee");
+    assert!((coffee(&game, Way::To)[0] - all).abs() < 1e-3);
+
+    // A line on from Laredo takes some of it to San Antonio.
+    game.station("San Antonio");
+    game.track(2, 3);
+    game.order(SessionOrder::BuyTrain {
+        locomotive: "American 4-4-0 Loco".to_string(),
+        cars: vec!["Boxcar".to_string(); 8],
+    });
+    let ids: Vec<usize> = game
+        .session()
+        .built_stations()
+        .iter()
+        .map(|s| s.id)
+        .collect();
+    game.order(SessionOrder::AssignSchedule {
+        train: 2,
+        stops: vec![ids[1], ids[2]],
+        dwell_ticks: 5,
+    });
+    let thirty = |game: &Game| {
+        let standing = game.session().standing(silver);
+        let one = standing.iter().find(|one| {
+            matches!(
+                one.condition.measure,
+                Measure::CargoLoads(Haul::FromTerritory, ..)
+            )
+        });
+        let one = one.expect("coffee is asked for");
+        (one.value.expect("known"), one.holds)
+    };
+    while thirty(&game).1 != Some(true) {
+        game.step(MONTH);
+        assert!(
+            game.session().month() < 30 * 12,
+            "{:?}",
+            coffee(&game, Way::From)
+        );
+    }
+    let [on, from] = coffee(&game, Way::From);
+    println!(
+        "30 loads by month {}: {from} from Mexico, {on} on from Laredo",
+        game.session().month()
+    );
+    assert!(on > 1.0, "coffee went on from Laredo: {on}");
+    assert_eq!(thirty(&game).0, from as i64, "and is not counted");
+    assert!((game.hauled("Coffee") - from - on).abs() < 1e-2);
+    game.save_and_open();
+    assert_eq!(game.session().outcome().describe(), "pending");
 }

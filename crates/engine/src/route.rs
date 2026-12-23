@@ -19,7 +19,11 @@
 //!   straight over water, from the last vertex before it to the first after
 //!   it. There its water costs as much more than track as its price does. A
 //!   way with a bridge is taken only where there is none over land, or where
-//!   that has the higher price.
+//!   that has the higher price;
+//! - in a game with territories ([`crate::territory`]) no segment touches a
+//!   cell the company has no rights in, so a way goes round a closed country
+//!   or is not found; then [`find_route_with_rights`] has the way the company
+//!   would need them for.
 
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
@@ -28,7 +32,7 @@ use crate::bridge::{self, bridges};
 use crate::prices::{Funds, TRACK_PER_UNIT};
 use crate::track::{
     distance, segment_crosses_polygon, steepest_grade, turn_degrees, validate_prefix, Footprint,
-    TrackWorld, WorldPoint, MAX_TURN_DEGREES, TERRAIN_CELL_UNITS,
+    SnapTarget, TrackWorld, WorldPoint, MAX_TURN_DEGREES, TERRAIN_CELL_UNITS,
 };
 
 /// Declared: the distance between lattice vertices, in world units.
@@ -205,6 +209,10 @@ pub fn find_route_between(
     to: WorldPoint,
     meeting: Option<WorldPoint>,
 ) -> Option<Route> {
+    // No way leads into a territory without rights, however long it is.
+    if [from, to].iter().any(|at| world.no_rights(*at).is_some()) {
+        return None;
+    }
     let mut known = Known::default();
     let mut find = |over: Over, margin: i64| {
         let ends = [(from, leaving), (to, meeting)];
@@ -238,6 +246,63 @@ pub fn find_route_between(
         .into_iter()
         .flatten()
         .min_by(|a, b| price(a).total_cmp(&price(b)))
+}
+
+/// The way [`find_route_between`] would find if the company had every right, for
+/// two points it finds none between. The session refuses it, and says which
+/// right is missing. `None` in a world where none is.
+pub fn find_route_with_rights(
+    world: &dyn TrackWorld,
+    from: WorldPoint,
+    leaving: Option<WorldPoint>,
+    to: WorldPoint,
+    meeting: Option<WorldPoint>,
+) -> Option<Route> {
+    if !world.has_borders() {
+        return None;
+    }
+    find_route_between(&Open(world), from, leaving, to, meeting)
+}
+
+/// A world as it is to a company with every right.
+struct Open<'a>(&'a dyn TrackWorld);
+
+impl TrackWorld for Open<'_> {
+    fn targets(&self) -> Vec<SnapTarget> {
+        self.0.targets()
+    }
+    fn inside_map(&self, at: WorldPoint) -> bool {
+        self.0.inside_map(at)
+    }
+    fn is_water(&self, at: WorldPoint) -> bool {
+        self.0.is_water(at)
+    }
+    fn height(&self, at: WorldPoint) -> f64 {
+        self.0.height(at)
+    }
+    fn footprints(&self) -> Vec<Footprint> {
+        self.0.footprints()
+    }
+    fn bridge_year(&self) -> Option<u32> {
+        self.0.bridge_year()
+    }
+    fn is_open_water(&self, at: WorldPoint) -> bool {
+        self.0.is_open_water(at)
+    }
+    fn funds(&self) -> Option<Funds> {
+        self.0.funds()
+    }
+}
+
+/// Whether a short segment touches a cell without rights. The session asks at
+/// the middles of a path's pieces, which lie anywhere on it.
+fn closed(world: &dyn TrackWorld, a: WorldPoint, b: WorldPoint) -> bool {
+    let (low, high) = bounds([a, b].into_iter());
+    let mut cells = cells_of(low, high);
+    cells.any(|(x, z)| {
+        let middle = [x, z].map(|cell| (cell as f64 + 0.5) * TERRAIN_CELL_UNITS);
+        world.no_rights(middle).is_some()
+    })
 }
 
 /// The price of track where the game has none, too: a sandbox takes the same
@@ -346,6 +411,9 @@ fn search(
         {
             return WET;
         }
+        if closed(world, here, next) {
+            return f64::INFINITY;
+        }
         distance(here, next) * (1.0 + GRADE_COST * steepest_grade(here, next, world))
     };
     let too_early = world
@@ -376,7 +444,11 @@ fn search(
             far += 1;
         }
         // Step by step: a long slanting segment's box holds many footprints.
-        if (0..far).any(|k| obstacles.crossed(there(k), there(k + 1))) {
+        let blocked = |k| {
+            let (a, b) = (there(k), there(k + 1));
+            obstacles.crossed(a, b) || closed(world, a, b)
+        };
+        if (0..far).any(blocked) {
             return None;
         }
         let segment = [vertex(i, j), there(far)];

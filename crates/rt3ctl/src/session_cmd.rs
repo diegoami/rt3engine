@@ -66,7 +66,7 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 16] = [
+const BOOT_FIELDS: [&str; 17] = [
     "save",
     "save_sha256",
     "map",
@@ -76,6 +76,7 @@ const BOOT_FIELDS: [&str; 16] = [
     "bridges",
     "freight",
     "trains",
+    "territories",
     "months",
     "seed",
     "stations",
@@ -180,6 +181,8 @@ pub enum Refusal {
     UndoRefused(String),
     /// The engine refused a `RetireTrain`.
     RetireRefused(String),
+    /// The engine refused a `BuyAccess`.
+    AccessRefused(String),
     /// The engine refused a `BuildStation`.
     StationRefused(String),
     /// Anything else (a file that cannot be written, a held lock); worded for
@@ -202,6 +205,7 @@ impl fmt::Display for Refusal {
             Refusal::BuyRefused(detail) => ("BuyRefused", detail),
             Refusal::UndoRefused(detail) => ("UndoRefused", detail),
             Refusal::RetireRefused(detail) => ("RetireRefused", detail),
+            Refusal::AccessRefused(detail) => ("AccessRefused", detail),
             Refusal::StationRefused(detail) => ("StationRefused", detail),
             Refusal::Failed(detail) => return f.write_str(detail),
         };
@@ -596,7 +600,8 @@ enum BootSource {
     /// `costs` makes it a game with costs instead of a sandbox, and `rules`
     /// one judged by the map's own rules, with the facts of that version.
     /// With `bridges`, track over water is a bridge, and with `freight` trains
-    /// carry the map's. With `trains` a purchase adds a train.
+    /// carry the map's. With `trains` a purchase adds a train, and with
+    /// `territories` the company builds where it has the rights.
     Map {
         name: String,
         sha256: String,
@@ -605,6 +610,7 @@ enum BootSource {
         bridges: bool,
         freight: bool,
         trains: bool,
+        territories: bool,
     },
 }
 
@@ -684,6 +690,7 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
             bridges,
             freight,
             trains,
+            territories,
         } => {
             value["boot"]["map"] = json!(name);
             value["boot"]["map_sha256"] = json!(sha256);
@@ -706,6 +713,10 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
             // Absent where a purchase replaces the one train.
             if *trains {
                 value["boot"]["trains"] = json!(engine::session::TRAINS_VERSION);
+            }
+            // Absent where the company builds anywhere.
+            if *territories {
+                value["boot"]["territories"] = json!(engine::territory::TERRITORIES_VERSION);
             }
         }
     }
@@ -886,10 +897,12 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 "bridges",
                 "freight",
                 "trains",
+                "territories",
             ];
             if map_only.iter().any(|field| boot.contains_key(*field)) {
                 return Err(corrupt(format!(
-                    "{what} has a map digest, costs, rules, bridges, freight or trains and no map"
+                    "{what} has a map digest, costs, rules, bridges, freight, trains or \
+                     territories and no map"
                 )));
             }
             BootSource::Save {
@@ -936,6 +949,11 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 freight: versioned("freight", u64::from(engine::carriage::FREIGHT_VERSION))?
                     .is_some(),
                 trains: versioned("trains", u64::from(engine::session::TRAINS_VERSION))?.is_some(),
+                territories: versioned(
+                    "territories",
+                    u64::from(engine::territory::TERRITORIES_VERSION),
+                )?
+                .is_some(),
             }
         }
         _ => {
@@ -1058,6 +1076,9 @@ fn order_json(order: &SessionOrder) -> Value {
         }
         SessionOrder::RemoveLastBuild => json!({"remove-last-build": {}}),
         SessionOrder::RetireTrain { train } => json!({"retire-train": {"train": train}}),
+        SessionOrder::BuyAccess { territory } => {
+            json!({"buy-access": {"territory": territory}})
+        }
         SessionOrder::BuildStationOnTrack { path, at, flipped } => {
             json!({"build-station-on-track": {
                 "at": [at[0], at[1]],
@@ -1288,6 +1309,14 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
             };
             Ok(SessionOrder::RetireTrain {
                 train: whole(train, "train")?,
+            })
+        }
+        "buy-access" => {
+            let [territory] = members(fields, &["territory"], name)?[..] else {
+                unreachable!("one member")
+            };
+            Ok(SessionOrder::BuyAccess {
+                territory: whole(territory, "territory")?,
             })
         }
         "remove-last-build" => {
@@ -1655,6 +1684,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
             bridges,
             freight,
             trains,
+            territories,
         } => {
             let bytes = read_map(&root, name)?;
             let digest = digest_hex(&bytes);
@@ -1676,6 +1706,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
                     bridges: *bridges,
                     freight: *freight,
                     trains: *trains,
+                    territories: *territories,
                 },
             )
             .map_err(|failure| match failure {
@@ -1888,6 +1919,7 @@ fn init_map(
             // objective.
             freight: own_rules,
             trains: own_rules,
+            territories: own_rules,
         },
         inputs: BootInputs {
             months,
@@ -2003,6 +2035,7 @@ fn order_refusal(refusal: OrderRefusal) -> Refusal {
         OrderRefusal::Buy(refusal) => Refusal::BuyRefused(format!("{refusal:?}")),
         OrderRefusal::Undo(refusal) => Refusal::UndoRefused(format!("{refusal:?}")),
         OrderRefusal::Retire(refusal) => Refusal::RetireRefused(format!("{refusal:?}")),
+        OrderRefusal::Access(refusal) => Refusal::AccessRefused(format!("{refusal:?}")),
         OrderRefusal::Station(refusal) => Refusal::StationRefused(format!("{refusal:?}")),
     }
 }
@@ -2155,8 +2188,19 @@ pub fn route_order(session: &Session, from: usize, to: usize) -> Result<SessionO
         refused.get_or_insert(path);
         None
     });
+    // A way that takes rights the company has not is the answer too, where there
+    // is no other: the session says which. The nearest pair decides.
+    let abroad = || {
+        let (start, end) = pairs.first()?;
+        let way = engine::route::find_route_with_rights;
+        let route = way(&world, start.0, start.2, end.0, end.2)?;
+        Some(BuildTrackPath {
+            points: route.points,
+            joins: [Some(start.1), Some(end.1)],
+        })
+    };
     // With none that would do, the nearest pair's: the session says why not.
-    let path = found.or(refused).ok_or_else(|| {
+    let path = found.or(refused).or_else(abroad).ok_or_else(|| {
         let year = engine::track::TrackWorld::bridge_year(&world);
         let ways = match year {
             None => "over the map's land (the search keeps out of water and off buildings)",
@@ -2852,6 +2896,7 @@ mod tests {
             },
             SessionOrder::RemoveLastBuild,
             SessionOrder::RetireTrain { train: 3 },
+            SessionOrder::BuyAccess { territory: 2 },
             SessionOrder::BuildStation {
                 at: [0.1 + 0.2, 1e21],
                 heading: -2.5,
@@ -3025,6 +3070,10 @@ mod tests {
             (
                 SessionOrder::RetireTrain { train: 2 },
                 r#"{"retire-train":{"train":2}}"#,
+            ),
+            (
+                SessionOrder::BuyAccess { territory: 2 },
+                r#"{"buy-access":{"territory":2}}"#,
             ),
             (
                 SessionOrder::SetHorizon { months: None },

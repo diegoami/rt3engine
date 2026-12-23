@@ -12,6 +12,7 @@ use rt3_kit::terrain::HeightGrid;
 
 use crate::orders::{BUILD_STEP_UNITS, MAX_TRACK_LENGTH, MIN_TRACK_LENGTH};
 use crate::prices::{afford, Funds, Shortfall};
+use crate::territory::{piece_middles, NoRights, Rights};
 
 /// A point in world units on the ground plane: `[x, z]`.
 pub type WorldPoint = [f64; 2];
@@ -166,6 +167,8 @@ pub enum StationRefusal {
     NotOnTrack,
     /// The track there is on a bridge, or on the ramp to one.
     TrackRaised,
+    /// The company has no rights in the territory there.
+    NoRights(NoRights),
     /// The company cannot pay for it. Only in a game with costs.
     TooExpensive(Shortfall),
 }
@@ -182,6 +185,7 @@ impl StationRefusal {
             StationRefusal::OverlapsTrack { .. } => "StationOverlapsTrack",
             StationRefusal::NotOnTrack => "StationNotOnTrack",
             StationRefusal::TrackRaised => "StationTrackRaised",
+            StationRefusal::NoRights(_) => "StationNoRights",
             StationRefusal::TooExpensive(_) => "StationTooExpensive",
         }
     }
@@ -267,6 +271,19 @@ fn check_site(
     if probes.iter().any(|point| world.is_water(*point)) {
         return Err(StationRefusal::InWater);
     }
+    // The original asks at the building's place (`0x004197e0`) and, of the
+    // track a station brings along, at each piece as of any other.
+    let pieces = if track.len() > 1 {
+        piece_middles(track)
+    } else {
+        Vec::new()
+    };
+    if let Some(none) = std::iter::once(at)
+        .chain(pieces)
+        .find_map(|at| world.no_rights(at))
+    {
+        return Err(StationRefusal::NoRights(none));
+    }
     for footprint in world.footprints() {
         let crossed = track
             .windows(2)
@@ -332,6 +349,15 @@ pub trait TrackWorld {
     /// The company's cash and the prices; `None` where building is free.
     fn funds(&self) -> Option<Funds> {
         None
+    }
+    /// The rights the company lacks to build at a place ([`crate::territory`]);
+    /// `None` where it may, and everywhere in a game without territories.
+    fn no_rights(&self, _at: WorldPoint) -> Option<NoRights> {
+        None
+    }
+    /// Whether the company lacks the rights in some territory of the map.
+    fn has_borders(&self) -> bool {
+        false
     }
 }
 
@@ -411,6 +437,8 @@ pub enum Refusal {
     JoinMismatch {
         end: u8,
     },
+    /// The company has no rights in a territory the path runs through.
+    NoRights(NoRights),
     /// The company cannot pay for the path. Only in a game with costs.
     TooExpensive(Shortfall),
 }
@@ -431,6 +459,7 @@ impl Refusal {
             Refusal::LoopUnsupported => "LoopUnsupported",
             Refusal::OverTrack { .. } => "OverTrack",
             Refusal::OpenWater { .. } => "OpenWater",
+            Refusal::NoRights(_) => "NoRights",
             Refusal::JoinMismatch { .. } => "JoinMismatch",
             Refusal::TooExpensive(_) => "TooExpensive",
         }
@@ -1683,6 +1712,8 @@ pub struct SessionTrackWorld<'a> {
     pub funds: Option<Funds>,
     /// The game's bridges and the year; `None` where it has none.
     pub bridges: Option<(&'a OpenWater, u32)>,
+    /// The company's rights; `None` where anybody builds anywhere.
+    pub rights: Option<Rights<'a>>,
 }
 
 /// Which cells of a map hold open water, by the original's own table
@@ -1818,6 +1849,14 @@ impl TrackWorld for SessionTrackWorld<'_> {
     fn funds(&self) -> Option<Funds> {
         self.funds
     }
+
+    fn no_rights(&self, at: WorldPoint) -> Option<NoRights> {
+        self.rights?.lacking(at)
+    }
+
+    fn has_borders(&self) -> bool {
+        self.rights.is_some_and(|rights| !rights.everywhere())
+    }
 }
 
 /// The rules a draft must already meet while it is being laid: every rule
@@ -1843,6 +1882,10 @@ fn validate_geometry(
         if world.is_water(points[point]) {
             return Err(Refusal::InWater { point });
         }
+    }
+    let mut middles = piece_middles(points).into_iter();
+    if let Some(none) = middles.find_map(|at| world.no_rights(at)) {
+        return Err(Refusal::NoRights(none));
     }
     let footprints = world.footprints();
     for (segment, pair) in points.windows(2).enumerate() {
@@ -2008,6 +2051,7 @@ mod tests {
         let world = SessionTrackWorld {
             funds: None,
             bridges: None,
+            rights: None,
             terrain: &terrain,
             chain: &[],
             site: &site,
@@ -2037,6 +2081,7 @@ mod tests {
             let nan = SessionTrackWorld {
                 funds: None,
                 bridges: None,
+                rights: None,
                 terrain: &terrain,
                 chain: &[],
                 site: &site,

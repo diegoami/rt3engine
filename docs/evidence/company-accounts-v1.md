@@ -19,7 +19,9 @@ industry, which the engine has not. Each thing stands at **what was paid for it*
   in the books until it is retired ([several-trains-v1.md](several-trains-v1.md)).
 
 So building changes cash into assets and leaves the book value alone. It grows by
-what trains earn and falls by upkeep.
+what trains earn and falls by upkeep. The rights in a territory are no asset: buying them
+takes their price from cash and book value, and is no cost of the year
+([territory-rules-v1.md](territory-rules-v1.md)).
 
 Also given to a map's rules: the debt, always 0, and revenue and profit since the
 start. Revenue is what the goods gained ([train-cargo-v1.md](train-cargo-v1.md)), or the
@@ -35,7 +37,7 @@ A game keeps the facts it was started with: `boot.rules` is 1 for connections an
 cash and 2 since the accounts. Otherwise a medal that could not be judged when a game
 was saved would be given when it is opened by a later version, and its log would not
 replay. A digest of version 1, two of version 2 and one of a game without rules are pinned.
-Version 3 adds loads hauled and cities connected.
+Version 3 adds loads hauled and cities connected, version 4 territories.
 
 ## What it opens
 

@@ -20,6 +20,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use rt3_kit::typed::{scan_family, Locomotive};
 
 use crate::freight::{self, Freight, Taken, CELL_UNITS, LEAST_LOADS, QUARTERS_A_MONTH};
+use crate::territory::{Hauls, Territories, Way};
 use crate::world::WorldError;
 
 /// The version of these rules a new game is started with.
@@ -144,6 +145,8 @@ pub(crate) struct Aboard {
     cars: Vec<Car>,
     /// The days its goods have aged.
     day: u64,
+    /// The territory it last stopped in, in a game that counts by territory.
+    from: Option<i32>,
     paid: BTreeMap<usize, (f64, f64)>,
 }
 
@@ -151,6 +154,9 @@ impl Aboard {
     /// Its state in a line's words, for the session's digest.
     pub fn canonical(&self) -> String {
         let mut out = format!("day {}", self.day);
+        if let Some(from) = self.from {
+            write!(out, " from {from}").unwrap();
+        }
         for car in &self.cars {
             let [loads, value, kept] = [car.loads, car.value, car.kept].map(f32::to_bits);
             write!(out, " car {} {loads:x} {value:x} {kept:x}", car.cargo).unwrap();
@@ -173,6 +179,17 @@ pub(crate) struct Carriage {
     counts: Vec<Count>,
     /// The year of a town's first station, and the station.
     served: BTreeMap<u16, (i32, usize)>,
+    /// The loads by territory, in a game that counts them.
+    abroad: Option<Abroad>,
+}
+
+/// What is counted by territory.
+#[derive(Debug, Clone)]
+struct Abroad {
+    map: Arc<Territories>,
+    /// The territory each station stands in, by its own place.
+    stations: BTreeMap<usize, i32>,
+    hauls: Hauls,
 }
 
 impl Carriage {
@@ -184,6 +201,7 @@ impl Carriage {
             aboard: Aboard::default(),
             counts: vec![Count::default(); opening.freight.map().cargo.len()],
             served: BTreeMap::new(),
+            abroad: None,
             opening,
         }
     }
@@ -196,8 +214,27 @@ impl Carriage {
             aboard: Aboard::default(),
             counts: vec![Count::default(); self.counts.len()],
             served: BTreeMap::new(),
+            abroad: self.abroad.as_ref().map(|abroad| Abroad {
+                map: Arc::clone(&abroad.map),
+                stations: BTreeMap::new(),
+                hauls: Hauls::default(),
+            }),
             opening: Arc::clone(&self.opening),
         }
+    }
+
+    /// Counts loads by the map's territories from now on.
+    pub fn count_by(&mut self, map: Arc<Territories>) {
+        self.abroad = Some(Abroad {
+            map,
+            stations: BTreeMap::new(),
+            hauls: Hauls::default(),
+        });
+    }
+
+    /// The territory a station stands in, where loads are counted by it.
+    fn territory(&self, station: usize) -> Option<i32> {
+        self.abroad.as_ref()?.stations.get(&station).copied()
     }
 
     /// How many units a tick a train runs up to: its locomotive's top speed.
@@ -225,12 +262,20 @@ impl Carriage {
         if let (true, Some(town)) = (opened, town) {
             self.served.entry(town).or_insert((year, id));
         }
+        if let Some(abroad) = &mut self.abroad {
+            if let Some(territory) = abroad.map.counted_at(at) {
+                abroad.stations.insert(id, territory);
+            }
+        }
     }
 
     /// Takes back a station as if it had not been built.
     pub fn close_station(&mut self, tick: u64, id: usize) {
         self.freight(tick).close_stop(id);
         self.served.retain(|_, (_, first)| *first != id);
+        if let Some(abroad) = &mut self.abroad {
+            abroad.stations.remove(&id);
+        }
     }
 
     /// What a station pays more or less for its town's age (`0x00420350`):
@@ -272,6 +317,7 @@ impl Carriage {
     pub fn load(&mut self, tick: u64, year: i32, from: usize, to: usize, cars: usize) {
         self.freight(tick).reckon(from, to, cars.min(MOST_CARS));
         self.aboard.day = self.day(tick);
+        self.aboard.from = self.territory(from);
         self.fill(tick, year, from, to, cars);
     }
 
@@ -316,6 +362,7 @@ impl Carriage {
     pub fn unload(&mut self, tick: u64, at: usize) -> f64 {
         self.age(tick, false);
         let cars = std::mem::take(&mut self.aboard.cars);
+        let (from, to) = (self.aboard.from.take(), self.territory(at));
         let mut total = 0.0;
         for car in cars.iter().filter(|car| car.loads > 0.0) {
             let paid = f64::from(car.value * car.kept);
@@ -324,6 +371,10 @@ impl Carriage {
             line.0 += f64::from(car.loads);
             line.1 += paid;
             self.counts[car.cargo].year += car.loads;
+            if let Some(abroad) = &mut self.abroad {
+                let paid = paid as f32;
+                abroad.hauls.count(from, to, car.cargo, car.loads, paid);
+            }
             self.freight(tick).bring(at, car.cargo, car.loads);
         }
         total
@@ -415,11 +466,39 @@ impl Carriage {
         let Some(name) = cargo else {
             return Some(self.counts.iter().map(count).sum());
         };
+        Some(count(&self.counts[self.carried(name)?]))
+    }
+
+    /// The number of a cargo that trains carry, by its name.
+    fn carried(&self, name: &[u8]) -> Option<usize> {
         let kinds = &self.opening.freight.map().cargo;
         let index = kinds
             .iter()
             .position(|kind| kind.name.as_bytes().eq_ignore_ascii_case(name))?;
-        (!kinds[index].express).then(|| count(&self.counts[index]))
+        (!kinds[index].express).then_some(index)
+    }
+
+    /// As [`Carriage::hauled`], to or from a territory. `None` too in a game
+    /// that does not count by territory.
+    pub fn hauled_by(
+        &self,
+        territory: i32,
+        way: Way,
+        cargo: Option<&[u8]>,
+        this_year: bool,
+    ) -> Option<f64> {
+        let abroad = self.abroad.as_ref()?;
+        let cargo = match cargo {
+            Some(name) => Some(self.carried(name)?),
+            None => None,
+        };
+        Some(abroad.hauls.loads(territory, way, cargo, this_year))
+    }
+
+    /// What the loads to or from a territory were paid.
+    pub fn revenue_by(&self, territory: i32, way: Way, this_year: bool) -> Option<f64> {
+        let abroad = self.abroad.as_ref()?;
+        Some(abroad.hauls.revenue(territory, way, this_year))
     }
 
     /// A year ends: its loads join those of the years before.
@@ -427,6 +506,9 @@ impl Carriage {
         for count in &mut self.counts {
             count.before += count.year;
             count.year = 0.0;
+        }
+        if let Some(abroad) = &mut self.abroad {
+            abroad.hauls.end_year();
         }
     }
 
@@ -453,6 +535,9 @@ impl Carriage {
         }
         for (town, (year, id)) in &self.served {
             write!(out, " served {town} {year} {id}").unwrap();
+        }
+        if let Some(abroad) = &self.abroad {
+            out.push_str(&abroad.hauls.canonical());
         }
         let digest = self.freight(tick).digest();
         out.push_str(" model ");

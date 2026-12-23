@@ -409,6 +409,9 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::Follow => "Follow",
         Control::Retire | Control::RetireNow => "Retire",
         Control::KeepTrain => "Keep it",
+        Control::Rights => "Rights",
+        Control::BuyRights => "Buy",
+        Control::LeaveRights => "Not now",
         Control::AllTrains => "All trains",
         Control::LeaveTrain => "Cancel",
         Control::List(List::Stations) => "Depots",
@@ -436,7 +439,11 @@ pub(super) fn label(control: Control) -> &'static str {
             MapMove::West => "<",
         },
         // Their names are the session's.
-        Control::Focus(_) | Control::AddStop(_) | Control::Station(_) | Control::Train(_) => "",
+        Control::Focus(_)
+        | Control::AddStop(_)
+        | Control::Station(_)
+        | Control::Train(_)
+        | Control::AskRights(_) => "",
     }
 }
 
@@ -624,6 +631,19 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         ),
         Control::AllTrains => ("All trains", "Go back to the list."),
         Control::KeepTrain => ("Keep it", "Close this. The train runs on."),
+        Control::Rights => (
+            "Rights in other territories",
+            "See where you may not build yet, and what it costs to be let in.",
+        ),
+        Control::AskRights(_) => (
+            "Rights in this territory",
+            "See what they cost. You are asked once more before you pay.",
+        ),
+        Control::BuyRights => (
+            "Buy the rights",
+            "You may then build and run trains there, for good. Nothing is paid back.",
+        ),
+        Control::LeaveRights => ("Not now", "Close this and pay nothing."),
         Control::Train(_) => (
             "Look at this train",
             "Go to it, and see its stops, what it carries and what it earned.",

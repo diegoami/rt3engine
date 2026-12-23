@@ -39,5 +39,6 @@ pub mod rules;
 pub mod schedule;
 pub mod session;
 pub mod site;
+pub mod territory;
 pub mod track;
 pub mod world;

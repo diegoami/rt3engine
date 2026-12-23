@@ -159,6 +159,7 @@ impl Chrome {
             );
         }
         self.draw_cargo(frame);
+        self.draw_wanted(frame, state);
         self.draw_next(frame, state);
         self.draw_help(frame, state);
         self.draw_train_window(frame);
@@ -681,6 +682,30 @@ impl Chrome {
         }
     }
 
+    /// The offer of the rights the chosen tool was refused for.
+    fn draw_wanted(&self, frame: &mut Frame, state: &ChromeState) {
+        let (Some(one), Some(r), Some(button)) =
+            (self.wanted(), self.wanted_rect(), self.wanted_button())
+        else {
+            return;
+        };
+        if !self.game_image(frame, FELT_SHEET, r) {
+            fill(frame, r, FELT);
+        }
+        edge(frame, r, WOOD_EDGE);
+        let words = match &one.price {
+            Some(price) => format!("You have no rights in {}. They cost {price}.", one.name),
+            None => format!("You have no rights in {}. They are free here.", one.name),
+        };
+        let line = self.skin.line(&self.board, Face::Body);
+        let at = (r.x + self.art(16.0), r.y + (r.h - line) / 2);
+        let limit = button.rect.x - self.art(8.0);
+        self.skin
+            .write(frame, &self.board, Face::Body, &words, at, NOTE, limit);
+        let look = self.look(button.control, state);
+        self.button(frame, &button, look);
+    }
+
     /// The active service: the train, what it is doing, and its stops in
     /// order, the current one marked. A new draft is never shown here.
     fn draw_service(&self, frame: &mut Frame) {
@@ -761,16 +786,10 @@ impl Chrome {
         let room = self.words_rect();
         let step = self.skin.line(&self.board, Face::Body);
         let mut y = room.y;
-        let mut write = |frame: &mut Frame, words: &str, x: i64, ink: Rgb| {
-            self.skin.write(
-                frame,
-                &self.board,
-                Face::Body,
-                words,
-                (x, y),
-                ink,
-                room.right(),
-            );
+        let edge = room.right();
+        let mut write = |frame: &mut Frame, words: &str, x: i64, ink: Rgb, limit: i64| {
+            self.skin
+                .write(frame, &self.board, Face::Body, words, (x, y), ink, limit);
             y += step;
             y - step
         };
@@ -780,6 +799,7 @@ impl Chrome {
                 "No objective: build and run as you like.",
                 room.x,
                 INK,
+                edge,
             );
             return;
         };
@@ -789,7 +809,7 @@ impl Chrome {
             Some(name) => format!("{name}. {objective}."),
             None => objective.clone(),
         };
-        write(frame, &title, room.x, INK);
+        write(frame, &title, room.x, INK, edge);
         // A medal's line may go on to say what it takes: the steps do.
         let short: Vec<&str> = state
             .medals
@@ -803,7 +823,7 @@ impl Chrome {
             let dates = short.iter().map(|medal| medal.split(',').next());
             medals = dates.flatten().collect::<Vec<_>>().join(", ");
         }
-        write(frame, &medals, room.x, MUTED);
+        write(frame, &medals, room.x, MUTED, edge);
         let mut steps: Vec<(String, bool)> = self
             .towns
             .iter()
@@ -840,7 +860,8 @@ impl Chrome {
                 let x = room.x + column as i64 * room.w / columns as i64;
                 let ink = if *done { INK } else { MUTED };
                 if column == 0 {
-                    at = write(frame, words, x + indent, ink);
+                    let limit = room.x + room.w / columns as i64;
+                    at = write(frame, words, x + indent, ink, limit);
                 } else {
                     let limit = room.right();
                     let place = (x + indent, at);
@@ -852,7 +873,7 @@ impl Chrome {
             }
         }
         if let Some(outcome) = &state.outcome {
-            write(frame, &format!("Outcome: {outcome}"), room.x, NOTE);
+            write(frame, &format!("Outcome: {outcome}"), room.x, NOTE, edge);
         }
     }
 
@@ -890,6 +911,10 @@ impl Chrome {
                 .is_some_and(|files| files.status.is_some() && !files.ok);
         if let Some(control) = self.hover.filter(|_| !failed) {
             let (title, words) = places::help(control);
+            if let Control::AskRights(id) = control {
+                let name = self.sale(id).map_or(title, |one| &one.name);
+                return line(&format!("Rights in {name}"), words);
+            }
             if let Control::AddStop(id) | Control::Station(id) = control {
                 return line(&self.railway.name(id), words);
             }
@@ -919,7 +944,8 @@ impl Chrome {
             return ((status, ink), (words, HELP_INK));
         }
         if let Some(message) = &state.message {
-            return ((String::new(), INK), (message.clone(), NOTE));
+            let place = state.territory.clone().unwrap_or_default();
+            return ((place, INK), (message.clone(), NOTE));
         }
         if let Some(notice) = &self.activity.notice {
             let next = self.activity.next.clone().unwrap_or_default();
@@ -928,6 +954,12 @@ impl Chrome {
                 (next, HELP_INK),
             );
         }
+        // The territory under the pointer, which the original names in this strip.
+        let line = |title: &str, words: &str| match &state.territory {
+            Some(territory) if title.is_empty() => line(territory, words),
+            Some(territory) => line(&format!("{title}: {territory}"), words),
+            None => line(title, words),
+        };
         match self.showing() {
             Pane::Stations => return line("Your stations", "Click a row to go to that station."),
             Pane::Trains => return line("Your trains", "Click a row to look at that train."),
@@ -1094,8 +1126,13 @@ impl Chrome {
             let words = [(format!("Retire train {train}?"), NOTE), (books, INK)];
             self.page(frame, self.sheet_page(sheet), &words);
         }
+        if let Some(sheet) = self.rights_rect() {
+            self.draw_frame(frame, sheet);
+            self.page(frame, self.sheet_page(sheet), &self.rights_words());
+        }
         let sheets = self.start().into_iter().chain(self.go_on());
-        for placed in sheets.chain(self.retire_buttons()) {
+        let sheets = sheets.chain(self.retire_buttons());
+        for placed in sheets.chain(self.rights_buttons()) {
             let look = self.look(placed.control, state);
             self.button(frame, &placed, look);
         }
@@ -1115,6 +1152,29 @@ impl Chrome {
                 }
             }
         }
+    }
+
+    /// What the rights' sheet says: over the list, or of the one asked about.
+    pub(super) fn rights_words(&self) -> Vec<(String, Rgb)> {
+        let Some(one) = self.asking.and_then(|id| self.sale(id)) else {
+            return vec![("You have no rights to build here:".to_string(), NOTE)];
+        };
+        let cash = &self.railway.cash;
+        let words = match &one.price {
+            None => {
+                "They are free in this game. You may then build and run trains there, for good."
+                    .to_string()
+            }
+            Some(price) if one.payable => format!(
+                "They cost {price} of your {cash}. You may then build and run trains there, for \
+                 good. Nobody pays that back."
+            ),
+            Some(price) => {
+                format!("They cost {price}, and you have {cash}. Let a train earn first.")
+            }
+        };
+        let title = format!("Buy the rights in {}?", one.name);
+        vec![(title, NOTE), (words, INK)]
     }
 
     /// The original's dialog frame at a sheet's rectangle: its top, its

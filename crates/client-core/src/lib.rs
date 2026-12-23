@@ -415,6 +415,11 @@ impl ClientCore {
         Ok(())
     }
 
+    /// Forgets what was refused last: what it wanted has been given.
+    pub fn forget_refusal(&mut self) {
+        self.last_refusal = None;
+    }
+
     fn emit(&mut self, order: OrderDraft) {
         self.orders.push(order);
         self.last_refusal = None;
