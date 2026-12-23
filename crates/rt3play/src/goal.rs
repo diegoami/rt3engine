@@ -78,7 +78,7 @@ pub fn goal(session: &Session) -> Option<Goal> {
     let mut medals = Vec::new();
     let mut unjudged: Vec<&str> = Vec::new();
     // The best medal that can be judged and whose date has not passed.
-    let mut within: Option<Vec<([String; 2], bool)>> = None;
+    let mut within: Option<(Vec<([String; 2], bool)>, Vec<Sum>)> = None;
     for (medal, name) in MEDALS {
         let verdict = Verdict::Won(medal);
         if !offered.contains(&verdict) {
@@ -95,17 +95,22 @@ pub fn goal(session: &Session) -> Option<Goal> {
             .find_map(|one| deadline(one, start))
             .map(|(words, _)| format!(" {words}"))
             .unwrap_or_default();
-        medals.push((format!("{name}{when}"), asked.clone()));
+        let sums: Vec<Sum> = standing.iter().filter_map(sum).collect();
+        let money: String = sums
+            .iter()
+            .map(|sum| format!(", {} {}", sum.what, dollars(sum.target)))
+            .collect();
+        medals.push((format!("{name}{when}{money}"), asked.clone()));
         let year = session.date().map_or(start, |date| date.year as i32);
         let passed = standing
             .iter()
             .filter_map(|one| deadline(one, start))
             .any(|(_, last)| year > last);
         if within.is_none() && !passed && !asked.is_empty() {
-            within = Some(asked);
+            within = Some((asked, sums));
         }
     }
-    let within = within.unwrap_or_default();
+    let (within, sums) = within.unwrap_or_default();
     // A medal that takes the lines the objective names needs no list of its own.
     let same = |asked: &[([String; 2], bool)]| {
         asked.len() == within.len()
@@ -157,8 +162,53 @@ pub fn goal(session: &Session) -> Option<Goal> {
         steps: within
             .iter()
             .map(|([from, to], done)| (format!("{from} to {to}"), *done))
+            .chain(sums.iter().map(|sum| {
+                let words = format!(
+                    "{} {} of {}",
+                    crate::host::capital(sum.what),
+                    dollars(sum.now),
+                    dollars(sum.target)
+                );
+                (words, sum.done)
+            }))
             .collect(),
     })
+}
+
+/// A sum of money a medal asks for, and how much of it is there.
+struct Sum {
+    what: &'static str,
+    target: i64,
+    now: i64,
+    done: bool,
+}
+
+fn sum(one: &Standing) -> Option<Sum> {
+    let what = match one.condition.measure {
+        Measure::CompanyBookValue => "book value",
+        Measure::CompanyCash => "company cash",
+        Measure::CompanyRevenue(_) => "revenue",
+        Measure::CompanyProfit(_) => "profit",
+        _ => return None,
+    };
+    let Operand::Value(target) = one.condition.operand else {
+        return None;
+    };
+    (one.direct && one.condition.comparison == Comparison::AtLeast).then_some(Sum {
+        what,
+        target: i64::from(target),
+        now: one.value.unwrap_or(0),
+        done: one.holds == Some(true),
+    })
+}
+
+/// Dollars in few letters: `$30M`, `$2,720K`.
+fn dollars(sum: i64) -> String {
+    if sum >= 1_000_000 && sum % 1_000_000 == 0 {
+        format!("${}M", sum / 1_000_000)
+    } else {
+        crate::host::money(sum as f64)
+    }
 }
 
 /// Lines between towns in words: `A to B, C and D` where all start in one town.

@@ -88,9 +88,6 @@ const LOG_FORMAT: &str = "rt3ctl-session-log";
 /// The version of the declared costs a checkpoint names. Another set of rates
 /// takes another number, so that a game is never resumed under changed ones.
 const COSTS_VERSION: u64 = 1;
-/// The version of the evaluation of a map's own rules a checkpoint names, for
-/// the same reason (`docs/evidence/scenario-rules-v1.md`).
-const RULES_VERSION: u64 = 1;
 /// The log format version.
 const LOG_VERSION: u64 = 1;
 
@@ -591,12 +588,12 @@ enum BootSource {
     Save { path: PathBuf, sha256: String },
     /// A map of the installation (`maps/<name>.gmp`), by name and SHA-256.
     /// `costs` makes it a game with costs instead of a sandbox, and `rules`
-    /// one judged by the map's own rules.
+    /// one judged by the map's own rules, with the facts of that version.
     Map {
         name: String,
         sha256: String,
         costs: bool,
-        rules: bool,
+        rules: Option<u32>,
     },
 }
 
@@ -681,8 +678,8 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
                 value["boot"]["costs"] = json!(COSTS_VERSION);
             }
             // Absent in every map start made before there were any.
-            if *rules {
-                value["boot"]["rules"] = json!(RULES_VERSION);
+            if let Some(version) = rules {
+                value["boot"]["rules"] = json!(version);
             }
         }
     }
@@ -886,15 +883,18 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                     "{what} combines a map start with an input only a save start takes"
                 )));
             }
-            let versioned = |field: &str, known: u64| match boot.get(field) {
-                None => Ok(false),
-                Some(version) if version.as_u64() == Some(known) => Ok(true),
-                Some(version) => Err(Refusal::CheckpointVersion(format!(
-                    "{what} has {field} of version {version}; this rt3ctl reads version {known}"
-                ))),
+            let versioned = |field: &str, newest: u64| match boot.get(field) {
+                None => Ok(None),
+                Some(version) => match version.as_u64() {
+                    Some(number) if (1..=newest).contains(&number) => Ok(Some(number as u32)),
+                    _ => Err(Refusal::CheckpointVersion(format!(
+                        "{what} has {field} of version {version}; this rt3ctl reads version \
+                         {newest}"
+                    ))),
+                },
             };
-            let costs = versioned("costs", COSTS_VERSION)?;
-            let rules = versioned("rules", RULES_VERSION)?;
+            let costs = versioned("costs", COSTS_VERSION)?.is_some();
+            let rules = versioned("rules", u64::from(engine::session::RULES_VERSION))?;
             BootSource::Map {
                 name: name.to_string(),
                 sha256: digest_field(boot, "map_sha256", what)?,
@@ -1828,7 +1828,7 @@ fn init_map(
             name: map.to_string(),
             sha256: digest_hex(&bytes),
             costs,
-            rules: has_own_rules(&bytes),
+            rules: has_own_rules(&bytes).then_some(engine::session::RULES_VERSION),
         },
         inputs: BootInputs {
             months,
@@ -2073,24 +2073,36 @@ pub fn route_order(session: &Session, from: usize, to: usize) -> Result<SessionO
     // or a building there; then the next pair is tried.
     let trackside = starts[0].2.is_some() || ends[0].2.is_some();
     let tries = if trackside { pairs.len() } else { 1 };
+    // A way the session would refuse, over track that is there for instance, is
+    // none; but one that costs too much is the answer, and the session says so.
+    let laid = |path: &BuildTrackPath| {
+        matches!(
+            network.check_order(path, &world),
+            Ok(()) | Err(engine::track::Refusal::TooExpensive(_))
+        )
+    };
+    let mut refused = None;
     let found = pairs[..tries].iter().find_map(|(start, end)| {
-        engine::route::find_route_between(&world, start.0, start.2, end.0, end.2)
-            // The lattice's corners become bends, where there is room.
-            .map(|route| {
-                let points = engine::curve::round(&route.points, start.2, end.2, &world);
-                (points, [Some(start.1), Some(end.1)])
-            })
+        // The lattice's corners become bends, where there is room.
+        let route = engine::route::find_route_between(&world, start.0, start.2, end.0, end.2)?;
+        let path = BuildTrackPath {
+            points: engine::curve::round(&route.points, start.2, end.2, &world),
+            joins: [Some(start.1), Some(end.1)],
+        };
+        if laid(&path) {
+            return Some(path);
+        }
+        refused.get_or_insert(path);
+        None
     });
-    let (found, joins) = found.ok_or_else(|| {
+    // With none that would do, the nearest pair's: the session says why not.
+    let path = found.or(refused).ok_or_else(|| {
         format!(
             "route: no route from station {from} to station {to} over the map's land (the \
              search keeps out of water and off buildings)"
         )
     })?;
-    Ok(SessionOrder::BuildTrackPath(BuildTrackPath {
-        points: found,
-        joins,
-    }))
+    Ok(SessionOrder::BuildTrackPath(path))
 }
 
 /// Where a station takes track: the point, the join a path there names, and

@@ -50,7 +50,8 @@ their old digests. *Go West!* keeps milestone 10's objective until the owner dec
   simulated. `can_judge` tells the medals apart, and `rt3ctl` prints them as
   `not_judged`.
 
-**What can be judged today:** all of *Eastern Canada*; silver and bronze of *Crossing
+**What could be judged with these facts** (the company's accounts came next,
+[company-accounts-v1.md](company-accounts-v1.md)): all of *Eastern Canada*; silver and bronze of *Crossing
 the Alps*; bronze of *Britain*, *Central Pacific*, *Chicago to New York*, *Coast to
 Coast*, *Eastern China*, *Italy*, *Louisiana*, *Mississippi Valley*, *Orient Express*,
 *Rhodes Unfinished* and *Spanish Mainline*. The launcher offers these but *Rhodes

@@ -50,21 +50,24 @@ pub struct Offer {
     pub unjudged: &'static str,
 }
 
+const BRIDGE: &str = "Gold and silver need a bridge: not built yet";
 const GOLD: &str = "Gold cannot be won in this version";
 const GOLD_AND_SILVER: &str = "Only bronze can be won in this version";
 
 /// The scenarios, the first campaign's first one first and then those that can
 /// be judged most fully. `launcher.rs` checks the list against the maps.
-pub const OFFERS: [Offer; 13] = [
+pub const OFFERS: [Offer; 15] = [
     offer(SCENARIO, ""),
     offer("Eastern Canada", ""),
+    offer("Italy", BRIDGE),
+    offer("Rhodes Unfinished", ""),
     offer("Crossing the Alps", GOLD),
+    offer("Central Pacific", GOLD),
+    offer("Coast to Coast", GOLD),
     offer("Britain", GOLD_AND_SILVER),
-    offer("Central Pacific", GOLD_AND_SILVER),
     offer("Chicago to New York", GOLD_AND_SILVER),
-    offer("Coast to Coast", GOLD_AND_SILVER),
     offer("Eastern China", GOLD_AND_SILVER),
-    offer("Italy", GOLD_AND_SILVER),
+    offer("Germantown", GOLD_AND_SILVER),
     offer("Louisiana", GOLD_AND_SILVER),
     offer("Mississippi Valley", GOLD_AND_SILVER),
     offer("Orient Express", GOLD_AND_SILVER),

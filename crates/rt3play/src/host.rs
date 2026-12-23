@@ -293,7 +293,7 @@ fn end_name(end: End, network: &Network) -> &'static str {
 }
 
 /// A sum of money as the radar shows it: `$2,720K` from ten thousand on.
-fn money(sum: f64) -> String {
+pub(crate) fn money(sum: f64) -> String {
     if sum < 0.0 {
         return format!("-{}", money(-sum));
     }
@@ -331,7 +331,7 @@ fn lower(words: &str) -> String {
         .unwrap_or_default()
 }
 
-fn capital(words: &str) -> String {
+pub(crate) fn capital(words: &str) -> String {
     let mut letters = words.chars();
     letters
         .next()
@@ -1263,7 +1263,12 @@ impl SessionHost {
             (_, engine::session::Outcome::Medal { .. }) if !goal.steps.is_empty() => {
                 "You have won. Play on, or start another scenario.".to_string()
             }
-            (None, _) if joined && !goal.steps.is_empty() => {
+            (None, _) if joined && goal.steps.iter().any(|(_, done)| !done) && running => {
+                "Every line is there. Now let them earn.".to_string()
+            }
+            (None, _)
+                if joined && goal.steps.iter().all(|(_, done)| *done) && !goal.steps.is_empty() =>
+            {
                 "Every line is there. Run the clock to the day it counts.".to_string()
             }
             (_, engine::session::Outcome::Pending) if costs && !joined => {

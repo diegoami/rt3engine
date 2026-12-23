@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::sync::OnceLock;
 
-use rt3_kit::events::kind::Measure;
+use rt3_kit::events::kind::{Measure, Period};
 use rt3_kit::events::scenario::Trigger;
 use rt3_kit::rail::{
     resolved_train_routes, station_links, station_name, ResolvedTrainDestination, TrackGraph,
@@ -477,6 +477,9 @@ impl Outcome {
 /// session (`docs/evidence/scenario-rules-v1.md`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScenarioRules {
+    /// Which facts the game was started with ([`RULES_VERSION`]): a game keeps
+    /// them, so that it replays the same when a later version knows more.
+    pub version: u32,
     pub rules: Rules,
     /// The city names by the ids the rules use.
     pub cities: BTreeMap<i32, String>,
@@ -484,17 +487,25 @@ pub struct ScenarioRules {
     pub territories: Vec<i32>,
 }
 
-/// The measures a session can give today. A rule that needs another cannot be
-/// answered, and says so.
-fn measured(measure: Measure) -> bool {
-    matches!(
-        measure,
+/// The version of the facts a new game is judged by: 2 since the company's
+/// accounts.
+pub const RULES_VERSION: u32 = 2;
+
+/// Whether a game started with a version's facts can give a measure. A rule
+/// that needs another cannot be answered, and says so.
+fn measured(measure: Measure, version: u32) -> bool {
+    match measure {
         Measure::CityToCity { .. }
-            | Measure::CompanyCash
-            | Measure::HumanPlayers
-            | Measure::PlayerControlsAnyCompany
-            | Measure::PlayerControlsThisCompany
-    )
+        | Measure::CompanyCash
+        | Measure::HumanPlayers
+        | Measure::PlayerControlsAnyCompany
+        | Measure::PlayerControlsThisCompany => version >= 1,
+        Measure::CompanyBookValue
+        | Measure::CompanyDebt
+        | Measure::CompanyRevenue(Period::LifeToDate)
+        | Measure::CompanyProfit(Period::LifeToDate) => version >= 2,
+        _ => false,
+    }
 }
 
 /// The human player and the company they run.
@@ -503,6 +514,7 @@ const PLAYER: Party = Party { id: 1, human: true };
 /// A session's facts at a date: its own, or the one a period ends with.
 struct At<'a> {
     session: &'a Session,
+    version: u32,
     cities: &'a BTreeMap<i32, String>,
     territories: &'a [i32],
     start: u32,
@@ -535,7 +547,7 @@ impl Facts for At<'_> {
     }
 
     fn value(&self, question: &Question) -> Option<i64> {
-        if !measured(question.measure) {
+        if !measured(question.measure, self.version) {
             return None;
         }
         Some(match question.measure {
@@ -544,8 +556,32 @@ impl Facts for At<'_> {
                 i64::from(self.session.cities_joined(from?, to?))
             }
             Measure::CompanyCash => self.session.player.cash as i64,
+            Measure::CompanyBookValue => self.session.assets().book_value() as i64,
+            // Nothing can be borrowed yet.
+            Measure::CompanyDebt => 0,
+            Measure::CompanyRevenue(_) => self.session.player.revenue as i64,
+            Measure::CompanyProfit(_) => {
+                (self.session.player.revenue - self.session.player.costs) as i64
+            }
             _ => 1,
         })
+    }
+}
+
+/// What a company owns, in dollars. It has no debt and no industry yet.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Assets {
+    pub cash: f64,
+    pub stations: f64,
+    pub track: f64,
+    pub trains: f64,
+}
+
+impl Assets {
+    /// Cash and assets less bonds, as the original's ledger adds them up
+    /// (`0x00429c70`).
+    pub fn book_value(&self) -> f64 {
+        self.cash + self.stations + self.track + self.trains
     }
 }
 
@@ -1126,8 +1162,8 @@ impl Session {
     /// on. A verdict that cannot be answered is never given.
     pub fn can_judge(&self, verdict: Verdict) -> bool {
         self.scenario.as_ref().is_some_and(|scenario| {
-            scenario.rules.verdicts().contains(&verdict)
-                && scenario.rules.needs(verdict).into_iter().all(measured)
+            let known = |measure| measured(measure, scenario.version);
+            scenario.rules.answerable(verdict, known)
         })
     }
 
@@ -1139,6 +1175,7 @@ impl Session {
         };
         let facts = At {
             session: self,
+            version: scenario.version,
             cities: &scenario.cities,
             territories: &scenario.territories,
             start: start.year,
@@ -1188,6 +1225,7 @@ impl Session {
         let mut state = std::mem::take(&mut self.rules_state);
         let facts = At {
             session: self,
+            version: scenario.version,
             cities: &scenario.cities,
             territories: &scenario.territories,
             start: start.year,
@@ -1811,6 +1849,38 @@ impl Session {
             .and_then(|consist| prices.locomotive(&consist.locomotive))
             .map_or(0.0, |engine| engine.upkeep);
         built * prices.upkeep_per_year + engine
+    }
+
+    /// What the company owns, at what it paid: the original keeps track,
+    /// stations and trains at their price, and a train that is replaced goes
+    /// from the books (`docs/evidence/company-accounts-v1.md`).
+    pub fn assets(&self) -> Assets {
+        let mut assets = Assets {
+            cash: self.player.cash,
+            ..Assets::default()
+        };
+        let Some(prices) = &self.prices else {
+            return assets;
+        };
+        let mut stations = 0;
+        for station in &self.stations {
+            stations += 1;
+            // A station with its own track or on track is among the builds; an
+            // older one is not.
+            let kept = self.network.track_of(station.id).is_some()
+                || self.network.stand_of(station.id).is_some();
+            if kept {
+                assets.track -= prices.station;
+            }
+        }
+        assets.stations = f64::from(stations) * prices.station;
+        assets.track += self.cleared.iter().map(|build| build.paid).sum::<f64>();
+        assets.trains = self
+            .player_consist
+            .as_ref()
+            .and_then(|consist| prices.locomotive(&consist.locomotive))
+            .map_or(0.0, |engine| engine.price);
+        assets
     }
 
     /// The track topology the applied paths built.
@@ -2691,7 +2761,12 @@ impl Session {
             }
             if let Some(scenario) = &self.scenario {
                 // The rules are the map's, whose digest the boot record has.
-                writeln!(out, "rules {}", scenario.rules.events().len()).unwrap();
+                let events = scenario.rules.events().len();
+                match scenario.version {
+                    // As the first version wrote it.
+                    1 => writeln!(out, "rules {events}").unwrap(),
+                    version => writeln!(out, "rules {version} {events}").unwrap(),
+                }
             }
             if !self.places.is_empty() {
                 writeln!(out, "places {}", self.places.len()).unwrap();

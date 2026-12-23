@@ -161,6 +161,8 @@ pub struct Standing<'a> {
     /// Of an event that gives the verdict, not of one that changes a variable
     /// it reads.
     pub direct: bool,
+    /// The measure's present value, where the facts give it.
+    pub value: Option<i64>,
     pub holds: Option<bool>,
 }
 
@@ -212,6 +214,7 @@ impl Rules {
                 all.push(Standing {
                     condition,
                     direct,
+                    value: subject.and_then(|subject| present(condition, facts, state, subject)),
                     holds: subject.and_then(|subject| test(condition, facts, state, subject)),
                 });
             }
@@ -259,6 +262,26 @@ impl Rules {
             }
         }
         needed
+    }
+
+    /// Whether everything a verdict hangs on can be answered by facts that know
+    /// the measures `known` names.
+    pub fn answerable(&self, verdict: Verdict, known: impl Fn(Measure) -> bool) -> bool {
+        self.verdicts().contains(&verdict)
+            && self
+                .behind(verdict)
+                .into_iter()
+                .flat_map(|event| &event.conditions)
+                .all(|condition| {
+                    let ranks = matches!(
+                        condition.effective_comparison(),
+                        Comparison::Highest | Comparison::Lowest
+                    );
+                    let measure = condition.measure;
+                    !ranks
+                        && matches!(condition.operand, Operand::Value(_))
+                        && (own(measure) || known(measure))
+                })
     }
 
     /// Evaluates every event of one moment, in order, and returns those that
@@ -447,11 +470,34 @@ fn holds(
 }
 
 fn test(condition: &Condition, facts: &dyn Facts, state: &State, subject: Subject) -> Option<bool> {
-    let (year, month) = facts.date();
-    let id = |party: Option<Party>| party.map(|party| i64::from(party.id));
-    let value: i64 = match condition.measure {
+    match condition.measure {
         Measure::Always => return Some(true),
         Measure::Never => return Some(false),
+        _ => {}
+    }
+    let value = present(condition, facts, state, subject)?;
+    let Operand::Value(operand) = condition.operand else {
+        // No shipped map compares with a present value.
+        return None;
+    };
+    let value = value.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+    match condition.effective_comparison() {
+        Comparison::Highest | Comparison::Lowest => None,
+        comparison => comparison.holds(value, operand),
+    }
+}
+
+/// The present value of a condition's measure for a subject.
+fn present(
+    condition: &Condition,
+    facts: &dyn Facts,
+    state: &State,
+    subject: Subject,
+) -> Option<i64> {
+    let (year, month) = facts.date();
+    let id = |party: Option<Party>| party.map(|party| i64::from(party.id));
+    Some(match condition.measure {
+        Measure::Always | Measure::Never => return None,
         Measure::ForceCompanies | Measure::ForcePlayers | Measure::ForceTerritories => 1,
         Measure::YearsElapsed => i64::from(year - facts.start_year()),
         Measure::StartYear => i64::from(facts.start_year()),
@@ -472,16 +518,7 @@ fn test(condition: &Condition, facts: &dyn Facts, state: &State, subject: Subjec
             places: condition.places,
             subject,
         })?,
-    };
-    let Operand::Value(operand) = condition.operand else {
-        // No shipped map compares with a present value.
-        return None;
-    };
-    let value = value.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
-    match condition.effective_comparison() {
-        Comparison::Highest | Comparison::Lowest => None,
-        comparison => comparison.holds(value, operand),
-    }
+    })
 }
 
 /// The key of a variable of the subject, or `None` when the subject has no

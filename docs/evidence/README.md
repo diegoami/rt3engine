@@ -52,7 +52,8 @@ building/event collections are in
 [gmp-collections-v1.md](gmp-collections-v1.md), and what the events test and do,
 with the medal rules of three scenarios, in
 [scenario-events-v1.md](scenario-events-v1.md), and how the engine evaluates them in
-[scenario-rules-v1.md](scenario-rules-v1.md); company/player collections are
+[scenario-rules-v1.md](scenario-rules-v1.md) and
+[company-accounts-v1.md](company-accounts-v1.md); company/player collections are
 in [gmp-actors-v1.md](gmp-actors-v1.md), their money, shares, debt and haulage in
 [company-finance-v1.md](company-finance-v1.md), and the territories, their cells
 and who may enter them in [territories-v1.md](territories-v1.md).

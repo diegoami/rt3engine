@@ -108,7 +108,7 @@ fn eastern_canada_is_won_by_track_between_its_cities() {
     assert_eq!(started["not_judged"], json!([]), "all of it can be judged");
     let checkpoint = fs::read_to_string(&pair.files()[0]).expect("the checkpoint");
     let boot: Value = serde_json::from_str(&checkpoint).expect("JSON");
-    assert_eq!(boot["boot"]["rules"], 1);
+    assert_eq!(boot["boot"]["rules"], 2);
 
     // Each city with the number of the station it is joined to.
     let cities = [
@@ -169,22 +169,48 @@ fn a_medal_that_cannot_be_judged_is_named_and_an_older_game_has_no_rules() {
         return;
     };
     let pair = Pair::new(&home, "rules-named");
-    let started = pair.run(&["init", "--map", "Italy", "--months", "400"]);
+    let started = pair.run(&["init", "--map", "Germantown", "--months", "400"]);
     assert_eq!(started["not_judged"], json!(["gold", "silver"]));
-    // A game made before there were rules, with the digest that version gave
-    // it: costs, seed 7 and 500 months. It resumes to it, unjudged.
-    let path = &pair.files()[0];
-    let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
-    let boot = old["boot"].as_object_mut().expect("boot");
-    boot.remove("rules");
-    boot.insert("costs".to_string(), json!(1));
-    boot.insert("seed".to_string(), json!(7));
-    boot.insert("months".to_string(), json!(500));
-    old["horizon_months"] = json!(500);
-    old["state_sha256"] = json!("28594272745cd8aeacb2eeb702913de233d2aed4738e744f6814030f1740e0c1");
-    let mut text = serde_json::to_string_pretty(&old).expect("JSON");
-    text.push('\n');
-    fs::write(path, text).expect("write");
-    let resumed = pair.run(&["resume", "--json"]);
-    assert!(resumed.get("outcome").is_none());
+    // Italy as versions before made it: 500 months with costs and no rules, and
+    // Eastern Canada for a century as a sandbox with the first facts. Each
+    // resumes to the digest its version gave it.
+    let older = [
+        (
+            "Italy",
+            500,
+            true,
+            None,
+            "28594272745cd8aeacb2eeb702913de233d2aed4738e744f6814030f1740e0c1",
+        ),
+        (
+            "Eastern Canada",
+            1_200,
+            false,
+            Some(1),
+            "3cf4bec0871eb87850a14a23af3ebf2afb98a643e7e1c07bb41efbe0642dc759",
+        ),
+    ];
+    for (map, months, costs, rules, digest) in older {
+        let pair = Pair::new(&home, "rules-older");
+        let for_months = months.to_string();
+        let mut args = vec!["init", "--map", map, "--months", &for_months, "--seed", "7"];
+        if costs {
+            args.push("--costs");
+        }
+        pair.run(&args);
+        let path = &pair.files()[0];
+        let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
+        let boot = old["boot"].as_object_mut().expect("boot");
+        match rules {
+            Some(version) => boot.insert("rules".to_string(), json!(version)),
+            None => boot.remove("rules"),
+        };
+        old["state_sha256"] = json!(digest);
+        let mut text = serde_json::to_string_pretty(&old).expect("JSON");
+        text.push('\n');
+        fs::write(path, text).expect("write");
+        let resumed = pair.run(&["resume", "--json"]);
+        assert_eq!(resumed["state_sha256"], digest, "{map}");
+        assert_eq!(resumed.get("outcome").is_some(), rules.is_some(), "{map}");
+    }
 }

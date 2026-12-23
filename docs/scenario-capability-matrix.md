@@ -47,14 +47,14 @@ open.
 | Cities connected | 26 | P L S K O G | what a station covers is declared; track, stations and companies a map starts with are not loaded; *Go West!* keeps its train | `engine::session` | 10b-1 |
 | Scenario variables | 17 | P L S K | those set for a time | `engine::rules` | 10b-1 |
 | Choices, news, status lines and effects | 41 | P L | shown and applied: cash, prices, access, buildings | `engine::rules` hands them over | 10b-1 |
-| Book value, cash, accounts | 14 | P *S K O* | the ledger's lines; ours is one cash sum with upkeep | `engine::company`, `engine::prices` | 10b-2 |
+| Book value, cash, accounts | 14 | P L S K O G | income by line and by year, bonds; fares are declared ([company-accounts-v1.md](evidence/company-accounts-v1.md)) | `engine::session::Assets`, `engine::prices` | 10b-2 |
 | Loads hauled, by cargo | 13 | P | cargo on trains; the world freight model | `rt3_kit::recipes`; `engine::economy` is a placeholder | 10b-3 |
 | Average speed | 5 | P | load-miles and speeds, with cargo | none | 10b-3 |
 | Territories and access | 12 | P | rights to build and run; loads by territory | `rt3_kit::territories` | 10b-4 |
 | Industry ownership and profit | 12 | P | buy, build, upgrade, sell; yearly accounts | `rt3_kit::recipes` | 10b-5 |
 | Personal net worth and shares | 12 | P | the chairman's money, share price, trading | `rt3_kit::players`, `companies` | 10b-6 |
 | Other companies and control | 4 | P *S* | rivals that build, own and can disappear | `engine::company` (idle competitor) | 10b-7 |
-| Bridges and tunnels | not a medal test | P | building, drawing and pricing them; the rules, prices, stored pieces and models are read ([rules](evidence/track-laying-rules-v1.md), [structures](evidence/track-structures-v1.md)); a river splits *Texas Tea* and *Germantown* | `engine::track`, `rt3_kit::rail` | with 10b-1, owner's choice |
+| Bridges and tunnels | not a medal test | P | building, drawing and pricing them; the rules, prices, stored pieces and models are read ([rules](evidence/track-laying-rules-v1.md), [structures](evidence/track-structures-v1.md)); *Italy*'s Venice and Palermo, and *Texas Tea*'s Mexico, lie behind water | `engine::track`, `rt3_kit::rail` | with 10b-1, owner's choice |
 
 "Needed by" 14 is any of book value, cash, revenue, profit, debt or track miles;
 12 for territories is any test that names one.

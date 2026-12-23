@@ -76,6 +76,8 @@ fn every_offered_scenario_starts_and_says_what_it_cannot_judge() {
                 .count();
             let said = match offer.unjudged {
                 "" => 0,
+                // It is judged; the way there is over water.
+                words if words.contains("bridge") => 0,
                 words if words.contains("Gold") => 1,
                 _ => 2,
             };
@@ -85,6 +87,7 @@ fn every_offered_scenario_starts_and_says_what_it_cannot_judge() {
         assert_eq!(goal.pair.len(), 2, "{}: {goal:?}", offer.map);
         let said = match offer.unjudged {
             "" => 3,
+            words if words.contains("bridge") => 3,
             words if words.contains("Gold") => 2,
             _ => 1,
         };

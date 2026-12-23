@@ -5,10 +5,11 @@
 use std::collections::BTreeMap;
 
 use engine::company::{CompanyRules, CompetitorPolicy};
+use engine::prices::{LocomotivePrice, Prices};
 use engine::rules::{Rules, Verdict};
 use engine::session::{
     Medal, Outcome, Place, ScenarioDate, ScenarioRules, Session, SessionOrder, SessionRules,
-    BUILT_STATION_BASE,
+    BUILT_STATION_BASE, RULES_VERSION,
 };
 use engine::track::{station_points, BuildTrackPath, Join, WorldPoint};
 use engine::world::World;
@@ -79,6 +80,86 @@ fn event(
     }
 }
 
+/// Book value counts what was built and the engine that runs; cash does not.
+#[test]
+fn book_value_and_cash_are_two_measures() {
+    let judged = |measure, build: bool| {
+        let rich = vec![condition(measure, Comparison::AtLeast, 900_000)];
+        let engine = |name: &str, price| LocomotivePrice {
+            name: name.to_string(),
+            price,
+            upkeep: 0.0,
+        };
+        let engines = vec![engine("Old", 10_000.0), engine("New", 30_000.0)];
+        let mut prices = Prices::new(50_000.0, engines);
+        prices.upkeep_per_year = 0.0;
+        let mut session = plain()
+            .with_prices(prices)
+            .and_then(|session| session.with_rules(gold_at_a_weeks_end(rich, RULES_VERSION)))
+            .expect("a map start");
+        assert_eq!(session.assets().book_value(), 1_000_000.0);
+        if build {
+            for at in [A, B] {
+                let order = SessionOrder::BuildTracksideStation { at, heading: 0.0 };
+                session.apply(order).expect("built");
+            }
+            let buy = |name: &str| SessionOrder::BuyTrain {
+                locomotive: name.to_string(),
+                cars: vec!["Boxcar".to_string()],
+            };
+            session.apply(buy("Old")).expect("bought");
+            let worth = session.assets().book_value();
+            assert_eq!(worth, 1_000_000.0, "money has become things");
+            // The engine that is replaced goes from the books.
+            session.apply(buy("New")).expect("bought");
+            let assets = session.assets();
+            assert_eq!((assets.trains, assets.stations), (30_000.0, 100_000.0));
+            assert_eq!(assets.book_value(), 990_000.0);
+        }
+        session.step_ticks(TPM);
+        session.outcome() != Outcome::Pending
+    };
+    assert!(judged(Measure::CompanyBookValue, true));
+    assert!(!judged(Measure::CompanyCash, true));
+    assert!(judged(Measure::CompanyCash, false));
+}
+
+/// A game keeps the facts of the version it was started with.
+#[test]
+fn an_older_game_does_not_learn_new_facts() {
+    let game = |version| {
+        let any = vec![condition(Measure::CompanyBookValue, Comparison::AtLeast, 0)];
+        plain()
+            .with_rules(gold_at_a_weeks_end(any, version))
+            .expect("a map start")
+    };
+    let gold = Verdict::Won(kind::Medal::Gold);
+    assert!(!game(1).can_judge(gold) && game(2).can_judge(gold));
+    let mut old = game(1);
+    old.step_ticks(TPM);
+    assert_eq!(old.outcome(), Outcome::Pending);
+    assert_eq!(old.rules_state().unanswered().count(), 1);
+}
+
+/// Gold for the conditions at any week's end, and nothing else.
+fn gold_at_a_weeks_end(conditions: Vec<Condition>, version: u32) -> ScenarioRules {
+    let gold = Action::Win(kind::Medal::Gold);
+    ScenarioRules {
+        version,
+        rules: Rules::new(Scenario {
+            events: vec![event(
+                1,
+                Trigger::WeekEnd,
+                conditions,
+                gold,
+                Operation::Flag,
+            )],
+            end_offset: 0,
+        }),
+        ..rules()
+    }
+}
+
 /// Gold for joining the cities by track before 1842, silver for having them
 /// joined at the end of 1842, the loss as 1843 begins; and a count of each
 /// moment in a variable of the game.
@@ -128,7 +209,7 @@ fn rules() -> ScenarioRules {
     events.push(event(
         3,
         Trigger::YearEnd,
-        vec![condition(Measure::CompanyBookValue, Comparison::AtLeast, 0)],
+        vec![condition(Measure::PlayerNetWorth, Comparison::AtLeast, 0)],
         bronze,
         flag,
     ));
@@ -140,6 +221,7 @@ fn rules() -> ScenarioRules {
         Operation::Flag,
     ));
     ScenarioRules {
+        version: RULES_VERSION,
         rules: Rules::new(Scenario {
             events,
             end_offset: 0,
@@ -175,7 +257,10 @@ fn plain() -> Session {
             ticks_per_month: TPM as u32,
             months: 1_000,
             seed: 0,
-            company: CompanyRules::default(),
+            company: CompanyRules {
+                initial_cash: 1_000_000.0,
+                ..CompanyRules::default()
+            },
             policy: CompetitorPolicy::default(),
         },
     )
@@ -277,7 +362,7 @@ fn a_month_has_four_weeks() {
         "variable 0 0 2 12",
         "variable 0 0 3 1",
         "variable 0 0 4 1",
-        // The bronze's book value.
+        // The bronze's net worth.
         "unanswered 3",
     ] {
         assert!(text.lines().any(|l| l == line), "{line}");

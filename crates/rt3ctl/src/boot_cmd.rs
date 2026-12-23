@@ -555,7 +555,7 @@ pub(crate) fn start_map_session(
     months: u32,
     seed: u64,
     costs: bool,
-    rules: bool,
+    rules: Option<u32>,
 ) -> Result<Session, StartFailure> {
     let file = FsPath::new(name).with_extension("gmp");
     let mut world = world::load_map_bytes(&file, bytes)
@@ -565,8 +565,8 @@ pub(crate) fn start_map_session(
     let map = rt3_kit::map::GmpMap::from_bytes(&file, bytes)
         .map_err(|error| StartFailure::Other(format!("{name}: {}", error.detail())))?;
     let scenario = match rules {
-        false => None,
-        true => Some(map_rules(bytes).ok_or_else(|| {
+        None => None,
+        Some(version) => Some(map_rules(bytes, version).ok_or_else(|| {
             StartFailure::Other(format!("{name}: the map has no rules that read"))
         })?),
     };
@@ -684,7 +684,7 @@ fn map_places(bytes: &[u8]) -> Option<Vec<engine::session::Place>> {
 pub(crate) fn has_own_rules(bytes: &[u8]) -> bool {
     let places = map_places(bytes).unwrap_or_default();
     map_objective(bytes, &places).is_none()
-        && map_rules(bytes).is_some_and(|scenario| {
+        && map_rules(bytes, engine::session::RULES_VERSION).is_some_and(|scenario| {
             scenario
                 .rules
                 .verdicts()
@@ -695,7 +695,7 @@ pub(crate) fn has_own_rules(bytes: &[u8]) -> bool {
 
 /// A map's own rules, with its city names by slot and the territories that
 /// hold land (`docs/evidence/scenario-rules-v1.md`).
-fn map_rules(bytes: &[u8]) -> Option<engine::session::ScenarioRules> {
+fn map_rules(bytes: &[u8], version: u32) -> Option<engine::session::ScenarioRules> {
     let rules = engine::rules::Rules::new(rt3_kit::events::read_scenario(bytes)?);
     let cities = rt3_kit::cities::read(bytes)?
         .records
@@ -712,6 +712,7 @@ fn map_rules(bytes: &[u8]) -> Option<engine::session::ScenarioRules> {
         .map(|territory| territory.id())
         .collect();
     Some(engine::session::ScenarioRules {
+        version,
         rules,
         cities,
         territories,
