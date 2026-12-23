@@ -1,0 +1,116 @@
+# What the original scenarios need of the engine
+
+2026-12-23 · [#365](https://github.com/diegoami/rt3engine/issues/365) · by owner
+direction. It says which general capabilities make more of the 41 shipped
+scenarios playable, and how far each one is. **It changes no release claim**:
+everything not in milestone 10 is proposed for 10b and waits for the owner to
+open it.
+
+The needs are read from the scenarios' own events
+([scenario-events-v1.md](evidence/scenario-events-v1.md)): what the events that
+give a medal test, and what sets the variables they test. Money, territories,
+recipes and freight are in
+[company-finance-v1.md](evidence/company-finance-v1.md),
+[territories-v1.md](evidence/territories-v1.md),
+[industry-recipes-v1.md](evidence/industry-recipes-v1.md) and
+[freight-movement-v1.md](evidence/freight-movement-v1.md).
+
+## Levels
+
+**P** the format is parsed · **L** the engine loads it · **S** it is simulated ·
+**K** it is kept in a save and replayed · **O** it can be observed · **G** it can
+be worked in the window · **V** checked against the original in play · **H** a
+person accepted it. A level in *italics* is reached with a declared rule that is
+not the original's. No row has V for its whole behaviour, and none has H: C9 is
+open.
+
+## The three reference scenarios
+
+| | *Go West!* | *Germantown* | *Texas Tea* |
+| --- | --- | --- | --- |
+| Start | 1840 | 1850 | 1888 |
+| Connection | Boston, Buffalo | St. Louis, Cleveland | none |
+| Dates | before 1856, 1861, 1866 | gold by the end of 1880; silver and bronze decided then | gold any week; silver and bronze decided at the end of 1918 |
+| Money | none | book value $10M, $25M, $40M | company cash $15M; gold also net worth $15M |
+| Industry | none | profit to date $5M, $10M | none |
+| Freight | none | none | 50 loads of oil; silver and gold 30 of coffee from Mexico |
+| Others | none | gold: the only company left | Mexico is restricted, $1M to enter |
+
+## Capabilities
+
+*Needed by* counts the scenarios whose medals test it, of 41.
+
+| Capability | Needed by | Reached | What is missing | Code | Proposed |
+| --- | ---: | --- | --- | --- | --- |
+| Calendar and deadlines | 41 | P L *S K O G* | one deadline shape only; years are inclusive where the original's are not; week, month and year moments | `engine::session::Objective` | 10b-1 |
+| Medal rules from the map's events | 41 | P | an evaluator; today `map_objective` recognizes *Go West!* alone | `rt3_kit::events`, `rt3ctl::boot_cmd` | 10b-1 |
+| Cities connected | 26 | P L *S K O G* | several pairs; "by anyone" and "by the company"; ours needs a train, the original only stations and track | `engine::session` | 10b-1 |
+| Scenario variables | 17 | P | four each for game, company, player, territory; the effects that set them | none | 10b-1 |
+| Choices, news and status lines | 41 | P | text, answers and effects in the window | none | 10b-1 |
+| Book value, cash, accounts | 14 | P *S K O* | the ledger's lines; ours is one cash sum with upkeep | `engine::company`, `engine::prices` | 10b-2 |
+| Loads hauled, by cargo | 13 | P | cargo on trains; the world freight model | `rt3_kit::recipes`; `engine::economy` is a placeholder | 10b-3 |
+| Average speed | 5 | P | load-miles and speeds, with cargo | none | 10b-3 |
+| Territories and access | 12 | P | rights to build and run; loads by territory | `rt3_kit::territories` | 10b-4 |
+| Industry ownership and profit | 12 | P | buy, build, upgrade, sell; yearly accounts | `rt3_kit::recipes` | 10b-5 |
+| Personal net worth and shares | 12 | P | the chairman's money, share price, trading | `rt3_kit::players`, `companies` | 10b-6 |
+| Other companies and control | 4 | P *S* | rivals that build, own and can disappear | `engine::company` (idle competitor) | 10b-7 |
+| Bridges and tunnels | not a medal test | none | geometry and cost ([#139](https://github.com/diegoami/rt3engine/issues/139)); a river splits *Texas Tea* and *Germantown* | `engine::track` | with 10b-1, owner's choice |
+
+"Needed by" 14 is any of book value, cash, revenue, profit, debt or track miles;
+12 for territories is any test that names one.
+
+## An order that opens scenarios
+
+Each step makes the medals of these scenarios testable once those before it are
+done. It says nothing of how well they play: a rival, a river without a bridge or
+an event's effect can still be in the way.
+
+| Step | Adds | Scenarios it completes | Sum |
+| --- | --- | --- | ---: |
+| 10b-1 | rules from events, connections, variables | Eastern Canada, *Go West!*, Greenland Growing | 3 |
+| 10b-2 | company accounts | Italy, Rhodes Unfinished, Southern Pacific | 6 |
+| 10b-3 | freight, loads hauled, speed | Central Pacific, Louisiana, Russia | 9 |
+| 10b-4 | territories | Alternate USA, Crossing the Alps, Dutchlantis, Eastern China, Japan Trembles, Pacific Coastal, Pacific NW, South East USA, War Effort | 18 |
+| 10b-5 | industry | Argentina Opens Up, Chicago to New York, East Coast USA, France, Germany, Ireland, Mexico, Spanish Mainline | 26 |
+| 10b-6 | personal money and shares | California Island, East of Mississippi, Mississippi Valley, New Beginnings, Orient Express, Poland, South East Australia, State of Germany, Tex-Mex, **Texas Tea**, Third Republic | 37 |
+| 10b-7 | rivals | Britain, British Isles, Coast to Coast, **Germantown** | 41 |
+
+## Proposed first tasks
+
+For the owner to approve when 10b opens. Each keeps the *Go West!* tests and old
+saves passing.
+
+1. **Evaluate a map's rules.** A pure function of a scenario's events and a table of
+   facts gives the medal, the loss and each condition's progress. An unknown or
+   unsupported measure makes the rule *not answerable*, never false, and the window
+   says so. Accept when: the three reference scenarios give the table above from
+   authored facts at each boundary (the last week of 1855, 1880 with 30 years
+   elapsed, 49 and 50 loads), and *Go West!* keeps its present result through the old
+   objective until the owner decides on its years.
+2. **Start any version-9701 map** with that evaluator, its status lines and "what this
+   version cannot answer yet". Accept when: *Eastern Canada* reaches its medal by
+   script and through the window.
+3. **Keep the ledger's lines.** Construction books assets, trains and upkeep book
+   their lines, and book value follows. Accept when: high book value with low cash,
+   and the reverse, give different answers in the same rule.
+4. **Freight without a railway.** The grid of prices, demands and stocks of the
+   freight record, headless. Accept when: a surplus moves along a river further than
+   over a ridge, with no train, and the run replays bit for bit. Then cargo on
+   trains, credited on arrival once, also across a save.
+
+## Tests the freight and territory steps need
+
+- A domestic load, one across a border each way, one carried on from an
+  intermediate stop, an empty train, and a load saved in mid-journey: each credited
+  as the original does (on arrival, from the train's previous stop, again for each
+  leg) and never twice for one arrival.
+- A river that is no border, and a border with no river.
+- Building refused for want of access, for water, and for a footprint, each with its
+  own reason.
+
+## Open for the owner
+
+- *Go West!*'s years and its train: see
+  [m10-objective-v1.md](evidence/m10-objective-v1.md).
+- Whether known slips of the original's price tables are copied
+  ([freight-movement-v1.md](evidence/freight-movement-v1.md)).
