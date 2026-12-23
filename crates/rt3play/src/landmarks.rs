@@ -1,5 +1,6 @@
 //! Screen-space labels for the towns, with those of the scenario's objective
-//! in larger letters.
+//! in larger letters; and the plates that name the player's own stations and
+//! trains, and the coins on industries, which are no part of the world (#416).
 
 use raster2d::{Frame, Rgb};
 
@@ -73,16 +74,7 @@ impl<'a> Mark<'a> {
 
     /// Whether it lies clear of all of `taken`.
     pub fn has_room(&self, taken: &[[i64; 4]]) -> bool {
-        let clear = |[ax, ay, aw, ah]: [i64; 4], [bx, by, bw, bh]: [i64; 4]| {
-            ax + aw + APART <= bx
-                || bx + bw + APART <= ax
-                || ay + ah + APART <= by
-                || by + bh + APART <= ay
-        };
-        let own = self.rects();
-        taken
-            .iter()
-            .all(|other| own.iter().all(|own| clear(*own, *other)))
+        self.rects().iter().all(|own| has_room(*own, taken))
     }
 
     pub fn draw(&self, frame: &mut Frame) {
@@ -108,6 +100,176 @@ impl<'a> Mark<'a> {
             i64::MAX,
         );
     }
+}
+
+/// Whether a rectangle lies clear of all of `taken`.
+pub(crate) fn has_room([ax, ay, aw, ah]: [i64; 4], taken: &[[i64; 4]]) -> bool {
+    taken.iter().all(|[bx, by, bw, bh]| {
+        ax + aw + APART <= *bx
+            || bx + bw + APART <= ax
+            || ay + ah + APART <= *by
+            || by + bh + APART <= ay
+    })
+}
+
+/// What a plate names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Names {
+    /// A station: amber letters on a dark plate, under it.
+    Station,
+    /// A train: dark letters on brass, over it, or beside one that runs up or down the
+    /// screen, so that the plate does not hide it.
+    Train { upright: bool },
+}
+
+/// The amber of a station, as on the radar, and the brass of a train.
+const STATION: Rgb = [255, 206, 84];
+const BRASS: Rgb = [250, 226, 140];
+const DARK: Rgb = [38, 28, 12];
+
+/// A plate with a name, and a line from it to what it names. A town's name has
+/// none, so that a station is told from its town.
+pub(crate) struct Plate<'a> {
+    skin: Option<(&'a Skin, Board)>,
+    words: &'a str,
+    names: Names,
+    at: (i64, i64),
+    rect: [i64; 4],
+}
+
+impl<'a> Plate<'a> {
+    /// A plate `away` pixels from what is at `at`: on its own side of it, or on
+    /// another where that is `taken`; `None` for what is not in the frame, and for
+    /// a station's that has no room at all.
+    pub fn of(
+        frame: &Frame,
+        skin: Option<&'a Skin>,
+        (names, words): (Names, &'a str),
+        at: (i64, i64),
+        away: i64,
+        taken: &[[i64; 4]],
+    ) -> Option<Plate<'a>> {
+        let (width, height) = (i64::from(frame.width), i64::from(frame.height));
+        let (x, y) = at;
+        if !(0..width).contains(&x) || !(0..height).contains(&y) {
+            return None;
+        }
+        let skin = skin.filter(|skin| skin.installed());
+        let skin = skin.map(|skin| (skin, Board::of(frame.width, frame.width * 3 / 4)));
+        let (wide, high) = match &skin {
+            Some((skin, board)) => (
+                skin.width(board, Face::Body, words),
+                skin.line(board, Face::Body),
+            ),
+            None => (text::width(words, 1), 9),
+        };
+        let (w, h) = (wide + 2 * PADDING, high + 2);
+        let middle = (x - w / 2).clamp(0, (width - w).max(0));
+        let over = [middle, y - away - h, w, h];
+        let under = [middle, y + away, w, h];
+        let beside = [[x + away, y - h / 2, w, h], [x - away - w, y - h / 2, w, h]];
+        let sides = match names {
+            Names::Station => [under, beside[0], beside[1], over],
+            Names::Train { upright: false } => [over, beside[0], beside[1], under],
+            Names::Train { upright: true } => [beside[0], beside[1], over, under],
+        };
+        let inside = |[left, top, w, h]: &[i64; 4]| {
+            *left >= 0 && *top >= 0 && left + w <= width && top + h <= height
+        };
+        let free = sides
+            .iter()
+            .find(|side| inside(side) && has_room(**side, taken));
+        // A train is always named: over other names where it must be.
+        let rect = match (free, names) {
+            (Some(free), _) => *free,
+            (None, Names::Station) => return None,
+            (None, Names::Train { .. }) => *sides.iter().find(|side| inside(side))?,
+        };
+        Some(Plate {
+            skin,
+            words,
+            names,
+            at,
+            rect,
+        })
+    }
+
+    /// What it covers.
+    pub fn rect(&self) -> [i64; 4] {
+        self.rect
+    }
+
+    pub fn draw(&self, frame: &mut Frame) {
+        let (paper, ink) = match self.names {
+            Names::Station => (BACKING, STATION),
+            Names::Train { .. } => (BRASS, DARK),
+        };
+        let line = match self.names {
+            Names::Station => STATION,
+            Names::Train { .. } => BRASS,
+        };
+        let [left, top, w, h] = self.rect;
+        // The line ends at the plate's nearest point.
+        let (x, y) = self.at;
+        let near = (x.clamp(left, left + w - 1), y.clamp(top, top + h - 1));
+        let point = |(x, y): (i64, i64)| (x as f64, y as f64);
+        for (by, colour) in [(1, DARK), (0, line)] {
+            let from = point((near.0 + by, near.1 + by));
+            crate::overlay::line(frame, from, point((x + by, y + by)), colour);
+        }
+        text::rect(frame, left - 1, top - 1, w + 2, h + 2, line);
+        text::rect(frame, left, top, w, h, paper);
+        let at = (left + PADDING, top + 1);
+        match &self.skin {
+            Some((skin, board)) => {
+                skin.write(frame, board, Face::Body, self.words, at, ink, i64::MAX)
+            }
+            None => text::draw(frame, self.words, at.0, at.1, 1, ink, i64::MAX),
+        }
+    }
+}
+
+/// The coin on an industry: for sale and within the company's cash, for sale and
+/// dearer, or the company's own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Coin {
+    Payable,
+    Dear,
+    Own,
+}
+
+/// Half a coin's width in pixels.
+const COIN: i64 = 6;
+
+/// What a coin at a point covers.
+pub(crate) fn coin_rect((x, y): (i64, i64)) -> [i64; 4] {
+    [x - COIN, y - COIN, 2 * COIN + 1, 2 * COIN + 1]
+}
+
+/// Draws a coin with a dollar on it; the company's own is green.
+pub(crate) fn coin(frame: &mut Frame, (x, y): (i64, i64), coin: Coin) {
+    let paper = match coin {
+        Coin::Payable => [255, 214, 92],
+        Coin::Dear => [150, 132, 88],
+        Coin::Own => [132, 226, 150],
+    };
+    for row in -COIN..=COIN {
+        for col in -COIN..=COIN {
+            let far = row * row + col * col;
+            if far <= COIN * COIN + 2 {
+                let edge = far > (COIN - 1) * (COIN - 1) + 2;
+                text::rect(
+                    frame,
+                    x + col,
+                    y + row,
+                    1,
+                    1,
+                    if edge { DARK } else { paper },
+                );
+            }
+        }
+    }
+    text::draw(frame, "$", x - 2, y - 3, 1, DARK, i64::MAX);
 }
 
 fn face(goal: bool) -> Face {
@@ -156,5 +318,28 @@ mod tests {
         assert!(!near.has_room(&taken), "their names would touch");
         let below = Mark::of(&frame, None, "Lowell", (50, 39), false).expect("in it");
         assert!(below.has_room(&[]) && below.has_room(&[[0, 0, 60, 8]]));
+    }
+
+    #[test]
+    fn a_plate_moves_aside_for_a_name_and_a_train_always_has_one() {
+        let frame = Frame::new(200, 120, [0, 60, 0]);
+        let at = (100, 60);
+        let plate = |names, taken: &[[i64; 4]]| {
+            let plate = Plate::of(&frame, None, (names, "Lowell"), at, 12, taken);
+            plate.map(|plate| plate.rect())
+        };
+        let station = plate(Names::Station, &[]).expect("under it");
+        let level = Names::Train { upright: false };
+        let train = plate(level, &[]).expect("over it");
+        assert_eq!((station[1], train[1] + train[3]), (72, 48));
+        let aside = plate(Names::Station, &[station]).expect("beside it");
+        assert!(aside[0] > at.0 && has_room(aside, &[station]));
+        let all = [[0, 0, 200, 120]];
+        assert_eq!(plate(Names::Station, &all), None);
+        assert_eq!(plate(level, &all), Some(train));
+        let up = plate(Names::Train { upright: true }, &[]).expect("beside it");
+        assert!(up[0] > at.0 && up[1] < at.1 && at.1 < up[1] + up[3]);
+        let off = Plate::of(&frame, None, (level, "1"), (201, 60), 12, &[]);
+        assert!(off.is_none());
     }
 }

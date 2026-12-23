@@ -165,6 +165,17 @@ fn a_player_chooses_a_trains_cargo_by_mouse() {
     }
     let open = window.frame();
     assert_ne!(open.rgba, before.rgba);
+    // What waits at its stops is told from what does not (#416).
+    let waits = |window: &Window, name: &str| window.chrome.is_waiting(named(window, name));
+    for (name, there) in [("Ore", true), ("Passengers", true), ("Tools", false)] {
+        assert_eq!(waits(&window, name), Some(there), "{name}");
+    }
+    assert_eq!(window.chrome.is_waiting(Control::TakeAny), None);
+    let brass = |name: &str| {
+        let rect = rect_of(&window.chrome, named(&window, name));
+        count(&open, rect, [214, 192, 112])
+    };
+    assert!(brass("Ore") > 100 && brass("Tools") == 0, "it is darker");
 
     window.click_control(Control::TakeExpress, 2_100);
     settle(&mut window, 2_150);
@@ -222,11 +233,16 @@ fn the_originals_cargo_button_opens_the_choice_for_a_train_that_is_there() {
     window.click_control(Control::TakeGoods, 1_400);
     assert_eq!(told(&window).0, CargoChoice::Goods);
     assert!(!has(&window, Control::TurnChoice(1)), "it has no stops yet");
+    let ware = named(&window, "Ore");
+    assert_eq!(window.chrome.is_waiting(ware), None, "nor anything there");
     window.click_control(Control::LeaveCargo, 1_500);
     // Its stops come after, and the choice holds from its first loading.
     let stations = window.host.railway().stations;
     window.click_control(Control::AddStop(stations[0].id), 1_600);
     window.click_control(Control::AddStop(stations[1].id), 1_700);
+    window.click_control(Control::Cargo, 1_710);
+    assert_eq!(window.chrome.is_waiting(ware), Some(true), "at the draft's");
+    window.click_control(Control::LeaveCargo, 1_720);
     window.click_control(Control::Dispatch, 1_800);
     let aboard = window.host.session().aboard_train(1);
     assert!(aboard.iter().all(|line| line.cargo == "Ore"), "{aboard:?}");

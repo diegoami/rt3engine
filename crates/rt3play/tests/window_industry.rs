@@ -10,7 +10,7 @@ use engine::industry::{IndustryRules, IndustryType};
 use engine::prices::Prices;
 use engine::session::{Session, SessionOrder};
 use engine::track::distance;
-use rt3play::chrome::{Control, Only, Rect};
+use rt3play::chrome::{Control, List, Only, Rect};
 
 /// The pit by Westville, the first building of the map.
 const PIT: usize = 0;
@@ -162,6 +162,90 @@ fn an_industry_is_bought_and_sold_after_a_question_each() {
     let session = window.host.session();
     assert_eq!(session.player().cash, (left + price / 2) as f64);
     assert_eq!(session.industries_owned(), 0);
+}
+
+/// What is for sale has a coin on the map and a row in a list, which leads to it (#416).
+#[test]
+fn what_is_for_sale_is_listed_and_has_a_coin_on_the_map() {
+    const PAYABLE: [u8; 3] = [255, 214, 92];
+    const DEAR: [u8; 3] = [150, 132, 88];
+    const OWN: [u8; 3] = [132, 226, 150];
+    let coins = |window: &mut Window, colour| {
+        let world = window.chrome.viewport();
+        count(&window.frame(), world, colour)
+    };
+    let market = Control::List(List::Industry);
+    let mut window = game(10_000_000.0, kinds());
+    window.host.advance(50 * 12);
+    pixel(&mut window, PIT_AT);
+    settle(&mut window, 100);
+    assert!(coins(&mut window, PAYABLE) > 40);
+    assert!(window.host.railway().for_sale.is_empty(), "read when open");
+    let digest = window.host.session().state_digest();
+    window.click_control(market, 200);
+    settle(&mut window, 300);
+    let rows = window.host.railway().for_sale;
+    let price = window.host.session().check_buy_industry(PIT).unwrap();
+    assert_eq!(rows[0].works, PIT);
+    let name = format!("Pit near Westville: ${}K", grouped(price / 1_000));
+    assert_eq!(rows[0].name, name);
+    assert!(rows[0].about.starts_with("Makes ore; earned $"), "{rows:?}");
+    let marks = window.host.chrome_state(true).works;
+    assert_eq!(marks.len(), rows.len(), "on the radar");
+    within(&window, rect_of(&window.chrome, Control::Works(PIT)));
+
+    // A click on the coin, which hangs over the pit, is one on the pit.
+    let frame = window.frame();
+    let v = window.chrome.viewport();
+    let mut pixels = (v.y..v.bottom()).flat_map(|y| (0..v.w).map(move |x| (x as u32, y as u32)));
+    let coin = pixels.find(|(x, y)| frame.pixel(*x, *y) == PAYABLE);
+    let (x, y) = coin.expect("a coin");
+    window.click((x as f32, y as f32 + 1.0), 310);
+    assert_eq!(card(&window).title, "Pit near Westville");
+    window.click_control(Control::LeaveDeal, 360);
+
+    // A click on the row goes there: the pit stands beside its sheet.
+    window.host.look_at([3_000.0, 3_000.0]);
+    window.click_control(Control::Works(PIT), 400);
+    settle(&mut window, 500);
+    let sheet = window.chrome.industry_rect().expect("the sheet");
+    assert_eq!(card(&window).title, "Pit near Westville");
+    let (x, y) = pixel_in(&window, PIT_AT);
+    assert!(!sheet.contains(f64::from(x), f64::from(y)));
+    assert_eq!(window.chrome.control_at(f64::from(x), f64::from(y)), None);
+    assert_eq!(window.host.session().state_digest(), digest);
+    window.click_control(Control::Deal, 600);
+    window.click_control(Control::DealNow, 700);
+    window.click_control(Control::LeaveDeal, 800);
+    settle(&mut window, 900);
+    let rows = window.host.railway().for_sale;
+    assert!(rows.iter().all(|row| row.works != PIT), "{rows:?}");
+    assert!(coins(&mut window, OWN) > 40, "it is yours");
+    // It is no part of the world: another tool has none.
+    window.click_control(Control::Tool(Tool::Track), 1_000);
+    settle(&mut window, 1_100);
+    assert_eq!(coins(&mut window, OWN), 0);
+
+    // What is too dear says so, and has a darker coin.
+    let mut window = game(100_000.0, kinds());
+    pixel(&mut window, PIT_AT);
+    window.click_control(market, 200);
+    settle(&mut window, 300);
+    let rows = window.host.railway().for_sale;
+    assert!(rows[0].name.ends_with("; more than you have"), "{rows:?}");
+    assert!(coins(&mut window, DEAR) > 40);
+    assert_eq!(coins(&mut window, PAYABLE), 0);
+
+    // Where nobody may buy there is neither.
+    let barred = IndustryRules {
+        bars_buying: true,
+        ..kinds()
+    };
+    let mut window = game(10_000_000.0, barred);
+    pixel(&mut window, PIT_AT);
+    settle(&mut window, 100);
+    assert!(!has(&window, market));
+    assert_eq!(coins(&mut window, PAYABLE), 0);
 }
 
 #[test]

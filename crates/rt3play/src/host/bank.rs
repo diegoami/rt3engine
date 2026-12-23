@@ -312,6 +312,24 @@ impl SessionHost {
         })
     }
 
+    /// What a loan, or paying one back, does to the credit, and what follows from it.
+    fn credit_words(&self, deal: Deal) -> String {
+        let session = &self.session;
+        let (Some(now), Some(then)) = (session.credit_rating(), session.credit_after(deal)) else {
+            return String::new();
+        };
+        let moves = if now == then {
+            format!("Your credit stays at {now} of 10")
+        } else {
+            format!("Your credit goes from {now} to {then} of 10")
+        };
+        if then < LEAST_RATING {
+            format!("{moves}. Nobody lends below {LEAST_RATING}, so there is no further loan until it rises.")
+        } else {
+            format!("{moves}. From {LEAST_RATING} on you can borrow again.")
+        }
+    }
+
     fn asked(&self, quote: &Quote) -> Option<(String, Vec<String>, &'static str)> {
         let books = self.session.books()?;
         let purse = self.session.purse()?;
@@ -323,6 +341,7 @@ impl SessionHost {
         let after = format!("The company then has {left} in cash.");
         let part = |mine: i64, all: i64| format!("{:.1}%", mine as f64 / all.max(1) as f64 * 100.0);
         let all = i64::from(books.shares);
+        let credit = self.credit_words(quote.deal);
         Some(match quote.deal {
             Deal::IssueBond => {
                 let year = self.session.date()?.year as i32 + BOND_YEARS;
@@ -335,6 +354,7 @@ impl SessionHost {
                             "It costs {interest} a year in interest, paid four times a year, and \
                              the whole {sum} is due in {year}."
                         ),
+                        credit,
                     ],
                     "Borrow",
                 )
@@ -346,6 +366,7 @@ impl SessionHost {
                     vec![
                         format!("Paying early costs {fee} more. {after}"),
                         format!("You save {saved} of interest a year."),
+                        credit,
                     ],
                     "Repay",
                 )
@@ -456,6 +477,13 @@ impl SessionHost {
         ];
         let line = |(line, name): (Line, &str)| {
             let sum = books.line(line, years_ago)?;
+            // Cash earns interest each month and a loan costs it each quarter, in one
+            // line: early in a year it is money that came in.
+            let name = match (line, sum > 0.0) {
+                (Line::Interest, true) => "Interest on your cash",
+                (Line::Interest, false) => "Interest on what you owe",
+                _ => name,
+            };
             (sum.abs() >= 0.5).then(|| (name.to_string(), sum))
         };
         let mut rows: Vec<(String, f64)> = lines.into_iter().filter_map(line).collect();

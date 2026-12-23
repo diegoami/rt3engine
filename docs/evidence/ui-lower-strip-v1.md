@@ -10,7 +10,7 @@ one layout for drawing and hit-testing still holds.
 
 | Part | From | Native use |
 | --- | --- | --- |
-| Radar, lower left | `Game.win` 2056 | The whole map, north up, with every town, the player's stations, the view's outline and the two objective towns by name. A click or drag moves the view |
+| Radar, lower left | `Game.win` 2056 | The whole map, north up, with every town, the player's stations and trains, the view's outline and the two objective towns by name. A click or drag moves the view |
 | Tool grid | 2011 to 2019, 2014, 2016, 2035 | Track, station and train hammers. Station and train lists. The other four are dimmed and say they are not in this version |
 | Folder and lamps | 2015, 2060 to 2065, 2021 | File menu. Pause and the one running speed. No other speed is offered, since no ratio is established |
 | Pane | `StationPlace.win`, `tracklay.win`, `StationList.win` | The tool's or the list's. With no tool, the objective and what of it is done |
@@ -35,6 +35,13 @@ the rest to the world above and leaves the strip's right end plain.
 - **Buy and Dispatch are two orders.** The original buys with the route. The
   window says that a bought train stays bought, and closing it drops only the
   drafted stops.
+- **Names on the pictures** (#416): each button of the strip and of the station's and the track's
+  panes has its name along its lower edge until it is used. The original names one only under
+  the pointer.
+- **Plates and coins** over the world (#416): the names of the player's stations and trains, and a
+  coin on each industry for sale. The original's captures name towns alone; one recorded
+  frame has a mark over a station that is looked at.
+- **Industry** beside *News* in the objective's pane: the list of what is for sale.
 - **Resign** and **Settings** are dimmed. So are double track, bridges,
   bulldoze, the other station sizes, service buildings, the flexible heading,
   and the cargo editor (E8) and the ledger. Both work since #399 in games with

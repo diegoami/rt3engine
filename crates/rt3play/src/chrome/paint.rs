@@ -33,6 +33,9 @@ const LAMP_OFF: Rgb = [58, 70, 60];
 const FOOTPRINT: Rgb = [250, 250, 240];
 const TOWN: Rgb = [236, 236, 236];
 const STATION: Rgb = [255, 206, 84];
+/// An industry for sale and a train, on the radar.
+const FOR_SALE: Rgb = [120, 230, 120];
+const TRAIN: Rgb = [255, 96, 64];
 const CHOSEN_EDGE: Rgb = [226, 232, 206];
 
 /// The bag of the game window, and the images in it drawn without a
@@ -75,6 +78,11 @@ fn wash(frame: &mut Frame, rect: Rect, colour: Rgb, share: u32) {
             }
         }
     }
+}
+
+/// Darkens a button that can be clicked all the same.
+pub(super) fn darken(frame: &mut Frame, rect: Rect) {
+    wash(frame, rect, WOOD_EDGE, 104);
 }
 
 pub(super) fn fill(frame: &mut Frame, r: Rect, colour: Rgb) {
@@ -136,6 +144,7 @@ impl Chrome {
             .chain(self.activity_controls())
         {
             self.draw_control(frame, &placed, state);
+            self.draw_caption(frame, &placed);
         }
         // The chosen tool's edge, over the neighbours' pictures.
         if let Some(tool) = self
@@ -230,6 +239,10 @@ impl Chrome {
             Control::Only(_) => true,
             Control::Follow => self.railway.following,
             Control::Station(id) => self.inspected == Some(id),
+            Control::Works(works) => {
+                let card = self.railway.works.as_ref();
+                card.is_some_and(|card| card.works == Some(works))
+            }
             Control::Train(id) => self.railway.owned == Some(id),
             Control::OtherBuildings => self.railway.siting,
             Control::TakeAny
@@ -307,6 +320,13 @@ impl Chrome {
             self.draw_industry_row(frame, index, r, look);
             return;
         }
+        if let Control::Works(works) = placed.control {
+            let rows = &self.railway.for_sale;
+            if let Some(one) = rows.iter().find(|one| one.works == works) {
+                self.draw_row(frame, r, look, [one.name.clone(), one.about.clone()]);
+            }
+            return;
+        }
         if let Control::Engine(index) = placed.control {
             self.draw_engine_row(frame, index, r, look);
             return;
@@ -363,6 +383,30 @@ impl Chrome {
             self.centred(frame, Face::Body, &placed.label, r, DARK);
         }
         self.draw_state(frame, placed, look);
+    }
+
+    /// The name of a button with a picture alone, along its lower edge, until it has
+    /// been used. Without the art the button has its label.
+    fn draw_caption(&self, frame: &mut Frame, placed: &Placed) {
+        let words = places::caption(placed.control);
+        let Some(words) = words.filter(|_| self.skin.installed()) else {
+            return;
+        };
+        if self.used.contains(&placed.control) {
+            return;
+        }
+        let r = placed.rect;
+        let line = self.skin.line(&self.board, Face::Small);
+        let w =
+            r.w.max(self.skin.width(&self.board, Face::Small, words) + 2);
+        let band = Rect {
+            x: r.x - (w - r.w) / 2,
+            y: r.bottom() - line,
+            w,
+            h: line,
+        };
+        wash(frame, band, DARK, 200);
+        self.centred(frame, Face::Small, words, band, NOTE);
     }
 
     fn game_control(&self, frame: &mut Frame, id: u16, r: Rect, down: bool) -> bool {
@@ -491,7 +535,9 @@ impl Chrome {
         let corner = (corner[0], corner[1]);
         match self.showing() {
             Pane::Objective | Pane::Draft => self.draw_objective(frame, state),
-            Pane::Stations | Pane::Trains | Pane::Industries => self.draw_list(frame),
+            Pane::Stations | Pane::Trains | Pane::Industries | Pane::Market => {
+                self.draw_list(frame)
+            }
             Pane::Service => self.draw_service(frame),
             Pane::Station => {
                 self.skin
@@ -603,6 +649,7 @@ impl Chrome {
         }
         let words = match self.showing() {
             Pane::Industries => self.railway.no_industries.as_deref().unwrap_or_default(),
+            Pane::Market => "There is no industry for sale here.",
             Pane::Trains => "You have no train yet. Buy one with the train hammer.",
             _ => "You have no station yet. Build one with the station hammer.",
         };
@@ -1079,6 +1126,10 @@ impl Chrome {
             Pane::Industries => {
                 return line("Build industry", "Click a row, and then the place for it.")
             }
+            Pane::Market => return line(
+                "Industry for sale",
+                "Each has a coin on the map. What you can pay comes first. Click a row to go there.",
+            ),
             Pane::Trains => return line("Your trains", "Click a row to look at that train."),
             Pane::Service => {
                 return line(
@@ -1474,6 +1525,14 @@ impl Chrome {
                 }
             }
         }
+        for at in &state.works {
+            if let Some((x, y)) = self.overview_pixel(*at) {
+                plot(frame, r, x, y, FOR_SALE);
+                plot(frame, r, x + 1, y, FOR_SALE);
+                plot(frame, r, x, y + 1, FOR_SALE);
+                plot(frame, r, x + 1, y + 1, FOR_SALE);
+            }
+        }
         // The objective's towns: a mark, and the name over or under it, so
         // that two towns of one latitude keep their names apart.
         for (index, town) in self.towns.iter().enumerate() {
@@ -1510,6 +1569,19 @@ impl Chrome {
                     ink,
                     r.right() + 1,
                 );
+            }
+        }
+        // The trains over everything: they are what moves.
+        for at in &state.trains {
+            if let Some((x, y)) = self.overview_pixel(*at) {
+                for (dx, dy) in (-2i64..=2).flat_map(|dx| (-2..=2).map(move |dy| (dx, dy))) {
+                    let ink = if dx * dx == 4 || dy * dy == 4 {
+                        WOOD_EDGE
+                    } else {
+                        TRAIN
+                    };
+                    plot(frame, r, x + dx, y + dy, ink);
+                }
             }
         }
     }

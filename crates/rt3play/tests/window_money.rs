@@ -154,6 +154,11 @@ fn a_company_borrows_and_repays_by_mouse_and_is_asked_before() {
     assert!(words.contains("The bank keeps $10K of it. The company then has $1,590K"));
     assert!(words.contains("$55K a year in interest"), "{words}");
     assert!(words.contains("due in 1870"), "{words}");
+    // What it does to the credit is said before, and is so after it (#416).
+    assert!(
+        words.contains("Your credit goes from 6 to 3 of 10. Nobody lends below 5"),
+        "{words}"
+    );
     assert!(window.host.session().orders().is_empty(), "only asked");
     window.click_control(Control::LeaveAsking, 1_300);
     assert!(window.host.session().orders().is_empty(), "not done");
@@ -162,6 +167,7 @@ fn a_company_borrows_and_repays_by_mouse_and_is_asked_before() {
     assert_eq!(last(&window), SessionOrder::Deal(Deal::IssueBond));
     assert_eq!(window.chrome.banner(), Some("The money is there"));
     assert_eq!(row(&window, "Owed"), "$500K");
+    assert_eq!(row(&window, "Credit"), "3");
     assert_eq!(row(&window, "Interest"), "$55K");
 
     // A second one is refused in words, and there is nothing to press but the way out.
@@ -176,8 +182,13 @@ fn a_company_borrows_and_repays_by_mouse_and_is_asked_before() {
     let (title, words) = asked(&window);
     assert_eq!(title, "Repay $500K now?");
     assert!(words.contains("Paying early costs $10K more"), "{words}");
+    let then = window.host.session().credit_after(Deal::RepayBond(0));
+    let then = then.expect("it can be repaid");
+    let moves = format!("Your credit goes from 3 to {then} of 10");
+    assert!(words.contains(&moves), "{words}");
     window.click_control(Control::MakeDeal, 1_900);
     assert_eq!(row(&window, "Owed"), "$0");
+    assert_eq!(row(&window, "Credit"), then.to_string());
     assert_eq!(window.host.session().player().cash, 1_080_000.0);
     window.click_control(COMPANY, 2_000);
     window.click_control(Control::CloseBank, 2_100);
@@ -374,7 +385,16 @@ fn the_ledger_has_what_everything_cost() {
     window.click_control(Control::CloseBank, 1_400);
     window.clock.run(Speed::VeryFast, 1_500);
     let mut t = 1_500;
+    let line_now = |window: &mut Window, name: &str| {
+        window.host.read_ledger(true);
+        let ledger = window.host.railway().ledger;
+        let row = ledger.iter().find(|row| row.name == name);
+        row.map(|row| row.dollars.clone())
+    };
+    let mut early = None;
     while window.host.session().month() < 3 {
+        // Before the first quarter's interest on the loan there is what the cash earned.
+        early = early.or(line_now(&mut window, "Interest on your cash"));
         t += 400;
         settle(&mut window, t);
         window.read_on(t + 10);
@@ -395,7 +415,9 @@ fn the_ledger_has_what_everything_cost() {
     assert_eq!(line("Fees").unwrap(), "-$10K");
     assert_eq!(line("Office").unwrap(), "-$1,500");
     assert_eq!(line("Salaries").unwrap(), "-$2,500");
-    assert!(line("Interest").unwrap().starts_with("-$"));
+    assert!(early.expect("in the first months").starts_with('$'));
+    let paid = line("Interest on what you owe").expect("a quarter of it");
+    assert!(paid.starts_with("-$"), "{paid}");
     assert!(line("Left over").is_some());
 }
 

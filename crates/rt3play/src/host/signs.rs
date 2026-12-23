@@ -1,0 +1,145 @@
+//! What is written over the world so that the player's own things are found in it
+//! (#416): a plate with its name at each station and train, and a coin on each
+//! industry the company can buy or has bought. They are drawn over the finished
+//! frame: nothing of them is in the scene, is picked or is saved, and what they name
+//! keeps its size.
+
+use client_core::scene;
+use client_core::session_scene::{train_placement, DrawnTrain};
+use client_core::view::ZoomLevel;
+use client_core::{Tool, WorldPoint};
+use raster2d::Frame;
+
+use super::SessionHost;
+use crate::landmarks::{self, Names, Plate};
+
+/// How far a plate is from what it names, in pixels, besides what that covers: about
+/// so many world units of a station and of a train.
+const AWAY: f64 = 14.0;
+const MOST_AWAY: f64 = 60.0;
+const STATION_REACH: f64 = 40.0;
+const TRAIN_REACH: f64 = 14.0;
+/// How far behind its head a train is looked at for the way it runs.
+const TRAIN_BEHIND: f64 = 60.0;
+/// How high a coin hangs over the middle of an industry, in world units and pixels.
+const COIN_UP: (f64, f64) = (30.0, 6.0);
+/// The radar's marks move by steps of this many world units, so that one that does
+/// not change does not make the window draw again.
+const MARK_STEP: f64 = 100.0;
+
+impl SessionHost {
+    /// Writes the plates and draws the coins, where the towns' names have left room.
+    pub(super) fn draw_signs(&self, frame: &mut Frame, mut taken: Vec<[i64; 4]>) {
+        if self.goal().is_none() {
+            return;
+        }
+        let per_unit = 1.0 / self.core.view().world_per_px();
+        let away = |reach: f64| (AWAY + reach * per_unit).min(MOST_AWAY).round() as i64;
+        let pixel = |at: WorldPoint| {
+            let (x, y) = self.screen(at)?;
+            Some((x.round() as i64, y.round() as i64))
+        };
+        let skin = self.skin.as_deref();
+        let near = self.core.view().zoom_level() > ZoomLevel::Overview;
+        for station in self.session.built_stations().iter().filter(|_| near) {
+            let named = (Names::Station, station.label.as_str());
+            let plate = pixel(station.at)
+                .and_then(|at| Plate::of(frame, skin, named, at, away(STATION_REACH), &taken));
+            if let Some(plate) = plate {
+                plate.draw(frame);
+                taken.push(plate.rect());
+            }
+        }
+        // The train the window is on has its name, the others their number.
+        let shown = self.player_train();
+        for (id, [head, back]) in self.train_ends() {
+            let words = if Some(id) == shown {
+                format!("Train {id}")
+            } else {
+                id.to_string()
+            };
+            let plate = pixel(head).and_then(|at| {
+                let back = pixel(back).unwrap_or(at);
+                let upright = (at.1 - back.1).abs() > (at.0 - back.0).abs();
+                let named = (Names::Train { upright }, words.as_str());
+                Plate::of(frame, skin, named, at, away(TRAIN_REACH), &taken)
+            });
+            if let Some(plate) = plate {
+                plate.draw(frame);
+                taken.push(plate.rect());
+            }
+        }
+        let mut hung = Vec::new();
+        if near && self.core.tool() == Tool::Select {
+            let close = self.core.view().zoom_level() >= ZoomLevel::Game;
+            let up = (COIN_UP.0 * per_unit + COIN_UP.1).round() as i64;
+            for (works, at, coin) in self.coins() {
+                let spot = pixel(at).and_then(|at| coin_spot(at, up, close, &taken));
+                if let Some(at) = spot {
+                    landmarks::coin(frame, at, coin);
+                    taken.push(landmarks::coin_rect(at));
+                    hung.push((works, landmarks::coin_rect(at)));
+                }
+            }
+        }
+        *self.hung.borrow_mut() = hung;
+    }
+
+    /// The industry whose coin was drawn over a point of the ground.
+    pub(super) fn coin_over(&self, at: WorldPoint) -> Option<usize> {
+        let hung = self.hung.borrow();
+        if hung.is_empty() {
+            return None;
+        }
+        let (x, y) = self.screen(at)?;
+        let (x, y) = (x.round() as i64, y.round() as i64);
+        let over = |[left, top, w, h]: [i64; 4]| {
+            (left..left + w).contains(&x) && (top..top + h).contains(&y)
+        };
+        Some(hung.iter().find(|(_, rect)| over(*rect))?.0)
+    }
+
+    /// Where each drawn train's head is, and a point of the train behind it. The window
+    /// asks for them several times for a picture, so they are kept for the moment.
+    pub(super) fn train_ends(&self) -> Vec<(usize, [WorldPoint; 2])> {
+        let orders = self.session.orders().len();
+        let now = (self.session.tick(), self.between.to_bits(), orders);
+        let mut kept = self.ends.borrow_mut();
+        if kept.0 != Some(now) {
+            let ends = |drawn: &DrawnTrain| {
+                let path = &drawn.train.movement.path;
+                let pose = path.pose_at(drawn.distance);
+                let (line, head, _) = train_placement(path, pose, &self.saved)?;
+                let back = scene::point_along(&line, (head - TRAIN_BEHIND).max(0.0))?;
+                Some((drawn.id, [scene::point_along(&line, head)?, back]))
+            };
+            let trains = self.drawn_trains();
+            *kept = (Some(now), trains.iter().filter_map(ends).collect());
+        }
+        kept.1.clone()
+    }
+
+    /// Where the company's trains are, for the radar.
+    pub(super) fn train_marks(&self) -> Vec<WorldPoint> {
+        let step = |at: f64| (at / MARK_STEP).round() * MARK_STEP;
+        let ends = self.train_ends().into_iter();
+        ends.map(|(_, [head, _])| head.map(step)).collect()
+    }
+}
+
+/// The trains' ends as they were last worked out, and for which tick, part of the next
+/// and number of orders.
+pub(super) type Ends = (Option<(u64, u64, usize)>, Vec<(usize, [WorldPoint; 2])>);
+
+/// Where the coin of what is at a point hangs: over it, or where a name is there, beside
+/// that or under it. A view from far away has one place for each, so that a town full of
+/// industry does not become a heap of coins.
+fn coin_spot((x, y): (i64, i64), up: i64, close: bool, taken: &[[i64; 4]]) -> Option<(i64, i64)> {
+    let aside = [0, 16, -16, 32, -32];
+    let spots = aside.iter().flat_map(|across| {
+        let x = x + across;
+        [(x, y - up), (x, y + up / 2)]
+    });
+    let mut spots = spots.take(if close { 2 * aside.len() } else { 1 });
+    spots.find(|at| landmarks::has_room(landmarks::coin_rect(*at), taken))
+}

@@ -188,7 +188,8 @@ mean load pays $10K (*Japan Trembles*) to $53K (*South East USA*), on the easy l
 - a station's table begins with who waits, how many loads, what a load would pay for the whole way, and where to, if track of the company's leads
   there; a sentence says how many want to go elsewhere, and where most of them;
 - the last button under the train window's stops, where the original has it, opens the cargo's sheet; *Cargo* in a train's pane does too. It has
-  the original's arrows from stop to stop, its three general choices and every cargo of the map;
+  the original's arrows from stop to stop, its three general choices and every cargo of the map. Since #416 what waits at the
+  stop, or at any stop of the train, is bright and the rest dark, as the original has it (`48-cargo-rule`);
 - a train's table says what it carries, passengers and mail too, and what its last trip was paid for each;
 - the original's ledger button shows what each year's cargo brought, by kind;
 - tables longer than their room scroll by arrow and wheel.

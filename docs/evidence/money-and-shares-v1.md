@@ -103,7 +103,8 @@ rt3ctl sim session order --checkpoint <file> --log <file> --order '{"issue-bond"
 
 **In the window**, by mouse at 800 × 600: the original's own buttons for the company's detail and for the stock market (2035
 and 2014 of `GameWindow.imb`, [identified](../ui/original-widgets.md)) open a sheet each. Every deal is asked first,
-with what it costs, what is left and what it means later.
+with what it costs, what is left and what it means later; a loan and its repayment also with the credit they lead to
+(`Session::credit_after`, #416).
 
 ## Overhead, fuel and salaries
 

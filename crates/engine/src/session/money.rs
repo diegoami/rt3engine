@@ -215,6 +215,19 @@ impl Session {
         Some(self.books()?.credit_rating(&self.money_market()?, 0))
     }
 
+    /// The company's credit rating as a loan, or paying one back, would leave it; `None`
+    /// for another deal and for one that is refused.
+    pub fn credit_after(&self, deal: Deal) -> Option<i32> {
+        self.quote(deal).ok()?;
+        let (mut books, market) = (self.books()?, self.money_market()?);
+        match deal {
+            Deal::IssueBond => books.issue_bond(&market, BOND, BOND_YEARS),
+            Deal::RepayBond(index) => books.repay_bond(index, true),
+            _ => return None,
+        }
+        Some(books.credit_rating(&market, 0))
+    }
+
     /// The most a share the board lets the company pay in a year, in cents.
     pub fn most_dividend(&self) -> Option<u32> {
         let most = self.books()?.most_dividend(&self.money_market()?);

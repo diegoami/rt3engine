@@ -127,6 +127,10 @@ orders as `NoIndustry`, and replay to their digests.
 - **Pointing** at an industry names it, what it makes and of what, whether it is yours or
   nobody's, what it earned last year and its price. A click opens a sheet with its last three
   years, and **Buy** or **Sell**, which asks once more with the cost and what is left.
+- **Finding** what is for sale (#416, declared: how the original lists it is not known here): *Industry* in the
+  objective's pane opens a list, what can be paid first and then by last year's earnings for the price.
+  A row goes to the place and opens its sheet. On the map each has a coin over it, dim where it is too
+  dear, green where it is yours. Where the scenario bars buying there is neither.
 - **Building**: the station hammer, then the list button at the lower right of the six, which is
   where the original has it (the guide's chapter 6; `StationPlace` 27009). A row is chosen, the
   pointer shows the place, the dial turns it, a click asks, and *Build* pays.

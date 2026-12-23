@@ -341,7 +341,12 @@ impl Chrome {
             }
             return lines;
         };
-        add(&card.date, paint::MUTED);
+        if self.asks() {
+            let waits = format!("{}. The clock waits for your answer.", card.date);
+            add(&waits, paint::MUTED);
+        } else {
+            add(&card.date, paint::MUTED);
+        }
         if let Some(title) = &card.title {
             add(title, paint::NOTE);
         }

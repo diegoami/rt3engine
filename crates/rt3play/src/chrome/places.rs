@@ -423,6 +423,7 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::LeaveTrain => "Cancel",
         Control::List(List::Stations) => "Depots",
         Control::List(List::Trains) => "Trains",
+        Control::List(List::Industry) => "Industry",
         Control::Expand(up) => {
             if up {
                 "^"
@@ -452,6 +453,7 @@ pub(super) fn label(control: Control) -> &'static str {
         | Control::Station(_)
         | Control::Train(_)
         | Control::PickIndustry(_)
+        | Control::Works(_)
         | Control::Deal
         | Control::DealNow
         | Control::Engine(_)
@@ -498,6 +500,36 @@ pub(super) fn label(control: Control) -> &'static str {
             }
         }
     }
+}
+
+/// The name on a button that has a picture alone, until it has been used (#416).
+pub(super) fn caption(control: Control) -> Option<&'static str> {
+    Some(match control {
+        Control::Tool(Tool::Track) => "Track",
+        Control::Tool(Tool::Station) => "Station",
+        Control::Tool(Tool::Train) => "Train",
+        Control::Closed(Closed::Companies) => "Firms",
+        Control::List(List::Stations) => "Stations",
+        Control::List(List::Trains) => "Trains",
+        Control::Closed(Closed::CompanyDetail) | Control::Bank(BankPage::Company) => "Money",
+        Control::Closed(Closed::Stock) | Control::Bank(BankPage::Exchange) => "Shares",
+        Control::Closed(Closed::Overview) => "World",
+        Control::File => "File",
+        Control::Closed(Closed::Ledger) | Control::Ledger => "Books",
+        Control::Only(Only::SmallStation) | Control::PlaceStations => "Small",
+        Control::Closed(Closed::MediumStation) => "Medium",
+        Control::Closed(Closed::LargeStation) => "Large",
+        Control::Closed(Closed::ServiceTower) => "Water",
+        Control::Closed(Closed::Maintenance) => "Repairs",
+        Control::Closed(Closed::OtherBuilding) | Control::OtherBuildings => "Factory",
+        Control::Only(Only::SingleTrack) => "Single",
+        Control::Closed(Closed::DoubleTrack) => "Double",
+        Control::Closed(Closed::Bulldoze) => "Remove",
+        Control::Closed(Closed::WoodenBridge) => "Wood",
+        Control::Closed(Closed::StoneBridge) => "Stone",
+        Control::Undo => "Undo",
+        _ => return None,
+    })
 }
 
 /// What a control does here: its name, and what a click does. With an
@@ -728,6 +760,14 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::List(List::Trains) => (
             "View trains",
             "See your trains, their stops and where they are.",
+        ),
+        Control::List(List::Industry) => (
+            "Industry for sale",
+            "List what your company can buy: farms, mines and factories, and what they earn.",
+        ),
+        Control::Works(_) => (
+            "Look at this",
+            "Go to it, and see what it makes, earns and costs. Nothing is bought yet.",
         ),
         Control::Station(_) => (
             "Go to this station",

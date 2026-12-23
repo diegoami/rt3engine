@@ -190,6 +190,11 @@ fn a_dialog_and_a_choice_wait_one_after_another_and_stop_the_clock() {
         !has(&window, Control::CloseNews),
         "it is answered, not closed"
     );
+    let says = shown(&window).join(" ");
+    assert!(
+        says.starts_with("January 1840. The clock waits for your answer."),
+        "{says}"
+    );
     within(&window);
     settle(&mut window, t + 40 * TICK);
     assert_eq!(window.host.session().tick(), 0);
