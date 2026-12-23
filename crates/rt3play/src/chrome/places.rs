@@ -275,12 +275,12 @@ pub(super) fn original(control: Control) -> Option<Place> {
         Control::Closed(Closed::Resign) => file(7006, 0, 2),
         Control::Quit => file(7007, 1, 2),
         Control::CloseFile => place("FileOpt", 7008, [0.1312, 0.3525, 0.08, 0.0617]),
-        Control::Only(Only::SmallStation) => size(27004, 0, 0),
+        Control::Only(Only::SmallStation) | Control::PlaceStations => size(27004, 0, 0),
         Control::Closed(Closed::MediumStation) => size(27005, 0, 1),
         Control::Closed(Closed::LargeStation) => size(27006, 0, 2),
         Control::Closed(Closed::ServiceTower) => size(27007, 1, 0),
         Control::Closed(Closed::Maintenance) => size(27008, 1, 1),
-        Control::Closed(Closed::OtherBuilding) => size(27009, 1, 2),
+        Control::Closed(Closed::OtherBuilding) | Control::OtherBuildings => size(27009, 1, 2),
         Control::Only(Only::LockedHeading) => {
             place("StationPlace", 27014, [0.8588, 0.8675, 0.1325, 0.03])
         }
@@ -411,7 +411,9 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::KeepTrain => "Keep it",
         Control::Rights => "Rights",
         Control::BuyRights => "Buy",
-        Control::LeaveRights => "Not now",
+        Control::LeaveRights | Control::LeaveDeal => "Not now",
+        Control::OtherBuildings => "Other",
+        Control::PlaceStations => "Small",
         Control::AllTrains => "All trains",
         Control::LeaveTrain => "Cancel",
         Control::List(List::Stations) => "Depots",
@@ -444,6 +446,9 @@ pub(super) fn label(control: Control) -> &'static str {
         | Control::AddStop(_)
         | Control::Station(_)
         | Control::Train(_)
+        | Control::PickIndustry(_)
+        | Control::Deal
+        | Control::DealNow
         | Control::AskRights(_) => "",
     }
 }
@@ -649,6 +654,18 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "You may then build and run trains there, for good. Nothing is paid back.",
         ),
         Control::LeaveRights => ("Not now", "Close this and pay nothing."),
+        Control::OtherBuildings => (
+            "Other buildings",
+            "Choose a factory to build. It is yours, with what it earns and loses.",
+        ),
+        Control::PickIndustry(_) => (
+            "Place this factory",
+            "Then point at the map. You are asked once more before you pay.",
+        ),
+        Control::PlaceStations => ("Place a small station", "Go back to building stations."),
+        Control::Deal => ("Go on", "You are asked once more before anything is paid."),
+        Control::DealNow => ("Do it", "It is done at once."),
+        Control::LeaveDeal => ("Close", "Nothing is bought, sold or built."),
         Control::Train(_) => (
             "Look at this train",
             "Go to it, and see its stops, what it carries and what it earned.",

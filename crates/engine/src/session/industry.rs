@@ -1,0 +1,462 @@
+//! The company's industry (#393, `docs/evidence/industry-ownership-v1.md`): the
+//! orders to buy, build and sell one, its profits as they come, and what a host
+//! can show of each.
+
+use std::collections::BTreeMap;
+use std::fmt::Write;
+use std::sync::Arc;
+
+use super::Session;
+use crate::freight::{Books, Freight, CELL_UNITS};
+use crate::industry::{
+    check_site, IndustryRefusal, IndustryRules, IndustryType, BUILT_WORKS_BASE, SOLD_FOR,
+};
+use crate::prices::afford;
+use crate::site::rectangle;
+use crate::track::{Footprint, Provenance, WorldPoint};
+
+/// The industry of a game: the boot input and the state that follows from it.
+#[derive(Debug, Clone)]
+pub(super) struct Industry {
+    rules: Arc<IndustryRules>,
+    /// The company's, by their place among the buildings, and what each stands
+    /// at in its books.
+    owned: BTreeMap<usize, f64>,
+    /// Those it built, in order.
+    built: Vec<BuiltIndustry>,
+    /// What they earned this year and in the years before, the losses of sales
+    /// taken off (ledger line 3).
+    profits: [f64; 2],
+}
+
+/// An industry the company built.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BuiltIndustry {
+    /// Its place among the buildings, by which orders name it.
+    pub works: usize,
+    /// The type's name.
+    pub kind: String,
+    pub at: WorldPoint,
+    pub heading: f64,
+}
+
+/// An industry of the map as it stands, for a host.
+#[derive(Debug, Clone, PartialEq)]
+pub struct IndustryView {
+    /// Its place among the buildings, by which orders name it.
+    pub works: usize,
+    /// The type's name as orders give it, and as people see it.
+    pub kind: String,
+    pub label: String,
+    pub at: WorldPoint,
+    pub trade: Trade,
+    pub upgraded: bool,
+    pub books: Books,
+    /// Owned by the company, and what it stands at in its books.
+    pub owned: Option<f64>,
+    /// What buying it costs now; `None` for what nobody can buy.
+    pub price: Option<i64>,
+}
+
+/// What an industry makes and takes in this year.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Trade {
+    /// The names of what it makes, each once.
+    pub makes: Vec<String>,
+    /// What it needs, a list for each way of working: one of them will do.
+    pub ways: Vec<Vec<String>>,
+    /// It makes something without any of them.
+    pub unaided: bool,
+    /// Loads a year at most, where prices are the base ones.
+    pub capacity: f64,
+}
+
+impl IndustryView {
+    /// What it earned last year, its first full account.
+    pub fn last_year(&self) -> f64 {
+        self.books.profit(1)
+    }
+}
+
+impl Session {
+    /// Lets the company buy, build and sell industry, a boot input: in a game
+    /// with the map's freight, before any order, or `None`.
+    pub fn with_industry(mut self, rules: IndustryRules) -> Option<Session> {
+        self.start?;
+        if !self.orders.is_empty() || self.tick != 0 {
+            return None;
+        }
+        self.carriage.as_mut()?.keep_books();
+        self.industry = Some(Box::new(Industry {
+            rules: Arc::new(rules),
+            owned: BTreeMap::new(),
+            built: Vec::new(),
+            profits: [0.0; 2],
+        }));
+        self.boot_digest.take();
+        Some(self)
+    }
+
+    /// What the company may own; `None` in a game without industry.
+    pub fn industry_rules(&self) -> Option<&IndustryRules> {
+        self.industry.as_deref().map(|industry| &*industry.rules)
+    }
+
+    /// The industries the company built, in order.
+    pub fn built_industries(&self) -> &[BuiltIndustry] {
+        self.industry
+            .as_deref()
+            .map_or(&[], |industry| &industry.built)
+    }
+
+    /// How many industries the company has.
+    pub fn industries_owned(&self) -> usize {
+        self.industry
+            .as_deref()
+            .map_or(0, |industry| industry.owned.len())
+    }
+
+    /// What the company's industries earned: this year, or since the start.
+    /// `None` in a game without industry.
+    pub fn industry_profit(&self, this_year: bool) -> Option<f64> {
+        let [year, before] = self.industry.as_deref()?.profits;
+        Some(if this_year { year } else { year + before })
+    }
+
+    /// What the company's industries stand at in its books.
+    pub(super) fn industry_value(&self) -> f64 {
+        let industry = self.industry.as_deref();
+        industry.map_or(0.0, |industry| industry.owned.values().sum())
+    }
+
+    /// Every industry of the map, in the order of their numbers. Empty in a game
+    /// without industry.
+    pub fn industries(&self) -> Vec<IndustryView> {
+        let (Some(industry), Some(freight)) = (&self.industry, self.freight()) else {
+            return Vec::new();
+        };
+        let count = freight.map().buildings.len();
+        (0..count)
+            .filter_map(|works| view(industry, &freight, works))
+            .collect()
+    }
+
+    /// One industry of the map by its number.
+    pub fn industry(&self, works: usize) -> Option<IndustryView> {
+        view(self.industry.as_deref()?, &*self.freight()?, works)
+    }
+
+    /// The types the company can build now, in the order of their names: those
+    /// the scenario has and whose year has come.
+    pub fn industries_to_build(&self) -> Vec<&IndustryType> {
+        let year = self.date().map_or(0, |date| date.year as i32);
+        let Some(industry) = &self.industry else {
+            return Vec::new();
+        };
+        if industry.rules.bars_building {
+            return Vec::new();
+        }
+        let able = |one: &&IndustryType| one.can_build && one.offered && one.first_year <= year;
+        let mut types: Vec<&IndustryType> = industry.rules.types.iter().filter(able).collect();
+        types.sort_by(|a, b| a.label.cmp(&b.label));
+        types
+    }
+
+    /// What a type makes and takes in this year.
+    pub fn recipe_of(&self, kind: &str) -> Trade {
+        let Some(freight) = self.freight() else {
+            return Trade::default();
+        };
+        let kinds = &freight.map().kinds;
+        let kind = kinds.iter().position(|one| one.name == kind);
+        kind.map(|kind| trade(&freight, kind)).unwrap_or_default()
+    }
+
+    /// Checks a `BuyIndustry` as [`Session::apply`] would, without applying it:
+    /// what it costs. 0 in a sandbox.
+    pub fn check_buy_industry(&self, works: usize) -> Result<i64, IndustryRefusal> {
+        let industry = self
+            .industry
+            .as_deref()
+            .ok_or(IndustryRefusal::NotInThisGame)?;
+        if industry.rules.bars_buying {
+            return Err(IndustryRefusal::BuyingBarred);
+        }
+        let one = self
+            .industry(works)
+            .ok_or(IndustryRefusal::UnknownIndustry { works })?;
+        let name = one.label;
+        let price = match (one.owned, one.price) {
+            (Some(_), _) => return Err(IndustryRefusal::AlreadyOwned { name }),
+            (None, None) => return Err(IndustryRefusal::NotForSale { name }),
+            (None, Some(price)) => price,
+        };
+        if let Some(none) = self.rights().and_then(|rights| rights.lacking(one.at)) {
+            return Err(IndustryRefusal::NoRights(none));
+        }
+        self.pay_for_industry(name, price)
+    }
+
+    /// A price the company can pay: nothing in a sandbox.
+    fn pay_for_industry(&self, name: String, price: i64) -> Result<i64, IndustryRefusal> {
+        if self.prices.is_none() {
+            return Ok(0);
+        }
+        match afford(price as f64, self.player.cash) {
+            Err(short) => Err(IndustryRefusal::TooExpensive { name, short }),
+            Ok(()) => Ok(price),
+        }
+    }
+
+    /// Checks a `SellIndustry` as [`Session::apply`] would: what it brings. 0 in
+    /// a sandbox, where nothing was paid for it.
+    pub fn check_sell_industry(&self, works: usize) -> Result<i64, IndustryRefusal> {
+        let industry = self
+            .industry
+            .as_deref()
+            .ok_or(IndustryRefusal::NotInThisGame)?;
+        match industry.owned.get(&works) {
+            Some(paid) => Ok((paid * SOLD_FOR) as i64),
+            None => match self.industry(works) {
+                Some(one) => Err(IndustryRefusal::NotOwned { name: one.label }),
+                None => Err(IndustryRefusal::UnknownIndustry { works }),
+            },
+        }
+    }
+
+    /// Checks a `BuildIndustry` as [`Session::apply`] would, without applying it:
+    /// what it costs. 0 in a sandbox.
+    pub fn check_build_industry(
+        &self,
+        kind: &str,
+        at: WorldPoint,
+        heading: f64,
+    ) -> Result<i64, IndustryRefusal> {
+        let one = self.type_to_build(kind)?;
+        let industry = self.industry.as_deref().expect("it has the type");
+        let site = at;
+        // The industries of the map that no footprint stands for yet.
+        let others: Vec<(String, Vec<WorldPoint>)> = {
+            let freight = self.freight().ok_or(IndustryRefusal::NotInThisGame)?;
+            let map = freight.map();
+            let built = |works: usize| industry.built.iter().any(|one| one.works == works);
+            let standing = map.buildings.iter().enumerate();
+            standing
+                .filter(|(works, placed)| map.kinds[placed.kind].industry && !built(*works))
+                .filter_map(|(_, placed)| {
+                    let kind = industry.rules.get(&map.kinds[placed.kind].name)?;
+                    let at = [placed.x * CELL_UNITS, placed.z * CELL_UNITS];
+                    // Corners that reach each other, at most.
+                    let reach = |half: [f64; 2]| half[0] + half[1];
+                    if crate::track::distance(at, site) > reach(kind.half) + reach(one.half) {
+                        return None;
+                    }
+                    let label = format!("the {}", kind.label.to_lowercase());
+                    Some((label, rectangle(at, 0.0, kind.half)))
+                })
+                .collect()
+        };
+        check_site(
+            &self.track_world(),
+            &self.network,
+            (at, heading),
+            one.half,
+            &others,
+        )?;
+        self.pay_for_industry(one.label.clone(), one.cost)
+    }
+
+    /// The type an order names, if the company can build it now.
+    fn type_to_build(&self, name: &str) -> Result<&IndustryType, IndustryRefusal> {
+        let industry = self
+            .industry
+            .as_deref()
+            .ok_or(IndustryRefusal::NotInThisGame)?;
+        if industry.rules.bars_building {
+            return Err(IndustryRefusal::BuildingBarred);
+        }
+        let mut types = industry.rules.types.iter();
+        let one = types
+            .find(|one| one.name == name && one.can_build)
+            .ok_or_else(|| IndustryRefusal::UnknownType {
+                name: name.to_string(),
+            })?;
+        let label = one.label.clone();
+        if !one.offered {
+            return Err(IndustryRefusal::NotOffered { name: label });
+        }
+        let year = self.date().map_or(0, |date| date.year as i32);
+        if one.first_year > year {
+            return Err(IndustryRefusal::NotYet {
+                name: label,
+                year: one.first_year,
+            });
+        }
+        Ok(one)
+    }
+
+    pub(super) fn buy_industry(&mut self, works: usize) -> Result<(), IndustryRefusal> {
+        let price = self.check_buy_industry(works)? as f64;
+        self.player.cash -= price;
+        self.take_over(works, price);
+        Ok(())
+    }
+
+    /// Writes an industry into the company's books. What it earns from this
+    /// tick on is the company's.
+    fn take_over(&mut self, works: usize, paid: f64) {
+        let (Some(industry), Some(carriage)) = (&mut self.industry, &self.carriage) else {
+            return;
+        };
+        carriage.freight(self.tick).set_owned(works, true);
+        industry.owned.insert(works, paid);
+    }
+
+    pub(super) fn build_industry(
+        &mut self,
+        kind: &str,
+        at: WorldPoint,
+        heading: f64,
+    ) -> Result<(), IndustryRefusal> {
+        let price = self.check_build_industry(kind, at, heading)? as f64;
+        let one = self.type_to_build(kind)?.clone();
+        let unknown = IndustryRefusal::UnknownType {
+            name: kind.to_string(),
+        };
+        let Some(carriage) = &self.carriage else {
+            return Err(unknown);
+        };
+        let works = carriage.build_works(self.tick, kind, at).ok_or(unknown)?;
+        self.player.cash -= price;
+        self.take_over(works, price);
+        let industry = self.industry.as_mut().expect("it has the type");
+        industry.built.push(BuiltIndustry {
+            works,
+            kind: kind.to_string(),
+            at,
+            heading,
+        });
+        self.live_site.footprints.push(Footprint {
+            slot: BUILT_WORKS_BASE + works,
+            building_type: one.model,
+            provenance: Provenance::Declared,
+            polygon: rectangle(at, heading, one.half),
+        });
+        Ok(())
+    }
+
+    /// Sells an industry for half of what was paid (`0x00426a10`): it leaves the
+    /// books, and the other half is a loss of the year's industry profits.
+    pub(super) fn sell_industry(&mut self, works: usize) -> Result<(), IndustryRefusal> {
+        let price = self.check_sell_industry(works)? as f64;
+        let (Some(industry), Some(carriage)) = (&mut self.industry, &self.carriage) else {
+            return Err(IndustryRefusal::NotInThisGame);
+        };
+        carriage.freight(self.tick).set_owned(works, false);
+        let loss = industry.owned.remove(&works).unwrap_or(0.0) - price;
+        industry.profits[0] -= loss;
+        self.player.cash += price;
+        self.player.revenue -= loss;
+        Ok(())
+    }
+
+    /// Pays the company what its industries earned in the week that ends with
+    /// this tick: a quarter of the buildings each week, so each once a month
+    /// (`0x00413580`). A loss is taken from the cash.
+    pub(super) fn take_profits(&mut self) {
+        let (Some(industry), Some(carriage)) = (&mut self.industry, &self.carriage) else {
+            return;
+        };
+        let week = |tick: u64| tick * 4 / u64::from(self.rules.ticks_per_month);
+        if industry.owned.is_empty() || week(self.tick) == week(self.tick - 1) {
+            return;
+        }
+        let earned = carriage.freight(self.tick).take_profits();
+        industry.profits[0] += earned;
+        self.player.cash += earned;
+        self.player.revenue += earned;
+    }
+
+    pub(super) fn end_industry_year(&mut self) {
+        if let Some(industry) = &mut self.industry {
+            industry.profits[1] += industry.profits[0];
+            industry.profits[0] = 0.0;
+        }
+    }
+
+    /// The industry before the first order.
+    pub(super) fn restart_industry(&mut self) {
+        if let (Some(industry), Some(carriage)) = (&mut self.industry, &mut self.carriage) {
+            carriage.keep_books();
+            industry.owned.clear();
+            industry.built.clear();
+            industry.profits = [0.0; 2];
+        }
+    }
+
+    /// The company's part of the session's digest. The books themselves are the
+    /// freight's.
+    pub(super) fn write_industry(&self, out: &mut String) {
+        let Some(industry) = &self.industry else {
+            return;
+        };
+        let [year, before] = industry.profits.map(f64::to_bits);
+        write!(out, "industry {year:016x} {before:016x}").unwrap();
+        for (works, paid) in &industry.owned {
+            write!(out, " {works} {:016x}", paid.to_bits()).unwrap();
+        }
+        out.push('\n');
+    }
+}
+
+/// What a kind makes and takes in now.
+fn trade(freight: &Freight, kind: usize) -> Trade {
+    let name = |cargo: usize| freight.map().cargo[cargo].name.clone();
+    let mut trade = Trade {
+        capacity: freight.output_of(kind),
+        ..Trade::default()
+    };
+    for recipe in freight.recipes_now(kind) {
+        let made = recipe.output.map(|(cargo, _)| name(cargo));
+        if let Some(made) = made.filter(|made| !trade.makes.contains(made)) {
+            trade.makes.push(made);
+        }
+        let way: Vec<String> = recipe
+            .inputs
+            .iter()
+            .map(|(cargo, _)| name(*cargo))
+            .collect();
+        if way.is_empty() {
+            trade.unaided = true;
+        } else if !trade.ways.contains(&way) {
+            trade.ways.push(way);
+        }
+    }
+    trade
+}
+
+fn view(industry: &Industry, freight: &Freight, works: usize) -> Option<IndustryView> {
+    let map = freight.map();
+    let placed = map.buildings.get(works)?;
+    let kind = map.kinds.get(placed.kind).filter(|kind| kind.industry)?;
+    let one = industry.rules.get(&kind.name)?;
+    let books = *freight.books(works)?;
+    let upgraded = freight.is_upgraded(works);
+    let mut trade = trade(freight, placed.kind);
+    trade.capacity *= f64::from(placed.size) * if upgraded { 2.0 } else { 1.0 };
+    let upgrade = one.upgrade.filter(|_| upgraded).unwrap_or(0);
+    let owned = industry.owned.get(&works).copied();
+    let cost = (one.base + upgrade) as f64;
+    let price = || books.price(cost, freight.year(), freight.month());
+    Some(IndustryView {
+        works,
+        kind: kind.name.clone(),
+        label: one.label.clone(),
+        at: [placed.x * CELL_UNITS, placed.z * CELL_UNITS],
+        trade,
+        upgraded,
+        books,
+        owned,
+        price: (one.can_buy && owned.is_none()).then(price),
+    })
+}

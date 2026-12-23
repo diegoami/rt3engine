@@ -6,11 +6,12 @@
 //! buildings are put on the map, the model runs its three years and on to the
 //! save's date, and each cargo's cells of land are set beside the save's.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::ExitCode;
 
 use engine::freight::{load, Freight, WARM_UP_YEARS};
-use rt3_kit::{calendar, terrain, tiles};
+use rt3_kit::{buildings, calendar, terrain, tiles};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -127,5 +128,63 @@ fn compare(home: &Path, map: &Path, save: &Path, seed: u64) -> Result<(), String
             sum(&|c| run.stock(c, index)),
         );
     }
+    compare_books(&bytes, &run)
+}
+
+/// How many industries, and the original's and the model's sum of each line.
+type Sums = (usize, [[f64; 2]; 3]);
+
+/// Sets what each industry earned in the last full year, and in the one before,
+/// beside the save's own books (`docs/evidence/industry-ownership-v1.md`).
+fn compare_books(bytes: &[u8], run: &Freight) -> Result<(), String> {
+    let records = buildings::read(bytes)
+        .ok_or("no buildings in the save")?
+        .records;
+    if records.len() != run.map().buildings.len() {
+        return Err("a building of the save has no type".to_owned());
+    }
+    let sum = |record: &buildings::BuildingRecord, at: usize| {
+        let bytes: [u8; 4] = record.data[at..at + 4].try_into().expect("four bytes");
+        f64::from(f32::from_le_bytes(bytes))
+    };
+    println!("industry             year  revenue             material            overhead (dollars a building: original | model)");
+    let mut lines: BTreeMap<(&str, usize), Sums> = BTreeMap::new();
+    let mut profits = Vec::new();
+    for (index, (record, placed)) in records.iter().zip(&run.map().buildings).enumerate() {
+        let kind = &run.map().kinds[placed.kind];
+        let Some(books) = run
+            .books(index)
+            .filter(|_| kind.industry && !kind.recipes.is_empty())
+        else {
+            continue;
+        };
+        for ago in 1..3 {
+            let saved = [0x310, 0x338, 0x360].map(|line| sum(record, line + 4 * ago));
+            let ours = [&books.revenue, &books.material, &books.overhead];
+            let line = lines.entry((&kind.name, ago)).or_default();
+            line.0 += 1;
+            for (part, (saved, ours)) in line.1.iter_mut().zip(saved.into_iter().zip(ours)) {
+                part[0] += saved;
+                part[1] += f64::from(ours[ago]);
+            }
+            profits.push((saved[0] - saved[1] - saved[2], books.profit(ago)));
+        }
+    }
+    for ((name, ago), (count, parts)) in &lines {
+        let part = |part: usize| parts[part].map(|sum| sum / *count as f64);
+        let shown: Vec<String> = (0..3)
+            .map(|index| format!("{:8.0} | {:8.0}", part(index)[0], part(index)[1]))
+            .collect();
+        println!("{name:20} -{ago}   {}", shown.join("  "));
+    }
+    let mut off: Vec<f64> = profits.iter().map(|(a, b)| (a - b).abs()).collect();
+    off.sort_by(f64::total_cmp);
+    println!(
+        "{} years of profit, correlation {:.4}, off by a median of ${:.0}, ${:.0} at 90 %",
+        profits.len(),
+        correlation(&profits),
+        quantile(&off, 0.5),
+        quantile(&off, 0.9)
+    );
     Ok(())
 }

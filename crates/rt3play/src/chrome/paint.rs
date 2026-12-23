@@ -231,6 +231,7 @@ impl Chrome {
             Control::Follow => self.railway.following,
             Control::Station(id) => self.inspected == Some(id),
             Control::Train(id) => self.railway.owned == Some(id),
+            Control::OtherBuildings => self.railway.siting,
             _ => false,
         };
         Look {
@@ -251,6 +252,8 @@ impl Chrome {
             && matches!(
                 control,
                 Control::Only(_)
+                    | Control::OtherBuildings
+                    | Control::PlaceStations
                     | Control::Closed(
                         Closed::FlexibleHeading
                             | Closed::WoodenBridge
@@ -290,6 +293,10 @@ impl Chrome {
         }
         if let Control::Train(id) = placed.control {
             self.draw_train_row(frame, id, r, look);
+            return;
+        }
+        if let Control::PickIndustry(index) = placed.control {
+            self.draw_industry_row(frame, index, r, look);
             return;
         }
         if let Control::Focus(index) = placed.control {
@@ -364,7 +371,9 @@ impl Chrome {
         let r = placed.rect;
         if placed.control.is_closed() {
             wash(frame, r, WOOD_EDGE, 120);
-        } else if matches!(placed.control, Control::Only(_)) {
+        } else if matches!(placed.control, Control::Only(_))
+            || look.active && placed.control == Control::OtherBuildings
+        {
             wash(frame, r, CHOSEN_EDGE, 60);
             edge(frame, r, CHOSEN_EDGE);
         }
@@ -466,19 +475,37 @@ impl Chrome {
         let corner = (corner[0], corner[1]);
         match self.showing() {
             Pane::Objective | Pane::Draft => self.draw_objective(frame, state),
-            Pane::Stations | Pane::Trains => self.draw_list(frame),
+            Pane::Stations | Pane::Trains | Pane::Industries => self.draw_list(frame),
             Pane::Service => self.draw_service(frame),
             Pane::Station => {
                 self.skin
                     .image(frame, &self.board, ("StationPlace.imb", 0), corner, None);
                 let picture = self.of_place(&places::PICTURE);
-                self.skin.image(
-                    frame,
-                    &self.board,
-                    (STATION_PICTURE, 0),
-                    (picture.x, picture.y),
-                    Some((picture.w, picture.h)),
-                );
+                if self.railway.siting {
+                    // The picture is of a station: the name and the price stand
+                    // in its place.
+                    fill(frame, picture, FELT);
+                    let line = self.skin.line(&self.board, Face::Large);
+                    let name = self.activity.lines.first().cloned();
+                    let cost = self.activity.cost.clone();
+                    for (index, words) in [name, cost].into_iter().flatten().enumerate() {
+                        let row = Rect {
+                            y: picture.y + picture.h / 2 + (index as i64 - 1) * line,
+                            h: line,
+                            ..picture
+                        };
+                        let ink = if index == 0 { NOTE } else { INK };
+                        self.centred(frame, Face::Large, &words, row, ink);
+                    }
+                } else {
+                    self.skin.image(
+                        frame,
+                        &self.board,
+                        (STATION_PICTURE, 0),
+                        (picture.x, picture.y),
+                        Some((picture.w, picture.h)),
+                    );
+                }
                 self.draw_dial(frame, state);
             }
             Pane::Track => {
@@ -559,6 +586,7 @@ impl Chrome {
                 .image(frame, &self.board, (GAME, EXPAND_TAB), (tab.x, tab.y), None);
         }
         let words = match self.showing() {
+            Pane::Industries => self.railway.no_industries.as_deref().unwrap_or_default(),
             Pane::Trains => "You have no train yet. Buy one with the train hammer.",
             _ => "You have no station yet. Build one with the station hammer.",
         };
@@ -585,6 +613,19 @@ impl Chrome {
         };
         let words = [station.name.clone(), format!("{serves}; {track}")];
         self.draw_row(frame, r, look, words);
+    }
+
+    /// One type of the list of industries: its name and price, and its trade.
+    fn draw_industry_row(&self, frame: &mut Frame, index: usize, r: Rect, look: Look) {
+        let Some(one) = self.railway.industries.get(index) else {
+            return;
+        };
+        let name = match &one.price {
+            Some(price) if one.payable => format!("{}: {price}", one.label),
+            Some(price) => format!("{}: {price}, more than you have", one.label),
+            None => one.label.clone(),
+        };
+        self.draw_row(frame, r, look, [name, one.trade.clone()]);
     }
 
     /// One train of the list: what it is doing, its load and what it earned.
@@ -977,6 +1018,9 @@ impl Chrome {
         };
         match self.showing() {
             Pane::Stations => return line("Your stations", "Click a row to go to that station."),
+            Pane::Industries => {
+                return line("Build industry", "Click a row, and then the place for it.")
+            }
             Pane::Trains => return line("Your trains", "Click a row to look at that train."),
             Pane::Service => {
                 return line(
@@ -988,6 +1032,10 @@ impl Chrome {
         }
         match self.tool {
             Tool::Select => line("", "Drag to move the map, turn the wheel to zoom. Point at a button to read what it does."),
+            Tool::Station if self.railway.siting => line(
+                "Build industry",
+                "Click where it is to stand. You are asked before you pay. The dial turns it.",
+            ),
             Tool::Station => line("Build station", "Click to build here, or beside your track. Click the dial to turn the station."),
             Tool::Track => line("Lay track", "Drag from your track or a station, and let go to lay it. Esc gives up."),
             Tool::Train => line("Your train", "Buy it, choose two stops, then Dispatch."),
@@ -1002,7 +1050,9 @@ impl Chrome {
         let line = self.skin.line(&self.board, Face::Body);
         let pad = self.art(8.0);
         wash(frame, rect, [16, 10, 8], 190);
-        edge(frame, rect, REFUSED);
+        // A note of what the pointer is on refuses nothing.
+        let named = self.activity.notice.is_none() && !self.activity.note.is_empty();
+        edge(frame, rect, if named { BRASS } else { REFUSED });
         for (index, (words, ink)) in self.pointer_note().iter().enumerate() {
             let at = (rect.x + pad, rect.y + pad + index as i64 * line);
             self.skin.write(
@@ -1020,8 +1070,13 @@ impl Chrome {
     /// The note's lines: the reason, then the remedy.
     fn pointer_note(&self) -> Vec<(String, Rgb)> {
         let Some(notice) = &self.activity.notice else {
-            let hint = self.activity.hint.iter();
-            return hint.map(|hint| (hint.clone(), INK)).collect();
+            let mut lines = self.activity.hint.iter().chain(&self.activity.note);
+            let first = self.activity.hint.is_none();
+            let first = lines
+                .next()
+                .map(|line| (line.clone(), if first { NOTE } else { INK }));
+            let rest = lines.map(|line| (line.clone(), INK));
+            return first.into_iter().chain(rest).collect();
         };
         let room = self.art(420.0);
         let mut lines: Vec<(String, Rgb)> = self
@@ -1145,8 +1200,13 @@ impl Chrome {
             self.draw_frame(frame, sheet);
             self.page(frame, self.sheet_page(sheet), &self.rights_words());
         }
+        if let Some(sheet) = self.industry_rect() {
+            self.draw_frame(frame, sheet);
+            self.page(frame, self.sheet_page(sheet), &self.industry_words());
+        }
         let sheets = self.start().into_iter().chain(self.go_on());
         let sheets = sheets.chain(self.retire_buttons());
+        let sheets = sheets.chain(self.industry_buttons());
         for placed in sheets.chain(self.rights_buttons()) {
             let look = self.look(placed.control, state);
             self.button(frame, &placed, look);
@@ -1167,6 +1227,24 @@ impl Chrome {
                 }
             }
         }
+    }
+
+    /// What the sheet about an industry says.
+    pub(super) fn industry_words(&self) -> Vec<(String, Rgb)> {
+        let railway = &self.railway;
+        let Some(card) = railway.site.as_ref().or(railway.works.as_ref()) else {
+            return Vec::new();
+        };
+        let asked = self.dealing && railway.site.is_none() && card.deal.is_some();
+        let words: Vec<String> = if asked {
+            card.question.clone()
+        } else {
+            let title = std::iter::once(card.title.clone());
+            title.chain(card.lines.iter().cloned()).collect()
+        };
+        let ink = |index: usize| if index == 0 { NOTE } else { INK };
+        let words = words.into_iter().enumerate();
+        words.map(|(index, words)| (words, ink(index))).collect()
     }
 
     /// What the rights' sheet says: over the list, or of the one asked about.

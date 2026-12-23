@@ -21,9 +21,11 @@
 //! message area. `rt3play::store` is the sink over a joined checkpoint and
 //! log pair (`rt3ctl`'s `SessionStore`).
 
+mod works;
+
 use std::cell::RefCell;
 
-use client_core::input::{InputEvent, Key, Mods};
+use client_core::input::{ClickRecogniser, InputEvent, Key, Mods};
 use client_core::scene::{self, BridgeKind, ModelInput, PlayerPathInput, Scene, SceneInput};
 use client_core::session_scene::{
     draft_input, drawn_trains, ground_input, scene_input, segment_grades, train_input,
@@ -32,6 +34,7 @@ use client_core::session_scene::{
 use client_core::view::ViewState;
 use client_core::{ClientCore, Tool, WorldPoint, STATION_HEADING_STEP_DEGREES};
 use engine::carriage::Goods;
+use engine::industry::IndustryRefusal;
 use engine::session::{
     Place, Refusal as SessionRefusal, Session, SessionOrder, StationPlace, TimedOrder, TrainStatus,
 };
@@ -258,6 +261,9 @@ pub struct SessionHost {
     wanted: Option<i32>,
     /// The borders on the ground: the map's, which do not change.
     borders: Vec<[WorldPoint; 2]>,
+    /// What the player does with industry, and the clicks that are for it.
+    dealing: works::Dealing,
+    works_clicks: ClickRecogniser,
 }
 
 /// What stands still in the view, drawn, and what it was drawn for.
@@ -480,7 +486,7 @@ impl SessionHost {
         // The terrain the scene draws, read once for the 3D view's cast.
         let terrain = scene::build(&scene_input(&session, &saved)).terrain;
         let borders = borders(&session);
-        SessionHost {
+        let mut host = SessionHost {
             session,
             saved,
             core,
@@ -516,7 +522,11 @@ impl SessionHost {
             goal: RefCell::new(None),
             wanted: None,
             borders,
-        }
+            dealing: works::Dealing::default(),
+            works_clicks: ClickRecogniser::default(),
+        };
+        host.read_industries();
+        host
     }
 
     /// Keeps every order, and saves, through `sink` from now on.
@@ -565,6 +575,11 @@ impl SessionHost {
             .footprints
             .iter()
             .map(|footprint| (footprint.slot, footprint.building_type.as_str()))
+            .chain(
+                self.industry_footprints()
+                    .into_iter()
+                    .map(|(footprint, model)| (footprint.slot, model)),
+            )
             .collect();
         let mut models = Vec::new();
         if let Some(assets) = &self.assets {
@@ -763,6 +778,7 @@ impl SessionHost {
             .rights()
             .filter(|rights| !rights.everywhere())?;
         let refused = match self.core.tool() {
+            Tool::Station if self.siting().is_some() => self.site_lacks()?,
             Tool::Station => match self.station_preview()?.refusal? {
                 StationRefusal::NoRights(none) => none,
                 _ => return None,
@@ -1084,6 +1100,9 @@ impl SessionHost {
         ) {
             self.route_notice = None;
         }
+        if self.deal(&event) {
+            return;
+        }
         self.core.input(event, &self.session.track_world());
         let _ = self.flush();
     }
@@ -1091,6 +1110,9 @@ impl SessionHost {
     pub fn select_tool(&mut self, tool: Tool) {
         self.route_notice = None;
         self.wanted = None;
+        self.leave_siting();
+        self.look_at_industry(None);
+        self.works_clicks = ClickRecogniser::default();
         self.core.select_tool(tool);
     }
 
@@ -1345,7 +1367,8 @@ impl SessionHost {
         if let Err(refusal) = next.apply(order.clone()) {
             self.session_refusal = Some(refusal.clone());
             if let SessionRefusal::Track(TrackRefusal::NoRights(none))
-            | SessionRefusal::Station(StationRefusal::NoRights(none)) = &refusal
+            | SessionRefusal::Station(StationRefusal::NoRights(none))
+            | SessionRefusal::Industry(IndustryRefusal::NoRights(none)) = &refusal
             {
                 self.wanted = none.price.map(|_| none.territory);
             }
@@ -1871,6 +1894,12 @@ impl SessionHost {
             rights: self.rights_for_sale(),
             wanted: self.wanted,
             cash: money(session.player().cash),
+            industry: session.industry_rules().is_some(),
+            siting: self.siting().is_some(),
+            industries: self.industry_rows(),
+            no_industries: self.no_industries(),
+            works: self.industry_card(),
+            site: self.industry_question(),
         }
     }
 
@@ -2255,7 +2284,7 @@ impl SessionHost {
     /// it would serve and the refusal the session would give. `None` in
     /// another tool, or with the pointer over no world.
     pub fn station_preview(&self) -> Option<StationPreview> {
-        if self.core.tool() != Tool::Station {
+        if self.core.tool() != Tool::Station || self.siting().is_some() {
             return None;
         }
         let site = self.core.station_site(self.pointer?);
@@ -2340,6 +2369,7 @@ impl SessionHost {
     /// would serve; the Track tool's join points and the point a click
     /// would snap to.
     fn draw_previews(&self, frame: &mut Frame) {
+        self.draw_industry(frame);
         let inspected = self
             .inspected
             .filter(|_| self.core.tool() == Tool::Select)
@@ -2557,6 +2587,9 @@ impl SessionHost {
             }
             SessionOrder::RetireTrain { train } => format!("retired train {train}"),
             SessionOrder::BuyAccess { .. } => "bought rights".to_string(),
+            SessionOrder::BuyIndustry { .. } => "bought an industry".to_string(),
+            SessionOrder::BuildIndustry { .. } => "built an industry".to_string(),
+            SessionOrder::SellIndustry { .. } => "sold an industry".to_string(),
             SessionOrder::RemoveLastBuild => "undid the last build".to_string(),
             SessionOrder::SetHorizon { .. } => "set the horizon".to_string(),
         };
@@ -2577,7 +2610,10 @@ impl SessionHost {
     /// yet.
     fn activity(&self) -> Activity {
         match self.core.tool() {
-            Tool::Select => Activity::default(),
+            Tool::Select => Activity {
+                note: self.industry_note(),
+                ..Activity::default()
+            },
             Tool::Train => {
                 let consist = self.consist();
                 let mut lines = vec![format!(
@@ -2644,8 +2680,10 @@ impl SessionHost {
                         _ => None,
                     },
                     hint: None,
+                    note: Vec::new(),
                 }
             }
+            Tool::Station if self.siting().is_some() => self.siting_panel().unwrap_or_default(),
             Tool::Station => {
                 let mut lines = vec![format!(
                     "Heading {} degrees",
@@ -2674,6 +2712,7 @@ impl SessionHost {
                     next,
                     cost: self.session.prices().map(|prices| money(prices.station)),
                     hint: None,
+                    note: Vec::new(),
                 }
             }
             Tool::Track => {
@@ -2720,6 +2759,7 @@ impl SessionHost {
                     next,
                     cost: self.draft_cost(),
                     hint: self.draft_hint(),
+                    note: Vec::new(),
                 }
             }
         }
@@ -2891,6 +2931,10 @@ impl SessionHost {
     /// All that stands still in the scene.
     fn still_input(&self) -> SceneInput {
         let mut input = ground_input(&self.session, &self.saved);
+        let industries = self.industry_footprints().into_iter();
+        input
+            .footprints
+            .extend(industries.map(|(footprint, _)| footprint));
         if let Some(points) = self.drawn_draft() {
             if points.len() >= 2 {
                 input.draft_track.push(draft_input(

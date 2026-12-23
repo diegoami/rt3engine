@@ -7,8 +7,9 @@ the [capability matrix](../scenario-capability-matrix.md). Implemented as
 
 ## Book value
 
-`cash + stations + track + trains`, as `0x00429c70` adds them, less bonds and plus
-industry, which the engine has not. Each thing stands at **what was paid for it**:
+`cash + stations + track + trains + industry`, as `0x00429c70` adds them, less bonds, which the
+engine has not. Industry came with #393 ([industry-ownership-v1.md](industry-ownership-v1.md)): it
+stands at what was paid, and what it earns is revenue of the company. Each thing stands at **what was paid for it**:
 
 - **Stations and track** change only when something is built or taken away. In the
   executable the two lines are booked by building (`0x0049ae00`, `0x0040ef10`) and by
@@ -37,7 +38,8 @@ A game keeps the facts it was started with: `boot.rules` is 1 for connections an
 cash and 2 since the accounts. Otherwise a medal that could not be judged when a game
 was saved would be given when it is opened by a later version, and its log would not
 replay. A digest of version 1, two of version 2 and one of a game without rules are pinned.
-Version 3 adds loads hauled and cities connected, version 4 territories.
+Version 3 adds loads hauled and cities connected, version 4 territories, version 5 the profit of
+industry.
 
 ## What it opens
 

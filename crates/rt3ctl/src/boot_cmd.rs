@@ -545,8 +545,8 @@ pub(crate) fn start_session(
 
 /// What kind of game a map start is: with costs or a sandbox, judged by the
 /// map's own rules with the facts of a version, with bridges, with the map's
-/// freight on its trains in place of declared fares, with several trains, and
-/// with the map's territories.
+/// freight on its trains in place of declared fares, with several trains, with
+/// the map's territories, and with industry the company can own.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct MapGame {
     pub costs: bool,
@@ -556,6 +556,7 @@ pub(crate) struct MapGame {
     /// By the rules of a version.
     pub trains: Option<u32>,
     pub territories: bool,
+    pub industry: bool,
 }
 
 /// Starts a session from a shipped map with no save (milestone 10, claim
@@ -576,6 +577,7 @@ pub(crate) fn start_map_session(
         freight,
         trains,
         territories,
+        industry,
     }: MapGame,
 ) -> Result<Session, StartFailure> {
     let file = FsPath::new(name).with_extension("gmp");
@@ -626,6 +628,13 @@ pub(crate) fn start_map_session(
             })
         })
         .transpose()?;
+    let industry = industry
+        .then(|| {
+            let map = root.join("maps").join(&file);
+            engine::industry::IndustryRules::read(&map, root)
+        })
+        .transpose()
+        .map_err(|error| StartFailure::Other(format!("{name}: {}", error.detail())))?;
     let prices = costs
         .then(|| load_prices(root))
         .transpose()
@@ -649,6 +658,10 @@ pub(crate) fn start_map_session(
         })
         .and_then(|session| match territories {
             Some(territories) => session.with_territories(territories),
+            None => Some(session),
+        })
+        .and_then(|session| match industry {
+            Some(industry) => session.with_industry(industry),
             None => Some(session),
         })
         .and_then(|session| session.with_track_site(site))

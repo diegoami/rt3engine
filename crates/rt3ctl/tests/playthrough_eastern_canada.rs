@@ -108,7 +108,8 @@ fn eastern_canada_is_won_by_track_between_its_cities() {
     assert_eq!(started["not_judged"], json!([]), "all of it can be judged");
     let checkpoint = fs::read_to_string(&pair.files()[0]).expect("the checkpoint");
     let boot: Value = serde_json::from_str(&checkpoint).expect("JSON");
-    assert_eq!(boot["boot"]["rules"], 4);
+    assert_eq!(boot["boot"]["rules"], 5);
+    assert_eq!(boot["boot"]["industry"], 1);
     assert_eq!(boot["boot"]["territories"], 1);
     assert_eq!(boot["boot"]["freight"], 1);
     assert_eq!(boot["boot"]["bridges"], 1);
@@ -174,7 +175,7 @@ fn a_medal_that_cannot_be_judged_is_named_and_an_older_game_has_no_rules() {
     };
     let pair = Pair::new(&home, "rules-named");
     let started = pair.run(&["init", "--map", "Germantown", "--months", "400"]);
-    assert_eq!(started["not_judged"], json!(["gold", "silver"]));
+    assert_eq!(started["not_judged"], json!(["gold"]));
     // Italy as versions before made it: 500 months with costs and no rules, and
     // Eastern Canada for a century as a sandbox with the first facts. Each
     // resumes to the digest its version gave it.
@@ -205,12 +206,14 @@ fn a_medal_that_cannot_be_judged_is_named_and_an_older_game_has_no_rules() {
         let path = &pair.files()[0];
         let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
         let boot = old["boot"].as_object_mut().expect("boot");
-        // Neither version had bridges, freight, several trains or territories.
+        // Neither version had bridges, freight, several trains, territories or
+        // industry.
         assert_eq!(boot.remove("bridges"), Some(json!(1)));
         assert_eq!(boot.remove("freight"), Some(json!(1)));
         let trains = json!(engine::session::TRAINS_VERSION);
         assert_eq!(boot.remove("trains"), Some(trains));
         assert_eq!(boot.remove("territories"), Some(json!(1)));
+        assert_eq!(boot.remove("industry"), Some(json!(1)));
         match rules {
             Some(version) => boot.insert("rules".to_string(), json!(version)),
             None => boot.remove("rules"),
@@ -234,6 +237,7 @@ fn before_freight(pair: &Pair, digest: &str) {
     boot.remove("freight");
     boot.remove("trains");
     boot.remove("territories");
+    boot.remove("industry");
     boot.insert("rules".to_string(), json!(2));
     old["state_sha256"] = json!(digest);
     let mut text = serde_json::to_string_pretty(&old).expect("JSON");
@@ -286,6 +290,7 @@ fn before_trains(pair: &Pair, digest: &str) {
     let boot = old["boot"].as_object_mut().expect("boot");
     boot.remove("trains");
     boot.remove("territories");
+    boot.remove("industry");
     boot.insert("rules".to_string(), json!(3));
     old["state_sha256"] = json!(digest);
     let mut text = serde_json::to_string_pretty(&old).expect("JSON");
@@ -402,6 +407,7 @@ fn before_territories(pair: &Pair, digest: &str) {
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
     boot.remove("territories");
+    boot.remove("industry");
     boot.insert("trains".to_string(), json!(1));
     boot.insert("rules".to_string(), json!(3));
     old["state_sha256"] = json!(digest);
@@ -475,6 +481,11 @@ fn a_game_made_with_the_first_several_trains_keeps_its_digests() {
         json!(engine::session::TRAINS_VERSION)
     );
     old["boot"]["trains"] = json!(1);
+    old["boot"]["rules"] = json!(4);
+    old["boot"]
+        .as_object_mut()
+        .expect("boot")
+        .remove("industry");
     old["state_sha256"] = json!("797ebcc4f821b1f87e644202b120932a7f26eaeb991e22bc9abfa84446929f6d");
     let mut text = serde_json::to_string_pretty(&old).expect("JSON");
     text.push('\n');
@@ -502,4 +513,119 @@ fn a_game_made_with_the_first_several_trains_keeps_its_digests() {
         resumed["state_sha256"],
         "48e7558e52a7573d8cd5a97186835f048584af99aa88e38b6925ed9072953c76"
     );
+}
+
+/// Makes a new pair one of the version before industry (#393).
+fn before_industry(pair: &Pair, digest: &str) {
+    let path = &pair.files()[0];
+    let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
+    let boot = old["boot"].as_object_mut().expect("boot");
+    boot.remove("industry");
+    boot.insert("rules".to_string(), json!(4));
+    old["state_sha256"] = json!(digest);
+    let mut text = serde_json::to_string_pretty(&old).expect("JSON");
+    text.push('\n');
+    fs::write(path, text).expect("write");
+}
+
+/// *Germantown* as the version before industry made it: two trains between two
+/// towns, over a year's end. Nobody owns a works there and nobody is asked for
+/// an industry's profit. The digests are that version's own.
+#[test]
+fn a_game_made_before_industry_has_none_and_keeps_its_digests() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the game made before industry");
+        return;
+    };
+    let pair = Pair::new(&home, "before-industry");
+    pair.run(&[
+        "init",
+        "--map",
+        "Germantown",
+        "--months",
+        "500",
+        "--seed",
+        "7",
+        "--costs",
+    ]);
+    before_industry(
+        &pair,
+        "cb7e57a60d90ee0cc2079e6ec4b39ca4a1f3d42a62d510a52c359ee82f5f2030",
+    );
+    let order = |order: Value| pair.run(&["order", "--order", &order.to_string()]);
+    for city in ["Columbus", "Cincinnati"] {
+        let at = site(&pair.open(), city);
+        order(json!({"build-trackside-station": {"at": at, "heading": 0.0}}));
+    }
+    pair.run(&["route", "--from", "1", "--to", "2"]);
+    let ids: Vec<usize> = pair.open().built_stations().iter().map(|s| s.id).collect();
+    for train in 1..=2 {
+        order(json!({"buy-train": {"locomotive": "Planet Loco", "cars": ["BoxCar", "BoxCar"]}}));
+        order(
+            json!({"assign-schedule": {"train": train, "stops": [ids[0], ids[1]], "dwell_ticks": 5}}),
+        );
+        pair.run(&["step", "--ticks", "400"]);
+    }
+    let resumed = pair.run(&["resume", "--json"]);
+    assert_eq!(resumed["not_judged"], json!(["gold", "silver"]));
+    assert_eq!(
+        resumed["state_sha256"],
+        "5870e06aba46dd3f6ac89fcd16bd13ccdeb346d15594eef0e9b6ea3cae41e493"
+    );
+}
+
+/// *Ireland* by the command line: a brewery that stands is bought, a mill is
+/// built and sold, and the pair opens to the digest of a session that never
+/// stopped. *War Effort* forbids both.
+#[test]
+fn industry_is_kept_in_the_pair_and_a_map_can_forbid_it() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the pair with industry");
+        return;
+    };
+    let pair = Pair::new(&home, "industry");
+    pair.run(&[
+        "init", "--map", "Ireland", "--months", "500", "--seed", "7", "--costs",
+    ]);
+    let boot = pair.open();
+    let order = |order: Value| pair.run(&["order", "--order", &order.to_string()]);
+    let price = |one: &engine::session::IndustryView| one.price.unwrap_or(i64::MAX);
+    let cheap = boot
+        .industries()
+        .into_iter()
+        .filter(|one| one.last_year() > 0.0)
+        .min_by_key(price)
+        .expect("one that earns");
+    order(json!({"buy-industry": {"works": cheap.works}}));
+    let refused = pair.output(&[
+        "order",
+        "--order",
+        &json!({"buy-industry": {"works": cheap.works}}).to_string(),
+    ]);
+    let said = String::from_utf8_lossy(&refused.stderr).into_owned();
+    assert!(
+        said.contains("IndustryRefused: IndustryAlreadyOwned"),
+        "{said}"
+    );
+    let town = boot.places()[0].at;
+    let free = (0..40).map(|step| [town[0] + 92.0 * f64::from(step), town[1]]);
+    let mut free = free.filter(|at| boot.check_build_industry("Textile Mill", *at, 0.0).is_ok());
+    let at = free.next().expect("a free place");
+    order(json!({"build-industry": {"at": at, "heading": 0.0, "kind": "Textile Mill"}}));
+    pair.run(&["step", "--ticks", "400"]);
+    let mill = pair.open().built_industries()[0].works;
+    order(json!({"sell-industry": {"works": mill}}));
+    let ended = pair.run(&["step", "--ticks", "100"]);
+    let resumed = pair.open();
+    assert_eq!(resumed.industries_owned(), 1);
+    assert_ne!(resumed.industry_profit(false), Some(0.0));
+    let live = Session::replay(boot, resumed.orders(), resumed.tick()).expect("replayed");
+    let digest = live.state_digest().map(|b| format!("{b:02x}")).concat();
+    assert_eq!(ended["state_sha256"], digest);
+
+    let pair = Pair::new(&home, "no-industry");
+    pair.run(&["init", "--map", "War Effort", "--months", "100", "--costs"]);
+    let refused = pair.output(&["order", "--order", r#"{"buy-industry":{"works":300}}"#]);
+    let said = String::from_utf8_lossy(&refused.stderr).into_owned();
+    assert!(said.contains("IndustryBuyingBarred"), "{said}");
 }

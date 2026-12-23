@@ -59,6 +59,32 @@ pub struct RightsView {
     pub payable: bool,
 }
 
+/// A type of industry the company can build now.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct IndustryRow {
+    /// The type's name in an order, and as people see it.
+    pub kind: String,
+    pub label: String,
+    /// What it costs, in the window's words; `None` in a sandbox.
+    pub price: Option<String>,
+    pub payable: bool,
+    /// What it makes and takes in.
+    pub trade: String,
+}
+
+/// An industry looked at, or the question about a new one.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct IndustryCard {
+    /// Its number; `None` for one that is to be built.
+    pub works: Option<usize>,
+    pub title: String,
+    pub lines: Vec<String>,
+    /// What the player can do: the word on the button. `None` for nothing.
+    pub deal: Option<String>,
+    /// What is asked before it is done.
+    pub question: Vec<String>,
+}
+
 /// The railway as the window shows it.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Railway {
@@ -98,6 +124,16 @@ pub struct Railway {
     pub wanted: Option<i32>,
     /// The company's cash.
     pub cash: String,
+    /// Whether the company can own industry in this game, and whether the station
+    /// pane is placing one.
+    pub industry: bool,
+    pub siting: bool,
+    /// The types it can build, or why there is none; the industry looked at; and
+    /// the question about the place of a new one.
+    pub industries: Vec<IndustryRow>,
+    pub no_industries: Option<String>,
+    pub works: Option<IndustryCard>,
+    pub site: Option<IndustryCard>,
 }
 
 impl Railway {

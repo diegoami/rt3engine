@@ -140,6 +140,12 @@ pub fn ore() -> Opening {
         kinds: vec![
             kind("Pit", true, Some((0, 24.0)), vec![]),
             kind("Market", false, None, vec![(0, 24.0)]),
+            // Nobody has one until the company builds it.
+            BuildingKind {
+                capacity: 6.0,
+                cost: 400_000.0,
+                ..kind("Forge", true, Some((1, 1.0)), vec![(0, 1.0)])
+            },
         ],
         buildings: vec![at(0, 1000.0), at(1, 1900.0)],
         start_year: 1840,

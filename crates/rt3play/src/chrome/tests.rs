@@ -1083,6 +1083,7 @@ fn the_tools_pane_is_drawn_with_the_tools_lines() {
             next: Some("Turn before the building, or cancel.".to_string()),
             cost: None,
             hint: None,
+            note: Vec::new(),
         };
         chrome.set_activity(&activity);
         let lines = chrome.panel_lines().expect("the pane's lines");

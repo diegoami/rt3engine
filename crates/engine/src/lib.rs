@@ -30,6 +30,7 @@ pub mod company;
 pub mod curve;
 pub mod economy;
 pub mod freight;
+pub mod industry;
 pub mod movement;
 pub mod orders;
 pub mod prices;

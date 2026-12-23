@@ -4,6 +4,9 @@
 to 10b-4 of the [capability matrix](../scenario-capability-matrix.md). Implemented as
 `rt3play::player`; the command is the example `play_scenarios`.
 
+**Everything down to [*With industry*](#with-industry-393) is of the version before a company could
+own industry.** That section has the same plays since then.
+
 Claim level: **plays of this engine by a script.** No person played them, and no original
 game was run. They show that a medal *can* be reached in this version, not that it is as
 hard as in the original. All money is that of a game with costs, on the engine's one level
@@ -254,6 +257,121 @@ value: trains on the same goods share them.
 | *Spanish Mainline* | bronze, $15.3M | bronze, $24.6M | bronze, $23.0M |
 | *Tex-Mex* | bronze, $27.8M | bronze, $37.5M | bronze, $61.5M |
 
+## With industry (#393)
+
+2026-12-23 · after step 10b-5 ([industry-ownership-v1.md](industry-ownership-v1.md)). The same games
+and seeds, the same trains and declared numbers. New is that the player owns industry:
+
+- **It buys what stands** with the money no line wants, best yield first: what earned at least 12 %
+  of its price in its last two years, or 8 % where the medal counts industry profit or the railway
+  has nothing left to build. The window shows it all: each industry's years and price.
+- **It builds what the goal asks for** where too little is made: a factory in the freight cell of a
+  station where what it takes in lies, on track to where the goods count. Its trains then carry
+  nothing from there to anywhere else.
+- It sells what lost money two years running, unless industry profit is asked for.
+
+A second change is not about industry: at the most trains it looks after, a train for the goal now
+takes the place of the one that earns least. That, and not industry, won *Eastern China* its gold;
+its map forbids industry.
+
+**25 of 26 end with a medal** with seed 7: gold in ten, silver in six, bronze in nine. *Bought* and
+*built* are the industries of the whole play.
+
+| Scenario | Before | Now | Book value | Bought, built | Industry profit | Other seeds |
+| --- | --- | --- | ---: | ---: | ---: | --- |
+| *Ireland* | bronze | **gold**, December 1890 | $54.1M | 59, 0 | $26.4M | 8 and 9: gold |
+| *Argentina Opens Up* | bronze | **gold**, January 1905 | $59.9M | 101, 1 | $25.1M | 8: gold, 1902; 9: gold, 1907 |
+| *Spanish Mainline* | bronze | **gold**, December 1894 | $31.2M | 45, 0 | $8.6M | 8: gold, 1894; 9: gold, 1892 |
+| *Eastern China* | silver | **gold**, February 1969 | $88.2M | forbidden | | |
+| *Germantown* | bronze | **silver**, December 1880 (no better here) | $237.8M | 214, 0 | $155.2M | 8: silver, $152.6M; 9: silver, $212.3M |
+| *Chicago to New York* | bronze | **silver**, December 1930 | $148.8M | 165, 0 | $77.2M | |
+| *Pacific NW* | lost | **bronze**, January 1956 | $116.4M | 70, 18 | | 8: lost; 9: lost |
+| *Orient Express* | lost | **bronze**, December 1913 (no better here) | $50.9M | 51, 0 | | 8 and 9: bronze |
+| *War Effort* | lost | lost, January 1949 | $9.0M | forbidden | | |
+| *Texas Tea* | silver | silver, December 1918 (no better here) | $182.4M | 113, 1 | | 8 and 9: silver |
+| *Italy* | gold, 1966 | gold, September 1958 | $30.0M | 30, 0 | | 8: gold, 1964; 9: gold, 1962 |
+| *Eastern Canada* | gold, 1904 | gold, September 1907 | $21.6M | 23, 0 | | |
+| *Rhodes Unfinished* | gold, 1919 | gold, April 1920 | $37.4M | 59, 0 | | |
+| *Louisiana* | gold, 1892 | gold, January 1894 | $92.6M | 87, 1 | | |
+| *Crossing the Alps* | gold, 1894 | gold, October 1905 | $97.0M | 55, 0 | | |
+| *Dutchlantis* | gold, 2037 | gold, December 2044 | $54.9M | 57, 0 | | |
+| *East Coast, USA* | silver | silver, December 1855 | $33.4M | 40, 0 | $20.8M | |
+| *Central Pacific* | silver | silver, December 1875 (no better here) | $65.7M | 64, 0 | | |
+| *South East USA* | silver | silver, January 1850 (no better here) | $77.3M | 94, 0 | | |
+| *Japan Trembles* | bronze | bronze, December 1985 | $23.8M | 19, 1 | | |
+| *South East Australia* | bronze | bronze, December 1975 | $86.1M | 79, 3 | | |
+| *Britain* | bronze | bronze, December 1865 (no better here) | $40.9M | 57, 0 | | |
+| *British Isles* | bronze | bronze, December 1854 (no better here) | $50.3M | 63, 0 | | |
+| *Germany* | bronze | bronze, December 1902 (no better here) | $31.2M | 36, 0 | | |
+| *Mississippi Valley* | bronze | bronze, December 1925 (no better here) | $156.6M | 175, 0 | | |
+| *Tex-Mex* | bronze | bronze, December 2018 (no better here) | $165.7M | 131, 0 | | |
+
+Where the goal is a line or goods, money put into industry is not there for the goal: *Eastern
+Canada*, *Rhodes Unfinished*, *Louisiana*, *Crossing the Alps* and *Dutchlantis* came to their gold
+one to eleven years later than before. *Italy*, which asks for a book value, came to it eight years
+sooner.
+
+**Money by year**, in millions of dollars, seed 7. Revenue is of trains and industry; the last column
+is the year the scenario was decided in.
+
+| | | year 1 | 3 | 5 | 10 | 15 | 20 | 25 | last |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| *Germantown*, from 1850 | book value | 4.1 | 8.3 | 12.9 | 33.5 | 59.1 | 95.1 | 146.3 | 237.8 |
+| | revenue | 1.6 | 2.9 | 3.5 | 6.7 | 7.6 | 9.4 | 13.7 | 16.4 |
+| | of it industry | 0.0 | 0.1 | 0.2 | 0.5 | 2.6 | 6.0 | 10.5 | 13.5 |
+| *Texas Tea*, from 1888 | book value | 3.0 | 4.1 | 6.3 | 24.3 | 53.1 | 90.9 | 131.8 | 182.4 |
+| | revenue | 1.5 | 0.5 | 2.0 | 5.3 | 8.6 | 11.6 | 9.5 | 10.4 |
+| | of it industry | 0.0 | 0.1 | 0.1 | 0.7 | 2.8 | 6.2 | 6.1 | 6.8 |
+| *Italy*, from 1946 | book value | 3.7 | 6.2 | 10.6 | 22.8 | | | | 30.0 |
+| | revenue | 1.1 | 1.3 | 2.8 | 3.5 | | | | 3.0 |
+| | of it industry | 0.0 | 0.4 | 0.5 | 1.2 | | | | 1.2 |
+| *Ireland*, from 1865 | book value | 4.2 | 7.9 | 11.0 | 18.9 | 27.3 | 36.9 | 51.0 | 54.1 |
+| | revenue | 1.7 | 2.8 | 2.3 | 2.0 | 3.2 | 2.6 | 4.1 | 4.1 |
+| | of it industry | 0.0 | 0.0 | 0.1 | 0.4 | 1.0 | 1.8 | 2.6 | 2.8 |
+| *Eastern Canada*, from 1893 | book value | 3.7 | 4.3 | 5.4 | 13.4 | | | | 21.6 |
+| | revenue | 1.2 | 0.4 | 0.9 | 3.0 | | | | 2.6 |
+| | of it industry | 0.0 | 0.0 | 0.0 | 0.1 | | | | 0.5 |
+| *Orient Express*, from 1880 | book value | 2.9 | 3.5 | 4.2 | 7.9 | 14.0 | 22.5 | 32.9 | 50.9 |
+| | revenue | 0.2 | 0.4 | 0.4 | 0.9 | 2.1 | 3.3 | 3.2 | 4.7 |
+| | of it industry | 0.0 | 0.3 | 0.3 | 0.4 | 0.7 | 1.4 | 2.2 | 2.5 |
+| *Pacific NW*, from 1930 | book value | 4.5 | 9.1 | 15.0 | 32.2 | 55.8 | 79.0 | 108.8 | 116.4 |
+| | revenue | 2.0 | 3.7 | 4.0 | 5.1 | 5.4 | 5.3 | 7.3 | 8.7 |
+| | of it industry | 0.0 | 0.0 | 0.1 | 0.7 | 2.4 | 2.3 | 4.7 | 5.4 |
+| *War Effort*, from 1941 | book value | 3.5 | 7.6 | 8.6 | | | | | 9.0 |
+| | revenue | 1.0 | 2.0 | 0.7 | | | | | 0.9 |
+
+**The scale is the original's.** The recorded *Germantown* play of the guide ended with $216.1M of
+book value and $145.7M of industry profit. The script came to $237.8M and $155.2M, $152.6M and
+$93.6M, and $212.3M and $130.8M. Nothing was fitted to that.
+
+### *War Effort*: why it cannot be won here
+
+The note above, *industry*, was wrong. **The map itself forbids building and buying industry**, as
+it forbids stations, track and trains, and it turns money off (`RT3.lng` 2544 to 2563; 26 of the
+words that hold such conditions are set). It is a game of its own kind, of operations only:
+
+- Its railway, its stations and its trains **stand on the map**; this engine does not load them.
+- Each building gives **a number of loads that the map says, once** (object `+0x391`, read by
+  `0x004101e0` while the word `+0x4af7` is set): its six munitions factories 30 loads of ammunition,
+  its five weapons factories 26 of weapons. Here those factories work by the
+  market, get no steel, and make nothing.
+- No goods move by themselves (`0x00450030`), so all prices stay equal, and a train takes what its
+  stop asks for whatever it is worth. Here a train only takes what gains.
+
+So gold's 15 loads of ammunition and of weapons are there in the original and not here. What is
+missing is that mode, not industry. Until then nobody can win it in this version.
+
+### *Pacific NW*: won for bronze, and what the rest takes
+
+Bronze asks for 100 loads of furniture and 70 of meat in Seattle; it got 145 and 264. Silver asks for
+150 and 130, five loads of furniture more. The furniture came from fifteen factories the player built
+from 1934 on, at 3 loads a year each at most. Two other seeds came to 44 and 6 loads: their lumber
+lies farther away, and it is lumber that is short, not money.
+
+Gold also asks for 300 loads of livestock out of the United States; 43 came. Livestock is worth
+nearly the same everywhere, and a train takes the cargo that gains most. In the original the player
+chooses what a car carries.
+
 ## Not looked at
 
 - *Go West!* keeps its one train and its declared fares, and the player does not play it.
@@ -278,6 +396,9 @@ cargo run --release -p rt3play --example play_scenarios -- --csv
 cargo run --release -p rt3play --example play_scenarios -- Germantown "Texas Tea" Italy Ireland --seed 8,9,10 --csv
 cargo test -p rt3play --test player --test window_finding
 ```
+
+The tables of this file above *With industry* need the version of #387; the command gives those of the
+section itself.
 
 All 26 take four minutes on 4 virtual cores, four at a time; one alone takes 5 to 60 seconds. `--diary` says what
 the player did and when, `--save <a private directory>` keeps the game for the window.

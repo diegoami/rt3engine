@@ -1,6 +1,7 @@
 //! The window's own words for what the engine refuses: a short reason a
 //! player can act on, and what to do about it (P3; declared wording).
 
+use engine::industry::IndustryRefusal;
 use engine::session::{BuyRefusal, DispatchRefusal, Refusal, UndoRefusal};
 use engine::territory::{AccessRefusal, NoRights};
 use engine::track::{Refusal as TrackRefusal, StationRefusal};
@@ -128,6 +129,7 @@ pub(crate) fn refusal(refusal: &Refusal) -> Words {
         Refusal::Buy(BuyRefusal::TooExpensive(_)) => ("You cannot pay for the train", EARN),
         Refusal::Buy(_) => ("That train cannot be bought", ""),
         Refusal::Access(reason) => return access(reason),
+        Refusal::Industry(reason) => return industry(reason),
         Refusal::Retire(_) => ("There is no such train to retire", ""),
         Refusal::HorizonNotRaised { .. } => ("The horizon cannot be lowered", ""),
     })
@@ -151,4 +153,73 @@ fn access(refusal: &AccessRefusal) -> Words {
         ),
     };
     (reason, remedy)
+}
+
+/// Why an industry is not bought, built or sold, and what to do about it.
+pub(crate) fn industry(refusal: &IndustryRefusal) -> Words {
+    said(match refusal {
+        IndustryRefusal::NotInThisGame => ("Nobody owns industry in this game", ""),
+        IndustryRefusal::BuildingBarred => (
+            "No company may build industry in this scenario",
+            "Carry what the towns make.",
+        ),
+        IndustryRefusal::BuyingBarred => (
+            "No company may buy industry in this scenario",
+            "Carry what it makes.",
+        ),
+        IndustryRefusal::UnknownIndustry { .. } => ("There is no such industry", ""),
+        IndustryRefusal::NotForSale { name } => {
+            return (
+                format!("The {} is not for sale", name.to_lowercase()),
+                String::new(),
+            )
+        }
+        IndustryRefusal::AlreadyOwned { name } => {
+            return (
+                format!("The {} is yours already", name.to_lowercase()),
+                String::new(),
+            )
+        }
+        IndustryRefusal::NotOwned { name } => {
+            return (
+                format!("The {} is not yours", name.to_lowercase()),
+                String::new(),
+            )
+        }
+        IndustryRefusal::UnknownType { .. } => ("No company builds that", "Choose another."),
+        IndustryRefusal::NotOffered { name } => {
+            return (
+                format!("This scenario has no {}", name.to_lowercase()),
+                "Choose another.".to_string(),
+            )
+        }
+        IndustryRefusal::NotYet { name, year } => {
+            return (
+                format!("Nobody builds a {} before {year}", name.to_lowercase()),
+                "Choose another.".to_string(),
+            )
+        }
+        IndustryRefusal::BadPlacement | IndustryRefusal::OutsideMap => {
+            ("Off the map", "Move the pointer onto the map.")
+        }
+        IndustryRefusal::InWater => ("In the water", "Choose dry ground."),
+        IndustryRefusal::NoRights(none) => return rights(none),
+        IndustryRefusal::TooSteep => ("The ground is too steep", "Choose level ground."),
+        IndustryRefusal::InTheWay { what } => {
+            return (
+                format!("{} is in the way", crate::host::capital(what)),
+                "Choose a site beside it.".to_string(),
+            )
+        }
+        IndustryRefusal::TooExpensive { short, .. } => {
+            return (
+                format!(
+                    "It costs {}, and you have {}",
+                    crate::host::money(short.cost as f64),
+                    crate::host::money(short.cash as f64)
+                ),
+                EARN.to_string(),
+            )
+        }
+    })
 }

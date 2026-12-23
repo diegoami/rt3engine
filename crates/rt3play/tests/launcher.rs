@@ -348,13 +348,10 @@ fn the_notes_say_what_was_reached() {
     for (map, words) in [
         ("Go West!", "Track, stations and trains cost money"),
         ("Eastern Canada", "Our test player won gold here"),
-        ("Pacific NW", "Our test player won no medal here"),
+        ("Pacific NW", "Our test player won bronze here"),
         ("Texas Tea", "No gold in this version; a test won silver"),
-        ("Germantown", "Only bronze here; our test player won it"),
-        (
-            "Orient Express",
-            "Only bronze here, and our test player lost",
-        ),
+        ("Germantown", "No gold in this version; a test won silver"),
+        ("Orient Express", "Only bronze here; our test player won it"),
     ] {
         assert_eq!(notes[map], words, "{map}");
     }

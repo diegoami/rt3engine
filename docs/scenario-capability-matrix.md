@@ -47,11 +47,11 @@ open.
 | Cities connected | 26 | P L S K O G | what a station covers is declared; track, stations and companies a map starts with are not loaded | `engine::session` | 10b-1 |
 | Scenario variables | 17 | P L S K | those set for a time | `engine::rules` | 10b-1 |
 | Choices, news, status lines and effects | 41 | P L | shown and applied: cash, prices, buildings, the answers of choices | `engine::rules` hands them over; the right to a territory is applied | 10b-1 |
-| Book value, cash, accounts | 14 | P L S K O G | income by line and by year, bonds; express revenue ([company-accounts-v1.md](evidence/company-accounts-v1.md)) | `engine::session::Assets`, `engine::prices` | 10b-2 |
+| Book value, cash, accounts | 14 | P L S K O G | income by line and by year, bonds; express revenue. Industry counts since #393 ([company-accounts-v1.md](evidence/company-accounts-v1.md)) | `engine::session::Assets`, `engine::prices` | 10b-2 |
 | Loads hauled, by cargo | 13 | P L S K O G | passengers, mail and troops. A train takes on, carries and is paid for freight by the original's rules, and its loads are counted ([train-cargo-v1.md](evidence/train-cargo-v1.md)); *Go West!* keeps its fares. The company owns several trains that wait for each other ([several-trains-v1.md](evidence/several-trains-v1.md)) | `engine::carriage`, `engine::session`, `engine::freight`, `rt3_kit::recipes`, `trade` | 10b-3 |
 | Average speed | 5 | P | load-miles and speeds, with cargo | none | 10b-3 |
 | Territories and access | 12 | P L S K O G | track pieces by territory and territories connected; other companies' rights. Rights are asked for, bought and given by events, and loads are counted by territory ([territory-rules-v1.md](evidence/territory-rules-v1.md)) | `engine::territory`, `rt3_kit::territories` | 10b-4 |
-| Industry ownership and profit | 12 | P | buy, build, upgrade, sell; yearly accounts | `rt3_kit::recipes` | 10b-5 |
+| Industry ownership and profit | 12 | P L S K O G | upgrades for money, hotels and post offices, towns that grow and shrink. Industry is bought, built and sold, and earns and is judged ([industry-ownership-v1.md](evidence/industry-ownership-v1.md)) | `engine::industry`, `engine::session`, `engine::freight`, `rt3_kit::recipes`, `trade` | 10b-5 |
 | Personal net worth and shares | 12 | P | the chairman's money, share price, trading | `rt3_kit::players`, `companies` | 10b-6 |
 | Other companies and control | 4 | P *S* | rivals that build, own and can disappear | `engine::company` (idle competitor) | 10b-7 |
 | Bridges and tunnels | not a medal test | P L S K O G | bridges over water are built, priced and drawn ([bridges-v1.md](evidence/bridges-v1.md)); stone, steel and double track, rivers above sea level, dry valleys, tunnels and overpasses are not ([rules](evidence/track-laying-rules-v1.md), [structures](evidence/track-structures-v1.md)) | `engine::bridge`, `rt3_kit::rail` | done for water (#377); the rest is the owner's choice |
@@ -61,20 +61,20 @@ open.
 
 ## What was reached in play
 
-**By a script, not by a person** ([scenario-plays-v1.md](evidence/scenario-plays-v1.md), #387):
-in the games the launcher starts, with costs, 23 of the 26 offered scenarios that have goods
-ended with a medal.
+**By a script, not by a person** ([scenario-plays-v1.md](evidence/scenario-plays-v1.md#with-industry-393), #387
+and #393): in the games the launcher starts, with costs, 25 of the 26 offered scenarios that have
+goods ended with a medal.
 
 | Came to | Scenarios |
 | --- | --- |
-| gold | Eastern Canada, Italy, Rhodes Unfinished, Louisiana, Crossing the Alps, Dutchlantis |
-| silver, the best there is in this version | Central Pacific, East Coast USA, South East USA, **Texas Tea** |
-| bronze, the best there is in this version | Argentina Opens Up, Britain, British Isles, Chicago to New York, **Germantown**, Germany, Ireland, Mississippi Valley, Spanish Mainline, Tex-Mex |
-| less than the best | Eastern China (silver), Japan Trembles, South East Australia (bronze) |
-| nothing | Pacific NW and War Effort for want of industry; Orient Express for want of money |
+| gold | Eastern Canada, Italy, Rhodes Unfinished, Louisiana, Crossing the Alps, Eastern China, Ireland, Argentina Opens Up, Spanish Mainline, Dutchlantis |
+| silver, the best there is in this version | Central Pacific, South East USA, **Germantown**, **Texas Tea** |
+| bronze, the best there is in this version | Britain, British Isles, Germany, Mississippi Valley, Orient Express, Tex-Mex |
+| less than the best | Chicago to New York, East Coast USA (silver), Japan Trembles, Pacific NW, South East Australia (bronze) |
+| nothing | War Effort: its map forbids building of any kind and gives its goods in a mode of its own, which is not built |
 
-What would open most now is **industry** (10b-5): it is why two of the three were lost, and twelve
-scenarios' better medals ask for it. **Choices** (10b-1) keep *Coast to Coast* and *Mexico* shut.
+What would open most now is **personal money and shares** (10b-6): twelve scenarios' better medals ask
+for it, *Texas Tea*'s gold among them. **Choices** (10b-1) keep *Coast to Coast* shut.
 **Passengers and mail** (10b-3) were 42 to 77 % of what trains earned in two railways of the
 original.
 
@@ -93,6 +93,7 @@ an event's effect can still be in the way.
 | 10b-4 | territories | Alternate USA, Crossing the Alps, Dutchlantis, Eastern China, Japan Trembles, Pacific Coastal, Pacific NW, South East USA, War Effort | 18 |
 | | *so far (#385):* territories | *Crossing the Alps, Dutchlantis, Eastern China, Japan Trembles, Pacific NW, War Effort. Pacific Coastal does not start; Alternate USA and South East USA (gold) ask for more* | *13* |
 | 10b-5 | industry | Argentina Opens Up, Chicago to New York, East Coast USA, France, Germany, Ireland, Mexico, Spanish Mainline | 26 |
+| | *so far (#393):* industry | *Argentina Opens Up, Chicago to New York, East Coast USA, Ireland, Spanish Mainline; Mexico can be judged and is not offered. France and Germany ask for more* | *19* |
 | 10b-6 | personal money and shares | California Island, East of Mississippi, Mississippi Valley, New Beginnings, Orient Express, Poland, South East Australia, State of Germany, Tex-Mex, **Texas Tea**, Third Republic | 37 |
 | 10b-7 | rivals | Britain, British Isles, Coast to Coast, **Germantown** | 41 |
 

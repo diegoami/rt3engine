@@ -57,8 +57,9 @@ fn it_lays_the_line_that_pays_and_plays_the_same_twice() {
     assert_eq!(digest(&first), digest(&rich()));
 }
 
-/// *Eastern Canada* for its gold, and played again from its orders alone; *War
-/// Effort*, whose ammunition nobody makes in this version, to its loss.
+/// *Eastern Canada* for its gold, with industry bought on the way, and played again
+/// from its orders alone; *War Effort*, whose map forbids industry and whose
+/// ammunition only the original's own mode gives, to its loss.
 #[test]
 fn two_scenarios_end_as_the_record_says() {
     let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
@@ -78,13 +79,15 @@ fn two_scenarios_end_as_the_record_says() {
     };
     assert!(gold(canada.outcome), "{}", canada.outcome.describe());
     println!("{} {:?}", canada.outcome.describe(), canada.years.last());
-    assert_eq!(canada.outcome.describe(), "gold in January 1904");
+    assert_eq!(canada.outcome.describe(), "gold in September 1907");
     // What the window sells, and nothing else.
     for timed in canada.orders() {
         if let SessionOrder::BuyTrain { locomotive, cars } = &timed.order {
             assert_eq!((locomotive.as_str(), cars.len()), ("Planet Loco", 4));
         }
     }
+    assert!(canada.session.industries_owned() > 10);
+    assert!(canada.session.industry_profit(false) > Some(1_000_000.0));
     let boot = new_map_session(&home, "Eastern Canada", 1_200, 7, true).expect("a start");
     let ticks = canada.session.tick();
     let again = Session::replay(boot, canada.orders(), ticks).expect("replays");

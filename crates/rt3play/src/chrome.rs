@@ -153,9 +153,18 @@ enum Pane {
     /// The active service of the train the window is on.
     Service,
     Station,
+    /// The industries that can be built, over the station pane.
+    Industries,
     Track,
     /// The train window is open over the world.
     Draft,
+}
+
+impl Pane {
+    /// Whether it is a list, of rows that scroll and can stand taller.
+    fn is_list(self) -> bool {
+        matches!(self, Pane::Stations | Pane::Trains | Pane::Industries)
+    }
 }
 
 /// What a click on a control does.
@@ -244,6 +253,16 @@ pub enum Control {
     AskRights(i32),
     BuyRights,
     LeaveRights,
+    /// Lists the industries that can be built: the station pane's last button.
+    OtherBuildings,
+    /// Places the nth of them, or stations again.
+    PickIndustry(usize),
+    PlaceStations,
+    /// Asks whether to buy or sell the industry looked at, or does what is asked,
+    /// or closes the question or the sheet.
+    Deal,
+    DealNow,
+    LeaveDeal,
     /// Goes to a station of the list, by its id.
     Station(usize),
     /// Makes the list tall, or normal again.
@@ -277,7 +296,48 @@ impl Control {
         chrome.retiring = false;
         let asked = chrome.asking.take();
         let listed = std::mem::take(&mut chrome.rights);
+        let asks = std::mem::take(&mut chrome.dealing);
+        if !matches!(self, Control::Scroll(_) | Control::Expand(_)) {
+            chrome.types = false;
+        }
         match self {
+            Control::OtherBuildings => {
+                host.leave_siting();
+                chrome.types = true;
+                (chrome.expanded, chrome.scrolled) = (false, 0);
+            }
+            Control::PickIndustry(index) => {
+                if let Some(one) = chrome.railway.industries.get(index) {
+                    host.site_industry(&one.kind);
+                }
+            }
+            Control::PlaceStations => host.leave_siting(),
+            Control::Deal => chrome.dealing = true,
+            Control::DealNow => {
+                let card = chrome.railway.site.clone();
+                let card = card.or_else(|| chrome.railway.works.clone());
+                let built = chrome.railway.site.is_some();
+                let done = if built {
+                    host.build_industry()
+                } else {
+                    host.deal_in_industry()
+                };
+                if let (Ok(()), Some(card)) = (done, card) {
+                    let words = match (built, card.deal.as_deref()) {
+                        (true, _) => "It is built, and yours",
+                        (_, Some("Sell")) => "It is sold",
+                        _ => "It is yours",
+                    };
+                    chrome.announce(words, now_ms);
+                }
+            }
+            Control::LeaveDeal => {
+                if chrome.railway.site.is_some() {
+                    host.leave_site();
+                } else if !asks {
+                    host.look_at_industry(None);
+                }
+            }
             Control::Tool(tool) => {
                 host.select_tool(tool);
                 host.leave_station();
@@ -457,6 +517,8 @@ pub struct Activity {
     pub cost: Option<String>,
     /// What the track being drawn comes to, for the note beside the pointer.
     pub hint: Option<String>,
+    /// What the pointer is on, for the same note.
+    pub note: Vec<String>,
 }
 
 /// Where the session is kept and what the last save or reopen did, as the
@@ -645,6 +707,7 @@ pub struct Shown {
     list: (Option<List>, bool, usize),
     train: [bool; 2],
     rights: (bool, Option<i32>),
+    industry: [bool; 2],
     offers: Vec<(usize, String)>,
     railway: Railway,
     map: routes::MapView,
@@ -723,6 +786,10 @@ pub struct Chrome {
     /// the window asks about.
     rights: bool,
     asking: Option<i32>,
+    /// Whether the industries to build are listed, and whether it is asked if the
+    /// one looked at is to be bought or sold.
+    types: bool,
+    dealing: bool,
     map: routes::MapView,
 }
 
@@ -783,6 +850,8 @@ impl Chrome {
             retiring: false,
             rights: false,
             asking: None,
+            types: false,
+            dealing: false,
             map: routes::MapView::default(),
         }
     }
@@ -990,6 +1059,7 @@ impl Chrome {
         placed.extend(self.go_on());
         placed.extend(self.retire_buttons());
         placed.extend(self.rights_buttons());
+        placed.extend(self.industry_buttons());
         placed.extend(self.wanted_button());
         placed.extend(self.train_controls());
         let strip = places::STRIP
@@ -1044,6 +1114,8 @@ impl Chrome {
         } else if self.rights_rect().is_some_and(|rect| rect.contains(x, y)) {
             let own = self.rights_buttons().into_iter();
             Some(own.map(|placed| placed.control).collect())
+        } else if self.industry_rect().is_some_and(|rect| rect.contains(x, y)) {
+            Some(vec![Control::Deal, Control::DealNow, Control::LeaveDeal])
         } else if self.train_rect().is_some_and(|rect| rect.contains(x, y)) {
             Some(
                 self.train_controls()
@@ -1115,7 +1187,7 @@ impl Chrome {
 
     /// The tab of the list's expand or reduce button.
     fn expand_tab(&self) -> Option<Rect> {
-        if !matches!(self.showing(), Pane::Stations | Pane::Trains) {
+        if !self.showing().is_list() {
             return None;
         }
         let button = self.bound(Control::Expand(!self.expanded), (0, 0))?.rect;
@@ -1130,13 +1202,14 @@ impl Chrome {
 
     /// Whether a list stands at its full height.
     fn tall(&self) -> bool {
-        self.expanded && matches!(self.showing(), Pane::Stations | Pane::Trains)
+        self.expanded && self.showing().is_list()
     }
 
     /// What the activity pane shows now. A train with a route shows its
     /// service; the train window is for drafting one.
     fn showing(&self) -> Pane {
         match (self.tool, self.list) {
+            (Tool::Station, _) if self.types => Pane::Industries,
             (Tool::Station, _) => Pane::Station,
             (Tool::Track, _) => Pane::Track,
             (Tool::Train, _) if self.railway.several => Pane::Draft,
@@ -1174,6 +1247,7 @@ impl Chrome {
     fn listed(&self) -> usize {
         match self.showing() {
             Pane::Trains => self.railway.trains.len(),
+            Pane::Industries => self.railway.industries.len(),
             _ => self.railway.stations.len(),
         }
     }
@@ -1263,6 +1337,7 @@ impl Chrome {
             list: (self.list, self.expanded, self.scrolled),
             train: [self.one_train, self.retiring],
             rights: (self.rights, self.asking),
+            industry: [self.types, self.dealing],
             offers: self.offers.clone(),
             railway: self.railway.clone(),
             map: self.map,
@@ -1464,6 +1539,49 @@ impl Chrome {
             .collect();
         placed.push(self.sheet_button(sheet, Control::LeaveRights));
         placed
+    }
+
+    /// The sheet about an industry over the world: the question about the place
+    /// of a new one, or the one looked at and what is asked of it (declared: the
+    /// original has a window of its own for a building).
+    pub fn industry_rect(&self) -> Option<Rect> {
+        let railway = &self.railway;
+        if railway.site.is_some() {
+            return Some(self.sheet(110.0));
+        }
+        let card = railway.works.as_ref()?;
+        let asked = self.dealing && card.deal.is_some();
+        Some(self.sheet(if asked { 130.0 } else { 190.0 }))
+    }
+
+    /// The buttons of that sheet: what can be done, and the way out.
+    fn industry_buttons(&self) -> Vec<Placed> {
+        let Some(sheet) = self.industry_rect() else {
+            return Vec::new();
+        };
+        let railway = &self.railway;
+        let placing = railway.site.is_some();
+        let card = railway.site.as_ref().or(railway.works.as_ref());
+        let mut leave = self.sheet_button(sheet, Control::LeaveDeal);
+        let Some(deal) = card.and_then(|card| card.deal.clone()) else {
+            leave.label = "Close".to_string();
+            return vec![leave];
+        };
+        let sure = placing || self.dealing;
+        if !sure {
+            leave.label = "Close".to_string();
+        }
+        let control = if sure {
+            Control::DealNow
+        } else {
+            Control::Deal
+        };
+        let mut act = self.sheet_button(sheet, control);
+        act.label = deal;
+        let aside = self.art(105.0);
+        act.rect.x -= aside;
+        leave.rect.x += aside;
+        vec![act, leave]
     }
 
     /// The territory the chosen tool was refused in for want of rights that are
@@ -1687,7 +1805,7 @@ impl Chrome {
                 .chain(self.goal_controls())
                 .collect()
             }
-            list @ (Pane::Stations | Pane::Trains) => {
+            list @ (Pane::Stations | Pane::Trains | Pane::Industries) => {
                 let mut placed =
                     bound(&[Control::Tool(Tool::Select), Control::Expand(!self.expanded)]);
                 let rows = self.list_rows();
@@ -1695,6 +1813,7 @@ impl Chrome {
                 placed.extend(rows.iter().map(|(index, rect)| Placed {
                     control: match list {
                         Pane::Trains => Control::Train(self.railway.trains[*index].id),
+                        Pane::Industries => Control::PickIndustry(*index),
                         _ => Control::Station(self.railway.stations[*index].id),
                     },
                     rect: *rect,
@@ -1717,7 +1836,15 @@ impl Chrome {
                 placed
             }
             Pane::Station => {
-                let mut placed = bound(&places::STATION);
+                let mut placed = bound(&places::STATION.map(|control| match control {
+                    Control::Closed(Closed::OtherBuilding) if self.railway.industry => {
+                        Control::OtherBuildings
+                    }
+                    Control::Only(Only::SmallStation) if self.railway.siting => {
+                        Control::PlaceStations
+                    }
+                    other => other,
+                }));
                 // The dial turns the station toward the half clicked.
                 let dial = self.of_place(&places::DIAL);
                 let half = dial.w / 2;
