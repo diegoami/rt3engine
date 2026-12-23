@@ -25,7 +25,7 @@ u32 icon; char car_type[21]; i32 cargo_index
 The loader (Ghidra `0x0041ede0`) uppercases `car_type`, special-cases
 `Mail`/`Passengers`/`Troops`, and derives display pricing from `price`
 through two era-dependent constants. Observed: price 1e4..2.35e5, factor
-0.1..0.3, category 0..11, icon 0x708..0x776, index 1..42 (file order).
+0.1..0.55, category 0..11, icon 0x708..0x776, index 1..42 (file order).
 
 #### Cargo availability cutoff
 
@@ -146,10 +146,11 @@ i32 version; char name[30]; fields...; u32 cost; ... u32 count @0x33
 ```
 
 Header is 55 bytes; `size = 55 + count*188 + 169` holds for every file.
-Subrecords carry cargo production/consumption rules including `{...}`
-script strings (99 subrecords, 35 scripts across the installation; e.g.
-`{Demand Only}`). Parser: Ghidra `0x004120b0` (driver `0x00412fb0`); the
-full subrecord field map is open.
+Subrecords carry cargo production/consumption rules (99 across the
+installation; 35 only consume and hold the placeholder `{Demand Only}`, which
+is no script). Parser: Ghidra `0x004120b0` (driver `0x00412fb0`). Correction
+dated 2026-12-23: the field map of the header, the subrecord and the trailer,
+open here before, is in [industry-recipes-v1.md](industry-recipes-v1.md).
 
 ### `EngineTypes/*.lco` — 66 files, 91 bytes each, version 2005
 
@@ -211,8 +212,7 @@ test checks both directions. `EngineTypes` also holds 48 further files
 
 ## Open
 
-- Field semantics marked open above (`.bty` u32/u16 groups, `.bca`
-  subrecord internals, `.lco` u32 block, `.car` tail ints, `game.cfg`
+- Field semantics marked open above (`.bty` u32/u16 groups, `.lco` u32 block, `.car` tail ints, `game.cfg`
   leading u32).
 - The 48 non-`.car`/`.lco` files in `EngineTypes` (`.cgo`, `.cct`).
 - Legacy versions below those shipped (loaders contain ladders).

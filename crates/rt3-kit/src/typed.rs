@@ -37,7 +37,7 @@ impl TypedError {
         &self.detail
     }
 
-    fn new(path: &Path, detail: impl fmt::Display) -> TypedError {
+    pub(crate) fn new(path: &Path, detail: impl fmt::Display) -> TypedError {
         TypedError {
             path: path.to_path_buf(),
             detail: detail.to_string(),
@@ -56,7 +56,7 @@ impl std::error::Error for TypedError {}
 /// Reads a NUL-padded fixed-width name field. Spaces are allowed inside
 /// names; other control or non-ASCII bytes before the first NUL are not
 /// (0xCC/0xCD debug fill may follow the terminator).
-fn fixed_name(bytes: &[u8]) -> Result<String, String> {
+pub(crate) fn fixed_name(bytes: &[u8]) -> Result<String, String> {
     let end = bytes.iter().position(|b| *b == 0).unwrap_or(bytes.len());
     let name = &bytes[..end];
     if !name.iter().all(|b| *b == b' ' || b.is_ascii_graphic()) {
@@ -65,15 +65,15 @@ fn fixed_name(bytes: &[u8]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(name).into_owned())
 }
 
-fn u32_at(d: &[u8], off: usize) -> u32 {
+pub(crate) fn u32_at(d: &[u8], off: usize) -> u32 {
     u32::from_le_bytes(d[off..off + 4].try_into().unwrap())
 }
 
-fn i32_at(d: &[u8], off: usize) -> i32 {
+pub(crate) fn i32_at(d: &[u8], off: usize) -> i32 {
     i32::from_le_bytes(d[off..off + 4].try_into().unwrap())
 }
 
-fn f32_at(d: &[u8], off: usize) -> f32 {
+pub(crate) fn f32_at(d: &[u8], off: usize) -> f32 {
     f32::from_le_bytes(d[off..off + 4].try_into().unwrap())
 }
 
@@ -298,7 +298,8 @@ impl FootprintGrid {
 #[derive(Debug, Clone, PartialEq)]
 pub struct BuildingBehavior {
     pub name: String,
-    /// Build cost (observed 100_000..200_000 for industries).
+    /// Base cost in dollars (shipped 0..5_000_000). `recipes` reads the rest
+    /// of the record.
     pub cost: u32,
     /// Number of 188-byte behavior subrecords.
     pub count: u32,

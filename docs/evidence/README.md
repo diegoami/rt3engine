@@ -38,7 +38,10 @@ heading-fit`; it has no artifact until the session is run
 
 Format findings with method and provenance live beside them:
 [pk4-format-v1.md](pk4-format-v1.md) (PK4 layout; claim level: parse) and
-[typed-formats-v1.md](typed-formats-v1.md) (typed records and text/config)
+[typed-formats-v1.md](typed-formats-v1.md) (typed records and text/config),
+[industry-recipes-v1.md](industry-recipes-v1.md) (what each building makes and
+costs), [freight-movement-v1.md](freight-movement-v1.md) (the original's
+production, prices and freight without rail, read from the executable)
 and [gmp-format-v1.md](gmp-format-v1.md) (map prelude; claim level: parse).
 City collection findings live in [gmp-cities-v1.md](gmp-cities-v1.md);
 building/event collections are in
