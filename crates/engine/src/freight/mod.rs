@@ -21,6 +21,7 @@
 
 mod books;
 mod cells;
+mod express;
 mod ground;
 mod load;
 mod outside;
@@ -31,6 +32,7 @@ mod sweep;
 mod works;
 
 pub use books::{Books, YEARS_KEPT};
+pub use express::{keeps, Draw, Party, Waiting, KINDS};
 pub use ground::{Ground, Land, CELL_SIDE, DIRECTIONS};
 pub use load::{load, Loaded, Site};
 pub use outside::{Output, Outside};
@@ -41,6 +43,7 @@ pub use works::{BuildingKind, Recipe, Special};
 
 use crate::rng::SplitMix64;
 use cells::{Plane, Rates, LANES};
+use express::Express;
 use stops::Stops;
 
 /// World units a terrain cell.
@@ -78,7 +81,7 @@ pub struct Cargo {
     pub from_year: i32,
     /// Something in the scenario makes it.
     pub offered: bool,
-    /// Passengers, mail and troops, which this model leaves alone.
+    /// Passengers, mail and troops, which are no goods: [`express`] has them.
     pub express: bool,
 }
 
@@ -204,6 +207,8 @@ pub struct Freight {
     economy: usize,
     /// What the events of a scenario do to it.
     outside: Option<Outside>,
+    /// The passengers, mail and troops, in a game that has them.
+    express: Option<Box<Express>>,
 }
 
 impl Freight {
@@ -292,6 +297,7 @@ impl Freight {
             keeps_books: false,
             economy: map.economy,
             outside: None,
+            express: None,
             map,
         };
         freight.survey();
@@ -304,6 +310,7 @@ impl Freight {
         self.works.push(self.map.works(placed, self.year())?);
         self.map.buildings.push(placed.clone());
         self.survey();
+        self.survey_express();
         let index = self.works.len() - 1;
         self.work(index, true);
         Ok(index)
@@ -357,6 +364,7 @@ impl Freight {
                 for index in (first..self.works.len()).step_by(4) {
                     self.work(index, false);
                 }
+                self.week_of_express(first, end);
                 if end.is_multiple_of(QUARTERS_A_MONTH) {
                     self.stops.quarter = end;
                     self.stops.fade();

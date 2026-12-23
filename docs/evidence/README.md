@@ -46,6 +46,8 @@ production, prices and freight without rail, read from the executable),
 game fills a map with buildings, and the comparison with five original saves),
 [train-cargo-v1.md](train-cargo-v1.md) (what stations sell, how a train chooses its
 load and what a delivery pays, read from the executable and checked on four saves),
+[express-v1.md](express-v1.md) (passengers, mail and troops: where they come from and go, what
+they pay, which train they take, and the comparison with six saves and two ledgers),
 [several-trains-v1.md](several-trains-v1.md) (who waits where two trains meet, retiring
 one, and how trains are drawn between ticks)
 and [gmp-format-v1.md](gmp-format-v1.md) (map prelude; claim level: parse).

@@ -3,6 +3,7 @@
 //! with nothing of its own.
 
 use client_core::WorldPoint;
+use engine::carriage::CargoChoice;
 
 /// A station the player can list, inspect and send a train to.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -102,6 +103,33 @@ pub struct EngineView {
     pub chosen: bool,
 }
 
+/// A stop of a train, or all of them, and what the train takes on there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChoicePlace {
+    /// `None` for all of its stops.
+    pub station: Option<usize>,
+    pub name: String,
+    pub choice: CargoChoice,
+}
+
+/// What a train can be told to take on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChoiceView {
+    pub train: usize,
+    pub places: Vec<ChoicePlace>,
+    /// The cargoes on the map now.
+    pub cargo: Vec<String>,
+}
+
+/// A line of the ledger: a year, or what one cargo brought in it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LedgerRow {
+    pub head: bool,
+    pub name: String,
+    pub loads: String,
+    pub dollars: String,
+}
+
 /// The railway as the window shows it.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Railway {
@@ -138,6 +166,13 @@ pub struct Railway {
     /// a game with freight.
     pub goods: Option<CargoSheet>,
     pub aboard: Option<CargoSheet>,
+    /// Whether passengers, mail and troops travel in this game; what the train the
+    /// window is on can be told to take on, and what it takes, where it was told; and
+    /// what each year's cargo brought, while the ledger is open.
+    pub express: bool,
+    pub choice: Option<ChoiceView>,
+    pub takes: Option<String>,
+    pub ledger: Vec<LedgerRow>,
     /// The rights the company can buy, and the territory something was refused in
     /// for want of them, while the tool that wanted it is chosen.
     pub rights: Vec<RightsView>,

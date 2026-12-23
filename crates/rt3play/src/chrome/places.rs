@@ -261,7 +261,9 @@ pub(super) fn original(control: Control) -> Option<Place> {
         Control::Closed(Closed::Stock) => grid(2014, 1, 2),
         Control::Closed(Closed::Overview) => grid(2016, 2, 2),
         Control::File => place("Game", 2015, [0.2294, 0.8975, 0.029, 0.045]),
-        Control::Closed(Closed::Ledger) => place("Game", 2021, [0.3602, 0.8975, 0.0338, 0.045]),
+        Control::Closed(Closed::Ledger) | Control::Ledger => {
+            place("Game", 2021, [0.3602, 0.8975, 0.0338, 0.045])
+        }
         Control::Clock { paused: true } => lamp(2060),
         Control::Speed(Speed::VerySlow) => lamp(2061),
         Control::Speed(Speed::Slow) => lamp(2062),
@@ -311,7 +313,7 @@ pub(super) fn original(control: Control) -> Option<Place> {
         Control::LeaveTrain => place("TrainBuy", 11003, [0.3819, 0.7608, 0.0906, 0.0617]),
         Control::RemoveStop => place("TrainBuy", 11011, [0.4781, 0.6617, 0.0819, 0.0458]),
         Control::AddNext => place("TrainBuy", 11010, [0.3856, 0.6617, 0.0819, 0.0458]),
-        Control::Closed(Closed::Cargo) => {
+        Control::Closed(Closed::Cargo) | Control::Cargo => {
             place("TrainBuy", 11012, [0.5706, 0.6617, 0.0819, 0.0458])
         }
         Control::Map(by) => match by {
@@ -464,6 +466,27 @@ pub(super) fn label(control: Control) -> &'static str {
             }
         }
         Control::MoreEngines => "More",
+        Control::Cargo | Control::TakesOn => "Cargo",
+        Control::Ledger => "$",
+        Control::TurnChoice(by) => {
+            if by < 0 {
+                "<"
+            } else {
+                ">"
+            }
+        }
+        Control::TakeAny => "Any cargo",
+        Control::TakeGoods => "Any freight",
+        Control::TakeExpress => "Any express",
+        Control::TakeNamed(_) => "",
+        Control::LeaveCargo => "Exit",
+        Control::CargoScroll(by) | Control::TableScroll(by) => {
+            if by < 0 {
+                "^"
+            } else {
+                "v"
+            }
+        }
     }
 }
 
@@ -713,6 +736,32 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         ),
         Control::NewsRow(_) | Control::NewsStatus => ("Read this", "Nothing is changed by it."),
         Control::NewsScroll(_) => ("Read on", "More of this text. The wheel does it too."),
+        Control::Cargo | Control::TakesOn => (
+            "Adjust the cargo",
+            "Choose what the train takes on, at every stop or at one.",
+        ),
+        Control::Ledger => (
+            "View ledger",
+            "What trains earned by the year, and with what.",
+        ),
+        Control::TurnChoice(_) => ("Another stop", "All stops together come first."),
+        Control::TakeAny => ("Any cargo", "It takes what gains most, whatever that is."),
+        Control::TakeGoods => ("Any freight", "No passengers, mail or troops."),
+        Control::TakeExpress => (
+            "Any express",
+            "Passengers, mail and troops, and nothing else.",
+        ),
+        Control::TakeNamed(_) => (
+            "This cargo",
+            "It takes the cargoes you name, and nothing else. Click again to leave it out.",
+        ),
+        Control::LeaveCargo => (
+            "Close",
+            "What is chosen stays. It holds from the next loading on.",
+        ),
+        Control::CargoScroll(_) | Control::TableScroll(_) => {
+            ("Read on", "More of this list. The wheel does it too.")
+        }
         Control::CloseNews => ("Close", "Go on. News has it, to be read again."),
         Control::Answer(_) => (
             "Give this answer",

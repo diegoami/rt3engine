@@ -37,7 +37,8 @@ the rest to the world above and leaves the strip's right end plain.
   drafted stops.
 - **Resign** and **Settings** are dimmed. So are double track, bridges,
   bulldoze, the other station sizes, service buildings, the flexible heading,
-  and the cargo editor (E8).
+  and the cargo editor (E8) and the ledger. Both work since #399 in games with
+  passengers and mail, at their own places ([express-v1.md](express-v1.md)).
 
 ## Checks
 

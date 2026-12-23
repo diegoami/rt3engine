@@ -29,6 +29,7 @@
 //! installation supplies them ([`crate::skin`]); without one the same
 //! layout is drawn plainly.
 
+mod cargo;
 mod news;
 mod paint;
 mod places;
@@ -271,6 +272,25 @@ pub enum Control {
     /// them.
     Engine(usize),
     MoreEngines,
+    /// Opens the choice of what the train takes on: the original's button in the train
+    /// window, and one of this client's in the train's pane.
+    Cargo,
+    TakesOn,
+    /// Shows the next place the choice is for, or the one before.
+    TurnChoice(i32),
+    /// Lets the train take anything, goods alone, passengers with mail and troops
+    /// alone, or the nth cargo besides what is named.
+    TakeAny,
+    TakeGoods,
+    TakeExpress,
+    TakeNamed(usize),
+    /// Opens the ledger of what trains earned.
+    Ledger,
+    /// Closes the choice or the ledger, and scrolls it.
+    LeaveCargo,
+    CargoScroll(i32),
+    /// Scrolls the table of cargo over the pane.
+    TableScroll(i32),
     /// Opens the list of the map's news, or one thing of it by its number, or how
     /// the game stands.
     News,
@@ -318,7 +338,39 @@ impl Control {
         if !matches!(self, Control::Scroll(_) | Control::Expand(_)) {
             chrome.types = false;
         }
+        if matches!(
+            self,
+            Control::Tool(_)
+                | Control::List(_)
+                | Control::Station(_)
+                | Control::Train(_)
+                | Control::AllTrains
+                | Control::LeaveTrain
+                | Control::Dispatch
+        ) {
+            chrome.open_cargo(None);
+        }
         match self {
+            Control::Cargo | Control::TakesOn => {
+                if chrome.railway.choice.is_some() {
+                    chrome.open_cargo(Some(Control::Cargo));
+                } else {
+                    chrome.announce("Buy the train first: then choose its cargo", now_ms);
+                }
+            }
+            Control::Ledger => chrome.open_cargo(Some(Control::Ledger)),
+            Control::LeaveCargo => chrome.open_cargo(None),
+            Control::TurnChoice(by) => chrome.turn_choice(by),
+            Control::CargoScroll(by) => chrome.scroll_cargo(by),
+            Control::TableScroll(by) => chrome.scroll_table(by),
+            Control::TakeAny
+            | Control::TakeGoods
+            | Control::TakeExpress
+            | Control::TakeNamed(_) => {
+                if let Some((train, station, cargo)) = chrome.chosen_cargo(self) {
+                    let _ = host.choose_cargo(train, station, cargo);
+                }
+            }
             Control::OtherBuildings => {
                 host.leave_siting();
                 chrome.types = true;
@@ -748,6 +800,7 @@ pub struct Shown {
     map: routes::MapView,
     engines: Option<usize>,
     news: DeskShown,
+    cargo: cargo::CargoDesk,
 }
 
 /// The window's controls, laid out for one window size.
@@ -832,6 +885,8 @@ pub struct Chrome {
     engine_page: Option<usize>,
     /// The map's news.
     desk: news::Desk,
+    /// The choice of a train's cargo, and the ledger.
+    cargo: cargo::CargoDesk,
 }
 
 impl Chrome {
@@ -896,6 +951,7 @@ impl Chrome {
             map: routes::MapView::default(),
             engine_page: None,
             desk: news::Desk::default(),
+            cargo: cargo::CargoDesk::default(),
         }
     }
 
@@ -1100,19 +1156,30 @@ impl Chrome {
         }
         placed.extend(self.start());
         placed.extend(self.news_buttons());
+        placed.extend(self.cargo_buttons());
         placed.extend(self.go_on());
         placed.extend(self.retire_buttons());
         placed.extend(self.rights_buttons());
         placed.extend(self.industry_buttons());
         placed.extend(self.wanted_button());
         placed.extend(self.train_controls());
-        let strip = places::STRIP
-            .into_iter()
-            .filter_map(|control| self.bound(control, (0, 0)));
         placed.extend(self.bar());
-        placed.extend(strip);
+        placed.extend(self.strip());
         placed.extend(self.activity_controls());
+        placed.extend(self.table_buttons());
         placed
+    }
+
+    /// The controls of the lower strip.
+    fn strip(&self) -> Vec<Placed> {
+        let strip = places::STRIP.map(|control| match control {
+            Control::Closed(Closed::Ledger) if self.railway.express => Control::Ledger,
+            other => other,
+        });
+        let strip = strip.into_iter();
+        strip
+            .filter_map(|control| self.bound(control, (0, 0)))
+            .collect()
     }
 
     /// Every control with its rectangle. The briefing's Start button is
@@ -1153,6 +1220,12 @@ impl Chrome {
             Some(vec![Control::Start])
         } else if self.news_rect().is_some_and(|rect| rect.contains(x, y)) {
             let own = self.news_buttons().into_iter();
+            Some(own.map(|placed| placed.control).collect())
+        } else if self
+            .cargo_desk_rect()
+            .is_some_and(|rect| rect.contains(x, y))
+        {
+            let own = self.cargo_buttons().into_iter();
             Some(own.map(|placed| placed.control).collect())
         } else if self.result_rect().is_some_and(|rect| rect.contains(x, y)) {
             Some(vec![Control::Continue])
@@ -1395,6 +1468,7 @@ impl Chrome {
             map: self.map,
             engines: self.engine_page,
             news: self.news_shown(),
+            cargo: self.cargo_desk_shown(),
         }
     }
 
@@ -1945,7 +2019,10 @@ impl Chrome {
                 }
                 if self.railway.several {
                     placed.extend(self.row(row(1), &[Control::PickTrain, Control::Retire]));
-                    placed.extend(self.row(row(2), &[Control::AllTrains]));
+                    let cargo = self.railway.choice.as_ref().map(|_| Control::TakesOn);
+                    let last: Vec<Control> =
+                        [Control::AllTrains].into_iter().chain(cargo).collect();
+                    placed.extend(self.row(row(2), &last));
                 } else {
                     placed.extend(self.row(row(1), &[Control::PickTrain]));
                 }
@@ -2155,6 +2232,15 @@ impl Chrome {
         });
         if turned {
             clicks.push(Control::NewsScroll(if now.wheel > 0.0 { -3 } else { 3 }));
+        } else if let Some((x, y)) = position.filter(|_| now.wheel != 0.0 && !self.file) {
+            // And those of the cargo's sheets and of the table over the pane.
+            let over = |rect: Option<Rect>| rect.is_some_and(|rect| rect.contains(x, y));
+            let by = if now.wheel > 0.0 { -2 } else { 2 };
+            if over(self.cargo_desk_rect()) {
+                clicks.push(Control::CargoScroll(by));
+            } else if over(self.cargo_rect()) {
+                clicks.push(Control::TableScroll(by));
+            }
         }
         // The world sees nothing of a gesture that began on the chrome,
         // the poll that ends it included.

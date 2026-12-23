@@ -80,6 +80,9 @@ profit of the company's industry, this year and since the start. *Go West!* keep
 through one after another and stop at a choice until it is answered; what one does holds for the next, rights
 included; events *after a choice* follow; and what lasts for a time is taken back.
 
+**Since version 7** ([express-v1.md](express-v1.md), #399) passengers, mail and troops are hauled and counted, each by
+its name and all among the loads. *Go West!* keeps version 4.
+
 **In the window** the bar names the two towns to join next, the nearest pair that is
 not joined; the pane lists each line with a lamp; the briefing says what each medal
 takes and which cannot be won.
@@ -105,7 +108,8 @@ Of the 40 maps that start, with the facts of version 4. **Bold** is new with it.
 
 The launcher offers these and *Go West!*. *Third Republic* (bronze) and *Poland* (silver)
 can be judged too and are not offered: their medals hang on what has not been looked at in
-play. *Central Pacific*'s and *Russia*'s medals count troops, which are not carried.
+play. *Central Pacific*'s gold and *Russia*'s and *Alternate USA*'s medals count troops, which are carried since #399: all of them
+can be judged now.
 
 **Correction (2026-12-23, #387).** *Coast to Coast* was listed with silver and bronze and
 offered, and *Mexico* was said to have a silver. Their medals ask for a variable that only the

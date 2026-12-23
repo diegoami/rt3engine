@@ -27,6 +27,26 @@ pub const TOOLS: usize = 1;
 
 /// `mines` is the loads the mine makes in a year.
 pub fn opening(mines: f64) -> Opening {
+    let mut freight = Freight::new(map(mines), 3, 1).expect("freight");
+    freight.warm_up();
+    opened(freight)
+}
+
+/// What a game starts from besides its freight.
+pub fn opened(freight: Freight) -> Opening {
+    let cells = freight.map().ground.cells();
+    Opening {
+        freight,
+        owners: (0..cells).map(|cell| (cell % 15 / 5) as u16 + 1).collect(),
+        regions: BTreeSet::from([2]),
+        speeds: BTreeMap::from([("Quick".to_string(), 20.0)]),
+        looks: BTreeMap::new(),
+        names: BTreeMap::new(),
+    }
+}
+
+/// The map of [`opening`].
+pub fn map(mines: f64) -> FreightMap {
     let land = Land {
         cols: COLS,
         rows: ROWS,
@@ -62,7 +82,7 @@ pub fn opening(mines: f64) -> Opening {
         size: 1,
         town: 0,
     };
-    let map = FreightMap {
+    FreightMap {
         ground: Ground::new(&land).expect("ground"),
         cargo: vec![
             cargo("Ore", 30_000.0, false),
@@ -83,16 +103,6 @@ pub fn opening(mines: f64) -> Opening {
         start_year: 1840,
         economy: 2,
         opening: Vec::new(),
-    };
-    let owners = (0..map.ground.cells()).map(|cell| (cell % 15 / 5) as u16 + 1);
-    let owners = owners.collect();
-    let mut freight = Freight::new(map, 3, 1).expect("freight");
-    freight.warm_up();
-    Opening {
-        freight,
-        owners,
-        regions: BTreeSet::from([2]),
-        speeds: BTreeMap::from([("Quick".to_string(), 20.0)]),
     }
 }
 

@@ -2,7 +2,9 @@
 //! player can act on, and what to do about it (P3; declared wording).
 
 use engine::industry::IndustryRefusal;
-use engine::session::{BuyRefusal, ChoiceRefusal, DispatchRefusal, Refusal, UndoRefusal};
+use engine::session::{
+    BuyRefusal, CargoRefusal, ChoiceRefusal, DispatchRefusal, Refusal, UndoRefusal,
+};
 use engine::territory::{AccessRefusal, NoRights};
 use engine::track::{Refusal as TrackRefusal, StationRefusal};
 
@@ -144,7 +146,27 @@ pub(crate) fn refusal(refusal: &Refusal) -> Words {
         ),
         Refusal::Choice(_) => ("Nothing is asked now", ""),
         Refusal::Retire(_) => ("There is no such train to retire", ""),
+        Refusal::Cargo(reason) => return cargo(reason),
         Refusal::HorizonNotRaised { .. } => ("The horizon cannot be lowered", ""),
+    })
+}
+
+/// Why a train does not take on what was chosen.
+pub(crate) fn cargo(refusal: &CargoRefusal) -> Words {
+    said(match refusal {
+        CargoRefusal::GoodsAlone => (
+            "Trains carry goods alone in this game",
+            "They take what gains most.",
+        ),
+        CargoRefusal::UnknownTrain { .. } => ("There is no such train", "Buy one first."),
+        CargoRefusal::NoStop { .. } => ("The train does not stop there", "Give it new stops."),
+        CargoRefusal::NothingNamed => ("No cargo is chosen", "Choose at least one."),
+        CargoRefusal::NotTraded { cargo } => {
+            return (
+                format!("Nobody makes {} here now", cargo.to_lowercase()),
+                "Choose another.".to_string(),
+            )
+        }
     })
 }
 

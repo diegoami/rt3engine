@@ -94,11 +94,11 @@ buildings and variables stand at their first kind.
 | 103 | tavern-revenue | 1 | 1 | 0 | 0 | tested | no |
 | 104 | restaurant-revenue | 1 | 1 | 0 | 0 | tested | no |
 | 105 | all-cargo-prices | 17 | 11 | 6 | 1 | game, tested | yes |
-| 106 | a cargo's price | 104 | 22 | 58 | 13 | companies, game, tested | yes, but 9 of passengers, mail or troops |
+| 106 | a cargo's price | 104 | 22 | 58 | 13 | companies, game, tested | yes; 9 of passengers, mail or troops change nothing, as there |
 | 177 | all-cargo-production | 32 | 12 | 11 | 3 | game, tested | yes |
 | 178 | factory-production | 19 | 7 | 14 | 0 | game, tested | yes |
 | 179 | farm-mine-production | 7 | 4 | 5 | 0 | game, tested | yes |
-| 180 | a cargo's production | 101 | 27 | 50 | 3 | companies, game, players, territories, tested | yes, but 61 of passengers, mail or troops |
+| 180 | a cargo's production | 101 | 27 | 50 | 3 | companies, game, players, territories, tested | yes |
 | 251 | a locomotive on sale | 24 | 6 | 0 | 17 | companies, tested | yes |
 | 352 | a locomotive's price | 3 | 3 | 0 | 1 | tested | yes |
 | 453 | territory-access-cost | 5 | 3 | 0 | 1 | territories, tested | yes |
@@ -107,7 +107,9 @@ buildings and variables stand at their first kind.
 | 456 | electric-available | 2 | 1 | 0 | 1 | tested | yes |
 | 503 | new buildings | 21 | 5 | 0 | 3 | game, territories, tested | yes |
 
-The passengers, mail and troops of the *yes* rows are no goods here, so their effects are left out and named.
+Passengers, mail and troops travel since #399, and 61 of these effects make more or fewer of them set out.
+Nothing asks for a price of theirs, in the original either ([express-v1.md](express-v1.md)). In games made before they
+are left out and named.
 The maps' texts shown in these games: 306 dialogs, 355 newspapers, 66 choices, 7 messages; and the lines of
 the status page.
 
@@ -207,7 +209,6 @@ that was said, and *How the game stands*, the map's own status page. A game open
 | electric track, tunnels, limits on pieces of track | not built, not counted |
 | track, stations and trains destroyed or confiscated; earthquakes | a build cannot be damaged or taken yet |
 | hotels, taverns and restaurants | not sold |
-| passengers, mail and troops | not carried |
 | kind 29 | what it does is **unknown** |
 
 ## Checks

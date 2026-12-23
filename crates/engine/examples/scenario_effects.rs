@@ -15,7 +15,8 @@ use rt3_kit::events::kind::Action;
 use rt3_kit::events::read_scenario;
 use rt3_kit::events::scenario::{Display, Mode, Target, Trigger};
 
-/// The passengers, mail and troops that no train here carries.
+/// Passengers, mail and troops, whose prices nothing asks for, here as in the original
+/// (`docs/evidence/express-v1.md`).
 const EXPRESS: [&str; 3] = ["passengers", "mail", "troops"];
 
 #[derive(Default)]
@@ -112,8 +113,10 @@ fn main() {
     for (kind, (what, applied, row)) in rows {
         let targets: Vec<String> = row.targets.into_iter().collect();
         let applied = match (applied, row.express) {
-            (true, 0) => "yes".to_string(),
-            (true, some) => format!("yes, but {some} of passengers, mail or troops"),
+            (true, some) if kind == 106 && some > 0 => {
+                format!("yes; {some} of passengers, mail or troops change nothing, as there")
+            }
+            (true, _) => "yes".to_string(),
             (false, _) => "no".to_string(),
         };
         println!(

@@ -145,7 +145,8 @@ pinned. The types, the map's permission and the trees are in the boot digest.
 speed alike, 2 units a tick a tick, whatever its engine, cars and hill
 ([train-cargo-v1.md](train-cargo-v1.md)). So on a line under some 8,000 units no train is
 quicker than a *Planet*, and the cheapest one to keep is the best. Power, acceleration, reliability, fuel,
-passenger appeal and age are in the files and are **not modelled**.
+passenger appeal and age are in the files. The appeal counts since #399
+([express-v1.md](express-v1.md)); the others are **not modelled**.
 
 ## In the window
 

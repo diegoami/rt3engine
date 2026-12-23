@@ -6,7 +6,7 @@ use std::fmt::Write;
 
 use super::cells::{Lanes, Plane, LANES};
 use super::stops::Memory;
-use super::{Books, Flow, Freight, FreightError, FreightMap, Works, MAX_PRICE};
+use super::{Books, Draw, Flow, Freight, FreightError, FreightMap, Works, MAX_PRICE};
 use crate::rng::SplitMix64;
 
 const HEAD: &str = "freight 1";
@@ -122,6 +122,9 @@ impl Freight {
             }
             out.push('\n');
         }
+        if let Some(express) = &self.express {
+            express.write(&mut out);
+        }
         out
     }
 
@@ -165,6 +168,16 @@ impl Freight {
     /// Goes on from a [`Freight::state`] over the map it was made on. The
     /// buildings are the state's, so the map's list is not read.
     pub fn resume(map: FreightMap, state: &str) -> Result<Freight, FreightError> {
+        Freight::resume_with(map, None, state)
+    }
+
+    /// [`Freight::resume`] of a model with passengers, mail and troops, which are drawn
+    /// as `draws` says ([`Freight::let_travel`]).
+    pub fn resume_with(
+        map: FreightMap,
+        draws: Option<Vec<Draw>>,
+        state: &str,
+    ) -> Result<Freight, FreightError> {
         let kinds = map.kinds.len();
         let (buildings, opening) = (map.buildings.clone(), map.opening.clone());
         let mut freight = Freight::new(
@@ -178,6 +191,9 @@ impl Freight {
         )?;
         for plane in &mut freight.planes {
             plane.price.fill([0; LANES]);
+        }
+        if let Some(draws) = draws {
+            freight.let_travel(draws, 0);
         }
         let cells = freight.map.ground.cells();
         let cargoes = freight.map.cargo.len();
@@ -193,6 +209,12 @@ impl Freight {
             };
             if let Some(read) = freight.read_outside(line) {
                 read?;
+                continue;
+            }
+            if let Some(fits) = freight.read_express(line) {
+                if !fits {
+                    return Err(parts.wrong("other passengers, mail or troops"));
+                }
                 continue;
             }
             match parts.next()? {
@@ -317,6 +339,7 @@ impl Freight {
         }
         (freight.map.buildings, freight.map.opening) = (buildings, opening);
         freight.survey();
+        freight.survey_express();
         Ok(freight)
     }
 }

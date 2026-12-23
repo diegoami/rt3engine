@@ -66,13 +66,14 @@ pub(super) struct Stop {
 }
 
 impl Stop {
-    pub fn new(ground: &Ground, cargoes: usize, id: usize, x: f64, z: f64) -> Option<Stop> {
+    fn new(ground: &Ground, cargoes: usize, id: usize, at: [f64; 2], size: usize) -> Option<Stop> {
+        let [x, z] = at;
         Some(Stop {
             id,
             x,
             z,
             cell: ground.cell_at(x, z)?,
-            cells: reach(ground, x, z, SMALL),
+            cells: reach(ground, x, z, size),
             memory: vec![Memory::default(); cargoes],
         })
     }
@@ -219,15 +220,30 @@ pub struct Taken {
 impl Freight {
     /// Puts up a small station at a place in terrain cells.
     pub fn open_stop(&mut self, id: usize, x: f64, z: f64) -> Result<(), FreightError> {
-        let stop = Stop::new(&self.map.ground, self.map.cargo.len(), id, x, z)
+        self.open_stop_of(id, [x, z], SMALL)
+    }
+
+    /// [`Freight::open_stop`] of a size: 0 small, 1 medium, 2 large. No game builds
+    /// the larger ones yet; the original's saves have them.
+    pub fn open_stop_of(
+        &mut self,
+        id: usize,
+        at: [f64; 2],
+        size: usize,
+    ) -> Result<(), FreightError> {
+        let stop = Stop::new(&self.map.ground, self.map.cargo.len(), id, at, size.min(2))
             .filter(|_| self.stops.find(id).is_none())
             .ok_or_else(|| FreightError(format!("station {id} is off the map or not new")))?;
         self.stops.list.push(stop);
+        self.open_ways();
         Ok(())
     }
 
     pub fn close_stop(&mut self, id: usize) {
-        self.stops.list.retain(|stop| stop.id != id);
+        if let Some(index) = self.stops.list.iter().position(|stop| stop.id == id) {
+            self.stops.list.remove(index);
+            self.close_ways(index);
+        }
     }
 
     /// The cell a station stands in.
@@ -356,8 +372,9 @@ impl Freight {
     /// A train of up to `cars` cars is about to load at `id` for `to`: the
     /// station adds up what each could have carried there and for how much
     /// (`0x0047eb90`). Cars that find a full load leave the cargoes that would
-    /// have paid better as wanted.
-    pub fn reckon(&mut self, id: usize, to: usize, cars: usize) {
+    /// have paid better as wanted. Only what the train `admits`, a bit for each cargo,
+    /// counts.
+    pub fn reckon(&mut self, id: usize, to: usize, cars: usize, admits: u64) {
         let (Some(_), Some(there)) = (self.stops.find(id), self.stops.find(to)) else {
             return;
         };
@@ -365,7 +382,8 @@ impl Freight {
             return;
         }
         let there = there.cell;
-        let offers = self.offers(id);
+        let mut offers = self.offers(id);
+        offers.retain(|offer| admits >> offer.cargo & 1 != 0);
         let count = self.map.cargo.len();
         let mut given = vec![0.0f32; count];
         let mut asked = vec![0.0f32; count];

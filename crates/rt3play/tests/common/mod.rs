@@ -160,6 +160,8 @@ pub fn ore() -> Opening {
         owners,
         regions: BTreeSet::new(),
         speeds: BTreeMap::new(),
+        looks: BTreeMap::new(),
+        names: BTreeMap::new(),
     }
 }
 

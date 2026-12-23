@@ -21,6 +21,7 @@
 //! message area. `rt3play::store` is the sink over a joined checkpoint and
 //! log pair (`rt3ctl`'s `SessionStore`).
 
+mod cargo;
 mod news;
 mod works;
 
@@ -34,7 +35,7 @@ use client_core::session_scene::{
 };
 use client_core::view::ViewState;
 use client_core::{ClientCore, Tool, WorldPoint, STATION_HEADING_STEP_DEGREES};
-use engine::carriage::Goods;
+use engine::carriage::{CargoChoice, Goods};
 use engine::industry::IndustryRefusal;
 use engine::market;
 use engine::session::{
@@ -263,6 +264,8 @@ pub struct SessionHost {
     goal: RefCell<Option<ReadGoal>>,
     /// The territory the chosen tool was refused in for want of rights.
     wanted: Option<i32>,
+    /// Whether the ledger is open in the window.
+    ledger: bool,
     /// The borders on the ground: the map's, which do not change.
     borders: Vec<[WorldPoint; 2]>,
     /// What the player does with industry, and the clicks that are for it.
@@ -539,6 +542,7 @@ impl SessionHost {
             outline_key: None,
             goal: RefCell::new(None),
             wanted: None,
+            ledger: false,
             borders,
             dealing: works::Dealing::default(),
             works_clicks: ClickRecogniser::default(),
@@ -1296,6 +1300,21 @@ impl SessionHost {
         Ok(())
     }
 
+    /// Says what a train takes on, at all of its stops or at one of its stations.
+    pub fn choose_cargo(
+        &mut self,
+        train: usize,
+        station: Option<usize>,
+        cargo: CargoChoice,
+    ) -> Result<(), ActionError> {
+        self.flush()?;
+        self.apply(SessionOrder::ChooseCargo {
+            train,
+            station,
+            cargo,
+        })
+    }
+
     /// Whether the company can own several trains in this game.
     pub fn several_trains(&self) -> bool {
         self.session.has_several_trains()
@@ -2018,6 +2037,10 @@ impl SessionHost {
             earnings: self.earnings(),
             goods: self.inspected.and_then(|id| self.goods_sheet(id)),
             aboard: self.aboard_sheet(),
+            express: session.has_express(),
+            choice: self.choice_view(),
+            takes: self.takes(),
+            ledger: self.ledger_rows(),
             rights: self.rights_for_sale(),
             wanted: self.wanted,
             cash: money(session.player().cash),
@@ -2088,24 +2111,22 @@ impl SessionHost {
         };
         let (here, gone): (Vec<&Goods>, Vec<&Goods>) =
             goods.iter().partition(|goods| goods.loads >= 0.1);
-        let rows = here
-            .iter()
-            .map(|goods| {
-                let more = match best(&goods.cargo) {
-                    Some((price, name)) if price > goods.price => {
-                        format!("{} at {name}", money(f64::from(price)))
-                    }
-                    Some(_) => "pays best here".to_string(),
-                    None => String::new(),
-                };
-                [
-                    goods.cargo.clone(),
-                    format!("{:.1}", goods.loads),
-                    money(f64::from(goods.price)),
-                    more,
-                ]
-            })
-            .collect();
+        let (mut rows, others) = self.traveller_rows(name);
+        rows.extend(here.iter().map(|goods| {
+            let more = match best(&goods.cargo) {
+                Some((price, name)) if price > goods.price => {
+                    format!("{} at {name}", money(f64::from(price)))
+                }
+                Some(_) => "pays best here".to_string(),
+                None => String::new(),
+            };
+            [
+                goods.cargo.clone(),
+                format!("{:.1}", goods.loads),
+                money(f64::from(goods.price)),
+                more,
+            ]
+        }));
         let gone: Vec<String> = gone
             .iter()
             .map(|goods| format!("{} {}", goods.cargo, money(f64::from(goods.price))))
@@ -2114,12 +2135,11 @@ impl SessionHost {
             title: format!("{}: loads, and what one is worth", short_label(&name.label)),
             rows,
             foot: if gone.is_empty() {
-                String::new()
+                others
             } else {
-                format!(
-                    "It has none of these, but pays for them: {}.",
-                    gone.join(", ")
-                )
+                let gone = gone.join(", ");
+                let gone = format!("It has none of these, but pays for them: {gone}.");
+                format!("{others} {gone}").trim_start().to_string()
             },
         })
     }
@@ -2155,6 +2175,11 @@ impl SessionHost {
             })
             .collect();
         let foot = match train.last {
+            None if session.has_express() => {
+                "It is paid as it arrives: goods what they are worth more there than here, \
+                 passengers and mail by their way."
+                    .to_string()
+            }
             None => "It is paid as it arrives: what the goods are worth more there than here."
                 .to_string(),
             Some(trip) if trip.cargo.is_empty() => "The last trip carried nothing.".to_string(),
@@ -2723,6 +2748,7 @@ impl SessionHost {
                 format!("dispatched train {train} ({} stops)", stops.len())
             }
             SessionOrder::RetireTrain { train } => format!("retired train {train}"),
+            SessionOrder::ChooseCargo { train, .. } => format!("chose train {train}'s cargo"),
             SessionOrder::BuyAccess { .. } => "bought rights".to_string(),
             SessionOrder::BuyIndustry { .. } => "bought an industry".to_string(),
             SessionOrder::BuildIndustry { .. } => "built an industry".to_string(),

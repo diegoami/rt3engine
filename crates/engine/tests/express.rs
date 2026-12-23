@@ -1,0 +1,643 @@
+//! Passengers, mail and troops (#399, `docs/evidence/express-v1.md`), over authored
+//! maps: towns in a row on level ground, a small station at each.
+
+mod ore;
+
+use std::collections::BTreeMap;
+
+use engine::carriage::{CargoChoice, Opening};
+use engine::freight::{Draw, Freight, Output, Outside, Party, Placed};
+use engine::rules::{Rules, Verdict};
+use engine::session::{
+    CargoRefusal, Outcome, Refusal, ScenarioRules, Session, SessionOrder, RULES_VERSION,
+};
+use engine::track::{station_points, BuildTrackPath, Join, WorldPoint};
+use ore::*;
+use rt3_kit::events::kind::{Action, Haul, Measure, Medal, Period};
+use rt3_kit::events::scenario::{
+    Comparison, Condition, Display, Effect, EffectList, Join as Fold, Mode, Operand, Operation,
+    Scenario, ScenarioEvent, Target, Territory, Tested, Trigger,
+};
+
+/// Terrain columns of three stations in row 10. The third is further than a small
+/// station of the second reaches.
+const PLACES: [f64; 3] = [6.0, 26.0, 50.0];
+const PASSENGERS: usize = 0;
+const MAIL: usize = 1;
+
+/// Who sends out and who invites: a house of so much for each of the three.
+fn house(wants: [f32; 3], sends: [f32; 3]) -> Draw {
+    Draw {
+        wants,
+        sends,
+        post: false,
+    }
+}
+
+/// A map whose first kind stands at the first place, the second at the second and so
+/// on, and what each is to the three; one year of warm-up, so nobody waits longer.
+fn towns(draws: [Draw; 3], seed: u64) -> Freight {
+    let mut map = map(0.0);
+    map.cargo[2].name = "Mail".to_string();
+    for (name, year) in [("Passengers", 1800), ("Troops", 1848)] {
+        let mut cargo = map.cargo[2].clone();
+        cargo.name = name.to_string();
+        cargo.from_year = year;
+        map.cargo.push(cargo);
+    }
+    // They make and want nothing else.
+    for kind in &mut map.kinds {
+        kind.industry = false;
+        kind.recipes.clear();
+    }
+    let at = |kind, x| Placed {
+        kind,
+        x,
+        z: 10.0,
+        size: 1,
+        town: kind as u16 + 1,
+    };
+    map.buildings = (0..3).map(|kind| at(kind, PLACES[kind])).collect();
+    let mut freight = Freight::new(map, seed, 1).expect("freight");
+    freight.let_travel(draws.to_vec(), seed);
+    freight
+}
+
+const QUIET: Draw = Draw {
+    wants: [0.0; 3],
+    sends: [0.0; 3],
+    post: false,
+};
+
+/// Everybody at the first place wants to go to the last, a lot of them.
+fn far_travel() -> Freight {
+    towns(
+        [house([0.0; 3], [40.0; 3]), QUIET, house([1.0; 3], [0.0; 3])],
+        1,
+    )
+}
+
+fn open_all(freight: &mut Freight) {
+    for (id, x) in PLACES.into_iter().enumerate() {
+        freight.open_stop(id, x, 10.0).expect("a station");
+    }
+}
+
+fn of(freight: &Freight, kind: usize) -> Vec<Party> {
+    let all = freight.parties().iter();
+    all.filter(|party| party.kind == kind).copied().collect()
+}
+
+#[test]
+fn groups_set_out_by_the_weight_of_their_house_and_wait_so_many_weeks() {
+    let mut freight = far_travel();
+    freight.warm_up();
+    // Nobody lost patience in a year: 40 × 0.25 × 0.5 a month, and as many again of the
+    // others by their own rates.
+    for (kind, rate, weeks) in [(0, 5.0, 72), (1, 2.4, 62), (2, 26.0, 102)] {
+        let count = of(&freight, kind).len() as f64;
+        assert!((count - 12.0 * rate).abs() <= 6.0, "{kind}: {count}");
+        let most = of(&freight, kind).iter().map(|p| p.patience).max();
+        assert!(most.is_some_and(|most| most < weeks && most > weeks - 5));
+    }
+    // After two years more as many are gone as came.
+    freight.advance_quarters(2 * 12 * 112);
+    let count = of(&freight, PASSENGERS).len();
+    assert!(
+        (85..=95).contains(&count),
+        "18 months of them wait: {count}"
+    );
+    let mail = of(&freight, MAIL).len();
+    assert!((33..=42).contains(&mail), "15 and a half: {mail}");
+}
+
+#[test]
+fn a_group_pays_by_the_distance_and_the_year_alone() {
+    let mut freight = far_travel();
+    freight.advance_quarters(0);
+    freight.warm_up();
+    // 44 cells. In 1839 the speed of the time is 36.7 miles an hour.
+    let usual = 36.7 * 0.9;
+    let fare = 44.0 * (50.0 / usual * 0.7 + 0.3) * 75.0 + 1_000.0;
+    for party in of(&freight, PASSENGERS) {
+        assert!((f64::from(party.value) - fare).abs() < 0.5, "{party:?}");
+        assert_eq!(
+            (party.goal, party.to),
+            (freight.map().ground.cell_at(50.0, 10.0).unwrap(), 2)
+        );
+    }
+}
+
+#[test]
+fn nobody_goes_to_a_place_in_walking_distance_or_one_station_serves() {
+    let near = |x: f64| {
+        let mut freight = far_travel();
+        let mut map = freight.map().clone();
+        map.buildings[2].x = PLACES[0] + x;
+        freight = Freight::new(map, 1, 1).expect("freight");
+        let draws = [house([0.0; 3], [40.0; 3]), QUIET, house([1.0; 3], [0.0; 3])];
+        freight.let_travel(draws.to_vec(), 1);
+        freight.warm_up();
+        freight.parties().len()
+    };
+    assert_eq!(near(15.9), 0);
+    assert!(near(16.0) > 100);
+}
+
+#[test]
+fn a_train_takes_who_comes_nearer_the_dearest_first_and_each_pays_its_part() {
+    let mut freight = far_travel();
+    freight.warm_up();
+    open_all(&mut freight);
+    // No train goes on from the middle: nobody boards for it.
+    assert_eq!(freight.would_board(0, 1, PASSENGERS), (0.0, 0.0));
+    // Straight there all of the fare is paid.
+    let waiting = of(&freight, PASSENGERS);
+    let (loads, value) = freight.would_board(0, 2, PASSENGERS);
+    assert_eq!(loads, 1.0);
+    assert!((value - 5.0 * waiting[0].value).abs() < 1.0);
+    let some = freight.would_board(0, 2, 2);
+    assert!(some.1 < value, "troops pay less");
+
+    // A way on from the middle is known, but none from here to the end: they change.
+    freight.learn_way(1, 2, [true, false, false], 5_000.0);
+    let (loads, part) = freight.would_board(0, 1, PASSENGERS);
+    assert_eq!(loads, 1.0);
+    // 20 of 44 cells, cut to 255 parts.
+    let share = (20.0f32 / 44.0 * 255.0).floor() / 255.0;
+    assert!((part - share * value).abs() < 1.0, "{part} of {value}");
+    assert_eq!(
+        freight.would_board(0, 1, MAIL).0,
+        0.0,
+        "no mail train goes on"
+    );
+    // Once a quicker way from here is known, nobody takes the detour.
+    freight.learn_way(0, 2, [true, false, false], 4_000.0);
+    assert_eq!(freight.would_board(0, 1, PASSENGERS).0, 0.0);
+}
+
+#[test]
+fn who_changes_waits_at_the_station_and_pays_no_part_twice() {
+    let mut freight = far_travel();
+    freight.warm_up();
+    open_all(&mut freight);
+    freight.learn_way(1, 2, [true; 3], 5_000.0);
+    let before = freight.parties().len();
+    let (first, aboard) = freight.board((0, 1), PASSENGERS, 1.0, 1.0);
+    assert_eq!((aboard.len(), freight.parties().len()), (5, before - 5));
+    let full: f32 = aboard.iter().map(|party| party.value).sum();
+    freight.alight(1, aboard);
+    assert_eq!(
+        freight.parties().len(),
+        before,
+        "they wait for the next train"
+    );
+    let (second, aboard) = freight.board((1, 2), PASSENGERS, 1.0, 1.0);
+    assert_eq!(aboard.len(), 5);
+    assert!(
+        (first + second - full).abs() < full * 0.01,
+        "{first} + {second} of {full}"
+    );
+    freight.alight(2, aboard);
+    assert_eq!(freight.parties().len(), before - 5, "they are there");
+}
+
+#[test]
+fn a_post_office_lets_mail_alone_wait_longer() {
+    let waiting = |post: bool| {
+        let mut draws = [house([0.0; 3], [40.0; 3]), QUIET, house([1.0; 3], [0.0; 3])];
+        draws[0].post = post;
+        let mut freight = towns(draws, 1);
+        freight.open_stop(0, PLACES[0], 10.0).expect("a station");
+        freight.warm_up();
+        freight.advance_quarters(4 * 12 * 112);
+        [PASSENGERS, MAIL].map(|kind| of(&freight, kind).len())
+    };
+    let ([some, mail], [same, more]) = (waiting(false), waiting(true));
+    assert_eq!(some, same);
+    // It loses a week every other week.
+    assert!(
+        (mail * 19 / 10..=mail * 21 / 10).contains(&more),
+        "{mail} and {more}"
+    );
+}
+
+#[test]
+fn events_make_more_or_fewer_of_one_kind_set_out() {
+    let sent = |factor: f32| {
+        let mut freight = far_travel();
+        let mut cargo = vec![1.0; freight.map().cargo.len()];
+        let mail = (freight.map().cargo.iter()).position(|cargo| cargo.name == "Mail");
+        cargo[mail.expect("mail")] = factor;
+        let output = || Output {
+            all: [1.0; 2],
+            cargo: cargo.clone(),
+        };
+        freight.set_outside(Some(Outside {
+            price: vec![1.0; cargo.len()],
+            made: BTreeMap::from([((false, 0), output()), ((true, 0), output())]),
+            lands: BTreeMap::new(),
+        }));
+        freight.warm_up();
+        [PASSENGERS, MAIL].map(|kind| of(&freight, kind).len())
+    };
+    let ([_, usual], [passengers, double], [_, none]) = (sent(1.0), sent(2.0), sent(0.0));
+    assert!(
+        (usual * 17 / 10..=usual * 23 / 10).contains(&double),
+        "{usual} and {double}"
+    );
+    assert_eq!(none, 0);
+    assert!(passengers > 40);
+}
+
+#[test]
+fn more_track_lets_more_travel() {
+    let sent = |pieces| {
+        let mut freight = far_travel();
+        freight.count_track(pieces);
+        freight.warm_up();
+        freight.parties().len() as f64
+    };
+    let (few, many) = (sent(149), sent(1_900 - 1));
+    assert!((many / few - 0.92 / 0.5).abs() < 0.1, "{few} and {many}");
+}
+
+#[test]
+fn a_state_with_groups_and_ways_goes_on_to_the_bit() {
+    let mut freight = far_travel();
+    freight.warm_up();
+    open_all(&mut freight);
+    freight.count_track(700);
+    freight.learn_way(0, 1, [true, false, true], 9_000.0);
+    freight.learn_way(1, 2, [true; 3], 5_000.0);
+    freight.advance_quarters(500);
+    let (map, state) = (freight.map().clone(), freight.state());
+    let draws = vec![house([0.0; 3], [40.0; 3]), QUIET, house([1.0; 3], [0.0; 3])];
+    let mut again = Freight::resume_with(map.clone(), Some(draws), &state).expect("resumed");
+    assert_eq!(
+        (again.state(), again.digest()),
+        (state.clone(), freight.digest())
+    );
+    for model in [&mut freight, &mut again] {
+        model.advance_quarters(3_000);
+    }
+    assert_eq!(again.state(), freight.state());
+    assert!(
+        Freight::resume(map.clone(), &state).is_err(),
+        "without them"
+    );
+    let foreign = state.replace("party 0 ", "party 3 ");
+    let draws = vec![QUIET; 3];
+    assert!(Freight::resume_with(map, Some(draws), &foreign).is_err());
+}
+
+const FAR_AT: WorldPoint = [4000.0, 1500.0];
+const FAR: usize = MINE + 1;
+const MIDDLE: usize = MINE + 2;
+
+/// [`ore`]'s mine and town with a third place behind them: the mine sends out ore and
+/// people who go to the third place, which sends people back.
+fn travelling(mines: f64, people: f32) -> Session {
+    let mut map = map(mines);
+    let mut cargo = map.cargo[2].clone();
+    cargo.name = "Passengers".to_string();
+    map.cargo.push(cargo);
+    let mut far = map.kinds[1].clone();
+    (far.name, far.recipes) = ("Resort".to_string(), Vec::new());
+    map.kinds.push(far);
+    map.buildings.push(Placed {
+        kind: 3,
+        x: FAR_AT[0] / 92.0,
+        z: FAR_AT[1] / 92.0,
+        size: 1,
+        town: 7,
+    });
+    let mut freight = Freight::new(map, 3, 1).expect("freight");
+    let source = house([1.0; 3], [people, 0.0, 0.0]);
+    freight.let_travel(vec![source, QUIET, QUIET, source], 3);
+    freight.warm_up();
+    let mut opening: Opening = opened(freight);
+    opening.names = BTreeMap::from([(7, "Seaside".to_string())]);
+    opening.looks = BTreeMap::from([("Quick".to_string(), 3)]);
+    let session = plain().with_freight(opening).and_then(Session::with_trains);
+    session.expect("a game with passengers")
+}
+
+/// A line from the mine to the third place, with a station beside it on the way.
+fn line(session: &mut Session) {
+    for at in [MINE_AT, FAR_AT] {
+        order(session, SessionOrder::BuildStation { at, heading: 0.0 });
+    }
+    let [_, ahead] = station_points(MINE_AT, 0.0);
+    let [behind, _] = station_points(FAR_AT, 0.0);
+    let join = |station, point| Some(Join::Station { station, point });
+    let path = BuildTrackPath {
+        points: vec![ahead, [TOWN_AT[0], ahead[1]], behind],
+        joins: [join(MINE, 1), join(FAR, 0)],
+    };
+    order(session, SessionOrder::BuildTrackPath(path));
+    let beside = SessionOrder::BuildStationOnTrack {
+        path: 0,
+        at: [TOWN_AT[0], ahead[1]],
+        flipped: false,
+    };
+    order(session, beside);
+}
+
+fn choose(train: usize, station: Option<usize>, cargo: CargoChoice) -> SessionOrder {
+    SessionOrder::ChooseCargo {
+        train,
+        station,
+        cargo,
+    }
+}
+
+fn named(names: &[&str]) -> CargoChoice {
+    CargoChoice::Named(names.iter().map(|name| name.to_string()).collect())
+}
+
+fn digest(session: &Session) -> String {
+    let bytes = session.state_digest();
+    bytes.map(|byte| format!("{byte:02x}")).concat()
+}
+
+fn loads(session: &Session, cargo: &str) -> f64 {
+    let hauled = session.hauled(Some(cargo.as_bytes()), Period::LifeToDate);
+    hauled.expect("counted")
+}
+
+#[test]
+fn passengers_are_carried_paid_and_counted_by_the_year() {
+    let mut session = travelling(0.0, 60.0);
+    line(&mut session);
+    let there = session.travellers(MINE);
+    assert_eq!(there.len(), 1, "all go to one town: {there:?}");
+    assert_eq!(
+        (there[0].cargo.as_str(), there[0].to.as_str()),
+        ("Passengers", "Seaside")
+    );
+    assert!(there[0].loads > 5.0 && there[0].fare > 5_000.0);
+    assert_eq!(there[0].stations, [FAR]);
+    train(&mut session, 2, &[MINE, FAR]);
+    let aboard = session.aboard();
+    assert_eq!(aboard.len(), 1);
+    assert_eq!(
+        (aboard[0].cargo.as_str(), aboard[0].loads),
+        ("Passengers", 2.0)
+    );
+    // A quick look at the new stations' terms, 1.15 each, and at the locomotive, 1.2.
+    let fare = 2.0 * there[0].fare * 1.2;
+    assert!(
+        (aboard[0].dollars / fare - 1.0).abs() < 0.05,
+        "{} of {fare}",
+        aboard[0].dollars
+    );
+    let cash = session.player().cash;
+    session.step_ticks(TPM * 24);
+    let trip = session.trains()[0].last.expect("a trip").clone();
+    assert!(trip
+        .cargo
+        .iter()
+        .all(|line| line.cargo == "Passengers" && line.dollars > 0.0));
+    assert!(session.player().cash > cash);
+    assert_eq!(session.player().revenue, {
+        let years = session.takings();
+        years
+            .iter()
+            .flat_map(|year| &year.lines)
+            .map(|line| line.dollars)
+            .sum::<f64>()
+    });
+    let years = session.takings();
+    assert_eq!(
+        years.iter().map(|year| year.year).collect::<Vec<_>>(),
+        [1841, 1840]
+    );
+    let sum: f64 = years
+        .iter()
+        .flat_map(|year| &year.lines)
+        .map(|line| line.loads)
+        .sum();
+    assert!((sum - loads(&session, "passengers")).abs() < 0.01);
+}
+
+#[test]
+fn passengers_change_trains_where_no_train_goes_the_whole_way() {
+    let mut session = travelling(0.0, 60.0);
+    line(&mut session);
+    train(&mut session, 2, &[MINE, MIDDLE]);
+    assert_eq!(session.aboard(), [], "nobody goes to the middle");
+    train(&mut session, 2, &[MIDDLE, FAR]);
+    session.step_ticks(TPM * 36);
+    for train in session.trains() {
+        let trip = train.last.expect("both came round");
+        assert_eq!(trip.cargo[0].cargo, "Passengers", "train {}", train.id);
+    }
+}
+
+#[test]
+fn a_train_takes_what_it_is_told_to_from_its_next_loading_on() {
+    let taken = |cargo: Option<CargoChoice>| {
+        let mut session = travelling(60.0, 60.0);
+        line(&mut session);
+        train(&mut session, 4, &[MINE, FAR]);
+        if let Some(cargo) = cargo {
+            order(&mut session, choose(1, None, cargo));
+            // The choice does not empty the train that has loaded.
+            assert!(!session.aboard().is_empty());
+        }
+        session.step_ticks(TPM * 60);
+        [loads(&session, "Ore"), loads(&session, "Passengers")]
+    };
+    let [_, people] = taken(None);
+    let [ore, none] = taken(Some(CargoChoice::Goods));
+    let [some, travellers] = taken(Some(CargoChoice::Express));
+    let [named_ore, _] = taken(Some(named(&["ore"])));
+    assert!(people > 10.0 && travellers > 10.0);
+    // What was aboard when it was told is all of the other kind.
+    assert!(none <= 4.0 && some <= 4.0, "{none} and {some}");
+    assert_eq!(ore, named_ore, "ore is all the goods there are");
+}
+
+#[test]
+fn a_stations_own_choice_holds_there_alone() {
+    let mut session = travelling(60.0, 60.0);
+    line(&mut session);
+    train(&mut session, 4, &[MINE, FAR]);
+    order(&mut session, choose(1, Some(FAR), named(&["Tools"])));
+    session.step_ticks(TPM * 40);
+    let from = |session: &Session| {
+        let choices = session.trains()[0].choices.expect("choices").clone();
+        (choices.all, choices.at)
+    };
+    let (all, at) = from(&session);
+    assert_eq!(all, CargoChoice::AsItComes);
+    assert_eq!(at, BTreeMap::from([(FAR, named(&["Tools"]))]));
+    // Empty back: its trips brought one way's passengers.
+    let trip = session.trains()[0].last.expect("a trip").clone();
+    assert!(trip.cargo[0].loads <= 4.0);
+    // New stops without the station leave its choice behind; one for all takes it back.
+    let assign = |stops: Vec<usize>| SessionOrder::AssignSchedule {
+        train: 1,
+        stops,
+        dwell_ticks: 5,
+    };
+    order(&mut session, assign(vec![FAR, MIDDLE]));
+    assert_eq!(from(&session).1.len(), 1);
+    order(&mut session, assign(vec![MINE, MIDDLE]));
+    assert_eq!(from(&session).1.len(), 0);
+}
+
+#[test]
+fn a_choice_that_cannot_be_is_refused_and_changes_nothing() {
+    let mut session = travelling(12.0, 60.0);
+    line(&mut session);
+    let refused = |session: &mut Session, order: SessionOrder| {
+        let before = digest(session);
+        let refusal = session.apply(order).expect_err("refused");
+        assert_eq!(digest(session), before);
+        match refusal {
+            Refusal::Cargo(reason) => reason,
+            other => panic!("{other:?}"),
+        }
+    };
+    let none = refused(&mut session, choose(1, None, CargoChoice::Goods));
+    assert_eq!(none, CargoRefusal::UnknownTrain { train: 1 });
+    train(&mut session, 2, &[MINE, FAR]);
+    for (order, reason) in [
+        (
+            choose(1, Some(MIDDLE), CargoChoice::Goods),
+            CargoRefusal::NoStop { station: MIDDLE },
+        ),
+        (choose(1, None, named(&[])), CargoRefusal::NothingNamed),
+        (
+            choose(1, None, named(&["Ore", "Spice"])),
+            CargoRefusal::NotTraded {
+                cargo: "Spice".to_string(),
+            },
+        ),
+    ] {
+        assert_eq!(refused(&mut session, order), reason);
+    }
+    // A game with goods alone.
+    let mut older = plain()
+        .with_freight(opening(12.0))
+        .and_then(Session::with_trains);
+    let older = older.as_mut().expect("a game");
+    railway(older);
+    train(older, 1, &[MINE, TOWN]);
+    let reason = refused(older, choose(1, None, CargoChoice::Goods));
+    assert_eq!(reason, CargoRefusal::GoodsAlone);
+    assert!(!older.has_express() && older.travellers(MINE).is_empty());
+}
+
+#[test]
+fn a_game_with_passengers_aboard_replays_to_its_digest() {
+    let mut session = travelling(24.0, 60.0);
+    let boot = session.clone();
+    line(&mut session);
+    train(&mut session, 3, &[MINE, MIDDLE]);
+    train(&mut session, 3, &[FAR, MIDDLE]);
+    order(&mut session, choose(2, None, CargoChoice::Express));
+    order(
+        &mut session,
+        choose(1, Some(MINE), named(&["Passengers", "Ore"])),
+    );
+    session.step_ticks(TPM * 7 + 3);
+    let aboard = |session: &Session| {
+        let trains = session.trains();
+        let lines = trains
+            .iter()
+            .flat_map(|train| session.aboard_train(train.id));
+        lines.filter(|line| line.cargo == "Passengers").count()
+    };
+    while aboard(&session) == 0 {
+        session.step();
+    }
+    let kept = session.tick();
+    let mut again = Session::replay(boot.clone(), session.orders(), kept).expect("replayed");
+    assert_eq!(digest(&again), digest(&session));
+    for session in [&mut session, &mut again] {
+        session.step_ticks(TPM * 30);
+    }
+    assert_eq!(digest(&again), digest(&session));
+    // A choice and those aboard are part of the state.
+    let mut other = Session::replay(boot, session.orders(), session.tick()).expect("replayed");
+    order(&mut other, choose(1, None, CargoChoice::AsItComes));
+    assert_ne!(digest(&other), digest(&session));
+    session.reset();
+    assert_eq!(session.travellers(MINE), []);
+}
+
+#[test]
+fn a_medal_for_passengers_is_judged_where_they_travel() {
+    let gold = Verdict::Won(Medal::Gold);
+    let ruled = |session: Session, version| session.with_rules(asks_for(6, version)).unwrap();
+    let older = ruled(plain().with_freight(opening(12.0)).unwrap(), 6);
+    assert!(!older.can_judge(gold));
+    let mut session = ruled(travelling(0.0, 60.0), RULES_VERSION);
+    assert!(session.can_judge(gold));
+    line(&mut session);
+    train(&mut session, 2, &[MINE, FAR]);
+    while session.outcome() == Outcome::Pending {
+        assert!(loads(&session, "Passengers") < 8.0);
+        session.step();
+        assert!(session.month() < 200);
+    }
+    assert!(loads(&session, "Passengers") >= 6.0);
+}
+
+/// Gold at any week's end with so many loads of passengers hauled.
+fn asks_for(loads: i32, version: u32) -> ScenarioRules {
+    let none = || EffectList {
+        target: Target::Tested,
+        territory: 0,
+        once_per_object: false,
+        effects: Vec::new(),
+    };
+    let gold = EffectList {
+        effects: vec![Effect {
+            kind: 0,
+            action: Action::Win(Medal::Gold),
+            value: 1,
+            operation: Operation::Flag,
+            lasts: None,
+            site: None,
+            name: None,
+        }],
+        ..none()
+    };
+    let event = ScenarioEvent {
+        id: 1,
+        name: Vec::new(),
+        text: Vec::new(),
+        headline: Vec::new(),
+        answers: Default::default(),
+        display: Display::Dialog,
+        trigger: Trigger::WeekEnd,
+        mode: Mode::SinglePlayer,
+        once: true,
+        companies: Tested::All,
+        players: Tested::All,
+        territory: Territory::All,
+        conditions: vec![Condition {
+            kind: 0,
+            measure: Measure::CargoLoads(Haul::Company, Period::LifeToDate, 1),
+            comparison: Comparison::AtLeast,
+            operand: Operand::Value(loads),
+            join: Fold::And,
+            places: [0, 0],
+            cargo: Some(b"Passengers".to_vec()),
+        }],
+        effects: [gold, none(), none(), none()],
+    };
+    ScenarioRules {
+        version,
+        rules: Rules::new(Scenario {
+            events: vec![event],
+            end_offset: 0,
+        }),
+        cities: BTreeMap::new(),
+        territories: vec![1],
+    }
+}

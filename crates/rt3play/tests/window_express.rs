@@ -1,0 +1,439 @@
+//! Passengers and mail in the window (#399), by mouse at 800 × 600: who waits at a
+//! station for where, what a train takes on, what it brought, and the ledger by year.
+//! Over an authored map, and over *Ireland* with the installation's art; that test
+//! skips itself without `RT3_HOME`.
+
+mod common;
+use std::collections::BTreeMap;
+
+use client_core::Tool;
+use common::*;
+use engine::carriage::{CargoChoice, Opening};
+use engine::freight::{Draw, Freight, Placed};
+use engine::session::{Session, SessionOrder};
+use rt3play::chrome::{Closed, Control, List, Rect};
+
+/// The shared map's pit and market with a street of houses in each town, whose people
+/// and letters go to the other, and so many further cargoes to name.
+fn towns(more: usize) -> Opening {
+    let mut opening = ore();
+    let mut map = opening.freight.map().clone();
+    let template = map.cargo[0].clone();
+    let mut cargo = |name: &str, express: bool| {
+        let mut one = template.clone();
+        (one.name, one.express) = (name.to_string(), express);
+        map.cargo.push(one);
+    };
+    cargo("Mail", true);
+    cargo("Passengers", true);
+    for nth in 0..more {
+        cargo(&format!("Ware {nth}"), false);
+    }
+    let mut house = map.kinds[1].clone();
+    (house.name, house.recipes) = ("House".to_string(), Vec::new());
+    map.kinds.push(house);
+    // More than a walk apart, each in its station's cell.
+    for (town, x, z) in [(1, 8.0, 12.5), (2, 23.0, 15.5)] {
+        map.buildings.push(Placed {
+            kind: 3,
+            x,
+            z,
+            size: 1,
+            town,
+        });
+    }
+    let mut freight = Freight::new(map, 5, 1).expect("freight");
+    let street = Draw {
+        wants: [1.0; 3],
+        sends: [60.0, 40.0, 0.0],
+        post: false,
+    };
+    let mut draws = vec![Draw::default(); 3];
+    draws.push(street);
+    freight.let_travel(draws, 5);
+    freight.warm_up();
+    opening.freight = freight;
+    opening.names = BTreeMap::from([(1, "Westville".to_string()), (2, "Eastburg".to_string())]);
+    opening
+}
+
+fn game(more: usize) -> Window {
+    let session = session().with_freight(towns(more));
+    over(session.and_then(Session::with_trains).expect("a game"))
+}
+
+/// A train between the two towns, by the visible controls, and its pane.
+fn dispatched(window: &mut Window) -> [usize; 2] {
+    two_stations_and_route(window);
+    window.click_control(Control::Tool(Tool::Train), 1_000);
+    window.click_control(Control::Buy, 1_100);
+    let stations = window.host.railway().stations;
+    let ends = [stations[0].id, stations[1].id];
+    for (index, id) in ends.into_iter().enumerate() {
+        window.click_control(Control::AddStop(id), 1_200 + 100 * index as u64);
+    }
+    window.click_control(Control::Dispatch, 1_600);
+    settle(window, 1_700);
+    if window.chrome.result_open() {
+        window.click_control(Control::Continue, 1_750);
+    }
+    ends
+}
+
+fn whole(rect: Rect) {
+    assert!(rect.x >= 0 && rect.right() <= i64::from(WIDTH), "{rect:?}");
+    assert!(
+        rect.y >= 0 && rect.bottom() <= i64::from(HEIGHT),
+        "{rect:?}"
+    );
+}
+
+fn has(window: &Window, control: Control) -> bool {
+    window.chrome.rect_of(control).is_some()
+}
+
+fn told(window: &Window) -> (CargoChoice, Vec<(usize, CargoChoice)>) {
+    let trains = window.host.session().trains();
+    let choices = trains[0].choices.expect("several trains").clone();
+    (choices.all, choices.at.into_iter().collect())
+}
+
+/// The place of a cargo on the sheet, by its name.
+fn named(window: &Window, name: &str) -> Control {
+    let view = window.host.railway().choice.expect("a train");
+    let index = view.cargo.iter().position(|one| one == name);
+    Control::TakeNamed(index.expect("on the map"))
+}
+
+#[test]
+fn a_station_lists_who_waits_for_where_and_what_they_pay() {
+    let mut window = game(0);
+    two_stations(&mut window);
+    let west = window.host.railway().stations[0].id;
+    window.click_control(Control::List(List::Stations), 1_000);
+    window.click_control(Control::Station(west), 1_100);
+    settle(&mut window, 1_200);
+    let sheet = window.chrome.cargo_sheet().expect("a table").clone();
+    assert!(sheet.rows.iter().all(|row| row[0] != "Passengers"));
+    assert!(
+        sheet
+            .foot
+            .contains("go where no line of yours leads, most to Eastburg"),
+        "{}",
+        sheet.foot
+    );
+    window.click_control(Control::Tool(Tool::Track), 1_300);
+    window.click_control(Control::Route, 1_400);
+    window.click_control(Control::List(List::Stations), 1_500);
+    window.click_control(Control::Station(west), 1_600);
+    settle(&mut window, 1_700);
+    let sheet = window.chrome.cargo_sheet().expect("a table").clone();
+    let waiting = window.host.session().travellers(west);
+    for kind in ["Passengers", "Mail"] {
+        let row = sheet.rows.iter().find(|row| row[0] == kind).expect(kind);
+        let there = waiting.iter().find(|one| one.cargo == kind).expect(kind);
+        assert_eq!(row[1], format!("{:.1}", there.loads));
+        assert_eq!(row[2], format!("${}K", (there.fare / 1_000.0).round()));
+        assert_eq!(row[3], "to Eastburg");
+    }
+    assert!(!sheet.foot.contains("no line of yours"), "{}", sheet.foot);
+}
+
+#[test]
+fn a_player_chooses_a_trains_cargo_by_mouse() {
+    let mut window = game(0);
+    let [west, east] = dispatched(&mut window);
+    let before = window.frame();
+    assert!(window.host.railway().takes.is_none());
+    window.click_control(Control::TakesOn, 2_000);
+    settle(&mut window, 2_050);
+    let sheet = window.chrome.cargo_desk_rect().expect("the sheet");
+    whole(sheet);
+    for control in [
+        Control::TakeAny,
+        Control::TakeGoods,
+        Control::TakeExpress,
+        Control::TurnChoice(1),
+        Control::TurnChoice(-1),
+        Control::LeaveCargo,
+        named(&window, "Ore"),
+        named(&window, "Passengers"),
+    ] {
+        let rect = rect_of(&window.chrome, control);
+        whole(rect);
+        assert!(rect.w >= 20 && rect.h >= 14, "{control:?} {rect:?}");
+    }
+    let open = window.frame();
+    assert_ne!(open.rgba, before.rgba);
+
+    window.click_control(Control::TakeExpress, 2_100);
+    settle(&mut window, 2_150);
+    assert_eq!(told(&window), (CargoChoice::Express, Vec::new()));
+    assert_ne!(window.frame().rgba, open.rgba, "the button is lit");
+    // One stop alone: the second of them, by the arrow.
+    window.click_control(Control::TurnChoice(1), 2_200);
+    window.click_control(Control::TurnChoice(1), 2_300);
+    let ware = named(&window, "Ore");
+    window.click_control(ware, 2_400);
+    let letters = named(&window, "Mail");
+    window.click_control(letters, 2_500);
+    let two = CargoChoice::Named(vec!["Mail".to_string(), "Ore".to_string()]);
+    assert_eq!(told(&window), (CargoChoice::Express, vec![(east, two)]));
+    // A second click leaves a name out.
+    window.click_control(letters, 2_600);
+    let one = CargoChoice::Named(vec!["Ore".to_string()]);
+    assert_eq!(told(&window), (CargoChoice::Express, vec![(east, one)]));
+    window.click_control(Control::LeaveCargo, 2_700);
+    settle(&mut window, 2_800);
+    assert!(window.chrome.cargo_desk_rect().is_none());
+    let says = window.host.railway().takes.expect("it was told");
+    assert_eq!(says, "Takes passengers, mail and troops; at Eastburg ore");
+    let _ = west;
+    let orders = window.host.orders().len();
+    // The last click on a name takes the choice back.
+    window.click_control(Control::TakesOn, 2_900);
+    window.click_control(Control::TakeAny, 3_000);
+    assert_eq!(told(&window), (CargoChoice::AsItComes, Vec::new()));
+    assert_eq!(window.host.orders().len(), orders + 1);
+    // Another list closes the sheet.
+    window.click_control(Control::LeaveCargo, 3_100);
+    window.click_control(Control::List(List::Stations), 3_200);
+    assert!(!has(&window, Control::TakeAny));
+}
+
+#[test]
+fn the_originals_cargo_button_opens_the_choice_for_a_train_that_is_there() {
+    let mut window = game(0);
+    two_stations_and_route(&mut window);
+    window.click_control(Control::Tool(Tool::Train), 1_000);
+    settle(&mut window, 1_050);
+    assert!(!has(&window, Control::Closed(Closed::Cargo)));
+    window.click_control(Control::Cargo, 1_100);
+    assert!(
+        window.chrome.cargo_desk_rect().is_none(),
+        "nobody has it yet"
+    );
+    assert_eq!(
+        window.chrome.banner(),
+        Some("Buy the train first: then choose its cargo")
+    );
+    window.click_control(Control::Buy, 1_200);
+    window.click_control(Control::Cargo, 1_300);
+    window.click_control(Control::TakeGoods, 1_400);
+    assert_eq!(told(&window).0, CargoChoice::Goods);
+    assert!(!has(&window, Control::TurnChoice(1)), "it has no stops yet");
+    window.click_control(Control::LeaveCargo, 1_500);
+    // Its stops come after, and the choice holds from its first loading.
+    let stations = window.host.railway().stations;
+    window.click_control(Control::AddStop(stations[0].id), 1_600);
+    window.click_control(Control::AddStop(stations[1].id), 1_700);
+    window.click_control(Control::Dispatch, 1_800);
+    let aboard = window.host.session().aboard_train(1);
+    assert!(aboard.iter().all(|line| line.cargo == "Ore"), "{aboard:?}");
+}
+
+#[test]
+fn a_train_says_what_it_carries_and_the_ledger_what_each_year_brought() {
+    let mut window = game(0);
+    dispatched(&mut window);
+    window.click_control(Control::TakesOn, 2_000);
+    window.click_control(Control::TakeExpress, 2_100);
+    window.click_control(Control::LeaveCargo, 2_200);
+    let trips = |window: &Window| window.host.session().trip_receipts().len();
+    while trips(&window) < 2 {
+        window.host.advance(1);
+    }
+    settle(&mut window, 2_300);
+    let sheet = window.chrome.cargo_sheet().expect("a table").clone();
+    assert!(
+        sheet.rows.iter().any(|row| row[0] == "Passengers"),
+        "{sheet:?}"
+    );
+    assert!(sheet.foot.contains("Passengers $"), "{}", sheet.foot);
+
+    assert!(!has(&window, Control::Closed(Closed::Ledger)));
+    window.click_control(Control::Ledger, 2_400);
+    settle(&mut window, 2_450);
+    settle(&mut window, 2_460);
+    whole(window.chrome.cargo_desk_rect().expect("the ledger"));
+    let rows = window.host.railway().ledger;
+    assert!(rows[0].head && rows[0].name.starts_with("18"), "{rows:?}");
+    let year = &window.host.session().takings()[0];
+    let paid = |cargo: &str| {
+        let line = year.lines.iter().find(|line| line.cargo == cargo);
+        line.map(|line| format!("${}K", (line.dollars / 1_000.0).round()))
+    };
+    let row = rows
+        .iter()
+        .find(|row| row.name == "Passengers")
+        .expect("a row");
+    assert_eq!(Some(&row.dollars), paid("Passengers").as_ref());
+    window.click_control(Control::LeaveCargo, 2_500);
+    settle(&mut window, 2_600);
+    assert!(
+        window.host.railway().ledger.is_empty(),
+        "read only while open"
+    );
+}
+
+#[test]
+fn a_long_list_of_cargoes_scrolls_by_arrow_and_wheel() {
+    let mut window = game(50);
+    dispatched(&mut window);
+    window.click_control(Control::TakesOn, 2_000);
+    let last = named(&window, "Ware 49");
+    assert!(!has(&window, last), "it is below the page");
+    let down = |window: &Window| {
+        let controls = window.chrome.controls().into_iter();
+        let mut down = controls.filter_map(|(control, _)| match control {
+            Control::CargoScroll(by) if by > 0 => Some(control),
+            _ => None,
+        });
+        down.next()
+    };
+    let arrow = down(&window).expect("an arrow");
+    window.click_control(arrow, 2_100);
+    let (x, y) = window.chrome.cargo_desk_rect().expect("open").centre();
+    for turn in 0..10 {
+        let at = Some((x as f32, y as f32));
+        window.poll(&pointer(at, false, -1.0, 2_200 + 10 * turn));
+    }
+    assert!(has(&window, last));
+    assert_eq!(down(&window), None, "no further than its end");
+    window.click_control(last, 2_400);
+    assert_eq!(
+        told(&window).0,
+        CargoChoice::Named(vec!["Ware 49".to_string()])
+    );
+}
+
+#[test]
+fn a_game_with_goods_alone_has_neither() {
+    let session = session().with_freight(ore()).and_then(Session::with_trains);
+    let mut window = over(session.expect("a game"));
+    dispatched(&mut window);
+    assert!(!has(&window, Control::TakesOn) && !has(&window, Control::Ledger));
+    assert!(has(&window, Control::Closed(Closed::Ledger)));
+    window.click_control(Control::Tool(Tool::Train), 2_000);
+    settle(&mut window, 2_100);
+    assert!(has(&window, Control::Closed(Closed::Cargo)));
+}
+
+/// Writes a private picture when `RT3_EXPRESS_SHOTS` names a directory.
+fn shot(window: &mut Window, name: &str) {
+    if let Some(dir) = std::env::var_os("RT3_EXPRESS_SHOTS") {
+        std::fs::create_dir_all(&dir).expect("a directory");
+        let path = std::path::Path::new(&dir).join(format!("{name}.png"));
+        std::fs::write(path, raster2d::png(&window.frame())).expect("written");
+    }
+}
+
+/// A line of three towns in *Ireland* with a train on it: the panes a player opens,
+/// with the installation's art.
+#[test]
+fn ireland_shows_its_passengers() {
+    let dir = std::env::temp_dir().join(format!("rt3play-express-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("a directory");
+    let Some(window) = Installed::open_map(&dir, "Ireland", (WIDTH, HEIGHT), true) else {
+        eprintln!("RT3_HOME unset; skipping Ireland's passengers");
+        return;
+    };
+    drop(window);
+    {
+        let [checkpoint, log] = ["session.json", "orders.jsonl"].map(|name| dir.join(name));
+        let opened = rt3ctl::session_cmd::SessionStore::open(checkpoint, log, None);
+        let mut opened = opened
+            .map_err(|refusal| refusal.to_string())
+            .expect("opens");
+        let session = &mut opened.session;
+        let mut order = |session: &mut Session, order: SessionOrder| {
+            session.apply(order.clone()).expect("applied");
+            let kept = opened.store.commit(session, &order);
+            kept.map_err(|refusal| refusal.to_string()).expect("kept");
+        };
+        for town in ["Lifford", "Coleraine"] {
+            let centre = session.places().iter().find(|p| p.name == town).unwrap().at;
+            let points = (0..41 * 41)
+                .map(|nth| [nth % 41 - 20, nth / 41 - 20].map(f64::from))
+                .map(|[dx, dz]| [centre[0] + dx * 23.0, centre[1] + dz * 23.0]);
+            let away = |at: &[f64; 2]| engine::track::distance(*at, centre);
+            let at = points
+                .filter(|at| session.check_trackside_station(*at, 0.0).is_ok())
+                .min_by(|a, b| away(a).total_cmp(&away(b)))
+                .expect("a site");
+            order(
+                session,
+                SessionOrder::BuildTracksideStation { at, heading: 0.0 },
+            );
+        }
+        let line = rt3ctl::session_cmd::route_order(session, 1, 2).expect("a way");
+        order(session, line);
+    }
+    let mut window = Installed::resume(&dir, WIDTH, HEIGHT).expect("the installation");
+    let stations = window.host.railway().stations;
+    let ends = [stations[0].id, stations[1].id];
+    window.click_control(Control::List(List::Stations), 1_000);
+    window.click_control(Control::Station(ends[0]), 1_100);
+    settle(&mut window, 1_200);
+    let sheet = window.chrome.cargo_sheet().expect("a table").clone();
+    assert!(
+        sheet
+            .rows
+            .iter()
+            .any(|row| row[3].starts_with("to Coleraine")),
+        "{sheet:?}"
+    );
+    shot(&mut window, "station");
+    window.click_control(Control::Tool(Tool::Train), 1_300);
+    window.click_control(Control::Buy, 1_400);
+    window.click_control(Control::AddStop(ends[0]), 1_500);
+    window.click_control(Control::AddStop(ends[1]), 1_600);
+    settle(&mut window, 1_650);
+    shot(&mut window, "train-window");
+    window.click_control(Control::Dispatch, 1_700);
+    settle(&mut window, 1_800);
+    window.click_control(Control::TakesOn, 1_900);
+    window.click_control(Control::TakeExpress, 2_000);
+    settle(&mut window, 2_100);
+    shot(&mut window, "cargo-choice");
+    window.click_control(Control::LeaveCargo, 2_200);
+    let carries = |window: &Window| {
+        let aboard = window.host.session().aboard_train(1);
+        let runs = window.host.session().trains()[0]
+            .trip
+            .is_some_and(|t| t.movement.speed > 20.0);
+        runs && aboard.iter().any(|line| line.cargo == "Passengers")
+    };
+    // Some have been carried before.
+    let paid = |window: &Window| {
+        let years = window.host.session().takings().into_iter();
+        let mut lines = years.flat_map(|year| year.lines);
+        lines.any(|line| line.cargo == "Passengers")
+    };
+    while !paid(&window) || !carries(&window) {
+        window.host.advance(1);
+    }
+    settle(&mut window, 2_250);
+    window.read_on(2_260);
+    window.click_control(Control::FocusTrain, 2_300);
+    settle(&mut window, 2_400);
+    let sheet = window.chrome.cargo_sheet().expect("a table");
+    assert!(
+        sheet.rows.iter().any(|row| row[0] == "Passengers"),
+        "{sheet:?}"
+    );
+    shot(&mut window, "train");
+    window.click_control(Control::Ledger, 2_500);
+    settle(&mut window, 2_600);
+    settle(&mut window, 2_700);
+    assert!(window
+        .host
+        .railway()
+        .ledger
+        .iter()
+        .any(|row| row.name == "Passengers"));
+    shot(&mut window, "ledger");
+    drop(window);
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -27,7 +27,7 @@ takes their price from cash and book value, and is no cost of the year
 Also given to a map's rules: the debt, always 0, and revenue and profit since the
 start. Revenue is what the goods gained ([train-cargo-v1.md](train-cargo-v1.md)), or the
 declared fare ([costs-v1.md](costs-v1.md)) in *Go West!* and in older games. Passengers and
-mail earn nothing yet, so **a sum is reached more slowly than in the original**.
+mail earn too since #399 ([express-v1.md](express-v1.md)), in new games beside *Go West!*.
 
 In a sandbox building is free and nothing is booked, so a medal that asks for money
 is out of reach there.

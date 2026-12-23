@@ -4,20 +4,106 @@
 to 10b-4 of the [capability matrix](../scenario-capability-matrix.md). Implemented as
 `rt3play::player`; the command is the example `play_scenarios`.
 
-**Current: [*The present version*](#the-present-version-news-choices-and-what-events-do)**, with the maps' news,
-choices and effects (#397). Everything else is history, kept as it was written: *Industry and the original's
-prices* is the version before it (#393 and #394 together), *With the original's prices* and *With industry* have each change alone, and the rest is of the
-version before both (#387).
+**Current: [*The present version*](#the-present-version-passengers-mail-and-troops)**, with passengers, mail and
+troops (#399). Everything else is history, kept as it was written: *News, choices and what events do* is the version before it
+(#397), *Industry and the original's prices* the one before that (#393 and #394 together), *With the original's prices* and *With
+industry* have each change alone, and the rest is of the version before both (#387).
 
 Claim level: **plays of this engine by a script.** No person played them, and no original
 game was run. They show that a medal *can* be reached in this version, not that it is as
 hard as in the original. All money is that of a game with costs, on the engine's one level
 ([costs-v1.md](costs-v1.md)).
 
-## The present version: news, choices and what events do
+## The present version: passengers, mail and troops
 
-2026-12-23 · [#397](https://github.com/diegoami/rt3engine/issues/397). **This is the current section**: the
-games the launcher starts now, with `boot.events` and `boot.rules` 6. What events do, and what of it is applied,
+2026-12-23 · [#399](https://github.com/diegoami/rt3engine/issues/399). **This is the current section**: the
+games the launcher starts now, with `boot.express` and `boot.rules` 7. What travels and what it pays is in
+[express-v1.md](express-v1.md).
+
+The player is the one of the section below, with two rules more. **A line is also worth what the passengers and mail
+that wait along it would pay**, for the part of their way it covers. **A train bought for a cargo that the scenario asks
+for takes only that cargo** where it is loaded, until the goal is met. The *Before* column is that section's *Now*. Nothing was
+tuned to win.
+
+**24 of 27 end with a medal** with seed 7: gold in fourteen, silver in four, bronze in six. Three are lost.
+*Russia* is new, since its troops can be counted, and is won with gold with all three seeds.
+
+| Scenario | Before | **Now** | Book value | Of what trains earned, passengers, mail and troops | Seeds 8 and 9 |
+| --- | --- | --- | ---: | ---: | --- |
+| *Eastern Canada* | gold, 1906, $27.5M | **gold**, 1895 | $16.7M | 67 % |  |
+| *Italy* | silver, 1970, $25.5M | **gold**, 1955 | $30.4M | 54 % | 8: gold, 1955, $30.1M; 9: gold, 1962, $41.4M |
+| *Rhodes Unfinished* | gold, 1920, $38.7M | **gold**, 1919 | $63.9M | 29 % |  |
+| *Louisiana* | gold, 1891, $142.1M | **gold**, 1889 | $198.6M | 27 % |  |
+| *Crossing the Alps* | gold, 1910, $89.3M | **gold**, 1902 | $157.4M | 50 % |  |
+| *Eastern China* | gold, 1975, $60.8M | **gold**, 1973 | $79.3M | 25 % |  |
+| *Ireland* | gold, 1890, $45.2M | **gold**, 1890 | $236.2M | 60 % | 8: gold, 1890, $257.8M; 9: gold, 1890, $281.7M |
+| *Argentina Opens Up* | gold, 1901, $61.8M | **gold**, 1894 | $88.7M | 43 % |  |
+| *Spanish Mainline* | lost, 1902, $9.0M | **gold**, 1888 | $62.8M | 68 % | 8: gold, 1885, $54.0M; 9: gold, 1887, $46.8M |
+| *Dutchlantis* | gold, 2044, $56.1M | **gold**, 2043 | $100.2M | 29 % |  |
+| *Coast to Coast* | gold, 1908, $56.4M | **gold**, 1907 | $93.1M | 37 % |  |
+| *Chicago to New York* | silver, 1930, $264.3M | **silver**, 1930 | $385.8M | 28 % |  |
+| *East Coast, USA* | bronze, 1855, $40.6M | **gold**, 1838 | $87.7M | 92 % |  |
+| *Japan Trembles* | lost, 1986, $20.4M | **lost**, 1986 | $29.5M | 55 % | 8: bronze, 1985, $15.1M; 9: lost, 1986, $40.3M |
+| *Pacific NW* | lost, 1956, $33.1M | **lost**, 1956 | $36.3M | 35 % | 8: lost, 1956, $47.3M; 9: lost, 1956, $72.2M |
+| *Central Pacific* | silver, 1875, $47.6M | **gold**, 1870 | $78.0M | 43 % |  |
+| *Russia* | not offered | **gold**, 1876 | $225.9M | 45 % | 8: gold, 1875, $248.1M; 9: gold, 1877, $257.9M |
+| *Germantown* | silver, 1880, $198.4M | **silver**, 1880 | $326.8M | 37 % | 8: silver, 1880, $365.3M; 9: silver, 1880, $384.4M |
+| *South East Australia* | bronze, 1975, $48.9M | **lost**, 1976 | $27.1M | 43 % | 8: silver, 1975, $110.8M; 9: silver, 1975, $88.9M |
+| *South East USA* | silver, 1850, $89.7M | **silver**, 1850 | $199.3M | 61 % |  |
+| *Texas Tea* | silver, 1918, $130.1M | **silver**, 1918 | $346.1M | 38 % | 8: silver, 1918, $386.5M; 9: silver, 1918, $319.8M |
+| *Britain* | bronze, 1865, $50.9M | **bronze**, 1865 | $278.1M | 75 % |  |
+| *British Isles* | bronze, 1854, $44.7M | **bronze**, 1854 | $275.3M | 81 % |  |
+| *Germany* | bronze, 1902, $257.0M | **bronze**, 1902 | $2,038.3M | 43 % |  |
+| *Mississippi Valley* | bronze, 1925, $190.4M | **bronze**, 1925 | $421.8M | 38 % |  |
+| *Orient Express* | lost, 1914, $32.9M | **bronze**, 1913 | $210.5M | 57 % | 8: bronze, 1913, $322.8M; 9: bronze, 1913, $265.6M |
+| *Tex-Mex* | bronze, 2018, $56.2M | **bronze**, 2018 | $99.4M | 13 % |  |
+
+All years are in [scenario-plays-express-v1.csv](scenario-plays-express-v1.csv), with a column for what passengers, mail and
+troops paid.
+
+**What changed, and why**
+
+- **There is more money, and sooner.** What people and letters pay is there from the first line on, so trains and then industry are
+  bought earlier. Later industry earns most: in *Germany* it makes up nearly all of the $2,038M.
+  Looked into: nothing adds up from year to year. The map's events reward success with 60 % on every
+  price and 130 % on what the company's own buildings make, and by 1903 the script owned 199 of
+  the 440 industries. Mines and farms earned most, up to $2.3M a year each. About half of it comes of a
+  slip of the original (`0x0042cc50`), which reads a price with the events' factor and writes it back
+  so, and which the engine keeps: without it the same play ends at $972M. The slip was read in the
+  machine code; that a game of the original gets as rich was not seen.
+- ***Central Pacific***: its gold asks for 10 loads of troops and could not be judged before.
+- ***East Coast, USA***, ***Italy***, ***Spanish Mainline*** and ***Orient Express*** asked for money, and have it.
+
+**Out of the script's reach, and why**
+
+| Scenario | Not reached | Why |
+| --- | --- | --- |
+| *Pacific NW* | every medal, with all three seeds | **Goods.** Seed 7 brought 45 loads of furniture, 62 of meat and 59 of livestock, where gold asks for 200, 200 and 300 |
+| *Japan Trembles* | every medal with seeds 7 and 9, silver and gold with 8 | **Goods.** No meat and no clothing reached Niigata with seeds 7 and 9 |
+| *South East Australia* | every medal with seed 7 | **Slow start.** It had 5 to 8 trains through its first ten years, and brought 67 of the 250 loads of wool silver asks for. **It is one medal worse than before**; seeds 8 and 9 won silver, as before |
+| *Alternate USA* | everything, so it is **not offered** | Its medals can all be judged now. The script met none of its deliveries to other countries with seeds 7, 8 and 9 and had no result after a century. Why was not looked into |
+
+Twelve scenarios have medals this version cannot judge, so the best there is may be silver or bronze
+([scenario-rules-v1.md](scenario-rules-v1.md)).
+
+*Alternate USA* was played with a build some minutes older, whose station lists did not yet join places of one name. That change
+altered the three plays of *Orient Express* and no other of the 45 that were compared; the table and the CSV are of the later build. Two runs of
+one build are the same.
+
+**Opening a game** of thirty years, *Germantown* with seed 7, by replaying its orders: 25.6 s before (1,577 orders) and
+24.3 s now (1,336 orders), the middle of three. The games differ, so this says only that it is no slower to use. A game made before opens to the same
+digest in the same time.
+
+```sh
+cargo run --release -p rt3play --example play_scenarios -- --seed 7 --csv
+cargo run --release -p rt3play --example play_scenarios -- Germantown "Texas Tea" Italy Ireland "Spanish Mainline" \
+  "Japan Trembles" "Pacific NW" "Orient Express" Russia "South East Australia" --seed 8,9 --csv
+```
+
+## News, choices and what events do
+
+2026-12-23 · [#397](https://github.com/diegoami/rt3engine/issues/397). This was the current section until #399: the
+games the launcher started then, with `boot.events` and `boot.rules` 6. What events do, and what of it is applied,
 is in [scenario-effects-v1.md](scenario-effects-v1.md).
 
 The player is the one of the section below, with one rule more. **It answers a question with the first answer that

@@ -160,7 +160,11 @@ impl Chrome {
             Control::Map(MapMove::East),
             Control::Map(MapMove::West),
             Control::RemoveStop,
-            Control::Closed(Closed::Cargo),
+            if railway.express {
+                Control::Cargo
+            } else {
+                Control::Closed(Closed::Cargo)
+            },
         ];
         controls.push(Control::AddNext);
         let mut placed: Vec<Placed> = controls

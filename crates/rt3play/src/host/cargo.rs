@@ -1,0 +1,168 @@
+//! What the window says of passengers, mail and troops, of what a train takes on, and
+//! of what the cargo brought by the year (#399).
+
+use engine::carriage::{CargoChoice, CargoLine, Travellers};
+use engine::session::BuiltStation;
+
+use super::{money, short_label, SessionHost};
+use crate::railway::{ChoicePlace, ChoiceView, LedgerRow};
+use client_core::Tool;
+
+/// A choice in the window's words.
+fn taken(choice: &CargoChoice) -> String {
+    match choice {
+        CargoChoice::AsItComes => "any cargo".to_string(),
+        CargoChoice::Goods => "any freight".to_string(),
+        CargoChoice::Express => "passengers, mail and troops".to_string(),
+        CargoChoice::Named(names) => names.join(", ").to_lowercase(),
+    }
+}
+
+impl SessionHost {
+    /// What the train the window is on can be told to take on: the one the train
+    /// window gives stops, or the one its pane is about. `None` where trains carry
+    /// goods alone.
+    pub(super) fn choice_view(&self) -> Option<ChoiceView> {
+        let session = &self.session;
+        if !session.has_express() {
+            return None;
+        }
+        let tool = &self.core;
+        let shown = match tool.tool() {
+            Tool::Train => tool.train().picked(),
+            _ => self.player_train(),
+        };
+        let trains = session.trains();
+        let train = trains.iter().find(|train| Some(train.id) == shown)?;
+        let choices = train.choices?;
+        let mut places = vec![ChoicePlace {
+            station: None,
+            name: "at every stop".to_string(),
+            choice: choices.all.clone(),
+        }];
+        let stops = train.route.map(|(_, schedule)| schedule.stops.as_slice());
+        for stop in stops.unwrap_or_default() {
+            let station = Some(stop.station.slot);
+            if places.iter().all(|place| place.station != station) {
+                places.push(ChoicePlace {
+                    station,
+                    name: format!("at {}", short_label(&stop.station.label)),
+                    choice: choices.at(stop.station.slot).clone(),
+                });
+            }
+        }
+        let freight = session.freight()?;
+        let traded = freight.map().cargo.iter().enumerate();
+        let traded = traded.filter(|(index, _)| freight.is_traded(*index));
+        Some(ChoiceView {
+            train: train.id,
+            places,
+            cargo: traded.map(|(_, cargo)| cargo.name.clone()).collect(),
+        })
+    }
+
+    /// What the train was told to take on; `None` where it was told nothing.
+    pub(super) fn takes(&self) -> Option<String> {
+        let train = self.train()?;
+        let choices = train.choices.filter(|one| **one != Default::default())?;
+        let mut words = format!("Takes {}", taken(&choices.all));
+        let stations = self.session.built_stations();
+        for (id, choice) in &choices.at {
+            if let Some(station) = stations.iter().find(|station| station.id == *id) {
+                let name = short_label(&station.label);
+                words.push_str(&format!("; at {name} {}", taken(choice)));
+            }
+        }
+        Some(words)
+    }
+
+    /// Tells the host whether the ledger is open: it is read only then.
+    pub fn read_ledger(&mut self, open: bool) {
+        self.ledger = open;
+    }
+
+    /// What each year's cargo brought, the present year first.
+    pub(super) fn ledger_rows(&self) -> Vec<LedgerRow> {
+        if !self.ledger {
+            return Vec::new();
+        }
+        let now = self.session.date().map(|date| date.year as i32);
+        let row = |head: bool, name: String, lines: &[&CargoLine]| LedgerRow {
+            head,
+            name,
+            loads: format!("{:.1}", lines.iter().map(|line| line.loads).sum::<f64>()),
+            dollars: money(lines.iter().map(|line| line.dollars).sum()),
+        };
+        let mut rows = Vec::new();
+        for year in self.session.takings() {
+            let all: Vec<&CargoLine> = year.lines.iter().collect();
+            let name = if Some(year.year) == now {
+                format!("{} so far: loads, paid", year.year)
+            } else {
+                year.year.to_string()
+            };
+            rows.push(row(true, name, &all));
+            let express = |line: &&&CargoLine| self.session.is_express(&line.cargo);
+            let one = |line: &&CargoLine| row(false, line.cargo.clone(), &[line]);
+            rows.extend(all.iter().filter(express).map(one));
+            let goods: Vec<&CargoLine> =
+                all.iter().filter(|line| !express(line)).copied().collect();
+            if goods.len() > 1 {
+                rows.push(row(false, "All goods".to_string(), &goods));
+            }
+            rows.extend(goods.iter().map(one));
+        }
+        if rows.is_empty() {
+            rows.push(LedgerRow {
+                name: "No train has brought anything yet.".to_string(),
+                ..LedgerRow::default()
+            });
+        }
+        rows
+    }
+
+    /// The passengers, mail and troops of a station as rows of its table, those whom
+    /// track of the company's takes where they want to go; and a sentence about the
+    /// others.
+    pub(super) fn traveller_rows(&self, station: &BuiltStation) -> (Vec<[String; 4]>, String) {
+        let session = &self.session;
+        let places = session.station_places();
+        let chain = |id: usize| {
+            let place = places.iter().find(|place| place.station == id);
+            place.map(|place| place.chain)
+        };
+        let here = chain(station.id);
+        let led =
+            |one: &Travellers| here.is_some() && one.stations.iter().any(|end| chain(*end) == here);
+        let (led, left): (Vec<Travellers>, Vec<Travellers>) =
+            session.travellers(station.id).into_iter().partition(led);
+        let rows = led.iter().filter(|one| one.loads >= 0.1).map(|one| {
+            [
+                one.cargo.clone(),
+                format!("{:.1}", one.loads),
+                money(one.fare),
+                format!("to {}", one.to),
+            ]
+        });
+        let rows = rows.collect();
+        let loads: f64 = left.iter().map(|one| one.loads).sum();
+        if loads < 0.1 {
+            return (rows, String::new());
+        }
+        // Where most of them want to go.
+        let mut towns: Vec<(f64, &str)> = Vec::new();
+        for one in &left {
+            match towns.iter_mut().find(|(_, name)| *name == one.to) {
+                Some(town) => town.0 += one.loads,
+                None => towns.push((one.loads, &one.to)),
+            }
+        }
+        towns.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(b.1)));
+        let names: Vec<&str> = towns.iter().take(3).map(|(_, name)| *name).collect();
+        let words = format!(
+            "{loads:.1} loads of passengers and mail go where no line of yours leads, most to {}.",
+            names.join(", ")
+        );
+        (rows, words)
+    }
+}

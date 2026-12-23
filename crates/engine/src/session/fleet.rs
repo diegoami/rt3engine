@@ -36,6 +36,39 @@ const LIKE_WORTH: f64 = 1_000.0;
 /// that one stops a few units from the other.
 const SLICES: u32 = 16;
 
+/// Why a `ChooseCargo` order was refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CargoRefusal {
+    /// In this game trains carry goods alone, whatever gains most.
+    GoodsAlone,
+    UnknownTrain {
+        train: usize,
+    },
+    /// The train does not stop at the station.
+    NoStop {
+        station: usize,
+    },
+    /// The list of cargoes is empty.
+    NothingNamed,
+    /// The map does not trade a cargo now.
+    NotTraded {
+        cargo: String,
+    },
+}
+
+impl CargoRefusal {
+    /// The variant's name, as the log and the client show it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            CargoRefusal::GoodsAlone => "GoodsAlone",
+            CargoRefusal::UnknownTrain { .. } => "UnknownTrain",
+            CargoRefusal::NoStop { .. } => "NoStop",
+            CargoRefusal::NothingNamed => "NothingNamed",
+            CargoRefusal::NotTraded { .. } => "NotTraded",
+        }
+    }
+}
+
 /// The track trains run on: the saved chain and what the orders built.
 pub(super) struct Rails<'a> {
     pub chain: &'a [(usize, WorldPoint)],
@@ -231,6 +264,8 @@ struct Owned {
     /// How far it came in the last tick. A view, not in the digest.
     moved: f64,
     aboard: Aboard,
+    /// What it takes on.
+    choices: CargoChoices,
     /// What its last trip brought.
     last: Option<TripReceipt>,
 }
@@ -258,6 +293,8 @@ pub struct TrainStatus<'a> {
     pub moved: f64,
     /// Stopped for another train to pass.
     pub waiting: bool,
+    /// What it takes on.
+    pub choices: Option<&'a CargoChoices>,
     /// What its last trip brought.
     pub last: Option<&'a TripReceipt>,
 }
@@ -334,6 +371,7 @@ impl Owned {
             drawn: self.trip.as_ref(),
             moved: self.moved,
             waiting: self.state == State::Waiting,
+            choices: Some(&self.choices),
             last: self.last.as_ref(),
         }
     }
@@ -782,6 +820,7 @@ impl Session {
                 drawn: self.player_train.as_ref().or(self.ended.as_ref()),
                 moved: self.moved[0],
                 waiting: false,
+                choices: None,
                 last: self.receipts.last(),
             });
             return one.into_iter().collect();
@@ -815,6 +854,57 @@ impl Session {
         found
             .map(|_| ())
             .ok_or(RetireRefusal::UnknownTrain { train })
+    }
+
+    /// Checks a `ChooseCargo` as [`Session::apply`] would, without applying it: the
+    /// choice with its cargoes' names as the map has them.
+    pub fn check_cargo(
+        &self,
+        train: usize,
+        station: Option<usize>,
+        cargo: &CargoChoice,
+    ) -> Result<CargoChoice, CargoRefusal> {
+        let carriage = self.carriage.as_ref().filter(|_| self.has_express());
+        let (Some(fleet), Some(carriage)) = (&self.fleet, carriage) else {
+            return Err(CargoRefusal::GoodsAlone);
+        };
+        let index = fleet.position(train);
+        let index = index.ok_or(CargoRefusal::UnknownTrain { train })?;
+        if let Some(station) = station {
+            let stops = fleet.trains[index].stops.as_ref();
+            if !stops.is_some_and(|(stops, _)| stops.contains(&station)) {
+                return Err(CargoRefusal::NoStop { station });
+            }
+        }
+        if matches!(cargo, CargoChoice::Named(names) if names.is_empty()) {
+            return Err(CargoRefusal::NothingNamed);
+        }
+        let known = carriage.know_choice(self.tick, cargo);
+        known.map_err(|cargo| CargoRefusal::NotTraded { cargo })
+    }
+
+    pub(super) fn choose_cargo(&mut self, id: usize, station: Option<usize>, choice: CargoChoice) {
+        let Some(fleet) = &mut self.fleet else {
+            return;
+        };
+        let Some(index) = fleet.position(id) else {
+            return;
+        };
+        let train = &mut fleet.trains[index];
+        match station {
+            Some(station) => {
+                train.choices.at.insert(station, choice);
+            }
+            None => {
+                train.choices = CargoChoices {
+                    all: choice,
+                    ..CargoChoices::default()
+                }
+            }
+        }
+        if let (Some(carriage), Some((stops, _))) = (&self.carriage, &train.stops) {
+            carriage.announce(self.tick, stops, &train.choices);
+        }
     }
 
     /// Every train the company has to keep.
@@ -888,6 +978,7 @@ impl Session {
                 state: State::Standing,
                 moved: 0.0,
                 aboard: Aboard::default(),
+                choices: CargoChoices::default(),
                 last: None,
             });
         }
@@ -920,6 +1011,14 @@ impl Session {
             train.aboard = Aboard::default();
             train.stops = Some((stops.to_vec(), dwell));
             train.route = Some(route);
+            // A station that is left out takes its own choice with it.
+            train
+                .choices
+                .at
+                .retain(|station, _| stops.contains(station));
+            if let Some(carriage) = &self.carriage {
+                carriage.announce(self.tick, stops, &train.choices);
+            }
             self.load_first(train);
         }
         self.fleet = Some(fleet);
@@ -940,8 +1039,9 @@ impl Session {
         let Some(trip) = train.trip.as_ref().filter(|trip| !trip.stops.is_empty()) else {
             return;
         };
+        let choices = &train.choices;
         self.with_aboard(&mut train.aboard, |session| {
-            session.load_goods(trip, 0, false)
+            session.load_goods(trip, 0, false, choices)
         });
     }
 
@@ -975,7 +1075,7 @@ impl Session {
             let mut aboard = std::mem::take(&mut train.aboard);
             let mut receipt = None;
             self.with_aboard(&mut aboard, |session| {
-                session.work_stops(&trip, before);
+                session.work_stops(&trip, before, &train.choices);
                 if trip.finished() {
                     let cargo = session.carriage.as_mut().map(|carriage| carriage.settle());
                     receipt = session.settle_trip(true, train.id, &trip, cargo);
@@ -1109,6 +1209,12 @@ impl Session {
                     write!(out, " {stop}").unwrap();
                 }
                 write!(out, " {dwell}").unwrap();
+            }
+            if train.choices != CargoChoices::default() {
+                write!(out, " takes {}", choice_text(&train.choices.all)).unwrap();
+                for (station, choice) in &train.choices.at {
+                    write!(out, " at {station} {}", choice_text(choice)).unwrap();
+                }
             }
             if self.trade.is_some() {
                 write!(out, " paid {:x}", train.paid.to_bits()).unwrap();
