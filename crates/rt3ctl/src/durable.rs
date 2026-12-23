@@ -221,7 +221,7 @@ pub(crate) fn lock_path(path: &Path) -> PathBuf {
 /// command, so two commands that share either file never write at once.
 /// The locks are released when the returned files close, including when
 /// the process ends.
-pub(crate) fn lock_pair(checkpoint: &Path, log: &Path) -> Result<Vec<fs::File>, String> {
+pub(crate) fn lock_pair(checkpoint: &Path, log: &Path) -> Result<Vec<Lock>, String> {
     let mut paths = vec![lock_path(checkpoint), lock_path(log)];
     paths.sort();
     paths.dedup();
@@ -236,7 +236,7 @@ pub(crate) fn lock_pair(checkpoint: &Path, log: &Path) -> Result<Vec<fs::File>, 
 /// one is created exclusively (which does not follow a link), and the file
 /// opened must still be the regular file at the path. Taking a lock thus
 /// never creates or opens a file elsewhere, such as the pair's own log.
-pub(crate) fn lock_pair_no_follow(checkpoint: &Path, log: &Path) -> Result<Vec<fs::File>, String> {
+pub(crate) fn lock_pair_no_follow(checkpoint: &Path, log: &Path) -> Result<Vec<Lock>, String> {
     let mut paths = vec![lock_path(checkpoint), lock_path(log)];
     paths.sort();
     paths.dedup();
@@ -246,7 +246,7 @@ pub(crate) fn lock_pair_no_follow(checkpoint: &Path, log: &Path) -> Result<Vec<f
         .collect()
 }
 
-fn lock_file_no_follow(path: &Path, checkpoint: &Path) -> Result<fs::File, String> {
+fn lock_file_no_follow(path: &Path, checkpoint: &Path) -> Result<Lock, String> {
     let not_regular = || {
         format!(
             "{}: the lock file is not a regular file (a symbolic link or another kind); \
@@ -315,7 +315,7 @@ fn lock_file_no_follow(path: &Path, checkpoint: &Path) -> Result<fs::File, Strin
     take_lock(file, path, checkpoint)
 }
 
-fn lock_file(path: &Path, checkpoint: &Path) -> Result<fs::File, String> {
+fn lock_file(path: &Path, checkpoint: &Path) -> Result<Lock, String> {
     let file = match fs::OpenOptions::new()
         .read(true)
         .write(true)
@@ -335,10 +335,23 @@ fn lock_file(path: &Path, checkpoint: &Path) -> Result<fs::File, String> {
     take_lock(file, path, checkpoint)
 }
 
+/// A lock file that is held. It is unlocked when it is let go, not only closed: a
+/// child process that another thread is starting has the open file too for a
+/// moment, and would hold the lock on.
+#[derive(Debug)]
+pub(crate) struct Lock(fs::File);
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        // Closing it is what is left if this fails.
+        let _ = self.0.unlock();
+    }
+}
+
 /// Locks an opened lock file without waiting.
-fn take_lock(file: fs::File, path: &Path, checkpoint: &Path) -> Result<fs::File, String> {
+fn take_lock(file: fs::File, path: &Path, checkpoint: &Path) -> Result<Lock, String> {
     match file.try_lock() {
-        Ok(()) => Ok(file),
+        Ok(()) => Ok(Lock(file)),
         Err(fs::TryLockError::WouldBlock) => Err(format!(
             "another rt3ctl command is updating {} or its log; try again when it has \
              finished",
@@ -401,6 +414,38 @@ pub(crate) fn shell_quote(path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A lock let go can be taken at once while other threads start programs,
+    /// which have its open file until they run.
+    #[cfg(unix)]
+    #[test]
+    fn a_lock_let_go_is_free_while_a_child_starts() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let dir = std::env::temp_dir().join(format!("rt3ctl-lock-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("a.lock");
+        let done = AtomicBool::new(false);
+        let refused = std::thread::scope(|scope| {
+            for _ in 0..2 {
+                scope.spawn(|| {
+                    while !done.load(Ordering::Relaxed) {
+                        // Another directory makes it fork and exec.
+                        let mut child = std::process::Command::new("true");
+                        let _ = child.current_dir("/").status();
+                    }
+                });
+            }
+            let end = std::time::Instant::now() + std::time::Duration::from_secs(1);
+            let mut refused = 0;
+            while std::time::Instant::now() < end {
+                refused += usize::from(lock_file(&path, &path).is_err());
+            }
+            done.store(true, Ordering::Relaxed);
+            refused
+        });
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(refused, 0);
+    }
 
     /// #156: the lock key folds the case of the file name only, so two
     /// spellings of one name share a lock (the protection on a
