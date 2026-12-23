@@ -597,6 +597,21 @@ snapping) and its exact connection rule; other scenarios and wider campaign
 coverage (milestone 10b); MCP (milestones 11–12); original save write
 (milestone 13); and any claim that rendering matches the original.
 
+**What the candidate holds beside this scope (note of 2026-12-23).** The list above says
+what this release does not *claim*. By owner direction after the scope was fixed, `main` has
+gone further, and the candidate holds some of it:
+
+- *Go West!* can be played with costs or as a sandbox, where building is free (#356). C5's
+  "it costs nothing" and C6's "nor does track cost anything" are true of the sandbox and of
+  every older game. *Go West!* also has bridges over open water (#377).
+- Other scenarios are offered, with cargo, several trains, territories, industry, the
+  original's prices and locomotives, news and choices: the proposed steps of 10b in
+  [`BACKLOG.md`](../BACKLOG.md). *Go West!* has none of these.
+
+No claim of this milestone is widened or weakened by it, no release text may promise it, and
+a fault in it counts against this release only where it breaks a claim above. The promise's
+"the owner plays" is met as C9 now says: by an automated play, not by the owner.
+
 **Found while building C3 (2026-12-17).** Two things bear on C9 that no
 claim names; the claims stay as fixed above.
 
