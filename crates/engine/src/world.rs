@@ -32,7 +32,7 @@ impl WorldError {
         &self.detail
     }
 
-    fn new(path: &Path, detail: impl fmt::Display) -> WorldError {
+    pub(crate) fn new(path: &Path, detail: impl fmt::Display) -> WorldError {
         WorldError {
             path: path.to_path_buf(),
             detail: detail.to_string(),

@@ -13,7 +13,7 @@ use crate::typed::{f32_at, fixed_name, i32_at, u32_at, TypedError};
 
 const VERSION: i32 = 1010;
 const HEADER: usize = 55;
-const RULE: usize = 188;
+pub(crate) const RULE: usize = 188;
 const TRAILER: usize = 169;
 const RULE_INPUTS: usize = 0x30;
 const INPUT: usize = 28;
@@ -95,7 +95,7 @@ impl Rule {
             .fold(i64::from(self.years.0), i64::max)
     }
 
-    fn parse(d: &[u8]) -> Result<Rule, String> {
+    pub(crate) fn parse(d: &[u8]) -> Result<Rule, String> {
         let count = i32_at(d, 0x2c);
         let count = usize::try_from(count)
             .ok()

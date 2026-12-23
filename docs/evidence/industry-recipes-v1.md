@@ -168,7 +168,7 @@ formulas.
 - The names of the two build and buy words rest on the corpus and on where
   they are tested.
 - The class names are ours.
-- `BuildingType` does not expose the `.bty` size word yet.
+- Closed 2026-12-23 (#379): `BuildingType::size` is the `.bty` size word.
 
 ## Reproduce
 

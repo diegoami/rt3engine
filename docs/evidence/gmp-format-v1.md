@@ -90,7 +90,9 @@ Across 516 slots, the count histogram for 0–5 rules is
 `[340, 30, 17, 20, 52, 57]`, totaling 617 selected rule records. The
 [dated cargo-fields section](#cargo-fields-in-behavior-rules) measures
 their kinds, quantities, names and cargo indices. The slot labels,
-the word at slot `+1005` and runtime slot activation remain open.
+the word at slot `+1005` and runtime slot activation remain open. Closed
+2026-12-23 (#379): the word is the yearly capacity, and a town names the slot its
+port or warehouse follows ([freight-model-v1.md](freight-model-v1.md)).
 
 With `RT3_HOME` set, run `cargo test -p rt3-kit parses_every_shipped_map`
 to verify the frame boundaries, slot fields and histogram.

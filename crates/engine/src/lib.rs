@@ -20,14 +20,18 @@
 //! scheduled stops), `orders` (declared headless player commands and their
 //! canonical state), `company` (scripted company finance and the declared
 //! competitor v0) and `session` (the joined live run for the observer).
+//! `freight` is the original's own model of production, prices and freight that
+//! moves without a railway; no session runs it yet.
 
 pub mod bridge;
 pub mod company;
 pub mod curve;
 pub mod economy;
+pub mod freight;
 pub mod movement;
 pub mod orders;
 pub mod prices;
+mod rng;
 pub mod route;
 pub mod rules;
 pub mod schedule;

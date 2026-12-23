@@ -143,6 +143,15 @@ pub struct BuildingType {
     /// *Building footprint grid*); `None` when the dims give an odd sample
     /// count, whose last sample has no nibble on disk.
     pub grid: Option<FootprintGrid>,
+    /// The tree or crop planted around the building (`wheat1` for `Farm Grain`),
+    /// from the 30-byte name before `size`. Empty for all but eight farms. The
+    /// original places a type that has one on a ring outside its town
+    /// (`0x00422ee0`).
+    pub crop: String,
+    /// The u32 fifty bytes before the end: what the type's production and
+    /// demand are multiplied by, and what it counts for in its town
+    /// (`docs/evidence/industry-recipes-v1.md`).
+    pub size: u32,
     /// Bytes consumed by the whole record (equals the file size).
     pub record_len: usize,
 }
@@ -208,9 +217,27 @@ impl BuildingType {
             ],
             u16s: [u16_at(d, 0xCB), u16_at(d, 0xCD)],
             grid: FootprintGrid::from_blob(dims, &d[Self::HEADER..Self::HEADER + blob_len]),
+            crop: fixed_name(&d[record_len - 80..record_len - 50])
+                .map_err(|e| TypedError::new(path, e))?,
+            size: u32_at(d, record_len - 50),
             blob_len,
             record_len,
         })
+    }
+
+    /// The behaviour whose recipes the type follows (`.bca` name).
+    pub fn behavior(&self) -> &str {
+        &self.names[1]
+    }
+
+    /// The name a placed building's marker carries.
+    pub fn marker_name(&self) -> &str {
+        &self.names[2]
+    }
+
+    /// Whether a town of style `style` (0 to 5) may build the type.
+    pub fn suits_style(&self, style: u32) -> bool {
+        style < 32 && self.u32s[2] & (1 << style) != 0
     }
 }
 
@@ -760,7 +787,11 @@ mod tests {
         d[0..4].copy_from_slice(&1004i32.to_le_bytes());
         d[0xB8..0xBB].copy_from_slice(&[dims.0, dims.1, dims.2]);
         d.extend_from_slice(blob);
-        d.extend_from_slice(&[0u8; 8 + 12 * 5 + 30 + 4 + 46]);
+        d.extend_from_slice(&[0u8; 8 + 12 * 5]);
+        let mut tail = [0u8; 30 + 4 + 46];
+        tail[..6].copy_from_slice(b"wheat1");
+        tail[30] = 3;
+        d.extend_from_slice(&tail);
         d
     }
 
@@ -775,6 +806,7 @@ mod tests {
             .collect();
         let bty = BuildingType::parse(Path::new("x.bty"), &synthetic_bty((3, 2, 2), &blob))
             .expect("synthetic record");
+        assert_eq!((bty.crop.as_str(), bty.size), ("wheat1", 3));
         let grid = bty.grid.expect("even sample count");
         assert_eq!((grid.rows(), grid.cols()), (4, 6));
         let rows: Vec<Vec<u8>> = (0..4)
@@ -1006,6 +1038,16 @@ mod tests {
         assert_eq!(buildings.records.len(), 190, "building types");
         assert!(buildings.failures.is_empty());
         check_footprint_grids(&data, &buildings.records);
+        let mut sizes = std::collections::BTreeMap::new();
+        for (_, building) in &buildings.records {
+            *sizes.entry(building.size).or_insert(0) += 1;
+        }
+        assert_eq!(
+            sizes,
+            std::collections::BTreeMap::from([(1, 161), (2, 3), (3, 2), (4, 24)])
+        );
+        let crops = buildings.records.iter().filter(|(_, b)| !b.crop.is_empty());
+        assert_eq!(crops.count(), 8);
 
         let behaviors = scan_family(&data.join("BuildingTypes"), "bca", BuildingBehavior::parse);
         assert_eq!(behaviors.records.len(), 67, "building behaviors");

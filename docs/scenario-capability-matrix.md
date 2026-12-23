@@ -48,7 +48,7 @@ open.
 | Scenario variables | 17 | P L S K | those set for a time | `engine::rules` | 10b-1 |
 | Choices, news, status lines and effects | 41 | P L | shown and applied: cash, prices, access, buildings | `engine::rules` hands them over | 10b-1 |
 | Book value, cash, accounts | 14 | P L S K O G | income by line and by year, bonds; fares are declared ([company-accounts-v1.md](evidence/company-accounts-v1.md)) | `engine::session::Assets`, `engine::prices` | 10b-2 |
-| Loads hauled, by cargo | 13 | P | cargo on trains; the world freight model | `rt3_kit::recipes`; `engine::economy` is a placeholder | 10b-3 |
+| Loads hauled, by cargo | 13 | P L S | cargo on trains; stations in the freight model. What is there runs headless and in no game: production, prices and freight without a railway ([freight-model-v1.md](evidence/freight-model-v1.md)) | `engine::freight`, `rt3_kit::recipes`, `trade`; a session still runs `engine::economy` | 10b-3 |
 | Average speed | 5 | P | load-miles and speeds, with cargo | none | 10b-3 |
 | Territories and access | 12 | P | rights to build and run; loads by territory | `rt3_kit::territories` | 10b-4 |
 | Industry ownership and profit | 12 | P | buy, build, upgrade, sell; yearly accounts | `rt3_kit::recipes` | 10b-5 |
