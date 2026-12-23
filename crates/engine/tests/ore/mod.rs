@@ -23,6 +23,7 @@ pub const TOWN_AT: WorldPoint = [2400.0, 1500.0];
 pub const MINE: usize = BUILT_STATION_BASE;
 pub const TOWN: usize = BUILT_STATION_BASE + 1;
 pub const ORE: usize = 0;
+pub const TOOLS: usize = 1;
 
 /// `mines` is the loads the mine makes in a year.
 pub fn opening(mines: f64) -> Opening {
@@ -71,6 +72,12 @@ pub fn opening(mines: f64) -> Opening {
         kinds: vec![
             kind("Mine", true, Some((ORE, mines)), vec![]),
             kind("Town", false, None, vec![(ORE, 24.0)]),
+            // No map has one until somebody builds it.
+            BuildingKind {
+                capacity: 6.0,
+                cost: 400_000.0,
+                ..kind("Smithy", true, Some((TOOLS, 1.0)), vec![(ORE, 1.0)])
+            },
         ],
         buildings: vec![at(0, MINE_AT), at(1, TOWN_AT)],
         start_year: 1840,

@@ -19,7 +19,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use rt3_kit::typed::{scan_family, Locomotive};
 
-use crate::freight::{self, Freight, Taken, Unhashed, CELL_UNITS, LEAST_LOADS, QUARTERS_A_MONTH};
+use crate::freight::{
+    self, Freight, Placed, Taken, Unhashed, CELL_UNITS, LEAST_LOADS, QUARTERS_A_MONTH,
+};
 use crate::territory::{Hauls, Territories, Way};
 use crate::world::WorldError;
 
@@ -249,6 +251,33 @@ impl Carriage {
         let mut freight = self.freight.get();
         freight.advance_quarters(tick * QUARTERS_A_MONTH / u64::from(self.ticks_per_month));
         freight
+    }
+
+    /// Counts the industries' books as part of the game's state.
+    pub fn keep_books(&mut self) {
+        self.freight.get().keep_books();
+    }
+
+    /// Puts up a building of a kind and has it start at once. Its place among
+    /// the buildings, or `None` for a kind or a place the model does not know.
+    pub fn build_works(&self, tick: u64, kind: &str, at: [f64; 2]) -> Option<usize> {
+        let mut freight = self.freight(tick);
+        let [x, z] = at.map(|at| at / CELL_UNITS);
+        let town = freight.map().ground.cell_at(x, z);
+        let placed = Placed {
+            kind: freight
+                .map()
+                .kinds
+                .iter()
+                .position(|one| one.name == kind)?,
+            x,
+            z,
+            size: 1,
+            town: town
+                .and_then(|cell| self.opening.owners.get(cell).copied())
+                .unwrap_or(0),
+        };
+        freight.build(&placed).ok()
     }
 
     pub fn open_station(&mut self, tick: u64, id: usize, at: [f64; 2], year: i32) {

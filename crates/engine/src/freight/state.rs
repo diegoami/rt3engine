@@ -6,7 +6,7 @@ use std::fmt::Write;
 
 use super::cells::{Lanes, Plane, LANES};
 use super::stops::Memory;
-use super::{Flow, Freight, FreightError, FreightMap, Works, MAX_PRICE};
+use super::{Books, Flow, Freight, FreightError, FreightMap, Works, MAX_PRICE};
 use crate::rng::SplitMix64;
 
 const HEAD: &str = "freight 1";
@@ -86,6 +86,21 @@ impl Freight {
                 works.profit_score.to_bits(),
                 works.supply_score.to_bits()
             );
+        }
+        if self.keeps_books {
+            let _ = writeln!(out, "profits {:016x}", self.profits.to_bits());
+            for (index, works) in self.works.iter().enumerate() {
+                if !self.map.kinds[works.kind].industry {
+                    continue;
+                }
+                let (books, owned) = (&works.books, u8::from(works.owned));
+                let _ = write!(out, "books {index} {owned} {}", books.built);
+                let lines = [&books.revenue, &books.material, &books.overhead];
+                for sum in lines.into_iter().flatten() {
+                    let _ = write!(out, " {:08x}", sum.to_bits());
+                }
+                out.push('\n');
+            }
         }
         for stop in &self.stops.list {
             let _ = write!(
@@ -211,11 +226,31 @@ impl Freight {
                         upgraded: parts.number::<u8>()? != 0,
                         profit_score: f32::from_bits(parts.bits32()?),
                         supply_score: f32::from_bits(parts.bits32()?),
+                        owned: false,
+                        books: Books::default(),
                     };
                     if works.kind >= kinds || works.cell >= cells {
                         return Err(parts.wrong("a building the map has no place for"));
                     }
                     freight.works.push(works);
+                }
+                "profits" => {
+                    freight.keep_books();
+                    freight.profits = f64::from_bits(parts.bits()?);
+                }
+                "books" => {
+                    let index: usize = parts.number()?;
+                    let owned = parts.number::<u8>()? != 0;
+                    let mut books = Books::new(parts.number()?);
+                    for sum in [&mut books.revenue, &mut books.material, &mut books.overhead]
+                        .into_iter()
+                        .flatten()
+                    {
+                        *sum = f32::from_bits(parts.bits32()?);
+                    }
+                    let works = freight.works.get_mut(index);
+                    let works = works.ok_or_else(|| parts.wrong("another building"))?;
+                    (works.owned, works.books) = (owned, books);
                 }
                 "station" => {
                     let id = parts.number()?;

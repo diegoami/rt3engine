@@ -19,6 +19,7 @@
 //! A session runs it through [`crate::carriage`], which also has the stations and
 //! the train.
 
+mod books;
 mod cells;
 mod ground;
 mod load;
@@ -28,6 +29,7 @@ mod stops;
 mod sweep;
 mod works;
 
+pub use books::{Books, YEARS_KEPT};
 pub use ground::{Ground, Land, CELL_SIDE, DIRECTIONS};
 pub use load::{load, Loaded, Site};
 pub use settle::{settle, Class, Model, Settlement, Town, Trait};
@@ -110,7 +112,7 @@ pub struct FreightMap {
 }
 
 impl FreightMap {
-    fn works(&self, placed: &Placed) -> Result<Works, FreightError> {
+    fn works(&self, placed: &Placed, year: i32) -> Result<Works, FreightError> {
         let fail = |detail: &str| Err(FreightError(format!("a building {detail}")));
         let Some(cell) = self.ground.cell_at(placed.x, placed.z) else {
             return fail("stands off the map");
@@ -125,6 +127,8 @@ impl FreightMap {
             upgraded: false,
             profit_score: 0.0,
             supply_score: 0.0,
+            owned: false,
+            books: Books::new(year),
         })
     }
 }
@@ -139,6 +143,9 @@ pub(crate) struct Works {
     /// How well it has done lately, by profit and by supply, −6 to 36.
     profit_score: f32,
     supply_score: f32,
+    /// The company has it.
+    owned: bool,
+    books: Books,
 }
 
 /// Loads of one cargo since the run began.
@@ -187,6 +194,10 @@ pub struct Freight {
     /// Derived: the day of the fortnight a cell is updated on, by the low
     /// byte of its index.
     turn: [u8; 256],
+    /// What the company's industries earned since it was last asked.
+    profits: f64,
+    /// Whether the books and the owners are part of the state.
+    keeps_books: bool,
 }
 
 impl Freight {
@@ -220,7 +231,7 @@ impl Freight {
         let works = map
             .buildings
             .iter()
-            .map(|placed| map.works(placed))
+            .map(|placed| map.works(placed, map.start_year - warm_up_years as i32))
             .collect::<Result<Vec<_>, _>>()?;
         // Together what is on the map together, so that a plane of the rest
         // need not run. The first three lead ([`cells::far_looks`]).
@@ -271,6 +282,8 @@ impl Freight {
             wanted: vec![0; cells],
             open: Vec::new(),
             turn: turns(),
+            profits: 0.0,
+            keeps_books: false,
             map,
         };
         freight.survey();
@@ -278,13 +291,14 @@ impl Freight {
     }
 
     /// Puts up a building during the game. It has its first run at once and
-    /// asks for ten months of what it takes in.
-    pub fn build(&mut self, placed: &Placed) -> Result<(), FreightError> {
-        self.works.push(self.map.works(placed)?);
+    /// asks for ten months of what it takes in. Its place among the buildings.
+    pub fn build(&mut self, placed: &Placed) -> Result<usize, FreightError> {
+        self.works.push(self.map.works(placed, self.year())?);
         self.map.buildings.push(placed.clone());
         self.survey();
-        self.work(self.works.len() - 1, true);
-        Ok(())
+        let index = self.works.len() - 1;
+        self.work(index, true);
+        Ok(index)
     }
 
     /// Runs what is left of the warm-up.
@@ -341,6 +355,11 @@ impl Freight {
                 }
             }
             self.quarter = end;
+            if end.is_multiple_of(QUARTERS_A_YEAR) {
+                self.works
+                    .iter_mut()
+                    .for_each(|works| works.books.end_year());
+            }
             if self.quarter == self.warm_up {
                 self.survey();
             }

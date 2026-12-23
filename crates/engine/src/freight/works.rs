@@ -67,6 +67,11 @@ impl BuildingKind {
         })
     }
 
+    /// What the upgrade costs, which doubles what it makes (`0x004123e5`).
+    pub fn upgrade_cost(&self) -> f64 {
+        ((self.cost * 0.65 / 5_000.0).trunc() * 5_000.0).max(5_000.0)
+    }
+
     /// `0x00411ce0`: an industry none of whose recipes lacks inputs. Mines and
     /// farms are not.
     pub(super) fn is_factory(&self) -> bool {
@@ -120,7 +125,7 @@ fn margin_rate(margin: f64) -> f64 {
 
 /// The money of one run, for the accounts.
 #[derive(Default)]
-struct Books {
+struct Run {
     made: f64,
     revenue: f64,
     material: f64,
@@ -235,7 +240,7 @@ impl Freight {
         } else {
             Vec::new()
         };
-        let mut books = Books::default();
+        let mut books = Run::default();
         // Loads burnt by a power plant, added up over its recipes.
         let mut burnt = 0.0;
         for (number, recipe) in kind.recipes.iter().enumerate() {
@@ -357,13 +362,24 @@ impl Freight {
         self.set_demand(cell, cargo, (demand as i32).min(MAX_DEMAND) as u16);
     }
 
-    /// Works out an industry's profit and lets it upgrade itself when it has
-    /// done well for long enough.
-    fn review(&mut self, index: usize, kind: &BuildingKind, rate: f64, books: &Books) {
-        if self.works[index].upgraded || !kind.upgradeable {
+    /// Works out an industry's profit, writes it down and pays it to the company
+    /// that owns it. One nobody owns upgrades itself when it has done well for
+    /// long enough.
+    fn review(&mut self, index: usize, kind: &BuildingKind, rate: f64, books: &Run) {
+        let works = &mut self.works[index];
+        let fixed = fixed_overhead(kind, works.upgraded);
+        let overhead = variable_overhead(kind, rate, books) + fixed;
+        works.books.revenue[0] += books.revenue as f32;
+        works.books.material[0] += books.material as f32;
+        works.books.overhead[0] += overhead as f32;
+        let costs = books.material + overhead;
+        if works.owned {
+            self.profits += books.revenue - costs;
             return;
         }
-        let costs = books.material + variable_overhead(kind, rate, books) + fixed_overhead(kind);
+        if works.upgraded || !kind.upgradeable {
+            return;
+        }
         let profit = (books.revenue - costs) / over(costs, 1.0);
         let profit_step = match profit {
             p if p >= 1.0 => 2.0,
@@ -397,7 +413,7 @@ impl Freight {
 /// The part of the overhead that follows the business (`0x0041164a`): about
 /// half the value added at a fair price, less of it when prices are high and
 /// more when they are low, and at least $5,000 a load of capacity.
-fn variable_overhead(kind: &BuildingKind, rate: f64, books: &Books) -> f64 {
+fn variable_overhead(kind: &BuildingKind, rate: f64, books: &Run) -> f64 {
     let added = books.revenue - books.material;
     let ratio = if books.revenue == 0.0 {
         1.0
@@ -422,13 +438,15 @@ fn variable_overhead(kind: &BuildingKind, rate: f64, books: &Books) -> f64 {
     (made * part).max(rate * kind.capacity * LEAST_OVERHEAD)
 }
 
-/// 0.25 % of the cost a month, three times that for a power plant.
-fn fixed_overhead(kind: &BuildingKind) -> f64 {
+/// 0.25 % of the cost a month, its upgrade's with it, three times that for a
+/// power plant.
+fn fixed_overhead(kind: &BuildingKind, upgraded: bool) -> f64 {
     let part = match kind.special {
         Special::Nuclear | Special::Electric => 3.0,
         _ => 1.0,
     };
-    kind.cost * 0.0025 * part
+    let upgrade = if upgraded { kind.upgrade_cost() } else { 0.0 };
+    (kind.cost + upgrade) * 0.0025 * part
 }
 
 #[cfg(test)]
@@ -466,7 +484,7 @@ mod tests {
             upgradeable: true,
             recipes: Vec::new(),
         };
-        let books = Books {
+        let books = Run {
             made: 3.6 / 12.0,
             revenue: 602_000.0 / 12.0,
             material: 264_000.0 / 12.0,
@@ -474,7 +492,8 @@ mod tests {
             input_par: 3.6 * 30_000.0 / 12.0,
             supply: 0.0,
         };
-        let year = 12.0 * (variable_overhead(&kind, 1.0 / 12.0, &books) + fixed_overhead(&kind));
+        let year =
+            12.0 * (variable_overhead(&kind, 1.0 / 12.0, &books) + fixed_overhead(&kind, false));
         assert!((120_000.0..190_000.0).contains(&year), "{year}");
     }
 }

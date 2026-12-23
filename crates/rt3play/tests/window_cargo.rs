@@ -228,7 +228,10 @@ fn ireland_shows_its_goods_and_the_loads_it_asks_for() {
         .hauled(Some(b"Clothing"), rt3_kit::events::kind::Period::LifeToDate);
     let hauled = hauled.expect("counted") as i64;
     assert!(hauled > 0);
-    assert_eq!(goal.steps[0].0, format!("{hauled} of 50 loads of clothing"));
+    assert_eq!(
+        goal.steps[0].0,
+        format!("{hauled} of 100 loads of clothing")
+    );
     shot(&mut window, "goal");
 
     window.click_control(Control::List(List::Stations), 2_000);

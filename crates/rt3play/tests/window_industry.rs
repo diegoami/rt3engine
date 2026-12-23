@@ -1,0 +1,429 @@
+//! Industry in the window (#393), by mouse at 800 × 600: what the pointer is on,
+//! a purchase and a sale after a question, and a new one chosen from the station
+//! pane's list and placed. Over an authored map, and over *Germantown* with the
+//! installation's art; that test skips itself without `RT3_HOME`.
+
+mod common;
+use client_core::Tool;
+use common::*;
+use engine::industry::{IndustryRules, IndustryType};
+use engine::prices::Prices;
+use engine::session::{Session, SessionOrder};
+use engine::track::distance;
+use rt3play::chrome::{Control, Only, Rect};
+
+/// The pit by Westville, the first building of the map.
+const PIT: usize = 0;
+const PIT_AT: [f64; 2] = [1_000.0, 1_450.0];
+/// Open ground by the pit.
+const FREE: [f64; 2] = [1_250.0, 1_200.0];
+
+fn kinds() -> IndustryRules {
+    let kind = |name: &str, base: i64, can_build| IndustryType {
+        name: name.to_string(),
+        label: name.to_string(),
+        cost: base,
+        base,
+        upgrade: None,
+        first_year: 1800,
+        offered: true,
+        can_build,
+        can_buy: true,
+        model: name.to_string(),
+        half: [60.0, 60.0],
+    };
+    IndustryRules {
+        types: vec![kind("Pit", 200_000, false), kind("Forge", 400_000, true)],
+        ..IndustryRules::default()
+    }
+}
+
+/// A game with costs, whose company has `cash` to begin with.
+fn game(cash: f64, rules: IndustryRules) -> Window {
+    let plain = session();
+    let mut own = *plain.rules();
+    own.company.initial_cash = cash;
+    let places = plain.places().to_vec();
+    let session = Session::from_map(plain.world().clone(), 1840, own)
+        .and_then(|one| one.with_places(places))
+        .and_then(|one| one.with_objective(plain.objective().expect("one").clone()))
+        .and_then(|one| one.with_prices(Prices::new(50_000.0, Vec::new())))
+        .and_then(|one| one.with_freight(ore()))
+        .and_then(|one| one.with_industry(rules))
+        .expect("a map start");
+    let mut window = over(session);
+    window.click_control(Control::Start, 50);
+    window
+}
+
+fn grouped(thousands: i64) -> String {
+    match thousands / 1_000 {
+        0 => format!("{thousands}"),
+        whole => format!("{whole},{:03}", thousands % 1_000),
+    }
+}
+
+fn has(window: &Window, control: Control) -> bool {
+    window.chrome.rect_of(control).is_some()
+}
+
+fn within(window: &Window, rect: Rect) {
+    let v = window.chrome.viewport();
+    assert!(rect.x >= 0 && rect.right() <= i64::from(WIDTH), "{rect:?}");
+    assert!(
+        rect.y >= v.y && rect.bottom() <= i64::from(HEIGHT),
+        "{rect:?}"
+    );
+}
+
+fn card(window: &Window) -> rt3play::railway::IndustryCard {
+    let railway = window.host.railway();
+    railway.site.or(railway.works).expect("a sheet")
+}
+
+#[test]
+fn pointing_at_an_industry_says_what_it_is_and_what_it_costs() {
+    let mut window = game(1_000_000.0, kinds());
+    window.host.advance(50 * 12);
+    let at = pixel(&mut window, PIT_AT);
+    window.poll(&pointer(Some(at), false, 0.0, 100));
+    let note = window.host.tool_panel().note;
+    let one = window.host.session().industry(PIT).expect("the pit");
+    assert_eq!(note[0], "Pit");
+    assert_eq!(note[1], "Makes ore");
+    assert!(note[2].starts_with("Last year it earned $"), "{note:?}");
+    let price = grouped(one.price.expect("for sale") / 1_000);
+    assert_eq!(note[3], format!("Nobody owns it; for sale at ${price}K"));
+    let rect = window
+        .chrome
+        .pointer_note_rect()
+        .expect("beside the pointer");
+    within(&window, rect);
+    let with = window.frame();
+    let aside = pixel_in(&window, FREE);
+    window.poll(&pointer(Some(aside), false, 0.0, 200));
+    assert!(window.host.tool_panel().note.is_empty());
+    assert_ne!(window.frame().rgba, with.rgba);
+    // Another tool is about something else.
+    window.click_control(Control::Tool(Tool::Track), 300);
+    window.poll(&pointer(Some(at), false, 0.0, 400));
+    assert!(window.host.tool_panel().note.is_empty());
+}
+
+#[test]
+fn an_industry_is_bought_and_sold_after_a_question_each() {
+    let mut window = game(10_000_000.0, kinds());
+    window.host.advance(50 * 12);
+    let at = pixel(&mut window, PIT_AT);
+    window.click(at, 100);
+    settle(&mut window, 200);
+    within(&window, window.chrome.industry_rect().expect("the sheet"));
+    let sheet = card(&window);
+    assert_eq!(sheet.title, "Pit near Westville");
+    assert_eq!(sheet.deal.as_deref(), Some("Buy"));
+    window.click_control(Control::Deal, 300);
+    settle(&mut window, 400);
+    within(
+        &window,
+        window.chrome.industry_rect().expect("the question"),
+    );
+    let price = window.host.session().check_buy_industry(PIT).unwrap();
+    let left = 10_000_000 - price;
+    let asked = card(&window).question;
+    assert_eq!(asked[0], "Buy the pit?");
+    let money = format!(
+        "It costs ${}K. You have $10,000K, and then ${}K.",
+        grouped(price / 1_000),
+        grouped(left / 1_000)
+    );
+    assert_eq!(asked[1], money);
+    // Not now goes back to the sheet, and closes that.
+    window.click_control(Control::LeaveDeal, 500);
+    settle(&mut window, 550);
+    assert!(has(&window, Control::Deal));
+    window.click_control(Control::LeaveDeal, 600);
+    settle(&mut window, 650);
+    assert!(window.chrome.industry_rect().is_none());
+    assert_eq!(window.host.orders().len(), 0, "asked, and not bought");
+
+    window.click(at, 1_000);
+    window.click_control(Control::Deal, 1_100);
+    window.click_control(Control::DealNow, 1_200);
+    settle(&mut window, 1_300);
+    let buy = SessionOrder::BuyIndustry { works: PIT };
+    assert_eq!(window.host.orders()[0].order, buy);
+    assert_eq!(window.host.session().player().cash, left as f64);
+    assert_eq!(window.chrome.banner(), Some("It is yours"));
+    let sheet = card(&window);
+    assert_eq!(sheet.deal.as_deref(), Some("Sell"));
+    window.click_control(Control::Deal, 1_400);
+    window.click_control(Control::DealNow, 1_500);
+    settle(&mut window, 1_600);
+    let session = window.host.session();
+    assert_eq!(session.player().cash, (left + price / 2) as f64);
+    assert_eq!(session.industries_owned(), 0);
+}
+
+#[test]
+fn a_new_industry_is_chosen_from_the_list_and_placed_after_a_question() {
+    let mut window = game(1_000_000.0, kinds());
+    window.click_control(Control::Tool(Tool::Station), 100);
+    window.click_control(Control::OtherBuildings, 200);
+    settle(&mut window, 250);
+    let row = rect_of(&window.chrome, Control::PickIndustry(0));
+    within(&window, row);
+    let rows = window.host.railway().industries;
+    assert_eq!(rows.len(), 1, "a pit is not built");
+    assert_eq!(rows[0].label, "Forge");
+    assert_eq!(rows[0].trade, "Makes tools from ore");
+    window.click_control(Control::PickIndustry(0), 300);
+    assert_eq!(window.host.siting(), Some("Forge"));
+    let at = pixel(&mut window, FREE);
+    window.poll(&pointer(Some(at), false, 0.0, 400));
+    let panel = window.host.tool_panel();
+    assert_eq!(panel.lines[0], "Forge");
+    assert_eq!(panel.cost.as_deref(), Some("$400K"));
+    assert_eq!(panel.notice, None);
+    window.click(at, 500);
+    settle(&mut window, 600);
+    assert_eq!(window.host.orders().len(), 0, "it asks first");
+    let asked = card(&window);
+    assert_eq!(asked.title, "Build a forge here?");
+    let money = "You have $1,000K, and then $600K.";
+    assert_eq!(asked.lines[..2], ["It costs $400K.", money]);
+    within(
+        &window,
+        window.chrome.industry_rect().expect("the question"),
+    );
+    window.click_control(Control::LeaveDeal, 700);
+    settle(&mut window, 750);
+    assert!(window.chrome.industry_rect().is_none());
+    assert_eq!(window.host.siting(), Some("Forge"), "another place will do");
+    window.click(at, 1_200);
+    window.click_control(Control::DealNow, 1_300);
+    settle(&mut window, 1_400);
+    let session = window.host.session();
+    assert_eq!(session.player().cash, 600_000.0);
+    let built = &session.built_industries()[0];
+    assert_eq!(built.kind, "Forge");
+    assert!(distance(built.at, FREE) < 20.0, "{:?}", built.at);
+    assert_eq!(window.chrome.banner(), Some("It is built, and yours"));
+
+    // The place is taken now, and the note says so.
+    window.poll(&pointer(Some(at), false, 0.0, 1_500));
+    let panel = window.host.tool_panel();
+    assert_eq!(panel.notice.as_deref(), Some("A building is in the way"));
+    window.click(at, 1_600);
+    assert!(window.chrome.industry_rect().is_none(), "nothing to ask");
+    // The small station's button goes back to stations.
+    window.click_control(Control::PlaceStations, 1_700);
+    assert_eq!(window.host.siting(), None);
+    settle(&mut window, 1_800);
+    assert!(has(&window, Control::Only(Only::SmallStation)));
+}
+
+#[test]
+fn what_cannot_be_paid_or_is_forbidden_says_so_and_what_to_do() {
+    let mut window = game(100_000.0, kinds());
+    let at = pixel(&mut window, PIT_AT);
+    window.click(at, 100);
+    settle(&mut window, 200);
+    let sheet = card(&window);
+    assert_eq!(sheet.deal, None, "it cannot be bought");
+    let last = sheet.lines.last().expect("a reason");
+    assert!(last.contains("and you have $100K"), "{last}");
+    assert!(last.contains("let a train earn first"), "{last}");
+    window.click_control(Control::LeaveDeal, 250);
+    window.click_control(Control::Tool(Tool::Station), 300);
+    window.click_control(Control::OtherBuildings, 400);
+    window.click_control(Control::PickIndustry(0), 500);
+    let free = pixel(&mut window, FREE);
+    window.poll(&pointer(Some(free), false, 0.0, 600));
+    let panel = window.host.tool_panel();
+    let notice = panel.notice.expect("refused");
+    assert_eq!(notice, "It costs $400K, and you have $100K");
+    window.click(free, 700);
+    assert_eq!(window.host.orders().len(), 0);
+
+    let barred = IndustryRules {
+        bars_building: true,
+        bars_buying: true,
+        ..kinds()
+    };
+    let mut window = game(1_000_000.0, barred);
+    let at = pixel(&mut window, PIT_AT);
+    window.click(at, 100);
+    settle(&mut window, 200);
+    let sheet = card(&window);
+    let last = sheet.lines.last().expect("a reason");
+    assert!(last.starts_with("No company may buy industry"), "{last}");
+    window.click_control(Control::Tool(Tool::Station), 300);
+    window.click_control(Control::OtherBuildings, 400);
+    settle(&mut window, 500);
+    assert!(!has(&window, Control::PickIndustry(0)));
+    let said = window.host.railway().no_industries.expect("a reason");
+    assert!(said.starts_with("No company may build industry"), "{said}");
+}
+
+#[test]
+fn a_game_without_industry_has_the_button_closed() {
+    let mut window = over(session().with_freight(ore()).expect("freight"));
+    window.click_control(Control::Start, 50);
+    let at = pixel(&mut window, PIT_AT);
+    window.poll(&pointer(Some(at), false, 0.0, 100));
+    assert!(window.host.tool_panel().note.is_empty());
+    window.click(at, 200);
+    assert!(window.chrome.industry_rect().is_none());
+    window.click_control(Control::Tool(Tool::Station), 300);
+    assert!(!has(&window, Control::OtherBuildings));
+    let closed = Control::Closed(rt3play::chrome::Closed::OtherBuilding);
+    assert!(has(&window, closed));
+}
+
+/// Writes a private picture when `RT3_INDUSTRY_SHOTS` names a directory.
+fn shot(window: &mut Window, name: &str) {
+    if let Some(dir) = std::env::var_os("RT3_INDUSTRY_SHOTS") {
+        std::fs::create_dir_all(&dir).expect("a directory");
+        let path = std::path::Path::new(&dir).join(format!("{name}.png"));
+        std::fs::write(path, raster2d::png(&window.frame())).expect("written");
+    }
+}
+
+/// The pixel over a place, with the view on it: hills move it far on the screen.
+fn on_the_ground(window: &mut Window, at: [f64; 2]) -> (f32, f32) {
+    use rt3play::Ground;
+    window.host.look_at(at);
+    let v = window.chrome.viewport();
+    let ground = window.host.ground().expect("ground");
+    let pixels = (0..v.h).step_by(5);
+    let pixels = pixels.flat_map(|y| (0..v.w).step_by(8).map(move |x| (x, y)));
+    pixels
+        .filter_map(|(x, y)| {
+            let away = distance(ground.world(x as f64, y as f64)?, at);
+            Some((away, ((x + v.x) as f32, (y + v.y) as f32)))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .expect("in view")
+        .1
+}
+
+/// *Germantown* with the mouse: an industry by Columbus is bought, a factory is
+/// built, both work for a year, and the pair opens to the same state.
+#[test]
+fn germantown_sells_an_industry_and_takes_a_new_one() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping Germantown");
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("rt3play-industry-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("a directory");
+    let _ = rt3ctl::session_cmd::run(rt3ctl::session_cmd::SessionCommand {
+        checkpoint: dir.join("session.json"),
+        log: dir.join("orders.jsonl"),
+        path: Some(home),
+        json: false,
+        action: rt3ctl::session_cmd::Action::InitMap {
+            map: "Germantown".to_string(),
+            months: 600,
+            seed: 7,
+            costs: true,
+        },
+    });
+    let mut window = Installed::resume(&dir, WIDTH, HEIGHT).expect("the installation");
+    let session = window.host.session();
+    // What earned most of what it costs, and can be paid.
+    let cash = session.player().cash;
+    let best = session
+        .industries()
+        .into_iter()
+        .filter(|one| one.price.is_some_and(|price| (price as f64) < cash / 3.0))
+        .max_by(|a, b| {
+            let part = |one: &engine::session::IndustryView| {
+                one.last_year() / one.price.unwrap_or(1) as f64
+            };
+            part(a).total_cmp(&part(b))
+        })
+        .expect("one for sale");
+    let at = on_the_ground(&mut window, best.at);
+    window.poll(&pointer(Some(at), false, 0.0, 100));
+    let note = window.host.tool_panel().note;
+    assert_eq!(note[0], best.label);
+    assert!(note[2].starts_with("Last year it earned $"), "{note:?}");
+    shot(&mut window, "pointing");
+    window.click(at, 200);
+    settle(&mut window, 300);
+    shot(&mut window, "sheet");
+    window.click_control(Control::Deal, 400);
+    settle(&mut window, 500);
+    shot(&mut window, "purchase");
+    window.click_control(Control::DealNow, 600);
+    settle(&mut window, 700);
+    assert_eq!(window.host.session().industries_owned(), 1);
+    window.click_control(Control::LeaveDeal, 800);
+
+    window.click_control(Control::Tool(Tool::Station), 1_000);
+    window.click_control(Control::OtherBuildings, 1_100);
+    settle(&mut window, 1_200);
+    shot(&mut window, "list");
+    window.click_control(Control::Expand(true), 1_300);
+    settle(&mut window, 1_400);
+    shot(&mut window, "list-tall");
+    let rows = window.host.railway().industries;
+    let mill = rows.iter().position(|row| row.kind == "Textile Mill");
+    let mill = mill.expect("the guide's mill");
+    assert_eq!(rows[mill].price.as_deref(), Some("$1,200K"));
+    assert!(
+        !rows.iter().any(|row| row.kind == "Steel Mill"),
+        "from 1856"
+    );
+    while !has(&window, Control::PickIndustry(mill)) {
+        window.click_control(Control::Scroll(1), 1_500);
+        settle(&mut window, 1_600);
+    }
+    window.click_control(Control::PickIndustry(mill), 1_700);
+    settle(&mut window, 1_800);
+    // A free place in view, by what the session accepts.
+    let free = {
+        use rt3play::Ground;
+        let v = window.chrome.viewport();
+        let ground = window.host.ground().expect("ground");
+        let session = window.host.session();
+        (100..v.h - 60)
+            .step_by(8)
+            .flat_map(|y| (150..v.w - 150).step_by(8).map(move |x| (x, y)))
+            .find_map(|(x, y)| {
+                let at = ground.world(x as f64, y as f64)?;
+                let fits = session.check_build_industry("Textile Mill", at, 0.0);
+                fits.ok()?;
+                Some(((x + v.x) as f32, (y + v.y) as f32))
+            })
+            .expect("a place in view")
+    };
+    window.poll(&pointer(Some(free), false, 0.0, 1_900));
+    shot(&mut window, "placing");
+    window.click(free, 2_000);
+    settle(&mut window, 2_100);
+    shot(&mut window, "building");
+    let cash = window.host.session().player().cash;
+    window.click_control(Control::DealNow, 2_200);
+    let session = window.host.session();
+    assert_eq!(session.player().cash, cash - 1_200_000.0);
+    assert_eq!(session.industries_owned(), 2);
+
+    window.host.advance(30 * 13);
+    let earned = window.host.session().industry_profit(false).unwrap();
+    assert_ne!(earned, 0.0);
+    window.click_control(Control::Tool(Tool::Select), 2_300);
+    let at = on_the_ground(&mut window, best.at);
+    window.click(at, 2_400);
+    settle(&mut window, 2_500);
+    shot(&mut window, "owned");
+    window.host.save().expect("kept");
+    let digest = window.host.session().state_digest();
+    drop(window);
+    let window = Installed::resume(&dir, WIDTH, HEIGHT).expect("the installation");
+    assert_eq!(window.host.session().state_digest(), digest);
+    drop(window);
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -63,6 +63,7 @@ pub enum What {
     BookValue(i64),
     Revenue(i64),
     Profit(i64),
+    IndustryProfit(i64),
     Loads {
         count: i64,
         now: i64,
@@ -546,6 +547,7 @@ fn sum(one: &Standing, session: &Session) -> Option<Sum> {
         Measure::CompanyCash => money("company cash", What::Cash(target)),
         Measure::CompanyRevenue(_) => money("revenue", What::Revenue(target)),
         Measure::CompanyProfit(_) => money("profit", What::Profit(target)),
+        Measure::CompanyIndustryProfit(_) => money("industry profit", What::IndustryProfit(target)),
         _ => return None,
     })
 }

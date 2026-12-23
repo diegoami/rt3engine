@@ -68,7 +68,7 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 17] = [
+const BOOT_FIELDS: [&str; 18] = [
     "save",
     "save_sha256",
     "map",
@@ -79,6 +79,7 @@ const BOOT_FIELDS: [&str; 17] = [
     "freight",
     "trains",
     "territories",
+    "industry",
     "months",
     "seed",
     "stations",
@@ -87,6 +88,10 @@ const BOOT_FIELDS: [&str; 17] = [
     "saved_position",
     "saved_position_basis",
 ];
+
+/// The facts a new game of *Go West!* is judged by. Later ones are about what it
+/// does not have, and would only change its digests.
+const FIRST_SCENARIO_RULES: u32 = 4;
 
 /// The log format's name, in the header line that opens every log.
 const LOG_FORMAT: &str = "rt3ctl-session-log";
@@ -185,6 +190,8 @@ pub enum Refusal {
     RetireRefused(String),
     /// The engine refused a `BuyAccess`.
     AccessRefused(String),
+    /// The engine refused an order for an industry.
+    IndustryRefused(String),
     /// The engine refused a `BuildStation`.
     StationRefused(String),
     /// Anything else (a file that cannot be written, a held lock); worded for
@@ -208,6 +215,7 @@ impl fmt::Display for Refusal {
             Refusal::UndoRefused(detail) => ("UndoRefused", detail),
             Refusal::RetireRefused(detail) => ("RetireRefused", detail),
             Refusal::AccessRefused(detail) => ("AccessRefused", detail),
+            Refusal::IndustryRefused(detail) => ("IndustryRefused", detail),
             Refusal::StationRefused(detail) => ("StationRefused", detail),
             Refusal::Failed(detail) => return f.write_str(detail),
         };
@@ -603,7 +611,8 @@ enum BootSource {
     /// one judged by the map's own rules, with the facts of that version.
     /// With `bridges`, track over water is a bridge, and with `freight` trains
     /// carry the map's. With `trains` a purchase adds a train, and with
-    /// `territories` the company builds where it has the rights.
+    /// `territories` the company builds where it has the rights. With `industry`
+    /// it can own the map's and build its own.
     Map {
         name: String,
         sha256: String,
@@ -613,6 +622,7 @@ enum BootSource {
         freight: bool,
         trains: Option<u32>,
         territories: bool,
+        industry: bool,
     },
 }
 
@@ -693,6 +703,7 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
             freight,
             trains,
             territories,
+            industry,
         } => {
             value["boot"]["map"] = json!(name);
             value["boot"]["map_sha256"] = json!(sha256);
@@ -719,6 +730,10 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
             // Absent where the company builds anywhere.
             if *territories {
                 value["boot"]["territories"] = json!(engine::territory::TERRITORIES_VERSION);
+            }
+            // Absent where nobody owns an industry.
+            if *industry {
+                value["boot"]["industry"] = json!(engine::industry::INDUSTRY_VERSION);
             }
         }
     }
@@ -900,11 +915,12 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 "freight",
                 "trains",
                 "territories",
+                "industry",
             ];
             if map_only.iter().any(|field| boot.contains_key(*field)) {
                 return Err(corrupt(format!(
-                    "{what} has a map digest, costs, rules, bridges, freight, trains or \
-                     territories and no map"
+                    "{what} has a map digest, costs, rules, bridges, freight, trains, \
+                     territories or industry and no map"
                 )));
             }
             BootSource::Save {
@@ -956,6 +972,8 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                     u64::from(engine::territory::TERRITORIES_VERSION),
                 )?
                 .is_some(),
+                industry: versioned("industry", u64::from(engine::industry::INDUSTRY_VERSION))?
+                    .is_some(),
             }
         }
         _ => {
@@ -1081,6 +1099,13 @@ fn order_json(order: &SessionOrder) -> Value {
         SessionOrder::BuyAccess { territory } => {
             json!({"buy-access": {"territory": territory}})
         }
+        SessionOrder::BuyIndustry { works } => json!({"buy-industry": {"works": works}}),
+        SessionOrder::SellIndustry { works } => json!({"sell-industry": {"works": works}}),
+        SessionOrder::BuildIndustry { kind, at, heading } => json!({"build-industry": {
+            "at": [at[0], at[1]],
+            "heading": heading,
+            "kind": kind,
+        }}),
         SessionOrder::BuildStationOnTrack { path, at, flipped } => {
             json!({"build-station-on-track": {
                 "at": [at[0], at[1]],
@@ -1131,6 +1156,14 @@ fn whole<T: TryFrom<u64>>(value: &Value, what: &str) -> Result<T, String> {
         .as_u64()
         .and_then(|number| T::try_from(number).ok())
         .ok_or_else(|| format!("bad {what} {value}"))
+}
+
+/// The place of a building in an order.
+fn point(at: &Value) -> Result<[f64; 2], String> {
+    match at.as_array().map(Vec::as_slice) {
+        Some([x, z]) => Ok([coordinate(x)?, coordinate(z)?]),
+        _ => Err(format!("bad point {at} (an array of two coordinates)")),
+    }
 }
 
 /// A coordinate: a JSON number written as a float (with a fraction or an
@@ -1321,6 +1354,29 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                 territory: whole(territory, "territory")?,
             })
         }
+        "buy-industry" | "sell-industry" => {
+            let [works] = members(fields, &["works"], name)?[..] else {
+                unreachable!("one member")
+            };
+            let works = whole(works, "works")?;
+            Ok(match name.as_str() {
+                "buy-industry" => SessionOrder::BuyIndustry { works },
+                _ => SessionOrder::SellIndustry { works },
+            })
+        }
+        "build-industry" => {
+            let [at, heading, kind] = members(fields, &["at", "heading", "kind"], name)?[..] else {
+                unreachable!("three members")
+            };
+            Ok(SessionOrder::BuildIndustry {
+                kind: kind
+                    .as_str()
+                    .ok_or_else(|| format!("bad kind {kind}"))?
+                    .to_string(),
+                at: point(at)?,
+                heading: coordinate(heading)?,
+            })
+        }
         "remove-last-build" => {
             members(fields, &[], "remove-last-build")?;
             Ok(SessionOrder::RemoveLastBuild)
@@ -1329,14 +1385,7 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
             let [at, flipped, path] = members(fields, &["at", "flipped", "path"], name)?[..] else {
                 unreachable!("three members")
             };
-            let at = match at.as_array().map(Vec::as_slice) {
-                Some([x, z]) => [coordinate(x)?, coordinate(z)?],
-                _ => {
-                    return Err(format!(
-                        "bad station point {at} (an array of two coordinates)"
-                    ))
-                }
-            };
+            let at = point(at)?;
             Ok(SessionOrder::BuildStationOnTrack {
                 path: path
                     .as_u64()
@@ -1352,14 +1401,7 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
             let [at, heading] = members(fields, &["at", "heading"], name)?[..] else {
                 unreachable!("two members")
             };
-            let at = match at.as_array().map(Vec::as_slice) {
-                Some([x, z]) => [coordinate(x)?, coordinate(z)?],
-                _ => {
-                    return Err(format!(
-                        "bad station point {at} (an array of two coordinates)"
-                    ))
-                }
-            };
+            let at = point(at)?;
             let heading = coordinate(heading)?;
             Ok(if name == "build-station" {
                 SessionOrder::BuildStation { at, heading }
@@ -1740,6 +1782,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
             freight,
             trains,
             territories,
+            industry,
         } => {
             let bytes = read_map(&root, name)?;
             let digest = digest_hex(&bytes);
@@ -1762,6 +1805,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
                     freight: *freight,
                     trains: *trains,
                     territories: *territories,
+                    industry: *industry,
                 },
             )
             .map_err(|failure| match failure {
@@ -1985,11 +2029,16 @@ fn new_map_game(
             name: map.to_string(),
             sha256: digest_hex(&bytes),
             costs,
-            rules: own_rules.then_some(engine::session::RULES_VERSION),
+            rules: own_rules.then_some(if whole {
+                engine::session::RULES_VERSION
+            } else {
+                FIRST_SCENARIO_RULES
+            }),
             bridges: true,
             freight: whole,
             trains: whole.then_some(engine::session::TRAINS_VERSION),
             territories: whole,
+            industry: whole,
         },
         inputs: BootInputs {
             months,
@@ -2118,6 +2167,9 @@ fn order_refusal(refusal: OrderRefusal) -> Refusal {
         OrderRefusal::Buy(refusal) => Refusal::BuyRefused(format!("{refusal:?}")),
         OrderRefusal::Undo(refusal) => Refusal::UndoRefused(format!("{refusal:?}")),
         OrderRefusal::Retire(refusal) => Refusal::RetireRefused(format!("{refusal:?}")),
+        OrderRefusal::Industry(refusal) => {
+            Refusal::IndustryRefused(format!("{}: {refusal:?}", refusal.name()))
+        }
         OrderRefusal::Access(refusal) => Refusal::AccessRefused(format!("{refusal:?}")),
         OrderRefusal::Station(refusal) => Refusal::StationRefused(format!("{refusal:?}")),
     }
@@ -2980,6 +3032,13 @@ mod tests {
             SessionOrder::RemoveLastBuild,
             SessionOrder::RetireTrain { train: 3 },
             SessionOrder::BuyAccess { territory: 2 },
+            SessionOrder::BuyIndustry { works: 41 },
+            SessionOrder::SellIndustry { works: 41 },
+            SessionOrder::BuildIndustry {
+                kind: "Textile Mill".to_string(),
+                at: [0.1 + 0.2, 1200.0],
+                heading: -0.5,
+            },
             SessionOrder::BuildStation {
                 at: [0.1 + 0.2, 1e21],
                 heading: -2.5,
@@ -3157,6 +3216,22 @@ mod tests {
             (
                 SessionOrder::BuyAccess { territory: 2 },
                 r#"{"buy-access":{"territory":2}}"#,
+            ),
+            (
+                SessionOrder::BuyIndustry { works: 41 },
+                r#"{"buy-industry":{"works":41}}"#,
+            ),
+            (
+                SessionOrder::SellIndustry { works: 41 },
+                r#"{"sell-industry":{"works":41}}"#,
+            ),
+            (
+                SessionOrder::BuildIndustry {
+                    kind: "FarmCattle".to_string(),
+                    at: [10.0, 20.5],
+                    heading: 0.0,
+                },
+                r#"{"build-industry":{"at":[10.0,20.5],"heading":0.0,"kind":"FarmCattle"}}"#,
             ),
             (
                 SessionOrder::SetHorizon { months: None },

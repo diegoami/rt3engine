@@ -1,0 +1,542 @@
+//! Industry in the window (#393, `docs/evidence/industry-ownership-v1.md`):
+//! which one the pointer is on and what is said of it, the one being looked at,
+//! and the place and the question of a new one.
+
+use client_core::input::{Gesture, InputEvent};
+use client_core::scene::{BuildingKind, Extent, FootprintInput, Orientation};
+use client_core::{Tool, WorldPoint};
+use engine::industry::{IndustryRefusal, BUILT_WORKS_BASE};
+use engine::session::{IndustryView, SessionOrder, Trade};
+use engine::site::rectangle;
+use engine::track::distance;
+use raster2d::Frame;
+
+use super::{money, spoken, ActionError, SessionHost};
+use crate::chrome::Activity;
+use crate::railway::{IndustryCard, IndustryRow};
+use crate::{overlay, words};
+
+/// Where an industry of the map stands, which does not change.
+#[derive(Debug, Clone)]
+pub(super) struct Spot {
+    works: usize,
+    at: WorldPoint,
+    heading: f64,
+    half: [f64; 2],
+    model: String,
+    built: bool,
+}
+
+/// What the player is doing with industry.
+#[derive(Debug, Default)]
+pub(super) struct Dealing {
+    /// The industry looked at, by its number.
+    chosen: Option<usize>,
+    /// The type being placed with the station pane's dial and the pointer, and
+    /// the place its question is about.
+    siting: Option<String>,
+    site: Option<WorldPoint>,
+    /// The industries of the map, and for how many buildings they were read.
+    spots: Vec<Spot>,
+    read_for: Option<usize>,
+}
+
+/// Names in a row: "wool, corn or coal".
+fn listed(names: &[String], last: &str) -> String {
+    match names.split_last() {
+        None => String::new(),
+        Some((one, [])) => one.to_lowercase(),
+        Some((one, more)) => format!("{} {last} {one}", more.join(", ")).to_lowercase(),
+    }
+}
+
+/// What an industry makes and takes in, in a sentence without its stop.
+fn trade(trade: &Trade) -> String {
+    let makes = listed(&trade.makes, "and");
+    let ways: Vec<String> = trade.ways.iter().map(|way| listed(way, "and")).collect();
+    match (makes.is_empty(), ways.is_empty()) {
+        (false, false) if trade.unaided => {
+            format!("Makes {makes}, and more with {}", listed(&ways, "or"))
+        }
+        (false, false) => format!("Makes {makes} from {}", listed(&ways, "or")),
+        (false, true) => format!("Makes {makes}"),
+        (true, false) => format!("Takes in {}", listed(&ways, "and")),
+        (true, true) => "Does nothing this year".to_string(),
+    }
+}
+
+/// A year's result in words.
+fn result(profit: f64) -> String {
+    if profit < 0.0 {
+        format!("lost {}", money(-profit))
+    } else {
+        format!("earned {}", money(profit))
+    }
+}
+
+impl SessionHost {
+    /// Reads where the industries stand again when one was built.
+    pub(super) fn read_industries(&mut self) {
+        let Some(rules) = self.session.industry_rules() else {
+            return;
+        };
+        let built = self.session.built_industries();
+        if self.dealing.read_for == Some(built.len()) {
+            return;
+        }
+        let spot = |one: IndustryView| {
+            let kind = rules.get(&one.kind)?;
+            let own = built.iter().find(|own| own.works == one.works);
+            Some(Spot {
+                works: one.works,
+                at: one.at,
+                heading: own.map_or(0.0, |own| own.heading),
+                half: kind.half,
+                model: kind.model.clone(),
+                built: own.is_some(),
+            })
+        };
+        let spots = self.session.industries().into_iter().filter_map(spot);
+        self.dealing.spots = spots.collect();
+        self.dealing.read_for = Some(built.len());
+    }
+
+    /// The map's own industries as the scene draws them, each with its model's
+    /// name. One the company built is on the track site already.
+    pub(super) fn industry_footprints(&self) -> Vec<(FootprintInput, &str)> {
+        let own = self.dealing.spots.iter().filter(|spot| !spot.built);
+        own.map(|spot| {
+            let footprint = FootprintInput {
+                slot: BUILT_WORKS_BASE + spot.works,
+                kind: BuildingKind::Building,
+                centre: spot.at,
+                heading: spot.heading,
+                half_extent: spot.half,
+                orientation: Orientation::Declared,
+                extent: Extent::Declared,
+            };
+            (footprint, spot.model.as_str())
+        })
+        .collect()
+    }
+
+    /// The industry at a place of the ground.
+    fn industry_at(&self, at: WorldPoint) -> Option<&Spot> {
+        let near = |spot: &&Spot| distance(spot.at, at) <= spot.half[0].max(spot.half[1]);
+        let away = |spot: &&Spot| distance(spot.at, at);
+        let spots = self.dealing.spots.iter().filter(near);
+        spots.min_by(|a, b| away(a).total_cmp(&away(b)))
+    }
+
+    /// The industry under the pointer, where nothing is being built.
+    pub fn pointed_industry(&self) -> Option<usize> {
+        if self.core.tool() != Tool::Select {
+            return None;
+        }
+        Some(self.industry_at(self.pointer?)?.works)
+    }
+
+    /// Whether the station pane is placing an industry, and of which type.
+    pub fn siting(&self) -> Option<&str> {
+        self.dealing.siting.as_deref()
+    }
+
+    /// Where an industry of the map stands, by its number.
+    pub fn industry_place(&self, works: usize) -> Option<WorldPoint> {
+        let mut spots = self.dealing.spots.iter();
+        Some(spots.find(|spot| spot.works == works)?.at)
+    }
+
+    /// Starts to place an industry of a type: the pointer shows where it would
+    /// stand and the dial turns it.
+    pub fn site_industry(&mut self, kind: &str) {
+        if self.core.tool() != Tool::Station {
+            self.select_tool(Tool::Station);
+        }
+        self.session_refusal = None;
+        self.dealing.siting = Some(kind.to_string());
+        self.dealing.site = None;
+    }
+
+    /// Goes back to placing stations.
+    pub fn leave_siting(&mut self) {
+        (self.dealing.siting, self.dealing.site) = (None, None);
+    }
+
+    /// Looks at an industry, or at none.
+    pub fn look_at_industry(&mut self, works: Option<usize>) {
+        self.dealing.chosen = works;
+    }
+
+    /// Takes an event of the pointer for industry: a click on one, where nothing
+    /// is being built, or on the place of a new one. `false` where the event is
+    /// for the rest of the window.
+    pub(super) fn deal(&mut self, event: &InputEvent) -> bool {
+        let selecting = self.core.tool() == Tool::Select && !self.dealing.spots.is_empty();
+        let siting = self.dealing.siting.is_some();
+        if !selecting && !siting {
+            return false;
+        }
+        let per_px = self.core.view().world_per_px();
+        let gesture = self.works_clicks.feed(event, per_px);
+        match gesture {
+            Some(Gesture::Click { world, .. }) if siting => {
+                let step = self.new_industry_at(world);
+                self.dealing.site = step.is_ok().then_some(world);
+                self.want_rights(step.err());
+            }
+            Some(Gesture::Click { world, .. }) => {
+                self.dealing.chosen = self.industry_at(world).map(|spot| spot.works);
+            }
+            Some(Gesture::Cancel) if siting => self.leave_siting(),
+            Some(Gesture::Cancel) => self.dealing.chosen = None,
+            _ => {}
+        }
+        // The camera is the core's in any case.
+        siting
+            && !matches!(
+                event,
+                InputEvent::Pan { .. } | InputEvent::Zoom { .. } | InputEvent::Turn { .. }
+            )
+    }
+
+    /// Keeps the territory an industry was refused in, so that its rights are
+    /// offered.
+    fn want_rights(&mut self, refusal: Option<IndustryRefusal>) {
+        if let Some(IndustryRefusal::NoRights(none)) = refusal {
+            self.wanted = none.price.map(|_| none.territory);
+        }
+    }
+
+    /// What the industry being placed would cost at a point.
+    fn new_industry_at(&self, at: WorldPoint) -> Result<i64, IndustryRefusal> {
+        let kind = self.dealing.siting.as_deref().unwrap_or_default();
+        self.session
+            .check_build_industry(kind, at, self.siting_heading())
+    }
+
+    fn siting_heading(&self) -> f64 {
+        self.core.station_site([0.0; 2]).heading
+    }
+
+    /// The territory whose rights the industry under the pointer would need.
+    pub(super) fn site_lacks(&self) -> Option<engine::territory::NoRights> {
+        self.dealing.siting.as_ref()?;
+        match self.new_industry_at(self.pointer?) {
+            Err(IndustryRefusal::NoRights(none)) => Some(none),
+            _ => None,
+        }
+    }
+
+    /// The Build button of the question: puts the industry up where it was
+    /// placed.
+    pub fn build_industry(&mut self) -> Result<(), ActionError> {
+        let (Some(kind), Some(at)) = (self.dealing.siting.clone(), self.dealing.site.take()) else {
+            return Ok(());
+        };
+        let heading = self.siting_heading();
+        self.order_industry(SessionOrder::BuildIndustry { kind, at, heading })
+    }
+
+    /// Takes the question about a place back.
+    pub fn leave_site(&mut self) {
+        self.dealing.site = None;
+    }
+
+    /// Buys the industry looked at, or sells it where it is the company's.
+    pub fn deal_in_industry(&mut self) -> Result<(), ActionError> {
+        let Some(works) = self.dealing.chosen else {
+            return Ok(());
+        };
+        let own = self
+            .session
+            .industry(works)
+            .is_some_and(|one| one.owned.is_some());
+        self.order_industry(if own {
+            SessionOrder::SellIndustry { works }
+        } else {
+            SessionOrder::BuyIndustry { works }
+        })
+    }
+
+    fn order_industry(&mut self, order: SessionOrder) -> Result<(), ActionError> {
+        self.flush()?;
+        self.apply(order)?;
+        self.core.forget_refusal();
+        (self.wanted, self.route_notice) = (None, None);
+        self.read_industries();
+        Ok(())
+    }
+
+    /// The types on the station pane's list.
+    pub(super) fn industry_rows(&self) -> Vec<IndustryRow> {
+        if self.core.tool() != Tool::Station {
+            return Vec::new();
+        }
+        let paid = self.session.prices().is_some();
+        let cash = self.session.player().cash;
+        let types = self.session.industries_to_build().into_iter();
+        types
+            .map(|one| IndustryRow {
+                kind: one.name.clone(),
+                label: one.label.clone(),
+                price: paid.then(|| money(one.cost as f64)),
+                payable: !paid || one.cost as f64 <= cash,
+                trade: trade(&self.session.recipe_of(&one.name)),
+            })
+            .collect()
+    }
+
+    /// Why that list is empty, where it is.
+    pub(super) fn no_industries(&self) -> Option<String> {
+        let rules = self.session.industry_rules()?;
+        if rules.bars_building {
+            let (reason, next) = words::industry(&IndustryRefusal::BuildingBarred);
+            return Some(format!("{reason}. {next}"));
+        }
+        self.session
+            .industries_to_build()
+            .is_empty()
+            .then(|| "There is no industry to build yet.".to_string())
+    }
+
+    /// What the pane says of an industry's money for a purchase or a sale: what
+    /// is left of the cash.
+    fn left(&self, by: f64) -> String {
+        let cash = self.session.player().cash;
+        format!("You have {}, and then {}.", money(cash), money(cash + by))
+    }
+
+    /// The question about the industry that was placed.
+    pub(super) fn industry_question(&self) -> Option<IndustryCard> {
+        let (kind, at) = (self.dealing.siting.as_deref()?, self.dealing.site?);
+        let one = self.session.industry_rules()?.get(kind)?;
+        let label = one.label.clone();
+        let mut lines = match self.new_industry_at(at) {
+            Ok(0) => vec!["It costs nothing in this game.".to_string()],
+            Ok(price) => vec![
+                format!("It costs {}.", money(price as f64)),
+                self.left(-price as f64),
+            ],
+            Err(refusal) => {
+                let (reason, next) = words::industry(&refusal);
+                return Some(IndustryCard {
+                    works: None,
+                    title: format!("{reason}."),
+                    lines: vec![next],
+                    ..IndustryCard::default()
+                });
+            }
+        };
+        if !self.served(at) {
+            lines.push("No station of yours reaches this place yet.".to_string());
+        }
+        Some(IndustryCard {
+            works: None,
+            title: format!("Build a {} here?", label.to_lowercase()),
+            lines,
+            deal: Some("Build".to_string()),
+            ..IndustryCard::default()
+        })
+    }
+
+    /// Whether a station sells from the cell of a place.
+    fn served(&self, at: WorldPoint) -> bool {
+        let Some(freight) = self.session.freight() else {
+            return false;
+        };
+        let [x, z] = at.map(|at| at / engine::freight::CELL_UNITS);
+        let cell = freight.map().ground.cell_at(x, z);
+        let stations = self.session.built_stations().iter();
+        cell.is_some_and(|cell| {
+            stations
+                .map(|station| freight.stop_cells(station.id))
+                .any(|cells| cells.contains(&cell))
+        })
+    }
+
+    /// Where an industry stands, in words.
+    fn near(&self, at: WorldPoint) -> String {
+        let away = |town: &&engine::session::Place| distance(town.at, at);
+        let towns = self.session.places().iter();
+        match towns.min_by(|a, b| away(a).total_cmp(&away(b))) {
+            Some(town) => format!(" near {}", town.name),
+            None => String::new(),
+        }
+    }
+
+    /// The industry looked at, as the window's sheet shows it.
+    pub(super) fn industry_card(&self) -> Option<IndustryCard> {
+        if self.core.tool() != Tool::Select {
+            return None;
+        }
+        let one = self.session.industry(self.dealing.chosen?)?;
+        let title = format!("{}{}", one.label, self.near(one.at));
+        let mut lines = vec![format!(
+            "{}, {:.0} loads a year at most.",
+            trade(&one.trade),
+            one.trade.capacity
+        )];
+        if one.upgraded {
+            lines.push("It was enlarged to twice its size.".to_string());
+        }
+        lines.push(self.accounts(&one));
+        let name = one.label.to_lowercase();
+        let mut card = IndustryCard {
+            works: Some(one.works),
+            title,
+            ..IndustryCard::default()
+        };
+        if let Some(paid) = one.owned {
+            lines.push(match self.session.prices() {
+                Some(_) => format!("It is yours. You paid {}.", money(paid)),
+                None => "It is yours.".to_string(),
+            });
+            let price = self.session.check_sell_industry(one.works).unwrap_or(0) as f64;
+            card.deal = Some("Sell".to_string());
+            card.question = vec![
+                format!("Sell the {name}?"),
+                match self.session.prices() {
+                    Some(_) => format!(
+                        "You get {}, half of what you paid. The other half is lost. {}",
+                        money(price),
+                        self.left(price)
+                    ),
+                    None => "You get nothing for it in this game.".to_string(),
+                },
+            ];
+        } else {
+            let price = one.price.map(|price| money(price as f64));
+            lines.push(match (&price, self.session.prices()) {
+                (None, _) => "Nobody can own it.".to_string(),
+                (Some(price), Some(_)) => format!("It is for sale at {price}."),
+                (Some(_), None) => "It is for sale, and free in this game.".to_string(),
+            });
+            match self.session.check_buy_industry(one.works) {
+                Ok(price) => {
+                    card.deal = Some("Buy".to_string());
+                    card.question = vec![
+                        format!("Buy the {name}?"),
+                        if price == 0 {
+                            "It costs nothing in this game.".to_string()
+                        } else {
+                            let left = self.left(-price as f64);
+                            format!("It costs {}. {left}", money(price as f64))
+                        },
+                        "What it earns or loses from now on is yours.".to_string(),
+                    ];
+                }
+                Err(IndustryRefusal::NotForSale { .. }) => {}
+                Err(refusal) => {
+                    let (reason, next) = words::industry(&refusal);
+                    lines.push(format!("{reason}. {next}").trim_end().to_string());
+                }
+            }
+        }
+        card.lines = lines;
+        Some(card)
+    }
+
+    /// The last years of an industry in a sentence.
+    fn accounts(&self, one: &IndustryView) -> String {
+        let year = self.session.date().map_or(0, |date| date.year as i32);
+        let past = (1..4)
+            .filter(|ago| year - ago >= one.books.built)
+            .map(|ago| {
+                format!(
+                    "{} in {}",
+                    result(one.books.profit(ago as usize)),
+                    year - ago
+                )
+            });
+        let past: Vec<String> = past.collect();
+        if past.is_empty() {
+            format!("New: it {} so far this year.", result(one.books.profit(0)))
+        } else {
+            format!("It {}.", past.join(", "))
+        }
+    }
+
+    /// The note beside the pointer on an industry: its name, its trade, whose it
+    /// is, what it earned last year and what it costs.
+    pub(super) fn industry_note(&self) -> Vec<String> {
+        let one = self.pointed_industry();
+        let Some(one) = one.and_then(|works| self.session.industry(works)) else {
+            return Vec::new();
+        };
+        let year = self.session.date().map_or(0, |date| date.year as i32);
+        let known = year > one.books.built;
+        let earned = if known {
+            format!("Last year it {}", result(one.last_year()))
+        } else {
+            format!("This year it {}", result(one.books.profit(0)))
+        };
+        let price = one.price.filter(|_| self.session.prices().is_some());
+        let whose = match (one.owned, price) {
+            (Some(_), _) => "Yours".to_string(),
+            (None, Some(price)) => format!("Nobody owns it; for sale at {}", money(price as f64)),
+            (None, None) if one.price.is_some() => "Nobody owns it; free in this game".to_string(),
+            (None, None) => "Nobody can own it".to_string(),
+        };
+        vec![one.label.clone(), trade(&one.trade), earned, whose]
+    }
+
+    /// What the station pane says while an industry is being placed.
+    pub(super) fn siting_panel(&self) -> Option<Activity> {
+        let kind = self.dealing.siting.as_deref()?;
+        let one = self.session.industry_rules()?.get(kind)?;
+        let mut lines = vec![one.label.clone(), trade(&self.session.recipe_of(kind))];
+        let refusal = match self.pointer {
+            Some(at) => self.new_industry_at(at).err(),
+            None => {
+                lines.push("Point at the map".to_string());
+                None
+            }
+        };
+        let (notice, next) = spoken(refusal.as_ref().map(words::industry));
+        Some(Activity {
+            lines,
+            notice,
+            next,
+            cost: self.session.prices().map(|_| money(one.cost as f64)),
+            hint: None,
+            note: Vec::new(),
+        })
+    }
+
+    /// Draws the industry being placed under the pointer, and a line round the
+    /// one looked at or pointed at.
+    pub(super) fn draw_industry(&self, frame: &mut Frame) {
+        let outline = |frame: &mut Frame, polygon: &[WorldPoint], colour| {
+            let corners: Vec<(f64, f64)> =
+                polygon.iter().filter_map(|at| self.screen(*at)).collect();
+            overlay::outline(frame, &corners, colour);
+        };
+        if let Some(kind) = self.dealing.siting.as_deref() {
+            let at = self.dealing.site.or(self.pointer);
+            let half = self
+                .session
+                .industry_rules()
+                .and_then(|rules| rules.get(kind));
+            if let (Some(at), Some(one)) = (at, half) {
+                let colour = match self.new_industry_at(at) {
+                    Ok(_) => overlay::OK,
+                    Err(_) => overlay::REFUSED,
+                };
+                let polygon = rectangle(at, self.siting_heading(), one.half);
+                outline(frame, &polygon, colour);
+            }
+            return;
+        }
+        if self.core.tool() != Tool::Select {
+            return;
+        }
+        let shown = [self.pointed_industry(), self.dealing.chosen];
+        for spot in &self.dealing.spots {
+            if shown.contains(&Some(spot.works)) {
+                let polygon = rectangle(spot.at, spot.heading, spot.half);
+                outline(frame, &polygon, overlay::JOIN);
+            }
+        }
+    }
+}

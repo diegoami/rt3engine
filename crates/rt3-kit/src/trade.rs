@@ -17,6 +17,10 @@ const TRADE_BYTES: usize = 0x4e1;
 /// Offsets inside the scenario object, which starts at the frame's tag.
 const ECONOMY_AT: usize = 0x2d;
 const DENSITY_AT: usize = 0xbe2;
+/// Two of the scenario's special conditions (`RT3.lng` 2551 and 2552, tested at
+/// `0x00509d80` and `0x004b6fe0`).
+const BARS_BUILDING_AT: usize = 0x4abf;
+const BARS_BUYING_AT: usize = 0x4ac3;
 const TRADE_LABEL_AT: usize = 0xfe7;
 const TRADE_COUNT_AT: usize = 0x1024;
 const TRADE_CAPACITY_AT: usize = 0x13d4;
@@ -50,6 +54,10 @@ pub struct ScenarioTrade {
     pub trades: Vec<Trade>,
     /// Every industry by behaviour name and whether the scenario has it.
     pub industries: Vec<(String, bool)>,
+    /// Companies may not build new industries.
+    pub bars_building: bool,
+    /// Companies may not buy the industries that stand.
+    pub bars_buying: bool,
 }
 
 impl ScenarioTrade {
@@ -111,6 +119,8 @@ pub fn read(bytes: &[u8]) -> Option<ScenarioTrade> {
         density,
         trades,
         industries: industries(bytes)?,
+        bars_building: u32_at(object, BARS_BUILDING_AT)? != 0,
+        bars_buying: u32_at(object, BARS_BUYING_AT)? != 0,
     })
 }
 
@@ -188,6 +198,7 @@ mod tests {
         put(object, 0, &0x32c8u32.to_le_bytes());
         put(object, ECONOMY_AT, &3u32.to_le_bytes());
         put(object, DENSITY_AT, &0.9f32.to_le_bytes());
+        put(object, BARS_BUYING_AT, &1u32.to_le_bytes());
         let slot = 2 * TRADE_BYTES;
         put(object, TRADE_LABEL_AT + slot, b"Great Lakes");
         put(object, TRADE_COUNT_AT + slot, &1u32.to_le_bytes());
@@ -216,6 +227,7 @@ mod tests {
         let bytes = file();
         let trade = read(&bytes).expect("trade");
         assert_eq!((trade.economy, trade.density), (3, 0.9));
+        assert_eq!((trade.bars_building, trade.bars_buying), (false, true));
         assert_eq!(trade.trades.len(), TRADE_SLOTS);
         let port = &trade.trades[2];
         assert_eq!((port.label.as_str(), port.capacity), ("Great Lakes", 4.0));
@@ -242,7 +254,7 @@ mod tests {
             eprintln!("RT3_HOME unset; skipping install-backed trade check");
             return;
         };
-        let mut read_maps = 0;
+        let (mut read_maps, mut barred) = (0, Vec::new());
         for entry in std::fs::read_dir(std::path::Path::new(&home).join("maps")).unwrap() {
             let path = entry.unwrap().path();
             if path
@@ -258,6 +270,11 @@ mod tests {
             let name = path.display();
             let trade = read(&bytes).unwrap_or_else(|| panic!("{name}: no trade"));
             assert!(trade.industries.len() >= 42, "{name}");
+            if trade.bars_building || trade.bars_buying {
+                assert!(trade.bars_building && trade.bars_buying, "{name}");
+                let stem = path.file_stem().unwrap_or_default();
+                barred.push(stem.to_string_lossy().into_owned());
+            }
             let grid = crate::terrain::read_framed(&bytes).unwrap();
             let tiles = crate::tiles::read(&bytes, &grid).unwrap();
             let owners = owners(&bytes, &tiles).unwrap_or_else(|| panic!("{name}: no owners"));
@@ -271,5 +288,7 @@ mod tests {
             read_maps += 1;
         }
         assert_eq!(read_maps, 40);
+        barred.sort();
+        assert_eq!(barred, ["Eastern China", "Greenland Growing", "War Effort"]);
     }
 }

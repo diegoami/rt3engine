@@ -166,7 +166,7 @@ formulas.
 
 - The town figure behind the five municipal weights.
 - The names of the two build and buy words rest on the corpus and on where
-  they are tested.
+  they are tested; #393 read both places ([industry-ownership-v1.md](industry-ownership-v1.md)).
 - The class names are ours.
 - Closed 2026-12-23 (#379): `BuildingType::size` is the `.bty` size word.
 

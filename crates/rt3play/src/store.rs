@@ -144,6 +144,14 @@ fn play(
         .footprints
         .iter()
         .map(|footprint| footprint.building_type.clone())
+        .chain(
+            opened
+                .session
+                .industry_rules()
+                .into_iter()
+                .flat_map(|rules| &rules.types)
+                .map(|one| one.model.clone()),
+        )
         .collect();
     // No installation, or one without the models: the declared geometry.
     let assets = root

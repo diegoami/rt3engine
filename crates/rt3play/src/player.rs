@@ -12,6 +12,9 @@
 //! - what a line would cost before it is laid (the Route button's way);
 //! - what each train brought on its last trips.
 //!
+//! - what an industry earned and costs, and what can be built (#393,
+//!   `player/works.rs`).
+//!
 //! It buys the one kind of train the window sells ([`first_train`]). A [`Style`]
 //! with another kind asks what the missing choice would be worth; that is no
 //! play a person can make in this version.
@@ -19,8 +22,11 @@
 //! The strategy, in short: lay the line that should pay its cost back soonest,
 //! put a train on it, repeat with what comes in; put more trains on track that
 //! has goods left; send trains that earn little elsewhere; keep money for what
-//! the goal asks as its date comes near; stop building where cash is the goal
+//! the goal asks as its date comes near; buy industry with what no line wants, and
+//! build what the goal asks for where too little is made; stop building where cash is the goal
 //! and a line could not pay for itself in time.
+
+mod works;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -28,10 +34,12 @@ use std::path::Path;
 use engine::bridge::SUSPENSION_YEAR;
 use engine::carriage::Goods;
 use engine::prices::Prices;
+use engine::rules::{Standing, Verdict};
 use engine::session::{Outcome, Session, SessionOrder, TimedOrder};
 use engine::territory::Way;
 use engine::track::{distance, TrackWorld, STATION_CATCHMENT, TERRAIN_CELL_UNITS};
-use rt3_kit::events::kind::Period;
+use rt3_kit::events::kind::{Measure, Period};
+use rt3_kit::events::scenario::{Comparison, Operand};
 use rt3ctl::session_cmd::{new_map_session, route_order};
 
 use crate::goal::{goal, Goal, Want, What};
@@ -72,7 +80,10 @@ pub struct Year {
     pub stations: usize,
     /// Brought in this year.
     pub loads: f64,
+    /// Of trains and of industry.
     pub revenue: f64,
+    /// Of the revenue, what the company's industry earned.
+    pub industry: f64,
     /// Running costs and upkeep of this year.
     pub costs: f64,
     /// Paid for track, stations and trains this year.
@@ -165,6 +176,12 @@ struct Player {
     seen: [u64; 2],
     /// What stations and track had cost at the last year's end.
     stood_at: f64,
+    /// The works it built, the cargo of the goal each is for, and since when; and
+    /// the towns with no room for more.
+    works: Vec<(usize, String, u64)>,
+    full: BTreeSet<usize>,
+    /// The towns whose works make for the goal, and the territory it counts in.
+    kept: BTreeMap<usize, i32>,
 }
 
 /// Plays a scenario of the installation from its first day.
@@ -302,6 +319,9 @@ impl Player {
             came: BTreeMap::new(),
             seen: [0; 2],
             stood_at: 0.0,
+            works: Vec::new(),
+            full: BTreeSet::new(),
+            kept: BTreeMap::new(),
         }
     }
 
@@ -341,16 +361,24 @@ impl Player {
             .map_or(self.start, |date| date.year as i32)
     }
 
-    /// Loads, revenue, costs and what was paid for assets, to date.
-    fn sums(&self) -> [f64; 4] {
+    /// Loads, revenue, costs, what was paid for assets, and the profit of industry, to
+    /// date.
+    fn sums(&self) -> [f64; 5] {
         let player = self.session.player();
         let loads = self.session.hauled(None, Period::LifeToDate);
         let assets = self.session.assets();
         let built = assets.book_value() - assets.cash;
-        [loads.unwrap_or(0.0), player.revenue, player.costs, built]
+        let industry = self.session.industry_profit(false).unwrap_or(0.0);
+        [
+            loads.unwrap_or(0.0),
+            player.revenue,
+            player.costs,
+            built,
+            industry,
+        ]
     }
 
-    fn close(&self, year: i32, from: [f64; 4], to: [f64; 4]) -> Year {
+    fn close(&self, year: i32, from: [f64; 5], to: [f64; 5]) -> Year {
         let session = &self.session;
         Year {
             year,
@@ -362,6 +390,7 @@ impl Player {
             revenue: to[1] - from[1],
             costs: to[2] - from[2],
             built: to[3] - from[3],
+            industry: to[4] - from[4],
         }
     }
 
@@ -695,6 +724,9 @@ impl Player {
                 if at.is_some_and(|(_, id)| counts(a, id) == counts(b, id)) {
                     continue;
                 }
+                if asked.is_none() && self.takes_away([a, b]) {
+                    continue;
+                }
                 let plan = self.plan([a, b], &chains, asked);
                 if plan.cost <= most {
                     plans.push(plan);
@@ -849,22 +881,51 @@ impl Player {
         let left = self.years_left(&goal);
         self.buy_rights(&goal, left);
         let saving = self.work_for_the_goal(&goal, left);
+        self.feed_the_works();
         if self.session.month().is_multiple_of(3) {
             self.move_poor_trains(left);
         }
+        let mut grew = false;
         for _ in 0..4 {
             if !self.grow(&goal, left, saving) {
                 break;
             }
+            grew = true;
         }
+        let idle = !grew && self.session.month() > 12;
+        self.buy_industry(&goal, left, saving, idle);
+        self.sell_bad_industry(&goal);
     }
 
     /// The years to the date the medal is given on, or could be given last.
     fn years_left(&self, goal: &Goal) -> f64 {
-        let end = goal.first_year.or(goal.last_year);
+        let end = goal.first_year.or(goal.last_year).or(self.lost_after());
         let end = end.unwrap_or(self.start + 30) + 1;
         let month = f64::from(self.session.month() % 12) / 12.0;
         f64::from(end - self.year()) - month
+    }
+
+    /// The last year before the scenario is lost, where the map names one.
+    fn lost_after(&self) -> Option<i32> {
+        let standing = self.session.standing(Verdict::Lost);
+        let year = |one: &Standing| {
+            let Operand::Value(value) = one.condition.operand else {
+                return None;
+            };
+            let first = match one.condition.measure {
+                Measure::CurrentYear => value,
+                Measure::YearsElapsed => self.start + value,
+                _ => return None,
+            };
+            match one.condition.effective_comparison() {
+                Comparison::AtLeast | Comparison::Equal => Some(first - 1),
+                Comparison::Greater => Some(first),
+                _ => None,
+            }
+        };
+        // A year at the very start only says that the scenario has begun.
+        let years = standing.iter().filter(|one| one.direct).filter_map(year);
+        years.filter(|year| *year > self.start + 4).min()
     }
 
     fn buy_rights(&mut self, goal: &Goal, left: f64) {
@@ -926,7 +987,9 @@ impl Player {
                     now,
                     cargo: Some(cargo),
                     at,
-                } if !early => self.work_on_loads(index, [*count, *now], cargo, *at, left),
+                } if !early => {
+                    keep += self.work_on_loads(index, [*count, *now], cargo, *at, left);
+                }
                 _ => {}
             }
         }
@@ -1127,7 +1190,7 @@ impl Player {
         cargo: &str,
         at: Option<(Way, i32)>,
         left: f64,
-    ) {
+    ) -> f64 {
         let came = self.came.entry(index).or_default();
         came.push(now as f64);
         let year = came.len().saturating_sub(13);
@@ -1141,10 +1204,21 @@ impl Player {
             .filter(|one| one.since + 540 > tick);
         let expected: f64 = young.filter_map(|one| Some(one.asked.as_ref()?.1)).sum();
         let rate = last_year + 0.6 * expected;
-        if rate * (left - 1.0).max(0.5) > (count - now) as f64 * 1.1
-            || self.services.len() >= self.most_trains() * 4 / 3
-        {
-            return;
+        if rate * (left - 1.0).max(0.5) > (count - now) as f64 * 1.1 {
+            return 0.0;
+        }
+        // What comes is not enough: more of it has to be made.
+        let mut keep = 0.0;
+        if self.session.month() > 24 {
+            let asked = (count - now) as f64 / (left - 1.0).max(1.0);
+            keep = self.build_for_the_goal(cargo, at, asked - rate, left);
+        }
+        // Past what one person looks after, a train for the goal takes the place of
+        // the one that brings least.
+        let full = self.services.len() >= self.most_trains() * 4 / 3;
+        let least = self.least().filter(|_| full);
+        if full && least.is_none() {
+            return keep;
         }
         let plans = self.plans(self.spare(), Some(cargo), at);
         let score = |plan: &Plan| (plan.loads * 40_000.0 + plan.net) / plan.cost.max(60_000.0);
@@ -1155,8 +1229,17 @@ impl Player {
             .filter(|plan| plan.cost < 0.5 * self.cash().max(1_500_000.0))
             .max_by(|a, b| score(a).total_cmp(&score(b)));
         if let Some(plan) = best {
-            self.carry_out(plan, Some(cargo), |_| true);
+            let done = self.carry_out(plan, Some(cargo), |_| true);
+            if let Some((train, _)) = least.filter(|_| done) {
+                self.retire(train);
+            }
         }
+        keep
+    }
+
+    fn retire(&mut self, train: usize) {
+        self.services.retain(|one| one.train != train);
+        let _ = self.session.apply(SessionOrder::RetireTrain { train });
     }
 
     /// The best thing to put money into, if there is one. `keep` dollars are
@@ -1206,8 +1289,7 @@ impl Player {
         };
         let done = self.carry_out(plan, None, in_time);
         if let Some((train, _)) = least.filter(|_| done) {
-            self.services.retain(|one| one.train != train);
-            let _ = self.session.apply(SessionOrder::RetireTrain { train });
+            self.retire(train);
             return false;
         }
         done || !plan.joined

@@ -25,7 +25,8 @@ games keep the [declared economy](economy-v1.md) alone.
   fast and a look four cells away.
 - `Freight::state` writes the whole state as text, floats by their bits.
   `Freight::resume` goes on from it, to the bit.
-- `Freight::build` puts up a building during the game; nothing calls it yet.
+- `Freight::build` puts up a building during the game: a company's order does since #393
+  ([industry-ownership-v1.md](industry-ownership-v1.md)). Every industry keeps its yearly books.
 - `Freight::advance_quarters` runs any stretch in one call. It comes to the same as many
   short ones, to the bit, and is quicker.
 
@@ -149,9 +150,8 @@ opening they do not.
 - **Effects are 1:** the scenario's percentages by cargo, territory and company
   (`0x00436590`), and with them what events do to prices and output.
 - **The economic state** stays what the map says. The original changes it in play.
-- **Not modelled:** towns that grow, shrink or lose buildings after the opening;
-  companies' own industries; the ten months of demand
-  for a building during the game are as read, not checked.
+- **Not modelled:** towns that grow, shrink or lose buildings after the opening. The ten months
+  of demand for a building put up during the game are as read, not checked.
 - **The start year** is the map record's third year word, as elsewhere in the
   engine.
 - A terrain cell without a height counts as level with the sea. None is in the

@@ -23,6 +23,7 @@ use crate::carriage::{Aboard, CargoLine, Carriage, Goods, Opening};
 use crate::company::{Company, CompanyRules, CompetitorPolicy};
 use crate::economy::{CargoState, Economy, ModelRules};
 use crate::freight::Unhashed;
+use crate::industry::IndustryRefusal;
 use crate::movement::Path;
 use crate::orders::clean_name;
 use crate::prices::{afford, Funds, Prices, Shortfall};
@@ -40,10 +41,13 @@ use crate::track::{
 use crate::world::World;
 
 mod fleet;
+mod industry;
 
 pub use fleet::{TrainStatus, TRAINS_VERSION, VEHICLE_SPACE};
+pub use industry::{BuiltIndustry, IndustryView, Trade};
 
 use fleet::{Fleet, Rails};
+use industry::Industry;
 
 /// Declared live-session version.
 pub const SESSION_VERSION: u32 = 5;
@@ -346,6 +350,10 @@ pub struct Session {
     /// them: a boot input and the state that follows. `None` where anybody
     /// builds anywhere.
     land: Option<Land>,
+    /// The industry the company may own and what it has of it, in a game with
+    /// the map's freight: a boot input and the state that follows. `None` where
+    /// nobody can own any.
+    industry: Option<Box<Industry>>,
     /// How far the player's one train and the competitor's came in the last
     /// tick, and the player's trip that ended in it: views for a client that
     /// draws between the ticks. Not in the digest.
@@ -528,8 +536,8 @@ pub struct ScenarioRules {
 }
 
 /// The version of the facts a new game is judged by: 2 since the company's
-/// accounts, 3 since the loads it hauls, 4 since territories.
-pub const RULES_VERSION: u32 = 4;
+/// accounts, 3 since the loads it hauls, 4 since territories, 5 since industry.
+pub const RULES_VERSION: u32 = 5;
 
 /// Whether a game started with a version's facts can give a measure. A rule
 /// that needs another cannot be answered, and says so.
@@ -547,13 +555,14 @@ fn measured(measure: Measure, version: u32) -> bool {
         Measure::CompanyCitiesConnected => version >= 3,
         Measure::Loads(Haul::Game | Haul::Company, _)
         | Measure::CargoLoads(Haul::Game | Haul::Company, _, _) => version >= 3,
-        // The rest are by territory.
+        // The rest of the loads are by territory.
         Measure::Loads(..)
         | Measure::CargoLoads(..)
         | Measure::TerritoryRevenue(..)
         | Measure::CompanyHasAccess
         | Measure::TerritoryToTerritory { .. }
         | Measure::TerritoryToCity { .. } => version >= 4,
+        Measure::CompanyIndustryProfit(_) => version >= 5,
         _ => false,
     }
 }
@@ -634,6 +643,9 @@ impl Facts for At<'_> {
                 let territory = question.subject.territory?;
                 self.session.paid_by(territory, way(haul)?, period)? as i64
             }
+            Measure::CompanyIndustryProfit(period) => {
+                self.session.industry_profit(period == Period::YearToDate)? as i64
+            }
             Measure::CompanyHasAccess => {
                 i64::from(self.session.has_access(question.subject.territory?)?)
             }
@@ -685,20 +697,21 @@ impl At<'_> {
     }
 }
 
-/// What a company owns, in dollars. It has no debt and no industry yet.
+/// What a company owns, in dollars. It has no debt yet.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Assets {
     pub cash: f64,
     pub stations: f64,
     pub track: f64,
     pub trains: f64,
+    pub industry: f64,
 }
 
 impl Assets {
     /// Cash and assets less bonds, as the original's ledger adds them up
     /// (`0x00429c70`).
     pub fn book_value(&self) -> f64 {
-        self.cash + self.stations + self.track + self.trains
+        self.cash + self.stations + self.track + self.trains + self.industry
     }
 }
 
@@ -794,6 +807,18 @@ pub enum SessionOrder {
     RetireTrain { train: usize },
     /// Buys the right to build and run trains in a territory, for good.
     BuyAccess { territory: i32 },
+    /// Buys an industry that stands on the map, by its number
+    /// ([`IndustryView::works`]), at the price it has now.
+    BuyIndustry { works: usize },
+    /// Builds an industry of a type at a place. It is no build that
+    /// `RemoveLastBuild` takes back: as in the original it can only be sold.
+    BuildIndustry {
+        kind: String,
+        at: WorldPoint,
+        heading: f64,
+    },
+    /// Sells an industry of the company's for half of what was paid.
+    SellIndustry { works: usize },
     /// Removes the last path still in the network (design section 4,
     /// *Laying track*, item 5): an order, not a truncation of the log. If
     /// the player has no route, the route and trip the build cleared come
@@ -830,6 +855,12 @@ impl SessionOrder {
             SessionOrder::RemoveLastBuild => "remove-last-build".to_string(),
             SessionOrder::RetireTrain { train } => format!("retire-train {train}"),
             SessionOrder::BuyAccess { territory } => format!("buy-access {territory}"),
+            SessionOrder::BuyIndustry { works } => format!("buy-industry {works}"),
+            SessionOrder::SellIndustry { works } => format!("sell-industry {works}"),
+            SessionOrder::BuildIndustry { kind, at, heading } => {
+                let kind = escape(kind);
+                format!("build-industry {kind} {} {} {heading}", at[0], at[1])
+            }
             SessionOrder::BuildStationOnTrack { path, at, flipped } => {
                 format!(
                     "build-station-on-track {path} {} {} {flipped}",
@@ -983,6 +1014,8 @@ pub enum Refusal {
     Retire(RetireRefusal),
     /// `BuyAccess` was refused, for the named reason.
     Access(AccessRefusal),
+    /// An order for an industry was refused, for the named reason.
+    Industry(IndustryRefusal),
 }
 
 impl Refusal {
@@ -998,6 +1031,7 @@ impl Refusal {
             Refusal::Station(reason) => reason.name(),
             Refusal::Retire(reason) => reason.name(),
             Refusal::Access(reason) => reason.name(),
+            Refusal::Industry(reason) => reason.name(),
         }
     }
 }
@@ -1224,6 +1258,7 @@ impl Session {
             carriage: None,
             fleet: None,
             land: None,
+            industry: None,
             moved: [0.0; 2],
             ended: None,
         })
@@ -1290,6 +1325,7 @@ impl Session {
             carriage: None,
             fleet: None,
             land: None,
+            industry: None,
             moved: [0.0; 2],
             ended: None,
         })
@@ -1366,6 +1402,7 @@ impl Session {
                         Measure::CompanyHasAccess
                         | Measure::TerritoryToTerritory { .. }
                         | Measure::TerritoryToCity { .. } => self.land.is_some(),
+                        Measure::CompanyIndustryProfit(_) => self.industry.is_some(),
                         _ => true,
                     }
             };
@@ -2314,6 +2351,7 @@ impl Session {
                 assets.track -= prices.station;
             }
         }
+        assets.industry = self.industry_value();
         assets.stations = f64::from(stations) * prices.station;
         assets.track += self.cleared.iter().map(|build| build.paid).sum::<f64>();
         assets.trains = self
@@ -2504,6 +2542,7 @@ impl Session {
             .carriage
             .take()
             .map(|carriage| Box::new(carriage.restarted()));
+        self.restart_industry();
         self.start_rules();
     }
 
@@ -2888,6 +2927,20 @@ impl Session {
                     land.access[id] = true;
                 }
             }
+            SessionOrder::BuyIndustry { works } => {
+                self.buy_industry(works).map_err(Refusal::Industry)?;
+            }
+            SessionOrder::BuildIndustry {
+                ref kind,
+                at,
+                heading,
+            } => {
+                self.build_industry(kind, at, heading)
+                    .map_err(Refusal::Industry)?;
+            }
+            SessionOrder::SellIndustry { works } => {
+                self.sell_industry(works).map_err(Refusal::Industry)?;
+            }
             SessionOrder::RetireTrain { train } => {
                 self.check_retire(train).map_err(Refusal::Retire)?;
                 self.retire_train(train);
@@ -2994,6 +3047,7 @@ impl Session {
         self.step_company(true);
         self.step_company(false);
         self.step_fleet();
+        self.take_profits();
         // Four weeks to a month, as the original's. A period's end is judged
         // by the date that ends, its beginning by the next one.
         let of_month = self.tick % u64::from(self.rules.ticks_per_month);
@@ -3024,6 +3078,7 @@ impl Session {
                 if let Some(carriage) = &mut self.carriage {
                     carriage.end_year();
                 }
+                self.end_industry_year();
             }
             let begins = self.date();
             if year_ends {
@@ -3373,6 +3428,9 @@ impl Session {
             if let Some(land) = &self.land {
                 writeln!(out, "territories {}", land.map.canonical()).unwrap();
             }
+            if let Some(rules) = self.industry_rules() {
+                writeln!(out, "industry {}", rules.canonical()).unwrap();
+            }
             writeln!(out, "footprints {}", self.site.footprints.len()).unwrap();
             for footprint in &self.site.footprints {
                 let provenance = match footprint.provenance {
@@ -3486,6 +3544,7 @@ impl Session {
             }
             out.push('\n');
         }
+        self.write_industry(&mut out);
         out.push_str(&format!("orders {}\n", self.orders.len()));
         out.push_str(&self.orders_text);
         match goods {

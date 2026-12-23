@@ -72,6 +72,9 @@ freight alone. What each scenario now has is in
 and revenue by territory, the company's rights and track between a territory and a town or
 another territory; and an event that gives or takes the rights in a territory does so.
 
+**Since version 5** ([industry-ownership-v1.md](industry-ownership-v1.md), #393) they have the
+profit of the company's industry, this year and since the start. *Go West!* keeps version 4.
+
 **In the window** the bar names the two towns to join next, the nearest pair that is
 not joined; the pane lists each line with a lamp; the briefing says what each medal
 takes and which cannot be won.
@@ -81,6 +84,11 @@ companies the map starts with are not there; news, choices and the effects of ev
 on prices and cash are not shown or applied; there is no rival.
 
 ## What can be judged
+
+**With version 5** (#393) these have more than the table below, which is of version 4: every medal
+of *Argentina Opens Up*, *Chicago to New York*, *East Coast, USA*, *Ireland* and *Spanish
+Mainline*, and silver of *Germantown*. *Mexico*'s gold and bronze too, which are all it has; it is
+not offered yet.
 
 Of the 40 maps that start, with the facts of version 4. **Bold** is new with it.
 
