@@ -18,6 +18,9 @@ conventions. [Mission](docs/mission.md) · [Delivery plan](docs/plan.md) ·
 | Enhanced playing (QoL/analysis) | — | 14+ |
 | Authoring tools | W7 | 15+ |
 
+What each original scenario needs, and an order that opens them:
+[scenario capability matrix](docs/scenario-capability-matrix.md).
+
 Shared mechanics (economy, track/trains, companies, objectives) are real
 dependencies of every later stream; no client, MCP tool or enhancement
 compensates for absent engine mechanics.

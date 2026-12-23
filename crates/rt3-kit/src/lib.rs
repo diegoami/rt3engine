@@ -55,6 +55,7 @@ pub mod render;
 pub mod save;
 pub mod sparse;
 pub mod terrain;
+pub mod territories;
 pub mod three_dp;
 pub mod tiles;
 pub mod typed;

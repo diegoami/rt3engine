@@ -60,7 +60,8 @@ regressions are now explicit.
 
 - Prefix, level and remaining blob field semantics.
 - Building types, coordinates, production and links to cities.
-- Event conditions, actions and post-`0x4e9a` virtual-read details.
+- Event conditions and effects were open here; since 2026-12-23 they are read
+  ([scenario-events-v1.md](scenario-events-v1.md)).
 - Semantic interpretation of names/text beyond the raw fields above.
 
 ## Reproduce

@@ -78,6 +78,10 @@ and end digests. The gaps are fixed by the report's own list:
 | `ai_state` | the save's AI state is not decoded; the competitor runs the declared v0 policy | — |
 | `campaign_state` | the save's campaign objectives and progress are not decoded | — |
 
+Since 2026-12-23 the money fields themselves are read
+([company-finance-v1.md](company-finance-v1.md)). The boot does not use them yet,
+so the gap stands as it is reported.
+
 ## Optional report dates
 
 `--calendar` uses the save's validated
