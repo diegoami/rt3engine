@@ -949,7 +949,8 @@ impl SessionHost {
             Ok(order) => match self.apply(order) {
                 Ok(()) => {
                     self.core.adopt_session(&self.session);
-                    self.route_notice = Some("Route laid. Buy a train with the train hammer".into());
+                    self.route_notice =
+                        Some("Route laid. Buy a train with the train hammer".into());
                 }
                 Err(ActionError::Refused(SessionRefusal::Track(TrackRefusal::TooExpensive(
                     short,
