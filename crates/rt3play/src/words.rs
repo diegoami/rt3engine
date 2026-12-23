@@ -3,8 +3,10 @@
 
 use engine::industry::IndustryRefusal;
 use engine::money::MoneyRefusal;
+use engine::schedule::Train;
 use engine::session::{
-    BuyRefusal, CargoRefusal, ChoiceRefusal, DispatchRefusal, Refusal, UndoRefusal,
+    BuyRefusal, CargoRefusal, ChoiceRefusal, DispatchRefusal, Mishap, Pace, Refusal, TrainStatus,
+    UndoRefusal,
 };
 use engine::territory::{AccessRefusal, NoRights};
 use engine::track::{Refusal as TrackRefusal, StationRefusal};
@@ -95,6 +97,55 @@ pub(crate) fn track(refusal: &TrackRefusal) -> Words {
         TrackRefusal::JoinMismatch { .. } => ("The join does not fit", AGAIN),
         TrackRefusal::TooExpensive(_) => ("You cannot pay for it", EARN),
     })
+}
+
+/// How fast a train goes, and why no faster. `None` while it stands at a stop.
+pub(crate) fn pace(pace: &Pace, train: &TrainStatus) -> Option<String> {
+    if let Some(trouble) = pace.trouble {
+        return Some(match trouble.crash {
+            true => "It has crashed, and is lost.".to_string(),
+            false => "It has broken down. Repairs take a month.".to_string(),
+        });
+    }
+    if pace.served {
+        return Some("It takes on water, sand and oil.".to_string());
+    }
+    if train.waiting || train.trip.is_none_or(Train::dwelling) {
+        return None;
+    }
+    // What takes most of its speed, each against what there is without it.
+    let steam_is_dry = pace.water <= 0.0;
+    let parts = [
+        (pace.level / pace.top, "its cars are heavy for it"),
+        (pace.pulled / pace.level, "it climbs"),
+        (1.0 - pace.bends, "the track bends"),
+        (pace.deck, "it is on a bridge"),
+        (if steam_is_dry { 0.5 } else { 1.0 }, "it is out of water"),
+    ];
+    let least = parts.iter().min_by(|a, b| a.0.total_cmp(&b.0))?;
+    let slow = least.0 < 0.95;
+    let reach = if steam_is_dry {
+        pace.reach / 2.0
+    } else {
+        pace.reach
+    };
+    let why = match (pace.speed < 0.9 * reach, slow) {
+        (true, true) => format!("it gathers speed, and {}", least.1),
+        (true, false) => "it gathers speed".to_string(),
+        (false, true) => least.1.to_string(),
+        (false, false) => "that is all it can do".to_string(),
+    };
+    Some(format!(
+        "{:.0} of {:.0} miles an hour: {why}.",
+        pace.speed, pace.top
+    ))
+}
+
+pub(crate) fn mishap(mishap: &Mishap) -> String {
+    match mishap.crash {
+        true => format!("Train {} has crashed and is lost.", mishap.train),
+        false => format!("Train {} has broken down for a month.", mishap.train),
+    }
 }
 
 pub(crate) fn dispatch(refusal: &DispatchRefusal) -> Words {

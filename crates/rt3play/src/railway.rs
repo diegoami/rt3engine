@@ -110,6 +110,10 @@ pub struct EngineView {
     /// What there is to know before it is bought: its price, its upkeep and its
     /// speed.
     pub facts: Vec<String>,
+    /// How fast it pulls trains, in a game where locomotives differ in it: a row of words
+    /// for each climb, first what the climb is and then miles an hour by the number of
+    /// cars, below a row that names those.
+    pub pulls: Vec<[String; 5]>,
     /// The next purchase is one of these.
     pub chosen: bool,
 }
@@ -200,6 +204,8 @@ pub struct Railway {
     /// The locomotives on sale, the newest first, while the train window buys.
     /// Empty in a game that sells one kind.
     pub engines: Vec<EngineView>,
+    /// How many cars the next train gets, where the player chooses that.
+    pub cars: Option<usize>,
     /// The draft of a new schedule: whether one is open, its stops in
     /// order, and what a dispatch would be refused for.
     pub drafting: bool,
@@ -208,6 +214,8 @@ pub struct Railway {
     /// The active service: its stops in order, and what the train is doing.
     pub route: Vec<StopView>,
     pub status: Option<String>,
+    /// How fast it goes, and why no faster, in a game where locomotives differ in pull.
+    pub pace: Option<String>,
     /// Whether the view follows the train.
     pub following: bool,
     /// What the last trip earned and what the railway costs to keep. Empty

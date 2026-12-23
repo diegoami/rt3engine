@@ -431,6 +431,33 @@ impl Locomotive {
         self.floats[0]
     }
 
+    /// The tons of cars it pulls on level track without losing speed: the word at 38
+    /// (`0x004a7c10`, which adds its own weight and its tender's).
+    pub fn free_weight(&self) -> f32 {
+        self.floats[1]
+    }
+
+    /// So many tons more take a fiftieth of its speed: the word at 42.
+    pub fn weight_a_fiftieth(&self) -> f32 {
+        self.floats[2]
+    }
+
+    /// How quickly it gathers speed, 0 to 9 and more: the word at 51 (`0x004b0310`).
+    pub fn acceleration(&self) -> u32 {
+        self.u32s[0]
+    }
+
+    /// How rarely it breaks down, 0 to 10: the word at 59 (`0x004ac460`).
+    pub fn reliability(&self) -> u32 {
+        self.u32s[2]
+    }
+
+    /// What it costs in fuel, by a train's weight and way: the word at 71
+    /// (`0x004aead0`).
+    pub fn fuel(&self) -> f32 {
+        f32::from_bits(self.u32s[5])
+    }
+
     /// How it looks to passengers, 0 to 3: the word at 55 (`0x00461f10`, the record's
     /// `+0x14`). The buy screen calls a *Planet*'s 3 the best there is.
     pub fn looks(&self) -> u32 {
@@ -513,6 +540,11 @@ impl CarType {
         [self.tail_u32s[1], self.tail_u32s[2]]
     }
 
+    /// Tons, whatever it carries: the word at 268 (`0x0041cd60`).
+    pub fn weight(&self) -> f32 {
+        f32::from_bits(self.tail_u32s[3])
+    }
+
     pub fn parse(path: &Path, d: &[u8]) -> Result<CarType, TypedError> {
         if d.len() != 272 {
             return Err(TypedError::new(
@@ -541,6 +573,33 @@ impl CarType {
                 u32_at(d, 264),
                 u32_at(d, 268),
             ],
+        })
+    }
+}
+
+/// Which cargoes a car is for (`EngineTypes/*.cgo`, 25 bytes): the descriptor beside a
+/// car's `.car` of the same name.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CarCargo {
+    /// Tons of a loaded car. The original keeps it and uses the `.car`'s own weight.
+    pub loaded: f32,
+    /// The kind of car as a cargo names it ([`CargoType::car_type`]), in upper case.
+    pub kind: String,
+}
+
+impl CarCargo {
+    pub fn parse(path: &Path, d: &[u8]) -> Result<CarCargo, TypedError> {
+        if d.len() != 25 {
+            return Err(TypedError::new(
+                path,
+                format!("expected 25 bytes, found {}", d.len()),
+            ));
+        }
+        Ok(CarCargo {
+            loaded: f32_at(d, 0),
+            kind: fixed_name(&d[4..25])
+                .map_err(|e| TypedError::new(path, e))?
+                .to_uppercase(),
         })
     }
 }

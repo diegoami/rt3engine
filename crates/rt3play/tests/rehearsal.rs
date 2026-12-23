@@ -689,17 +689,10 @@ fn canada() -> Option<Vec<(Held, Held)>> {
     assert_eq!(game.held().tick, 0);
     let state = game.window.host.chrome_state(true);
     assert!(state.guide.next.contains("start the clock"), "{state:?}");
-    // The view stays on Montreal, so that the train is what moves in it. What the
-    // train carries is written at the right, words of the window's own above, and the
-    // coins on the town's industries, which change with the cash, at the left.
+    // What moves is the train's mark on the small map: between two looks the train can
+    // pass through a part of the view and be gone.
     game.control("montreal", Control::Focus(0));
-    let (x, y) = game.window.chrome.viewport().centre();
-    let moves = Rect {
-        x: x as i64 - 10,
-        y: y as i64 + 16,
-        w: 120,
-        h: 48,
-    };
+    let moves = game.window.chrome.overview_rect().expect("the small map");
     game.control("very-fast", Control::Speed(Speed::VeryFast));
     game.play_on("a-year", For::Month(1894 * 12 + 1), close, moves);
     game.pause(close);

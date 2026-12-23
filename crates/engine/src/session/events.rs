@@ -535,6 +535,7 @@ impl Session {
                 | Action::Modifier(
                     "stock-price" | "credit-rating" | "prime-rate" | "company-overhead",
                 ) => self.has_money(),
+                Action::Modifier(what) if crate::effects::of_pull(what) => self.has_pull(),
                 _ => true,
             }
     }

@@ -84,10 +84,10 @@ const EVERY: &str = "No medal can be won in this version";
 
 /// The scenarios, the first campaign's first one first and then those that can
 /// be judged most fully. `launcher.rs` checks the list against the maps.
-pub const OFFERS: [Offer; 32] = [
+pub const OFFERS: [Offer; 33] = [
     offer(SCENARIO, "", None),
     offer("Eastern Canada", "", WON_GOLD),
-    offer("Italy", "", WON_GOLD),
+    offer("Italy", "", WON_SILVER),
     offer("Rhodes Unfinished", "", WON_GOLD),
     offer("Louisiana", "", WON_GOLD),
     offer("Crossing the Alps", "", WON_GOLD),
@@ -95,7 +95,7 @@ pub const OFFERS: [Offer; 32] = [
     offer("Ireland", "", WON_GOLD),
     offer("Argentina Opens Up", "", WON_GOLD),
     offer("Spanish Mainline", "", WON_GOLD),
-    offer("Dutchlantis", "", WON_GOLD),
+    offer("Dutchlantis", "", WON_SILVER),
     offer("Coast to Coast", "", WON_GOLD),
     offer("Chicago to New York", "", WON_SILVER),
     offer("East Coast, USA", "", WON_GOLD),
@@ -104,18 +104,19 @@ pub const OFFERS: [Offer; 32] = [
     offer("Central Pacific", "", WON_GOLD),
     offer("South East USA", "", WON_GOLD),
     offer("Russia", "", WON_GOLD),
-    offer("Germany", "", WON_BRONZE),
-    asks_for_own_money("Orient Express", GOLD, WON_BRONZE),
+    offer("Germany", "", WON_SILVER),
+    offer("East of Mississippi", "", WON_SILVER),
+    asks_for_own_money("Orient Express", GOLD, None),
     asks_for_own_money("Tex-Mex", GOLD, WON_BRONZE),
     offer("Germantown", GOLD, WON_SILVER),
     asks_for_own_money("South East Australia", GOLD, None),
-    asks_for_own_money("Texas Tea", GOLD, WON_GOLD),
+    asks_for_own_money("Texas Tea", GOLD, None),
     offer("Third Republic", GOLD, WON_SILVER),
-    offer("Britain", GOLD, WON_BRONZE),
+    offer("Britain", GOLD, WON_SILVER),
     asks_for_own_money("British Isles", GOLD_AND_SILVER, WON_GOLD),
     asks_for_own_money("Mississippi Valley", GOLD_AND_SILVER, WON_GOLD),
-    asks_for_own_money("California Island", EVERY, WON_BRONZE),
-    asks_for_own_money("New Beginnings", EVERY, WON_BRONZE),
+    asks_for_own_money("California Island", EVERY, None),
+    asks_for_own_money("New Beginnings", EVERY, None),
     asks_for_own_money("Poland", GOLD, None),
 ];
 

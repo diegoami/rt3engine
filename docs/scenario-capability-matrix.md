@@ -46,10 +46,10 @@ open.
 | Medal rules from the map's events | 41 | P L S K O G | used by every map, *Go West!* too since #388 ([scenario-rules-v1.md](evidence/scenario-rules-v1.md)); a medal that needs a row below without S is named as not judged | `rt3_kit::events`, `engine::rules`, `rt3play::goal` | 10b-1 |
 | Cities connected | 26 | P L S K O G | what a station covers is declared; track, stations and companies a map starts with are not loaded | `engine::session` | 10b-1 |
 | Scenario variables | 17 | P L S K O G | nothing known | `engine::rules` | 10b-1 |
-| Choices, news, status lines and effects | 41 | P L S K O G | effects on what is not built: fuel, power, breakdowns, damage to track. All is shown and asked, and effects on cash, the player's too, shares, credit, interest, overhead, prices, output, costs, speed, sale, rights, variables and new buildings are applied ([scenario-effects-v1.md](evidence/scenario-effects-v1.md)) | `engine::effects`, `engine::rules`, `rt3play::news` | 10b-1 |
-| Book value, cash, accounts | 14 | P L S K O G | fuel. The ledger shows what each year's cargo brought and each line of costs, and bonds count (#399, #403). Industry counts since #393 ([company-accounts-v1.md](evidence/company-accounts-v1.md)) | `engine::session::Assets`, `engine::prices` | 10b-2 |
+| Choices, news, status lines and effects | 41 | P L S K O G | effects on what is not built: damage to track, electric track. All is shown and asked, and effects on cash, the player's too, shares, credit, interest, overhead, prices, output, costs, speed, power, reliability and what trains use up, sale, rights, variables and new buildings are applied ([scenario-effects-v1.md](evidence/scenario-effects-v1.md)) | `engine::effects`, `engine::rules`, `rt3play::news` | 10b-1 |
+| Book value, cash, accounts | 14 | P L S K O G | nothing known. Fuel and upkeep by age are charged since #413 ([train-movement-v1.md](evidence/train-movement-v1.md)). The ledger shows what each year's cargo brought and each line of costs, and bonds count (#399, #403). Industry counts since #393 ([company-accounts-v1.md](evidence/company-accounts-v1.md)) | `engine::session::Assets`, `engine::prices` | 10b-2 |
 | Loads hauled, by cargo | 13 | P L S K O G | nothing known. Passengers, mail and troops travel since #399 ([express-v1.md](evidence/express-v1.md)). A train takes on, carries and is paid for freight by the original's rules, and its loads are counted ([train-cargo-v1.md](evidence/train-cargo-v1.md)); *Go West!* keeps its fares. The company owns several trains that wait for each other ([several-trains-v1.md](evidence/several-trains-v1.md)) | `engine::carriage`, `engine::session`, `engine::freight`, `rt3_kit::recipes`, `trade` | 10b-3 |
-| Average speed | 5 | P L S K O G | nothing known of the counting ([speeds-and-lines-v1.md](evidence/speeds-and-lines-v1.md), #411). Our trains are slower than the original's, for they gather speed alike whatever their locomotive | `engine::carriage` | 10b-3 |
+| Average speed | 5 | P L S K O G | nothing known of the counting ([speeds-and-lines-v1.md](evidence/speeds-and-lines-v1.md), #411). Trains move by the original's rules since #413: pull, slopes, bends, breakdowns ([train-movement-v1.md](evidence/train-movement-v1.md)); service towers, double track and weather are missing | `engine::carriage`, `engine::pull` | 10b-3 |
 | Territories and access | 12 | P L S K O G | other companies' rights. Miles of track, pieces by territory and joined territories are counted since #411. Rights are asked for, bought and given by events, and loads are counted by territory ([territory-rules-v1.md](evidence/territory-rules-v1.md)) | `engine::territory`, `rt3_kit::territories` | 10b-4 |
 | Industry ownership and profit | 12 | P L S K O G | upgrades for money, hotels and post offices, towns that grow and shrink. Industry is bought, built and sold, and earns and is judged ([industry-ownership-v1.md](evidence/industry-ownership-v1.md)) | `engine::industry`, `engine::session`, `engine::freight`, `rt3_kit::recipes`, `trade` | 10b-5 |
 | Personal net worth and shares | 12 | P L S K O G | *highest of all players*, other companies' shares, short selling, mergers, the end of a bad company. The rest works in new games with costs beside *Go West!* ([money-and-shares-v1.md](evidence/money-and-shares-v1.md)) | `engine::money`, `rt3_kit::companies`, `rt3_kit::money` | 10b-6 |
@@ -97,12 +97,14 @@ Valley* are won with gold, *Third Republic* is offered and won with silver, and 
 **Since #411** average speed, miles of track and joined territories are judged, and two faults of the script and its way with money are mended. 28 of 31
 end with a medal, eighteen with gold: *South East USA* is won with gold, *Japan Trembles* with bronze, and *California Island*, *New Beginnings* and *Poland* are offered.
 *Pacific NW*, *South East Australia* and *Poland* are lost with seed 7
-([the present version](evidence/scenario-plays-v1.md#the-present-version-speeds-miles-of-track-and-joined-territories)).
+([that version](evidence/scenario-plays-v1.md#speeds-miles-of-track-and-joined-territories)).
+
+**Since #413** locomotives differ in pull, slopes slow a train, and trains break down, age and burn fuel, by the original's rules. 25 of 32 end with a medal, fifteen with gold: *Germany*, *Britain* and the new
+*East of Mississippi* win silver, which asks for a speed; *Texas Tea*, *Orient Express*, *California Island* and *New Beginnings* are lost with seed 7, for a railway that has stopped growing costs more each year
+([the present version](evidence/scenario-plays-v1.md#the-present-version-pull-slopes-breakdowns-and-fuel)).
 
 What would open most now:
 
-- **How trains gather speed**, by locomotive, weight and slope: silver or gold of *Britain*, *Germany*, *Orient Express*, *Tex-Mex* and all of *East of Mississippi*
-  ask for speeds that ours do not reach ([why](evidence/speeds-and-lines-v1.md#our-trains-are-slower)).
 - **The companies and railways that maps start with:** *State of Germany*, *Japan Trembles* and *Poland* are made for a player who takes one over.
 
 ## An order that opens scenarios

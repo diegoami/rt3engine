@@ -50,10 +50,12 @@ mod events;
 mod fleet;
 mod industry;
 mod money;
+mod pull;
 
 pub use events::{Asked, ChoiceRefusal, Said, Voice};
 pub use fleet::{CargoRefusal, TrainStatus, TRAINS_VERSION, VEHICLE_SPACE};
 pub use industry::{BuiltIndustry, IndustryView, Trade};
+pub use pull::{Mishap, Pace};
 
 use events::{Happenings, Moment};
 use fleet::{Fleet, Rails};
@@ -377,6 +379,10 @@ pub struct Session {
     /// that has them: a boot input and the state that follows. `None` where nothing is
     /// borrowed and nobody owns the company.
     money: Option<Box<Money>>,
+    /// The locomotives and cars of the installation, in a game where they differ in pull:
+    /// a boot input and what follows from it. `None` where every train gathers speed
+    /// alike and no slope slows it.
+    pulling: Option<Box<pull::Pulling>>,
     /// How far the player's one train and the competitor's came in the last
     /// tick, and the player's trip that ended in it: views for a client that
     /// draws between the ticks. Not in the digest.
@@ -1433,6 +1439,7 @@ impl Session {
             trade: None,
             events: None,
             money: None,
+            pulling: None,
             moved: [0.0; 2],
             ended: None,
         })
@@ -1503,6 +1510,7 @@ impl Session {
             trade: None,
             events: None,
             money: None,
+            pulling: None,
             moved: [0.0; 2],
             ended: None,
         })
@@ -2728,6 +2736,9 @@ impl Session {
                 + assets.stations * self.dearness("station-maintenance");
             return kept * prices.upkeep_per_year + self.engines_upkeep(prices);
         }
+        if self.has_pull() {
+            return built * prices.upkeep_per_year + self.engines_upkeep(prices);
+        }
         let engines: f64 = self
             .consists()
             .iter()
@@ -2739,11 +2750,20 @@ impl Session {
 
     /// The locomotives' upkeep for a year, with what events do to it.
     fn engines_upkeep(&self, prices: &Prices) -> f64 {
-        let engines = self.consists().into_iter().filter_map(|consist| {
+        let of = |consist: &Consist| {
             let engine = prices.locomotive(&consist.locomotive)?;
             Some(engine.upkeep * self.dearness_of("maintenance", &consist.locomotive))
-        });
-        engines.sum()
+        };
+        if self.has_pull() {
+            // An old locomotive costs more to keep, and one without oil three times it.
+            let year = self.date().map_or(0, |date| date.year as i32);
+            let trains = self.trains().into_iter().filter_map(|train| {
+                let haul = train.haul?;
+                Some(of(train.consist)? * crate::pull::older(year - haul.bought, haul.oil))
+            });
+            return trains.sum();
+        }
+        self.consists().into_iter().filter_map(of).sum()
     }
 
     /// The upkeep of a year by what it is of: track, stations and trains.
@@ -2987,6 +3007,9 @@ impl Session {
             .carriage
             .take()
             .map(|carriage| Box::new(carriage.restarted()));
+        if let Some(pulling) = self.pulling.take() {
+            self.pulling = Some(Box::new(pulling.restarted(self.rules.seed)));
+        }
         self.restart_industry();
         self.start_rules();
     }
@@ -3740,8 +3763,15 @@ impl Session {
             Some(_) => 0.0,
             None => fare * train.consist.car_count() as f64,
         };
-        let costs = self.rules.company.cost_per_tick * ticks as f64
-            + self.rules.company.cost_per_unit * distance;
+        // Where locomotives differ a train costs its fuel, billed each week.
+        let rates = match self.has_pull() {
+            true => [0.0; 2],
+            false => [
+                self.rules.company.cost_per_tick,
+                self.rules.company.cost_per_unit,
+            ],
+        };
+        let costs = rates[0] * ticks as f64 + rates[1] * distance;
         let company = if player {
             &mut self.player
         } else {
@@ -3774,8 +3804,8 @@ impl Session {
             cars: train.consist.car_count(),
             distance,
             fare: revenue + goods,
-            tick_cost: self.rules.company.cost_per_tick * ticks as f64,
-            distance_cost: self.rules.company.cost_per_unit * distance,
+            tick_cost: rates[0] * ticks as f64,
+            distance_cost: rates[1] * distance,
             // As if the goods were paid for here too.
             cash_before: cash_before - goods,
             cash_after,
@@ -3964,6 +3994,9 @@ impl Session {
             if let Some(line) = self.money_boot_line() {
                 writeln!(out, "{line}").unwrap();
             }
+            if let Some(stock) = self.stock() {
+                out.push_str(&stock.canonical());
+            }
             writeln!(out, "footprints {}", self.site.footprints.len()).unwrap();
             for footprint in &self.site.footprints {
                 let provenance = match footprint.provenance {
@@ -4070,6 +4103,7 @@ impl Session {
             out.push('\n');
         }
         self.write_fleet(&mut out);
+        self.write_pull(&mut out);
         if let Some(land) = &self.land {
             out.push_str("access");
             for id in (0..land.access.len()).filter(|id| land.access[*id]) {

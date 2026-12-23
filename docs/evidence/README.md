@@ -52,6 +52,8 @@ they pay, which train they take, and the comparison with six saves and two ledge
 money: the original's rules against fifteen company-years, and what new games have of them),
 [speeds-and-lines-v1.md](speeds-and-lines-v1.md) (a company's average speed, its miles of track and the
 territories it joins, against two companies' eight years and the track of all maps),
+[train-movement-v1.md](train-movement-v1.md) (what a locomotive pulls, slopes, gathering speed, water, breakdowns,
+upkeep by age and fuel: the original's rules against 22 trains in saves and two companies' years),
 [several-trains-v1.md](several-trains-v1.md) (who waits where two trains meet, retiring
 one, and how trains are drawn between ticks)
 and [gmp-format-v1.md](gmp-format-v1.md) (map prelude; claim level: parse).

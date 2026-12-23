@@ -4,8 +4,8 @@
 to 10b-4 of the [capability matrix](../scenario-capability-matrix.md). Implemented as
 `rt3play::player`; the command is the example `play_scenarios`.
 
-**Current: [*The present version*](#the-present-version-speeds-miles-of-track-and-joined-territories)**, with average speeds, miles of track and joined
-territories (#411). Everything else is history, kept as it was written: *Bonds, shares and the player's own money* is the version before it (#403), *Passengers, mail and
+**Current: [*The present version*](#the-present-version-pull-slopes-breakdowns-and-fuel)**, where locomotives differ in pull and trains cost what the original's do
+(#413). Everything else is history, kept as it was written: *Speeds, miles of track and joined territories* is the version before it (#411), *Bonds, shares and the player's own money* the one before that (#403), *Passengers, mail and
 troops* the one before that (#399), *News, choices and what events do* the one before that
 (#397), *Industry and the original's prices* the one before that (#393 and #394 together), *With the original's prices* and *With
 industry* have each change alone, and the rest is of the version before both (#387).
@@ -15,10 +15,96 @@ game was run. They show that a medal *can* be reached in this version, not that 
 hard as in the original. All money is that of a game with costs, on the engine's one level
 ([costs-v1.md](costs-v1.md)).
 
-## The present version: speeds, miles of track and joined territories
+## The present version: pull, slopes, breakdowns and fuel
 
-2026-12-23 · [#411](https://github.com/diegoami/rt3engine/issues/411). **This is the current section**: the games the launcher starts now, with
-`boot.rules` 9. What the rules count is in [speeds-and-lines-v1.md](speeds-and-lines-v1.md). Nothing else of the games changed: goods, trains and money are as they were in the
+2026-12-23 · [#413](https://github.com/diegoami/rt3engine/issues/413). **This is the current section**: the games the launcher starts now, with
+`boot.pull` 1. How trains move and what they cost is in [train-movement-v1.md](train-movement-v1.md). Goods, prices and the maps' rules are as they were in the section below.
+
+**The railways are quicker and dearer.** Mean speeds since the founding are 10 to 42 mph where they were 9 to 17, by the year and the ground, and up to twice as much is hauled in a year. A train
+stands two to four weeks at a stop where it stood five days, burns fuel, costs more to keep each year and breaks down.
+
+**The player changed**, for all scenarios alike.
+
+- **It weighs each locomotive with 4, 6 and 8 cars** on the line it is for: how long a round trip takes over the slopes between the two towns, with the time at the stops, its fuel, and its upkeep as
+  a mean of ten years. So it takes the gentler of two lines where that pays.
+- **It buys a new locomotive in place of one of eight years and more** where what that saves and brings pays a seventh of its price a year.
+- **A train that crashed is out of its books.**
+
+These were written before any play. Three more were written after a first round, in which railways that had stopped growing sank into debt for decades (*Eastern China* was $167M below nothing in the end), and are
+rules of a sensible person:
+
+- **A train is judged by what it leaves**, not by what it brings; one that leaves less than nothing after it was already sent elsewhere is given up.
+- **It believes its plans as far as they came true**: its trains bring less than hoped as more of them fetch the same goods.
+- **It declares bankruptcy** where the company is overdrawn, last year was a loss and the game lets it.
+
+Nothing was changed for a single scenario, and nothing after the plays below.
+
+**24 of 31 end with a medal** with seed 7, where 28 did: gold in fifteen, silver in seven, bronze in two. Seven are lost.
+
+- **Better:** *Germany* and *Britain* win silver, which asks for a speed; *Germany* gold with seed 9. ***East of Mississippi* is new**: silver with seeds 7 and 8. *Central Pacific* has its gold five years sooner, *Argentina Opens Up* three.
+- **Worse:** *Texas Tea*, *Orient Express*, *California Island* and *New Beginnings* are lost, and *Italy* and *Dutchlantis* win silver in place of gold. In all of them the railway earns well for some ten years and
+  then less and less, while its trains cost more: the company's worth falls after that. *Texas Tea* and *Italy* win gold with other seeds.
+
+| Scenario | Before, mph | **Now** | Book value | Miles of track | mph, all years | Seeds 8 and 9 |
+| --- | --- | --- | ---: | ---: | ---: | --- |
+| *Eastern Canada* | gold, 1896, 9.9 | **gold**, 1898 | $34.5M | 3,081 | 25.8 |  |
+| *Italy* | gold, 1962, 11.8 | **silver**, 1970 | $28.8M | 1,552 | 23.0 | 8: gold, 1967, $29.8M; 9: gold, 1970, $30.0M |
+| *Rhodes Unfinished* | gold, 1920, 12.1 | **gold**, 1927 | $34.9M | 3,644 | 15.4 |  |
+| *Louisiana* | gold, 1893, 13.8 | **gold**, 1892 | $95.0M | 5,111 | 21.7 |  |
+| *Crossing the Alps* | gold, 1908, 10.8 | **gold**, 1908 | $115.7M | 1,175 | 15.7 |  |
+| *Eastern China* | gold, 1975, 16.5 | **gold**, 1978 | $7.2M | 5,807 | 22.9 |  |
+| *Ireland* | gold, 1890, 10.6 | **gold**, 1890 | $125.4M | 2,239 | 14.5 |  |
+| *Argentina Opens Up* | gold, 1898, 11.9 | **gold**, 1895 | $69.0M | 5,542 | 20.5 |  |
+| *Spanish Mainline* | gold, 1890, 10.0 | **gold**, 1893 | $28.2M | 2,461 | 14.4 |  |
+| *Dutchlantis* | gold, 2043, 12.6 | **silver**, 2050 | $8.4M | 1,619 | 40.1 | 8: bronze, 2050, $1.5M; 9: bronze, 2050, -$3.6M |
+| *Coast to Coast* | gold, 1905, 11.9 | **gold**, 1905 | $70.6M | 7,095 | 20.4 |  |
+| *Chicago to New York* | silver, 1930, 14.2 | **silver**, 1930 | $141.2M | 5,708 | 19.2 |  |
+| *East Coast, USA* | gold, 1839, 11.7 | **gold**, 1840 | $63.3M | 1,582 | 9.6 |  |
+| *Japan Trembles* | bronze, 1985, 10.2 | **bronze**, 1985 | -$5.0M | 298 | 25.0 | 8: lost, 1986, -$10.0M; 9: lost, 1986, $1.0M |
+| *Pacific NW* | lost, 1956, 12.0 | **lost**, 1956 | $12.4M | 1,463 | 18.8 |  |
+| *Central Pacific* | gold, 1870, 13.4 | **gold**, 1865 | $25.5M | 2,003 | 12.9 |  |
+| *South East USA* | gold, 1844, 14.1 | **gold**, 1843 | $49.7M | 5,117 | 12.2 |  |
+| *Russia* | gold, 1874, 13.9 | **gold**, 1877 | $120.5M | 7,313 | 17.7 |  |
+| *Germany* | bronze, 1902, 11.3 | **silver**, 1902 | $740.4M | 5,300 | 19.7 | 8: silver, 1902, $668.0M; 9: gold, 1886, $60.8M |
+| *Orient Express* | bronze, 1913, 10.7 | **lost**, 1914 | $2.1M | 378 | 20.6 | 8: lost, 1914, $19.0M; 9: bronze, 1913, $35.1M |
+| *Tex-Mex* | bronze, 2018, 12.3 | **bronze**, 2018 | $21.9M | 996 | 34.8 | 8: bronze, 2018, $46.5M; 9: bronze, 2018, $25.8M |
+| *Germantown* | silver, 1880, 13.9 | **silver**, 1880 | $142.1M | 5,914 | 18.1 |  |
+| *South East Australia* | lost, 1976, 8.7 | **lost**, 1976 | $1.2M | 269 | 26.1 | 8: lost, 1976, $3.8M; 9: bronze, 1975, $5.0M |
+| *Texas Tea* | gold, 1915, 14.2 | **lost**, 1919 | $41.5M | 5,126 | 19.4 | 8: gold, 1918, $56.3M; 9: lost, 1919, $34.2M |
+| *Third Republic* | silver, 1896, 11.2 | **silver**, 1896 | $158.7M | 3,113 | 19.8 |  |
+| *Britain* | bronze, 1865, 11.9 | **silver**, 1865 | $166.1M | 2,716 | 14.4 | 8: silver, 1865, $162.8M; 9: silver, 1865, $175.1M |
+| *British Isles* | gold, 1845, 11.8 | **gold**, 1844 | $52.2M | 2,525 | 10.7 |  |
+| *Mississippi Valley* | gold, 1915, 12.4 | **gold**, 1915 | $39.3M | 5,542 | 20.4 |  |
+| *California Island* | bronze, 2080, 12.8 | **lost**, 2081 | -$12.1M | 182 | 41.6 | 8: lost, 2081, -$10.1M; 9: lost, 2081, -$23.4M |
+| *New Beginnings* | bronze, 2021, 11.2 | **lost**, 2022 | $3.6M | 925 | 32.4 | 8: lost, 2022, $3.3M; 9: lost, 2022, $11.1M |
+| *Poland* | lost, 2019, 9.4 | **lost**, 2019 | -$1.5M | 146 | 31.5 | 8: lost, 2019, -$1.6M; 9: lost, 2019, -$3.5M |
+| *East of Mississippi* | not offered | **silver**, 2015 | $121.8M | 7,187 | 33.9 | 8: silver, 2015, $147.6M; 9: lost, 2016, $3.9M |
+
+All years are in [scenario-plays-pull-v1.csv](scenario-plays-pull-v1.csv).
+
+**Out of the script's reach, and why**
+
+| Scenario | Not reached | Why |
+| --- | --- | --- |
+| *Pacific NW* | every medal | **Goods**, as before |
+| *South East Australia* | every medal with seeds 7 and 8 | **Slow start**, as before: no bonds, no new shares. Six trains at the end, and no money for more |
+| *Japan Trembles*, *Poland* | silver and gold; every medal | **The railway of the map's company is not there**, as before |
+| *Orient Express*, *New Beginnings*, *California Island* | every medal with seed 7 | **What a railway costs that has stopped growing.** They ask for the player's own worth, and towns joined at the last: $0.3M of $15M, $0.3M of $25M, 4 of 16 towns |
+| *Texas Tea* | every medal with seeds 7 and 9 | Cash: $5.5M of $15M as 1918 ends |
+| *Tex-Mex* | silver and gold | $4.2M of $25M of the player's own, and 33 of 50 mph for passengers and mail |
+| *Dutchlantis* | gold | Uranium, none of 10 loads |
+| *State of Germany* | every medal, so it is **not offered** | The player chooses one of three companies the map has, as before |
+
+```sh
+cargo run --release -p rt3play --example play_scenarios -- --seed 7 --csv
+cargo run --release -p rt3play --example play_scenarios -- Italy Dutchlantis "Texas Tea" "Orient Express" "California Island" "New Beginnings" \
+  Britain Germany Tex-Mex Poland "South East Australia" "Japan Trembles" --seed 8,9 --csv
+```
+
+## Speeds, miles of track and joined territories
+
+2026-12-23 · [#411](https://github.com/diegoami/rt3engine/issues/411). This was the current section until #413: the games the launcher started then, with
+`boot.rules` 9 and no `boot.pull`. What the rules count is in [speeds-and-lines-v1.md](speeds-and-lines-v1.md). Nothing else of the games changed: goods, trains and money are as they were in the
 section below.
 
 **The player changed**, for all scenarios alike. Why it lost *South East Australia*, *Japan Trembles* and the three that were not offered was looked into. Two

@@ -221,3 +221,7 @@ cargo build --release -p rt3play -p rt3ctl
 python3 tools/x11-journey.py --bin target/release --plan PLANS/costs-800x600 --out OUT
 python3 tools/x11-journey.py --bin target/release --plan PLANS/canada-costs-800x600 --out OUT2
 ```
+
+**After #413** (trains with the original's pull): Montreal to Ottawa took nearly a year and takes about five
+months, so a train makes a round trip in a year. The rehearsal now watches the train's mark on the small map,
+since the train can pass through a part of the view between two looks.

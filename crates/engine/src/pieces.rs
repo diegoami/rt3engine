@@ -115,6 +115,7 @@ fn power(base: f64, exponent: f64, bits: u32) -> f64 {
 }
 
 /// Rails over a path cut into pieces.
+#[derive(Debug, Clone, PartialEq)]
 struct Laid {
     /// The length of a piece.
     piece: f64,
@@ -124,8 +125,14 @@ struct Laid {
 
 /// Lays rails over the ground of a path, whose height across the track is
 /// `ground`: over the highest of it, smoothed, and no lower than the ground lets
-/// them. Where a bridge or a ramp holds them up they lie as it does.
-fn lay(length: f64, ground: &dyn Fn(f64) -> f64, carried: &[Raised]) -> Laid {
+/// them. Where a bridge or a ramp holds them up they lie as it does. An end that joins
+/// other rails lies as they do.
+fn lay(
+    length: f64,
+    ground: &dyn Fn(f64) -> f64,
+    carried: &[Raised],
+    joined: [Option<f64>; 2],
+) -> Laid {
     let count = (length / PIECE).ceil().max(1.0) as usize;
     let piece = length / count as f64;
     // The line the ground asks for: each piece's own, lifted to clear what is
@@ -153,6 +160,9 @@ fn lay(length: f64, ground: &dyn Fn(f64) -> f64, carried: &[Raised]) -> Laid {
         .zip(&held)
         .map(|(asked, held)| held.unwrap_or(asked + LAID_AT))
         .collect();
+    for (end, height) in [(0, joined[0]), (count, joined[1])] {
+        rails[end] = height.unwrap_or(rails[end]);
+    }
     for _ in 0..PASSES {
         let before = rails.clone();
         for index in 1..count {
@@ -233,6 +243,66 @@ pub(crate) fn roughly_over(
     })
 }
 
+/// What the ground asks of the rails at a distance along a path.
+fn asked_along(points: &[WorldPoint], ends: &[f64], along: f64, world: &dyn TrackWorld) -> f64 {
+    let at = point_at(points, ends, along);
+    let last = points.len() - 2;
+    let segment = ends[1..].partition_point(|end| *end < along).min(last);
+    asked_across(at, points[segment], points[segment + 1], world)
+}
+
+/// The rails of a path as trains run over them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Rails {
+    /// How far each point of the path is along it.
+    pub ends: Vec<f64>,
+    laid: Laid,
+    decks: Vec<(f64, f64, BridgeKind)>,
+}
+
+impl Rails {
+    /// Lays them. `joined` are the heights of other rails at the ends.
+    pub fn over(points: &[WorldPoint], joined: [Option<f64>; 2], world: &dyn TrackWorld) -> Rails {
+        let ends = vertex_distances(points);
+        let length = ends.last().copied().unwrap_or(0.0);
+        if points.len() < 2 || length.is_nan() || length <= 0.0 {
+            let flat = Laid {
+                piece: PIECE,
+                rails: vec![joined[0].unwrap_or(0.0); 2],
+            };
+            return Rails {
+                ends,
+                laid: flat,
+                decks: Vec::new(),
+            };
+        }
+        let carried = raised(points, world);
+        let across = |along: f64| asked_along(points, &ends, along, world);
+        let decks = carried.iter();
+        let decks = decks.filter_map(|one| Some((one.from(), one.to(), one.bridge?)));
+        Rails {
+            laid: lay(length, &across, &carried, joined),
+            decks: decks.collect(),
+            ends,
+        }
+    }
+
+    /// Their height at a distance along the path.
+    pub fn height(&self, along: f64) -> f64 {
+        let Laid { piece, rails } = &self.laid;
+        let at = (along / piece).clamp(0.0, (rails.len() - 1) as f64);
+        let from = (at as usize).min(rails.len() - 2);
+        rails[from] + (rails[from + 1] - rails[from]) * (at - from as f64)
+    }
+
+    /// The bridge that carries them there.
+    pub fn deck(&self, along: f64) -> Option<BridgeKind> {
+        let mut decks = self.decks.iter();
+        let deck = decks.find(|(from, to, _)| (*from..=*to).contains(&along));
+        deck.map(|(_, _, kind)| *kind)
+    }
+}
+
 /// What a path costs, in whole dollars.
 pub fn cost(points: &[WorldPoint], factors: &Factors, world: &dyn TrackWorld) -> f64 {
     let ends = vertex_distances(points);
@@ -241,14 +311,9 @@ pub fn cost(points: &[WorldPoint], factors: &Factors, world: &dyn TrackWorld) ->
         return 0.0;
     }
     let ground = |along: f64| height_at(point_at(points, &ends, along), world);
-    let across = |along: f64| {
-        let at = point_at(points, &ends, along);
-        let last = points.len() - 2;
-        let segment = ends[1..].partition_point(|end| *end < along).min(last);
-        asked_across(at, points[segment], points[segment + 1], world)
-    };
+    let across = |along: f64| asked_along(points, &ends, along, world);
     let carried = raised(points, world);
-    let Laid { piece, rails } = lay(length, &across, &carried);
+    let Laid { piece, rails } = lay(length, &across, &carried, [None; 2]);
     let pieces = rails.windows(2).enumerate().map(|(index, pair)| {
         let middle = (index as f64 + 0.5) * piece;
         let deck = carried
@@ -315,11 +380,11 @@ mod tests {
     #[test]
     fn rails_are_smoothed_over_the_ground() {
         // Level: 4.5 over it everywhere.
-        let level = lay(3.0 * PIECE, &|_| 10.0, &[]);
+        let level = lay(3.0 * PIECE, &|_| 10.0, &[], [None; 2]);
         assert_eq!(level.rails, vec![14.5; 4]);
         // A bank of 40 over one piece: the ends stay, the rest lean over it.
         let bank = |along: f64| ((along - 3.0 * PIECE) / PIECE).clamp(0.0, 1.0) * 40.0;
-        let laid = lay(8.0 * PIECE, &bank, &[]);
+        let laid = lay(8.0 * PIECE, &bank, &[], [None; 2]);
         assert_eq!(laid.rails.len(), 9);
         assert_eq!((laid.rails[0], laid.rails[8]), (4.5, 44.5));
         let steepest = laid.rails.windows(2).map(|pair| pair[1] - pair[0]);

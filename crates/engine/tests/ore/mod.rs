@@ -107,13 +107,19 @@ pub fn map(mines: f64) -> FreightMap {
 }
 
 pub fn plain() -> Session {
+    over(|_| 10.0)
+}
+
+/// [`plain`], with the ground as high as given at each column of the terrain.
+pub fn over(height: impl Fn(usize) -> f32) -> Session {
+    let heights = (0..ROWS * COLS).map(|cell| height(cell % COLS)).collect();
     let world = World {
         map_name: "synthetic".to_string(),
         terrain: HeightGrid {
             offset: 0,
             rows: ROWS,
             cols: COLS,
-            heights: vec![10.0; ROWS * COLS],
+            heights,
             nan_cells: 0,
             zero_cells: 0,
         },

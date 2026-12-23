@@ -38,7 +38,7 @@ use client_core::session_scene::{
 };
 use client_core::view::ViewState;
 use client_core::{ClientCore, Tool, WorldPoint, STATION_HEADING_STEP_DEGREES};
-use engine::carriage::{CargoChoice, Goods};
+use engine::carriage::{CargoChoice, Goods, MOST_CARS};
 use engine::industry::IndustryRefusal;
 use engine::market;
 use engine::money::Deal;
@@ -286,6 +286,10 @@ pub struct SessionHost {
     /// The locomotive the player chose for the next purchase, by its catalogue
     /// name, and those that were on sale in the month they were looked at last.
     engine: Option<String>,
+    /// How many cars it is to have, once the player chose, and the last train that broke
+    /// down when that was told last.
+    cars: Option<usize>,
+    mishap: Option<Option<(u64, usize)>>,
     sold: Option<(u32, BTreeSet<String>)>,
     /// What the map said, in words.
     written: news::Written,
@@ -473,12 +477,15 @@ fn train_state(train: &TrainStatus) -> String {
     }
 }
 
+/// The climbs the train window tells speeds for, in units of a hundred along.
+const CLIMBS: [u32; 4] = [0, 2, 5, 15];
+
 /// The train the one-key buy gives a session that has none (a map start):
 /// the catalogue's *Planet* locomotive with two boxcars, by catalogue names,
 /// so the 3D view draws the original's models (declared). Where a train carries
 /// goods it has four cars, the most the original's new trains take. In a game that
 /// sells the locomotives of the date it is a sensible one of those
-/// ([`market::sensible`]).
+/// ([`Session::sensible`]).
 pub fn first_train(session: &Session) -> Consist {
     let cars = if session.has_freight() { 4 } else { 2 };
     let offers = session.on_sale().unwrap_or_default();
@@ -486,7 +493,9 @@ pub fn first_train(session: &Session) -> Consist {
         Some(_) => session.player().cash,
         None => f64::INFINITY,
     };
-    let engine = market::sensible(&offers, cash).map(|offer| offer.name.clone());
+    let engine = session
+        .sensible(&offers, cash)
+        .map(|offer| offer.name.clone());
     Consist {
         locomotive: engine.unwrap_or_else(|| "Planet Loco".to_string()),
         cars: vec!["Boxcar".to_string(); cars],
@@ -568,6 +577,8 @@ impl SessionHost {
             dealing: works::Dealing::default(),
             works_clicks: ClickRecogniser::default(),
             engine: None,
+            cars: None,
+            mishap: None,
             sold: None,
             written: news::Written::default(),
             choosing: false,
@@ -1406,10 +1417,61 @@ impl SessionHost {
         let sold = |name: &String| offers.iter().any(|offer| offer.name == *name);
         let own = self.train().map(|_| like.locomotive.clone());
         let chosen = self.engine.clone().filter(sold).or(own.filter(sold));
+        let cars = match self.cars.filter(|_| self.session.has_pull()) {
+            Some(count) => vec![like.cars[0].clone(); count],
+            None => like.cars,
+        };
         Consist {
             locomotive: chosen.unwrap_or_else(|| first_train(&self.session).locomotive),
-            ..like
+            cars,
         }
+    }
+
+    /// Gives the next train so many cars more or less, from 1 to 8, in a game where that
+    /// makes it slower.
+    pub fn change_cars(&mut self, by: i32) {
+        if self.session.has_pull() {
+            let cars = self.next_train().cars.len() as i32 + by;
+            self.cars = Some(cars.clamp(1, MOST_CARS as i32) as usize);
+        }
+    }
+
+    /// How often a locomotive breaks down, in a game where they do.
+    fn breaks_down(&self, name: &str) -> Option<String> {
+        let engine = self.session.stock()?.engine(name)?;
+        let often = match engine.reliability {
+            0..=3 => "often",
+            4..=6 => "at times",
+            _ => "seldom",
+        };
+        Some(format!("It breaks down {often}."))
+    }
+
+    /// How fast a locomotive pulls trains, as the train window shows it before the
+    /// purchase. Empty in a game where every train gathers speed alike.
+    fn pulls(&self, name: &str) -> Vec<[String; 5]> {
+        const CARS: [usize; 4] = [2, 4, 6, 8];
+        let Some([car, _]) = self.session.usual_cars() else {
+            return Vec::new();
+        };
+        let row = |words: String, of: &dyn Fn(usize) -> String| {
+            let [a, b, c, d] = CARS.map(of);
+            [words, a, b, c, d]
+        };
+        let climb = |percent: u32| {
+            let words = match percent {
+                0 => "Level".to_string(),
+                _ => format!("{percent}% uphill"),
+            };
+            let speed = |cars: usize| {
+                let grade = f64::from(percent) / 100.0;
+                let reach = self.session.would_reach(name, car * cars as f64, grade);
+                reach.map_or(String::new(), |reach| format!("{reach:.0}"))
+            };
+            row(words, &speed)
+        };
+        let head = row("Cars".to_string(), &|cars| cars.to_string());
+        [head].into_iter().chain(CLIMBS.map(climb)).collect()
     }
 
     /// Chooses the locomotive of the next purchase, by its catalogue name.
@@ -1435,16 +1497,24 @@ impl SessionHost {
         let offers = self.session.on_sale().unwrap_or_default().into_iter();
         let view = |offer: market::Offer| {
             let speed = format!("Top speed {:.0} miles an hour.", offer.top_speed);
-            let facts = if costs {
-                vec![
-                    format!("It costs {}.", money(offer.price)),
-                    format!("It takes {} a year to keep.", money(offer.upkeep)),
-                    speed,
-                ]
-            } else {
-                vec![speed]
-            };
+            let keeps = format!("It takes {} a year to keep", money(offer.upkeep));
+            let mut facts = Vec::new();
+            if costs {
+                let ages = if self.session.has_pull() {
+                    ", and more as it ages"
+                } else {
+                    ""
+                };
+                facts.push(format!("It costs {}.", money(offer.price)));
+                facts.push(format!("{keeps}{ages}."));
+            }
+            facts.push(speed);
+            facts.extend(self.breaks_down(&offer.name));
             EngineView {
+                pulls: match offer.name == chosen {
+                    true => self.pulls(&offer.name),
+                    false => Vec::new(),
+                },
                 chosen: offer.name == chosen,
                 name: offer.name,
                 title: offer.title,
@@ -1454,6 +1524,21 @@ impl SessionHost {
             }
         };
         offers.map(view).collect()
+    }
+
+    /// The trains that broke down or crashed since this was asked last, in words for a
+    /// banner. The first time there is nothing new.
+    pub fn new_mishaps(&mut self) -> Option<String> {
+        let last = self
+            .session
+            .mishaps()
+            .first()
+            .map(|one| (one.tick, one.train));
+        let known = self.mishap.replace(last)?;
+        let fresh = self.session.mishaps().iter();
+        let fresh = fresh.take_while(|one| Some((one.tick, one.train)) != known);
+        let words: Vec<String> = fresh.map(words::mishap).collect();
+        (!words.is_empty()).then(|| words.join(" "))
     }
 
     /// The locomotives that came on sale since this was asked last, in words for a
@@ -1954,6 +2039,25 @@ impl SessionHost {
         Some(money(self.session.track_cost(&points)))
     }
 
+    /// What the steepest part of the Track tool's draft means for a train the player would
+    /// be offered now, in a game where slopes slow one.
+    fn draft_pull(&self) -> Option<String> {
+        let (percent, _) = self.draft_grade()?;
+        let train = self.next_train();
+        let [car, _] = self.session.usual_cars()?;
+        let cars = train.cars.len();
+        let speed = |grade: f64| {
+            let weight = car * cars as f64;
+            self.session.would_reach(&train.locomotive, weight, grade)
+        };
+        Some(format!(
+            "{} with {cars} cars: {:.0} miles an hour up it, {:.0} on the level",
+            self.engine_title(&train.locomotive),
+            speed(percent / 100.0)?,
+            speed(0.0)?,
+        ))
+    }
+
     /// The bridges of the Track tool's draft up to the pointer, in words.
     fn draft_bridges(&self) -> Option<String> {
         let points = self.drawn_draft()?;
@@ -2065,6 +2169,10 @@ impl SessionHost {
                 consist.cars.len()
             ),
             engines: self.engine_views(),
+            cars: (session.has_pull() && self.buying()).then_some(consist.cars.len()),
+            pace: self
+                .train()
+                .and_then(|train| words::pace(&session.pace(train.id)?, &train)),
             price: session.prices().and_then(|prices| {
                 let engine = prices.locomotive(&consist.locomotive)?;
                 Some(format!(
@@ -2973,6 +3081,7 @@ impl SessionHost {
                         if let Some(bridges) = self.draft_bridges() {
                             lines.push(format!("Over water: {bridges}"));
                         }
+                        lines.extend(self.draft_pull());
                         spoken(preview.refusal.as_ref().map(words::track))
                     }
                     None => {

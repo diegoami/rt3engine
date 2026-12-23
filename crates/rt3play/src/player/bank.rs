@@ -18,7 +18,10 @@
 //! - Where the goal asks for the company's cash and it is not there, neither of the last two
 //!   takes any of it in the last five years.
 //!
-//! It issues no shares and never goes bankrupt.
+//! - **Bankruptcy** (#413): where the company is overdrawn, last year was a loss and the
+//!   game lets it. What it owes the bank would only grow.
+//!
+//! It issues no shares.
 
 use engine::money::Deal;
 use engine::session::SessionOrder;
@@ -85,6 +88,11 @@ impl Player {
         let Some(books) = self.session.books() else {
             return;
         };
+        let loss = books.profit(1).is_some_and(|profit| profit < 0.0);
+        if self.session.has_pull() && self.cash() < 0.0 && loss && self.deal(Deal::Bankruptcy) {
+            self.note("declared bankruptcy".to_string());
+            return;
+        }
         let asks = |want: &Want| matches!(want.what, What::NetWorth(_));
         let worth = goal.wants.iter().any(asks);
         let short = |want: &Want| matches!(want.what, What::Cash(_)) && !want.done;

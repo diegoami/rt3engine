@@ -548,7 +548,8 @@ pub(crate) fn start_session(
 /// freight on its trains in place of declared fares, with several trains, with
 /// the map's territories, with industry the company can own, with the
 /// original's market, with the map's news, choices and effects, with passengers, mail and
-/// troops, and with bonds, shares and the player's own money.
+/// troops, with bonds, shares and the player's own money, and with locomotives that differ in
+/// pull.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct MapGame {
     pub costs: bool,
@@ -563,6 +564,7 @@ pub(crate) struct MapGame {
     pub events: bool,
     pub express: bool,
     pub money: bool,
+    pub pull: bool,
 }
 
 /// Starts a session from a shipped map with no save (milestone 10, claim
@@ -588,6 +590,7 @@ pub(crate) fn start_map_session(
         events,
         express,
         money,
+        pull,
     }: MapGame,
 ) -> Result<Session, StartFailure> {
     let file = FsPath::new(name).with_extension("gmp");
@@ -658,6 +661,10 @@ pub(crate) fn start_map_session(
             })
         })
         .transpose()?;
+    let stock = pull
+        .then(|| engine::pull::Stock::read(root))
+        .transpose()
+        .map_err(|error| StartFailure::Other(format!("{name}: {}", error.detail())))?;
     let prices = costs
         .then(|| load_prices(root))
         .transpose()
@@ -677,6 +684,10 @@ pub(crate) fn start_map_session(
         })
         .and_then(|session| match trains {
             Some(version) => session.with_trains_of(version),
+            None => Some(session),
+        })
+        .and_then(|session| match stock {
+            Some(stock) => session.with_pull(stock),
             None => Some(session),
         })
         .and_then(|session| match territories {

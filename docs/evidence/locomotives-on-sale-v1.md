@@ -141,6 +141,9 @@ pinned. The types, the map's permission and the trees are in the boot digest.
   decks alone. *St. Louis* to *Cleveland*, 38,247 units, takes 0.2 s, *Rome* to *Palermo* 0.4 s,
   *Beijing* to *Shanghai* 1.1 s; 0.2, 0.3 and 1.0 s without the original's prices.
 
+**Since #413** new games have pull, slopes, acceleration, reliability, fuel and age by the original's rules
+([train-movement-v1.md](train-movement-v1.md)), and the train a player is offered first is weighed by them. The next paragraph is of the games before.
+
 **What a locomotive changes here is its price, its upkeep and its top speed.** Every train gathers
 speed alike, 2 units a tick a tick, whatever its engine, cars and hill
 ([train-cargo-v1.md](train-cargo-v1.md)). So on a line under some 8,000 units no train is

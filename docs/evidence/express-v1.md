@@ -168,6 +168,9 @@ What the example takes from the save: buildings, stations and trains with their 
 each company's mean speed and miles of track by year, terms and looks as the cars show. The economy of each year is that of
 [money-and-shares-v1.md](money-and-shares-v1.md#what-was-chosen-for-credit-and-price). A line is 5 % longer than straight, as the pieces show that three trains had run over.
 
+**Since #413** `--moved` lets those trains run by the original's rules in place of the ledger's speeds, with their stops for water: express comes to +1 % and 0 %, freight to +6 % and +8 %
+([train-movement-v1.md](train-movement-v1.md#years-of-a-railway)).
+
 **A load** of express paid $17K in the mean in that game. In the scripted plays a kind's
 mean load pays $10K (*Japan Trembles*) to $53K (*South East USA*), on the easy level ([scenario-plays-v1.md](scenario-plays-v1.md)).
 

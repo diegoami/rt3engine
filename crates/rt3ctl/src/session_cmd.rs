@@ -70,7 +70,7 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 22] = [
+const BOOT_FIELDS: [&str; 23] = [
     "save",
     "save_sha256",
     "map",
@@ -86,6 +86,7 @@ const BOOT_FIELDS: [&str; 22] = [
     "events",
     "express",
     "money",
+    "pull",
     "months",
     "seed",
     "stations",
@@ -632,6 +633,7 @@ enum BootSource {
     /// map's news, asked its choices, and changed by what its events do. With
     /// `express` passengers, mail and troops travel, and a train can be told what to
     /// take on. With `money` the company has bonds and shares and the player a purse.
+    /// With `pull` locomotives differ in what they pull, and slopes slow a train.
     Map {
         name: String,
         sha256: String,
@@ -646,6 +648,7 @@ enum BootSource {
         events: bool,
         express: bool,
         money: bool,
+        pull: bool,
     },
 }
 
@@ -731,6 +734,7 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
             events,
             express,
             money,
+            pull,
         } => {
             value["boot"]["map"] = json!(name);
             value["boot"]["map_sha256"] = json!(sha256);
@@ -777,6 +781,9 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
             // Absent where nothing is borrowed and nobody owns the company.
             if *money {
                 value["boot"]["money"] = json!(engine::money::MONEY_VERSION);
+            }
+            if *pull {
+                value["boot"]["pull"] = json!(engine::pull::PULL_VERSION);
             }
         }
     }
@@ -963,11 +970,12 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 "events",
                 "express",
                 "money",
+                "pull",
             ];
             if map_only.iter().any(|field| boot.contains_key(*field)) {
                 return Err(corrupt(format!(
                     "{what} has a map digest, costs, rules, bridges, freight, trains, \
-                     territories, industry, a market, events, express or money and no map"
+                     territories, industry, a market, events, express, money or pull and no map"
                 )));
             }
             BootSource::Save {
@@ -1026,6 +1034,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 express: versioned("express", u64::from(engine::carriage::EXPRESS_VERSION))?
                     .is_some(),
                 money: versioned("money", u64::from(engine::money::MONEY_VERSION))?.is_some(),
+                pull: versioned("pull", u64::from(engine::pull::PULL_VERSION))?.is_some(),
             }
         }
         _ => {
@@ -1940,6 +1949,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
             events,
             express,
             money,
+            pull,
         } => {
             let bytes = read_map(&root, name)?;
             let digest = digest_hex(&bytes);
@@ -1967,6 +1977,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
                     events: *events,
                     express: *express,
                     money: *money,
+                    pull: *pull,
                 },
             )
             .map_err(|failure| match failure {
@@ -2235,6 +2246,7 @@ fn new_map_game(
             express: whole,
             // Nothing costs anything in a sandbox.
             money: whole && costs,
+            pull: whole,
         },
         inputs: BootInputs {
             months,
