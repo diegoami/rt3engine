@@ -31,6 +31,7 @@ mod works;
 pub use ground::{Ground, Land, CELL_SIDE, DIRECTIONS};
 pub use load::{load, Loaded, Site};
 pub use settle::{settle, Class, Model, Settlement, Town, Trait};
+pub use state::Unhashed;
 pub use stops::{Offer, Taken, LEAST_LOADS};
 pub use works::{BuildingKind, Recipe, Special};
 

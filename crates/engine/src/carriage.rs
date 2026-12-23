@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use rt3_kit::typed::{scan_family, Locomotive};
 
-use crate::freight::{self, Freight, Taken, CELL_UNITS, LEAST_LOADS, QUARTERS_A_MONTH};
+use crate::freight::{self, Freight, Taken, Unhashed, CELL_UNITS, LEAST_LOADS, QUARTERS_A_MONTH};
 use crate::territory::{Hauls, Territories, Way};
 use crate::world::WorldError;
 
@@ -525,7 +525,8 @@ impl Carriage {
     }
 
     /// The state in a line, for the session's digest: the model by its hash.
-    pub fn state_line(&self, tick: u64) -> String {
+    /// The state's text up to the hash of [`Carriage::unhashed`].
+    pub fn state_line(&self) -> String {
         let mut out = self.aboard.canonical();
         for (cargo, count) in self.counts.iter().enumerate() {
             if *count != Count::default() {
@@ -539,12 +540,13 @@ impl Carriage {
         if let Some(abroad) = &self.abroad {
             out.push_str(&abroad.hauls.canonical());
         }
-        let digest = self.freight(tick).digest();
         out.push_str(" model ");
-        digest
-            .iter()
-            .for_each(|byte| write!(out, "{byte:02x}").unwrap());
         out
+    }
+
+    /// The model's state after `tick` ticks, whose hash ends the line.
+    pub fn unhashed(&self, tick: u64) -> Unhashed {
+        self.freight(tick).unhashed()
     }
 }
 

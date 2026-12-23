@@ -17,6 +17,7 @@
 //! The formats, the commit order and the named refusals are in
 //! `docs/evidence/session-checkpoint-v1.md`.
 
+use std::collections::VecDeque;
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -1464,12 +1465,75 @@ fn parse_log<'l>(log: &'l [u8], session_id: &str) -> Result<ParsedLog<'l>, Refus
     Ok((header, lines))
 }
 
+/// Replays lines one after another as [`replay_line`] does. The digests are taken
+/// on the machine's other cores while the session goes on. A failure is the one
+/// that comes first in the log, as if each line had waited for its digest.
+fn replay_lines(
+    session: &mut Session,
+    lines: &[(&[u8], Line)],
+    refusal: fn(String) -> Refusal,
+) -> Result<(), Refusal> {
+    let cores = std::thread::available_parallelism().map_or(1, |cores| cores.get());
+    let most = cores.clamp(1, 8);
+    std::thread::scope(|scope| {
+        let mut open = VecDeque::new();
+        for (_, line) in lines {
+            if let Err(refused) = replay_order(session, line, refusal) {
+                // An earlier line's digest may be wrong already.
+                for (line, digest) in open {
+                    check_digest(line, joined(digest), refusal)?;
+                }
+                return Err(refused);
+            }
+            if open.len() == most {
+                let (line, digest) = open.pop_front().expect("it is full");
+                check_digest(line, joined(digest), refusal)?;
+            }
+            let state = session.unhashed_state();
+            open.push_back((line, scope.spawn(move || state.digest())));
+        }
+        for (line, digest) in open {
+            check_digest(line, joined(digest), refusal)?;
+        }
+        Ok(())
+    })
+}
+
+fn joined(digest: std::thread::ScopedJoinHandle<'_, [u8; 32]>) -> [u8; 32] {
+    digest.join().expect("hashing does not fail")
+}
+
 /// Steps `session` to `line`'s tick, applies its order and checks the digest.
 /// `refusal` names a failure: a line the checkpoint covers is already known
 /// to be the recorded one (its bytes hash to `log_sha256`), so its failure
 /// convicts the checkpoint's inputs; a line after the checkpoint convicts the
 /// log.
 fn replay_line(
+    session: &mut Session,
+    line: &Line,
+    refusal: fn(String) -> Refusal,
+) -> Result<(), Refusal> {
+    replay_order(session, line, refusal)?;
+    check_digest(line, session.state_digest(), refusal)
+}
+
+fn check_digest(
+    line: &Line,
+    digest: [u8; 32],
+    refusal: fn(String) -> Refusal,
+) -> Result<(), Refusal> {
+    let digest = hex(&digest);
+    if digest != line.state_sha256 {
+        return Err(refusal(format!(
+            "log line {}: replayed state {digest} does not match the recorded {}",
+            line.seq, line.state_sha256
+        )));
+    }
+    Ok(())
+}
+
+/// Steps `session` to `line`'s tick and applies its order.
+fn replay_order(
     session: &mut Session,
     line: &Line,
     refusal: fn(String) -> Refusal,
@@ -1492,15 +1556,7 @@ fn replay_line(
     }
     session
         .apply(line.order.clone())
-        .map_err(|refusal| bad(format!("the order was refused: {refusal:?}")))?;
-    let digest = hex(&session.state_digest());
-    if digest != line.state_sha256 {
-        return Err(bad(format!(
-            "replayed state {digest} does not match the recorded {}",
-            line.state_sha256
-        )));
-    }
-    Ok(())
+        .map_err(|refusal| bad(format!("the order was refused: {refusal:?}")))
 }
 
 /// A resumed session.
@@ -1544,13 +1600,11 @@ fn replay(
     }
 
     let mut session = boot(&checkpoint.boot, explicit_root)?;
-    for (_, line) in &lines[..covered] {
-        replay_line(&mut session, line, |detail| {
-            corrupt(format!(
-                "its boot inputs do not reproduce the log it covers: {detail}"
-            ))
-        })?;
-    }
+    replay_lines(&mut session, &lines[..covered], |detail| {
+        corrupt(format!(
+            "its boot inputs do not reproduce the log it covers: {detail}"
+        ))
+    })?;
     if checkpoint.tick < session.tick() {
         return Err(corrupt(format!(
             "tick {} is before its last order's tick {}",
