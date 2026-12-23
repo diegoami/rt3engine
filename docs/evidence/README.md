@@ -43,7 +43,9 @@ Format findings with method and provenance live beside them:
 costs), [freight-movement-v1.md](freight-movement-v1.md) (the original's
 production, prices and freight without rail, read from the executable),
 [freight-model-v1.md](freight-model-v1.md) (the engine's run of those rules, how a new
-game fills a map with buildings, and the comparison with five original saves)
+game fills a map with buildings, and the comparison with five original saves),
+[train-cargo-v1.md](train-cargo-v1.md) (what stations sell, how a train chooses its
+load and what a delivery pays, read from the executable and checked on four saves)
 and [gmp-format-v1.md](gmp-format-v1.md) (map prelude; claim level: parse).
 How the original lays and prices track is in
 [track-laying-rules-v1.md](track-laying-rules-v1.md), and how bridges, tunnels,

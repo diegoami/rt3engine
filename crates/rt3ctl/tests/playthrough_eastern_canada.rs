@@ -108,7 +108,8 @@ fn eastern_canada_is_won_by_track_between_its_cities() {
     assert_eq!(started["not_judged"], json!([]), "all of it can be judged");
     let checkpoint = fs::read_to_string(&pair.files()[0]).expect("the checkpoint");
     let boot: Value = serde_json::from_str(&checkpoint).expect("JSON");
-    assert_eq!(boot["boot"]["rules"], 2);
+    assert_eq!(boot["boot"]["rules"], 3);
+    assert_eq!(boot["boot"]["freight"], 1);
     assert_eq!(boot["boot"]["bridges"], 1);
 
     // Each city with the number of the station it is joined to.
@@ -202,8 +203,9 @@ fn a_medal_that_cannot_be_judged_is_named_and_an_older_game_has_no_rules() {
         let path = &pair.files()[0];
         let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
         let boot = old["boot"].as_object_mut().expect("boot");
-        // Neither version had bridges.
+        // Neither version had bridges or freight.
         assert_eq!(boot.remove("bridges"), Some(json!(1)));
+        assert_eq!(boot.remove("freight"), Some(json!(1)));
         match rules {
             Some(version) => boot.insert("rules".to_string(), json!(version)),
             None => boot.remove("rules"),
@@ -216,4 +218,56 @@ fn a_medal_that_cannot_be_judged_is_named_and_an_older_game_has_no_rules() {
         assert_eq!(resumed["state_sha256"], digest, "{map}");
         assert_eq!(resumed.get("outcome").is_some(), rules.is_some(), "{map}");
     }
+}
+
+/// Makes a new pair one of the version before freight: judged by the second
+/// version's facts, over bridges, with the declared fares.
+fn before_freight(pair: &Pair, digest: &str) {
+    let path = &pair.files()[0];
+    let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
+    let boot = old["boot"].as_object_mut().expect("boot");
+    boot.remove("freight");
+    boot.insert("rules".to_string(), json!(2));
+    old["state_sha256"] = json!(digest);
+    let mut text = serde_json::to_string_pretty(&old).expect("JSON");
+    text.push('\n');
+    fs::write(path, text).expect("write");
+}
+
+/// *Italy* with costs as the version before freight made it. The digests are
+/// that version's own.
+#[test]
+fn a_game_made_before_freight_keeps_its_fares_and_its_digests() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the game made before freight");
+        return;
+    };
+    let pair = Pair::new(&home, "before-freight");
+    pair.run(&[
+        "init", "--map", "Italy", "--months", "500", "--seed", "7", "--costs",
+    ]);
+    before_freight(
+        &pair,
+        "0abf63262c29ae45014053728ea2530ef7362765096d7647d9c88f209d029ec1",
+    );
+    let order = |order: Value| pair.run(&["order", "--order", &order.to_string()]);
+    for city in ["Rome", "Naples"] {
+        let at = site(&pair.open(), city);
+        order(json!({"build-trackside-station": {"at": at, "heading": 0.0}}));
+    }
+    pair.run(&["route", "--from", "1", "--to", "2"]);
+    order(json!({"buy-train": {"locomotive": "Planet Loco", "cars": ["BoxCar", "BoxCar"]}}));
+    let ids: Vec<usize> = pair.open().built_stations().iter().map(|s| s.id).collect();
+    order(
+        json!({"assign-schedule": {"train": 1, "stops": [ids[0], ids[1], ids[0]], "dwell_ticks": 5}}),
+    );
+    let stepped = pair.run(&["step", "--ticks", "3000"]);
+    let session = pair.open();
+    let trip = session.trip_receipts().last().expect("a trip");
+    // $20 a unit and car, whatever there is to carry.
+    assert_eq!(trip.fare, 2.0 * 20.0 * trip.distance);
+    assert_eq!(
+        stepped["state_sha256"],
+        "66ced54d14cd391aeac348e5b0ffc482e3e4ad9826c179fc0f81ff125f69b60f"
+    );
 }

@@ -7,6 +7,7 @@ use super::places::{self, Closed, Only};
 use super::{Camera, Chrome, ChromeState, Control, Overview, Pane, Placed, Rect, Region};
 use super::{BRIEFING_NEXT, SHEET_BOTTOM, SHEET_TOP};
 use crate::clock::Speed;
+use crate::railway::CargoSheet;
 use crate::skin::Face;
 use crate::text;
 use client_core::Tool;
@@ -157,6 +158,7 @@ impl Chrome {
                 CHOSEN_EDGE,
             );
         }
+        self.draw_cargo(frame);
         self.draw_next(frame, state);
         self.draw_help(frame, state);
         self.draw_train_window(frame);
@@ -591,6 +593,72 @@ impl Chrome {
         }
     }
 
+    /// The words of the cargo sheet that fit: its rows, how many are left out,
+    /// and the lines of its foot.
+    fn cargo_words(&self, sheet: &CargoSheet) -> (usize, Vec<String>) {
+        let room = self.pane();
+        let wide = room.w - 2 * self.art(16.0);
+        let line = self.skin.line(&self.board, Face::Body).max(1);
+        let foot = self.skin.wrap(&self.board, Face::Body, &sheet.foot, wide);
+        // Under the guide bar, and clear of the middle of the view.
+        let high = (room.y - self.viewport.y) * 3 / 5;
+        let lines = (high / line - 1).max(2) as usize;
+        let foot: Vec<String> = foot.into_iter().take(lines / 2).collect();
+        (sheet.rows.len().min(lines - foot.len()), foot)
+    }
+
+    /// Where the cargo sheet is: over the world, on the pane.
+    pub fn cargo_rect(&self) -> Option<Rect> {
+        let sheet = self.cargo_sheet()?;
+        let (rows, foot) = self.cargo_words(sheet);
+        let line = self.skin.line(&self.board, Face::Body);
+        let h = (1 + rows + foot.len()) as i64 * line + self.art(24.0);
+        let [_, bottom, ..] = self.board.place([0.0, 0.664, 0.0, 0.0]);
+        let pane = self.pane();
+        Some(Rect {
+            y: bottom - h,
+            h,
+            ..pane
+        })
+    }
+
+    /// A table of cargo: its name, the loads, the worth of one, and where it
+    /// pays more.
+    fn draw_cargo(&self, frame: &mut Frame) {
+        let (Some(sheet), Some(r)) = (self.cargo_sheet(), self.cargo_rect()) else {
+            return;
+        };
+        if !self.game_image(frame, FELT_SHEET, r) {
+            fill(frame, r, FELT);
+        }
+        edge(frame, r, WOOD_EDGE);
+        let (rows, foot) = self.cargo_words(sheet);
+        let line = self.skin.line(&self.board, Face::Body);
+        let left = r.x + self.art(16.0);
+        let mut y = r.y + self.art(12.0);
+        let write = |frame: &mut Frame, words: &str, x: i64, y: i64, ink: Rgb| {
+            let limit = r.right() - self.art(8.0);
+            self.skin
+                .write(frame, &self.board, Face::Body, words, (x, y), ink, limit);
+        };
+        write(frame, &sheet.title, left, y, NOTE);
+        y += line;
+        for [cargo, loads, price, more] in &sheet.rows[..rows] {
+            write(frame, cargo, left, y, INK);
+            // The figures end below each other.
+            for (words, end) in [(loads, 0.30), (price, 0.46)] {
+                let w = self.skin.width(&self.board, Face::Body, words);
+                write(frame, words, r.x + (r.w as f64 * end) as i64 - w, y, INK);
+            }
+            write(frame, more, r.x + r.w / 2, y, MUTED);
+            y += line;
+        }
+        for words in &foot {
+            write(frame, words, left, y, MUTED);
+            y += line;
+        }
+    }
+
     /// The active service: the train, what it is doing, and its stops in
     /// order, the current one marked. A new draft is never shown here.
     fn draw_service(&self, frame: &mut Frame) {
@@ -706,7 +774,14 @@ impl Chrome {
             .iter()
             .map(|medal| medal.split(':').next().unwrap_or(medal))
             .collect();
-        write(frame, &short.join(", "), room.x, MUTED);
+        let mut medals = short.join(", ");
+        if self.skin.width(&self.board, Face::Body, &medals) > room.w {
+            // Their dates alone: the steps have the amounts of the best one
+            // within reach, and the briefing has them all.
+            let dates = short.iter().map(|medal| medal.split(',').next());
+            medals = dates.flatten().collect::<Vec<_>>().join(", ");
+        }
+        write(frame, &medals, room.x, MUTED);
         let mut steps: Vec<(String, bool)> = self
             .towns
             .iter()
@@ -1080,7 +1155,18 @@ impl Chrome {
                 },
                 MUTED,
             ),
-            (format!("{clock} {BRIEFING_NEXT}"), INK),
+            (
+                format!(
+                    "{clock} {}",
+                    if self.towns.is_empty() {
+                        "Build stations at two near towns, join them and let a train carry what \
+                         one has and the other pays more for."
+                    } else {
+                        BRIEFING_NEXT
+                    }
+                ),
+                INK,
+            ),
         ]
     }
 

@@ -21,8 +21,9 @@ So building changes cash into assets and leaves the book value alone. It grows b
 what trains earn and falls by upkeep.
 
 Also given to a map's rules: the debt, always 0, and revenue and profit since the
-start. Revenue is the declared fare ([costs-v1.md](costs-v1.md)) and not the
-original's cargo prices, so **how fast a sum is reached is not the original's**.
+start. Revenue is what the goods gained ([train-cargo-v1.md](train-cargo-v1.md)), or the
+declared fare ([costs-v1.md](costs-v1.md)) in *Go West!* and in older games. Passengers and
+mail earn nothing yet, so **a sum is reached more slowly than in the original**.
 
 In a sandbox building is free and nothing is booked, so a medal that asks for money
 is out of reach there.
@@ -32,7 +33,8 @@ is out of reach there.
 A game keeps the facts it was started with: `boot.rules` is 1 for connections and
 cash and 2 since the accounts. Otherwise a medal that could not be judged when a game
 was saved would be given when it is opened by a later version, and its log would not
-replay. A digest of version 1 and one of a game without rules are pinned.
+replay. A digest of version 1, two of version 2 and one of a game without rules are pinned.
+Version 3 adds loads hauled and cities connected.
 
 ## What it opens
 

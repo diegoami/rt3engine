@@ -4,7 +4,9 @@
 
 use std::fmt::Write;
 
-use super::{Flow, Freight, FreightError, FreightMap, Works};
+use super::cells::LANES;
+use super::stops::Memory;
+use super::{Flow, Freight, FreightError, FreightMap, Works, MAX_PRICE};
 use crate::rng::SplitMix64;
 
 const HEAD: &str = "freight 1";
@@ -13,13 +15,21 @@ impl Freight {
     /// Two models with the same map are in the same state exactly when their
     /// texts are equal.
     pub fn state(&self) -> String {
+        let mut out = self.state_head();
+        self.write_cells(&mut out);
+        out
+    }
+
+    /// Everything but the cells.
+    fn state_head(&self) -> String {
         let mut out = String::new();
         let _ = writeln!(
             out,
             "{HEAD}\nclock {} {} {}\nrandom {:016x}",
             self.quarter, self.warm_up, self.map.start_year, self.rng.state
         );
-        for (cargo, flow) in self.map.cargo.iter().zip(&self.flow) {
+        for (index, cargo) in self.map.cargo.iter().enumerate() {
+            let flow = self.flow(index);
             let _ = writeln!(
                 out,
                 "cargo {:016x} {:016x} {:016x} {}",
@@ -41,19 +51,59 @@ impl Freight {
                 works.supply_score.to_bits()
             );
         }
+        for stop in &self.stops.list {
+            let _ = write!(
+                out,
+                "station {} {:016x} {:016x}",
+                stop.id,
+                stop.x.to_bits(),
+                stop.z.to_bits()
+            );
+            for (cargo, memory) in stop.memory.iter().enumerate() {
+                if *memory != Memory::default() {
+                    let (draw, fetch) = (memory.draw.to_bits(), memory.fetch.to_bits());
+                    let _ = write!(out, " {cargo}:{draw:08x}:{fetch:08x}:{}", memory.asked);
+                    if let Some((to, when)) = memory.sent {
+                        let _ = write!(out, ":{to}:{when}");
+                    }
+                }
+            }
+            out.push('\n');
+        }
+        out
+    }
+
+    fn write_cells(&self, out: &mut String) {
         let cargoes = self.map.cargo.len();
         for cell in 0..self.map.ground.cells() {
             let _ = write!(out, "cell {cell}");
             for cargo in 0..cargoes {
-                let at = self.at(cell, cargo);
-                let (price, demand, stock) = (self.price[at], self.demand[at], self.stock[at]);
+                let (plane, lane) = self.place[cargo];
+                let plane = &self.planes[plane];
+                let (price, demand) = (plane.price[cell][lane], plane.demand[cell][lane]);
+                let stock = plane.stock[cell][lane];
                 if price != 0 || demand != 0 || stock.to_bits() != 0 {
                     let _ = write!(out, " {cargo}:{price}:{demand}:{:08x}", stock.to_bits());
                 }
             }
             out.push('\n');
         }
-        out
+    }
+
+    /// A hash of all that [`Freight::state`] says, quicker to take than the
+    /// text's.
+    pub fn digest(&self) -> [u8; 32] {
+        let mut bytes = self.state_head().into_bytes();
+        let places = &self.place;
+        for cell in 0..self.map.ground.cells() {
+            for &(plane, lane) in places {
+                let plane = &self.planes[plane];
+                bytes.extend_from_slice(&plane.price[cell][lane].to_le_bytes());
+                bytes.extend_from_slice(&plane.demand[cell][lane].to_le_bytes());
+                bytes.extend_from_slice(&plane.stock[cell][lane].to_bits().to_le_bytes());
+            }
+        }
+        rt3_kit::save::sha256(&bytes)
     }
 
     /// Goes on from a [`Freight::state`] over the map it was made on. The
@@ -70,7 +120,9 @@ impl Freight {
             0,
             0,
         )?;
-        freight.price.fill(0);
+        for plane in &mut freight.planes {
+            plane.price.fill([0; LANES]);
+        }
         let cells = freight.map.ground.cells();
         let cargoes = freight.map.cargo.len();
         let mut lines = state.lines().enumerate();
@@ -107,6 +159,8 @@ impl Freight {
                         return Err(parts.wrong("another cargo"));
                     }
                     freight.flow[cargo] = flow;
+                    let (plane, lane) = freight.place[cargo];
+                    freight.planes[plane].wasted[lane] = flow.wasted;
                     cargo += 1;
                 }
                 "building" => {
@@ -123,6 +177,32 @@ impl Freight {
                     }
                     freight.works.push(works);
                 }
+                "station" => {
+                    let id = parts.number()?;
+                    let (x, z) = (f64::from_bits(parts.bits()?), f64::from_bits(parts.bits()?));
+                    freight.open_stop(id, x, z)?;
+                    let stop = freight.stops.list.last_mut().expect("just opened");
+                    for entry in parts.fields.by_ref() {
+                        let mut parts = Parts {
+                            fields: entry.split(':'),
+                            line: number + 1,
+                        };
+                        let index: usize = parts.number()?;
+                        let memory = Memory {
+                            draw: f32::from_bits(parts.bits32()?),
+                            fetch: f32::from_bits(parts.bits32()?),
+                            asked: parts.number()?,
+                            sent: match parts.fields.clone().next() {
+                                Some(_) => Some((parts.number()?, parts.number()?)),
+                                None => None,
+                            },
+                        };
+                        *stop
+                            .memory
+                            .get_mut(index)
+                            .ok_or_else(|| parts.wrong("another cargo"))? = memory;
+                    }
+                }
                 "cell" => {
                     if parts.number::<usize>()? != cell || cell >= cells {
                         return Err(parts.wrong("a cell out of order"));
@@ -136,10 +216,15 @@ impl Freight {
                         if index >= cargoes {
                             return Err(parts.wrong("another cargo"));
                         }
-                        let at = cell * cargoes + index;
-                        freight.price[at] = parts.number()?;
-                        freight.demand[at] = parts.number()?;
-                        freight.stock[at] = f32::from_bits(parts.bits32()?);
+                        let price = parts.number()?;
+                        if price > MAX_PRICE {
+                            return Err(parts.wrong("a price out of range"));
+                        }
+                        freight.set_demand(cell, index, parts.number()?);
+                        let (plane, lane) = freight.place[index];
+                        let plane = &mut freight.planes[plane];
+                        plane.price[cell][lane] = price;
+                        plane.stock[cell][lane] = f32::from_bits(parts.bits32()?);
                     }
                     cell += 1;
                 }

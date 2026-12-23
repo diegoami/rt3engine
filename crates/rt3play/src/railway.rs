@@ -24,6 +24,17 @@ pub struct StopView {
     pub current: bool,
 }
 
+/// A table of cargo over the world: a station's goods or a train's.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CargoSheet {
+    pub title: String,
+    /// The cargo, how much of it there is, what a load is worth here, and what
+    /// more there is to say of it.
+    pub rows: Vec<[String; 4]>,
+    /// What else there is to say.
+    pub foot: String,
+}
+
 /// The railway as the window shows it.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Railway {
@@ -48,6 +59,10 @@ pub struct Railway {
     /// What the last trip earned and what the railway costs to keep. Empty
     /// in a sandbox.
     pub earnings: Vec<String>,
+    /// What the inspected station has and pays, and what the train carries, in
+    /// a game with freight.
+    pub goods: Option<CargoSheet>,
+    pub aboard: Option<CargoSheet>,
 }
 
 impl Railway {

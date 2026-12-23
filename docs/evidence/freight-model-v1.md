@@ -11,8 +11,9 @@ against five saves of the original**. The rules are in
 [industry recipes](industry-recipes-v1.md). No original game was run for this
 record; the saves are older and private.
 
-**No game uses it.** No session, window, order or digest changes. The
-[declared economy](economy-v1.md) stays as it is.
+**Games use it since #381**: every new game of a map judged by its own rules, that is all
+but *Go West!*. Stations and trains are in [train-cargo-v1.md](train-cargo-v1.md). Older
+games keep the [declared economy](economy-v1.md) alone.
 
 ## What it does
 
@@ -24,8 +25,9 @@ record; the saves are older and private.
   fast and a look four cells away.
 - `Freight::state` writes the whole state as text, floats by their bits.
   `Freight::resume` goes on from it, to the bit.
-- `Freight::build` puts up a building during the game, `add_stock` moves loads in
-  and out of a cell. Nothing calls them yet; stations will.
+- `Freight::build` puts up a building during the game; nothing calls it yet.
+- `Freight::advance_quarters` runs any stretch in one call. It comes to the same as many
+  short ones, to the bit, and is quicker.
 
 ## Where the buildings come from
 
@@ -148,7 +150,7 @@ opening they do not.
   (`0x00436590`), and with them what events do to prices and output.
 - **The economic state** stays what the map says. The original changes it in play.
 - **Not modelled:** towns that grow, shrink or lose buildings after the opening;
-  stations and what they pull; companies' own industries; the ten months of demand
+  companies' own industries; the ten months of demand
   for a building during the game are as read, not checked.
 - **The start year** is the map record's third year word, as elsewhere in the
   engine.
@@ -157,26 +159,27 @@ opening they do not.
 
 ## Determinism
 
-Cells, buildings and cargoes are visited in index order. The arithmetic is
+Cells and buildings are visited in index order. Cargoes do not touch each other in the
+cells, so eight are worked out at a time and on several threads; the random numbers are
+drawn beforehand, in the order of the cells and cargoes. The number of threads does not
+change a bit. The arithmetic is
 addition, subtraction, multiplication, division and one square root (when a farm is
 placed), all fixed by IEEE 754. No power, sine or logarithm is taken, so Linux and
 Windows agree. A pinned digest of an authored map checks it wherever the tests run.
 
 ## Runtime
 
-The three years, release build, one core of the cloud session:
+The three years, release build, cloud session, 4 virtual cores. The cells were rewritten
+for speed with #381; before is the version of #379 on one of them.
 
-| Map | Cells | Buildings | Reading | Three years |
-|---|---:|---:|---:|---:|
-| *Go West!* | 6,144 | 395 | 0.09 s | 0.37 s |
-| *British Isles* | 10,240 | 520 | 0.09 s | 0.76 s |
-| *Germantown* | 20,736 | 1,045 | 0.15 s | 2.1 s |
-| *Texas Tea* | 18,432 | 816 | 0.19 s | 2.4 s |
-| *Russia* | 25,600 | 1,553 | 0.17 s | 3.1 s |
+| Map | Cells | Buildings | Reading | Three years | Before |
+|---|---:|---:|---:|---:|---:|
+| *Germantown* | 20,736 | 1,045 | 0.15 s | 0.7 s | 2.1 s |
+| *Texas Tea* | 18,432 | 816 | 0.14 s | 0.7 s | 2.4 s |
+| *Russia* | 25,600 | 1,553 | 0.15 s | 0.9 s | 3.1 s |
 
-Quick enough for a game's start behind a loading picture, too long for the middle of
-a frame. A month in play takes under a thirty-sixth of that: it is spread over its
-days and does not look far.
+Thirty years of play and the time a tick takes are in
+[train-cargo-v1.md](train-cargo-v1.md#speed-of-the-program).
 
 ## Reproduce
 

@@ -260,10 +260,10 @@ impl Freight {
             let (mut material, mut taken) = (0.0, 0.0);
             let mut lasts = f64::INFINITY;
             for &(cargo, loads) in &recipe.inputs {
-                let at = self.at(cell, cargo);
                 if runs * loads > 0.0 {
-                    let take = (runs * loads).min(f64::from(self.stock[at])) as f32;
-                    self.stock[at] -= take;
+                    let stock = self.stock_mut(cell, cargo);
+                    let take = (runs * loads).min(f64::from(*stock)) as f32;
+                    *stock -= take;
                     let take = f64::from(take);
                     self.flow[cargo].used += take;
                     taken += take;
@@ -274,7 +274,7 @@ impl Freight {
                 // The demand is for the full runs, before the shares and the
                 // stock cut them.
                 let months = if opening { OPENING_MONTHS } else { 1.0 };
-                self.want(at, months * loads * full);
+                self.want(cell, cargo, months * loads * full);
             }
             burnt += taken;
             if recipe.output.is_none() {
@@ -294,10 +294,11 @@ impl Freight {
                 let recycling = kind.special == Special::Recycling;
                 let out = if recycling { taken * 0.5 } else { runs * loads };
                 if out > 0.0 {
-                    let at = self.at(cell, made);
-                    let before = f64::from(self.stock[at]);
-                    self.stock[at] = (before + out) as f32;
-                    self.flow[made].made += f64::from(self.stock[at]) - before;
+                    let stock = self.stock_mut(cell, made);
+                    let before = f64::from(*stock);
+                    *stock = (before + out) as f32;
+                    let more = f64::from(*stock) - before;
+                    self.flow[made].made += more;
                     let mut worth = out * f64::from(self.price(cell, made));
                     if recycling {
                         worth = worth * 0.37 + material;
@@ -351,9 +352,9 @@ impl Freight {
     }
 
     /// Adds to a cell's demand (`0x0042b140`).
-    fn want(&mut self, at: usize, loads: f64) {
-        let demand = f64::from(self.demand[at]) + 0.5 + loads * DEMAND_UNIT;
-        self.demand[at] = (demand as i32).min(MAX_DEMAND) as u16;
+    fn want(&mut self, cell: usize, cargo: usize, loads: f64) {
+        let demand = self.demand(cell, cargo) * DEMAND_UNIT + 0.5 + loads * DEMAND_UNIT;
+        self.set_demand(cell, cargo, (demand as i32).min(MAX_DEMAND) as u16);
     }
 
     /// Works out an industry's profit and lets it upgrade itself when it has

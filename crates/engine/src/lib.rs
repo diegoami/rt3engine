@@ -21,9 +21,11 @@
 //! canonical state), `company` (scripted company finance and the declared
 //! competitor v0) and `session` (the joined live run for the observer).
 //! `freight` is the original's own model of production, prices and freight that
-//! moves without a railway; no session runs it yet.
+//! moves without a railway, and `carriage` what a session's train takes from it
+//! and brings to it.
 
 pub mod bridge;
+pub mod carriage;
 pub mod company;
 pub mod curve;
 pub mod economy;

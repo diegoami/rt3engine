@@ -44,6 +44,14 @@ pub struct Ground {
     pub(super) flags: Vec<u8>,
     /// The distance to each neighbour; 0 off the map, where nothing looks.
     pub(super) edges: Vec<[u16; 8]>,
+    /// The four distances on the way to the cell four away in each direction,
+    /// added up.
+    pub(super) far_edges: Vec<[u32; 8]>,
+    /// The directions with a cell next to this one on the map, and those with
+    /// one that is also of the same kind, land or water.
+    pub(super) near: Vec<(u8, u8)>,
+    /// The directions with a cell of the same kind four away.
+    pub(super) far: Vec<u8>,
 }
 
 impl Ground {
@@ -66,32 +74,44 @@ impl Ground {
             rows,
             flags: vec![0; cols * rows],
             edges: vec![[0; 8]; cols * rows],
+            far_edges: vec![[0; 8]; cols * rows],
+            near: vec![(0, 0); cols * rows],
+            far: vec![0; cols * rows],
         };
         for (cell, flags) in ground.flags.iter_mut().enumerate() {
             *flags = wetness(land, cell % cols, cell / cols);
         }
         for cell in 0..cols * rows {
             let near_land = ground.flags[cell] & WATER == 0
-                || (0..8).any(|way| {
-                    ground
-                        .neighbour(cell, way, 1)
-                        .is_some_and(|next| ground.flags[next] & WATER == 0)
-                });
+                || ground
+                    .ways(cell, 1)
+                    .any(|way| ground.flags[ground.next(cell, way, 1)] & WATER == 0);
             if near_land {
                 ground.flags[cell] |= SHORE;
             }
         }
         for cell in 0..cols * rows {
-            for way in 0..8 {
-                if let Some(next) = ground.neighbour(cell, way, 1) {
-                    ground.edges[cell][way] = distance(
-                        land,
-                        (cell % cols, cell / cols),
-                        way,
-                        ground.flags[cell],
-                        ground.flags[next],
-                    );
-                }
+            for way in ground.ways(cell, 1) {
+                ground.edges[cell][way] = distance(
+                    land,
+                    (cell % cols, cell / cols),
+                    way,
+                    ground.flags[cell],
+                    ground.flags[ground.next(cell, way, 1)],
+                );
+            }
+        }
+        for cell in 0..cols * rows {
+            let alike = |next: usize| (ground.flags[cell] ^ ground.flags[next]) & WATER == 0;
+            for way in ground.ways(cell, 1) {
+                ground.near[cell].0 |= 1 << way;
+                ground.near[cell].1 |= u8::from(alike(ground.next(cell, way, 1))) << way;
+            }
+            for way in ground.ways(cell, 4) {
+                ground.far[cell] |= u8::from(alike(ground.next(cell, way, 4))) << way;
+                ground.far_edges[cell][way] = (0..4)
+                    .map(|steps| u32::from(ground.edges[ground.next(cell, way, steps)][way]))
+                    .sum();
             }
         }
         Some(ground)
@@ -135,16 +155,49 @@ impl Ground {
 
     /// The distance to the neighbour in [`DIRECTIONS`]`[way]`.
     pub fn edge(&self, cell: usize, way: usize) -> Option<u16> {
-        self.neighbour(cell, way, 1).map(|_| self.edges[cell][way])
+        self.ways(cell, 1)
+            .any(|open| open == way)
+            .then(|| self.edges[cell][way])
     }
 
-    /// The cell `steps` away.
-    pub(super) fn neighbour(&self, cell: usize, way: usize, steps: i32) -> Option<usize> {
+    /// The directions in which a cell `steps` away is on the map.
+    pub(super) fn ways(&self, cell: usize, steps: usize) -> impl Iterator<Item = usize> {
+        let (col, row) = (cell % self.cols, cell / self.cols);
+        let fits = move |at: usize, side: usize, by: i32| match by {
+            -1 => at >= steps,
+            1 => at + steps < side,
+            _ => true,
+        };
+        let (cols, rows) = (self.cols, self.rows);
+        (0..8).filter(move |&way| {
+            let (dx, dy) = DIRECTIONS[way];
+            fits(col, cols, dx) && fits(row, rows, dy)
+        })
+    }
+
+    /// The cell `steps` away in one of [`Ground::ways`].
+    pub(super) fn next(&self, cell: usize, way: usize, steps: usize) -> usize {
         let (dx, dy) = DIRECTIONS[way];
-        let col = (cell % self.cols) as i32 + dx * steps;
-        let row = (cell / self.cols) as i32 + dy * steps;
-        (col >= 0 && row >= 0 && col < self.cols as i32 && row < self.rows as i32)
-            .then(|| row as usize * self.cols + col as usize)
+        let step = dy as isize * self.cols as isize + dx as isize;
+        cell.wrapping_add_signed(step * steps as isize)
+    }
+
+    /// The distances added up from one cell to another, going slantwise first
+    /// (`0x0042c580`).
+    pub(super) fn way_to(&self, mut from: usize, to: usize) -> f32 {
+        let mut distance = 0.0;
+        while from != to {
+            let toward = |to: usize, from: usize| (to > from) as i32 - (to < from) as i32;
+            let step = (
+                toward(to % self.cols, from % self.cols),
+                toward(to / self.cols, from / self.cols),
+            );
+            let way = DIRECTIONS.iter().position(|way| *way == step);
+            let way = way.expect("a step is one of the eight");
+            distance += f32::from(self.edges[from][way]);
+            from = self.next(from, way, 1);
+        }
+        distance
     }
 }
 
