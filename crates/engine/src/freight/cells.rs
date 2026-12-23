@@ -91,7 +91,7 @@ fn far_look_distance(stock: &[f32], look: usize) -> i32 {
 
 /// Cargoes in a plane.
 pub(super) const LANES: usize = 8;
-type Lanes<T> = [T; LANES];
+pub(super) type Lanes<T> = [T; LANES];
 
 /// The yearly fall of a price where nothing is wanted: with no stock, and what
 /// five loads or more add.

@@ -4,12 +4,48 @@
 
 use std::fmt::Write;
 
-use super::cells::LANES;
+use super::cells::{Lanes, Plane, LANES};
 use super::stops::Memory;
 use super::{Flow, Freight, FreightError, FreightMap, Works, MAX_PRICE};
 use crate::rng::SplitMix64;
 
 const HEAD: &str = "freight 1";
+
+/// What a plane holds that is part of the state.
+#[derive(Debug)]
+struct Goods {
+    price: Vec<Lanes<u16>>,
+    demand: Vec<Lanes<u16>>,
+    stock: Vec<Lanes<f32>>,
+}
+
+/// A state on its way to its digest ([`Freight::unhashed`]).
+#[derive(Debug)]
+pub struct Unhashed {
+    head: String,
+    place: Vec<(usize, usize)>,
+    planes: Vec<Goods>,
+}
+
+impl Unhashed {
+    /// What [`Freight::digest`] would have given.
+    pub fn digest(self) -> [u8; 32] {
+        let cells = self.planes.first().map_or(0, |plane| plane.price.len());
+        let mut bytes = self.head.into_bytes();
+        bytes.reserve(cells * self.place.len() * 8);
+        for cell in 0..cells {
+            for &(plane, lane) in &self.place {
+                let plane = &self.planes[plane];
+                let mut one = [0; 8];
+                one[..2].copy_from_slice(&plane.price[cell][lane].to_le_bytes());
+                one[2..4].copy_from_slice(&plane.demand[cell][lane].to_le_bytes());
+                one[4..].copy_from_slice(&plane.stock[cell][lane].to_bits().to_le_bytes());
+                bytes.extend_from_slice(&one);
+            }
+        }
+        rt3_kit::save::sha256(&bytes)
+    }
+}
 
 impl Freight {
     /// Two models with the same map are in the same state exactly when their
@@ -93,17 +129,21 @@ impl Freight {
     /// A hash of all that [`Freight::state`] says, quicker to take than the
     /// text's.
     pub fn digest(&self) -> [u8; 32] {
-        let mut bytes = self.state_head().into_bytes();
-        let places = &self.place;
-        for cell in 0..self.map.ground.cells() {
-            for &(plane, lane) in places {
-                let plane = &self.planes[plane];
-                bytes.extend_from_slice(&plane.price[cell][lane].to_le_bytes());
-                bytes.extend_from_slice(&plane.demand[cell][lane].to_le_bytes());
-                bytes.extend_from_slice(&plane.stock[cell][lane].to_bits().to_le_bytes());
-            }
+        self.unhashed().digest()
+    }
+
+    /// The state as it is now, for its digest to be taken elsewhere.
+    pub fn unhashed(&self) -> Unhashed {
+        let goods = |plane: &Plane| Goods {
+            price: plane.price.clone(),
+            demand: plane.demand.clone(),
+            stock: plane.stock.clone(),
+        };
+        Unhashed {
+            head: self.state_head(),
+            place: self.place.clone(),
+            planes: self.planes.iter().map(goods).collect(),
         }
-        rt3_kit::save::sha256(&bytes)
     }
 
     /// Goes on from a [`Freight::state`] over the map it was made on. The

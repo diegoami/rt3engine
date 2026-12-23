@@ -364,3 +364,74 @@ fn go_west_is_judged_before_1866_and_an_older_game_as_it_was() {
         .expect("the objective it was started with");
     assert_eq!(objective.bronze, 1866);
 }
+
+/// The digests of a log are taken beside the replay (#391); each is still
+/// checked, and the fault that is named is the first in the log.
+#[test]
+fn a_changed_log_line_is_refused_and_the_first_is_named() {
+    let Some(home) = home() else {
+        eprintln!("RT3_HOME unset; skipping the changed log lines");
+        return;
+    };
+    let temp = Temp::new();
+    let args = ["init", "--map", "Go West!", "--months", "400"];
+    summary(session_command(&home, &temp, &args));
+    for months in 401..421 {
+        let order = format!("{{\"set-horizon\":{{\"months\":{months}}}}}");
+        summary(session_command(&home, &temp, &["order", "--order", &order]));
+    }
+    let files = ["session.json", "orders.jsonl"].map(|name| temp.0.join(name));
+    let [checkpoint, log] = files.each_ref().map(|path| fs::read(path).unwrap());
+    // Changes lines and binds the checkpoint to the changed log.
+    let change = |changes: &[(usize, &str, Value)]| {
+        let text = String::from_utf8(log.clone()).unwrap();
+        let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
+        for (seq, field, value) in changes {
+            let mut line: Value = serde_json::from_str(&lines[*seq]).unwrap();
+            assert_eq!(line["seq"], *seq);
+            line[*field] = value.clone();
+            lines[*seq] = line.to_string();
+        }
+        let text = lines.join("\n") + "\n";
+        let mut bound: Value = serde_json::from_slice(&checkpoint).unwrap();
+        let digest = rt3_kit::save::sha256(text.as_bytes());
+        let digest: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+        bound["log_sha256"] = digest.into();
+        fs::write(&files[1], text).unwrap();
+        fs::write(
+            &files[0],
+            serde_json::to_string_pretty(&bound).unwrap() + "\n",
+        )
+        .unwrap();
+        let output = session_command(&home, &temp, &["resume", "--json"]);
+        (
+            output.status.success(),
+            String::from_utf8_lossy(&output.stderr).into_owned(),
+        )
+    };
+    assert!(change(&[]).0, "as it was, it opens");
+    let wrong = || Value::from("0".repeat(64));
+    let refused = serde_json::json!({"set-horizon": {"months": 2}});
+    for (changes, line, words) in [
+        (vec![(3, "state_sha256", wrong())], 3, "does not match"),
+        (vec![(20, "state_sha256", wrong())], 20, "does not match"),
+        (vec![(5, "order", refused.clone())], 5, "was refused"),
+        (
+            vec![(3, "state_sha256", wrong()), (5, "order", refused)],
+            3,
+            "does not match",
+        ),
+        (
+            vec![(9, "state_sha256", wrong()), (4, "state_sha256", wrong())],
+            4,
+            "does not match",
+        ),
+    ] {
+        let (opened, said) = change(&changes);
+        assert!(!opened, "{changes:?}");
+        assert!(
+            said.contains(&format!("log line {line}: ")) && said.contains(words),
+            "{said}"
+        );
+    }
+}

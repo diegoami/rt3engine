@@ -1364,6 +1364,32 @@ impl Chain {
     /// them: the shortest way over the chain's lines, where turning round at
     /// a branch counts as [`TURN_BACK_COST`].
     pub fn way(&self, from: usize, to: usize) -> Option<Vec<usize>> {
+        self.way_over(&self.roads(), from, to)
+    }
+
+    /// The chain's stretches, for more than one [`Chain::way_over`].
+    pub(crate) fn roads(&self) -> Roads {
+        let legs: Vec<[usize; 2]> = self
+            .lines
+            .iter()
+            .flat_map(|line| line.points.windows(2))
+            .flat_map(|pair| [[pair[0], pair[1]], [pair[1], pair[0]]])
+            .collect();
+        let mut leaving: Vec<Vec<usize>> = vec![Vec::new(); self.points.len()];
+        for (leg, [start, _]) in legs.iter().enumerate() {
+            leaving[*start].push(leg);
+        }
+        let length = |[a, b]: &[usize; 2]| distance(self.points[*a].1, self.points[*b].1);
+        let lengths = legs.iter().map(length).collect();
+        Roads {
+            legs,
+            lengths,
+            leaving,
+        }
+    }
+
+    /// [`Chain::way`] over the chain's own [`Chain::roads`].
+    pub(crate) fn way_over(&self, roads: &Roads, from: usize, to: usize) -> Option<Vec<usize>> {
         if let [line] = self.lines.as_slice() {
             // A plain line has one way between two points.
             if line.points.len() == self.points.len() {
@@ -1377,24 +1403,17 @@ impl Chain {
         if from == to {
             return Some(vec![from]);
         }
-        // Each stretch between two neighbouring points, both ways.
-        let legs: Vec<[usize; 2]> = self
-            .lines
-            .iter()
-            .flat_map(|line| line.points.windows(2))
-            .flat_map(|pair| [[pair[0], pair[1]], [pair[1], pair[0]]])
-            .collect();
-        let mut leaving: Vec<Vec<usize>> = vec![Vec::new(); self.points.len()];
-        for (leg, [start, _]) in legs.iter().enumerate() {
-            leaving[*start].push(leg);
-        }
+        let Roads {
+            legs,
+            lengths,
+            leaving,
+        } = roads;
         let at = |point: usize| self.points[point].1;
-        let length = |leg: usize| distance(at(legs[leg][0]), at(legs[leg][1]));
         let mut before: Vec<Option<usize>> = vec![None; legs.len()];
         let mut best = vec![f64::INFINITY; legs.len()];
         let mut open = std::collections::BinaryHeap::new();
         for &leg in leaving.get(from)? {
-            best[leg] = length(leg);
+            best[leg] = lengths[leg];
             open.push(Reached {
                 cost: best[leg],
                 leg,
@@ -1421,7 +1440,7 @@ impl Chain {
                     continue;
                 }
                 let back = turn_degrees(at(start), at(end), at(beyond)) > 90.0;
-                let cost = cost + length(next) + if back { TURN_BACK_COST } else { 0.0 };
+                let cost = cost + lengths[next] + if back { TURN_BACK_COST } else { 0.0 };
                 if cost < best[next] {
                     best[next] = cost;
                     before[next] = Some(leg);
@@ -1431,6 +1450,14 @@ impl Chain {
         }
         None
     }
+}
+
+/// Each stretch between two neighbouring points of a chain, both ways.
+pub(crate) struct Roads {
+    legs: Vec<[usize; 2]>,
+    lengths: Vec<f64>,
+    /// The stretches that leave each point.
+    leaving: Vec<Vec<usize>>,
 }
 
 /// Parts joined end to end, before the lines that meet at branches become

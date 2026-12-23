@@ -11,9 +11,11 @@
 //! wait for each other. The engine does the same with the stretches of line
 //! under the trains in place of pieces.
 
+use std::cell::{OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
 
 use super::*;
+use crate::track::Roads;
 
 /// The version of these rules a new game is started with: 2 since a train that
 /// stands at a stop keeps its place when its way is found again (#387).
@@ -115,7 +117,22 @@ impl Rails<'_> {
             return Err(DispatchRefusal::TooFewStops { count: stops.len() });
         }
         let chains = self.chains();
-        let station_places = self.places(&chains);
+        let places = self.places(&chains);
+        let way = |chain: usize, from, to| chains[chain].way(from, to);
+        self.route_on((&chains, &places), &way, stops, dwell_ticks)
+    }
+
+    /// [`Rails::route`] over the chains and places already found.
+    fn route_on(
+        &self,
+        (chains, station_places): (&[Chain], &[StationPlace]),
+        way_of: &dyn Fn(usize, usize, usize) -> Option<Vec<usize>>,
+        stops: &[usize],
+        dwell_ticks: u64,
+    ) -> Result<Route, DispatchRefusal> {
+        if stops.len() < 2 {
+            return Err(DispatchRefusal::TooFewStops { count: stops.len() });
+        }
         // Every stop is looked up before the chains are compared, so a stop
         // on no chain is refused first wherever it is in the order.
         let places = stops
@@ -138,7 +155,8 @@ impl Rails<'_> {
             return Err(DispatchRefusal::RepeatedStop { index: index + 1 });
         }
         let chain = &chains[chain_index];
-        let (segment, offsets) = route_path(chain, self.network.paths(), &anchors);
+        let way = |from, to| way_of(chain_index, from, to);
+        let (segment, offsets) = route_path(chain, self.network.paths(), &anchors, &way);
         // Two points of the chain can share a 2D position (saved pieces
         // that differ only in the value the projection drops): a leg of
         // length 0 between consecutive stops.
@@ -486,6 +504,9 @@ fn goes_first(comes: &Owned, holds: &Owned, worth: &dyn Fn(&Aboard) -> f64) -> b
     speed(comes) >= speed(holds)
 }
 
+/// The ways found so far, by chain and the two points in it.
+type Known = HashMap<(usize, usize, usize), Option<Vec<usize>>>;
+
 /// The track with what is needed to find trains' ways on it again.
 struct Ground {
     chains: Vec<Chain>,
@@ -495,6 +516,9 @@ struct Ground {
     /// The neighbouring points of the chains, both ways.
     next: HashSet<(usize, usize, usize)>,
     paths: Vec<Vec<WorldPoint>>,
+    /// Each chain's stretches, and the ways found over them: trains share them.
+    roads: Vec<OnceCell<Roads>>,
+    known: RefCell<Known>,
 }
 
 impl Ground {
@@ -513,11 +537,23 @@ impl Ground {
         }
         Ground {
             places: rails.places(&chains),
+            roads: chains.iter().map(|_| OnceCell::new()).collect(),
+            known: RefCell::default(),
             chains,
             at,
             next,
             paths: rails.network.paths().to_vec(),
         }
+    }
+
+    /// The way from one point of a chain to another ([`Chain::way`]).
+    fn way(&self, chain: usize, from: usize, to: usize) -> Option<Vec<usize>> {
+        let mut known = self.known.borrow_mut();
+        let found = known.entry((chain, from, to)).or_insert_with(|| {
+            let roads = self.roads[chain].get_or_init(|| self.chains[chain].roads());
+            self.chains[chain].way_over(roads, from, to)
+        });
+        found.clone()
     }
 
     fn find(&self, point: &[f64; 3]) -> Option<(usize, usize)> {
@@ -542,7 +578,7 @@ impl Ground {
                 way.push(to);
             } else {
                 let points = &self.chains[chain].points;
-                let around = self.chains[chain].way(from, to)?;
+                let around = self.way(chain, from, to)?;
                 let length: f64 = around
                     .windows(2)
                     .map(|leg| crate::track::distance(points[leg[0]].1, points[leg[1]].1))
@@ -595,7 +631,7 @@ fn run_on(
     let (next, _) = trip.schedule_progress();
     // The stop of the route from which on it is taken as it is.
     let joins = if anew {
-        way.extend(&ground.chains[chain].way(at, anchor(0)?)?[1..]);
+        way.extend(&ground.way(chain, at, anchor(0)?)?[1..]);
         0
     } else if trip.dwelling() {
         if anchor(next - 1)? != at {
@@ -611,7 +647,7 @@ fn run_on(
         let onward = match kept {
             Some((_, leg)) if leg.last() == Some(&anchor(next)?) => leg,
             _ => {
-                let leg = ground.chains[chain].way(at, anchor(next)?)?;
+                let leg = ground.way(chain, at, anchor(next)?)?;
                 let turns = leg.len() > 1 && way.len() > 1 && leg[1] == way[way.len() - 2];
                 if turns {
                     return None;
@@ -957,7 +993,10 @@ impl Session {
             let (Some((stops, dwell)), Some(trip)) = (&train.stops, &train.trip) else {
                 return Ok(None);
             };
-            let route = rails.route(&ring(stops), *dwell).map_err(|_| train.id)?;
+            let found = (ground.chains.as_slice(), ground.places.as_slice());
+            let way = |chain, from, to| ground.way(chain, from, to);
+            let route = rails.route_on(found, &way, &ring(stops), *dwell);
+            let route = route.map_err(|_| train.id)?;
             let slack = fleet.slack();
             let trip = run_on(&ground, trip, train.moved, &route, false, slack);
             let trip = trip.ok_or(train.id)?;

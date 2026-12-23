@@ -259,9 +259,14 @@ value: trains on the same goods share them.
 - *Go West!* keeps its one train and its declared fares, and the player does not play it.
 - Three seeds are few. A result can change with any change of the engine; only two plays are
   pinned (`rt3play/tests/player.rs`).
-- **A long game opens slowly.** Every order in the log is checked against its digest, which takes
-  30 to 60 ms on a large map. *Germantown* with 1,400 orders and 60 trains took over two minutes
-  to open, on a busy machine.
+- **A long game opened slowly** and is quicker since #391. *Germantown* with 1,400 orders and
+  60 trains took 119 s to open on a machine of 4 virtual cores and takes 30 s. Every order in
+  the log is still checked against its digest, each of about 8 MB of state; the hashes are
+  now taken on the other cores, and the track is walked once for a build, not once for each
+  train. What is left is the 31 years of the simulation and the hashing, which runs near
+  what plain code can (281 MB/s). A processor's own instructions are about five times as
+  quick, but need a library or `unsafe`, which the founding decisions rule out in `engine`
+  and `rt3-kit`.
 
 ## Reproduce
 

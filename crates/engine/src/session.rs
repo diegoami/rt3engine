@@ -22,6 +22,7 @@ use rt3_kit::typed::CargoType;
 use crate::carriage::{Aboard, CargoLine, Carriage, Goods, Opening};
 use crate::company::{Company, CompanyRules, CompetitorPolicy};
 use crate::economy::{CargoState, Economy, ModelRules};
+use crate::freight::Unhashed;
 use crate::movement::Path;
 use crate::orders::clean_name;
 use crate::prices::{afford, Funds, Prices, Shortfall};
@@ -284,6 +285,8 @@ pub struct Session {
     /// The orders applied since boot, each with the tick it was applied at;
     /// private so the list cannot disagree with the state it produced.
     orders: Vec<TimedOrder>,
+    /// Derived: the orders' text in the digest, which a long game has a lot of.
+    orders_text: String,
     /// The declared footprints and station points track is validated
     /// against: a boot input, like the save.
     site: TrackSite,
@@ -891,11 +894,16 @@ fn chain_points(path: &Path) -> Vec<(usize, WorldPoint)> {
 /// are in world space as `[x, z, 0]`, so distance is 2D world distance. Saved
 /// pieces keep their graph indices; a built vertex is `BUILT_PIECE_BASE` plus
 /// its index among all committed vertices.
-fn route_path(chain: &Chain, paths: &[Vec<WorldPoint>], anchors: &[usize]) -> (Path, Vec<usize>) {
+fn route_path(
+    chain: &Chain,
+    paths: &[Vec<WorldPoint>],
+    anchors: &[usize],
+    way_of: &dyn Fn(usize, usize) -> Option<Vec<usize>>,
+) -> (Path, Vec<usize>) {
     let mut way = vec![anchors[0]];
     let mut stops = vec![0];
     for pair in anchors.windows(2) {
-        let leg = chain.way(pair[0], pair[1]).expect("a chain hangs together");
+        let leg = way_of(pair[0], pair[1]).expect("a chain hangs together");
         way.extend(&leg[1..]);
         stops.push(way.len() - 1);
     }
@@ -1195,6 +1203,7 @@ impl Session {
             tick: 0,
             horizon_months: Some(rules.months),
             orders: Vec::new(),
+            orders_text: String::new(),
             site: TrackSite::default(),
             live_site: TrackSite::default(),
             places: Vec::new(),
@@ -1260,6 +1269,7 @@ impl Session {
             tick: 0,
             horizon_months: Some(rules.months),
             orders: Vec::new(),
+            orders_text: String::new(),
             site: TrackSite::default(),
             live_site: TrackSite::default(),
             places: Vec::new(),
@@ -2474,6 +2484,7 @@ impl Session {
         self.tick = 0;
         self.horizon_months = Some(self.rules.months);
         self.orders.clear();
+        self.orders_text.clear();
         self.network = Network::default();
         self.live_site = self.site.clone();
         self.stations.clear();
@@ -2803,10 +2814,13 @@ impl Session {
                 self.check_connection(stops);
             }
             SessionOrder::RemoveLastBuild => {
-                self.check_undo().map_err(Refusal::Undo)?;
+                // As [`Session::check_undo`], whose ways are then taken.
                 let ways = match self.fleet {
                     Some(_) => Some(self.ways_without_last().map_err(Refusal::Undo)?),
-                    None => None,
+                    None => {
+                        self.check_undo().map_err(Refusal::Undo)?;
+                        None
+                    }
                 };
                 if let Some(station) = self.network.last_station() {
                     // The last thing built is a station: it goes with its own
@@ -2922,6 +2936,8 @@ impl Session {
     /// Keeps an order that was applied. The map's rules look at one that
     /// `places` track or a station.
     fn log(&mut self, order: SessionOrder, places: bool) {
+        let (tick, text) = (self.tick, order.canonical());
+        writeln!(self.orders_text, "order {tick} {text}").unwrap();
         self.orders.push(TimedOrder {
             at_tick: self.tick,
             order,
@@ -3402,6 +3418,13 @@ impl Session {
 
     /// The canonical text hashed for the session snapshot.
     pub fn state_line(&self) -> String {
+        self.unhashed_state().line()
+    }
+
+    /// The state's text before and after the hash of the freight, and what
+    /// that hash is of. With no freight all the text is in the first.
+    fn state_parts(&self) -> (String, Option<Unhashed>, String) {
+        let (mut head, mut goods) = (String::new(), None);
         let mut out = format!("version {SESSION_VERSION}\n");
         writeln!(out, "boot {}", digest_hex(self.boot_input_digest())).unwrap();
         out.push_str(&format!(
@@ -3450,7 +3473,10 @@ impl Session {
         out.push_str(&self.rules_state.canonical());
         self.economy.write_session_state(&mut out);
         if let Some(carriage) = &self.carriage {
-            writeln!(out, "freight {}", carriage.state_line(self.tick)).unwrap();
+            write!(out, "freight {}", carriage.state_line()).unwrap();
+            goods = Some(carriage.unhashed(self.tick));
+            head = std::mem::take(&mut out);
+            out.push('\n');
         }
         self.write_fleet(&mut out);
         if let Some(land) = &self.land {
@@ -3461,19 +3487,45 @@ impl Session {
             out.push('\n');
         }
         out.push_str(&format!("orders {}\n", self.orders.len()));
-        for timed in &self.orders {
-            out.push_str(&format!(
-                "order {} {}\n",
-                timed.at_tick,
-                timed.order.canonical()
-            ));
+        out.push_str(&self.orders_text);
+        match goods {
+            Some(goods) => (head, Some(goods), out),
+            None => (out, None, head),
         }
-        out
     }
 
     /// SHA-256 of [`Session::state_line`].
     pub fn state_digest(&self) -> [u8; 32] {
-        rt3_kit::save::sha256(self.state_line().as_bytes())
+        self.unhashed_state().digest()
+    }
+
+    /// The state as it is now, for its digest to be taken elsewhere: a map's
+    /// freight is megabytes to hash, and the session can go on meanwhile.
+    pub fn unhashed_state(&self) -> UnhashedState {
+        let (head, goods, tail) = self.state_parts();
+        UnhashedState { head, goods, tail }
+    }
+}
+
+/// A session's state on its way to its digest ([`Session::unhashed_state`]).
+pub struct UnhashedState {
+    head: String,
+    goods: Option<Unhashed>,
+    tail: String,
+}
+
+impl UnhashedState {
+    fn line(self) -> String {
+        let mut line = self.head;
+        for byte in self.goods.into_iter().flat_map(Unhashed::digest) {
+            write!(line, "{byte:02x}").unwrap();
+        }
+        line + &self.tail
+    }
+
+    /// What [`Session::state_digest`] would have given.
+    pub fn digest(self) -> [u8; 32] {
+        rt3_kit::save::sha256(self.line().as_bytes())
     }
 }
 
