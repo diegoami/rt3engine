@@ -61,14 +61,28 @@ impl Chrome {
         Some(self.sheet(if asked { 190.0 } else { 310.0 }))
     }
 
-    /// How many rows the page's buttons take, two beside each other, and how many show.
+    /// How many of the page's buttons stand beside each other: two, or all three where
+    /// there are three with short words, which leaves the rows above their room.
+    fn step_columns(&self) -> usize {
+        let steps = self.railway.bank.as_ref().map(|view| &view.steps);
+        let page = self.sheet_page(self.sheet(310.0));
+        let room = (page.w - 2 * self.art(8.0)) / 3 - self.art(40.0);
+        let short =
+            |(_, label): &(Step, String)| self.skin.width(&self.board, Face::Body, label) <= room;
+        match steps {
+            Some(steps) if steps.len() == 3 && steps.iter().all(short) => 3,
+            _ => 2,
+        }
+    }
+
+    /// How many rows the page's buttons take, and how many show.
     fn step_rows(&self) -> (usize, usize) {
         let steps = self
             .railway
             .bank
             .as_ref()
             .map_or(0, |view| view.steps.len());
-        let rows = steps.div_ceil(2);
+        let rows = steps.div_ceil(self.step_columns());
         (rows, rows.min(MOST_ROWS))
     }
 
@@ -79,6 +93,19 @@ impl Chrome {
     /// Where the buttons of a page begin.
     fn steps_top(&self, page: Rect) -> i64 {
         page.bottom() - self.step_rows().1 as i64 * (self.step_height() + self.art(8.0))
+    }
+
+    /// How many of the page's rows of sums find room over its buttons, and how many
+    /// there are.
+    pub fn bank_rows(&self) -> (usize, usize) {
+        let (Some(sheet), Some(view)) = (self.bank_rect(), &self.railway.bank) else {
+            return (0, 0);
+        };
+        let page = self.sheet_page(sheet);
+        let line = self.skin.line(&self.board, Face::Body);
+        let room = self.steps_top(page) - page.y - line - self.art(8.0);
+        let all = view.rows.len();
+        (all.min((room / line).max(0) as usize), all)
     }
 
     /// The buttons of the open sheet.
@@ -112,17 +139,22 @@ impl Chrome {
         let (rows, shown) = self.step_rows();
         let first = self.bank.first.min(rows - shown);
         let (h, gap) = (self.step_height(), self.art(8.0));
-        let w = (page.w - gap) / 2;
+        let columns = self.step_columns();
+        let w = (page.w - (columns as i64 - 1) * gap) / columns as i64;
         let top = self.steps_top(page);
-        let steps = view.steps.iter().skip(first * 2).take(shown * 2);
+        let steps = view
+            .steps
+            .iter()
+            .skip(first * columns)
+            .take(shown * columns);
         placed.extend(steps.enumerate().map(|(nth, (step, label))| Placed {
             control: match step {
                 Step::Page(page) => Control::TurnTo(*page),
                 Step::Deal(deal) => Control::AskDeal(*deal),
             },
             rect: Rect {
-                x: page.x + (nth % 2) as i64 * (w + gap),
-                y: top + (nth / 2) as i64 * (h + gap),
+                x: page.x + (nth % columns) as i64 * (w + gap),
+                y: top + (nth / columns) as i64 * (h + gap),
                 w,
                 h,
             },

@@ -1000,6 +1000,11 @@ impl Chrome {
         }
     }
 
+    /// The help strip's first line.
+    pub fn help_title(&self, state: &ChromeState) -> String {
+        self.help_text(state).0 .0
+    }
+
     /// The help strip's two lines and their inks.
     pub(super) fn help_text(&self, state: &ChromeState) -> ((String, Rgb), (String, Rgb)) {
         let line =
@@ -1030,7 +1035,10 @@ impl Chrome {
                 }
             }
             // The original's own name for what is the original's.
+            // Its train window has one button for Buy, and none for what it is here once
+            // the train is bought.
             let own = places::original(control)
+                .filter(|_| !matches!(control, Control::Dispatch | Control::PickTrain))
                 .and_then(|place| self.skin.help(place.window, place.id))
                 .and_then(|help| help.lines().next().map(str::to_string))
                 .filter(|name| name.len() <= 60);
@@ -1352,20 +1360,41 @@ impl Chrome {
         }
     }
 
-    /// Paragraphs on a sheet, each line in its middle, as many as fit.
+    /// How many pixels are left on a sheet's page under such paragraphs with no room
+    /// between them: less than none when they do not fit.
+    pub(super) fn spare(&self, page: Rect, words: &[(String, Rgb)]) -> i64 {
+        let words = words.iter().filter(|(words, _)| !words.is_empty());
+        let lines = words.map(|(words, _)| {
+            let broken = self.skin.wrap(&self.board, Face::Body, words, page.w);
+            broken.len() as i64
+        });
+        page.h + self.art(4.0) - lines.sum::<i64>() * self.skin.line(&self.board, Face::Body)
+    }
+
+    /// Paragraphs on a sheet, each line in its middle, as many as fit. They move closer
+    /// together before a line is left out.
     pub(super) fn page(&self, frame: &mut Frame, page: Rect, words: &[(String, Rgb)]) {
         let step = self.skin.line(&self.board, Face::Body);
         let mut y = page.y;
+        let gaps = words.iter().filter(|(words, _)| !words.is_empty()).count() as i64 - 1;
+        let gap = (self.spare(page, words) / gaps.max(1)).clamp(0, step / 3);
         for (paragraph, ink) in words.iter().filter(|(words, _)| !words.is_empty()) {
             for line in self.skin.wrap(&self.board, Face::Body, paragraph, page.w) {
-                if y + step > page.bottom() {
+                if y + step > page.bottom() + self.art(4.0) {
                     return;
                 }
                 self.centred(frame, Face::Body, &line, Rect { y, h: step, ..page }, *ink);
                 y += step;
             }
-            y += step / 3;
+            y += gap;
         }
+    }
+
+    /// How many pixels are left on the briefing's page: less than none when a line of it
+    /// is not shown.
+    pub fn briefing_spare(&self, state: &ChromeState) -> i64 {
+        let page = self.sheet_page(self.briefing_rect());
+        self.spare(page, &self.briefing_words(state))
     }
 
     /// The briefing's paragraphs: the scenario's name, the objective, its

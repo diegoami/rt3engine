@@ -1,7 +1,9 @@
 <#
 .SYNOPSIS
-    Replays the interrupted Go West! journey (P5, #349) in the real rt3play
-    window with the real mouse pointer: three processes, no key.
+    Replays a rehearsed journey (P5, #349; #412) in the real rt3play window with
+    the real mouse pointer: several processes, no key. The plan says which: Go
+    West!, interrupted before the purchase and won, or the opening years of
+    Eastern Canada.
 
 .DESCRIPTION
     The plan comes from the rehearsal test, on any machine with the
@@ -10,16 +12,21 @@
         $env:RT3_REHEARSAL = "plans"
         cargo test -p rt3play --test rehearsal
 
-    It writes a folder for each game (with costs at 800x600, a sandbox at
-    1280x960): the pixel of each click, what the window's title then says, and
+    It writes a folder for each game (Go West! with costs at 800x600 and as a
+    sandbox at 1280x960, Eastern Canada with costs at 800x600): the pixel of each click, what the window's title then says, and
     the picture the window then shows.
 
     Each process starts at the launcher (through play.cmd, with -PlayCmd). While
     the clock has not run, the window's pixels are compared with the test's
     picture: they say what was lettered and drawn, whatever the title says.
-    A game must be opened with exactly what it was closed with, and must have
-    been closed once with three orders and no medal before the train is
-    bought. record.json in -Out holds what was seen.
+    A game must be opened with exactly what it was closed with. Whatever the
+    plan asks for, the record must hold all that belongs to its kind, as in
+    journey_proof.py. Go West!: closed once with three orders and no medal
+    before the train is bought, and won. record.json in -Out holds what was seen.
+
+    Once the clock runs, news comes on the machine's own day: it is read when the
+    program says that it is open, and a question the plan does not wait for fails
+    the run.
 
     It needs the installation (RT3_HOME, or -Install), the release binaries
     (-Bin: rt3play.exe and rt3ctl.exe) and a desktop session: it moves the
@@ -91,10 +98,104 @@ function Test-Journey($processes) {
     $null
 }
 
+# The months of "January 1895" since the year 0, or 0.
+$months = "January", "February", "March", "April", "May", "June", "July",
+    "August", "September", "October", "November", "December"
+function Get-Months([string]$date) {
+    if ($date -cmatch "^($($months -join '|')) (\d+)$") {
+        [int]$Matches[2] * 12 + [array]::IndexOf($months, $Matches[1]) + 1
+    } else { 0 }
+}
+
+# Why the processes of a record are not all of the opening years, or nothing when they
+# are: as not_the_opening_years in journey_proof.py.
+function Test-OpeningYears($processes) {
+    $list = @(
+        @{ part = "build"
+           orders = "issue-bond", "build-trackside-station", "build-trackside-station", "build-track-path"
+           seen = "bonds", "briefing", "company money", "news: newspaper", "question of money" }
+        @{ part = "play"
+           orders = "buy-train", "choose-cargo", "assign-schedule", "buy-industry"
+           seen = "cargo choice", "company money", "industry", "ledger", "news: question",
+               "question of industry", "train window" }
+        @{ part = "answer"; orders = @("answer-choice"); seen = "news: newspaper", "news: question" }
+        @{ part = "return"; orders = @(); seen = @("company money") }
+    )
+    if ($processes.Count -ne $list.Count) { return "$($processes.Count) process(es), not $($list.Count)" }
+    $same = { param($a, $b) $a.tick -eq $b.tick -and $a.orders -eq $b.orders -and $a.digest -eq $b.digest }
+    for ($i = 1; $i -lt $processes.Count; $i++) {
+        if (-not (& $same $processes[$i - 1].closed $processes[$i].opened)) {
+            return "$($processes[$i].part) did not open what $($processes[$i - 1].part) closed"
+        }
+    }
+    $count = 0
+    for ($i = 0; $i -lt $list.Count; $i++) {
+        $one = $processes[$i]; $part = $list[$i].part; $orders = @($list[$i].orders)
+        if ($one.part -cne $part) { return "$($one.part) stands where $part belongs" }
+        if (-not "$($one.game)".StartsWith("eastern-canada-")) { return "${part}: $($one.game) is another scenario" }
+        if ($one.replayed -ne $one.closed.digest) { return "${part}: rt3ctl replays another state" }
+        if ($one.outcome -cne "pending" -or $one.replayed_outcome -cne "pending") {
+            return "${part}: the window says $($one.outcome), rt3ctl $($one.replayed_outcome), not pending"
+        }
+        $given = @($one.ordered | Where-Object { $null -ne $_ } | ForEach-Object { $_.kind })
+        if (($given -join ", ") -cne ($orders -join ", ")) {
+            return "${part}: ordered $($given -join ', '), not $($orders -join ', ')"
+        }
+        if ($one.opened.orders -ne $count) { return "${part}: opened with $($one.opened.orders) orders, not $count" }
+        $count += $orders.Count
+        if ($one.closed.orders -ne $count) { return "${part}: closed with $($one.closed.orders) orders, not $count" }
+        foreach ($order in $one.ordered) {
+            if ($order.tick -lt $one.opened.tick -or $order.tick -gt $one.closed.tick) {
+                return "${part}: $($order.kind) at tick $($order.tick), when it did not run"
+            }
+        }
+        $all = @($one.shown | ForEach-Object { $_ })
+        $missing = @($list[$i].seen | Where-Object { $_ -cnotin $all })
+        if ($missing.Count) { return "${part}: never seen: $($missing -join ', ')" }
+    }
+    $build, $play, $answer, $last = $processes
+    if ($build.opened.tick -or $build.closed.tick) { return "build: the clock ran before the line was laid" }
+    if (@($play.ordered | Select-Object -First 3 | Where-Object { $_.tick }).Count) {
+        return "play: the clock ran before the train was sent"
+    }
+    $farm = $play.ordered[-1].tick
+    if ($farm -lt 360) { return "play: the industry was bought at tick $farm, within the year" }
+    if ((Get-Months $play.date) -ne (Get-Months "January 1895")) {
+        return "play: closed in $($play.date), not as January 1895 asks"
+    }
+    if (@($play.shown[-1]) -cnotcontains "news: question") { return "play: not closed at the question" }
+    if (@($answer.shown[0]) -cnotcontains "news: question") { return "answer: the question did not come back" }
+    if (@($answer.ordered)[0].tick -ne $answer.opened.tick) {
+        return "answer: the clock ran before the question was answered"
+    }
+    if ((Get-Months $answer.date) -le (Get-Months "January 1898")) {
+        return "answer: closed in $($answer.date), before the papers of 1898"
+    }
+    if (@($last.shown | ForEach-Object { $_ }) -ccontains "news: question") { return "return: it was asked again" }
+    if (-not (& $same $last.opened $last.closed)) { return "the last process changed the game it was to show" }
+    $null
+}
+
+# Why the record is not the whole of a plan's kind, or nothing.
+function Test-Whole([string]$kind, $processes) {
+    switch -CaseSensitive ($kind) {
+        "go-west" { return Test-Journey $processes }
+        "opening-years" { return Test-OpeningYears $processes }
+    }
+    "no list for a journey of the kind '$kind'"
+}
+$wholes = @{
+    "go-west" = "three processes, a medal, and the same game and medal in the last"
+    "opening-years" = "all that belongs to opening-years"
+}
+
 if ($Record) {
-    $why = Test-Journey @((Get-Content $Record -Raw | ConvertFrom-Json).processes)
+    $made = Get-Content $Record -Raw | ConvertFrom-Json
+    # A record from before the plans named their kind is of Go West!.
+    $kind = if ($made.PSObject.Properties["kind"]) { "$($made.kind)" } else { "go-west" }
+    $why = Test-Whole $kind @($made.processes)
     if ($why) { "FAIL not the whole journey: $why"; exit 1 }
-    "ok   interrupted before the purchase, won, and the same in a third process"
+    "ok   $($wholes[$kind])"
     exit 0
 }
 if (-not ($Bin -and $Plan -and $Out)) { throw "Give -Bin, -Plan and -Out, or -Record." }
@@ -152,6 +253,7 @@ if (-not $Install) {
 }
 $journey = Get-Content (Join-Path $Plan "plan.json") -Raw | ConvertFrom-Json
 $steps = @($journey.steps)
+$kind = "$($journey.kind)"
 $size = $journey.size
 $w, $h = $size.Split("x") | ForEach-Object { [int]$_ }
 $folder = (Resolve-Path $Plan).Path
@@ -167,8 +269,6 @@ if ((Test-Path $saves) -and (Get-ChildItem $saves)) { throw "$saves holds games 
 New-Item -ItemType Directory -Force -Path $saves | Out-Null
 $env:RT3_HOME = $Install
 $env:RT3_SAVES = $saves
-$months = "January", "February", "March", "April", "May", "June", "July",
-    "August", "September", "October", "November", "December"
 $script:failures = @()
 $processes = @()
 
@@ -232,7 +332,87 @@ function Held {
     })
 }
 
+# What a line of the program says is open over the world, without the number of a piece of
+# news, which is the day's: as shown in journey_proof.py. Each state is an array.
+function States {
+    $states = New-Object System.Collections.ArrayList
+    foreach ($line in [regex]::Matches((Said), "(?m)^shows: (.*?)\r?$")) {
+        $words = $line.Groups[1].Value -replace "\bnews \d+(?: again)?: ", "news: "
+        $null = $states.Add([string[]]@(if ($words -ne "nothing") { $words -split ", " }))
+    }
+    , $states.ToArray()
+}
+
+# The number and the kind of the piece of news that is open now, or nothing.
+function News {
+    $now = [regex]::Matches((Said), "(?m)^shows: (.*?)\r?$") | Select-Object -Last 1
+    if ($now -and $now.Groups[1].Value -match "\bnews (\d+): (\w+)") {
+        [pscustomobject]@{ number = $Matches[1]; kind = $Matches[2] }
+    }
+}
+
+# Reads the news that is open, if any: closes it, and waits until it is closed. True at
+# a question that is waited for.
+function Read-News($at, [string]$wanted) {
+    $one = News
+    if (-not $one) { return $false }
+    if ($one.kind -eq "question") {
+        if ($wanted -eq "question") { return $true }
+        throw "${name}: a question the plan has no answer to"
+    }
+    $sheet = Picture
+    $sheet.Save((Join-Path $Out "$part-news-$($one.number).png"), [System.Drawing.Imaging.ImageFormat]::Png)
+    $sheet.Dispose()
+    Click $at[0] $at[1]
+    Wait-Until "${name}: news $($one.number) is read" 10 {
+        $now = News
+        -not $now -or $now.number -ne $one.number
+    }
+    Write-Host "     ${name}: read news $($one.number), a $($one.kind)"
+    $false
+}
+
+# Lets the clock run to the step's month or question, and reads what comes. The train
+# must be seen to move with no sheet in between. Gives how many pixels moved.
+function Play-On($step) {
+    $seen = $null; $moved = 0; $m = $step.moves
+    $end = (Get-Date).AddSeconds(900)
+    while ((Get-Date) -lt $end) {
+        $month = Month
+        $asked = Read-News $step.read $step.wait
+        if (-not $moved -and -not (News)) {
+            $now = Picture
+            # News that came meanwhile may be in the picture.
+            if (News) { $now.Dispose() }
+            elseif (-not $seen) { $seen = $now }
+            else {
+                $moved = [Win32]::Differing($seen, $Scale, $now, $Scale, $m[0], $m[1], $m[2], $m[3])
+                $now.Dispose()
+            }
+        }
+        if ($step.wait) {
+            if ($asked) { return $moved }
+            if ($month -gt $step.until) { throw "${name}: no $($step.wait) came" }
+        } elseif ($month -gt $step.until -and $moved -and -not (News)) { return $moved }
+        Start-Sleep -Milliseconds 200
+    }
+    throw "${name}: not within 900 s"
+}
+
+# Pauses, reading first what news stands before it.
+function Pause-Clock($step) {
+    for ($try = 0; $try -lt 20; $try++) {
+        $null = Read-News $step.read
+        if ((Title) -match "^rt3play . Paused") { if (-not (News)) { return } }
+        else { Click $step.x $step.y }
+        Start-Sleep -Milliseconds 700
+    }
+    throw "${name}: it does not pause"
+}
+
 $process = $null
+# Whether the clock ran in an earlier process.
+$late = $false
 try {
     $parts = @($steps | ForEach-Object { $_.part } | Select-Object -Unique)
     foreach ($part in $parts) {
@@ -269,9 +449,27 @@ try {
         }
         Start-Sleep -Milliseconds 700
 
-        $ran = $false; $first = $true; $outcome = "pending"
+        $ran = $late; $first = $true; $outcome = "pending"
         foreach ($step in $steps | Where-Object { $_.part -eq $part }) {
             $name = "$part`: $($step.name)"
+            if ($step.launcher) {
+                Click $step.x $step.y
+                Start-Sleep -Milliseconds 700
+                $after = Picture
+                $after.Save((Join-Path $Out ("{0:00}-$part-$($step.name).png" -f ($steps.IndexOf($step) + 1))), [System.Drawing.Imaging.ImageFormat]::Png)
+                $expected = New-Object System.Drawing.Bitmap (Join-Path $folder $step.frame)
+                $wrong = [Win32]::Differing($after, $Scale, $expected, 1, 0, 0, $w, $h)
+                $expected.Dispose(); $after.Dispose()
+                Check ($wrong -eq 0) "$name`: $wrong pixels differ from the test's"
+                continue
+            }
+            if ($step.read -and $step.until) {
+                $moved = Play-On $step
+                $ran = $true
+                $came = if ($step.wait) { ", and the $($step.wait) came" } else { "" }
+                Check ($moved -gt 0) "$name`: $moved pixels of the train's part of the map moved$came"
+                continue
+            }
             $before = Picture
             if ($step.until) {
                 # The month after, so that the whole month has passed.
@@ -290,24 +488,35 @@ try {
                 continue
             }
             if (-not $step.frame) { $ran = $true }
-            Click $step.x $step.y
+            if ($step.pauses) { Pause-Clock $step } else { Click $step.x $step.y }
             if ($step.name -eq "quit") { $before.Dispose(); continue }
             if ($first) {
                 $first = $false
                 Wait-Until $name 60 { (Said) -match "opened " }
                 Start-Sleep -Milliseconds 1000
             }
-            Start-Sleep -Milliseconds 700
+            # A plan's step rests until words that stand for a moment are gone.
+            Start-Sleep -Milliseconds (700 + 1000 * [int]$step.rest)
             $title = Title
             $outcome = if ($title -match "outcome: ([^|]*)") { $Matches[1].Trim() } else { "?" }
             # How long the clock ran is the machine's, so is the medal's date.
-            $late = $ran -or $part -eq $parts[-1]
-            $wanted = if ($late) { ($step.outcome -split " in ")[0] } else { $step.outcome }
+            $wanted = if ($ran) { ($step.outcome -split " in ")[0] } else { $step.outcome }
             $good = "$title |".Contains("| $($step.orders) order(s) |") -and $outcome.StartsWith($wanted)
             $words = "$name`: $($step.orders) orders, $outcome"
+            if ($null -ne $step.open) {
+                $wanted = (@($step.open) -join ", ") -replace "\bnews \d+(?: again)?: ", "news: "
+                # News of the day may have come over it while the clock runs.
+                $now = @((States)[-1])
+                if (-not $step.frame -and -not $step.pauses -and $now -cnotcontains "file menu") {
+                    $now = @($now | Where-Object { -not $_.StartsWith("news: ") })
+                }
+                $now = $now -join ", "
+                $good = $good -and $now -ceq $wanted
+                $words += ", open: $(if ($now) { $now } else { 'nothing' })"
+            }
             $after = Picture
             $after.Save((Join-Path $Out ("{0:00}-$part-$($step.name).png" -f ($steps.IndexOf($step) + 1))), [System.Drawing.Imaging.ImageFormat]::Png)
-            if ($late) {
+            if ($ran) {
                 $words += "; $([Win32]::Differing($before, $Scale, $after, $Scale, 0, 0, $w, $h)) pixels changed"
             } else {
                 $expected = New-Object System.Drawing.Bitmap (Join-Path $folder $step.frame)
@@ -319,16 +528,28 @@ try {
             $before.Dispose(); $after.Dispose()
             Check $good $words
         }
+        $late = $ran
         if (-not $started.WaitForExit(60000)) { throw "$part`: the program did not end after Quit." }
         Check ($started.ExitCode -eq 0) "$part`: the process ended with $($started.ExitCode)"
         $process = $null
         $held = Held
         if ($held.Count -lt 2) { throw "$part`: the program did not say what it opened and closed." }
         $game = Get-ChildItem $saves -Filter *.json | Sort-Object LastWriteTime | Select-Object -Last 1
+        $log = @(Get-Content ($game.FullName -replace "\.json$", ".orders.jsonl") | ForEach-Object {
+            $entry = $_ | ConvertFrom-Json
+            if ($null -ne $entry.order) {
+                $called = if ($entry.order -is [string]) { $entry.order } else {
+                    @($entry.order.PSObject.Properties)[0].Name
+                }
+                [pscustomobject]@{ kind = $called; tick = [int]$entry.at_tick }
+            }
+        })
         $again = & (Join-Path $Bin "rt3ctl.exe") sim session resume --json --checkpoint $game.FullName `
             --log ($game.FullName -replace "\.json$", ".orders.jsonl") | Select-Object -Last 1 | ConvertFrom-Json
         $processes += [pscustomobject]@{
             part = $part; opened = $held[0]; closed = $held[-1]; outcome = $outcome
+            game = $game.BaseName; shown = (States)
+            ordered = @($log | Select-Object -Skip $held[0].orders)
             date = $again.date; replayed = $again.state_sha256; replayed_outcome = $again.outcome
         }
         Check ($again.state_sha256 -eq $held[-1].digest) "$part`: rt3ctl replays the digest it was closed with"
@@ -338,21 +559,25 @@ try {
                 "$part`: opened with what $($last.part) closed with"
         }
     }
-    $why = Test-Interruption $processes
-    Check (-not $why) "interrupted before the purchase$(if ($why) { ": $why" })"
-    $why = Test-Journey $processes
-    Check (-not $why) "three processes, a medal, and the same game and medal in the last$(if ($why) { ": $why" })"
-    # The older proof, a restart after the medal only, must not pass.
-    Check ([bool](Test-Interruption @($processes | Select-Object -Skip 1))) `
-        "a restart after the medal alone is no interruption"
+    if ($kind -ceq "go-west") {
+        $why = Test-Interruption $processes
+        Check (-not $why) "interrupted before the purchase$(if ($why) { ": $why" })"
+        # The older proof, a restart after the medal only, must not pass.
+        Check ([bool](Test-Interruption @($processes | Select-Object -Skip 1))) `
+            "a restart after the medal alone is no interruption"
+    }
+    $why = Test-Whole $kind $processes
+    Check (-not $why) "$($wholes[$kind])$(if ($why) { ": $why" })"
+    Check ([bool](Test-Whole $kind @($processes | Select-Object -SkipLast 1))) `
+        "the journey without its last start is not the whole"
 } catch {
     Check $false "stopped: $_"
 } finally {
     if ($process -and -not $process.HasExited) { $process.Kill() }
     [pscustomobject]@{
-        plan = Split-Path $folder -Leaf; scale = $Scale; windows = [Environment]::OSVersion.VersionString
+        plan = Split-Path $folder -Leaf; kind = $kind; scale = $Scale; windows = [Environment]::OSVersion.VersionString
         playCmd = [bool]$PlayCmd; processes = $processes; failures = @($script:failures)
-    } | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $Out "record.json") -Encoding ASCII
+    } | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $Out "record.json") -Encoding ASCII
 }
 if ($script:failures.Count) { "$($script:failures.Count) check(s) failed"; exit 1 }
 "all checks passed"

@@ -8,6 +8,8 @@ use client_core::input::InputEvent;
 use client_core::view::{ZoomLevel, DEFAULT_PITCH, DEFAULT_YAW, PITCH_DEGREES};
 use client_core::Tool;
 use common::*;
+use engine::prices::{LocomotivePrice, Prices};
+use engine::session::Session;
 use engine::track::{distance, station_track};
 use rt3play::chrome::{Camera, Control};
 use rt3play::Ground;
@@ -107,6 +109,95 @@ fn the_guide_leads_from_the_first_town_to_the_running_train() {
     assert!(window.host.guide().running);
     assert!(next(&window).contains("line is open"), "{}", next(&window));
     assert_eq!(window.host.orders().len(), 5);
+}
+
+/// A station that was just built is not in the way of itself: nothing is refused under
+/// the pointer that built it, until it moves on or presses again (#412).
+#[test]
+fn a_station_just_built_is_not_refused_under_the_pointer() {
+    let mut window = Window::opened();
+    window.click_control(Control::Start, 50);
+    window.click_control(Control::Tool(Tool::Station), 100);
+    let at = site(&mut window, [2_600.0, 1_000.0]);
+    window.poll(&pointer(Some(at), false, 0.0, 200));
+    assert!(window.host.station_preview().is_some());
+    window.click(at, 300);
+    assert_eq!(window.host.orders().len(), 1);
+    for t_ms in [400, 5_000] {
+        window.poll(&pointer(Some(at), false, 0.0, t_ms));
+        let activity = window.host.chrome_state(true).activity;
+        assert_eq!(activity.notice, None);
+        assert_eq!(activity.lines[1], "The station is built");
+        assert_eq!(window.chrome.pointer_note_rect(), None);
+    }
+    // A step aside, where it is in the way, and back.
+    let aside = (at.0 + 14.0, at.1);
+    for (place, t_ms) in [(aside, 6_000), (at, 6_100)] {
+        window.poll(&pointer(Some(place), false, 0.0, t_ms));
+        assert!(window.host.chrome_state(true).activity.notice.is_some());
+        assert!(window.chrome.pointer_note_rect().is_some());
+    }
+}
+
+/// The clock stands when the first train is sent, and a train that stands looks like a
+/// mistake: the next thing to do is to start it (#412).
+#[test]
+fn a_train_sent_while_the_clock_stands_asks_for_the_clock() {
+    // With costs a near town comes first, and the scenario is still open.
+    let plain = session();
+    let mut rules = *plain.rules();
+    rules.company.initial_cash = 1_000_000.0;
+    let planet = LocomotivePrice {
+        name: "Planet Loco".to_string(),
+        price: 10_000.0,
+        upkeep: 6_000.0,
+    };
+    let costs = Session::from_map(plain.world().clone(), 1840, rules)
+        .and_then(|one| one.with_places(plain.places().to_vec()))
+        .and_then(|one| one.with_objective(plain.objective().expect("one").clone()))
+        .and_then(|one| one.with_prices(Prices::new(50_000.0, vec![planet])));
+    let mut window = over(costs.expect("a map start"));
+    window.click_control(Control::Start, 50);
+    window.click_control(Control::Tool(Tool::Station), 100);
+    for (at, t_ms) in [([1_060.0, 1_450.0], 200), ([1_060.0, 2_100.0], 300)] {
+        let at = site(&mut window, at);
+        window.click(at, t_ms);
+    }
+    window.click_control(Control::Tool(Tool::Track), 800);
+    window.click_control(Control::Route, 900);
+    window.click_control(Control::Tool(Tool::Train), 1_000);
+    window.click_control(Control::Buy, 1_100);
+    let says = |window: &mut Window| {
+        let paused = window.clock.paused();
+        window.host.chrome_state(paused).guide.next
+    };
+    assert!(!says(&mut window).contains("clock"), "it has no stops yet");
+    // That it has none is what comes next, and is not written as a mistake.
+    let whole = rt3play::chrome::Rect {
+        x: 0,
+        y: 0,
+        w: i64::from(WIDTH),
+        h: i64::from(HEIGHT),
+    };
+    settle(&mut window, 1_150);
+    assert!(window.host.railway().blocked.is_some());
+    assert_eq!(count(&window.frame(), whole, REFUSED), 0);
+    let offers = window.chrome.offers().to_vec();
+    window.click_control(Control::AddStop(offers[0].0), 1_200);
+    window.click_control(Control::AddStop(offers[1].0), 1_300);
+    window.click_control(Control::Dispatch, 1_400);
+    assert_eq!(
+        says(&mut window),
+        "Next: start the clock (the yellow lamp, or P)."
+    );
+    window.click_control(Control::Clock { paused: false }, 1_500);
+    assert!(!says(&mut window).contains("clock"), "it runs");
+    // A game that has run before is paused for a reason.
+    while window.host.session().player().trips == 0 {
+        window.host.advance(1);
+    }
+    window.clock.set_paused(true, 1_600);
+    assert!(!says(&mut window).contains("lamp"));
 }
 
 /// Over the water the Station tool says why and what to do beside the

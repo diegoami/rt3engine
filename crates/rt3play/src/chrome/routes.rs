@@ -343,6 +343,12 @@ impl Chrome {
             paint::INK,
         ));
         lines.push(match (&railway.blocked, railway.drafting) {
+            // A train just bought has no stops yet, and that is no mistake.
+            (Some((reason, remedy)), true)
+                if railway.draft.is_empty() && !self.offers.is_empty() =>
+            {
+                (format!("{reason}. {remedy}"), paint::NOTE)
+            }
             (Some((reason, remedy)), _) => (format!("{reason}. {remedy}"), paint::REFUSED),
             (None, true) => ("Ready: click Dispatch.".to_string(), paint::KEPT),
             (None, false) => (

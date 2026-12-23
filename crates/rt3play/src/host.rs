@@ -259,6 +259,9 @@ pub struct SessionHost {
     /// The world point under the pointer as of the last poll, for the
     /// rubber band of a draft.
     pointer: Option<WorldPoint>,
+    /// Where the pointer was when a click built the last station, until it leaves
+    /// that place or presses again: nothing is refused there meanwhile.
+    built_at: Option<WorldPoint>,
     /// The outline of the ground the viewport shows, as it was last read, and
     /// the view it was read for ([`SessionHost::read_outline`]).
     outline: Vec<WorldPoint>,
@@ -544,6 +547,7 @@ impl SessionHost {
             route_notice: None,
             unpaid_route: None,
             pointer: None,
+            built_at: None,
             outline: Vec::new(),
             outline_read: Vec::new(),
             outline_key: None,
@@ -812,11 +816,41 @@ impl SessionHost {
     pub fn poll(&mut self, poll: &Poll) {
         let mut rest = poll.clone();
         self.lay(&mut rest);
+        let before = self.session.orders().len();
         self.poll_core(&rest);
+        self.note_built(before, poll.pointer.primary);
         self.pressed = poll.pointer.primary;
         if let Some(territory) = self.lacking_at_pointer() {
             self.wanted = Some(territory);
         }
+    }
+
+    /// Keeps where a station was just built by a click, when this poll built one.
+    fn note_built(&mut self, before: usize, pressed: bool) {
+        let orders = self.session.orders();
+        let built = orders.len() > before
+            && matches!(
+                orders.last().map(|logged| &logged.order),
+                Some(
+                    SessionOrder::BuildStation { .. }
+                        | SessionOrder::BuildTracksideStation { .. }
+                        | SessionOrder::BuildStationOnTrack { .. }
+                )
+            );
+        if built {
+            self.built_at = self.pointer;
+        } else if pressed || !self.on_built() {
+            self.built_at = None;
+        }
+    }
+
+    /// Whether the pointer still rests where it built the last station.
+    fn on_built(&self) -> bool {
+        let near = 6.0 * self.core.view().world_per_px();
+        let (Some(built), Some(at)) = (self.built_at, self.pointer) else {
+            return false;
+        };
+        distance(built, at) <= near
     }
 
     /// The territory whose rights the chosen tool lacks where the pointer is, if
@@ -2445,9 +2479,10 @@ impl SessionHost {
     /// The Station tool's preview where the pointer is (#312): the picked
     /// site, the heading, the footprint, the track, the towns
     /// it would serve and the refusal the session would give. `None` in
-    /// another tool, or with the pointer over no world.
+    /// another tool, with the pointer over no world, and where it has just built
+    /// a station: that one would only be in the way of another.
     pub fn station_preview(&self) -> Option<StationPreview> {
-        if self.core.tool() != Tool::Station || self.siting().is_some() {
+        if self.core.tool() != Tool::Station || self.siting().is_some() || self.on_built() {
             return None;
         }
         let site = self.core.station_site(self.pointer?);
@@ -2884,6 +2919,10 @@ impl SessionHost {
                         });
                         spoken(preview.refusal.as_ref().map(words::station))
                     }
+                    None if self.on_built() => {
+                        lines.push("The station is built".to_string());
+                        (None, None)
+                    }
                     None => {
                         lines.push("Point at the map".to_string());
                         (None, None)
@@ -2983,6 +3022,12 @@ impl SessionHost {
         self.read_outline();
         let session = &self.session;
         let goal = self.goal();
+        let mut guide = self.guide();
+        // Everything stands ready and nothing moves: a new player looks for a fault.
+        let pending = session.outcome() == engine::session::Outcome::Pending;
+        if paused && guide.running && pending && session.player().trips == 0 {
+            guide.next = "Next: start the clock (the yellow lamp, or P).".to_string();
+        }
         ChromeState {
             tool: self.core.tool(),
             projection: self.projection,
@@ -2998,7 +3043,7 @@ impl SessionHost {
             }),
             costs: session.prices().is_some(),
             speed: Speed::Normal,
-            guide: self.guide(),
+            guide,
             scenario: goal.as_ref().map(|_| session.world().map_name.clone()),
             objective: goal.as_ref().map(|goal| goal.objective.clone()),
             medals: goal.as_ref().map_or(Vec::new(), |goal| goal.medals.clone()),

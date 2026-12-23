@@ -119,7 +119,12 @@ impl Chrome {
         }
     }
 
-    fn card(&self) -> Option<&Card> {
+    /// How many cards were shown.
+    pub(super) fn told(&self) -> usize {
+        self.desk.seen
+    }
+
+    pub(super) fn card(&self) -> Option<&Card> {
         match self.news_sheet()? {
             Sheet::Card(index) => self.desk.news.cards.get(index),
             _ => None,

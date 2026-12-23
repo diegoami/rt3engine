@@ -1,0 +1,68 @@
+//! What stands open over the world, in words that do not change: the record of a run
+//! says so beside its pictures, and a script that plays by the clock waits for it (#412).
+
+use super::*;
+use crate::news::Kind;
+
+impl Chrome {
+    /// The open sheets and menus, those that take the pointer first in front. Nothing of
+    /// the map's own words is in it.
+    pub fn open(&self) -> Vec<String> {
+        let mut open = Vec::new();
+        let mut add = |there: bool, words: &str| {
+            if there {
+                open.push(words.to_string());
+            }
+        };
+        add(self.file, "file menu");
+        add(self.briefing, "briefing");
+        let news = match self.news_sheet() {
+            None => String::new(),
+            Some(Sheet::Status) => "how it stands".to_string(),
+            Some(Sheet::List) => "all news".to_string(),
+            Some(Sheet::Card(index)) => {
+                let kind = self.card().map_or(Kind::Dialog, |card| card.kind);
+                let kind = match kind {
+                    Kind::Newspaper => "newspaper",
+                    Kind::Choice => "question",
+                    Kind::Dialog | Kind::Message => "message",
+                };
+                // What was read before can be read again.
+                let again = index < self.told();
+                let again = if again { " again" } else { "" };
+                format!("news {}{again}: {kind}", index + 1)
+            }
+        };
+        add(!news.is_empty(), &news);
+        let ledger = self.wants_ledger();
+        add(ledger, "ledger");
+        add(!ledger && self.cargo_desk_rect().is_some(), "cargo choice");
+        if let (Some(page), deal) = self.wants_bank() {
+            let words = match page {
+                BankPage::Company => "company money",
+                BankPage::Bonds => "bonds",
+                BankPage::Shares => "shares",
+                BankPage::Dividend => "dividend",
+                BankPage::Exchange => "stock market",
+            };
+            add(true, words);
+            add(deal.is_some(), "question of money");
+        }
+        add(self.result_open(), "result");
+        add(self.retire_rect().is_some(), "question to retire");
+        add(self.rights_rect().is_some(), "rights");
+        if self.industry_rect().is_some() {
+            let asks = self.dealing || self.railway.site.is_some();
+            add(
+                true,
+                if asks {
+                    "question of industry"
+                } else {
+                    "industry"
+                },
+            );
+        }
+        add(self.train_rect().is_some(), "train window");
+        open
+    }
+}
