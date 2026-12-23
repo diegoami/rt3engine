@@ -66,7 +66,7 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 15] = [
+const BOOT_FIELDS: [&str; 16] = [
     "save",
     "save_sha256",
     "map",
@@ -75,6 +75,7 @@ const BOOT_FIELDS: [&str; 15] = [
     "rules",
     "bridges",
     "freight",
+    "trains",
     "months",
     "seed",
     "stations",
@@ -177,6 +178,8 @@ pub enum Refusal {
     BuyRefused(String),
     /// The engine refused a `RemoveLastBuild`.
     UndoRefused(String),
+    /// The engine refused a `RetireTrain`.
+    RetireRefused(String),
     /// The engine refused a `BuildStation`.
     StationRefused(String),
     /// Anything else (a file that cannot be written, a held lock); worded for
@@ -198,6 +201,7 @@ impl fmt::Display for Refusal {
             Refusal::DispatchRefused(detail) => ("DispatchRefused", detail),
             Refusal::BuyRefused(detail) => ("BuyRefused", detail),
             Refusal::UndoRefused(detail) => ("UndoRefused", detail),
+            Refusal::RetireRefused(detail) => ("RetireRefused", detail),
             Refusal::StationRefused(detail) => ("StationRefused", detail),
             Refusal::Failed(detail) => return f.write_str(detail),
         };
@@ -592,7 +596,7 @@ enum BootSource {
     /// `costs` makes it a game with costs instead of a sandbox, and `rules`
     /// one judged by the map's own rules, with the facts of that version.
     /// With `bridges`, track over water is a bridge, and with `freight` trains
-    /// carry the map's.
+    /// carry the map's. With `trains` a purchase adds a train.
     Map {
         name: String,
         sha256: String,
@@ -600,6 +604,7 @@ enum BootSource {
         rules: Option<u32>,
         bridges: bool,
         freight: bool,
+        trains: bool,
     },
 }
 
@@ -678,6 +683,7 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
             rules,
             bridges,
             freight,
+            trains,
         } => {
             value["boot"]["map"] = json!(name);
             value["boot"]["map_sha256"] = json!(sha256);
@@ -696,6 +702,10 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
             // Absent where a trip earns the declared fare.
             if *freight {
                 value["boot"]["freight"] = json!(engine::carriage::FREIGHT_VERSION);
+            }
+            // Absent where a purchase replaces the one train.
+            if *trains {
+                value["boot"]["trains"] = json!(engine::session::TRAINS_VERSION);
             }
         }
     }
@@ -869,12 +879,17 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                     save.display()
                 )));
             }
-            if ["map_sha256", "costs", "rules", "bridges", "freight"]
-                .iter()
-                .any(|field| boot.contains_key(*field))
-            {
+            let map_only = [
+                "map_sha256",
+                "costs",
+                "rules",
+                "bridges",
+                "freight",
+                "trains",
+            ];
+            if map_only.iter().any(|field| boot.contains_key(*field)) {
                 return Err(corrupt(format!(
-                    "{what} has a map digest, costs, rules, bridges or freight and no map"
+                    "{what} has a map digest, costs, rules, bridges, freight or trains and no map"
                 )));
             }
             BootSource::Save {
@@ -920,6 +935,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                     .is_some(),
                 freight: versioned("freight", u64::from(engine::carriage::FREIGHT_VERSION))?
                     .is_some(),
+                trains: versioned("trains", u64::from(engine::session::TRAINS_VERSION))?.is_some(),
             }
         }
         _ => {
@@ -1041,6 +1057,7 @@ fn order_json(order: &SessionOrder) -> Value {
             json!({"buy-train": {"cars": cars, "locomotive": locomotive}})
         }
         SessionOrder::RemoveLastBuild => json!({"remove-last-build": {}}),
+        SessionOrder::RetireTrain { train } => json!({"retire-train": {"train": train}}),
         SessionOrder::BuildStationOnTrack { path, at, flipped } => {
             json!({"build-station-on-track": {
                 "at": [at[0], at[1]],
@@ -1263,6 +1280,14 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                     .ok_or_else(|| format!("bad locomotive {locomotive}"))?
                     .to_string(),
                 cars: strings(cars, "car")?,
+            })
+        }
+        "retire-train" => {
+            let [train] = members(fields, &["train"], name)?[..] else {
+                unreachable!("one member")
+            };
+            Ok(SessionOrder::RetireTrain {
+                train: whole(train, "train")?,
             })
         }
         "remove-last-build" => {
@@ -1629,6 +1654,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
             rules,
             bridges,
             freight,
+            trains,
         } => {
             let bytes = read_map(&root, name)?;
             let digest = digest_hex(&bytes);
@@ -1649,6 +1675,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
                     rules: *rules,
                     bridges: *bridges,
                     freight: *freight,
+                    trains: *trains,
                 },
             )
             .map_err(|failure| match failure {
@@ -1857,8 +1884,10 @@ fn init_map(
             costs,
             rules: own_rules.then_some(engine::session::RULES_VERSION),
             bridges: true,
-            // *Go West!* keeps its fares, as it keeps its objective.
+            // *Go West!* keeps its fares and its one train, as it keeps its
+            // objective.
             freight: own_rules,
+            trains: own_rules,
         },
         inputs: BootInputs {
             months,
@@ -1973,6 +2002,7 @@ fn order_refusal(refusal: OrderRefusal) -> Refusal {
         OrderRefusal::Dispatch(refusal) => Refusal::DispatchRefused(format!("{refusal:?}")),
         OrderRefusal::Buy(refusal) => Refusal::BuyRefused(format!("{refusal:?}")),
         OrderRefusal::Undo(refusal) => Refusal::UndoRefused(format!("{refusal:?}")),
+        OrderRefusal::Retire(refusal) => Refusal::RetireRefused(format!("{refusal:?}")),
         OrderRefusal::Station(refusal) => Refusal::StationRefused(format!("{refusal:?}")),
     }
 }
@@ -2821,6 +2851,7 @@ mod tests {
                 cars: Vec::new(),
             },
             SessionOrder::RemoveLastBuild,
+            SessionOrder::RetireTrain { train: 3 },
             SessionOrder::BuildStation {
                 at: [0.1 + 0.2, 1e21],
                 heading: -2.5,
@@ -2991,6 +3022,10 @@ mod tests {
                 r#"{"buy-train":{"cars":["Flatbed","Boxcar"],"locomotive":"PlanetL"}}"#,
             ),
             (SessionOrder::RemoveLastBuild, r#"{"remove-last-build":{}}"#),
+            (
+                SessionOrder::RetireTrain { train: 2 },
+                r#"{"retire-train":{"train":2}}"#,
+            ),
             (
                 SessionOrder::SetHorizon { months: None },
                 r#"{"set-horizon":{"months":null}}"#,

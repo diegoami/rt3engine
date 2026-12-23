@@ -1,0 +1,991 @@
+//! The player's trains, in a game with several (#383,
+//! `docs/evidence/several-trains-v1.md`): each has its own stops, cargo and
+//! earnings, and runs on while others are bought, sent elsewhere or retired and
+//! while track is built.
+//!
+//! **Meeting.** The original keeps the train that holds each piece of track.
+//! A train whose head comes to a piece another holds is weighed against it, and
+//! the lighter stops where it is, holds nothing and waits until the track under
+//! it is clear, while the other runs through (`0x004afeb0`, `0x004b2580`). A
+//! train that stands at a station holds nothing either. So no two trains ever
+//! wait for each other. The engine does the same with the stretches of line
+//! under the trains in place of pieces.
+
+use std::collections::{HashMap, HashSet};
+
+use super::*;
+
+/// The version of these rules a new game is started with.
+pub const TRAINS_VERSION: u32 = 1;
+
+/// Declared: the line a locomotive or a car takes up with its coupling, in
+/// world units.
+pub const VEHICLE_SPACE: f64 = 28.0;
+
+/// Cargoes whose worth differs by no more than this count as equal, in dollars,
+/// and the faster train goes first (`0x005c87f8`).
+const LIKE_WORTH: f64 = 1_000.0;
+
+/// Declared: the steps of a tick in which trains are watched for a meeting, so
+/// that one stops a few units from the other.
+const SLICES: u32 = 16;
+
+/// The track trains run on: the saved chain and what the orders built.
+pub(super) struct Rails<'a> {
+    pub chain: &'a [(usize, WorldPoint)],
+    pub network: &'a Network,
+    pub attachments: &'a [StationAttachment],
+    pub stations: &'a [BuiltStation],
+}
+
+/// A way through a list of stops.
+#[derive(Debug, Clone)]
+pub(super) struct Route {
+    pub way: (Path, Schedule),
+    /// Each stop's place among the path's points.
+    offsets: Vec<usize>,
+}
+
+impl Rails<'_> {
+    pub fn chains(&self) -> Vec<Chain> {
+        self.network.chains(self.chain)
+    }
+
+    /// Where each station is on the chains: a saved station at its piece,
+    /// a station a committed path joined at that end. The first place wins
+    /// if a station has two.
+    pub fn places(&self, chains: &[Chain]) -> Vec<StationPlace> {
+        let find = |point: ChainPoint| {
+            chains
+                .iter()
+                .enumerate()
+                .find_map(|(chain, found)| found.position(point).map(|index| (chain, index)))
+        };
+        let mut places: Vec<StationPlace> = Vec::new();
+        let mut push = |station: usize, found: Option<(usize, usize)>| {
+            if let Some((chain, point)) = found {
+                if places.iter().all(|place| place.station != station) {
+                    places.push(StationPlace {
+                        station,
+                        chain,
+                        point,
+                    });
+                }
+            }
+        };
+        for attachment in self.attachments {
+            push(
+                attachment.slot,
+                find(ChainPoint::Saved {
+                    piece: attachment.piece,
+                }),
+            );
+        }
+        for (path, points) in self.network.paths().iter().enumerate() {
+            for (end, join) in self.network.joins()[path].iter().enumerate() {
+                if let Some(Join::Station { station, .. }) = join {
+                    let vertex = if end == 0 { 0 } else { points.len() - 1 };
+                    push(*station, find(ChainPoint::Built { path, vertex }));
+                }
+            }
+        }
+        // A trackside station stands on its own track. It is on a chain in
+        // the sense of the trains once other track continues that.
+        for station in self.stations {
+            if let Some(path) = self.network.track_of(station.id) {
+                if self.network.is_continued(path) {
+                    push(station.id, find(ChainPoint::Built { path, vertex: 1 }));
+                }
+            }
+            if let Some((path, vertex)) = self.network.stand_of(station.id) {
+                push(station.id, find(ChainPoint::Built { path, vertex }));
+            }
+        }
+        places
+    }
+
+    /// The way through `stops` in order, each leg the shortest, or why there is
+    /// none: the refusals of an `AssignSchedule` in the session's order.
+    pub fn route(&self, stops: &[usize], dwell_ticks: u64) -> Result<Route, DispatchRefusal> {
+        if stops.len() < 2 {
+            return Err(DispatchRefusal::TooFewStops { count: stops.len() });
+        }
+        let chains = self.chains();
+        let station_places = self.places(&chains);
+        // Every stop is looked up before the chains are compared, so a stop
+        // on no chain is refused first wherever it is in the order.
+        let places = stops
+            .iter()
+            .map(|&station| {
+                station_places
+                    .iter()
+                    .find(|place| place.station == station)
+                    .ok_or(DispatchRefusal::StopNotOnChain { station })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let chain_index = places[0].chain;
+        if let Some(place) = places.iter().find(|place| place.chain != chain_index) {
+            return Err(DispatchRefusal::StopsOnDifferentChains {
+                station: place.station,
+            });
+        }
+        let anchors: Vec<usize> = places.iter().map(|place| place.point).collect();
+        if let Some(index) = anchors.windows(2).position(|pair| pair[0] == pair[1]) {
+            return Err(DispatchRefusal::RepeatedStop { index: index + 1 });
+        }
+        let chain = &chains[chain_index];
+        let (segment, offsets) = route_path(chain, self.network.paths(), &anchors);
+        // Two points of the chain can share a 2D position (saved pieces
+        // that differ only in the value the projection drops): a leg of
+        // length 0 between consecutive stops.
+        if let Some(index) = offsets
+            .windows(2)
+            .position(|pair| segment.cumulative[pair[1]] == segment.cumulative[pair[0]])
+        {
+            return Err(DispatchRefusal::RepeatedStop { index: index + 1 });
+        }
+        let terminal = offsets.len() - 1;
+        let label = |slot: usize| {
+            self.attachments
+                .iter()
+                .find(|attachment| attachment.slot == slot)
+                .map(|found| found.label.clone())
+                .or_else(|| {
+                    self.stations
+                        .iter()
+                        .find(|station| station.id == slot)
+                        .map(|station| station.label.clone())
+                })
+                .unwrap_or_else(|| format!("station {slot}"))
+        };
+        let schedule = Schedule::new(
+            stops
+                .iter()
+                .zip(&offsets)
+                .enumerate()
+                .map(|(index, (&slot, &point))| Stop {
+                    station: Station {
+                        slot,
+                        label: label(slot),
+                    },
+                    distance: segment.cumulative[point],
+                    dwell_ticks: if index == terminal { 0 } else { dwell_ticks },
+                })
+                .collect(),
+            segment.length(),
+        )
+        .expect("stops at increasing distances along the joined path");
+        Ok(Route {
+            way: (segment, schedule),
+            offsets,
+        })
+    }
+}
+
+/// Where a train may be in its work.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum State {
+    /// At a stop, off the running line.
+    Standing,
+    /// It holds the line under it.
+    Running,
+    /// Stopped on the line for another train to pass.
+    Waiting,
+}
+
+/// One of the company's trains.
+#[derive(Debug, Clone)]
+struct Owned {
+    id: usize,
+    consist: Consist,
+    /// Its stops as they were ordered, and how long it stands at each.
+    stops: Option<(Vec<usize>, u64)>,
+    /// The way through them and back to the first.
+    route: Option<Route>,
+    trip: Option<Train>,
+    state: State,
+    /// How far it came in the last tick. A view, not in the digest.
+    moved: f64,
+    aboard: Aboard,
+    /// What its last trip brought.
+    last: Option<TripReceipt>,
+}
+
+/// The company's trains, in the order they were bought.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Fleet {
+    trains: Vec<Owned>,
+}
+
+/// A train as a client shows it.
+#[derive(Debug, Clone, Copy)]
+pub struct TrainStatus<'a> {
+    pub id: usize,
+    pub consist: &'a Consist,
+    /// The way it runs and its stops on it; `None` before it has any.
+    pub route: Option<&'a (Path, Schedule)>,
+    /// The trip under way.
+    pub trip: Option<&'a Train>,
+    /// Where to draw it: the trip under way, or the one that has just ended.
+    pub drawn: Option<&'a Train>,
+    /// How far it came in the last tick, along the way it is drawn on.
+    pub moved: f64,
+    /// Stopped for another train to pass.
+    pub waiting: bool,
+    /// What its last trip brought.
+    pub last: Option<&'a TripReceipt>,
+}
+
+/// The line a train takes up.
+fn room(consist: &Consist) -> f64 {
+    VEHICLE_SPACE * (1 + consist.car_count()) as f64
+}
+
+type Key = [u64; 2];
+
+fn key(point: &[f64; 3]) -> Key {
+    // Both zeros are one place.
+    [0, 1].map(|axis| (point[axis] + 0.0).to_bits())
+}
+
+/// A part of one straight stretch of line, between two of its points in an
+/// order that is the same from either side.
+#[derive(Debug, Clone, Copy)]
+struct Span {
+    ends: [Key; 2],
+    from: f64,
+    to: f64,
+}
+
+/// The stretches of `path` between two distances along it.
+fn spans(path: &Path, from: f64, to: f64) -> Vec<Span> {
+    let (from, to) = (from.max(0.0), to.min(path.length()));
+    let along = &path.cumulative;
+    let first = along.partition_point(|at| *at <= from).saturating_sub(1);
+    let mut found = Vec::new();
+    for leg in first..along.len().saturating_sub(1) {
+        let (start, end) = (along[leg], along[leg + 1]);
+        if start >= to {
+            break;
+        }
+        let (low, high) = (from.max(start) - start, to.min(end) - start);
+        if high <= low {
+            continue;
+        }
+        let ends = [key(&path.points[leg]), key(&path.points[leg + 1])];
+        found.push(if ends[0] <= ends[1] {
+            Span {
+                ends,
+                from: low,
+                to: high,
+            }
+        } else {
+            let length = end - start;
+            Span {
+                ends: [ends[1], ends[0]],
+                from: length - high,
+                to: length - low,
+            }
+        });
+    }
+    found
+}
+
+fn touch(a: &[Span], b: &[Span]) -> bool {
+    a.iter().any(|a| {
+        b.iter()
+            .any(|b| a.ends == b.ends && a.from < b.to && b.from < a.to)
+    })
+}
+
+impl Owned {
+    fn status(&self) -> TrainStatus<'_> {
+        TrainStatus {
+            id: self.id,
+            consist: &self.consist,
+            route: self.route.as_ref().map(|route| &route.way),
+            trip: self.trip.as_ref(),
+            drawn: self.trip.as_ref(),
+            moved: self.moved,
+            waiting: self.state == State::Waiting,
+            last: self.last.as_ref(),
+        }
+    }
+
+    /// The line under the train with its head at `head`, and as far ahead of it
+    /// and behind it as given.
+    fn under(&self, behind: f64, head: f64, ahead: f64) -> Vec<Span> {
+        let back = head - room(&self.consist) - behind;
+        self.trip.as_ref().map_or_else(Vec::new, |trip| {
+            spans(&trip.movement.path, back, head + ahead)
+        })
+    }
+
+    fn head(&self) -> f64 {
+        self.trip
+            .as_ref()
+            .map_or(0.0, |trip| trip.movement.distance)
+    }
+}
+
+impl Fleet {
+    fn position(&self, id: usize) -> Option<usize> {
+        self.trains.iter().position(|train| train.id == id)
+    }
+
+    /// Runs every train for a tick. `worth` is what a train's cargo is worth,
+    /// which decides who goes first where two meet.
+    fn run(&mut self, worth: &dyn Fn(&Aboard) -> f64) {
+        let count = self.trains.len();
+        for index in 0..count {
+            let train = &self.trains[index];
+            let Some(trip) = &train.trip else {
+                continue;
+            };
+            let state = if trip.dwelling() {
+                State::Standing
+            } else if train.state == State::Running {
+                State::Running
+            } else {
+                // It takes the line under it when no other train has it.
+                let own = train.under(0.0, train.head(), 1.0);
+                let held = self.trains.iter().enumerate().any(|(other, train)| {
+                    other != index
+                        && train.state == State::Running
+                        && touch(&own, &train.under(0.0, train.head(), 0.0))
+                });
+                if held {
+                    State::Waiting
+                } else {
+                    State::Running
+                }
+            };
+            self.trains[index].state = state;
+        }
+        let halts = self.meetings(worth);
+        for (train, halt) in self.trains.iter_mut().zip(halts) {
+            let before = train.head();
+            let Some(trip) = &mut train.trip else {
+                train.moved = 0.0;
+                continue;
+            };
+            match (halt, train.state) {
+                (Some(at), _) => {
+                    trip.halt(at);
+                    train.state = State::Waiting;
+                }
+                (None, State::Waiting) => trip.movement.wait(),
+                (None, _) => {
+                    trip.step();
+                    if trip.dwelling() || trip.finished() {
+                        train.state = State::Standing;
+                    }
+                }
+            }
+            train.moved = train.head() - before;
+        }
+    }
+
+    /// Where in this tick a train has to stop for another, by train.
+    fn meetings(&self, worth: &dyn Fn(&Aboard) -> f64) -> Vec<Option<f64>> {
+        let mut halts = vec![None; self.trains.len()];
+        // From where to where each running train goes, if it is let.
+        let ways: Vec<Option<(f64, f64)>> = self
+            .trains
+            .iter()
+            .map(|train| {
+                let trip = train.trip.as_ref()?;
+                (train.state == State::Running).then(|| (train.head(), trip.next_distance()))
+            })
+            .collect();
+        let reach: Vec<Vec<Span>> = self
+            .trains
+            .iter()
+            .zip(&ways)
+            .map(|(train, way)| {
+                way.map_or_else(Vec::new, |(from, to)| train.under(0.0, from, to - from))
+            })
+            .collect();
+        let near = |a: usize| (0..reach.len()).any(|b| a != b && touch(&reach[a], &reach[b]));
+        let mut running: Vec<usize> = (0..reach.len()).filter(|train| near(*train)).collect();
+        if running.is_empty() {
+            return halts;
+        }
+        let at = |train: usize, slice: u32| {
+            let (from, to) = ways[train].expect("a running train");
+            from + (to - from) * f64::from(slice) / f64::from(SLICES)
+        };
+        for slice in 1..=SLICES {
+            for train in running.clone() {
+                // The head's own step onto the line another holds. Trains later
+                // in the list are still where the last slice left them.
+                for other in running.clone() {
+                    if other == train || !running.contains(&train) || !running.contains(&other) {
+                        continue;
+                    }
+                    let own = &self.trains[train];
+                    let trip = own.trip.as_ref().expect("a running train");
+                    let step = spans(&trip.movement.path, at(train, slice - 1), at(train, slice));
+                    let stands = at(other, if other < train { slice } else { slice - 1 });
+                    let held = self.trains[other].under(0.0, stands, 0.0);
+                    if !touch(&step, &held) {
+                        continue;
+                    }
+                    let (stops, place) = if goes_first(own, &self.trains[other], worth) {
+                        (other, stands)
+                    } else {
+                        (train, at(train, slice - 1))
+                    };
+                    halts[stops] = Some(place);
+                    running.retain(|train| *train != stops);
+                }
+            }
+        }
+        halts
+    }
+}
+
+/// Whether a train that comes to another's line goes on and the other stops
+/// (`0x004b2580`): the one with the dearer cargo, else the faster, else the one
+/// that comes. The original first asks for the priority the player gave each,
+/// which here is the same for all.
+fn goes_first(comes: &Owned, holds: &Owned, worth: &dyn Fn(&Aboard) -> f64) -> bool {
+    let [own, other] = [comes, holds].map(|train| worth(&train.aboard));
+    if (own - other).abs() > LIKE_WORTH {
+        return own > other;
+    }
+    let speed = |train: &Owned| train.trip.as_ref().map_or(0.0, |trip| trip.movement.speed);
+    speed(comes) >= speed(holds)
+}
+
+/// The track with what is needed to find trains' ways on it again.
+struct Ground {
+    chains: Vec<Chain>,
+    places: Vec<StationPlace>,
+    /// Each point's chain and index in it.
+    at: HashMap<Key, (usize, usize)>,
+    /// The neighbouring points of the chains, both ways.
+    next: HashSet<(usize, usize, usize)>,
+    paths: Vec<Vec<WorldPoint>>,
+}
+
+impl Ground {
+    fn of(rails: &Rails) -> Ground {
+        let chains = rails.chains();
+        let mut at = HashMap::new();
+        let mut next = HashSet::new();
+        for (chain, found) in chains.iter().enumerate() {
+            for (index, (_, [x, z])) in found.points.iter().enumerate() {
+                at.entry(key(&[*x, *z, 0.0])).or_insert((chain, index));
+            }
+            for pair in found.lines.iter().flat_map(|line| line.points.windows(2)) {
+                next.insert((chain, pair[0], pair[1]));
+                next.insert((chain, pair[1], pair[0]));
+            }
+        }
+        Ground {
+            places: rails.places(&chains),
+            chains,
+            at,
+            next,
+            paths: rails.network.paths().to_vec(),
+        }
+    }
+
+    fn find(&self, point: &[f64; 3]) -> Option<(usize, usize)> {
+        self.at.get(&key(point)).copied()
+    }
+
+    /// The points of the track along `line`, which was a way on it before
+    /// something was built or taken away: a point may have come or gone on it.
+    /// `None` where the track is gone.
+    fn follow(&self, line: &[[f64; 3]]) -> Option<(usize, Vec<usize>)> {
+        let (chain, first) = self.find(line.first()?)?;
+        self.find(line.last()?)?;
+        let mut way = vec![first];
+        let mut walked = 0.0;
+        for pair in line.windows(2) {
+            walked += (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]);
+            let Some((_, to)) = self.find(&pair[1]).filter(|found| found.0 == chain) else {
+                continue;
+            };
+            let from = *way.last().expect("it has the first");
+            if self.next.contains(&(chain, from, to)) {
+                way.push(to);
+            } else {
+                let points = &self.chains[chain].points;
+                let around = self.chains[chain].way(from, to)?;
+                let length: f64 = around
+                    .windows(2)
+                    .map(|leg| crate::track::distance(points[leg[0]].1, points[leg[1]].1))
+                    .sum();
+                if (length - walked).abs() > 0.5 {
+                    return None;
+                }
+                way.extend(&around[1..]);
+            }
+            walked = 0.0;
+        }
+        Some((chain, way))
+    }
+
+    /// A station's chain and point.
+    fn place(&self, station: usize) -> Option<(usize, usize)> {
+        let place = self.places.iter().find(|place| place.station == station)?;
+        Some((place.chain, place.point))
+    }
+}
+
+/// The trip of a train that runs on from where it is, over the track as it is
+/// now. With `anew` it goes to the first stop of `route`; otherwise it keeps to
+/// its leg, if that still stands, and takes the ways of `route` from its next
+/// stop. `None` where its track is gone or does not lead to the stops.
+fn run_on(ground: &Ground, trip: &Train, moved: f64, route: &Route, anew: bool) -> Option<Train> {
+    let old = &trip.movement.path;
+    let head = trip.movement.distance;
+    let back = (head - room(&trip.consist) - moved.max(0.0)).max(0.0);
+    let stands = |index: &usize| ground.find(&old.points[*index]).is_some();
+    let tail = (0..old.points.len())
+        .rev()
+        .find(|index| old.cumulative[*index] <= back && stands(index))?;
+    let ahead =
+        (tail..old.points.len()).find(|index| old.cumulative[*index] >= head && stands(index))?;
+    let (chain, mut way) = ground.follow(&old.points[tail..=ahead])?;
+    let at = *way.last().expect("the head's point");
+    let anchor = |stop: usize| {
+        let (found, point) = ground.place(route.way.1.stops[stop].station.slot)?;
+        (found == chain).then_some(point)
+    };
+    let (next, _) = trip.schedule_progress();
+    // The stop of the route from which on it is taken as it is.
+    let joins = if anew {
+        way.extend(&ground.chains[chain].way(at, anchor(0)?)?[1..]);
+        0
+    } else if trip.dwelling() {
+        if anchor(next - 1)? != at {
+            return None;
+        }
+        next - 1
+    } else {
+        let end = trip.schedule.stops.get(next)?.distance;
+        let last = old.cumulative.partition_point(|along| *along < end);
+        let kept = (last >= ahead)
+            .then(|| ground.follow(old.points.get(ahead..=last)?))
+            .flatten();
+        let onward = match kept {
+            Some((_, leg)) if leg.last() == Some(&anchor(next)?) => leg,
+            _ => {
+                let leg = ground.chains[chain].way(at, anchor(next)?)?;
+                let turns = leg.len() > 1 && way.len() > 1 && leg[1] == way[way.len() - 2];
+                if turns {
+                    return None;
+                }
+                leg
+            }
+        };
+        way.extend(&onward[1..]);
+        next
+    };
+    let base = way.len() - 1;
+    let (mut pieces, mut points) = way_points(&ground.chains[chain], &ground.paths, &way);
+    let from = route.offsets[joins];
+    let (onward, stops) = &route.way;
+    pieces.extend(&onward.pieces[from + 1..]);
+    points.extend(&onward.points[from + 1..]);
+    let path = Path::from_points(pieces, points)?;
+    let mut schedule = stops.clone();
+    for (index, stop) in schedule.stops.iter_mut().enumerate() {
+        stop.distance = if index >= joins {
+            path.cumulative[base + route.offsets[index] - from]
+        } else {
+            // Passed: only kept in its place.
+            (trip.schedule.stops[index].distance - old.cumulative[tail]).max(0.0)
+        };
+    }
+    let distance = head - old.cumulative[tail];
+    Some(if anew {
+        trip.sent_on(schedule, path, distance)
+    } else {
+        trip.laid_again(schedule, path, distance)
+    })
+}
+
+/// The trip after one that has ended where the route begins, with the line
+/// under the train behind it. `None` where the route begins elsewhere.
+fn begin_again(ended: &Train, moved: f64, route: &Route) -> Option<Train> {
+    let old = &ended.movement.path;
+    let (onward, stops) = &route.way;
+    if key(old.points.last()?) != key(onward.points.first()?) {
+        return None;
+    }
+    let back = old.length() - room(&ended.consist) - moved;
+    let tail = old
+        .cumulative
+        .partition_point(|along| *along <= back)
+        .saturating_sub(1);
+    let mut pieces = old.pieces[tail..].to_vec();
+    let mut points = old.points[tail..].to_vec();
+    let base = points.len() - 1;
+    pieces.extend(&onward.pieces[1..]);
+    points.extend(&onward.points[1..]);
+    let path = Path::from_points(pieces, points)?;
+    let mut schedule = stops.clone();
+    for (stop, offset) in schedule.stops.iter_mut().zip(&route.offsets) {
+        stop.distance = path.cumulative[base + offset];
+    }
+    let start = path.cumulative[base];
+    let mut next = Train::new(ended.consist.clone(), stops.clone(), onward.clone())?;
+    next.movement.cruise = ended.movement.cruise;
+    Some(next.set_back(schedule, path, start))
+}
+
+/// Stops in a ring: a train goes back to its first stop from its last, as the
+/// original's do.
+fn ring(stops: &[usize]) -> Vec<usize> {
+    let mut stops = stops.to_vec();
+    if stops.len() > 1 && stops.first() != stops.last() {
+        stops.extend(stops.first().copied());
+    }
+    stops
+}
+
+impl Session {
+    /// Lets the company own several trains, a boot input: on a map start, before
+    /// any order, or `None`. A purchase then adds a train, and a build or a new
+    /// schedule for one leaves the others running.
+    pub fn with_trains(mut self) -> Option<Session> {
+        self.start?;
+        if !self.orders.is_empty() || self.tick != 0 {
+            return None;
+        }
+        self.fleet = Some(Fleet::default());
+        self.boot_digest.take();
+        Some(self)
+    }
+
+    /// Whether the company can own several trains in this game.
+    pub fn has_several_trains(&self) -> bool {
+        self.fleet.is_some()
+    }
+
+    /// The company's trains as they are now, in the order they were bought. In
+    /// a game with one train at a time it is that one.
+    pub fn trains(&self) -> Vec<TrainStatus<'_>> {
+        let Some(fleet) = &self.fleet else {
+            let one = self.player_consist.as_ref().map(|consist| TrainStatus {
+                id: self.player_train_id,
+                consist,
+                route: self.player_route.as_ref(),
+                trip: self.player_train.as_ref(),
+                drawn: self.player_train.as_ref().or(self.ended.as_ref()),
+                moved: self.moved[0],
+                waiting: false,
+                last: self.receipts.last(),
+            });
+            return one.into_iter().collect();
+        };
+        fleet.trains.iter().map(Owned::status).collect()
+    }
+
+    /// How far the competitor's train came in the last tick.
+    pub fn competitor_moved(&self) -> f64 {
+        self.moved[1]
+    }
+
+    /// What one of the trains carries, by cargo.
+    pub fn aboard_train(&self, id: usize) -> Vec<CargoLine> {
+        let Some(carriage) = &self.carriage else {
+            return Vec::new();
+        };
+        match &self.fleet {
+            None if id == self.player_train_id => carriage.aboard(),
+            None => Vec::new(),
+            Some(fleet) => fleet.position(id).map_or_else(Vec::new, |index| {
+                carriage.cargo_of(&fleet.trains[index].aboard)
+            }),
+        }
+    }
+
+    /// Checks a `RetireTrain` as [`Session::apply`] would, without applying it.
+    pub fn check_retire(&self, train: usize) -> Result<(), RetireRefusal> {
+        let fleet = self.fleet.as_ref().ok_or(RetireRefusal::OneTrain)?;
+        let found = fleet.position(train);
+        found
+            .map(|_| ())
+            .ok_or(RetireRefusal::UnknownTrain { train })
+    }
+
+    /// Every train the company has to keep.
+    pub(super) fn consists(&self) -> Vec<&Consist> {
+        match &self.fleet {
+            Some(fleet) => fleet.trains.iter().map(|train| &train.consist).collect(),
+            None => self.player_consist.iter().collect(),
+        }
+    }
+
+    /// The train bought last, in a game with several, if the company still has
+    /// it, and its trip.
+    pub(super) fn newest(&self) -> Option<(TrainStatus<'_>, &Option<Train>)> {
+        let fleet = self.fleet.as_ref()?;
+        let train = &fleet.trains[fleet.position(self.player_train_id)?];
+        Some((train.status(), &train.trip))
+    }
+
+    /// The way of a train through `stops`, by the rules of the game.
+    pub(super) fn way_of(
+        &self,
+        train: usize,
+        stops: &[usize],
+        dwell_ticks: u64,
+    ) -> Result<Route, DispatchRefusal> {
+        let owned = match &self.fleet {
+            Some(fleet) => fleet.position(train).is_some(),
+            None => train == self.player_train_id && self.player_consist.is_some(),
+        };
+        if !owned {
+            return Err(DispatchRefusal::UnknownTrain { train });
+        }
+        match self.fleet {
+            Some(_) => self.rails().route(&ring(stops), dwell_ticks),
+            None => self.rails().route(stops, dwell_ticks),
+        }
+    }
+
+    pub(super) fn add_train(&mut self, consist: Consist) {
+        let id = self.player_train_id;
+        if let Some(fleet) = &mut self.fleet {
+            fleet.trains.push(Owned {
+                id,
+                consist,
+                stops: None,
+                route: None,
+                trip: None,
+                state: State::Standing,
+                moved: 0.0,
+                aboard: Aboard::default(),
+                last: None,
+            });
+        }
+    }
+
+    pub(super) fn retire_train(&mut self, id: usize) {
+        if let Some(fleet) = &mut self.fleet {
+            fleet.trains.retain(|train| train.id != id);
+        }
+    }
+
+    /// Sends a train of several over its new stops: from where it is, if that
+    /// hangs together with them, else from the first. What it carries is lost.
+    pub(super) fn send_train(&mut self, id: usize, stops: &[usize], dwell: u64, route: Route) {
+        let ground = Ground::of(&self.rails());
+        let Some(mut fleet) = self.fleet.take() else {
+            return;
+        };
+        if let Some(index) = fleet.position(id) {
+            let train = &mut fleet.trains[index];
+            let on = train
+                .trip
+                .as_ref()
+                .and_then(|trip| run_on(&ground, trip, train.moved, &route, true));
+            if on.is_none() {
+                (train.state, train.moved) = (State::Standing, 0.0);
+            }
+            train.trip = on.or_else(|| self.first_trip(&train.consist, &route));
+            train.aboard = Aboard::default();
+            train.stops = Some((stops.to_vec(), dwell));
+            train.route = Some(route);
+            self.load_first(train);
+        }
+        self.fleet = Some(fleet);
+    }
+
+    /// A trip of a train that is set on its first stop.
+    fn first_trip(&self, consist: &Consist, route: &Route) -> Option<Train> {
+        let (path, schedule) = &route.way;
+        let mut trip = Train::new(consist.clone(), schedule.clone(), path.clone())?;
+        let carriage = self.carriage.as_ref();
+        if let Some(cruise) = carriage.and_then(|carriage| carriage.cruise(&consist.locomotive)) {
+            trip.movement.cruise = cruise;
+        }
+        Some(trip)
+    }
+
+    /// Loads a train that begins a trip at its first stop.
+    fn load_first(&mut self, train: &mut Owned) {
+        let Some(trip) = train.trip.as_ref().filter(|trip| !trip.stops.is_empty()) else {
+            return;
+        };
+        self.with_aboard(&mut train.aboard, |session| {
+            session.load_goods(trip, 0, false)
+        });
+    }
+
+    /// Does something with one train's cargo in the freight's hands.
+    fn with_aboard(&mut self, aboard: &mut Aboard, work: impl FnOnce(&mut Session)) {
+        if let Some(carriage) = &mut self.carriage {
+            carriage.exchange(aboard);
+        }
+        work(self);
+        if let Some(carriage) = &mut self.carriage {
+            carriage.exchange(aboard);
+        }
+    }
+
+    /// Runs the trains for a tick, and does the work of the stops they came to.
+    pub(super) fn step_fleet(&mut self) {
+        let Some(mut fleet) = self.fleet.take() else {
+            return;
+        };
+        let before: Vec<_> = fleet
+            .trains
+            .iter()
+            .map(|train| train.trip.as_ref().map(calls))
+            .collect();
+        let (carriage, tick) = (self.carriage.as_deref(), self.tick);
+        fleet.run(&|aboard| carriage.map_or(0.0, |carriage| carriage.worth(aboard, tick)));
+        for (train, before) in fleet.trains.iter_mut().zip(before) {
+            let (Some(trip), Some(before)) = (train.trip.take(), before) else {
+                continue;
+            };
+            let mut aboard = std::mem::take(&mut train.aboard);
+            let mut receipt = None;
+            self.with_aboard(&mut aboard, |session| {
+                session.work_stops(&trip, before);
+                if trip.finished() {
+                    let cargo = session.carriage.as_mut().map(|carriage| carriage.settle());
+                    receipt = session.settle_trip(true, train.id, &trip, cargo);
+                }
+            });
+            train.aboard = aboard;
+            if !trip.finished() {
+                train.trip = Some(trip);
+                continue;
+            }
+            if let Some(receipt) = receipt {
+                train.last = Some(receipt.clone());
+                self.keep_receipt(receipt);
+            }
+            // It begins again at once, where it stands.
+            if let Some(route) = &train.route {
+                let again = begin_again(&trip, train.moved, route);
+                if again.is_none() {
+                    train.moved = 0.0;
+                }
+                train.trip = again.or_else(|| self.first_trip(&train.consist, route));
+            }
+            self.load_first(train);
+        }
+        self.fleet = Some(fleet);
+    }
+
+    /// The trains' ways over other track than they were found on: each with its
+    /// new route and trip, or the first whose way does not hold.
+    fn laid_on(&self, rails: &Rails) -> Result<Vec<Option<(Route, Train)>>, usize> {
+        let ground = Ground::of(rails);
+        let Some(fleet) = &self.fleet else {
+            return Ok(Vec::new());
+        };
+        let on = |train: &Owned| {
+            let (Some((stops, dwell)), Some(trip)) = (&train.stops, &train.trip) else {
+                return Ok(None);
+            };
+            let route = rails.route(&ring(stops), *dwell).map_err(|_| train.id)?;
+            let trip = run_on(&ground, trip, train.moved, &route, false).ok_or(train.id)?;
+            Ok(Some((route, trip)))
+        };
+        fleet.trains.iter().map(on).collect()
+    }
+
+    fn lay_on(&mut self, ways: Vec<Option<(Route, Train)>>) {
+        let trains = self.fleet.iter_mut().flat_map(|fleet| &mut fleet.trains);
+        for (train, way) in trains.zip(ways) {
+            if let Some((route, trip)) = way {
+                (train.route, train.trip) = (Some(route), Some(trip));
+            }
+        }
+    }
+
+    /// Finds the trains' ways again after something was built. Nothing a train
+    /// runs on is ever built away, so every way should hold; a train whose way
+    /// did not would be set on its first stop, without its goods.
+    pub(super) fn trains_run_on(&mut self) {
+        for _ in 0..=self.consists().len() {
+            let lost = match self.laid_on(&self.rails()) {
+                Ok(ways) => return self.lay_on(ways),
+                Err(train) => train,
+            };
+            debug_assert!(false, "train {lost} lost its way to a build");
+            let Some(fleet) = &mut self.fleet else {
+                return;
+            };
+            let index = fleet.position(lost).expect("a train of the company");
+            fleet.trains[index].trip = None;
+            let Some((stops, dwell)) = fleet.trains[index].stops.clone() else {
+                return;
+            };
+            if let Ok(route) = self.way_of(lost, &stops, dwell) {
+                self.send_train(lost, &stops, dwell, route);
+            }
+        }
+    }
+
+    /// The trains' ways without the last thing built, or the train that needs it.
+    pub(super) fn ways_without_last(&self) -> Result<Ways, UndoRefusal> {
+        let network = self.network.without_last();
+        let network = network.ok_or(UndoRefusal::NothingToRemove)?;
+        let gone = self.network.last_station();
+        let stations: Vec<BuiltStation> = self
+            .stations
+            .iter()
+            .filter(|station| Some(station.id) != gone)
+            .cloned()
+            .collect();
+        let rails = Rails {
+            chain: &self.chain,
+            network: &network,
+            attachments: &self.attachments,
+            stations: &stations,
+        };
+        self.laid_on(&rails)
+            .map(Ways)
+            .map_err(|train| UndoRefusal::TrainOnTrack { train })
+    }
+
+    pub(super) fn take_ways(&mut self, ways: Ways) {
+        self.lay_on(ways.0);
+    }
+
+    /// The trains' state in the digest's text.
+    pub(super) fn write_fleet(&self, out: &mut String) {
+        let Some(fleet) = &self.fleet else {
+            return;
+        };
+        writeln!(out, "trains {}", fleet.trains.len()).unwrap();
+        for train in &fleet.trains {
+            write!(
+                out,
+                "owned {} {}",
+                train.id,
+                escape(&train.consist.locomotive)
+            )
+            .unwrap();
+            write!(out, " {}", train.consist.cars.len()).unwrap();
+            for car in &train.consist.cars {
+                write!(out, " {}", escape(car)).unwrap();
+            }
+            if let Some((stops, dwell)) = &train.stops {
+                write!(out, " stops {}", stops.len()).unwrap();
+                for stop in stops {
+                    write!(out, " {stop}").unwrap();
+                }
+                write!(out, " {dwell}").unwrap();
+            }
+            writeln!(out, " {:?}", train.state).unwrap();
+            write_trip(out, &format!("{}", train.id), train.trip.as_ref());
+            writeln!(out, "aboard {}{}", train.id, train.aboard.canonical()).unwrap();
+        }
+    }
+}
+
+/// The ways [`Session::ways_without_last`] found.
+pub(super) struct Ways(Vec<Option<(Route, Train)>>);

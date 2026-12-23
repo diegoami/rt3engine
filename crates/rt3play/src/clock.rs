@@ -45,7 +45,14 @@ pub struct SessionClock {
     last_tick_ms: u64,
     paused: bool,
     speed: Speed,
+    /// How far between two ticks the clock was when it was last set, from 0 to
+    /// 1000: what is drawn in between goes on from there, though the tick then
+    /// begins again.
+    from: u32,
 }
+
+/// The whole way from one tick to the next in [`SessionClock`]'s counting.
+const WHOLE: u32 = 1_000;
 
 impl SessionClock {
     /// A clock over a session that is stepped by a tick every `tick_ms`
@@ -57,7 +64,28 @@ impl SessionClock {
             last_tick_ms: 0,
             paused,
             speed: Speed::Normal,
+            // Nothing has moved yet.
+            from: WHOLE,
         }
+    }
+
+    /// How far the clock is on its way from the last tick to the next, from 0 to
+    /// 1, as of `now_ms`. It never goes back but at a tick, and stands still
+    /// while the clock is paused.
+    pub fn between(&self, now_ms: u64) -> f64 {
+        let from = f64::from(self.from) / f64::from(WHOLE);
+        if self.paused {
+            return from;
+        }
+        let tick = self.speed.tick(self.tick_ms) as f64;
+        let part = (now_ms.saturating_sub(self.last_tick_ms) as f64 / tick).min(1.0);
+        from + (1.0 - from) * part
+    }
+
+    /// Keeps the way made since the last tick when the count begins again.
+    fn hold(&mut self, now_ms: u64) {
+        self.from = (self.between(now_ms) * f64::from(WHOLE)).ceil() as u32;
+        self.last_tick_ms = now_ms;
     }
 
     /// Whether the clock is paused.
@@ -70,8 +98,8 @@ impl SessionClock {
     /// after it, and the part of a tick already waited is dropped.
     pub fn set_paused(&mut self, paused: bool, now_ms: u64) {
         if self.paused != paused {
+            self.hold(now_ms);
             self.paused = paused;
-            self.last_tick_ms = now_ms;
         }
     }
 
@@ -83,8 +111,8 @@ impl SessionClock {
     /// `now_ms`, as [`SessionClock::set_paused`] does.
     pub fn run(&mut self, speed: Speed, now_ms: u64) {
         if self.speed != speed {
+            self.hold(now_ms);
             self.speed = speed;
-            self.last_tick_ms = now_ms;
         }
         self.set_paused(false, now_ms);
     }
@@ -104,6 +132,9 @@ impl SessionClock {
         let tick = self.speed.tick(self.tick_ms);
         let due = now_ms.saturating_sub(self.last_tick_ms) / tick;
         self.last_tick_ms += due * tick;
+        if due > 0 {
+            self.from = 0;
+        }
         due
     }
 }
@@ -156,5 +187,28 @@ mod tests {
         clock.set_paused(false, 9_000);
         assert_eq!(clock.due(9_499), 0);
         assert_eq!(clock.due(9_500), 1);
+    }
+    #[test]
+    fn the_way_between_two_ticks_stands_still_while_paused_and_never_goes_back() {
+        let mut clock = SessionClock::new(500, true);
+        assert_eq!(clock.between(400), 1.0, "nothing has moved yet");
+        clock.toggle(1_000);
+        assert_eq!(clock.due(1_500), 1);
+        assert_eq!(clock.between(1_500), 0.0);
+        assert_eq!(clock.between(1_700), 0.4);
+        // Paused two fifths of the way, and for long.
+        clock.toggle(1_700);
+        assert_eq!(clock.due(9_000), 0);
+        assert_eq!(clock.between(9_000), 0.4);
+        // The tick begins again, and the rest of the way takes all of it.
+        clock.toggle(9_000);
+        assert_eq!(clock.between(9_000), 0.4);
+        assert!((clock.between(9_250) - 0.7).abs() < 1e-9);
+        clock.run(Speed::Fast, 9_250);
+        assert!((clock.between(9_250) - 0.7).abs() < 1e-3);
+        assert_eq!(clock.due(9_375), 1);
+        assert_eq!(clock.between(9_375), 0.0);
+        // A frame that comes late shows the end of the way at most.
+        assert_eq!(clock.between(60_000), 1.0);
     }
 }

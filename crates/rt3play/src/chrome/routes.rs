@@ -144,7 +144,7 @@ impl Chrome {
         let mut controls = vec![
             if railway.drafting {
                 Control::Dispatch
-            } else if railway.owned.is_some() {
+            } else if railway.owned.is_some() && !railway.several {
                 Control::PickTrain
             } else {
                 Control::Buy
@@ -244,11 +244,15 @@ impl Chrome {
         }
         let railway = &self.railway;
         let mut lines = vec![(railway.consist.clone(), paint::NOTE)];
-        if let Some(price) = railway.price.as_ref().filter(|_| railway.owned.is_none()) {
+        // Another train beside those there are, or the first.
+        let owned = railway
+            .owned
+            .filter(|_| railway.drafting || !railway.several);
+        if let Some(price) = railway.price.as_ref().filter(|_| owned.is_none()) {
             lines.push((price.clone(), paint::INK));
         }
         lines.push((
-            match railway.owned {
+            match owned {
                 Some(train) => format!("Train {train} is yours. Cancel keeps it."),
                 None => "Buy makes it yours at once, before it has stops.".to_string(),
             },

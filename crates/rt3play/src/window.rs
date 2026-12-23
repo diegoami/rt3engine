@@ -86,6 +86,11 @@ pub fn poll(
     let due = clock.due(poll.t_ms);
     if due > 0 {
         host.advance(due);
+    }
+    // Trains are drawn between the last tick and the one before it, as far as
+    // the clock is on its way to the next.
+    host.set_between(clock.between(poll.t_ms));
+    if !clock.paused() || due > 0 {
         host.follow();
     }
     chrome.set_towns(host.objective_towns());

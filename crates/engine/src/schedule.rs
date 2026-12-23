@@ -254,6 +254,75 @@ impl Train {
         Some(train)
     }
 
+    /// Whether the train stands at a stop.
+    pub fn dwelling(&self) -> bool {
+        self.dwell_remaining > 0
+    }
+
+    /// Where the next step leaves the head, if nothing is in its way.
+    pub(crate) fn next_distance(&self) -> f64 {
+        if self.finished() || self.dwelling() {
+            return self.movement.distance;
+        }
+        let target = self.schedule.stops[self.next_stop].distance;
+        self.movement.next_until(target).0
+    }
+
+    /// Runs on for a part of a tick and stops at `distance`, off its stops.
+    pub(crate) fn halt(&mut self, distance: f64) {
+        self.movement.distance = distance;
+        self.movement.speed = 0.0;
+        self.movement.tick += 1;
+    }
+
+    /// The same trip over a way laid anew, with its head at `distance` of it.
+    /// What it has run and the stops it has made stay.
+    pub(crate) fn laid_again(&self, schedule: Schedule, path: Path, distance: f64) -> Train {
+        let run = self.movement.distance - self.start_distance;
+        Train {
+            consist: self.consist.clone(),
+            schedule,
+            movement: Movement {
+                path,
+                distance,
+                ..self.movement.clone()
+            },
+            stops: self.stops.clone(),
+            start_distance: distance - run,
+            ..*self
+        }
+    }
+
+    /// A new trip from where the train is, at its speed: `distance` along
+    /// `path`, before the first stop of `schedule`.
+    pub(crate) fn sent_on(&self, schedule: Schedule, path: Path, distance: f64) -> Train {
+        Train {
+            next_stop: 0,
+            dwell_remaining: 0,
+            stops: Vec::new(),
+            start_distance: distance,
+            movement: Movement {
+                tick: 0,
+                ..self.laid_again(schedule.clone(), path, distance).movement
+            },
+            consist: self.consist.clone(),
+            schedule,
+        }
+    }
+
+    /// A trip that stands at its first stop, given a stretch of line behind it:
+    /// `start` along `path`.
+    pub(crate) fn set_back(mut self, schedule: Schedule, path: Path, start: f64) -> Train {
+        for stop in &mut self.stops {
+            stop.distance = start;
+        }
+        self.schedule = schedule;
+        self.movement.path = path;
+        self.movement.distance = start;
+        self.start_distance = start;
+        self
+    }
+
     /// True once the consist has reached the final station.
     pub fn finished(&self) -> bool {
         self.next_stop >= self.schedule.stops.len()

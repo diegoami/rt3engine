@@ -250,6 +250,49 @@ impl Path {
     pub fn length(&self) -> f64 {
         *self.cumulative.last().unwrap_or(&0.0)
     }
+
+    /// The [`Pose`] of a consist at `distance` along the path.
+    pub fn pose_at(&self, distance: f64) -> Pose {
+        let total = self.length();
+        let legs = self.cumulative.len().saturating_sub(1);
+        if legs == 0 {
+            return Pose {
+                segment: 0,
+                fraction: 0.0,
+                at_end: true,
+            };
+        }
+        let distance = distance.min(total);
+        if distance >= total {
+            return Pose {
+                segment: legs - 1,
+                fraction: 1.0,
+                at_end: true,
+            };
+        }
+        let segment = (0..legs)
+            .find(|&index| distance <= self.cumulative[index + 1])
+            .unwrap_or(legs - 1);
+        let start = self.cumulative[segment];
+        let end = self.cumulative[segment + 1];
+        // In [0, 1] even for a path with an infinite leg, where the
+        // division is infinity over infinity (round 3 of PR 190).
+        let fraction = if end > start {
+            let fraction = (distance - start) / (end - start);
+            if fraction.is_nan() {
+                0.0
+            } else {
+                fraction.clamp(0.0, 1.0)
+            }
+        } else {
+            0.0
+        };
+        Pose {
+            segment,
+            fraction,
+            at_end: false,
+        }
+    }
 }
 
 fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -323,6 +366,15 @@ impl Movement {
         if self.stopped || !limit.is_finite() {
             return;
         }
+        (self.distance, self.speed) = self.next_until(limit);
+        if self.speed == 0.0 && self.distance >= self.path.length() {
+            self.stopped = true;
+        }
+        self.tick += 1;
+    }
+
+    /// The distance and the speed a tick later, with a declared stop at `limit`.
+    pub fn next_until(&self, limit: f64) -> (f64, f64) {
         let limit = limit.clamp(self.distance, self.path.length());
         let remaining = limit - self.distance;
         let braking = self.speed * self.speed / (2.0 * ACCELERATION);
@@ -331,20 +383,17 @@ impl Movement {
         } else {
             self.cruise
         };
-        self.speed = if target > self.speed {
+        let speed = if target > self.speed {
             (self.speed + ACCELERATION * TICK_SECONDS).min(target)
         } else {
             (self.speed - ACCELERATION * TICK_SECONDS).max(0.0)
         };
-        self.distance += self.speed * TICK_SECONDS;
-        if self.distance >= limit {
-            self.distance = limit;
-            self.speed = 0.0;
-            if self.distance >= self.path.length() {
-                self.stopped = true;
-            }
+        let distance = self.distance + speed * TICK_SECONDS;
+        if distance >= limit {
+            (limit, 0.0)
+        } else {
+            (distance, speed)
         }
-        self.tick += 1;
     }
 
     /// Advances the clock with the consist at rest (a station dwell).
@@ -355,45 +404,7 @@ impl Movement {
     /// The consist's [`Pose`]: the first leg whose end is at or beyond the
     /// distance travelled, and the fraction into it.
     pub fn pose(&self) -> Pose {
-        let total = self.path.length();
-        let legs = self.path.cumulative.len().saturating_sub(1);
-        if legs == 0 {
-            return Pose {
-                segment: 0,
-                fraction: 0.0,
-                at_end: true,
-            };
-        }
-        let distance = self.distance.min(total);
-        if distance >= total {
-            return Pose {
-                segment: legs - 1,
-                fraction: 1.0,
-                at_end: true,
-            };
-        }
-        let segment = (0..legs)
-            .find(|&index| distance <= self.path.cumulative[index + 1])
-            .unwrap_or(legs - 1);
-        let start = self.path.cumulative[segment];
-        let end = self.path.cumulative[segment + 1];
-        // In [0, 1] even for a path with an infinite leg, where the
-        // division is infinity over infinity (round 3 of PR 190).
-        let fraction = if end > start {
-            let fraction = (distance - start) / (end - start);
-            if fraction.is_nan() {
-                0.0
-            } else {
-                fraction.clamp(0.0, 1.0)
-            }
-        } else {
-            0.0
-        };
-        Pose {
-            segment,
-            fraction,
-            at_end: false,
-        }
+        self.path.pose_at(self.distance)
     }
 
     /// The piece index and interpolated position at the current distance.

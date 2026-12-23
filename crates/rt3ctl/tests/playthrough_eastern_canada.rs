@@ -111,6 +111,7 @@ fn eastern_canada_is_won_by_track_between_its_cities() {
     assert_eq!(boot["boot"]["rules"], 3);
     assert_eq!(boot["boot"]["freight"], 1);
     assert_eq!(boot["boot"]["bridges"], 1);
+    assert_eq!(boot["boot"]["trains"], 1);
 
     // Each city with the number of the station it is joined to.
     let cities = [
@@ -203,9 +204,10 @@ fn a_medal_that_cannot_be_judged_is_named_and_an_older_game_has_no_rules() {
         let path = &pair.files()[0];
         let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
         let boot = old["boot"].as_object_mut().expect("boot");
-        // Neither version had bridges or freight.
+        // Neither version had bridges, freight or several trains.
         assert_eq!(boot.remove("bridges"), Some(json!(1)));
         assert_eq!(boot.remove("freight"), Some(json!(1)));
+        assert_eq!(boot.remove("trains"), Some(json!(1)));
         match rules {
             Some(version) => boot.insert("rules".to_string(), json!(version)),
             None => boot.remove("rules"),
@@ -227,6 +229,7 @@ fn before_freight(pair: &Pair, digest: &str) {
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
     boot.remove("freight");
+    boot.remove("trains");
     boot.insert("rules".to_string(), json!(2));
     old["state_sha256"] = json!(digest);
     let mut text = serde_json::to_string_pretty(&old).expect("JSON");
@@ -270,4 +273,118 @@ fn a_game_made_before_freight_keeps_its_fares_and_its_digests() {
         stepped["state_sha256"],
         "66ced54d14cd391aeac348e5b0ffc482e3e4ad9826c179fc0f81ff125f69b60f"
     );
+}
+
+/// Makes a new pair one of the version before several trains (#383).
+fn before_trains(pair: &Pair, digest: &str) {
+    let path = &pair.files()[0];
+    let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
+    old["boot"].as_object_mut().expect("boot").remove("trains");
+    old["state_sha256"] = json!(digest);
+    let mut text = serde_json::to_string_pretty(&old).expect("JSON");
+    text.push('\n');
+    fs::write(path, text).expect("write");
+}
+
+/// *Italy* with the third version of the rules, bridges and freight, and one
+/// train that a second purchase replaces. The digests are that version's own.
+#[test]
+fn a_game_made_before_several_trains_keeps_its_one_and_its_digests() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the game made before several trains");
+        return;
+    };
+    let pair = Pair::new(&home, "before-trains");
+    pair.run(&[
+        "init", "--map", "Italy", "--months", "500", "--seed", "7", "--costs",
+    ]);
+    before_trains(
+        &pair,
+        "117ce60b75d888572a85bdde8dbf09b756969b93951e84b323b29ae977a0d8f3",
+    );
+    let order = |order: Value| pair.run(&["order", "--order", &order.to_string()]);
+    for city in ["Rome", "Naples"] {
+        let at = site(&pair.open(), city);
+        order(json!({"build-trackside-station": {"at": at, "heading": 0.0}}));
+    }
+    pair.run(&["route", "--from", "1", "--to", "2"]);
+    let ids: Vec<usize> = pair.open().built_stations().iter().map(|s| s.id).collect();
+    for train in 1..=2 {
+        order(json!({"buy-train": {"locomotive": "Planet Loco", "cars": ["BoxCar", "BoxCar"]}}));
+        order(
+            json!({"assign-schedule": {"train": train, "stops": [ids[0], ids[1]], "dwell_ticks": 5}}),
+        );
+        pair.run(&["step", "--ticks", "700"]);
+    }
+    let resumed = pair.run(&["resume", "--json"]);
+    assert_eq!(
+        resumed["state_sha256"],
+        "a760603432c927571c40e6e1283a12bbbe95b7d0d92d21b7108a4d09e357c5a3"
+    );
+}
+
+/// *Italy* with two trains on one line, by the orders of the command line, each
+/// in a process of its own: a station is built on the line while both run, one is
+/// retired, and the pair opens to the digest of a session that never stopped.
+#[test]
+fn several_trains_are_kept_in_the_pair_and_go_on_where_they_were() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the pair with several trains");
+        return;
+    };
+    let pair = Pair::new(&home, "several-trains");
+    pair.run(&[
+        "init", "--map", "Italy", "--months", "500", "--seed", "7", "--costs",
+    ]);
+    let mut live = pair.open();
+    let order = |order: Value| pair.run(&["order", "--order", &order.to_string()]);
+    for city in ["Rome", "Naples"] {
+        let at = site(&pair.open(), city);
+        order(json!({"build-trackside-station": {"at": at, "heading": 0.0}}));
+    }
+    pair.run(&["route", "--from", "1", "--to", "2"]);
+    let ids: Vec<usize> = pair.open().built_stations().iter().map(|s| s.id).collect();
+    let cars = ["Boxcar", "Boxcar", "Boxcar"];
+    for (train, stops) in [(1, [ids[0], ids[1]]), (2, [ids[1], ids[0]])] {
+        order(json!({"buy-train": {"locomotive": "Planet Loco", "cars": cars}}));
+        order(json!({"assign-schedule": {"train": train, "stops": stops, "dwell_ticks": 5}}));
+        pair.run(&["step", "--ticks", "40"]);
+    }
+    // On the way, and kept in the very tick in which one waits for the other.
+    let mut ahead = pair.open();
+    let from = ahead.tick();
+    while ahead.trains().iter().all(|train| !train.waiting) {
+        assert!(ahead.tick() < from + 1_000, "they meet on the one line");
+        ahead.step();
+    }
+    pair.run(&["step", "--ticks", &(ahead.tick() - from).to_string()]);
+    assert!(pair.open().trains().iter().any(|train| train.waiting));
+    let session = pair.open();
+    let line = &session.network().paths()[2];
+    let spot = (1..line.len()).find_map(|index| {
+        let spot = session.network().spot_on(2, line[index])?;
+        session.check_station_on_track(2, spot.at, false).ok()?;
+        Some(spot.at)
+    });
+    let at = spot.expect("a place on the line");
+    order(json!({"build-station-on-track": {"at": at, "flipped": false, "path": 2}}));
+    pair.run(&["step", "--ticks", "60"]);
+    order(json!({"remove-last-build": {}}));
+    pair.run(&["step", "--ticks", "300"]);
+    let refused = pair.output(&["order", "--order", r#"{"retire-train":{"train":7}}"#]);
+    assert!(!refused.status.success());
+    let said = String::from_utf8_lossy(&refused.stderr).into_owned();
+    assert!(said.contains("RetireRefused: UnknownTrain"), "{said}");
+    order(json!({"retire-train": {"train": 2}}));
+    let ended = pair.run(&["step", "--ticks", "400"]);
+    let resumed = pair.open();
+    assert_eq!(resumed.trains().len(), 1);
+    assert!(resumed.trip_receipts().iter().any(|trip| trip.train == 2));
+    live = Session::replay(live, resumed.orders(), resumed.tick()).expect("replayed");
+    let digest: String = live
+        .state_digest()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    assert_eq!(ended["state_sha256"], digest);
 }

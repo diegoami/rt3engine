@@ -10,6 +10,9 @@ layout of [#310](ui-layout-v1.md), the briefing and overview of
 it does not change a milestone claim and does not close
 [#286](https://github.com/diegoami/rt3engine/issues/286).
 
+> Since 2026-12-23 a game with several trains has a list of them, a pane for each, and a
+> way to retire one: [several-trains-v1.md](several-trains-v1.md#in-the-window).
+
 ## What the window shows
 
 - **The Train tool's panel**, over the world's bottom-left corner, clear

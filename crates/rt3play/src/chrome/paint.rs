@@ -229,6 +229,7 @@ impl Chrome {
             Control::Only(_) => true,
             Control::Follow => self.railway.following,
             Control::Station(id) => self.inspected == Some(id),
+            Control::Train(id) => self.railway.owned == Some(id),
             _ => false,
         };
         Look {
@@ -280,6 +281,10 @@ impl Chrome {
         }
         if let Control::Station(id) = placed.control {
             self.draw_station_row(frame, id, r, look);
+            return;
+        }
+        if let Control::Train(id) = placed.control {
+            self.draw_train_row(frame, id, r, look);
             return;
         }
         if let Control::Focus(index) = placed.control {
@@ -456,7 +461,7 @@ impl Chrome {
         let corner = (corner[0], corner[1]);
         match self.showing() {
             Pane::Objective | Pane::Draft => self.draw_objective(frame, state),
-            Pane::Stations => self.draw_station_list(frame),
+            Pane::Stations | Pane::Trains => self.draw_list(frame),
             Pane::Service => self.draw_service(frame),
             Pane::Station => {
                 self.skin
@@ -530,8 +535,9 @@ impl Chrome {
         }
     }
 
-    /// The stations' list, under its rows; tall, it stands over the world.
-    fn draw_station_list(&self, frame: &mut Frame) {
+    /// The list of stations or trains, under its rows; tall, it stands over the
+    /// world.
+    fn draw_list(&self, frame: &mut Frame) {
         if self.tall() {
             let room = self.of_place(&places::TALL);
             let felt = Rect {
@@ -547,8 +553,11 @@ impl Chrome {
             self.skin
                 .image(frame, &self.board, (GAME, EXPAND_TAB), (tab.x, tab.y), None);
         }
-        if self.railway.stations.is_empty() {
-            let words = "You have no station yet. Build one with the station hammer.";
+        let words = match self.showing() {
+            Pane::Trains => "You have no train yet. Buy one with the train hammer.",
+            _ => "You have no station yet. Build one with the station hammer.",
+        };
+        if self.listed() == 0 {
             self.paragraphs(frame, self.pane(), &[(words.to_string(), MUTED)]);
         }
     }
@@ -559,16 +568,6 @@ impl Chrome {
         let Some(station) = stations.iter().find(|station| station.id == id) else {
             return;
         };
-        if look.active {
-            wash(frame, r, CHOSEN_EDGE, 50);
-            edge(frame, r, CHOSEN_EDGE);
-        } else {
-            text::rect(frame, r.x, r.bottom(), r.w, 1, WOOD);
-        }
-        if look.hovered {
-            wash(frame, r, [255, 250, 220], 30);
-        }
-        let line = self.skin.line(&self.board, Face::Body);
         let serves = if station.serves.is_empty() {
             "Serves no town".to_string()
         } else {
@@ -579,14 +578,37 @@ impl Chrome {
         } else {
             "no track yet"
         };
+        let words = [station.name.clone(), format!("{serves}; {track}")];
+        self.draw_row(frame, r, look, words);
+    }
+
+    /// One train of the list: what it is doing, its load and what it earned.
+    fn draw_train_row(&self, frame: &mut Frame, id: usize, r: Rect, look: Look) {
+        let trains = &self.railway.trains;
+        let Some(train) = trains.iter().find(|train| train.id == id) else {
+            return;
+        };
+        let words = [
+            format!("Train {}: {}", train.id, train.state),
+            format!("{}; {}", crate::host::capital(&train.load), train.earned),
+        ];
+        self.draw_row(frame, r, look, words);
+    }
+
+    /// A row of a list: its name over what there is to say of it.
+    fn draw_row(&self, frame: &mut Frame, r: Rect, look: Look, words: [String; 2]) {
+        if look.active {
+            wash(frame, r, CHOSEN_EDGE, 50);
+            edge(frame, r, CHOSEN_EDGE);
+        } else {
+            text::rect(frame, r.x, r.bottom(), r.w, 1, WOOD);
+        }
+        if look.hovered {
+            wash(frame, r, [255, 250, 220], 30);
+        }
+        let line = self.skin.line(&self.board, Face::Body);
         let x = r.x + self.art(12.0);
-        for (index, (words, ink)) in [
-            (station.name.clone(), INK),
-            (format!("{serves}; {track}"), MUTED),
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        for (index, (words, ink)) in words.into_iter().zip([INK, MUTED]).enumerate() {
             let at = (x, r.y + self.art(3.0) + index as i64 * line);
             self.skin
                 .write(frame, &self.board, Face::Body, &words, at, ink, r.right());
@@ -908,6 +930,7 @@ impl Chrome {
         }
         match self.showing() {
             Pane::Stations => return line("Your stations", "Click a row to go to that station."),
+            Pane::Trains => return line("Your trains", "Click a row to look at that train."),
             Pane::Service => {
                 return line(
                     "Your train",
@@ -1060,7 +1083,19 @@ impl Chrome {
             self.draw_frame(frame, sheet);
             self.page(frame, self.sheet_page(sheet), &self.briefing_words(state));
         }
-        for placed in self.start().into_iter().chain(self.go_on()) {
+        if let (Some(sheet), Some(train)) = (self.retire_rect(), self.railway.owned) {
+            self.draw_frame(frame, sheet);
+            let books = match &self.railway.worth {
+                Some(worth) => format!(
+                    "Nothing is paid back. Its {worth} leave your books, and what it carries is lost."
+                ),
+                None => "It goes for good, and what it carries is lost.".to_string(),
+            };
+            let words = [(format!("Retire train {train}?"), NOTE), (books, INK)];
+            self.page(frame, self.sheet_page(sheet), &words);
+        }
+        let sheets = self.start().into_iter().chain(self.go_on());
+        for placed in sheets.chain(self.retire_buttons()) {
             let look = self.look(placed.control, state);
             self.button(frame, &placed, look);
         }

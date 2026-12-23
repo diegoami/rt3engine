@@ -198,7 +198,7 @@ the largest maps.
   the original would count.
 - Loads by territory, load-miles and speeds, and the medals that ask for them.
 - Settings for a stop's cargo and its least and most cars; fuel, breakdowns and service
-  towers; more than one train; the share of other companies' track.
+  towers; the share of other companies' track.
 - What events do to prices and production.
 - How long loading takes: a train stands for the time its schedule says, 5 ticks, under
   5 days, unless changed. The original takes 13 days for 4 cars.
@@ -210,11 +210,12 @@ the largest maps.
 - Every station is small.
 - The number of cars bought is the most a train carries; their kinds do not matter. The
   window's first train has 4 cars in a game with freight, the original's usual maximum.
-- A trip that a build or a new schedule ends loses its goods, unpaid. Undoing the build
-  brings both back.
+- A trip that a new schedule ends loses its goods, unpaid. With one train a build does so
+  too, and undoing it brings both back.
 - Effects of the scenario and of events on prices, times and pay are 1.
 - The original's 80-bit sums are done in 64 bits and stored in 32, as elsewhere.
-- A route that does not end where it began starts again at its first stop, as before.
+- With one train, a route that does not end where it began starts again at its first stop.
+  With several ([several-trains-v1.md](several-trains-v1.md)) the train runs back to it.
 
 ## Reproduce
 

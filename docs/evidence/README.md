@@ -45,7 +45,9 @@ production, prices and freight without rail, read from the executable),
 [freight-model-v1.md](freight-model-v1.md) (the engine's run of those rules, how a new
 game fills a map with buildings, and the comparison with five original saves),
 [train-cargo-v1.md](train-cargo-v1.md) (what stations sell, how a train chooses its
-load and what a delivery pays, read from the executable and checked on four saves)
+load and what a delivery pays, read from the executable and checked on four saves),
+[several-trains-v1.md](several-trains-v1.md) (who waits where two trains meet, retiring
+one, and how trains are drawn between ticks)
 and [gmp-format-v1.md](gmp-format-v1.md) (map prelude; claim level: parse).
 How the original lays and prices track is in
 [track-laying-rules-v1.md](track-laying-rules-v1.md), and how bridges, tunnels,

@@ -24,14 +24,17 @@
 use std::cell::RefCell;
 
 use client_core::input::{InputEvent, Key, Mods};
-use client_core::scene::{self, BridgeKind, Item, ModelInput, Scene, SceneInput, FIXED_PER_UNIT};
+use client_core::scene::{self, BridgeKind, ModelInput, PlayerPathInput, Scene, SceneInput};
 use client_core::session_scene::{
-    draft_input, scene_input, segment_grades, SavedTrack, COMPETITOR_TRAIN_ID,
+    draft_input, drawn_trains, ground_input, scene_input, segment_grades, train_input,
+    train_placement, DrawnTrain, SavedTrack,
 };
 use client_core::view::ViewState;
 use client_core::{ClientCore, Tool, WorldPoint, STATION_HEADING_STEP_DEGREES};
 use engine::carriage::Goods;
-use engine::session::{Refusal as SessionRefusal, Session, SessionOrder, StationPlace, TimedOrder};
+use engine::session::{
+    Refusal as SessionRefusal, Session, SessionOrder, StationPlace, TimedOrder, TrainStatus,
+};
 use engine::track::{
     distance, grade_band, station_polygon, station_track, End, GradeBand, Join, Network,
     Refusal as TrackRefusal, StationRefusal, TargetKind, TrackWorld, STATION_CATCHMENT,
@@ -43,7 +46,7 @@ use std::rc::Rc;
 
 use crate::clock::Speed;
 use crate::goal::{self, Goal};
-use crate::railway::{CargoSheet, Railway, StationView, StopView};
+use crate::railway::{CargoSheet, Railway, StationView, StopView, TrainView};
 use crate::skin::Skin;
 use crate::{
     assets::{Assets, VehicleModel},
@@ -201,8 +204,18 @@ pub struct SessionHost {
     skin: Option<Rc<Skin>>,
     /// The authored houses that mark a town the map holds no dwellings for.
     town_houses: world::TownHouses,
-    /// Whether the view follows the player's train (V6).
+    /// Whether the view follows the chosen train (V6).
     following: bool,
+    /// The train the player chose, in a game with several.
+    chosen: Option<usize>,
+    /// How far the clock is from the last tick to the next, from 0 to 1. The
+    /// trains are drawn that far on their way of the last tick.
+    between: f64,
+    /// The last step of the clock found the session at its end.
+    over: bool,
+    /// The ground, the track and the buildings as they were last drawn, which
+    /// stay while only trains move.
+    behind: RefCell<Option<Behind>>,
     /// The station being inspected, whose coverage stays drawn (P6).
     inspected: Option<usize>,
     /// How many of the core's drafts the session has been given.
@@ -230,14 +243,27 @@ pub struct SessionHost {
     /// The world point under the pointer as of the last poll, for the
     /// rubber band of a draft.
     pointer: Option<WorldPoint>,
-    /// The outline of the ground the viewport shows, and the view it was
-    /// taken from: it is read again only when the view or the projection
-    /// changes.
+    /// The outline of the ground the viewport shows, as it was last read, and
+    /// the view it was read for ([`SessionHost::read_outline`]).
     outline: Vec<WorldPoint>,
+    outline_read: Vec<WorldPoint>,
     outline_key: Option<(ViewState, Projection)>,
     /// What the scenario asks for, as it was last read.
     goal: RefCell<Option<ReadGoal>>,
 }
+
+/// What stands still in the view, drawn, and what it was drawn for.
+struct Behind {
+    key: BehindKey,
+    /// The track the trains run on.
+    track: Vec<PlayerPathInput>,
+    scene: Scene,
+    backdrop: raster3d::Backdrop,
+}
+
+/// All that changes what stands still: the view, the orders, the month (which
+/// bridges there are), and the track being drawn.
+type BehindKey = (ViewState, (usize, u32), Option<Vec<WorldPoint>>);
 
 /// A goal, and the orders and the month it was read at: nothing else changes it.
 type ReadGoal = ((usize, u32), Option<Goal>);
@@ -267,6 +293,10 @@ const LAY_SLOP_PX: f64 = 8.0;
 /// Declared: the frame's edge that moves the view under a drag, and how fast.
 const EDGE_PX: f64 = 28.0;
 const SCROLL_PX_PER_MS: f64 = 0.5;
+
+/// Declared: how far a view that follows a train goes, in world units, before
+/// the ground it shows is read again.
+const OUTLINE_KEPT_FOR: f64 = 500.0;
 
 fn steepness(band: GradeBand) -> &'static str {
     match band {
@@ -357,6 +387,33 @@ impl std::fmt::Debug for SessionHost {
     }
 }
 
+/// What a train is doing, in a few words after its name.
+fn train_state(train: &TrainStatus) -> String {
+    let Some((_, schedule)) = train.route else {
+        return "has no stops yet".to_string();
+    };
+    if train.waiting {
+        return "waiting for the track to clear".to_string();
+    }
+    let end = || match schedule.stops.last() {
+        Some(stop) => format!("at {}", stop.station.label),
+        None => "running".to_string(),
+    };
+    // Between two trips, for the tick after one ends, it is where that ended.
+    let Some(trip) = train.trip else {
+        return end();
+    };
+    // Dwelling at the stop it reached last, or on its way to the one after the
+    // stops it has reached.
+    match trip.stops.last() {
+        Some(last) if last.departure.is_none() => format!("at {}", last.station),
+        _ => match trip.schedule.stops.get(trip.stops.len()) {
+            Some(next) => format!("next stop {}", next.station.label),
+            None => end(),
+        },
+    }
+}
+
 /// The train the one-key buy gives a session that has none (a map start):
 /// the catalogue's *Planet* locomotive with two boxcars, by catalogue names,
 /// so the 3D view draws the original's models (declared). Where a train carries
@@ -414,6 +471,10 @@ impl SessionHost {
             skin: None,
             town_houses: world::TownHouses::new(),
             following: false,
+            chosen: None,
+            between: 1.0,
+            over: false,
+            behind: RefCell::new(None),
             inspected: None,
             applied: 0,
             session_refusal: None,
@@ -427,6 +488,7 @@ impl SessionHost {
             unpaid_route: None,
             pointer: None,
             outline: Vec::new(),
+            outline_read: Vec::new(),
             outline_key: None,
             goal: RefCell::new(None),
         }
@@ -462,14 +524,10 @@ impl SessionHost {
         self.assets.is_some()
     }
 
-    /// The models placed in the scene ([`crate::world`]): the original's
-    /// over the trains, the stations and the map's buildings, and in the 3D
+    /// The models that stand still in the scene ([`crate::world`]): the
+    /// original's over the stations and the map's buildings, and in the 3D
     /// view the marker of each town the map holds no dwellings for.
-    fn placed(
-        &self,
-        input: &SceneInput,
-        trains: &[(usize, Vec<Rc<VehicleModel>>)],
-    ) -> Vec<ModelInput> {
+    fn placed(&self, input: &SceneInput) -> Vec<ModelInput> {
         let terrain = self.terrain.as_ref();
         let sight = match self.projection {
             Projection::ThreeD => self.camera().ok(),
@@ -485,7 +543,6 @@ impl SessionHost {
             .collect();
         let mut models = Vec::new();
         if let Some(assets) = &self.assets {
-            models.extend(world::trains(input, trains, terrain));
             models.extend(world::buildings(
                 &input.footprints,
                 &types,
@@ -647,7 +704,9 @@ impl SessionHost {
 
     /// Steps the session `ticks` ticks (stopping at its horizon).
     pub fn advance(&mut self, ticks: u64) {
+        let before = self.session.tick();
         self.session.step_ticks(ticks);
+        self.over = ticks > 0 && self.session.tick() == before;
         // The map's freight is worked out when it is asked for. A little at
         // each step is not noticed; the months between two stops would be.
         drop(self.session.freight());
@@ -667,6 +726,51 @@ impl SessionHost {
         self.lay(&mut rest);
         self.poll_core(&rest);
         self.pressed = poll.pointer.primary;
+    }
+
+    /// Sets how far the clock is from the last tick to the next, for drawing
+    /// the trains between the two. It is 1 where a clock says nothing. Nothing
+    /// of the session changes.
+    pub fn set_between(&mut self, between: f64) {
+        // A session at its end runs no further: its trains have arrived.
+        self.between = if self.over {
+            1.0
+        } else {
+            between.clamp(0.0, 1.0)
+        };
+    }
+
+    /// How far between the last two ticks the trains are drawn, from 0 to 1.
+    pub fn between(&self) -> f64 {
+        self.between
+    }
+
+    /// Where in the frame the trains are drawn now, in quarters of a pixel:
+    /// while it stays the same, and the rest too, the frame does. Trains far
+    /// outside the frame are left out.
+    pub fn motion(&self) -> Vec<(usize, [i64; 2])> {
+        let (w, h) = (f64::from(self.width), f64::from(self.height));
+        self.drawn_trains()
+            .into_iter()
+            .filter_map(|drawn| {
+                let (x, y) = self.screen(self.head_of(&drawn)?)?;
+                // A train reaches this far behind its head on the screen.
+                let far = 0.5 * w.max(h);
+                let near = x > -far && x < w + far && y > -far && y < h + far;
+                near.then(|| (drawn.id, [x, y].map(|at| (at * 4.0).round() as i64)))
+            })
+            .collect()
+    }
+
+    fn drawn_trains(&self) -> Vec<DrawnTrain<'_>> {
+        drawn_trains(&self.session, self.between)
+    }
+
+    /// The point of the world a drawn train's head is at.
+    fn head_of(&self, drawn: &DrawnTrain) -> Option<WorldPoint> {
+        let path = &drawn.train.movement.path;
+        let (line, head, _) = train_placement(path, path.pose_at(drawn.distance), &self.saved)?;
+        scene::point_along(&line, head)
     }
 
     fn in_frame(&self, (x, y): (f32, f32)) -> bool {
@@ -1008,19 +1112,62 @@ impl SessionHost {
     pub fn buy(&mut self, locomotive: &str, cars: &[String]) -> Option<Result<(), ActionError>> {
         let mut staged = self.core.clone();
         let result = staged.buy(locomotive, cars, &self.session)?;
-        Some(self.finish_action(staged, result))
+        let bought = self.finish_action(staged, result);
+        if bought.is_ok() {
+            self.chosen = Some(self.session.player_train_id());
+        }
+        Some(bought)
+    }
+
+    /// The Retire button: the chosen train goes, in a game with several.
+    pub fn retire_train(&mut self, train: usize) -> Result<(), ActionError> {
+        self.flush()?;
+        self.apply(SessionOrder::RetireTrain { train })?;
+        // A draft of new stops for it has no train any more.
+        if self.core.train().picked() == Some(train) {
+            self.core.adopt_session(&self.session);
+        }
+        (self.chosen, self.following) = (None, false);
+        Ok(())
+    }
+
+    /// Whether the company can own several trains in this game.
+    pub fn several_trains(&self) -> bool {
+        self.session.has_several_trains()
+    }
+
+    /// The train the window is on: the one chosen, else the one bought last.
+    fn train(&self) -> Option<TrainStatus<'_>> {
+        let trains = self.session.trains();
+        let chosen = trains.iter().find(|train| Some(train.id) == self.chosen);
+        chosen.or(trains.last()).copied()
+    }
+
+    /// Chooses a train of the list: the pane, the view and the buttons are then
+    /// about it. The view goes to it where there is a train to see. `false`, and
+    /// nothing changes, for no such train.
+    pub fn choose_train(&mut self, id: usize) -> bool {
+        if self.session.trains().iter().all(|train| train.id != id) {
+            return false;
+        }
+        (self.chosen, self.inspected) = (Some(id), None);
+        self.focus_train();
+        true
     }
 
     /// The confirm button of S11 with the player's current consist: buys
     /// another train like the one the player has (the host's one-key buy).
     pub fn buy_like_player(&mut self) -> Option<Result<(), ActionError>> {
         // A map start has no train to copy: the declared first train.
-        let consist = self
-            .session
-            .player_consist()
-            .cloned()
-            .unwrap_or_else(|| first_train(&self.session));
+        let consist = self.consist();
         self.buy(&consist.locomotive, &consist.cars)
+    }
+
+    /// What a train like the one the window is on is made of.
+    fn consist(&self) -> Consist {
+        self.train()
+            .map(|train| train.consist.clone())
+            .unwrap_or_else(|| first_train(&self.session))
     }
 
     /// The stations S10 offers as the next stop (the Train tool's).
@@ -1237,8 +1384,31 @@ impl SessionHost {
     /// chains of track that join them and the player's train, so a resumed
     /// session says what a played one does.
     pub fn guide(&self) -> Guide {
-        let train = self.session.player_consist().is_some();
-        let running = self.session.player_route().is_some();
+        let trains = self.session.trains();
+        let train = !trains.is_empty();
+        let running = trains.iter().any(|train| train.route.is_some());
+        let idle = trains.iter().find(|train| train.route.is_none());
+        let idle = idle.filter(|_| running).map(|train| train.id);
+        let lost = matches!(
+            self.session.outcome(),
+            engine::session::Outcome::Lost { .. }
+        );
+        if let Some(idle) = idle.filter(|_| !lost) {
+            // One is at work and another waits for its stops.
+            let Guide { served, joined, .. } = self.guide_to(train, running);
+            return Guide {
+                served,
+                joined,
+                train,
+                running,
+                next: format!("Next: give train {idle} its stops (the train hammer)."),
+            };
+        }
+        self.guide_to(train, running)
+    }
+
+    /// [`SessionHost::guide`] for a company with a train, or one at work.
+    fn guide_to(&self, train: bool, running: bool) -> Guide {
         let Some(goal) = self.goal().filter(|goal| goal.pair.len() == 2) else {
             // Goods or money are asked for and no line.
             let next = match (self.goal(), self.session.outcome()) {
@@ -1248,6 +1418,10 @@ impl SessionHost {
                 }
                 (_, engine::session::Outcome::Lost { .. }) => {
                     "The time is over. Load goes back to your last save.".to_string()
+                }
+                _ if running && self.session.trains().len() > 1 => {
+                    "Your trains are at work. See in the stations' list what pays where."
+                        .to_string()
                 }
                 _ if running => {
                     "Your train is at work. See in the stations' list what pays where.".to_string()
@@ -1356,7 +1530,7 @@ impl SessionHost {
             }
             _ if !line && tool == Tool::Track => "Next: click Route to join the nearest stations.",
             _ if !line => "Next: join two near stations (the track hammer).",
-            _ if self.session.player_consist().is_none() => "Next: buy a train (the train hammer).",
+            _ if self.session.trains().is_empty() => "Next: buy a train (the train hammer).",
             _ => "Next: give your train its stops, and earn.",
         }
         .to_string()
@@ -1378,9 +1552,8 @@ impl SessionHost {
             return Vec::new();
         }
         let last = self
-            .session
-            .trip_receipts()
-            .last()
+            .train()
+            .and_then(|train| train.last)
             .map(|trip| format!("Last trip earned {}", money(trip.fare)));
         let upkeep = format!("Upkeep {} a year", money(self.session.yearly_upkeep()));
         last.into_iter().chain([upkeep]).collect()
@@ -1477,10 +1650,7 @@ impl SessionHost {
                 });
             }
         }
-        let consist = session
-            .player_consist()
-            .cloned()
-            .unwrap_or_else(|| first_train(&self.session));
+        let consist = self.consist();
         let tool = self.core.train();
         let blocked = tool.picked().and_then(|train| {
             session
@@ -1491,21 +1661,28 @@ impl SessionHost {
                     (reason.to_string(), remedy.to_string())
                 })
         });
-        let route = session
-            .player_route()
-            .map(|(_, schedule)| {
-                let count = schedule.stops.len();
+        let several = self.several_trains();
+        let route = self
+            .train()
+            .and_then(|train| train.route.zip(Some(train.trip)))
+            .map(|((_, schedule), trip)| {
+                let stops = &schedule.stops;
                 // Dwelling at the stop reached last, else bound for the next.
-                let current = match session.player_train().as_ref() {
+                let current = match trip {
                     Some(train) => match train.stops.last() {
                         Some(last) if last.departure.is_none() => train.stops.len() - 1,
                         _ => train.stops.len(),
                     },
-                    None => count,
+                    None => stops.len(),
                 }
-                .min(count.saturating_sub(1));
-                schedule
-                    .stops
+                .min(stops.len().saturating_sub(1));
+                // A train of several goes round its stops: the way back to the
+                // first is no stop of its own.
+                let ends = [stops.first(), stops.last()].map(|stop| stop.map(|s| s.station.slot));
+                let round = several && stops.len() > 2 && ends[0] == ends[1];
+                let count = stops.len() - usize::from(round);
+                let current = if round { current % count } else { current };
+                stops[..count]
                     .iter()
                     .enumerate()
                     .map(|(index, stop)| StopView {
@@ -1521,7 +1698,13 @@ impl SessionHost {
                 .iter()
                 .map(|chain| chain.points.iter().map(|(_, at)| *at).collect())
                 .collect(),
+            several,
+            trains: self.train_views(),
             owned: self.player_train(),
+            worth: self.train().and_then(|train| {
+                let engine = session.prices()?.locomotive(&train.consist.locomotive)?;
+                Some(money(engine.price))
+            }),
             consist: format!("{} with {} cars", consist.locomotive, consist.cars.len()),
             price: session.prices().and_then(|prices| {
                 let engine = prices.locomotive(&consist.locomotive)?;
@@ -1541,6 +1724,35 @@ impl SessionHost {
             goods: self.inspected.and_then(|id| self.goods_sheet(id)),
             aboard: self.aboard_sheet(),
         }
+    }
+
+    /// The rows of the trains' list.
+    fn train_views(&self) -> Vec<TrainView> {
+        let shown = self.player_train();
+        let load = |train: &TrainStatus| {
+            let aboard = self.session.aboard_train(train.id);
+            let loads: f64 = aboard.iter().map(|line| line.loads).sum();
+            match (self.session.has_freight(), aboard.as_slice()) {
+                (false, _) => match train.consist.cars.len() {
+                    1 => "1 car".to_string(),
+                    cars => format!("{cars} cars"),
+                },
+                (true, []) => "empty".to_string(),
+                (true, [line]) => format!("{loads:.1} {}", line.cargo),
+                (true, _) => format!("{loads:.1} loads"),
+            }
+        };
+        let view = |train: TrainStatus| TrainView {
+            id: train.id,
+            state: capital(&train_state(&train)),
+            load: load(&train),
+            earned: match train.last {
+                Some(trip) => format!("last trip {}", money(trip.fare)),
+                None => "no trip yet".to_string(),
+            },
+            shown: Some(train.id) == shown,
+        };
+        self.session.trains().into_iter().map(view).collect()
     }
 
     /// What a station has, what each cargo is worth there, and the player's
@@ -1612,12 +1824,13 @@ impl SessionHost {
     /// `None` without a route or in a game with declared fares.
     fn aboard_sheet(&self) -> Option<CargoSheet> {
         let session = &self.session;
-        let (_, schedule) = session.player_route()?;
+        let train = self.train()?;
+        let (_, schedule) = train.route?;
         if !session.has_freight() {
             return None;
         }
-        let aboard = session.aboard();
-        let next = session.player_train().as_ref().and_then(|train| {
+        let aboard = session.aboard_train(train.id);
+        let next = train.trip.and_then(|train| {
             let stop = schedule.stops.get(train.stops.len())?;
             Some(short_label(&stop.station.label))
         });
@@ -1637,7 +1850,7 @@ impl SessionHost {
                 ]
             })
             .collect();
-        let foot = match session.trip_receipts().last() {
+        let foot = match train.last {
             None => "It is paid as it arrives: what the goods are worth more there than here."
                 .to_string(),
             Some(trip) if trip.cargo.is_empty() => "The last trip carried nothing.".to_string(),
@@ -1721,7 +1934,8 @@ impl SessionHost {
     /// Follows the player's train, or stops (V6). There is nothing to
     /// follow before the train has a route.
     pub fn set_following(&mut self, following: bool) {
-        self.following = following && self.session.player_route().is_some() && self.focus_train();
+        let route = self.train().is_some_and(|train| train.route.is_some());
+        self.following = following && route && self.focus_train();
     }
 
     /// Keeps a followed train in the middle of the view. For the tick
@@ -2038,12 +2252,17 @@ impl SessionHost {
         self.core.clear_stops();
     }
 
-    /// The id of the player's train, when the session has one: `None` at
-    /// a map start until a train is bought.
+    /// The id of the train the window is on, when the company has one: `None`
+    /// at a map start until a train is bought.
     pub fn player_train(&self) -> Option<usize> {
-        self.session
-            .player_consist()
-            .map(|_| self.session.player_train_id())
+        self.train().map(|train| train.id)
+    }
+
+    /// Whether the train window buys: a game with several trains always takes
+    /// another, one with one only the first.
+    fn buying(&self) -> bool {
+        self.core.train().picked().is_none()
+            && (self.several_trains() || self.player_train().is_none())
     }
 
     /// The Train tool's Pick button (#313): picks the player's train, so
@@ -2055,6 +2274,18 @@ impl SessionHost {
         };
         self.core.pick_train(train);
         true
+    }
+
+    /// Picks a train that was bought and has no stops yet, for the Train tool.
+    /// `false`, and nothing changes, when there is none.
+    pub fn pick_idle_train(&mut self) -> bool {
+        let trains = self.session.trains();
+        let idle = trains.iter().find(|train| train.route.is_none());
+        let Some(id) = idle.map(|train| train.id) else {
+            return false;
+        };
+        self.chosen = Some(id);
+        self.pick_player_train()
     }
 
     /// The train the Train tool's Pick button offers (#313): the
@@ -2100,18 +2331,9 @@ impl SessionHost {
     /// (#313): the head of the train the scene draws. `None` while no
     /// train is drawn: with no route, and for the tick between two trips.
     pub fn train_at(&self) -> Option<WorldPoint> {
-        let id = self.session.player_train_id();
-        let scene = self.scene();
-        let head = scene.items.iter().find_map(|item| match item {
-            Item::Train {
-                id: other, head, ..
-            } if *other == id => Some(*head),
-            _ => None,
-        })?;
-        Some([
-            head[0] as f64 / FIXED_PER_UNIT as f64,
-            head[1] as f64 / FIXED_PER_UNIT as f64,
-        ])
+        let id = self.player_train()?;
+        let drawn = self.drawn_trains().into_iter().find(|one| one.id == id)?;
+        self.head_of(&drawn)
     }
 
     /// The roster's Focus button: moves the view's centre to the player's
@@ -2132,30 +2354,8 @@ impl SessionHost {
     /// The roster row (#313): the player's train and the stop it is at or
     /// going to. `None` while it has no route.
     pub fn roster(&self) -> Option<String> {
-        let (_, schedule) = self.session.player_route()?;
-        let end = schedule
-            .stops
-            .last()
-            .map(|stop| stop.station.label.as_str());
-        let at = |label: &str| format!("at {label}");
-        let status = match self.session.player_train().as_ref() {
-            // Dwelling at the stop it reached last, or on its way to the
-            // one after the stops it has reached.
-            Some(train) => match train.stops.last() {
-                Some(last) if last.departure.is_none() => format!("at {}", last.station),
-                _ => match train.schedule.stops.get(train.stops.len()) {
-                    Some(next) => format!("next stop {}", next.station.label),
-                    None => end.map_or_else(|| "running".to_string(), at),
-                },
-            },
-            // Between two trips, for the tick after one ends: the trip
-            // ended at the final stop.
-            None => end.map_or_else(|| "running".to_string(), at),
-        };
-        Some(format!(
-            "Train {}: {status}",
-            self.session.player_train_id()
-        ))
+        let train = self.train().filter(|train| train.route.is_some())?;
+        Some(format!("Train {}: {}", train.id, train_state(&train)))
     }
 
     /// The last order the session applied, in the panel's words (#313).
@@ -2175,6 +2375,7 @@ impl SessionHost {
             SessionOrder::AssignSchedule { train, stops, .. } => {
                 format!("dispatched train {train} ({} stops)", stops.len())
             }
+            SessionOrder::RetireTrain { train } => format!("retired train {train}"),
             SessionOrder::RemoveLastBuild => "undid the last build".to_string(),
             SessionOrder::SetHorizon { .. } => "set the horizon".to_string(),
         };
@@ -2197,11 +2398,7 @@ impl SessionHost {
         match self.core.tool() {
             Tool::Select => Activity::default(),
             Tool::Train => {
-                let consist = self
-                    .session
-                    .player_consist()
-                    .cloned()
-                    .unwrap_or_else(|| first_train(&self.session));
+                let consist = self.consist();
                 let mut lines = vec![format!(
                     "{} with {} cars",
                     consist.locomotive,
@@ -2211,6 +2408,9 @@ impl SessionHost {
                 let owned = self.player_train();
                 lines.push(match (picked, owned) {
                     (Some(train), _) => format!("Train {train} is yours"),
+                    (None, _) if self.buying() && owned.is_some() => {
+                        "Another train beside yours".to_string()
+                    }
                     (None, Some(train)) => format!("Train {train} is yours"),
                     (None, None) => "You have no train".to_string(),
                 });
@@ -2243,7 +2443,7 @@ impl SessionHost {
                             }
                         }
                     }
-                    None => match owned {
+                    None => match owned.filter(|_| !self.buying()) {
                         Some(train) => lines.push(format!("Pick gives train {train} new stops")),
                         None => lines.push("Buy keeps the train, routed or not".to_string()),
                     },
@@ -2256,8 +2456,8 @@ impl SessionHost {
                     lines,
                     notice: None,
                     next,
-                    cost: match (picked.or(owned), self.session.prices()) {
-                        (None, Some(prices)) => prices
+                    cost: match (self.buying(), self.session.prices()) {
+                        (true, Some(prices)) => prices
                             .locomotive(&consist.locomotive)
                             .map(|engine| money(engine.price)),
                         _ => None,
@@ -2344,17 +2544,39 @@ impl SessionHost {
         }
     }
 
+    /// Reads the outline of the ground in view again when the view has changed.
+    /// Its 64 rays are slow next to a frame, so that of a view that follows a
+    /// train moves along with it, and is only read again after some way.
+    fn read_outline(&mut self) {
+        let view = *self.core.view();
+        if self.outline_key == Some((view, self.projection)) {
+            return;
+        }
+        if let Some((read, projection)) = self.outline_key.filter(|_| self.following) {
+            let turned = |view: ViewState| (view.zoom_level(), view.yaw(), view.pitch());
+            let by = [0, 1].map(|axis| view.centre()[axis] - read.centre()[axis]);
+            let near = by[0].hypot(by[1]) < OUTLINE_KEPT_FOR;
+            if near && projection == self.projection && turned(read) == turned(view) {
+                let from = &self.outline_read;
+                self.outline = from
+                    .iter()
+                    .map(|at| [at[0] + by[0], at[1] + by[1]])
+                    .collect();
+                return;
+            }
+        }
+        self.outline_read = self.view_outline();
+        self.outline = self.outline_read.clone();
+        self.outline_key = Some((view, self.projection));
+    }
+
     /// What the window's controls show about the session (#310, #311):
     /// the selected tool, the view, the date (or the tick and month of a
     /// session with no calendar), the scenario's name, the objective, the
     /// outcome, the message and the outline of the ground the viewport
     /// shows. `paused` is the window's clock.
     pub fn chrome_state(&mut self, paused: bool) -> ChromeState {
-        let key = (*self.core.view(), self.projection);
-        if self.outline_key != Some(key) {
-            self.outline = self.view_outline();
-            self.outline_key = Some(key);
-        }
+        self.read_outline();
         let session = &self.session;
         let goal = self.goal();
         ChromeState {
@@ -2473,7 +2695,16 @@ impl SessionHost {
     /// drawn as a path in the player's style: its points, and a rubber band
     /// to the pointer (declared, as the paths are).
     pub fn scene(&self) -> Scene {
-        let mut input = scene_input(&self.session, &self.saved);
+        let mut input = self.still_input();
+        let trains = self.trains_input(&input.player_track);
+        (input.trains, input.aside) = (trains.trains, trains.aside);
+        input.models.extend(trains.models);
+        scene::build(&input)
+    }
+
+    /// All that stands still in the scene.
+    fn still_input(&self) -> SceneInput {
+        let mut input = ground_input(&self.session, &self.saved);
         if let Some(points) = self.drawn_draft() {
             if points.len() >= 2 {
                 input.draft_track.push(draft_input(
@@ -2483,35 +2714,75 @@ impl SessionHost {
                 ));
             }
         }
+        input.models = self.placed(&input);
+        input
+    }
+
+    /// The trains where they are now between two ticks, over the `track`.
+    fn trains_input(&self, track: &[PlayerPathInput]) -> SceneInput {
+        let drawn = self.drawn_trains();
+        let trains = drawn.iter().filter_map(|one| train_input(one, &self.saved));
+        let aside = drawn.iter().filter(|one| one.aside).map(|one| one.id);
+        let mut input = SceneInput {
+            trains: trains.collect(),
+            aside: aside.collect(),
+            player_track: track.to_vec(),
+            ..SceneInput::default()
+        };
         // The trains the models cover in full take the original's own
         // lengths, coupled; then every model is placed.
-        let trains = self.covered();
+        let covered = self.covered(&drawn);
         for train in &mut input.trains {
-            if let Some((_, models)) = trains.iter().find(|(id, _)| *id == train.id) {
+            if let Some((_, models)) = covered.iter().find(|(id, _)| *id == train.id) {
                 train.lengths = models.iter().filter_map(|model| model.length()).collect();
             }
         }
-        input.models = self.placed(&input, &trains);
-        scene::build(&input)
+        input.models = world::trains(&input, &covered, self.terrain.as_ref());
+        input
     }
 
-    /// The model of every vehicle of each train in the session that the
+    /// The world in the 3D view. What stands still is only drawn when the view
+    /// or the railway changes, and the trains over it.
+    fn world_frame(&self) -> Result<Frame, ViewError> {
+        let camera = self.camera().map_err(ViewError::Camera)?;
+        let key = (
+            *self.core.view(),
+            (self.session.orders().len(), self.session.month()),
+            self.drawn_draft(),
+        );
+        let mut kept = self.behind.borrow_mut();
+        if kept.as_ref().is_none_or(|behind| behind.key != key) {
+            let input = self.still_input();
+            let scene = scene::build(&input);
+            *kept = Some(Behind {
+                key,
+                backdrop: raster3d::backdrop(&scene, &camera),
+                track: input.player_track,
+                scene,
+            });
+        }
+        let behind = kept.as_ref().expect("just drawn");
+        let trains = scene::build_trains(&self.trains_input(&behind.track));
+        let terrain = behind.scene.terrain.as_ref();
+        Ok(raster3d::render_over(
+            &behind.backdrop,
+            terrain,
+            &trains,
+            &camera,
+        ))
+    }
+
+    /// The model of every vehicle of each drawn train that the
     /// assets cover in full — the locomotive by its name, each car by its
     /// display name, each with its couplers — beside the train's id. A
     /// train with a vehicle the installation has no model for is left out
     /// and keeps the declared geometry. None without assets.
-    fn covered(&self) -> Vec<(usize, Vec<Rc<VehicleModel>>)> {
+    fn covered(&self, drawn: &[DrawnTrain]) -> Vec<(usize, Vec<Rc<VehicleModel>>)> {
         let Some(assets) = &self.assets else {
             return Vec::new();
         };
         let mut trains = Vec::new();
-        for (id, train) in [
-            (self.session.player_train_id(), self.session.player_train()),
-            (COMPETITOR_TRAIN_ID, self.session.competitor_train()),
-        ] {
-            let Some(train) = train else {
-                continue;
-            };
+        for (id, train) in drawn.iter().map(|one| (one.id, one.train)) {
             let found = (|| {
                 let mut models = vec![assets.vehicle(&train.consist.locomotive)?];
                 for car in &train.consist.cars {
@@ -2546,13 +2817,16 @@ impl SessionHost {
     /// the current view.
     pub fn frame(&self) -> Result<Frame, ViewError> {
         let view = self.core.view();
-        let mut frame = draw_in(
-            &self.scene(),
-            view,
-            self.projection,
-            self.width,
-            self.height,
-        )?;
+        let mut frame = match self.projection {
+            Projection::ThreeD => self.world_frame()?,
+            Projection::Planar => draw_in(
+                &self.scene(),
+                view,
+                self.projection,
+                self.width,
+                self.height,
+            )?,
+        };
         if let Some(goal) = self.goal() {
             // Every town has its name, the objective's in large letters: a
             // line that has to earn starts between two near ones. From far

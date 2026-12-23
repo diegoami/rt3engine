@@ -472,3 +472,48 @@ fn a_train_stands_on_the_rails() {
     assert_eq!(with.colour(ahead, lift), without.colour(ahead, lift));
     assert_ne!(with.colour(under, lift), without.colour(under, lift));
 }
+
+/// What moves is drawn over a picture of what stands still, and that is the
+/// picture of both (#383); a train that stands aside is seen through.
+#[test]
+fn trains_drawn_over_the_rest_are_the_whole_scene_and_one_aside_is_seen_through() {
+    use client_core::scene::{build, build_trains};
+    let line = vec![[480.0, 560.0], [680.0, 560.0]];
+    let still = SceneInput {
+        player_track: vec![path(line.clone())],
+        ..terrain(hills)
+    };
+    let train = |aside: Vec<usize>| SceneInput {
+        trains: vec![TrainInput {
+            id: 4,
+            centre_line: line.clone(),
+            fraction: 0.5,
+            head_distance: None,
+            vehicles: 3,
+            lengths: Vec::new(),
+            fallback: None,
+        }],
+        aside,
+        ..still.clone()
+    };
+    let look = camera([580.0, 570.0], 64, 0, 1);
+    let ground = build(&still);
+    let behind = raster3d::backdrop(&ground, &look);
+    assert_eq!(behind.frame.rgba, render(&ground, &look).rgba);
+    let drawn = |input: &SceneInput| {
+        let trains = build_trains(input);
+        raster3d::render_over(&behind, ground.terrain.as_ref(), &trains, &look).rgba
+    };
+    let (solid, aside) = (train(Vec::new()), train(vec![4]));
+    for input in [&solid, &aside] {
+        assert_eq!(drawn(input), render(&build(input), &look).rgba);
+    }
+    // Of the pixels the train covers, every other one shows what is behind.
+    let covers = |frame: &[u8]| {
+        let pixels = frame.chunks(4).zip(behind.frame.rgba.chunks(4));
+        pixels.filter(|(a, b)| a != b).count()
+    };
+    let (whole, half) = (covers(&drawn(&solid)), covers(&drawn(&aside)));
+    assert!(whole > 100, "{whole}");
+    assert!((half * 2).abs_diff(whole) * 10 < whole, "{half} of {whole}");
+}

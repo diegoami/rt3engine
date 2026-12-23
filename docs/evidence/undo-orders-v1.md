@@ -7,6 +7,11 @@ The session undoes the last build with an order
 offers undo for track laying (`RT3.lng` 2044, 3451) and refuses to bulldoze
 under a train (423); everything below is the engine's **declared** model.
 
+> Since 2026-12-23 ([#383](https://github.com/diegoami/rt3engine/issues/383)) a new game of
+> a map judged by its own rules has several trains: an undo brings no route
+> back, and is refused if any of them needs what was built last.
+> See [several-trains-v1.md](several-trains-v1.md). *Go West!* and older games do as below.
+
 ## `SessionOrder::RemoveLastBuild`
 
 It removes the most recent committed path still in the session's network.

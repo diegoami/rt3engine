@@ -5,6 +5,11 @@ built track ([design](../m9-client-ui.md), section 4, *Supported topology*
 and *Dispatch*; issue [#167](https://github.com/diegoami/rt3engine/issues/167)).
 Everything here is the engine's **declared** model, not the original's.
 
+> Since 2026-12-23 ([#383](https://github.com/diegoami/rt3engine/issues/383)) a new game of
+> a map judged by its own rules has several trains: a schedule may name any of
+> them, and a build stops none.
+> See [several-trains-v1.md](several-trains-v1.md). *Go West!* and older games do as below.
+
 ## The session's chains
 
 `Network::chains` (and `Session::chains`) turns the saved chain and the

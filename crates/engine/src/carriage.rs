@@ -147,6 +147,22 @@ pub(crate) struct Aboard {
     paid: BTreeMap<usize, (f64, f64)>,
 }
 
+impl Aboard {
+    /// Its state in a line's words, for the session's digest.
+    pub fn canonical(&self) -> String {
+        let mut out = format!("day {}", self.day);
+        for car in &self.cars {
+            let [loads, value, kept] = [car.loads, car.value, car.kept].map(f32::to_bits);
+            write!(out, " car {} {loads:x} {value:x} {kept:x}", car.cargo).unwrap();
+        }
+        for (cargo, (loads, dollars)) in &self.paid {
+            let [loads, dollars] = [loads, dollars].map(|value| value.to_bits());
+            write!(out, " paid {cargo} {loads:x} {dollars:x}").unwrap();
+        }
+        out
+    }
+}
+
 /// The freight of a running game.
 #[derive(Debug, Clone)]
 pub(crate) struct Carriage {
@@ -325,6 +341,12 @@ impl Carriage {
         std::mem::take(&mut self.aboard)
     }
 
+    /// Gives one train's goods and what it was paid to the freight's hands and
+    /// takes back what was there, in a game with several.
+    pub fn exchange(&mut self, aboard: &mut Aboard) {
+        std::mem::swap(&mut self.aboard, aboard);
+    }
+
     pub fn take_up(&mut self, tick: u64, aboard: Aboard) {
         self.aboard = aboard;
         self.aboard.day = self.day(tick);
@@ -343,8 +365,25 @@ impl Carriage {
 
     /// What the train carries by cargo, and what it would be paid now.
     pub fn aboard(&self) -> Vec<CargoLine> {
+        self.cargo_of(&self.aboard)
+    }
+
+    /// What the goods of a train are worth on the day of `tick`, as those of a
+    /// running train age (`0x004a88e0`).
+    pub fn worth(&self, aboard: &Aboard, tick: u64) -> f64 {
+        let day = tick * QUARTERS_A_MONTH / u64::from(self.ticks_per_month) / 4;
+        let kinds = &self.opening.freight.map().cargo;
+        let car = |car: &Car| {
+            let keeps = keeps(kinds[car.cargo].factor, false);
+            (aboard.day..day).fold(f64::from(car.value * car.kept), |worth, _| worth * keeps)
+        };
+        aboard.cars.iter().map(car).sum()
+    }
+
+    /// As [`Carriage::aboard`], of any train's goods.
+    pub fn cargo_of(&self, aboard: &Aboard) -> Vec<CargoLine> {
         let mut sums: BTreeMap<usize, (f64, f64)> = BTreeMap::new();
-        for car in &self.aboard.cars {
+        for car in &aboard.cars {
             let line = sums.entry(car.cargo).or_default();
             line.0 += f64::from(car.loads);
             line.1 += f64::from(car.value * car.kept);
@@ -405,15 +444,7 @@ impl Carriage {
 
     /// The state in a line, for the session's digest: the model by its hash.
     pub fn state_line(&self, tick: u64) -> String {
-        let mut out = format!("day {}", self.aboard.day);
-        for car in &self.aboard.cars {
-            let [loads, value, kept] = [car.loads, car.value, car.kept].map(f32::to_bits);
-            write!(out, " car {} {loads:x} {value:x} {kept:x}", car.cargo).unwrap();
-        }
-        for (cargo, (loads, dollars)) in &self.aboard.paid {
-            let [loads, dollars] = [loads, dollars].map(|value| value.to_bits());
-            write!(out, " paid {cargo} {loads:x} {dollars:x}").unwrap();
-        }
+        let mut out = self.aboard.canonical();
         for (cargo, count) in self.counts.iter().enumerate() {
             if *count != Count::default() {
                 let [year, before] = [count.year, count.before].map(f32::to_bits);
