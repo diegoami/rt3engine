@@ -50,7 +50,6 @@ fn go_west_is_played_with_the_mouse_and_resumed_before_the_purchase() {
     window.click_control(Control::Save, 4_200);
     window.click_control(Control::Quit, 4_300);
     assert!(window.chrome.quitting());
-    record(&window, "before-purchase.txt");
     let digest = window.host.session().state_digest();
     drop(window);
 
@@ -106,7 +105,6 @@ fn go_west_is_played_with_the_mouse_and_resumed_before_the_purchase() {
     window.click_control(Control::Station(ids[1]), 17_200);
     assert_eq!(window.host.orders().len(), 5, "looking orders nothing");
     window.click_control(Control::Quit, 17_300);
-    record(&window, "after-resume.txt");
     let (digest, tick) = (
         window.host.session().state_digest(),
         window.host.session().tick(),
@@ -274,20 +272,6 @@ fn in_view(window: &Window, near: [f64; 2], legal: bool) -> (f32, f32) {
         .min_by(|a, b| a.0.total_cmp(&b.0))
         .expect("a site in view")
         .1
-}
-
-/// Writes the clicks of a part of the journey for the native window to be
-/// driven with, when `RT3_JOURNEY_CLICKS` names a directory.
-fn record(window: &Window, part: &str) {
-    let Some(dir) = std::env::var_os("RT3_JOURNEY_CLICKS") else {
-        return;
-    };
-    let lines: String = window
-        .clicked
-        .iter()
-        .map(|(x, y)| format!("{x} {y}\n"))
-        .collect();
-    std::fs::write(std::path::Path::new(&dir).join(part), lines).expect("written");
 }
 
 /// Writes a private picture of the window when `RT3_COSTS_SHOTS` names a

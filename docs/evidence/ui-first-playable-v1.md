@@ -27,6 +27,8 @@ Choose *New Go West!*. Details: [ui-launch-v1.md](ui-launch-v1.md).
 The launcher was driven the same way apart from this pair: New, Continue after a
 restart, a locked game, Quit ([its record](ui-launch-v1.md)).
 
+The script has since been replaced: see [ui-rehearsal-v1.md](ui-rehearsal-v1.md).
+
 ## Compared with the original
 
 Installed native frames at 800 × 600 beside the private references, by eye.
