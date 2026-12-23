@@ -148,6 +148,11 @@ impl Game {
         for station in 1..towns.len() {
             self.track(station, station + 1);
         }
+        self.train(1, locomotive);
+    }
+
+    /// Another train of 8 cars up and down the line, by its number.
+    fn train(&mut self, train: usize, locomotive: &str) {
         self.order(SessionOrder::BuyTrain {
             locomotive: locomotive.to_string(),
             cars: vec!["Boxcar".to_string(); 8],
@@ -160,7 +165,7 @@ impl Game {
             .collect();
         let back = ids.iter().rev().skip(1);
         self.order(SessionOrder::AssignSchedule {
-            train: 1,
+            train,
             stops: ids.iter().chain(back).copied().collect(),
             dwell_ticks: 5,
         });
@@ -241,7 +246,18 @@ fn louisiana_is_won_with_what_a_train_earns() {
         assert!(game.session().can_judge(Verdict::Won(medal)), "{medal:?}");
     }
     game.line(&["Beaumont", "Houston", "Austin"], "American 4-4-0 Loco");
-    game.step(30 * YEAR + 10 * MONTH);
+    game.train(2, "American 4-4-0 Loco");
+    // Halfway new locomotives take the place of the old ones, whose keep has more than
+    // doubled by then (#413), if they have not crashed before.
+    game.step(15 * YEAR);
+    let old: Vec<usize> = game.session().trains().iter().map(|one| one.id).collect();
+    for train in old {
+        game.order(SessionOrder::RetireTrain { train });
+    }
+    for train in [3, 4] {
+        game.train(train, "American 4-4-0 Loco");
+    }
+    game.step(15 * YEAR + 10 * MONTH);
     let cash = game.session().player().cash;
     assert!(cash > 8_000_000.0, "{cash}");
     let loads = game.session().hauled(None, Period::LifeToDate).unwrap();
@@ -318,6 +334,7 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
         [hauled(1), hauled(MEXICO)].map(|loads| loads.expect("counted"))
     };
     assert!(game.session().aboard().iter().any(|l| l.cargo == "Coffee"));
+    game.train(2, "American 4-4-0 Loco");
     game.step(40);
     game.save_and_open();
     game.step(4 * YEAR);
@@ -341,7 +358,7 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
         .map(|s| s.id)
         .collect();
     game.order(SessionOrder::AssignSchedule {
-        train: 2,
+        train: 3,
         stops: vec![ids[1], ids[2]],
         dwell_ticks: 5,
     });

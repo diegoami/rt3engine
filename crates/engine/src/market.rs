@@ -80,8 +80,8 @@ pub struct Offer {
 
 /// Declared: the years a locomotive's price is spread over to weigh it against
 /// its upkeep, and the line it is weighed on, in world units.
-const YEARS_KEPT: f64 = 20.0;
-const USUAL_LINE: f64 = 10_000.0;
+pub(crate) const YEARS_KEPT: f64 = 20.0;
+pub(crate) const USUAL_LINE: f64 = 10_000.0;
 
 /// The ticks a train takes over a line of `length` with a locomotive of a top
 /// speed: it gathers and loses speed alike whatever pulls it

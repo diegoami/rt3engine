@@ -26,6 +26,8 @@ const LEAST_GROUND: f64 = 4_000.0;
 
 /// The height of a row of the locomotives on sale, in pixels of the art.
 const ENGINE_ROW: f64 = 38.0;
+/// How high the buttons for the number of cars are.
+const CARS_ROW: f64 = 38.0;
 
 const TRACK: Rgb = [250, 244, 214];
 const MARK: Rgb = [250, 250, 246];
@@ -207,6 +209,7 @@ impl Chrome {
             }
         }
         placed.extend(self.engine_controls());
+        placed.extend(self.car_controls());
         // The chooser: the same stations by name, under the locomotive.
         let list = self.in_train_window(&places::ENGINES);
         let step = self.skin.line(&self.board, Face::Body);
@@ -289,6 +292,81 @@ impl Chrome {
         placed
     }
 
+    /// The two buttons for the number of cars, at the foot of what is told of the
+    /// locomotive.
+    fn car_controls(&self) -> Vec<Placed> {
+        let railway = &self.railway;
+        if railway.cars.is_none() || railway.engines.is_empty() || railway.drafting {
+            return Vec::new();
+        }
+        let facts = self.in_train_window(&places::FACTS);
+        let (pad, h) = (self.art(16.0), self.art(CARS_ROW));
+        let w = (facts.w - 3 * pad) / 2;
+        let button = |nth: i64, by: i32| Placed {
+            control: Control::Cars(by),
+            rect: Rect {
+                x: facts.x + pad + nth * (w + pad),
+                y: facts.bottom() - h - self.art(8.0),
+                w,
+                h,
+            },
+            label: places::label(Control::Cars(by)).to_string(),
+        };
+        vec![button(0, -1), button(1, 1)]
+    }
+
+    /// How fast the chosen locomotive pulls trains, above those buttons.
+    fn draw_pulls(&self, frame: &mut Frame, rows: &[[String; 5]]) {
+        let facts = self.in_train_window(&places::FACTS);
+        let step = self.skin.line(&self.board, Face::Body);
+        let pad = self.art(16.0);
+        let foot = facts.bottom() - self.art(CARS_ROW + 16.0);
+        let top = foot - step * (rows.len() as i64 + 1);
+        let words = "Miles an hour with cars of goods:";
+        let at = (facts.x + pad, top);
+        self.skin.write(
+            frame,
+            &self.board,
+            Face::Body,
+            words,
+            at,
+            paint::NOTE,
+            facts.right(),
+        );
+        // The column of the number of cars that is chosen stands out.
+        let chosen = self.railway.cars.map_or(0, |cars| cars.div_ceil(2));
+        let first = self.art(150.0);
+        let column = (facts.w - 2 * pad - first) / 4;
+        for (nth, row) in rows.iter().enumerate() {
+            let y = top + (nth as i64 + 1) * step;
+            for (index, words) in row.iter().enumerate() {
+                let ink = match (nth, index) {
+                    (_, 0) => paint::MUTED,
+                    (_, index) if index == chosen => paint::NOTE,
+                    (0, _) => paint::MUTED,
+                    _ => paint::INK,
+                };
+                let x = match index {
+                    0 => facts.x + pad,
+                    // Numbers stand under each other by their last figure.
+                    index => {
+                        let right = facts.x + pad + first + index as i64 * column;
+                        right - self.skin.width(&self.board, Face::Body, words)
+                    }
+                };
+                self.skin.write(
+                    frame,
+                    &self.board,
+                    Face::Body,
+                    words,
+                    (x, y),
+                    ink,
+                    facts.right(),
+                );
+            }
+        }
+    }
+
     /// Draws the window under its controls.
     pub(super) fn draw_train_window(&self, frame: &mut Frame) {
         let (Some(window), Some(map)) = (self.train_rect(), self.route_map_rect()) else {
@@ -356,6 +434,12 @@ impl Chrome {
                 paint::INK,
             ),
         });
+        let pulls = chosen.filter(|engine| owned.is_none() && !engine.pulls.is_empty());
+        if let Some(engine) = pulls.filter(|_| !railway.drafting) {
+            // The table takes the room of what the guide says as well.
+            lines.truncate(1 + engine.facts.len());
+            self.draw_pulls(frame, &engine.pulls);
+        }
         self.paragraphs(frame, facts, &lines);
         let heading = if !railway.drafting && railway.stations.iter().any(|s| s.joined) {
             "Its stops come next."

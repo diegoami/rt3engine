@@ -38,6 +38,7 @@ pub mod movement;
 pub mod orders;
 pub mod pieces;
 pub mod prices;
+pub mod pull;
 mod rng;
 pub mod route;
 pub mod rules;

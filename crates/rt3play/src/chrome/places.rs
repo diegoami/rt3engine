@@ -478,6 +478,13 @@ pub(super) fn label(control: Control) -> &'static str {
             }
         }
         Control::MoreEngines => "More",
+        Control::Cars(by) => {
+            if by < 0 {
+                "Fewer cars"
+            } else {
+                "More cars"
+            }
+        }
         Control::Cargo | Control::TakesOn => "Cargo",
         Control::Ledger => "$",
         Control::TurnChoice(by) => {
@@ -778,6 +785,10 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "See what it costs, takes to keep and can do. Nothing is bought yet.",
         ),
         Control::MoreEngines => ("More locomotives", "Show the others on sale."),
+        Control::Cars(_) => (
+            "How many cars",
+            "The most the train takes on. Each makes it heavier, and so slower.",
+        ),
         Control::Expand(true) => ("Expand this list", "Show more rows."),
         Control::Expand(false) => ("Reduce this list", "Back to its normal size."),
         Control::News => (

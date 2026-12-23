@@ -976,6 +976,18 @@ impl Carriage {
         aboard.cars.iter().map(car).sum()
     }
 
+    /// The cargo of each car of a train.
+    pub fn cars_of<'a>(&'a self, aboard: &'a Aboard) -> impl Iterator<Item = &'a str> {
+        let cargo = &self.opening.freight.map().cargo;
+        let cars = aboard.cars.iter();
+        cars.map(|car| cargo[car.cargo].name.as_str())
+    }
+
+    /// The loads a train carries.
+    pub fn loads_of(&self, aboard: &Aboard) -> f64 {
+        aboard.cars.iter().map(|car| f64::from(car.loads)).sum()
+    }
+
     /// As [`Carriage::aboard`], of any train's goods.
     pub fn cargo_of(&self, aboard: &Aboard) -> Vec<CargoLine> {
         let mut sums: BTreeMap<usize, (f64, f64)> = BTreeMap::new();

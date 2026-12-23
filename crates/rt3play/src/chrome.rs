@@ -286,6 +286,8 @@ pub enum Control {
     /// them.
     Engine(usize),
     MoreEngines,
+    /// Gives the next train a car more, or a car less.
+    Cars(i32),
     /// Opens the choice of what the train takes on: the original's button in the train
     /// window, and one of this client's in the train's pane.
     Cargo,
@@ -513,6 +515,7 @@ impl Control {
                 }
             }
             Control::MoreEngines => chrome.turn_engines(),
+            Control::Cars(by) => host.change_cars(by),
             Control::News => chrome.read_news(Some(Sheet::List)),
             Control::NewsRow(index) => chrome.read_news(Some(Sheet::Card(index))),
             Control::NewsStatus => chrome.read_news(Some(Sheet::Status)),

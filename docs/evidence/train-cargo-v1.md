@@ -133,6 +133,7 @@ Since goods are paid by the load and not by the mile, a train that slow earns ne
 nothing. A game with freight therefore runs each train up to its locomotive's top speed
 (the first number of its `.lco`). It gathers and loses speed as before, 2 units a tick a
 tick; the saves show 2.5 to 2.9. Weight and slopes do not slow it (declared).
+In new games since #413 they do, and it gathers speed by its locomotive ([train-movement-v1.md](train-movement-v1.md)).
 
 ## In a session
 
@@ -194,10 +195,9 @@ the largest maps.
   [express-v1.md](express-v1.md).
 - Load-miles and speeds came with #411 ([speeds-and-lines-v1.md](speeds-and-lines-v1.md)), loads by territory with
   [territory-rules-v1.md](territory-rules-v1.md).
-- Settings for a stop's cargo and its least and most cars; fuel, breakdowns and service
-  towers; the share of other companies' track.
+- Settings for a stop's least and most cars; service towers; the share of other companies' track.
 - What events do to prices and production.
-- How long loading takes: a train stands for the time its schedule says, 5 ticks, under
+- How long loading takes, until #413 ([train-movement-v1.md](train-movement-v1.md)): a train stands for the time its schedule says, 5 ticks, under
   5 days, unless changed. The original takes 13 days for 4 cars.
 
 ## Declared

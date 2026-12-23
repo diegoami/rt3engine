@@ -75,6 +75,9 @@ With this version 14 medals more can be judged: gold and silver of *Germany*, *O
 
 ## Our trains are slower
 
+**No longer so in new games, since [#413](train-movement-v1.md):** both parts named below are there, all together, and the script's means are 14 to 47 mph, by the year and
+the line. What follows is of the version before, with `boot.pull` absent.
+
 In *Tutorial 2* freight and express went 14 to 32 mph a year in the 1870s, on locomotives whose best is 50 and 75. In the script's plays the means
 are 10 to 14 mph, and no better in 2015. **Medals for speed are therefore harder here than in the original.** The reason is read, and is a part that is
 missing, not one that is wrong:

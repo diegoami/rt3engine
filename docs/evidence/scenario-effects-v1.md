@@ -67,29 +67,29 @@ buildings and variables stand at their first kind.
 | 70 | steam-engine-cost | 5 | 4 | 1 | 3 | game, tested | yes |
 | 71 | diesel-engine-cost | 1 | 1 | 0 | 0 | game | yes |
 | 72 | electric-engine-cost | 4 | 3 | 1 | 1 | game, tested | yes |
-| 73 | fuel-cost | 3 | 3 | 0 | 2 | tested | no |
-| 74 | steam-fuel-cost | 4 | 4 | 0 | 3 | game, players, tested | no |
-| 75 | diesel-fuel-cost | 4 | 3 | 0 | 1 | companies, game, tested | no |
-| 76 | electric-fuel-cost | 2 | 1 | 1 | 1 | tested | no |
+| 73 | fuel-cost | 3 | 3 | 0 | 2 | tested | kept, and does nothing, as there |
+| 74 | steam-fuel-cost | 4 | 4 | 0 | 3 | game, players, tested | kept, and does nothing, as there |
+| 75 | diesel-fuel-cost | 4 | 3 | 0 | 1 | companies, game, tested | kept, and does nothing, as there |
+| 76 | electric-fuel-cost | 2 | 1 | 1 | 1 | tested | kept, and does nothing, as there |
 | 77 | engine-maintenance | 3 | 2 | 0 | 1 | tested | yes |
 | 78 | steam-maintenance | 3 | 2 | 1 | 1 | tested | yes |
 | 80 | electric-maintenance | 2 | 2 | 1 | 0 | game, tested | yes |
 | 81 | engine-speed | 6 | 4 | 1 | 2 | game, tested | yes |
 | 82 | steam-speed | 2 | 2 | 0 | 2 | tested | yes |
 | 83 | diesel-speed | 20 | 1 | 0 | 0 | companies, tested | yes |
-| 85 | engine-reliability | 7 | 6 | 0 | 4 | companies, game, tested | no |
-| 87 | diesel-reliability | 1 | 1 | 0 | 0 | tested | no |
-| 88 | electric-reliability | 1 | 1 | 0 | 0 | game | no |
-| 89 | engine-power | 2 | 2 | 0 | 1 | tested | no |
-| 90 | steam-power | 1 | 1 | 0 | 1 | tested | no |
-| 91 | diesel-power | 14 | 1 | 0 | 0 | companies | no |
-| 93 | engine-acceleration | 3 | 3 | 0 | 1 | game, tested | no |
-| 94 | steam-acceleration | 2 | 2 | 0 | 2 | players, tested | no |
-| 96 | electric-acceleration | 1 | 1 | 0 | 0 | tested | no |
-| 97 | load-unload-time | 6 | 6 | 0 | 5 | companies, game, tested | no |
-| 98 | oil-use | 1 | 1 | 0 | 0 | game | no |
-| 99 | sand-use | 1 | 1 | 0 | 0 | game | no |
-| 100 | water-use | 1 | 1 | 0 | 0 | game | no |
+| 85 | engine-reliability | 7 | 6 | 0 | 4 | companies, game, tested | yes |
+| 87 | diesel-reliability | 1 | 1 | 0 | 0 | tested | yes |
+| 88 | electric-reliability | 1 | 1 | 0 | 0 | game | yes |
+| 89 | engine-power | 2 | 2 | 0 | 1 | tested | yes |
+| 90 | steam-power | 1 | 1 | 0 | 1 | tested | yes |
+| 91 | diesel-power | 14 | 1 | 0 | 0 | companies | yes |
+| 93 | engine-acceleration | 3 | 3 | 0 | 1 | game, tested | yes |
+| 94 | steam-acceleration | 2 | 2 | 0 | 2 | players, tested | yes |
+| 96 | electric-acceleration | 1 | 1 | 0 | 0 | tested | yes |
+| 97 | load-unload-time | 6 | 6 | 0 | 5 | companies, game, tested | yes |
+| 98 | oil-use | 1 | 1 | 0 | 0 | game | yes |
+| 99 | sand-use | 1 | 1 | 0 | 0 | game | yes |
+| 100 | water-use | 1 | 1 | 0 | 0 | game | yes |
 | 102 | hotel-revenue | 1 | 1 | 0 | 0 | tested | no |
 | 103 | tavern-revenue | 1 | 1 | 0 | 0 | tested | no |
 | 104 | restaurant-revenue | 1 | 1 | 0 | 0 | tested | no |
@@ -108,7 +108,8 @@ buildings and variables stand at their first kind.
 | 503 | new buildings | 21 | 5 | 0 | 3 | game, territories, tested | yes |
 
 *Applied* above is of the games of now, with costs: the player's cash, stock price, credit, prime rate and overhead
-came with #403 ([money-and-shares-v1.md](money-and-shares-v1.md)). A sandbox and an older game leave them out and name them.
+came with #403 ([money-and-shares-v1.md](money-and-shares-v1.md)). A sandbox and an older game leave them out and name them. So do games before #413 with those on trains: power, acceleration,
+reliability, fuel, oil, sand, water and time at stations ([train-movement-v1.md](train-movement-v1.md)).
 
 Passengers, mail and troops travel since #399, and 61 of these effects make more or fewer of them set out.
 Nothing asks for a price of theirs, in the original either ([express-v1.md](express-v1.md)). In games made before they
@@ -208,7 +209,6 @@ that was said, and *How the game stands*, the map's own status page. A game open
 | Effect | What is missing |
 | --- | --- |
 | mergers, company or player deactivated, human control | rivals. The player's cash, the price of shares, credit and the prime rate are applied since #403 |
-| fuel, power, reliability, acceleration, loading time, oil, sand and water | trains and accounts have none of these yet |
 | electric track, tunnels, limits on pieces of track | not built, not counted |
 | track, stations and trains destroyed or confiscated; earthquakes | a build cannot be damaged or taken yet |
 | hotels, taverns and restaurants | not sold |

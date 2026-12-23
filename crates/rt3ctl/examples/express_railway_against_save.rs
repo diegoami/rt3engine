@@ -7,6 +7,9 @@
 //! when the save says they were built or bought, from the game's first year on. A train
 //! goes from stop to stop at its company's mean speed of the year, and takes what the
 //! original takes to load and unload. `--cargo` lists what each way brought.
+//! `--moved` lets the trains move by the rules of `engine::pull` over the save's own
+//! track, in place of the ledger's mean speeds, and sets speeds, fuel and breakdowns
+//! beside the ledger's (`docs/evidence/train-movement-v1.md`).
 //! `--all-at-once` is the comparison as it was made first (#399): everything stands and
 //! runs from three years before the save on, and only the last full year counts.
 
@@ -15,6 +18,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use engine::freight::{load, Freight, Loaded, Party, LEAST_LOADS, WARM_UP_YEARS};
+use engine::pull::{quicker, Haul, Load, Outside, Puller, Slopes, Stock, Under};
 use rt3_kit::companies::{self, Finance, Line};
 use rt3_kit::rail::{self, TrainDestination};
 use rt3_kit::{buildings, calendar, express};
@@ -54,6 +58,255 @@ struct Train {
     /// Cargo, loads and dollars.
     aboard: Vec<(usize, f32, f64)>,
     parties: Vec<Party>,
+    /// Its locomotive as the save calls it, what it takes along, and how its last leg
+    /// went: the minutes, the mean speed that is counted, and the pieces of track.
+    engine: String,
+    haul: Haul,
+    ran: Option<(f64, f64, f64)>,
+}
+
+/// The save's own track under each way between two stations, for trains that move by
+/// the rules.
+struct Moves {
+    stock: Stock,
+    /// By station, the piece it stands at.
+    at: BTreeMap<usize, u32>,
+    pieces: BTreeMap<u32, Piece>,
+    ways: std::cell::RefCell<BTreeMap<(usize, usize), std::rc::Rc<Way>>>,
+    draws: std::cell::Cell<u64>,
+    /// By company and year, over all seeds: fuel, breakdowns, pieces of track run.
+    book: std::cell::RefCell<BTreeMap<(usize, i32), [f64; 3]>>,
+}
+
+struct Piece {
+    at: [f64; 2],
+    axis: [f64; 2],
+    slope: f64,
+    deck: f64,
+    beside: Vec<u32>,
+    /// A tower for water and sand, or a shed for oil.
+    serves: Option<bool>,
+}
+
+struct Way {
+    slopes: Slopes,
+    length: f64,
+    /// Where something on the way serves trains, and whether it is a tower.
+    serves: Vec<(f64, bool)>,
+}
+
+/// The original's pieces are of this length.
+const PIECE: f64 = 33.3;
+/// The minutes a stop at a tower or a shed takes before and after the filling.
+const HALT: f64 = 4_320.0;
+
+impl Moves {
+    fn read(bytes: &[u8], home: &Path) -> Option<Moves> {
+        let mut pieces = BTreeMap::new();
+        for record in rail::track(bytes)?.records {
+            let (print, state) = (rail::track_footprint(&record)?, rail::track_state(&record)?);
+            let axis = print.axis();
+            let rise = f64::from(state.rail_height[1] - state.rail_height[0]);
+            use rail::{BridgeKind, TrackStructure::Bridge};
+            let deck = match state.structure {
+                Bridge(BridgeKind::Steel) => 0.75,
+                Bridge(BridgeKind::Suspension) => 0.9,
+                Bridge(BridgeKind::Wood) => 0.5,
+                _ => 1.0,
+            };
+            let beside = state.neighbors.into_iter().chain([state.branch]);
+            pieces.insert(
+                record.slot as u32,
+                Piece {
+                    at: print.anchor.map(f64::from),
+                    axis,
+                    slope: (rise / axis[0].hypot(axis[1])).atan(),
+                    deck,
+                    beside: beside.flatten().collect(),
+                    serves: None,
+                },
+            );
+        }
+        let mut at = BTreeMap::new();
+        for record in rail::stations(bytes)?.records {
+            let links = rail::station_links(&record)?;
+            if let Some(piece) = links.track_slot {
+                at.insert(links.station_slot as usize, piece);
+            }
+        }
+        for one in rail::station_buildings(bytes)? {
+            let kind = match String::from_utf8_lossy(one.marker.fields[0]).as_ref() {
+                name if name.contains("ServiceTower") => true,
+                name if name.contains("Maint") => false,
+                _ => continue,
+            };
+            if let Some(piece) = one.links.track_slot.and_then(|slot| pieces.get_mut(&slot)) {
+                piece.serves = Some(kind);
+            }
+        }
+        Some(Moves {
+            stock: Stock::read(home).ok()?,
+            at,
+            pieces,
+            ways: Default::default(),
+            draws: std::cell::Cell::new(1),
+            book: Default::default(),
+        })
+    }
+
+    fn draw(&self) -> f64 {
+        // SplitMix64, as the engine draws.
+        self.draws
+            .set(self.draws.get().wrapping_add(0x9e37_79b9_7f4a_7c15));
+        let mut z = self.draws.get();
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64
+    }
+
+    /// The shortest way between two stations over the save's pieces.
+    fn way(&self, from: usize, to: usize) -> std::rc::Rc<Way> {
+        if let Some(way) = self.ways.borrow().get(&(from, to)) {
+            return way.clone();
+        }
+        let (start, end) = (self.at[&from], self.at[&to]);
+        let mut came: BTreeMap<u32, u32> = BTreeMap::from([(start, start)]);
+        let mut open = std::collections::VecDeque::from([start]);
+        while let Some(slot) = open.pop_front() {
+            for next in &self.pieces[&slot].beside {
+                if self.pieces.contains_key(next) && !came.contains_key(next) {
+                    came.insert(*next, slot);
+                    open.push_back(*next);
+                }
+            }
+        }
+        let mut slots = vec![end];
+        while slots[slots.len() - 1] != start {
+            slots.push(came[&slots[slots.len() - 1]]);
+        }
+        slots.reverse();
+        let angle = |a: &Piece, b: &Piece| {
+            let ([a, b], [c, d]) = (a.axis, b.axis);
+            (a * d - b * c).abs().atan2((a * c + b * d).abs())
+        };
+        let unders = (0..slots.len()).map(|index| {
+            let piece = &self.pieces[&slots[index]];
+            let before = index
+                .checked_sub(1)
+                .map(|index| &self.pieces[&slots[index]]);
+            let after = slots.get(index + 1).map(|slot| &self.pieces[slot]);
+            let (a, b) = (before.unwrap_or(piece).at, after.unwrap_or(piece).at);
+            let along = (b[0] - a[0]) * piece.axis[0] + (b[1] - a[1]) * piece.axis[1];
+            Under {
+                slope: if along >= 0.0 {
+                    piece.slope
+                } else {
+                    -piece.slope
+                },
+                bend: before
+                    .into_iter()
+                    .chain(after)
+                    .map(|one| angle(piece, one))
+                    .sum(),
+                deck: piece.deck,
+            }
+        });
+        let serves = slots.iter().enumerate().filter_map(|(index, slot)| {
+            Some(((index as f64 + 0.5) * PIECE, self.pieces[slot].serves?))
+        });
+        let way = std::rc::Rc::new(Way {
+            slopes: Slopes::from_pieces(PIECE, unders.collect()),
+            length: slots.len() as f64 * PIECE,
+            serves: serves.collect(),
+        });
+        self.ways.borrow_mut().insert((from, to), way.clone());
+        way
+    }
+
+    /// Runs a train over a leg, from a minute on, and lets it stop at a tower or a shed
+    /// where it is low. The minutes, the mean speed as it is counted and the pieces.
+    fn leg(
+        &self,
+        train: &mut Train,
+        way: &Way,
+        cars: &[f64],
+        now: f64,
+        year: i32,
+    ) -> (f64, f64, f64) {
+        const STEP: f64 = 1_344.0;
+        const WEEK: f64 = MONTH / 4.0;
+        let engine = self
+            .stock
+            .engines
+            .iter()
+            .find(|one| one.id.eq_ignore_ascii_case(&train.engine));
+        let puller = Puller {
+            engine: engine.expect("a locomotive of the installation"),
+            age: year - train.haul.bought,
+            outside: Outside::of_year(year),
+        };
+        let load = Load::of(puller.engine, cars.iter().copied(), 28.0);
+        train.haul.weight = load.weight();
+        train.haul.leaves();
+        let (mut at, mut speed, mut time, mut mean) = (0.0, 0.0, 0.0, 0.0);
+        let mut passed = 0.0;
+        while at < way.length {
+            let haul = &mut train.haul;
+            let to_week = WEEK - (now + time).rem_euclid(WEEK);
+            let step = STEP.min(to_week.max(1.0));
+            let low = |tower: bool| {
+                if tower {
+                    haul.water.min(haul.sand) < 0.6
+                } else {
+                    haul.oil < 0.6
+                }
+            };
+            let stop = way
+                .serves
+                .iter()
+                .find(|(place, tower)| *place > passed && low(*tower));
+            let until = stop.map_or(way.length, |(place, _)| *place);
+            haul.nears(until - at, speed);
+            let (next, then) = puller.run(&load, &way.slopes, haul, (at, speed), until, step);
+            let month = ((now + time) % YEAR / MONTH) as u8 + 1;
+            let well = haul.trouble.is_none();
+            haul.pass(&puller, &load, &way.slopes, (at, next), (month, 12), || {
+                self.draw()
+            });
+            let mut book = self.book.borrow_mut();
+            let own = book.entry((train.company, year)).or_default();
+            own[0] += haul.bill(&puller);
+            own[1] += f64::from(u8::from(well && haul.trouble.is_some()));
+            own[2] += (next - at) / PIECE;
+            time += step;
+            if haul.trouble.is_some() && haul.suffer(step) {
+                haul.trouble = None;
+            }
+            (at, speed) = (next, then);
+            if step == to_week {
+                let week = time.min(WEEK);
+                mean = (mean * (time - week) + speed * week) / time;
+            }
+            if let Some((place, tower)) = stop.filter(|(place, _)| at >= *place) {
+                (passed, speed) = (*place, 0.0);
+                haul.leaves();
+                let slow = quicker(year);
+                let lacks = if *tower {
+                    haul.water.min(haul.sand)
+                } else {
+                    haul.oil
+                };
+                let all = if *tower { 14_400.0 } else { 18_720.0 };
+                time += 2.0 * HALT + (1.0 - lacks) * all * slow;
+                if *tower {
+                    (haul.water, haul.sand) = (1.0, 1.0);
+                } else {
+                    haul.oil = 1.0;
+                }
+            }
+        }
+        (time, mean, way.length / PIECE)
+    }
 }
 
 /// What stands on the map from when on, in minutes since the start.
@@ -72,19 +325,29 @@ struct Brought {
     cargo: usize,
     loads: f64,
     dollars: f64,
+    /// Half the pieces of the leg, and its mean speed, of a train that moves.
+    miles: f64,
+    speed: f64,
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (options, args): (Vec<_>, Vec<_>) = args.iter().partition(|arg| arg.starts_with("--"));
     let [home, save, rest @ ..] = args.as_slice() else {
-        eprintln!("usage: express_railway_against_save <install-root> <save> [seeds] [--cargo] [--all-at-once]");
+        eprintln!("usage: express_railway_against_save <install-root> <save> [seeds] [--cargo] [--moved] [--all-at-once]");
         return ExitCode::from(2);
     };
     let has = |name: &str| options.iter().any(|one| *one == name);
     let seeds = rest.first().and_then(|s| s.parse().ok()).unwrap_or(5);
     let (cargo, at_once) = (has("--cargo"), has("--all-at-once"));
-    match compare(Path::new(home), Path::new(save), seeds, cargo, at_once) {
+    let moved = has("--moved");
+    match compare(
+        Path::new(home),
+        Path::new(save),
+        seeds,
+        (cargo, moved),
+        at_once,
+    ) {
         Some(()) => ExitCode::SUCCESS,
         None => {
             eprintln!("{save}: a part of it does not read");
@@ -127,8 +390,20 @@ fn read(save: &Path, bytes: &[u8], home: &Path) -> Result<Loaded, String> {
     read
 }
 
-fn compare(home: &Path, save: &Path, seeds: u64, by_cargo: bool, at_once: bool) -> Option<()> {
+fn compare(
+    home: &Path,
+    save: &Path,
+    seeds: u64,
+    (by_cargo, moved): (bool, bool),
+    at_once: bool,
+) -> Option<()> {
     let bytes = std::fs::read(save).ok()?;
+    let moves = moved.then(|| Moves::read(&bytes, home));
+    if matches!(moves, Some(None)) {
+        eprintln!("the save's track does not read");
+        return None;
+    }
+    let moves = moves.flatten();
     let mut saved = read(save, &bytes, home)
         .map_err(|e| eprintln!("{e}"))
         .ok()?;
@@ -232,6 +507,9 @@ fn compare(home: &Path, save: &Path, seeds: u64, by_cargo: bool, at_once: bool) 
                 due: if at_once { 0.0 } else { since * YEAR },
                 aboard: Vec::new(),
                 parties: Vec::new(),
+                engine: engine.clone(),
+                haul: Haul::new(bought as i32),
+                ran: None,
             });
         }
         Some(found)
@@ -315,7 +593,10 @@ fn compare(home: &Path, save: &Path, seeds: u64, by_cargo: bool, at_once: bool) 
             }
             let speed = speeds[&(train.company, first + present)];
             let company = train.company;
-            for (way, cargo, loads, dollars) in call(&mut run, train, &stops, &stations, speed) {
+            let (_, sped, pieces) = train.ran.unwrap_or_default();
+            let moving = moves.as_ref().map(|moves| (moves, first as i32));
+            let brought = call(&mut run, train, &stops, &stations, speed, moving);
+            for (way, cargo, loads, dollars) in brought {
                 log.push(Brought {
                     seed,
                     year: first + present,
@@ -324,6 +605,8 @@ fn compare(home: &Path, save: &Path, seeds: u64, by_cargo: bool, at_once: bool) 
                     cargo,
                     loads,
                     dollars,
+                    miles: loads * pieces / 2.0,
+                    speed: sped,
                 });
             }
         }
@@ -390,6 +673,56 @@ fn compare(home: &Path, save: &Path, seeds: u64, by_cargo: bool, at_once: bool) 
                 most / years
             );
         }
+        if let Some(moves) = &moves {
+            println!("company {id}: mph of all, of express, of freight; fuel $K; breakdowns: the ledger | the model");
+            let book = moves.book.borrow();
+            let mut sums = [[0.0; 2]; 5];
+            for year in counted.clone() {
+                let ago = last - year;
+                let mine = log
+                    .iter()
+                    .filter(|one| one.company == id && one.year == year);
+                let mean = |kind: Option<usize>| {
+                    let of = |one: &&&Brought| kind.is_none_or(|kind| kinds[one.cargo] == kind);
+                    let miles: f64 = mine
+                        .clone()
+                        .filter(|one| of(&one))
+                        .map(|one| one.miles)
+                        .sum();
+                    let sped = mine
+                        .clone()
+                        .filter(|one| of(&one))
+                        .map(|one| one.miles * one.speed);
+                    sped.sum::<f64>() / miles.max(1.0)
+                };
+                let own = book.get(&(id, year as i32)).copied().unwrap_or_default();
+                let [fuel, broken, _] = own.map(|sum| sum / seeds as f64);
+                let model = [
+                    mean(None),
+                    mean(Some(0)),
+                    mean(Some(1)),
+                    fuel / 1_000.0,
+                    broken,
+                ];
+                let mut books = [0.0; 5];
+                for (value, line) in books.iter_mut().zip([38, 39, 40, 8, 19]) {
+                    *value = ledger(&record.data, line, ago)?;
+                }
+                books[3] /= -1_000.0;
+                print!("  {year} ");
+                for (index, (book, model)) in books.into_iter().zip(model).enumerate() {
+                    print!(" {book:6.1} | {model:5.1} ");
+                    sums[index][0] += book;
+                    sums[index][1] += model;
+                }
+                println!();
+            }
+            print!("  mean ");
+            for [book, model] in sums {
+                print!(" {:6.1} | {:5.1} ", book / years, model / years);
+            }
+            println!();
+        }
         if !by_cargo {
             continue;
         }
@@ -421,6 +754,7 @@ fn call(
     stops: &[usize],
     stations: &BTreeMap<usize, Station>,
     speed: f64,
+    moving: Option<(&Moves, i32)>,
 ) -> Vec<Car> {
     let count = stops.len();
     let here = train.next % count;
@@ -439,10 +773,17 @@ fn call(
         let ([ax, az], [bx, bz]) = (stations[&a].at, stations[&b].at);
         (ax - bx).hypot(az - bz) * 92.0 * DETOUR / (speed * UNITS_PER_MPH_MINUTE)
     };
+    let took = train
+        .ran
+        .map_or_else(|| way(from, at), |(minutes, ..)| minutes);
     run.alight(at, std::mem::take(&mut train.parties));
-    run.learn_way(from, at, [true; 3], way(from, at) as f32);
+    run.learn_way(from, at, [true; 3], took as f32);
     run.reckon(at, to, train.cars, u64::MAX);
-    let days = way(at, to) / 1_440.0;
+    // What spoils on a leg that is not run yet is taken as on the last.
+    let days = train
+        .ran
+        .map_or_else(|| way(at, to), |(minutes, ..)| minutes)
+        / 1_440.0;
     // New stations pay more, as the engine's rule for a town's age has it.
     let age = |stop: usize| match ((train.due - stations[&stop].since) / YEAR) as i32 {
         0..2 => 1.15,
@@ -496,7 +837,21 @@ fn call(
         0.0
     };
     let unloading = (3.0 + 4.0 * loads) * 1_152.0 * quicker;
-    train.due += way(at, to) + loading + unloading;
+    let standing = loading + unloading;
+    let running = match moving {
+        None => way(at, to),
+        Some((moves, first)) => {
+            let leaves = train.due + standing;
+            let year = first + (leaves / YEAR) as i32;
+            let cargo = &run.map().cargo;
+            let weighs = |car: &(usize, f32, f64)| moves.stock.car(&cargo[car.0].name, year as u32);
+            let cars: Vec<f64> = train.aboard.iter().map(weighs).collect();
+            let leg = moves.leg(train, &moves.way(at, to), &cars, leaves, year);
+            train.ran = Some(leg);
+            leg.0
+        }
+    };
+    train.due += running + standing;
     train.next = here + 1;
     brought
 }

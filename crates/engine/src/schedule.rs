@@ -268,6 +268,19 @@ impl Train {
         self.movement.next_until(target).0
     }
 
+    /// How far along the path the stop is that the train is running to; `None` where it
+    /// stands at one or has come to the last.
+    pub(crate) fn next_stop_at(&self) -> Option<f64> {
+        (!self.dwelling() && !self.finished()).then(|| self.schedule.stops[self.next_stop].distance)
+    }
+
+    /// Lets a train that stands at a stop stand for so many ticks more.
+    pub(crate) fn stand_for(&mut self, ticks: u64) {
+        if self.dwelling() {
+            self.dwell_remaining = ticks.max(1);
+        }
+    }
+
     /// Runs on for a part of a tick and stops at `distance`, off its stops.
     pub(crate) fn halt(&mut self, distance: f64) {
         self.movement.distance = distance;
@@ -346,6 +359,25 @@ impl Train {
 
         let target = self.schedule.stops[self.next_stop].distance;
         self.movement.step_until(target);
+        self.arrive(target);
+    }
+
+    /// Advances the run by one tick to a distance and a speed that were worked out
+    /// elsewhere, on the way to the next stop.
+    pub(crate) fn step_to(&mut self, (distance, speed): (f64, f64)) {
+        if self.finished() || self.dwelling() {
+            self.step();
+            return;
+        }
+        let target = self.schedule.stops[self.next_stop].distance;
+        self.movement.distance = distance.min(target);
+        self.movement.speed = if distance >= target { 0.0 } else { speed };
+        self.movement.tick += 1;
+        self.arrive(target);
+    }
+
+    /// Notes that the train has come to its next stop, if it stands there.
+    fn arrive(&mut self, target: f64) {
         if self.movement.distance >= target - 1e-9 && self.movement.speed == 0.0 {
             let stop = &self.schedule.stops[self.next_stop];
             self.stops.push(StopRecord {

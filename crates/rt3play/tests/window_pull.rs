@@ -1,0 +1,333 @@
+//! What a locomotive pulls, in the window (#413), by mouse at 800 × 600: before the
+//! purchase, for the number of cars, on a draft of track, and of a train that runs. Over
+//! an authored map, and over the installation's art; those tests skip themselves without
+//! `RT3_HOME`.
+
+mod common;
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use client_core::Tool;
+use common::*;
+use engine::market::{Market, Model};
+use engine::prices::{LocomotivePrice, Prices};
+use engine::pull::{Car, Engine, Stock};
+use engine::session::{Session, SessionOrder};
+use rt3_kit::trees::Trees;
+use rt3_kit::typed::Power;
+use rt3play::chrome::Control;
+
+/// Two locomotives over the shared map of two towns: a quick one for a few cars and a
+/// strong one.
+fn game() -> Session {
+    let kinds = [("Quick", 60.0, 20.0, 0), ("Strong", 30.0, 150.0, 1)];
+    let model = |(name, top_speed, _, year): (&str, f64, f64, u32)| Model {
+        name: format!("{name} Loco"),
+        title: format!("{name} 2-2-0"),
+        id: format!("{name}L"),
+        years: [1830 + year, 1980],
+        power: Power::Steam,
+        top_speed,
+        price: 20_000.0,
+        upkeep: 6_000.0,
+        allowed: true,
+        in_region: true,
+    };
+    let engine = |(name, top_speed, free, _): (&str, f64, f64, u32)| Engine {
+        name: format!("{name} Loco"),
+        id: format!("{name}L"),
+        power: Power::Steam,
+        top_speed,
+        weight: 40.0,
+        free,
+        fiftieth: 4.0,
+        gathers: 4,
+        reliability: 1,
+        fuel: 6.0,
+    };
+    let models: Vec<Model> = kinds.map(model).into();
+    let price = |model: &Model| LocomotivePrice {
+        name: model.name.clone(),
+        price: model.price,
+        upkeep: model.upkeep,
+    };
+    let prices = Prices::new(50_000.0, models.iter().map(price).collect());
+    let trees = Trees {
+        counts: vec![0; 1_600],
+        cols: 40,
+    };
+    let stock = Stock {
+        engines: kinds.map(engine).into(),
+        cars: vec![Car {
+            kind: "BOX".to_string(),
+            years: [1800, 9999],
+            weight: 10.0,
+        }],
+        cargo: BTreeMap::new(),
+    };
+    let shared = session();
+    let mut rules = *shared.rules();
+    (rules.company.initial_cash, rules.months) = (1e6, 900);
+    Session::from_map(shared.world().clone(), 1840, rules)
+        .and_then(|session| session.with_track_site(shared.track_site().clone()))
+        .and_then(|session| session.with_places(shared.places().to_vec()))
+        .and_then(|session| {
+            // A goal that leaves time for a breakdown.
+            let mut goal = shared.objective().expect("one").clone();
+            goal.bronze = 1_900;
+            session.with_objective(goal)
+        })
+        .and_then(|session| session.with_prices(prices))
+        .and_then(|session| session.with_freight(ore()))
+        .and_then(Session::with_trains)
+        .and_then(|session| session.with_pull(stock))
+        .and_then(|session| {
+            session.with_market(Market {
+                models,
+                any_time: false,
+                trees,
+            })
+        })
+        .expect("a game with pull")
+}
+
+/// The table of the locomotive that is chosen.
+fn table(window: &Window) -> Vec<[String; 5]> {
+    let engines = window.host.railway().engines;
+    let chosen = engines.into_iter().find(|engine| engine.chosen);
+    chosen.expect("one is chosen").pulls
+}
+
+fn choose(window: &mut Window, title: &str, t_ms: u64) {
+    let engines = window.host.railway().engines;
+    let index = engines.iter().position(|one| one.title.starts_with(title));
+    window.click_control(Control::Engine(index.expect(title)), t_ms);
+    settle(window, t_ms + 40);
+}
+
+#[test]
+fn the_window_says_what_each_pulls_and_gives_a_train_its_cars() {
+    let mut window = over(game());
+    two_stations_and_route(&mut window);
+    window.click_control(Control::Tool(Tool::Train), 1_000);
+    settle(&mut window, 1_050);
+    choose(&mut window, "Quick", 1_100);
+    let quick = table(&window);
+    let words = |row: &[String; 5]| row.join(" ");
+    assert_eq!(words(&quick[0]), "Cars 2 4 6 8");
+    // 20 tons are free; 40, 60 and 80 are 5, 10 and 15 times 4 too many.
+    assert_eq!(words(&quick[1]), "Level 60 54 49 44");
+    assert!(quick[2][0].starts_with("2%") && quick[3][0].starts_with("5%"));
+    let number = |row: usize, column: usize| quick[row][column].parse::<f64>().expect("mph");
+    for column in 1..5 {
+        assert!(number(2, column) >= number(3, column), "{quick:?}");
+        assert!(number(3, column) > number(4, column), "{quick:?}");
+    }
+    let before = window.frame();
+    choose(&mut window, "Strong", 1_200);
+    assert_eq!(words(&table(&window)[1]), "Level 30 30 30 30");
+    assert!(!changed(&before, &window.frame()).is_empty(), "it is drawn");
+
+    // Its cars, by two buttons under the table, from one to eight.
+    let consist = |window: &Window| window.host.railway().consist;
+    assert_eq!(consist(&window), "Strong 2-2-0 with 4 cars");
+    let room = window.chrome.train_rect().expect("the window");
+    for by in [-1, 1] {
+        let rect = rect_of(&window.chrome, Control::Cars(by));
+        assert!(rect.h >= 16 && rect.w > 60, "{rect:?}");
+        assert!(rect.x >= room.x && rect.bottom() <= room.bottom());
+    }
+    for turn in 0..6 {
+        window.click_control(Control::Cars(1), 1_300 + 20 * turn);
+    }
+    assert_eq!(consist(&window), "Strong 2-2-0 with 8 cars");
+    for turn in 0..2 {
+        window.click_control(Control::Cars(-1), 1_500 + 20 * turn);
+    }
+    settle(&mut window, 1_600);
+    assert_eq!(consist(&window), "Strong 2-2-0 with 6 cars");
+    window.click_control(Control::Buy, 1_700);
+    settle(&mut window, 1_750);
+    let orders = window.host.orders();
+    let SessionOrder::BuyTrain { locomotive, cars } = &orders.last().expect("one").order else {
+        panic!("{orders:?}");
+    };
+    assert_eq!((locomotive.as_str(), cars.len()), ("Strong Loco", 6));
+    assert!(window.chrome.rect_of(Control::Cars(1)).is_none());
+}
+
+/// Buys the chosen train and sends it between the two stations.
+fn dispatch(window: &mut Window, t_ms: u64) {
+    window.click_control(Control::Buy, t_ms);
+    settle(window, t_ms + 20);
+    let stations = window.host.railway().stations;
+    for (index, station) in stations.iter().enumerate() {
+        window.click_control(Control::AddStop(station.id), t_ms + 40 + 40 * index as u64);
+    }
+    window.click_control(Control::Dispatch, t_ms + 200);
+    settle(window, t_ms + 240);
+    assert!(window.host.railway().pace.is_none(), "it stands at a stop");
+}
+
+#[test]
+fn a_train_says_how_fast_it_goes_and_when_it_breaks_down() {
+    let mut window = over(game());
+    two_stations_and_route(&mut window);
+    window.click_control(Control::Tool(Tool::Train), 1_000);
+    settle(&mut window, 1_050);
+    choose(&mut window, "Quick", 1_100);
+    dispatch(&mut window, 1_200);
+    let mut said = Vec::new();
+    let mut now = 2_000;
+    for _ in 0..200 {
+        window.host.advance(1);
+        said.extend(window.host.railway().pace);
+    }
+    said.dedup();
+    assert!(
+        said.iter().any(|one| one.contains("it gathers speed")),
+        "{said:?}"
+    );
+    assert!(said
+        .iter()
+        .all(|one| one.contains("miles an hour") || one.contains("water")));
+    // It is drawn in the train's pane.
+    let mut told = false;
+    for _ in 0..60 * 12 {
+        window.host.advance(30);
+        now += 40;
+        settle(&mut window, now);
+        if let Some(last) = window.host.session().mishaps().first() {
+            let words = format!("Train {} has ", last.train);
+            told = window
+                .chrome
+                .banner()
+                .is_some_and(|one| one.starts_with(&words));
+            break;
+        }
+    }
+    let session = window.host.session();
+    let date = session.date().expect("a date");
+    assert!(told, "{:?} {date}", session.mishaps());
+}
+
+/// A directory of its own for a pair, gone with it.
+struct Dir(PathBuf);
+
+impl Dir {
+    fn new(tag: &str) -> Dir {
+        let name = format!("rt3play-pull-{tag}-{}", std::process::id());
+        let dir = std::env::temp_dir().join(name);
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        Dir(dir)
+    }
+}
+
+impl Drop for Dir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// A viewing aid when a directory is named; never committed.
+fn dump(window: &mut Window, name: &str) {
+    if let Some(dir) = std::env::var_os("RT3_FRAME_DUMP") {
+        let dir = PathBuf::from(dir);
+        std::fs::create_dir_all(&dir).expect("the dump directory");
+        let png = raster2d::png(&window.frame());
+        std::fs::write(dir.join(format!("{name}.png")), png).expect("png");
+    }
+}
+
+/// *Crossing the Alps* with the original's art: a line over a slope is drafted, priced and
+/// laid, a locomotive is chosen by what it pulls, and its train says what slows it.
+#[test]
+fn a_line_over_the_alps_says_what_its_grade_means() {
+    let dir = Dir::new("alps");
+    let size = (WIDTH, HEIGHT);
+    let Some(mut window) = Installed::open_map(&dir.0, "Crossing the Alps", size, true) else {
+        eprintln!("RT3_HOME unset; skipping the line over the Alps");
+        return;
+    };
+    window.click_control(Control::Start, 50);
+    settle(&mut window, 52);
+    window.read_on(54);
+    use engine::track::{distance, TrackWorld};
+    let session = window.host.session();
+    let world = session.track_world();
+    let town = &session.places()[0];
+    let near = |reach: std::ops::Range<f64>, from: [f64; 2]| {
+        let steps = (-60..=60).flat_map(|x| (-60..=60).map(move |z| (x, z)));
+        steps
+            .map(|(x, z)| [from[0] + 46.0 * f64::from(x), from[1] + 46.0 * f64::from(z)])
+            .filter(move |at| reach.contains(&distance(*at, from)))
+            .filter(|at| session.check_trackside_station(*at, 0.0).is_ok())
+            .collect::<Vec<_>>()
+    };
+    let from = near(0.0..700.0, town.at)[0];
+    let climb = |at: &[f64; 2]| (world.height(*at) - world.height(from)).abs();
+    let to = near(1_000.0..1_500.0, from)
+        .into_iter()
+        .filter(|at| (120.0..320.0).contains(&climb(at)))
+        .max_by(|a, b| climb(a).total_cmp(&climb(b)))
+        .expect("a slope by the town");
+    window.click_control(Control::Tool(Tool::Station), 60);
+    for (index, at) in [from, to].iter().enumerate() {
+        let spot = pixel_over(&mut window, *at, true);
+        window.click(spot, 61 + 100 * index as u64);
+    }
+    assert_eq!(window.host.session().built_stations().len(), 2);
+    let built = |nth: usize| window.host.session().built_stations()[nth].at;
+    let ends = [built(0), built(1)].map(|at| engine::track::station_track(at, 0.0));
+    let pairs = (ends[0].iter()).flat_map(|a| ends[1].iter().map(move |b| (*a, *b)));
+    let (start, end) = pairs
+        .min_by(|x, y| distance(x.0, x.1).total_cmp(&distance(y.0, y.1)))
+        .expect("ends");
+    window.click_control(Control::Tool(Tool::Track), 300);
+    let middle = [(start[0] + end[0]) / 2.0, (start[1] + end[1]) / 2.0];
+    window.host.look_at(middle);
+    let (press, over) = (pixel_in(&window, start), pixel_in(&window, end));
+    window.poll(&pointer(Some(press), false, 0.0, 400));
+    window.poll(&pointer(Some(press), true, 0.0, 440));
+    window.poll(&pointer(Some(over), true, 0.0, 480));
+    window.poll(&pointer(Some(over), true, 0.0, 520));
+    let lines = window.host.tool_panel().lines;
+    let said = lines
+        .iter()
+        .find(|line| line.contains("miles an hour up it"));
+    println!("{}", said.expect("what the grade means"));
+    dump(&mut window, "alps-draft");
+    window.poll(&pointer(Some(over), false, 0.0, 560));
+    assert!(window.host.session().network().paths().len() > 2);
+
+    window.click_control(Control::Tool(Tool::Train), 1_000);
+    settle(&mut window, 1_050);
+    let rows = table(&window);
+    println!("{rows:?}");
+    assert_eq!(rows.len(), 5);
+    dump(&mut window, "alps-choice");
+    for turn in 0..4 {
+        window.click_control(Control::Cars(1), 1_100 + 20 * turn);
+    }
+    settle(&mut window, 1_200);
+    dump(&mut window, "alps-eight-cars");
+    dispatch(&mut window, 1_300);
+    let mut said = Vec::new();
+    for tick in 0..400 {
+        window.host.advance(1);
+        if let Some(words) = window.host.railway().pace {
+            if words.contains("it climbs")
+                && said.iter().all(|one: &String| !one.contains("climbs"))
+            {
+                settle(&mut window, 2_000 + 40 * tick);
+                dump(&mut window, "alps-climbs");
+            }
+            said.push(words);
+        }
+    }
+    said.sort();
+    said.dedup();
+    println!("{said:#?}");
+    assert!(said.iter().any(|one| one.contains("it climbs")), "{said:?}");
+}

@@ -208,6 +208,25 @@ fn belongings(what: Belongings) -> &'static str {
     }
 }
 
+/// Whether an effect is on what locomotives make of their cars and the line, or on what
+/// trains use up, which only a game where they differ in pull has ([`crate::pull`]).
+pub fn of_pull(modifier: &str) -> bool {
+    let kinds = ["engine", "steam", "diesel", "electric"];
+    let of = |what: &str| {
+        kinds
+            .iter()
+            .any(|kind| modifier == format!("{kind}-{what}"))
+    };
+    of("power")
+        || of("acceleration")
+        || of("reliability")
+        || of("fuel-cost")
+        || matches!(
+            modifier,
+            "fuel-cost" | "load-unload-time" | "oil-use" | "sand-use" | "water-use"
+        )
+}
+
 /// Whether the engine has the thing a standing change changes. Those of one cargo
 /// and of buildings are the session's to say.
 pub fn has(action: Action) -> bool {
@@ -224,40 +243,42 @@ pub fn has(action: Action) -> bool {
         | Action::LocomotiveAvailable(_)
         | Action::LocomotiveCost(_)
         | Action::AddBuilding(_) => true,
-        Action::Modifier(what) => matches!(
-            what,
-            "station-build-cost"
-                | "industry-buy-build-cost"
-                | "track-cost"
-                | "graded-track-cost"
-                | "bridge-cost"
-                | "track-maintenance"
-                | "station-maintenance"
-                | "engine-cost"
-                | "steam-engine-cost"
-                | "diesel-engine-cost"
-                | "electric-engine-cost"
-                | "engine-maintenance"
-                | "steam-maintenance"
-                | "diesel-maintenance"
-                | "electric-maintenance"
-                | "engine-speed"
-                | "steam-speed"
-                | "diesel-speed"
-                | "electric-speed"
-                | "all-cargo-prices"
-                | "all-cargo-production"
-                | "factory-production"
-                | "farm-mine-production"
-                | "territory-access-cost"
-                | "stock-price"
-                | "credit-rating"
-                | "prime-rate"
-                | "company-overhead"
-                | "steam-available"
-                | "diesel-available"
-                | "electric-available"
-        ),
+        Action::Modifier(what) => {
+            matches!(
+                what,
+                "station-build-cost"
+                    | "industry-buy-build-cost"
+                    | "track-cost"
+                    | "graded-track-cost"
+                    | "bridge-cost"
+                    | "track-maintenance"
+                    | "station-maintenance"
+                    | "engine-cost"
+                    | "steam-engine-cost"
+                    | "diesel-engine-cost"
+                    | "electric-engine-cost"
+                    | "engine-maintenance"
+                    | "steam-maintenance"
+                    | "diesel-maintenance"
+                    | "electric-maintenance"
+                    | "engine-speed"
+                    | "steam-speed"
+                    | "diesel-speed"
+                    | "electric-speed"
+                    | "all-cargo-prices"
+                    | "all-cargo-production"
+                    | "factory-production"
+                    | "farm-mine-production"
+                    | "territory-access-cost"
+                    | "stock-price"
+                    | "credit-rating"
+                    | "prime-rate"
+                    | "company-overhead"
+                    | "steam-available"
+                    | "diesel-available"
+                    | "electric-available"
+            ) || of_pull(what)
+        }
         _ => false,
     }
 }

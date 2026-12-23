@@ -181,4 +181,4 @@ measures the table and writes pictures. They show the original's art: keep them 
   train's locomotive.
 - What the original does with trains that cross or meet at a junction. Here trains on two
   branches do not see each other before they are on the same line.
-- Breakdowns, fuel and age.
+- Breakdowns, fuel and age came with #413 ([train-movement-v1.md](train-movement-v1.md)). Nobody gets past a train that has broken down.

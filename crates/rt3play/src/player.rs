@@ -32,13 +32,16 @@
 mod bank;
 mod works;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
+use std::rc::Rc;
 
 use engine::bridge::{PIECE, SUSPENSION_YEAR};
 use engine::carriage::{CargoChoice, Goods};
 use engine::market::Offer;
 use engine::prices::Prices;
+use engine::pull::{mean_age, older, Slopes};
 use engine::rules::{Standing, Verdict};
 use engine::session::{Outcome, Refusal, Session, SessionOrder, TimedOrder};
 use engine::territory::Way;
@@ -61,6 +64,12 @@ const MONTHS: u32 = 1_200;
 pub const MOST_TRAINS: usize = 60;
 /// What a further train on track that is there should bring in a year.
 const WORTH_A_TRAIN: f64 = 40_000.0;
+/// The years a locomotive is kept in its plans, and the numbers of cars it weighs, in a
+/// game where locomotives differ in pull.
+const YEARS_KEPT: i32 = 10;
+const TRAINS_OF: [usize; 3] = [4, 6, 8];
+/// The minutes of a year.
+const MINUTES_A_YEAR: f64 = 12.0 * 40_320.0;
 /// What the easy level multiplies a gain by.
 const EASY: f64 = 1.37;
 
@@ -166,6 +175,10 @@ struct Service {
     ends: [usize; 2],
     since: u64,
     earned: Vec<(u64, f64)>,
+    /// It was sent here because it left too little elsewhere.
+    moved: bool,
+    /// What its plan said it would bring in a year, before any cost.
+    hoped: f64,
     /// It hauls a cargo the goal asks for, and so many loads a year of it, as far
     /// as was seen. Where that is loaded it takes nothing else, in a game where a
     /// train can be told so.
@@ -178,16 +191,25 @@ struct Plan {
     ends: [usize; 2],
     /// What it should cost.
     cost: f64,
-    /// What it should bring in a year, all of its costs taken off.
+    /// What it should bring in a year, all of its costs taken off, and before that.
     net: f64,
+    gross: f64,
     /// What it should haul in a year of the cargo that is asked for.
     loads: f64,
     /// The two are on the same track already.
     joined: bool,
-    /// The locomotive that is best for it, among those on sale, and its price.
+    /// The locomotive that is best for it, among those on sale, with how many cars, and its
+    /// price.
     engine: usize,
+    cars: usize,
     price: f64,
 }
+
+/// A line between two towns that is not laid, with its slopes and its length.
+type Lie = Rc<(Slopes, f64)>;
+/// A train over such a line: the towns, the locomotive and its age, the cars and the bits
+/// of what each weighs.
+type Trip = ([usize; 2], String, i32, usize, u64);
 
 struct Player {
     session: Session,
@@ -223,6 +245,10 @@ struct Player {
     full: BTreeSet<usize>,
     /// The towns whose works make for the goal, and the territory it counts in.
     kept: BTreeMap<usize, i32>,
+    /// The straight lines between towns that were looked at, and how trains would go over
+    /// them.
+    lies: RefCell<BTreeMap<[usize; 2], Lie>>,
+    runs: RefCell<HashMap<Trip, (f64, f64)>>,
 }
 
 /// Plays a scenario of the installation from its first day.
@@ -386,6 +412,8 @@ impl Player {
             works: Vec::new(),
             full: BTreeSet::new(),
             kept: BTreeMap::new(),
+            lies: RefCell::default(),
+            runs: RefCell::default(),
         }
     }
 
@@ -770,6 +798,15 @@ impl Player {
     }
 
     fn read_receipts(&mut self) {
+        // A train that crashed is gone.
+        let there: BTreeSet<usize> = self.session.trains().iter().map(|one| one.id).collect();
+        let (left, lost) = std::mem::take(&mut self.services)
+            .into_iter()
+            .partition(|one| there.contains(&one.train));
+        self.services = left;
+        for one in lost {
+            self.note(format!("train {} crashed", one.train));
+        }
         for trip in self.session.trip_receipts() {
             if trip.trip <= self.trips_seen {
                 continue;
@@ -800,6 +837,22 @@ impl Player {
             .sum()
     }
 
+    /// What it left of that, once its keep and its fuel are paid: an old locomotive takes a
+    /// lot. What a train brought where every one costs the same to keep.
+    fn left_over(&self, service: &Service) -> f64 {
+        let trains = self.session.trains();
+        let train = trains.iter().find(|one| one.id == service.train);
+        let keeps = train.and_then(|train| {
+            let (name, age) = (&train.consist.locomotive, self.year() - train.haul?.bought);
+            let upkeep = self.session.prices()?.locomotive(name)?.upkeep;
+            let length = self.away(service.ends) * 1.3;
+            let cars = train.consist.car_count();
+            let (minutes, fuel) = self.goes(service.ends, length, name, age, cars);
+            Some(upkeep * older(age, 1.0) + fuel * MINUTES_A_YEAR / minutes)
+        });
+        self.brought(service) - keeps.unwrap_or(0.0)
+    }
+
     // ---- weighing --------------------------------------------------------
 
     /// The stretch of track each town's station is on.
@@ -822,19 +875,16 @@ impl Player {
     /// `lasting` allows for.
     fn plan(&self, ends: [usize; 2], chains: &[Option<usize>], asked: Option<&str>) -> Plan {
         let [a, b] = ends.map(|town| &self.towns[town]);
-        let cars = self.cars();
         // Where the cargo that is asked for is, the train takes that alone.
         let told = asked.filter(|_| self.session.has_express());
         let told = told.and_then(|cargo| Some((self.source(ends, chains, cargo)?, cargo)));
-        let way = |from: usize, to: usize| {
+        let way = |from: usize, to: usize, cars: usize| {
             let mut lots = self.lots([from, to], chains);
             if let Some((_, cargo)) = told.filter(|(source, _)| *source == from) {
                 lots.retain(|lot| lot.cargo == cargo);
             }
             load(lots, cars, asked)
         };
-        let (there, loads_there) = way(ends[0], ends[1]);
-        let (back, loads_back) = way(ends[1], ends[0]);
         let joined = chains[ends[0]].is_some() && chains[ends[0]] == chains[ends[1]];
         let length = distance(a.at, b.at) * if joined { 1.3 } else { 1.15 };
         let same = |one: &&Service| one.ends == ends || one.ends == [ends[1], ends[0]];
@@ -852,27 +902,108 @@ impl Player {
             stations as f64 * self.session.station_cost().unwrap_or(prices.station)
                 + away * self.track_per_unit(1.15)
         };
-        // The locomotive that should bring most, a tenth of its price a year.
-        let of = |(engine, offer): (usize, &Offer)| {
-            let trips = TICKS_A_YEAR / self.round(length, offer.top_speed);
-            let brings = (there + back) * EASY * trips * lasting - offer.upkeep;
-            let loads = (loads_there + loads_back) * trips * lasting;
-            (engine, brings, loads)
+        // The locomotive that should bring most, a tenth of its price a year, and how many
+        // cars it does so with.
+        let true_part = self.true_part();
+        let of = |cars: usize| {
+            let (there, loads_there) = way(ends[0], ends[1], cars);
+            let (back, loads_back) = way(ends[1], ends[0], cars);
+            let offers = self.offers.iter().enumerate();
+            offers.map(move |(engine, offer)| {
+                let (trips, costs) = self.trips(ends, length, offer, cars);
+                let brings = (there + back) * EASY * trips * lasting * true_part - costs;
+                let loads = (loads_there + loads_back) * trips * lasting;
+                (engine, cars, brings, loads)
+            })
         };
-        let engines = self.offers.iter().enumerate().map(of);
-        let kept = |one: &(usize, f64, f64)| one.1 - self.offers[one.0].price * 0.1;
-        let best = engines.max_by(|a, b| kept(a).total_cmp(&kept(b)).then(b.0.cmp(&a.0)));
-        let (engine, brings, loads) = best.expect("something is on sale");
+        let trains = self.trains_of().into_iter().flat_map(of);
+        let kept = |one: &(usize, usize, f64, f64)| one.2 - self.offers[one.0].price * 0.1;
+        let best = trains.max_by(|a, b| {
+            let first = |one: &(usize, usize, f64, f64)| (one.1, one.0);
+            kept(a).total_cmp(&kept(b)).then(first(b).cmp(&first(a)))
+        });
+        let (engine, cars, brings, loads) = best.expect("something is on sale");
         let price = self.offers[engine].price;
+        let (_, costs) = self.trips(ends, length, &self.offers[engine], cars);
         Plan {
+            gross: brings + costs,
             ends,
             cost: fixed + price,
             net: brings - fixed * prices.upkeep_per_year,
             loads,
             joined,
             engine,
+            cars,
             price,
         }
+    }
+
+    /// The part of what was hoped of its trains that they did bring, of those that had a
+    /// year: goods run short as more trains fetch them. It believes its plans as if three
+    /// trains more had come up to them.
+    fn true_part(&self) -> f64 {
+        if !self.session.has_pull() {
+            return 1.0;
+        }
+        let now = self.session.tick();
+        let tried = self.services.iter();
+        let tried = tried.filter(|one| one.asked.is_none() && one.since + 540 < now);
+        let (mut hoped, mut brought, mut count) = (0.0, 0.0, 0.0);
+        for one in tried.filter(|one| one.hoped > 0.0) {
+            hoped += one.hoped;
+            brought += self.brought(one);
+            count += 1.0;
+        }
+        if count == 0.0 {
+            return 1.0;
+        }
+        let trust = 3.0 * hoped / count;
+        ((brought + trust) / (hoped + trust)).clamp(0.2, 1.0)
+    }
+
+    /// The numbers of cars it thinks about.
+    fn trains_of(&self) -> Vec<usize> {
+        if self.session.has_pull() && self.style.cars.is_none() {
+            TRAINS_OF.to_vec()
+        } else {
+            vec![self.cars()]
+        }
+    }
+
+    /// How many round trips a year a train that is bought now should make over a line of a
+    /// length between two towns, and what it costs in that year.
+    fn trips(&self, ends: [usize; 2], length: f64, offer: &Offer, cars: usize) -> (f64, f64) {
+        if !self.session.has_pull() {
+            let trips = TICKS_A_YEAR / self.round(length, offer.top_speed);
+            return (trips, offer.upkeep);
+        }
+        let (minutes, fuel) = self.goes(ends, length, &offer.name, YEARS_KEPT / 2, cars);
+        let trips = MINUTES_A_YEAR / minutes;
+        (trips, offer.upkeep * mean_age(YEARS_KEPT) + fuel * trips)
+    }
+
+    /// The minutes of a round trip of a train over a line of a length between two towns, if
+    /// the ground is as between them straight across, and its fuel.
+    fn goes(&self, ends: [usize; 2], length: f64, name: &str, age: i32, cars: usize) -> (f64, f64) {
+        let key = [ends[0].min(ends[1]), ends[0].max(ends[1])];
+        let [goods, people] = self.session.usual_cars().unwrap_or([10.0; 2]);
+        let weight = (goods + people) / 2.0;
+        let trip = (key, name.to_string(), age, cars, weight.to_bits());
+        let known = self.runs.borrow().get(&trip).copied();
+        let (minutes, fuel) = known.unwrap_or_else(|| {
+            let line = key.map(|town| self.towns[town].at);
+            let mut lies = self.lies.borrow_mut();
+            let lie = lies.entry(key).or_insert_with(|| {
+                Rc::new(self.session.slopes_over(&line).expect("a game with slopes"))
+            });
+            let run = self.session.would_run(name, age, &vec![weight; cars], lie);
+            let run = run.unwrap_or((MINUTES_A_YEAR, 0.0));
+            self.runs.borrow_mut().insert(trip, run);
+            run
+        });
+        let more = length / self.away(ends).max(1.0);
+        let stands = self.session.work_at_a_stop(cars as f64, cars);
+        (2.0 * (minutes * more + stands), 2.0 * fuel * more)
     }
 
     /// What a train from one town finds for another: the goods that gain, and those who
@@ -1034,11 +1165,12 @@ impl Player {
 
     /// Buys a train with one of the locomotives on sale and sends it between two
     /// towns.
-    fn run_train(&mut self, ends: [usize; 2], engine: usize, asked: Option<(String, f64)>) -> bool {
+    fn run_train(&mut self, plan: &Plan, asked: Option<(String, f64)>) -> bool {
+        let ends = plan.ends;
         let first = first_train(&self.session);
         let order = SessionOrder::BuyTrain {
-            locomotive: self.offers[engine].name.clone(),
-            cars: vec![first.cars[0].clone(); self.cars()],
+            locomotive: self.offers[plan.engine].name.clone(),
+            cars: vec![first.cars[0].clone(); plan.cars],
         };
         if self.order(order).is_err() {
             return false;
@@ -1049,6 +1181,9 @@ impl Player {
             ends,
             since: self.session.tick(),
             earned: Vec::new(),
+            moved: false,
+            // What it said without what it knew better by then.
+            hoped: plan.gross / self.true_part(),
             asked: asked.clone(),
         });
         let sent = self.send(self.services.len() - 1, ends);
@@ -1138,7 +1273,7 @@ impl Player {
             .map(|town| self.towns[town].name.clone())
             .join(" to ");
         let price = plan.price;
-        let mut engine = plan.engine;
+        let mut train = plan;
         if !plan.joined {
             let most = (plan.cost - price) * 1.5;
             let Some(cost) = self.lay(plan.ends, most.min(self.spare() - price)) else {
@@ -1151,13 +1286,13 @@ impl Player {
                 .session
                 .prices()
                 .map_or(0.0, |prices| prices.upkeep_per_year);
-            engine = seen.engine;
             let seen = Plan {
                 cost: cost + seen.price,
                 net: seen.net - cost * upkeep,
                 loads: plan.loads,
                 ..seen
             };
+            train = seen;
             if !worth(&seen) {
                 // The track is taken back. The stations wait for another line.
                 self.undo();
@@ -1166,7 +1301,7 @@ impl Player {
             self.note(format!("laid {names} for ${:.0}K", cost / 1_000.0));
         }
         let asked = asked.map(|cargo| (cargo.to_string(), plan.loads));
-        let sent = self.run_train(plan.ends, engine, asked);
+        let sent = self.run_train(&train, asked);
         if plan.joined {
             self.note(format!("another train from {names}"));
         }
@@ -1190,6 +1325,9 @@ impl Player {
         self.feed_the_works();
         if self.session.month().is_multiple_of(3) {
             self.move_poor_trains(left);
+        }
+        if self.session.month() % 12 == 6 && self.session.has_pull() {
+            self.renew(left);
         }
         self.borrow(left);
         let mut grew = false;
@@ -1467,7 +1605,7 @@ impl Player {
                 let chains = self.chains();
                 let plan = self.plan(*hop, &chains, None);
                 if plan.net > 10_000.0 {
-                    self.run_train(*hop, plan.engine, None);
+                    self.run_train(&plan, None);
                 }
             }
         }
@@ -1510,7 +1648,7 @@ impl Player {
                 let chains = self.chains();
                 let plan = self.plan(hop, &chains, None);
                 if plan.net > 10_000.0 {
-                    self.run_train(hop, plan.engine, None);
+                    self.run_train(&plan, None);
                 }
             }
         }
@@ -1561,7 +1699,7 @@ impl Player {
                 self.note(format!("laid {names} for its miles, ${cost:.0}K"));
                 let plan = self.plan(hop, &self.chains(), None);
                 if plan.net > 10_000.0 {
-                    self.run_train(hop, plan.engine, None);
+                    self.run_train(&plan, None);
                 }
             }
         }
@@ -1674,6 +1812,69 @@ impl Player {
         keep
     }
 
+    /// Buys a new locomotive in place of an old one where what it saves in upkeep and
+    /// fuel, and half of what it brings by being quicker, pay a seventh of its price a
+    /// year.
+    fn renew(&mut self, left: f64) {
+        if left < 5.0 {
+            return;
+        }
+        let year = self.year();
+        for index in (0..self.services.len()).rev() {
+            let service = self.services[index].clone();
+            let trains = self.session.trains();
+            let Some(train) = trains.iter().find(|one| one.id == service.train) else {
+                continue;
+            };
+            let Some(haul) = train.haul else {
+                continue;
+            };
+            let (age, cars) = (year - haul.bought, train.consist.car_count());
+            if age < 8 {
+                continue;
+            }
+            let name = train.consist.locomotive.clone();
+            let prices = self.session.prices().expect("a game with costs");
+            let upkeep = prices.locomotive(&name).map_or(0.0, |one| one.upkeep);
+            let length = self.away(service.ends) * 1.3;
+            let (minutes, fuel) = self.goes(service.ends, length, &name, age, cars);
+            let kept = upkeep * older(age, 1.0) + fuel * MINUTES_A_YEAR / minutes;
+            let brought = self.brought(&service);
+            let saves = |offer: &Offer| {
+                let (trips, costs) = self.trips(service.ends, length, offer, cars);
+                let quicker = trips * minutes / MINUTES_A_YEAR - 1.0;
+                // What more trips would bring runs short, and fewer bring so much less.
+                let trade = brought * quicker * if quicker > 0.0 { 0.5 } else { 1.0 };
+                kept - costs + trade - offer.price / 7.0
+            };
+            let offers = self.offers.iter().enumerate();
+            let best = offers
+                .map(|(engine, offer)| (engine, saves(offer)))
+                .max_by(|a, b| a.1.total_cmp(&b.1).then(b.0.cmp(&a.0)));
+            let Some((engine, _)) = best.filter(|(_, saves)| *saves > 0.0) else {
+                continue;
+            };
+            let price = self.offers[engine].price;
+            if price > 0.5 * self.spare() {
+                continue;
+            }
+            let plan = Plan {
+                ends: service.ends,
+                cost: price,
+                net: 0.0,
+                gross: service.hoped,
+                loads: 0.0,
+                joined: true,
+                engine,
+                cars,
+                price,
+            };
+            if self.run_train(&plan, service.asked.clone()) {
+                self.retire(service.train);
+            }
+        }
+    }
+
     fn retire(&mut self, train: usize) {
         self.services.retain(|one| one.train != train);
         let _ = self.order(SessionOrder::RetireTrain { train });
@@ -1733,13 +1934,13 @@ impl Player {
     }
 
     /// The train that brought least in its last year, of those that had one and
-    /// are not sent for the goal, and what it brought.
+    /// are not sent for the goal, and what it brought and left.
     fn least(&self) -> Option<(usize, f64)> {
         let now = self.session.tick();
         let services = self.services.iter();
         services
             .filter(|one| one.asked.is_none() && one.since + 540 < now)
-            .map(|one| (one.train, self.brought(one)))
+            .map(|one| (one.train, self.left_over(one)))
             .min_by(|a, b| a.1.total_cmp(&b.1))
     }
 
@@ -1756,14 +1957,14 @@ impl Player {
         let mean = self
             .services
             .iter()
-            .map(|one| self.brought(one))
+            .map(|one| self.left_over(one))
             .sum::<f64>()
             / trains;
         let least = (0.4 * mean).max(20_000.0);
         let poor: Vec<usize> = (0..self.services.len())
             .filter(|index| {
                 let one = &self.services[*index];
-                one.asked.is_none() && one.since + 540 < now && self.brought(one) < least
+                one.asked.is_none() && one.since + 540 < now && self.left_over(one) < least
             })
             .collect();
         for index in poor.into_iter().rev() {
@@ -1776,11 +1977,18 @@ impl Player {
                     plan.joined && chains[plan.ends[0]] == from && plan.net > 1.5 * least
                 })
                 .max_by(|a, b| a.net.total_cmp(&b.net));
-            match best {
+            // One that costs more than it brings, there and where it was before, is given up.
+            let hopeless = self.session.has_pull()
+                && self.services[index].moved
+                && self.left_over(&self.services[index]) < 0.0;
+            match best.filter(|_| !hopeless) {
                 Some(plan) => {
-                    self.send(index, plan.ends);
+                    if self.send(index, plan.ends) {
+                        self.services[index].hoped = plan.gross / self.true_part();
+                        self.services[index].moved = true;
+                    }
                 }
-                None if self.brought(&self.services[index]) < 0.3 * least && left > 1.0 => {
+                None if self.left_over(&self.services[index]) < 0.3 * least && left > 1.0 => {
                     let train = self.services.remove(index).train;
                     let _ = self.order(SessionOrder::RetireTrain { train });
                 }

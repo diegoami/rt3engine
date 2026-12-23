@@ -59,6 +59,8 @@ The same path replayed twice produces identical lines and the same digest.
 
 ## Open / divergences
 
+New games since #413 move trains by the original's rules ([train-movement-v1.md](train-movement-v1.md)). This record is of the games before, and of *Go West!*.
+
 - The constants are declared; the original's train performance, power, mass,
   friction and braking data are not recovered.
 - Distances are planar 3D distances between decoded piece origins, under the

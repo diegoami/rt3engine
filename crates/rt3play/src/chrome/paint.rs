@@ -862,6 +862,7 @@ impl Chrome {
             (Some(status), _) => {
                 lines.push((status.clone(), NOTE));
                 lines.push((railway.consist.clone(), MUTED));
+                lines.extend(railway.pace.iter().map(|pace| (pace.clone(), INK)));
                 lines.extend(railway.takes.iter().map(|takes| (takes.clone(), INK)));
                 for (index, stop) in railway.route.iter().enumerate() {
                     let mark = if stop.current { "> " } else { "   " };

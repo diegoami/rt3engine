@@ -113,7 +113,7 @@ They were not charged. In *Tutorial 2*'s larger company of 1878, on revenue of $
 | | What it came to | Now |
 | --- | --- | --- |
 | Overhead and salary | $206,000, 13 % of revenue | **charged**: read, and exact against the ledgers. It makes these games harder |
-| Fuel | $125,000 with eight trains; $15,000 to $20,000 a train and year, 8 to 45 % of revenue over the years | **not charged**. The formula is read: `((100 + age) / 100)² × cells moved × weight × fuel price × 0.031` each month (`0x004aead0`, `0x004a6e70`, `0x004ab830`). The cells moved in a month are set back and not saved, so it cannot be held against a ledger |
+| Fuel | $125,000 with eight trains; $15,000 to $20,000 a train and year, 8 to 45 % of revenue over the years | **charged since #413**, by weight and way ([train-movement-v1.md](train-movement-v1.md)), and held against these ledgers within a tenth |
 
 ## Declared
 
@@ -122,7 +122,7 @@ They were not charged. In *Tutorial 2*'s larger company of 1878, on revenue of $
   not there.
 - **A sandbox has no money.** The original's gives its company $90,000,000 and lifts every bar. Here nothing costs
   anything in one, so there is nothing to finance, and medals for the player's worth are not judged in one.
-- What a train costs for each trip is this engine's own and stands as *Running trains*, on the ledger's line for fuel.
+- What a train costs for each trip is this engine's own and stands as *Running trains*, on the ledger's line for fuel. Since #413 that line is the original's fuel.
 - The levels of difficulty: maintenance has the factor 1.0 of the second level (`0x005f3cd8`: 0.9, 1.0, 1.05, 1.1).
 - The sheets use the default dialog's frame and buttons with words. The art of the original's two windows is not identified.
 - Sums are kept in double precision where the original rounds some to single.

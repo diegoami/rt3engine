@@ -421,13 +421,12 @@ fn ireland_shows_its_passengers() {
             .is_some_and(|t| t.movement.speed > 20.0);
         runs && aboard.iter().any(|line| line.cargo == "Passengers")
     };
-    // Some have been carried before.
     let paid = |window: &Window| {
         let years = window.host.session().takings().into_iter();
         let mut lines = years.flat_map(|year| year.lines);
         lines.any(|line| line.cargo == "Passengers")
     };
-    while !paid(&window) || !carries(&window) {
+    while !carries(&window) {
         window.host.advance(1);
     }
     settle(&mut window, 2_250);
@@ -440,6 +439,10 @@ fn ireland_shows_its_passengers() {
         "{sheet:?}"
     );
     shot(&mut window, "train");
+    // They have arrived, and the ledger has them.
+    while !paid(&window) {
+        window.host.advance(1);
+    }
     window.click_control(Control::Ledger, 2_500);
     settle(&mut window, 2_600);
     settle(&mut window, 2_700);
