@@ -121,22 +121,52 @@ The mean is off by 0 to 2 % for passengers and up to 8 % for mail, and **every c
 0 to 7 %. How long the groups still wait is spread alike. A first reading took the number of *buildings*
 for that of the pieces of track and gave 30 to 40 % too many: the saves showed it, and the program was read again.
 
-**A railway of the original.** *Tutorial 2* is the one save with a railway that has run: twelve trains of two companies, seven stations, in 1879.
-`express_railway_against_save` runs its trains over the model for three years and compares the last with the ledgers' last full year:
+### A railway of the original
 
-| | Ledger | Model, 12 seeds | |
-| --- | ---: | ---: | ---: |
-| Company 1, express | $977K | $1,088K | +11 % |
-| Company 1, freight | $427K | $433K | +1 % |
-| Company 2, express | $521K | $433K | −17 % |
-| Company 2, freight | $267K | $59K | −78 % |
-| Both, express | $1,498K | $1,521K | +2 % |
-| Groups that wait where a line can take them | 200 | 172 | −14 % |
+**Corrected 2026-12-23 by [#411](https://github.com/diegoami/rt3engine/issues/411).** This record said that our freight earns 29 % too
+little, and one company's 78 %. **The comparison was at fault, not the rules**: no rule was changed and nothing was fitted.
 
-What the example takes from the save are the buildings, stations, stops and mean speeds; the terms (1.06) and the looks (1.22) are
-those its cars show. It does not know the shape of the lines (a seventh is added to the straight way), when trains stood still, and which trains were
-bought in the year. Company 2's freight is far off, and why was not found: its three towns lie close together, and what goods were worth there in 1878 is not
-in the save. Nothing was fitted.
+*Tutorial 2* is the one save with a railway that has run: twelve trains of two companies, seven stations, from 1871 to April 1879. Its
+ledgers hold every year. The example `express_railway_against_save` now lets that railway grow as it did, and sets all years beside each other:
+
+| $K a year | Company 1, express | Company 1, freight | Company 2, express | Company 2, freight |
+| --- | ---: | ---: | ---: | ---: |
+| 1871 | 0 / 35 | 73 / 144 | | |
+| 1872 | 135 / 220 | 93 / 153 | 188 / 144 | 274 / 490 |
+| 1873 | 157 / 176 | 69 / 90 | 191 / 196 | 81 / 124 |
+| 1874 | 203 / 369 | 41 / 135 | 177 / 232 | 139 / 89 |
+| 1875 | 545 / 607 | 257 / 169 | 216 / 240 | 253 / 224 |
+| 1876 | 1,315 / 1,424 | 70 / 136 | 440 / 406 | 125 / 109 |
+| 1877 | 1,262 / 1,484 | 206 / 279 | 180 / 358 | 23 / 86 |
+| 1878 | 977 / 1,189 | 427 / 394 | 521 / 421 | 267 / 111 |
+| **All years** | 4,594 / 5,504 | 1,236 / 1,500 | 1,913 / 1,997 | **1,162 / 1,233** |
+| | +20 % | +21 % | +4 % | **+6 %** |
+
+Ledger / model, the mean of 24 seeds. **Both companies' freight comes to +14 %, their express to +15 %.** 200 groups wait in the save where a line
+can take them, and 132 in the model.
+
+**What was wrong**, found one thing at a time:
+
+| Hypothesis | Result |
+| --- | --- |
+| The ledger's line or its year is another | **No.** What the save holds of each train adds up to both lines of 1878, to the dollar |
+| The trains carry other cars, or are told what to take | **No.** All twelve take *any cargo*, with at most 4 cars (company 1) and 5 (company 2), as assumed |
+| The company's own industry counts as freight | **No.** It has a line of its own ($31K) |
+| Different pay | **In part.** The computer's company is paid 1.104 times the fares and the player's 1.04 to 1.06 by the save's cars; 1.06 was taken for both. 4 % |
+| The state of the economy | **No.** With a normal one in all years the sums move by 1 to 7 % |
+| **What stood when** | **Yes.** Every building of 1879 stood from the first day. The save has the year of each: 141 of 750 came after the opening, among them **the steel mill, in 1879**. With all of them there company 1's freight is $511K a year and not $188K, where the ledger has $155K. That it agreed before (+1 %) was chance |
+| **How long the railway had run** | **Yes.** It was opened in 1876 and its third year taken for the ledger's seventh. In ledger and model alike the first year of freight is good, for stocks have gathered, and the next are poor |
+| **One year for the whole** | **Yes.** Company 2's freight was $23K in 1877 and $267K in 1878. One year says little |
+| The trains' speeds | **In part.** Those of a single leg were taken, 10.8 to 24.4 mph. The ledger has each year's mean |
+
+**How sure:** the sums over the years and the course of the lines agree, and the two faults named are shown by putting them back. Single years are
+often off: of the 15 of freight eleven lie in the range of the seeds, and the first two are too good in the model. That all four sums are too high fits
+what the example leaves out: trains that stand for others, for water and for repairs. The save does not show that. Company 2's trains have
+been sent elsewhere at times, which the save does not keep either; all years are run with their stops of 1879.
+
+What the example takes from the save: buildings, stations and trains with their years, the month a train was bought by its first upkeep, stops,
+each company's mean speed and miles of track by year, terms and looks as the cars show. The economy of each year is that of
+[money-and-shares-v1.md](money-and-shares-v1.md#what-was-chosen-for-credit-and-price). A line is 5 % longer than straight, as the pieces show that three trains had run over.
 
 **A load** of express paid $17K in the mean in that game. In the scripted plays a kind's
 mean load pays $10K (*Japan Trembles*) to $53K (*South East USA*), on the easy level ([scenario-plays-v1.md](scenario-plays-v1.md)).
@@ -179,8 +209,8 @@ mean load pays $10K (*Japan Trembles*) to $53K (*South East USA*), on the easy l
 
 - Hotels, taverns, restaurants and post offices to buy; dining cars and cabooses; named trains.
 - The fares of *Go West!* stay as they are until the owner decides.
-- Average speeds and load-miles, which the original counts for express and freight apart.
-- Why Company 2's freight is so far off.
+- What the original counts of speeds, for express and freight apart, came with
+  [speeds-and-lines-v1.md](speeds-and-lines-v1.md).
 
 ## Checks and commands
 
@@ -195,5 +225,5 @@ cargo test -p rt3play --test window_express
 cargo run --release -p rt3ctl --example express_against_save -- \
   "$RT3_HOME" "$RT3_HOME/maps/British Isles.gmp" "$RT3_CONTROL_SAVE" 12
 cargo run --release -p rt3ctl --example express_railway_against_save -- \
-  "$RT3_HOME" "$RT3_HOME/Data/Tutorial/Tutorial_2.gmp" 12
+  "$RT3_HOME" "$RT3_HOME/Data/Tutorial/Tutorial_2.gmp" 24
 ```

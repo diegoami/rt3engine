@@ -79,10 +79,12 @@ impl Offer {
 
 const GOLD: &str = "Gold cannot be won in this version";
 const GOLD_AND_SILVER: &str = "Only bronze can be won in this version";
+/// Of a sandbox alone.
+const EVERY: &str = "No medal can be won in this version";
 
 /// The scenarios, the first campaign's first one first and then those that can
 /// be judged most fully. `launcher.rs` checks the list against the maps.
-pub const OFFERS: [Offer; 29] = [
+pub const OFFERS: [Offer; 32] = [
     offer(SCENARIO, "", None),
     offer("Eastern Canada", "", WON_GOLD),
     offer("Italy", "", WON_GOLD),
@@ -97,21 +99,24 @@ pub const OFFERS: [Offer; 29] = [
     offer("Coast to Coast", "", WON_GOLD),
     offer("Chicago to New York", "", WON_SILVER),
     offer("East Coast, USA", "", WON_GOLD),
-    offer("Japan Trembles", "", None),
+    offer("Japan Trembles", "", WON_BRONZE),
     offer("Pacific NW", "", None),
     offer("Central Pacific", "", WON_GOLD),
+    offer("South East USA", "", WON_GOLD),
     offer("Russia", "", WON_GOLD),
+    offer("Germany", "", WON_BRONZE),
+    asks_for_own_money("Orient Express", GOLD, WON_BRONZE),
+    asks_for_own_money("Tex-Mex", GOLD, WON_BRONZE),
     offer("Germantown", GOLD, WON_SILVER),
     asks_for_own_money("South East Australia", GOLD, None),
-    offer("South East USA", GOLD, WON_SILVER),
     asks_for_own_money("Texas Tea", GOLD, WON_GOLD),
     offer("Third Republic", GOLD, WON_SILVER),
-    offer("Britain", GOLD_AND_SILVER, WON_BRONZE),
+    offer("Britain", GOLD, WON_BRONZE),
     asks_for_own_money("British Isles", GOLD_AND_SILVER, WON_GOLD),
-    offer("Germany", GOLD_AND_SILVER, WON_BRONZE),
     asks_for_own_money("Mississippi Valley", GOLD_AND_SILVER, WON_GOLD),
-    offer("Orient Express", GOLD_AND_SILVER, WON_BRONZE),
-    offer("Tex-Mex", GOLD_AND_SILVER, WON_BRONZE),
+    asks_for_own_money("California Island", EVERY, WON_BRONZE),
+    asks_for_own_money("New Beginnings", EVERY, WON_BRONZE),
+    asks_for_own_money("Poland", GOLD, None),
 ];
 
 const fn offer(map: &'static str, unjudged: &'static str, reached: Option<Medal>) -> Offer {

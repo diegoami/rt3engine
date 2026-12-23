@@ -17,6 +17,8 @@ use std::fmt::Write;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use rt3_kit::companies::speed_to_date;
+use rt3_kit::events::kind::TrainClass;
 use rt3_kit::typed::{scan_family, Locomotive};
 
 use crate::effects::{Concerns, Standing};
@@ -253,6 +255,34 @@ struct Count {
     before: f32,
 }
 
+/// What the original's trains count of a leg since they left (`0x004aead0`), in a game
+/// that judges speeds.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct Gait {
+    /// World units run.
+    run: f64,
+    /// The mean speed in miles an hour. It is looked at as each week ends, so a leg
+    /// between two such days has none: the original's, kept.
+    mean: f32,
+}
+
+/// The miles loads were hauled and how fast, of one kind or of all, in a year
+/// (`0x00423ef0`).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct Miles {
+    loads: f32,
+    /// The same, each times the train's mean speed.
+    sped: f32,
+}
+
+/// How fast the company hauls: all, passengers, mail and troops, and goods.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct Speeds {
+    year: [Miles; 3],
+    /// Of the finished years ([`speed_to_date`]).
+    before: [f64; 3],
+}
+
 /// A trip's cars and what it was paid so far, by cargo.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Aboard {
@@ -267,6 +297,8 @@ pub struct Aboard {
     /// The territory it last stopped in, in a game that counts by territory.
     from: Option<i32>,
     paid: BTreeMap<usize, (f64, f64)>,
+    /// How the leg goes, in a game that judges speeds.
+    gait: Option<Gait>,
 }
 
 impl Aboard {
@@ -287,6 +319,10 @@ impl Aboard {
         if let Some((from, tick, kinds)) = self.left {
             let kinds = kinds.map(u8::from);
             write!(out, " left {from} {tick} {kinds:?}").unwrap();
+        }
+        if let Some(gait) = &self.gait {
+            let (run, mean) = (gait.run.to_bits(), gait.mean.to_bits());
+            write!(out, " run {run:x} {mean:x}").unwrap();
         }
         for party in &self.parties {
             let (kind, to, value) = (party.kind, party.to, party.value.to_bits());
@@ -311,6 +347,8 @@ pub struct Carriage {
     abroad: Option<Abroad>,
     /// What each year's cargo was paid, by cargo. A view, not in the digest.
     takings: BTreeMap<i32, BTreeMap<usize, (f64, f64)>>,
+    /// How fast the company hauls, in a game that judges it.
+    speeds: Option<Speeds>,
 }
 
 /// What is counted by territory.
@@ -333,6 +371,7 @@ impl Carriage {
             served: BTreeMap::new(),
             takings: BTreeMap::new(),
             abroad: None,
+            speeds: None,
             opening,
         }
     }
@@ -351,8 +390,52 @@ impl Carriage {
                 stations: BTreeMap::new(),
                 hauls: Hauls::default(),
             }),
+            speeds: self.speeds.map(|_| Speeds::default()),
             opening: Arc::clone(&self.opening),
         }
+    }
+
+    /// Keeps how fast the company hauls from now on.
+    pub fn count_speeds(&mut self) {
+        self.speeds = Some(Speeds::default());
+    }
+
+    /// A train has run so many units in a tick. As a week ends its speed, in units a
+    /// tick, joins the mean of the leg (`0x004aead0`).
+    pub fn move_on(&self, aboard: &mut Aboard, tick: u64, moved: f64, week_ends: Option<f64>) {
+        const WEEK: f64 = MINUTES_A_MONTH / 4.0;
+        let Some(gait) = &mut aboard.gait else {
+            return;
+        };
+        gait.run += moved.max(0.0);
+        let (Some(speed), Some((_, left, _))) = (week_ends, aboard.left) else {
+            return;
+        };
+        let month = f64::from(self.ticks_per_month);
+        let minutes = tick.saturating_sub(left) as f64 * MINUTES_A_MONTH / month;
+        if minutes > 0.0 {
+            let speed = speed * month / (UNITS_PER_MPH_MINUTE * MINUTES_A_MONTH);
+            let week = minutes.min(WEEK);
+            let mean = (f64::from(gait.mean) * (minutes - week) + speed * week) / minutes;
+            gait.mean = mean as f32;
+        }
+    }
+
+    /// The company's mean speed in miles an hour, of all it hauls or of one of the
+    /// two kinds: of this year, or since the founding, which is that of the finished
+    /// years alone (`0x0042a5d0`). `None` in a game that does not keep it.
+    pub fn speed(&self, class: TrainClass, this_year: bool) -> Option<f64> {
+        let speeds = self.speeds.as_ref()?;
+        let kind = match class {
+            TrainClass::All => 0,
+            TrainClass::Express => 1,
+            TrainClass::Freight => 2,
+        };
+        Some(if this_year {
+            speeds.year[kind].speed()
+        } else {
+            speeds.before[kind]
+        })
     }
 
     /// Counts loads by the map's territories from now on.
@@ -720,7 +803,8 @@ impl Carriage {
     }
 
     fn depart(&mut self, tick: u64, leg: Leg) {
-        if self.has_express() {
+        self.aboard.gait = self.speeds.map(|_| Gait::default());
+        if self.has_express() || self.speeds.is_some() {
             self.aboard.left = Some((leg.from, tick, self.lets(leg.choice)));
         }
     }
@@ -790,7 +874,9 @@ impl Carriage {
     /// who are not there yet wait for another train. The dollars.
     pub fn unload(&mut self, tick: u64, at: usize) -> (f64, f64) {
         self.age(tick, false);
-        if let Some((from, left, kinds)) = self.aboard.left.take() {
+        let gait = self.aboard.gait.take();
+        let left = self.aboard.left.take().filter(|_| self.has_express());
+        if let Some((from, left, kinds)) = left {
             let month = f64::from(self.ticks_per_month);
             let minutes = (tick - left) as f64 * MINUTES_A_MONTH / month;
             self.freight(tick)
@@ -815,6 +901,16 @@ impl Carriage {
                 line.1 += paid;
             }
             self.counts[car.cargo].year += car.loads;
+            if let (Some(speeds), Some(gait)) = (&mut self.speeds, gait) {
+                // A piece of track is half a mile.
+                let miles = (gait.run / crate::bridge::PIECE).round() / 2.0;
+                let miles = miles as f32 * car.loads;
+                let express = self.opening.freight.map().cargo[car.cargo].express;
+                for kind in [0, if express { 1 } else { 2 }] {
+                    speeds.year[kind].loads += miles;
+                    speeds.year[kind].sped += miles * gait.mean;
+                }
+            }
             if let Some(abroad) = &mut self.abroad {
                 let paid = paid as f32;
                 abroad.hauls.count(from, to, car.cargo, car.loads, paid);
@@ -950,8 +1046,14 @@ impl Carriage {
         Some(abroad.hauls.revenue(territory, way, this_year))
     }
 
-    /// A year ends: its loads join those of the years before.
-    pub fn end_year(&mut self) {
+    /// A year ends, so many after that of the founding: its loads join those of the
+    /// years before.
+    pub fn end_year(&mut self, years: i32) {
+        if let Some(speeds) = &mut self.speeds {
+            for (kind, miles) in std::mem::take(&mut speeds.year).iter().enumerate() {
+                speeds.before[kind] = speed_to_date(speeds.before[kind], miles.speed(), years);
+            }
+        }
         for count in &mut self.counts {
             count.before += count.year;
             count.year = 0.0;
@@ -989,6 +1091,13 @@ impl Carriage {
         if let Some(abroad) = &self.abroad {
             out.push_str(&abroad.hauls.canonical());
         }
+        if let Some(speeds) = &self.speeds {
+            out.push_str(" speeds");
+            for (miles, before) in speeds.year.iter().zip(speeds.before) {
+                let [loads, sped] = [miles.loads, miles.sped].map(f32::to_bits);
+                write!(out, " {loads:x} {sped:x} {:x}", before.to_bits()).unwrap();
+            }
+        }
         out.push_str(" model ");
         out
     }
@@ -996,6 +1105,13 @@ impl Carriage {
     /// The model's state after `tick` ticks, whose hash ends the line.
     pub fn unhashed(&self, tick: u64) -> Unhashed {
         self.freight(tick).unhashed()
+    }
+}
+
+impl Miles {
+    /// Miles an hour (`0x0042a2e0`).
+    fn speed(&self) -> f64 {
+        f64::from(self.sped) / f64::from(self.loads).max(1.0)
     }
 }
 

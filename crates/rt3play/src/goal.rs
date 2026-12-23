@@ -7,7 +7,7 @@ use engine::rules::{Standing, Verdict};
 use engine::session::{Outcome, Place, Session};
 use engine::territory::{NoRights, Way};
 use engine::track::{distance, WorldPoint};
-use rt3_kit::events::kind::{Action, Haul, Measure, Medal};
+use rt3_kit::events::kind::{Action, Haul, Measure, Medal, Period, TrainClass};
 use rt3_kit::events::scenario::{Comparison, Operand, Operation};
 
 /// A scenario's goal as it stands.
@@ -59,6 +59,12 @@ pub enum What {
     },
     /// That many towns on the railway.
     Towns(i64),
+    /// That many territories with a station that hangs together with another.
+    Territories(i64),
+    /// Miles of track.
+    Track(i64),
+    /// Miles an hour on average.
+    Speed(i64),
     Cash(i64),
     BookValue(i64),
     Revenue(i64),
@@ -323,7 +329,8 @@ pub fn goal(session: &Session) -> Option<Goal> {
         // A sandbox has no money, which some medals ask for.
         let sandbox = session.prices().is_none();
         let here = if sandbox { "game" } else { "version" };
-        format!("{} cannot be won in this {here}.", unjudged.join(" and "))
+        let medals = unjudged.iter().map(|name| name.to_string());
+        format!("{} cannot be won in this {here}.", list(medals.collect()))
     });
     let mut cities: Vec<String> = Vec::new();
     for name in within.iter().flat_map(|(towns, _)| towns) {
@@ -569,6 +576,48 @@ fn sum(one: &Standing, session: &Session, counts: bool) -> Option<Sum> {
             what: What::Towns(target),
         },
         _ if !counts => return None,
+        Measure::CompanyTerritoriesConnected => Sum {
+            asked: format!("{target} territories joined"),
+            order: format!("Join {target} territories by track"),
+            step: format!("{now} of {target} territories joined"),
+            done,
+            territory: None,
+            haul: None,
+            what: What::Territories(target),
+        },
+        Measure::CompanyTrackMiles => {
+            let [target_words, now] = [target, now].map(crate::news::grouped);
+            Sum {
+                asked: format!("{target_words} miles of track"),
+                order: format!("Lay {target_words} miles of track"),
+                step: format!("{now} of {target_words} miles of track"),
+                done,
+                territory: None,
+                haul: None,
+                what: What::Track(target),
+            }
+        }
+        Measure::CompanySpeed(class, period) => {
+            let what = match class {
+                TrainClass::All => "average speed",
+                TrainClass::Express => "average speed of passengers and mail",
+                TrainClass::Freight => "average speed of freight",
+            };
+            // The original leaves the running year out until it is over.
+            let past = match period {
+                Period::LifeToDate => " in past years",
+                Period::YearToDate => " this year",
+            };
+            Sum {
+                asked: format!("{what} {target} mph"),
+                order: format!("Reach an {what} of {target} mph"),
+                step: format!("{} {now} of {target} mph{past}", crate::host::capital(what)),
+                done,
+                territory: None,
+                haul: None,
+                what: What::Speed(target),
+            }
+        }
         Measure::CompanyBookValue => money("book value", What::BookValue(target)),
         Measure::CompanyCash => money("company cash", What::Cash(target)),
         Measure::CompanyRevenue(_) => money("revenue", What::Revenue(target)),

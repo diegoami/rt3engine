@@ -1169,3 +1169,78 @@ fn open_bonds_and_shares_are_kept_in_the_pair_and_replayed() {
     assert_eq!(whole.state_digest(), kept.state_digest());
     assert_eq!(whole.purse(), kept.purse());
 }
+
+/// Makes a new pair one of the version with bonds and shares, before average speed,
+/// miles of track and joined territories were judged (#411).
+fn before_speeds(pair: &Pair, digest: &str) {
+    let path = &pair.files()[0];
+    let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
+    let boot = old["boot"].as_object_mut().expect("boot");
+    boot.insert("rules".to_string(), json!(8));
+    assert_eq!(boot.get("express"), Some(&json!(1)));
+    old["state_sha256"] = json!(digest);
+    let mut text = serde_json::to_string_pretty(&old).expect("JSON");
+    text.push('\n');
+    fs::write(path, text).expect("write");
+}
+
+/// Two games as the version before average speeds made them, over three years' ends:
+/// *Germany* with costs and a bond, whose gold asks for a speed, and
+/// *South East USA* as a sandbox, whose gold asks for miles of track. The digests are
+/// that version's own.
+#[test]
+fn a_game_made_before_speeds_does_not_judge_them_and_keeps_its_digests() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the game made before average speeds");
+        return;
+    };
+    let games = [
+        (
+            "Germany",
+            true,
+            ["Berlin", "Magdeburg"],
+            "Fairlie Loco",
+            "467cb4d5ad4dc22af343bd3cea4ac99e93345e9a4a9940b2847ed69d7f69449d",
+            "84140f4c1992c46d627bb5de68521aa65868d70ccdab8a58c8731d8b0b57fdec",
+        ),
+        (
+            "South East USA",
+            false,
+            ["Atlanta", "Macon"],
+            "Planet Loco",
+            "9998b149e04dad99581b22b97a75455b8bbe4e086d60607b09ffa6e9ba6d9da0",
+            "b4a888e85eb2c9cfa39aa13853177d73ab885e8a7b526b0cfa3e646c0340b08c",
+        ),
+    ];
+    for (map, costs, cities, engine, start, end) in games {
+        let pair = Pair::new(&home, &format!("before-speeds-{costs}"));
+        let mut args = vec!["init", "--map", map, "--months", "500", "--seed", "7"];
+        if costs {
+            args.push("--costs");
+        }
+        pair.run(&args);
+        before_speeds(&pair, start);
+        let begun = pair.run(&["resume", "--json"]);
+        assert_eq!(begun["state_sha256"], start, "{map}");
+        assert_ne!(begun["not_judged"], json!([]), "{map}");
+        pair.settle();
+        let order = |order: Value| pair.run(&["order", "--order", &order.to_string()]);
+        for city in cities {
+            let at = site(&pair.open(), city);
+            order(json!({"build-trackside-station": {"at": at, "heading": 0.0}}));
+        }
+        if costs {
+            order(json!({"issue-bond": {}}));
+        }
+        pair.run(&["route", "--from", "1", "--to", "2"]);
+        let session = pair.open();
+        let ids: Vec<usize> = session.built_stations().iter().map(|s| s.id).collect();
+        order(json!({"buy-train": {"locomotive": engine, "cars": ["Boxcar", "Boxcar"]}}));
+        order(
+            json!({"assign-schedule": {"train": 1, "stops": [ids[0], ids[1]], "dwell_ticks": 5}}),
+        );
+        pair.step(1_100);
+        let resumed = pair.run(&["resume", "--json"]);
+        assert_eq!(resumed["state_sha256"], end, "{map}");
+    }
+}

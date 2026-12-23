@@ -7,12 +7,12 @@
 //! tick at a time; the observer server drives it and exposes a snapshot. The
 //! rules and divergences are recorded in `docs/evidence/observer-v1.md`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use std::sync::{Arc, OnceLock};
 
 use rt3_kit::companies::Line;
-use rt3_kit::events::kind::{Action, Haul, Measure, Period};
+use rt3_kit::events::kind::{Action, Haul, Measure, Period, TrackOwner, TrackPart, TrainClass};
 use rt3_kit::events::scenario::Trigger;
 use rt3_kit::rail::{
     resolved_train_routes, station_links, station_name, ResolvedTrainDestination, TrackGraph,
@@ -562,8 +562,9 @@ pub struct ScenarioRules {
 /// accounts, 3 since the loads it hauls, 4 since territories, 5 since industry, 6
 /// since the rules draw numbers and the economy moves, 7 since passengers, mail and
 /// troops travel and count among the loads, 8 since the company owes, its shares have a
-/// price and the player has money.
-pub const RULES_VERSION: u32 = 8;
+/// price and the player has money, 9 since the company's speed, its miles of track and the
+/// territories it joins are counted.
+pub const RULES_VERSION: u32 = 9;
 
 /// Whether a game started with a version's facts can give a measure. A rule
 /// that needs another cannot be answered, and says so.
@@ -590,9 +591,22 @@ fn measured(measure: Measure, version: u32) -> bool {
         | Measure::TerritoryToCity { .. } => version >= 4,
         Measure::CompanyIndustryProfit(_) => version >= 5,
         _ if of_money(measure) => version >= 8,
+        Measure::CompanySpeed(..)
+        | Measure::CompanyTrackMiles
+        | Measure::CompanyTerritoriesConnected => version >= SPEEDS_SINCE,
+        Measure::TrackPieces(_, part) => version >= SPEEDS_SINCE && of_our_track(part),
         _ if events::drawn_or_felt(measure) => version >= 6,
         _ => false,
     }
+}
+
+/// The first version that judges speeds, track and joined territories.
+const SPEEDS_SINCE: u32 = 9;
+
+/// Whether the track of this engine tells a part of a company's track: it is single and
+/// without wire, and has no tunnel or overpass.
+fn of_our_track(part: TrackPart) -> bool {
+    !matches!(part, TrackPart::Bridge | TrackPart::Ordinary)
 }
 
 /// Whether a game's facts have a measure since it has bonds, shares and a purse.
@@ -714,6 +728,25 @@ impl Facts for At<'_> {
                 i64::from(draws.between(1, i32::from(most)))
             }
             Measure::EconomyState => self.session.economy_state()? as i64,
+            Measure::CompanySpeed(class, period) => self.session.speed(class, period)? as i64,
+            // Two pieces to a mile, cut to whole ones (`0x0042a250`).
+            Measure::CompanyTrackMiles => (self.session.track_pieces(None) / 2) as i64,
+            Measure::CompanyTerritoriesConnected => self.session.territories_connected()? as i64,
+            Measure::TrackPieces(owner, part) => {
+                let land = match owner {
+                    TrackOwner::Game | TrackOwner::Company => None,
+                    TrackOwner::Territory | TrackOwner::CompanyInTerritory => {
+                        self.session.land.as_ref()?;
+                        Some(question.subject.territory?)
+                    }
+                };
+                match part {
+                    TrackPart::All | TrackPart::Single | TrackPart::NonElectric => {
+                        self.session.track_pieces(land) as i64
+                    }
+                    _ => 0,
+                }
+            }
             Measure::CompanyHasAccess => {
                 i64::from(self.session.has_access(question.subject.territory?)?)
             }
@@ -1513,6 +1546,7 @@ impl Session {
             return None;
         }
         self.scenario = Some(Box::new(scenario));
+        self.count_speeds();
         self.boot_digest.take();
         self.start_rules();
         Some(self)
@@ -1547,6 +1581,12 @@ impl Session {
                         | Measure::TerritoryToTerritory { .. }
                         | Measure::TerritoryToCity { .. } => self.land.is_some(),
                         Measure::CompanyIndustryProfit(_) => self.industry.is_some(),
+                        Measure::CompanySpeed(class, _) => self.speed(class, ever).is_some(),
+                        Measure::CompanyTerritoriesConnected => self.land.is_some(),
+                        Measure::TrackPieces(owner, _) => {
+                            matches!(owner, TrackOwner::Game | TrackOwner::Company)
+                                || self.land.is_some()
+                        }
                         _ if events::drawn_or_felt(measure) => self.has_events(),
                         _ if of_money(measure) => self.has_money(),
                         _ => true,
@@ -2360,8 +2400,68 @@ impl Session {
         }
         self.carriage = Some(Box::new(Carriage::new(opening, self.rules.ticks_per_month)));
         self.count_by_territory();
+        self.count_speeds();
         self.boot_digest.take();
         Some(self)
+    }
+
+    /// Has the company's speed kept in a game whose rules can ask for it.
+    fn count_speeds(&mut self) {
+        let judged = self.scenario.as_ref().map_or(0, |rules| rules.version);
+        if let Some(carriage) = self.carriage.as_mut().filter(|_| judged >= SPEEDS_SINCE) {
+            carriage.count_speeds();
+        }
+    }
+
+    /// The company's mean speed in miles an hour, by what its loads were hauled:
+    /// of this year, or since the founding, which leaves the running year out as the
+    /// original does. `None` in a game that does not judge it.
+    pub fn speed(&self, class: TrainClass, period: Period) -> Option<f64> {
+        let kept = self.fleet.as_ref().and(self.carriage.as_ref())?;
+        kept.speed(class, period == Period::YearToDate)
+    }
+
+    /// The pieces of track of the company, some 33 units each: all, or those whose
+    /// middle lies in a territory (`0x00426c20`).
+    pub fn track_pieces(&self, territory: Option<i32>) -> usize {
+        let paths = self.network.paths().iter();
+        let Some(territory) = territory else {
+            return paths.map(|path| pieces_of(path)).sum();
+        };
+        let Some(map) = self.territories() else {
+            return 0;
+        };
+        let middles = paths.flat_map(|path| crate::territory::piece_middles(path));
+        middles
+            .filter(|at| map.counted_at(*at) == Some(territory))
+            .count()
+    }
+
+    /// How many territories the company has a station in that hangs together by track
+    /// with another of its stations, wherever that is (`0x00488110`). A region without a
+    /// border of its own counts as the one it is drawn as. `None` in a game without
+    /// territories.
+    pub fn territories_connected(&self) -> Option<usize> {
+        let map = self.territories()?;
+        let places = self.station_places();
+        let chains = |id: usize| -> BTreeSet<usize> {
+            let own = places.iter().filter(|place| place.station == id);
+            own.map(|place| place.chain).collect()
+        };
+        let stations: Vec<(usize, BTreeSet<usize>)> = self
+            .stations
+            .iter()
+            .map(|station| (station.id, chains(station.id)))
+            .collect();
+        let joined = |id: usize, own: &BTreeSet<usize>| {
+            stations
+                .iter()
+                .any(|(other, chains)| *other != id && !own.is_disjoint(chains))
+        };
+        let lands = self.stations.iter().zip(&stations);
+        let lands = lands.filter(|(_, (id, own))| joined(*id, own));
+        let lands = lands.filter_map(|(station, _)| Some(map.at(station.at)?.id));
+        Some(lands.collect::<BTreeSet<i32>>().len())
     }
 
     /// Whether the train carries the map's freight in this game.
@@ -3388,10 +3488,7 @@ impl Session {
         let Some(carriage) = self.carriage.as_ref().filter(|_| self.has_express()) else {
             return;
         };
-        let pieces = |path: &Vec<WorldPoint>| {
-            (crate::track::path_length(path) / crate::bridge::PIECE).ceil() as usize
-        };
-        let count = self.network.paths().iter().map(pieces).sum();
+        let count = self.track_pieces(None);
         carriage.freight(self.tick).count_track(count);
     }
 
@@ -3437,6 +3534,12 @@ impl Session {
             });
         }
         Ok(())
+    }
+
+    /// Whether a week ends with this tick: four to a month, as the original's.
+    fn week_ends(&self) -> bool {
+        let month = u64::from(self.rules.ticks_per_month);
+        (1..=4).any(|week| (self.tick - 1) % month + 1 == month * week / 4)
     }
 
     /// Advances the run by one fixed tick, if the horizon allows. Before a choice
@@ -4046,6 +4149,11 @@ fn write_trip(out: &mut String, label: &str, train: Option<&Train>) {
         dwell_remaining,
         train.start_distance.to_bits(),
     ));
+}
+
+/// The original's pieces of track that make up a line.
+fn pieces_of(path: &[WorldPoint]) -> usize {
+    (crate::track::path_length(path) / crate::bridge::PIECE).ceil() as usize
 }
 
 /// How many stops a train has reached and how many it has left.

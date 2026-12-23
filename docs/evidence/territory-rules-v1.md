@@ -130,8 +130,8 @@ RT3_TERRITORY_SHOTS=<a private directory> cargo test -p rt3play --test window_te
 
 ## Missing
 
-- Track pieces by territory and how many territories are connected, which *State of
-  Germany* asks for.
+- Track pieces by territory and how many territories are connected came with #411
+  ([speeds-and-lines-v1.md](speeds-and-lines-v1.md)).
 - Other companies' rights, and the union of both at a takeover.
 - Medals that hang on choices, on net worth or on industry.
 - How long Route takes to find that there is no way was not measured for a closed country.

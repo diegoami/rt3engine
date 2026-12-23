@@ -82,6 +82,7 @@ fn every_offered_scenario_starts_and_says_what_it_cannot_judge() {
             let said = match offer.in_a_sandbox {
                 "" => 0,
                 words if words.contains("Gold") => 1,
+                words if words.contains("No medal") => 3,
                 _ => 2,
             };
             assert_eq!(cannot, said, "{}", offer.map);
@@ -100,16 +101,21 @@ fn every_offered_scenario_starts_and_says_what_it_cannot_judge() {
         };
         let lines = goal.steps.iter().any(|(words, _)| line(words));
         println!("{}: {goal:?}, {}", offer.map, window.host.guide().next);
-        let pair = if lines || goal.steps.is_empty() { 2 } else { 0 };
+        let two = lines || session.scenario_rules().is_none();
+        let pair = if two { 2 } else { 0 };
         assert_eq!(goal.pair.len(), pair, "{}: {goal:?}", offer.map);
         if pair == 0 {
             let order = goal.objective.split(' ').next().expect("a word");
-            assert!(["Haul", "Reach", "Join"].contains(&order), "{goal:?}");
+            assert!(
+                ["Haul", "Reach", "Join", "Lay", "Read"].contains(&order),
+                "{goal:?}"
+            );
             assert!(!window.host.guide().next.is_empty(), "{}", offer.map);
         }
         let said = match offer.in_a_sandbox {
             "" => 3,
             words if words.contains("Gold") => 2,
+            words if words.contains("No medal") => 0,
             _ => 1,
         };
         assert_eq!(goal.medals.len(), said, "{}: {goal:?}", offer.map);
