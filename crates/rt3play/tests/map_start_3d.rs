@@ -499,48 +499,13 @@ fn site(window: &Window, city: &str, legal: bool) -> (f32, f32) {
         .1
 }
 
-/// The clicks of the journey, as the native-window smoke path replays
-/// them with the real mouse: where to click, and what the window's title
-/// then says about the orders and the outcome.
-struct Smoke(Vec<String>);
-
-impl Smoke {
-    fn step(
-        &mut self,
-        name: &str,
-        at: (f32, f32),
-        click: bool,
-        capture: Option<&str>,
-        window: &Window,
-    ) {
-        let capture = capture.map_or("null".to_string(), |name| format!("\"{name}\""));
-        self.0.push(format!(
-            "    {{\"name\": \"{name}\", \"x\": {}, \"y\": {}, \"click\": {click}, \
-             \"capture\": {capture}, \"orders\": {}, \"outcome\": \"{}\"}}",
-            at.0.round() as i64,
-            at.1.round() as i64,
-            window.orders(),
-            window.outcome()
-        ));
-    }
-
-    fn write(&self, path: &Path) {
-        let text = format!(
-            "{{\n  \"size\": \"800x600\",\n  \"steps\": [\n{}\n  ]\n}}\n",
-            self.0.join(",\n")
-        );
-        fs::write(path, text).expect("write the smoke script");
-    }
-}
-
 /// The *Go West!* journey through the window's visible controls at the
 /// baseline size (#315): the briefing, Start, each town by its button, a
 /// station beside it by a click on the map, the route by the Route button,
 /// the train by Buy, both stops by their buttons and Dispatch, the medal
 /// over the world, Save, close and reopen. The rendered feedback and the
-/// durable order and digest changes are both checked. With
-/// `RT3_SMOKE_SCRIPT` set, the clicks are written there for the
-/// native-window smoke path.
+/// durable order and digest changes are both checked. The native window
+/// replays the plan of `rehearsal.rs`.
 #[test]
 fn go_west_journey_through_the_visible_controls_is_saved_closed_and_reopened() {
     let Some(home) = home() else {
@@ -559,7 +524,6 @@ fn go_west_journey_through_the_visible_controls_is_saved_closed_and_reopened() {
         },
     ));
     let log = temp.0.join("orders.jsonl");
-    let mut smoke = Smoke(Vec::new());
 
     // The opening: paused, with the briefing over the map.
     let mut window = Window::open(&temp, &home);
@@ -581,16 +545,13 @@ fn go_west_journey_through_the_visible_controls_is_saved_closed_and_reopened() {
     }
 
     // Start, then the Station tool by its button.
-    let at = window.click_control(Control::Start, 50);
-    smoke.step("start", at, true, None, &window);
+    window.click_control(Control::Start, 50);
     assert!(!window.chrome.briefing_open());
-    let at = window.click_control(Control::Tool(Tool::Station), 100);
-    smoke.step("station-tool", at, true, None, &window);
+    window.click_control(Control::Tool(Tool::Station), 100);
 
     // Boston by its button. A site the session refuses is drawn in red
     // and its click is refused: nothing is ordered and nothing is kept.
-    let at = window.click_control(Control::Focus(0), 200);
-    smoke.step("boston", at, true, None, &window);
+    window.click_control(Control::Focus(0), 200);
     let digest = window.host.session().state_digest();
     let refused = site(&window, "Boston", false);
     window.poll(&pointer(Some(refused), false, 300));
@@ -599,15 +560,7 @@ fn go_west_journey_through_the_visible_controls_is_saved_closed_and_reopened() {
         count(&refused_frame, [235, 96, 84]) > 50,
         "in the colour of a refusal"
     );
-    smoke.step(
-        "boston-refused",
-        refused,
-        false,
-        Some("construction-refusal"),
-        &window,
-    );
     window.click(refused, 400);
-    smoke.step("boston-refused-click", refused, true, None, &window);
     assert_eq!(window.orders(), 0);
     assert!(
         window
@@ -636,24 +589,14 @@ fn go_west_journey_through_the_visible_controls_is_saved_closed_and_reopened() {
         count(&preview, [120, 220, 140]) > 50,
         "in the colour of a site the session accepts"
     );
-    smoke.step(
-        "boston-preview",
-        boston,
-        false,
-        Some("construction-preview"),
-        &window,
-    );
     window.click(boston, 700);
-    smoke.step("boston-station", boston, true, None, &window);
     assert_eq!(window.orders(), 1);
     assert_eq!(window.host.session().built_stations()[0].serves, ["Boston"]);
 
     // Buffalo by its button, a station beside it.
-    let at = window.click_control(Control::Focus(1), 700);
-    smoke.step("buffalo", at, true, None, &window);
+    window.click_control(Control::Focus(1), 700);
     let buffalo = site(&window, "Buffalo", true);
     window.click(buffalo, 800);
-    smoke.step("buffalo-station", buffalo, true, None, &window);
     assert_eq!(window.orders(), 2);
     assert_eq!(
         window.host.session().built_stations()[1].serves,
@@ -661,18 +604,14 @@ fn go_west_journey_through_the_visible_controls_is_saved_closed_and_reopened() {
     );
 
     // The Track tool and its Route button.
-    let at = window.click_control(Control::Tool(Tool::Track), 900);
-    smoke.step("track-tool", at, true, None, &window);
-    let at = window.click_control(Control::Route, 1_000);
-    smoke.step("route", at, true, None, &window);
+    window.click_control(Control::Tool(Tool::Track), 900);
+    window.click_control(Control::Route, 1_000);
     assert_eq!(window.orders(), 3);
     assert_eq!(window.host.session().network().paths().len(), 3);
 
     // The Train tool: Buy, both stations by their buttons, Dispatch.
-    let at = window.click_control(Control::Tool(Tool::Train), 1_100);
-    smoke.step("train-tool", at, true, None, &window);
-    let at = window.click_control(Control::Buy, 1_200);
-    smoke.step("buy", at, true, None, &window);
+    window.click_control(Control::Tool(Tool::Train), 1_100);
+    window.click_control(Control::Buy, 1_200);
     assert_eq!(window.orders(), 4);
     let offers = window.chrome.offers().to_vec();
     assert_eq!(
@@ -682,15 +621,12 @@ fn go_west_journey_through_the_visible_controls_is_saved_closed_and_reopened() {
             .collect::<Vec<_>>(),
         ["Boston", "Buffalo"]
     );
-    let at = window.click_control(Control::AddStop(offers[0].0), 1_300);
-    smoke.step("stop-boston", at, true, None, &window);
-    let at = window.click_control(Control::AddStop(offers[1].0), 1_400);
-    smoke.step("stop-buffalo", at, true, Some("route-setup"), &window);
+    window.click_control(Control::AddStop(offers[0].0), 1_300);
+    window.click_control(Control::AddStop(offers[1].0), 1_400);
     let railway = window.host.railway();
     assert_eq!(railway.draft.len(), 2);
     assert_eq!(railway.blocked, None, "ready to dispatch");
-    let at = window.click_control(Control::Dispatch, 1_500);
-    smoke.step("dispatch", at, true, Some("medal"), &window);
+    window.click_control(Control::Dispatch, 1_500);
     assert_eq!(window.orders(), 5);
     assert_eq!(window.outcome(), "gold in January 1840");
 
@@ -702,14 +638,11 @@ fn go_west_journey_through_the_visible_controls_is_saved_closed_and_reopened() {
         .filter(|(x, y)| medal.pixel(*x as u32, *y as u32) == [255, 222, 130])
         .count();
     assert!(lettered > 100, "the medal's headline");
-    let at = window.click_control(Control::Continue, 1_600);
-    smoke.step("continue", at, true, None, &window);
+    window.click_control(Control::Continue, 1_600);
 
     // Save by its button in the file menu; the log holds every order.
-    let at = window.click_control(Control::File, 1_650);
-    smoke.step("file", at, true, None, &window);
-    let at = window.click_control(Control::Save, 1_700);
-    smoke.step("save", at, true, Some("saved"), &window);
+    window.click_control(Control::File, 1_650);
+    window.click_control(Control::Save, 1_700);
     let files = window.host.chrome_state(true).files.expect("the pair");
     assert_eq!(files.status.as_deref(), Some("Saved at tick 0"));
     assert_eq!(fs::read_to_string(&log).expect("log").lines().count(), 6);
@@ -751,8 +684,4 @@ fn go_west_journey_through_the_visible_controls_is_saved_closed_and_reopened() {
         .outcome
         .as_deref()
         .is_some_and(|o| o.starts_with("gold")));
-
-    if let Some(path) = std::env::var_os("RT3_SMOKE_SCRIPT") {
-        smoke.write(Path::new(&path));
-    }
 }

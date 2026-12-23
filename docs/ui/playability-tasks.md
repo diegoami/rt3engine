@@ -50,9 +50,11 @@ Use the existing Buy and Dispatch orders, readiness check, player route, roster 
 
 Extend the Windows proof in docs/evidence/ui-play-proof-v1.md after P1–P4. Follow docs/milestones.md C9, captures 54–58 and the retained paused detail in Go West 13 at 64:00.
 
+The Windows script and the runs on Linux and under Wine are in [ui-rehearsal-v1.md](../evidence/ui-rehearsal-v1.md). The Windows runs are still to do.
+
 Use the existing 3D window loop, clock, pair and scenario outcome. Keep the prior automated journey. Exclude changes to medal timing and any automated acceptance verdict.
 
-- [ ] First require the smoke record to show a process restart with three orders and pending outcome before purchase. Verify the old post-medal restart fails that assertion.
+- [x] First require the smoke record to show a process restart with three orders and pending outcome before purchase. Verify the old post-medal restart fails that assertion.
 - [ ] On an authorized Windows desktop run the visible mouse path from the launch icon at 800 × 600 and a larger scaled size. Read rendered labels and map changes independently of the title. Record actions and retries, refused site, restart, corrected draft, five orders and medal. Compare the saved and resumed digests at the interruption.
 - [ ] Continue, focus, run, observe movement and a stop update, pause and repeat save/quit/resume. Compare active route, tick and result. Keep installation frames private and publish only derived results. Leave C9 open for the owner's session.
 

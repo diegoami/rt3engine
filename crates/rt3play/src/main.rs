@@ -558,6 +558,7 @@ fn play_in(
         }
     };
     let mut noted = (host.orders().len(), host.kept().clone());
+    println!("opened {}", held(&host));
 
     let clock = Instant::now();
     let mut session_clock =
@@ -624,12 +625,24 @@ fn play_in(
     }
     host.save().map_err(|error| format!("not saved: {error}"))?;
     note(&host);
-    println!(
-        "frames {shown} tick {} orders {}",
-        host.session().tick(),
-        host.session().orders().len()
-    );
+    println!("frames {shown} {}", held(&host));
     Ok(())
+}
+
+/// What the session holds, for the record of a run: a game is opened with
+/// what it was closed with (P5, #349).
+fn held(host: &SessionHost) -> String {
+    let session = host.session();
+    let digest: String = session
+        .state_digest()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    format!(
+        "tick {} orders {} digest {digest}",
+        session.tick(),
+        session.orders().len()
+    )
 }
 
 fn main() -> ExitCode {

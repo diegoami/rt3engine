@@ -1,0 +1,456 @@
+//! The interrupted journey of *Go West!* (P5, #349): from the launcher, with
+//! the mouse alone, the game is quit before the train is bought, continued by
+//! another process, and quit and continued once more after its medal. It is
+//! played as a game with costs and as a sandbox.
+//!
+//! The test plays it in process and keeps a plan: every click, what the
+//! window's title then says, and the picture the window then shows. With
+//! `RT3_REHEARSAL` naming a directory the plans are written there, for
+//! `tools/windows-smoke.ps1` and `tools/x11-journey.py` to replay in the real
+//! program. The pictures show the installation's art: keep them private.
+//! It skips itself without `RT3_HOME`.
+
+mod common;
+use client_core::Tool;
+use common::*;
+use engine::session::Outcome;
+use rt3play::chrome::{Control, List};
+use rt3play::clock::Speed;
+use rt3play::launch::{Launcher, Play, Shelf, Started, Target};
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+
+/// What a process held when it opened a game and when it closed it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Held {
+    orders: usize,
+    outcome: String,
+    tick: u64,
+    digest: [u8; 32],
+}
+
+impl Held {
+    fn of(window: &Window) -> Held {
+        let session = window.host.session();
+        Held {
+            orders: session.orders().len(),
+            outcome: session.outcome().describe(),
+            tick: session.tick(),
+            digest: session.state_digest(),
+        }
+    }
+}
+
+/// What must have been seen of an interruption before the purchase: a
+/// process closed the game with three orders and no outcome, the next one
+/// opened exactly that, and only then were the train and its route ordered.
+fn interrupted_before_the_purchase(runs: &[(Held, Held)]) -> Result<(), String> {
+    let at = runs
+        .windows(2)
+        .find(|pair| pair[0].1.orders == 3 && pair[1].1.orders > 4)
+        .ok_or("no process was closed with three orders and followed by the purchase")?;
+    let (closed, opened) = (&at[0].1, &at[1].0);
+    if closed.outcome != Outcome::Pending.describe() {
+        return Err(format!("the outcome was {} already", closed.outcome));
+    }
+    if closed != opened {
+        return Err(format!("closed with {closed:?} and opened with {opened:?}"));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_restart_after_the_medal_is_no_interruption_before_the_purchase() {
+    let held = |orders, outcome: &str, digest| Held {
+        orders,
+        outcome: outcome.to_string(),
+        tick: 0,
+        digest: [digest; 32],
+    };
+    let gold = "gold in January 1840";
+    // The Windows proof of #315: one process to the medal, and a reload.
+    let old = [
+        (held(0, "pending", 0), held(5, gold, 5)),
+        (held(5, gold, 5), held(5, gold, 5)),
+    ];
+    assert!(interrupted_before_the_purchase(&old).is_err());
+    let good = [
+        (held(0, "pending", 0), held(3, "pending", 3)),
+        (held(3, "pending", 3), held(5, gold, 5)),
+    ];
+    assert_eq!(interrupted_before_the_purchase(&good), Ok(()));
+    let mut other = good.clone();
+    other[1].0.digest = [4; 32];
+    assert!(interrupted_before_the_purchase(&other).is_err());
+    let mut decided = good;
+    decided[0].1.outcome = gold.to_string();
+    decided[1].0.outcome = gold.to_string();
+    assert!(interrupted_before_the_purchase(&decided).is_err());
+}
+
+/// The plan's one line per step, and where its pictures go.
+struct Plan {
+    dir: Option<PathBuf>,
+    /// The size of the window in the plan, and of a frame pixel on screen.
+    size: (u32, u32),
+    steps: String,
+    count: usize,
+}
+
+impl Plan {
+    /// The first directory the steps' pictures are kept in, when asked for.
+    fn new(name: &str, size: (u32, u32)) -> Plan {
+        let dir = std::env::var_os("RT3_REHEARSAL").map(|dir| Path::new(&dir).join(name));
+        if let Some(dir) = &dir {
+            std::fs::create_dir_all(dir).expect("the plan's directory");
+        }
+        Plan {
+            dir,
+            size,
+            steps: String::new(),
+            count: 0,
+        }
+    }
+
+    /// A step: `more` is what else the step asks of the window, as JSON
+    /// members with a leading comma. `frame` is what it must then show.
+    fn step(&mut self, part: &str, name: &str, more: &str, frame: Option<&raster2d::Frame>) {
+        self.count += 1;
+        let mut shown = String::new();
+        if let (Some(dir), Some(frame)) = (&self.dir, frame) {
+            let file = format!("{:02}-{name}.png", self.count);
+            std::fs::write(dir.join(&file), raster2d::png(frame)).expect("written");
+            shown = format!(", \"frame\": \"{file}\"");
+        }
+        let comma = if self.steps.is_empty() { "" } else { ",\n" };
+        write!(
+            self.steps,
+            "{comma}    {{\"part\": \"{part}\", \"name\": \"{name}\"{more}{shown}}}"
+        )
+        .expect("a string");
+    }
+
+    fn write(&self) {
+        let Some(dir) = &self.dir else { return };
+        let (w, h) = self.size;
+        let text = format!(
+            "{{\n  \"size\": \"{w}x{h}\",\n  \"steps\": [\n{}\n  ]\n}}\n",
+            self.steps
+        );
+        std::fs::write(dir.join("plan.json"), text).expect("written");
+    }
+}
+
+/// A process: the launcher, then the game it opened.
+struct Process<'a> {
+    window: Window,
+    plan: &'a mut Plan,
+    part: &'static str,
+    t_ms: u64,
+}
+
+impl<'a> Process<'a> {
+    /// Starts the program again and opens a game from the launcher.
+    fn start(
+        plan: &'a mut Plan,
+        saves: &Path,
+        home: &Path,
+        part: &'static str,
+        target: Target,
+    ) -> Process<'a> {
+        let (width, height) = plan.size;
+        let shelf = Shelf::new(saves.to_path_buf(), saves.display().to_string());
+        let skin = std::rc::Rc::new(rt3play::skin::Skin::load(home).expect("the art"));
+        let mut launcher =
+            Launcher::new((width, height), skin, Some(shelf), Ok(home.to_path_buf()));
+        let (x, y) = launcher
+            .rect_of(target)
+            .unwrap_or_else(|| panic!("{target:?} is shown"))
+            .centre();
+        let at = (x as f32, y as f32);
+        for down in [false, true, false] {
+            launcher.route(&pointer(Some(at), down, 0.0, 0));
+        }
+        let Started { chrome, host, .. } = launcher
+            .open(Play {
+                width,
+                height,
+                projection: rt3play::Projection::ThreeD,
+                boxes: false,
+            })
+            .unwrap_or_else(|| panic!("{target:?} opens: {:?}", launcher.words()));
+        let window = Window {
+            chrome,
+            host,
+            clock: rt3play::clock::SessionClock::new(500, true),
+        };
+        let mut process = Process {
+            window,
+            plan,
+            part,
+            t_ms: 0,
+        };
+        let name = format!("{target:?}").to_lowercase();
+        process.window.poll(&pointer(Some(at), false, 0.0, 1));
+        process.record(&name, at, "", true);
+        process
+    }
+
+    /// Records a click that was made at `at`, and what it left.
+    fn record(&mut self, name: &str, at: (f32, f32), more: &str, shown: bool) {
+        let frame = (shown && self.plan.dir.is_some()).then(|| self.window.frame());
+        let held = Held::of(&self.window);
+        let more = format!(
+            ", \"x\": {}, \"y\": {}, \"orders\": {}, \"outcome\": \"{}\"{more}",
+            at.0, at.1, held.orders, held.outcome
+        );
+        self.plan.step(self.part, name, &more, frame.as_ref());
+    }
+
+    /// Clicks a pixel of the window.
+    fn click(&mut self, name: &str, at: (f32, f32)) {
+        self.t_ms += 1_000;
+        self.window.click(at, self.t_ms);
+        // What the click brought under the resting pointer lights up at the
+        // next poll, and may move what is under it once more.
+        for later in [80, 120] {
+            let resting = pointer(Some(at), false, 0.0, self.t_ms + later);
+            self.window.poll(&resting);
+        }
+        let paused = self.window.clock.paused();
+        self.record(name, at, "", paused);
+    }
+
+    fn control(&mut self, name: &str, control: Control) {
+        let (x, y) = self
+            .window
+            .chrome
+            .rect_of(control)
+            .unwrap_or_else(|| panic!("{name}: {control:?} is shown"))
+            .centre();
+        self.click(name, (x as f32, y as f32));
+    }
+
+    /// A control of the file menu, which is opened first.
+    fn file(&mut self, name: &str, control: Control) {
+        if !self.window.chrome.file_open() {
+            self.control("file", Control::File);
+        }
+        self.control(name, control);
+    }
+
+    /// A station for a town, by one click in the view as it stands.
+    fn station(&mut self, name: &str, town: [f64; 2]) {
+        let before = self.window.host.orders().len();
+        let at = site(&self.window, town, true);
+        self.click(name, at);
+        assert_eq!(self.window.host.orders().len(), before + 1, "{name}");
+    }
+
+    /// Lets the clock run until `done`, and records what the window must
+    /// then have come to: the title's date, and that the world has moved.
+    fn run(&mut self, name: &str, done: impl Fn(&Window) -> bool) {
+        while !done(&self.window) {
+            self.t_ms += 400;
+            settle(&mut self.window, self.t_ms);
+            assert!(!self.window.host.session().finished(), "{name}: in time");
+        }
+        let date = self.window.host.session().date().expect("a date");
+        let v = self.window.chrome.viewport();
+        let more = format!(
+            ", \"until\": {}, \"moves\": [{}, {}, {}, {}]",
+            date.year * 12 + u32::from(date.month),
+            v.x,
+            v.y,
+            v.w,
+            v.h
+        );
+        self.plan.step(self.part, name, &more, None);
+    }
+
+    /// Quits by the file menu, which saves.
+    fn quit(mut self) -> Held {
+        self.file("quit", Control::Quit);
+        assert!(self.window.chrome.quitting());
+        self.window.host.save().expect("kept");
+        Held::of(&self.window)
+    }
+
+    fn held(&self) -> Held {
+        Held::of(&self.window)
+    }
+
+    fn stops(&self) -> Vec<usize> {
+        let railway = self.window.host.railway();
+        railway.stations.iter().map(|station| station.id).collect()
+    }
+}
+
+/// The window pixel nearest a town, in the view as it is, where a station
+/// would be accepted, or refused.
+fn site(window: &Window, near: [f64; 2], legal: bool) -> (f32, f32) {
+    use rt3play::Ground;
+    let v = window.chrome.viewport();
+    let ground = window.host.ground().expect("ground");
+    (20..v.h - 80)
+        .step_by(6)
+        .flat_map(|y| (200..v.w - 200).step_by(6).map(move |x| (x, y)))
+        .filter_map(|(x, y)| {
+            let at = ground.world(x as f64, y as f64)?;
+            let session = window.host.session();
+            let accepted = session.check_trackside_station(at, 0.0).is_ok();
+            let away = engine::track::distance(at, near);
+            (accepted == legal).then_some((away, ((x + v.x) as f32, (y + v.y) as f32)))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .expect("a site in view")
+        .1
+}
+
+/// Plays the journey, and returns what each process opened and closed with.
+fn journey(size: (u32, u32), costs: bool) -> Option<Vec<(Held, Held)>> {
+    let home = std::env::var_os("RT3_HOME").map(PathBuf::from)?;
+    let kind = if costs { "costs" } else { "sandbox" };
+    let name = format!("{kind}-{}x{}", size.0, size.1);
+    let dir = std::env::temp_dir().join(format!("rt3play-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut plan = Plan::new(&name, size);
+    let mut runs = Vec::new();
+
+    // The first process: two stations and the line between them.
+    let new = if costs { Target::New } else { Target::Sandbox };
+    let mut game = Process::start(&mut plan, &dir, &home, "build", new);
+    let opened = game.held();
+    assert_eq!(opened.orders, 0);
+    assert!(game.window.chrome.briefing_open() && game.window.clock.paused());
+    game.control("start", Control::Start);
+    game.control("station-tool", Control::Tool(Tool::Station));
+    game.control("boston", Control::Focus(0));
+    let towns: Vec<[f64; 2]> = game
+        .window
+        .host
+        .objective_towns()
+        .iter()
+        .map(|town| town.at)
+        .collect();
+    let water = site(&game.window, towns[0], false);
+    game.click("refused-site", water);
+    assert_eq!(game.held(), opened, "a refused site changes nothing");
+    assert!(game.window.chrome.pointer_note_rect().is_some());
+    game.station("boston-station", towns[0]);
+    // With costs the whole line is out of reach: a near town comes first.
+    let second = if costs {
+        let places = game.window.host.session().places();
+        let lowell = places.iter().find(|p| p.name == "Lowell").expect("a town");
+        let at = lowell.at;
+        let (x, y) = game.window.chrome.overview_pixel(at).expect("on the radar");
+        game.click("lowell", (x as f32, y as f32));
+        at
+    } else {
+        game.control("buffalo", Control::Focus(1));
+        towns[1]
+    };
+    game.station("second-station", second);
+    game.control("track-tool", Control::Tool(Tool::Track));
+    game.control("route", Control::Route);
+    assert_eq!(game.held().orders, 3, "{:?}", game.window.host.notice());
+    game.file("save", Control::Save);
+    let closed = game.quit();
+    runs.push((opened, closed));
+
+    // The second: the same railway, and only now the train.
+    let mut game = Process::start(&mut plan, &dir, &home, "buy", Target::Continue);
+    let opened = game.held();
+    assert_eq!(opened, runs[0].1, "what was closed is what is opened");
+    assert!(game.window.clock.paused());
+    game.control("train-tool", Control::Tool(Tool::Train));
+    game.control("buy-train", Control::Buy);
+    let stops = game.stops();
+    game.control("one-stop", Control::AddStop(stops[0]));
+    game.control("refused-dispatch", Control::Dispatch);
+    assert_eq!(game.held().orders, 4, "one stop is no route");
+    game.control("second-stop", Control::AddStop(stops[1]));
+    game.control("dispatch", Control::Dispatch);
+    assert_eq!(game.held().orders, 5);
+    if !costs {
+        assert_eq!(game.held().outcome, "gold in January 1840");
+        assert!(game.window.chrome.result_open());
+        game.control("continue", Control::Continue);
+    }
+    game.control("trains", Control::List(List::Trains));
+    game.control("follow", Control::Follow);
+    let start = game.window.host.train_at().expect("the train");
+    let next = |window: &Window| {
+        let route = window.host.railway().route;
+        route.iter().position(|stop| stop.current)
+    };
+    let stop = next(&game.window);
+    if costs {
+        game.control("very-fast", Control::Speed(Speed::VeryFast));
+        game.run("first-trip", |window| next(window) != stop);
+        // The first line earns what the rest of the railway costs.
+        game.run("earn", |window| {
+            window.host.session().player().cash > 3_300_000.0
+        });
+        game.control("pause", Control::Clock { paused: true });
+        game.control("station-tool", Control::Tool(Tool::Station));
+        game.control("buffalo", Control::Focus(1));
+        game.station("buffalo-station", towns[1]);
+        game.control("track-tool", Control::Tool(Tool::Track));
+        game.control("route", Control::Route);
+        assert_eq!(game.held().orders, 7, "{:?}", game.window.host.notice());
+        game.control("train-tool", Control::Tool(Tool::Train));
+        let stops = game.stops();
+        game.control("first-stop", Control::AddStop(stops[0]));
+        game.control("last-stop", Control::AddStop(stops[2]));
+        game.control("dispatch", Control::Dispatch);
+        assert_eq!(game.held().orders, 8);
+        assert!(game.held().outcome.starts_with("gold in "));
+        game.control("continue", Control::Continue);
+    } else {
+        game.control("run", Control::Clock { paused: false });
+        game.run("moving", |window| {
+            let now = window.host.train_at().expect("the train");
+            engine::track::distance(start, now) > 100.0
+        });
+        game.control("very-fast", Control::Speed(Speed::VeryFast));
+        game.run("first-trip", |window| next(window) != stop);
+        game.control("pause", Control::Clock { paused: true });
+    }
+    let route = game.window.host.railway().route;
+    let closed = game.quit();
+    runs.push((opened, closed));
+
+    // The third: the active route, the tick and the result are back.
+    let game = Process::start(&mut plan, &dir, &home, "return", Target::Continue);
+    let opened = game.held();
+    assert_eq!(opened, runs[1].1);
+    assert_eq!(game.window.host.railway().route, route);
+    let closed = game.quit();
+    assert_eq!(closed, opened, "looking changes nothing");
+    runs.push((opened, closed));
+    plan.write();
+    let _ = std::fs::remove_dir_all(&dir);
+    Some(runs)
+}
+
+#[test]
+fn a_game_with_costs_is_interrupted_before_the_purchase_and_won() {
+    let Some(runs) = journey((800, 600), true) else {
+        eprintln!("RT3_HOME unset; skipping the rehearsal with costs");
+        return;
+    };
+    assert_eq!(interrupted_before_the_purchase(&runs), Ok(()));
+    assert!(runs[2].1.outcome.starts_with("gold in "));
+}
+
+#[test]
+fn a_sandbox_is_interrupted_before_the_purchase_and_won() {
+    let Some(runs) = journey((1280, 960), false) else {
+        eprintln!("RT3_HOME unset; skipping the rehearsal of a sandbox");
+        return;
+    };
+    assert_eq!(interrupted_before_the_purchase(&runs), Ok(()));
+    assert_eq!(runs[1].1.orders, 5);
+    assert_eq!(runs[2].1.outcome, "gold in January 1840");
+}

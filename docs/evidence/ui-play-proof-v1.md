@@ -10,6 +10,10 @@ does not change a milestone claim and does not close
 [#286](https://github.com/diegoami/rt3engine/issues/286). It prepares the
 evidence the owner assesses when they revisit C9.
 
+**Since 2026-12-23** the Windows script replays the interrupted journey instead, with
+the restart before the purchase ([ui-rehearsal-v1.md](ui-rehearsal-v1.md)). What
+follows is the record of 2026-12-20.
+
 ## What was built
 
 - **`rt3play::window::poll`**, one poll of the window: the controls take
