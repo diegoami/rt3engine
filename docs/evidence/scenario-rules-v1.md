@@ -121,6 +121,20 @@ be judged, and it is offered again. *Mexico* has no silver either way.
 **Judged is not within reach.** What a script reached in each offered scenario, with the money
 by year, is in [scenario-plays-v1.md](scenario-plays-v1.md).
 
+**Since version 8** ([money-and-shares-v1.md](money-and-shares-v1.md), #403) a game with costs knows the player's cash,
+shares and net worth, total assets, debt, and the revenue and profit of the year. Every medal of *British Isles*,
+*California Island*, *Mississippi Valley*, *New Beginnings*, *Poland*, *South East Australia* and *Texas Tea* can be judged in
+one. A sandbox has no money and judges them as before. What still cannot be judged with costs:
+
+| Scenario | Not judged | It asks for |
+| --- | --- | --- |
+| *Britain* | gold, silver | average speed; gold also the number of companies |
+| *Germantown* | gold | the number of companies |
+| *Germany*, *Orient Express*, *Tex-Mex* | gold, silver | average speed |
+| *South East USA* | gold | miles of track |
+| *Third Republic* | gold | the highest net worth of all players |
+| *East of Mississippi*, *France*, *Greenland Growing*, *Southern Pacific*, *State of Germany* | every medal | average speed (*East of Mississippi*), territories joined (*State of Germany*), electricity (*France*), seeded land (*Greenland Growing*); *Southern Pacific* was not looked into |
+
 ## Checks
 
 `crates/engine/tests/rules.rs`. Six tests use authored events and need nothing. Three

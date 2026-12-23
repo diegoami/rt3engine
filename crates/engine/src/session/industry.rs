@@ -6,6 +6,8 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::sync::Arc;
 
+use rt3_kit::companies::Line;
+
 use super::Session;
 use crate::freight::{Books, Freight, CELL_UNITS};
 use crate::industry::{
@@ -374,6 +376,7 @@ impl Session {
         industry.profits[0] -= loss;
         self.player.cash += price;
         self.player.revenue -= loss;
+        self.note_line(Line::IndustryProfits, -loss);
         Ok(())
     }
 
@@ -392,6 +395,7 @@ impl Session {
         industry.profits[0] += earned;
         self.player.cash += earned;
         self.player.revenue += earned;
+        self.note_line(Line::IndustryProfits, earned);
     }
 
     pub(super) fn end_industry_year(&mut self) {

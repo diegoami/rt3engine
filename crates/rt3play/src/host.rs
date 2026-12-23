@@ -21,6 +21,7 @@
 //! message area. `rt3play::store` is the sink over a joined checkpoint and
 //! log pair (`rt3ctl`'s `SessionStore`).
 
+mod bank;
 mod cargo;
 mod news;
 mod works;
@@ -38,6 +39,7 @@ use client_core::{ClientCore, Tool, WorldPoint, STATION_HEADING_STEP_DEGREES};
 use engine::carriage::{CargoChoice, Goods};
 use engine::industry::IndustryRefusal;
 use engine::market;
+use engine::money::Deal;
 use engine::session::{
     Place, Refusal as SessionRefusal, Session, SessionOrder, StationPlace, TimedOrder, TrainStatus,
 };
@@ -53,8 +55,10 @@ use std::rc::Rc;
 
 use crate::clock::Speed;
 use crate::goal::{self, Goal};
+pub(crate) use bank::{cents, done};
+
 use crate::railway::{
-    CargoSheet, EngineView, Railway, RightsView, StationView, StopView, TrainView,
+    BankPage, CargoSheet, EngineView, Railway, RightsView, StationView, StopView, TrainView,
 };
 use crate::skin::Skin;
 use crate::{
@@ -266,6 +270,9 @@ pub struct SessionHost {
     wanted: Option<i32>,
     /// Whether the ledger is open in the window.
     ledger: bool,
+    /// The page of the company's or the player's money that is open, and the deal asked
+    /// about.
+    bank: (Option<BankPage>, Option<Deal>),
     /// The borders on the ground: the map's, which do not change.
     borders: Vec<[WorldPoint; 2]>,
     /// What the player does with industry, and the clicks that are for it.
@@ -543,6 +550,7 @@ impl SessionHost {
             goal: RefCell::new(None),
             wanted: None,
             ledger: false,
+            bank: (None, None),
             borders,
             dealing: works::Dealing::default(),
             works_clicks: ClickRecogniser::default(),
@@ -2041,6 +2049,9 @@ impl SessionHost {
             choice: self.choice_view(),
             takes: self.takes(),
             ledger: self.ledger_rows(),
+            money: session.has_money(),
+            bank: self.bank_view(),
+            deal: self.deal_card(),
             rights: self.rights_for_sale(),
             wanted: self.wanted,
             cash: money(session.player().cash),
@@ -2754,6 +2765,7 @@ impl SessionHost {
             SessionOrder::BuildIndustry { .. } => "built an industry".to_string(),
             SessionOrder::SellIndustry { .. } => "sold an industry".to_string(),
             SessionOrder::AnswerChoice { .. } => "answered a question".to_string(),
+            SessionOrder::Deal(deal) => lower(bank::done(*deal)),
             SessionOrder::RemoveLastBuild => "undid the last build".to_string(),
             SessionOrder::SetHorizon { .. } => "set the horizon".to_string(),
         };

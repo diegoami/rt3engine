@@ -108,6 +108,8 @@ pub fn poll(
     chrome.set_tool(host.core().tool());
     chrome.set_activity(&host.tool_panel());
     host.read_ledger(chrome.wants_ledger());
+    let (page, deal) = chrome.wants_bank();
+    host.read_bank(page, deal);
     chrome.set_railway(host.railway(), host.inspected());
     let mut state = host.chrome_state(clock.paused());
     state.speed = clock.speed();

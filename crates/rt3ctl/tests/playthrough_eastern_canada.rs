@@ -242,6 +242,7 @@ fn a_medal_that_cannot_be_judged_is_named_and_an_older_game_has_no_rules() {
         assert_eq!(boot.remove("market"), Some(json!(1)));
         assert_eq!(boot.remove("events"), Some(json!(1)));
         assert_eq!(boot.remove("express"), Some(json!(1)));
+        assert_eq!(boot.remove("money").is_some(), costs);
         match rules {
             Some(version) => boot.insert("rules".to_string(), json!(version)),
             None => boot.remove("rules"),
@@ -269,6 +270,7 @@ fn before_freight(pair: &Pair, digest: &str) {
     boot.remove("market");
     boot.remove("events");
     boot.remove("express");
+    boot.remove("money");
     boot.insert("rules".to_string(), json!(2));
     old["state_sha256"] = json!(digest);
     let mut text = serde_json::to_string_pretty(&old).expect("JSON");
@@ -325,6 +327,7 @@ fn before_trains(pair: &Pair, digest: &str) {
     boot.remove("market");
     boot.remove("events");
     boot.remove("express");
+    boot.remove("money");
     boot.insert("rules".to_string(), json!(3));
     old["state_sha256"] = json!(digest);
     let mut text = serde_json::to_string_pretty(&old).expect("JSON");
@@ -454,6 +457,7 @@ fn before_territories(pair: &Pair, digest: &str) {
     boot.remove("market");
     boot.remove("events");
     boot.remove("express");
+    boot.remove("money");
     boot.insert("trains".to_string(), json!(1));
     boot.insert("rules".to_string(), json!(3));
     old["state_sha256"] = json!(digest);
@@ -536,6 +540,7 @@ fn a_game_made_with_the_first_several_trains_keeps_its_digests() {
     boot.remove("market");
     boot.remove("events");
     boot.remove("express");
+    boot.remove("money");
     old["state_sha256"] = json!("797ebcc4f821b1f87e644202b120932a7f26eaeb991e22bc9abfa84446929f6d");
     let mut text = serde_json::to_string_pretty(&old).expect("JSON");
     text.push('\n');
@@ -575,6 +580,7 @@ fn before_industry(pair: &Pair, digest: &str) {
     boot.remove("market");
     boot.remove("events");
     boot.remove("express");
+    boot.remove("money");
     boot.insert("rules".to_string(), json!(4));
     old["state_sha256"] = json!(digest);
     let mut text = serde_json::to_string_pretty(&old).expect("JSON");
@@ -752,6 +758,7 @@ fn before_the_market(pair: &Pair, digest: &str) {
     assert_eq!(boot.remove("market"), Some(json!(1)));
     assert_eq!(boot.remove("events"), Some(json!(1)));
     assert_eq!(boot.remove("express"), Some(json!(1)));
+    boot.remove("money");
     assert_eq!(boot.get("industry"), Some(&json!(1)));
     boot.insert("rules".to_string(), json!(5));
     old["state_sha256"] = json!(digest);
@@ -823,6 +830,7 @@ fn before_events(pair: &Pair, digest: &str) {
     let boot = old["boot"].as_object_mut().expect("boot");
     boot.remove("events");
     boot.remove("express");
+    boot.remove("money");
     boot.insert("rules".to_string(), json!(5));
     assert_eq!(boot.get("market"), Some(&json!(1)));
     old["state_sha256"] = json!(digest);
@@ -958,6 +966,7 @@ fn before_express(pair: &Pair, digest: &str) {
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
     boot.remove("express");
+    boot.remove("money");
     boot.insert("rules".to_string(), json!(6));
     assert_eq!(boot.get("events"), Some(&json!(1)));
     old["state_sha256"] = json!(digest);
@@ -1024,4 +1033,139 @@ fn a_game_made_before_express_carries_goods_alone_and_keeps_its_digests() {
         let resumed = pair.run(&["resume", "--json"]);
         assert_eq!(resumed["state_sha256"], end, "{map}");
     }
+}
+
+/// Makes a new pair one of the version with passengers and mail, before bonds, shares
+/// and the player's own money (#403).
+fn before_money(pair: &Pair, digest: &str) {
+    let path = &pair.files()[0];
+    let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
+    let boot = old["boot"].as_object_mut().expect("boot");
+    boot.remove("money");
+    boot.insert("rules".to_string(), json!(7));
+    assert_eq!(boot.get("express"), Some(&json!(1)));
+    old["state_sha256"] = json!(digest);
+    let mut text = serde_json::to_string_pretty(&old).expect("JSON");
+    text.push('\n');
+    fs::write(path, text).expect("write");
+}
+
+/// Two games as the version before bonds and shares made them, over two years' ends:
+/// *Texas Tea* with costs, an industry and passengers, whose gold is not judged, and
+/// *Germantown* as a sandbox. The digests are that version's own.
+#[test]
+fn a_game_made_before_money_borrows_nothing_and_keeps_its_digests() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the game made before bonds and shares");
+        return;
+    };
+    let games = [
+        (
+            "Texas Tea",
+            true,
+            ["Dallas", "Waco"],
+            "Consolidation Loco",
+            "d2ebf2859ef82a496b9c379cc0c9144157ae79083547c999beec347180171ca4",
+            "e7ff28c7327dd8d88674256888fa0c38e1a2af999324e3939ee0dde5842d2b22",
+        ),
+        (
+            "Germantown",
+            false,
+            ["Columbus", "Cincinnati"],
+            "Norris Loco",
+            "bc028cbfdd85975ebede18d8379f0eb8ab2618c4ce5a206de50ca82d6469e527",
+            "01e9c5253217bae392a1e32ac618ebff6177b281a0a276b53ce82de05952e344",
+        ),
+    ];
+    for (map, costs, cities, engine, start, end) in games {
+        let pair = Pair::new(&home, &format!("before-money-{costs}"));
+        let mut args = vec!["init", "--map", map, "--months", "500", "--seed", "7"];
+        if costs {
+            args.push("--costs");
+        }
+        pair.run(&args);
+        before_money(&pair, start);
+        let begun = pair.run(&["resume", "--json"]);
+        assert_eq!(begun["state_sha256"], start, "{map}");
+        pair.settle();
+        let order = |order: Value| pair.run(&["order", "--order", &order.to_string()]);
+        for city in cities {
+            let at = site(&pair.open(), city);
+            order(json!({"build-trackside-station": {"at": at, "heading": 0.0}}));
+        }
+        pair.run(&["route", "--from", "1", "--to", "2"]);
+        let session = pair.open();
+        let ids: Vec<usize> = session.built_stations().iter().map(|s| s.id).collect();
+        order(json!({"buy-train": {"locomotive": engine, "cars": ["Boxcar", "Boxcar"]}}));
+        order(
+            json!({"assign-schedule": {"train": 1, "stops": [ids[0], ids[1]], "dwell_ticks": 5}}),
+        );
+        if costs {
+            let price = |one: &engine::session::IndustryView| one.price.unwrap_or(i64::MAX);
+            let industries = session.industries().into_iter();
+            let cheap = industries.min_by_key(price).expect("an industry");
+            order(json!({"buy-industry": {"works": cheap.works}}));
+        }
+        pair.step(800);
+        let resumed = pair.run(&["resume", "--json"]);
+        assert_eq!(resumed["state_sha256"], end, "{map}");
+    }
+}
+
+/// *Texas Tea* with a bond open, new shares out and a share deal made, over two years'
+/// ends: what is refused leaves the pair as it was, and a pair opened again and replayed
+/// goes on as the one that was never closed.
+#[test]
+fn open_bonds_and_shares_are_kept_in_the_pair_and_replayed() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the bonds and shares of a pair");
+        return;
+    };
+    let pair = Pair::new(&home, "money");
+    let map = "Texas Tea";
+    let started = pair.run(&[
+        "init", "--map", map, "--months", "500", "--seed", "7", "--costs",
+    ]);
+    assert_eq!(
+        started["not_judged"],
+        json!([]),
+        "its gold asks for net worth"
+    );
+    pair.settle();
+    let order = |order: Value| pair.run(&["order", "--order", &order.to_string()]);
+    order(json!({"issue-bond": {}}));
+    order(json!({"issue-shares": {}}));
+    order(json!({"set-dividend": {"cents": 60}}));
+    order(json!({"sell-shares": {"shares": 1_000}}));
+    let files = pair.files().map(|file| fs::read(file).expect("read"));
+    // The credit of a company with one bond and no year behind it is too low for another.
+    let bond = json!({"issue-bond": {}}).to_string();
+    let refused = pair.output(&["order", "--order", &bond]);
+    assert!(!refused.status.success());
+    let said = String::from_utf8_lossy(&refused.stderr).into_owned();
+    assert!(said.contains("MoneyRefused"), "{said}");
+    assert_eq!(
+        pair.files().map(|file| fs::read(file).expect("read")),
+        files
+    );
+
+    let mut whole = pair.open();
+    pair.step(300);
+    order(json!({"repay-bond": {"bond": 0}}));
+    pair.step(500);
+    let resumed = pair.run(&["resume", "--json"]);
+    let money = resumed["money"].as_object().expect("its money");
+    assert!(!money.is_empty());
+    let kept = pair.open();
+    assert_eq!(kept.books().expect("books").bonds.len(), 0);
+    assert_eq!(kept.purse().expect("a purse").shares, 1_000);
+    // The same orders in one go, answers to the map's questions among them.
+    let made = whole.orders().len();
+    for timed in &kept.orders()[made..] {
+        whole.step_ticks(timed.at_tick - whole.tick());
+        whole.apply(timed.order.clone()).expect("as before");
+    }
+    whole.step_ticks(kept.tick() - whole.tick());
+    assert_eq!(whole.state_digest(), kept.state_digest());
+    assert_eq!(whole.purse(), kept.purse());
 }

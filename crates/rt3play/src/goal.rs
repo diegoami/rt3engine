@@ -64,6 +64,8 @@ pub enum What {
     Revenue(i64),
     Profit(i64),
     IndustryProfit(i64),
+    /// The player's own cash and shares.
+    NetWorth(i64),
     Loads {
         count: i64,
         now: i64,
@@ -317,8 +319,12 @@ pub fn goal(session: &Session) -> Option<Goal> {
             lines => format!("{words}: {lines}"),
         })
         .collect();
-    let unjudged = (!unjudged.is_empty())
-        .then(|| format!("{} cannot be won in this version.", unjudged.join(" and ")));
+    let unjudged = (!unjudged.is_empty()).then(|| {
+        // A sandbox has no money, which some medals ask for.
+        let sandbox = session.prices().is_none();
+        let here = if sandbox { "game" } else { "version" };
+        format!("{} cannot be won in this {here}.", unjudged.join(" and "))
+    });
     let mut cities: Vec<String> = Vec::new();
     for name in within.iter().flat_map(|(towns, _)| towns) {
         if !cities.contains(name) {
@@ -568,6 +574,10 @@ fn sum(one: &Standing, session: &Session, counts: bool) -> Option<Sum> {
         Measure::CompanyRevenue(_) => money("revenue", What::Revenue(target)),
         Measure::CompanyProfit(_) => money("profit", What::Profit(target)),
         Measure::CompanyIndustryProfit(_) => money("industry profit", What::IndustryProfit(target)),
+        Measure::PlayerNetWorth => Sum {
+            order: format!("Be worth {} yourself, in cash and shares", dollars(target)),
+            ..money("fortune of your own", What::NetWorth(target))
+        },
         _ => return None,
     })
 }

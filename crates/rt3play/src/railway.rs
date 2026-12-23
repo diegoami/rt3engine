@@ -4,6 +4,7 @@
 
 use client_core::WorldPoint;
 use engine::carriage::CargoChoice;
+use engine::money::Deal;
 
 /// A station the player can list, inspect and send a train to.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -130,6 +131,43 @@ pub struct LedgerRow {
     pub dollars: String,
 }
 
+/// A page of the company's money, or of the player's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum BankPage {
+    Company,
+    Bonds,
+    Shares,
+    Dividend,
+    /// The stock market, where the player deals with their own money.
+    Exchange,
+}
+
+/// What a button of such a page leads to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    Page(BankPage),
+    /// The question about a deal.
+    Deal(Deal),
+}
+
+/// A page: what there is and how much, what to say of it, and its buttons.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BankView {
+    pub title: String,
+    pub rows: Vec<[String; 2]>,
+    pub words: Vec<String>,
+    pub steps: Vec<(Step, String)>,
+}
+
+/// The question before a deal, or why there is none.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DealCard {
+    pub title: String,
+    pub lines: Vec<String>,
+    /// The word on the button that does it; `None` for a deal that cannot be made.
+    pub word: Option<String>,
+}
+
 /// The railway as the window shows it.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Railway {
@@ -173,6 +211,11 @@ pub struct Railway {
     pub choice: Option<ChoiceView>,
     pub takes: Option<String>,
     pub ledger: Vec<LedgerRow>,
+    /// Whether the company has bonds and shares in this game, and the player money; the
+    /// page of it that is open, and the question about a deal.
+    pub money: bool,
+    pub bank: Option<BankView>,
+    pub deal: Option<DealCard>,
     /// The rights the company can buy, and the territory something was refused in
     /// for want of them, while the tool that wanted it is chosen.
     pub rights: Vec<RightsView>,

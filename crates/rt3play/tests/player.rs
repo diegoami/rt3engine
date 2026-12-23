@@ -5,6 +5,7 @@
 
 mod common;
 use common::*;
+use engine::money::Deal;
 use engine::prices::{LocomotivePrice, Prices};
 use engine::session::{Medal, Outcome, Place, Session, SessionOrder};
 use rt3_kit::events::kind::Period;
@@ -79,7 +80,7 @@ fn three_scenarios_end_as_the_record_says() {
     };
     assert!(gold(canada.outcome), "{}", canada.outcome.describe());
     println!("{} {:?}", canada.outcome.describe(), canada.years.last());
-    assert_eq!(canada.outcome.describe(), "gold in July 1895");
+    assert_eq!(canada.outcome.describe(), "gold in June 1896");
     // The map asks once on the way, and is answered (#397).
     let answers = canada.orders().iter();
     let answers = answers.filter(|one| matches!(one.order, SessionOrder::AnswerChoice { .. }));
@@ -91,9 +92,20 @@ fn three_scenarios_end_as_the_record_says() {
             assert_eq!(cars.len(), 4);
         }
     }
-    // It wins in its third year (#399), so it has bought few works by then.
-    assert_eq!(canada.session.industries_owned(), 7);
+    // It wins in its fourth year, so it has bought few works by then.
+    assert_eq!(canada.session.industries_owned(), 3);
     assert!(canada.session.industry_profit(false) > Some(0.0));
+    // It borrowed for its lines and put its own money into the company (#403).
+    let deals = |wanted: fn(&Deal) -> bool| {
+        let orders = canada.orders().iter();
+        let deals =
+            orders.filter(|one| matches!(&one.order, SessionOrder::Deal(deal) if wanted(deal)));
+        deals.count()
+    };
+    assert!(deals(|deal| matches!(deal, Deal::IssueBond)) >= 2);
+    assert!(deals(|deal| matches!(deal, Deal::BuyShares(_))) >= 1);
+    assert_eq!(deals(|deal| matches!(deal, Deal::IssueShares)), 0);
+    assert!(canada.session.purse().expect("a purse").cash >= 0);
     // Passengers and mail paid most of it (#399).
     let last = canada.years.last().expect("a year");
     assert!(last.express > 0.5 * last.revenue, "{last:?}");
@@ -104,7 +116,7 @@ fn three_scenarios_end_as_the_record_says() {
 
     // Its gold asks for $5M that industry earned.
     let coast = play(&home, "East Coast, USA", 7, &window).expect("a play");
-    assert_eq!(coast.outcome.describe(), "gold in December 1838");
+    assert_eq!(coast.outcome.describe(), "gold in January 1839");
     assert!(coast.session.industries_owned() > 10);
     assert!(coast.session.industry_profit(false) > Some(1_000_000.0));
 

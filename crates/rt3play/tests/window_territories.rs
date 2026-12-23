@@ -6,11 +6,13 @@
 mod common;
 use client_core::Tool;
 use common::*;
+use engine::money::Deal;
 use engine::prices::Prices;
 use engine::session::{Session, SessionOrder};
 use engine::territory::{Territories, Territory};
 use engine::track::distance;
 use rt3play::chrome::{Control, List, Rect};
+use rt3play::railway::BankPage;
 
 const FAR: i32 = 2;
 
@@ -303,6 +305,21 @@ fn texas_tea_sells_the_rights_in_mexico() {
     window.click_control(Control::View(rt3play::Projection::ThreeD), 250);
     window.click_control(Control::Camera(rt3play::chrome::Camera::ZoomIn), 260);
 
+    // The rights take nearly all that the company starts with (#403): the line needs a
+    // bond and new shares beside it.
+    let company = Control::Bank(BankPage::Company);
+    for (page, deal) in [
+        (BankPage::Bonds, Deal::IssueBond),
+        (BankPage::Shares, Deal::IssueShares),
+        (BankPage::Shares, Deal::IssueShares),
+    ] {
+        window.click_control(company, 262);
+        window.click_control(Control::TurnTo(page), 263);
+        window.click_control(Control::AskDeal(deal), 264);
+        window.click_control(Control::MakeDeal, 265);
+    }
+    window.click_control(Control::CloseBank, 266);
+
     // Monterrey lies behind a ridge: look down on it.
     for t in [270, 280] {
         window.click_control(Control::Camera(rt3play::chrome::Camera::Raise), t);
@@ -315,7 +332,7 @@ fn texas_tea_sells_the_rights_in_mexico() {
     let remedy = said.next.expect("a remedy");
     assert_eq!(remedy, "They cost $1,000K: click Rights.");
     window.click(site, 500);
-    assert_eq!(window.host.orders().len(), 0);
+    assert_eq!(window.host.orders().len(), 3, "the deals alone");
     shot(&mut window, "refused");
     window.click_control(Control::AskRights(2), 600);
     settle(&mut window, 700);
@@ -356,7 +373,15 @@ fn texas_tea_sells_the_rights_in_mexico() {
     window.click_control(Control::AddStop(ids[0]), 3_400);
     window.click_control(Control::AddStop(ids[1]), 3_500);
     window.click_control(Control::Dispatch, 3_600);
-    window.host.advance(360 * 8);
+    // The clock stops where there is news: the rights are written off, so a share falls
+    // to a few dollars and the broker calls.
+    let end = window.host.session().tick() + 360 * 8;
+    while window.host.session().tick() < end {
+        let left = end - window.host.session().tick();
+        window.host.advance(left);
+        settle(&mut window, 3_650);
+        window.read_on(3_660);
+    }
     window.click_control(Control::Tool(Tool::Select), 3_700);
     window.click_control(Control::Camera(rt3play::chrome::Camera::ZoomOut), 3_800);
     window.click_control(Control::Camera(rt3play::chrome::Camera::ZoomOut), 3_900);

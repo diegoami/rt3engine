@@ -115,8 +115,8 @@ Fees, all booked under *Misc. costs*:
 
 The 5 % and 2 % agree with the frames in the *GermanTown* and *Texas Tea*
 guides ($1,756K net of 42,000 shares at $44; $490K net of a $500K bond). A
-bond runs 30 years in the AI's calls, and is repaid without a fee at the end of
-its due year. Its rate is prime + (10 − credit rating) / 100 (`0x00427540`).
+bond runs 30 years in the AI's calls, and is repaid without a fee as its due year
+**begins** (corrected by #403: `0x00425bc0` compares with the new year). Its rate is prime + (10 − credit rating) / 100 (`0x00427540`).
 
 At the end of a year, when the share price is above $100, `0x00425bc0` splits
 the stock by price / 50.
@@ -234,11 +234,9 @@ negative, monthly (`0x00476560`), after the salary and the dividends.
 
 ## Open
 
-- The credit rating (`0x00425320`) and the overhead formula (`0x00425bc0`:
-  a square root of recent revenue and profit) are located, not decoded. No
-  dividend limit (`0x00426260`) is implemented.
-- What the difficulty factor in the monthly charges is for each level
-  (`0x00424100`), and the labels of the effect entries.
+- The credit rating, the overhead, the salary, the dividend's limit and the levels of
+  difficulty are read since #403: [money-and-shares-v1.md](money-and-shares-v1.md).
+- The labels of the effect entries.
 - Where income tax of any kind would be: none is booked by the monthly and
   yearly passes.
 - Fields not named above, among them `+0x34b`, `+0xd31` and `+0xd57`.

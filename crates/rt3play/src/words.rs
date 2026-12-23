@@ -2,6 +2,7 @@
 //! player can act on, and what to do about it (P3; declared wording).
 
 use engine::industry::IndustryRefusal;
+use engine::money::MoneyRefusal;
 use engine::session::{
     BuyRefusal, CargoRefusal, ChoiceRefusal, DispatchRefusal, Refusal, UndoRefusal,
 };
@@ -140,6 +141,7 @@ pub(crate) fn refusal(refusal: &Refusal) -> Words {
         Refusal::Buy(_) => ("That train cannot be bought", ""),
         Refusal::Access(reason) => return access(reason),
         Refusal::Industry(reason) => return industry(reason),
+        Refusal::Money(reason) => return deal(reason),
         Refusal::Choice(ChoiceRefusal::Open { .. }) => (
             "You are asked something",
             "Answer it first: the clock waits for you.",
@@ -188,6 +190,97 @@ fn access(refusal: &AccessRefusal) -> Words {
         ),
     };
     (reason, remedy)
+}
+
+/// Why a deal with bonds or shares is refused, and what to do about it.
+pub(crate) fn deal(refusal: &MoneyRefusal) -> Words {
+    let sum = |sum: i64| crate::host::money(sum as f64);
+    said(match refusal {
+        MoneyRefusal::NotInThisGame => ("This game has no bonds or shares", "New games have."),
+        MoneyRefusal::Barred => (
+            "This scenario does not allow it",
+            "Earn with trains and industry instead.",
+        ),
+        MoneyRefusal::ManyBonds => (
+            "The company has twenty bonds, and no more are given",
+            "Repay one first.",
+        ),
+        MoneyRefusal::PoorCredit { rating } => {
+            return (
+                format!("Nobody lends to the company: its credit is {rating} of 10"),
+                "It takes 5. Steady earnings, more shares and less debt raise it.".to_string(),
+            )
+        }
+        MoneyRefusal::NoSuchBond => ("There is no such bond", ""),
+        MoneyRefusal::CompanyShort(short) => {
+            return (
+                format!(
+                    "It costs {}, and the company has {}",
+                    sum(short.cost),
+                    sum(short.cash)
+                ),
+                "Let a train earn first.".to_string(),
+            )
+        }
+        MoneyRefusal::WeakPrice { price } => {
+            return (
+                format!("Nobody sells shares that bring only ${price}"),
+                "It takes $5. Earn more, and the price rises.".to_string(),
+            )
+        }
+        MoneyRefusal::IssuedTwice => (
+            "The company sold new shares twice within a year",
+            "Wait until a year has gone since the first of them.",
+        ),
+        MoneyRefusal::NonePublic => ("Nobody else has any shares", "They are all yours."),
+        MoneyRefusal::LastShares => ("The last shares cannot be bought back", ""),
+        MoneyRefusal::HighDividend { most } => {
+            return (
+                format!(
+                    "The board allows {} a share at most",
+                    crate::host::cents(*most)
+                ),
+                "It looks at the profit, the cash and the price of the shares.".to_string(),
+            )
+        }
+        MoneyRefusal::BankruptBefore { until } => {
+            return (
+                "The company was bankrupt not long ago".to_string(),
+                format!("It can be again from {until} on."),
+            )
+        }
+        MoneyRefusal::NoLosses => (
+            "No judge allows it yet",
+            "It takes two whole years of losses, one after the other.",
+        ),
+        MoneyRefusal::BadLot { most } => {
+            return (
+                "Shares change hands by the thousand".to_string(),
+                format!("Take {most} at most at once."),
+            )
+        }
+        MoneyRefusal::NoneHeld => ("You have no shares to sell", "Buy some first."),
+        MoneyRefusal::PlayerShort(short) => {
+            return (
+                format!(
+                    "They cost {}, and you can spend {}",
+                    sum(short.cost),
+                    sum(short.cash.max(0))
+                ),
+                "Your salary and dividends add to it, and so does a better price.".to_string(),
+            )
+        }
+        MoneyRefusal::MarginBarred(short) => {
+            return (
+                format!(
+                    "They cost {}, and you have {}",
+                    sum(short.cost),
+                    sum(short.cash)
+                ),
+                "This scenario lets nobody buy with borrowed money.".to_string(),
+            )
+        }
+    })
 }
 
 /// Why an industry is not bought, built or sold, and what to do about it.

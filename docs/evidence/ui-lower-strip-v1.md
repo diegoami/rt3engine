@@ -40,6 +40,9 @@ the rest to the world above and leaves the strip's right end plain.
   and the cargo editor (E8) and the ledger. Both work since #399 in games with
   passengers and mail, at their own places ([express-v1.md](express-v1.md)).
 
+**Company detail** (2035) and **stock** (2014) work since #403 in new games with costs beside *Go West!*
+([money-and-shares-v1.md](money-and-shares-v1.md)); elsewhere they stay dimmed.
+
 ## Checks
 
 The window tests drive pointer polls at the drawn controls and read the frame

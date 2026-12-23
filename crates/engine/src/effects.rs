@@ -123,6 +123,17 @@ impl Standing {
             .max(0.01)
     }
 
+    /// What is added where a thing is not multiplied (`0x00436710`): the sums of the game
+    /// and the player, and the company's where it `concerns` it.
+    pub fn sum(&self, key: &str, company: bool) -> i32 {
+        let own = |place: &Place| matches!(place.0, 0 | 2) || (company && place.0 == 1);
+        let sums = self
+            .sums
+            .iter()
+            .filter(|((one, at), _)| one == key && own(at));
+        sums.map(|(_, sum)| *sum).fold(0, i32::saturating_add)
+    }
+
     /// The sums of the game, its company and its player, by their names.
     pub(crate) fn sums(&self) -> impl Iterator<Item = (&str, Place, i32)> {
         let all = self.sums.iter();
@@ -202,6 +213,7 @@ fn belongings(what: Belongings) -> &'static str {
 pub fn has(action: Action) -> bool {
     match action {
         Action::CompanyCash
+        | Action::PlayerCash
         | Action::TerritoryAccess
         | Action::Win(_)
         | Action::Lose
@@ -238,6 +250,10 @@ pub fn has(action: Action) -> bool {
                 | "factory-production"
                 | "farm-mine-production"
                 | "territory-access-cost"
+                | "stock-price"
+                | "credit-rating"
+                | "prime-rate"
+                | "company-overhead"
                 | "steam-available"
                 | "diesel-available"
                 | "electric-available"

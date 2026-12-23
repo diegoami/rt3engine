@@ -46,13 +46,13 @@ open.
 | Medal rules from the map's events | 41 | P L S K O G | used by every map, *Go West!* too since #388 ([scenario-rules-v1.md](evidence/scenario-rules-v1.md)); a medal that needs a row below without S is named as not judged | `rt3_kit::events`, `engine::rules`, `rt3play::goal` | 10b-1 |
 | Cities connected | 26 | P L S K O G | what a station covers is declared; track, stations and companies a map starts with are not loaded | `engine::session` | 10b-1 |
 | Scenario variables | 17 | P L S K O G | nothing known | `engine::rules` | 10b-1 |
-| Choices, news, status lines and effects | 41 | P L S K O G | effects on what is not built: persons' money, loans, fuel, overhead, power, breakdowns, damage to track. All is shown and asked, and effects on cash, prices, output, costs, speed, sale, rights, variables and new buildings are applied ([scenario-effects-v1.md](evidence/scenario-effects-v1.md)) | `engine::effects`, `engine::rules`, `rt3play::news` | 10b-1 |
-| Book value, cash, accounts | 14 | P L S K O G | income by line, bonds. The ledger's button shows what each year's cargo brought (#399). Industry counts since #393 ([company-accounts-v1.md](evidence/company-accounts-v1.md)) | `engine::session::Assets`, `engine::prices` | 10b-2 |
+| Choices, news, status lines and effects | 41 | P L S K O G | effects on what is not built: fuel, power, breakdowns, damage to track. All is shown and asked, and effects on cash, the player's too, shares, credit, interest, overhead, prices, output, costs, speed, sale, rights, variables and new buildings are applied ([scenario-effects-v1.md](evidence/scenario-effects-v1.md)) | `engine::effects`, `engine::rules`, `rt3play::news` | 10b-1 |
+| Book value, cash, accounts | 14 | P L S K O G | fuel. The ledger shows what each year's cargo brought and each line of costs, and bonds count (#399, #403). Industry counts since #393 ([company-accounts-v1.md](evidence/company-accounts-v1.md)) | `engine::session::Assets`, `engine::prices` | 10b-2 |
 | Loads hauled, by cargo | 13 | P L S K O G | nothing known. Passengers, mail and troops travel since #399 ([express-v1.md](evidence/express-v1.md)). A train takes on, carries and is paid for freight by the original's rules, and its loads are counted ([train-cargo-v1.md](evidence/train-cargo-v1.md)); *Go West!* keeps its fares. The company owns several trains that wait for each other ([several-trains-v1.md](evidence/several-trains-v1.md)) | `engine::carriage`, `engine::session`, `engine::freight`, `rt3_kit::recipes`, `trade` | 10b-3 |
 | Average speed | 5 | P | load-miles and speeds, with cargo | none | 10b-3 |
 | Territories and access | 12 | P L S K O G | track pieces by territory and territories connected; other companies' rights. Rights are asked for, bought and given by events, and loads are counted by territory ([territory-rules-v1.md](evidence/territory-rules-v1.md)) | `engine::territory`, `rt3_kit::territories` | 10b-4 |
 | Industry ownership and profit | 12 | P L S K O G | upgrades for money, hotels and post offices, towns that grow and shrink. Industry is bought, built and sold, and earns and is judged ([industry-ownership-v1.md](evidence/industry-ownership-v1.md)) | `engine::industry`, `engine::session`, `engine::freight`, `rt3_kit::recipes`, `trade` | 10b-5 |
-| Personal net worth and shares | 12 | P | the chairman's money, share price, trading | `rt3_kit::players`, `companies` | 10b-6 |
+| Personal net worth and shares | 12 | P L S K O G | *highest of all players*, other companies' shares, short selling, mergers, the end of a bad company. The rest works in new games with costs beside *Go West!* ([money-and-shares-v1.md](evidence/money-and-shares-v1.md)) | `engine::money`, `rt3_kit::companies`, `rt3_kit::money` | 10b-6 |
 | Other companies and control | 4 | P *S* | rivals that build, own and can disappear | `engine::company` (idle competitor) | 10b-7 |
 | Bridges and tunnels | not a medal test | P L S K O G | bridges over water are built, priced and drawn ([bridges-v1.md](evidence/bridges-v1.md)); stone, steel and double track, rivers above sea level, dry valleys, tunnels and overpasses are not ([rules](evidence/track-laying-rules-v1.md), [structures](evidence/track-structures-v1.md)) | `engine::bridge`, `rt3_kit::rail` | done for water (#377); the rest is the owner's choice |
 
@@ -83,14 +83,19 @@ alone; now 22 of 25 end with a medal: *Spanish Mainline* and *East Coast USA* co
 won bronze, or silver with other seeds. *Spanish Mainline*, *Japan Trembles*, *Pacific NW* and *Orient Express*
 are lost with seed 7 ([that version](evidence/scenario-plays-v1.md#news-choices-and-what-events-do)).
 
-What would open most now is **personal money and shares** (10b-6): twelve scenarios' better medals ask
-for it, *Texas Tea*'s gold among them.
-
 **Since #399** passengers, mail and troops travel: 24 of 27 end with a medal, fourteen with gold. *Russia* is offered
 and won with gold, as are *Central Pacific*, *East Coast USA*, *Italy* and *Spanish Mainline*. *Pacific NW*,
 *Japan Trembles* and *South East Australia* are lost with seed 7
-([the present version](evidence/scenario-plays-v1.md#the-present-version-passengers-mail-and-troops)). They were 42 to 77 % of
+([that version](evidence/scenario-plays-v1.md#passengers-mail-and-troops)). They were 42 to 77 % of
 what trains earned in two railways of the original, and are 13 to 92 % here.
+
+**Since #403** there are bonds, shares and the player's own money, each map starts with its own founding, and overhead
+and a salary are charged: 25 of 28 end with a medal, seventeen with gold. *Texas Tea*, *British Isles* and *Mississippi
+Valley* are won with gold, *Third Republic* is offered and won with silver, and the same three as before are lost
+([the present version](evidence/scenario-plays-v1.md#the-present-version-bonds-shares-and-the-players-own-money)).
+
+What would open most now is **average speed**: gold of *Britain*, *Germany*, *Orient Express*, *Tex-Mex* and *East of
+Mississippi* asks for it.
 
 ## An order that opens scenarios
 
@@ -110,6 +115,7 @@ an event's effect can still be in the way.
 | 10b-5 | industry | Argentina Opens Up, Chicago to New York, East Coast USA, France, Germany, Ireland, Mexico, Spanish Mainline | 26 |
 | | *so far (#393):* industry | *Argentina Opens Up, Chicago to New York, East Coast USA, Ireland, Spanish Mainline; Mexico can be judged and is not offered. France and Germany ask for more* | *19* |
 | 10b-6 | personal money and shares | California Island, East of Mississippi, Mississippi Valley, New Beginnings, Orient Express, Poland, South East Australia, State of Germany, Tex-Mex, **Texas Tea**, Third Republic | 37 |
+| | *so far (#403):* bonds, shares and own money | *California Island, Mississippi Valley, New Beginnings, Poland, South East Australia, Texas Tea, and British Isles of the last step. The other five ask for more: average speed, territories joined, the highest of all players* | *26* |
 | 10b-7 | rivals | Britain, British Isles, Coast to Coast, **Germantown** | 41 |
 
 ## Proposed first tasks

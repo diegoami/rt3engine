@@ -1,0 +1,329 @@
+//! Bonds, shares and the player's own money (#403,
+//! `docs/evidence/money-and-shares-v1.md`): what a game with them starts with, the
+//! player's purse, and why a deal is refused. The company's formulas are the original's
+//! as [`rt3_kit::companies::Finance`] has them; what a session does with them is in
+//! `session/money.rs`.
+
+use std::fmt::Write;
+
+use rt3_kit::companies::{earned_on_cash, Finance, Founding};
+pub use rt3_kit::money::Bars;
+
+use crate::prices::Shortfall;
+
+/// The version of these rules a new game is started with.
+pub const MONEY_VERSION: u32 = 1;
+
+/// A player buys and sells shares by the thousand.
+pub const LOT: i64 = 1_000;
+/// What a broker takes of a trade (`0x00477110`, `0x00476460`).
+pub const COMMISSION: f64 = 0.02;
+/// How long a bankruptcy keeps another away, in years.
+pub const BETWEEN_BANKRUPTCIES: i32 = 5;
+
+/// What the money of a new game starts with: a boot input.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Opening {
+    /// The player's cash before a company is founded.
+    pub cash: i64,
+    /// The company the map has them run and their shares of it, or `None` where they
+    /// found one.
+    pub company: Option<(Finance, i64)>,
+    pub bars: Bars,
+}
+
+impl From<rt3_kit::money::Start> for Opening {
+    fn from(start: rt3_kit::money::Start) -> Opening {
+        Opening {
+            cash: start.cash,
+            company: start.company,
+            bars: start.bars,
+        }
+    }
+}
+
+impl Opening {
+    /// The company and the player's purse on the first day of a year.
+    pub fn begin(&self, year: u16, minutes: i32) -> (Finance, Purse) {
+        match &self.company {
+            Some((company, held)) => {
+                let purse = Purse::of(self.cash, *held);
+                (company.taken_over(year, minutes), purse)
+            }
+            None => {
+                let founding = Founding::of(self.cash);
+                let purse = Purse::of(self.cash - founding.paid, founding.founders);
+                (Finance::founded(1, year, minutes, &founding), purse)
+            }
+        }
+    }
+
+    /// What the company starts with in cash.
+    pub fn company_cash(&self) -> i64 {
+        self.begin(1, 0).0.cash() as i64
+    }
+
+    /// The opening as text for a digest.
+    pub fn canonical(&self) -> String {
+        let bars = self.bars;
+        let bars = [
+            bars.trading,
+            bars.margin,
+            bars.stock,
+            bars.bonds,
+            bars.bankruptcy,
+            bars.dividend,
+        ];
+        let bars: String = bars.map(|bar| if bar { '1' } else { '0' }).iter().collect();
+        let mut out = format!("{} {bars}", self.cash);
+        if let Some((company, held)) = &self.company {
+            write!(
+                out,
+                " {} {held} {:08x} {:08x} {:016x}",
+                company.shares,
+                company.first_share_price.to_bits(),
+                company.dividend_rate.to_bits(),
+                company.cash().to_bits()
+            )
+            .unwrap();
+        }
+        out
+    }
+}
+
+/// The player's own money.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Purse {
+    /// Less than nothing where stock was bought with borrowed money.
+    pub cash: i64,
+    /// Shares of the company.
+    pub shares: i64,
+    /// The month, counted from the start of the game, in which the broker sells what
+    /// it takes: a margin call is open until then.
+    pub called: Option<u32>,
+    /// Cash and the worth of the shares as each year ended, the last first.
+    pub years: Vec<[i64; 2]>,
+}
+
+impl Purse {
+    pub fn of(cash: i64, shares: i64) -> Purse {
+        Purse {
+            cash,
+            shares,
+            ..Purse::default()
+        }
+    }
+
+    /// What the shares are worth at a price.
+    pub fn stock(&self, price: i64) -> i64 {
+        self.shares * price
+    }
+
+    pub fn net_worth(&self, price: i64) -> i64 {
+        self.cash + self.stock(price)
+    }
+
+    /// What the player can still spend on shares: the cash, and half of what the shares
+    /// are worth, which a broker lends (`0x004763b0`).
+    pub fn power(&self, price: i64) -> i64 {
+        self.cash + self.stock(price) / 2
+    }
+
+    /// How many shares at most change hands at once: a thousand, and one more for
+    /// each 25,000 held from the second on (`0x00476e50`).
+    pub fn lot(&self) -> i64 {
+        let lot = (self.shares as f64 * 0.04 + 1_000.0) as i64 / LOT * LOT;
+        (lot - LOT).max(LOT)
+    }
+
+    /// A month's interest on the cash (`0x00476560`): four points under prime, or prime
+    /// for what is borrowed.
+    pub fn interest(&self, prime: f64) -> i64 {
+        let cash = self.cash as f64;
+        let rate = if self.cash > 0 {
+            earned_on_cash(cash, prime).max(0.0)
+        } else {
+            prime
+        };
+        (rate * cash / 12.0) as i64
+    }
+
+    pub(crate) fn canonical(&self) -> String {
+        let called = self
+            .called
+            .map_or("none".to_string(), |month| month.to_string());
+        let mut out = format!("purse {} {} {called}", self.cash, self.shares);
+        for [cash, stock] in &self.years {
+            write!(out, " {cash}:{stock}").unwrap();
+        }
+        out.push('\n');
+        out
+    }
+}
+
+/// A deal with bonds or shares.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Deal {
+    IssueBond,
+    /// The bond at this place of the company's list, from 0.
+    RepayBond(usize),
+    IssueShares,
+    BuyBackShares,
+    /// The new yearly dividend in cents a share.
+    SetDividend(u32),
+    Bankruptcy,
+    /// So many shares for the player.
+    BuyShares(i64),
+    SellShares(i64),
+}
+
+/// What a deal comes to before it is made.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Quote {
+    pub deal: Deal,
+    /// Shares that change hands, and dollars for each; 0 for a deal without shares.
+    pub shares: i64,
+    pub price: i64,
+    /// Dollars that change hands without the fee, and the fee.
+    pub sum: i64,
+    pub fee: i64,
+    /// The yearly rate of a bond.
+    pub rate: f64,
+    /// Whether the player borrows for it.
+    pub margin: bool,
+    /// The company's cash afterwards, or the player's for a deal of their own.
+    pub left: i64,
+}
+
+/// Why a deal is refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MoneyRefusal {
+    /// The game has neither bonds nor shares.
+    NotInThisGame,
+    /// The scenario bars it.
+    Barred,
+    /// Twenty bonds are the most.
+    ManyBonds,
+    /// The rating is under the least that bonds are issued at.
+    PoorCredit {
+        rating: i32,
+    },
+    NoSuchBond,
+    /// The company's cash does not do for it.
+    CompanyShort(Shortfall),
+    /// The underwriters do not touch stock so cheap.
+    WeakPrice {
+        price: i64,
+    },
+    /// Stock was issued twice within a year.
+    IssuedTwice,
+    /// Nobody but the player has any.
+    NonePublic,
+    /// The last shares are not bought back.
+    LastShares,
+    /// The board bears no more a share and year, in cents.
+    HighDividend {
+        most: u32,
+    },
+    /// The judge had the company there before, and hears it again from this year on.
+    BankruptBefore {
+        until: i32,
+    },
+    /// It takes two years of losses.
+    NoLosses,
+    /// Shares are traded by whole thousands, and so many at most at once.
+    BadLot {
+        most: i64,
+    },
+    NoneHeld,
+    /// The player's cash does not do for it, nor what a broker lends.
+    PlayerShort(Shortfall),
+    /// It takes borrowed money, which the scenario bars.
+    MarginBarred(Shortfall),
+}
+
+impl MoneyRefusal {
+    /// The reason's name, as the message area shows it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            MoneyRefusal::NotInThisGame => "NoMoneyDeals",
+            MoneyRefusal::Barred => "DealBarred",
+            MoneyRefusal::ManyBonds => "ManyBonds",
+            MoneyRefusal::PoorCredit { .. } => "PoorCredit",
+            MoneyRefusal::NoSuchBond => "NoSuchBond",
+            MoneyRefusal::CompanyShort(_) => "CompanyShort",
+            MoneyRefusal::WeakPrice { .. } => "WeakSharePrice",
+            MoneyRefusal::IssuedTwice => "IssuedTwice",
+            MoneyRefusal::NonePublic => "NonePublic",
+            MoneyRefusal::LastShares => "LastShares",
+            MoneyRefusal::HighDividend { .. } => "HighDividend",
+            MoneyRefusal::BankruptBefore { .. } => "BankruptBefore",
+            MoneyRefusal::NoLosses => "NoLosses",
+            MoneyRefusal::BadLot { .. } => "BadLot",
+            MoneyRefusal::NoneHeld => "NoneHeld",
+            MoneyRefusal::PlayerShort(_) => "PlayerShort",
+            MoneyRefusal::MarginBarred(_) => "MarginBarred",
+        }
+    }
+}
+
+/// Something that happened to the money by itself, which the player is told.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MoneyNews {
+    /// The board lowered the dividend to so many cents a share and year.
+    DividendCut {
+        cents: u32,
+    },
+    DividendSuspended,
+    /// So many shares for one.
+    Split {
+        into: i32,
+    },
+    /// So many bonds fell due and were repaid, for so much.
+    BondsDue {
+        count: usize,
+        sum: i64,
+    },
+    /// The player got a bonus from the company.
+    Bonus {
+        sum: i64,
+    },
+    /// The broker wants the borrowed money back by the end of the next month.
+    MarginCall {
+        short: i64,
+    },
+    /// The broker sold so many of the player's shares.
+    SoldByBroker {
+        shares: i64,
+    },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_lot_grows_by_the_original_steps() {
+        let lot = |shares| Purse::of(0, shares).lot();
+        assert_eq!(
+            [0, 2_000, 25_000, 49_000, 50_000, 100_000].map(lot),
+            [1_000, 1_000, 1_000, 1_000, 2_000, 4_000]
+        );
+    }
+
+    /// The two chairmen of the save made six weeks on.
+    #[test]
+    fn a_months_interest_is_what_the_save_has() {
+        assert_eq!(Purse::of(-10_000 + 833, 2_000).interest(0.07), -53);
+        assert_eq!(Purse::of(150_000, 0).interest(0.07), 375);
+        // In a boom the bank gives a point.
+        assert_eq!(Purse::of(12_000, 0).interest(0.05), 10);
+    }
+
+    #[test]
+    fn half_the_shares_secure_a_loan() {
+        let purse = Purse::of(-10_000, 2_000);
+        assert_eq!((purse.net_worth(55), purse.power(55)), (100_000, 45_000));
+        assert!(purse.power(9) < 0);
+    }
+}

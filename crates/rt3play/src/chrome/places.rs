@@ -10,6 +10,7 @@ use client_core::Tool;
 
 use super::{Control, List, MapMove};
 use crate::clock::Speed;
+use crate::railway::BankPage;
 use crate::Projection;
 
 /// An operation of the original this version does not have. Its control is
@@ -257,8 +258,10 @@ pub(super) fn original(control: Control) -> Option<Place> {
         Control::Closed(Closed::Companies) => grid(2017, 0, 1),
         Control::List(List::Stations) => grid(2018, 1, 1),
         Control::List(List::Trains) => grid(2019, 2, 1),
-        Control::Closed(Closed::CompanyDetail) => grid(2035, 0, 2),
-        Control::Closed(Closed::Stock) => grid(2014, 1, 2),
+        Control::Closed(Closed::CompanyDetail) | Control::Bank(BankPage::Company) => {
+            grid(2035, 0, 2)
+        }
+        Control::Closed(Closed::Stock) | Control::Bank(BankPage::Exchange) => grid(2014, 1, 2),
         Control::Closed(Closed::Overview) => grid(2016, 2, 2),
         Control::File => place("Game", 2015, [0.2294, 0.8975, 0.029, 0.045]),
         Control::Closed(Closed::Ledger) | Control::Ledger => {
@@ -455,7 +458,14 @@ pub(super) fn label(control: Control) -> &'static str {
         | Control::NewsRow(_)
         | Control::NewsStatus
         | Control::Answer(_)
+        | Control::AskDeal(_)
+        | Control::MakeDeal
         | Control::AskRights(_) => "",
+        Control::Bank(BankPage::Company) => "Firm",
+        Control::Bank(BankPage::Exchange) => "Stock",
+        Control::Bank(_) | Control::TurnTo(_) => "",
+        Control::CloseBank => "Close",
+        Control::LeaveAsking => "Not now",
         Control::News => "News",
         Control::CloseNews => "Close",
         Control::NewsScroll(by) => {
@@ -480,7 +490,7 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::TakeExpress => "Any express",
         Control::TakeNamed(_) => "",
         Control::LeaveCargo => "Exit",
-        Control::CargoScroll(by) | Control::TableScroll(by) => {
+        Control::CargoScroll(by) | Control::TableScroll(by) | Control::BankScroll(by) => {
             if by < 0 {
                 "^"
             } else {
@@ -742,7 +752,7 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         ),
         Control::Ledger => (
             "View ledger",
-            "What trains earned by the year, and with what.",
+            "What came in by the year, what it was for, and what it cost.",
         ),
         Control::TurnChoice(_) => ("Another stop", "All stops together come first."),
         Control::TakeAny => ("Any cargo", "It takes what gains most, whatever that is."),
@@ -762,6 +772,33 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::CargoScroll(_) | Control::TableScroll(_) => {
             ("Read on", "More of this list. The wheel does it too.")
         }
+        Control::Bank(page) | Control::TurnTo(page) => match page {
+            BankPage::Company => (
+                "Company detail",
+                "What your company has, owes and earns: borrow, sell shares, set the dividend.",
+            ),
+            BankPage::Exchange => (
+                "Stock market",
+                "Your own money: buy and sell shares of your company for yourself.",
+            ),
+            BankPage::Bonds => ("Bonds", "Borrow for the company, or pay a loan back early."),
+            BankPage::Shares => (
+                "Shares",
+                "Sell new shares for cash, or buy back those other people have.",
+            ),
+            BankPage::Dividend => ("Dividend", "What the company pays to those who own it."),
+        },
+        Control::CloseBank => (
+            "Close",
+            "Go back to the map. Nothing is bought or sold by it.",
+        ),
+        Control::BankScroll(_) => ("Read on", "More of these. The wheel does it too."),
+        Control::AskDeal(_) => (
+            "Ask about this",
+            "See what it costs and what it means. You are asked once more before it is done.",
+        ),
+        Control::MakeDeal => ("Do it", "It is done at once."),
+        Control::LeaveAsking => ("Not now", "Nothing is bought, sold or borrowed."),
         Control::CloseNews => ("Close", "Go on. News has it, to be read again."),
         Control::Answer(_) => (
             "Give this answer",

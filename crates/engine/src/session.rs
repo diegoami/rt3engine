@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::sync::{Arc, OnceLock};
 
+use rt3_kit::companies::Line;
 use rt3_kit::events::kind::{Action, Haul, Measure, Period};
 use rt3_kit::events::scenario::Trigger;
 use rt3_kit::rail::{
@@ -28,6 +29,7 @@ use crate::economy::{CargoState, Economy, ModelRules};
 use crate::freight::Unhashed;
 use crate::industry::IndustryRefusal;
 use crate::market::{Dealings, Effects, Market, Offer};
+use crate::money::{Deal, MoneyRefusal};
 use crate::movement::Path;
 use crate::orders::clean_name;
 use crate::prices::{afford, Funds, Prices, Shortfall};
@@ -47,6 +49,7 @@ use crate::world::World;
 mod events;
 mod fleet;
 mod industry;
+mod money;
 
 pub use events::{Asked, ChoiceRefusal, Said, Voice};
 pub use fleet::{CargoRefusal, TrainStatus, TRAINS_VERSION, VEHICLE_SPACE};
@@ -55,6 +58,7 @@ pub use industry::{BuiltIndustry, IndustryView, Trade};
 use events::{Happenings, Moment};
 use fleet::{Fleet, Rails};
 use industry::Industry;
+use money::Money;
 
 /// Declared live-session version.
 pub const SESSION_VERSION: u32 = 5;
@@ -369,6 +373,10 @@ pub struct Session {
     /// follows from its rules. `None` where a choice is never asked and most effects
     /// pass.
     events: Option<Box<Happenings>>,
+    /// The company's bonds and shares, its ledger and the player's own money, in a game
+    /// that has them: a boot input and the state that follows. `None` where nothing is
+    /// borrowed and nobody owns the company.
+    money: Option<Box<Money>>,
     /// How far the player's one train and the competitor's came in the last
     /// tick, and the player's trip that ended in it: views for a client that
     /// draws between the ticks. Not in the digest.
@@ -553,8 +561,9 @@ pub struct ScenarioRules {
 /// The version of the facts a new game is judged by: 2 since the company's
 /// accounts, 3 since the loads it hauls, 4 since territories, 5 since industry, 6
 /// since the rules draw numbers and the economy moves, 7 since passengers, mail and
-/// troops travel and count among the loads.
-pub const RULES_VERSION: u32 = 7;
+/// troops travel and count among the loads, 8 since the company owes, its shares have a
+/// price and the player has money.
+pub const RULES_VERSION: u32 = 8;
 
 /// Whether a game started with a version's facts can give a measure. A rule
 /// that needs another cannot be answered, and says so.
@@ -580,9 +589,23 @@ fn measured(measure: Measure, version: u32) -> bool {
         | Measure::TerritoryToTerritory { .. }
         | Measure::TerritoryToCity { .. } => version >= 4,
         Measure::CompanyIndustryProfit(_) => version >= 5,
+        _ if of_money(measure) => version >= 8,
         _ if events::drawn_or_felt(measure) => version >= 6,
         _ => false,
     }
+}
+
+/// Whether a game's facts have a measure since it has bonds, shares and a purse.
+fn of_money(measure: Measure) -> bool {
+    matches!(
+        measure,
+        Measure::PlayerCash
+            | Measure::PlayerStockValue
+            | Measure::PlayerNetWorth
+            | Measure::CompanyTotalAssets
+            | Measure::CompanyRevenue(Period::YearToDate)
+            | Measure::CompanyProfit(Period::YearToDate)
+    )
 }
 
 /// The end of a haul that a measure by territory counts at; `None` for one of
@@ -649,8 +672,27 @@ impl Facts for At<'_> {
             Measure::CompanyCitiesConnected => self.session.cities_connected() as i64,
             Measure::CompanyCash => self.session.player.cash as i64,
             Measure::CompanyBookValue => self.session.assets().book_value() as i64,
-            // Nothing can be borrowed yet.
-            Measure::CompanyDebt => 0,
+            // The bonds, and what the cash is overdrawn (`0x0042e821`).
+            Measure::CompanyDebt => {
+                let assets = self.session.assets();
+                let overdrawn = self.session.has_money() && assets.cash < 0.0;
+                (assets.bonds - if overdrawn { assets.cash } else { 0.0 }) as i64
+            }
+            Measure::CompanyTotalAssets => {
+                let books = self.session.books()?;
+                (books.assets(0)? - books.cash()) as i64
+            }
+            Measure::CompanyRevenue(Period::YearToDate) => self.session.books()?.revenue(0)? as i64,
+            Measure::CompanyProfit(Period::YearToDate) => self.session.books()?.profit(0)? as i64,
+            Measure::PlayerCash => self.session.purse()?.cash,
+            Measure::PlayerStockValue => {
+                let price = self.session.share_price_on(self.date)?;
+                self.session.purse()?.stock(price)
+            }
+            Measure::PlayerNetWorth => {
+                let price = self.session.share_price_on(self.date)?;
+                self.session.purse()?.net_worth(price)
+            }
             Measure::CompanyRevenue(_) => self.session.player.revenue as i64,
             Measure::CompanyProfit(_) => {
                 (self.session.player.revenue - self.session.player.costs) as i64
@@ -723,7 +765,7 @@ impl At<'_> {
     }
 }
 
-/// What a company owns, in dollars. It has no debt yet.
+/// What a company owns, in dollars, and what it owes on its bonds.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Assets {
     pub cash: f64,
@@ -731,13 +773,14 @@ pub struct Assets {
     pub track: f64,
     pub trains: f64,
     pub industry: f64,
+    pub bonds: f64,
 }
 
 impl Assets {
     /// Cash and assets less bonds, as the original's ledger adds them up
     /// (`0x00429c70`).
     pub fn book_value(&self) -> f64 {
-        self.cash + self.stations + self.track + self.trains + self.industry
+        self.cash + self.stations + self.track + self.trains + self.industry - self.bonds
     }
 }
 
@@ -855,6 +898,9 @@ pub enum SessionOrder {
     /// Answers the choice that is open ([`Session::asked`]), with the number of an
     /// answer from 1. The game goes on where the choice stopped it.
     AnswerChoice { event: usize, answer: usize },
+    /// Borrows, repays, issues or buys back stock, sets the dividend, goes bankrupt, or
+    /// buys or sells shares for the player ([`crate::money`]).
+    Deal(Deal),
     /// Removes the last path still in the network (design section 4,
     /// *Laying track*, item 5): an order, not a truncation of the log. If
     /// the player has no route, the route and trip the build cleared come
@@ -899,6 +945,16 @@ impl SessionOrder {
                 format!("choose-cargo {train} {station} {}", choice_text(cargo))
             }
             SessionOrder::BuyAccess { territory } => format!("buy-access {territory}"),
+            SessionOrder::Deal(deal) => match deal {
+                Deal::IssueBond => "issue-bond".to_string(),
+                Deal::RepayBond(index) => format!("repay-bond {index}"),
+                Deal::IssueShares => "issue-shares".to_string(),
+                Deal::BuyBackShares => "buy-back-shares".to_string(),
+                Deal::SetDividend(cents) => format!("set-dividend {cents}"),
+                Deal::Bankruptcy => "declare-bankruptcy".to_string(),
+                Deal::BuyShares(shares) => format!("buy-shares {shares}"),
+                Deal::SellShares(shares) => format!("sell-shares {shares}"),
+            },
             SessionOrder::BuyIndustry { works } => format!("buy-industry {works}"),
             SessionOrder::SellIndustry { works } => format!("sell-industry {works}"),
             SessionOrder::AnswerChoice { event, answer } => {
@@ -1080,6 +1136,8 @@ pub enum Refusal {
     Industry(IndustryRefusal),
     /// A choice is open and the order was not its answer, or the answer was refused.
     Choice(ChoiceRefusal),
+    /// A deal with bonds or shares was refused, for the named reason.
+    Money(MoneyRefusal),
 }
 
 impl Refusal {
@@ -1098,6 +1156,7 @@ impl Refusal {
             Refusal::Access(reason) => reason.name(),
             Refusal::Industry(reason) => reason.name(),
             Refusal::Choice(reason) => reason.name(),
+            Refusal::Money(reason) => reason.name(),
         }
     }
 }
@@ -1340,6 +1399,7 @@ impl Session {
             industry: None,
             trade: None,
             events: None,
+            money: None,
             moved: [0.0; 2],
             ended: None,
         })
@@ -1409,6 +1469,7 @@ impl Session {
             industry: None,
             trade: None,
             events: None,
+            money: None,
             moved: [0.0; 2],
             ended: None,
         })
@@ -1487,6 +1548,7 @@ impl Session {
                         | Measure::TerritoryToCity { .. } => self.land.is_some(),
                         Measure::CompanyIndustryProfit(_) => self.industry.is_some(),
                         _ if events::drawn_or_felt(measure) => self.has_events(),
+                        _ if of_money(measure) => self.has_money(),
                         _ => true,
                     }
             };
@@ -1583,6 +1645,7 @@ impl Session {
             trade.effects = Effects::default();
         }
         self.restart_events();
+        self.restart_money();
         let date = self.date();
         let triggers = [Trigger::ScenarioStart, Trigger::CompanyStarted];
         self.go_through(triggers.map(|trigger| Moment::Judge {
@@ -2478,9 +2541,11 @@ impl Session {
             return;
         }
         if let Some(carriage) = &mut self.carriage {
-            let paid = carriage.unload(self.tick, slot);
+            let (paid, express) = carriage.unload(self.tick, slot);
             self.player.cash += paid;
             self.player.revenue += paid;
+            self.note_line(Line::ExpressRevenue, express);
+            self.note_line(Line::FreightRevenue, paid - express);
         }
         self.load_goods(train, stop, false, choices);
     }
@@ -2561,11 +2626,7 @@ impl Session {
             let assets = self.assets();
             let kept = assets.track * self.dearness("track-maintenance")
                 + assets.stations * self.dearness("station-maintenance");
-            let engines = self.consists().into_iter().filter_map(|consist| {
-                let engine = prices.locomotive(&consist.locomotive)?;
-                Some(engine.upkeep * self.dearness_of("maintenance", &consist.locomotive))
-            });
-            return kept * prices.upkeep_per_year + engines.sum::<f64>();
+            return kept * prices.upkeep_per_year + self.engines_upkeep(prices);
         }
         let engines: f64 = self
             .consists()
@@ -2574,6 +2635,28 @@ impl Session {
             .map(|engine| engine.upkeep)
             .sum();
         built * prices.upkeep_per_year + engines
+    }
+
+    /// The locomotives' upkeep for a year, with what events do to it.
+    fn engines_upkeep(&self, prices: &Prices) -> f64 {
+        let engines = self.consists().into_iter().filter_map(|consist| {
+            let engine = prices.locomotive(&consist.locomotive)?;
+            Some(engine.upkeep * self.dearness_of("maintenance", &consist.locomotive))
+        });
+        engines.sum()
+    }
+
+    /// The upkeep of a year by what it is of: track, stations and trains.
+    fn upkeep_by_kind(&self) -> [f64; 3] {
+        let Some(prices) = &self.prices else {
+            return [0.0; 3];
+        };
+        let (assets, part) = (self.assets(), prices.upkeep_per_year);
+        [
+            assets.track * self.dearness("track-maintenance") * part,
+            assets.stations * self.dearness("station-maintenance") * part,
+            self.engines_upkeep(prices),
+        ]
     }
 
     /// What the company owns, at what it paid: the original keeps track,
@@ -2599,6 +2682,7 @@ impl Session {
             }
         }
         assets.industry = self.industry_value();
+        assets.bonds = self.bonds_owed();
         assets.track += self.cleared.iter().map(|build| build.paid).sum::<f64>();
         assets.trains = match &self.fleet {
             Some(fleet) => fleet.paid(),
@@ -3233,6 +3317,9 @@ impl Session {
                     .map_err(Refusal::Cargo)?;
                 self.choose_cargo(train, station, choice);
             }
+            SessionOrder::Deal(deal) => {
+                self.deal(deal).map_err(Refusal::Money)?;
+            }
             SessionOrder::RetireTrain { train } => {
                 self.check_retire(train).map_err(Refusal::Retire)?;
                 self.retire_train(train);
@@ -3287,11 +3374,10 @@ impl Session {
         });
         if places {
             self.count_track();
-            let month = u64::from(self.rules.ticks_per_month);
             self.go_through([Moment::Judge {
                 trigger: Trigger::TrackOrStationPlaced,
                 date: self.date(),
-                day: (self.tick % month * 28 / month) as u32 + 1,
+                day: self.day(),
             }]);
         }
     }
@@ -3384,10 +3470,13 @@ impl Session {
             let ending = self.date();
             self.economy.step_month();
             // Upkeep is due at the end of each month. It can take the cash
-            // below zero; then nothing more can be built.
-            let upkeep = self.yearly_upkeep() / 12.0;
-            self.player.cash -= upkeep;
-            self.player.costs += upkeep;
+            // below zero; then nothing more can be built. In a game with bonds and
+            // shares it comes with the month's other charges.
+            if !self.has_money() {
+                let upkeep = self.yearly_upkeep() / 12.0;
+                self.player.cash -= upkeep;
+                self.player.costs += upkeep;
+            }
             self.check_deadline();
             let year_ends = ending.is_some_and(|date| date.month == 12);
             let begins = self.date();
@@ -3407,7 +3496,7 @@ impl Session {
                 judge(Trigger::MonthBeginning, begins, 1),
                 judge(Trigger::WeekBeginning, begins, 1),
             ]);
-            self.go_through(moments);
+            self.go_through(self.with_the_months_money(moments, ending, begins));
         }
     }
 
@@ -3559,6 +3648,13 @@ impl Session {
         if !company.credit(revenue, costs) {
             return None;
         }
+        let cash_after = company.cash;
+        let trips = company.trips;
+        if player {
+            // What it costs to run a train is declared; the original's line is its fuel.
+            self.note_line(Line::Fuel, -costs);
+            self.note_line(Line::FreightRevenue, revenue);
+        }
         let cargo = cargo.unwrap_or_default();
         let goods: f64 = cargo.iter().map(|line| line.dollars).sum();
         let stops = &train.schedule.stops;
@@ -3566,7 +3662,7 @@ impl Session {
             |stop: Option<&Stop>| stop.map_or_else(String::new, |s| s.station.label.clone());
         Some(TripReceipt {
             train: id,
-            trip: company.trips,
+            trip: trips,
             arrived_tick: self.tick,
             elapsed_ticks: ticks,
             from: label(stops.first()),
@@ -3579,7 +3675,7 @@ impl Session {
             distance_cost: self.rules.company.cost_per_unit * distance,
             // As if the goods were paid for here too.
             cash_before: cash_before - goods,
-            cash_after: company.cash,
+            cash_after,
             cargo,
         })
     }
@@ -3762,6 +3858,9 @@ impl Session {
             if self.events.is_some() {
                 writeln!(out, "events {}", crate::effects::EVENTS_VERSION).unwrap();
             }
+            if let Some(line) = self.money_boot_line() {
+                writeln!(out, "{line}").unwrap();
+            }
             writeln!(out, "footprints {}", self.site.footprints.len()).unwrap();
             for footprint in &self.site.footprints {
                 let provenance = match footprint.provenance {
@@ -3880,6 +3979,7 @@ impl Session {
             out.push_str(&trade.effects.canonical());
         }
         self.write_events(&mut out);
+        self.write_money(&mut out);
         out.push_str(&format!("orders {}\n", self.orders.len()));
         out.push_str(&self.orders_text);
         match goods {

@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use engine::money::Deal;
 use engine::rules::Verdict;
 use engine::session::{Refusal, Session, SessionOrder};
 use engine::territory::Way;
@@ -271,7 +272,8 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
     let mut game = Game::new(&home, "Texas Tea", "coffee");
     let silver = Verdict::Won(Medal::Silver);
     assert!(game.session().can_judge(silver));
-    assert!(!game.session().can_judge(Verdict::Won(Medal::Gold)));
+    // Its gold asks for the player's own worth, which such a game has since #403.
+    assert!(game.session().can_judge(Verdict::Won(Medal::Gold)));
 
     // Monterrey lies in Mexico: refused, and nothing changes.
     let session = game.session();
@@ -294,6 +296,12 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
         ("Mexico", Some(1_000_000))
     );
 
+    // The company of a founder with $100,000 has $1,100,000: the line takes a bond and
+    // new shares beside it.
+    for deal in [Deal::IssueBond, Deal::IssueShares, Deal::IssueShares] {
+        game.order(SessionOrder::Deal(deal));
+    }
+    let session = game.session();
     let (cash, worth) = (session.player().cash, session.assets().book_value());
     game.order(SessionOrder::BuyAccess { territory: MEXICO });
     let session = game.session();
