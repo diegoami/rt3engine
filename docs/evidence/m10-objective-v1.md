@@ -20,8 +20,10 @@ The event conditions are now read ([scenario-events-v1.md](scenario-events-v1.md
 and they differ from two declared rules below. The original's medals end with
 1855, 1860 and 1865, and it loses at the beginning of 1866, one year earlier than
 the years here. Its connection needs a station at each city and track between
-them, and no train. The rules below are still what the engine does: they are
-claim C7 of milestone 10, and changing them is the owner's decision.
+them, and no train. **Owner decision,
+2026-12-23 ([#388](https://github.com/diegoami/rt3engine/issues/388)): a new game of
+*Go West!* follows the original in both.** The rules below hold only for games started
+before, which keep them and their digests.
 
 ## What the map's events say
 

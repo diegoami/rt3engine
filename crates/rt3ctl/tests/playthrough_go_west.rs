@@ -195,12 +195,9 @@ fn a_scripted_playthrough_of_go_west_ends_with_a_medal_that_the_scenario_keeps()
     assert_eq!(started["date"], "January 1840");
     assert_eq!(started["outcome"], "pending");
     let session = open(&home, &temp);
-    let objective = session.objective().expect("the map's objective");
-    assert_eq!(objective.cities, ["Boston", "Buffalo"]);
-    assert_eq!(
-        (objective.gold, objective.silver, objective.bronze),
-        (1856, 1861, 1866)
-    );
+    // By its own rules since the owner's decision of 2026-12-23 (#388).
+    assert!(session.objective().is_none() && session.scenario_rules().is_some());
+    assert_eq!(started["not_judged"], serde_json::json!([]));
     let city = |name: &str| {
         session
             .places()
@@ -258,7 +255,7 @@ fn a_scripted_playthrough_of_go_west_ends_with_a_medal_that_the_scenario_keeps()
         assert!(!refused.status.success(), "{args:?}");
     }
     let laid = summary(session_command(&home, &temp, &["resume", "--json"]));
-    assert_eq!(laid["outcome"], "pending", "track alone is no connection");
+    assert_eq!(laid["outcome"], "pending", "it is judged as the month ends");
 
     // A train by catalogue names, and a schedule between the stations.
     let buy = serde_json::to_string(&serde_json::json!({
@@ -279,15 +276,15 @@ fn a_scripted_playthrough_of_go_west_ends_with_a_medal_that_the_scenario_keeps()
         &temp,
         &["order", "--order", &schedule],
     ));
-    assert_eq!(connected["outcome"], "gold in January 1840");
-    assert_eq!(connected["date"], "January 1840");
+    assert_eq!(connected["outcome"], "pending");
+    let judged = summary(session_command(&home, &temp, &["step", "--ticks", "30"]));
+    assert_eq!(judged["outcome"], "gold in January 1840");
+    assert_eq!(judged["date"], "February 1840");
 
-    // The scenario runs to its end, 324 months of 30 ticks, with the medal
-    // kept and the session finished there, whatever the horizon says.
-    let ended = summary(session_command(&home, &temp, &["step", "--ticks", "9800"]));
-    assert_eq!(ended["finished"], true);
-    assert_eq!(ended["tick"], 9720);
-    assert_eq!(ended["date"], "January 1867");
+    // Past every date of the scenario the medal is kept, and the game goes on.
+    let ended = summary(session_command(&home, &temp, &["step", "--ticks", "9770"]));
+    assert_eq!(ended["finished"], false);
+    assert_eq!(ended["date"], "March 1867");
     assert_eq!(ended["outcome"], "gold in January 1840");
 
     // The pair resumes to the same digest, outcome and all.
@@ -299,4 +296,71 @@ fn a_scripted_playthrough_of_go_west_ends_with_a_medal_that_the_scenario_keeps()
     let (_, schedule) = session.player_route().expect("the route");
     assert_eq!(schedule.stops[0].station.label, "Boston Station");
     assert_eq!(schedule.stops[1].station.label, "Buffalo Station");
+}
+
+/// The original's dates, by track alone: bronze still in December 1865, lost as
+/// January 1866 begins. A game started before the decision keeps its rule and the
+/// digest its version gave it.
+#[test]
+fn go_west_is_judged_before_1866_and_an_older_game_as_it_was() {
+    let Some(home) = home() else {
+        eprintln!("RT3_HOME unset; skipping the dates of Go West!");
+        return;
+    };
+    // 26 years of 12 months of 30 ticks: the end of December 1865.
+    const END: u64 = 26 * 12 * 30;
+    let temp = Temp::new();
+    summary(session_command(
+        &home,
+        &temp,
+        &["init", "--map", "Go West!", "--months", "400"],
+    ));
+    let to = |ticks: u64| {
+        let ticks = ticks.to_string();
+        summary(session_command(&home, &temp, &["step", "--ticks", &ticks]))
+    };
+    for name in ["Boston", "Buffalo"] {
+        let session = open(&home, &temp);
+        let places = session.places();
+        let city = places.iter().find(|p| p.name == name).expect("a city").at;
+        let order = build_order(legal_point(&session, city));
+        summary(session_command(&home, &temp, &["order", "--order", &order]));
+    }
+    assert_eq!(to(END - 1)["outcome"], "pending");
+    summary(session_command(
+        &home,
+        &temp,
+        &["route", "--from", "1", "--to", "2"],
+    ));
+    assert_eq!(to(1)["outcome"], "bronze in December 1865");
+
+    let late = Temp::new();
+    summary(session_command(
+        &home,
+        &late,
+        &["init", "--map", "Go West!", "--months", "400"],
+    ));
+    let ticks = END.to_string();
+    let lost = summary(session_command(&home, &late, &["step", "--ticks", &ticks]));
+    assert_eq!(lost["outcome"], "lost in January 1866");
+
+    let old = Temp::new();
+    let args = [
+        "init", "--map", "Go West!", "--months", "400", "--seed", "7",
+    ];
+    summary(session_command(&home, &old, &args));
+    let path = old.0.join("session.json");
+    let mut value: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    value["boot"].as_object_mut().unwrap().remove("rules");
+    let digest = "7b172af5fb4318f1a09be5e761ac94663b6c5f43ecf688a30422d2b15acbf257";
+    value["state_sha256"] = digest.into();
+    let text = serde_json::to_string_pretty(&value).unwrap() + "\n";
+    fs::write(&path, text).unwrap();
+    let resumed = summary(session_command(&home, &old, &["resume", "--json"]));
+    assert_eq!(resumed["state_sha256"], digest);
+    let session = open(&home, &old);
+    let objective = session
+        .objective()
+        .expect("the objective it was started with");
+    assert_eq!(objective.bronze, 1866);
 }

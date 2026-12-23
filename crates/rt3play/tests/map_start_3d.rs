@@ -256,9 +256,12 @@ fn go_west_3d_playthrough_builds_dispatches_and_resumes() {
     };
     host.select_tool(Tool::Track);
     route(&mut host, 0);
-    assert!(host
-        .status()
-        .contains("Build a station serving Boston first"));
+    assert!(
+        host.status()
+            .contains("Build a station serving Boston first"),
+        "{}",
+        host.status()
+    );
     assert!(host.orders().is_empty());
 
     host.select_tool(Tool::Station);
@@ -321,7 +324,7 @@ fn go_west_3d_playthrough_builds_dispatches_and_resumes() {
     }
     assert_eq!(host.dispatch(), Some(Ok(())), "{}", host.status());
     assert_eq!(host.orders().len(), 5);
-    assert!(host.status().contains("outcome: gold in January 1840"));
+    assert!(host.status().contains("outcome: pending"));
     assert_eq!(trains(&host), 1);
     let train_position = |host: &SessionHost| {
         host.scene()
@@ -334,7 +337,12 @@ fn go_west_3d_playthrough_builds_dispatches_and_resumes() {
             .expect("train in the 3D scene")
     };
     let train_at_dispatch = train_position(&host);
-    host.advance(40);
+    // The medal is judged as the month ends.
+    host.advance(29);
+    assert!(host.status().contains("outcome: pending"));
+    host.advance(1);
+    assert!(host.status().contains("outcome: gold in January 1840"));
+    host.advance(10);
     assert_ne!(train_position(&host), train_at_dispatch, "the train moved");
     host.save().expect("save the running train");
     let digest = host.session().state_digest();
@@ -393,10 +401,10 @@ impl Window {
         .expect("open the pair")
         .with_projection(Projection::ThreeD);
         chrome.show_map(host.terrain(), &host.objective_towns());
-        if host.session().objective().is_some() && host.orders().is_empty() {
+        if host.goal().is_some() && host.orders().is_empty() {
             chrome.open_briefing();
         }
-        let clock = SessionClock::new(500, host.session().objective().is_some());
+        let clock = SessionClock::new(500, host.goal().is_some());
         Window {
             chrome,
             host,
@@ -628,7 +636,15 @@ fn go_west_journey_through_the_visible_controls_is_saved_closed_and_reopened() {
     assert_eq!(railway.blocked, None, "ready to dispatch");
     window.click_control(Control::Dispatch, 1_500);
     assert_eq!(window.orders(), 5);
+    assert_eq!(window.outcome(), "pending");
+
+    // The month runs out, and the medal is judged.
+    window.click_control(Control::Clock { paused: false }, 1_520);
+    window.poll(&pointer(None, false, 1_560 + 31 * 500));
+    window.click_control(Control::Clock { paused: true }, 1_600 + 31 * 500);
     assert_eq!(window.outcome(), "gold in January 1840");
+    let tick = window.host.session().tick();
+    let later = 31 * 500;
 
     // The medal is presented over the world.
     let sheet = window.chrome.result_rect().expect("the outcome's sheet");
@@ -638,13 +654,13 @@ fn go_west_journey_through_the_visible_controls_is_saved_closed_and_reopened() {
         .filter(|(x, y)| medal.pixel(*x as u32, *y as u32) == [255, 222, 130])
         .count();
     assert!(lettered > 100, "the medal's headline");
-    window.click_control(Control::Continue, 1_600);
+    window.click_control(Control::Continue, 1_800 + later);
 
     // Save by its button in the file menu; the log holds every order.
-    window.click_control(Control::File, 1_650);
-    window.click_control(Control::Save, 1_700);
+    window.click_control(Control::File, 1_900 + later);
+    window.click_control(Control::Save, 2_000 + later);
     let files = window.host.chrome_state(true).files.expect("the pair");
-    assert_eq!(files.status.as_deref(), Some("Saved at tick 0"));
+    assert_eq!(files.status, Some(format!("Saved at tick {tick}")));
     assert_eq!(fs::read_to_string(&log).expect("log").lines().count(), 6);
     let digest = window.host.session().state_digest();
 
@@ -664,7 +680,7 @@ fn go_west_journey_through_the_visible_controls_is_saved_closed_and_reopened() {
             .date()
             .map(|date| date.to_string())
             .as_deref(),
-        Some("January 1840")
+        Some("February 1840")
     );
     assert_eq!(reopened.host.session().built_stations().len(), 2);
     assert_eq!(reopened.host.session().network().paths().len(), 3);

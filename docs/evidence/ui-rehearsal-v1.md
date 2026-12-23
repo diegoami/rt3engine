@@ -12,6 +12,10 @@ an acceptance.
 **It has not been run on Windows.** The script for that is ready; see
 [On Windows](#on-windows).
 
+**Since 2026-12-23** (#388) the medal is judged as the month ends, by track alone. The
+plans run the clock for it after the dispatch: three orders before the purchase and five
+after it are as they were. The runs below are of the rule before.
+
 ## What there is
 
 - **`crates/rt3play/tests/rehearsal.rs`** plays both kinds of game in process:

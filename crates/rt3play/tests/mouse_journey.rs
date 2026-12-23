@@ -61,7 +61,7 @@ fn go_west_is_played_with_the_mouse_and_resumed_before_the_purchase() {
     let guide = window.host.guide();
     assert!(guide.joined && !guide.train && guide.next.contains("train"));
 
-    // One train, a one-stop refusal, the second stop, and the medal.
+    // One train, a one-stop refusal and the second stop.
     window.click_control(Control::Tool(Tool::Train), 5_000);
     window.click_control(Control::Buy, 5_100);
     let ids: Vec<usize> = window
@@ -77,14 +77,9 @@ fn go_west_is_played_with_the_mouse_and_resumed_before_the_purchase() {
     window.click_control(Control::AddStop(ids[1]), 5_400);
     window.click_control(Control::Dispatch, 5_500);
     assert_eq!(window.host.orders().len(), 5);
-    assert!(matches!(
-        window.host.session().outcome(),
-        Outcome::Medal { .. }
-    ));
-    assert!(window.chrome.result_open());
-    window.click_control(Control::Continue, 5_600);
+    assert_eq!(window.host.session().outcome(), Outcome::Pending);
 
-    // The medal is not the end: the train runs, is followed and paused.
+    // The train runs and is followed, and the medal comes as the month ends.
     window.click_control(Control::List(List::Trains), 5_700);
     window.click_control(Control::Follow, 5_800);
     let start = window.host.train_at().expect("the train");
@@ -98,13 +93,21 @@ fn go_west_is_played_with_the_mouse_and_resumed_before_the_purchase() {
         "{start:?} {now:?}"
     );
     pixel_in(&window, now);
-    window.click_control(Control::Clock { paused: true }, 17_000);
+    settle(&mut window, 24_000);
+    assert!(matches!(
+        window.host.session().outcome(),
+        Outcome::Medal { .. }
+    ));
+    assert!(window.chrome.result_open());
+    window.click_control(Control::Continue, 24_100);
+    // The medal is not the end: it runs on, and is paused.
+    window.click_control(Control::Clock { paused: true }, 25_000);
     let railway = window.host.railway();
     assert_eq!(railway.route.iter().filter(|stop| stop.current).count(), 1);
-    window.click_control(Control::List(List::Stations), 17_100);
-    window.click_control(Control::Station(ids[1]), 17_200);
+    window.click_control(Control::List(List::Stations), 25_100);
+    window.click_control(Control::Station(ids[1]), 25_200);
     assert_eq!(window.host.orders().len(), 5, "looking orders nothing");
-    window.click_control(Control::Quit, 17_300);
+    window.click_control(Control::Quit, 25_300);
     let (digest, tick) = (
         window.host.session().state_digest(),
         window.host.session().tick(),
@@ -231,9 +234,11 @@ fn go_west_with_costs_is_won_by_a_short_line_that_earns() {
         window.click_control(Control::AddStop(id), now + 800);
     }
     window.click_control(Control::Dispatch, now + 900);
+    window.click_control(Control::Clock { paused: false }, now + 1_000);
+    settle(&mut window, now + 1_100 + 31 * 500);
     shot(&mut window, "6-gold");
     let date = window.host.session().date().expect("a date");
-    assert!((1842..1856).contains(&date.year), "{date}");
+    assert!((1842..1855).contains(&date.year), "{date}");
     assert!(window
         .host
         .session()

@@ -4,7 +4,8 @@
 of the [capability matrix](../scenario-capability-matrix.md). Implemented as
 `engine::rules`. Claim level: the evaluation follows the original's evaluator as
 read in [scenario-events-v1.md](scenario-events-v1.md); **no original game was
-run**. *Go West!* keeps the declared objective of milestone 10
+run**. *Go West!* follows since #388 (owner decision,
+2026-12-23); its older games keep the declared objective of milestone 10
 ([m10-objective-v1.md](m10-objective-v1.md)).
 
 ## What it does
@@ -38,7 +39,8 @@ cannot judge.
 
 A new game of a version-9701 map that gives medals takes the map's events as its
 rules; the checkpoint records `rules: 1`. Games made before have none and resume to
-their old digests. *Go West!* keeps milestone 10's objective until the owner decides.
+their old digests. *Go West!* had milestone 10's objective until the owner's
+decision of 2026-12-23 (#388); a new game of it is judged by the map too.
 
 - **Moments.** A month has four weeks. At a month's end the order is week, month and
   year end by the date that ends, then year, month and week beginning by the next. A
