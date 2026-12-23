@@ -50,8 +50,20 @@ pub fn ground_at(terrain: &TerrainLayer, x: f64, z: f64) -> Option<f64> {
     {
         return None;
     }
-    let (u, v) = (col.fract(), row.fract());
-    let (r, c) = (row as usize, col as usize);
+    Some(surface(terrain, row, col))
+}
+
+/// The surface at a point given in cells, the map's outer edges included: a
+/// point on the last row or column is read in the cell before it. The grid has
+/// two rows and two columns at least.
+fn surface(terrain: &TerrainLayer, row: f64, col: f64) -> f64 {
+    let (rows, cols) = (terrain.rows, terrain.cols);
+    let (row, col) = (
+        row.clamp(0.0, (rows - 1) as f64),
+        col.clamp(0.0, (cols - 1) as f64),
+    );
+    let (r, c) = ((row as usize).min(rows - 2), (col as usize).min(cols - 2));
+    let (u, v) = (col - c as f64, row - r as f64);
     let get = |r: usize, c: usize| terrain.heights[r * cols + c] as f64 / FIXED_PER_UNIT as f64;
     let start = get(r, c);
     let (side, end) = if u >= v {
@@ -59,7 +71,7 @@ pub fn ground_at(terrain: &TerrainLayer, x: f64, z: f64) -> Option<f64> {
     } else {
         (get(r + 1, c), get(r + 1, c + 1))
     };
-    Some(start + u.max(v) * (side - start) + u.min(v) * (end - side))
+    start + u.max(v) * (side - start) + u.min(v) * (end - side)
 }
 
 impl Camera3 {
@@ -175,14 +187,14 @@ impl Camera3 {
         heights.sort_by(|a, b| b.total_cmp(a));
         let gap_at = |height: f64| {
             let (px, pz) = (origin_x + height * slope_x, origin_z + height * slope_z);
-            ground_at(terrain, px, pz).map(|ground| height - ground)
+            // Every height taken has its point on the map, its edges included:
+            // where the ray comes in over the last row or column is one.
+            height - surface(terrain, pz / cell, px / cell)
         };
         let (mut previous_height, mut previous) = (f64::INFINITY, None);
         let mut was_above = false;
         for height in heights {
-            let Some(gap) = gap_at(height) else {
-                continue;
-            };
+            let gap = gap_at(height);
             if let Some(before) = previous {
                 if was_above && gap <= 0.0 {
                     // The ray went from above the ground to below it between

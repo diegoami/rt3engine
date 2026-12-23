@@ -11,7 +11,9 @@ read, and while the clock has not run the window's pixels are compared with
 the picture the test drew: they say what was lettered and drawn, whatever the
 title says. A game must be opened with exactly what it was closed with, and
 must have been closed once with three orders and no medal before the train is
-bought. OUT/record.json holds what was seen.
+bought. A medal must stand before the last process starts, and that one must
+show the same game and medal, whatever the plan asks for
+(tools/journey_proof.py). OUT/record.json holds what was seen.
 
 Needs RT3_HOME, Xvfb, python-xlib and Pillow; --wine
 runs rt3play.exe and rt3ctl.exe under Wine. The captures show the
@@ -28,9 +30,12 @@ import subprocess
 import sys
 import time
 
-from PIL import Image, ImageChops
+from PIL import Image
 from Xlib import X, display, error
 from Xlib.ext import xtest
+
+from journey_proof import (interrupted_before_the_purchase, not_the_whole_journey,
+                           unequal_pixels)
 
 MONTHS = ("January February March April May June July August September "
           "October November December").split()
@@ -44,18 +49,6 @@ def held(line):
     return found and {
         "tick": int(found[1]), "orders": int(found[2]), "digest": found[3]
     }
-
-
-def interrupted_before_the_purchase(processes):
-    """Why the record shows no interruption before the purchase, or None."""
-    for one, other in zip(processes, processes[1:]):
-        if one["closed"]["orders"] == 3 and other["closed"]["orders"] > 4:
-            if one["outcome"] != "pending":
-                return f"the outcome was {one['outcome']} already"
-            if one["closed"] != other["opened"]:
-                return "the game was not opened with what it was closed with"
-            return None
-    return "no process was closed with three orders and followed by the purchase"
 
 
 class Screen:
@@ -123,10 +116,7 @@ def differing(one, other, box=None):
         one, other = (p.crop((x, y, x + w, y + h)) for p in (one, other))
     if one.size != other.size:
         return one.size[0] * one.size[1]
-    changed = ImageChops.difference(one, other).convert("L").point(
-        lambda value: 255 if value else 0
-    )
-    return changed.histogram()[255]
+    return unequal_pixels(one.convert("RGB").tobytes(), other.convert("RGB").tobytes())
 
 
 def until(what, seconds, check):
@@ -275,6 +265,7 @@ def main():
                 "part": part, "opened": opened[0], "closed": closed[0],
                 "outcome": outcome, "date": state.get("date"),
                 "replayed": state["state_sha256"],
+                "replayed_outcome": state.get("outcome"),
             })
             check(processes[-1]["replayed"] == closed[0]["digest"],
                   f"{part}: rt3ctl replays the digest it was closed with")
@@ -284,6 +275,11 @@ def main():
         why = interrupted_before_the_purchase(processes)
         check(why is None, "interrupted before the purchase"
               + (f": {why}" if why else ""))
+        why = not_the_whole_journey(processes)
+        check(why is None, "three processes, a medal, and the same game and medal "
+              "in the last" + (f": {why}" if why else ""))
+        check(not_the_whole_journey(processes[:-1]) is not None,
+              "the journey without its last start is not the whole")
         # The older proof, a restart after the medal only, must not pass.
         check(interrupted_before_the_purchase(processes[1:]) is not None,
               "a restart after the medal alone is no interruption")

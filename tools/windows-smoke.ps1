@@ -25,7 +25,7 @@
     (-Bin: rt3play.exe and rt3ctl.exe) and a desktop session: it moves the
     mouse pointer and reads the window's pixels, so leave the mouse alone while
     it runs (two to six minutes). The captures in -Out show the installation's
-    art: keep them private. It accepts nothing: C9 is the owner's own play.
+    art: keep them private. It is no acceptance by a person.
 
 .EXAMPLE
     tools\windows-smoke.ps1 -Bin target\release -Plan plans\costs-800x600 -Out captures
@@ -65,10 +65,36 @@ function Test-Interruption($processes) {
     "no process was closed with three orders and followed by the purchase"
 }
 
+# Why the processes of a record are not the whole journey, or nothing when they
+# are: as not_the_whole_journey in journey_proof.py.
+function Test-Journey($processes) {
+    if ($processes.Count -lt 3) { return "$($processes.Count) process(es), not three" }
+    $why = Test-Interruption $processes
+    if ($why) { return $why }
+    $same = { param($a, $b) $a.tick -eq $b.tick -and $a.orders -eq $b.orders -and $a.digest -eq $b.digest }
+    for ($i = 0; $i -lt $processes.Count; $i++) {
+        $one = $processes[$i]
+        if ($i -and -not (& $same $processes[$i - 1].closed $one.opened)) {
+            return "$($one.part) did not open what $($processes[$i - 1].part) closed"
+        }
+        if ($one.replayed -ne $one.closed.digest) { return "$($one.part): rt3ctl replays another state" }
+        if ($one.outcome -ne $one.replayed_outcome) {
+            return "$($one.part): the window says $($one.outcome), rt3ctl $($one.replayed_outcome)"
+        }
+    }
+    $won = $processes[-2]; $last = $processes[-1]
+    if (($won.outcome -split " in ")[0] -notin "gold", "silver", "bronze") {
+        return "no medal before the last start: $($won.outcome)"
+    }
+    if ($last.outcome -ne $won.outcome) { return "the last start shows $($last.outcome), not $($won.outcome)" }
+    if (-not (& $same $last.opened $last.closed)) { return "the last process changed the game it was to show" }
+    $null
+}
+
 if ($Record) {
-    $why = Test-Interruption @((Get-Content $Record -Raw | ConvertFrom-Json).processes)
-    if ($why) { "FAIL no interruption before the purchase: $why"; exit 1 }
-    "ok   interrupted before the purchase"
+    $why = Test-Journey @((Get-Content $Record -Raw | ConvertFrom-Json).processes)
+    if ($why) { "FAIL not the whole journey: $why"; exit 1 }
+    "ok   interrupted before the purchase, won, and the same in a third process"
     exit 0
 }
 if (-not ($Bin -and $Plan -and $Out)) { throw "Give -Bin, -Plan and -Out, or -Record." }
@@ -303,7 +329,7 @@ try {
             --log ($game.FullName -replace "\.json$", ".orders.jsonl") | Select-Object -Last 1 | ConvertFrom-Json
         $processes += [pscustomobject]@{
             part = $part; opened = $held[0]; closed = $held[-1]; outcome = $outcome
-            date = $again.date; replayed = $again.state_sha256
+            date = $again.date; replayed = $again.state_sha256; replayed_outcome = $again.outcome
         }
         Check ($again.state_sha256 -eq $held[-1].digest) "$part`: rt3ctl replays the digest it was closed with"
         if ($processes.Count -gt 1) {
@@ -314,6 +340,8 @@ try {
     }
     $why = Test-Interruption $processes
     Check (-not $why) "interrupted before the purchase$(if ($why) { ": $why" })"
+    $why = Test-Journey $processes
+    Check (-not $why) "three processes, a medal, and the same game and medal in the last$(if ($why) { ": $why" })"
     # The older proof, a restart after the medal only, must not pass.
     Check ([bool](Test-Interruption @($processes | Select-Object -Skip 1))) `
         "a restart after the medal alone is no interruption"
