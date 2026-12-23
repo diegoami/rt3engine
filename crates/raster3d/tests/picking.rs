@@ -78,6 +78,77 @@ fn picking_is_the_inverse_of_the_projection_at_every_yaw_pitch_and_zoom() {
     }
 }
 
+/// The ray may come in over the map's last row or column with no edge or
+/// diagonal between there and the ground (#404): beside each edge of a map of one
+/// cell and of the committed one, what is drawn is picked where it is.
+#[test]
+fn ground_beside_the_maps_outer_edges_is_drawn_and_picked() {
+    let flat = TerrainLayer {
+        rows: 2,
+        cols: 2,
+        heights: vec![0; 4],
+        water: vec![false; 4],
+    };
+    let sky = client_core::scene::build(&SceneInput::default());
+    let middle = 4 * (HEIGHT / 2 * WIDTH + WIDTH / 2) as usize;
+    for (terrain, all) in [(flat, true), (committed(), false)] {
+        let east = 92.0 * (terrain.cols - 1) as f64;
+        let north = 92.0 * (terrain.rows - 1) as f64;
+        let mut beside = Vec::new();
+        for near in [0.75, 6.0, 22.0] {
+            for along in [0.2, 0.5, 0.8] {
+                beside.extend([
+                    [near, along * north],
+                    [east - near, along * north],
+                    [along * east, near],
+                    [along * east, north - near],
+                ]);
+            }
+        }
+        let mut scene = client_core::scene::build(&SceneInput::default());
+        scene.terrain = Some(terrain.clone());
+        let (mut checked, mut hidden) = (0, 0);
+        for yaw in 0..YAW_STEPS {
+            for pitch in 0..PITCH_DEGREES.len() as u8 {
+                let descent = f64::from(PITCH_DEGREES[pitch as usize]).to_radians().sin();
+                for &[x, z] in &beside {
+                    let y = ground_at(&terrain, x, z).expect("on the map");
+                    // The centre is where the ray through the middle pixel
+                    // meets height zero.
+                    let camera = make([x, z], 64, yaw, pitch);
+                    let (sx, sy) = camera.pixel(fixed([x, y, z]));
+                    let tolerance = 92.0 / 64.0 / 16.0 / descent * 3.0 + 0.5;
+                    let hit = camera.pick(&terrain, sx, sy);
+                    let off = hit.map(|hit| (hit.x - x).hypot(hit.z - z));
+                    if all {
+                        assert!(
+                            off.is_some_and(|off| off <= tolerance),
+                            "yaw {yaw} pitch {pitch}: ({x}, {z}) picked {hit:?}"
+                        );
+                    } else if off.is_none_or(|off| off > tolerance) {
+                        // A hill stands before it, or it is turned away.
+                        hidden += 1;
+                    }
+                    checked += 1;
+                    // Less than a pixel from the edge the drawing's rounding decides.
+                    let inside = x.min(z).min(east - x).min(north - z) > 1.0;
+                    if y == 0.0 && inside && (yaw + pitch) % 5 == 0 {
+                        let ground = raster3d::render(&scene, &camera).rgba;
+                        let blank = raster3d::render(&sky, &camera).rgba;
+                        let drawn = ground[middle..middle + 4] != blank[middle..middle + 4];
+                        assert_eq!(
+                            drawn,
+                            camera.pick(&terrain, 80.5, 60.5).is_some(),
+                            "({x}, {z})"
+                        );
+                    }
+                }
+            }
+        }
+        assert!(hidden * 4 < checked, "{hidden} of {checked} hidden");
+    }
+}
+
 #[test]
 fn a_pixel_beyond_the_map_has_no_ground_and_one_over_it_has() {
     let terrain = committed();

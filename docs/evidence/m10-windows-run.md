@@ -7,7 +7,8 @@ and the original's models of claim C3
 ([#280](https://github.com/diegoami/rt3engine/issues/280))
 run natively on Windows, as [`m9-windows-run.md`](m9-windows-run.md)
 records milestone 9's.
-The frame is drawn in integer arithmetic only
+The frame is drawn in integer arithmetic only (as claimed then; mesh and shading
+use `f64`, see C1's correction of 2026-12-20)
 ([`raster3d-v1.md`](raster3d-v1.md)), so the hash a Windows build prints is
 the one a Linux build prints.
 

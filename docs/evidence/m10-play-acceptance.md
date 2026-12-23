@@ -130,3 +130,31 @@ has SHA-256 `699744f5e650042622ae0078399efccdf2dd2aa7237ccf09d4f5b8a642f3e5a8`.
 draws or answers well on a real Windows machine. A script does not get lost, tired or bored:
 nothing here says that a person finds the game playable. The owner's last word on that is of
 2026-12-17, about an earlier interface: "we are far from playability".
+
+### Run again with stricter checks, 2026-12-23
+
+The milestone review of v0.11.0, round 2, found that the script could pass a record without a
+medal or without the last start ([#405](https://github.com/diegoami/rt3engine/issues/405)), and
+that its comparison of pictures could overlook a small difference of colour
+([#406](https://github.com/diegoami/rt3engine/issues/406)). The runs above had both starts and the
+medal, as their table says, but the script's word alone did not show it. Now, whatever the plan
+asks for, a record passes only with three processes, a medal before the last, and the same game
+and medal in the last, by the window's word and by `rt3ctl`'s; and one step in one channel of one
+pixel counts (`tools/journey_proof.py`, tested by `make journey-proof-test`). `windows-smoke.ps1`
+holds a record to the same.
+
+Commit `48c058dd08dddb68b5d4b8fb6403968feeb64744`, the same four games. Until the clock runs, no
+pixel differs from the test's picture.
+
+| Program | Game | Checks | Orders | Medal | State SHA-256 at the end |
+| --- | --- | ---: | ---: | --- | --- |
+| Linux | sandbox, 1280 × 960 | 43 of 43 | 5 | gold in January 1840 | `fb655b85314407082d3ee4a80976f48910f21677beb6aa3a0074cfbc29bab3ae` |
+| Linux | with costs, 800 × 600 | 53 of 53 | 8 | gold in August 1847 | `926ecf379a05e8f55aac0be8beb5f25debc9d3b316ee06f28481c634388643db` |
+| `rt3play.exe`, Wine 9 | sandbox, 1280 × 960 | 43 of 43 | 5 | gold in January 1840 | `b09ba2f642ed3be7b349bc3a244feb8ed288e7a351e1b078cf5dcee4a02fa541` |
+| `rt3play.exe`, Wine 9 | with costs, 800 × 600 | 53 of 53 | 8 | gold in August 1847 | `f66dffa1fae2fa939b050c79f1190be0bf3360f29345fc30876eb7f518b66924` |
+
+`rt3play.exe` has SHA-256 `f34b11888fd911ad62d28736b00b811de1f3112ee1bef0e021e2301a3d7776e1`.
+Games, order logs, plans, pictures, logs and programs are private, in
+`rt3drive:rt3engine/saves/acceptance/m10-c9-automated-2026-12-23-02/`, whose `SHA256SUMS.txt` has
+SHA-256 `9e058c2689ad1131f47893dba25369366991552edb76801f1f714fbcebb91283`. What the first runs do
+not show, these do not show either.

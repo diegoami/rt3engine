@@ -1,4 +1,4 @@
-.PHONY: test rust fmt clippy evidence-regen evidence-check evidence-skip-test
+.PHONY: test rust fmt clippy evidence-regen evidence-check evidence-skip-test journey-proof-test
 
 # prefer cargo on PATH, fall back to the rustup default location
 CARGO := $(shell command -v cargo 2>/dev/null || echo $$HOME/.cargo/bin/cargo)
@@ -27,5 +27,9 @@ evidence-check:
 evidence-skip-test:
 	sh tools/evidence-skip-test.sh
 
+# What the recorded play of the real program must show (milestone 10, C9).
+journey-proof-test:
+	python3 tools/journey-proof-test.py
+
 # Full local suite: Rust workspace + evidence verification.
-test: rust evidence-check evidence-skip-test
+test: rust evidence-check evidence-skip-test journey-proof-test
