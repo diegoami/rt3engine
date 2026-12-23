@@ -10,6 +10,7 @@ use engine::track::TERRAIN_CELL_UNITS;
 
 use crate::chrome::{Chrome, ChromeState, Control, Routed};
 use crate::clock::SessionClock;
+use crate::goal;
 use crate::host::SessionHost;
 use crate::Poll;
 
@@ -17,8 +18,8 @@ use crate::Poll;
 /// so that the town, its shore and a site to build on are in view (V1), and
 /// another session at the map's centre.
 pub fn opening_view(session: &Session) -> ViewState {
-    let town = session.objective().and_then(|objective| {
-        let name = &objective.cities[0];
+    let town = goal::goal(session).and_then(|goal| {
+        let name = goal.pair.first()?;
         session.places().iter().find(|place| &place.name == name)
     });
     if let Some(town) = town {
@@ -87,6 +88,7 @@ pub fn poll(
         host.advance(due);
         host.follow();
     }
+    chrome.set_towns(host.objective_towns());
     chrome.set_tool(host.core().tool());
     chrome.set_activity(&host.tool_panel());
     chrome.set_railway(host.railway(), host.inspected());

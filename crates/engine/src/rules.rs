@@ -154,6 +154,18 @@ pub struct Fired {
     pub changes: Vec<Change>,
 }
 
+/// How one condition of a verdict stands.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Standing<'a> {
+    pub condition: &'a Condition,
+    /// Of an event that gives the verdict, not of one that changes a variable
+    /// it reads.
+    pub direct: bool,
+    /// The measure's present value, where the facts give it.
+    pub value: Option<i64>,
+    pub holds: Option<bool>,
+}
+
 /// A scenario's rules: a boot input of a session.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Rules {
@@ -185,35 +197,91 @@ impl Rules {
         .collect()
     }
 
+    /// How each condition a verdict hangs on stands, for the subject each event
+    /// tests first: those of the events that give it, then those behind its
+    /// variables.
+    pub fn standing(
+        &self,
+        verdict: Verdict,
+        facts: &dyn Facts,
+        state: &State,
+    ) -> Vec<Standing<'_>> {
+        let mut all = Vec::new();
+        for event in self.behind(verdict) {
+            let subject = subjects(event, facts).into_iter().next();
+            let direct = gives(event, verdict);
+            for condition in &event.conditions {
+                all.push(Standing {
+                    condition,
+                    direct,
+                    value: subject.and_then(|subject| present(condition, facts, state, subject)),
+                    holds: subject.and_then(|subject| test(condition, facts, state, subject)),
+                });
+            }
+        }
+        all
+    }
+
+    /// The events a verdict hangs on: those that give it, then those that
+    /// change a variable any of them reads, and so on.
+    fn behind(&self, verdict: Verdict) -> Vec<&ScenarioEvent> {
+        let mut found: Vec<&ScenarioEvent> = self
+            .events
+            .iter()
+            .filter(|event| gives(event, verdict))
+            .collect();
+        let mut next = 0;
+        while let Some(event) = found.get(next).copied() {
+            for condition in &event.conditions {
+                let Measure::Variable(owner, number) = condition.measure else {
+                    continue;
+                };
+                for other in &self.events {
+                    let known = found.iter().any(|event| event.id == other.id);
+                    if !known && changes(other, owner, number) {
+                        found.push(other);
+                    }
+                }
+            }
+            next += 1;
+        }
+        found
+    }
+
     /// Every measure a verdict hangs on: those of the events that give it, and
     /// of the events that change a variable any of them reads. The evaluator's
     /// own measures are left out.
     pub fn needs(&self, verdict: Verdict) -> Vec<Measure> {
         let mut needed: Vec<Measure> = Vec::new();
-        let mut seen = BTreeSet::new();
-        let mut open: Vec<&ScenarioEvent> = self
-            .events
-            .iter()
-            .filter(|event| gives(event, verdict))
-            .collect();
-        while let Some(event) = open.pop() {
-            if !seen.insert(event.id) {
-                continue;
-            }
+        for event in self.behind(verdict) {
             for condition in &event.conditions {
-                match condition.measure {
-                    Measure::Variable(owner, number) => open.extend(
-                        self.events
-                            .iter()
-                            .filter(|event| changes(event, owner, number)),
-                    ),
-                    measure if own(measure) => {}
-                    measure if needed.contains(&measure) => {}
-                    measure => needed.push(measure),
+                let measure = condition.measure;
+                if !own(measure) && !needed.contains(&measure) {
+                    needed.push(measure);
                 }
             }
         }
         needed
+    }
+
+    /// Whether everything a verdict hangs on can be answered by facts that know
+    /// the measures `known` names.
+    pub fn answerable(&self, verdict: Verdict, known: impl Fn(Measure) -> bool) -> bool {
+        self.verdicts().contains(&verdict)
+            && self
+                .behind(verdict)
+                .into_iter()
+                .flat_map(|event| &event.conditions)
+                .all(|condition| {
+                    let ranks = matches!(
+                        condition.effective_comparison(),
+                        Comparison::Highest | Comparison::Lowest
+                    );
+                    let measure = condition.measure;
+                    !ranks
+                        && matches!(condition.operand, Operand::Value(_))
+                        && (own(measure) || known(measure))
+                })
     }
 
     /// Evaluates every event of one moment, in order, and returns those that
@@ -402,11 +470,34 @@ fn holds(
 }
 
 fn test(condition: &Condition, facts: &dyn Facts, state: &State, subject: Subject) -> Option<bool> {
-    let (year, month) = facts.date();
-    let id = |party: Option<Party>| party.map(|party| i64::from(party.id));
-    let value: i64 = match condition.measure {
+    match condition.measure {
         Measure::Always => return Some(true),
         Measure::Never => return Some(false),
+        _ => {}
+    }
+    let value = present(condition, facts, state, subject)?;
+    let Operand::Value(operand) = condition.operand else {
+        // No shipped map compares with a present value.
+        return None;
+    };
+    let value = value.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+    match condition.effective_comparison() {
+        Comparison::Highest | Comparison::Lowest => None,
+        comparison => comparison.holds(value, operand),
+    }
+}
+
+/// The present value of a condition's measure for a subject.
+fn present(
+    condition: &Condition,
+    facts: &dyn Facts,
+    state: &State,
+    subject: Subject,
+) -> Option<i64> {
+    let (year, month) = facts.date();
+    let id = |party: Option<Party>| party.map(|party| i64::from(party.id));
+    Some(match condition.measure {
+        Measure::Always | Measure::Never => return None,
         Measure::ForceCompanies | Measure::ForcePlayers | Measure::ForceTerritories => 1,
         Measure::YearsElapsed => i64::from(year - facts.start_year()),
         Measure::StartYear => i64::from(facts.start_year()),
@@ -427,16 +518,7 @@ fn test(condition: &Condition, facts: &dyn Facts, state: &State, subject: Subjec
             places: condition.places,
             subject,
         })?,
-    };
-    let Operand::Value(operand) = condition.operand else {
-        // No shipped map compares with a present value.
-        return None;
-    };
-    let value = value.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
-    match condition.effective_comparison() {
-        Comparison::Highest | Comparison::Lowest => None,
-        comparison => comparison.holds(value, operand),
-    }
+    })
 }
 
 /// The key of a variable of the subject, or `None` when the subject has no

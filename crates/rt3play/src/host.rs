@@ -21,6 +21,8 @@
 //! message area. `rt3play::store` is the sink over a joined checkpoint and
 //! log pair (`rt3ctl`'s `SessionStore`).
 
+use std::cell::RefCell;
+
 use client_core::input::{InputEvent, Key, Mods};
 use client_core::scene::{
     self, Item, ModelInput, PlayerPathInput, Scene, SceneInput, FIXED_PER_UNIT,
@@ -39,6 +41,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::clock::Speed;
+use crate::goal::{self, Goal};
 use crate::railway::{Railway, StationView, StopView};
 use crate::skin::Skin;
 use crate::{
@@ -231,7 +234,12 @@ pub struct SessionHost {
     /// changes.
     outline: Vec<WorldPoint>,
     outline_key: Option<(ViewState, Projection)>,
+    /// What the scenario asks for, as it was last read.
+    goal: RefCell<Option<ReadGoal>>,
 }
+
+/// A goal, and the orders and the month it was read at: nothing else changes it.
+type ReadGoal = ((usize, u32), Option<Goal>);
 
 /// A press on an end of track in the Track tool, and what became of it.
 #[derive(Debug, Clone)]
@@ -285,7 +293,7 @@ fn end_name(end: End, network: &Network) -> &'static str {
 }
 
 /// A sum of money as the radar shows it: `$2,720K` from ten thousand on.
-fn money(sum: f64) -> String {
+pub(crate) fn money(sum: f64) -> String {
     if sum < 0.0 {
         return format!("-{}", money(-sum));
     }
@@ -323,7 +331,7 @@ fn lower(words: &str) -> String {
         .unwrap_or_default()
 }
 
-fn capital(words: &str) -> String {
+pub(crate) fn capital(words: &str) -> String {
     let mut letters = words.chars();
     letters
         .next()
@@ -417,6 +425,7 @@ impl SessionHost {
             pointer: None,
             outline: Vec::new(),
             outline_key: None,
+            goal: RefCell::new(None),
         }
     }
 
@@ -898,7 +907,7 @@ impl SessionHost {
         if self.core.tool() != Tool::Track {
             return;
         }
-        let Some(objective) = self.session.objective() else {
+        let Some(goal) = self.goal().filter(|goal| goal.pair.len() == 2) else {
             return;
         };
         self.route_notice = None;
@@ -914,7 +923,7 @@ impl SessionHost {
             return;
         }
         let mut endpoints = [0; 2];
-        for (number, name) in endpoints.iter_mut().zip(&objective.cities) {
+        for (number, name) in endpoints.iter_mut().zip(&goal.pair) {
             let Some(index) = self
                 .session
                 .built_stations()
@@ -1110,15 +1119,28 @@ impl SessionHost {
             .map(|refusal| format!("Refused: {refusal:?}"))
     }
 
-    /// The towns of the scenario's objective, in the objective's order,
+    /// What the scenario asks for, as it stands.
+    pub fn goal(&self) -> Option<Goal> {
+        let key = (self.session.orders().len(), self.session.month());
+        let mut kept = self.goal.borrow_mut();
+        match &*kept {
+            Some((at, goal)) if *at == key => goal.clone(),
+            _ => {
+                let goal = goal::goal(&self.session);
+                *kept = Some((key, goal.clone()));
+                goal
+            }
+        }
+    }
+
+    /// The two towns the scenario asks to join, or to join next, in its order,
     /// with their places: what the window's panel and overview show
     /// (#311). Empty for a session with no objective.
     pub fn objective_towns(&self) -> Vec<Town> {
-        let Some(objective) = self.session.objective() else {
+        let Some(goal) = self.goal() else {
             return Vec::new();
         };
-        objective
-            .cities
+        goal.pair
             .iter()
             .filter_map(|name| {
                 self.session
@@ -1204,7 +1226,7 @@ impl SessionHost {
     pub fn guide(&self) -> Guide {
         let train = self.session.player_consist().is_some();
         let running = self.session.player_route().is_some();
-        let Some(objective) = self.session.objective() else {
+        let Some(goal) = self.goal().filter(|goal| goal.pair.len() == 2) else {
             return Guide {
                 train,
                 running,
@@ -1212,8 +1234,8 @@ impl SessionHost {
             };
         };
         let stations = self.session.built_stations();
-        let served: Vec<bool> = objective
-            .cities
+        let served: Vec<bool> = goal
+            .pair
             .iter()
             .map(|city| stations.iter().any(|station| station.serves.contains(city)))
             .collect();
@@ -1227,17 +1249,28 @@ impl SessionHost {
                 .map(|place| place.chain)
                 .collect()
         };
-        let [from, to] = [&objective.cities[0], &objective.cities[1]].map(chains);
+        let [from, to] = [&goal.pair[0], &goal.pair[1]].map(chains);
         let joined = from.iter().any(|chain| to.contains(chain));
         let tool = self.core.tool();
-        let missing = objective
-            .cities
+        let missing = goal
+            .pair
             .iter()
             .zip(&served)
             .find(|(_, served)| !**served)
             .map(|(city, _)| city);
         let costs = self.session.prices().is_some();
         let next = match (missing, self.session.outcome()) {
+            (_, engine::session::Outcome::Medal { .. }) if !goal.steps.is_empty() => {
+                "You have won. Play on, or start another scenario.".to_string()
+            }
+            (None, _) if joined && goal.steps.iter().any(|(_, done)| !done) && running => {
+                "Every line is there. Now let them earn.".to_string()
+            }
+            (None, _)
+                if joined && goal.steps.iter().all(|(_, done)| *done) && !goal.steps.is_empty() =>
+            {
+                "Every line is there. Run the clock to the day it counts.".to_string()
+            }
             (_, engine::session::Outcome::Pending) if costs && !joined => {
                 self.next_with_costs(missing.map(String::as_str), running)
             }
@@ -1623,11 +1656,11 @@ impl SessionHost {
     /// becomes the town, at the play zoom. `false`, and nothing changes,
     /// when the session has no such town. Nothing but the view changes.
     pub fn focus_town(&mut self, index: usize) -> bool {
-        let Some(objective) = self.session.objective() else {
+        let Some(goal) = self.goal() else {
             return false;
         };
-        let Some(at) = objective
-            .cities
+        let Some(at) = goal
+            .pair
             .get(index)
             .and_then(|name| {
                 self.session
@@ -2155,6 +2188,7 @@ impl SessionHost {
             self.outline_key = Some(key);
         }
         let session = &self.session;
+        let goal = self.goal();
         ChromeState {
             tool: self.core.tool(),
             projection: self.projection,
@@ -2171,27 +2205,13 @@ impl SessionHost {
             costs: session.prices().is_some(),
             speed: Speed::Normal,
             guide: self.guide(),
-            scenario: session
-                .objective()
-                .map(|_| session.world().map_name.clone()),
-            objective: session.objective().map(|objective| {
-                format!(
-                    "Connect {} and {}",
-                    objective.cities[0], objective.cities[1]
-                )
-            }),
-            medals: session
-                .objective()
-                .map(|objective| {
-                    vec![
-                        format!("Gold by {}", objective.gold),
-                        format!("Silver by {}", objective.silver),
-                        format!("Bronze by {}", objective.bronze),
-                    ]
-                })
-                .unwrap_or_default(),
-            outcome: session.objective().map(|_| session.outcome().describe()),
-            outcome_title: session.objective().and_then(|_| match session.outcome() {
+            scenario: goal.as_ref().map(|_| session.world().map_name.clone()),
+            objective: goal.as_ref().map(|goal| goal.objective.clone()),
+            medals: goal.as_ref().map_or(Vec::new(), |goal| goal.medals.clone()),
+            unjudged: goal.as_ref().and_then(|goal| goal.unjudged.clone()),
+            steps: goal.as_ref().map_or(Vec::new(), |goal| goal.steps.clone()),
+            outcome: goal.as_ref().map(|_| session.outcome().describe()),
+            outcome_title: goal.as_ref().and_then(|_| match session.outcome() {
                 engine::session::Outcome::Pending => None,
                 engine::session::Outcome::Medal { medal, .. } => {
                     Some(capital(&format!("{} medal", medal.name())))
@@ -2243,6 +2263,13 @@ impl SessionHost {
         );
         if let Some(date) = session.date() {
             text = format!("{date} | {text}");
+        }
+        if let Some(goal) = session.scenario_rules().and_then(|_| self.goal()) {
+            text.push_str(&format!(
+                " | objective: {} | outcome: {}",
+                goal.objective,
+                session.outcome().describe()
+            ));
         }
         if let Some(objective) = session.objective() {
             if self.core.tool() == Tool::Track {
@@ -2359,14 +2386,14 @@ impl SessionHost {
             self.width,
             self.height,
         )?;
-        if let Some(objective) = self.session.objective() {
+        if let Some(goal) = self.goal() {
             // Every town has its name, the objective's in large letters: a
             // line that has to earn starts between two near ones. From far
             // away only the objective's are named.
             let near = view.px_per_cell() >= NAMES_FROM;
             for place in self.session.places() {
-                let goal = objective.cities.contains(&place.name);
-                if !goal && !near {
+                let named = goal.cities.contains(&place.name);
+                if !named && !near {
                     continue;
                 }
                 let name = &place.name;
@@ -2398,7 +2425,7 @@ impl SessionHost {
                     self.skin.as_deref(),
                     name,
                     (x.round() as i64, y.round() as i64),
-                    goal,
+                    named,
                 );
             }
         }

@@ -555,6 +555,7 @@ pub(crate) fn start_map_session(
     months: u32,
     seed: u64,
     costs: bool,
+    rules: Option<u32>,
 ) -> Result<Session, StartFailure> {
     let file = FsPath::new(name).with_extension("gmp");
     let mut world = world::load_map_bytes(&file, bytes)
@@ -563,6 +564,12 @@ pub(crate) fn start_map_session(
         world::load_cargo(root).map_err(|error| StartFailure::Other(error.to_string()))?;
     let map = rt3_kit::map::GmpMap::from_bytes(&file, bytes)
         .map_err(|error| StartFailure::Other(format!("{name}: {}", error.detail())))?;
+    let scenario = match rules {
+        None => None,
+        Some(version) => Some(map_rules(bytes, version).ok_or_else(|| {
+            StartFailure::Other(format!("{name}: the map has no rules that read"))
+        })?),
+    };
     let rules = SessionRules {
         ticks_per_month: TICKS_PER_MONTH,
         months,
@@ -596,9 +603,10 @@ pub(crate) fn start_map_session(
         .and_then(|session| {
             let objective = map_objective(bytes, &places);
             let session = session.with_places(places)?;
-            match objective {
-                Some(objective) => session.with_objective(objective),
-                None => Some(session),
+            match (scenario, objective) {
+                (Some(scenario), _) => session.with_rules(scenario),
+                (None, Some(objective)) => session.with_objective(objective),
+                (None, None) => Some(session),
             }
         })
         .ok_or_else(|| StartFailure::Other(format!("{name}: cannot start a session from this map")))
@@ -668,6 +676,47 @@ fn map_places(bytes: &[u8]) -> Option<Vec<engine::session::Place>> {
             })
             .collect(),
     )
+}
+
+/// Whether a new game of a map is judged by the map's own rules: they read and
+/// give a medal, and the map has none of milestone 10's objectives, which
+/// *Go West!* keeps.
+pub(crate) fn has_own_rules(bytes: &[u8]) -> bool {
+    let places = map_places(bytes).unwrap_or_default();
+    map_objective(bytes, &places).is_none()
+        && map_rules(bytes, engine::session::RULES_VERSION).is_some_and(|scenario| {
+            scenario
+                .rules
+                .verdicts()
+                .iter()
+                .any(|verdict| matches!(verdict, engine::rules::Verdict::Won(_)))
+        })
+}
+
+/// A map's own rules, with its city names by slot and the territories that
+/// hold land (`docs/evidence/scenario-rules-v1.md`).
+fn map_rules(bytes: &[u8], version: u32) -> Option<engine::session::ScenarioRules> {
+    let rules = engine::rules::Rules::new(rt3_kit::events::read_scenario(bytes)?);
+    let cities = rt3_kit::cities::read(bytes)?
+        .records
+        .iter()
+        .filter_map(|record| {
+            let label = record.label_bytes()?.split(|byte| *byte == 0).next()?;
+            let name = String::from_utf8_lossy(label).into_owned();
+            (!name.is_empty()).then_some((record.slot as i32, name))
+        })
+        .collect();
+    let territories = rt3_kit::territories::read(bytes)?
+        .iter()
+        .filter(|territory| territory.land_cells() > 0)
+        .map(|territory| territory.id())
+        .collect();
+    Some(engine::session::ScenarioRules {
+        version,
+        rules,
+        cities,
+        territories,
+    })
 }
 
 /// The years of a medal apart: gold to silver to bronze (declared, from the

@@ -281,3 +281,30 @@ fn every_route_the_search_returns_is_accepted_by_the_session() {
         "{routes} routes, {none} without one, {skipped} skipped"
     );
 }
+
+/// The search turns by an eighth of a circle, the most the rules allow, from
+/// wherever a station's track begins. Rounding must not make that too much
+/// (#374: a line in *Eastern Canada* was refused at 45.000000000005 degrees).
+#[test]
+fn a_lattice_corner_is_not_too_sharp_by_rounding() {
+    use engine::track::{turn_degrees, validate_prefix, MAX_TURN_DEGREES};
+    let session = session(false);
+    let world = session.track_world();
+    let mut over = 0;
+    for step in 0..400 {
+        let from = [
+            2600.0 + f64::from(step) * 0.324_855_062_65,
+            1500.0 + f64::from(step) * 0.725_663_290_72,
+        ];
+        // The curves that round a corner off work out their own vertices.
+        let turned = |angle: f64, at: [f64; 2]| {
+            let angle = (f64::from(step) * 7.0 + angle).to_radians();
+            [at[0] + 92.0 * angle.cos(), at[1] + 92.0 * angle.sin()]
+        };
+        let middle = turned(0.0, from);
+        let points = [from, middle, turned(45.0, middle)];
+        over += usize::from(turn_degrees(points[0], points[1], points[2]) > MAX_TURN_DEGREES);
+        assert_eq!(validate_prefix(&points, &world), Ok(()), "{points:?}");
+    }
+    assert!(over > 0, "the rounding is met");
+}

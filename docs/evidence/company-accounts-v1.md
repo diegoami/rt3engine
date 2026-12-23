@@ -1,0 +1,54 @@
+# The company's accounts in a session (v1)
+
+2026-12-23 · [#375](https://github.com/diegoami/rt3engine/issues/375) · step 10b-2 of
+the [capability matrix](../scenario-capability-matrix.md). Implemented as
+`Session::assets`. The original's ledger is in
+[company-finance-v1.md](company-finance-v1.md); this is what the engine keeps of it.
+
+## Book value
+
+`cash + stations + track + trains`, as `0x00429c70` adds them, less bonds and plus
+industry, which the engine has not. Each thing stands at **what was paid for it**:
+
+- **Stations and track** change only when something is built or taken away. In the
+  executable the two lines are booked by building (`0x0049ae00`, `0x0040ef10`) and by
+  removing (`0x004a3ec0`), and nothing wears them down.
+- **A train** is booked at its price (`0x004b0140`). When it is replaced its value
+  goes from the books and the new one's is added (`0x004aefb0`). The engine's
+  `BuyTrain` replaces the train, so it does the same.
+
+So building changes cash into assets and leaves the book value alone. It grows by
+what trains earn and falls by upkeep.
+
+Also given to a map's rules: the debt, always 0, and revenue and profit since the
+start. Revenue is the declared fare ([costs-v1.md](costs-v1.md)) and not the
+original's cargo prices, so **how fast a sum is reached is not the original's**.
+
+In a sandbox building is free and nothing is booked, so a medal that asks for money
+is out of reach there.
+
+## Versions
+
+A game keeps the facts it was started with: `boot.rules` is 1 for connections and
+cash and 2 since the accounts. Otherwise a medal that could not be judged when a game
+was saved would be given when it is opened by a later version, and its log would not
+replay. A digest of version 1 and one of a game without rules are pinned.
+
+## What it opens
+
+| Scenario | Judged now |
+| --- | --- |
+| *Italy*, *Rhodes Unfinished* | every medal |
+| *Central Pacific*, *Coast to Coast*, *Crossing the Alps* | silver and bronze |
+| *Germantown* | bronze |
+
+**Judged is not the same as within reach.** The route search finds a way over land for
+27 of the 29 lines the offered scenarios ask for. *Italy*'s Venice and Palermo need a
+bridge, so its gold and silver wait for that; the launcher says so.
+
+## Checks
+
+`crates/engine/tests/session_rules.rs`: the same railway passes a rule on book value
+and fails it on cash, and the reverse before it is built; a replaced engine is written
+off; an older game does not learn a new fact. `playthrough_eastern_canada.rs`: both
+pinned digests. `crates/rt3play/tests/other_scenarios.rs`: the launcher's list.

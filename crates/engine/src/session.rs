@@ -6,9 +6,12 @@
 //! tick at a time; the observer server drives it and exposes a snapshot. The
 //! rules and divergences are recorded in `docs/evidence/observer-v1.md`.
 
+use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::sync::OnceLock;
 
+use rt3_kit::events::kind::{Measure, Period};
+use rt3_kit::events::scenario::Trigger;
 use rt3_kit::rail::{
     resolved_train_routes, station_links, station_name, ResolvedTrainDestination, TrackGraph,
 };
@@ -20,6 +23,7 @@ use crate::economy::{CargoState, Economy, ModelRules};
 use crate::movement::Path;
 use crate::orders::clean_name;
 use crate::prices::{afford, Funds, Prices, Shortfall};
+use crate::rules::{self, Facts, Party, Question, Rules, Standing, Verdict};
 use crate::schedule::{Consist, Schedule, Station, Stop, Train, DEFAULT_DWELL_TICKS};
 use crate::track::{
     check_station, check_station_on_track, check_trackside_station, path_length, station_points,
@@ -242,7 +246,12 @@ pub struct Session {
     start: Option<ScenarioStart>,
     /// The scenario's objective: a boot input; `None` without one.
     objective: Option<Objective>,
-    /// How the objective stands; `Pending` without an objective.
+    /// The map's own rules, for a session judged by them: a boot input;
+    /// `None` with an objective or without either.
+    scenario: Option<Box<ScenarioRules>>,
+    /// What those rules have done so far.
+    rules_state: rules::State,
+    /// How the objective or the rules stand; `Pending` without either.
     outcome: Outcome,
     /// The boot rules; private, because the clock's cadence and bound and
     /// the reset horizon derive from them. Read them with [`Session::rules`].
@@ -355,6 +364,17 @@ pub enum Medal {
     Bronze,
 }
 
+impl From<rt3_kit::events::kind::Medal> for Medal {
+    fn from(medal: rt3_kit::events::kind::Medal) -> Medal {
+        use rt3_kit::events::kind::Medal as Kind;
+        match medal {
+            Kind::Gold => Medal::Gold,
+            Kind::Silver => Medal::Silver,
+            Kind::Bronze => Medal::Bronze,
+        }
+    }
+}
+
 impl Medal {
     /// The medal's name as the log and the client write it.
     pub fn name(self) -> &'static str {
@@ -450,6 +470,118 @@ impl Outcome {
             }
             Outcome::Lost { date } => format!("lost {} {}", date.year, date.month),
         }
+    }
+}
+
+/// A map's own rules with the names their numbers stand for: a boot input of a
+/// session (`docs/evidence/scenario-rules-v1.md`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScenarioRules {
+    /// Which facts the game was started with ([`RULES_VERSION`]): a game keeps
+    /// them, so that it replays the same when a later version knows more.
+    pub version: u32,
+    pub rules: Rules,
+    /// The city names by the ids the rules use.
+    pub cities: BTreeMap<i32, String>,
+    /// The ids of the territories that hold land.
+    pub territories: Vec<i32>,
+}
+
+/// The version of the facts a new game is judged by: 2 since the company's
+/// accounts.
+pub const RULES_VERSION: u32 = 2;
+
+/// Whether a game started with a version's facts can give a measure. A rule
+/// that needs another cannot be answered, and says so.
+fn measured(measure: Measure, version: u32) -> bool {
+    match measure {
+        Measure::CityToCity { .. }
+        | Measure::CompanyCash
+        | Measure::HumanPlayers
+        | Measure::PlayerControlsAnyCompany
+        | Measure::PlayerControlsThisCompany => version >= 1,
+        Measure::CompanyBookValue
+        | Measure::CompanyDebt
+        | Measure::CompanyRevenue(Period::LifeToDate)
+        | Measure::CompanyProfit(Period::LifeToDate) => version >= 2,
+        _ => false,
+    }
+}
+
+/// The human player and the company they run.
+const PLAYER: Party = Party { id: 1, human: true };
+
+/// A session's facts at a date: its own, or the one a period ends with.
+struct At<'a> {
+    session: &'a Session,
+    version: u32,
+    cities: &'a BTreeMap<i32, String>,
+    territories: &'a [i32],
+    start: u32,
+    date: ScenarioDate,
+}
+
+impl Facts for At<'_> {
+    fn start_year(&self) -> i32 {
+        self.start as i32
+    }
+
+    fn date(&self) -> (i32, i32) {
+        (self.date.year as i32, i32::from(self.date.month))
+    }
+
+    fn companies(&self) -> Vec<Party> {
+        vec![PLAYER]
+    }
+
+    fn players(&self) -> Vec<Party> {
+        vec![PLAYER]
+    }
+
+    fn chairman(&self, company: i32) -> Option<Party> {
+        (company == PLAYER.id).then_some(PLAYER)
+    }
+
+    fn territories(&self) -> Vec<i32> {
+        self.territories.to_vec()
+    }
+
+    fn value(&self, question: &Question) -> Option<i64> {
+        if !measured(question.measure, self.version) {
+            return None;
+        }
+        Some(match question.measure {
+            Measure::CityToCity { .. } => {
+                let [from, to] = question.places.map(|id| self.cities.get(&id));
+                i64::from(self.session.cities_joined(from?, to?))
+            }
+            Measure::CompanyCash => self.session.player.cash as i64,
+            Measure::CompanyBookValue => self.session.assets().book_value() as i64,
+            // Nothing can be borrowed yet.
+            Measure::CompanyDebt => 0,
+            Measure::CompanyRevenue(_) => self.session.player.revenue as i64,
+            Measure::CompanyProfit(_) => {
+                (self.session.player.revenue - self.session.player.costs) as i64
+            }
+            _ => 1,
+        })
+    }
+}
+
+/// What a company owns, in dollars. It has no debt and no industry yet.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Assets {
+    pub cash: f64,
+    pub stations: f64,
+    pub track: f64,
+    pub trains: f64,
+}
+
+impl Assets {
+    /// Cash and assets less bonds, as the original's ledger adds them up
+    /// (`0x00429c70`).
+    pub fn book_value(&self) -> f64 {
+        self.cash + self.stations + self.track + self.trains
     }
 }
 
@@ -881,6 +1013,8 @@ impl Session {
             consist: Some(consist),
             start: None,
             objective: None,
+            scenario: None,
+            rules_state: rules::State::default(),
             outcome: Outcome::Pending,
             rules,
             economy,
@@ -938,6 +1072,8 @@ impl Session {
             consist: None,
             start: Some(ScenarioStart { year: start_year }),
             objective: None,
+            scenario: None,
+            rules_state: rules::State::default(),
             outcome: Outcome::Pending,
             rules,
             economy,
@@ -998,7 +1134,117 @@ impl Session {
         self.objective.as_ref()
     }
 
-    /// How the objective stands.
+    /// Judges the session by the map's own rules, a boot input like the places:
+    /// on a map start, before any order, in place of an objective. The events
+    /// of the scenario's start are evaluated at once.
+    pub fn with_rules(mut self, scenario: ScenarioRules) -> Option<Session> {
+        self.start?;
+        if !self.orders.is_empty() || self.tick != 0 || self.objective.is_some() {
+            return None;
+        }
+        self.scenario = Some(Box::new(scenario));
+        self.boot_digest.take();
+        self.start_rules();
+        Some(self)
+    }
+
+    /// The map's own rules, for a session judged by them.
+    pub fn scenario_rules(&self) -> Option<&ScenarioRules> {
+        self.scenario.as_deref()
+    }
+
+    /// What the map's own rules have done so far.
+    pub fn rules_state(&self) -> &rules::State {
+        &self.rules_state
+    }
+
+    /// Whether the session can answer everything a verdict of its rules hangs
+    /// on. A verdict that cannot be answered is never given.
+    pub fn can_judge(&self, verdict: Verdict) -> bool {
+        self.scenario.as_ref().is_some_and(|scenario| {
+            let known = |measure| measured(measure, scenario.version);
+            scenario.rules.answerable(verdict, known)
+        })
+    }
+
+    /// How each condition of a verdict of the rules stands now.
+    pub fn standing(&self, verdict: Verdict) -> Vec<Standing<'_>> {
+        let (Some(scenario), Some(start), Some(date)) = (&self.scenario, self.start, self.date())
+        else {
+            return Vec::new();
+        };
+        let facts = At {
+            session: self,
+            version: scenario.version,
+            cities: &scenario.cities,
+            territories: &scenario.territories,
+            start: start.year,
+            date,
+        };
+        scenario.rules.standing(verdict, &facts, &self.rules_state)
+    }
+
+    /// Whether two different stations, one serving each city, hang together
+    /// by track (`0x004815d0`): no train is needed.
+    pub fn cities_joined(&self, from: &str, to: &str) -> bool {
+        let places = self.station_places();
+        let chains = |city: &str| -> Vec<(usize, usize)> {
+            self.stations
+                .iter()
+                .filter(|station| station.serves.iter().any(|name| name == city))
+                .filter_map(|station| {
+                    let place = places.iter().find(|place| place.station == station.id)?;
+                    Some((station.id, place.chain))
+                })
+                .collect()
+        };
+        let to = chains(to);
+        chains(from)
+            .iter()
+            .any(|(a, chain)| to.iter().any(|(b, other)| a != b && chain == other))
+    }
+
+    fn start_rules(&mut self) {
+        self.rules_state = rules::State::default();
+        let date = self.date();
+        for trigger in [Trigger::ScenarioStart, Trigger::CompanyStarted] {
+            self.judge(trigger, date);
+        }
+    }
+
+    /// Evaluates the rules of a moment, whose date is `date`. What an event
+    /// changes beyond the rules' own variables is not applied yet.
+    fn judge(&mut self, trigger: Trigger, date: Option<ScenarioDate>) {
+        if self.outcome != Outcome::Pending {
+            return;
+        }
+        let (Some(scenario), Some(start), Some(date)) = (self.scenario.take(), self.start, date)
+        else {
+            return;
+        };
+        let mut state = std::mem::take(&mut self.rules_state);
+        let facts = At {
+            session: self,
+            version: scenario.version,
+            cities: &scenario.cities,
+            territories: &scenario.territories,
+            start: start.year,
+            date,
+        };
+        scenario.rules.evaluate(trigger, &facts, &mut state);
+        self.outcome = match state.verdict() {
+            None => Outcome::Pending,
+            Some(Verdict::Lost) => Outcome::Lost { date },
+            Some(Verdict::Won(medal)) => Outcome::Medal {
+                medal: medal.into(),
+                date,
+            },
+        };
+        self.rules_state = state;
+        self.scenario = Some(scenario);
+    }
+
+    /// How the objective or the rules stand.
     pub fn outcome(&self) -> Outcome {
         self.outcome
     }
@@ -1605,6 +1851,38 @@ impl Session {
         built * prices.upkeep_per_year + engine
     }
 
+    /// What the company owns, at what it paid: the original keeps track,
+    /// stations and trains at their price, and a train that is replaced goes
+    /// from the books (`docs/evidence/company-accounts-v1.md`).
+    pub fn assets(&self) -> Assets {
+        let mut assets = Assets {
+            cash: self.player.cash,
+            ..Assets::default()
+        };
+        let Some(prices) = &self.prices else {
+            return assets;
+        };
+        let mut stations = 0;
+        for station in &self.stations {
+            stations += 1;
+            // A station with its own track or on track is among the builds; an
+            // older one is not.
+            let kept = self.network.track_of(station.id).is_some()
+                || self.network.stand_of(station.id).is_some();
+            if kept {
+                assets.track -= prices.station;
+            }
+        }
+        assets.stations = f64::from(stations) * prices.station;
+        assets.track += self.cleared.iter().map(|build| build.paid).sum::<f64>();
+        assets.trains = self
+            .player_consist
+            .as_ref()
+            .and_then(|consist| prices.locomotive(&consist.locomotive))
+            .map_or(0.0, |engine| engine.price);
+        assets
+    }
+
     /// The track topology the applied paths built.
     pub fn network(&self) -> &Network {
         &self.network
@@ -1777,6 +2055,7 @@ impl Session {
         self.player_consist = self.consist.clone();
         self.player_train_id = 0;
         self.receipts.clear();
+        self.start_rules();
     }
 
     /// Reproduces the train-anchor placement used by existing checkpoints.
@@ -2010,6 +2289,13 @@ impl Session {
 
     /// Applies `order` at the current tick and records it with that tick.
     pub fn apply(&mut self, order: SessionOrder) -> Result<(), Refusal> {
+        let places = matches!(
+            order,
+            SessionOrder::BuildTrackPath(_)
+                | SessionOrder::BuildStation { .. }
+                | SessionOrder::BuildStationOnTrack { .. }
+                | SessionOrder::BuildTracksideStation { .. }
+        );
         match order {
             SessionOrder::SetHorizon { months } => {
                 // It must raise the months the session may run; removing a
@@ -2144,6 +2430,10 @@ impl Session {
             at_tick: self.tick,
             order,
         });
+        if places {
+            let date = self.date();
+            self.judge(Trigger::TrackOrStationPlaced, date);
+        }
         Ok(())
     }
 
@@ -2192,11 +2482,21 @@ impl Session {
         self.tick += 1;
         self.step_company(true);
         self.step_company(false);
+        // Four weeks to a month, as the original's. A period's end is judged
+        // by the date that ends, its beginning by the next one.
+        let of_month = self.tick % u64::from(self.rules.ticks_per_month);
+        let week = (1..4).any(|week| of_month == u64::from(self.rules.ticks_per_month) * week / 4);
+        if week && of_month != 0 {
+            let date = self.date();
+            self.judge(Trigger::WeekEnd, date);
+            self.judge(Trigger::WeekBeginning, date);
+        }
         if self
             .tick
             .is_multiple_of(u64::from(self.rules.ticks_per_month))
             && self.economy.month() < self.month_limit()
         {
+            let ending = self.date();
             self.economy.step_month();
             // Upkeep is due at the end of each month. It can take the cash
             // below zero; then nothing more can be built.
@@ -2204,6 +2504,18 @@ impl Session {
             self.player.cash -= upkeep;
             self.player.costs += upkeep;
             self.check_deadline();
+            let year_ends = ending.is_some_and(|date| date.month == 12);
+            self.judge(Trigger::WeekEnd, ending);
+            self.judge(Trigger::MonthEnd, ending);
+            if year_ends {
+                self.judge(Trigger::YearEnd, ending);
+            }
+            let begins = self.date();
+            if year_ends {
+                self.judge(Trigger::YearBeginning, begins);
+            }
+            self.judge(Trigger::MonthBeginning, begins);
+            self.judge(Trigger::WeekBeginning, begins);
         }
     }
 
@@ -2447,6 +2759,15 @@ impl Session {
                 )
                 .unwrap();
             }
+            if let Some(scenario) = &self.scenario {
+                // The rules are the map's, whose digest the boot record has.
+                let events = scenario.rules.events().len();
+                match scenario.version {
+                    // As the first version wrote it.
+                    1 => writeln!(out, "rules {events}").unwrap(),
+                    version => writeln!(out, "rules {version} {events}").unwrap(),
+                }
+            }
             if !self.places.is_empty() {
                 writeln!(out, "places {}", self.places.len()).unwrap();
                 for place in &self.places {
@@ -2590,9 +2911,10 @@ impl Session {
             "schedule {} {}\n",
             self.player_next_start, self.competitor_next_start
         ));
-        if self.objective.is_some() {
+        if self.objective.is_some() || self.scenario.is_some() {
             writeln!(out, "outcome {}", self.outcome.canonical()).unwrap();
         }
+        out.push_str(&self.rules_state.canonical());
         self.economy.write_session_state(&mut out);
         out.push_str(&format!("orders {}\n", self.orders.len()));
         for timed in &self.orders {

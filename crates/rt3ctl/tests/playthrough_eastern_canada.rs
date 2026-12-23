@@ -1,0 +1,216 @@
+//! *Eastern Canada*, judged by its own rules (#374): Montreal joined by track
+//! to five cities, order by order through the session pair. The run needs the
+//! installation (`RT3_HOME`) and skips without it.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use engine::rules::Verdict;
+use engine::session::Session;
+use rt3_kit::events::kind::Medal;
+use rt3ctl::session_cmd::SessionStore;
+use serde_json::{json, Value};
+
+struct Pair {
+    home: PathBuf,
+    dir: PathBuf,
+}
+
+impl Drop for Pair {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.dir);
+    }
+}
+
+impl Pair {
+    fn new(home: &Path, tag: &str) -> Pair {
+        let dir = std::env::temp_dir().join(format!("rt3ctl-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("temp dir");
+        Pair {
+            home: home.to_path_buf(),
+            dir,
+        }
+    }
+
+    fn files(&self) -> [PathBuf; 2] {
+        ["session.json", "orders.jsonl"].map(|name| self.dir.join(name))
+    }
+
+    fn output(&self, args: &[&str]) -> Output {
+        let [checkpoint, log] = self.files();
+        Command::new(env!("CARGO_BIN_EXE_rt3ctl"))
+            .args(["sim", "session"])
+            .args(args)
+            .arg("--checkpoint")
+            .arg(checkpoint)
+            .arg("--log")
+            .arg(log)
+            .arg("--path")
+            .arg(&self.home)
+            .output()
+            .expect("run rt3ctl")
+    }
+
+    /// The command's report.
+    fn run(&self, args: &[&str]) -> Value {
+        let output = self.output(args);
+        let said = String::from_utf8_lossy(&output.stderr).into_owned();
+        assert!(output.status.success(), "{args:?}: {said}");
+        let text = String::from_utf8(output.stdout).expect("text");
+        serde_json::from_str(text.lines().last().expect("a report")).expect("JSON")
+    }
+
+    fn open(&self) -> Session {
+        let [checkpoint, log] = self.files();
+        SessionStore::open(checkpoint, log, Some(self.home.clone()))
+            .map_err(|refusal| refusal.to_string())
+            .expect("the pair opens")
+            .session
+    }
+}
+
+/// The nearest point to a city, on a grid of 23 units, where a station with its
+/// own track may stand.
+fn site(session: &Session, city: &str) -> [f64; 2] {
+    let places = session.places();
+    let centre = places.iter().find(|p| p.name == city).expect("a city").at;
+    let mut points: Vec<[f64; 2]> = (-20_i32..=20)
+        .flat_map(|dx| (-20_i32..=20).map(move |dz| (dx, dz)))
+        .map(|(dx, dz)| {
+            [
+                centre[0] + 23.0 * f64::from(dx),
+                centre[1] + 23.0 * f64::from(dz),
+            ]
+        })
+        .collect();
+    points.sort_by(|a, b| {
+        let away = |point: &[f64; 2]| engine::track::distance(*point, centre);
+        away(a).total_cmp(&away(b))
+    });
+    points
+        .into_iter()
+        .find(|at| session.check_trackside_station(*at, 0.0).is_ok())
+        .unwrap_or_else(|| panic!("a site near {city}"))
+}
+
+#[test]
+fn eastern_canada_is_won_by_track_between_its_cities() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the Eastern Canada playthrough");
+        return;
+    };
+    let pair = Pair::new(&home, "eastern-canada");
+    let started = pair.run(&["init", "--map", "Eastern Canada", "--months", "400"]);
+    assert_eq!(started["date"], "January 1893");
+    assert_eq!(started["outcome"], "pending");
+    assert_eq!(started["not_judged"], json!([]), "all of it can be judged");
+    let checkpoint = fs::read_to_string(&pair.files()[0]).expect("the checkpoint");
+    let boot: Value = serde_json::from_str(&checkpoint).expect("JSON");
+    assert_eq!(boot["boot"]["rules"], 2);
+
+    // Each city with the number of the station it is joined to.
+    let cities = [
+        ("Montreal", None),
+        ("Ottawa", Some(1)),
+        ("Toronto", Some(2)),
+        ("Detroit", Some(3)),
+        ("Quebec", Some(1)),
+        ("Boston", Some(1)),
+    ];
+    for (index, (city, onto)) in cities.into_iter().enumerate() {
+        let session = pair.open();
+        let gold = session.standing(Verdict::Won(Medal::Gold));
+        let joined = gold.iter().filter(|s| s.holds == Some(true)).count();
+        assert_eq!(joined, index.max(1), "the date, and a city a line");
+        let at = site(&session, city);
+        let order = json!({"build-trackside-station": {"at": at, "heading": 0.0}});
+        let built = pair.run(&["order", "--order", &order.to_string()]);
+        assert_eq!(built["outcome"], "pending");
+        if let Some(onto) = onto {
+            let (from, to) = (onto.to_string(), (index + 1).to_string());
+            let laid = pair.run(&["route", "--from", &from, "--to", &to]);
+            let last = city == "Boston";
+            let expected = if last {
+                "gold in January 1893"
+            } else {
+                "pending"
+            };
+            assert_eq!(laid["outcome"], expected, "{city}");
+        }
+    }
+    let ended = pair.run(&["step", "--ticks", "400"]);
+    let resumed = pair.run(&["resume", "--json"]);
+    assert_eq!(resumed["state_sha256"], ended["state_sha256"]);
+    assert_eq!(resumed["outcome"], "gold in January 1893");
+}
+
+#[test]
+fn eastern_canada_is_lost_as_1918_ends_without_its_lines() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the Eastern Canada loss");
+        return;
+    };
+    let pair = Pair::new(&home, "eastern-canada-lost");
+    pair.run(&["init", "--map", "Eastern Canada", "--months", "400"]);
+    // 26 years of 12 months of 30 ticks, the last one pending.
+    let last = (26 * 12 * 30 - 1).to_string();
+    let before = pair.run(&["step", "--ticks", &last]);
+    assert_eq!(before["outcome"], "pending");
+    let after = pair.run(&["step", "--ticks", "1"]);
+    assert_eq!(after["outcome"], "lost in December 1918");
+}
+
+#[test]
+fn a_medal_that_cannot_be_judged_is_named_and_an_older_game_has_no_rules() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the medals that cannot be judged");
+        return;
+    };
+    let pair = Pair::new(&home, "rules-named");
+    let started = pair.run(&["init", "--map", "Germantown", "--months", "400"]);
+    assert_eq!(started["not_judged"], json!(["gold", "silver"]));
+    // Italy as versions before made it: 500 months with costs and no rules, and
+    // Eastern Canada for a century as a sandbox with the first facts. Each
+    // resumes to the digest its version gave it.
+    let older = [
+        (
+            "Italy",
+            500,
+            true,
+            None,
+            "28594272745cd8aeacb2eeb702913de233d2aed4738e744f6814030f1740e0c1",
+        ),
+        (
+            "Eastern Canada",
+            1_200,
+            false,
+            Some(1),
+            "3cf4bec0871eb87850a14a23af3ebf2afb98a643e7e1c07bb41efbe0642dc759",
+        ),
+    ];
+    for (map, months, costs, rules, digest) in older {
+        let pair = Pair::new(&home, "rules-older");
+        let for_months = months.to_string();
+        let mut args = vec!["init", "--map", map, "--months", &for_months, "--seed", "7"];
+        if costs {
+            args.push("--costs");
+        }
+        pair.run(&args);
+        let path = &pair.files()[0];
+        let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
+        let boot = old["boot"].as_object_mut().expect("boot");
+        match rules {
+            Some(version) => boot.insert("rules".to_string(), json!(version)),
+            None => boot.remove("rules"),
+        };
+        old["state_sha256"] = json!(digest);
+        let mut text = serde_json::to_string_pretty(&old).expect("JSON");
+        text.push('\n');
+        fs::write(path, text).expect("write");
+        let resumed = pair.run(&["resume", "--json"]);
+        assert_eq!(resumed["state_sha256"], digest, "{map}");
+        assert_eq!(resumed.get("outcome").is_some(), rules.is_some(), "{map}");
+    }
+}
