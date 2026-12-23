@@ -25,7 +25,9 @@ u32 icon; char car_type[21]; i32 cargo_index
 The loader (Ghidra `0x0041ede0`) uppercases `car_type`, special-cases
 `Mail`/`Passengers`/`Troops`, and derives display pricing from `price`
 through two era-dependent constants. Observed: price 1e4..2.35e5, factor
-0.1..0.55, category 0..11, icon 0x708..0x776, index 1..42 (file order).
+0.1..0.55, category 0..11, icon 0x708..0x776, index 1..42 (file order). Corrected
+2026-12-23 (#379): a cargo's number in the game, in saves and in the freight cells is
+its place among the file names in alphabetical order, from 1, not this index.
 
 #### Cargo availability cutoff
 
@@ -66,7 +68,10 @@ blob w*h*t*t/2 bytes; (v>1000) u32 ×2; (v>1002) 12 × (u8 + u16 ×2);
 Loader: Ghidra `0x00414490` (called per file by the `FindFirstFile` driver
 `0x004196c0`); it special-cases `ServiceTower` and `Maintenance` and
 allocates four `dim_w*dim_h*0x20` cell planes. Observed dims (6,6,48);
-`g[2]` uses 0xFFFF sentinels.
+`g[2]` uses 0xFFFF sentinels. Added 2026-12-23 (#379): `f[2]` has a bit for each
+of the six town styles that have the type, the last name is the crop planted
+around eight farms, and the u32 after it is the size word
+([industry-recipes-v1.md](industry-recipes-v1.md)).
 
 ### Building footprint grid
 

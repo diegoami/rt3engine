@@ -1,9 +1,14 @@
 # Production, prices and freight without rail (v1)
 
-Claim level: **read from the executable, statically**. Nothing here was
-measured in a running game. Established 2026-12-23 for
-[#363](https://github.com/diegoami/rt3engine/issues/363). Nothing here changes
-the engine, whose own [declared economy](economy-v1.md) is a different model.
+Claim level: **read from the executable, statically**. Established 2026-12-23 for
+[#363](https://github.com/diegoami/rt3engine/issues/363). The engine runs these
+rules as `engine::freight`, and the cells of five original saves agree with them
+([freight-model-v1.md](freight-model-v1.md), #379). No game uses that model yet; a
+session keeps its [declared economy](economy-v1.md).
+
+Corrected the same day with #379: demand is counted before the shares of several
+recipes, the far look of the warm-up, the height unit of the slope, and a factory's
+overhead. A dated note marks each.
 
 Addresses are the image's (base `0x00400000`). The formulas come from the
 disassembly where the decompiler drops floating-point operands. Readings that
@@ -67,6 +72,11 @@ setting not identified (`0x00437b20`, flag `+0x46c38`). In that warm-up
 prices move three times as fast and a cell also looks four cells away in each
 direction. That is why a map opens with freight already in place.
 
+The far look (corrected 2026-12-23) adds up the four distances on its way but
+does not ask what lies between, only that both ends are land or both water. It means
+to skip a way whose first step is out of reach, but reads that distance eight places
+too far (`0x0042c2d8`), in the stocks of the cell's cargoes 0 to 3.
+
 ## Production
 
 One monthly run of a building (`0x004101e0`). `size` is the `.bty` size word,
@@ -122,13 +132,27 @@ Two types soften `k` to `(k + 3.5) / 4.5` (nuclear) and `(k + 1.2) / 2.2`
 $420,000 and $70,000.
 
 **Demand.** Every input adds `runs × loads` to the cell's demand, taken before
-stock limits it (`0x0042b140`). A new building adds ten months at once. Each
+stock limits it (`0x0042b140`) and, corrected 2026-12-23, before the shares above
+(`0x00411007`, `0x0041130d`): a factory asks for the inputs of each of its recipes
+in full. A new building adds ten months at once. The buildings a new game starts
+with show no trace of that (measured in three saves; why is open). Each
 cell update keeps 23/24 of the demand, so it settles near 12 months' worth:
 **the demand figure is about the loads wanted in a year.**
 
 **Overhead.** A fixed 0.25 % of the base cost a month, three times that for
-the two power plants. An upgrade adds its own cost to the base. A further part
-depends on the margin and is not set out here.
+the two power plants. An upgrade adds its own cost to the base.
+
+A further part (`0x0041164a`, added 2026-12-23) follows the month's business. With
+`V` the revenue less the inputs, and `B` and `C` the output and the inputs at base
+prices:
+
+```text
+part = V × p × max(1 − C / B − 0.3, 0.1) / 0.5      at least 5,000 × loads of capacity a month
+p    = 0.5 + 0.4 × (1 − q)               q < 1        q = V / (B − C)
+       0.5 − 0.1 × (min(q, 2) − 1)       q ≥ 1
+```
+
+The first 0.5 is 0.6 for nuclear and 0.55 for electric plants.
 
 **Factories upgrade themselves.** An unowned one keeps two scores, for profit
 and for supply, each between −6 and 36. When both are above 18 and it holds ten
@@ -292,16 +316,20 @@ Read only as far as it touches the cells.
   Both follow from the tables.
 - **Seen:** freight marks along the river at St. Louis (the GermanTown guide)
   fit an edge that costs a third of land.
-- **Not checked:** any number against a running game. The GermanTown frames
-  show no fixed-camera sequence of freight. Two saves of one game a month
-  apart would test the price and movement rules, since the cells are saved
-  (`0x0042b4a0` writes them, `0x0042ae50` reads them).
+- **Measured (2026-12-23):** the cells are saved (`0x0042b4a0` writes them,
+  `0x0042ae50` reads them), and five original saves hold the prices, demands and
+  stocks these rules give ([freight-model-v1.md](freight-model-v1.md#against-the-original)).
+  That covers the grid, the distances, waste, prices, movement and production from
+  the warm-up to 40 days of play.
+- **Not checked:** the rules for stations, for a building put up during the game, for
+  states of the economy other than normal, and for upgrades, of which no save has
+  one.
 
 ## Open
 
-- The unit of `rise` in the slope, which should be the terrain height as stored
-  (`0x00448aa0`).
-- The variable part of a factory's overhead.
+- Closed 2026-12-23: `rise` is the terrain height as stored (`0x00448aa0`), which
+  the saves confirm, and a factory's overhead is set out above.
+- Why the ten months of demand of a new building leave no trace at the opening.
 - How long a station keeps what its trains could earn, and the lists behind it.
 - The scenario's percentages by cargo, territory and company (`0x00436590`):
   where they are applied is read, how events set them is not.

@@ -1,7 +1,11 @@
 //! Per-cell and per-tile terrain sections `0x2f43`/`0x2f44`.
 //!
 //! The layout is derived from the original reader at `RT3.exe 0x0042ae50`
-//! and validated against all 43 shipped maps. Field semantics remain open.
+//! and validated against all 43 shipped maps.
+//!
+//! A tile record is a cell of the freight grid: the price, the demand and the
+//! stock of each cargo (`docs/evidence/freight-movement-v1.md`), so a save of
+//! the original holds the prices its players saw.
 
 use crate::terrain::HeightGrid;
 
@@ -17,11 +21,16 @@ const MAX_PARSE_RESERVE: usize = 40 * 1024 * 1024;
 #[derive(Debug, Clone, PartialEq)]
 pub struct TileRecord {
     pub presence: [u8; PRESENCE_BYTES],
+    /// Price by cargo index, in units of $16.
     pub first_u16: [u16; ARRAY_LEN],
+    /// Demand by cargo index, in 1/1024 load.
     pub second_u16: [u16; ARRAY_LEN],
+    /// Stock by cargo index, in loads.
     pub values_f32: [f32; ARRAY_LEN],
-    /// Twelve fixed file-order bytes between the arrays and entry count.
-    /// Their individual field semantics are still open.
+    /// Twelve fixed file-order bytes between the arrays and entry count: the
+    /// flags (1 water, 2 river, 4 port, 8 land here or next to it), the first
+    /// station, the first building and seven bytes of the cargoes a factory
+    /// here takes in.
     pub fixed: [u8; 12],
     /// Raw six-byte entries following the signed 16-bit count.
     pub entries: Vec<[u8; 6]>,

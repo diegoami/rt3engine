@@ -317,6 +317,8 @@ mod tests {
                 u16s: [0; 2],
                 blob_len: 0,
                 grid,
+                crop: String::new(),
+                size: 1,
                 record_len: 0,
             },
         )

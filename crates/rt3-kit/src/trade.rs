@@ -1,0 +1,275 @@
+//! What a map says about its trade: the state of its economy, the twelve
+//! recipes its ports and warehouses choose from, the industries it allows and
+//! the town or region each coarse cell belongs to
+//! (`docs/evidence/freight-model-v1.md`).
+//!
+//! The first three are in the scenario record, whose object the tagged frame
+//! `0x32c8` opens (`docs/evidence/gmp-format-v1.md`), and in the small
+//! collection behind tag `0x332e`. The owners stand before the tile section.
+
+use crate::map::{scenario_payload, SCENARIO_FRAME_AT};
+use crate::recipes::{Rule, RULE};
+use crate::tiles::TileSections;
+
+/// Ports and warehouses share twelve recipes (`0x00412d70`).
+pub const TRADE_SLOTS: usize = 12;
+const TRADE_BYTES: usize = 0x4e1;
+/// Offsets inside the scenario object, which starts at the frame's tag.
+const ECONOMY_AT: usize = 0x2d;
+const DENSITY_AT: usize = 0xbe2;
+const TRADE_LABEL_AT: usize = 0xfe7;
+const TRADE_COUNT_AT: usize = 0x1024;
+const TRADE_CAPACITY_AT: usize = 0x13d4;
+const MAX_TRADE_RULES: usize = 5;
+
+const INDUSTRIES: u32 = 0x332e;
+const EVENTS: u32 = 0x32dc;
+const NAME_BYTES: usize = 30;
+const ENTRY_BYTES: usize = 34;
+/// Header words of a small collection: four kind words, the capacity, the
+/// active count, a zero and four level triples.
+const HEADER_BYTES: usize = 76;
+
+/// One of the twelve recipes. A port or a warehouse named `Port03` or
+/// `Warehouse03` follows slot 3.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Trade {
+    pub label: String,
+    pub rules: Vec<Rule>,
+    /// Output a year of its rules with inputs, as a `.bca` header's.
+    pub capacity: f32,
+}
+
+/// The part of the scenario record that trade depends on.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScenarioTrade {
+    /// 0 to 4, from depression to boom; 2 in a normal year.
+    pub economy: usize,
+    /// How densely towns and regions are built up, 1 by default.
+    pub density: f32,
+    pub trades: Vec<Trade>,
+    /// Every industry by behaviour name and whether the scenario has it.
+    pub industries: Vec<(String, bool)>,
+}
+
+impl ScenarioTrade {
+    /// Whether the scenario has the industry. One it does not list it has not
+    /// (`0x00434ea0`).
+    pub fn has_industry(&self, name: &str) -> bool {
+        self.industries
+            .iter()
+            .any(|(known, on)| *on && known.eq_ignore_ascii_case(name))
+    }
+}
+
+fn u32_at(bytes: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(
+        bytes.get(at..at.checked_add(4)?)?.try_into().ok()?,
+    ))
+}
+
+fn text(field: &[u8]) -> Option<String> {
+    let end = field.iter().position(|&b| b == 0)?;
+    Some(field[..end].iter().map(|&b| char::from(b)).collect())
+}
+
+/// Reads the scenario's trade from a map or a save of version 9701, or `None`
+/// when any part of it does not have the shape described above.
+pub fn read(bytes: &[u8]) -> Option<ScenarioTrade> {
+    scenario_payload(bytes)?;
+    let object = &bytes[SCENARIO_FRAME_AT..];
+    let economy = usize::try_from(u32_at(object, ECONOMY_AT)?).ok()?;
+    let density = f32::from_bits(u32_at(object, DENSITY_AT)?);
+    if economy > 4 || !density.is_finite() || density < 0.0 {
+        return None;
+    }
+    let mut trades = Vec::with_capacity(TRADE_SLOTS);
+    for slot in 0..TRADE_SLOTS {
+        let at = slot * TRADE_BYTES;
+        let count = u32_at(object, TRADE_COUNT_AT + at)? as usize;
+        let capacity = f32::from_bits(u32_at(object, TRADE_CAPACITY_AT + at)?);
+        if count > MAX_TRADE_RULES || !capacity.is_finite() || capacity < 0.0 {
+            return None;
+        }
+        let first = TRADE_COUNT_AT + 4 + at;
+        let rules = object
+            .get(first..first + count * RULE)?
+            .as_chunks::<RULE>()
+            .0
+            .iter()
+            .map(|rule| Rule::parse(rule))
+            .collect::<Result<Vec<_>, _>>()
+            .ok()?;
+        trades.push(Trade {
+            label: text(object.get(TRADE_LABEL_AT + at..TRADE_COUNT_AT + at)?)?,
+            rules,
+            capacity,
+        });
+    }
+    Some(ScenarioTrade {
+        economy,
+        density,
+        trades,
+        industries: industries(bytes)?,
+    })
+}
+
+/// The collection of industry names, each with a word that is 1 when the
+/// scenario has it.
+fn industries(bytes: &[u8]) -> Option<Vec<(String, bool)>> {
+    let mut head = [0; 20];
+    for (word, value) in
+        head.as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip([INDUSTRIES, 1, ENTRY_BYTES as u32, 2, 2])
+    {
+        *word = value.to_le_bytes();
+    }
+    let tag = bytes.windows(head.len()).position(|w| w == head)?;
+    let header = tag + 4;
+    let capacity = u32_at(bytes, header + 16)? as usize;
+    let active = u32_at(bytes, header + 20)? as usize;
+    if capacity > 1024 || active > capacity {
+        return None;
+    }
+    let first = header + HEADER_BYTES + (capacity + 8) / 8;
+    let end = first + active * ENTRY_BYTES;
+    let entries = bytes.get(first..end)?;
+    if u32_at(bytes, end)? != EVENTS {
+        return None;
+    }
+    entries
+        .as_chunks::<ENTRY_BYTES>()
+        .0
+        .iter()
+        .map(|entry| Some((text(&entry[..NAME_BYTES])?, u32_at(entry, NAME_BYTES)? != 0)))
+        .collect()
+}
+
+/// The id of the town or region each coarse cell of 4 × 4 terrain cells
+/// belongs to, in the order of [`TileSections::records`] (`0x0044a7a0`): the
+/// town in reach, otherwise the region painted there. The id is a city
+/// record's [`crate::cities::Place::id`].
+pub fn owners(bytes: &[u8], tiles: &TileSections) -> Option<Vec<u16>> {
+    const OWNERS: u32 = 0x2ee5;
+    let count = tiles.records.len();
+    let start = tiles.section_offset.checked_sub(count * 4)?;
+    if u32_at(bytes, start.checked_sub(4)?)? != OWNERS {
+        return None;
+    }
+    Some(
+        bytes[start..tiles.section_offset]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|cell| match u16::from_le_bytes([cell[1], cell[2]]) {
+                0 => u16::from(cell[0]),
+                town => town,
+            })
+            .collect(),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::map::MAP_RECORD_LEN;
+
+    fn put(bytes: &mut [u8], at: usize, value: &[u8]) {
+        bytes[at..at + value.len()].copy_from_slice(value);
+    }
+
+    fn file() -> Vec<u8> {
+        let mut bytes = vec![0; SCENARIO_FRAME_AT + 4 + MAP_RECORD_LEN + 4];
+        let end = bytes.len();
+        put(&mut bytes, end - 4, &0x32c9u32.to_le_bytes());
+        let object = &mut bytes[SCENARIO_FRAME_AT..];
+        put(object, 0, &0x32c8u32.to_le_bytes());
+        put(object, ECONOMY_AT, &3u32.to_le_bytes());
+        put(object, DENSITY_AT, &0.9f32.to_le_bytes());
+        let slot = 2 * TRADE_BYTES;
+        put(object, TRADE_LABEL_AT + slot, b"Great Lakes");
+        put(object, TRADE_COUNT_AT + slot, &1u32.to_le_bytes());
+        put(object, TRADE_CAPACITY_AT + slot, &4.0f32.to_le_bytes());
+        let rule = TRADE_COUNT_AT + 4 + slot;
+        put(object, rule + 4, &2.0f32.to_le_bytes());
+        put(object, rule + 8, b"Sugar");
+        put(object, rule + 0x20, &1800i16.to_le_bytes());
+        put(object, rule + 0x22, &9999i16.to_le_bytes());
+        let words = [INDUSTRIES, 1, 34, 2, 2, 3, 2, 0, 1];
+        bytes.extend(words.iter().flat_map(|w| w.to_le_bytes()));
+        bytes.extend([0; HEADER_BYTES - 32]);
+        bytes.push(0b1111_1001);
+        for (name, on) in [("Steel Mill", 1u32), ("Brewery", 0)] {
+            let mut entry = [0; ENTRY_BYTES];
+            entry[..name.len()].copy_from_slice(name.as_bytes());
+            entry[NAME_BYTES..].copy_from_slice(&on.to_le_bytes());
+            bytes.extend(entry);
+        }
+        bytes.extend(EVENTS.to_le_bytes());
+        bytes
+    }
+
+    #[test]
+    fn reads_the_state_the_trades_and_the_industries() {
+        let bytes = file();
+        let trade = read(&bytes).expect("trade");
+        assert_eq!((trade.economy, trade.density), (3, 0.9));
+        assert_eq!(trade.trades.len(), TRADE_SLOTS);
+        let port = &trade.trades[2];
+        assert_eq!((port.label.as_str(), port.capacity), ("Great Lakes", 4.0));
+        let made = port.rules[0].output.as_ref().unwrap();
+        assert_eq!((made.cargo.as_str(), made.loads), ("Sugar", 2.0));
+        assert!(trade.has_industry("steel mill"));
+        assert!(!trade.has_industry("Brewery") && !trade.has_industry("Oil Well"));
+
+        assert_eq!(read(&bytes[..bytes.len() - 1]), None, "no closing tag");
+        let mut wrong = bytes;
+        put(
+            &mut wrong,
+            SCENARIO_FRAME_AT + TRADE_COUNT_AT,
+            &6u32.to_le_bytes(),
+        );
+        assert_eq!(read(&wrong), None, "six rules do not fit a slot");
+    }
+
+    /// Every shipped map of version 9701 has the three parts, and its owners
+    /// name places it holds.
+    #[test]
+    fn reads_every_shipped_map() {
+        let Ok(home) = std::env::var("RT3_HOME") else {
+            eprintln!("RT3_HOME unset; skipping install-backed trade check");
+            return;
+        };
+        let mut read_maps = 0;
+        for entry in std::fs::read_dir(std::path::Path::new(&home).join("maps")).unwrap() {
+            let path = entry.unwrap().path();
+            if path
+                .extension()
+                .is_none_or(|e| !e.eq_ignore_ascii_case("gmp"))
+            {
+                continue;
+            }
+            let bytes = std::fs::read(&path).unwrap();
+            if bytes[..4] != 9701u32.to_le_bytes() {
+                continue;
+            }
+            let name = path.display();
+            let trade = read(&bytes).unwrap_or_else(|| panic!("{name}: no trade"));
+            assert!(trade.industries.len() >= 42, "{name}");
+            let grid = crate::terrain::read_framed(&bytes).unwrap();
+            let tiles = crate::tiles::read(&bytes, &grid).unwrap();
+            let owners = owners(&bytes, &tiles).unwrap_or_else(|| panic!("{name}: no owners"));
+            let cities = crate::cities::read(&bytes).unwrap();
+            let ids: Vec<u16> = cities
+                .records
+                .iter()
+                .map(|city| city.place().unwrap().id)
+                .collect();
+            assert!(owners.iter().all(|id| ids.contains(id)), "{name}");
+            read_maps += 1;
+        }
+        assert_eq!(read_maps, 40);
+    }
+}

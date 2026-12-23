@@ -27,6 +27,15 @@ pub fn read(bytes: &[u8]) -> Option<BuildingCollection> {
 /// Byte offset of the `[x, y, z]` position anchor in a building record blob.
 pub const POSITION_OFFSET: usize = 482;
 
+/// Byte offset of the slot of the city record a building belongs to.
+const TOWN_OFFSET: usize = 0x26e;
+
+/// The slot of the town or region a placed building belongs to, 0 for none.
+pub fn town_slot(record: &BuildingRecord) -> Option<usize> {
+    let bytes = record.data.get(TOWN_OFFSET..TOWN_OFFSET + 2)?;
+    Some(usize::from(u16::from_le_bytes(bytes.try_into().ok()?)))
+}
+
 /// One placed building's tagged marker, in record order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BuildingMarker<'a> {

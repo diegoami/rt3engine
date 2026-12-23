@@ -1,8 +1,9 @@
 //! The `rt3ctl` binary: argument parsing and dispatch over the library's commands.
 
 use rt3ctl::{
-    boot_cmd, company_cmd, heading_cmd, install_root, inventory, map_cmd, models_cmd, observe_cmd,
-    orders_cmd, pk4_cmd, render_cmd, save_cmd, save_diff, session_cmd, sim_cmd, typed_cmd,
+    boot_cmd, company_cmd, freight_cmd, heading_cmd, install_root, inventory, map_cmd, models_cmd,
+    observe_cmd, orders_cmd, pk4_cmd, render_cmd, save_cmd, save_diff, session_cmd, sim_cmd,
+    typed_cmd,
 };
 
 use std::path::PathBuf;
@@ -23,6 +24,7 @@ Usage:
   rt3ctl map heading-draft <map-or-save-file> --series <id> --type <building-type> [--first-press <n>]
   rt3ctl sim inspect <map> [--path <install-root>] [--json]
   rt3ctl sim run <map> [--seed <n>] [--months <n>] [--ticks-per-month <n>] [--dump <file>] [--path <install-root>]
+  rt3ctl sim freight <map> [--months <n>] [--seed <n>] [--path <install-root>] [--json]
   rt3ctl sim compare <map> --save <file> [--path <install-root>] [--json]
   rt3ctl sim init --checkpoint <file> --log <file> [--station <slot>:<label>]... [--stations-from <save>]
   rt3ctl sim build-track --checkpoint <file> --log <file> --from <slot> --to <slot> --length <units>
@@ -64,6 +66,7 @@ enum Command {
     SimInspect(sim_cmd::SimInspect),
     SimRun(sim_cmd::SimRun),
     SimCompare(sim_cmd::SimCompare),
+    SimFreight(freight_cmd::SimFreight),
     SimInit(orders_cmd::Init),
     SimOrder(orders_cmd::OrderCommand),
     SimReplay(orders_cmd::Replay),
@@ -227,6 +230,7 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
             Some("inspect") => Ok(Command::SimInspect(sim_cmd::parse(it)?)),
             Some("run") => Ok(Command::SimRun(sim_cmd::parse_run(it)?)),
             Some("compare") => Ok(Command::SimCompare(sim_cmd::parse_compare(it)?)),
+            Some("freight") => Ok(Command::SimFreight(freight_cmd::parse(it)?)),
             Some("init") => Ok(Command::SimInit(orders_cmd::parse_init(it)?)),
             Some("build-track") => Ok(Command::SimOrder(orders_cmd::parse_build_track(it)?)),
             Some("buy-train") => Ok(Command::SimOrder(orders_cmd::parse_buy_train(it)?)),
@@ -239,7 +243,7 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
             Some("company") => Ok(Command::SimCompany(company_cmd::parse(it)?)),
             Some("session") => Ok(Command::SimSession(session_cmd::parse(it)?)),
             Some("--help") | Some("help") | None => Err(
-                "sim needs a subcommand: inspect, run, compare, init, build-track, buy-train, \
+                "sim needs a subcommand: inspect, run, compare, freight, init, build-track, buy-train, \
                  assign-schedule, replay, recover, boot, company, session"
                     .to_string(),
             ),
@@ -373,6 +377,7 @@ fn main() -> ExitCode {
         Command::SimInspect(i) => sim_cmd::run(i),
         Command::SimRun(r) => sim_cmd::run_simulation(r),
         Command::SimCompare(c) => sim_cmd::run_compare(c),
+        Command::SimFreight(f) => freight_cmd::run(f),
         Command::SimInit(i) => orders_cmd::run_init(i),
         Command::SimOrder(o) => orders_cmd::run_order(o),
         Command::SimReplay(r) => orders_cmd::run_replay(r),

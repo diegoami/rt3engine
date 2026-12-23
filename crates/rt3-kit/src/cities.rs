@@ -22,6 +22,46 @@ impl CityRecord {
     pub fn label_bytes(&self) -> Option<&[u8]> {
         self.data.get(LABEL_OFFSET..LABEL_OFFSET + LABEL_BYTES)
     }
+
+    /// What the record says about the town or region as a place to build in
+    /// (`docs/evidence/freight-model-v1.md`). The record is the game's object
+    /// as it stands, so the offsets are the executable's.
+    pub fn place(&self) -> Option<Place> {
+        let word = |at: usize| u32_at(&self.data, at);
+        let float = |at: usize| Some(f32::from_bits(word(at)?)).filter(|v| v.is_finite());
+        Some(Place {
+            id: u16::try_from(word(0x23a)?).ok()?,
+            region: word(0x23e)? != 0,
+            cells: word(0x242)?,
+            reach: word(0x256)?,
+            size: float(0x25e)?,
+            style: word(0x272)?,
+            trade: usize::try_from(word(0x2f2)?).ok()?,
+            port: word(0x2fa)? != 0,
+            warehouse: word(0x2fe)? != 0,
+        })
+    }
+}
+
+/// A city record read as a place: a town, or one of the regions that fill the
+/// land between them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Place {
+    pub id: u16,
+    pub region: bool,
+    /// Coarse cells of land it owns.
+    pub cells: u32,
+    /// How far a town spreads, in terrain cells (10 in the maps looked at).
+    pub reach: u32,
+    /// A town's size, about 10 to 200; a region's density in percent.
+    pub size: f32,
+    /// Which of the six styles its buildings have.
+    pub style: u32,
+    /// The slot of [`crate::trade::ScenarioTrade::trades`] its port or
+    /// warehouse follows, and which of the two it has.
+    pub trade: usize,
+    pub port: bool,
+    pub warehouse: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
