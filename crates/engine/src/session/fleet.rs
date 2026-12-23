@@ -15,8 +15,12 @@ use std::collections::{HashMap, HashSet};
 
 use super::*;
 
-/// The version of these rules a new game is started with.
-pub const TRAINS_VERSION: u32 = 1;
+/// The version of these rules a new game is started with: 2 since a train that
+/// stands at a stop keeps its place when its way is found again (#387).
+pub const TRAINS_VERSION: u32 = 2;
+
+/// How far two sums of the same lengths of track can lie apart.
+const SAME_PLACE: f64 = 1e-6;
 
 /// Declared: the line a locomotive or a car takes up with its coupling, in
 /// world units.
@@ -214,6 +218,8 @@ struct Owned {
 /// The company's trains, in the order they were bought.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Fleet {
+    /// The rules the game was started with.
+    version: u32,
     trains: Vec<Owned>,
 }
 
@@ -329,6 +335,28 @@ impl Owned {
 }
 
 impl Fleet {
+    /// A company without trains, by the rules of a version.
+    pub fn of(version: u32) -> Fleet {
+        Fleet {
+            version,
+            trains: Vec::new(),
+        }
+    }
+
+    pub fn version(&self) -> u32 {
+        self.version
+    }
+
+    /// How near a point a train may be to stand at it: in the first version it was
+    /// taken for past it when the sums of the way's lengths differed at all.
+    fn slack(&self) -> f64 {
+        if self.version < 2 {
+            0.0
+        } else {
+            SAME_PLACE
+        }
+    }
+
     fn position(&self, id: usize) -> Option<usize> {
         self.trains.iter().position(|train| train.id == id)
     }
@@ -539,8 +567,16 @@ impl Ground {
 /// The trip of a train that runs on from where it is, over the track as it is
 /// now. With `anew` it goes to the first stop of `route`; otherwise it keeps to
 /// its leg, if that still stands, and takes the ways of `route` from its next
-/// stop. `None` where its track is gone or does not lead to the stops.
-fn run_on(ground: &Ground, trip: &Train, moved: f64, route: &Route, anew: bool) -> Option<Train> {
+/// stop. `None` where its track is gone or does not lead to the stops. A point
+/// `slack` behind its head is one it is at.
+fn run_on(
+    ground: &Ground,
+    trip: &Train,
+    moved: f64,
+    route: &Route,
+    anew: bool,
+    slack: f64,
+) -> Option<Train> {
     let old = &trip.movement.path;
     let head = trip.movement.distance;
     let back = (head - room(&trip.consist) - moved.max(0.0)).max(0.0);
@@ -548,8 +584,8 @@ fn run_on(ground: &Ground, trip: &Train, moved: f64, route: &Route, anew: bool) 
     let tail = (0..old.points.len())
         .rev()
         .find(|index| old.cumulative[*index] <= back && stands(index))?;
-    let ahead =
-        (tail..old.points.len()).find(|index| old.cumulative[*index] >= head && stands(index))?;
+    let ahead = (tail..old.points.len())
+        .find(|index| old.cumulative[*index] >= head - slack && stands(index))?;
     let (chain, mut way) = ground.follow(&old.points[tail..=ahead])?;
     let at = *way.last().expect("the head's point");
     let anchor = |stop: usize| {
@@ -653,12 +689,21 @@ impl Session {
     /// Lets the company own several trains, a boot input: on a map start, before
     /// any order, or `None`. A purchase then adds a train, and a build or a new
     /// schedule for one leaves the others running.
-    pub fn with_trains(mut self) -> Option<Session> {
+    pub fn with_trains(self) -> Option<Session> {
+        self.with_trains_of(TRAINS_VERSION)
+    }
+
+    /// [`Session::with_trains`] by the rules of an earlier version, for a game that
+    /// was started with it.
+    pub fn with_trains_of(mut self, version: u32) -> Option<Session> {
         self.start?;
+        if !(1..=TRAINS_VERSION).contains(&version) {
+            return None;
+        }
         if !self.orders.is_empty() || self.tick != 0 {
             return None;
         }
-        self.fleet = Some(Fleet::default());
+        self.fleet = Some(Fleet::of(version));
         self.boot_digest.take();
         Some(self)
     }
@@ -803,12 +848,13 @@ impl Session {
         let Some(mut fleet) = self.fleet.take() else {
             return;
         };
+        let slack = fleet.slack();
         if let Some(index) = fleet.position(id) {
             let train = &mut fleet.trains[index];
             let on = train
                 .trip
                 .as_ref()
-                .and_then(|trip| run_on(&ground, trip, train.moved, &route, true));
+                .and_then(|trip| run_on(&ground, trip, train.moved, &route, true, slack));
             if on.is_none() {
                 (train.state, train.moved) = (State::Standing, 0.0);
             }
@@ -912,7 +958,9 @@ impl Session {
                 return Ok(None);
             };
             let route = rails.route(&ring(stops), *dwell).map_err(|_| train.id)?;
-            let trip = run_on(&ground, trip, train.moved, &route, false).ok_or(train.id)?;
+            let slack = fleet.slack();
+            let trip = run_on(&ground, trip, train.moved, &route, false, slack);
+            let trip = trip.ok_or(train.id)?;
             Ok(Some((route, trip)))
         };
         fleet.trains.iter().map(on).collect()
@@ -936,10 +984,10 @@ impl Session {
                 Ok(ways) => return self.lay_on(ways),
                 Err(train) => train,
             };
-            debug_assert!(false, "train {lost} lost its way to a build");
             let Some(fleet) = &mut self.fleet else {
                 return;
             };
+            debug_assert!(fleet.version < 2, "train {lost} lost its way to a build");
             let index = fleet.position(lost).expect("a train of the company");
             fleet.trains[index].trip = None;
             let Some((stops, dwell)) = fleet.trains[index].stops.clone() else {

@@ -7,7 +7,7 @@ use engine::prices::{LocomotivePrice, Prices};
 use engine::rules::Verdict;
 use engine::session::{
     DispatchRefusal, Refusal, RetireRefusal, Session, SessionOrder, TrainStatus, UndoRefusal,
-    VEHICLE_SPACE,
+    TRAINS_VERSION, VEHICLE_SPACE,
 };
 use engine::track::{station_points, BuildTrackPath, Join, WorldPoint};
 use ore::*;
@@ -15,6 +15,11 @@ use ore::*;
 const ROOM: f64 = VEHICLE_SPACE * 2.0;
 
 fn boot() -> Session {
+    boot_of(TRAINS_VERSION)
+}
+
+/// By the rules of an earlier version of several trains.
+fn boot_of(version: u32) -> Session {
     let engine = |name: &str, price, upkeep| LocomotivePrice {
         name: name.to_string(),
         price,
@@ -33,7 +38,7 @@ fn boot() -> Session {
     plain()
         .with_prices(prices)
         .and_then(|session| session.with_freight(opening(48.0)))
-        .and_then(Session::with_trains)
+        .and_then(|session| session.with_trains_of(version))
         .expect("a game with several trains")
 }
 
@@ -243,6 +248,61 @@ fn trains_run_on_while_track_is_built_and_taken_back() {
     order(&mut same, SessionOrder::RemoveLastBuild);
     let money = |text: &str| text.lines().nth(4).map(str::to_string);
     assert_eq!(money(&state(&same)), money(&before));
+}
+
+/// A branch built and taken back finds every train's way again, on the line and at
+/// its stops. The sums of a way's lengths then differ in their last bits, and a train
+/// that stood at a stop was taken for one just past it: it was set back to its
+/// first stop and lost its goods (#387).
+#[test]
+fn a_build_elsewhere_moves_no_train() {
+    let mut session = crooked(TRAINS_VERSION);
+    let mut plain = session.clone();
+    for tick in 0..TPM * 40 {
+        session.step();
+        plain.step();
+        let branch = branch(&session);
+        order(&mut session, SessionOrder::BuildTrackPath(branch));
+        order(&mut session, SessionOrder::RemoveLastBuild);
+        for id in [1, 2] {
+            let [here, there] = [&session, &plain].map(|session| at(session, id));
+            assert!(away(here, there) < 1e-6, "tick {tick}: {here:?} {there:?}");
+            assert_eq!(session.aboard_train(id), plain.aboard_train(id));
+        }
+    }
+    assert!(plain.player().trips > 3);
+    assert_eq!(session.player().trips, plain.player().trips);
+}
+
+/// Two trains on a line with bends, so that no length is a round number.
+fn crooked(version: u32) -> Session {
+    let mut session = boot_of(version);
+    for at in [MINE_AT, TOWN_AT] {
+        let build = SessionOrder::BuildStation { at, heading: 0.0 };
+        order(&mut session, build);
+    }
+    let [_, ahead] = station_points(MINE_AT, 0.0);
+    let [behind, _] = station_points(TOWN_AT, 0.0);
+    let join = |station, point| Some(Join::Station { station, point });
+    let count = 47;
+    let points = (0..=count)
+        .map(|index| {
+            let along = f64::from(index) / f64::from(count);
+            let bend = 61.7 * (along * std::f64::consts::PI).sin();
+            [ahead[0] + (behind[0] - ahead[0]) * along, ahead[1] + bend]
+        })
+        .collect();
+    let path = BuildTrackPath {
+        points,
+        joins: [join(MINE, 1), join(TOWN, 0)],
+    };
+    order(&mut session, SessionOrder::BuildTrackPath(path));
+    for stops in [[MINE, TOWN], [TOWN, MINE]] {
+        let id = buy(&mut session, "Quick", 4);
+        send(&mut session, id, &stops, 4);
+        session.step_ticks(3);
+    }
+    session
 }
 
 #[test]
@@ -580,4 +640,25 @@ fn a_game_with_several_trains_is_another_game_and_starts_as_one() {
     fares.step_ticks(TPM * 60);
     assert!(fares.player().trips > 6);
     assert_eq!(fares.player().revenue, 250.0 * fares.player().trips as f64);
+}
+
+/// A game started before that was mended keeps the loss, or its log would not
+/// replay. The digest is that version's own.
+#[test]
+fn an_older_game_still_loses_a_trains_way() {
+    let mut session = crooked(1);
+    for _ in 0..TPM * 40 {
+        session.step();
+        if session.branch_toward(MINE, [1700.0, 2100.0]).is_empty() {
+            continue;
+        }
+        let branch = branch(&session);
+        order(&mut session, SessionOrder::BuildTrackPath(branch));
+        let _ = session.apply(SessionOrder::RemoveLastBuild);
+    }
+    let digest = session.state_digest();
+    let digest: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    let its_own = "f43a9cf0cf72bf1ff23e6ed22ff95f590a7561ce23db224c03524883634cf2e5";
+    assert_eq!(digest, its_own);
+    assert_eq!(session.player().trips, 18);
 }

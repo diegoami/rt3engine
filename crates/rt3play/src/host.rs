@@ -33,7 +33,7 @@ use client_core::view::ViewState;
 use client_core::{ClientCore, Tool, WorldPoint, STATION_HEADING_STEP_DEGREES};
 use engine::carriage::Goods;
 use engine::session::{
-    Refusal as SessionRefusal, Session, SessionOrder, StationPlace, TimedOrder, TrainStatus,
+    Place, Refusal as SessionRefusal, Session, SessionOrder, StationPlace, TimedOrder, TrainStatus,
 };
 use engine::track::{
     distance, grade_band, station_polygon, station_track, End, GradeBand, Join, Network,
@@ -217,6 +217,9 @@ pub struct SessionHost {
     /// The ground, the track and the buildings as they were last drawn, which
     /// stay while only trains move.
     behind: RefCell<Option<Behind>>,
+    /// The condition of the goal whose places are being shown, and which of them
+    /// was shown last.
+    found: Option<(usize, usize)>,
     /// The station being inspected, whose coverage stays drawn (P6).
     inspected: Option<usize>,
     /// How many of the core's drafts the session has been given.
@@ -313,6 +316,8 @@ fn steepness(band: GradeBand) -> &'static str {
 
 /// Every town is named from this many pixels a cell.
 const NAMES_FROM: u32 = 16;
+/// And from this many those that have room beside the ones already written.
+const SOME_NAMES_FROM: u32 = 8;
 
 /// The words for what a Track tool's click would snap to.
 fn end_name(end: End, network: &Network) -> &'static str {
@@ -492,6 +497,7 @@ impl SessionHost {
             between: 1.0,
             over: false,
             behind: RefCell::new(None),
+            found: None,
             inspected: None,
             applied: 0,
             session_refusal: None,
@@ -2198,6 +2204,38 @@ impl SessionHost {
         true
     }
 
+    /// Which conditions of the goal have places to show on the map, in its order.
+    pub fn findable(&self) -> Vec<bool> {
+        let goal = self.goal();
+        goal.map_or_else(Vec::new, |goal| {
+            goal.wants
+                .iter()
+                .map(|want| want.what.has_places())
+                .collect()
+        })
+    }
+
+    /// Moves the view to a place that a condition of the goal is about, and to
+    /// the next one when it is asked again. What there is to say of it. Nothing
+    /// but the view changes.
+    pub fn find_for_goal(&mut self, index: usize) -> Option<String> {
+        let goal = self.goal()?;
+        let places = goal::places(&self.session, &goal.wants.get(index)?.what);
+        let next = match self.found {
+            Some((last, nth)) if last == index => nth + 1,
+            _ => 0,
+        };
+        if places.is_empty() {
+            return None;
+        }
+        let nth = next % places.len();
+        self.found = Some((index, nth));
+        self.following = false;
+        let (at, words) = &places[nth];
+        self.look_closely(*at, ZoomLevel::Game);
+        Some(words.clone())
+    }
+
     /// The towns a station at `at` would serve, nearest first: the
     /// session's own rule, read from its places.
     fn serves(&self, at: WorldPoint) -> Vec<String> {
@@ -3027,13 +3065,23 @@ impl SessionHost {
         if let Some(goal) = self.goal() {
             // Every town has its name, the objective's in large letters: a
             // line that has to earn starts between two near ones. From far
-            // away only the objective's are named.
+            // away the objective's come first and the others have what room
+            // there is.
             let near = view.px_per_cell() >= NAMES_FROM;
-            for place in self.session.places() {
-                let named = goal.cities.contains(&place.name);
-                if !named && !near {
-                    continue;
-                }
+            let some = view.px_per_cell() >= SOME_NAMES_FROM;
+            let of_goal = |place: &&Place| goal.cities.contains(&place.name);
+            let places = self.session.places().iter();
+            let (first, others): (Vec<&Place>, Vec<&Place>) = places.partition(of_goal);
+            let order = if near {
+                self.session.places().iter().collect()
+            } else if some {
+                [first, others].concat()
+            } else {
+                first
+            };
+            let mut taken: Vec<[i64; 4]> = Vec::new();
+            for place in order {
+                let named = of_goal(&place);
                 let name = &place.name;
                 let [x, y] = match self.projection {
                     Projection::Planar => {
@@ -3058,13 +3106,17 @@ impl SessionHost {
                         [x, y]
                     }
                 };
-                crate::landmarks::draw(
-                    &mut frame,
-                    self.skin.as_deref(),
-                    name,
-                    (x.round() as i64, y.round() as i64),
-                    named,
-                );
+                let at = (x.round() as i64, y.round() as i64);
+                let skin = self.skin.as_deref();
+                let mark = crate::landmarks::Mark::of(&frame, skin, name, at, named);
+                let Some(mark) = mark else {
+                    continue;
+                };
+                if !near && !named && !mark.has_room(&taken) {
+                    continue;
+                }
+                mark.draw(&mut frame);
+                taken.extend(mark.rects());
             }
         }
         self.draw_previews(&mut frame);

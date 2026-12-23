@@ -112,7 +112,7 @@ fn eastern_canada_is_won_by_track_between_its_cities() {
     assert_eq!(boot["boot"]["territories"], 1);
     assert_eq!(boot["boot"]["freight"], 1);
     assert_eq!(boot["boot"]["bridges"], 1);
-    assert_eq!(boot["boot"]["trains"], 1);
+    assert_eq!(boot["boot"]["trains"], engine::session::TRAINS_VERSION);
 
     // Each city with the number of the station it is joined to.
     let cities = [
@@ -208,7 +208,8 @@ fn a_medal_that_cannot_be_judged_is_named_and_an_older_game_has_no_rules() {
         // Neither version had bridges, freight, several trains or territories.
         assert_eq!(boot.remove("bridges"), Some(json!(1)));
         assert_eq!(boot.remove("freight"), Some(json!(1)));
-        assert_eq!(boot.remove("trains"), Some(json!(1)));
+        let trains = json!(engine::session::TRAINS_VERSION);
+        assert_eq!(boot.remove("trains"), Some(trains));
         assert_eq!(boot.remove("territories"), Some(json!(1)));
         match rules {
             Some(version) => boot.insert("rules".to_string(), json!(version)),
@@ -401,6 +402,7 @@ fn before_territories(pair: &Pair, digest: &str) {
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
     boot.remove("territories");
+    boot.insert("trains".to_string(), json!(1));
     boot.insert("rules".to_string(), json!(3));
     old["state_sha256"] = json!(digest);
     let mut text = serde_json::to_string_pretty(&old).expect("JSON");
@@ -451,5 +453,53 @@ fn a_game_made_before_territories_builds_anywhere_and_keeps_its_digests() {
     assert_eq!(
         resumed["state_sha256"],
         "a19b64165b10a8aa2aded763dd73b396b46893245f0bcb36e0461fe90f8eab75"
+    );
+}
+
+/// *Italy* with the first version of several trains (#387): two on one line, and
+/// track built while they run. The digests are that version's own.
+#[test]
+fn a_game_made_with_the_first_several_trains_keeps_its_digests() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the game with the first several trains");
+        return;
+    };
+    let pair = Pair::new(&home, "first-several-trains");
+    pair.run(&[
+        "init", "--map", "Italy", "--months", "500", "--seed", "7", "--costs",
+    ]);
+    let path = &pair.files()[0];
+    let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
+    assert_eq!(
+        old["boot"]["trains"],
+        json!(engine::session::TRAINS_VERSION)
+    );
+    old["boot"]["trains"] = json!(1);
+    old["state_sha256"] = json!("797ebcc4f821b1f87e644202b120932a7f26eaeb991e22bc9abfa84446929f6d");
+    let mut text = serde_json::to_string_pretty(&old).expect("JSON");
+    text.push('\n');
+    fs::write(path, text).expect("write");
+    let order = |order: Value| pair.run(&["order", "--order", &order.to_string()]);
+    for city in ["Rome", "Naples"] {
+        let at = site(&pair.open(), city);
+        order(json!({"build-trackside-station": {"at": at, "heading": 0.0}}));
+    }
+    pair.run(&["route", "--from", "1", "--to", "2"]);
+    let ids: Vec<usize> = pair.open().built_stations().iter().map(|s| s.id).collect();
+    for train in 1..=2 {
+        order(json!({"buy-train": {"locomotive": "Planet Loco", "cars": ["Boxcar", "Boxcar"]}}));
+        order(
+            json!({"assign-schedule": {"train": train, "stops": [ids[0], ids[1]], "dwell_ticks": 5}}),
+        );
+        pair.run(&["step", "--ticks", "350"]);
+    }
+    let at = site(&pair.open(), "Florence");
+    order(json!({"build-trackside-station": {"at": at, "heading": 0.0}}));
+    pair.run(&["route", "--from", "1", "--to", "3"]);
+    pair.run(&["step", "--ticks", "350"]);
+    let resumed = pair.run(&["resume", "--json"]);
+    assert_eq!(
+        resumed["state_sha256"],
+        "48e7558e52a7573d8cd5a97186835f048584af99aa88e38b6925ed9072953c76"
     );
 }

@@ -186,6 +186,9 @@ pub enum Control {
     /// Focuses the nth town of the objective: the view's centre, at the
     /// play zoom.
     Focus(usize),
+    /// Shows a place the nth condition of the goal is about, and the next one
+    /// at the next click.
+    FindGoal(usize),
     /// Turns the Station tool's heading by this many steps (T and G).
     TurnStation(i32),
     /// Finishes the Track tool's draft where it stands (Enter).
@@ -367,6 +370,11 @@ impl Control {
             Control::Focus(index) => {
                 if host.focus_town(index) {
                     chrome.select(index);
+                }
+            }
+            Control::FindGoal(index) => {
+                if let Some(words) = host.find_for_goal(index) {
+                    chrome.announce(&words, now_ms);
                 }
             }
             Control::TurnStation(steps) => host.turn_station(steps),
@@ -651,6 +659,8 @@ pub struct Chrome {
     skin: Rc<Skin>,
     viewport: Rect,
     towns: Vec<Town>,
+    /// Which conditions of the goal have places to show.
+    findable: Vec<bool>,
     overview: Option<Overview>,
     /// Whether the briefing is shown.
     briefing: bool,
@@ -743,6 +753,7 @@ impl Chrome {
                 h: (end - bar).max(1),
             },
             towns: Vec::new(),
+            findable: Vec::new(),
             overview: None,
             briefing: false,
             asked: false,
@@ -1612,6 +1623,41 @@ impl Chrome {
     }
 
     /// The selected tool's controls, on its pane.
+    /// Where the nth of `count` conditions stands in the objective's pane, under
+    /// its two lines: a long list has two columns.
+    fn step_rect(&self, index: usize, count: usize) -> Rect {
+        let room = self.words_rect();
+        let line = self.skin.line(&self.board, Face::Body);
+        let columns = if count > 4 { 2 } else { 1 };
+        let w = room.w / columns as i64;
+        Rect {
+            x: room.x + (index % columns) as i64 * w,
+            y: room.y + (2 + index / columns) as i64 * line,
+            w,
+            h: line,
+        }
+    }
+
+    fn goal_controls(&self) -> Vec<Placed> {
+        let count = self.findable.len();
+        let rows = self
+            .findable
+            .iter()
+            .enumerate()
+            .filter(|(_, there)| **there);
+        rows.map(|(index, _)| Placed {
+            control: Control::FindGoal(index),
+            rect: self.step_rect(index, count),
+            label: String::new(),
+        })
+        .collect()
+    }
+
+    /// Tells the chrome which conditions of the goal have places to show.
+    pub fn set_findable(&mut self, findable: Vec<bool>) {
+        self.findable = findable;
+    }
+
     fn activity_controls(&self) -> Vec<Placed> {
         let bound = |controls: &[Control]| -> Vec<Placed> {
             controls
@@ -1621,8 +1667,9 @@ impl Chrome {
         };
         match self.showing() {
             Pane::Draft => Vec::new(),
-            // The rights for sale, at the foot of the objective.
-            Pane::Objective if self.railway.rights.is_empty() => Vec::new(),
+            // The conditions with places to find, and the rights for sale at the
+            // foot of the objective.
+            Pane::Objective if self.railway.rights.is_empty() => self.goal_controls(),
             Pane::Objective => {
                 let pane = self.pane();
                 let (w, h) = (self.art(150.0), self.art(44.0));
@@ -1636,6 +1683,9 @@ impl Chrome {
                     },
                     label: places::label(Control::Rights).to_string(),
                 }]
+                .into_iter()
+                .chain(self.goal_controls())
+                .collect()
             }
             list @ (Pane::Stations | Pane::Trains) => {
                 let mut placed =

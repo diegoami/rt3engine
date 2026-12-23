@@ -278,6 +278,7 @@ impl Rules {
         known: impl Fn(Measure, Option<&[u8]>) -> bool,
     ) -> bool {
         self.verdicts().contains(&verdict)
+            && self.comes_without_a_choice(verdict)
             && self
                 .behind(verdict)
                 .into_iter()
@@ -294,14 +295,51 @@ impl Rules {
                 })
     }
 
+    /// Whether some event can give the verdict when no choice is ever answered,
+    /// as none is yet. An event cannot when it asks a variable for a value that
+    /// only the answers of choices would give it.
+    fn comes_without_a_choice(&self, verdict: Verdict) -> bool {
+        let mut can: Vec<&ScenarioEvent> = Vec::new();
+        loop {
+            // The other lists of an event are for the answers of its choice.
+            let set = |owner, number| {
+                let mut effects = can.iter().flat_map(|event| &event.effects[0].effects);
+                effects.any(|effect| effect.action == Action::Variable(owner, number))
+            };
+            let reachable = |event: &&ScenarioEvent| {
+                let mut plain = event.conditions.iter().skip(1);
+                // One part of an *or* is enough, which is not looked into.
+                !plain.all(|one| one.join == Join::And)
+                    || event.conditions.iter().all(|one| {
+                        let (Measure::Variable(owner, number), Operand::Value(asked)) =
+                            (one.measure, one.operand)
+                        else {
+                            return true;
+                        };
+                        let untouched = one.effective_comparison().holds(0, asked);
+                        untouched != Some(false) || set(owner, number)
+                    })
+            };
+            let next: Vec<&ScenarioEvent> = self
+                .events
+                .iter()
+                .filter(|event| !asks(event) && event.mode != Mode::Multiplayer)
+                .filter(reachable)
+                .collect();
+            if next.len() == can.len() {
+                return can.iter().any(|event| gives(event, verdict));
+            }
+            can = next;
+        }
+    }
+
     /// Whether an answer to one of the scenario's choices gives the right to a
     /// territory. No choice is applied yet, so nothing would give back one that
     /// an event took.
     pub fn given_by_choice(&self, territory: i32) -> bool {
         self.events.iter().any(|event| {
-            let asked = event.display == Display::Choice || event.trigger == Trigger::AfterChoice;
             let mut effects = event.effects.iter().flat_map(|list| &list.effects);
-            asked
+            asks(event)
                 && event.mode != Mode::Multiplayer
                 && event.territory == Territory::One(territory as u32)
                 && effects.any(|one| one.action == Action::TerritoryAccess && one.value != 0)
@@ -353,6 +391,11 @@ impl Rules {
         }
         fired
     }
+}
+
+/// Whether an event's effects wait for the answer to a choice.
+fn asks(event: &ScenarioEvent) -> bool {
+    event.display == Display::Choice || event.trigger == Trigger::AfterChoice
 }
 
 fn gives(event: &ScenarioEvent, verdict: Verdict) -> bool {

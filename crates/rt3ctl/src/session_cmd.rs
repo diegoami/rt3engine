@@ -610,7 +610,7 @@ enum BootSource {
         rules: Option<u32>,
         bridges: bool,
         freight: bool,
-        trains: bool,
+        trains: Option<u32>,
         territories: bool,
     },
 }
@@ -712,8 +712,8 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
                 value["boot"]["freight"] = json!(engine::carriage::FREIGHT_VERSION);
             }
             // Absent where a purchase replaces the one train.
-            if *trains {
-                value["boot"]["trains"] = json!(engine::session::TRAINS_VERSION);
+            if let Some(version) = trains {
+                value["boot"]["trains"] = json!(version);
             }
             // Absent where the company builds anywhere.
             if *territories {
@@ -949,7 +949,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                     .is_some(),
                 freight: versioned("freight", u64::from(engine::carriage::FREIGHT_VERSION))?
                     .is_some(),
-                trains: versioned("trains", u64::from(engine::session::TRAINS_VERSION))?.is_some(),
+                trains: versioned("trains", u64::from(engine::session::TRAINS_VERSION))?,
                 territories: versioned(
                     "territories",
                     u64::from(engine::territory::TERRITORIES_VERSION),
@@ -1905,13 +1905,28 @@ fn init_map(
     let root = crate::install_root(command.path.clone()).ok_or_else(|| {
         Refusal::InstallMissing("no installation root: pass --path or set RT3_HOME".into())
     })?;
-    let bytes = read_map(&root, map)?;
+    let id = new_session_id(&command.checkpoint);
+    let log = log_relative_to_checkpoint(command)?;
+    let recorded = new_map_game(&root, map, months, seed, costs, (id, log))?;
+    publish_init(command, recorded)
+}
+
+/// What a new game of a map records of its boot, with its id and its log's name.
+fn new_map_game(
+    root: &Path,
+    map: &str,
+    months: u32,
+    seed: u64,
+    costs: bool,
+    (session_id, log): (String, String),
+) -> Result<Recorded, Refusal> {
+    let bytes = read_map(root, map)?;
     let own_rules = has_own_rules(&bytes);
     // *Go West!* keeps its fares and its one train.
     let whole = own_rules && !is_first_scenario(&bytes);
-    let recorded = Recorded {
-        session_id: new_session_id(&command.checkpoint),
-        log: log_relative_to_checkpoint(command)?,
+    Ok(Recorded {
+        session_id,
+        log,
         source: BootSource::Map {
             name: map.to_string(),
             sha256: digest_hex(&bytes),
@@ -1919,7 +1934,7 @@ fn init_map(
             rules: own_rules.then_some(engine::session::RULES_VERSION),
             bridges: true,
             freight: whole,
-            trains: whole,
+            trains: whole.then_some(engine::session::TRAINS_VERSION),
             territories: whole,
         },
         inputs: BootInputs {
@@ -1931,8 +1946,21 @@ fn init_map(
             saved_position: false,
         },
         saved_position_basis: SavedPositionBasis::TrainAnchor,
-    };
-    publish_init(command, recorded)
+    })
+}
+
+/// The game [`Action::InitMap`] starts, without its files.
+pub fn new_map_session(
+    root: &Path,
+    map: &str,
+    months: u32,
+    seed: u64,
+    costs: bool,
+) -> Result<Session, String> {
+    let no_files = (String::new(), String::new());
+    new_map_game(root, map, months, seed, costs, no_files)
+        .and_then(|recorded| boot(&recorded, Some(root.to_path_buf())))
+        .map_err(|refusal| refusal.to_string())
 }
 
 /// Boots `recorded` and publishes its log and then its checkpoint.

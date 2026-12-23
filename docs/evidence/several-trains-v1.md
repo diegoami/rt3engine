@@ -18,7 +18,11 @@ chooses for itself is under [Declared](#declared).
 - A train can be retired. Nothing is paid back for it.
 - The window draws every train between the session's ticks.
 
-A new game has this where `boot.trains` is `1`: on every map judged by its own rules.
+A new game has this where `boot.trains` is there: on every map judged by its own rules.
+It is `2` since #387. In version 1 a build could take a train that stood at a stop for one
+just past it, by the last bits of its way's length. The train was then set back to its first
+stop without its goods, or an undo was refused for it. Games started with `1` keep that and
+replay to their digests.
 *Go West!* keeps its one train until the owner decides, and older games replay to their
 digests.
 
@@ -150,6 +154,9 @@ On that one line the ten trains made 247 trips in thirty years, and 48 each, at 
 - `crates/rt3play/tests/window_trains.rs`: all of the window's part by mouse at 800 × 600;
   at all five speeds no train moves more in a frame than its speed allows; a paused window
   keeps its picture to the pixel.
+- `a_build_elsewhere_moves_no_train` and `an_older_game_still_loses_a_trains_way` in the
+  first, and `a_game_made_with_the_first_several_trains_keeps_its_digests`, hold the two
+  versions apart.
 - `crates/raster3d/tests/track.rs`: trains drawn over the rest give the picture of the whole.
 
 ```sh

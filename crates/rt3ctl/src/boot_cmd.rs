@@ -553,7 +553,8 @@ pub(crate) struct MapGame {
     pub rules: Option<u32>,
     pub bridges: bool,
     pub freight: bool,
-    pub trains: bool,
+    /// By the rules of a version.
+    pub trains: Option<u32>,
     pub territories: bool,
 }
 
@@ -643,8 +644,8 @@ pub(crate) fn start_map_session(
             None => Some(session),
         })
         .and_then(|session| match trains {
-            true => session.with_trains(),
-            false => Some(session),
+            Some(version) => session.with_trains_of(version),
+            None => Some(session),
         })
         .and_then(|session| match territories {
             Some(territories) => session.with_territories(territories),

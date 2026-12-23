@@ -37,6 +37,7 @@ pub mod host;
 mod landmarks;
 pub mod launch;
 mod overlay;
+pub mod player;
 pub mod railway;
 pub mod skin;
 pub mod store;

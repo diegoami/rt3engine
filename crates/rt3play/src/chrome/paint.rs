@@ -280,6 +280,10 @@ impl Chrome {
             self.centred(frame, Face::Body, &placed.label, r, ink);
             return;
         }
+        if let Control::FindGoal(_) = placed.control {
+            // The objective's pane writes the row.
+            return;
+        }
         if let Control::Station(id) = placed.control {
             self.draw_station_row(frame, id, r, look);
             return;
@@ -854,11 +858,16 @@ impl Chrome {
         let indent = self.art(36.0);
         // A long list stands in two columns.
         let columns = if steps.len() > 4 { 2 } else { 1 };
-        for row in steps.chunks(columns) {
+        for (line, row) in steps.chunks(columns).enumerate() {
             let mut at = 0;
             for (column, (words, done)) in row.iter().enumerate() {
                 let x = room.x + column as i64 * room.w / columns as i64;
-                let ink = if *done { INK } else { MUTED };
+                let find = Control::FindGoal(line * columns + column);
+                let ink = match (self.hover == Some(find), *done) {
+                    (true, _) => NOTE,
+                    (false, true) => INK,
+                    (false, false) => MUTED,
+                };
                 if column == 0 {
                     let limit = room.x + room.w / columns as i64;
                     at = write(frame, words, x + indent, ink, limit);
@@ -870,6 +879,12 @@ impl Chrome {
                         .write(frame, &self.board, face, words, place, ink, limit);
                 }
                 self.lamp(frame, x + indent / 2, at + step / 2, *done);
+                if self.rect_of(find).is_some() {
+                    // Underlined, as what leads somewhere is.
+                    let wide = self.skin.width(&self.board, Face::Body, words);
+                    let wide = wide.min(room.w / columns as i64 - indent);
+                    text::rect(frame, x + indent, at + step - 2, wide, 1, WOOD_EDGE);
+                }
             }
         }
         if let Some(outcome) = &state.outcome {

@@ -4,9 +4,9 @@
 //! (`docs/evidence/scenario-rules-v1.md`).
 
 use engine::rules::{Standing, Verdict};
-use engine::session::Session;
-use engine::territory::NoRights;
-use engine::track::distance;
+use engine::session::{Outcome, Place, Session};
+use engine::territory::{NoRights, Way};
+use engine::track::{distance, WorldPoint};
 use rt3_kit::events::kind::{Action, Haul, Measure, Medal};
 use rt3_kit::events::scenario::{Comparison, Operand, Operation};
 
@@ -23,14 +23,143 @@ pub struct Goal {
     pub medals: Vec<String>,
     /// Which medals this version cannot judge, in a sentence.
     pub unjudged: Option<String>,
-    /// The conditions of the medal within reach and whether each holds; empty
-    /// for an objective, whose steps the guide has.
+    /// The conditions of the medal within reach, or of the one that was won, and
+    /// whether each holds; empty for an objective, whose steps the guide has.
     pub steps: Vec<(String, bool)>,
     /// The rights the company lacks for what is still to do.
     pub rights: Vec<NoRights>,
     /// The territories it counts loads or lines of.
     pub regions: Vec<i32>,
+    /// The same conditions as `steps`, in the same order, for one who acts on
+    /// them.
+    pub wants: Vec<Want>,
+    /// The last year the medal within reach can be won in, where it has one.
+    pub last_year: Option<i32>,
+    /// The first year it is given in, where it has to be waited for.
+    pub first_year: Option<i32>,
 }
+
+/// A condition of the medal within reach, and how it stands.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Want {
+    pub what: What,
+    pub done: bool,
+}
+
+/// What a condition asks for.
+#[derive(Debug, Clone, PartialEq)]
+pub enum What {
+    /// Track between stations at two towns.
+    Line([String; 2]),
+    /// Track between a town, or a territory by its name, and another station in
+    /// a territory.
+    Joined {
+        place: String,
+        territory: i32,
+    },
+    /// That many towns on the railway.
+    Towns(i64),
+    Cash(i64),
+    BookValue(i64),
+    Revenue(i64),
+    Profit(i64),
+    Loads {
+        count: i64,
+        now: i64,
+        /// Of any cargo when `None`.
+        cargo: Option<String>,
+        /// To or from a territory.
+        at: Option<(Way, i32)>,
+    },
+}
+
+impl What {
+    /// Whether it is about places that can be shown on the map.
+    pub fn has_places(&self) -> bool {
+        match self {
+            What::Line(_) | What::Joined { .. } => true,
+            What::Loads { cargo, at, .. } => cargo.is_some() || at.is_some(),
+            _ => false,
+        }
+    }
+}
+
+/// How many places that have a cargo are shown for it.
+const MOST_SOURCES: usize = 3;
+
+/// The places a condition is about, in the order they are shown, with what to
+/// say of each: the towns of a line; the territory; and for a cargo the places
+/// that have most of it now, in the territory it has to come from.
+pub fn places(session: &Session, what: &What) -> Vec<(WorldPoint, String)> {
+    let towns = session.places();
+    let map = session.territories();
+    let town = |name: &String| {
+        let town = towns.iter().find(|town| &town.name == name)?;
+        Some((town.at, town.name.clone()))
+    };
+    // The territory's first town, else its middle.
+    let land = |id: i32| -> Option<(WorldPoint, String)> {
+        let map = map?;
+        let name = &map.get(id)?.name;
+        let own = towns
+            .iter()
+            .find(|town| map.counted_at(town.at) == Some(id));
+        Some(match own {
+            Some(town) if &town.name == name => (town.at, town.name.clone()),
+            Some(town) => (town.at, format!("{}, in {name}", town.name)),
+            None => (map.middle(id)?, name.clone()),
+        })
+    };
+    match what {
+        What::Line(ends) => ends.iter().filter_map(town).collect(),
+        What::Joined { place, territory } => {
+            town(place).into_iter().chain(land(*territory)).collect()
+        }
+        What::Loads { cargo, at, .. } => {
+            let mut found: Vec<(WorldPoint, String)> = Vec::new();
+            let from = at.filter(|(way, _)| *way == Way::From).map(|(_, id)| id);
+            if let Some((Way::To, id)) = at {
+                found.extend(land(*id));
+            }
+            let Some(cargo) = cargo else {
+                found.extend(from.and_then(land));
+                return found;
+            };
+            let within = |at: WorldPoint| {
+                from.is_none_or(|id| map.and_then(|map| map.counted_at(at)) == Some(id))
+            };
+            let named = cargo.to_lowercase();
+            let sources = session.richest(cargo, MOST_SOURCES, within).into_iter();
+            found.extend(sources.filter_map(|at| {
+                let goods = session.goods_at(at, cargo)?;
+                let away = |town: &&Place| distance(town.at, at);
+                let town = towns.iter().min_by(|a, b| away(a).total_cmp(&away(b)))?;
+                let price = crate::host::money(f64::from(goods.price));
+                let words = format!(
+                    "{:.1} loads of {named} near {}, {price} each",
+                    goods.loads, town.name
+                );
+                Some((at, words))
+            }));
+            let to = matches!(at, Some((Way::To, _)));
+            if found.len() == usize::from(to) {
+                // It is nowhere, or not where it has to come from.
+                let place = found.pop().or_else(|| from.and_then(land));
+                let place = place.map(|(at, name)| match to {
+                    true => (at, format!("{name}. No {named} anywhere now.")),
+                    false => (at, format!("{name}: no {named} now.")),
+                });
+                found.extend(place);
+            }
+            found
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// What a medal asks: its lines, its amounts, and the first and last year it can be
+/// given in.
+type Asked = (Vec<Line>, Vec<Sum>, [Option<i32>; 2]);
 
 /// Two towns to join, and whether they are.
 type Line = ([String; 2], bool);
@@ -58,6 +187,9 @@ pub fn goal(session: &Session) -> Option<Goal> {
             steps: Vec::new(),
             rights: Vec::new(),
             regions: Vec::new(),
+            wants: Vec::new(),
+            last_year: None,
+            first_year: None,
         });
     }
     let scenario = session.scenario_rules()?;
@@ -91,7 +223,7 @@ pub fn goal(session: &Session) -> Option<Goal> {
     let mut medals = Vec::new();
     let mut unjudged: Vec<&str> = Vec::new();
     // The best medal that can be judged and whose date has not passed.
-    let mut within: Option<(Vec<Line>, Vec<Sum>)> = None;
+    let mut within: Option<Asked> = None;
     for (medal, name) in MEDALS {
         let verdict = Verdict::Won(medal);
         if !offered.contains(&verdict) {
@@ -120,15 +252,25 @@ pub fn goal(session: &Session) -> Option<Goal> {
         let money = asks(&sums);
         medals.push((format!("{name}{when}{money}"), asked.clone()));
         let year = session.date().map_or(start, |date| date.year as i32);
-        let passed = standing
-            .iter()
-            .filter_map(|one| deadline(one, start))
-            .any(|(_, last)| year > last);
-        if within.is_none() && !passed && !(asked.is_empty() && sums.is_empty()) {
-            within = Some((asked, sums));
+        let years = || standing.iter().filter_map(|one| deadline(one, start));
+        let first = years().map(|(_, [first, _])| first).max();
+        let last = years().map(|(_, [_, last])| last).min();
+        let passed = last.is_some_and(|last| year > last);
+        // Once it is decided, the medal that was won, or the last that was missed.
+        let shown = match session.outcome() {
+            Outcome::Pending => within.is_none() && !passed,
+            Outcome::Medal { medal: won, .. } => won == medal.into(),
+            Outcome::Lost { .. } => true,
+        };
+        if shown && !(asked.is_empty() && sums.is_empty()) {
+            let years = [
+                first.filter(|year| *year > i32::MIN),
+                last.filter(|year| *year < i32::MAX),
+            ];
+            within = Some((asked, sums, years));
         }
     }
-    let (within, sums) = within.unwrap_or_default();
+    let (within, sums, [first_year, last_year]) = within.unwrap_or_default();
     let mut rights: Vec<NoRights> = Vec::new();
     if let Some(held) = session.rights() {
         let place = |name: &String| {
@@ -136,7 +278,13 @@ pub fn goal(session: &Session) -> Option<Goal> {
             places.find(|place| &place.name == name).map(|p| p.at)
         };
         let towns = within.iter().filter(|(_, done)| !done);
-        let towns = towns.flat_map(|(towns, _)| towns).filter_map(place);
+        // A town to be joined to a territory can lie in another one.
+        let joined = sums.iter().filter_map(|sum| match &sum.what {
+            What::Joined { place, .. } if !sum.done => Some(place),
+            _ => None,
+        });
+        let towns = towns.flat_map(|(towns, _)| towns).chain(joined);
+        let towns = towns.filter_map(place);
         let lands = sums.iter().filter(|sum| !sum.done);
         let lands = lands.filter_map(|sum| sum.territory);
         for none in lands
@@ -203,6 +351,19 @@ pub fn goal(session: &Session) -> Option<Goal> {
         },
         medals,
         unjudged,
+        wants: within
+            .iter()
+            .map(|(towns, done)| Want {
+                what: What::Line(towns.clone()),
+                done: *done,
+            })
+            .chain(sums.iter().map(|sum| Want {
+                what: sum.what.clone(),
+                done: sum.done,
+            }))
+            .collect(),
+        last_year,
+        first_year,
         steps: within
             .iter()
             .map(|([from, to], done)| (format!("{from} to {to}"), *done))
@@ -233,6 +394,7 @@ struct Sum {
     territory: Option<i32>,
     /// Loads of one cargo: how many, of what, and to or from where.
     haul: Option<(i64, String, String)>,
+    what: What,
 }
 
 /// What a medal takes, each part after a comma. Loads of several cargoes to one
@@ -300,6 +462,10 @@ fn sum(one: &Standing, session: &Session) -> Option<Sum> {
         done,
         territory: own,
         haul: None,
+        what: What::Joined {
+            place: what,
+            territory: own.unwrap_or(0),
+        },
     };
     match one.condition.measure {
         Measure::TerritoryToCity { .. } if one.condition.operand == Operand::Value(1) => {
@@ -320,7 +486,7 @@ fn sum(one: &Standing, session: &Session) -> Option<Sum> {
         return None;
     }
     let (target, now) = (i64::from(target), one.value.unwrap_or(0));
-    let money = |what: &str| Sum {
+    let money = |what: &str, wanted: What| Sum {
         asked: format!("{what} {}", dollars(target)),
         order: format!("Reach a {what} of {}", dollars(target)),
         step: format!(
@@ -332,21 +498,23 @@ fn sum(one: &Standing, session: &Session) -> Option<Sum> {
         done,
         territory: None,
         haul: None,
+        what: wanted,
     };
     Some(match one.condition.measure {
         // Loads and towns may be counted behind a variable, as lines are.
         Measure::Loads(haul, _) | Measure::CargoLoads(haul, _, _) => {
-            let (way, territory) = match haul {
+            let (way, at) = match haul {
                 Haul::Game | Haul::Company => (String::new(), None),
                 Haul::ToTerritory | Haul::ToTerritoryByCompany => {
-                    (format!(" to {}", land(own)?), own)
+                    (format!(" to {}", land(own)?), Some((Way::To, own?)))
                 }
                 Haul::FromTerritory | Haul::FromTerritoryByCompany => {
-                    (format!(" from {}", land(own)?), own)
+                    (format!(" from {}", land(own)?), Some((Way::From, own?)))
                 }
             };
-            let cargo = one.condition.cargo.as_deref();
-            let cargo = cargo.map(|name| String::from_utf8_lossy(name).to_lowercase());
+            let named = one.condition.cargo.as_deref();
+            let named = named.map(|name| String::from_utf8_lossy(name).into_owned());
+            let cargo = named.as_ref().map(|name| name.to_lowercase());
             let of = cargo.as_ref();
             let of = of.map_or(String::new(), |cargo| format!(" of {cargo}"));
             Sum {
@@ -354,8 +522,14 @@ fn sum(one: &Standing, session: &Session) -> Option<Sum> {
                 order: format!("Haul {target} loads{of}{way}"),
                 step: format!("{now} of {target} loads{of}{way}"),
                 done,
-                territory,
+                territory: at.map(|(_, territory)| territory),
                 haul: cargo.map(|cargo| (target, cargo, way)),
+                what: What::Loads {
+                    count: target,
+                    now,
+                    cargo: named,
+                    at,
+                },
             }
         }
         Measure::CompanyCitiesConnected => Sum {
@@ -365,12 +539,13 @@ fn sum(one: &Standing, session: &Session) -> Option<Sum> {
             done,
             territory: None,
             haul: None,
+            what: What::Towns(target),
         },
         _ if !one.direct => return None,
-        Measure::CompanyBookValue => money("book value"),
-        Measure::CompanyCash => money("company cash"),
-        Measure::CompanyRevenue(_) => money("revenue"),
-        Measure::CompanyProfit(_) => money("profit"),
+        Measure::CompanyBookValue => money("book value", What::BookValue(target)),
+        Measure::CompanyCash => money("company cash", What::Cash(target)),
+        Measure::CompanyRevenue(_) => money("revenue", What::Revenue(target)),
+        Measure::CompanyProfit(_) => money("profit", What::Profit(target)),
         _ => return None,
     })
 }
@@ -411,8 +586,8 @@ fn connect(lines: &[Line]) -> String {
     }
 }
 
-/// A condition on the year in words, and the last year it can hold in.
-fn deadline(one: &Standing, start: i32) -> Option<(String, i32)> {
+/// A condition on the year in words, and the first and last year it can hold in.
+fn deadline(one: &Standing, start: i32) -> Option<(String, [i32; 2])> {
     if !one.direct {
         return None;
     }
@@ -425,11 +600,11 @@ fn deadline(one: &Standing, start: i32) -> Option<(String, i32)> {
         _ => return None,
     };
     Some(match one.condition.effective_comparison() {
-        Comparison::AtMost => (format!("by {year}"), year),
-        Comparison::Less => (format!("before {year}"), year - 1),
-        Comparison::Equal => (format!("in {year}"), year),
-        Comparison::AtLeast => (format!("from {year}"), i32::MAX),
-        Comparison::Greater => (format!("after {year}"), i32::MAX),
+        Comparison::AtMost => (format!("by {year}"), [i32::MIN, year]),
+        Comparison::Less => (format!("before {year}"), [i32::MIN, year - 1]),
+        Comparison::Equal => (format!("in {year}"), [year, year]),
+        Comparison::AtLeast => (format!("from {year}"), [year, i32::MAX]),
+        Comparison::Greater => (format!("after {year}"), [year + 1, i32::MAX]),
         _ => return None,
     })
 }

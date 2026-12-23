@@ -72,6 +72,21 @@ impl Territories {
         (self.cols, self.cells.len() / self.cols)
     }
 
+    /// The middle of the cells a territory holds, or of the nearest of them.
+    pub fn middle(&self, id: i32) -> Option<WorldPoint> {
+        let own = |(_, cell): &(usize, &u8)| i32::from(**cell) == id;
+        let at = |(index, _): (usize, &u8)| {
+            [index % self.cols, index / self.cols].map(|cell| cell as f64 + 0.5)
+        };
+        let cells = || self.cells.iter().enumerate().filter(own).map(at);
+        let count = cells().count() as f64;
+        let sum = cells().fold([0.0; 2], |sum, at| [sum[0] + at[0], sum[1] + at[1]]);
+        let middle = sum.map(|sum| sum / count);
+        let away = |at: &WorldPoint| crate::track::distance(*at, middle);
+        let near = cells().min_by(|a, b| away(a).total_cmp(&away(b)))?;
+        Some(near.map(|cell| cell * TERRAIN_CELL_UNITS))
+    }
+
     pub fn get(&self, id: i32) -> Option<&Territory> {
         self.records.iter().find(|territory| territory.id == id)
     }

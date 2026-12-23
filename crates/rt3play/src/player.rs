@@ -1,0 +1,1272 @@
+//! A scripted player (#387): it plays a scenario from its first day to its
+//! medal or its loss by a simple, fixed strategy, so that it can be told what a
+//! railway earns and which medals are within reach
+//! (`docs/evidence/scenario-plays-v1.md`).
+//!
+//! It knows what the window shows and orders what the window can order:
+//!
+//! - the towns, the goal and its rights ([`goal`]), the date, the company's money;
+//! - where a station may stand, and what each cargo is worth at a station that is
+//!   built. It learns a town's prices as a person can: it builds a station there,
+//!   reads its list and takes it back, which costs nothing;
+//! - what a line would cost before it is laid (the Route button's way);
+//! - what each train brought on its last trips.
+//!
+//! It buys the one kind of train the window sells ([`first_train`]). A [`Style`]
+//! with another kind asks what the missing choice would be worth; that is no
+//! play a person can make in this version.
+//!
+//! The strategy, in short: lay the line that should pay its cost back soonest,
+//! put a train on it, repeat with what comes in; put more trains on track that
+//! has goods left; send trains that earn little elsewhere; keep money for what
+//! the goal asks as its date comes near; stop building where cash is the goal
+//! and a line could not pay for itself in time.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+use engine::bridge::SUSPENSION_YEAR;
+use engine::carriage::Goods;
+use engine::prices::Prices;
+use engine::session::{Outcome, Session, SessionOrder, TimedOrder};
+use engine::territory::Way;
+use engine::track::{distance, TrackWorld, STATION_CATCHMENT, TERRAIN_CELL_UNITS};
+use rt3_kit::events::kind::Period;
+use rt3ctl::session_cmd::{new_map_session, route_order};
+
+use crate::goal::{goal, Goal, Want, What};
+use crate::host::first_train;
+
+const TICKS_A_MONTH: u64 = 30;
+const TICKS_A_YEAR: f64 = 360.0;
+/// The ticks a train stands at a stop, as the window's trains do.
+const DWELL: u64 = 5;
+/// The longest a play is watched, in months: past every date the maps name.
+const MONTHS: u32 = 1_200;
+
+/// The most trains one person looks after, declared.
+pub const MOST_TRAINS: usize = 60;
+/// What a further train on track that is there should bring in a year.
+const WORTH_A_TRAIN: f64 = 40_000.0;
+
+/// What the player buys, where it is not what the window sells at its price.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Style {
+    /// Another locomotive than the window sells.
+    pub locomotive: Option<String>,
+    /// Another number of cars.
+    pub cars: Option<usize>,
+    /// Another price of a unit of track than the engine declares.
+    pub track: Option<f64>,
+    /// Fewer trains, or more, than [`MOST_TRAINS`] to look after.
+    pub trains: Option<usize>,
+}
+
+/// The company at the end of a year.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Year {
+    pub year: i32,
+    pub cash: f64,
+    pub book_value: f64,
+    pub trains: usize,
+    pub stations: usize,
+    /// Brought in this year.
+    pub loads: f64,
+    pub revenue: f64,
+    /// Running costs and upkeep of this year.
+    pub costs: f64,
+    /// Paid for track, stations and trains this year.
+    pub built: f64,
+}
+
+/// A whole play.
+#[derive(Debug)]
+pub struct Play {
+    pub map: String,
+    pub seed: u64,
+    pub start: i32,
+    pub years: Vec<Year>,
+    pub outcome: Outcome,
+    /// How each condition of the medal it went for stood in the last month.
+    pub steps: Vec<(String, bool)>,
+    /// The loads of each cargo and the dollars they were paid, over the whole play.
+    pub goods: BTreeMap<String, (f64, f64)>,
+    /// The part of all its trains' time spent waiting for another train to pass.
+    pub waiting: f64,
+    /// What it did, for a reader.
+    pub diary: Vec<String>,
+    pub session: Session,
+}
+
+impl Play {
+    pub fn orders(&self) -> &[TimedOrder] {
+        self.session.orders()
+    }
+}
+
+/// A town as the player knows it.
+#[derive(Debug, Clone)]
+struct Town {
+    name: String,
+    at: [f64; 2],
+    /// Its goods when they were looked at last.
+    goods: Vec<Goods>,
+    /// The player's station, by its id.
+    station: Option<usize>,
+    /// No station can stand here.
+    shut: bool,
+    /// The territory whose rights it takes, and their price.
+    closed: Option<(i32, f64)>,
+}
+
+/// A train and where it was sent.
+#[derive(Debug, Clone)]
+struct Service {
+    train: usize,
+    ends: [usize; 2],
+    since: u64,
+    earned: Vec<(u64, f64)>,
+    /// It hauls a cargo the goal asks for, and so many loads a year of it, as far
+    /// as was seen.
+    asked: Option<(String, f64)>,
+}
+
+/// Something to build or buy.
+#[derive(Debug, Clone, Copy)]
+struct Plan {
+    ends: [usize; 2],
+    /// What it should cost.
+    cost: f64,
+    /// What it should bring in a year, all of its costs taken off.
+    net: f64,
+    /// What it should haul in a year of the cargo that is asked for.
+    loads: f64,
+    /// The two are on the same track already.
+    joined: bool,
+}
+
+struct Player {
+    session: Session,
+    style: Style,
+    towns: Vec<Town>,
+    services: Vec<Service>,
+    /// Pairs of towns that no line was found for.
+    apart: BTreeSet<[usize; 2]>,
+    /// The land each town lies on, as the map shows it.
+    lands: Vec<usize>,
+    diary: Vec<String>,
+    trips_seen: u64,
+    start: i32,
+    goods: BTreeMap<String, (f64, f64)>,
+    /// How many loads of each kind the goal counts had come a year ago, by the
+    /// condition's place in the goal.
+    came: BTreeMap<usize, Vec<f64>>,
+    /// Trains seen waiting and trains seen, once a month.
+    seen: [u64; 2],
+    /// What stations and track had cost at the last year's end.
+    stood_at: f64,
+}
+
+/// Plays a scenario of the installation from its first day.
+pub fn play(root: &Path, map: &str, seed: u64, style: &Style) -> Result<Play, String> {
+    let mut session = new_map_session(root, map, MONTHS, seed, true)?;
+    if let (Some(track), Some(prices)) = (style.track, session.prices().cloned()) {
+        let track_per_unit = track;
+        let prices = Prices {
+            track_per_unit,
+            ..prices
+        };
+        session = session
+            .with_prices(prices)
+            .ok_or("this price of track cannot be used")?;
+    }
+    play_on(session, map, seed, style)
+}
+
+/// Plays a game from where it is, which its maker names. It needs costs, goods and
+/// several trains.
+pub fn play_on(session: Session, map: &str, seed: u64, style: &Style) -> Result<Play, String> {
+    if !session.has_freight() || session.prices().is_none() || !session.has_several_trains() {
+        return Err(format!(
+            "{map} has no goods, prices or second train; the player needs them"
+        ));
+    }
+    let start = session.date().map_or(0, |date| date.year as i32);
+    let mut player = Player::new(session, style.clone(), start);
+    let (years, steps) = player.run();
+    Ok(Play {
+        map: map.to_string(),
+        seed,
+        start,
+        years,
+        outcome: player.session.outcome(),
+        steps,
+        goods: player.goods,
+        waiting: player.seen[0] as f64 / player.seen[1].max(1) as f64,
+        diary: player.diary,
+        session: player.session,
+    })
+}
+
+/// The largest region that is taken for one place, in cells of the map.
+const SMALL_REGION: usize = 400;
+
+/// The small territories that hold no town, with their middles.
+fn regions(session: &Session) -> Vec<(String, [f64; 2])> {
+    let Some(map) = session.territories() else {
+        return Vec::new();
+    };
+    let middle = |cell: usize| (cell as f64 + 0.5) * TERRAIN_CELL_UNITS;
+    let mut sizes: BTreeMap<i32, usize> = BTreeMap::new();
+    let (cols, rows) = map.size();
+    for (col, row) in (0..rows).flat_map(|row| (0..cols).map(move |col| (col, row))) {
+        if let Some(id) = map.counted_at([middle(col), middle(row)]) {
+            *sizes.entry(id).or_default() += 1;
+        }
+    }
+    let empty = |id: i32| {
+        !session
+            .places()
+            .iter()
+            .any(|one| map.counted_at(one.at) == Some(id))
+    };
+    let small = sizes
+        .into_iter()
+        .filter(|(_, cells)| *cells <= SMALL_REGION);
+    small
+        .filter(|(id, _)| empty(*id))
+        .filter_map(|(id, _)| Some((map.get(id)?.name.clone(), map.middle(id)?)))
+        .collect()
+}
+
+/// What a train of so many cars takes on at one place for another, and what it
+/// gains, before the easy level's factor: the dearest gains first, as the
+/// loading does it.
+fn load(from: &[Goods], to: &[Goods], cars: usize, asked: Option<&str>) -> (f64, f64) {
+    let there: BTreeMap<&str, i32> = to
+        .iter()
+        .map(|one| (one.cargo.as_str(), one.price))
+        .collect();
+    let mut found: Vec<(f64, f64, &str)> = from
+        .iter()
+        .filter_map(|one| {
+            let gain = f64::from(there.get(one.cargo.as_str())? - one.price);
+            (gain > 1_500.0 && one.loads >= 0.5).then_some((gain, one.loads, one.cargo.as_str()))
+        })
+        .collect();
+    let (mut value, mut loads) = (0.0, 0.0);
+    for _ in 0..cars {
+        let worth = |one: &(f64, f64, &str)| one.0 * one.1.min(1.0);
+        let best = found.iter_mut().filter(|one| one.1 >= 0.5);
+        let Some(best) = best.max_by(|a, b| worth(a).total_cmp(&worth(b)).then(b.2.cmp(a.2)))
+        else {
+            break;
+        };
+        let taken = best.1.min(1.0);
+        value += best.0 * taken;
+        best.1 -= taken;
+        if asked == Some(best.2) {
+            loads += taken;
+        }
+    }
+    (value, loads)
+}
+
+impl Player {
+    fn new(session: Session, style: Style, start: i32) -> Player {
+        let town = |name: &str, at| Town {
+            name: name.to_string(),
+            at,
+            goods: Vec::new(),
+            station: None,
+            shut: false,
+            closed: None,
+        };
+        let places = session.places().iter();
+        let mut towns: Vec<Town> = places.map(|place| town(&place.name, place.at)).collect();
+        // A small region without a town, which the map outlines, is a place too.
+        for (name, at) in regions(&session) {
+            towns.push(town(&name, at));
+        }
+        Player {
+            session,
+            style,
+            towns,
+            services: Vec::new(),
+            apart: BTreeSet::new(),
+            lands: Vec::new(),
+            diary: Vec::new(),
+            trips_seen: 0,
+            start,
+            goods: BTreeMap::new(),
+            came: BTreeMap::new(),
+            seen: [0; 2],
+            stood_at: 0.0,
+        }
+    }
+
+    /// The company by year, and how the goal stood in the last month before it
+    /// was decided.
+    fn run(&mut self) -> (Vec<Year>, Vec<(String, bool)>) {
+        self.look_round();
+        self.look_at_the_sea();
+        let mut years: Vec<Year> = Vec::new();
+        let mut at = self.sums();
+        let mut steps = Vec::new();
+        while self.session.outcome() == Outcome::Pending && !self.session.finished() {
+            self.manage();
+            let year = self.year();
+            self.session.step_ticks(TICKS_A_MONTH - 1);
+            if let Some(goal) = goal(&self.session) {
+                steps = goal.steps;
+            }
+            self.session.step();
+            self.read_receipts();
+            if self.year() == SUSPENSION_YEAR as i32 && year < self.year() {
+                self.look_at_the_sea();
+            }
+            self.look_again(year);
+            if self.year() != year || self.session.outcome() != Outcome::Pending {
+                let now = self.sums();
+                years.push(self.close(year, at, now));
+                at = now;
+            }
+        }
+        (years, steps)
+    }
+
+    fn year(&self) -> i32 {
+        self.session
+            .date()
+            .map_or(self.start, |date| date.year as i32)
+    }
+
+    /// Loads, revenue, costs and what was paid for assets, to date.
+    fn sums(&self) -> [f64; 4] {
+        let player = self.session.player();
+        let loads = self.session.hauled(None, Period::LifeToDate);
+        let assets = self.session.assets();
+        let built = assets.book_value() - assets.cash;
+        [loads.unwrap_or(0.0), player.revenue, player.costs, built]
+    }
+
+    fn close(&self, year: i32, from: [f64; 4], to: [f64; 4]) -> Year {
+        let session = &self.session;
+        Year {
+            year,
+            cash: session.player().cash,
+            book_value: session.assets().book_value(),
+            trains: session.trains().len(),
+            stations: session.built_stations().len(),
+            loads: to[0] - from[0],
+            revenue: to[1] - from[1],
+            costs: to[2] - from[2],
+            built: to[3] - from[3],
+        }
+    }
+
+    fn cash(&self) -> f64 {
+        self.session.player().cash
+    }
+
+    /// What is left in hand for the upkeep.
+    fn spare(&self) -> f64 {
+        self.cash() - 30_000.0 - self.session.yearly_upkeep() / 4.0
+    }
+
+    fn note(&mut self, words: String) {
+        let date = self
+            .session
+            .date()
+            .map_or(String::new(), |date| date.to_string());
+        self.diary.push(format!("{date}: {words}"));
+    }
+
+    fn price(&self) -> [f64; 2] {
+        let engine = first_train(&self.session).locomotive;
+        let engine = self.style.locomotive.as_ref().unwrap_or(&engine);
+        let price = self.session.prices().and_then(|all| all.locomotive(engine));
+        price.map_or([0.0; 2], |one| [one.price, one.upkeep])
+    }
+
+    fn most_trains(&self) -> usize {
+        self.style.trains.unwrap_or(MOST_TRAINS)
+    }
+
+    fn cars(&self) -> usize {
+        self.style
+            .cars
+            .unwrap_or(first_train(&self.session).cars.len())
+    }
+
+    // ---- looking ---------------------------------------------------------
+
+    /// The place nearest a town where a station may stand and serves it.
+    fn site(&self, town: usize) -> Option<([f64; 2], f64)> {
+        let centre = self.towns[town].at;
+        let step = 23.0;
+        let reach = (STATION_CATCHMENT / step) as i32;
+        let mut points: Vec<[f64; 2]> = (-reach..=reach)
+            .flat_map(|x| (-reach..=reach).map(move |z| [x, z]))
+            .map(|[x, z]| {
+                [
+                    centre[0] + step * f64::from(x),
+                    centre[1] + step * f64::from(z),
+                ]
+            })
+            .filter(|at| distance(*at, centre) <= STATION_CATCHMENT)
+            .collect();
+        points.sort_by(|a, b| distance(*a, centre).total_cmp(&distance(*b, centre)));
+        points.into_iter().find_map(|at| {
+            [0.0, std::f64::consts::FRAC_PI_2]
+                .into_iter()
+                .find(|heading| self.session.check_trackside_station(at, *heading).is_ok())
+                .map(|heading| (at, heading))
+        })
+    }
+
+    /// Builds a station at a town. `false` where none can stand.
+    fn build_station(&mut self, town: usize) -> bool {
+        if self.towns[town].station.is_some() {
+            return true;
+        }
+        let Some((at, heading)) = self.site(town) else {
+            return false;
+        };
+        let order = SessionOrder::BuildTracksideStation { at, heading };
+        if self.session.apply(order).is_err() {
+            return false;
+        }
+        let id = self
+            .session
+            .built_stations()
+            .last()
+            .expect("it was built")
+            .id;
+        self.towns[town].station = Some(id);
+        self.towns[town].goods = self.session.goods(id);
+        true
+    }
+
+    /// Takes back the last thing built.
+    fn undo(&mut self) -> bool {
+        let done = self.session.apply(SessionOrder::RemoveLastBuild).is_ok();
+        let stations = self.session.built_stations();
+        for town in &mut self.towns {
+            let there = |id: usize| stations.iter().any(|station| station.id == id);
+            town.station = town.station.filter(|id| there(*id));
+        }
+        done
+    }
+
+    /// Looks at the goods of every town that is open: a station is built, its
+    /// list read, and the station taken back.
+    fn look_round(&mut self) {
+        for town in 0..self.towns.len() {
+            if self.towns[town].station.is_some() || !self.towns[town].goods.is_empty() {
+                continue;
+            }
+            let rights = self.session.rights();
+            let lacks = rights.and_then(|rights| rights.lacking(self.towns[town].at));
+            self.towns[town].closed = lacks.map(|none| {
+                let price = none.price.map_or(f64::INFINITY, |price| price as f64);
+                (none.territory, price)
+            });
+            if self.towns[town].closed.is_some() {
+                continue;
+            }
+            if self.build_station(town) {
+                self.undo();
+                self.towns[town].shut = false;
+            } else {
+                self.towns[town].shut = true;
+            }
+        }
+        let open = self
+            .towns
+            .iter()
+            .filter(|town| !town.goods.is_empty())
+            .count();
+        self.note(format!("looked at {open} of {} towns", self.towns.len()));
+    }
+
+    /// Prices move: at the end of a year in which nothing was built the player looks
+    /// round again.
+    fn look_again(&mut self, year: i32) {
+        let built = self.session.assets();
+        let built = built.stations + built.track;
+        if self.year() == year || self.services.len() >= self.most_trains() {
+            return;
+        }
+        if self.stood_at == built {
+            for town in self.towns.iter_mut().filter(|town| town.station.is_none()) {
+                town.goods.clear();
+            }
+            self.look_round();
+        }
+        self.stood_at = built;
+    }
+
+    /// Which towns lie on the same land. Open water parts them until the year it
+    /// can be bridged in.
+    fn look_at_the_sea(&mut self) {
+        let world = self.session.track_world();
+        let bridged = world
+            .bridge_year()
+            .is_some_and(|year| year >= SUSPENSION_YEAR);
+        if bridged {
+            self.lands = vec![0; self.towns.len()];
+            self.apart.clear();
+            return;
+        }
+        let grid = &self.session.world().terrain;
+        let (cols, rows) = (grid.cols, grid.rows);
+        let middle = |cell: usize| {
+            [cell % cols, cell / cols].map(|cell| (cell as f64 + 0.5) * TERRAIN_CELL_UNITS)
+        };
+        let dry = |cell: usize| {
+            let at = middle(cell);
+            world.inside_map(at) && !world.is_open_water(at)
+        };
+        const SEA: usize = usize::MAX;
+        let mut lands = vec![SEA; cols * rows];
+        for first in 0..lands.len() {
+            if lands[first] != SEA || !dry(first) {
+                continue;
+            }
+            let mut next = vec![first];
+            lands[first] = first;
+            while let Some(cell) = next.pop() {
+                let (col, row) = (cell % cols, cell / cols);
+                for row in row.saturating_sub(1)..(row + 2).min(rows) {
+                    for col in col.saturating_sub(1)..(col + 2).min(cols) {
+                        let beside = row * cols + col;
+                        if lands[beside] == SEA && dry(beside) {
+                            lands[beside] = first;
+                            next.push(beside);
+                        }
+                    }
+                }
+            }
+        }
+        let of = |at: [f64; 2]| {
+            let [col, row] = at.map(|at| (at / TERRAIN_CELL_UNITS) as usize);
+            lands[row.min(rows - 1) * cols + col.min(cols - 1)]
+        };
+        self.lands = self.towns.iter().map(|town| of(town.at)).collect();
+    }
+
+    /// Reads the lists of the player's own stations again.
+    fn look_at_stations(&mut self) {
+        for town in 0..self.towns.len() {
+            if let Some(id) = self.towns[town].station {
+                self.towns[town].goods = self.session.goods(id);
+            }
+        }
+    }
+
+    fn read_receipts(&mut self) {
+        for trip in self.session.trip_receipts() {
+            if trip.trip <= self.trips_seen {
+                continue;
+            }
+            for line in &trip.cargo {
+                let sum = self.goods.entry(line.cargo.clone()).or_default();
+                sum.0 += line.loads;
+                sum.1 += line.dollars;
+            }
+            let service = self.services.iter_mut().find(|one| one.train == trip.train);
+            if let Some(service) = service {
+                service.earned.push((trip.arrived_tick, trip.net()));
+            }
+        }
+        let trains = self.session.trains();
+        self.seen[0] += trains.iter().filter(|train| train.waiting).count() as u64;
+        self.seen[1] += trains.len() as u64;
+        let last = self.session.trip_receipts().last();
+        self.trips_seen = last.map_or(self.trips_seen, |trip| trip.trip);
+    }
+
+    /// What a train brought in the last year.
+    fn brought(&self, service: &Service) -> f64 {
+        let now = self.session.tick();
+        let year = service.earned.iter().rev();
+        year.take_while(|(at, _)| at + 360 > now)
+            .map(|(_, net)| net)
+            .sum()
+    }
+
+    // ---- weighing --------------------------------------------------------
+
+    /// The stretch of track each town's station is on.
+    fn chains(&self) -> Vec<Option<usize>> {
+        let places = self.session.station_places();
+        self.towns
+            .iter()
+            .map(|town| {
+                let id = town.station?;
+                places
+                    .iter()
+                    .find(|place| place.station == id)
+                    .map(|place| place.chain)
+            })
+            .collect()
+    }
+
+    /// What a train between two towns should bring: the first round trip's gain,
+    /// as often as it can go in a year. The goods run short after a time, which
+    /// `lasting` allows for.
+    fn plan(&self, ends: [usize; 2], chains: &[Option<usize>], asked: Option<&str>) -> Plan {
+        const EASY: f64 = 1.37;
+        let [a, b] = ends.map(|town| &self.towns[town]);
+        let cars = self.cars();
+        let (there, loads_there) = load(&a.goods, &b.goods, cars, asked);
+        let (back, loads_back) = load(&b.goods, &a.goods, cars, asked);
+        let joined = chains[ends[0]].is_some() && chains[ends[0]] == chains[ends[1]];
+        let length = distance(a.at, b.at) * if joined { 1.3 } else { 1.15 };
+        let trips = TICKS_A_YEAR / self.round(length);
+        let same = |one: &&Service| one.ends == ends || one.ends == [ends[1], ends[0]];
+        let beside = self.services.iter().filter(same).count() as i32;
+        let lasting = 0.5 * 0.6_f64.powi(beside);
+        let [price, upkeep] = self.price();
+        let prices = self.session.prices().expect("a game with costs");
+        let stations = ends
+            .iter()
+            .filter(|town| self.towns[**town].station.is_none())
+            .count();
+        let fixed = if joined {
+            0.0
+        } else {
+            stations as f64 * prices.station + length * prices.track_per_unit
+        };
+        Plan {
+            ends,
+            cost: fixed + price,
+            net: (there + back) * EASY * trips * lasting - upkeep - fixed * prices.upkeep_per_year,
+            loads: (loads_there + loads_back) * trips * lasting,
+            joined,
+        }
+    }
+
+    /// The ticks a train takes there and back: it gathers and loses 2 units a
+    /// tick in each, up to its best speed.
+    fn round(&self, length: f64) -> f64 {
+        let fast = 128.0;
+        let way = if length < fast * fast / 2.0 {
+            2.0 * (length / 2.0).sqrt()
+        } else {
+            length / fast + fast / 2.0
+        };
+        2.0 * (way + DWELL as f64)
+    }
+
+    /// Whether the player may lay or run between two towns at all.
+    fn open(&self, ends: [usize; 2]) -> bool {
+        let key = [ends[0].min(ends[1]), ends[0].max(ends[1])];
+        let one_land = self.lands[ends[0]] == self.lands[ends[1]];
+        one_land && !ends.iter().any(|town| self.towns[*town].shut) && !self.apart.contains(&key)
+    }
+
+    /// Whether the company has the rights at both.
+    fn allowed(&self, ends: [usize; 2]) -> bool {
+        ends.iter().all(|town| self.towns[*town].closed.is_none())
+    }
+
+    /// Every plan of a line or a train, within `most` dollars.
+    fn plans(&self, most: f64, asked: Option<&str>, at: Option<(Way, i32)>) -> Vec<Plan> {
+        let chains = self.chains();
+        let land = self.session.territories();
+        let counts = |town: usize, id: i32| {
+            land.and_then(|map| map.counted_at(self.towns[town].at)) == Some(id)
+        };
+        let count = self.towns.len();
+        // What the goal asks for is fetched from anywhere.
+        let farthest = if asked.is_some() { 60_000.0 } else { 15_000.0 };
+        let mut plans = Vec::new();
+        for a in 0..count {
+            for b in a + 1..count {
+                let away = distance(self.towns[a].at, self.towns[b].at);
+                if !self.open([a, b])
+                    || !self.allowed([a, b])
+                    || !(1_000.0..farthest).contains(&away)
+                {
+                    continue;
+                }
+                if at.is_some_and(|(_, id)| counts(a, id) == counts(b, id)) {
+                    continue;
+                }
+                let plan = self.plan([a, b], &chains, asked);
+                if plan.cost <= most {
+                    plans.push(plan);
+                }
+            }
+        }
+        plans
+    }
+
+    // ---- acting ----------------------------------------------------------
+
+    /// Joins two towns by track, with stations where there are none. What it
+    /// cost, or `None`, and then nothing is changed. `most` is all it may cost.
+    fn lay(&mut self, ends: [usize; 2], most: f64) -> Option<f64> {
+        let before = self.cash();
+        let mut built = 0;
+        let mut good = true;
+        for town in ends {
+            let had = self.towns[town].station.is_some();
+            good = good && self.build_station(town);
+            built += usize::from(good && !had);
+        }
+        if good {
+            let number = |town: usize| {
+                let id = self.towns[town].station?;
+                let stations = self.session.built_stations();
+                stations
+                    .iter()
+                    .position(|one| one.id == id)
+                    .map(|at| at + 1)
+            };
+            let [from, to] = ends.map(|town| number(town).expect("it was built"));
+            if let Ok(order) = route_order(&self.session, from, to) {
+                if self.session.apply(order).is_ok() {
+                    if before - self.cash() <= most {
+                        return Some(before - self.cash());
+                    }
+                    built += 1;
+                }
+            }
+        }
+        for _ in 0..built {
+            if !self.undo() {
+                break;
+            }
+        }
+        self.apart
+            .insert([ends[0].min(ends[1]), ends[0].max(ends[1])]);
+        None
+    }
+
+    /// Buys a train and sends it between two towns.
+    fn run_train(&mut self, ends: [usize; 2], asked: Option<(String, f64)>) -> bool {
+        let first = first_train(&self.session);
+        let order = SessionOrder::BuyTrain {
+            locomotive: self.style.locomotive.clone().unwrap_or(first.locomotive),
+            cars: vec![first.cars[0].clone(); self.cars()],
+        };
+        if self.session.apply(order).is_err() {
+            return false;
+        }
+        let train = self.session.trains().last().expect("it was bought").id;
+        self.services.push(Service {
+            train,
+            ends,
+            since: self.session.tick(),
+            earned: Vec::new(),
+            asked,
+        });
+        self.send(self.services.len() - 1, ends)
+    }
+
+    fn send(&mut self, service: usize, ends: [usize; 2]) -> bool {
+        // It starts where the dearer load is.
+        let [a, b] = ends.map(|town| &self.towns[town]);
+        let gain = |from: &Town, to: &Town| load(&from.goods, &to.goods, self.cars(), None).0;
+        let ends = if gain(a, b) >= gain(b, a) {
+            ends
+        } else {
+            [ends[1], ends[0]]
+        };
+        let stops = ends.map(|town| self.towns[town].station);
+        let [Some(a), Some(b)] = stops else {
+            return false;
+        };
+        let order = SessionOrder::AssignSchedule {
+            train: self.services[service].train,
+            stops: vec![a, b],
+            dwell_ticks: DWELL,
+        };
+        if self.session.apply(order).is_err() {
+            return false;
+        }
+        let service = &mut self.services[service];
+        service.ends = ends;
+        service.since = self.session.tick();
+        service.earned.clear();
+        true
+    }
+
+    /// Carries a plan out; `false` when it could not be, or when the goods that
+    /// are there now make it a bad one.
+    fn carry_out(
+        &mut self,
+        plan: Plan,
+        asked: Option<&str>,
+        worth: impl Fn(&Plan) -> bool,
+    ) -> bool {
+        let names = plan
+            .ends
+            .map(|town| self.towns[town].name.clone())
+            .join(" to ");
+        let price = self.price()[0];
+        if !plan.joined {
+            let most = (plan.cost - price) * 1.5;
+            let Some(cost) = self.lay(plan.ends, most.min(self.spare() - price)) else {
+                return false;
+            };
+            // The lists of both stations are open now.
+            let chains = self.chains();
+            let seen = self.plan(plan.ends, &chains, None);
+            let upkeep = self
+                .session
+                .prices()
+                .map_or(0.0, |prices| prices.upkeep_per_year);
+            let seen = Plan {
+                cost: cost + price,
+                net: seen.net - cost * upkeep,
+                loads: plan.loads,
+                ..seen
+            };
+            if !worth(&seen) {
+                // The track is taken back. The stations wait for another line.
+                self.undo();
+                return false;
+            }
+            self.note(format!("laid {names} for ${:.0}K", cost / 1_000.0));
+        }
+        let asked = asked.map(|cargo| (cargo.to_string(), plan.loads));
+        let sent = self.run_train(plan.ends, asked);
+        if plan.joined {
+            self.note(format!("another train from {names}"));
+        }
+        sent
+    }
+
+    /// One month's decisions.
+    fn manage(&mut self) {
+        self.look_at_stations();
+        // Without a goal it plays to earn.
+        let goal = goal(&self.session).unwrap_or_default();
+        let left = self.years_left(&goal);
+        self.buy_rights(&goal, left);
+        let saving = self.work_for_the_goal(&goal, left);
+        if self.session.month().is_multiple_of(3) {
+            self.move_poor_trains(left);
+        }
+        for _ in 0..4 {
+            if !self.grow(&goal, left, saving) {
+                break;
+            }
+        }
+    }
+
+    /// The years to the date the medal is given on, or could be given last.
+    fn years_left(&self, goal: &Goal) -> f64 {
+        let end = goal.first_year.or(goal.last_year);
+        let end = end.unwrap_or(self.start + 30) + 1;
+        let month = f64::from(self.session.month() % 12) / 12.0;
+        f64::from(end - self.year()) - month
+    }
+
+    fn buy_rights(&mut self, goal: &Goal, left: f64) {
+        // Those a line needs are bought with it.
+        let lines = |want: &Want| matches!(want.what, What::Line(_) | What::Joined { .. });
+        if goal.wants.iter().any(|want| lines(want) && !want.done) {
+            return;
+        }
+        for none in &goal.rights {
+            let Some(price) = none.price.map(|price| price as f64) else {
+                continue;
+            };
+            if price > self.spare() || (price > 0.4 * self.cash() && left > 12.0) {
+                continue;
+            }
+            self.buy_right(none.territory);
+        }
+    }
+
+    fn buy_right(&mut self, territory: i32) {
+        let order = SessionOrder::BuyAccess { territory };
+        if self.session.apply(order).is_ok() {
+            let name = self
+                .session
+                .territories()
+                .and_then(|map| map.get(territory));
+            let name = name.map_or(String::new(), |one| one.name.clone());
+            self.note(format!("bought the rights in {name}"));
+            self.apart.clear();
+            self.look_round();
+        }
+    }
+
+    /// Does what the goal asks beyond money, and says how many dollars are to be
+    /// kept for it.
+    fn work_for_the_goal(&mut self, goal: &Goal, left: f64) -> f64 {
+        let mut keep: f64 = 0.0;
+        // The railway earns first, unless there is no time for that.
+        let early = self.session.month() < 36 && left > 12.0;
+        for (index, want) in goal.wants.iter().enumerate() {
+            if want.done {
+                continue;
+            }
+            match &want.what {
+                What::Line(towns) => {
+                    let ends = towns.each_ref().map(|name| self.town(name));
+                    if let [Some(a), Some(b)] = ends {
+                        keep += self.work_on_line([a, b], left);
+                    }
+                }
+                What::Joined { place, territory } => {
+                    if let Some(ends) = self.joining(place, *territory) {
+                        keep += self.work_on_line(ends, left);
+                    }
+                }
+                What::Towns(count) => keep += self.work_on_towns(*count, left),
+                What::Loads {
+                    count,
+                    now,
+                    cargo: Some(cargo),
+                    at,
+                } if !early => self.work_on_loads(index, [*count, *now], cargo, *at, left),
+                _ => {}
+            }
+        }
+        keep
+    }
+
+    fn town(&self, name: &str) -> Option<usize> {
+        self.towns.iter().position(|town| town.name == name)
+    }
+
+    /// Two towns that join a town or a territory with another place in a
+    /// territory.
+    fn joining(&self, place: &str, territory: i32) -> Option<[usize; 2]> {
+        let map = self.session.territories()?;
+        let within = |town: &usize| map.counted_at(self.towns[*town].at) == Some(territory);
+        let named = |town: &usize| {
+            let own = map
+                .counted_at(self.towns[*town].at)
+                .and_then(|id| map.get(id));
+            own.is_some_and(|own| own.name == place)
+        };
+        let all = 0..self.towns.len();
+        let from: Vec<usize> = match self.town(place) {
+            Some(town) => vec![town],
+            None => all.clone().filter(named).collect(),
+        };
+        let to: Vec<usize> = all.filter(within).collect();
+        let pairs = from.iter().flat_map(|a| to.iter().map(move |b| [*a, *b]));
+        pairs
+            .filter(|[a, b]| a != b && !self.towns[*a].shut && !self.towns[*b].shut)
+            .min_by(|a, b| self.away(*a).total_cmp(&self.away(*b)))
+    }
+
+    fn away(&self, ends: [usize; 2]) -> f64 {
+        distance(self.towns[ends[0]].at, self.towns[ends[1]].at)
+    }
+
+    /// What a hop between two towns would cost, by the straight line.
+    fn hop_cost(&self, ends: [usize; 2], chains: &[Option<usize>]) -> f64 {
+        if chains[ends[0]].is_some() && chains[ends[0]] == chains[ends[1]] {
+            return 0.0;
+        }
+        let prices = self.session.prices().expect("a game with costs");
+        let new = ends
+            .iter()
+            .filter(|town| self.towns[**town].station.is_none())
+            .count();
+        let track = self.away(ends) * 1.2 * prices.track_per_unit;
+        track + new as f64 * prices.station + self.rights_cost(ends)
+    }
+
+    /// The price of the rights a hop from the first of two towns to the second
+    /// asks for beside those the first has asked for.
+    fn rights_cost(&self, ends: [usize; 2]) -> f64 {
+        let [from, to] = ends.map(|town| self.towns[town].closed);
+        match to {
+            Some(right) if from != Some(right) => right.1,
+            _ => 0.0,
+        }
+    }
+
+    /// The towns to go through from one to another, in hops that are lines of
+    /// their own: what is there already costs nothing.
+    fn way(&self, from: usize, to: usize) -> Option<Vec<usize>> {
+        let count = self.towns.len();
+        let chains = self.chains();
+        let mut cost = vec![f64::INFINITY; count];
+        let mut back = vec![usize::MAX; count];
+        let mut done = vec![false; count];
+        cost[from] = 0.0;
+        while let Some(at) = (0..count)
+            .filter(|town| !done[*town] && cost[*town].is_finite())
+            .min_by(|a, b| cost[*a].total_cmp(&cost[*b]))
+        {
+            if at == to {
+                break;
+            }
+            done[at] = true;
+            for next in 0..count {
+                if next == at || !self.open([at, next]) {
+                    continue;
+                }
+                let hop = self.hop_cost([at, next], &chains);
+                // A long hop leaves a chance to earn by the way.
+                let away = self.away([at, next]);
+                let hop = if hop == 0.0 {
+                    1.0
+                } else {
+                    hop * (1.0 + away / 30_000.0)
+                };
+                if cost[at] + hop < cost[next] {
+                    cost[next] = cost[at] + hop;
+                    back[next] = at;
+                }
+            }
+        }
+        if !cost[to].is_finite() {
+            return None;
+        }
+        let mut way = vec![to];
+        while way.last() != Some(&from) {
+            way.push(back[*way.last().expect("not empty")]);
+        }
+        way.reverse();
+        Some(way)
+    }
+
+    /// Lays the next hop of a line that is asked for when it can be paid for in
+    /// good time: at once when the rest of it is cheap or the date is near.
+    fn work_on_line(&mut self, ends: [usize; 2], left: f64) -> f64 {
+        for _ in 0..12 {
+            let Some(way) = self.way(ends[0], ends[1]) else {
+                return 0.0;
+            };
+            let chains = self.chains();
+            let hops: Vec<[usize; 2]> = way
+                .windows(2)
+                .map(|pair| [pair[0], pair[1]])
+                .filter(|pair| self.hop_cost(*pair, &chains) > 0.0)
+                .collect();
+            let rest: f64 = hops.iter().map(|hop| self.hop_cost(*hop, &chains)).sum();
+            let Some(hop) = hops.first() else {
+                return 0.0;
+            };
+            let near = left < 9.0;
+            if self.spare() < rest * if near { 1.1 } else { 3.0 } {
+                return if near { rest * 1.2 } else { 0.0 };
+            }
+            let names = hop.map(|town| self.towns[town].name.clone()).join(" to ");
+            let closed = hop.map(|town| self.towns[town].closed);
+            for (territory, _) in closed.into_iter().flatten() {
+                self.buy_right(territory);
+            }
+            let most = self.spare();
+            if let Some(cost) = self.lay(*hop, most) {
+                self.note(format!(
+                    "laid {names} for the goal, ${:.0}K",
+                    cost / 1_000.0
+                ));
+                let chains = self.chains();
+                if self.plan(*hop, &chains, None).net > 10_000.0 {
+                    self.run_train(*hop, None);
+                }
+            }
+        }
+        0.0
+    }
+
+    /// Joins the town that is cheapest to join, when towns are counted.
+    fn work_on_towns(&mut self, count: i64, left: f64) -> f64 {
+        for _ in 0..6 {
+            let missing = count - self.session.cities_connected() as i64;
+            if missing <= 0 {
+                break;
+            }
+            let chains = self.chains();
+            let all = self.towns.len();
+            let hop = (0..all)
+                .flat_map(|a| (a + 1..all).map(move |b| [a, b]))
+                .filter(|pair| self.allowed(*pair))
+                .filter(|pair| self.open(*pair) && pair.iter().any(|town| chains[*town].is_none()))
+                .map(|pair| {
+                    let new = pair.iter().filter(|town| chains[**town].is_none()).count();
+                    (self.hop_cost(pair, &chains) / new as f64, pair)
+                })
+                .min_by(|a, b| a.0.total_cmp(&b.0));
+            let Some((each, hop)) = hop else {
+                return 0.0;
+            };
+            let rest = each * missing as f64;
+            let near = left < 9.0;
+            let most = self.spare();
+            if most < rest * if near { 1.1 } else { 3.0 } && !(near && most > 2.0 * each) {
+                return if near { rest * 1.2 } else { 0.0 };
+            }
+            let names = hop.map(|town| self.towns[town].name.clone()).join(" to ");
+            if let Some(cost) = self.lay(hop, most) {
+                self.note(format!(
+                    "laid {names} to join a town, ${:.0}K",
+                    cost / 1_000.0
+                ));
+                let chains = self.chains();
+                if self.plan(hop, &chains, None).net > 10_000.0 {
+                    self.run_train(hop, None);
+                }
+            }
+        }
+        0.0
+    }
+
+    /// Puts trains where the cargo that is asked for goes, until enough of it
+    /// should arrive in time: what came in the last year, and what the trains
+    /// sent since should bring.
+    fn work_on_loads(
+        &mut self,
+        index: usize,
+        [count, now]: [i64; 2],
+        cargo: &str,
+        at: Option<(Way, i32)>,
+        left: f64,
+    ) {
+        let came = self.came.entry(index).or_default();
+        came.push(now as f64);
+        let year = came.len().saturating_sub(13);
+        let last_year = now as f64 - came[year];
+        let tick = self.session.tick();
+        let mine = |one: &&Service| one.asked.as_ref().is_some_and(|asked| asked.0 == cargo);
+        let young = self
+            .services
+            .iter()
+            .filter(mine)
+            .filter(|one| one.since + 540 > tick);
+        let expected: f64 = young.filter_map(|one| Some(one.asked.as_ref()?.1)).sum();
+        let rate = last_year + 0.6 * expected;
+        if rate * (left - 1.0).max(0.5) > (count - now) as f64 * 1.1
+            || self.services.len() >= self.most_trains() * 4 / 3
+        {
+            return;
+        }
+        let plans = self.plans(self.spare(), Some(cargo), at);
+        let score = |plan: &Plan| (plan.loads * 40_000.0 + plan.net) / plan.cost.max(60_000.0);
+        let best = plans
+            .into_iter()
+            .filter(|plan| plan.loads > 0.3)
+            // One far line for it does not take all there is.
+            .filter(|plan| plan.cost < 0.5 * self.cash().max(1_500_000.0))
+            .max_by(|a, b| score(a).total_cmp(&score(b)));
+        if let Some(plan) = best {
+            self.carry_out(plan, Some(cargo), |_| true);
+        }
+    }
+
+    /// The best thing to put money into, if there is one. `keep` dollars are
+    /// kept for the goal.
+    fn grow(&mut self, goal: &Goal, left: f64, keep: f64) -> bool {
+        let wanted = |test: &dyn Fn(&What) -> Option<i64>| {
+            goal.wants
+                .iter()
+                .find_map(|want| Some((test(&want.what)?, want.done)))
+        };
+        let cash = wanted(&|what| match what {
+            What::Cash(sum) => Some(*sum),
+            _ => None,
+        });
+        // Cash that has to be there on the day is not spent on the last days.
+        let keep = match cash {
+            Some((sum, true)) if left < 4.0 => keep + sum as f64,
+            _ => keep,
+        };
+        let most = self.spare() - keep;
+        // With all the trains one person looks after, a new line takes the place
+        // of the train that earns least.
+        let full = self.services.len() >= self.most_trains();
+        let least = self.least().filter(|_| full);
+        if full && least.is_none() {
+            return false;
+        }
+        let least_brought = least.map_or(0.0, |(_, brought)| brought.max(0.0));
+        let in_time = move |plan: &Plan| {
+            let gain = plan.net / plan.cost;
+            if plan.joined && plan.net < WORTH_A_TRAIN {
+                return false;
+            }
+            match cash {
+                Some(_) => gain > 0.12 && plan.net * (left - 0.5) * 0.5 > plan.cost,
+                None => gain > 0.12 && left > 1.5,
+            }
+        };
+        let trains = self.services.len() as f64;
+        let room = self.track_length() / 1_500.0;
+        let plans = self.plans(most, None, None).into_iter().filter(in_time);
+        let plans = plans.filter(|plan| !plan.joined || trains < room);
+        let plans = plans.filter(|plan| !full || !plan.joined && plan.net > 2.5 * least_brought);
+        let best = plans.max_by(|a, b| (a.net / a.cost).total_cmp(&(b.net / b.cost)));
+        let Some(plan) = best else {
+            return false;
+        };
+        let done = self.carry_out(plan, None, in_time);
+        if let Some((train, _)) = least.filter(|_| done) {
+            self.services.retain(|one| one.train != train);
+            let _ = self.session.apply(SessionOrder::RetireTrain { train });
+            return false;
+        }
+        done || !plan.joined
+    }
+
+    /// The train that brought least in its last year, of those that had one and
+    /// are not sent for the goal, and what it brought.
+    fn least(&self) -> Option<(usize, f64)> {
+        let now = self.session.tick();
+        let services = self.services.iter();
+        services
+            .filter(|one| one.asked.is_none() && one.since + 540 < now)
+            .map(|one| (one.train, self.brought(one)))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+    }
+
+    fn track_length(&self) -> f64 {
+        let paths = self.session.network().paths().iter();
+        paths.map(|path| engine::track::path_length(path)).sum()
+    }
+
+    /// Sends a train that earned little in a year to where more waits, or gives
+    /// it up.
+    fn move_poor_trains(&mut self, left: f64) {
+        let now = self.session.tick();
+        let trains = self.services.len().max(1) as f64;
+        let mean = self
+            .services
+            .iter()
+            .map(|one| self.brought(one))
+            .sum::<f64>()
+            / trains;
+        let least = (0.4 * mean).max(20_000.0);
+        let poor: Vec<usize> = (0..self.services.len())
+            .filter(|index| {
+                let one = &self.services[*index];
+                one.asked.is_none() && one.since + 540 < now && self.brought(one) < least
+            })
+            .collect();
+        for index in poor.into_iter().rev() {
+            let chains = self.chains();
+            let plans = self.plans(f64::INFINITY, None, None);
+            let from = chains[self.services[index].ends[0]];
+            let best = plans
+                .into_iter()
+                .filter(|plan| {
+                    plan.joined && chains[plan.ends[0]] == from && plan.net > 1.5 * least
+                })
+                .max_by(|a, b| a.net.total_cmp(&b.net));
+            match best {
+                Some(plan) => {
+                    self.send(index, plan.ends);
+                }
+                None if self.brought(&self.services[index]) < 0.3 * least && left > 1.0 => {
+                    let train = self.services.remove(index).train;
+                    let _ = self.session.apply(SessionOrder::RetireTrain { train });
+                }
+                None => {}
+            }
+        }
+    }
+}
