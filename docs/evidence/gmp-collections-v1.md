@@ -23,7 +23,8 @@ guesses based on record text.
 
 Both collections have the header `(0, 6, 10, 20, capacity, active, 0)`
 and four level triples. Level 0 is `(1,0,0)`. Each populated later level
-carries `capacity × 12` bytes before the absence mask; this is used by
+carries `capacity × 12` bytes directly after its own triple (corrected
+2026-12-23, #369; this record put them after all four); this is used by
 events, while the shipped building levels carry no such payload.
 
 After `(capacity + 8) >> 3` allocated mask bytes (including a following byte

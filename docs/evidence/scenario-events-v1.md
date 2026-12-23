@@ -136,8 +136,8 @@ installation: on loading, the name is looked up and the number replaced.
 event editor's list, and `0x00432f40` walks it. Each level is a triple
 (present, first, last) followed **at once**, when present, by its table of
 (unused, previous, next) per slot. The list visits each active slot exactly
-once in all 43 maps. `sparse.rs` takes the table to follow all four triples;
-the total length is the same, so its records are right.
+once in all 43 maps. (Until #369 `sparse.rs` took the tables to follow all four
+triples. The total length is the same, so its records were right.)
 
 ## How an event is evaluated
 

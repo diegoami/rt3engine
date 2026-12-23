@@ -59,13 +59,17 @@ mod tests {
         for word in [0, 6, 10, 20, 3, 1, 0] {
             push_u32(&mut bytes, word);
         }
+        // Level 2 is present: its table, capacity × 12 bytes, comes before
+        // the triple of level 3.
         let levels = [(1, 0, 0), (0, 0, 0), (1, 4, 10), (0, 0, 0)];
         for (a, b, c) in levels {
             push_u32(&mut bytes, a);
             push_u32(&mut bytes, b);
             push_u32(&mut bytes, c);
+            if b == 4 {
+                bytes.extend([7; 36]);
+            }
         }
-        bytes.extend(0..36); // level 2: capacity × 12 bytes
         bytes.push(0b110); // only slot 0 active
         bytes.extend_from_slice(&[9; 6]);
         bytes.extend_from_slice(&(EVENT_BLOB_BYTES as u16).to_le_bytes());

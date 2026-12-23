@@ -94,23 +94,22 @@ fn parse_candidate(
     if capacity > max_capacity || active > capacity {
         return None;
     }
-    let level_offset = header.checked_add(28)?;
-    let mut levels = [0u32; 4];
-    for (i, flag) in levels.iter_mut().enumerate() {
-        let level = level_offset.checked_add(i * 12)?;
-        *flag = u32_at(bytes, level)?;
-        if (i == 0
-            && (*flag != 1 || u32_at(bytes, level + 4)? != 0 || u32_at(bytes, level + 8)? != 0))
-            || (i > 0 && *flag > 1)
-        {
+    // Each level is a triple (present, first slot, last slot). A level after
+    // the first that is present has its table, a triple per slot, directly
+    // behind its own (`docs/evidence/scenario-events-v1.md`).
+    let mut off = header.checked_add(28)?;
+    for level in 0..4 {
+        let present = u32_at(bytes, off)?;
+        let ends = [u32_at(bytes, off + 4)?, u32_at(bytes, off + 8)?];
+        off += 12;
+        if level == 0 {
+            if present != 1 || ends != [0, 0] {
+                return None;
+            }
+        } else if present > 1 {
             return None;
-        }
-    }
-    let mut off = header.checked_add(76)?;
-    for &present in levels.iter().skip(1) {
-        if present != 0 {
-            let block_len = capacity.checked_mul(12)?;
-            take(bytes, &mut off, block_len)?;
+        } else if present == 1 {
+            take(bytes, &mut off, capacity.checked_mul(12)?)?;
         }
     }
     // Original reader 0x00517d90 uses (capacity + 8) >> 3, so exact
