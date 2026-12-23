@@ -154,6 +154,13 @@ pub struct Fired {
     pub changes: Vec<Change>,
 }
 
+/// How one condition of a verdict stands.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Standing<'a> {
+    pub condition: &'a Condition,
+    pub holds: Option<bool>,
+}
+
 /// A scenario's rules: a boot input of a session.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Rules {
@@ -183,6 +190,28 @@ impl Rules {
         .into_iter()
         .filter(|verdict| self.events.iter().any(|event| gives(event, *verdict)))
         .collect()
+    }
+
+    /// How each condition of a verdict stands, for the event that gives it: the
+    /// first in order, and the subject tested first.
+    pub fn standing(
+        &self,
+        verdict: Verdict,
+        facts: &dyn Facts,
+        state: &State,
+    ) -> Vec<Standing<'_>> {
+        let Some(event) = self.events.iter().find(|event| gives(event, verdict)) else {
+            return Vec::new();
+        };
+        let subject = subjects(event, facts).into_iter().next();
+        event
+            .conditions
+            .iter()
+            .map(|condition| Standing {
+                condition,
+                holds: subject.and_then(|subject| test(condition, facts, state, subject)),
+            })
+            .collect()
     }
 
     /// Every measure a verdict hangs on: those of the events that give it, and

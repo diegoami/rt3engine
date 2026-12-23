@@ -31,7 +31,9 @@ use rt3_kit::save::{self, sha256};
 use rt3_kit::sparse::SparseBlobCollection;
 use serde_json::{json, Map, Value};
 
-use crate::boot_cmd::{parse_named, start_map_session, start_session, BootInputs, StartFailure};
+use crate::boot_cmd::{
+    has_own_rules, parse_named, start_map_session, start_session, BootInputs, StartFailure,
+};
 use crate::durable::{
     lock_pair_no_follow, lock_path, pair_command, parent_directory, publish_new,
     refuse_inside_installation, replace_file, same_file_path, shell_quote, sync_existing,
@@ -64,12 +66,13 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 12] = [
+const BOOT_FIELDS: [&str; 13] = [
     "save",
     "save_sha256",
     "map",
     "map_sha256",
     "costs",
+    "rules",
     "months",
     "seed",
     "stations",
@@ -85,6 +88,9 @@ const LOG_FORMAT: &str = "rt3ctl-session-log";
 /// The version of the declared costs a checkpoint names. Another set of rates
 /// takes another number, so that a game is never resumed under changed ones.
 const COSTS_VERSION: u64 = 1;
+/// The version of the evaluation of a map's own rules a checkpoint names, for
+/// the same reason (`docs/evidence/scenario-rules-v1.md`).
+const RULES_VERSION: u64 = 1;
 /// The log format version.
 const LOG_VERSION: u64 = 1;
 
@@ -584,11 +590,13 @@ enum BootSource {
     /// An original save, by its absolute path and SHA-256.
     Save { path: PathBuf, sha256: String },
     /// A map of the installation (`maps/<name>.gmp`), by name and SHA-256.
-    /// `costs` makes it a game with costs instead of a sandbox.
+    /// `costs` makes it a game with costs instead of a sandbox, and `rules`
+    /// one judged by the map's own rules.
     Map {
         name: String,
         sha256: String,
         costs: bool,
+        rules: bool,
     },
 }
 
@@ -664,12 +672,17 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
             name,
             sha256,
             costs,
+            rules,
         } => {
             value["boot"]["map"] = json!(name);
             value["boot"]["map_sha256"] = json!(sha256);
             // Absent means a sandbox, as every map start was before.
             if *costs {
                 value["boot"]["costs"] = json!(COSTS_VERSION);
+            }
+            // Absent in every map start made before there were any.
+            if *rules {
+                value["boot"]["rules"] = json!(RULES_VERSION);
             }
         }
     }
@@ -843,9 +856,12 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                     save.display()
                 )));
             }
-            if boot.contains_key("map_sha256") || boot.contains_key("costs") {
+            if ["map_sha256", "costs", "rules"]
+                .iter()
+                .any(|field| boot.contains_key(*field))
+            {
                 return Err(corrupt(format!(
-                    "{what} has a map digest or costs and no map"
+                    "{what} has a map digest, costs or rules and no map"
                 )));
             }
             BootSource::Save {
@@ -870,20 +886,20 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                     "{what} combines a map start with an input only a save start takes"
                 )));
             }
-            let costs = match boot.get("costs") {
-                None => false,
-                Some(version) if version.as_u64() == Some(COSTS_VERSION) => true,
-                Some(version) => {
-                    return Err(Refusal::CheckpointVersion(format!(
-                        "{what} has costs of version {version}; this rt3ctl reads version \
-                         {COSTS_VERSION}"
-                    )))
-                }
+            let versioned = |field: &str, known: u64| match boot.get(field) {
+                None => Ok(false),
+                Some(version) if version.as_u64() == Some(known) => Ok(true),
+                Some(version) => Err(Refusal::CheckpointVersion(format!(
+                    "{what} has {field} of version {version}; this rt3ctl reads version {known}"
+                ))),
             };
+            let costs = versioned("costs", COSTS_VERSION)?;
+            let rules = versioned("rules", RULES_VERSION)?;
             BootSource::Map {
                 name: name.to_string(),
                 sha256: digest_field(boot, "map_sha256", what)?,
                 costs,
+                rules,
             }
         }
         _ => {
@@ -1590,6 +1606,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
             name,
             sha256,
             costs,
+            rules,
         } => {
             let bytes = read_map(&root, name)?;
             let digest = digest_hex(&bytes);
@@ -1606,6 +1623,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
                 recorded.inputs.months,
                 recorded.inputs.seed,
                 *costs,
+                *rules,
             )
             .map_err(|failure| match failure {
                 StartFailure::MapNotInstalled(message) => Refusal::InstallMissing(message),
@@ -1635,12 +1653,26 @@ fn summary(session: &Session) -> Value {
         "orders": session.orders().len(),
         "state_sha256": hex(&session.state_digest()),
     });
-    // A scenario with an objective also reports its date and how it stands.
-    if session.objective().is_some() {
+    // A scenario with an objective or rules also reports its date and how it
+    // stands, and which of its medals this version cannot judge.
+    if session.objective().is_some() || session.scenario_rules().is_some() {
         if let Some(date) = session.date() {
             value["date"] = json!(date.to_string());
         }
         value["outcome"] = json!(session.outcome().describe());
+        if let Some(scenario) = session.scenario_rules() {
+            let unknown: Vec<&str> = scenario
+                .rules
+                .verdicts()
+                .into_iter()
+                .filter(|verdict| !session.can_judge(*verdict))
+                .map(|verdict| match verdict {
+                    engine::rules::Verdict::Won(medal) => engine::rules::medal_name(medal),
+                    engine::rules::Verdict::Lost => "loss",
+                })
+                .collect();
+            value["not_judged"] = json!(unknown);
+        }
     }
     value
 }
@@ -1796,6 +1828,7 @@ fn init_map(
             name: map.to_string(),
             sha256: digest_hex(&bytes),
             costs,
+            rules: has_own_rules(&bytes),
         },
         inputs: BootInputs {
             months,
