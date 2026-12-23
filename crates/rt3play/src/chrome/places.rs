@@ -449,7 +449,9 @@ pub(super) fn label(control: Control) -> &'static str {
         | Control::PickIndustry(_)
         | Control::Deal
         | Control::DealNow
+        | Control::Engine(_)
         | Control::AskRights(_) => "",
+        Control::MoreEngines => "More",
     }
 }
 
@@ -686,6 +688,11 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "Go to this station",
             "See it, the ground it covers and the towns it serves. Nothing is built.",
         ),
+        Control::Engine(_) => (
+            "Choose this locomotive",
+            "See what it costs, takes to keep and can do. Nothing is bought yet.",
+        ),
+        Control::MoreEngines => ("More locomotives", "Show the others on sale."),
         Control::Expand(true) => ("Expand this list", "Show more rows."),
         Control::Expand(false) => ("Reduce this list", "Back to its normal size."),
         Control::Scroll(_) => ("Scroll the list", "One row at a time."),

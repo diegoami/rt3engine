@@ -64,7 +64,7 @@ impl BridgeKind {
 
     /// The pieces a bridge of this kind over `length` units of water has: a
     /// whole number of models, and at least the original's four pieces.
-    fn pieces(self, length: f64) -> usize {
+    pub(crate) fn pieces(self, length: f64) -> usize {
         let pairs = (length / (2.0 * PIECE)).ceil().max(1.0) as usize;
         match self {
             BridgeKind::Wood => (WOOD_SPAN * pairs).max(4),
@@ -120,7 +120,7 @@ impl Raised {
     }
 
     /// The height at a distance along the path that is on this stretch.
-    fn height(&self, along: f64) -> Option<f64> {
+    pub(crate) fn height(&self, along: f64) -> Option<f64> {
         self.points.windows(2).find_map(|pair| {
             let (a, b) = (pair[0], pair[1]);
             (a.along..=b.along).contains(&along).then(|| {
@@ -226,8 +226,12 @@ pub fn check(points: &[WorldPoint], world: &dyn TrackWorld) -> Result<(), Refusa
 }
 
 /// What a path costs: its length on the ground at the price of track, and
-/// each bridge at its own in place of that.
+/// each bridge at its own in place of that; in a world with the original's prices,
+/// what its pieces cost ([`crate::pieces`]).
 pub fn cost(points: &[WorldPoint], funds: &Funds, world: &dyn TrackWorld) -> f64 {
+    if let Some(factors) = world.piece_factors() {
+        return crate::pieces::cost(points, &factors, world);
+    }
     let ground = funds.track_per_unit * path_length(points);
     bridges(points, world).iter().fold(ground, |sum, bridge| {
         sum + (bridge.kind.per_unit() - funds.track_per_unit) * bridge.length()
@@ -235,7 +239,7 @@ pub fn cost(points: &[WorldPoint], funds: &Funds, world: &dyn TrackWorld) -> f64
 }
 
 /// The point `along` a path, and on which of its segments.
-fn point_at(points: &[WorldPoint], ends: &[f64], along: f64) -> WorldPoint {
+pub(crate) fn point_at(points: &[WorldPoint], ends: &[f64], along: f64) -> WorldPoint {
     let last = points.len() - 2;
     let segment = ends[1..].partition_point(|end| *end < along).min(last);
     let (a, b) = (points[segment], points[segment + 1]);
@@ -249,7 +253,7 @@ fn point_at(points: &[WorldPoint], ends: &[f64], along: f64) -> WorldPoint {
 }
 
 /// Where along the path each point of it is.
-fn ends(points: &[WorldPoint]) -> Vec<f64> {
+pub(crate) fn vertex_distances(points: &[WorldPoint]) -> Vec<f64> {
     let mut ends = vec![0.0];
     for pair in points.windows(2) {
         ends.push(ends[ends.len() - 1] + distance(pair[0], pair[1]));
@@ -290,7 +294,7 @@ pub fn raised(points: &[WorldPoint], world: &dyn TrackWorld) -> Vec<Raised> {
     if bridges.is_empty() {
         return Vec::new();
     }
-    let ends = ends(points);
+    let ends = vertex_distances(points);
     let total = ends[ends.len() - 1];
     let ground = |along: f64| {
         let height = world.height(point_at(points, &ends, along));
@@ -417,7 +421,7 @@ pub fn raised(points: &[WorldPoint], world: &dyn TrackWorld) -> Vec<Raised> {
 /// [`crate::track::steepest_grade`] takes it, with the height of a deck or a
 /// ramp in place of the ground's where there is one.
 pub fn grades(points: &[WorldPoint], raised: &[Raised], world: &dyn TrackWorld) -> Vec<f64> {
-    let ends = ends(points);
+    let ends = vertex_distances(points);
     points
         .windows(2)
         .enumerate()

@@ -546,7 +546,8 @@ pub(crate) fn start_session(
 /// What kind of game a map start is: with costs or a sandbox, judged by the
 /// map's own rules with the facts of a version, with bridges, with the map's
 /// freight on its trains in place of declared fares, with several trains, with
-/// the map's territories, and with industry the company can own.
+/// the map's territories, with industry the company can own, and with the
+/// original's market.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct MapGame {
     pub costs: bool,
@@ -557,6 +558,7 @@ pub(crate) struct MapGame {
     pub trains: Option<u32>,
     pub territories: bool,
     pub industry: bool,
+    pub market: bool,
 }
 
 /// Starts a session from a shipped map with no save (milestone 10, claim
@@ -578,6 +580,7 @@ pub(crate) fn start_map_session(
         trains,
         territories,
         industry,
+        market,
     }: MapGame,
 ) -> Result<Session, StartFailure> {
     let file = FsPath::new(name).with_extension("gmp");
@@ -635,6 +638,10 @@ pub(crate) fn start_map_session(
         })
         .transpose()
         .map_err(|error| StartFailure::Other(format!("{name}: {}", error.detail())))?;
+    let market = market
+        .then(|| load_market(root, bytes, &world.terrain))
+        .transpose()
+        .map_err(|error| StartFailure::Other(format!("{name}: {error}")))?;
     let prices = costs
         .then(|| load_prices(root))
         .transpose()
@@ -662,6 +669,10 @@ pub(crate) fn start_map_session(
         })
         .and_then(|session| match industry {
             Some(industry) => session.with_industry(industry),
+            None => Some(session),
+        })
+        .and_then(|session| match market {
+            Some(market) => session.with_market(market),
             None => Some(session),
         })
         .and_then(|session| session.with_track_site(site))
@@ -751,6 +762,72 @@ fn load_prices(root: &FsPath) -> Result<engine::prices::Prices, String> {
         f64::from(station.cost),
         locomotives,
     ))
+}
+
+/// The types the original reads after all others, whatever their names
+/// (`0x0041d7c0`). It changes only which of two equals comes first.
+const READ_LAST: [&str; 8] = [
+    "u1l",
+    "gp35l",
+    "class_460",
+    "class_p8l",
+    "class_a1l",
+    "class_qjl",
+    "242_a1_l",
+    "zephyrl",
+];
+
+/// The locomotives of the installation as a map sells them, and the map's trees
+/// (`docs/evidence/locomotives-on-sale-v1.md`).
+fn load_market(
+    root: &FsPath,
+    bytes: &[u8],
+    grid: &rt3_kit::terrain::HeightGrid,
+) -> Result<engine::market::Market, String> {
+    use rt3_kit::typed::{scan_family, CarType, Locomotive};
+    let allowed = rt3_kit::locomotives::read(bytes);
+    let allowed = allowed.ok_or("the map's list of locomotives does not read")?;
+    let trees = rt3_kit::trees::read(bytes, grid).ok_or("the map's trees do not read")?;
+    let dir = root.join("Data/EngineTypes");
+    let engines = scan_family(&dir, "lco", Locomotive::parse);
+    let cars = scan_family(&dir, "car", CarType::parse);
+    let failed = engines.failures.iter().chain(&cars.failures).next();
+    if let Some(failure) = failed {
+        return Err(format!("Data/EngineTypes: {}", failure.detail()));
+    }
+    let mut models = Vec::new();
+    for (file, engine) in &engines.records {
+        let name = &file[..file.len() - 4];
+        // A descriptor without a body is no type that can be bought.
+        let body = cars.records.iter().find(|(_, car)| {
+            car.flag == LOCOMOTIVE_KIND && car.lco_name.eq_ignore_ascii_case(name)
+        });
+        let (Some((_, car)), Some(power)) = (body, engine.power()) else {
+            continue;
+        };
+        let regions = engine.regions();
+        models.push(engine::market::Model {
+            name: name.to_string(),
+            title: car.display_name.clone(),
+            id: engine.name.clone(),
+            years: car.years(),
+            power,
+            top_speed: f64::from(engine.top_speed()),
+            price: f64::from(engine.price()),
+            upkeep: f64::from(engine.yearly_upkeep()),
+            allowed: allowed.allows(&car.display_name, regions),
+            in_region: allowed.every == [false; 3] || allowed.of_a_region(regions),
+        });
+    }
+    models.sort_by_key(|model| {
+        let name = model.name.to_ascii_lowercase();
+        (READ_LAST.contains(&name.as_str()), name)
+    });
+    Ok(engine::market::Market {
+        models,
+        any_time: allowed.any_time,
+        trees,
+    })
 }
 
 /// The cities a station of a map may serve: every record of the city

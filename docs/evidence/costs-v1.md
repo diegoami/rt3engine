@@ -21,8 +21,14 @@ games. All other prices hold for both.
 
 **Later evidence (2026-12-23, #142):** the original's own price of track, bridges and
 tunnels is read ([track-laying-rules-v1.md](track-laying-rules-v1.md)). Flat single
-track is $30 a unit there, and slopes cost more. The $70 below stays the engine's
-declared price until the owner decides otherwise.
+track is $30 a unit there, and slopes cost more. The $70 below stayed the engine's
+declared price until the owner's decision of the same day, below.
+
+**Since 2026-12-23 (#394, owner decision of that day: "Use original numbers")** new games of
+every scenario but *Go West!* pay the original's price of track, by piece, climb, bridge and trees,
+and are sold the locomotives of the date
+([locomotives-on-sale-v1.md](locomotives-on-sale-v1.md)). **The $70 below is for *Go West!* and for
+games made before.** So is a *Planet* in every year.
 
 ## The prices
 
@@ -42,7 +48,7 @@ $2,282K before Lowell's, so about $238K went into the line between them. The tow
 markers are 3,212 units apart, which gives $74 a unit if the line is straight
 and nothing else was bought. The first stub of another run cost $16K. Neither length
 was measured. The original's price also depends on grade and on difficulty
-(`RT3.lng` 2372 to 2374, the manual's *Skill level*); here it does not.
+(`RT3.lng` 2372 to 2374, the manual's *Skill level*); here it does not, but in the new games since #394.
 
 ## The rules
 

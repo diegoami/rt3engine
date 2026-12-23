@@ -87,6 +87,9 @@ pub fn poll(
     if due > 0 {
         host.advance(due);
     }
+    if let Some(words) = host.new_engines() {
+        chrome.announce_news(&words, poll.t_ms);
+    }
     // Trains are drawn between the last tick and the one before it, as far as
     // the clock is on its way to the next.
     host.set_between(clock.between(poll.t_ms));

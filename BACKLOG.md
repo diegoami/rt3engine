@@ -141,7 +141,7 @@ the medals; it has none of the others. The steps are those of the
 | 10b-5 industry | bought, built and sold, its profit paid, counted and judged ([industry-ownership-v1.md](docs/evidence/industry-ownership-v1.md), #393) | upgrades for money; hotels and post offices; towns that grow and shrink; *War Effort*'s own mode, below |
 | 10b-6 personal money and shares | the formulas are read | all of it |
 | 10b-7 rivals | nothing | all of it |
-| beside the steps | bridges over water (#377); a scripted player plays every offered scenario to its end ([what it reached](docs/evidence/scenario-plays-v1.md), #387) | tunnels, stone and steel bridges, overpasses |
+| beside the steps | bridges over water (#377); the original's price of track and the locomotives of the date, by the owner's decision of 2026-12-23 ([record](docs/evidence/locomotives-on-sale-v1.md), #394); a scripted player plays every offered scenario to its end ([what it reached](docs/evidence/scenario-plays-v1.md), #387) | tunnels, stone and steel bridges, overpasses, electric track; what a locomotive's power and age do |
 
 ***War Effort* is another kind of game** (found with #393): the map forbids building stations,
 track, trains and industry and turns money off. Its own railway stands on the map, and each

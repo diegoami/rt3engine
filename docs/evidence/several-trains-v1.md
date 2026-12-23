@@ -177,7 +177,7 @@ measures the table and writes pictures. They show the original's art: keep them 
 
 ## Missing
 
-- Double track, priorities, more kinds of locomotive in the train window, and replacing a
+- Double track, priorities, and replacing a
   train's locomotive.
 - What the original does with trains that cross or meet at a junction. Here trains on two
   branches do not see each other before they are on the same line.

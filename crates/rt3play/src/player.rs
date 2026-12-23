@@ -15,9 +15,9 @@
 //! - what an industry earned and costs, and what can be built (#393,
 //!   `player/works.rs`).
 //!
-//! It buys the one kind of train the window sells ([`first_train`]). A [`Style`]
-//! with another kind asks what the missing choice would be worth; that is no
-//! play a person can make in this version.
+//! It buys what the window sells: in a game with the locomotives of the date the
+//! one that should bring most on the line it is for, in an older one the one kind
+//! ([`first_train`]). A [`Style`] with another asks what that would come to.
 //!
 //! The strategy, in short: lay the line that should pay its cost back soonest,
 //! put a train on it, repeat with what comes in; put more trains on track that
@@ -33,6 +33,7 @@ use std::path::Path;
 
 use engine::bridge::SUSPENSION_YEAR;
 use engine::carriage::Goods;
+use engine::market::Offer;
 use engine::prices::Prices;
 use engine::rules::{Standing, Verdict};
 use engine::session::{Outcome, Session, SessionOrder, TimedOrder};
@@ -60,7 +61,7 @@ const WORTH_A_TRAIN: f64 = 40_000.0;
 /// What the player buys, where it is not what the window sells at its price.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Style {
-    /// Another locomotive than the window sells.
+    /// This locomotive alone, while it is on sale; in an older game whatever it is.
     pub locomotive: Option<String>,
     /// Another number of cars.
     pub cars: Option<usize>,
@@ -154,11 +155,18 @@ struct Plan {
     loads: f64,
     /// The two are on the same track already.
     joined: bool,
+    /// The locomotive that is best for it, among those on sale, and its price.
+    engine: usize,
+    price: f64,
 }
 
 struct Player {
     session: Session,
     style: Style,
+    /// What is on sale this month.
+    offers: Vec<Offer>,
+    /// What track has cost, and the straight distance it was laid over.
+    laid: [f64; 2],
     towns: Vec<Town>,
     services: Vec<Service>,
     /// Pairs of towns that no line was found for.
@@ -187,6 +195,11 @@ struct Player {
 /// Plays a scenario of the installation from its first day.
 pub fn play(root: &Path, map: &str, seed: u64, style: &Style) -> Result<Play, String> {
     let mut session = new_map_session(root, map, MONTHS, seed, true)?;
+    if style.track.is_some() && session.market().is_some() {
+        return Err(format!(
+            "{map} has the original's prices of track, not one a unit"
+        ));
+    }
     if let (Some(track), Some(prices)) = (style.track, session.prices().cloned()) {
         let track_per_unit = track;
         let prices = Prices {
@@ -306,6 +319,8 @@ impl Player {
             towns.push(town(&name, at));
         }
         Player {
+            offers: Vec::new(),
+            laid: [0.0; 2],
             session,
             style,
             towns,
@@ -411,11 +426,48 @@ impl Player {
         self.diary.push(format!("{date}: {words}"));
     }
 
-    fn price(&self) -> [f64; 2] {
-        let engine = first_train(&self.session).locomotive;
-        let engine = self.style.locomotive.as_ref().unwrap_or(&engine);
-        let price = self.session.prices().and_then(|all| all.locomotive(engine));
-        price.map_or([0.0; 2], |one| [one.price, one.upkeep])
+    /// Looks at what is on sale: the list of the train window, or the one kind an
+    /// older game sells, or the one it was told to buy.
+    fn look_at_engines(&mut self) {
+        let one_kind = |name: &str| {
+            let price = self.session.prices().and_then(|all| all.locomotive(name));
+            Offer {
+                name: name.to_string(),
+                title: name.to_string(),
+                power: rt3_kit::typed::Power::Steam,
+                top_speed: 25.0,
+                price: price.map_or(0.0, |one| one.price),
+                upkeep: price.map_or(0.0, |one| one.upkeep),
+                until: u32::MAX,
+            }
+        };
+        let mut offers = self.session.on_sale().unwrap_or_default();
+        if let Some(name) = &self.style.locomotive {
+            if offers.iter().any(|offer| offer.name == *name) {
+                offers.retain(|offer| offer.name == *name);
+            } else if self.session.market().is_none() {
+                offers = vec![one_kind(name)];
+            }
+        }
+        if offers.is_empty() {
+            offers = vec![one_kind(&first_train(&self.session).locomotive)];
+        }
+        self.offers = offers;
+    }
+
+    /// What a unit of the straight way between two towns should cost in track. With
+    /// one price a unit that is known. Else the player goes by what its own lines
+    /// cost, and before it has any by one and a half times the price of level
+    /// ground.
+    fn track_per_unit(&self, way: f64) -> f64 {
+        let prices = self.session.prices().expect("a game with costs");
+        if self.session.market().is_none() {
+            return prices.track_per_unit * way;
+        }
+        let [dollars, distance] = self.laid;
+        let guess = self.session.track_per_unit() * 1.5 * way;
+        let trust = 5_000.0;
+        (dollars + guess * trust) / (distance + trust)
     }
 
     fn most_trains(&self) -> usize {
@@ -653,11 +705,9 @@ impl Player {
         let (back, loads_back) = load(&b.goods, &a.goods, cars, asked);
         let joined = chains[ends[0]].is_some() && chains[ends[0]] == chains[ends[1]];
         let length = distance(a.at, b.at) * if joined { 1.3 } else { 1.15 };
-        let trips = TICKS_A_YEAR / self.round(length);
         let same = |one: &&Service| one.ends == ends || one.ends == [ends[1], ends[0]];
         let beside = self.services.iter().filter(same).count() as i32;
         let lasting = 0.5 * 0.6_f64.powi(beside);
-        let [price, upkeep] = self.price();
         let prices = self.session.prices().expect("a game with costs");
         let stations = ends
             .iter()
@@ -666,21 +716,37 @@ impl Player {
         let fixed = if joined {
             0.0
         } else {
-            stations as f64 * prices.station + length * prices.track_per_unit
+            let away = distance(a.at, b.at);
+            stations as f64 * prices.station + away * self.track_per_unit(1.15)
         };
+        // The locomotive that should bring most, a tenth of its price a year.
+        let of = |(engine, offer): (usize, &Offer)| {
+            let trips = TICKS_A_YEAR / self.round(length, offer.top_speed);
+            let brings = (there + back) * EASY * trips * lasting - offer.upkeep;
+            let loads = (loads_there + loads_back) * trips * lasting;
+            (engine, brings, loads)
+        };
+        let engines = self.offers.iter().enumerate().map(of);
+        let kept = |one: &(usize, f64, f64)| one.1 - self.offers[one.0].price * 0.1;
+        let best = engines.max_by(|a, b| kept(a).total_cmp(&kept(b)).then(b.0.cmp(&a.0)));
+        let (engine, brings, loads) = best.expect("something is on sale");
+        let price = self.offers[engine].price;
         Plan {
             ends,
             cost: fixed + price,
-            net: (there + back) * EASY * trips * lasting - upkeep - fixed * prices.upkeep_per_year,
-            loads: (loads_there + loads_back) * trips * lasting,
+            net: brings - fixed * prices.upkeep_per_year,
+            loads,
             joined,
+            engine,
+            price,
         }
     }
 
     /// The ticks a train takes there and back: it gathers and loses 2 units a
     /// tick in each, up to its best speed.
-    fn round(&self, length: f64) -> f64 {
-        let fast = 128.0;
+    fn round(&self, length: f64, speed: f64) -> f64 {
+        // Units a tick for a mile an hour.
+        let fast = 128.0 / 25.0 * speed;
         let way = if length < fast * fast / 2.0 {
             2.0 * (length / 2.0).sqrt()
         } else {
@@ -742,6 +808,7 @@ impl Player {
     /// cost, or `None`, and then nothing is changed. `most` is all it may cost.
     fn lay(&mut self, ends: [usize; 2], most: f64) -> Option<f64> {
         let before = self.cash();
+        let away = self.away(ends);
         let mut built = 0;
         let mut good = true;
         for town in ends {
@@ -760,7 +827,11 @@ impl Player {
             };
             let [from, to] = ends.map(|town| number(town).expect("it was built"));
             if let Ok(order) = route_order(&self.session, from, to) {
+                let asked = self.cash();
                 if self.session.apply(order).is_ok() {
+                    // A line that is taken back taught what track costs too.
+                    self.laid[0] += asked - self.cash();
+                    self.laid[1] += away;
                     if before - self.cash() <= most {
                         return Some(before - self.cash());
                     }
@@ -778,11 +849,12 @@ impl Player {
         None
     }
 
-    /// Buys a train and sends it between two towns.
-    fn run_train(&mut self, ends: [usize; 2], asked: Option<(String, f64)>) -> bool {
+    /// Buys a train with one of the locomotives on sale and sends it between two
+    /// towns.
+    fn run_train(&mut self, ends: [usize; 2], engine: usize, asked: Option<(String, f64)>) -> bool {
         let first = first_train(&self.session);
         let order = SessionOrder::BuyTrain {
-            locomotive: self.style.locomotive.clone().unwrap_or(first.locomotive),
+            locomotive: self.offers[engine].name.clone(),
             cars: vec![first.cars[0].clone(); self.cars()],
         };
         if self.session.apply(order).is_err() {
@@ -839,7 +911,8 @@ impl Player {
             .ends
             .map(|town| self.towns[town].name.clone())
             .join(" to ");
-        let price = self.price()[0];
+        let price = plan.price;
+        let mut engine = plan.engine;
         if !plan.joined {
             let most = (plan.cost - price) * 1.5;
             let Some(cost) = self.lay(plan.ends, most.min(self.spare() - price)) else {
@@ -852,8 +925,9 @@ impl Player {
                 .session
                 .prices()
                 .map_or(0.0, |prices| prices.upkeep_per_year);
+            engine = seen.engine;
             let seen = Plan {
-                cost: cost + price,
+                cost: cost + seen.price,
                 net: seen.net - cost * upkeep,
                 loads: plan.loads,
                 ..seen
@@ -866,7 +940,7 @@ impl Player {
             self.note(format!("laid {names} for ${:.0}K", cost / 1_000.0));
         }
         let asked = asked.map(|cargo| (cargo.to_string(), plan.loads));
-        let sent = self.run_train(plan.ends, asked);
+        let sent = self.run_train(plan.ends, engine, asked);
         if plan.joined {
             self.note(format!("another train from {names}"));
         }
@@ -875,6 +949,7 @@ impl Player {
 
     /// One month's decisions.
     fn manage(&mut self) {
+        self.look_at_engines();
         self.look_at_stations();
         // Without a goal it plays to earn.
         let goal = goal(&self.session).unwrap_or_default();
@@ -1037,7 +1112,7 @@ impl Player {
             .iter()
             .filter(|town| self.towns[**town].station.is_none())
             .count();
-        let track = self.away(ends) * 1.2 * prices.track_per_unit;
+        let track = self.away(ends) * self.track_per_unit(1.2);
         track + new as f64 * prices.station + self.rights_cost(ends)
     }
 
@@ -1130,8 +1205,9 @@ impl Player {
                     cost / 1_000.0
                 ));
                 let chains = self.chains();
-                if self.plan(*hop, &chains, None).net > 10_000.0 {
-                    self.run_train(*hop, None);
+                let plan = self.plan(*hop, &chains, None);
+                if plan.net > 10_000.0 {
+                    self.run_train(*hop, plan.engine, None);
                 }
             }
         }
@@ -1172,8 +1248,9 @@ impl Player {
                     cost / 1_000.0
                 ));
                 let chains = self.chains();
-                if self.plan(hop, &chains, None).net > 10_000.0 {
-                    self.run_train(hop, None);
+                let plan = self.plan(hop, &chains, None);
+                if plan.net > 10_000.0 {
+                    self.run_train(hop, plan.engine, None);
                 }
             }
         }

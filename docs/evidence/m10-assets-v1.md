@@ -73,6 +73,10 @@ artifact); the same numbers are asserted by `rt3ctl`'s `model_vehicles` and
   `class_460`, `class_p8l`, `class_p8t`, `class_a1l`, `class_a1t`,
   `class_qjl`, `class_qjt`, `zephyrl`): a train of one of those keeps the
   declared geometry.
+  **Correction (2026-12-23, #394):** these thirteen are in `rt3_Expansion.PK4` with all
+  their points and textures, which the view now opens. And the front of a vehicle's model is the
+  *lesser* end of its axis, not the greater as below: locomotives were drawn backwards
+  ([locomotives-on-sale-v1.md](locomotives-on-sale-v1.md)).
 - At most 3 trucks and 16 wheel sets on one type (`AMD103L`: 2 trucks, no
   wheel sets; `BigBoyL`: 2 trucks and 6).
 - The texture's family is the `id` for 126 types and **the `short` name for

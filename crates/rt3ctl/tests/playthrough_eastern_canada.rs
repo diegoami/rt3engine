@@ -113,6 +113,7 @@ fn eastern_canada_is_won_by_track_between_its_cities() {
     assert_eq!(boot["boot"]["territories"], 1);
     assert_eq!(boot["boot"]["freight"], 1);
     assert_eq!(boot["boot"]["bridges"], 1);
+    assert_eq!(boot["boot"]["market"], 1);
     assert_eq!(boot["boot"]["trains"], engine::session::TRAINS_VERSION);
 
     // Each city with the number of the station it is joined to.
@@ -206,14 +207,15 @@ fn a_medal_that_cannot_be_judged_is_named_and_an_older_game_has_no_rules() {
         let path = &pair.files()[0];
         let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
         let boot = old["boot"].as_object_mut().expect("boot");
-        // Neither version had bridges, freight, several trains, territories or
-        // industry.
+        // Neither version had bridges, freight, several trains, territories,
+        // industry or a market.
         assert_eq!(boot.remove("bridges"), Some(json!(1)));
         assert_eq!(boot.remove("freight"), Some(json!(1)));
         let trains = json!(engine::session::TRAINS_VERSION);
         assert_eq!(boot.remove("trains"), Some(trains));
         assert_eq!(boot.remove("territories"), Some(json!(1)));
         assert_eq!(boot.remove("industry"), Some(json!(1)));
+        assert_eq!(boot.remove("market"), Some(json!(1)));
         match rules {
             Some(version) => boot.insert("rules".to_string(), json!(version)),
             None => boot.remove("rules"),
@@ -238,6 +240,7 @@ fn before_freight(pair: &Pair, digest: &str) {
     boot.remove("trains");
     boot.remove("territories");
     boot.remove("industry");
+    boot.remove("market");
     boot.insert("rules".to_string(), json!(2));
     old["state_sha256"] = json!(digest);
     let mut text = serde_json::to_string_pretty(&old).expect("JSON");
@@ -291,6 +294,7 @@ fn before_trains(pair: &Pair, digest: &str) {
     boot.remove("trains");
     boot.remove("territories");
     boot.remove("industry");
+    boot.remove("market");
     boot.insert("rules".to_string(), json!(3));
     old["state_sha256"] = json!(digest);
     let mut text = serde_json::to_string_pretty(&old).expect("JSON");
@@ -357,8 +361,16 @@ fn several_trains_are_kept_in_the_pair_and_go_on_where_they_were() {
     pair.run(&["route", "--from", "1", "--to", "2"]);
     let ids: Vec<usize> = pair.open().built_stations().iter().map(|s| s.id).collect();
     let cars = ["Boxcar", "Boxcar", "Boxcar"];
+    // A *Planet* is long gone in 1946, and an electric one finds no wire.
+    for (engine, reason) in [("Planet Loco", "NotOnSale"), ("E 18", "NoElectricTrack")] {
+        let buy = json!({"buy-train": {"locomotive": engine, "cars": cars}});
+        let refused = pair.output(&["order", "--order", &buy.to_string()]);
+        assert!(!refused.status.success());
+        let said = String::from_utf8_lossy(&refused.stderr).into_owned();
+        assert!(said.contains(reason), "{said}");
+    }
     for (train, stops) in [(1, [ids[0], ids[1]]), (2, [ids[1], ids[0]])] {
-        order(json!({"buy-train": {"locomotive": "Planet Loco", "cars": cars}}));
+        order(json!({"buy-train": {"locomotive": "Kriegslok Loco", "cars": cars}}));
         order(json!({"assign-schedule": {"train": train, "stops": stops, "dwell_ticks": 5}}));
         pair.run(&["step", "--ticks", "40"]);
     }
@@ -408,6 +420,7 @@ fn before_territories(pair: &Pair, digest: &str) {
     let boot = old["boot"].as_object_mut().expect("boot");
     boot.remove("territories");
     boot.remove("industry");
+    boot.remove("market");
     boot.insert("trains".to_string(), json!(1));
     boot.insert("rules".to_string(), json!(3));
     old["state_sha256"] = json!(digest);
@@ -486,6 +499,7 @@ fn a_game_made_with_the_first_several_trains_keeps_its_digests() {
         .as_object_mut()
         .expect("boot")
         .remove("industry");
+    old["boot"].as_object_mut().expect("boot").remove("market");
     old["state_sha256"] = json!("797ebcc4f821b1f87e644202b120932a7f26eaeb991e22bc9abfa84446929f6d");
     let mut text = serde_json::to_string_pretty(&old).expect("JSON");
     text.push('\n');
@@ -515,12 +529,14 @@ fn a_game_made_with_the_first_several_trains_keeps_its_digests() {
     );
 }
 
-/// Makes a new pair one of the version before industry (#393).
+/// Makes a new pair one of the version before industry (#393) and before the
+/// original's prices (#394).
 fn before_industry(pair: &Pair, digest: &str) {
     let path = &pair.files()[0];
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
     boot.remove("industry");
+    boot.remove("market");
     boot.insert("rules".to_string(), json!(4));
     old["state_sha256"] = json!(digest);
     let mut text = serde_json::to_string_pretty(&old).expect("JSON");
@@ -628,4 +644,132 @@ fn industry_is_kept_in_the_pair_and_a_map_can_forbid_it() {
     let refused = pair.output(&["order", "--order", r#"{"buy-industry":{"works":300}}"#]);
     let said = String::from_utf8_lossy(&refused.stderr).into_owned();
     assert!(said.contains("IndustryBuyingBarred"), "{said}");
+}
+
+/// *Italy* as the version before the original's prices made it, with costs and as
+/// a sandbox: $70 a unit of track, a bridge on the way, an undo, and a *Planet* in
+/// 1946. The digests are that version's own.
+#[test]
+fn a_game_made_before_the_market_keeps_its_prices_and_its_digests() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the game made before the market");
+        return;
+    };
+    let games = [
+        (
+            true,
+            "e9d2ec50357471a21999b96190276a47f11f4a3e906cc9de802a6825793e44a2",
+            "54b15458cd405bbf4d16b6a577b7ce63d699360fd773882fee54cbb7465ddd5b",
+        ),
+        (
+            false,
+            "9aa8102ed11d1c06a4cab65fae234e3666ca8936a6ddade5f72233c09f9d99e2",
+            "a573867202f9767610ac2534e491ee8096263add8747c06f78d120678518fa30",
+        ),
+    ];
+    for (costs, start, end) in games {
+        let pair = Pair::new(
+            &home,
+            if costs {
+                "before-market"
+            } else {
+                "market-free"
+            },
+        );
+        let mut args = vec!["init", "--map", "Italy", "--months", "500", "--seed", "7"];
+        if costs {
+            args.push("--costs");
+        }
+        pair.run(&args);
+        before_industry(&pair, start);
+        let order = |order: Value| pair.run(&["order", "--order", &order.to_string()]);
+        for city in ["Rome", "Venice", "Florence"] {
+            let at = site(&pair.open(), city);
+            order(json!({"build-trackside-station": {"at": at, "heading": 0.0}}));
+        }
+        pair.run(&["route", "--from", "1", "--to", "2"]);
+        let session = pair.open();
+        let line = session.network().paths().last().expect("a line").clone();
+        assert!(!engine::bridge::bridges(&line, &session.track_world()).is_empty());
+        pair.run(&["route", "--from", "1", "--to", "3"]);
+        order(json!({"remove-last-build": {}}));
+        let ids: Vec<usize> = pair.open().built_stations().iter().map(|s| s.id).collect();
+        order(json!({"buy-train": {"locomotive": "Planet Loco", "cars": ["Boxcar", "Boxcar"]}}));
+        order(
+            json!({"assign-schedule": {"train": 1, "stops": [ids[0], ids[1]], "dwell_ticks": 5}}),
+        );
+        pair.run(&["step", "--ticks", "700"]);
+        let resumed = pair.run(&["resume", "--json"]);
+        assert_eq!(resumed["state_sha256"], end, "costs {costs}");
+    }
+}
+
+/// Makes a new pair one of the version with industry and before the original's
+/// prices (#394).
+fn before_the_market(pair: &Pair, digest: &str) {
+    let path = &pair.files()[0];
+    let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
+    let boot = old["boot"].as_object_mut().expect("boot");
+    assert_eq!(boot.remove("market"), Some(json!(1)));
+    assert_eq!(boot.get("industry"), Some(&json!(1)));
+    assert_eq!(boot.get("rules"), Some(&json!(5)));
+    old["state_sha256"] = json!(digest);
+    let mut text = serde_json::to_string_pretty(&old).expect("JSON");
+    text.push('\n');
+    fs::write(path, text).expect("write");
+}
+
+/// *Ireland* as the version with industry and without the market made it: track at
+/// $70 a unit, a *Planet* in 1865, an industry bought, a mill built and sold, over a
+/// year's end. The digests are that version's own.
+#[test]
+fn a_game_with_industry_and_no_market_keeps_its_digests() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the game with industry and no market");
+        return;
+    };
+    let pair = Pair::new(&home, "industry-no-market");
+    pair.run(&[
+        "init", "--map", "Ireland", "--months", "500", "--seed", "7", "--costs",
+    ]);
+    before_the_market(
+        &pair,
+        "552a7fe36a8b186b8ec20d0c061b53904a41cda89fe34d9521f576052489bb1a",
+    );
+    let order = |order: Value| pair.run(&["order", "--order", &order.to_string()]);
+    for city in ["Lifford", "Coleraine"] {
+        let at = site(&pair.open(), city);
+        order(json!({"build-trackside-station": {"at": at, "heading": 0.0}}));
+    }
+    pair.run(&["route", "--from", "1", "--to", "2"]);
+    let session = pair.open();
+    let ids: Vec<usize> = session.built_stations().iter().map(|s| s.id).collect();
+    order(json!({"buy-train": {"locomotive": "Planet Loco", "cars": ["Boxcar", "Boxcar"]}}));
+    order(json!({"assign-schedule": {"train": 1, "stops": [ids[0], ids[1]], "dwell_ticks": 5}}));
+    let price = |one: &engine::session::IndustryView| one.price.unwrap_or(i64::MAX);
+    let industries = session.industries().into_iter();
+    let cheap = industries
+        .filter(|one| one.last_year() > 0.0)
+        .min_by_key(price)
+        .expect("one that earns");
+    order(json!({"buy-industry": {"works": cheap.works}}));
+    let town = session.places()[0].at;
+    let mut free = (0..40)
+        .map(|step| [town[0] + 92.0 * f64::from(step), town[1]])
+        .filter(|at| {
+            session
+                .check_build_industry("Textile Mill", *at, 0.0)
+                .is_ok()
+        });
+    let at = free.next().expect("a free place");
+    order(json!({"build-industry": {"at": at, "heading": 0.0, "kind": "Textile Mill"}}));
+    pair.run(&["step", "--ticks", "400"]);
+    let mill = pair.open().built_industries()[0].works;
+    order(json!({"sell-industry": {"works": mill}}));
+    pair.run(&["step", "--ticks", "100"]);
+    let resumed = pair.run(&["resume", "--json"]);
+    assert_eq!(
+        resumed["state_sha256"],
+        "9751879ec9740d57c14f2a01b1e4e1cc740a0489a6c0b8a25d5a112b2d361c05"
+    );
 }

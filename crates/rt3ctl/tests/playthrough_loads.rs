@@ -182,7 +182,7 @@ fn ireland_is_won_by_hauling_clothing() {
     let bronze = Verdict::Won(Medal::Bronze);
     assert!(game.session().can_judge(bronze));
     // A mill's clothing to a town that pays more for it.
-    game.line(&["Lifford", "Coleraine"], "Planet Loco");
+    game.line(&["Lifford", "Coleraine"], "Firefly Loco");
     assert!(game
         .session()
         .aboard()

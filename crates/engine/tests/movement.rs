@@ -399,3 +399,19 @@ fn a_line_built_from_its_far_end_is_one_path() {
     assert_eq!(graph.joins, [(0, 4)], "the starts meet start to start");
     assert!(Path::from_graph(&graph).is_some());
 }
+
+/// After a build a way is measured again, and a train that stands at its end can be
+/// past it by the last bit of a sum: it stays there, at rest (#394).
+#[test]
+fn a_train_a_last_bit_past_the_end_of_its_way_stands_there() {
+    let end = 140.305_438_230_476_37;
+    let path = Path::from_points(vec![0, 1], vec![[0.0; 3], [end, 0.0, 0.0]]).expect("a way");
+    let mut movement = Movement::new(path);
+    movement.distance = f64::from_bits(movement.path.length().to_bits() + 1);
+    movement.speed = 2.0;
+    let past = movement.distance;
+    assert_eq!(movement.next_until(f64::INFINITY), (past, 0.0));
+    movement.step();
+    assert!(movement.stopped);
+    assert_eq!(movement.distance, past);
+}

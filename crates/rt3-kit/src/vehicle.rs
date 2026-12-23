@@ -107,12 +107,14 @@ impl Parts {
 /// The two points of a type's `LengthPoint` or `TrackPoint` model, as the
 /// executable reads them (`0x0045d67c` to `0x0045d7e9`): each mesh's first
 /// vertex, a front and a rear point on the vehicle's axis (`+` forward).
-/// `None` for a model without two meshes of a vertex.
+/// `None` for a model without two meshes of a vertex. One type, the
+/// *Consolidation*, has them the other way round; the greater is taken for the
+/// front (declared).
 pub fn points(model: &three_dp::Model) -> Option<(f32, f32)> {
     let mut meshes = model.meshes();
     let front = meshes.next()?.positions.first()?[1];
     let rear = meshes.next()?.positions.first()?[1];
-    Some((front, rear))
+    Some((front.max(rear), front.min(rear)))
 }
 
 #[cfg(test)]

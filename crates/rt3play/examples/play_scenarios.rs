@@ -7,9 +7,10 @@
 //! ```
 //!
 //! Without a map it plays every scenario the launcher offers with goods. The
-//! plays run beside each other. `--locomotive <name>` and `--cars <n>` ask what a
-//! train would do that the window does not sell, `--track <dollars>` what another
-//! price of a unit of track would, `--trains <n>` what fewer trains come to. `--save` keeps each play as a
+//! plays run beside each other. `--locomotive <name>` keeps it to one of the
+//! locomotives while that is on sale, `--cars <n>` asks what longer trains would do,
+//! `--trains <n>` what fewer trains come to. (`--track <dollars>`, another price of a
+//! unit of track, was for games before the original's prices.) `--save` keeps each play as a
 //! pair the window opens; keep them private. It needs `RT3_HOME`.
 
 use std::path::{Path, PathBuf};

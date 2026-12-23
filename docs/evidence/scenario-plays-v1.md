@@ -4,13 +4,87 @@
 to 10b-4 of the [capability matrix](../scenario-capability-matrix.md). Implemented as
 `rt3play::player`; the command is the example `play_scenarios`.
 
-**Everything down to [*With industry*](#with-industry-393) is of the version before a company could
-own industry.** That section has the same plays since then.
+**Current: [*The present version*](#the-present-version-industry-and-the-originals-prices)**, with
+industry (#393) and the original's prices and locomotives (#394). Everything else is history, kept as it was
+written: *With the original's prices* and *With industry* have each change alone, and the rest is of the
+version before both (#387).
 
 Claim level: **plays of this engine by a script.** No person played them, and no original
 game was run. They show that a medal *can* be reached in this version, not that it is as
 hard as in the original. All money is that of a game with costs, on the engine's one level
 ([costs-v1.md](costs-v1.md)).
+
+## The present version: industry and the original's prices
+
+2026-12-23 · [#393](https://github.com/diegoami/rt3engine/issues/393) and
+[#394](https://github.com/diegoami/rt3engine/issues/394) in one game. **This is the current section**: the
+games the launcher starts now. New ones have both `boot.industry` and `boot.market`. The player is that of
+both: the best line with the locomotive that suits it, then industry with the money no line wants, at the
+prices shown. Nothing was tuned to win. *War Effort* is no longer offered.
+
+**22 of 25 end with a medal** with seed 7: gold in nine, silver in six, bronze in seven. Three are lost.
+The columns between are what each change did alone; they are explained in the two sections below.
+
+| Scenario | Neither (#387) | Industry alone (#393) | Prices alone (#394) | **Now** | Book value | Seeds 8 and 9 |
+| --- | --- | --- | --- | --- | ---: | --- |
+| *Eastern Canada* | gold, 1904, $16.4M | gold, 1907, $21.6M | gold, 1901, $16.8M | **gold**, 1911 | $38.7M |  |
+| *Italy* | gold, 1966, $30.0M | gold, 1958, $30.0M | silver, 1970, $16.7M | **gold**, 1964 | $30.1M | 8: gold, 1968, $30.1M; 9: silver, 1970, $21.0M |
+| *Rhodes Unfinished* | gold, 1919, $35.1M | gold, 1920, $37.4M | gold, 1922, $35.1M | **gold**, 1921 | $39.0M |  |
+| *Louisiana* | gold, 1892, $55.3M | gold, 1894, $92.6M | gold, 1890, $64.8M | **gold**, 1894 | $93.8M |  |
+| *Crossing the Alps* | gold, 1894, $32.3M | gold, 1905, $97.0M | gold, 1897, $23.4M | **gold**, 1908 | $85.9M |  |
+| *Eastern China* | silver, 1983, $143.1M | gold, 1969, $88.2M | bronze, 1983, $96.1M | **gold**, 1976 | $62.0M |  |
+| *Ireland* | bronze, 1890, $24.4M | gold, 1890, $54.1M | bronze, 1890, $23.7M | **gold**, 1890 | $45.1M | 8: gold, 1890, $41.3M; 9: gold, 1890, $45.6M |
+| *Argentina Opens Up* | bronze, 1909, $34.1M | gold, 1905, $59.9M | bronze, 1909, $25.4M | **gold**, 1905 | $60.4M |  |
+| *Spanish Mainline* | bronze, 1901, $23.0M | gold, 1894, $31.2M | bronze, 1901, $17.3M | **silver**, 1901 | $18.5M |  |
+| *Dutchlantis* | gold, 2037, $35.9M | gold, 2044, $54.9M | gold, 2046, $31.6M | **gold**, 2043 | $37.2M |  |
+| *Chicago to New York* | bronze, 1930, $80.1M | silver, 1930, $148.8M | bronze, 1930, $91.8M | **silver**, 1930 | $202.5M |  |
+| *East Coast, USA* | silver, 1855, $10.8M | silver, 1855, $33.4M | bronze, 1855, $8.9M | **bronze**, 1855 | $27.4M |  |
+| *Japan Trembles* | bronze, 1985, $11.4M | bronze, 1985, $23.8M | lost, 1986, $2.8M | **bronze**, 1985 | $16.4M | 8: lost, 1986, $17.2M; 9: lost, 1986, $18.7M |
+| *Pacific NW* | lost, 1956, $63.0M | bronze, 1956, $116.4M | lost, 1956, $39.1M | **lost**, 1956 | $30.8M | 8: lost, 1956, $9.7M; 9: lost, 1956, $25.3M |
+| *Central Pacific* | silver, 1875, $33.2M | silver, 1875, $65.7M | silver, 1875, $25.5M | **silver**, 1875 | $39.4M |  |
+| *Germantown* | bronze, 1880, $66.0M | silver, 1880, $237.8M | bronze, 1880, $72.5M | **silver**, 1880 | $207.3M | 8: silver, 1880, $155.4M; 9: silver, 1880, $196.1M |
+| *South East Australia* | bronze, 1975, $45.8M | bronze, 1975, $86.1M | bronze, 1975, $24.6M | **lost**, 1976 | $36.4M |  |
+| *South East USA* | silver, 1850, $54.6M | silver, 1850, $77.3M | silver, 1850, $55.3M | **silver**, 1850 | $94.6M |  |
+| *Texas Tea* | silver, 1918, $74.9M | silver, 1918, $182.4M | silver, 1918, $80.1M | **silver**, 1918 | $192.0M | 8: silver, 1918, $235.4M; 9: silver, 1918, $147.2M |
+| *Britain* | bronze, 1865, $25.3M | bronze, 1865, $40.9M | bronze, 1865, $21.6M | **bronze**, 1865 | $48.8M |  |
+| *British Isles* | bronze, 1854, $20.8M | bronze, 1854, $50.3M | bronze, 1854, $16.5M | **bronze**, 1854 | $44.1M |  |
+| *Germany* | bronze, 1902, $29.1M | bronze, 1902, $31.2M | bronze, 1902, $32.1M | **bronze**, 1902 | $35.6M |  |
+| *Mississippi Valley* | bronze, 1925, $78.2M | bronze, 1925, $156.6M | bronze, 1925, $59.2M | **bronze**, 1925 | $56.7M |  |
+| *Orient Express* | lost, 1914, $8.0M | bronze, 1913, $50.9M | lost, 1914, $6.6M | **lost**, 1914 | $25.9M | 8: bronze, 1913, $66.6M; 9: bronze, 1913, $54.3M |
+| *Tex-Mex* | bronze, 2018, $61.5M | bronze, 2018, $165.7M | bronze, 2018, $22.9M | **bronze**, 2018 | $45.1M |  |
+
+All years are in [scenario-plays-combined-v1.csv](scenario-plays-combined-v1.csv).
+
+### Out of the script's reach, and why
+
+| Scenario | Not reached | Why |
+| --- | --- | --- |
+| *Pacific NW* | every medal, with all three seeds | **Goods.** Bronze asks 100 loads of furniture and 70 of meat in Seattle; it brought 30 and 53. With industry alone it won bronze with seed 7 only. Track in the mountains and locomotives of $40K to $230K leave less for the furniture works |
+| *South East Australia* | every medal | **A choice that is not applied.** The map allows no locomotive until the player chooses steam or diesel. The engine applies no choice yet, so only the nearest is sold, at the start a *GP7* for $200K: 13 trains at the end, and 16 of 250 loads of wool |
+| *Orient Express* | bronze with seed 7 | **Money.** The Ottoman rights and the last stretch to Istanbul came too dear by 1913. Seeds 8 and 9 won it |
+| *Japan Trembles* | gold and silver; bronze with seeds 8 and 9 | **Money and cargo.** Tokyo to Niigata crosses mountains; of 50 loads of clothing it brought 2, since trains take what gains most |
+| *East Coast, USA* | gold and silver | **Trains.** 1,215 of 2,000 loads: 22 trains, where there were 53 at $10K each |
+| *Spanish Mainline* | gold | **Money.** $6.6M of $8M industry profit |
+| *Chicago to New York* | gold | **Cargo.** No automobiles are made or carried; all else is done |
+| *Italy* | gold with seed 9 | **Money.** $21M of $30M |
+| *Central Pacific*, *Germantown*, *South East USA*, *Texas Tea* | gold | A mechanic this version does not have |
+| *Britain*, *British Isles*, *Germany*, *Mississippi Valley*, *Tex-Mex* | gold and silver | The same |
+
+A person can do what the script does not: save for one plan, choose a line for its cargo, or keep fewer trains.
+*South East Australia* alone waits for the engine.
+
+**What was mended on the way.** A game could stop with an error when a train stood at the end of a way
+that was measured again after a build, by the last bit of a sum. It was there since #383, in every game
+with several trains (`engine/tests/movement.rs`). No game that did not stop is changed by it.
+
+**Times**, 4 virtual cores: *Germantown* with 1,564 orders opens in about 28 s, as before both. *Route* takes
+0.1 to 0.5 s over the lines measured, and 1.1 s from Beijing to Shanghai (1.0 s before).
+
+```sh
+cargo run --release -p rt3play --example play_scenarios -- --csv
+cargo run --release -p rt3play --example play_scenarios -- \
+  Germantown "Texas Tea" Italy Ireland "Japan Trembles" "Pacific NW" "Orient Express" --seed 8,9 --csv
+```
 
 ## In short
 
@@ -206,7 +280,8 @@ says nothing.
 
 - **Track.** The original's price is $30 a unit on flat ground, and what was paid averaged $54
   and $56 in two saves ([track-laying-rules-v1.md](track-laying-rules-v1.md)). Ours is $70
-  everywhere. *Not decided.*
+  everywhere. **Decided 2026-12-23, "Use original numbers"**: new games have the original's
+  ([below](#with-the-originals-prices-394)).
 - **The level.** Goods pay as on *Easy* because the start cash is Easy's. A choice of level is
   not built.
 - **How fast a train gathers speed**: 2 units a tick a tick for every locomotive. Four saves
@@ -216,11 +291,84 @@ says nothing.
 - **The locomotive.** The window sells the *Planet* in every year. Its `.car` record has 1829
   and 1840, the *Norris*'s 1837 and 1873, the *American*'s 1855 and 1895: they are read as the
   years it is on sale (**inferred** from the values; the rule was not read). In most
-  scenarios the original would not sell a *Planet*.
+  scenarios the original would not sell a *Planet*. **Decided 2026-12-23, "Use original numbers"**: the
+  rule is now read, and new games sell the locomotives of the date.
 - **Costs that are not charged**: fuel, overhead, salaries; and interest *earned* on
   cash, about 3 % a year and less on larger sums, which would give the rich railways here some of
   it back.
 - **The start cash**, $2,720K in every scenario, is that of *Go West!* on *Easy*.
+
+## With the original's prices (#394)
+
+*History: this change without industry.*
+
+**Owner decision, 2026-12-23: "Use original numbers"**, for the price of track and the locomotives
+by year. New games beside *Go West!* have both since #394
+([locomotives-on-sale-v1.md](locomotives-on-sale-v1.md)). All of the above is of the version
+before, and stands as it was. The same player played the same games again; it now picks, for each
+line, the locomotive on sale that should bring most, and goes by what its own lines have cost.
+
+**It won a medal in 22 of the 26, where it was 23**: gold in five, silver in four, bronze in
+thirteen.
+
+- **The mean book value of the four scenarios with seeds 7 to 9**: *Germantown* $71M (was $70M), *Texas
+  Tea* $85M ($83M), *Ireland* $21M ($27M), *Italy* $14M ($26M).
+- **Flat country gains, hills lose.** Level track costs $31 a unit in place of $70, and a steep line more
+  than it did.
+- **Later years lose most.** A *Planet* cost $10K and $6K a year everywhere. The cheapest on sale
+  is $40K in 1850 and 1888 ($5K to $15K a year), $100K in 1946 and $200K or more in the 1960s and
+  1990s ($10K to $20K). A train hauls no more for it here: power is not modelled, and speed tells
+  only on long lines.
+- **Out of the player's reach now:** any medal of *Japan Trembles* (it was bronze), where track
+  through hills and $200K locomotives earn too little to begin with; *Italy*'s gold, for its $30M of book
+  value; *Eastern China*'s silver and *East Coast, USA*'s silver. *War Effort*, *Pacific NW* and *Orient Express* are lost
+  as before.
+- No number was changed to mend this. Seeds alone move a book value by a third, so a difference of
+  less than about 15 % says nothing.
+
+| Scenario | Seed | Before | Book value | Now | Book value | Cash | Trains | Stations |
+| --- | ---: | --- | ---: | --- | ---: | ---: | ---: | ---: |
+| *Eastern Canada* | 7 | gold in January 1904 | $16.4M | gold in November 1901 | $16.8M (+2 %) | $1.5M | 62 | 34 |
+| *Italy* | 7 | gold in November 1966 | $30.0M | silver in December 1970 | $16.7M (-44 %) | $1.9M | 60 | 22 |
+| *Rhodes Unfinished* | 7 | gold in July 1919 | $35.1M | gold in May 1922 | $35.1M (-0 %) | $10.9M | 63 | 37 |
+| *Louisiana* | 7 | gold in November 1892 | $55.3M | gold in September 1890 | $64.8M (+17 %) | $43.2M | 79 | 56 |
+| *Crossing the Alps* | 7 | gold in July 1894 | $32.3M | gold in June 1897 | $23.4M (-28 %) | $12.7M | 56 | 17 |
+| *Eastern China* | 7 | silver in December 1983 | $143.1M | bronze in December 1983 | $96.1M (-33 %) | $61.8M | 82 | 84 |
+| *Japan Trembles* | 7 | bronze in December 1985 | $11.4M | lost in January 1986 | $2.8M (-75 %) | $0.2M | 3 | 9 |
+| *Pacific NW* | 7 | lost in January 1956 | $63.0M | lost in January 1956 | $39.1M (-38 %) | $13.3M | 80 | 39 |
+| *Dutchlantis* | 7 | gold in December 2037 | $35.9M | gold in December 2046 | $31.6M (-12 %) | $5.6M | 64 | 47 |
+| *War Effort* | 7 | lost in January 1949 | $8.7M | lost in January 1949 | $3.1M (-64 %) | $0.8M | 5 | 3 |
+| *Central Pacific* | 7 | silver in December 1875 | $33.2M | silver in December 1875 | $25.5M (-23 %) | $10.4M | 60 | 23 |
+| *East Coast, USA* | 7 | silver in December 1855 | $10.8M | bronze in December 1855 | $8.9M (-18 %) | $0.0M | 34 | 19 |
+| *South East Australia* | 7 | bronze in December 1975 | $45.8M | bronze in December 1975 | $24.6M (-46 %) | $1.4M | 80 | 25 |
+| *South East USA* | 7 | silver in January 1850 | $54.6M | silver in January 1850 | $55.3M (+1 %) | $36.9M | 68 | 37 |
+| *Texas Tea* | 7 | silver in December 1918 | $74.9M | silver in December 1918 | $80.1M (+7 %) | $55.5M | 60 | 58 |
+| *Argentina Opens Up* | 7 | bronze in December 1909 | $34.1M | bronze in December 1909 | $25.4M (-26 %) | $1.2M | 60 | 79 |
+| *Britain* | 7 | bronze in December 1865 | $25.3M | bronze in December 1865 | $21.6M (-15 %) | $11.0M | 60 | 34 |
+| *British Isles* | 7 | bronze in December 1854 | $20.8M | bronze in December 1854 | $16.5M (-20 %) | $4.9M | 60 | 37 |
+| *Chicago to New York* | 7 | bronze in December 1930 | $80.1M | bronze in December 1930 | $91.8M (+15 %) | $67.3M | 61 | 61 |
+| *Germantown* | 7 | bronze in December 1880 | $66.0M | bronze in December 1880 | $72.5M (+10 %) | $42.7M | 61 | 67 |
+| *Germany* | 7 | bronze in December 1902 | $29.1M | bronze in December 1902 | $32.1M (+11 %) | $6.8M | 60 | 94 |
+| *Ireland* | 7 | bronze in December 1890 | $24.4M | bronze in December 1890 | $23.7M (-3 %) | $10.3M | 60 | 50 |
+| *Mississippi Valley* | 7 | bronze in December 1925 | $78.2M | bronze in December 1925 | $59.2M (-24 %) | $27.3M | 61 | 66 |
+| *Orient Express* | 7 | lost in January 1914 | $8.0M | lost in January 1914 | $6.6M (-17 %) | $-1.5M | 37 | 30 |
+| *Spanish Mainline* | 7 | bronze in December 1901 | $23.0M | bronze in December 1901 | $17.3M (-25 %) | $1.3M | 59 | 37 |
+| *Tex-Mex* | 7 | bronze in December 2018 | $61.5M | bronze in December 2018 | $22.9M (-63 %) | $2.5M | 39 | 25 |
+| *Germantown* | 8 | bronze in December 1880 | $55.1M | bronze in December 1880 | $60.3M (+9 %) | $30.4M | 60 | 68 |
+| *Germantown* | 9 | bronze in December 1880 | $89.7M | bronze in December 1880 | $81.4M (-9 %) | $51.5M | 61 | 68 |
+| *Texas Tea* | 8 | silver in December 1918 | $98.0M | silver in December 1918 | $96.9M (-1 %) | $71.7M | 63 | 59 |
+| *Texas Tea* | 9 | silver in December 1918 | $74.7M | silver in December 1918 | $79.4M (+6 %) | $58.2M | 60 | 54 |
+| *Italy* | 8 | silver in December 1970 | $27.3M | bronze in December 1970 | $13.6M (-50 %) | $0.4M | 57 | 20 |
+| *Italy* | 9 | silver in December 1970 | $20.8M | bronze in December 1970 | $12.0M (-42 %) | $1.1M | 36 | 21 |
+| *Ireland* | 8 | bronze in December 1890 | $27.4M | bronze in December 1890 | $16.8M (-39 %) | $3.6M | 60 | 50 |
+| *Ireland* | 9 | bronze in December 1890 | $30.6M | bronze in December 1890 | $21.9M (-28 %) | $8.8M | 60 | 49 |
+
+All years are in [scenario-plays-market-v1.csv](scenario-plays-market-v1.csv).
+
+```sh
+cargo run --release -p rt3play --example play_scenarios -- --csv
+cargo run --release -p rt3play --example play_scenarios -- Germantown "Texas Tea" Italy Ireland --seed 8,9 --csv
+```
 
 ## With fewer trains
 
@@ -258,6 +406,8 @@ value: trains on the same goods share them.
 | *Tex-Mex* | bronze, $27.8M | bronze, $37.5M | bronze, $61.5M |
 
 ## With industry (#393)
+
+*History: this change at $70 a unit and with the* Planet *in every year.*
 
 2026-12-23 · after step 10b-5 ([industry-ownership-v1.md](industry-ownership-v1.md)). The same games
 and seeds, the same trains and declared numbers. New is that the player owns industry:

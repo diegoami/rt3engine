@@ -60,6 +60,8 @@ const BRIEFING_NEXT: &str =
     "Click a town's name above the map to find it, then build a station beside it.";
 /// How long a banner stays, in milliseconds (declared).
 const BANNER_MS: u64 = 1_500;
+/// How long one stays that tells of something new in the world (declared).
+const NEWS_MS: u64 = 6_000;
 /// The menu's and the sheets' sizes in pixels of the 1600-wide art.
 const FILE_SIZE: (f64, f64) = (543.0, 728.0);
 const SHEET_W: f64 = 794.0;
@@ -263,6 +265,10 @@ pub enum Control {
     Deal,
     DealNow,
     LeaveDeal,
+    /// Chooses the nth locomotive on sale for the next purchase, and shows more of
+    /// them.
+    Engine(usize),
+    MoreEngines,
     /// Goes to a station of the list, by its id.
     Station(usize),
     /// Makes the list tall, or normal again.
@@ -389,6 +395,12 @@ impl Control {
                     }
                 }
             }
+            Control::Engine(index) => {
+                if let Some(engine) = chrome.railway.engines.get(index) {
+                    host.choose_engine(&engine.name);
+                }
+            }
+            Control::MoreEngines => chrome.turn_engines(),
             Control::Expand(tall) => {
                 (chrome.expanded, chrome.scrolled) = (tall, 0);
             }
@@ -711,6 +723,7 @@ pub struct Shown {
     offers: Vec<(usize, String)>,
     railway: Railway,
     map: routes::MapView,
+    engines: Option<usize>,
 }
 
 /// The window's controls, laid out for one window size.
@@ -791,6 +804,8 @@ pub struct Chrome {
     types: bool,
     dealing: bool,
     map: routes::MapView,
+    /// Which page of the locomotives on sale shows; `None` for the chosen one's.
+    engine_page: Option<usize>,
 }
 
 impl Chrome {
@@ -853,6 +868,7 @@ impl Chrome {
             types: false,
             dealing: false,
             map: routes::MapView::default(),
+            engine_page: None,
         }
     }
 
@@ -1311,6 +1327,11 @@ impl Chrome {
         self.banner = Some((words.to_string(), now_ms + BANNER_MS));
     }
 
+    /// Shows a few words for longer: something new that the player did not do.
+    pub fn announce_news(&mut self, words: &str, now_ms: u64) {
+        self.banner = Some((words.to_string(), now_ms + NEWS_MS));
+    }
+
     /// Takes a banner down once its time is over.
     pub fn tick(&mut self, now_ms: u64) {
         if self.banner.as_ref().is_some_and(|(_, end)| now_ms >= *end) {
@@ -1341,6 +1362,7 @@ impl Chrome {
             offers: self.offers.clone(),
             railway: self.railway.clone(),
             map: self.map,
+            engines: self.engine_page,
         }
     }
 

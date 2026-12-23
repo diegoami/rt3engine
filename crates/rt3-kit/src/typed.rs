@@ -393,6 +393,14 @@ impl BuildingBehavior {
     }
 }
 
+/// What drives a locomotive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Power {
+    Steam,
+    Diesel,
+    Electric,
+}
+
 /// A locomotive descriptor (`EngineTypes/*.lco`, version 2005, 91 bytes).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Locomotive {
@@ -416,6 +424,28 @@ impl Locomotive {
     /// The upkeep for a year in dollars, the word at 75 likewise.
     pub fn yearly_upkeep(&self) -> f32 {
         f32::from_bits(self.u32s[6])
+    }
+
+    /// The top speed in miles an hour.
+    pub fn top_speed(&self) -> f32 {
+        self.floats[0]
+    }
+
+    /// What drives it: the word at 67, by which the original takes the effects on
+    /// one kind (`0x0041d550`, `0x004619c0`). `None` for another number.
+    pub fn power(&self) -> Option<Power> {
+        match self.u32s[4] {
+            0 => Some(Power::Steam),
+            1 => Some(Power::Diesel),
+            2 => Some(Power::Electric),
+            _ => None,
+        }
+    }
+
+    /// Whether it is one of North America, of Europe, of the rest of the world:
+    /// the bytes 79 to 81 (`0x00461e00`).
+    pub fn regions(&self) -> [bool; 3] {
+        [0, 1, 2].map(|index| self.u8s[index] != 0)
     }
 
     pub fn parse(path: &Path, d: &[u8]) -> Result<Locomotive, TypedError> {
@@ -470,6 +500,13 @@ pub struct CarType {
 }
 
 impl CarType {
+    /// The first and the last year of its kind: the words at 258 and 264
+    /// (`0x0041d7c0` keeps them at `+0x105` and `+0x109`). A locomotive is sold
+    /// from June of the first (`0x0041d550`).
+    pub fn years(&self) -> [u32; 2] {
+        [self.tail_u32s[1], self.tail_u32s[2]]
+    }
+
     pub fn parse(path: &Path, d: &[u8]) -> Result<CarType, TypedError> {
         if d.len() != 272 {
             return Err(TypedError::new(

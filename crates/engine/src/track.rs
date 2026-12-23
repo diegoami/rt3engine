@@ -9,8 +9,10 @@
 //! [`BuildTrackPath`] it applies, so a replayed log is checked again.
 
 use rt3_kit::terrain::HeightGrid;
+use rt3_kit::trees::Trees;
 
 use crate::orders::{BUILD_STEP_UNITS, MAX_TRACK_LENGTH, MIN_TRACK_LENGTH};
+use crate::pieces::Factors;
 use crate::prices::{afford, Funds, Shortfall};
 use crate::territory::{piece_middles, NoRights, Rights};
 
@@ -349,6 +351,15 @@ pub trait TrackWorld {
     /// The company's cash and the prices; `None` where building is free.
     fn funds(&self) -> Option<Funds> {
         None
+    }
+    /// What the original's prices of track are multiplied by
+    /// ([`crate::pieces`]); `None` where track has one price a unit.
+    fn piece_factors(&self) -> Option<Factors> {
+        None
+    }
+    /// How many trees stand on the cell of a place, for those prices.
+    fn trees(&self, _at: WorldPoint) -> u8 {
+        0
     }
     /// The rights the company lacks to build at a place ([`crate::territory`]);
     /// `None` where it may, and everywhere in a game without territories.
@@ -1741,6 +1752,9 @@ pub struct SessionTrackWorld<'a> {
     pub bridges: Option<(&'a OpenWater, u32)>,
     /// The company's rights; `None` where anybody builds anywhere.
     pub rights: Option<Rights<'a>>,
+    /// The original's prices of track and the map's trees; `None` where track has
+    /// one price a unit.
+    pub pieces: Option<(Factors, &'a Trees)>,
 }
 
 /// Which cells of a map hold open water, by the original's own table
@@ -1875,6 +1889,17 @@ impl TrackWorld for SessionTrackWorld<'_> {
 
     fn funds(&self) -> Option<Funds> {
         self.funds
+    }
+
+    fn piece_factors(&self) -> Option<Factors> {
+        self.pieces.map(|(factors, _)| factors)
+    }
+
+    fn trees(&self, at: WorldPoint) -> u8 {
+        match (self.pieces, self.cell(at)) {
+            (Some((_, trees)), Some((row, col, _, _))) => trees.at(row, col),
+            _ => 0,
+        }
     }
 
     fn no_rights(&self, at: WorldPoint) -> Option<NoRights> {
@@ -2079,6 +2104,7 @@ mod tests {
             funds: None,
             bridges: None,
             rights: None,
+            pieces: None,
             terrain: &terrain,
             chain: &[],
             site: &site,
@@ -2109,6 +2135,7 @@ mod tests {
                 funds: None,
                 bridges: None,
                 rights: None,
+                pieces: None,
                 terrain: &terrain,
                 chain: &[],
                 site: &site,

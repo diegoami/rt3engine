@@ -21,6 +21,8 @@
 //! | `terrain` | terrain heightfields inside `maps/*.gmp` | milestone 3b |
 //! | `tiles` | per-cell arrays and per-tile terrain records | milestone 3b |
 //! | `trade` | what a scenario's ports trade, its industries, the owner of each coarse cell | milestone 10b |
+//! | `locomotives` | the locomotives a scenario allows | milestone 10b |
+//! | `trees` | how many trees stand on each cell of a map | milestone 10b |
 //! | `render` | north-up RGB PNG views of decoded heightfields | milestone 3b |
 //! | `save` | `Saved Games/*.gmc` and `*.gms` | milestone 4 |
 //!
@@ -47,6 +49,7 @@ pub mod dds;
 pub mod events;
 pub mod fixed;
 pub mod imb;
+pub mod locomotives;
 pub mod map;
 pub mod pk4;
 pub mod players;
@@ -60,6 +63,7 @@ pub mod territories;
 pub mod three_dp;
 pub mod tiles;
 pub mod trade;
+pub mod trees;
 pub mod typed;
 pub mod vehicle;
 pub mod win;
