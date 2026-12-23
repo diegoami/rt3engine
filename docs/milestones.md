@@ -605,7 +605,7 @@ gone further, and the candidate holds some of it:
   "it costs nothing" and C6's "nor does track cost anything" are true of the sandbox and of
   every older game. *Go West!* also has bridges over open water (#377).
 - Other scenarios are offered, with cargo, several trains, territories, industry, the
-  original's prices and locomotives, news and choices: the proposed steps of 10b in
+  original's prices and locomotives, news and choices, passengers and mail: the proposed steps of 10b in
   [`BACKLOG.md`](../BACKLOG.md). *Go West!* has none of these.
 
 No claim of this milestone is widened or weakened by it, no release text may promise it, and
