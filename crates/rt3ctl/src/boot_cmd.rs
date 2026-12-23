@@ -544,14 +544,15 @@ pub(crate) fn start_session(
 }
 
 /// What kind of game a map start is: with costs or a sandbox, judged by the
-/// map's own rules with the facts of a version, with bridges, and with the
-/// map's freight on its trains in place of declared fares.
+/// map's own rules with the facts of a version, with bridges, with the map's
+/// freight on its trains in place of declared fares, and with several trains.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct MapGame {
     pub costs: bool,
     pub rules: Option<u32>,
     pub bridges: bool,
     pub freight: bool,
+    pub trains: bool,
 }
 
 /// Starts a session from a shipped map with no save (milestone 10, claim
@@ -570,6 +571,7 @@ pub(crate) fn start_map_session(
         rules,
         bridges,
         freight,
+        trains,
     }: MapGame,
 ) -> Result<Session, StartFailure> {
     let file = FsPath::new(name).with_extension("gmp");
@@ -629,6 +631,10 @@ pub(crate) fn start_map_session(
         .and_then(|session| match freight {
             Some(freight) => session.with_freight(freight),
             None => Some(session),
+        })
+        .and_then(|session| match trains {
+            true => session.with_trains(),
+            false => Some(session),
         })
         .and_then(|session| session.with_track_site(site))
         .and_then(|session| {

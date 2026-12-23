@@ -589,13 +589,13 @@ fn play_in(
             noted = now;
         }
         // Draw when something that shows has changed: the view, the
-        // projection, the session's tick, its orders, the pointer's
-        // rubber band, and what the controls show.
+        // projection, the session's tick, the trains between two ticks, the
+        // orders, the pointer's rubber band, and what the controls show.
         let chrome_shown = chrome.shown();
         let shown_state = (
             *host.view(),
             host.projection(),
-            host.session().tick(),
+            (host.session().tick(), host.motion()),
             host.orders().len(),
             host.core().track().draft().cloned(),
             routed.world.pointer.position,

@@ -15,7 +15,8 @@ industry, which the engine has not. Each thing stands at **what was paid for it*
   removing (`0x004a3ec0`), and nothing wears them down.
 - **A train** is booked at its price (`0x004b0140`). When it is replaced its value
   goes from the books and the new one's is added (`0x004aefb0`). The engine's
-  `BuyTrain` replaces the train, so it does the same.
+  `BuyTrain` does the same where it replaces the train. With several trains each stands
+  in the books until it is retired ([several-trains-v1.md](several-trains-v1.md)).
 
 So building changes cash into assets and leaves the book value alone. It grows by
 what trains earn and falls by upkeep.

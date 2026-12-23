@@ -407,6 +407,9 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::Dispatch => "Dispatch",
         Control::FocusTrain => "Find train",
         Control::Follow => "Follow",
+        Control::Retire | Control::RetireNow => "Retire",
+        Control::KeepTrain => "Keep it",
+        Control::AllTrains => "All trains",
         Control::LeaveTrain => "Cancel",
         Control::List(List::Stations) => "Depots",
         Control::List(List::Trains) => "Trains",
@@ -433,7 +436,7 @@ pub(super) fn label(control: Control) -> &'static str {
             MapMove::West => "<",
         },
         // Their names are the session's.
-        Control::Focus(_) | Control::AddStop(_) | Control::Station(_) => "",
+        Control::Focus(_) | Control::AddStop(_) | Control::Station(_) | Control::Train(_) => "",
     }
 }
 
@@ -611,6 +614,20 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "Follow your train",
             "Keep it in the middle of the view. Drag the map to let it go.",
         ),
+        Control::Retire => (
+            "Retire this train",
+            "Take it out of service for good. You are asked once more.",
+        ),
+        Control::RetireNow => (
+            "Retire it",
+            "It goes at once, with what it carries. Nothing is paid back.",
+        ),
+        Control::AllTrains => ("All trains", "Go back to the list."),
+        Control::KeepTrain => ("Keep it", "Close this. The train runs on."),
+        Control::Train(_) => (
+            "Look at this train",
+            "Go to it, and see its stops, what it carries and what it earned.",
+        ),
         Control::LeaveTrain => (
             "Cancel",
             "Close this window. A train you bought stays yours; its drafted stops are dropped.",
@@ -619,9 +636,10 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "View stations",
             "List your stations. Click one to go to it.",
         ),
-        Control::List(List::Trains) => {
-            ("View trains", "See your train, its stops and where it is.")
-        }
+        Control::List(List::Trains) => (
+            "View trains",
+            "See your trains, their stops and where they are.",
+        ),
         Control::Station(_) => (
             "Go to this station",
             "See it, the ground it covers and the towns it serves. Nothing is built.",

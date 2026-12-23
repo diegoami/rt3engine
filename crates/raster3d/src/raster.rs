@@ -84,6 +84,14 @@ pub fn shaded(base: Rgb, normal: [i128; 3]) -> Rgb {
 pub(crate) struct Target<'a> {
     pub frame: &'a mut Frame,
     pub depth: &'a mut [i64],
+    /// Leaves every other pixel as it is, so that what is drawn is seen
+    /// through.
+    pub sieve: bool,
+}
+
+/// Whether a pixel falls through the sieve.
+fn sieved(x: i64, y: i64) -> bool {
+    (x ^ y) & 1 == 1
 }
 
 /// Twice the signed area of `a → b → p` on the screen (y down): negative
@@ -413,7 +421,7 @@ impl Target<'_> {
             let mut sample = row;
             let mut here = row_carried;
             for x in x_first..=x_last {
-                if sample.iter().all(|value| *value <= 0) {
+                if sample.iter().all(|value| *value <= 0) && !(self.sieve && sieved(x, y)) {
                     let depth = (here[0] * i128::from(1 << GRAD_BITS) / i128::from(area)) as i64;
                     if depth < self.depth_at(x, y, width) {
                         let divided = |numerator: i128| (numerator / i128::from(area)) as i64;
@@ -488,7 +496,9 @@ impl Target<'_> {
                 + i128::from(sample[1]) * i128::from(depths[1])
                 + i128::from(sample[2]) * i128::from(depths[2])
         };
-        match gradient(corners, area, start, y_last - y_first) {
+        // What is seen through is small: the plain way will do for it.
+        let gradient = gradient(corners, area, start, y_last - y_first);
+        match gradient.filter(|_| !self.sieve) {
             // The depth in fixed point, carried by one add a pixel and one
             // a row. The loop is written out: three edge functions and
             // their steps, and one index for both buffers.
@@ -529,7 +539,8 @@ impl Target<'_> {
                     let mut sample = row;
                     let mut sum = row_sum;
                     for x in x_first..=x_last {
-                        if sample.iter().all(|value| *value <= 0) {
+                        let through = self.sieve && sieved(x, y);
+                        if sample.iter().all(|value| *value <= 0) && !through {
                             let depth =
                                 (sum * i128::from(1 << GRAD_BITS) / i128::from(area)) as i64;
                             if depth < self.depth_at(x, y, width) {
@@ -567,6 +578,7 @@ mod tests {
         let mut frame = Frame::new(width, height, [0, 0, 0]);
         let mut depth = vec![i64::MAX; (width * height) as usize];
         body(&mut Target {
+            sieve: false,
             frame: &mut frame,
             depth: &mut depth,
         });

@@ -8,7 +8,11 @@
 use client_core::session_scene::SavedTrack;
 use client_core::view::ViewState;
 use client_core::Tool;
+use engine::carriage::Opening;
 use engine::company::{CompanyRules, CompetitorPolicy};
+use engine::freight::{
+    BuildingKind, Cargo, Freight, FreightMap, Ground as Grid, Land, Placed, Recipe, Special,
+};
 use engine::session::{Objective, Place, Session, SessionOrder, SessionRules};
 use engine::track::{distance, Footprint, Provenance, TrackSite};
 use engine::world::World;
@@ -19,6 +23,7 @@ use rt3play::host::OrderSink;
 use rt3play::skin::Skin;
 use rt3play::{window, Ground, PointerState, Poll, Projection, SessionHost};
 use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 pub const WIDTH: u32 = 800;
@@ -88,6 +93,89 @@ pub fn session() -> Session {
         bronze: 1843,
     })
     .expect("objective")
+}
+
+/// The freight of the shared map with a pit by Westville and a market for its
+/// ore in Eastburg.
+pub fn ore() -> Opening {
+    let size = 40;
+    let land = Land {
+        cols: size,
+        rows: size,
+        heights: vec![10.0; size * size],
+        classes: vec![0; size * size],
+    };
+    let kind = |name: &str, industry, output, inputs| BuildingKind {
+        name: name.to_string(),
+        industry,
+        port: false,
+        special: Special::None,
+        capacity: 0.0,
+        cost: 0.0,
+        upgradeable: false,
+        recipes: vec![Recipe {
+            output,
+            inputs,
+            years: (1800, 9999),
+        }],
+    };
+    let at = |kind, x: f64| Placed {
+        kind,
+        x: x / 92.0,
+        z: 1450.0 / 92.0,
+        size: 1,
+        town: 0,
+    };
+    let cargo = |name: &str, price| Cargo {
+        name: name.to_string(),
+        price,
+        factor: 0.1,
+        from_year: 1800,
+        offered: true,
+        express: false,
+    };
+    let map = FreightMap {
+        ground: Grid::new(&land).expect("ground"),
+        cargo: vec![cargo("Ore", 30_000.0), cargo("Tools", 170_000.0)],
+        kinds: vec![
+            kind("Pit", true, Some((0, 24.0)), vec![]),
+            kind("Market", false, None, vec![(0, 24.0)]),
+        ],
+        buildings: vec![at(0, 1000.0), at(1, 1900.0)],
+        start_year: 1840,
+        economy: 2,
+        opening: Vec::new(),
+    };
+    let owners = vec![1; map.ground.cells()];
+    let mut freight = Freight::new(map, 5, 1).expect("freight");
+    freight.warm_up();
+    Opening {
+        freight,
+        owners,
+        regions: BTreeSet::new(),
+        speeds: BTreeMap::new(),
+    }
+}
+
+/// A window of the baseline size over a session.
+pub fn over(session: Session) -> Window {
+    let mut chrome = Chrome::new(WIDTH, HEIGHT);
+    let viewport = chrome.viewport();
+    let host = SessionHost::new(
+        session,
+        SavedTrack::new(Vec::new()),
+        ViewState::new([1840.0, 1840.0], 1),
+        viewport.w as u32,
+        viewport.h as u32,
+    )
+    .with_projection(Projection::ThreeD);
+    chrome.show_map(host.terrain(), &host.objective_towns());
+    chrome.open_briefing();
+    Window {
+        chrome,
+        host,
+        clock: SessionClock::new(500, true),
+    }
 }
 
 /// The water cell of the session's map, as a world point.

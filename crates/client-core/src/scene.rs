@@ -405,6 +405,8 @@ pub struct SceneInput {
     pub draft_track: Vec<PlayerPathInput>,
     pub footprints: Vec<FootprintInput>,
     pub trains: Vec<TrainInput>,
+    /// The trains, by id, that stand aside and are drawn half seen through.
+    pub aside: Vec<usize>,
     pub models: Vec<ModelInput>,
 }
 
@@ -611,6 +613,8 @@ impl Item {
 pub struct Scene {
     pub terrain: Option<TerrainLayer>,
     pub items: Vec<Item>,
+    /// The trains drawn half seen through ([`SceneInput::aside`]).
+    pub aside: Vec<usize>,
 }
 
 fn add(a: WorldPoint, b: WorldPoint) -> WorldPoint {
@@ -660,7 +664,7 @@ fn band(a: WorldPoint, b: WorldPoint, half: f64) -> Option<[WorldPoint; 4]> {
 /// distance equal to a vertex's (the line's length, say) is that vertex
 /// exactly, whatever `at - walked` would round to (rounds 2 and 3 of PR
 /// 190).
-fn point_along(line: &[WorldPoint], at: f64) -> Option<WorldPoint> {
+pub fn point_along(line: &[WorldPoint], at: f64) -> Option<WorldPoint> {
     let cumulative = cumulative_lengths(line);
     let mut last = None;
     for (index, pair) in line.windows(2).enumerate() {
@@ -1021,6 +1025,25 @@ fn placed(input: &ModelInput) -> Item {
     }
 }
 
+/// The trains of a scene and its models, in no order.
+fn trains(input: &SceneInput) -> impl Iterator<Item = Item> + '_ {
+    let tracks = &input.player_track;
+    let trains = input.trains.iter().map(|one| train(one, tracks));
+    trains.chain(input.models.iter().map(placed))
+}
+
+/// The scene of an input's trains and models alone, to draw over one that was
+/// built without them. Its track is only what they run on.
+pub fn build_trains(input: &SceneInput) -> Scene {
+    let mut items: Vec<Item> = trains(input).collect();
+    items.sort_by(|a, b| a.key().cmp(&b.key()).then_with(|| a.cmp(b)));
+    Scene {
+        terrain: None,
+        items,
+        aside: input.aside.clone(),
+    }
+}
+
 /// Builds the scene: fixed-point geometry for every element, in painter
 /// order. A terrain whose height list is not `rows × cols` long, or that
 /// has fewer than two rows or columns, is left out.
@@ -1072,15 +1095,13 @@ pub fn build(input: &SceneInput) -> Scene {
         });
     }
     items.extend(input.footprints.iter().map(footprint));
-    items.extend(
-        input
-            .trains
-            .iter()
-            .map(|one| train(one, &input.player_track)),
-    );
-    items.extend(input.models.iter().map(placed));
+    items.extend(trains(input));
     items.sort_by(|a, b| a.key().cmp(&b.key()).then_with(|| a.cmp(b)));
-    Scene { terrain, items }
+    Scene {
+        terrain,
+        items,
+        aside: input.aside.clone(),
+    }
 }
 
 #[cfg(test)]

@@ -309,8 +309,58 @@ fn footprint_input(footprint: &engine::track::Footprint) -> Option<FootprintInpu
     })
 }
 
-fn train_input(id: usize, train: &Train, saved: &SavedTrack) -> Option<TrainInput> {
-    placed_train(id, &train.movement, 1 + train.consist.cars.len(), saved)
+/// A train of the session as it is drawn.
+#[derive(Debug, Clone, Copy)]
+pub struct DrawnTrain<'a> {
+    pub id: usize,
+    pub train: &'a Train,
+    /// Where its head is along its path.
+    pub distance: f64,
+    /// It stands at a stop or waits on the line, and others pass it: the
+    /// original draws such a train half seen through.
+    pub aside: bool,
+}
+
+/// The trains a session shows, between its last tick and the one before it:
+/// `between` is 0 for where they were a tick ago and 1 for where they are. Only
+/// the drawing is in between: the session is not asked to change.
+pub fn drawn_trains(session: &Session, between: f64) -> Vec<DrawnTrain<'_>> {
+    let several = session.has_several_trains();
+    let back = 1.0 - between.clamp(0.0, 1.0);
+    let place = |train: &Train, moved: f64| train.movement.distance - moved * back;
+    let mut drawn: Vec<DrawnTrain> = session
+        .trains()
+        .into_iter()
+        .filter_map(|status| {
+            let train = status.drawn?;
+            Some(DrawnTrain {
+                id: status.id,
+                train,
+                distance: place(train, status.moved),
+                aside: several && (status.waiting || train.dwelling()) && status.moved == 0.0,
+            })
+        })
+        .collect();
+    drawn.extend(session.competitor_train().as_ref().map(|train| DrawnTrain {
+        id: COMPETITOR_TRAIN_ID,
+        train,
+        distance: place(train, session.competitor_moved()),
+        aside: false,
+    }));
+    drawn
+}
+
+/// The scene input of one of those.
+pub fn train_input(drawn: &DrawnTrain, saved: &SavedTrack) -> Option<TrainInput> {
+    let path = &drawn.train.movement.path;
+    let vehicles = 1 + drawn.train.consist.cars.len();
+    placed_at(
+        drawn.id,
+        path,
+        path.pose_at(drawn.distance),
+        vehicles,
+        saved,
+    )
 }
 
 /// The scene input of one train of `vehicles` vehicles from its movement:
@@ -322,8 +372,17 @@ pub fn placed_train(
     vehicles: usize,
     saved: &SavedTrack,
 ) -> Option<TrainInput> {
-    let pose = movement.pose();
-    let (centre_line, head, fallback) = train_placement(&movement.path, pose, saved)?;
+    placed_at(id, &movement.path, movement.pose(), vehicles, saved)
+}
+
+fn placed_at(
+    id: usize,
+    path: &Path,
+    pose: Pose,
+    vehicles: usize,
+    saved: &SavedTrack,
+) -> Option<TrainInput> {
+    let (centre_line, head, fallback) = train_placement(path, pose, saved)?;
     let total = cumulative_lengths(&centre_line)
         .last()
         .copied()
@@ -464,12 +523,19 @@ fn built_lines(session: &Session) -> Vec<PlayerPathInput> {
 /// the pose contract. A train whose path names a saved piece `saved` does
 /// not have is left out. The site's footprints also drive draft validation.
 pub fn scene_input(session: &Session, saved: &SavedTrack) -> SceneInput {
+    let mut input = ground_input(session, saved);
+    let trains = drawn_trains(session, 1.0);
+    input.trains = trains
+        .iter()
+        .filter_map(|drawn| train_input(drawn, saved))
+        .collect();
+    input
+}
+
+/// The scene input of all that stands still in a session: no trains.
+pub fn ground_input(session: &Session, saved: &SavedTrack) -> SceneInput {
     let grid = &session.world().terrain;
     let footprints = &session.track_site().footprints;
-    let trains = [
-        (session.player_train_id(), session.player_train()),
-        (COMPETITOR_TRAIN_ID, session.competitor_train()),
-    ];
     SceneInput {
         terrain: Some(TerrainInput {
             rows: grid.rows,
@@ -506,10 +572,8 @@ pub fn scene_input(session: &Session, saved: &SavedTrack) -> SceneInput {
                     .map(station_input),
             )
             .collect(),
-        trains: trains
-            .into_iter()
-            .filter_map(|(id, train)| train_input(id, train.as_ref()?, saved))
-            .collect(),
+        trains: Vec::new(),
+        aside: Vec::new(),
         models: Vec::new(),
     }
 }

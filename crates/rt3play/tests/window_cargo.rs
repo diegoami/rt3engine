@@ -6,97 +6,11 @@
 mod common;
 use client_core::Tool;
 use common::*;
-use engine::carriage::Opening;
-use engine::freight::{
-    BuildingKind, Cargo, Freight, FreightMap, Ground as Grid, Land, Placed, Recipe, Special,
-};
 use engine::session::{Session, SessionOrder};
-use rt3play::chrome::{Chrome, Control, List};
-use rt3play::clock::SessionClock;
-use rt3play::{Projection, SessionHost};
-use std::collections::{BTreeMap, BTreeSet};
+use rt3play::chrome::{Control, List};
 
-/// The shared scenario over a map with a pit by Westville and a market for its
-/// ore in Eastburg.
 fn trading() -> Window {
-    let size = 40;
-    let land = Land {
-        cols: size,
-        rows: size,
-        heights: vec![10.0; size * size],
-        classes: vec![0; size * size],
-    };
-    let kind = |name: &str, industry, output, inputs| BuildingKind {
-        name: name.to_string(),
-        industry,
-        port: false,
-        special: Special::None,
-        capacity: 0.0,
-        cost: 0.0,
-        upgradeable: false,
-        recipes: vec![Recipe {
-            output,
-            inputs,
-            years: (1800, 9999),
-        }],
-    };
-    let at = |kind, x: f64| Placed {
-        kind,
-        x: x / 92.0,
-        z: 1450.0 / 92.0,
-        size: 1,
-        town: 0,
-    };
-    let cargo = |name: &str, price| Cargo {
-        name: name.to_string(),
-        price,
-        factor: 0.1,
-        from_year: 1800,
-        offered: true,
-        express: false,
-    };
-    let map = FreightMap {
-        ground: Grid::new(&land).expect("ground"),
-        cargo: vec![cargo("Ore", 30_000.0), cargo("Tools", 170_000.0)],
-        kinds: vec![
-            kind("Pit", true, Some((0, 24.0)), vec![]),
-            kind("Market", false, None, vec![(0, 24.0)]),
-        ],
-        buildings: vec![at(0, 1000.0), at(1, 1900.0)],
-        start_year: 1840,
-        economy: 2,
-        opening: Vec::new(),
-    };
-    let owners = vec![1; map.ground.cells()];
-    let mut freight = Freight::new(map, 5, 1).expect("freight");
-    freight.warm_up();
-    let opening = Opening {
-        freight,
-        owners,
-        regions: BTreeSet::new(),
-        speeds: BTreeMap::new(),
-    };
-    over(session().with_freight(opening).expect("freight"))
-}
-
-fn over(session: Session) -> Window {
-    let mut chrome = Chrome::new(WIDTH, HEIGHT);
-    let viewport = chrome.viewport();
-    let host = SessionHost::new(
-        session,
-        client_core::session_scene::SavedTrack::new(Vec::new()),
-        client_core::view::ViewState::new([1840.0, 1840.0], 1),
-        viewport.w as u32,
-        viewport.h as u32,
-    )
-    .with_projection(Projection::ThreeD);
-    chrome.show_map(host.terrain(), &host.objective_towns());
-    chrome.open_briefing();
-    Window {
-        chrome,
-        host,
-        clock: SessionClock::new(500, true),
-    }
+    over(session().with_freight(ore()).expect("freight"))
 }
 
 /// Two stations, a train between them and back, by the visible controls.

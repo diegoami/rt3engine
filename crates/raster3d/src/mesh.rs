@@ -482,10 +482,17 @@ fn draw_items(target: &mut Target, camera: &Camera3, terrain: &TerrainLayer, sce
             _ => None,
         })
         .collect();
-    track::draw(target, camera, terrain, block_step(camera), scene);
     // At the middle zoom built track is a strip of its own width.
     let strips = !track::draws_built(camera);
     for item in &scene.items {
+        target.sieve = match item {
+            Item::Train { id, .. }
+            | Item::Model {
+                beside: Beside::Train { id },
+                ..
+            } => scene.aside.contains(id),
+            _ => false,
+        };
         match item {
             Item::SavedPiece { quad, .. } if strips => {
                 draped(
@@ -627,6 +634,7 @@ fn draw_items(target: &mut Target, camera: &Camera3, terrain: &TerrainLayer, sce
             Item::SavedPiece { .. } | Item::PlayerTrack { .. } => {}
         }
     }
+    target.sieve = false;
 }
 
 /// Draws a placed model: each of its faces as seen from the side its
@@ -656,15 +664,31 @@ fn draw_model(target: &mut Target, camera: &Camera3, model: &Model, positions: &
 /// scene's order, each a solid against the depth buffer. A scene without a
 /// terrain has its items on height zero.
 pub(crate) fn draw(target: &mut Target, scene: &Scene, camera: &Camera3) {
-    let none = TerrainLayer {
+    let none = no_terrain();
+    let terrain = scene.terrain.as_ref().unwrap_or(&none);
+    draw_terrain(target, camera, terrain);
+    track::draw(target, camera, terrain, block_step(camera), scene);
+    draw_items(target, camera, terrain, scene);
+}
+
+fn no_terrain() -> TerrainLayer {
+    TerrainLayer {
         rows: 0,
         cols: 0,
         heights: Vec::new(),
         water: Vec::new(),
-    };
-    let terrain = scene.terrain.as_ref().unwrap_or(&none);
-    draw_terrain(target, camera, terrain);
-    draw_items(target, camera, terrain, scene);
+    }
+}
+
+/// Draws a scene's items alone, over ground and track drawn before.
+pub(crate) fn draw_over(
+    target: &mut Target,
+    terrain: Option<&TerrainLayer>,
+    scene: &Scene,
+    camera: &Camera3,
+) {
+    let none = no_terrain();
+    draw_items(target, camera, terrain.unwrap_or(&none), scene);
 }
 
 #[cfg(test)]

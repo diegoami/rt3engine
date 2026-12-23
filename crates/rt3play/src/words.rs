@@ -101,10 +101,11 @@ pub(crate) fn refusal(refusal: &Refusal) -> Words {
         Refusal::Undo(UndoRefusal::NothingToRemove) => ("There is nothing to undo", ""),
         Refusal::Undo(UndoRefusal::TrainOnTrack { .. }) => (
             "Your train runs on that track",
-            "Track with a dispatched train stays.",
+            "Track and stations a train needs stay.",
         ),
         Refusal::Buy(BuyRefusal::TooExpensive(_)) => ("You cannot pay for the train", EARN),
         Refusal::Buy(_) => ("That train cannot be bought", ""),
+        Refusal::Retire(_) => ("There is no such train to retire", ""),
         Refusal::HorizonNotRaised { .. } => ("The horizon cannot be lowered", ""),
     }
 }

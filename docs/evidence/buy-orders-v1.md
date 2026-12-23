@@ -6,6 +6,11 @@ section 4, *Dispatch* and *End-to-end sequences*, step 2; issue
 the engine's **declared** model, not the original's: the original's train
 prices and purchase rules are not decoded.
 
+> Since 2026-12-23 ([#383](https://github.com/diegoami/rt3engine/issues/383)) a new game of
+> a map judged by its own rules has several trains: a purchase adds one and
+> clears nothing.
+> See [several-trains-v1.md](several-trains-v1.md). *Go West!* and older games do as below.
+
 ## One player train (owner decision)
 
 The session runs exactly one player train. The owner decided on #173 that

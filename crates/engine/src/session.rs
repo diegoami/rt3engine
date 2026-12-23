@@ -2,7 +2,8 @@
 //!
 //! One session joins the declared world and economy with the released rail
 //! scenario: two companies (player and competitor v0), one train each, the
-//! fixed-tick movement/schedule model and the monthly economy. It advances one
+//! fixed-tick movement/schedule model and the monthly economy; a map start can
+//! have several ([`Session::with_trains`]). It advances one
 //! tick at a time; the observer server drives it and exposes a snapshot. The
 //! rules and divergences are recorded in `docs/evidence/observer-v1.md`.
 
@@ -33,6 +34,12 @@ use crate::track::{
     TrackSite, WorldPoint, STATION_CATCHMENT, STATION_TYPE,
 };
 use crate::world::World;
+
+mod fleet;
+
+pub use fleet::{TrainStatus, TRAINS_VERSION, VEHICLE_SPACE};
+
+use fleet::{Fleet, Rails};
 
 /// Declared live-session version.
 pub const SESSION_VERSION: u32 = 5;
@@ -325,6 +332,15 @@ pub struct Session {
     /// The map's freight and what the train carries of it: a boot input and the
     /// state that follows from it. `None` in a game with declared fares.
     carriage: Option<Box<Carriage>>,
+    /// The player's trains, in a game with several: a boot input and the state
+    /// that follows. `None` where a purchase replaces the one train, whose state
+    /// is then in the `player_` fields.
+    fleet: Option<Fleet>,
+    /// How far the player's one train and the competitor's came in the last
+    /// tick, and the player's trip that ended in it: views for a client that
+    /// draws between the ticks. Not in the digest.
+    moved: [f64; 2],
+    ended: Option<Train>,
 }
 
 /// What a session started from a map declares (milestone 10, claim C4,
@@ -610,6 +626,8 @@ pub const RECEIPT_LIMIT: usize = 64;
 /// receipt, `docs/m9-client-ui.md`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct TripReceipt {
+    /// The train that made it.
+    pub train: usize,
     /// The company's trip count after this trip: 1 for the first.
     pub trip: u64,
     /// The tick the trip arrived at.
@@ -669,7 +687,7 @@ pub enum SessionOrder {
     /// Lays one declared track path (design section 4): validated against
     /// the session's terrain, site and network, then recorded. It clears
     /// the player's schedule: the train runs no further trip until an
-    /// `AssignSchedule`.
+    /// `AssignSchedule`. The trains of a game with several run on.
     BuildTrackPath(BuildTrackPath),
     /// Binds a train to the chain its stops are on and runs it through the
     /// stops in order, each by the shortest way (design section 4, *Dispatch*). `stops` are station
@@ -679,13 +697,17 @@ pub enum SessionOrder {
         stops: Vec<usize>,
         dwell_ticks: u64,
     },
-    /// Replaces the player's one train with a bought one under the next id
-    /// (owner decision on #173): the current trip ends and the route is
-    /// cleared, as a build clears it. Buying costs nothing (declared).
+    /// Buys a train under the next id. In a game with several it joins the
+    /// others and waits for its stops. Otherwise it replaces the player's one
+    /// train (owner decision on #173): the current trip ends and the route is
+    /// cleared, as a build clears it.
     BuyTrain {
         locomotive: String,
         cars: Vec<String>,
     },
+    /// Retires a train, in a game with several: it goes with what it carries,
+    /// and its value leaves the books. Nothing is paid back for it.
+    RetireTrain { train: usize },
     /// Removes the last path still in the network (design section 4,
     /// *Laying track*, item 5): an order, not a truncation of the log. If
     /// the player has no route, the route and trip the build cleared come
@@ -720,6 +742,7 @@ impl SessionOrder {
                 format!("set-horizon {}", horizon_text(*months))
             }
             SessionOrder::RemoveLastBuild => "remove-last-build".to_string(),
+            SessionOrder::RetireTrain { train } => format!("retire-train {train}"),
             SessionOrder::BuildStationOnTrack { path, at, flipped } => {
                 format!(
                     "build-station-on-track {path} {} {} {flipped}",
@@ -785,6 +808,24 @@ fn chain_points(path: &Path) -> Vec<(usize, WorldPoint)> {
 /// pieces keep their graph indices; a built vertex is `BUILT_PIECE_BASE` plus
 /// its index among all committed vertices.
 fn route_path(chain: &Chain, paths: &[Vec<WorldPoint>], anchors: &[usize]) -> (Path, Vec<usize>) {
+    let mut way = vec![anchors[0]];
+    let mut stops = vec![0];
+    for pair in anchors.windows(2) {
+        let leg = chain.way(pair[0], pair[1]).expect("a chain hangs together");
+        way.extend(&leg[1..]);
+        stops.push(way.len() - 1);
+    }
+    let (pieces, points) = way_points(chain, paths, &way);
+    let path = Path::from_points(pieces, points).expect("a way has points");
+    (path, stops)
+}
+
+/// The piece ids and the points of a way over a chain.
+fn way_points(
+    chain: &Chain,
+    paths: &[Vec<WorldPoint>],
+    way: &[usize],
+) -> (Vec<usize>, Vec<[f64; 3]>) {
     let offsets: Vec<usize> = paths
         .iter()
         .scan(0, |total, points| {
@@ -793,13 +834,6 @@ fn route_path(chain: &Chain, paths: &[Vec<WorldPoint>], anchors: &[usize]) -> (P
             Some(offset)
         })
         .collect();
-    let mut way = vec![anchors[0]];
-    let mut stops = vec![0];
-    for pair in anchors.windows(2) {
-        let leg = chain.way(pair[0], pair[1]).expect("a chain hangs together");
-        way.extend(&leg[1..]);
-        stops.push(way.len() - 1);
-    }
     let pieces = way
         .iter()
         .map(|&index| match &chain.points[index].0 {
@@ -812,8 +846,7 @@ fn route_path(chain: &Chain, paths: &[Vec<WorldPoint>], anchors: &[usize]) -> (P
         .map(|&index| chain.points[index].1)
         .map(|at| [at[0], at[1], 0.0])
         .collect();
-    let path = Path::from_points(pieces, points).expect("a way has points");
-    (path, stops)
+    (pieces, points)
 }
 
 /// A join's canonical text.
@@ -854,6 +887,8 @@ pub enum Refusal {
     Buy(BuyRefusal),
     /// `BuildStation` was refused, for the named reason.
     Station(StationRefusal),
+    /// `RetireTrain` was refused, for the named reason.
+    Retire(RetireRefusal),
 }
 
 impl Refusal {
@@ -867,6 +902,7 @@ impl Refusal {
             Refusal::Undo(reason) => reason.name(),
             Refusal::Buy(reason) => reason.name(),
             Refusal::Station(reason) => reason.name(),
+            Refusal::Retire(reason) => reason.name(),
         }
     }
 }
@@ -907,6 +943,25 @@ impl BuyRefusal {
             BuyRefusal::BadCarName { .. } => "BadCarName",
             BuyRefusal::NoPrice => "NoPrice",
             BuyRefusal::TooExpensive(_) => "TrainTooExpensive",
+        }
+    }
+}
+
+/// Why a `RetireTrain` was refused, in the order the session checks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RetireRefusal {
+    /// The game has one train at a time, which a purchase replaces.
+    OneTrain,
+    /// The company has no such train.
+    UnknownTrain { train: usize },
+}
+
+impl RetireRefusal {
+    /// The reason's name, as the message area shows it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            RetireRefusal::OneTrain => "OneTrain",
+            RetireRefusal::UnknownTrain { .. } => "UnknownTrain",
         }
     }
 }
@@ -1068,6 +1123,9 @@ impl Session {
             player_train_id: 0,
             receipts: Vec::new(),
             carriage: None,
+            fleet: None,
+            moved: [0.0; 2],
+            ended: None,
         })
     }
 
@@ -1129,6 +1187,9 @@ impl Session {
             player_train_id: 0,
             receipts: Vec::new(),
             carriage: None,
+            fleet: None,
+            moved: [0.0; 2],
+            ended: None,
         })
     }
 
@@ -1325,14 +1386,11 @@ impl Session {
     /// Settles the objective after a schedule is assigned: a running
     /// schedule that calls at a station serving each of the two cities is
     /// the connection (declared rule), and the first one earns its medal by
-    /// the date. Called only with a route assigned.
-    fn check_connection(&mut self) {
-        let (Some(objective), Some(date), Outcome::Pending, Some(stops)) = (
-            self.objective.as_ref(),
-            self.date(),
-            self.outcome,
-            self.player_stops.as_ref(),
-        ) else {
+    /// the date. Called only with a route assigned, for its `stops`.
+    fn check_connection(&mut self, stops: &[usize]) {
+        let (Some(objective), Some(date), Outcome::Pending) =
+            (self.objective.as_ref(), self.date(), self.outcome)
+        else {
             return;
         };
         let serves = |city: &String| {
@@ -1393,61 +1451,25 @@ impl Session {
     /// The connected parts of the saved chain and the committed paths
     /// (`Network::chains`).
     pub fn chains(&self) -> Vec<Chain> {
-        self.network.chains(&self.chain)
+        self.rails().chains()
     }
 
     /// Where each station is on the chains: a saved station at its piece,
     /// a station a committed path joined at that end. The first place wins
     /// if a station has two.
     pub fn station_places(&self) -> Vec<StationPlace> {
-        let chains = self.chains();
-        let find = |point: ChainPoint| {
-            chains
-                .iter()
-                .enumerate()
-                .find_map(|(chain, found)| found.position(point).map(|index| (chain, index)))
-        };
-        let mut places: Vec<StationPlace> = Vec::new();
-        let mut push = |station: usize, found: Option<(usize, usize)>| {
-            if let Some((chain, point)) = found {
-                if places.iter().all(|place| place.station != station) {
-                    places.push(StationPlace {
-                        station,
-                        chain,
-                        point,
-                    });
-                }
-            }
-        };
-        for attachment in &self.attachments {
-            push(
-                attachment.slot,
-                find(ChainPoint::Saved {
-                    piece: attachment.piece,
-                }),
-            );
+        let rails = self.rails();
+        rails.places(&rails.chains())
+    }
+
+    /// The track trains run on, as it is now.
+    fn rails(&self) -> Rails<'_> {
+        Rails {
+            chain: &self.chain,
+            network: &self.network,
+            attachments: &self.attachments,
+            stations: &self.stations,
         }
-        for (path, points) in self.network.paths().iter().enumerate() {
-            for (end, join) in self.network.joins()[path].iter().enumerate() {
-                if let Some(Join::Station { station, .. }) = join {
-                    let vertex = if end == 0 { 0 } else { points.len() - 1 };
-                    push(*station, find(ChainPoint::Built { path, vertex }));
-                }
-            }
-        }
-        // A trackside station stands on its own track. It is on a chain in
-        // the sense of the trains once other track continues that.
-        for station in &self.stations {
-            if let Some(path) = self.network.track_of(station.id) {
-                if self.network.is_continued(path) {
-                    push(station.id, find(ChainPoint::Built { path, vertex: 1 }));
-                }
-            }
-            if let Some((path, vertex)) = self.network.stand_of(station.id) {
-                push(station.id, find(ChainPoint::Built { path, vertex }));
-            }
-        }
-        places
     }
 
     /// Checks an `AssignSchedule` as [`Session::apply`] would, without
@@ -1459,7 +1481,7 @@ impl Session {
         stops: &[usize],
         dwell_ticks: u64,
     ) -> Result<(), DispatchRefusal> {
-        self.dispatch(train, stops, dwell_ticks).map(|_| ())
+        self.way_of(train, stops, dwell_ticks).map(|_| ())
     }
 
     /// Checks a `RemoveLastBuild` as [`Session::apply`] would, without
@@ -1467,6 +1489,9 @@ impl Session {
     pub fn check_undo(&self) -> Result<(), UndoRefusal> {
         if self.network.paths().is_empty() {
             return Err(UndoRefusal::NothingToRemove);
+        }
+        if self.fleet.is_some() {
+            return self.ways_without_last().map(|_| ());
         }
         if self.route_uses_last_path() {
             return Err(UndoRefusal::TrainOnTrack {
@@ -1482,9 +1507,12 @@ impl Session {
     }
 
     /// The player's train's current path and schedule; `None` after a build
-    /// until a schedule is assigned.
+    /// until a schedule is assigned. In a game with several, this and the other
+    /// accessors of the player's train are the one's that was bought last;
+    /// [`Session::trains`] has them all.
     pub fn player_route(&self) -> Option<&(Path, Schedule)> {
-        self.player_route.as_ref()
+        let newest = self.newest().and_then(|(train, _)| train.route);
+        newest.or(self.player_route.as_ref())
     }
 
     /// After an undo that keeps a dispatched route: a point the route shares
@@ -1575,77 +1603,8 @@ impl Session {
         stops: &[usize],
         dwell_ticks: u64,
     ) -> Result<(Path, Schedule), DispatchRefusal> {
-        if train != self.player_train_id || self.player_consist.is_none() {
-            return Err(DispatchRefusal::UnknownTrain { train });
-        }
-        if stops.len() < 2 {
-            return Err(DispatchRefusal::TooFewStops { count: stops.len() });
-        }
-        let station_places = self.station_places();
-        // Every stop is looked up before the chains are compared, so a stop
-        // on no chain is refused first wherever it is in the order.
-        let places = stops
-            .iter()
-            .map(|&station| {
-                station_places
-                    .iter()
-                    .find(|place| place.station == station)
-                    .ok_or(DispatchRefusal::StopNotOnChain { station })
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        let chain_index = places[0].chain;
-        if let Some(place) = places.iter().find(|place| place.chain != chain_index) {
-            return Err(DispatchRefusal::StopsOnDifferentChains {
-                station: place.station,
-            });
-        }
-        let anchors: Vec<usize> = places.iter().map(|place| place.point).collect();
-        if let Some(index) = anchors.windows(2).position(|pair| pair[0] == pair[1]) {
-            return Err(DispatchRefusal::RepeatedStop { index: index + 1 });
-        }
-        let chain = &self.chains()[chain_index];
-        let (segment, offsets) = route_path(chain, self.network.paths(), &anchors);
-        // Two points of the chain can share a 2D position (saved pieces
-        // that differ only in the value the projection drops): a leg of
-        // length 0 between consecutive stops.
-        if let Some(index) = offsets
-            .windows(2)
-            .position(|pair| segment.cumulative[pair[1]] == segment.cumulative[pair[0]])
-        {
-            return Err(DispatchRefusal::RepeatedStop { index: index + 1 });
-        }
-        let terminal = offsets.len() - 1;
-        let label = |slot: usize| {
-            self.attachments
-                .iter()
-                .find(|attachment| attachment.slot == slot)
-                .map(|found| found.label.clone())
-                .or_else(|| {
-                    self.stations
-                        .iter()
-                        .find(|station| station.id == slot)
-                        .map(|station| station.label.clone())
-                })
-                .unwrap_or_else(|| format!("station {slot}"))
-        };
-        let schedule = Schedule::new(
-            stops
-                .iter()
-                .zip(&offsets)
-                .enumerate()
-                .map(|(index, (&slot, &point))| Stop {
-                    station: Station {
-                        slot,
-                        label: label(slot),
-                    },
-                    distance: segment.cumulative[point],
-                    dwell_ticks: if index == terminal { 0 } else { dwell_ticks },
-                })
-                .collect(),
-            segment.length(),
-        )
-        .expect("stops at increasing distances along the joined path");
-        Ok((segment, schedule))
+        self.way_of(train, stops, dwell_ticks)
+            .map(|route| route.way)
     }
 
     /// Sets the declared track site, a boot input: before any order, or
@@ -1916,8 +1875,7 @@ impl Session {
 
     /// What the player's train carries, by cargo.
     pub fn aboard(&self) -> Vec<CargoLine> {
-        let carriage = self.carriage.as_ref();
-        carriage.map_or_else(Vec::new, |carriage| carriage.aboard())
+        self.aboard_train(self.player_train_id)
     }
 
     /// What a built station has of each cargo, and what a load is worth there.
@@ -2019,7 +1977,7 @@ impl Session {
     }
 
     /// What the company's railway costs to keep for a year: a part of what
-    /// its track and stations cost to build, and its locomotive's upkeep. 0
+    /// its track and stations cost to build, and its locomotives' upkeep. 0
     /// in a sandbox.
     pub fn yearly_upkeep(&self) -> f64 {
         let Some(prices) = &self.prices else {
@@ -2037,17 +1995,18 @@ impl Session {
             .count();
         let built: f64 = self.cleared.iter().map(|build| build.paid).sum::<f64>()
             + apart as f64 * prices.station;
-        let engine = self
-            .player_consist
-            .as_ref()
-            .and_then(|consist| prices.locomotive(&consist.locomotive))
-            .map_or(0.0, |engine| engine.upkeep);
-        built * prices.upkeep_per_year + engine
+        let engines: f64 = self
+            .consists()
+            .iter()
+            .filter_map(|consist| prices.locomotive(&consist.locomotive))
+            .map(|engine| engine.upkeep)
+            .sum();
+        built * prices.upkeep_per_year + engines
     }
 
     /// What the company owns, at what it paid: the original keeps track,
-    /// stations and trains at their price, and a train that is replaced goes
-    /// from the books (`docs/evidence/company-accounts-v1.md`).
+    /// stations and trains at their price, and a train that is replaced or
+    /// retired goes from the books (`docs/evidence/company-accounts-v1.md`).
     pub fn assets(&self) -> Assets {
         let mut assets = Assets {
             cash: self.player.cash,
@@ -2070,10 +2029,11 @@ impl Session {
         assets.stations = f64::from(stations) * prices.station;
         assets.track += self.cleared.iter().map(|build| build.paid).sum::<f64>();
         assets.trains = self
-            .player_consist
-            .as_ref()
-            .and_then(|consist| prices.locomotive(&consist.locomotive))
-            .map_or(0.0, |engine| engine.price);
+            .consists()
+            .iter()
+            .filter_map(|consist| prices.locomotive(&consist.locomotive))
+            .map(|engine| engine.price)
+            .sum();
         assets
     }
 
@@ -2249,6 +2209,8 @@ impl Session {
         self.player_consist = self.consist.clone();
         self.player_train_id = 0;
         self.receipts.clear();
+        self.fleet = self.fleet.take().map(|_| Fleet::default());
+        (self.moved, self.ended) = ([0.0; 2], None);
         self.carriage = self
             .carriage
             .take()
@@ -2407,7 +2369,8 @@ impl Session {
     /// The player's train's consist: the boot one until a `BuyTrain`; `None`
     /// at a map start until one is bought.
     pub fn player_consist(&self) -> Option<&Consist> {
-        self.player_consist.as_ref()
+        let newest = self.newest().map(|(train, _)| train.consist);
+        newest.or(self.player_consist.as_ref())
     }
 
     /// The player's train's id: 0 at boot, the next after each `BuyTrain`.
@@ -2432,7 +2395,7 @@ impl Session {
 
     /// The player's current trip, if one is under way.
     pub fn player_train(&self) -> &Option<Train> {
-        &self.player_train
+        self.newest().map_or(&self.player_train, |(_, trip)| trip)
     }
 
     /// The competitor's current trip, if one is under way.
@@ -2494,6 +2457,7 @@ impl Session {
                 | SessionOrder::BuildStationOnTrack { .. }
                 | SessionOrder::BuildTracksideStation { .. }
         );
+        self.ended = None;
         match order {
             SessionOrder::SetHorizon { months } => {
                 // It must raise the months the session may run; removing a
@@ -2514,9 +2478,11 @@ impl Session {
                 self.network.record(path);
                 let paid = self.track_cost(&path.points);
                 self.player.cash -= paid;
+                self.trains_run_on();
                 // Building clears the schedule (orders-v1.md): the current
                 // trip ends and no other starts until one is assigned. The
-                // build keeps what it cleared, for `RemoveLastBuild`.
+                // build keeps what it cleared, for `RemoveLastBuild`. The
+                // trains of a game with several run on instead.
                 let aboard = self.set_goods_aside();
                 self.cleared.push(ClearedRoute {
                     paid,
@@ -2532,8 +2498,15 @@ impl Session {
                 dwell_ticks,
             } => {
                 let route = self
-                    .dispatch(train, stops, dwell_ticks)
+                    .way_of(train, stops, dwell_ticks)
                     .map_err(Refusal::Dispatch)?;
+                if self.fleet.is_some() {
+                    self.send_train(train, stops, dwell_ticks, route);
+                    self.check_connection(stops);
+                    self.log(order, false);
+                    return Ok(());
+                }
+                let route = route.way;
                 // The new trip starts at the order's tick, at the first stop,
                 // as the boot trip starts at tick 0.
                 self.player_train = self
@@ -2549,10 +2522,14 @@ impl Session {
                     self.load_goods(&train, 0, false);
                     self.player_train = Some(train);
                 }
-                self.check_connection();
+                self.check_connection(stops);
             }
             SessionOrder::RemoveLastBuild => {
                 self.check_undo().map_err(Refusal::Undo)?;
+                let ways = match self.fleet {
+                    Some(_) => Some(self.ways_without_last().map_err(Refusal::Undo)?),
+                    None => None,
+                };
                 if let Some(station) = self.network.last_station() {
                     // The last thing built is a station: it goes with its own
                     // track, or leaves the track it stands on.
@@ -2567,7 +2544,9 @@ impl Session {
                 self.network = self.network.without_last().expect("checked");
                 let cleared = self.cleared.pop().expect("one cleared route per build");
                 self.player.cash += cleared.paid;
-                if self.player_route.is_none() {
+                if let Some(ways) = ways {
+                    self.take_ways(ways);
+                } else if self.player_route.is_none() {
                     self.player_route = cleared.route;
                     self.player_train = cleared.train;
                     self.player_stops = cleared.stops;
@@ -2598,6 +2577,7 @@ impl Session {
                     .map_err(Refusal::Station)?;
                 let id = self.build_station(centre, heading);
                 self.network.record_stand(id, path, at);
+                self.trains_run_on();
                 self.pay_for_station();
             }
             SessionOrder::BuildTracksideStation { at, heading } => {
@@ -2607,6 +2587,10 @@ impl Session {
                 self.network.record_station(id, at, heading);
                 self.pay_for_station();
             }
+            SessionOrder::RetireTrain { train } => {
+                self.check_retire(train).map_err(Refusal::Retire)?;
+                self.retire_train(train);
+            }
             SessionOrder::BuyTrain {
                 ref locomotive,
                 ref cars,
@@ -2615,11 +2599,17 @@ impl Session {
                 if let Some(engine) = self.prices.as_ref().and_then(|p| p.locomotive(locomotive)) {
                     self.player.cash -= engine.price;
                 }
-                self.player_consist = Some(Consist {
+                let consist = Consist {
                     locomotive: locomotive.clone(),
                     cars: cars.clone(),
-                });
+                };
                 self.player_train_id += 1;
+                if self.fleet.is_some() {
+                    self.add_train(consist);
+                    self.log(order, false);
+                    return Ok(());
+                }
+                self.player_consist = Some(consist);
                 // The old train is retired: its trip ends without credit and
                 // its route is cleared. Nothing an earlier build kept can
                 // come back, since it was the old train's.
@@ -2638,6 +2628,13 @@ impl Session {
                 }
             }
         }
+        self.log(order, places);
+        Ok(())
+    }
+
+    /// Keeps an order that was applied. The map's rules look at one that
+    /// `places` track or a station.
+    fn log(&mut self, order: SessionOrder, places: bool) {
         self.orders.push(TimedOrder {
             at_tick: self.tick,
             order,
@@ -2646,7 +2643,6 @@ impl Session {
             let date = self.date();
             self.judge(Trigger::TrackOrStationPlaced, date);
         }
-        Ok(())
     }
 
     /// Replays `orders` over `boot`: steps to each order's `at_tick`, applies
@@ -2694,6 +2690,7 @@ impl Session {
         self.tick += 1;
         self.step_company(true);
         self.step_company(false);
+        self.step_fleet();
         // Four weeks to a month, as the original's. A period's end is judged
         // by the date that ends, its beginning by the next one.
         let of_month = self.tick % u64::from(self.rules.ticks_per_month);
@@ -2762,6 +2759,10 @@ impl Session {
     }
 
     fn step_company(&mut self, player: bool) {
+        self.moved[usize::from(!player)] = 0.0;
+        if player {
+            self.ended = None;
+        }
         let (train, next_start) = if player {
             (self.player_train.take(), self.player_next_start)
         } else {
@@ -2810,81 +2811,29 @@ impl Session {
         };
 
         let before = calls(&train);
+        let from = train.movement.distance;
         train.step();
+        self.moved[usize::from(!player)] = train.movement.distance - from;
         if player {
             self.work_stops(&train, before);
         }
         if train.finished() {
-            let ticks = train.movement.tick;
-            // A trip placed mid-route is charged for the part it ran.
-            let distance = train.movement.path.length() - train.start_distance;
-            // The train's own cars: the player's consist can be a bought one.
-            let fare = match &self.prices {
-                Some(prices) => prices.fare_per_car_unit * distance,
-                None => self.rules.company.fare_per_car_trip,
-            };
-            // Goods are paid for as they arrive, at every stop.
             let cargo = match &mut self.carriage {
                 Some(carriage) if player => Some(carriage.settle()),
                 _ => None,
             };
-            let revenue = match cargo {
-                Some(_) => 0.0,
-                None => fare * train.consist.car_count() as f64,
-            };
-            let costs = self.rules.company.cost_per_tick * ticks as f64
-                + self.rules.company.cost_per_unit * distance;
-            let company = if player {
-                &mut self.player
-            } else {
-                &mut self.competitor
-            };
-            let cash_before = company.cash;
-            if !company.credit(revenue, costs) {
+            let Some(receipt) = self.settle_trip(player, self.player_train_id, &train, cargo)
+            else {
                 return;
-            }
-            let cargo = cargo.unwrap_or_default();
-            let goods: f64 = cargo.iter().map(|line| line.dollars).sum();
-            if player {
-                let stops = &train.schedule.stops;
-                let label = |stop: Option<&Stop>| {
-                    stop.map_or_else(String::new, |s| s.station.label.clone())
-                };
-                let receipt = TripReceipt {
-                    trip: company.trips,
-                    arrived_tick: self.tick,
-                    elapsed_ticks: ticks,
-                    from: label(stops.first()),
-                    to: label(stops.last()),
-                    dwell_ticks: stops.first().map_or(0, |stop| stop.dwell_ticks),
-                    cars: train.consist.car_count(),
-                    distance,
-                    fare: revenue + goods,
-                    tick_cost: self.rules.company.cost_per_tick * ticks as f64,
-                    distance_cost: self.rules.company.cost_per_unit * distance,
-                    // As if the goods were paid for here too.
-                    cash_before: cash_before - goods,
-                    cash_after: company.cash,
-                    cargo,
-                };
-                if self.receipts.len() == RECEIPT_LIMIT {
-                    self.receipts.remove(0);
-                }
-                self.receipts.push(receipt);
-            }
-            let next = if player {
-                self.tick.saturating_add(1)
-            } else {
-                next_start
-                    .saturating_add(self.rules.policy.interval_ticks)
-                    .max(self.tick.saturating_add(1))
             };
             if player {
-                self.player_train = None;
-                self.player_next_start = next;
+                self.keep_receipt(receipt);
+                self.player_next_start = self.tick.saturating_add(1);
+                self.ended = Some(train);
             } else {
-                self.competitor_train = None;
-                self.competitor_next_start = next;
+                self.competitor_next_start = next_start
+                    .saturating_add(self.rules.policy.interval_ticks)
+                    .max(self.tick.saturating_add(1));
             }
             return;
         }
@@ -2894,6 +2843,72 @@ impl Session {
         } else {
             self.competitor_train = Some(train);
         }
+    }
+
+    /// Credits a company with a trip that has ended and says what it came to.
+    /// `cargo` is what its goods were paid, stop by stop, where it carried the
+    /// map's. `None` where the sums run out of numbers.
+    fn settle_trip(
+        &mut self,
+        player: bool,
+        id: usize,
+        train: &Train,
+        cargo: Option<Vec<CargoLine>>,
+    ) -> Option<TripReceipt> {
+        let ticks = train.movement.tick;
+        // A trip placed mid-route is charged for the part it ran.
+        let distance = train.movement.path.length() - train.start_distance;
+        // The train's own cars: the player's consist can be a bought one.
+        let fare = match &self.prices {
+            Some(prices) => prices.fare_per_car_unit * distance,
+            None => self.rules.company.fare_per_car_trip,
+        };
+        // Goods are paid for as they arrive, at every stop.
+        let revenue = match cargo {
+            Some(_) => 0.0,
+            None => fare * train.consist.car_count() as f64,
+        };
+        let costs = self.rules.company.cost_per_tick * ticks as f64
+            + self.rules.company.cost_per_unit * distance;
+        let company = if player {
+            &mut self.player
+        } else {
+            &mut self.competitor
+        };
+        let cash_before = company.cash;
+        if !company.credit(revenue, costs) {
+            return None;
+        }
+        let cargo = cargo.unwrap_or_default();
+        let goods: f64 = cargo.iter().map(|line| line.dollars).sum();
+        let stops = &train.schedule.stops;
+        let label =
+            |stop: Option<&Stop>| stop.map_or_else(String::new, |s| s.station.label.clone());
+        Some(TripReceipt {
+            train: id,
+            trip: company.trips,
+            arrived_tick: self.tick,
+            elapsed_ticks: ticks,
+            from: label(stops.first()),
+            to: label(stops.last()),
+            dwell_ticks: stops.first().map_or(0, |stop| stop.dwell_ticks),
+            cars: train.consist.car_count(),
+            distance,
+            fare: revenue + goods,
+            tick_cost: self.rules.company.cost_per_tick * ticks as f64,
+            distance_cost: self.rules.company.cost_per_unit * distance,
+            // As if the goods were paid for here too.
+            cash_before: cash_before - goods,
+            cash_after: company.cash,
+            cargo,
+        })
+    }
+
+    fn keep_receipt(&mut self, receipt: TripReceipt) {
+        if self.receipts.len() == RECEIPT_LIMIT {
+            self.receipts.remove(0);
+        }
+        self.receipts.push(receipt);
     }
 
     /// Bind the effective boot inputs. The later network and routes are
@@ -3049,6 +3064,9 @@ impl Session {
             if let Some(carriage) = &self.carriage {
                 writeln!(out, "{}", carriage.boot_line()).unwrap();
             }
+            if self.fleet.is_some() {
+                writeln!(out, "trains {TRAINS_VERSION}").unwrap();
+            }
             writeln!(out, "footprints {}", self.site.footprints.len()).unwrap();
             for footprint in &self.site.footprints {
                 let provenance = match footprint.provenance {
@@ -3130,28 +3148,7 @@ impl Session {
                     None => "none".to_string(),
                 }
             ));
-            match train {
-                Some(train) => {
-                    let (piece, position) = train.movement.position();
-                    let (next_stop, dwell_remaining) = train.schedule_progress();
-                    out.push_str(&format!(
-                        "train {} {} {:016x} {:016x} {} {} {:016x} {:016x} {:016x} {} {} {:016x}\n",
-                        label,
-                        train.movement.tick,
-                        train.movement.distance.to_bits(),
-                        train.movement.speed.to_bits(),
-                        train.movement.stopped,
-                        piece,
-                        position[0].to_bits(),
-                        position[1].to_bits(),
-                        position[2].to_bits(),
-                        next_stop,
-                        dwell_remaining,
-                        train.start_distance.to_bits(),
-                    ));
-                }
-                None => out.push_str(&format!("train {label} idle\n")),
-            }
+            write_trip(&mut out, label, train.as_ref());
         }
         out.push_str(&format!(
             "schedule {} {}\n",
@@ -3165,6 +3162,7 @@ impl Session {
         if let Some(carriage) = &self.carriage {
             writeln!(out, "freight {}", carriage.state_line(self.tick)).unwrap();
         }
+        self.write_fleet(&mut out);
         out.push_str(&format!("orders {}\n", self.orders.len()));
         for timed in &self.orders {
             out.push_str(&format!(
@@ -3180,6 +3178,31 @@ impl Session {
     pub fn state_digest(&self) -> [u8; 32] {
         rt3_kit::save::sha256(self.state_line().as_bytes())
     }
+}
+
+/// A train's line in the digest's text.
+fn write_trip(out: &mut String, label: &str, train: Option<&Train>) {
+    let Some(train) = train else {
+        out.push_str(&format!("train {label} idle\n"));
+        return;
+    };
+    let (piece, position) = train.movement.position();
+    let (next_stop, dwell_remaining) = train.schedule_progress();
+    out.push_str(&format!(
+        "train {} {} {:016x} {:016x} {} {} {:016x} {:016x} {:016x} {} {} {:016x}\n",
+        label,
+        train.movement.tick,
+        train.movement.distance.to_bits(),
+        train.movement.speed.to_bits(),
+        train.movement.stopped,
+        piece,
+        position[0].to_bits(),
+        position[1].to_bits(),
+        position[2].to_bits(),
+        next_stop,
+        dwell_remaining,
+        train.start_distance.to_bits(),
+    ));
 }
 
 /// How many stops a train has reached and how many it has left.

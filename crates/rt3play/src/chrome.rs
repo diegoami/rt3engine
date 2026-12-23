@@ -148,7 +148,9 @@ pub enum MapMove {
 enum Pane {
     Objective,
     Stations,
-    /// The active service.
+    /// The company's trains, in a game with several.
+    Trains,
+    /// The active service of the train the window is on.
     Service,
     Station,
     Track,
@@ -162,7 +164,9 @@ pub enum Control {
     /// Selects a tool (F1 to F4). Select closes the tool's pane.
     Tool(Tool),
     /// Runs or pauses the clock (P).
-    Clock { paused: bool },
+    Clock {
+        paused: bool,
+    },
     /// Runs the clock at another speed than normal.
     Speed(Speed),
     /// Shows the world in the 2D or the 3D view (V).
@@ -221,8 +225,16 @@ pub enum Control {
     LeaveTrain,
     /// Moves the train window's route map.
     Map(MapMove),
-    /// Opens the stations' list or the train's pane.
+    /// Opens the stations' list or the trains'.
     List(List),
+    /// Opens the pane of a train of the list, by its id, and goes back to the
+    /// list.
+    Train(usize),
+    AllTrains,
+    /// Asks whether to retire the train the pane is about, does it, or not.
+    Retire,
+    RetireNow,
+    KeepTrain,
     /// Goes to a station of the list, by its id.
     Station(usize),
     /// Makes the list tall, or normal again.
@@ -253,6 +265,7 @@ impl Control {
         if self != Control::Quit {
             chrome.unsaved = false;
         }
+        chrome.retiring = false;
         match self {
             Control::Tool(tool) => {
                 host.select_tool(tool);
@@ -260,8 +273,8 @@ impl Control {
                 chrome.set_tool(tool);
                 chrome.list = None;
                 // A train bought and not yet sent off is taken up again.
-                if tool == Tool::Train && host.session().player_route().is_none() {
-                    host.pick_player_train();
+                if tool == Tool::Train {
+                    host.pick_idle_train();
                 }
             }
             Control::LeaveTrain => {
@@ -273,11 +286,26 @@ impl Control {
                 host.leave_station();
                 chrome.set_tool(Tool::Select);
                 chrome.list = Some(list);
+                chrome.one_train = false;
                 (chrome.expanded, chrome.scrolled) = (false, 0);
             }
             Control::Station(id) => {
                 host.inspect_station(id);
             }
+            Control::Train(id) => {
+                chrome.one_train = host.choose_train(id);
+            }
+            Control::AllTrains => chrome.one_train = false,
+            Control::Retire => chrome.retiring = host.player_train().is_some(),
+            Control::RetireNow => {
+                if let Some(train) = host.player_train() {
+                    if host.retire_train(train).is_ok() {
+                        chrome.announce(&format!("Train {train} is retired"), now_ms);
+                    }
+                }
+                chrome.one_train = false;
+            }
+            Control::KeepTrain => {}
             Control::Expand(tall) => {
                 (chrome.expanded, chrome.scrolled) = (tall, 0);
             }
@@ -362,7 +390,16 @@ impl Control {
             Control::RemoveStop => host.remove_last_stop(),
             Control::ClearStops => host.clear_stops(),
             Control::Dispatch => {
-                let _ = host.dispatch();
+                let train = host.core().train().picked();
+                let sent = matches!(host.dispatch(), Some(Ok(())));
+                // With several the window is for the next purchase: what the
+                // one just sent does is in its pane.
+                if let Some(train) = train.filter(|_| sent && host.several_trains()) {
+                    host.select_tool(Tool::Select);
+                    chrome.set_tool(Tool::Select);
+                    host.choose_train(train);
+                    (chrome.list, chrome.one_train) = (Some(List::Trains), true);
+                }
             }
             Control::FocusTrain => {
                 let _ = host.focus_train();
@@ -574,6 +611,7 @@ pub struct Shown {
     banner: Option<String>,
     tool: Tool,
     list: (Option<List>, bool, usize),
+    train: [bool; 2],
     offers: Vec<(usize, String)>,
     railway: Railway,
     map: routes::MapView,
@@ -642,6 +680,10 @@ pub struct Chrome {
     list: Option<List>,
     expanded: bool,
     scrolled: usize,
+    /// Whether the pane is about one train of several, not the list of them,
+    /// and whether it asks if that one is to be retired.
+    one_train: bool,
+    retiring: bool,
     map: routes::MapView,
 }
 
@@ -697,6 +739,8 @@ impl Chrome {
             list: None,
             expanded: false,
             scrolled: 0,
+            one_train: false,
+            retiring: false,
             map: routes::MapView::default(),
         }
     }
@@ -875,6 +919,7 @@ impl Chrome {
         }
         placed.extend(self.start());
         placed.extend(self.go_on());
+        placed.extend(self.retire_buttons());
         placed.extend(self.train_controls());
         let strip = places::STRIP
             .into_iter()
@@ -923,6 +968,8 @@ impl Chrome {
             Some(vec![Control::Start])
         } else if self.result_rect().is_some_and(|rect| rect.contains(x, y)) {
             Some(vec![Control::Continue])
+        } else if self.retire_rect().is_some_and(|rect| rect.contains(x, y)) {
+            Some(vec![Control::RetireNow, Control::KeepTrain])
         } else if self.train_rect().is_some_and(|rect| rect.contains(x, y)) {
             Some(
                 self.train_controls()
@@ -993,7 +1040,7 @@ impl Chrome {
 
     /// The tab of the list's expand or reduce button.
     fn expand_tab(&self) -> Option<Rect> {
-        if self.showing() != Pane::Stations {
+        if !matches!(self.showing(), Pane::Stations | Pane::Trains) {
             return None;
         }
         let button = self.bound(Control::Expand(!self.expanded), (0, 0))?.rect;
@@ -1006,9 +1053,9 @@ impl Chrome {
         })
     }
 
-    /// Whether the station list stands at its full height.
+    /// Whether a list stands at its full height.
     fn tall(&self) -> bool {
-        self.expanded && self.showing() == Pane::Stations
+        self.expanded && matches!(self.showing(), Pane::Stations | Pane::Trains)
     }
 
     /// What the activity pane shows now. A train with a route shows its
@@ -1017,11 +1064,15 @@ impl Chrome {
         match (self.tool, self.list) {
             (Tool::Station, _) => Pane::Station,
             (Tool::Track, _) => Pane::Track,
+            (Tool::Train, _) if self.railway.several => Pane::Draft,
             (Tool::Train, _) if !self.railway.route.is_empty() && !self.railway.drafting => {
                 Pane::Service
             }
             (Tool::Train, _) => Pane::Draft,
             (Tool::Select, Some(List::Stations)) => Pane::Stations,
+            (Tool::Select, Some(List::Trains)) if self.railway.several && !self.one_train => {
+                Pane::Trains
+            }
             (Tool::Select, Some(List::Trains)) => Pane::Service,
             (Tool::Select, None) => Pane::Objective,
         }
@@ -1044,9 +1095,17 @@ impl Chrome {
         self.list.filter(|_| self.tool == Tool::Select)
     }
 
-    /// The rows of the station list: where each starts, for the stations
+    /// How many rows the list in the pane has.
+    fn listed(&self) -> usize {
+        match self.showing() {
+            Pane::Trains => self.railway.trains.len(),
+            _ => self.railway.stations.len(),
+        }
+    }
+
+    /// The rows of the list of stations or trains: where each starts, for those
     /// that fit from the first one shown.
-    fn station_rows(&self) -> Vec<(usize, Rect)> {
+    fn list_rows(&self) -> Vec<(usize, Rect)> {
         let room = if self.tall() {
             self.of_place(&places::TALL)
         } else {
@@ -1055,9 +1114,9 @@ impl Chrome {
         let line = self.skin.line(&self.board, Face::Body);
         let (h, gap) = (2 * line + self.art(6.0), self.art(4.0));
         let count = ((room.h - gap) / (h + gap)).max(1) as usize;
-        let last = self.railway.stations.len().saturating_sub(count);
+        let last = self.listed().saturating_sub(count);
         let first = self.scrolled.min(last);
-        (first..self.railway.stations.len())
+        (first..self.listed())
             .take(count)
             .enumerate()
             .map(|(row, index)| {
@@ -1073,8 +1132,8 @@ impl Chrome {
     }
 
     fn scroll(&mut self, rows: i32) {
-        let shown = self.station_rows();
-        let last = self.railway.stations.len().saturating_sub(shown.len());
+        let shown = self.list_rows();
+        let last = self.listed().saturating_sub(shown.len());
         let first = shown.first().map_or(0, |(index, _)| *index);
         self.scrolled = first.saturating_add_signed(rows as isize).min(last);
     }
@@ -1127,6 +1186,7 @@ impl Chrome {
             banner: self.banner().map(str::to_string),
             tool: self.tool,
             list: (self.list, self.expanded, self.scrolled),
+            train: [self.one_train, self.retiring],
             offers: self.offers.clone(),
             railway: self.railway.clone(),
             map: self.map,
@@ -1239,6 +1299,27 @@ impl Chrome {
     fn go_on(&self) -> Option<Placed> {
         self.result_rect()
             .map(|sheet| self.sheet_button(sheet, Control::Continue))
+    }
+
+    /// The question whether to retire a train, while it is asked.
+    pub fn retire_rect(&self) -> Option<Rect> {
+        (self.retiring && self.showing() == Pane::Service).then(|| self.sheet(110.0))
+    }
+
+    /// Its two answers, side by side over the sheet's lower edge.
+    fn retire_buttons(&self) -> Vec<Placed> {
+        let Some(sheet) = self.retire_rect() else {
+            return Vec::new();
+        };
+        let aside = self.art(105.0);
+        [(Control::RetireNow, -aside), (Control::KeepTrain, aside)]
+            .into_iter()
+            .map(|(control, by)| {
+                let mut placed = self.sheet_button(sheet, control);
+                placed.rect.x += by;
+                placed
+            })
+            .collect()
     }
 
     /// The selected tool, which chooses the pane's controls.
@@ -1372,17 +1453,20 @@ impl Chrome {
         };
         match self.showing() {
             Pane::Objective | Pane::Draft => Vec::new(),
-            Pane::Stations => {
+            list @ (Pane::Stations | Pane::Trains) => {
                 let mut placed =
                     bound(&[Control::Tool(Tool::Select), Control::Expand(!self.expanded)]);
-                let rows = self.station_rows();
+                let rows = self.list_rows();
                 let (first, last) = (rows.first().copied(), rows.last().copied());
                 placed.extend(rows.iter().map(|(index, rect)| Placed {
-                    control: Control::Station(self.railway.stations[*index].id),
+                    control: match list {
+                        Pane::Trains => Control::Train(self.railway.trains[*index].id),
+                        _ => Control::Station(self.railway.stations[*index].id),
+                    },
                     rect: *rect,
                     label: String::new(),
                 }));
-                if rows.len() < self.railway.stations.len() {
+                if rows.len() < self.listed() {
                     if let (Some((_, first)), Some((_, last))) = (first, last) {
                         let (w, h) = (self.art(40.0), self.art(48.0));
                         let x = first.right() + self.art(8.0);
@@ -1443,7 +1527,12 @@ impl Chrome {
                 if !self.railway.route.is_empty() {
                     placed.extend(self.row(row(0), &[Control::FocusTrain, Control::Follow]));
                 }
-                placed.extend(self.row(row(1), &[Control::PickTrain]));
+                if self.railway.several {
+                    placed.extend(self.row(row(1), &[Control::PickTrain, Control::Retire]));
+                    placed.extend(self.row(row(2), &[Control::AllTrains]));
+                } else {
+                    placed.extend(self.row(row(1), &[Control::PickTrain]));
+                }
                 placed
             }
         }

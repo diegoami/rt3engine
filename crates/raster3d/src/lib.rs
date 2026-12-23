@@ -44,7 +44,9 @@ pub use track::{
     RAIL_WIDTH, SLEEPER_HALF_LENGTH, SLEEPER_SPACING, SLEEPER_WIDTH, STATION_REACH, STRIP_PIXELS,
 };
 
-use client_core::scene::{fixed_point, FixedPoint, Scene, CELL_UNITS, FIXED_PER_UNIT};
+use client_core::scene::{
+    fixed_point, FixedPoint, Scene, TerrainLayer, CELL_UNITS, FIXED_PER_UNIT,
+};
 use client_core::view::{ViewState, ZoomLevel};
 use raster2d::palette;
 
@@ -194,13 +196,53 @@ impl Camera3 {
 /// walls, then track, footprints and trains, each as solid faces against a
 /// depth buffer.
 pub fn render(scene: &Scene, camera: &Camera3) -> Frame {
+    backdrop(scene, camera).frame
+}
+
+/// A scene as drawn, with how deep each pixel of it lies, so that more can be
+/// drawn into it.
+#[derive(Debug, Clone)]
+pub struct Backdrop {
+    pub frame: Frame,
+    depth: Vec<i64>,
+}
+
+/// [`render`], keeping the depths.
+pub fn backdrop(scene: &Scene, camera: &Camera3) -> Backdrop {
     let mut frame = Frame::new(camera.width, camera.height, palette::BACKGROUND);
     let mut depth = vec![i64::MAX; (camera.width * camera.height) as usize];
     mesh::draw(
         &mut raster::Target {
             frame: &mut frame,
             depth: &mut depth,
+            sieve: false,
         },
+        scene,
+        camera,
+    );
+    Backdrop { frame, depth }
+}
+
+/// Draws the trains and models of `scene` into a copy of `behind`, the same
+/// view of the rest over `terrain`: what moves, without drawing again what
+/// stands still.
+pub fn render_over(
+    behind: &Backdrop,
+    terrain: Option<&TerrainLayer>,
+    scene: &Scene,
+    camera: &Camera3,
+) -> Frame {
+    let Backdrop {
+        mut frame,
+        mut depth,
+    } = behind.clone();
+    mesh::draw_over(
+        &mut raster::Target {
+            frame: &mut frame,
+            depth: &mut depth,
+            sieve: false,
+        },
+        terrain,
         scene,
         camera,
     );
