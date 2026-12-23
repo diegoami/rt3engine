@@ -127,6 +127,14 @@ pub(crate) fn refusal(refusal: &Refusal) -> Words {
             "Track and stations a train needs stay.",
         ),
         Refusal::Buy(BuyRefusal::TooExpensive(_)) => ("You cannot pay for the train", EARN),
+        Refusal::Buy(BuyRefusal::NotOnSale) => (
+            "That locomotive is not on sale",
+            "Choose one from the list.",
+        ),
+        Refusal::Buy(BuyRefusal::NoElectricTrack) => (
+            "It needs electric track",
+            "Choose a steam or diesel locomotive.",
+        ),
         Refusal::Buy(_) => ("That train cannot be bought", ""),
         Refusal::Access(reason) => return access(reason),
         Refusal::Industry(reason) => return industry(reason),

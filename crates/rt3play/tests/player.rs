@@ -79,11 +79,12 @@ fn two_scenarios_end_as_the_record_says() {
     };
     assert!(gold(canada.outcome), "{}", canada.outcome.describe());
     println!("{} {:?}", canada.outcome.describe(), canada.years.last());
-    assert_eq!(canada.outcome.describe(), "gold in September 1907");
-    // What the window sells, and nothing else.
+    assert_eq!(canada.outcome.describe(), "gold in May 1911");
+    // What the window sold in 1893 and after, and never a *Planet*.
     for timed in canada.orders() {
         if let SessionOrder::BuyTrain { locomotive, cars } = &timed.order {
-            assert_eq!((locomotive.as_str(), cars.len()), ("Planet Loco", 4));
+            assert_ne!(locomotive, "Planet Loco");
+            assert_eq!(cars.len(), 4);
         }
     }
     assert!(canada.session.industries_owned() > 10);

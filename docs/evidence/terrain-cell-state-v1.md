@@ -154,8 +154,8 @@ track and stations is its own test on this word (`FUN_00449980`,
 ## What stays open
 
 - The second byte (`+0x1659`), the ground-17 value and the layer names; the
-  three arrays and the block objects read after the state words; and tree
-  placement.
+  three arrays read after the state words. (How many trees a cell has, in the block objects
+  behind them, is read since #394: [locomotives-on-sale-v1.md](locomotives-on-sale-v1.md).)
 - The two compact formats (`0x2d49`, `0x2d50`), unused by any shipped map.
 - Whether a river cell is the bit-9 flag alone: it needs the editor drawing
   or a save with a known river.

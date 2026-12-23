@@ -168,6 +168,12 @@ Loader: Ghidra `0x00461f10` (with legacy `version < 2005` handling).
 Values are era-ordered (Adler 1835: 31 mph / 8 power / $1.3k; 242.A1:
 95 mph / 175 / $22k).
 
+Known since #394: the first float is the top speed; the words at 63 and 75 are floats, the price and the
+upkeep for a year; the word at 67 is the power (0 steam, 1 diesel, 2 electric); the bytes at
+79 to 81 say North America, Europe, the rest of the world. In the `.car`
+the words at 258 and 264 are the first and last year
+([locomotives-on-sale-v1.md](locomotives-on-sale-v1.md)).
+
 ### `EngineTypes/*.car` — 145 files, 272 bytes each, version 1002
 
 ```text

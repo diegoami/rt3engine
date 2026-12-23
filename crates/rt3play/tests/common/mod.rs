@@ -338,6 +338,16 @@ impl Installed {
         height: u32,
         costs: bool,
     ) -> Option<Window> {
+        Installed::open_map(dir, "Go West!", (width, height), costs)
+    }
+
+    /// A new game of any map of the installation.
+    pub fn open_map(
+        dir: &std::path::Path,
+        map: &str,
+        (width, height): (u32, u32),
+        costs: bool,
+    ) -> Option<Window> {
         let home = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from)?;
         let (checkpoint, log) = (dir.join("session.json"), dir.join("orders.jsonl"));
         let _ = std::fs::remove_file(&checkpoint);
@@ -348,7 +358,7 @@ impl Installed {
             path: Some(home),
             json: false,
             action: rt3ctl::session_cmd::Action::InitMap {
-                map: "Go West!".to_string(),
+                map: map.to_string(),
                 months: 400,
                 seed: 7,
                 costs,

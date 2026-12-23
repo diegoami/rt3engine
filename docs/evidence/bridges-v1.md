@@ -29,6 +29,10 @@ for its price and its refusal, by the draft's preview, by the views.
   the ground on either side. Grades and trains use these heights.
 - **Route** takes a bridge where there is no way over land, or where it is cheaper.
 
+**Since #394** new games of every scenario but *Go West!* pay for the pieces of a bridge's deck,
+$4,500 and $18,000 each on Easy, and for its ramps as banks of earth
+([locomotives-on-sale-v1.md](locomotives-on-sale-v1.md)). Route then weighs its steps by their price.
+
 ## A game's version
 
 New games from a map have `boot.bridges: 1` and the table of open water in their

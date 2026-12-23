@@ -88,8 +88,8 @@ Usage:
     Track: click points; click a station point or your track, or double
       click, to finish a path; Enter finishes, Esc cancels the draft.
       L lays a route between the objective towns' stations in the window.
-    Train: B buys a train like yours (the first one: a Planet Loco and
-      two Boxcars); 1-9 add the nth offered stop; Backspace removes the
+    Train: B buys a train like yours, or with the locomotive chosen in the
+      window (the first one in Go West!: a Planet Loco and two Boxcars); 1-9 add the nth offered stop; Backspace removes the
       last stop; D dispatches. A dispatch leaves no draft: Pick takes
       the train again for a new schedule.
     S saves now; closing the window saves.

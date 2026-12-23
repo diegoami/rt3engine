@@ -85,6 +85,23 @@ pub struct IndustryCard {
     pub question: Vec<String>,
 }
 
+/// A locomotive on sale.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EngineView {
+    /// The catalogue's name, which an order uses, and the one it is shown by.
+    pub name: String,
+    pub title: String,
+    /// What it costs, in a game with costs, and whether the company can pay that
+    /// now.
+    pub price: Option<String>,
+    pub payable: bool,
+    /// What there is to know before it is bought: its price, its upkeep and its
+    /// speed.
+    pub facts: Vec<String>,
+    /// The next purchase is one of these.
+    pub chosen: bool,
+}
+
 /// The railway as the window shows it.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Railway {
@@ -101,6 +118,9 @@ pub struct Railway {
     pub consist: String,
     /// What such a train costs, in a game with costs.
     pub price: Option<String>,
+    /// The locomotives on sale, the newest first, while the train window buys.
+    /// Empty in a game that sells one kind.
+    pub engines: Vec<EngineView>,
     /// The draft of a new schedule: whether one is open, its stops in
     /// order, and what a dispatch would be refused for.
     pub drafting: bool,

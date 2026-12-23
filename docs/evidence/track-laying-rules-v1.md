@@ -90,6 +90,11 @@ passes, the bridge rule below), not a run of the original.
 
 ### Against the engine's $70 a unit
 
+**Correction (2026-12-23, #394):** a new rail lies 4.5 over the ground, so a level piece
+costs $1,162, not $1,000: $35 a unit, $31 at the easy level. The trees are now read
+too, and the model of the engine's new games comes within 0 to 3 % of what four files record
+([locomotives-on-sale-v1.md](locomotives-on-sale-v1.md)). The rest of this part stands as written.
+
 Flat ground without trees is **$30 a unit** ($27 for a human at the easy
 level). What was really paid for single plain ground pieces averages $54 and
 $56 a unit in the two saves and $72 to $108 in five maps. So $70 is a fair mean
@@ -235,7 +240,8 @@ The old track is not changed.
 - A price per unit cannot reproduce the original's; the formula needs only
   what the engine already has, trees excepted.
 
-Whether to adopt any of this is the owner's decision.
+Whether to adopt any of this is the owner's decision. **Decided 2026-12-23, "Use original
+numbers":** the price is adopted in new games beside *Go West!* (#394); the rest is not.
 
 ## Open
 

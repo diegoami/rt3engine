@@ -304,7 +304,9 @@ impl Player {
                 if self.services.iter().filter(fed).count() >= 2 {
                     continue;
                 }
-                let price = self.price()[0];
+                // What the dearest locomotive on sale costs: each plan has its own.
+                let price = self.offers.iter().map(|offer| offer.price);
+                let price = price.fold(0.0, f64::max);
                 let plans = self.plans(self.spare().min(price * 1.5), Some(&cargo), None);
                 let bring = plans
                     .into_iter()

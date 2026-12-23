@@ -24,6 +24,9 @@ const PAN_SHARE: f64 = 0.25;
 /// The least ground the fitted map shows across, in world units.
 const LEAST_GROUND: f64 = 4_000.0;
 
+/// The height of a row of the locomotives on sale, in pixels of the art.
+const ENGINE_ROW: f64 = 38.0;
+
 const TRACK: Rgb = [250, 244, 214];
 const MARK: Rgb = [250, 250, 246];
 const CHOSEN: Rgb = [196, 226, 150];
@@ -199,6 +202,7 @@ impl Chrome {
                 });
             }
         }
+        placed.extend(self.engine_controls());
         // The chooser: the same stations by name, under the locomotive.
         let list = self.in_train_window(&places::ENGINES);
         let step = self.skin.line(&self.board, Face::Body);
@@ -213,6 +217,70 @@ impl Chrome {
                 ..offer
             }));
             y += h + gap;
+        }
+        placed
+    }
+
+    /// How many of the locomotives on sale show at a time, and the page.
+    fn engine_shelf(&self) -> (usize, usize) {
+        let engines = &self.railway.engines;
+        let list = self.in_train_window(&places::ENGINES);
+        let head = self.skin.line(&self.board, Face::Body) + self.art(12.0);
+        let rows = ((list.h - head) / self.art(ENGINE_ROW)).max(2) as usize;
+        if engines.len() <= rows {
+            return (rows, 0);
+        }
+        // The last row turns the page.
+        let rows = rows - 1;
+        let chosen = engines.iter().position(|engine| engine.chosen);
+        let page = self.engine_page.unwrap_or(chosen.unwrap_or(0) / rows);
+        (rows, page % engines.len().div_ceil(rows))
+    }
+
+    /// Shows the next of the locomotives on sale.
+    pub(super) fn turn_engines(&mut self) {
+        let (_, page) = self.engine_shelf();
+        self.engine_page = Some(page + 1);
+    }
+
+    /// The locomotives on sale, a row each, where the stations are later.
+    fn engine_controls(&self) -> Vec<Placed> {
+        let engines = &self.railway.engines;
+        if engines.is_empty() || self.railway.drafting {
+            return Vec::new();
+        }
+        let list = self.in_train_window(&places::ENGINES);
+        let pad = self.art(8.0);
+        let h = self.art(ENGINE_ROW);
+        let top = list.y + self.skin.line(&self.board, Face::Body) + self.art(12.0);
+        let (rows, page) = self.engine_shelf();
+        let row = |nth: usize| Rect {
+            x: list.x + pad,
+            y: top + nth as i64 * h,
+            w: list.w - 2 * pad,
+            h: h - 1,
+        };
+        let shown = (page * rows..engines.len()).take(rows);
+        let mut placed: Vec<Placed> = shown
+            .enumerate()
+            .map(|(nth, index)| Placed {
+                control: Control::Engine(index),
+                rect: row(nth),
+                // The row writes its own words.
+                label: engines[index].title.clone(),
+            })
+            .collect();
+        if engines.len() > rows {
+            let rect = row(rows);
+            placed.push(Placed {
+                control: Control::MoreEngines,
+                rect: Rect {
+                    x: rect.right() - rect.w / 2,
+                    w: rect.w / 2,
+                    ..rect
+                },
+                label: places::label(Control::MoreEngines).to_string(),
+            });
         }
         placed
     }
@@ -248,7 +316,19 @@ impl Chrome {
         let owned = railway
             .owned
             .filter(|_| railway.drafting || !railway.several);
-        if let Some(price) = railway.price.as_ref().filter(|_| owned.is_none()) {
+        let chosen = railway.engines.iter().find(|engine| engine.chosen);
+        if let Some(engine) = chosen.filter(|_| owned.is_none()) {
+            let ink = if engine.payable {
+                paint::INK
+            } else {
+                paint::REFUSED
+            };
+            // The first is the price, where there is one.
+            lines.extend(engine.facts.iter().enumerate().map(|(index, fact)| {
+                let ink = if index == 0 { ink } else { paint::INK };
+                (fact.clone(), ink)
+            }));
+        } else if let Some(price) = railway.price.as_ref().filter(|_| owned.is_none()) {
             lines.push((price.clone(), paint::INK));
         }
         lines.push((
@@ -274,14 +354,15 @@ impl Chrome {
         } else {
             "Add a stop here or on the map:"
         };
-        self.paragraphs(
-            frame,
-            engines,
-            &[
+        let head = if railway.engines.is_empty() || railway.drafting {
+            vec![
                 (railway.consist.clone(), paint::INK),
                 (heading.to_string(), paint::MUTED),
-            ],
-        );
+            ]
+        } else {
+            vec![("Choose a locomotive:".to_string(), paint::MUTED)]
+        };
+        self.paragraphs(frame, engines, &head);
         let draft: Vec<(String, Rgb)> = if railway.draft.is_empty() {
             vec![("No stops yet".to_string(), paint::MUTED)]
         } else {

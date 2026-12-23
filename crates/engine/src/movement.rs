@@ -375,7 +375,9 @@ impl Movement {
 
     /// The distance and the speed a tick later, with a declared stop at `limit`.
     pub fn next_until(&self, limit: f64) -> (f64, f64) {
-        let limit = limit.clamp(self.distance, self.path.length());
+        // A way that was found again after a build can be shorter than the train's
+        // place on it by the last bits of a sum. The train is then at its end.
+        let limit = limit.min(self.path.length()).max(self.distance);
         let remaining = limit - self.distance;
         let braking = self.speed * self.speed / (2.0 * ACCELERATION);
         let target = if remaining <= braking {

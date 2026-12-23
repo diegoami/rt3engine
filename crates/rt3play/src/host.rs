@@ -35,6 +35,7 @@ use client_core::view::ViewState;
 use client_core::{ClientCore, Tool, WorldPoint, STATION_HEADING_STEP_DEGREES};
 use engine::carriage::Goods;
 use engine::industry::IndustryRefusal;
+use engine::market;
 use engine::session::{
     Place, Refusal as SessionRefusal, Session, SessionOrder, StationPlace, TimedOrder, TrainStatus,
 };
@@ -45,12 +46,14 @@ use engine::track::{
 };
 
 use engine::schedule::Consist;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
 use crate::clock::Speed;
 use crate::goal::{self, Goal};
-use crate::railway::{CargoSheet, Railway, RightsView, StationView, StopView, TrainView};
+use crate::railway::{
+    CargoSheet, EngineView, Railway, RightsView, StationView, StopView, TrainView,
+};
 use crate::skin::Skin;
 use crate::{
     assets::{Assets, VehicleModel},
@@ -264,6 +267,10 @@ pub struct SessionHost {
     /// What the player does with industry, and the clicks that are for it.
     dealing: works::Dealing,
     works_clicks: ClickRecogniser,
+    /// The locomotive the player chose for the next purchase, by its catalogue
+    /// name, and those that were on sale in the month they were looked at last.
+    engine: Option<String>,
+    sold: Option<(u32, BTreeSet<String>)>,
 }
 
 /// What stands still in the view, drawn, and what it was drawn for.
@@ -444,11 +451,19 @@ fn train_state(train: &TrainStatus) -> String {
 /// The train the one-key buy gives a session that has none (a map start):
 /// the catalogue's *Planet* locomotive with two boxcars, by catalogue names,
 /// so the 3D view draws the original's models (declared). Where a train carries
-/// goods it has four cars, the most the original's new trains take.
+/// goods it has four cars, the most the original's new trains take. In a game that
+/// sells the locomotives of the date it is a sensible one of those
+/// ([`market::sensible`]).
 pub fn first_train(session: &Session) -> Consist {
     let cars = if session.has_freight() { 4 } else { 2 };
+    let offers = session.on_sale().unwrap_or_default();
+    let cash = match session.prices() {
+        Some(_) => session.player().cash,
+        None => f64::INFINITY,
+    };
+    let engine = market::sensible(&offers, cash).map(|offer| offer.name.clone());
     Consist {
-        locomotive: "Planet Loco".to_string(),
+        locomotive: engine.unwrap_or_else(|| "Planet Loco".to_string()),
         cars: vec!["Boxcar".to_string(); cars],
     }
 }
@@ -524,6 +539,8 @@ impl SessionHost {
             borders,
             dealing: works::Dealing::default(),
             works_clicks: ClickRecogniser::default(),
+            engine: None,
+            sold: None,
         };
         host.read_industries();
         host
@@ -1287,9 +1304,95 @@ impl SessionHost {
     /// The confirm button of S11 with the player's current consist: buys
     /// another train like the one the player has (the host's one-key buy).
     pub fn buy_like_player(&mut self) -> Option<Result<(), ActionError>> {
-        // A map start has no train to copy: the declared first train.
-        let consist = self.consist();
+        let consist = self.next_train();
         self.buy(&consist.locomotive, &consist.cars)
+    }
+
+    /// What the next purchase is made of: like the train the window is on, or the
+    /// first train of a map start, which has none to copy. Where locomotives come
+    /// and go it has the one the player chose, then that train's, then a sensible
+    /// one, the first of these that is on sale.
+    fn next_train(&self) -> Consist {
+        let like = self.consist();
+        let Some(offers) = self.session.on_sale() else {
+            return like;
+        };
+        let sold = |name: &String| offers.iter().any(|offer| offer.name == *name);
+        let own = self.train().map(|_| like.locomotive.clone());
+        let chosen = self.engine.clone().filter(sold).or(own.filter(sold));
+        Consist {
+            locomotive: chosen.unwrap_or_else(|| first_train(&self.session).locomotive),
+            ..like
+        }
+    }
+
+    /// Chooses the locomotive of the next purchase, by its catalogue name.
+    pub fn choose_engine(&mut self, name: &str) {
+        self.engine = Some(name.to_string());
+    }
+
+    /// What a locomotive is called in the window.
+    fn engine_title(&self, name: &str) -> String {
+        let models = self.session.market().map(|market| market.models.iter());
+        let named = models.and_then(|mut models| models.find(|model| model.name == name));
+        named.map_or_else(|| name.to_string(), |model| model.title.clone())
+    }
+
+    /// The locomotives on sale as the train window lists them.
+    fn engine_views(&self) -> Vec<EngineView> {
+        if !self.buying() {
+            return Vec::new();
+        }
+        let chosen = self.next_train().locomotive;
+        let cash = self.session.player().cash;
+        let costs = self.session.prices().is_some();
+        let offers = self.session.on_sale().unwrap_or_default().into_iter();
+        let view = |offer: market::Offer| {
+            let speed = format!("Top speed {:.0} miles an hour.", offer.top_speed);
+            let facts = if costs {
+                vec![
+                    format!("It costs {}.", money(offer.price)),
+                    format!("It takes {} a year to keep.", money(offer.upkeep)),
+                    speed,
+                ]
+            } else {
+                vec![speed]
+            };
+            EngineView {
+                chosen: offer.name == chosen,
+                name: offer.name,
+                title: offer.title,
+                price: costs.then(|| money(offer.price)),
+                payable: !costs || offer.price <= cash,
+                facts,
+            }
+        };
+        offers.map(view).collect()
+    }
+
+    /// The locomotives that came on sale since this was asked last, in words for a
+    /// banner. The first time there is nothing new.
+    pub fn new_engines(&mut self) -> Option<String> {
+        let month = self.session.month();
+        if self.sold.as_ref().is_some_and(|(asked, _)| *asked == month) {
+            return None;
+        }
+        let offers = self.session.on_sale()?;
+        let costs = self.session.prices().is_some();
+        let known = self.sold.take();
+        let fresh: Vec<String> = offers
+            .iter()
+            .filter(|offer| {
+                let known = known.as_ref();
+                known.is_some_and(|(_, known)| !known.contains(&offer.name))
+            })
+            .map(|offer| match costs {
+                true => format!("{}, {}", offer.title, money(offer.price)),
+                false => offer.title.clone(),
+            })
+            .collect();
+        self.sold = Some((month, offers.into_iter().map(|offer| offer.name).collect()));
+        (!fresh.is_empty()).then(|| format!("New locomotive: {}", fresh.join("; ")))
     }
 
     /// What a train like the one the window is on is made of.
@@ -1821,7 +1924,7 @@ impl SessionHost {
                 });
             }
         }
-        let consist = self.consist();
+        let consist = self.shown_train();
         let tool = self.core.train();
         let blocked = tool.picked().and_then(|train| {
             session
@@ -1870,10 +1973,15 @@ impl SessionHost {
             trains: self.train_views(),
             owned: self.player_train(),
             worth: self.train().and_then(|train| {
-                let engine = session.prices()?.locomotive(&train.consist.locomotive)?;
-                Some(money(engine.price))
+                session.prices()?;
+                Some(money(session.paid_for(train.id)?))
             }),
-            consist: format!("{} with {} cars", consist.locomotive, consist.cars.len()),
+            consist: format!(
+                "{} with {} cars",
+                self.engine_title(&consist.locomotive),
+                consist.cars.len()
+            ),
+            engines: self.engine_views(),
             price: session.prices().and_then(|prices| {
                 let engine = prices.locomotive(&consist.locomotive)?;
                 Some(format!(
@@ -2468,6 +2576,16 @@ impl SessionHost {
         self.train().map(|train| train.id)
     }
 
+    /// What the Train tool and the trains' pane are about: the next purchase where
+    /// the tool buys, else the train the window is on.
+    fn shown_train(&self) -> Consist {
+        if self.core.tool() == Tool::Train && self.buying() {
+            self.next_train()
+        } else {
+            self.consist()
+        }
+    }
+
     /// Whether the train window buys: a game with several trains always takes
     /// another, one with one only the first.
     fn buying(&self) -> bool {
@@ -2615,10 +2733,10 @@ impl SessionHost {
                 ..Activity::default()
             },
             Tool::Train => {
-                let consist = self.consist();
+                let consist = self.shown_train();
                 let mut lines = vec![format!(
                     "{} with {} cars",
-                    consist.locomotive,
+                    self.engine_title(&consist.locomotive),
                     consist.cars.len()
                 )];
                 let picked = self.core.train().picked();
@@ -2674,6 +2792,13 @@ impl SessionHost {
                     notice: None,
                     next,
                     cost: match (self.buying(), self.session.prices()) {
+                        (true, Some(_)) if self.session.market().is_some() => {
+                            let offers = self.session.on_sale().unwrap_or_default();
+                            let mut offers = offers.into_iter();
+                            offers
+                                .find(|offer| offer.name == consist.locomotive)
+                                .map(|offer| money(offer.price))
+                        }
                         (true, Some(prices)) => prices
                             .locomotive(&consist.locomotive)
                             .map(|engine| money(engine.price)),

@@ -232,6 +232,10 @@ impl Chrome {
             Control::Station(id) => self.inspected == Some(id),
             Control::Train(id) => self.railway.owned == Some(id),
             Control::OtherBuildings => self.railway.siting,
+            Control::Engine(index) => {
+                let engines = &self.railway.engines;
+                engines.get(index).is_some_and(|engine| engine.chosen)
+            }
             _ => false,
         };
         Look {
@@ -297,6 +301,10 @@ impl Chrome {
         }
         if let Control::PickIndustry(index) = placed.control {
             self.draw_industry_row(frame, index, r, look);
+            return;
+        }
+        if let Control::Engine(index) = placed.control {
+            self.draw_engine_row(frame, index, r, look);
             return;
         }
         if let Control::Focus(index) = placed.control {
@@ -639,6 +647,32 @@ impl Chrome {
             format!("{}; {}", crate::host::capital(&train.load), train.earned),
         ];
         self.draw_row(frame, r, look, words);
+    }
+
+    /// One locomotive on sale: its name and its price, the chosen one marked.
+    fn draw_engine_row(&self, frame: &mut Frame, index: usize, r: Rect, look: Look) {
+        let Some(engine) = self.railway.engines.get(index) else {
+            return;
+        };
+        if look.active {
+            wash(frame, r, CHOSEN_EDGE, 90);
+            edge(frame, r, CHOSEN_EDGE);
+        } else if look.hovered {
+            wash(frame, r, CHOSEN_EDGE, 30);
+        }
+        let ink = if look.active { NOTE } else { INK };
+        let pad = self.art(12.0);
+        let y = r.y + (r.h - self.skin.line(&self.board, Face::Body)) / 2;
+        let price = engine.price.clone().unwrap_or_default();
+        let w = self.skin.width(&self.board, Face::Body, &price);
+        let right = r.right() - pad - w;
+        let mut write = |words: &str, x: i64, ink: Rgb, limit: i64| {
+            self.skin
+                .write(frame, &self.board, Face::Body, words, (x, y), ink, limit);
+        };
+        write(&engine.title, r.x + pad, ink, right - pad);
+        let ink = if engine.payable { ink } else { REFUSED };
+        write(&price, right, ink, r.right());
     }
 
     /// A row of a list: its name over what there is to say of it.

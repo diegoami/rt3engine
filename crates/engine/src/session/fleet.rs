@@ -220,6 +220,8 @@ enum State {
 struct Owned {
     id: usize,
     consist: Consist,
+    /// What was paid for it.
+    paid: f64,
     /// Its stops as they were ordered, and how long it stands at each.
     stops: Option<(Vec<usize>, u64)>,
     /// The way through them and back to the first.
@@ -373,6 +375,15 @@ impl Fleet {
         } else {
             SAME_PLACE
         }
+    }
+
+    /// What the company paid for its trains.
+    pub fn paid(&self) -> f64 {
+        self.trains.iter().map(|train| train.paid).sum()
+    }
+
+    pub fn paid_for(&self, id: usize) -> Option<f64> {
+        self.position(id).map(|index| self.trains[index].paid)
     }
 
     fn position(&self, id: usize) -> Option<usize> {
@@ -854,12 +865,13 @@ impl Session {
         Ok(route)
     }
 
-    pub(super) fn add_train(&mut self, consist: Consist) {
+    pub(super) fn add_train(&mut self, consist: Consist, paid: f64) {
         let id = self.player_train_id;
         if let Some(fleet) = &mut self.fleet {
             fleet.trains.push(Owned {
                 id,
                 consist,
+                paid,
                 stops: None,
                 route: None,
                 trip: None,
@@ -1088,6 +1100,9 @@ impl Session {
                     write!(out, " {stop}").unwrap();
                 }
                 write!(out, " {dwell}").unwrap();
+            }
+            if self.trade.is_some() {
+                write!(out, " paid {:x}", train.paid.to_bits()).unwrap();
             }
             writeln!(out, " {:?}", train.state).unwrap();
             write_trip(out, &format!("{}", train.id), train.trip.as_ref());

@@ -125,6 +125,9 @@ the first connection between two built stations (M10 C5) are in
 
 The prices of a game with costs, the sandbox without them, and the basis of each
 number: [costs-v1.md](costs-v1.md).
+Which locomotives are on sale and when, read from the executable, the original's price of
+track in new games, the trees of a map, and the owner's decision for both:
+[locomotives-on-sale-v1.md](locomotives-on-sale-v1.md).
 Laying track with a drag, and its curves: [ui-track-drag-v1.md](ui-track-drag-v1.md).
 Branches, loops and the way trains take: [track-branches-v1.md](track-branches-v1.md).
 The removal of the grade refusal, the declared route search and its result

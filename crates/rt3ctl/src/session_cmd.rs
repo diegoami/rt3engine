@@ -68,7 +68,7 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 18] = [
+const BOOT_FIELDS: [&str; 19] = [
     "save",
     "save_sha256",
     "map",
@@ -80,6 +80,7 @@ const BOOT_FIELDS: [&str; 18] = [
     "trains",
     "territories",
     "industry",
+    "market",
     "months",
     "seed",
     "stations",
@@ -612,7 +613,8 @@ enum BootSource {
     /// With `bridges`, track over water is a bridge, and with `freight` trains
     /// carry the map's. With `trains` a purchase adds a train, and with
     /// `territories` the company builds where it has the rights. With `industry`
-    /// it can own the map's and build its own.
+    /// it can own the map's and build its own; with `market` it pays the original's
+    /// prices and buys the locomotives of the date.
     Map {
         name: String,
         sha256: String,
@@ -623,6 +625,7 @@ enum BootSource {
         trains: Option<u32>,
         territories: bool,
         industry: bool,
+        market: bool,
     },
 }
 
@@ -704,6 +707,7 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
             trains,
             territories,
             industry,
+            market,
         } => {
             value["boot"]["map"] = json!(name);
             value["boot"]["map_sha256"] = json!(sha256);
@@ -734,6 +738,10 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
             // Absent where nobody owns an industry.
             if *industry {
                 value["boot"]["industry"] = json!(engine::industry::INDUSTRY_VERSION);
+            }
+            // Absent where track is $70 a unit and every locomotive is sold.
+            if *market {
+                value["boot"]["market"] = json!(engine::market::MARKET_VERSION);
             }
         }
     }
@@ -916,11 +924,12 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 "trains",
                 "territories",
                 "industry",
+                "market",
             ];
             if map_only.iter().any(|field| boot.contains_key(*field)) {
                 return Err(corrupt(format!(
                     "{what} has a map digest, costs, rules, bridges, freight, trains, \
-                     territories or industry and no map"
+                     territories, industry or a market and no map"
                 )));
             }
             BootSource::Save {
@@ -974,6 +983,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 .is_some(),
                 industry: versioned("industry", u64::from(engine::industry::INDUSTRY_VERSION))?
                     .is_some(),
+                market: versioned("market", u64::from(engine::market::MARKET_VERSION))?.is_some(),
             }
         }
         _ => {
@@ -1783,6 +1793,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
             trains,
             territories,
             industry,
+            market,
         } => {
             let bytes = read_map(&root, name)?;
             let digest = digest_hex(&bytes);
@@ -1806,6 +1817,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
                     trains: *trains,
                     territories: *territories,
                     industry: *industry,
+                    market: *market,
                 },
             )
             .map_err(|failure| match failure {
@@ -2039,6 +2051,7 @@ fn new_map_game(
             trains: whole.then_some(engine::session::TRAINS_VERSION),
             territories: whole,
             industry: whole,
+            market: whole,
         },
         inputs: BootInputs {
             months,

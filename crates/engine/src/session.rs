@@ -24,6 +24,7 @@ use crate::company::{Company, CompanyRules, CompetitorPolicy};
 use crate::economy::{CargoState, Economy, ModelRules};
 use crate::freight::Unhashed;
 use crate::industry::IndustryRefusal;
+use crate::market::{Dealings, Effects, Market, Offer};
 use crate::movement::Path;
 use crate::orders::clean_name;
 use crate::prices::{afford, Funds, Prices, Shortfall};
@@ -354,6 +355,10 @@ pub struct Session {
     /// the map's freight: a boot input and the state that follows. `None` where
     /// nobody can own any.
     industry: Option<Box<Industry>>,
+    /// The original's prices and the locomotives on sale, in a game that has them:
+    /// a boot input and what the scenario's events make of it. `None` where track
+    /// has one price a unit and every locomotive is sold.
+    trade: Option<Box<Dealings>>,
     /// How far the player's one train and the competitor's came in the last
     /// tick, and the player's trip that ended in it: views for a client that
     /// draws between the ticks. Not in the digest.
@@ -1062,6 +1067,11 @@ pub enum BuyRefusal {
     NoPrice,
     /// The company cannot pay for the train.
     TooExpensive(Shortfall),
+    /// The locomotive is not sold at this date, or not on this map. Only in a game
+    /// with a market, as the next.
+    NotOnSale,
+    /// It needs electric track, and no track here is.
+    NoElectricTrack,
 }
 
 impl BuyRefusal {
@@ -1072,6 +1082,8 @@ impl BuyRefusal {
             BuyRefusal::BadCarName { .. } => "BadCarName",
             BuyRefusal::NoPrice => "NoPrice",
             BuyRefusal::TooExpensive(_) => "TrainTooExpensive",
+            BuyRefusal::NotOnSale => "NotOnSale",
+            BuyRefusal::NoElectricTrack => "NoElectricTrack",
         }
     }
 }
@@ -1259,6 +1271,7 @@ impl Session {
             fleet: None,
             land: None,
             industry: None,
+            trade: None,
             moved: [0.0; 2],
             ended: None,
         })
@@ -1326,6 +1339,7 @@ impl Session {
             fleet: None,
             land: None,
             industry: None,
+            trade: None,
             moved: [0.0; 2],
             ended: None,
         })
@@ -1490,6 +1504,9 @@ impl Session {
         if let Some(land) = &mut self.land {
             land.access = land.map.at_the_founding();
         }
+        if let Some(trade) = &mut self.trade {
+            trade.effects = Effects::default();
+        }
         let date = self.date();
         for trigger in [Trigger::ScenarioStart, Trigger::CompanyStarted] {
             self.judge(trigger, date);
@@ -1499,7 +1516,8 @@ impl Session {
     /// Evaluates the rules of a moment, whose date is `date`. Of what an event
     /// changes beyond the rules' own variables, the right to a territory is
     /// given or taken once the moment is over (`0x00431b20`, effect 3), in a game
-    /// that has territories. The rest is not applied yet.
+    /// that has territories, and what it does to the market in a game that has one.
+    /// The rest is not applied yet.
     fn judge(&mut self, trigger: Trigger, date: Option<ScenarioDate>) {
         if self.outcome != Outcome::Pending {
             return;
@@ -1538,6 +1556,11 @@ impl Session {
                 if let Some(held) = held.and_then(|id| land.access.get_mut(id)) {
                     *held = change.value != 0;
                 }
+            }
+        }
+        if let Some(trade) = &mut self.trade {
+            for change in fired.iter().flat_map(|event| &event.changes) {
+                trade.effects.take(change);
             }
         }
         self.outcome = match state.verdict() {
@@ -1935,6 +1958,54 @@ impl Session {
                 .zip(self.date())
                 .map(|(open, date)| (open, date.year)),
             rights: self.rights(),
+            pieces: self
+                .trade
+                .as_ref()
+                .map(|trade| (trade.effects.of_track(), &trade.market.trees)),
+        }
+    }
+
+    /// Makes the session a game with the original's prices of track and with the
+    /// locomotives of the date ([`crate::market`]), a boot input: on a map start,
+    /// before any order, or `None`.
+    pub fn with_market(mut self, market: Market) -> Option<Session> {
+        self.start?;
+        if !self.orders.is_empty() || self.tick != 0 {
+            return None;
+        }
+        self.trade = Some(Box::new(Dealings {
+            market: Arc::new(market),
+            effects: Effects::default(),
+        }));
+        self.boot_digest.take();
+        if self.scenario.is_some() {
+            // An event of the founding can change it.
+            self.outcome = Outcome::Pending;
+            self.start_rules();
+        }
+        Some(self)
+    }
+
+    /// The locomotives on sale now, the newest first; `None` in a game that sells
+    /// all of them at any time. In a sandbox they have prices too, which nobody
+    /// pays.
+    pub fn on_sale(&self) -> Option<Vec<Offer>> {
+        let (trade, date) = (self.trade.as_ref()?, self.date()?);
+        Some(trade.market.on_sale(date.year, date.month, &trade.effects))
+    }
+
+    /// The types of locomotive the installation has, in a game with a market.
+    pub fn market(&self) -> Option<&Market> {
+        self.trade.as_ref().map(|trade| &*trade.market)
+    }
+
+    /// Roughly what a unit of track costs: on level ground, where that is not the
+    /// same everywhere. 0 in a sandbox.
+    pub fn track_per_unit(&self) -> f64 {
+        match (&self.prices, &self.trade) {
+            (None, _) => 0.0,
+            (Some(_), Some(trade)) => trade.effects.of_track().level_per_unit(),
+            (Some(prices), None) => prices.track_per_unit,
         }
     }
 
@@ -2290,15 +2361,41 @@ impl Session {
         self.prices.as_ref()
     }
 
-    /// Checks a `BuyTrain` as [`Session::apply`] would: the names, then the
-    /// price.
+    /// Checks a `BuyTrain` as [`Session::apply`] would: the names, whether the
+    /// locomotive is on sale, then the price.
     pub fn check_buy(&self, locomotive: &str, cars: &[String]) -> Result<(), BuyRefusal> {
+        self.price_of(locomotive, cars).map(|_| ())
+    }
+
+    /// What a train costs that may be bought now; 0 in a sandbox.
+    fn price_of(&self, locomotive: &str, cars: &[String]) -> Result<f64, BuyRefusal> {
         check_purchase(locomotive, cars)?;
-        let Some(prices) = &self.prices else {
-            return Ok(());
+        let offered = match self.on_sale() {
+            None => None,
+            Some(offers) => {
+                let found = offers.into_iter().find(|offer| offer.name == locomotive);
+                let electric = self
+                    .market()
+                    .is_some_and(|market| market.is_electric(locomotive));
+                Some(found.ok_or(if electric {
+                    BuyRefusal::NoElectricTrack
+                } else {
+                    BuyRefusal::NotOnSale
+                })?)
+            }
         };
-        let engine = prices.locomotive(locomotive).ok_or(BuyRefusal::NoPrice)?;
-        afford(engine.price, self.player.cash).map_err(BuyRefusal::TooExpensive)
+        let Some(prices) = &self.prices else {
+            return Ok(0.0);
+        };
+        let price = match offered {
+            Some(offer) => offer.price,
+            None => {
+                let engine = prices.locomotive(locomotive);
+                engine.ok_or(BuyRefusal::NoPrice)?.price
+            }
+        };
+        afford(price, self.player.cash).map_err(BuyRefusal::TooExpensive)?;
+        Ok(price)
     }
 
     /// What the company's railway costs to keep for a year: a part of what
@@ -2354,13 +2451,28 @@ impl Session {
         assets.industry = self.industry_value();
         assets.stations = f64::from(stations) * prices.station;
         assets.track += self.cleared.iter().map(|build| build.paid).sum::<f64>();
-        assets.trains = self
-            .consists()
-            .iter()
-            .filter_map(|consist| prices.locomotive(&consist.locomotive))
-            .map(|engine| engine.price)
-            .sum();
+        assets.trains = match &self.fleet {
+            Some(fleet) => fleet.paid(),
+            None => self
+                .consists()
+                .iter()
+                .filter_map(|consist| prices.locomotive(&consist.locomotive))
+                .map(|engine| engine.price)
+                .sum(),
+        };
         assets
+    }
+
+    /// What one of the company's trains stands in the books for: what was paid for
+    /// it. `None` in a sandbox and for no such train.
+    pub fn paid_for(&self, train: usize) -> Option<f64> {
+        let prices = self.prices.as_ref()?;
+        if let Some(fleet) = &self.fleet {
+            return fleet.paid_for(train);
+        }
+        let consist = self.player_consist.as_ref();
+        let engine = prices.locomotive(&consist?.locomotive)?;
+        (train == self.player_train_id).then_some(engine.price)
     }
 
     /// The track topology the applied paths built.
@@ -2949,17 +3061,15 @@ impl Session {
                 ref locomotive,
                 ref cars,
             } => {
-                self.check_buy(locomotive, cars).map_err(Refusal::Buy)?;
-                if let Some(engine) = self.prices.as_ref().and_then(|p| p.locomotive(locomotive)) {
-                    self.player.cash -= engine.price;
-                }
+                let paid = self.price_of(locomotive, cars).map_err(Refusal::Buy)?;
+                self.player.cash -= paid;
                 let consist = Consist {
                     locomotive: locomotive.clone(),
                     cars: cars.clone(),
                 };
                 self.player_train_id += 1;
                 if self.fleet.is_some() {
-                    self.add_train(consist);
+                    self.add_train(consist, paid);
                     self.log(order, false);
                     return Ok(());
                 }
@@ -3431,6 +3541,9 @@ impl Session {
             if let Some(rules) = self.industry_rules() {
                 writeln!(out, "industry {}", rules.canonical()).unwrap();
             }
+            if let Some(trade) = &self.trade {
+                out.push_str(&trade.market.canonical());
+            }
             writeln!(out, "footprints {}", self.site.footprints.len()).unwrap();
             for footprint in &self.site.footprints {
                 let provenance = match footprint.provenance {
@@ -3545,6 +3658,9 @@ impl Session {
             out.push('\n');
         }
         self.write_industry(&mut out);
+        if let Some(trade) = &self.trade {
+            out.push_str(&trade.effects.canonical());
+        }
         out.push_str(&format!("orders {}\n", self.orders.len()));
         out.push_str(&self.orders_text);
         match goods {

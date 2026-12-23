@@ -38,7 +38,10 @@ use crate::world::{BridgeModels, BuildingModels};
 /// The archive of models, and the archives of textures, under an
 /// installation's `Data/3D`.
 const MODELS: &str = "Data/3D/rt3_3DPF.PK4";
-const TEXTURES: [&str; 2] = ["rt3_DDSF.PK4", "rt3_DDSW.PK4"];
+const TEXTURES: [&str; 3] = ["rt3_DDSF.PK4", "rt3_DDSW.PK4", EXPANSION];
+/// The models and textures of what was added later, eight locomotives among them
+/// (`docs/evidence/locomotives-on-sale-v1.md`).
+const EXPANSION: &str = "rt3_Expansion.PK4";
 
 /// The archive of the models that are no building and no vehicle, and the
 /// family of the texture its bridges are drawn from: the one whose parts their
@@ -89,8 +92,8 @@ impl VehicleModel {
 /// The archives under an installation, with their entries by lower-case
 /// name.
 struct Archives {
-    models: Pk4Archive,
-    model_index: HashMap<String, usize>,
+    /// The archives of models with their entries, in the order they are searched.
+    models: Vec<(Pk4Archive, HashMap<String, usize>)>,
     textures: Vec<Pk4Archive>,
     /// Every entry's name, lower case, in every archive of `Data/3D`: what
     /// the executable's tests of a name ask.
@@ -103,6 +106,13 @@ impl Archives {
         let model_index = by_name(&models);
         let mut textures = Vec::new();
         let mut names: HashSet<String> = model_index.keys().cloned().collect();
+        let mut models = vec![(models, model_index)];
+        // An installation without it draws all others.
+        let later = Pk4Archive::open(&root.join("Data").join("3D").join(EXPANSION));
+        models.extend(later.ok().map(|later| {
+            let index = by_name(&later);
+            (later, index)
+        }));
         for archive in std::fs::read_dir(root.join("Data").join("3D")).ok()? {
             let path = archive.ok()?.path();
             let is_texture = path
@@ -127,7 +137,6 @@ impl Archives {
         }
         Some(Archives {
             models,
-            model_index,
             textures,
             names,
         })
@@ -138,10 +147,13 @@ impl Archives {
         self.names.contains(&name.to_ascii_lowercase())
     }
 
-    /// The entry of the model archive, when there is one.
+    /// The entry of the first model archive that has it.
     fn model(&self, name: &str) -> Option<three_dp::Model> {
-        let index = *self.model_index.get(&name.to_ascii_lowercase())?;
-        let bytes = self.models.read(&self.models.entries()[index]).ok()?;
+        let name = name.to_ascii_lowercase();
+        let mut archives = self.models.iter();
+        let (archive, index) =
+            archives.find_map(|(archive, index)| Some((archive, *index.get(&name)?)))?;
+        let bytes = archive.read(&archive.entries()[index]).ok()?;
         three_dp::read(&bytes).ok()
     }
 
@@ -360,6 +372,14 @@ impl Assets {
                 .or_else(|| self.archives.first_mesh(&format!("{id}_Boggie{n}.3dp")))?;
             meshes.push(found);
         }
+        // A vehicle's front is the lesser end of its own axis: there are the
+        // chimneys and noses of the locomotives, and the greater end is where the
+        // tender goes. The view has the front ahead, so each is turned about.
+        for mesh in &mut meshes {
+            for position in &mut mesh.positions {
+                *position = [-position[0], -position[1], position[2]];
+            }
+        }
         let model = Rc::new(merged(&meshes, self.archives.texture(&family)?)?);
         let lowest = model
             .bounds()
@@ -369,7 +389,7 @@ impl Assets {
             .archives
             .model(&vehicle::point_model(id, "LengthPoint"))
             .and_then(|model| vehicle::points(&model))
-            .map(|(front, rear)| (f64::from(front), f64::from(rear)));
+            .map(|(greater, lesser)| (f64::from(-lesser), f64::from(-greater)));
         let mut own = VehicleModel {
             model,
             lowest,

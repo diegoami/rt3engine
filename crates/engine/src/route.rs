@@ -14,7 +14,9 @@
 //! - a segment crosses no building or station footprint;
 //! - the grade is no rule, but it costs: a segment costs its length times
 //!   `1 + 20 × grade`, so the search prefers gentle ground and takes steep
-//!   ground only where the way round is long;
+//!   ground only where the way round is long. In a game with the original's prices
+//!   ([`crate::pieces`]) a segment costs about its price instead, which rises
+//!   with its climb, with the slope across it and with trees;
 //! - in a game with bridges ([`crate::bridge`]) a segment may also run
 //!   straight over water, from the last vertex before it to the first after
 //!   it. There its water costs as much more than track as its price does. A
@@ -29,6 +31,7 @@ use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
 
 use crate::bridge::{self, bridges};
+use crate::pieces::{self, Factors};
 use crate::prices::{Funds, TRACK_PER_UNIT};
 use crate::track::{
     distance, segment_crosses_polygon, steepest_grade, turn_degrees, validate_prefix, Footprint,
@@ -292,6 +295,12 @@ impl TrackWorld for Open<'_> {
     fn funds(&self) -> Option<Funds> {
         self.0.funds()
     }
+    fn piece_factors(&self) -> Option<Factors> {
+        self.0.piece_factors()
+    }
+    fn trees(&self, at: WorldPoint) -> u8 {
+        self.0.trees(at)
+    }
 }
 
 /// Whether a short segment touches a cell without rights. The session asks at
@@ -306,8 +315,16 @@ fn closed(world: &dyn TrackWorld, a: WorldPoint, b: WorldPoint) -> bool {
 }
 
 /// The price of track where the game has none, too: a sandbox takes the same
-/// ways.
+/// ways. With the original's prices it is that of level ground, less than which no
+/// step of the search costs.
 fn rates(world: &dyn TrackWorld) -> Funds {
+    if let Some(factors) = world.piece_factors() {
+        return Funds {
+            cash: 0.0,
+            station: 0.0,
+            track_per_unit: factors.level_per_unit(),
+        };
+    }
     world
         .funds()
         .filter(|funds| funds.track_per_unit > 0.0)
@@ -402,6 +419,8 @@ fn search(
         };
     }
     let Known { steps, far, .. } = known;
+    let rates = rates(world);
+    let by_piece = world.piece_factors().is_some();
     let step_cost = |here: WorldPoint, next: WorldPoint| {
         let middle = [(here[0] + next[0]) / 2.0, (here[1] + next[1]) / 2.0];
         if !world.inside_map(next)
@@ -414,14 +433,16 @@ fn search(
         if closed(world, here, next) {
             return f64::INFINITY;
         }
-        distance(here, next) * (1.0 + GRADE_COST * steepest_grade(here, next, world))
+        match world.piece_factors() {
+            Some(factors) => pieces::roughly(here, next, &factors, world) / rates.track_per_unit,
+            None => distance(here, next) * (1.0 + GRADE_COST * steepest_grade(here, next, world)),
+        }
     };
     let too_early = world
         .bridge_year()
         .is_some_and(|year| year < bridge::SUSPENSION_YEAR);
     // A segment straight on in direction `e` to the first vertex past the
     // water, and what it costs.
-    let rates = rates(world);
     let crossing = |i: i64, j: i64, e: usize| -> Option<(i64, f64)> {
         let (di, dj) = DIRECTIONS[e];
         let inside = |k: i64| {
@@ -453,8 +474,14 @@ fn search(
         }
         let segment = [vertex(i, j), there(far)];
         bridge::check(&segment, world).ok()?;
-        let climb = (world.height(segment[1]) - world.height(segment[0])).abs();
-        let price = bridge::cost(&segment, &rates, world);
+        // The original's price has the climb in it.
+        let (climb, price) = match world.piece_factors() {
+            Some(factors) => (0.0, pieces::roughly_over(&segment, &factors, world)),
+            None => (
+                (world.height(segment[1]) - world.height(segment[0])).abs(),
+                bridge::cost(&segment, &rates, world),
+            ),
+        };
         Some((far, price / rates.track_per_unit + GRADE_COST * climb))
     };
     let mut finish: Option<usize> = None;
@@ -496,10 +523,15 @@ fn search(
                 continue;
             }
             let edge = index(i, j, e);
-            let known = &mut steps[edge];
-            if known.is_nan() {
-                *known = step_cost(here, next);
+            if steps[edge].is_nan() {
+                let cost = step_cost(here, next);
+                steps[edge] = cost;
+                // The original's price is the same both ways.
+                if by_piece && cost.is_finite() {
+                    steps[index(ni, nj, (e + 4) % 8)] = cost;
+                }
             }
+            let known = &mut steps[edge];
             let (mut ni, mut nj, mut cost) = (ni, nj, *known);
             match over {
                 Over::Land { longest } => {

@@ -62,7 +62,7 @@ open.
 ## What was reached in play
 
 **By a script, not by a person** ([scenario-plays-v1.md](evidence/scenario-plays-v1.md#with-industry-393), #387
-and #393): in the games the launcher starts, with costs, 25 of the 26 offered scenarios that have
+and #393): in the games of that version, with costs, 25 of the 26 offered scenarios that had
 goods ended with a medal.
 
 | Came to | Scenarios |
@@ -72,6 +72,12 @@ goods ended with a medal.
 | bronze, the best there is in this version | Britain, British Isles, Germany, Mississippi Valley, Orient Express, Tex-Mex |
 | less than the best | Chicago to New York, East Coast USA (silver), Japan Trembles, Pacific NW, South East Australia (bronze) |
 | nothing | War Effort: its map forbids building of any kind and gives its goods in a mode of its own, which is not built |
+
+**Since #394** these games also have the original's track price and locomotives. The table above is of industry
+alone; now 22 of 25 end with a medal: *Spanish Mainline* and *East Coast USA* come one medal lower, and
+*Pacific NW*, *Orient Express* and *South East Australia* are lost with seed 7
+([the present version](evidence/scenario-plays-v1.md#the-present-version-industry-and-the-originals-prices)).
+*South East Australia* waits for choices: its answer gives it its locomotives.
 
 What would open most now is **personal money and shares** (10b-6): twelve scenarios' better medals ask
 for it, *Texas Tea*'s gold among them. **Choices** (10b-1) keep *Coast to Coast* shut.
@@ -140,7 +146,8 @@ saves passing.
 
 - Decided 2026-12-23: *Go West!*'s years and its connection are the original's (#388); see
   [m10-objective-v1.md](evidence/m10-objective-v1.md).
-- Whether track is priced by the original's formula in place of $70 a unit
-  ([track-laying-rules-v1.md](evidence/track-laying-rules-v1.md)).
+- Decided 2026-12-23, "Use original numbers": track has the original's price and the window sells
+  the locomotives of the date, in new games beside *Go West!* (#394); see
+  [locomotives-on-sale-v1.md](evidence/locomotives-on-sale-v1.md).
 - Whether known slips of the original's price tables are copied
   ([freight-movement-v1.md](evidence/freight-movement-v1.md)).
