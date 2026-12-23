@@ -198,7 +198,12 @@ impl Industry {
             )));
         }
         let mut rules = Vec::with_capacity(body / RULE);
-        for (i, rule) in d[HEADER..HEADER + body].chunks_exact(RULE).enumerate() {
+        for (i, rule) in d[HEADER..HEADER + body]
+            .as_chunks::<RULE>()
+            .0
+            .iter()
+            .enumerate()
+        {
             rules.push(Rule::parse(rule).map_err(|e| fail(format!("rule {i}: {e}")))?);
         }
         let t = &d[HEADER + body..];
