@@ -316,7 +316,7 @@ pub(crate) fn grade_colour(grade: GradeBand) -> Rgb {
 /// The terrain mesh's block size in cells: one cell from the Game zoom in,
 /// larger blocks at the far zooms, so a block is at least [`BLOCK_PIXELS`]
 /// pixels on a side wherever that is reached within [`MAX_BLOCK_CELLS`].
-fn block_step(camera: &Camera3) -> usize {
+pub(crate) fn block_step(camera: &Camera3) -> usize {
     let mut step = 1;
     while step < MAX_BLOCK_CELLS && (camera.px_per_cell() * step as i64) < BLOCK_PIXELS {
         step *= 2;
