@@ -40,7 +40,7 @@ use crate::boot_cmd::{
 };
 use crate::durable::{
     lock_pair_no_follow, lock_path, pair_command, parent_directory, publish_new,
-    refuse_inside_installation, replace_file, same_file_path, shell_quote, sync_existing,
+    refuse_inside_installation, replace_file, same_file_path, shell_quote, sync_existing, Lock,
     WriteFailure,
 };
 use crate::sim_cmd::file_label;
@@ -2086,7 +2086,7 @@ fn resume_current(command: &SessionCommand) -> Result<(Session, Vec<u8>, Checkpo
 /// Takes the pair's locks, after refusing a checkpoint or log path that is
 /// one of the lock files' own paths: opening that lock would create or touch
 /// the data file before anything is read.
-fn lock_session(command: &SessionCommand) -> Result<Vec<fs::File>, Refusal> {
+fn lock_session(command: &SessionCommand) -> Result<Vec<Lock>, Refusal> {
     let locks = [lock_path(&command.checkpoint), lock_path(&command.log)];
     for data in [&command.checkpoint, &command.log] {
         if locks.iter().any(|lock| same_file_path(data, lock)) {
@@ -2737,7 +2737,7 @@ pub struct SessionStore {
     /// Set when the pair's locks were released and another program took
     /// them: this store writes nothing more.
     lost_lock: bool,
-    _locks: Vec<fs::File>,
+    _locks: Vec<Lock>,
 }
 
 /// A session loaded from its pair.
