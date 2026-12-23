@@ -50,7 +50,6 @@ pub struct Offer {
     pub unjudged: &'static str,
 }
 
-const BRIDGE: &str = "Gold and silver need a bridge: not built yet";
 const GOLD: &str = "Gold cannot be won in this version";
 const GOLD_AND_SILVER: &str = "Only bronze can be won in this version";
 
@@ -59,7 +58,7 @@ const GOLD_AND_SILVER: &str = "Only bronze can be won in this version";
 pub const OFFERS: [Offer; 15] = [
     offer(SCENARIO, ""),
     offer("Eastern Canada", ""),
-    offer("Italy", BRIDGE),
+    offer("Italy", ""),
     offer("Rhodes Unfinished", ""),
     offer("Crossing the Alps", GOLD),
     offer("Central Pacific", GOLD),

@@ -32,7 +32,7 @@ use rt3_kit::sparse::SparseBlobCollection;
 use serde_json::{json, Map, Value};
 
 use crate::boot_cmd::{
-    has_own_rules, parse_named, start_map_session, start_session, BootInputs, StartFailure,
+    has_own_rules, parse_named, start_map_session, start_session, BootInputs, MapGame, StartFailure,
 };
 use crate::durable::{
     lock_pair_no_follow, lock_path, pair_command, parent_directory, publish_new,
@@ -66,13 +66,14 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 13] = [
+const BOOT_FIELDS: [&str; 14] = [
     "save",
     "save_sha256",
     "map",
     "map_sha256",
     "costs",
     "rules",
+    "bridges",
     "months",
     "seed",
     "stations",
@@ -589,11 +590,13 @@ enum BootSource {
     /// A map of the installation (`maps/<name>.gmp`), by name and SHA-256.
     /// `costs` makes it a game with costs instead of a sandbox, and `rules`
     /// one judged by the map's own rules, with the facts of that version.
+    /// With `bridges`, track over water is a bridge.
     Map {
         name: String,
         sha256: String,
         costs: bool,
         rules: Option<u32>,
+        bridges: bool,
     },
 }
 
@@ -670,6 +673,7 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
             sha256,
             costs,
             rules,
+            bridges,
         } => {
             value["boot"]["map"] = json!(name);
             value["boot"]["map_sha256"] = json!(sha256);
@@ -680,6 +684,10 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
             // Absent in every map start made before there were any.
             if let Some(version) = rules {
                 value["boot"]["rules"] = json!(version);
+            }
+            // Absent where track lies on the water, as it did before.
+            if *bridges {
+                value["boot"]["bridges"] = json!(engine::bridge::BRIDGES_VERSION);
             }
         }
     }
@@ -853,12 +861,12 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                     save.display()
                 )));
             }
-            if ["map_sha256", "costs", "rules"]
+            if ["map_sha256", "costs", "rules", "bridges"]
                 .iter()
                 .any(|field| boot.contains_key(*field))
             {
                 return Err(corrupt(format!(
-                    "{what} has a map digest, costs or rules and no map"
+                    "{what} has a map digest, costs, rules or bridges and no map"
                 )));
             }
             BootSource::Save {
@@ -900,6 +908,8 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 sha256: digest_field(boot, "map_sha256", what)?,
                 costs,
                 rules,
+                bridges: versioned("bridges", u64::from(engine::bridge::BRIDGES_VERSION))?
+                    .is_some(),
             }
         }
         _ => {
@@ -1607,6 +1617,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
             sha256,
             costs,
             rules,
+            bridges,
         } => {
             let bytes = read_map(&root, name)?;
             let digest = digest_hex(&bytes);
@@ -1622,8 +1633,11 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
                 &bytes,
                 recorded.inputs.months,
                 recorded.inputs.seed,
-                *costs,
-                *rules,
+                MapGame {
+                    costs: *costs,
+                    rules: *rules,
+                    bridges: *bridges,
+                },
             )
             .map_err(|failure| match failure {
                 StartFailure::MapNotInstalled(message) => Refusal::InstallMissing(message),
@@ -1829,6 +1843,7 @@ fn init_map(
             sha256: digest_hex(&bytes),
             costs,
             rules: has_own_rules(&bytes).then_some(engine::session::RULES_VERSION),
+            bridges: true,
         },
         inputs: BootInputs {
             months,
@@ -2097,10 +2112,15 @@ pub fn route_order(session: &Session, from: usize, to: usize) -> Result<SessionO
     });
     // With none that would do, the nearest pair's: the session says why not.
     let path = found.or(refused).ok_or_else(|| {
-        format!(
-            "route: no route from station {from} to station {to} over the map's land (the \
-             search keeps out of water and off buildings)"
-        )
+        let year = engine::track::TrackWorld::bridge_year(&world);
+        let ways = match year {
+            None => "over the map's land (the search keeps out of water and off buildings)",
+            Some(year) if year < engine::bridge::SUSPENSION_YEAR => {
+                "over land or a river (open water is bridged from 1895)"
+            }
+            Some(_) => "over land or by bridge",
+        };
+        format!("route: no route from station {from} to station {to} {ways}")
     })?;
     Ok(SessionOrder::BuildTrackPath(path))
 }

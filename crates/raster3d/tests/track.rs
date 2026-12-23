@@ -60,6 +60,7 @@ fn path(points: Vec<[f64; 2]>) -> PlayerPathInput {
         path: 0,
         points,
         grades: Vec::new(),
+        raised: Vec::new(),
     }
 }
 

@@ -43,6 +43,8 @@ pub mod palette {
     pub const PLAYER_TRACK: Rgb = [196, 64, 40];
     /// The grade bands of a player path (`engine::track::grade_band`): up to
     /// the easy grade, up to the declared maximum, above it.
+    /// The sides of a bridge, beside its track.
+    pub const BRIDGE: Rgb = [244, 228, 196];
     pub const GRADE_GREEN: Rgb = [40, 176, 72];
     pub const GRADE_YELLOW: Rgb = [232, 200, 32];
     pub const GRADE_RED: Rgb = [208, 40, 32];
@@ -554,6 +556,30 @@ fn grade_style(grade: GradeBand) -> (Rgb, i64) {
     }
 }
 
+/// Draws the casing of a bridge along its line: a little wider than its band,
+/// and never under five pixels.
+fn casing(frame: &mut Frame, camera: &Camera, line: &[FixedPoint]) {
+    let pixel = CELL_UNITS * FIXED_PER_UNIT / camera.px_per_cell;
+    let half = (9 * FIXED_PER_UNIT).max(5 * pixel / 2);
+    for pair in line.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
+        let length = (dx * dx + dz * dz).isqrt();
+        if length == 0 {
+            continue;
+        }
+        let side = [-dz * half / length, dx * half / length];
+        let quad = [
+            [a[0] + side[0], a[1] + side[1]],
+            [b[0] + side[0], b[1] + side[1]],
+            [b[0] - side[0], b[1] - side[1]],
+            [a[0] - side[0], a[1] - side[1]],
+        ];
+        let quad = quad.map(|point| camera.project(point));
+        fill_quad(frame, quad, &solid(palette::BRIDGE));
+    }
+}
+
 fn draw_item(frame: &mut Frame, camera: &Camera, rules: DrawRules, item: &Item) {
     let project = |points: &[FixedPoint]| -> Vec<[i64; 2]> {
         points.iter().map(|point| camera.project(*point)).collect()
@@ -573,6 +599,7 @@ fn draw_item(frame: &mut Frame, camera: &Camera, rules: DrawRules, item: &Item) 
             centre,
             band,
             grades,
+            raised,
             ..
         } => {
             // Declared style: a hatched band under a centre line; the line
@@ -602,6 +629,16 @@ fn draw_item(frame: &mut Frame, camera: &Camera, rules: DrawRules, item: &Item) 
             } else {
                 for pair in points.windows(2) {
                     line(frame, pair[0], pair[1], palette::PLAYER_TRACK, &|_| true);
+                }
+            }
+            // A bridge has a pale casing, and on it the band of a level deck.
+            for bridge in raised.iter().filter(|one| one.bridge.is_some()) {
+                let deck: Vec<FixedPoint> =
+                    bridge.points.iter().map(|[x, _, z]| [*x, *z]).collect();
+                casing(frame, camera, &deck);
+                let colour = grade_style(GradeBand::Green).0;
+                for pair in project(&deck).windows(2) {
+                    line(frame, pair[0], pair[1], colour, &|_| true);
                 }
             }
         }

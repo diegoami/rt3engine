@@ -1,0 +1,456 @@
+//! Bridges over water (#377): where a path leaves the ground, what carries it
+//! there and how high its rails lie.
+//!
+//! A path needs no order of its own for a bridge. Each stretch of it that lies
+//! in water between two dry points is one, found again from the path and the
+//! terrain wherever it is needed. The kinds, the widths and the year are the
+//! original's (`docs/evidence/track-laying-rules-v1.md`); what is declared here
+//! instead is listed in `docs/evidence/bridges-v1.md`.
+//!
+//! A world without [`TrackWorld::bridge_year`] has no bridges: its track lies
+//! on the water, as in every game made before there were any.
+
+use crate::orders::BUILD_STEP_UNITS;
+use crate::prices::Funds;
+use crate::track::{distance, path_length, Refusal, TrackWorld, WorldPoint, TERRAIN_CELL_UNITS};
+
+/// The version of these rules a game starts with.
+pub const BRIDGES_VERSION: u32 = 1;
+
+/// The length of the original's piece of track.
+pub const PIECE: f64 = 33.3;
+
+/// Declared: water narrower than one piece is filled in under the track,
+/// which stays on the ground and costs what ground costs. The original looks
+/// at the middle of each piece alone.
+pub const NARROWEST: f64 = PIECE;
+
+/// Over open water wider than this a bridge is a suspension bridge: the
+/// original's 7.24 cells, or 20 pieces.
+pub const WIDEST_WOOD: f64 = 7.24 * TERRAIN_CELL_UNITS;
+
+/// The first year of the suspension bridge, and of any bridge over open water.
+pub const SUSPENSION_YEAR: u32 = 1895;
+
+/// How many pieces one model of a wooden bridge spans, and one between the
+/// ends of a suspension bridge.
+pub const WOOD_SPAN: usize = 2;
+pub const SUSPENSION_SPAN: usize = 10;
+
+/// How far a ramp falls a unit: the original's 5 a piece.
+pub const RAMP_FALL: f64 = 5.0 / PIECE;
+/// The steepest ramp the original tries, 8.75 a piece. Declared: where even
+/// that does not reach the ground before the path ends, the deck is lower.
+pub const STEEPEST_RAMP: f64 = 8.75 / PIECE;
+
+/// How far apart the heights of a ramp are taken, at most.
+const RAMP_STEP: f64 = 15.0;
+
+/// What carries a bridge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum BridgeKind {
+    Wood,
+    Suspension,
+}
+
+impl BridgeKind {
+    /// How far over the water the deck lies at least, as the original has it.
+    pub fn clearance(self) -> f64 {
+        match self {
+            BridgeKind::Wood => 40.0,
+            BridgeKind::Suspension => 120.0,
+        }
+    }
+
+    /// The pieces a bridge of this kind over `length` units of water has: a
+    /// whole number of models, and at least the original's four pieces.
+    fn pieces(self, length: f64) -> usize {
+        let pairs = (length / (2.0 * PIECE)).ceil().max(1.0) as usize;
+        match self {
+            BridgeKind::Wood => (WOOD_SPAN * pairs).max(4),
+            // An end of ten pieces at least on either side.
+            BridgeKind::Suspension => (2 * pairs).max(2 * SUSPENSION_SPAN),
+        }
+    }
+}
+
+/// One stretch of a path over water, between its two banks.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Bridge {
+    pub kind: BridgeKind,
+    /// Where the banks are along the path.
+    pub from: f64,
+    pub to: f64,
+    pub banks: [WorldPoint; 2],
+    /// Whether any of the water is open water, and not a river.
+    pub open: bool,
+}
+
+impl Bridge {
+    /// How much water it crosses.
+    pub fn length(&self) -> f64 {
+        self.to - self.from
+    }
+}
+
+/// A place on raised track: how far along the path, where, and how high the
+/// track lies there, as the ground does elsewhere.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RailPoint {
+    pub along: f64,
+    pub at: WorldPoint,
+    pub height: f64,
+}
+
+/// A stretch of a path that does not lie on the ground: the level deck of a
+/// bridge, or a ramp that leads to one, which has no kind.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Raised {
+    pub bridge: Option<BridgeKind>,
+    pub points: Vec<RailPoint>,
+}
+
+impl Raised {
+    pub fn from(&self) -> f64 {
+        self.points[0].along
+    }
+
+    pub fn to(&self) -> f64 {
+        self.points[self.points.len() - 1].along
+    }
+
+    /// The height at a distance along the path that is on this stretch.
+    fn height(&self, along: f64) -> Option<f64> {
+        self.points.windows(2).find_map(|pair| {
+            let (a, b) = (pair[0], pair[1]);
+            (a.along..=b.along).contains(&along).then(|| {
+                let part = (along - a.along) / (b.along - a.along).max(f64::MIN_POSITIVE);
+                a.height + (b.height - a.height) * part
+            })
+        })
+    }
+}
+
+/// The parts of the segment `a → b` in turn, each with where it ends, from 0
+/// to 1, and its middle. Water is the same all over one part: they meet where
+/// the segment crosses an edge of the terrain's triangles.
+fn parts(a: WorldPoint, b: WorldPoint) -> Vec<(f64, WorldPoint)> {
+    let mut cuts = vec![1.0];
+    // A cell's sides, and its diagonal, where x less z is a whole number.
+    for (from, to) in [(a[0], b[0]), (a[1], b[1]), (a[0] - a[1], b[0] - b[1])] {
+        let (from, to) = (from / TERRAIN_CELL_UNITS, to / TERRAIN_CELL_UNITS);
+        let (low, high) = (from.min(to), from.max(to));
+        let mut line = low.floor() + 1.0;
+        while line < high {
+            cuts.push(((line - from) / (to - from)).clamp(0.0, 1.0));
+            line += 1.0;
+        }
+    }
+    cuts.sort_by(f64::total_cmp);
+    let mut from = 0.0;
+    let mut parts = Vec::with_capacity(cuts.len());
+    for cut in cuts {
+        if cut > from {
+            let middle = (from + cut) / 2.0;
+            let at = [a[0] + (b[0] - a[0]) * middle, a[1] + (b[1] - a[1]) * middle];
+            parts.push((cut, at));
+            from = cut;
+        }
+    }
+    parts
+}
+
+/// The bridges of a path, in its order. None in a world without them.
+pub fn bridges(points: &[WorldPoint], world: &dyn TrackWorld) -> Vec<Bridge> {
+    if world.bridge_year().is_none() {
+        return Vec::new();
+    }
+    let mut found = Vec::new();
+    // The wet stretch so far: its near bank, and whether open water is in it.
+    let mut wet: Option<(f64, WorldPoint, bool)> = None;
+    let mut walked = 0.0;
+    let mut close = |wet: Option<(f64, WorldPoint, bool)>, to: f64, bank: WorldPoint| {
+        let Some((from, first, open)) = wet else {
+            return;
+        };
+        let length = to - from;
+        if length < NARROWEST {
+            return;
+        }
+        found.push(Bridge {
+            kind: if open && length > WIDEST_WOOD {
+                BridgeKind::Suspension
+            } else {
+                BridgeKind::Wood
+            },
+            from,
+            to,
+            banks: [first, bank],
+            open,
+        });
+    };
+    for pair in points.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let length = distance(a, b);
+        let on = |part: f64| [a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part];
+        let mut from = 0.0;
+        for (to, middle) in parts(a, b) {
+            if world.is_water(middle) {
+                let (start, bank, open) = wet.unwrap_or((walked + from * length, on(from), false));
+                wet = Some((start, bank, open || world.is_open_water(middle)));
+            } else {
+                close(wet.take(), walked + from * length, on(from));
+            }
+            from = to;
+        }
+        walked += length;
+    }
+    if let Some(&end) = points.last() {
+        close(wet.take(), walked, end);
+    }
+    found
+}
+
+/// Refuses a bridge that cannot be built yet.
+pub fn check(points: &[WorldPoint], world: &dyn TrackWorld) -> Result<(), Refusal> {
+    let Some(year) = world.bridge_year().filter(|year| *year < SUSPENSION_YEAR) else {
+        return Ok(());
+    };
+    match bridges(points, world).iter().find(|bridge| bridge.open) {
+        Some(bridge) => Err(Refusal::OpenWater {
+            length: bridge.length(),
+            year,
+        }),
+        None => Ok(()),
+    }
+}
+
+/// What a path costs: its length on the ground at the price of track, and
+/// each bridge at its own in place of that.
+pub fn cost(points: &[WorldPoint], funds: &Funds, world: &dyn TrackWorld) -> f64 {
+    let ground = funds.track_per_unit * path_length(points);
+    bridges(points, world).iter().fold(ground, |sum, bridge| {
+        sum + (bridge.kind.per_unit() - funds.track_per_unit) * bridge.length()
+    })
+}
+
+/// The point `along` a path, and on which of its segments.
+fn point_at(points: &[WorldPoint], ends: &[f64], along: f64) -> WorldPoint {
+    let last = points.len() - 2;
+    let segment = ends[1..].partition_point(|end| *end < along).min(last);
+    let (a, b) = (points[segment], points[segment + 1]);
+    let length = ends[segment + 1] - ends[segment];
+    let part = if length > 0.0 {
+        ((along - ends[segment]) / length).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    [a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part]
+}
+
+/// Where along the path each point of it is.
+fn ends(points: &[WorldPoint]) -> Vec<f64> {
+    let mut ends = vec![0.0];
+    for pair in points.windows(2) {
+        ends.push(ends[ends.len() - 1] + distance(pair[0], pair[1]));
+    }
+    ends
+}
+
+/// The places from `from` to `to` at most `step` apart, with the path's own
+/// vertices among them.
+fn places(ends: &[f64], from: f64, to: f64, step: f64) -> Vec<f64> {
+    let mut stops = vec![from];
+    stops.extend(ends.iter().copied().filter(|end| *end > from && *end < to));
+    stops.push(to);
+    let mut places = vec![from];
+    for pair in stops.windows(2) {
+        let count = ((pair[1] - pair[0]) / step).ceil().max(1.0) as usize;
+        places.extend((1..count).map(|i| pair[0] + (pair[1] - pair[0]) * i as f64 / count as f64));
+        places.push(pair[1]);
+    }
+    places
+}
+
+/// The level deck of a bridge along its path.
+struct Deck {
+    kind: BridgeKind,
+    from: f64,
+    to: f64,
+    height: f64,
+    /// How far the ramp at either end falls a unit.
+    falls: [f64; 2],
+}
+
+/// The stretches of a path that do not lie on the ground, in its order: the
+/// decks, and the ramps from the ground to them. A deck is a whole number of
+/// the bridge's models long, so it reaches a little over both banks.
+pub fn raised(points: &[WorldPoint], world: &dyn TrackWorld) -> Vec<Raised> {
+    let bridges = bridges(points, world);
+    if bridges.is_empty() {
+        return Vec::new();
+    }
+    let ends = ends(points);
+    let total = ends[ends.len() - 1];
+    let ground = |along: f64| {
+        let height = world.height(point_at(points, &ends, along));
+        if height.is_nan() {
+            0.0
+        } else {
+            height
+        }
+    };
+    let mut spans: Vec<(BridgeKind, f64, f64)> = bridges
+        .iter()
+        .map(|bridge| {
+            let length = bridge.kind.pieces(bridge.length()) as f64 * PIECE;
+            let over = (length - bridge.length()) / 2.0;
+            let from = (bridge.from - over).min(total - length).max(0.0);
+            (bridge.kind, from, (from + length).min(total))
+        })
+        .collect();
+    // Two decks that would meet share the land between their banks.
+    for index in 1..spans.len() {
+        if spans[index].1 < spans[index - 1].2 {
+            let middle = (bridges[index - 1].to + bridges[index].from) / 2.0;
+            spans[index - 1].2 = middle;
+            spans[index].1 = middle;
+        }
+    }
+    let mut decks: Vec<Deck> = spans
+        .iter()
+        .map(|&(kind, from, to)| {
+            let heights: Vec<f64> = places(&ends, from, to, RAMP_STEP)
+                .into_iter()
+                .map(ground)
+                .collect();
+            let highest = heights.iter().copied().fold(f64::MIN, f64::max);
+            let water = heights.iter().copied().fold(f64::MAX, f64::min);
+            let sides = [(0.0, from), (total, total - to)];
+            let height = sides
+                .iter()
+                .map(|(end, room)| ground(*end) + STEEPEST_RAMP * room)
+                .fold(water + kind.clearance(), f64::min)
+                .max(highest);
+            // Down to the ground where the path ends, at the latest.
+            let falls = sides.map(|(end, room)| {
+                if room > 0.0 {
+                    RAMP_FALL.max((height - ground(end)) / room)
+                } else {
+                    RAMP_FALL
+                }
+            });
+            Deck {
+                kind,
+                from,
+                to,
+                height,
+                falls,
+            }
+        })
+        .collect();
+    for index in 1..decks.len() {
+        if decks[index].from <= decks[index - 1].to {
+            let height = decks[index].height.max(decks[index - 1].height);
+            decks[index].height = height;
+            decks[index - 1].height = height;
+        }
+    }
+    let point = |along: f64, height: f64| RailPoint {
+        along,
+        at: point_at(points, &ends, along),
+        height,
+    };
+    let mut raised = Vec::new();
+    let mut land = 0.0;
+    for index in 0..=decks.len() {
+        let next = decks.get(index);
+        let until = next.map_or(total, |deck| deck.from);
+        if until > land {
+            let before = index.checked_sub(1).map(|index| &decks[index]);
+            let mut ramp: Vec<RailPoint> = Vec::new();
+            let mut high = false;
+            for along in places(&ends, land, until, RAMP_STEP) {
+                let low = ground(along);
+                let over = [
+                    before.map(|deck| deck.height - (along - deck.to) * deck.falls[1]),
+                    next.map(|deck| deck.height - (deck.from - along) * deck.falls[0]),
+                ];
+                let height = over.into_iter().flatten().fold(low, f64::max);
+                ramp.push(point(along, height));
+                if height > low + 1e-6 {
+                    high = true;
+                    continue;
+                }
+                // On the ground: a ramp ends here, and one may start.
+                let foot = vec![point(along, low)];
+                let points = std::mem::replace(&mut ramp, foot);
+                if std::mem::take(&mut high) {
+                    raised.push(Raised {
+                        bridge: None,
+                        points,
+                    });
+                }
+            }
+            if high {
+                raised.push(Raised {
+                    bridge: None,
+                    points: ramp,
+                });
+            }
+        }
+        if let Some(deck) = next {
+            raised.push(Raised {
+                bridge: Some(deck.kind),
+                points: places(&ends, deck.from, deck.to, f64::INFINITY)
+                    .into_iter()
+                    .map(|along| point(along, deck.height))
+                    .collect(),
+            });
+            land = deck.to;
+        }
+    }
+    raised
+}
+
+/// The steepest grade of each segment of a path, as
+/// [`crate::track::steepest_grade`] takes it, with the height of a deck or a
+/// ramp in place of the ground's where there is one.
+pub fn grades(points: &[WorldPoint], raised: &[Raised], world: &dyn TrackWorld) -> Vec<f64> {
+    let ends = ends(points);
+    points
+        .windows(2)
+        .enumerate()
+        .map(|(segment, pair)| {
+            let (from, to) = (ends[segment], ends[segment + 1]);
+            if !raised.iter().any(|one| one.from() < to && one.to() > from) {
+                return crate::track::steepest_grade(pair[0], pair[1], world);
+            }
+            let length = to - from;
+            let steps = (length / BUILD_STEP_UNITS).ceil().max(1.0);
+            let height = |step: usize| {
+                let along = from + length * step as f64 / steps;
+                raised
+                    .iter()
+                    .find_map(|one| one.height(along))
+                    .unwrap_or_else(|| world.height(point_at(points, &ends, along)))
+            };
+            (0..steps as usize)
+                .map(|step| (height(step + 1) - height(step)).abs() / (length / steps))
+                .fold(0.0, f64::max)
+        })
+        .collect()
+}
+
+/// Whether the track of a path is off the ground at `at`, a point of its line.
+pub fn is_raised(points: &[WorldPoint], at: WorldPoint, world: &dyn TrackWorld) -> bool {
+    raised(points, world).iter().any(|one| {
+        one.points.windows(2).any(|pair| {
+            let near = crate::track::nearest_on_segment(at, pair[0].at, pair[1].at);
+            distance(near, at) < 1e-3
+                && one
+                    .height(pair[0].along + distance(pair[0].at, near))
+                    .is_some_and(|height| height > world.height(at) + 0.5)
+        })
+    })
+}

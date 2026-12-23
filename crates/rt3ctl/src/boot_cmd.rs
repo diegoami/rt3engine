@@ -543,6 +543,15 @@ pub(crate) fn start_session(
     })
 }
 
+/// What kind of game a map start is: with costs or a sandbox, judged by the
+/// map's own rules with the facts of a version, and with bridges.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct MapGame {
+    pub costs: bool,
+    pub rules: Option<u32>,
+    pub bridges: bool,
+}
+
 /// Starts a session from a shipped map with no save (milestone 10, claim
 /// C4): the world and economy as the map gives them, the calendar at the
 /// map's start year, the player's company with the declared starting cash,
@@ -554,8 +563,11 @@ pub(crate) fn start_map_session(
     bytes: &[u8],
     months: u32,
     seed: u64,
-    costs: bool,
-    rules: Option<u32>,
+    MapGame {
+        costs,
+        rules,
+        bridges,
+    }: MapGame,
 ) -> Result<Session, StartFailure> {
     let file = FsPath::new(name).with_extension("gmp");
     let mut world = world::load_map_bytes(&file, bytes)
@@ -590,6 +602,10 @@ pub(crate) fn start_map_session(
     let places = map_places(bytes).ok_or_else(|| {
         StartFailure::Other(format!("{name}: the map's city markers do not read"))
     })?;
+    let open = bridges.then(|| {
+        let cells = open_water(bytes, &world.terrain);
+        cells.unwrap_or_else(engine::track::OpenWater::everywhere)
+    });
     let prices = costs
         .then(|| load_prices(root))
         .transpose()
@@ -597,6 +613,10 @@ pub(crate) fn start_map_session(
     Session::from_map(world, map.start_year(), rules)
         .and_then(|session| match prices {
             Some(prices) => session.with_prices(prices),
+            None => Some(session),
+        })
+        .and_then(|session| match open {
+            Some(open) => session.with_bridges(open),
             None => Some(session),
         })
         .and_then(|session| session.with_track_site(site))
@@ -610,6 +630,22 @@ pub(crate) fn start_map_session(
             }
         })
         .ok_or_else(|| StartFailure::Other(format!("{name}: cannot start a session from this map")))
+}
+
+/// The cells of a map that hold open water: the shore classes 1, 3, 4 and 5 of
+/// its own table (`docs/evidence/terrain-cell-state-v1.md`). `None` for a map
+/// whose table does not read; all of its water is then open.
+fn open_water(
+    bytes: &[u8],
+    grid: &rt3_kit::terrain::HeightGrid,
+) -> Option<engine::track::OpenWater> {
+    let state = rt3_kit::cellstate::read(bytes, grid)?;
+    // The table has a row and a column more than the heights.
+    let cells = (0..grid.rows)
+        .flat_map(|row| (0..grid.cols).map(move |col| row * (grid.cols + 1) + col))
+        .map(|index| matches!(state.shore_class(index), Some(1 | 3 | 4 | 5)))
+        .collect();
+    engine::track::OpenWater::new(cells, grid.cols)
 }
 
 /// The prices of a game with costs: the small station's and every

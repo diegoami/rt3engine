@@ -20,6 +20,7 @@ fn frame_of(grade: Option<f64>) -> Frame {
             path: 0,
             points: vec![[cx - 300.0, cz], [cx + 300.0, cz]],
             grades: grade.into_iter().collect(),
+            raised: Vec::new(),
         }],
         ..SceneInput::default()
     };

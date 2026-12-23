@@ -109,6 +109,7 @@ fn eastern_canada_is_won_by_track_between_its_cities() {
     let checkpoint = fs::read_to_string(&pair.files()[0]).expect("the checkpoint");
     let boot: Value = serde_json::from_str(&checkpoint).expect("JSON");
     assert_eq!(boot["boot"]["rules"], 2);
+    assert_eq!(boot["boot"]["bridges"], 1);
 
     // Each city with the number of the station it is joined to.
     let cities = [
@@ -201,6 +202,8 @@ fn a_medal_that_cannot_be_judged_is_named_and_an_older_game_has_no_rules() {
         let path = &pair.files()[0];
         let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
         let boot = old["boot"].as_object_mut().expect("boot");
+        // Neither version had bridges.
+        assert_eq!(boot.remove("bridges"), Some(json!(1)));
         match rules {
             Some(version) => boot.insert("rules".to_string(), json!(version)),
             None => boot.remove("rules"),

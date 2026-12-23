@@ -17,6 +17,8 @@
 //! conversion (a NaN coordinate becomes 0), so the integer scene stays far
 //! inside the renderer's arithmetic range whatever the input holds.
 
+pub use engine::bridge::BridgeKind;
+use engine::bridge::{Raised, PIECE, SUSPENSION_SPAN, WOOD_SPAN};
 use engine::track::grade_band;
 pub use engine::track::GradeBand;
 
@@ -188,6 +190,9 @@ pub struct PlayerPathInput {
     /// terrain to measure (the scenario file): the path then draws in the
     /// one declared player style.
     pub grades: Vec<f64>,
+    /// The stretches of it off the ground, in its order: bridges and the ramps
+    /// to them ([`engine::bridge::raised`]).
+    pub raised: Vec<Raised>,
 }
 
 /// A building footprint: a rectangle of half extents `half_extent` along
@@ -358,9 +363,21 @@ impl Model {
 /// (counted in the session's order of places) and is only drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Beside {
-    Footprint { slot: usize },
-    Train { id: usize },
-    Town { town: usize },
+    Footprint {
+        slot: usize,
+    },
+    Train {
+        id: usize,
+    },
+    Town {
+        town: usize,
+    },
+    /// Span `span` of the bridges of path `path`, counted along it
+    /// ([`spans`]).
+    Bridge {
+        path: usize,
+        span: usize,
+    },
 }
 
 /// A model placed in the world: standing on `base` at `at`, its `y` axis
@@ -400,6 +417,75 @@ pub struct TerrainLayer {
     pub water: Vec<bool>,
 }
 
+/// A place on a line: the leg from which of its points, and how far along it.
+pub type OnLine = (usize, i64);
+
+/// A stretch of a path that is not on the ground.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct RaisedTrack {
+    /// The bridge whose level deck it is; `None` for a ramp to one.
+    pub bridge: Option<BridgeKind>,
+    pub from: OnLine,
+    pub to: OnLine,
+    /// Its line as `[x, height, z]`: the height stands in for the ground's.
+    pub points: Vec<[i64; 3]>,
+}
+
+/// The part of a bridge one model stands for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpanPart {
+    Section,
+    /// An end of a suspension bridge, of so many pieces of track: the first
+    /// or the last.
+    End {
+        pieces: usize,
+        last: bool,
+    },
+}
+
+/// One span of a bridge: what it is and where it begins and ends along the
+/// deck.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Span {
+    pub part: SpanPart,
+    pub from: f64,
+    pub to: f64,
+}
+
+/// The spans of a deck `length` long, as the original divides one
+/// (`docs/evidence/track-structures-v1.md`): a wooden bridge into sections of
+/// two pieces, a suspension bridge into an end of ten, sections of ten and an
+/// end with what is left, ten to eighteen.
+pub fn spans(kind: BridgeKind, length: f64) -> Vec<Span> {
+    let pieces = ((length / PIECE).round() as usize).max(1);
+    let parts: Vec<(SpanPart, usize)> = match kind {
+        BridgeKind::Suspension if pieces >= 2 * SUSPENSION_SPAN => {
+            let middle = pieces / SUSPENSION_SPAN - 2;
+            let last = pieces % SUSPENSION_SPAN;
+            let end = |pieces, last| (SpanPart::End { pieces, last }, pieces);
+            std::iter::once(end(SUSPENSION_SPAN, false))
+                .chain((0..middle).map(|_| (SpanPart::Section, SUSPENSION_SPAN)))
+                .chain([end(SUSPENSION_SPAN + last, true)])
+                .collect()
+        }
+        _ => vec![(SpanPart::Section, WOOD_SPAN); pieces.div_ceil(WOOD_SPAN)],
+    };
+    let whole: usize = parts.iter().map(|(_, pieces)| pieces).sum();
+    let mut walked = 0;
+    parts
+        .into_iter()
+        .map(|(part, pieces)| {
+            let from = length * walked as f64 / whole as f64;
+            walked += pieces;
+            Span {
+                part,
+                from,
+                to: length * walked as f64 / whole as f64,
+            }
+        })
+        .collect()
+}
+
 /// One drawn element. Terrain and water are the [`TerrainLayer`].
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Item {
@@ -417,6 +503,8 @@ pub enum Item {
         grades: Vec<GradeBand>,
         /// Whether the path is a draft: planned, not built.
         draft: bool,
+        /// Its stretches off the ground, in its order.
+        raised: Vec<RaisedTrack>,
     },
     /// A footprint's corners, in order around it, starting at the corner on
     /// local `(+X, +Z)`; its centre; and the notch on its front (local +X,
@@ -442,6 +530,9 @@ pub enum Item {
         id: usize,
         head: FixedPoint,
         vehicles: Vec<Vec<[FixedPoint; 4]>>,
+        /// The track's height at the back and the front of each of those
+        /// quads, where it is off the ground.
+        raised: Vec<Vec<Option<[i64; 2]>>>,
         fallback: Option<Fallback>,
     },
     /// A decoded model placed in the world: its vertices in world fixed
@@ -499,6 +590,7 @@ impl Item {
                 Beside::Footprint { slot } => slot,
                 Beside::Train { id } => id,
                 Beside::Town { town } => town,
+                Beside::Bridge { path, .. } => path,
             },
         }
     }
@@ -780,9 +872,69 @@ pub fn vehicles_of(input: &TrainInput) -> Vec<Vehicle> {
     vehicles_on(&line, head, input)
 }
 
-fn train(input: &TrainInput) -> Item {
+/// The height of raised track at a point of its line: the highest, where
+/// lines cross. `None` where the track there is on the ground.
+pub fn raised_height(tracks: &[PlayerPathInput], at: WorldPoint) -> Option<f64> {
+    let near = |a: WorldPoint, b: WorldPoint| -> Option<f64> {
+        let step = sub(b, a);
+        let squared = step[0] * step[0] + step[1] * step[1];
+        let from = sub(at, a);
+        let part = if squared > 0.0 {
+            ((from[0] * step[0] + from[1] * step[1]) / squared).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        (length(sub(at, add(a, scale(step, part)))) <= 1.0).then_some(part)
+    };
+    tracks
+        .iter()
+        .flat_map(|track| &track.raised)
+        .flat_map(|raised| raised.points.windows(2))
+        .filter_map(|pair| {
+            let part = near(pair[0].at, pair[1].at)?;
+            Some(pair[0].height + (pair[1].height - pair[0].height) * part)
+        })
+        .fold(None, |most: Option<f64>, height| {
+            Some(most.map_or(height, |most| most.max(height)))
+        })
+}
+
+/// A path's raised stretches on its line of `points`.
+fn raised_track(path: &PlayerPathInput, points: &[WorldPoint]) -> Vec<RaisedTrack> {
+    if path.raised.is_empty() || points.len() < 2 {
+        return Vec::new();
+    }
+    let walked = cumulative_lengths(points);
+    let place = |along: f64| -> OnLine {
+        // A distance that is a vertex's but for rounding is that vertex.
+        let leg = walked[1..]
+            .partition_point(|end| *end <= along + 1e-6)
+            .min(points.len() - 2);
+        let far = walked[leg + 1] - walked[leg];
+        (leg, to_fixed((along - walked[leg]).clamp(0.0, far)))
+    };
+    path.raised
+        .iter()
+        .map(|raised| RaisedTrack {
+            bridge: raised.bridge,
+            from: place(raised.from()),
+            to: place(raised.to()),
+            points: raised
+                .points
+                .iter()
+                .map(|point| {
+                    let [x, z] = fixed_point(clamp_point(point.at));
+                    [x, fixed_height(point.height), z]
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+fn train(input: &TrainInput, tracks: &[PlayerPathInput]) -> Item {
     let (line, head) = line_and_head(input);
     let mut vehicles = Vec::new();
+    let mut raised = Vec::new();
     for vehicle in vehicles_on(&line, head, input) {
         let quads: Vec<[FixedPoint; 4]> = vehicle
             .points
@@ -791,6 +943,19 @@ fn train(input: &TrainInput) -> Item {
             .map(fixed_quad)
             .collect();
         if !quads.is_empty() {
+            let height = |at: WorldPoint| raised_height(tracks, at).map(fixed_height);
+            raised.push(
+                vehicle
+                    .points
+                    .windows(2)
+                    .filter(|pair| band(pair[0], pair[1], 1.0).is_some())
+                    .map(|pair| {
+                        let (back, front) = (height(pair[0]), height(pair[1]));
+                        // At a ramp's foot the ground is as high as the ramp.
+                        Some([back.or(front)?, front.or(back)?])
+                    })
+                    .collect(),
+            );
             vehicles.push(quads);
         }
     }
@@ -798,6 +963,7 @@ fn train(input: &TrainInput) -> Item {
         id: input.id,
         head: fixed_point(point_along(&line, head).unwrap_or([0.0, 0.0])),
         vehicles,
+        raised,
         fallback: input.fallback,
     }
 }
@@ -902,10 +1068,16 @@ pub fn build(input: &SceneInput) -> Scene {
             band: quads,
             grades,
             draft,
+            raised: raised_track(path, &points),
         });
     }
     items.extend(input.footprints.iter().map(footprint));
-    items.extend(input.trains.iter().map(train));
+    items.extend(
+        input
+            .trains
+            .iter()
+            .map(|one| train(one, &input.player_track)),
+    );
     items.extend(input.models.iter().map(placed));
     items.sort_by(|a, b| a.key().cmp(&b.key()).then_with(|| a.cmp(b)));
     Scene { terrain, items }
@@ -1025,6 +1197,7 @@ mod tests {
                 path: 0,
                 points: vec![[0.0, 0.0], [100.0, 0.0]],
                 grades: Vec::new(),
+                raised: Vec::new(),
             }],
             ..SceneInput::default()
         };

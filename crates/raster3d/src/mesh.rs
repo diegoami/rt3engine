@@ -17,7 +17,7 @@
 
 use client_core::scene::{
     Beside, FixedPoint, GradeBand, Item, Model, Scene, TerrainLayer, CELL_UNITS, FIXED_PER_UNIT,
-    HEIGHT_FIXED_PER_UNIT,
+    HEIGHT_FIXED_PER_UNIT, PLAYER_TRACK_HALF_WIDTH,
 };
 use raster2d::palette;
 use raster2d::Rgb;
@@ -123,7 +123,7 @@ pub(crate) fn flat(target: &mut Target, camera: &Camera3, corners: [Point; 3], c
     }
 }
 
-fn quad(target: &mut Target, camera: &Camera3, corners: [Point; 4], base: Rgb) {
+pub(crate) fn quad(target: &mut Target, camera: &Camera3, corners: [Point; 4], base: Rgb) {
     face(target, camera, [corners[0], corners[1], corners[2]], base);
     face(target, camera, [corners[0], corners[2], corners[3]], base);
 }
@@ -284,35 +284,25 @@ fn band(a: FixedPoint, b: FixedPoint, half: f64) -> Option<[FixedPoint; 4]> {
     ])
 }
 
-/// Draws a box over the ground quad: its base `lift` units over the ground
-/// at each corner, its roof `height` units above that.
+/// Draws a box over the ground quad: its base at the height `bottoms` gives for
+/// each corner, its roof `height` units above that.
 fn volume(
     target: &mut Target,
     camera: &Camera3,
-    terrain: &TerrainLayer,
     over: [FixedPoint; 4],
-    lift: i64,
+    bottoms: [i64; 4],
     height: i64,
     colours: Colours,
 ) {
-    let mut corners = over;
-    let mut heights = [0; 4];
-    if !upward(&mut corners, &mut heights) {
+    let (mut corners, mut bottoms) = (over, bottoms);
+    if !upward(&mut corners, &mut bottoms) {
         return;
     }
-    let bottoms = corners.map(|point| ground(terrain, point[0], point[1]) + lift * H);
-    let top = corners
-        .iter()
-        .zip(bottoms)
-        .map(|(point, base)| [point[0], base + height * H, point[1]])
-        .collect::<Vec<_>>();
-    prism(
-        target,
-        camera,
-        [top[0], top[1], top[2], top[3]],
-        bottoms,
-        colours,
-    );
+    let top = std::array::from_fn(|index| {
+        let [x, z] = corners[index];
+        [x, bottoms[index] + height * H, z]
+    });
+    prism(target, camera, top, bottoms, colours);
 }
 
 pub(crate) fn grade_colour(grade: GradeBand) -> Rgb {
@@ -509,6 +499,34 @@ fn draw_items(target: &mut Target, camera: &Camera3, terrain: &TerrainLayer, sce
             }
             Item::PlayerTrack {
                 centre,
+                grades,
+                draft: false,
+                raised,
+                ..
+            } if strips && !raised.is_empty() => {
+                // What is off the ground is drawn with the track.
+                for (index, from, to) in track::on_ground(centre, raised) {
+                    // The grades leave a leg of no length out.
+                    let kept = centre[..=index].windows(2).filter(|leg| leg[0] != leg[1]);
+                    let colour = grades
+                        .get(kept.count())
+                        .map_or(palette::PLAYER_TRACK, |grade| grade_colour(*grade));
+                    for (half, lift, colour) in [
+                        (PLAYER_TRACK_HALF_WIDTH, TRACK_LIFT, colour),
+                        (
+                            CENTRE_LINE_HALF_WIDTH,
+                            TRACK_LIFT + CENTRE_LINE_LIFT,
+                            CENTRE_LINE,
+                        ),
+                    ] {
+                        if let Some(strip) = band(from, to, half) {
+                            draped(target, camera, terrain, strip, lift, colour);
+                        }
+                    }
+                }
+            }
+            Item::PlayerTrack {
+                centre,
                 band: bands,
                 grades,
                 draft: false,
@@ -568,7 +586,12 @@ fn draw_items(target: &mut Target, camera: &Camera3, terrain: &TerrainLayer, sce
                 };
                 prism(target, camera, roof, [base; 4], colours);
             }
-            Item::Train { id, vehicles, .. } => {
+            Item::Train {
+                id,
+                vehicles,
+                raised,
+                ..
+            } => {
                 if beside.contains(&Beside::Train { id: *id }) {
                     continue;
                 }
@@ -579,13 +602,18 @@ fn draw_items(target: &mut Target, camera: &Camera3, terrain: &TerrainLayer, sce
                     } else {
                         Colours::plain(palette::CAR)
                     };
-                    for quad in quads {
+                    for (part, quad) in quads.iter().enumerate() {
+                        let track = raised.get(index).and_then(|quads| quads.get(part));
+                        // The quad runs from its back to its front and back.
+                        let on = match track.copied().flatten() {
+                            Some([back, front]) => [back, front, front, back],
+                            None => quad.map(|point| ground(terrain, point[0], point[1])),
+                        };
                         volume(
                             target,
                             camera,
-                            terrain,
                             *quad,
-                            VEHICLE_LIFT,
+                            on.map(|height| height + VEHICLE_LIFT * H),
                             VEHICLE_HEIGHT,
                             colours,
                         );

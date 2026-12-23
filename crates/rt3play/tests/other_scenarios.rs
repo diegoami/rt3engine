@@ -1,6 +1,6 @@
 //! Scenarios beside *Go West!*, judged by their maps' own rules (#374): the
-//! launcher's list against the installation's maps, and *Eastern Canada* won in
-//! the window with the mouse alone. They skip themselves without `RT3_HOME`.
+//! launcher's list against the installation's maps, *Eastern Canada* won in the
+//! window with the mouse alone, and *Italy*'s lines laid so, over water (#377). They skip themselves without `RT3_HOME`.
 
 mod common;
 use client_core::Tool;
@@ -76,8 +76,6 @@ fn every_offered_scenario_starts_and_says_what_it_cannot_judge() {
                 .count();
             let said = match offer.unjudged {
                 "" => 0,
-                // It is judged; the way there is over water.
-                words if words.contains("bridge") => 0,
                 words if words.contains("Gold") => 1,
                 _ => 2,
             };
@@ -87,7 +85,6 @@ fn every_offered_scenario_starts_and_says_what_it_cannot_judge() {
         assert_eq!(goal.pair.len(), 2, "{}: {goal:?}", offer.map);
         let said = match offer.unjudged {
             "" => 3,
-            words if words.contains("bridge") => 3,
             words if words.contains("Gold") => 2,
             _ => 1,
         };
@@ -128,6 +125,47 @@ fn site(window: &Window, near: [f64; 2]) -> (f32, f32) {
         .1
 }
 
+/// The conditions that hold.
+fn done(window: &Window) -> usize {
+    let steps = window.host.goal().expect("a goal").steps;
+    steps.iter().filter(|(_, done)| *done).count()
+}
+
+/// Joins the two towns the window names next, with a station at each that has
+/// none and the Route button: how many conditions hold then.
+fn lay_next_line(window: &mut Window, click: &mut dyn FnMut(&mut Window, Control)) -> usize {
+    let before = done(window);
+    let pair = window.host.objective_towns();
+    let guide = window.host.guide();
+    assert!(!guide.joined, "the next two towns are not joined yet");
+    for (index, town) in pair.iter().enumerate() {
+        if guide.served[index] {
+            continue;
+        }
+        click(window, Control::Tool(Tool::Station));
+        assert!(
+            window.host.guide().next.contains(&town.name),
+            "{}",
+            window.host.guide().next
+        );
+        click(window, Control::Focus(index));
+        let at = site(window, town.at);
+        window.click(at, 500_000 + before as u64 * 1_000 + index as u64 * 100);
+        assert!(
+            window.host.guide().served[index],
+            "{}: {:?}",
+            town.name,
+            window.host.notice()
+        );
+    }
+    click(window, Control::Tool(Tool::Track));
+    assert!(window.host.guide().next.contains("Route"));
+    click(window, Control::Route);
+    let after = done(window);
+    assert!(after > before, "{pair:?} {:?}", window.host.notice());
+    after
+}
+
 #[test]
 fn eastern_canada_is_won_with_the_mouse_by_what_the_window_says_next() {
     let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
@@ -152,38 +190,8 @@ fn eastern_canada_is_won_with_the_mouse_by_what_the_window_says_next() {
         window.click_control(control, t);
     };
     click(&mut window, Control::Start);
-    let mut joined = 0;
     while window.host.session().outcome() == Outcome::Pending {
-        assert!(joined < 5, "{:?}", window.host.goal());
-        let pair = window.host.objective_towns();
-        let guide = window.host.guide();
-        assert!(!guide.joined, "the next two towns are not joined yet");
-        for (index, town) in pair.iter().enumerate() {
-            if guide.served[index] {
-                continue;
-            }
-            click(&mut window, Control::Tool(Tool::Station));
-            assert!(
-                window.host.guide().next.contains(&town.name),
-                "{}",
-                window.host.guide().next
-            );
-            click(&mut window, Control::Focus(index));
-            let at = site(&window, town.at);
-            window.click(at, 500_000 + joined * 1_000 + index as u64 * 100);
-            assert!(
-                window.host.guide().served[index],
-                "{}: {:?}",
-                town.name,
-                window.host.notice()
-            );
-        }
-        click(&mut window, Control::Tool(Tool::Track));
-        click(&mut window, Control::Route);
-        joined += 1;
-        let steps = window.host.goal().expect("a goal").steps;
-        let done = steps.iter().filter(|(_, done)| *done).count() as u64;
-        assert!(done >= joined, "{steps:?} {:?}", window.host.notice());
+        let joined = lay_next_line(&mut window, &mut click);
         if joined == 2 {
             click(&mut window, Control::Tool(Tool::Select));
             shot(&mut window, "canada-two-lines");
@@ -214,6 +222,78 @@ fn eastern_canada_is_won_with_the_mouse_by_what_the_window_says_next() {
         .expect("read")
         .words()
         .contains("gold medal won"));
+    let window = start(&mut launcher, Target::Continue);
+    assert_eq!(window.host.session().state_digest(), digest);
+    drop(window);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn italys_lines_are_laid_with_the_mouse_over_water() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping Italy");
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("rt3play-italy-{}", std::process::id()));
+    let mut launcher = launcher(&dir, &home);
+    let turns = OFFERS.iter().position(|offer| offer.map == "Italy");
+    for _ in 0..turns.expect("Italy is offered") {
+        press(&mut launcher, Target::Another);
+    }
+    assert_eq!(launcher.targets()[0].label, "New Italy");
+    let mut window = start(&mut launcher, Target::Sandbox);
+    let steps = window.host.goal().expect("a goal").steps;
+    let lines: Vec<&str> = steps[..3].iter().map(|(words, _)| words.as_str()).collect();
+    for town in ["Milan", "Venice", "Palermo"] {
+        let line = format!("Rome to {town}");
+        assert!(lines.contains(&line.as_str()), "{lines:?}");
+    }
+    assert!(steps[3].0.starts_with("Book value"), "{steps:?}");
+    let mut t = 1_000;
+    let mut click = |window: &mut Window, control: Control| {
+        t += 1_000;
+        window.click_control(control, t);
+    };
+    click(&mut window, Control::Start);
+    while done(&window) < 3 {
+        let count = lay_next_line(&mut window, &mut click);
+        shot(&mut window, &format!("italy-{count}"));
+    }
+    let steps = window.host.goal().expect("a goal").steps;
+    assert!(steps[..3].iter().all(|(_, done)| *done), "{steps:?}");
+    // The book value its gold asks for takes a game with costs.
+    assert!(!steps[3].1);
+    assert_eq!(window.host.session().outcome(), Outcome::Pending);
+    let session = window.host.session();
+    let world = session.track_world();
+    let bridges: usize = session
+        .network()
+        .paths()
+        .iter()
+        .map(|path| engine::bridge::bridges(path, &world).len())
+        .sum();
+    assert!(bridges >= 2, "Venice and Palermo lie behind water");
+    // The view over one of them, for a private picture.
+    let bank = session
+        .network()
+        .paths()
+        .iter()
+        .flat_map(|path| engine::bridge::bridges(path, &world))
+        .last()
+        .expect("a bridge")
+        .banks[0];
+    window.host.look_at(bank);
+    click(&mut window, Control::Tool(Tool::Select));
+    shot(&mut window, "italy-bridge");
+    let digest = window.host.session().state_digest();
+    window.host.save().expect("kept");
+    drop(window);
+    let mut launcher = Launcher::new(
+        (WIDTH, HEIGHT),
+        std::rc::Rc::new(rt3play::skin::Skin::plain()),
+        Some(Shelf::new(dir.clone(), "the saves folder".to_string())),
+        Ok(home),
+    );
     let window = start(&mut launcher, Target::Continue);
     assert_eq!(window.host.session().state_digest(), digest);
     drop(window);

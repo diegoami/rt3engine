@@ -24,16 +24,16 @@
 use std::cell::RefCell;
 
 use client_core::input::{InputEvent, Key, Mods};
-use client_core::scene::{
-    self, Item, ModelInput, PlayerPathInput, Scene, SceneInput, FIXED_PER_UNIT,
+use client_core::scene::{self, BridgeKind, Item, ModelInput, Scene, SceneInput, FIXED_PER_UNIT};
+use client_core::session_scene::{
+    draft_input, scene_input, segment_grades, SavedTrack, COMPETITOR_TRAIN_ID,
 };
-use client_core::session_scene::{scene_input, segment_grades, SavedTrack, COMPETITOR_TRAIN_ID};
 use client_core::view::ViewState;
 use client_core::{ClientCore, Tool, WorldPoint, STATION_HEADING_STEP_DEGREES};
 use engine::session::{Refusal as SessionRefusal, Session, SessionOrder, StationPlace, TimedOrder};
 use engine::track::{
-    distance, grade_band, path_length, station_polygon, station_track, End, GradeBand, Join,
-    Network, Refusal as TrackRefusal, StationRefusal, TargetKind, TrackWorld, STATION_CATCHMENT,
+    distance, grade_band, station_polygon, station_track, End, GradeBand, Join, Network,
+    Refusal as TrackRefusal, StationRefusal, TargetKind, TrackWorld, STATION_CATCHMENT,
 };
 
 use engine::schedule::Consist;
@@ -490,6 +490,13 @@ impl SessionHost {
                 terrain,
                 sight.as_ref(),
             ));
+            if sight.is_some() {
+                models.extend(world::bridges(
+                    &input.player_track,
+                    &assets.bridges,
+                    sight.as_ref(),
+                ));
+            }
         }
         if let (Some(terrain), Some(sight)) = (terrain, &sight) {
             models.extend(self.town_houses.stand(
@@ -1378,16 +1385,42 @@ impl SessionHost {
         let grade = self
             .draft_grade()
             .map(|(percent, band)| format!("grade {percent:.1}%, {}", steepness(band)));
-        let parts: Vec<String> = self.draft_cost().into_iter().chain(grade).collect();
+        let bridges = self.draft_bridges();
+        let parts: Vec<String> = self
+            .draft_cost()
+            .into_iter()
+            .chain(bridges)
+            .chain(grade)
+            .collect();
         (!parts.is_empty()).then(|| capital(&parts.join(", ")))
     }
 
     /// What the Track tool's draft up to the pointer would cost, in a game
     /// with costs.
     fn draft_cost(&self) -> Option<String> {
-        let prices = self.session.prices()?;
+        self.session.prices()?;
         let points = self.drawn_draft()?;
-        Some(money(prices.track_per_unit * path_length(&points)))
+        Some(money(self.session.track_cost(&points)))
+    }
+
+    /// The bridges of the Track tool's draft up to the pointer, in words.
+    fn draft_bridges(&self) -> Option<String> {
+        let points = self.drawn_draft()?;
+        let found = engine::bridge::bridges(&points, &self.session.track_world());
+        let count = |kind: BridgeKind| found.iter().filter(|bridge| bridge.kind == kind).count();
+        let kinds = [
+            (count(BridgeKind::Wood), "wooden bridge"),
+            (count(BridgeKind::Suspension), "suspension bridge"),
+        ];
+        let words: Vec<String> = kinds
+            .into_iter()
+            .filter(|(count, _)| *count > 0)
+            .map(|(count, name)| match count {
+                1 => name.to_string(),
+                _ => format!("{count} {name}s"),
+            })
+            .collect();
+        (!words.is_empty()).then(|| words.join(" and "))
     }
 
     /// The railway as the window's lists and its route map show it.
@@ -2158,6 +2191,9 @@ impl SessionHost {
                         if let Some((percent, band)) = preview.grade {
                             lines.push(format!("Grade {percent:.1}%, {}", steepness(band)));
                         }
+                        if let Some(bridges) = self.draft_bridges() {
+                            lines.push(format!("Over water: {bridges}"));
+                        }
                         spoken(preview.refusal.as_ref().map(words::track))
                     }
                     None => {
@@ -2308,12 +2344,11 @@ impl SessionHost {
         let mut input = scene_input(&self.session, &self.saved);
         if let Some(points) = self.drawn_draft() {
             if points.len() >= 2 {
-                let grades = segment_grades(&points, &self.session.track_world());
-                input.draft_track.push(PlayerPathInput {
-                    path: self.session.network().paths().len(),
+                input.draft_track.push(draft_input(
+                    self.session.network().paths().len(),
                     points,
-                    grades,
-                });
+                    &self.session.track_world(),
+                ));
             }
         }
         // The trains the models cover in full take the original's own

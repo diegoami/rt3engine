@@ -164,6 +164,8 @@ pub enum StationRefusal {
     /// A station on track names no point of a path, or one at its very end.
     /// The client core never drafts one; a log can hold one.
     NotOnTrack,
+    /// The track there is on a bridge, or on the ramp to one.
+    TrackRaised,
     /// The company cannot pay for it. Only in a game with costs.
     TooExpensive(Shortfall),
 }
@@ -179,6 +181,7 @@ impl StationRefusal {
             StationRefusal::OverlapsStation { .. } => "StationOverlapsStation",
             StationRefusal::OverlapsTrack { .. } => "StationOverlapsTrack",
             StationRefusal::NotOnTrack => "StationNotOnTrack",
+            StationRefusal::TrackRaised => "StationTrackRaised",
             StationRefusal::TooExpensive(_) => "StationTooExpensive",
         }
     }
@@ -315,6 +318,17 @@ pub trait TrackWorld {
     fn saved_legs(&self) -> Vec<[SnapTarget; 2]> {
         Vec::new()
     }
+    /// The year, where track that crosses water is a bridge
+    /// ([`crate::bridge`]); `None` where it lies on the water, as it did
+    /// before there were bridges.
+    fn bridge_year(&self) -> Option<u32> {
+        None
+    }
+    /// Whether water is open water, not a river: only that takes a suspension
+    /// bridge. All water is, where a world does not know.
+    fn is_open_water(&self, _at: WorldPoint) -> bool {
+        true
+    }
     /// The company's cash and the prices; `None` where building is free.
     fn funds(&self) -> Option<Funds> {
         None
@@ -385,6 +399,12 @@ pub enum Refusal {
     OverTrack {
         length: f64,
     },
+    /// The path crosses `length` units of open water, and the year is before
+    /// the first bridge that may.
+    OpenWater {
+        length: f64,
+        year: u32,
+    },
     /// An order's join at end `end` (0 start, 1 end) is not one the network
     /// offers now, or the path's end point is not at it. The client core
     /// never drafts one; a log can hold one.
@@ -410,6 +430,7 @@ impl Refusal {
             Refusal::JunctionUnsupported { .. } => "JunctionUnsupported",
             Refusal::LoopUnsupported => "LoopUnsupported",
             Refusal::OverTrack { .. } => "OverTrack",
+            Refusal::OpenWater { .. } => "OpenWater",
             Refusal::JoinMismatch { .. } => "JoinMismatch",
             Refusal::TooExpensive(_) => "TooExpensive",
         }
@@ -560,6 +581,9 @@ pub fn check_station_on_track(
         .spot_on(path, at)
         .filter(|spot| distance(spot.at, at) <= CONTACT_TOLERANCE)
         .ok_or(StationRefusal::NotOnTrack)?;
+    if crate::bridge::is_raised(&network.paths()[path], at, world) {
+        return Err(StationRefusal::TrackRaised);
+    }
     // The point as the order names it, whatever finding it again made of it.
     let (centre, heading) = station_on_track(&TrackSpot { at, ..spot }, flipped);
     check_site(world, centre, heading, &[at], &[])?;
@@ -1078,7 +1102,15 @@ impl Network {
         if points.len() < 2 {
             return Err(Refusal::TooShort { length: 0.0 });
         }
-        validate_geometry(points, world, true)?;
+        let geometry = validate_geometry(points, world, true);
+        let last = points.len() - 1;
+        let over_water = matches!(geometry, Err(Refusal::InWater { point }) if point == last);
+        if geometry.is_ok() || over_water {
+            // A crossing that is too wide already is no better for reaching
+            // the far bank.
+            crate::bridge::check(points, world)?;
+        }
+        geometry?;
         self.check_leads(points, ends)?;
         let joined = |end: End| matches!(end, End::Join(_));
         // The first track of a railway has nothing to join.
@@ -1086,9 +1118,17 @@ impl Network {
         if !joined(ends[0]) && !joined(ends[1]) && !first {
             return Err(Refusal::Unconnected);
         }
-        for end in ends {
+        for (end, at) in ends.into_iter().zip([points[0], points[last]]) {
             if let End::Interior(contact) = end {
                 return Err(Refusal::JunctionUnsupported { contact });
+            }
+            // A branch leaves the line on the ground, not from a ramp.
+            if let End::Join(Join::Branch { path }) = end {
+                if crate::bridge::is_raised(&self.paths[path], at, world) {
+                    let (segment, _) = nearest_segment(&self.paths[path], at);
+                    let contact = Contact::Path { path, segment };
+                    return Err(Refusal::JunctionUnsupported { contact });
+                }
             }
         }
         if let [End::Join(Join::Station { station: a, .. }), End::Join(Join::Station { station: b, .. })] =
@@ -1106,7 +1146,7 @@ impl Network {
             }
         }
         if let Some(funds) = world.funds() {
-            afford(funds.track_per_unit * path_length(points), funds.cash)
+            afford(crate::bridge::cost(points, &funds, world), funds.cash)
                 .map_err(Refusal::TooExpensive)?;
         }
         Ok(())
@@ -1641,6 +1681,46 @@ pub struct SessionTrackWorld<'a> {
     pub site: &'a TrackSite,
     /// `None` where building is free.
     pub funds: Option<Funds>,
+    /// The game's bridges and the year; `None` where it has none.
+    pub bridges: Option<(&'a OpenWater, u32)>,
+}
+
+/// Which cells of a map hold open water, by the original's own table
+/// (`docs/evidence/terrain-cell-state-v1.md`): a boot input of a game with
+/// bridges.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenWater {
+    /// Row by row, `cols` to a row.
+    cells: Vec<bool>,
+    cols: usize,
+}
+
+impl OpenWater {
+    /// The cells' own table, `None` unless it is whole rows of `cols`.
+    pub fn new(cells: Vec<bool>, cols: usize) -> Option<OpenWater> {
+        (cols > 0 && cells.len().is_multiple_of(cols)).then_some(OpenWater { cells, cols })
+    }
+
+    /// All water open: the rule for a map that does not say.
+    pub fn everywhere() -> OpenWater {
+        OpenWater {
+            cells: Vec::new(),
+            cols: 1,
+        }
+    }
+
+    fn at(&self, row: usize, col: usize) -> bool {
+        self.cells.is_empty()
+            || (col < self.cols && self.cells.get(row * self.cols + col) == Some(&true))
+    }
+
+    /// The table as text for a digest.
+    pub(crate) fn canonical(&self) -> String {
+        let bytes: Vec<u8> = self.cells.iter().map(|open| u8::from(*open)).collect();
+        let digest = rt3_kit::save::sha256(&bytes);
+        let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+        format!("{} {} {hex}", self.cols, self.cells.len())
+    }
 }
 
 impl SessionTrackWorld<'_> {
@@ -1722,6 +1802,17 @@ impl TrackWorld for SessionTrackWorld<'_> {
 
     fn footprints(&self) -> Vec<Footprint> {
         self.site.footprints.clone()
+    }
+
+    fn bridge_year(&self) -> Option<u32> {
+        self.bridges.map(|(_, year)| year)
+    }
+
+    fn is_open_water(&self, at: WorldPoint) -> bool {
+        match (self.bridges, self.cell(at)) {
+            (Some((open, _)), Some((row, col, _, _))) => open.at(row, col),
+            _ => true,
+        }
     }
 
     fn funds(&self) -> Option<Funds> {
@@ -1916,6 +2007,7 @@ mod tests {
         let site = TrackSite::default();
         let world = SessionTrackWorld {
             funds: None,
+            bridges: None,
             terrain: &terrain,
             chain: &[],
             site: &site,
@@ -1944,6 +2036,7 @@ mod tests {
             let site = TrackSite::default();
             let nan = SessionTrackWorld {
                 funds: None,
+                bridges: None,
                 terrain: &terrain,
                 chain: &[],
                 site: &site,
