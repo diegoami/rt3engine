@@ -559,6 +559,9 @@ fn play_in(
     };
     let mut noted = (host.orders().len(), host.kept().clone());
     println!("opened {}", held(&host));
+    // What stands open over the world, for a script that plays by the clock: news comes
+    // on a day, and no picture says which.
+    let mut open = None;
 
     let clock = Instant::now();
     let mut session_clock = SessionClock::new(options.tick_ms, host.goal().is_some());
@@ -615,6 +618,15 @@ fn play_in(
         } else {
             host.status()
         };
+        let now_open = chrome.open();
+        if open.as_ref() != Some(&now_open) {
+            let words = now_open.join(", ");
+            println!(
+                "shows: {}",
+                if words.is_empty() { "nothing" } else { &words }
+            );
+            open = Some(now_open);
+        }
         if status != title {
             window.set_title(&format!("rt3play — {status}"));
             title = status;

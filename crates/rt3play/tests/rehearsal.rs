@@ -13,10 +13,12 @@
 mod common;
 use client_core::Tool;
 use common::*;
+use engine::money::Deal;
 use engine::session::Outcome;
-use rt3play::chrome::{Control, List};
+use rt3play::chrome::{Control, List, Rect};
 use rt3play::clock::Speed;
 use rt3play::launch::{Launcher, Play, Shelf, Started, Target};
+use rt3play::railway::BankPage;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -88,9 +90,15 @@ fn a_restart_after_the_medal_is_no_interruption_before_the_purchase() {
     assert!(interrupted_before_the_purchase(&decided).is_err());
 }
 
+/// The kinds of journey, as `tools/journey_proof.py` names them.
+const GO_WEST: &str = "go-west";
+const OPENING_YEARS: &str = "opening-years";
+
 /// The plan's one line per step, and where its pictures go.
 struct Plan {
     dir: Option<PathBuf>,
+    /// What the journey is, and so what a record of it must show.
+    kind: &'static str,
     /// The size of the window in the plan, and of a frame pixel on screen.
     size: (u32, u32),
     steps: String,
@@ -99,13 +107,14 @@ struct Plan {
 
 impl Plan {
     /// The first directory the steps' pictures are kept in, when asked for.
-    fn new(name: &str, size: (u32, u32)) -> Plan {
+    fn new(kind: &'static str, name: &str, size: (u32, u32)) -> Plan {
         let dir = std::env::var_os("RT3_REHEARSAL").map(|dir| Path::new(&dir).join(name));
         if let Some(dir) = &dir {
             std::fs::create_dir_all(dir).expect("the plan's directory");
         }
         Plan {
             dir,
+            kind,
             size,
             steps: String::new(),
             count: 0,
@@ -134,8 +143,8 @@ impl Plan {
         let Some(dir) = &self.dir else { return };
         let (w, h) = self.size;
         let text = format!(
-            "{{\n  \"size\": \"{w}x{h}\",\n  \"steps\": [\n{}\n  ]\n}}\n",
-            self.steps
+            "{{\n  \"kind\": \"{}\",\n  \"size\": \"{w}x{h}\",\n  \"steps\": [\n{}\n  ]\n}}\n",
+            self.kind, self.steps
         );
         std::fs::write(dir.join("plan.json"), text).expect("written");
     }
@@ -158,19 +167,40 @@ impl<'a> Process<'a> {
         part: &'static str,
         target: Target,
     ) -> Process<'a> {
+        Process::started(plan, saves, home, part, &[], target)
+    }
+
+    /// The same, after clicks that stay in the launcher.
+    fn started(
+        plan: &'a mut Plan,
+        saves: &Path,
+        home: &Path,
+        part: &'static str,
+        first: &[(&str, Target)],
+        target: Target,
+    ) -> Process<'a> {
         let (width, height) = plan.size;
         let shelf = Shelf::new(saves.to_path_buf(), saves.display().to_string());
         let skin = std::rc::Rc::new(rt3play::skin::Skin::load(home).expect("the art"));
         let mut launcher =
             Launcher::new((width, height), skin, Some(shelf), Ok(home.to_path_buf()));
-        let (x, y) = launcher
-            .rect_of(target)
-            .unwrap_or_else(|| panic!("{target:?} is shown"))
-            .centre();
-        let at = (x as f32, y as f32);
-        for down in [false, true, false] {
-            launcher.route(&pointer(Some(at), down, 0.0, 0));
+        let press = |launcher: &mut Launcher, target: Target| {
+            let (x, y) = launcher
+                .rect_of(target)
+                .unwrap_or_else(|| panic!("{target:?} is shown"))
+                .centre();
+            let at = (x as f32, y as f32);
+            for down in [false, true, false] {
+                launcher.route(&pointer(Some(at), down, 0.0, 0));
+            }
+            at
+        };
+        for (name, target) in first {
+            let at = press(&mut launcher, *target);
+            let more = format!(", \"x\": {}, \"y\": {}, \"launcher\": true", at.0, at.1);
+            plan.step(part, name, &more, Some(&launcher.draw()));
         }
+        let at = press(&mut launcher, target);
         let Started { chrome, host, .. } = launcher
             .open(Play {
                 width,
@@ -200,6 +230,12 @@ impl<'a> Process<'a> {
     fn record(&mut self, name: &str, at: (f32, f32), more: &str, shown: bool) {
         let frame = (shown && self.plan.dir.is_some()).then(|| self.window.frame());
         let held = Held::of(&self.window);
+        let open = self.window.chrome.open();
+        let more = if self.plan.kind == GO_WEST {
+            more.to_string()
+        } else {
+            format!(", \"open\": {open:?}{more}")
+        };
         let more = format!(
             ", \"x\": {}, \"y\": {}, \"orders\": {}, \"outcome\": \"{}\"{more}",
             at.0, at.1, held.orders, held.outcome
@@ -218,7 +254,16 @@ impl<'a> Process<'a> {
             self.window.poll(&resting);
         }
         let paused = self.window.clock.paused();
-        self.record(name, at, "", paused);
+        // Words that stand for a moment are gone sooner or later in the real program:
+        // the picture is of the window after them.
+        let mut more = "";
+        if self.plan.kind != GO_WEST && paused && self.window.chrome.banner().is_some() {
+            self.t_ms += 2_000;
+            self.window.poll(&pointer(Some(at), false, 0.0, self.t_ms));
+            assert_eq!(self.window.chrome.banner(), None, "{name}");
+            more = ", \"rest\": 2";
+        }
+        self.record(name, at, more, paused);
     }
 
     fn control(&mut self, name: &str, control: Control) {
@@ -314,7 +359,7 @@ fn journey(size: (u32, u32), costs: bool) -> Option<Vec<(Held, Held)>> {
     let name = format!("{kind}-{}x{}", size.0, size.1);
     let dir = std::env::temp_dir().join(format!("rt3play-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    let mut plan = Plan::new(&name, size);
+    let mut plan = Plan::new(GO_WEST, &name, size);
     let mut runs = Vec::new();
 
     // The first process: two stations and the line between them.
@@ -456,4 +501,294 @@ fn a_sandbox_is_interrupted_before_the_purchase_and_won() {
     assert_eq!(interrupted_before_the_purchase(&runs), Ok(()));
     assert_eq!(runs[1].1.orders, 5);
     assert_eq!(runs[2].1.outcome, "gold in January 1840");
+}
+
+/// The kind of news on the open sheet, by what the program says of it.
+fn news_kind(window: &Window) -> Option<String> {
+    let open = window.chrome.open();
+    let news = open.iter().find_map(|words| words.strip_prefix("news "))?;
+    news.split_once(": ").map(|(_, kind)| kind.to_string())
+}
+
+/// What the clock is run for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum For {
+    /// The end of a month, counted from the year 0.
+    Month(u32),
+    /// The map's question, which must come by then.
+    Question(u32),
+}
+
+impl Process<'_> {
+    /// Runs the clock, and reads what the map says meanwhile: a sheet that comes is
+    /// closed at `close`, on whatever day it comes. The plan has that pixel and no day,
+    /// for the clock of the real program is the machine's.
+    /// Returns the kinds of news that were read.
+    fn play_on(&mut self, name: &str, what: For, close: (f32, f32), moves: Rect) -> Vec<String> {
+        let (until, asks) = match what {
+            For::Month(month) => (month, false),
+            For::Question(month) => (month, true),
+        };
+        let part = |frame: &raster2d::Frame| -> Vec<[u8; 3]> {
+            let rows = moves.y..moves.bottom();
+            rows.flat_map(|y| (moves.x..moves.right()).map(move |x| (x as u32, y as u32)))
+                .map(|(x, y)| frame.pixel(x, y))
+                .collect()
+        };
+        settle(&mut self.window, self.t_ms);
+        let before = part(&self.window.frame());
+        let (mut moved, mut polls) = (false, 0);
+        let mut told = Vec::new();
+        loop {
+            self.t_ms += 100;
+            settle(&mut self.window, self.t_ms);
+            let date = self.window.host.session().date().expect("a date");
+            let month = date.year * 12 + u32::from(date.month);
+            match news_kind(&self.window).as_deref() {
+                Some("question") => {
+                    assert!(asks, "{name}: nothing is asked before {until}, at {month}");
+                    break;
+                }
+                Some(kind) => {
+                    told.push(kind.to_string());
+                    let (x, y) = rect_of(&self.window.chrome, Control::CloseNews).centre();
+                    assert_eq!((x as f32, y as f32), close, "every sheet closes there");
+                    self.window.click(close, self.t_ms + 10);
+                    continue;
+                }
+                None => {}
+            }
+            assert!(month <= until, "{name}: not by {until}");
+            if month == until && !asks {
+                break;
+            }
+            polls += 1;
+            if !moved && polls % 8 == 0 {
+                moved = part(&self.window.frame()) != before;
+            }
+        }
+        assert!(moved, "{name}: the train is seen to move");
+        // The window's date is past the month before, or stands at the question's.
+        let (until, kind) = if asks {
+            (until, ", \"wait\": \"question\"")
+        } else {
+            (until - 1, "")
+        };
+        let more = format!(
+            ", \"until\": {until}{kind}, \"read\": [{}, {}], \"moves\": [{}, {}, {}, {}]",
+            close.0, close.1, moves.x, moves.y, moves.w, moves.h
+        );
+        self.plan.step(self.part, name, &more, None);
+        told
+    }
+
+    /// Pauses the clock. In the real program news may come first, which is then read.
+    fn pause(&mut self, close: (f32, f32)) {
+        let (x, y) = rect_of(&self.window.chrome, Control::Clock { paused: true }).centre();
+        let at = (x as f32, y as f32);
+        self.t_ms += 1_000;
+        self.window.click(at, self.t_ms);
+        assert!(self.window.clock.paused() && news_kind(&self.window).is_none());
+        let more = format!(", \"pauses\": true, \"read\": [{}, {}]", close.0, close.1);
+        self.record("pause", at, &more, false);
+    }
+
+    fn open(&self) -> Vec<String> {
+        self.window.chrome.open()
+    }
+
+    /// The names of the orders given from the nth on.
+    fn orders_from(&self, nth: usize) -> Vec<String> {
+        let orders = self.window.host.session().orders()[nth..].iter();
+        let name = |words: String| words.split(' ').next().unwrap_or_default().to_string();
+        orders.map(|one| name(one.order.canonical())).collect()
+    }
+}
+
+/// The opening years of *Eastern Canada* with costs, as a new player would play them:
+/// money is borrowed, two towns are joined, which the papers tell; after a restart a
+/// locomotive is chosen, sent with passengers and mail, and a year run; the books are
+/// read and a farm is bought. The next New Year the map asks its question; the game is
+/// closed at it, opened at it and answered. Three years later the papers write of a war,
+/// while the clock runs; they are read, and the game is opened once more.
+fn canada() -> Option<Vec<(Held, Held)>> {
+    let home = std::env::var_os("RT3_HOME").map(PathBuf::from)?;
+    let name = "canada-costs-800x600";
+    let dir = std::env::temp_dir().join(format!("rt3play-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut plan = Plan::new(OPENING_YEARS, name, (800, 600));
+    let mut runs = Vec::new();
+
+    // The first process: a loan, two stations and the line between them.
+    let other = [("other-scenario", Target::Another)];
+    let mut game = Process::started(&mut plan, &dir, &home, "build", &other, Target::New);
+    let opened = game.held();
+    assert_eq!((opened.orders, opened.tick), (0, 0));
+    assert_eq!(game.open(), ["briefing"]);
+    game.control("start", Control::Start);
+    assert!(game.open().is_empty(), "{:?}", game.open());
+    game.control("money", Control::Bank(BankPage::Company));
+    game.control("bonds", Control::TurnTo(BankPage::Bonds));
+    game.control("ask-for-a-loan", Control::AskDeal(Deal::IssueBond));
+    assert_eq!(game.open(), ["bonds", "question of money"]);
+    game.control("borrow", Control::MakeDeal);
+    game.control("close-the-bank", Control::CloseBank);
+    game.control("station-tool", Control::Tool(Tool::Station));
+    let towns = game.window.host.objective_towns();
+    let names: Vec<&str> = towns.iter().map(|town| town.name.as_str()).collect();
+    assert_eq!(names, ["Montreal", "Ottawa"]);
+    game.control("montreal", Control::Focus(0));
+    game.station("montreal-station", towns[0].at);
+    let refused = game.window.chrome.pointer_note_rect();
+    assert_eq!(refused, None, "nothing is wrong with a station just built");
+    game.control("ottawa", Control::Focus(1));
+    game.station("ottawa-station", towns[1].at);
+    game.control("track-tool", Control::Tool(Tool::Track));
+    game.control("route", Control::Route);
+    // The papers tell of it at once.
+    assert_eq!(news_kind(&game.window).as_deref(), Some("newspaper"));
+    let (x, y) = rect_of(&game.window.chrome, Control::CloseNews).centre();
+    let close = (x as f32, y as f32);
+    game.control("read-the-paper", Control::CloseNews);
+    assert!(game.open().is_empty());
+    let station = "build-trackside-station";
+    assert_eq!(
+        game.orders_from(0),
+        ["issue-bond", station, station, "build-track-path"]
+    );
+    game.file("save", Control::Save);
+    let closed = game.quit();
+    runs.push((opened, closed));
+
+    // The second: a locomotive that is not the one offered first, its cargo, a year.
+    let mut game = Process::start(&mut plan, &dir, &home, "play", Target::Continue);
+    let opened = game.held();
+    assert_eq!(opened, runs[0].1, "what was closed is what is opened");
+    game.control("train-tool", Control::Tool(Tool::Train));
+    let engines = game.window.host.railway().engines;
+    let duke = engines.iter().position(|one| one.name.starts_with("Duke"));
+    let duke = duke.expect("on sale in 1893");
+    assert!(!engines[duke].chosen, "another is offered first");
+    game.control("locomotive", Control::Engine(duke));
+    game.control("buy-train", Control::Buy);
+    let stops = game.stops();
+    game.control("first-stop", Control::AddStop(stops[0]));
+    game.control("second-stop", Control::AddStop(stops[1]));
+    game.control("cargo", Control::Cargo);
+    game.control("express", Control::TakeExpress);
+    game.control("close-the-cargo", Control::LeaveCargo);
+    let (x, y) = rect_of(&game.window.chrome, Control::Dispatch).centre();
+    let over = pointer(Some((x as f32, y as f32)), false, 0.0, game.t_ms + 500);
+    game.window.poll(&over);
+    let state = game.window.host.chrome_state(true);
+    let help = game.window.chrome.help_title(&state);
+    assert_eq!(help, "Dispatch", "the original's button there buys");
+    game.control("dispatch", Control::Dispatch);
+    assert_eq!(game.held().tick, 0);
+    let state = game.window.host.chrome_state(true);
+    assert!(state.guide.next.contains("start the clock"), "{state:?}");
+    // The view stays on Montreal, so that the train is what moves in it. What the
+    // train carries is written at the right, and words of the window's own above.
+    game.control("montreal", Control::Focus(0));
+    let (x, y) = game.window.chrome.viewport().centre();
+    let moves = Rect {
+        x: x as i64 - 20,
+        y: y as i64 + 10,
+        w: 130,
+        h: 54,
+    };
+    game.control("very-fast", Control::Speed(Speed::VeryFast));
+    game.play_on("a-year", For::Month(1894 * 12 + 1), close, moves);
+    game.pause(close);
+    let (orders, tick) = (game.held().orders, game.held().tick);
+    assert_eq!(orders, 7);
+    assert!(tick >= 12 * 30, "a year has passed");
+    game.control("money", Control::Bank(BankPage::Company));
+    let (shown, all) = game.window.chrome.bank_rows();
+    assert_eq!((shown, all), (9, 9), "with what last year earned");
+    game.control("ledger", Control::Ledger);
+    assert_eq!(game.open(), ["ledger"]);
+    game.control("close-the-ledger", Control::LeaveCargo);
+
+    // A farm near Montreal that the company can pay, seen on the radar.
+    let session = game.window.host.session();
+    let cash = session.player().cash;
+    let near = |at: [f64; 2]| engine::track::distance(at, towns[0].at) < 3_000.0;
+    let farm = session
+        .industries()
+        .into_iter()
+        .filter(|one| near(one.at) && one.last_year() > 0.0)
+        .filter(|one| one.price.is_some_and(|price| (price as f64) < cash * 0.8))
+        .max_by(|a, b| a.last_year().total_cmp(&b.last_year()))
+        .expect("one for sale");
+    let (x, y) = game.window.chrome.overview_pixel(farm.at).expect("a mark");
+    game.click("to-the-farm", (x as f32, y as f32));
+    let at = pixel_in(&game.window, farm.at);
+    game.click("look-at-the-farm", at);
+    assert_eq!(game.open(), ["industry"]);
+    let works = game.window.host.railway().works.expect("it is looked at");
+    assert!(works.title.starts_with(&farm.label), "{}", works.title);
+    game.control("ask-for-the-farm", Control::Deal);
+    assert_eq!(game.open(), ["question of industry"]);
+    game.control("buy-the-farm", Control::DealNow);
+    assert_eq!(game.window.host.session().industries_owned(), 1);
+    game.control("close-the-farm", Control::LeaveDeal);
+    game.control("back-to-montreal", Control::Focus(0));
+
+    // On to the question of January 1895. The game is closed while it is asked.
+    game.control("very-fast", Control::Speed(Speed::VeryFast));
+    game.play_on("asked", For::Question(1895 * 12 + 1), close, moves);
+    assert_eq!(
+        game.orders_from(4),
+        [
+            "buy-train",
+            "choose-cargo",
+            "assign-schedule",
+            "buy-industry"
+        ]
+    );
+    let closed = game.quit();
+    runs.push((opened, closed));
+
+    // The third: it asks again, and gets its answer. Then the clock runs to the paper of
+    // January 1898, which is the map's own by date.
+    let mut game = Process::start(&mut plan, &dir, &home, "answer", Target::Continue);
+    let opened = game.held();
+    assert_eq!(opened, runs[1].1);
+    assert_eq!(news_kind(&game.window).as_deref(), Some("question"));
+    game.control("answer", Control::Answer(1));
+    assert_eq!(game.orders_from(8), ["answer-choice"]);
+    assert!(game.open().is_empty());
+    game.control("very-fast", Control::Speed(Speed::VeryFast));
+    let told = game.play_on("the-papers", For::Month(1898 * 12 + 2), close, moves);
+    assert!(told.iter().any(|kind| kind == "newspaper"), "{told:?}");
+    game.pause(close);
+    let closed = game.quit();
+    runs.push((opened, closed));
+
+    // The fourth: all of it is back, and nothing is asked twice.
+    let mut game = Process::start(&mut plan, &dir, &home, "return", Target::Continue);
+    let opened = game.held();
+    assert_eq!(opened, runs[2].1);
+    assert!(game.open().is_empty());
+    assert_eq!(game.window.host.session().industries_owned(), 1);
+    game.control("money", Control::Bank(BankPage::Company));
+    game.control("close-the-bank", Control::CloseBank);
+    let closed = game.quit();
+    assert_eq!(closed, opened, "looking changes nothing");
+    runs.push((opened, closed));
+    plan.write();
+    let _ = std::fs::remove_dir_all(&dir);
+    Some(runs)
+}
+
+#[test]
+fn the_opening_years_of_eastern_canada_are_played_with_costs() {
+    let Some(runs) = canada() else {
+        eprintln!("RT3_HOME unset; skipping the rehearsal of Eastern Canada");
+        return;
+    };
+    let orders: Vec<usize> = runs.iter().map(|(_, closed)| closed.orders).collect();
+    assert_eq!(orders, [4, 8, 9, 9]);
+    assert!(runs.iter().all(|(_, closed)| closed.outcome == "pending"));
 }

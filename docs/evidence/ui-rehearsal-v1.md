@@ -12,6 +12,9 @@ an acceptance by a person.
 **It has not been run on Windows.** The script for that is ready; see
 [On Windows](#on-windows).
 
+**A third game since #412**, *Eastern Canada* with costs, has its own section:
+[The opening years](#the-opening-years-of-eastern-canada-412).
+
 **Since 2026-12-23** (#388) the medal is judged as the month ends, by track alone. The
 plans run the clock for it after the dispatch: three orders before the purchase and five
 after it are as they were. The runs below are of the rule before; those of the present rule are in the
@@ -19,8 +22,8 @@ after it are as they were. The runs below are of the rule before; those of the p
 
 ## What there is
 
-- **`crates/rt3play/tests/rehearsal.rs`** plays both kinds of game in process:
-  one with costs at 800 × 600, a sandbox at 1280 × 960. With `RT3_REHEARSAL`
+- **`crates/rt3play/tests/rehearsal.rs`** plays *Go West!* in process, with costs at
+  800 × 600 and as a sandbox at 1280 × 960, and *Eastern Canada*. With `RT3_REHEARSAL`
   naming a folder it also writes a plan of each: every click, what the title
   then says, and the picture the window then shows.
 - **`tools/x11-journey.py`** and **`tools/windows-smoke.ps1`** replay a plan in the
@@ -28,7 +31,8 @@ after it are as they were. The runs below are of the rule before; those of the p
   of [ui-play-proof-v1.md](ui-play-proof-v1.md) and
   [ui-first-playable-v1.md](ui-first-playable-v1.md), whose in-process tests stay.
 - `rt3play` now prints what it holds when it opens a game and when it closes it:
-  tick, orders and state digest.
+  tick, orders and state digest. Since #412 it also prints what stands open over the
+  world whenever that changes, in the window's own words (`shows: news 2: question`).
 
 ## What must hold
 
@@ -87,10 +91,100 @@ powershell -ExecutionPolicy Bypass -File windows-smoke.ps1 -Bin . -Plan plans\co
 powershell -ExecutionPolicy Bypass -File windows-smoke.ps1 -Bin . -Plan plans\sandbox-1280x960 -Install "<the game's folder>" -Out run-sandbox
 ```
 
+The plan of *Eastern Canada*, `plans\canada-costs-800x600`, takes the first form; it is not
+in that folder yet.
+
 `-Scale 2` with the first plan, without `-PlayCmd`, is the larger display scale.
 The script moves the real pointer for two to six minutes each time, so it runs only
 with the owner's consent. It uses its own saved games. Its checks of a record were
 run under PowerShell 7 on Linux; the part that drives a window was only parsed.
+
+## The opening years of Eastern Canada (#412)
+
+The things built after *Go West!* (a loan, a locomotive of the year, a choice of cargo, the
+books, industry, news and questions) had been clicked in the test's own window alone. This
+plan plays them in the real program. It is no road to a medal, and claims none.
+
+| Process | What the pointer does | Orders in it | Closed |
+| --- | --- | --- | --- |
+| build | chooses the scenario in the launcher, reads the briefing, borrows, builds two stations and the line, reads the paper about it | loan, station, station, track | 4 orders, January 1893 |
+| play | chooses a *Duke* over the *American* offered first, passengers and mail, two stops; runs a year; reads the company's page and the ledger; looks at a farm and buys it; runs on | train, cargo, schedule, industry | 8 orders, at the question of January 1895 |
+| answer | is asked again, answers, runs three years and reads the papers that come | answer | 9 orders, February 1898 |
+| return | looks at the company's page | none | the same |
+
+**A record is held to the list of its kind.** A plan names its kind, and
+`tools/journey_proof.py` has the list, whatever the plan asks for. *Go West!* keeps all of
+its own. For this one: four processes; exactly the orders above, in that order, by the
+session's log; each game opened as it was closed, and replayed so by `rt3ctl`; the farm
+bought after a year; the question at the end of one process and at the start of the next; and
+each of the briefing, the bank's pages, the paper, the train window, the choice of cargo, the
+ledger, the industry's sheet and the question seen by the program's own word. A record
+without its last start, one order or one sheet is refused (`make journey-proof-test`). The PowerShell
+twin gives the same verdict on three real records and 230 changed ones.
+
+**What the clock leaves open.** Until it first runs, every picture is compared whole, as before.
+Afterwards the day is the machine's, so the state and the news differ from the test's: the
+economy's papers come by chance. The script does not guess. It reads the program's line that
+says a sheet is open, closes it at the pixel of the plan, and waits for the line that says it
+is closed. A question that the plan does not wait for fails the run. The map's own question
+(January 1895) and paper (January 1898) come by date and must come. The train must be seen to
+move in a part of the map where no words stand, between two pictures without a sheet. After
+the clock has stopped, what is open, the orders and the outcome are compared, and no picture:
+**what is lettered after the first year is not compared with anything.**
+
+**Runs**, 2026-12-23, with the system's pointer. Until the clock runs no pixel differs.
+
+| Program | Game | Checks | Orders | Outcome | State SHA-256 at the end |
+| --- | --- | ---: | ---: | --- | --- |
+| Linux | *Eastern Canada*, 800 × 600 | 67 of 67 | 9 | pending | `5fe6a7c8cae0355d2d761d460f232cc8889b766f320079b3b65799fab6efd156` |
+| `rt3play.exe`, Wine 9 | *Eastern Canada*, 800 × 600 | 67 of 67 | 9 | pending | `d7a18856ee51561424eadeb29f0aaac13a4cc472a4a5f7e46ae4b8981016fe5a` |
+| Linux | *Go West!* with costs, 800 × 600 | 53 of 53 | 8 | gold in August 1847 | `7f691caacdcabefc5dc795e4f678183c9f0e3094afb24642d69f61c76d8b6053` |
+| Linux | *Go West!* sandbox, 1280 × 960 | 43 of 43 | 5 | gold in January 1840 | `f19a3b0aa1a511f571beb0b13fdc3e099f33c2c0ee342c210c227bb501dcdba9` |
+| `rt3play.exe`, Wine 9 | *Go West!* sandbox, 1280 × 960 | 43 of 43 | 5 | gold in January 1840 | `b0ce73e8a2e604c734ed7895bb44e8a00ce19d43167e20cb47f12516dc791610` |
+
+In both runs of *Eastern Canada* three papers came while the clock ran, two of them about the
+economy, which the plan does not name; each was read. An earlier run failed one check: words that
+stand for a second and a half were in the test's picture and gone from the busy machine's. The plan now
+rests until such words are gone. *Go West!* passes the 43 and 53 checks it had.
+
+**What it does not show.** Nothing ran on Windows; the part of `windows-smoke.ps1` that drives a
+window was only parsed. No person played. The later years, further lines and the medal are not
+played here.
+
+### What gets in a new player's way
+
+Found by looking at each picture as somebody who has never seen the program. No such person
+has. Mended, each with a test:
+
+- After the first train was sent nothing moved, and nothing said that the clock stood. The bar
+  now says *start the clock (the yellow lamp, or P)*.
+- A station just built was refused at once under the resting pointer, in red: *A station is in
+  the way*. It now says that the station is built.
+- The briefing lost its last line, the one that says what to do. Its paragraphs now move
+  together; all 29 scenarios are checked, with costs and without.
+- After a year the company's page lost its last line, the price of a share, under the buttons.
+- *Dispatch* was explained as *Buy the selected locomotive*.
+- A train just bought was told in red that its route needs two stops, as if by mistake.
+
+Not mended, the most serious first:
+
+1. **Little seems to happen.** One trip from Montreal to Ottawa takes most of a year: three
+   minutes at normal speed. At the zoom the towns are shown at, the train is a few pixels.
+2. **Nothing says what can be bought.** No list and no mark on the radar shows an industry. The farm of
+   this plan is a speck in open country, found because the test knows where it is.
+3. ***Save up, then build toward Quebec*** gives no sum. With $809K a player cannot tell whether
+   that is enough.
+4. **The station is hard to find.** It stands among the factories of the town, small and without
+   a name.
+5. **The nine buttons have pictures only.** What one does is said at the foot of the window, while
+   the pointer is on it.
+6. **The choice of cargo** says *any freight* and *any express*, and lists over twenty kinds
+   without a word on which of them are here.
+7. One loan takes the credit from 6 to 2, so that the bank gives no second. The question before it does not
+   say so.
+8. The ledger shows *Interest* as income in January and as a cost later in the year, without saying why.
+9. A question does not say that the clock waits for an answer, except under the pointer.
+10. The reason for a refusal is cut off in the station's pane; it is whole at the foot of the window.
 
 ## Reproduce
 
@@ -98,4 +192,5 @@ run under PowerShell 7 on Linux; the part that drives a window was only parsed.
 RT3_REHEARSAL=PLANS cargo test -p rt3play --test rehearsal
 cargo build --release -p rt3play -p rt3ctl
 python3 tools/x11-journey.py --bin target/release --plan PLANS/costs-800x600 --out OUT
+python3 tools/x11-journey.py --bin target/release --plan PLANS/canada-costs-800x600 --out OUT2
 ```

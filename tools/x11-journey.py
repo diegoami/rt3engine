@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Replays the interrupted Go West! journey (P5, #349) in the real rt3play
-program on a virtual X display: three processes, real pointer events, no key.
+"""Replays a rehearsed journey (P5, #349; #412) in the real rt3play program on a
+virtual X display: several processes, real pointer events, no key. The plan says
+which: Go West!, interrupted before the purchase and won, or the opening years of
+Eastern Canada.
 
     RT3_REHEARSAL=PLANS cargo test -p rt3play --test rehearsal
     python3 tools/x11-journey.py --bin target/release \\
@@ -9,11 +11,16 @@ program on a virtual X display: three processes, real pointer events, no key.
 Each process starts at the launcher. After every click the window's title is
 read, and while the clock has not run the window's pixels are compared with
 the picture the test drew: they say what was lettered and drawn, whatever the
-title says. A game must be opened with exactly what it was closed with, and
-must have been closed once with three orders and no medal before the train is
-bought. A medal must stand before the last process starts, and that one must
-show the same game and medal, whatever the plan asks for
-(tools/journey_proof.py). OUT/record.json holds what was seen.
+title says. A game must be opened with exactly what it was closed with. Whatever
+the plan asks for, the record must hold all that belongs to its kind
+(tools/journey_proof.py). Go West!: closed once with three orders and no medal
+before the train is bought, a medal before the last process starts, and the
+same game and medal in that one. OUT/record.json holds what was seen.
+
+Once the clock runs, the day is the machine's and no picture is the test's. News
+that comes then is read when the program says that it is open ("shows: news 3:
+newspaper"), at the pixel the plan names; a question the plan does not wait for
+fails the run. What the program then says is open is compared with the plan.
 
 Needs RT3_HOME, Xvfb, python-xlib and Pillow; --wine
 runs rt3play.exe and rt3ctl.exe under Wine. The captures show the
@@ -34,11 +41,9 @@ from PIL import Image
 from Xlib import X, display, error
 from Xlib.ext import xtest
 
-from journey_proof import (interrupted_before_the_purchase, not_the_whole_journey,
-                           unequal_pixels)
+from journey_proof import (GO_WEST, MONTHS, interrupted_before_the_purchase,
+                           not_all_of, ordered, shown, unequal_pixels)
 
-MONTHS = ("January February March April May June July August September "
-          "October November December").split()
 # How many pixels of a picture may differ from the test's.
 TOLERANCE = 0
 
@@ -135,6 +140,11 @@ def month_of(title):
     return int(found[2]) * 12 + MONTHS.index(found[1]) + 1 if found else 0
 
 
+def date_of(title):
+    month = month_of(title)
+    return f"{MONTHS[(month - 1) % 12]} {(month - 1) // 12}" if month else "no date"
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawTextHelpFormatter
@@ -147,6 +157,7 @@ def main():
     options = parser.parse_args()
     binaries, plan_dir = options.bin.resolve(), options.plan.resolve()
     plan = json.loads((plan_dir / "plan.json").read_text())
+    kind = plan["kind"]
     size = tuple(int(n) for n in plan["size"].split("x"))
     out = options.out.resolve()
     saves = out / "saves"
@@ -186,6 +197,8 @@ def main():
     try:
         time.sleep(1)
         parts = list(dict.fromkeys(step["part"] for step in plan["steps"]))
+        # Whether the clock ran in an earlier process.
+        late = False
         for number, part in enumerate(parts, 1):
             said = open(out / f"{part}.txt", "w+")
             running = subprocess.Popen(
@@ -198,14 +211,95 @@ def main():
             def lines():
                 return (out / f"{part}.txt").read_text(errors="replace")
 
+            def states():
+                """What stood open over the world, one after another."""
+                states = map(shown, lines().splitlines())
+                return [state for state in states if state is not None]
+
+            def news():
+                """The number and kind of the piece of news that is open now."""
+                now = [line for line in lines().splitlines()
+                       if line.startswith("shows: ")][-1:]
+                return re.search(r"\bnews (\d+): (\w+)", now[0]) if now else None
+
+            def read(at, wanted=None):
+                """Reads the news that is open, if any: closes it, and waits until
+                it is closed. True at a question that is waited for."""
+                one = news()
+                if one is None:
+                    return False
+                if one[2] == "question":
+                    if wanted == "question":
+                        return True
+                    raise SystemExit(f"FAIL {name}: a question the plan has no answer to")
+                screen.picture().save(out / f"{index:02}-{part}-news-{one[1]}.png")
+                screen.click(*at)
+                until(f"{name}: news {one[1]} is read", 10,
+                      lambda: (news() or [0])[0] != one[0])
+                print(f"     {name}: read news {one[1]}, a {one[2]}, at "
+                      f"{date_of(screen.title())}", flush=True)
+                return False
+
+            def play_on(step):
+                """Lets the clock run to the step's month or question, and reads what
+                comes. The train must be seen to move with no sheet in between."""
+                seen, moved, end = None, 0, time.time() + 900
+                while time.time() < end:
+                    month = month_of(screen.title())
+                    asked = read(step["read"], step.get("wait"))
+                    if not moved and news() is None:
+                        now = screen.picture()
+                        # News that came meanwhile may be in the picture.
+                        if news() is None:
+                            seen = seen or now
+                            moved = differing(seen, now, step["moves"])
+                    if "wait" in step:
+                        if asked:
+                            return moved
+                        if month > step["until"]:
+                            raise SystemExit(f"FAIL {name}: no {step['wait']} came")
+                    elif month > step["until"] and moved and news() is None:
+                        return moved
+                    time.sleep(0.2)
+                raise SystemExit(f"FAIL {name}: not within 900 s")
+
+            def pause(step):
+                """Pauses, reading first what news stands before it."""
+                for _ in range(20):
+                    read(step["read"])
+                    if (screen.title() or "").startswith("rt3play — Paused"):
+                        if news() is None:
+                            return
+                    else:
+                        screen.click(step["x"], step["y"])
+                    time.sleep(0.6)
+                raise SystemExit(f"FAIL {name}: it does not pause")
+
             until("the launcher", 60, lambda: "launcher:" in lines())
             until("the window", 30, screen.title)
             time.sleep(1.5)
-            ran, outcome = False, "pending"
+            ran, outcome, begun = late, "pending", False
             for index, step in enumerate(plan["steps"], 1):
                 if step["part"] != part:
                     continue
                 name = f"{part}: {step['name']}"
+                if step.get("launcher"):
+                    screen.click(step["x"], step["y"])
+                    time.sleep(0.6)
+                    after = screen.picture()
+                    after.save(out / f"{index:02}-{part}-{step['name']}.png")
+                    expected = Image.open(plan_dir / step["frame"]).convert("RGB")
+                    wrong = differing(after, expected)
+                    check(wrong <= TOLERANCE,
+                          f"{name}: {wrong} pixels differ from the test's")
+                    continue
+                if "read" in step and "until" in step:
+                    moved = play_on(step)
+                    ran = True
+                    came = f", and the {step['wait']} came" if "wait" in step else ""
+                    check(moved > 0, f"{name}: {moved} pixels of the train's part of "
+                          f"the map moved{came}, {date_of(screen.title())}")
+                    continue
                 if "until" in step:
                     before = screen.picture()
                     # The month after, so that the whole month has passed.
@@ -219,26 +313,40 @@ def main():
                     continue
                 ran = ran or "frame" not in step
                 before = screen.picture()
-                screen.click(step["x"], step["y"])
+                if step.get("pauses"):
+                    pause(step)
+                else:
+                    screen.click(step["x"], step["y"])
                 if step["name"] == "quit":
                     continue
-                if step is next(s for s in plan["steps"] if s["part"] == part):
+                if not begun:
+                    begun = True
                     until(name, 60, lambda: "opened " in lines())
                     time.sleep(1.0)
-                time.sleep(0.6)
+                # A plan's step rests until words that stand for a moment are gone.
+                time.sleep(0.6 + step.get("rest", 0))
                 title = screen.title() or ""
                 outcome = re.search(r"outcome: ([^|]*)", title)
                 outcome = outcome[1].strip() if outcome else "?"
                 # How long the clock ran is the machine's, so is the date.
                 wanted = step["outcome"]
-                if ran or number == len(parts):
+                if ran:
                     wanted = wanted.split(" in ")[0]
                 good = f"| {step['orders']} order(s) |" in title + " |" and (
                     outcome.startswith(wanted))
                 words = f"{name}: {step['orders']} orders, {outcome}"
+                if "open" in step:
+                    wanted = shown("shows: " + (", ".join(step["open"]) or "nothing"))
+                    # News of the day may have come over it while the clock runs.
+                    now = states()[-1]
+                    if "frame" not in step and not step.get("pauses") and (
+                            "file menu" not in now):
+                        now = [one for one in now if not one.startswith("news: ")]
+                    good = good and now == wanted
+                    words += f", open: {', '.join(now) or 'nothing'}"
                 after = screen.picture()
                 after.save(out / f"{index:02}-{part}-{step['name']}.png")
-                if ran or number == len(parts):
+                if ran:
                     changed = differing(before, after)
                     words += f"; {changed} pixels changed"
                 else:
@@ -247,6 +355,7 @@ def main():
                     good = good and wrong <= TOLERANCE
                     words += f"; {wrong} pixels differ from the test's"
                 check(good, words)
+            late = ran
             code = running.wait(timeout=60)
             held_lines = [held(line) for line in lines().splitlines()]
             opened, closed = [h for h in held_lines if h][:1], [
@@ -261,9 +370,13 @@ def main():
                 env=env, capture_output=True, text=True, check=True,
             )
             state = json.loads(again.stdout.strip().splitlines()[-1])
+            log = game.with_suffix(".orders.jsonl").read_text().splitlines()
+            log = ordered(json.loads(line) for line in log)
             processes.append({
                 "part": part, "opened": opened[0], "closed": closed[0],
                 "outcome": outcome, "date": state.get("date"),
+                "game": game.stem, "shown": states(),
+                "ordered": log[opened[0]["orders"]:],
                 "replayed": state["state_sha256"],
                 "replayed_outcome": state.get("outcome"),
             })
@@ -272,20 +385,25 @@ def main():
         for one, other in zip(processes, processes[1:]):
             check(one["closed"] == other["opened"],
                   f"{other['part']}: opened with what {one['part']} closed with")
-        why = interrupted_before_the_purchase(processes)
-        check(why is None, "interrupted before the purchase"
-              + (f": {why}" if why else ""))
-        why = not_the_whole_journey(processes)
-        check(why is None, "three processes, a medal, and the same game and medal "
-              "in the last" + (f": {why}" if why else ""))
-        check(not_the_whole_journey(processes[:-1]) is not None,
+        if kind == GO_WEST:
+            why = interrupted_before_the_purchase(processes)
+            check(why is None, "interrupted before the purchase"
+                  + (f": {why}" if why else ""))
+            # The older proof, a restart after the medal only, must not pass.
+            check(interrupted_before_the_purchase(processes[1:]) is not None,
+                  "a restart after the medal alone is no interruption")
+        why = not_all_of(kind, processes)
+        check(why is None, {
+            GO_WEST: "three processes, a medal, and the same game and medal in the last",
+        }.get(kind, f"all that belongs to {kind}") + (f": {why}" if why else ""))
+        check(not_all_of(kind, processes[:-1]) is not None,
               "the journey without its last start is not the whole")
-        # The older proof, a restart after the medal only, must not pass.
-        check(interrupted_before_the_purchase(processes[1:]) is not None,
-              "a restart after the medal alone is no interruption")
+    except SystemExit as stop:
+        failures.append(str(stop))
+        raise
     finally:
         server.terminate()
-        record = {"plan": plan_dir.name, "scale": options.scale,
+        record = {"plan": plan_dir.name, "kind": kind, "scale": options.scale,
                   "wine": options.wine, "processes": processes,
                   "failures": failures}
         (out / "record.json").write_text(json.dumps(record, indent=2) + "\n")

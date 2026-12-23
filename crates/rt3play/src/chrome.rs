@@ -32,6 +32,7 @@
 mod bank;
 mod cargo;
 mod news;
+mod open;
 mod paint;
 mod places;
 mod routes;

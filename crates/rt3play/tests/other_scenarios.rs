@@ -124,6 +124,12 @@ fn every_offered_scenario_starts_and_says_what_it_cannot_judge() {
         assert!(window.chrome.briefing_open());
         settle(&mut window, 10);
         shot(&mut window, &format!("briefing-{}", offer.map));
+        for costs in [false, true] {
+            let mut state = window.host.chrome_state(true);
+            state.costs = costs;
+            let spare = window.chrome.briefing_spare(&state);
+            assert!(spare >= 0, "{}: a line of the briefing is cut", offer.map);
+        }
         drop(window);
         press(&mut launcher, Target::Another);
     }

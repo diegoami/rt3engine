@@ -306,6 +306,28 @@ fn a_scenario_that_bars_deals_says_so_and_an_older_game_has_none() {
     }
 }
 
+/// After a year the company's page has a line more, for what last year earned: every sum
+/// has its place over the buttons (#412).
+#[test]
+fn every_sum_of_the_company_is_shown_after_a_year() {
+    let mut window = opened(Bars::default());
+    window.click_control(COMPANY, 100);
+    let mut railway = window.host.railway();
+    let page = railway.bank.as_mut().expect("a page");
+    let first = page.rows.len();
+    assert_eq!(window.chrome.bank_rows(), (first, first));
+    let last_year = ["Earned in 1840".to_string(), "$92K".to_string()];
+    page.rows.insert(5, last_year);
+    let rows = page.rows.len();
+    assert_eq!(rows, 9);
+    window.chrome.set_railway(railway, None);
+    assert_eq!(window.chrome.bank_rows(), (rows, rows));
+    tidy(&window);
+    for page in [BankPage::Bonds, BankPage::Shares, BankPage::Dividend] {
+        assert!(has(&window, Control::TurnTo(page)));
+    }
+}
+
 /// Twenty bonds do not fit a page: its arrow and the wheel turn to the others.
 #[test]
 fn many_bonds_scroll() {
