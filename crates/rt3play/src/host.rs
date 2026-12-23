@@ -24,6 +24,8 @@
 mod bank;
 mod cargo;
 mod news;
+mod next;
+mod signs;
 mod works;
 
 use std::cell::RefCell;
@@ -31,8 +33,8 @@ use std::cell::RefCell;
 use client_core::input::{ClickRecogniser, InputEvent, Key, Mods};
 use client_core::scene::{self, BridgeKind, ModelInput, PlayerPathInput, Scene, SceneInput};
 use client_core::session_scene::{
-    draft_input, drawn_trains, ground_input, scene_input, segment_grades, train_input,
-    train_placement, DrawnTrain, SavedTrack,
+    draft_input, drawn_trains, ground_input, scene_input, segment_grades, train_input, DrawnTrain,
+    SavedTrack,
 };
 use client_core::view::ViewState;
 use client_core::{ClientCore, Tool, WorldPoint, STATION_HEADING_STEP_DEGREES};
@@ -287,6 +289,13 @@ pub struct SessionHost {
     sold: Option<(u32, BTreeSet<String>)>,
     /// What the map said, in words.
     written: news::Written,
+    /// Whether the choice of a train's cargo is open in the window.
+    choosing: bool,
+    /// What the line still wanted costs, as it was last worked out.
+    line: RefCell<next::Line>,
+    /// The coins on the frame that was drawn last: the industry and the pixels.
+    hung: RefCell<Vec<(usize, [i64; 4])>>,
+    ends: RefCell<signs::Ends>,
 }
 
 /// What stands still in the view, drawn, and what it was drawn for.
@@ -561,6 +570,10 @@ impl SessionHost {
             engine: None,
             sold: None,
             written: news::Written::default(),
+            choosing: false,
+            line: RefCell::default(),
+            hung: RefCell::default(),
+            ends: RefCell::default(),
         };
         host.news_read();
         host.read_industries();
@@ -946,27 +959,20 @@ impl SessionHost {
     /// outside the frame are left out.
     pub fn motion(&self) -> Vec<(usize, [i64; 2])> {
         let (w, h) = (f64::from(self.width), f64::from(self.height));
-        self.drawn_trains()
+        self.train_ends()
             .into_iter()
-            .filter_map(|drawn| {
-                let (x, y) = self.screen(self.head_of(&drawn)?)?;
+            .filter_map(|(id, [head, _])| {
+                let (x, y) = self.screen(head)?;
                 // A train reaches this far behind its head on the screen.
                 let far = 0.5 * w.max(h);
                 let near = x > -far && x < w + far && y > -far && y < h + far;
-                near.then(|| (drawn.id, [x, y].map(|at| (at * 4.0).round() as i64)))
+                near.then(|| (id, [x, y].map(|at| (at * 4.0).round() as i64)))
             })
             .collect()
     }
 
     fn drawn_trains(&self) -> Vec<DrawnTrain<'_>> {
         drawn_trains(&self.session, self.between)
-    }
-
-    /// The point of the world a drawn train's head is at.
-    fn head_of(&self, drawn: &DrawnTrain) -> Option<WorldPoint> {
-        let path = &drawn.train.movement.path;
-        let (line, head, _) = train_placement(path, path.pose_at(drawn.distance), &self.saved)?;
-        scene::point_along(&line, head)
     }
 
     fn in_frame(&self, (x, y): (f32, f32)) -> bool {
@@ -1867,10 +1873,7 @@ impl SessionHost {
         let places = self.session.station_places();
         let tool = self.core.tool();
         if running {
-            return match missing {
-                Some(city) => format!("Next: save up, then build toward {city}."),
-                None => "Next: save up, then join the two towns with track.".to_string(),
-            };
+            return self.next_line(missing);
         }
         let line = places
             .iter()
@@ -2092,6 +2095,8 @@ impl SessionHost {
             industry: session.industry_rules().is_some(),
             siting: self.siting().is_some(),
             industries: self.industry_rows(),
+            market: self.sells_industry(),
+            for_sale: self.works_rows(),
             no_industries: self.no_industries(),
             works: self.industry_card(),
             site: self.industry_question(),
@@ -2750,19 +2755,19 @@ impl SessionHost {
     /// train is drawn: with no route, and for the tick between two trips.
     pub fn train_at(&self) -> Option<WorldPoint> {
         let id = self.player_train()?;
-        let drawn = self.drawn_trains().into_iter().find(|one| one.id == id)?;
-        self.head_of(&drawn)
+        let mut ends = self.train_ends().into_iter();
+        ends.find(|(own, _)| *own == id).map(|(_, [head, _])| head)
     }
 
     /// The roster's Focus button: moves the view's centre to the player's
-    /// train, near enough to see its cars. `false`, and nothing changes, when there is no train to
-    /// follow.
+    /// train, near enough to watch its wheels: at the closest zoom, unless the player is
+    /// close already. `false`, and nothing changes, when there is no train to follow.
     pub fn focus_train(&mut self) -> bool {
         let Some(at) = self.train_at() else {
             return false;
         };
         if self.core.view().zoom_level() < ZoomLevel::Detail {
-            self.look_closely(at, ZoomLevel::Detail);
+            self.look_closely(at, ZoomLevel::Street);
         } else {
             self.look_at_ground(at);
         }
@@ -3026,7 +3031,7 @@ impl SessionHost {
         // Everything stands ready and nothing moves: a new player looks for a fault.
         let pending = session.outcome() == engine::session::Outcome::Pending;
         if paused && guide.running && pending && session.player().trips == 0 {
-            guide.next = "Next: start the clock (the yellow lamp, or P).".to_string();
+            guide.next = "Next: start the clock (the yellow lamp).".to_string();
         }
         ChromeState {
             tool: self.core.tool(),
@@ -3071,6 +3076,8 @@ impl SessionHost {
                 .iter()
                 .map(|station| station.at)
                 .collect(),
+            trains: self.train_marks(),
+            works: self.works_marks(),
             needle: self.needle(),
             activity: self.activity(),
         }
@@ -3334,6 +3341,7 @@ impl SessionHost {
                 frame
             }
         };
+        let mut taken: Vec<[i64; 4]> = Vec::new();
         if let Some(goal) = self.goal() {
             // Every town has its name, the objective's in large letters: a
             // line that has to earn starts between two near ones. From far
@@ -3351,7 +3359,6 @@ impl SessionHost {
             } else {
                 first
             };
-            let mut taken: Vec<[i64; 4]> = Vec::new();
             for place in order {
                 let named = of_goal(&place);
                 let name = &place.name;
@@ -3391,6 +3398,7 @@ impl SessionHost {
                 taken.extend(mark.rects());
             }
         }
+        self.draw_signs(&mut frame, taken);
         self.draw_previews(&mut frame);
         Ok(frame)
     }

@@ -74,6 +74,16 @@ pub struct IndustryRow {
     pub trade: String,
 }
 
+/// An industry for sale, as the list shows it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WorksRow {
+    pub works: usize,
+    /// What it is, where, and what it costs.
+    pub name: String,
+    /// What it makes and what it earned.
+    pub about: String,
+}
+
 /// An industry looked at, or the question about a new one.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct IndustryCard {
@@ -111,6 +121,9 @@ pub struct ChoicePlace {
     pub station: Option<usize>,
     pub name: String,
     pub choice: CargoChoice,
+    /// The cargoes that wait there now, read while the choice is open; `None` for a
+    /// train that has no stops yet.
+    pub waits: Option<Vec<String>>,
 }
 
 /// What a train can be told to take on.
@@ -226,6 +239,9 @@ pub struct Railway {
     /// pane is placing one.
     pub industry: bool,
     pub siting: bool,
+    /// Whether it can buy industry, and what is for sale, while that is listed.
+    pub market: bool,
+    pub for_sale: Vec<WorksRow>,
     /// The types it can build, or why there is none; the industry looked at; and
     /// the question about the place of a new one.
     pub industries: Vec<IndustryRow>,

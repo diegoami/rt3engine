@@ -1,0 +1,185 @@
+//! What the line that is still wanted costs (#416): the guide names the sum instead of
+//! asking the player to save up for something.
+
+use client_core::WorldPoint;
+use engine::bridge::SUSPENSION_YEAR;
+use engine::session::{BuiltStation, SessionOrder};
+use engine::track::{distance, StationRefusal, TrackWorld, STATION_CATCHMENT};
+
+use super::{money, SessionHost};
+
+/// What a way depends on: how often something of the railway or of its rights changed,
+/// whether open water is bridged, and the town it leads to.
+type Asked = (usize, bool, Option<String>);
+
+/// The line last looked for, and its points, if a way was found. Looking takes a fifth
+/// of a second on a long line, so it is done once for each change.
+#[derive(Debug, Default)]
+pub(super) struct Line {
+    asked: Option<Asked>,
+    points: Option<Vec<WorldPoint>>,
+}
+
+impl SessionHost {
+    /// What to do about the towns not joined yet, with a train at work: build, or save
+    /// so much first. The sum is worked out from the way the Route button would lay to
+    /// a site near the town, and is given as a rough one, since the player chooses the
+    /// site.
+    pub(super) fn next_line(&self, missing: Option<&str>) -> String {
+        let cost = self.line_cost(missing);
+        let able = cost.is_some_and(|cost| cost <= self.session.player().cash);
+        match (missing, cost.map(rough)) {
+            (Some(city), Some(cost)) if able => {
+                format!("Next: build toward {city}. Station and line cost about {cost}.")
+            }
+            (Some(city), Some(cost)) => {
+                format!("Next: save about {cost} for a station at {city} and its line.")
+            }
+            (Some(city), None) => format!("Next: save up, then build toward {city}."),
+            (None, Some(cost)) if able => {
+                format!("Next: join the two towns with track, for about {cost}.")
+            }
+            (None, Some(cost)) => format!("Next: save about {cost} for track to join the towns."),
+            (None, None) => "Next: save up, then join the two towns with track.".to_string(),
+        }
+    }
+
+    /// What the line to the `missing` town and a station there cost now, or the track
+    /// between the two towns; `None` where no way is found.
+    fn line_cost(&self, missing: Option<&str>) -> Option<f64> {
+        let session = &self.session;
+        let builds = session
+            .orders()
+            .iter()
+            .filter(|one| changes_ways(&one.order));
+        let year = session.track_world().bridge_year();
+        let open = year.is_some_and(|year| year >= SUSPENSION_YEAR);
+        let asked = (builds.count(), open, missing.map(str::to_string));
+        let mut line = self.line.borrow_mut();
+        if line.asked.as_ref() != Some(&asked) {
+            line.points = match missing {
+                Some(city) => self.way_to(city),
+                None => self.way_between(),
+            };
+            line.asked = Some(asked);
+        }
+        // Prices move by the month, the way does not.
+        let track = session.track_cost(line.points.as_ref()?);
+        let station = match missing {
+            Some(_) => session.station_cost()?,
+            None => 0.0,
+        };
+        Some(track + station)
+    }
+
+    /// The stations that serve a town.
+    fn serving(&self, city: &str) -> Vec<&BuiltStation> {
+        let stations = self.session.built_stations().iter();
+        let serves = |station: &&BuiltStation| station.serves.iter().any(|name| name == city);
+        stations.filter(serves).collect()
+    }
+
+    /// A way to a town without a station: from the line that serves the other town of
+    /// the pair, or from any where none does, where it comes nearest.
+    fn way_to(&self, city: &str) -> Option<Vec<WorldPoint>> {
+        let session = &self.session;
+        let town = session.places().iter().find(|place| place.name == city)?.at;
+        let site = self.site_by(town)?;
+        let goal = self.goal()?;
+        let other = goal.pair.iter().find(|name| *name != city)?;
+        let own = self.serving(other);
+        let from = if own.is_empty() {
+            session.built_stations().iter().collect()
+        } else {
+            own
+        };
+        let mut outlets: Vec<(WorldPoint, WorldPoint)> = from
+            .iter()
+            .flat_map(|station| {
+                let ends = session.line_ends(station.id).into_iter();
+                ends.chain(session.branch_toward(station.id, site))
+            })
+            .map(|(at, _, out)| (at, out))
+            .collect();
+        outlets.sort_by(|a, b| distance(a.0, site).total_cmp(&distance(b.0, site)));
+        let world = session.track_world();
+        outlets.into_iter().take(3).find_map(|(at, out)| {
+            let route = engine::route::find_route_between(&world, at, Some(out), site, None)?;
+            Some(engine::curve::round(&route.points, Some(out), None, &world))
+        })
+    }
+
+    /// The nearest place to a town where a station could stand, whatever is in the till.
+    fn site_by(&self, town: WorldPoint) -> Option<WorldPoint> {
+        const STEP: f64 = 30.0;
+        let reach = (STATION_CATCHMENT / STEP) as i32;
+        let mut sites: Vec<WorldPoint> = (-reach..=reach)
+            .flat_map(|dx| (-reach..=reach).map(move |dz| [dx, dz].map(f64::from)))
+            .map(|[dx, dz]| [town[0] + dx * STEP, town[1] + dz * STEP])
+            .filter(|at| distance(*at, town) <= STATION_CATCHMENT)
+            .collect();
+        sites.sort_by(|a, b| distance(*a, town).total_cmp(&distance(*b, town)));
+        let stands = |at: &WorldPoint| {
+            matches!(
+                self.session.check_trackside_station(*at, 0.0),
+                Ok(()) | Err(StationRefusal::TooExpensive(_))
+            )
+        };
+        sites.into_iter().find(stands)
+    }
+
+    /// The way the Route button would lay between the nearest stations of the two towns.
+    fn way_between(&self) -> Option<Vec<WorldPoint>> {
+        let goal = self.goal()?;
+        let [from, to] = [goal.pair.first()?, goal.pair.get(1)?].map(|city| self.serving(city));
+        let pairs = from.iter().flat_map(|a| to.iter().map(move |b| (*a, *b)));
+        let (a, b) = pairs.min_by(|x, y| {
+            let far = |pair: &(&BuiltStation, &BuiltStation)| distance(pair.0.at, pair.1.at);
+            far(x).total_cmp(&far(y))
+        })?;
+        let stations = self.session.built_stations();
+        let number = |id: usize| Some(stations.iter().position(|one| one.id == id)? + 1);
+        let order =
+            rt3ctl::session_cmd::route_order(&self.session, number(a.id)?, number(b.id)?).ok()?;
+        match order {
+            SessionOrder::BuildTrackPath(path) => Some(path.points),
+            _ => None,
+        }
+    }
+}
+
+/// Whether an order can change which way a line takes.
+fn changes_ways(order: &SessionOrder) -> bool {
+    matches!(
+        order,
+        SessionOrder::BuildStation { .. }
+            | SessionOrder::BuildTracksideStation { .. }
+            | SessionOrder::BuildStationOnTrack { .. }
+            | SessionOrder::BuildTrackPath(_)
+            | SessionOrder::RemoveLastBuild
+            | SessionOrder::BuyAccess { .. }
+    )
+}
+
+/// A sum rounded up so that it is not taken for an exact one: to fifty thousand from a
+/// million on, else to ten thousand.
+fn rough(sum: f64) -> String {
+    let step = if sum >= 1_000_000.0 {
+        50_000.0
+    } else {
+        10_000.0
+    };
+    money((sum / step).ceil() * step)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_rough_sum_is_never_less_than_the_exact_one() {
+        assert_eq!(rough(803_100.0), "$810K");
+        assert_eq!(rough(1_801_000.0), "$1,850K");
+        assert_eq!(rough(50_000.0), "$50K");
+    }
+}

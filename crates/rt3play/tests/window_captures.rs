@@ -177,24 +177,31 @@ fn the_installed_states_are_captured() {
     settle(&mut window, 6_000);
     capture(&mut window, "08-train");
     window.click_control(Control::Dispatch, 6_100);
-    capture(&mut window, "09-medal");
-    window.click_control(Control::Continue, 6_200);
-    window.click_control(Control::Tool(Tool::Select), 6_300);
-    settle(&mut window, 6_400);
-    capture(&mut window, "10-objective");
-    window.click_control(Control::List(List::Stations), 6_500);
-    let first = window.host.railway().stations[0].id;
-    window.click_control(Control::Station(first), 6_600);
-    settle(&mut window, 6_700);
-    capture(&mut window, "11-stations");
-    window.click_control(Control::List(List::Trains), 6_800);
-    window.click_control(Control::Follow, 6_900);
-    window.click_control(Control::Clock { paused: false }, 7_000);
-    for step in 0..40 {
-        settle(&mut window, 7_100 + step * 500);
+    // The medal is judged as the month ends (#388).
+    window.click_control(Control::Clock { paused: false }, 6_110);
+    for step in 1..=31 {
+        settle(&mut window, 6_110 + step * 500);
     }
-    window.click_control(Control::Clock { paused: true }, 27_200);
-    settle(&mut window, 27_300);
+    assert!(window.chrome.result_open());
+    capture(&mut window, "09-medal");
+    window.click_control(Control::Continue, 21_700);
+    window.click_control(Control::Clock { paused: true }, 21_800);
+    window.click_control(Control::Tool(Tool::Select), 21_900);
+    settle(&mut window, 22_000);
+    capture(&mut window, "10-objective");
+    window.click_control(Control::List(List::Stations), 22_100);
+    let first = window.host.railway().stations[0].id;
+    window.click_control(Control::Station(first), 22_200);
+    settle(&mut window, 22_300);
+    capture(&mut window, "11-stations");
+    window.click_control(Control::List(List::Trains), 22_400);
+    window.click_control(Control::Follow, 22_500);
+    window.click_control(Control::Clock { paused: false }, 22_600);
+    for step in 0..40 {
+        settle(&mut window, 22_700 + step * 500);
+    }
+    window.click_control(Control::Clock { paused: true }, 42_800);
+    settle(&mut window, 42_900);
     capture(&mut window, "12-following");
 }
 
@@ -254,11 +261,14 @@ fn frame_times_of_a_pan_and_a_followed_train() {
             window.click_control(Control::AddStop(station.id), 3_200 + 100 * index as u64);
         }
         window.click_control(Control::Dispatch, 3_500);
-        window.click_control(Control::Continue, 3_600);
         window.click_control(Control::Follow, 3_700);
         window.click_control(Control::Clock { paused: false }, 3_800);
         for step in 1..=100 {
             settle(&mut window, 3_900 + 500 * step);
+            if window.chrome.result_open() {
+                // The medal of the first month's end.
+                window.click_control(Control::Continue, 3_950 + 500 * step);
+            }
             timed(&mut window);
         }
         times.sort_by(f64::total_cmp);

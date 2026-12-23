@@ -8,6 +8,9 @@ use super::{money, short_label, SessionHost};
 use crate::railway::{ChoicePlace, ChoiceView, LedgerRow};
 use client_core::Tool;
 
+/// The least of a cargo that a table lists, in loads.
+const LEAST_LOAD: f64 = 0.1;
+
 /// A choice in the window's words.
 fn taken(choice: &CargoChoice) -> String {
     match choice {
@@ -35,12 +38,27 @@ impl SessionHost {
         let trains = session.trains();
         let train = trains.iter().find(|train| Some(train.id) == shown)?;
         let choices = train.choices?;
+        let stops = train.route.map(|(_, schedule)| schedule.stops.as_slice());
+        // The stops it is being given, else those it has.
+        let mut all: Vec<usize> = match tool.train().stops() {
+            [] => {
+                let stops = stops.unwrap_or_default().iter();
+                stops.map(|stop| stop.station.slot).collect()
+            }
+            draft => draft.to_vec(),
+        };
+        all.sort_unstable();
+        all.dedup();
+        let waits = |stations: &[usize]| {
+            let there = stations.iter().flat_map(|id| self.waiting(*id));
+            (self.choosing && !stations.is_empty()).then(|| there.collect())
+        };
         let mut places = vec![ChoicePlace {
             station: None,
             name: "at every stop".to_string(),
             choice: choices.all.clone(),
+            waits: waits(&all),
         }];
-        let stops = train.route.map(|(_, schedule)| schedule.stops.as_slice());
         for stop in stops.unwrap_or_default() {
             let station = Some(stop.station.slot);
             if places.iter().all(|place| place.station != station) {
@@ -48,6 +66,7 @@ impl SessionHost {
                     station,
                     name: format!("at {}", short_label(&stop.station.label)),
                     choice: choices.at(stop.station.slot).clone(),
+                    waits: waits(&[stop.station.slot]),
                 });
             }
         }
@@ -59,6 +78,25 @@ impl SessionHost {
             places,
             cargo: traded.map(|(_, cargo)| cargo.name.clone()).collect(),
         })
+    }
+
+    /// Tells the host whether the choice of cargo is open: what waits is read only then.
+    pub fn read_choice(&mut self, open: bool) {
+        self.choosing = open;
+    }
+
+    /// The cargoes a train finds at a station now: what its table lists.
+    fn waiting(&self, id: usize) -> Vec<String> {
+        let goods = self.session.goods(id).into_iter();
+        let goods = goods.filter(|one| one.loads >= LEAST_LOAD);
+        let mut names: Vec<String> = goods.map(|one| one.cargo).collect();
+        let stations = self.session.built_stations().iter();
+        for station in stations.filter(|station| station.id == id) {
+            let (led, _) = self.travellers_of(station);
+            let led = led.into_iter().filter(|one| one.loads >= LEAST_LOAD);
+            names.extend(led.map(|one| one.cargo));
+        }
+        names
     }
 
     /// What the train was told to take on; `None` where it was told nothing.
@@ -144,10 +182,9 @@ impl SessionHost {
         rows
     }
 
-    /// The passengers, mail and troops of a station as rows of its table, those whom
-    /// track of the company's takes where they want to go; and a sentence about the
-    /// others.
-    pub(super) fn traveller_rows(&self, station: &BuiltStation) -> (Vec<[String; 4]>, String) {
+    /// The passengers, mail and troops of a station: those whom track of the company's
+    /// takes where they want to go, and the others.
+    fn travellers_of(&self, station: &BuiltStation) -> (Vec<Travellers>, Vec<Travellers>) {
         let session = &self.session;
         let places = session.station_places();
         let chain = |id: usize| {
@@ -157,9 +194,13 @@ impl SessionHost {
         let here = chain(station.id);
         let led =
             |one: &Travellers| here.is_some() && one.stations.iter().any(|end| chain(*end) == here);
-        let (led, left): (Vec<Travellers>, Vec<Travellers>) =
-            session.travellers(station.id).into_iter().partition(led);
-        let rows = led.iter().filter(|one| one.loads >= 0.1).map(|one| {
+        session.travellers(station.id).into_iter().partition(led)
+    }
+
+    /// The first of them as rows of the station's table, and a sentence about the others.
+    pub(super) fn traveller_rows(&self, station: &BuiltStation) -> (Vec<[String; 4]>, String) {
+        let (led, left) = self.travellers_of(station);
+        let rows = led.iter().filter(|one| one.loads >= LEAST_LOAD).map(|one| {
             [
                 one.cargo.clone(),
                 format!("{:.1}", one.loads),

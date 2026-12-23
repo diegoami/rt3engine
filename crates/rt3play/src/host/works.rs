@@ -13,8 +13,15 @@ use raster2d::Frame;
 
 use super::{money, spoken, ActionError, SessionHost};
 use crate::chrome::Activity;
-use crate::railway::{IndustryCard, IndustryRow};
-use crate::{overlay, words};
+use crate::landmarks::Coin;
+use crate::railway::{IndustryCard, IndustryRow, WorksRow};
+use crate::{overlay, words, Ground};
+use client_core::view::ZoomLevel;
+use std::cell::RefCell;
+
+/// How far from the middle of the view an industry of the list stands, as a share of
+/// the view's width: its sheet takes the middle half.
+const BESIDE: f64 = 0.375;
 
 /// Where an industry of the map stands, which does not change.
 #[derive(Debug, Clone)]
@@ -39,6 +46,29 @@ pub(super) struct Dealing {
     /// The industries of the map, and for how many buildings they were read.
     spots: Vec<Spot>,
     read_for: Option<usize>,
+    /// Whether the list of what is for sale is open in the window.
+    listing: bool,
+    /// The industries the company can buy or has bought, as they were last read.
+    trade: RefCell<Shelf>,
+}
+
+/// What the industries are read again for: the orders, the month and the cash.
+type ShelfKey = (usize, u32, i64);
+
+#[derive(Debug, Default)]
+struct Shelf {
+    read: Option<ShelfKey>,
+    own: Vec<(usize, WorldPoint)>,
+    /// For sale: what can be paid first, then what earned most for its price.
+    works: Vec<Offered>,
+}
+
+#[derive(Debug)]
+struct Offered {
+    works: usize,
+    at: WorldPoint,
+    payable: bool,
+    row: WorksRow,
 }
 
 /// Names in a row: "wool, corn or coal".
@@ -123,8 +153,11 @@ impl SessionHost {
         .collect()
     }
 
-    /// The industry at a place of the ground.
+    /// The industry at a place of the ground, or the one whose coin is drawn there.
     fn industry_at(&self, at: WorldPoint) -> Option<&Spot> {
+        if let Some(works) = self.coin_over(at) {
+            return self.dealing.spots.iter().find(|spot| spot.works == works);
+        }
         let near = |spot: &&Spot| distance(spot.at, at) <= spot.half[0].max(spot.half[1]);
         let away = |spot: &&Spot| distance(spot.at, at);
         let spots = self.dealing.spots.iter().filter(near);
@@ -269,6 +302,140 @@ impl SessionHost {
         (self.wanted, self.route_notice) = (None, None);
         self.read_industries();
         Ok(())
+    }
+
+    /// Whether the company can buy industry in this game.
+    pub(super) fn sells_industry(&self) -> bool {
+        let rules = self.session.industry_rules();
+        rules.is_some_and(|rules| !rules.bars_buying)
+    }
+
+    /// Tells the host whether the list of the industries for sale is open: it is read
+    /// for the window only then.
+    pub fn read_market(&mut self, open: bool) {
+        self.dealing.listing = open;
+    }
+
+    /// Reads what is for sale again when something of it can have changed.
+    fn read_shelf(&self) {
+        let key = (
+            self.session.orders().len(),
+            self.session.month(),
+            self.session.player().cash as i64,
+        );
+        let mut shelf = self.dealing.trade.borrow_mut();
+        if shelf.read == Some(key) {
+            return;
+        }
+        *shelf = Shelf {
+            read: Some(key),
+            ..Shelf::default()
+        };
+        if !self.sells_industry() {
+            return;
+        }
+        let paid = self.session.prices().is_some();
+        let year = self.session.date().map_or(0, |date| date.year as i32);
+        let mut sold: Vec<(f64, Offered)> = Vec::new();
+        for one in self.session.industries() {
+            if one.owned.is_some() {
+                shelf.own.push((one.works, one.at));
+                continue;
+            }
+            let Some(price) = one.price else {
+                continue;
+            };
+            let rights = self.session.rights();
+            let barred = rights.is_some_and(|rights| rights.lacking(one.at).is_some());
+            let payable = !barred && (!paid || price as f64 <= self.session.player().cash);
+            let earned = if year > one.books.built {
+                format!("{} last year", result(one.last_year()))
+            } else {
+                "new this year".to_string()
+            };
+            let more = match (barred, payable) {
+                (true, _) => "; you have no rights there",
+                (_, false) => "; more than you have",
+                _ => "",
+            };
+            let row = WorksRow {
+                works: one.works,
+                name: match paid {
+                    true => {
+                        let price = money(price as f64);
+                        format!("{}{}: {price}{more}", one.label, self.near(one.at))
+                    }
+                    false => format!("{}{}{more}", one.label, self.near(one.at)),
+                },
+                about: format!("{}; {earned}", trade(&one.trade)),
+            };
+            let offered = Offered {
+                works: one.works,
+                at: one.at,
+                payable,
+                row,
+            };
+            sold.push((one.last_year() / price.max(1) as f64, offered));
+        }
+        sold.sort_by(|(a, one), (b, other)| {
+            let first = other.payable.cmp(&one.payable);
+            first.then(b.total_cmp(a)).then(one.works.cmp(&other.works))
+        });
+        shelf.works = sold.into_iter().map(|(_, offered)| offered).collect();
+    }
+
+    /// The rows of the list of what is for sale.
+    pub(super) fn works_rows(&self) -> Vec<WorksRow> {
+        if !self.dealing.listing {
+            return Vec::new();
+        }
+        self.read_shelf();
+        let shelf = self.dealing.trade.borrow();
+        shelf.works.iter().map(|one| one.row.clone()).collect()
+    }
+
+    /// Where those are, for the radar, while the list is open.
+    pub(super) fn works_marks(&self) -> Vec<WorldPoint> {
+        if !self.dealing.listing {
+            return Vec::new();
+        }
+        self.read_shelf();
+        let shelf = self.dealing.trade.borrow();
+        shelf.works.iter().map(|one| one.at).collect()
+    }
+
+    /// The coins over the world: the company's own, and then what is for sale in the
+    /// order of the list.
+    pub(super) fn coins(&self) -> Vec<(usize, WorldPoint, Coin)> {
+        self.read_shelf();
+        let shelf = self.dealing.trade.borrow();
+        let own = shelf.own.iter();
+        let own = own.map(|(works, at)| (*works, *at, Coin::Own));
+        let sold = shelf.works.iter().map(|one| {
+            let coin = if one.payable {
+                Coin::Payable
+            } else {
+                Coin::Dear
+            };
+            (one.works, one.at, coin)
+        });
+        own.chain(sold).collect()
+    }
+
+    /// Goes to an industry of the list and opens its sheet. The view stands so that the
+    /// industry is beside the sheet and not under it.
+    pub fn show_industry(&mut self, works: usize) {
+        let Some(at) = self.industry_place(works) else {
+            return;
+        };
+        self.following = false;
+        self.look_closely(at, ZoomLevel::Game);
+        let across = f64::from(self.width) * BESIDE;
+        let by = self.ground().map(|ground| ground.drag(-across, 0.0));
+        if let Ok((dx_world, dz_world)) = by {
+            self.input(InputEvent::Pan { dx_world, dz_world });
+        }
+        self.look_at_industry(Some(works));
     }
 
     /// The types on the station pane's list.

@@ -138,6 +138,9 @@ pub enum Camera {
 pub enum List {
     Stations,
     Trains,
+    /// The industries for sale: a list of this client's own (declared: the original
+    /// shows what can be bought at the building alone, as far as it is known here).
+    Industry,
 }
 
 /// A move of the train window's route map.
@@ -163,6 +166,8 @@ enum Pane {
     Station,
     /// The industries that can be built, over the station pane.
     Industries,
+    /// The industries that can be bought.
+    Market,
     Track,
     /// The train window is open over the world.
     Draft,
@@ -171,7 +176,10 @@ enum Pane {
 impl Pane {
     /// Whether it is a list, of rows that scroll and can stand taller.
     fn is_list(self) -> bool {
-        matches!(self, Pane::Stations | Pane::Trains | Pane::Industries)
+        matches!(
+            self,
+            Pane::Stations | Pane::Trains | Pane::Industries | Pane::Market
+        )
     }
 }
 
@@ -261,6 +269,9 @@ pub enum Control {
     AskRights(i32),
     BuyRights,
     LeaveRights,
+    /// Goes to an industry of the list of those for sale, by its number, and opens its
+    /// sheet.
+    Works(usize),
     /// Lists the industries that can be built: the station pane's last button.
     OtherBuildings,
     /// Places the nth of them, or stations again.
@@ -345,6 +356,9 @@ impl Control {
             chrome.unsaved = false;
         }
         chrome.retiring = false;
+        if places::caption(self).is_some() && !chrome.used.contains(&self) {
+            chrome.used.push(self);
+        }
         let asked = chrome.asking.take();
         let listed = std::mem::take(&mut chrome.rights);
         let asks = std::mem::take(&mut chrome.dealing);
@@ -466,6 +480,7 @@ impl Control {
             Control::Station(id) => {
                 host.inspect_station(id);
             }
+            Control::Works(works) => host.show_industry(works),
             Control::Train(id) => {
                 chrome.one_train = host.choose_train(id);
             }
@@ -729,9 +744,12 @@ pub struct ChromeState {
     pub territory: Option<String>,
     /// The outline of the ground the viewport shows, in world units.
     pub footprint: Vec<WorldPoint>,
-    /// Every town of the map, and every station, for the radar.
+    /// Every town of the map, every station and every train of the company's, for the
+    /// radar, and the industries for sale while they are listed.
     pub places: Vec<WorldPoint>,
     pub stations: Vec<WorldPoint>,
+    pub trains: Vec<WorldPoint>,
+    pub works: Vec<WorldPoint>,
     /// Which way the Station tool's station faces on the screen: across
     /// and down, for the pane's dial.
     pub needle: Option<(f64, f64)>,
@@ -764,6 +782,8 @@ impl Default for ChromeState {
             footprint: Vec::new(),
             places: Vec::new(),
             stations: Vec::new(),
+            trains: Vec::new(),
+            works: Vec::new(),
             needle: None,
             activity: Activity::default(),
         }
@@ -835,6 +855,7 @@ pub struct Shown {
     news: DeskShown,
     cargo: cargo::CargoDesk,
     bank: bank::BankDesk,
+    used: usize,
 }
 
 /// The window's controls, laid out for one window size.
@@ -923,6 +944,9 @@ pub struct Chrome {
     cargo: cargo::CargoDesk,
     /// The company's money and the stock market.
     bank: bank::BankDesk,
+    /// The buttons with a picture alone that were clicked since the window opened: the
+    /// others have their name on them (#416).
+    used: Vec<Control>,
 }
 
 impl Chrome {
@@ -989,6 +1013,7 @@ impl Chrome {
             desk: news::Desk::default(),
             cargo: cargo::CargoDesk::default(),
             bank: bank::BankDesk::default(),
+            used: Vec::new(),
         }
     }
 
@@ -1385,6 +1410,7 @@ impl Chrome {
             }
             (Tool::Train, _) => Pane::Draft,
             (Tool::Select, Some(List::Stations)) => Pane::Stations,
+            (Tool::Select, Some(List::Industry)) => Pane::Market,
             (Tool::Select, Some(List::Trains)) if self.railway.several && !self.one_train => {
                 Pane::Trains
             }
@@ -1415,6 +1441,7 @@ impl Chrome {
         match self.showing() {
             Pane::Trains => self.railway.trains.len(),
             Pane::Industries => self.railway.industries.len(),
+            Pane::Market => self.railway.for_sale.len(),
             _ => self.railway.stations.len(),
         }
     }
@@ -1517,6 +1544,7 @@ impl Chrome {
             news: self.news_shown(),
             cargo: self.cargo_desk_shown(),
             bank: self.bank_shown(),
+            used: self.used.len(),
         }
     }
 
@@ -1899,6 +1927,16 @@ impl Chrome {
                     .map(|line| (line, ink)),
             );
         };
+        if let (Tool::Station, Some(notice)) = (self.tool, &activity.notice) {
+            // There is room for three lines under the picture. The reason is whole; what
+            // to do about it is beside the pointer and in the help strip.
+            add(&format!("Cannot build: {notice}"), paint::REFUSED);
+            if let Some(cost) = &activity.cost {
+                add(&format!("Cost: {cost}"), paint::INK);
+            }
+            lines.truncate(self.room_for_words());
+            return lines;
+        }
         for line in &activity.lines {
             add(line, paint::INK);
         }
@@ -1911,9 +1949,14 @@ impl Chrome {
         if let Some(cost) = &activity.cost {
             add(&format!("Cost: {cost}"), paint::INK);
         }
-        let fit = room.h / self.skin.line(&self.board, Face::Body).max(1);
-        lines.truncate(fit.max(0) as usize);
+        lines.truncate(self.room_for_words());
         lines
+    }
+
+    /// How many lines the tool's pane has room for.
+    fn room_for_words(&self) -> usize {
+        let line = self.skin.line(&self.board, Face::Body).max(1);
+        (self.words_rect().h / line).max(0) as usize
     }
 
     /// The selected tool's controls, on its pane.
@@ -1968,7 +2011,9 @@ impl Chrome {
                 let (w, h) = (self.art(150.0), self.art(44.0));
                 let rights = (!self.railway.rights.is_empty()).then_some(Control::Rights);
                 let news = self.has_news().then_some(Control::News);
-                let foot = rights.into_iter().chain(news).enumerate();
+                let market = self.railway.market;
+                let market = market.then_some(Control::List(List::Industry));
+                let foot = rights.into_iter().chain(news).chain(market).enumerate();
                 foot.map(|(place, control)| Placed {
                     control,
                     rect: Rect {
@@ -1982,7 +2027,7 @@ impl Chrome {
                 .chain(self.goal_controls())
                 .collect()
             }
-            list @ (Pane::Stations | Pane::Trains | Pane::Industries) => {
+            list @ (Pane::Stations | Pane::Trains | Pane::Industries | Pane::Market) => {
                 let mut placed =
                     bound(&[Control::Tool(Tool::Select), Control::Expand(!self.expanded)]);
                 let rows = self.list_rows();
@@ -1991,6 +2036,7 @@ impl Chrome {
                     control: match list {
                         Pane::Trains => Control::Train(self.railway.trains[*index].id),
                         Pane::Industries => Control::PickIndustry(*index),
+                        Pane::Market => Control::Works(self.railway.for_sale[*index].works),
                         _ => Control::Station(self.railway.stations[*index].id),
                     },
                     rect: *rect,

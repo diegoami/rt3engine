@@ -108,14 +108,14 @@ plan plays them in the real program. It is no road to a medal, and claims none.
 | Process | What the pointer does | Orders in it | Closed |
 | --- | --- | --- | --- |
 | build | chooses the scenario in the launcher, reads the briefing, borrows, builds two stations and the line, reads the paper about it | loan, station, station, track | 4 orders, January 1893 |
-| play | chooses a *Duke* over the *American* offered first, passengers and mail, two stops; runs a year; reads the company's page and the ledger; looks at a farm and buys it; runs on | train, cargo, schedule, industry | 8 orders, at the question of January 1895 |
+| play | chooses a *Duke* over the *American* offered first, passengers and mail, two stops; runs a year; reads the company's page and the ledger; takes the first industry of the list and buys it; runs on | train, cargo, schedule, industry | 8 orders, at the question of January 1895 |
 | answer | is asked again, answers, runs three years and reads the papers that come | answer | 9 orders, February 1898 |
 | return | looks at the company's page | none | the same |
 
 **A record is held to the list of its kind.** A plan names its kind, and
 `tools/journey_proof.py` has the list, whatever the plan asks for. *Go West!* keeps all of
 its own. For this one: four processes; exactly the orders above, in that order, by the
-session's log; each game opened as it was closed, and replayed so by `rt3ctl`; the farm
+session's log; each game opened as it was closed, and replayed so by `rt3ctl`; an industry
 bought after a year; the question at the end of one process and at the start of the next; and
 each of the briefing, the bank's pages, the paper, the train window, the choice of cargo, the
 ledger, the industry's sheet and the question seen by the program's own word. A record
@@ -166,25 +166,52 @@ has. Mended, each with a test:
 - *Dispatch* was explained as *Buy the selected locomotive*.
 - A train just bought was told in red that its route needs two stops, as if by mistake.
 
-Not mended, the most serious first:
+The ten points that were left then, the most serious first, and what was done about them on 2026-12-23
+([#416](https://github.com/diegoami/rt3engine/issues/416)). Each was judged by the picture before and after:
 
-1. **Little seems to happen.** One trip from Montreal to Ottawa takes most of a year: three
-   minutes at normal speed. At the zoom the towns are shown at, the train is a few pixels.
-2. **Nothing says what can be bought.** No list and no mark on the radar shows an industry. The farm of
-   this plan is a speck in open country, found because the test knows where it is.
-3. ***Save up, then build toward Quebec*** gives no sum. With $809K a player cannot tell whether
-   that is enough.
-4. **The station is hard to find.** It stands among the factories of the town, small and without
-   a name.
-5. **The nine buttons have pictures only.** What one does is said at the foot of the window, while
-   the pointer is on it.
-6. **The choice of cargo** says *any freight* and *any express*, and lists over twenty kinds
-   without a word on which of them are here.
-7. One loan takes the credit from 6 to 2, so that the bank gives no second. The question before it does not
-   say so.
-8. The ledger shows *Interest* as income in January and as a cost later in the year, without saying why.
-9. A question does not say that the clock waits for an answer, except under the pointer.
-10. The reason for a refusal is cut off in the station's pane; it is whole at the foot of the window.
+| | What got in the way | Now |
+| --- | --- | --- |
+| 1 | **Little seems to happen.** One trip from Montreal to Ottawa takes most of a year, and the train is a few pixels | A plate, *Train 1*, stands beside the train at every zoom with a line to it, in front of what hides it; further trains have their number. A red mark on the radar moves with each. *Find train* and *Follow* come to the closest zoom, as the original's view of a train does. How long a trip takes is [#413](https://github.com/diegoami/rt3engine/issues/413)'s |
+| 2 | **Nothing says what can be bought** | *Industry* beside *News* lists what is for sale: what can be paid first, then by last year's earnings for the price. A row leads there, with the industry beside its sheet. On the map each has a coin, dim where it is too dear and green once it is yours; a click on the coin is one on the industry. While the list is open the radar has a green point for each |
+| 3 | ***Save up*** gives no sum | *Next: save about $2,950K for a station at Buffalo and its line*, or *build toward* it once that is there. It is the way *Route* would lay to a site by the town, rounded up |
+| 4 | **The station is hard to find** | A dark plate with its name, *Montreal Station*, under it with a line to it. The town's name stays in white letters over the town |
+| 5 | **The buttons have pictures only** | Each has its name along its lower edge until it has been used, and again when the program is started: the nine, the file and the ledger, and those of the station's and the track's panes |
+| 6 | **The choice of cargo** has twenty kinds without a word on which are here | What waits at the train's stops is bright and the rest dark, as in the original (capture `48`). Two lines say so, and what freight and express are |
+| 7 | One loan takes the credit from 6 to 2 without a word | The question says so, and that nobody lends below 5. Paying back says what it gains |
+| 8 | *Interest* is income in January and a cost later | The line is *Interest on your cash* while more came in than went out, and else *Interest on what you owe* |
+| 9 | A question does not say that the clock waits | It does, beside its date |
+| 10 | The reason for a refusal is cut off in the station's pane | It comes first there and is whole |
+
+**What is drawn over the world is no part of it.** Plates and coins are put on the finished picture. **A train keeps
+its size at every zoom**: it is named, not enlarged. The scene, what a click on the ground finds, the orders, the
+digests and the authored golden frames are as they were.
+
+**Left as it is.**
+
+- The list leads with what earned most for its price last year, wherever that is; a mine may have lost
+  money the year before. Its sheet has three years.
+- The sum for a line is a rough one: the player chooses the site. In *Eastern Canada* the line to Quebec cost
+  within a fifth of it (tested).
+- A plate can be under the radar or a sheet, which stand over the world's lower edge.
+- The buttons of the train window have no names: they are part of the work on that window (#413).
+- Help lines still end with a key in brackets. No new words name one.
+
+No person who has never seen the program has looked at any of this.
+
+**The runs with these changes**, 2026-12-23. The plan of *Eastern Canada* now finds what it buys in the list instead of
+on the radar.
+
+| Program | Game | Checks | Orders | Outcome | State SHA-256 at the end |
+| --- | --- | ---: | ---: | --- | --- |
+| Linux | *Eastern Canada*, 800 × 600 | 68 of 68 | 9 | pending | `e5446acda2dbd964809673aeefdfb78af9d8e23e264076d5e8b685cc15f736ba` |
+| `rt3play.exe`, Wine 9 | *Eastern Canada*, 800 × 600 | 68 of 68 | 9 | pending | `3fc7ed35819e7a9468225c33372c830bfff79402bcb6bc67a342c0c558a49646` |
+| Linux | *Go West!* with costs, 800 × 600 | 53 of 53 | 8 | gold in August 1847 | `f66dffa1fae2fa939b050c79f1190be0bf3360f29345fc30876eb7f518b66924` |
+| Linux | *Go West!* sandbox, 1280 × 960 | 43 of 43 | 5 | gold in January 1840 | `f19a3b0aa1a511f571beb0b13fdc3e099f33c2c0ee342c210c227bb501dcdba9` |
+| `rt3play.exe`, Wine 9 | *Go West!* sandbox, 1280 × 960 | 43 of 43 | 5 | gold in January 1840 | `b0ce73e8a2e604c734ed7895bb44e8a00ce19d43167e20cb47f12516dc791610` |
+
+Until the clock runs no pixel differs from the test's. Nothing ran on Windows.
+
+Private: the plans, captures and programs of #412 are in `rt3drive:rt3engine/evidence/ui-canada-2026-12-23-01/`.
 
 ## Reproduce
 

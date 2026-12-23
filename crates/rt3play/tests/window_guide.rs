@@ -188,7 +188,7 @@ fn a_train_sent_while_the_clock_stands_asks_for_the_clock() {
     window.click_control(Control::Dispatch, 1_400);
     assert_eq!(
         says(&mut window),
-        "Next: start the clock (the yellow lamp, or P)."
+        "Next: start the clock (the yellow lamp)."
     );
     window.click_control(Control::Clock { paused: false }, 1_500);
     assert!(!says(&mut window).contains("clock"), "it runs");

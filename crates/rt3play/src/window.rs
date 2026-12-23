@@ -8,7 +8,7 @@ use client_core::Tool;
 use engine::session::Session;
 use engine::track::TERRAIN_CELL_UNITS;
 
-use crate::chrome::{Chrome, ChromeState, Control, Routed};
+use crate::chrome::{Chrome, ChromeState, Control, List, Routed};
 use crate::clock::SessionClock;
 use crate::goal;
 use crate::host::SessionHost;
@@ -108,6 +108,8 @@ pub fn poll(
     chrome.set_tool(host.core().tool());
     chrome.set_activity(&host.tool_panel());
     host.read_ledger(chrome.wants_ledger());
+    host.read_choice(chrome.wants_choice());
+    host.read_market(chrome.list() == Some(List::Industry));
     let (page, deal) = chrome.wants_bank();
     host.read_bank(page, deal);
     chrome.set_railway(host.railway(), host.inspected());

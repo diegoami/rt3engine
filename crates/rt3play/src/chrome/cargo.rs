@@ -18,6 +18,13 @@ use crate::railway::ChoiceView;
 /// Names beside each other on the sheet.
 const COLUMNS: usize = 3;
 
+/// What the kinds are, for somebody who has never carried any, and how the names below
+/// are marked. The original has the names of what waits at the stop bright and the
+/// others grey.
+const KINDS: &str = "Freight: goods. Express: people, mail, troops.";
+const BRIGHT: &str = "Bright: waits at a stop now. Dark: none there.";
+const NO_STOPS: &str = "Add its stops first to see what waits there.";
+
 /// The state of the two sheets.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct CargoDesk {
@@ -107,7 +114,9 @@ impl Chrome {
     /// The open sheet of the two.
     pub fn cargo_desk_rect(&self) -> Option<Rect> {
         let ledger = self.cargo.ledger && self.railway.express;
-        (ledger || self.choice().is_some()).then(|| self.sheet(310.0))
+        // The choice has two lines of words more.
+        let middle = if ledger { 310.0 } else { 378.0 };
+        (ledger || self.choice().is_some()).then(|| self.sheet(middle))
     }
 
     pub(super) fn cargo_desk_shown(&self) -> CargoDesk {
@@ -126,7 +135,8 @@ impl Chrome {
     /// The room of the cargoes' names, how deep a row is and how many fit.
     fn names_room(&self, sheet: Rect) -> (Rect, i64, usize) {
         let page = self.sheet_page(sheet);
-        let top = page.y + 2 * (self.head_height() + self.art(8.0));
+        let words = 2 * self.line_height() + self.art(4.0);
+        let top = page.y + 2 * (self.head_height() + self.art(8.0)) + words;
         let room = Rect {
             y: top,
             h: page.bottom() - top,
@@ -274,6 +284,18 @@ impl Chrome {
             };
             let words = format!("Train {} takes on, {}", view.train, place.name);
             self.centred(frame, Face::Body, &words, title, paint::NOTE);
+            let marks = match &place.waits {
+                Some(_) => BRIGHT,
+                None => NO_STOPS,
+            };
+            for (nth, words) in [KINDS, marks].into_iter().enumerate() {
+                let row = Rect {
+                    y: page.y + 2 * (self.head_height() + self.art(8.0)) + nth as i64 * line,
+                    h: line,
+                    ..page
+                };
+                self.centred(frame, Face::Body, words, row, paint::INK);
+            }
         } else {
             let rows = (page.h / line).max(1) as usize;
             let shown = self.railway.ledger.iter().skip(self.cargo.first).take(rows);
@@ -296,7 +318,26 @@ impl Chrome {
         }
         for placed in self.cargo_buttons() {
             self.draw_control(frame, &placed, state);
+            if self.is_waiting(placed.control) == Some(false) {
+                paint::darken(frame, placed.rect);
+            }
         }
+    }
+
+    /// Whether the cargo of a button waits at the stop the sheet is about, or at any of
+    /// the train's; `None` for another button and for a train without stops.
+    pub fn is_waiting(&self, control: Control) -> Option<bool> {
+        let view = self.choice()?;
+        let Control::TakeNamed(index) = control else {
+            return None;
+        };
+        let waits = view.places.get(self.choice_place())?.waits.as_ref()?;
+        Some(waits.contains(view.cargo.get(index)?))
+    }
+
+    /// Whether what waits is to be read from the session.
+    pub fn wants_choice(&self) -> bool {
+        self.cargo.choosing
     }
 
     /// The first row of the table over the pane that shows, of so many that fit.

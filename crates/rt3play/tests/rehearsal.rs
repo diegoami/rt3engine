@@ -631,6 +631,8 @@ fn canada() -> Option<Vec<(Held, Held)>> {
     game.control("bonds", Control::TurnTo(BankPage::Bonds));
     game.control("ask-for-a-loan", Control::AskDeal(Deal::IssueBond));
     assert_eq!(game.open(), ["bonds", "question of money"]);
+    let lines = game.window.host.railway().deal.expect("asked").lines;
+    assert!(lines[2].contains("credit goes from 6 to 2"), "{lines:?}");
     game.control("borrow", Control::MakeDeal);
     game.control("close-the-bank", Control::CloseBank);
     game.control("station-tool", Control::Tool(Tool::Station));
@@ -688,14 +690,15 @@ fn canada() -> Option<Vec<(Held, Held)>> {
     let state = game.window.host.chrome_state(true);
     assert!(state.guide.next.contains("start the clock"), "{state:?}");
     // The view stays on Montreal, so that the train is what moves in it. What the
-    // train carries is written at the right, and words of the window's own above.
+    // train carries is written at the right, words of the window's own above, and the
+    // coins on the town's industries, which change with the cash, at the left.
     game.control("montreal", Control::Focus(0));
     let (x, y) = game.window.chrome.viewport().centre();
     let moves = Rect {
-        x: x as i64 - 20,
-        y: y as i64 + 10,
-        w: 130,
-        h: 54,
+        x: x as i64 - 10,
+        y: y as i64 + 16,
+        w: 120,
+        h: 48,
     };
     game.control("very-fast", Control::Speed(Speed::VeryFast));
     game.play_on("a-year", For::Month(1894 * 12 + 1), close, moves);
@@ -703,6 +706,8 @@ fn canada() -> Option<Vec<(Held, Held)>> {
     let (orders, tick) = (game.held().orders, game.held().tick);
     assert_eq!(orders, 7);
     assert!(tick >= 12 * 30, "a year has passed");
+    let next = game.window.host.guide().next;
+    assert!(next.contains("Quebec") && next.contains('$'), "{next}");
     game.control("money", Control::Bank(BankPage::Company));
     let (shown, all) = game.window.chrome.bank_rows();
     assert_eq!((shown, all), (9, 9), "with what last year earned");
@@ -710,29 +715,20 @@ fn canada() -> Option<Vec<(Held, Held)>> {
     assert_eq!(game.open(), ["ledger"]);
     game.control("close-the-ledger", Control::LeaveCargo);
 
-    // A farm near Montreal that the company can pay, seen on the radar.
-    let session = game.window.host.session();
-    let cash = session.player().cash;
-    let near = |at: [f64; 2]| engine::track::distance(at, towns[0].at) < 3_000.0;
-    let farm = session
-        .industries()
-        .into_iter()
-        .filter(|one| near(one.at) && one.last_year() > 0.0)
-        .filter(|one| one.price.is_some_and(|price| (price as f64) < cash * 0.8))
-        .max_by(|a, b| a.last_year().total_cmp(&b.last_year()))
-        .expect("one for sale");
-    let (x, y) = game.window.chrome.overview_pixel(farm.at).expect("a mark");
-    game.click("to-the-farm", (x as f32, y as f32));
-    let at = pixel_in(&game.window, farm.at);
-    game.click("look-at-the-farm", at);
+    // What is for sale is found in its list: a farm or a mine the company can pay, the
+    // first of them, which earned most for its price.
+    game.control("close-the-pane", Control::Tool(Tool::Select));
+    game.control("for-sale", Control::List(List::Industry));
+    let first = game.window.host.railway().for_sale[0].clone();
+    game.control("look-at-the-first", Control::Works(first.works));
     assert_eq!(game.open(), ["industry"]);
     let works = game.window.host.railway().works.expect("it is looked at");
-    assert!(works.title.starts_with(&farm.label), "{}", works.title);
-    game.control("ask-for-the-farm", Control::Deal);
+    assert!(first.name.starts_with(&works.title), "{first:?}");
+    game.control("ask-for-it", Control::Deal);
     assert_eq!(game.open(), ["question of industry"]);
-    game.control("buy-the-farm", Control::DealNow);
+    game.control("buy-it", Control::DealNow);
     assert_eq!(game.window.host.session().industries_owned(), 1);
-    game.control("close-the-farm", Control::LeaveDeal);
+    game.control("close-its-sheet", Control::LeaveDeal);
     game.control("back-to-montreal", Control::Focus(0));
 
     // On to the question of January 1895. The game is closed while it is asked.

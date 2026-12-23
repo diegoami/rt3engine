@@ -1,0 +1,301 @@
+//! What stood in a new player's way (#416), by mouse at 800 × 600.
+
+mod common;
+use client_core::view::ZoomLevel;
+use client_core::Tool;
+use common::*;
+use engine::money::Deal;
+use rt3play::chrome::{Camera, Closed, Control, List};
+use rt3play::railway::BankPage;
+
+/// Writes a private picture when `RT3_EASE_SHOTS` names a directory.
+fn shot(window: &mut Window, name: &str) {
+    if let Some(dir) = std::env::var_os("RT3_EASE_SHOTS") {
+        std::fs::create_dir_all(&dir).expect("a directory");
+        let path = std::path::Path::new(&dir).join(format!("{name}.png"));
+        std::fs::write(path, raster2d::png(&window.frame())).expect("written");
+    }
+}
+
+/// The plate of a train, the amber of a station's, and a train on the radar.
+const BRASS: [u8; 3] = [250, 226, 140];
+const AMBER: [u8; 3] = [255, 206, 84];
+const ON_RADAR: [u8; 3] = [255, 96, 64];
+
+/// The pixels of a colour in the world's view, those that no control covers.
+fn seen(window: &mut Window, colour: [u8; 3]) -> Vec<(f32, f32)> {
+    let frame = window.frame();
+    let v = window.chrome.viewport();
+    let pixels = (v.y..v.bottom()).flat_map(|y| (v.x..v.right()).map(move |x| (x, y)));
+    pixels
+        .filter(|(x, y)| frame.pixel(*x as u32, *y as u32) == colour)
+        .map(|(x, y)| (x as f32, y as f32))
+        .collect()
+}
+
+/// How far the nearest of some pixels is from a point.
+fn nearest(pixels: &[(f32, f32)], at: (f32, f32)) -> f32 {
+    let far = |one: &(f32, f32)| (one.0 - at.0).hypot(one.1 - at.1);
+    pixels.iter().map(far).fold(f32::INFINITY, f32::min)
+}
+
+/// A train between two towns, by the visible controls.
+fn dispatched() -> Window {
+    let mut window = Window::opened();
+    two_stations_and_route(&mut window);
+    window.click_control(Control::Tool(Tool::Train), 1_000);
+    window.click_control(Control::Buy, 1_100);
+    let stations = window.host.railway().stations;
+    for (index, one) in stations.iter().enumerate() {
+        window.click_control(Control::AddStop(one.id), 1_200 + 100 * index as u64);
+    }
+    window.click_control(Control::Dispatch, 1_500);
+    if window.chrome.result_open() {
+        window.click_control(Control::Continue, 1_600);
+    }
+    window.click_control(Control::List(List::Trains), 1_700);
+    settle(&mut window, 1_800);
+    window
+}
+
+/// A train has its name beside it at every zoom, and a mark on the radar; Follow comes as
+/// near as the view goes. None of it is in the session.
+#[test]
+fn a_train_is_named_at_every_zoom_and_follow_comes_close() {
+    let mut window = dispatched();
+    window.host.advance(12);
+    let digest = window.host.session().state_digest();
+    let orders = window.host.orders().len();
+    let at = window.host.train_at().expect("on its way");
+    window.host.look_at([3_000.0, 600.0]);
+    window.click_control(Control::Follow, 2_000);
+    settle(&mut window, 2_100);
+    assert_eq!(window.host.view().zoom_level(), ZoomLevel::Street);
+    assert!(from_middle(&window, at) < 2.0);
+    loop {
+        let plate = seen(&mut window, BRASS);
+        let head = pixel_in(&window, at);
+        let zoom = window.host.view().zoom_level();
+        assert!(plate.len() > 60, "{zoom:?}: {}", plate.len());
+        assert!(nearest(&plate, head) < 4.0, "{zoom:?}: a line leads to it");
+        if zoom == ZoomLevel::Overview {
+            break;
+        }
+        window.click_control(Control::Camera(Camera::ZoomOut), 2_200);
+        settle(&mut window, 2_300);
+    }
+    let radar = window.chrome.overview_rect().expect("a radar");
+    assert_eq!(count(&window.frame(), radar, ON_RADAR), 9);
+    assert_eq!(window.host.session().state_digest(), digest);
+    assert_eq!(window.host.orders().len(), orders);
+    // The player who is near already is not taken nearer.
+    window.click_control(Control::Follow, 2_400);
+    window.click_control(Control::Follow, 2_500);
+    window.click_control(Control::Camera(Camera::ZoomOut), 2_600);
+    window.click_control(Control::FocusTrain, 2_700);
+    assert_eq!(window.host.view().zoom_level(), ZoomLevel::Detail);
+}
+
+/// A station has its own name under it, beside the town's.
+#[test]
+fn a_station_has_its_name_on_the_map() {
+    let mut window = Window::opened();
+    let towns = window.host.objective_towns();
+    window.click_control(Control::Start, 10);
+    window.click_control(Control::Focus(0), 20);
+    settle(&mut window, 30);
+    assert_eq!(seen(&mut window, AMBER), []);
+    let at = site(&mut window, [towns[0].at[0] + 60.0, towns[0].at[1]]);
+    window.click_control(Control::Tool(Tool::Station), 100);
+    window.click(at, 200);
+    window.click_control(Control::Tool(Tool::Select), 300);
+    settle(&mut window, 400);
+    let station = window.host.session().built_stations()[0].at;
+    let plate = seen(&mut window, AMBER);
+    let foot = pixel_in(&window, station);
+    assert!(plate.len() > 150, "{}", plate.len());
+    assert!(nearest(&plate, foot) < 2.0, "a line leads to it");
+    assert!(plate.iter().any(|(_, y)| *y > foot.1 + 20.0), "it is under");
+}
+
+/// The reason why a place is refused is whole in the station's pane, over the cost.
+#[test]
+fn a_refusal_is_whole_in_the_stations_pane() {
+    let mut window = Window::opened();
+    window.click_control(Control::Start, 10);
+    window.click_control(Control::Tool(Tool::Station), 100);
+    for at in [HOUSE, WATER] {
+        let at = pixel(&mut window, at);
+        window.poll(&pointer(Some(at), false, 0.0, 200));
+        let notice = window.host.tool_panel().notice.expect("refused");
+        let lines = window.chrome.panel_lines().expect("a pane").join(" ");
+        assert!(
+            lines.starts_with(&format!("Cannot build: {notice}")),
+            "{lines}"
+        );
+    }
+}
+
+/// The pixel nearest a town, in the view as it is, where a station would be accepted, or
+/// refused.
+fn site_in(window: &Window, near: [f64; 2], legal: bool) -> (f32, f32) {
+    use rt3play::Ground;
+    let v = window.chrome.viewport();
+    let ground = window.host.ground().expect("ground");
+    (20..v.h - 80)
+        .step_by(6)
+        .flat_map(|y| (200..v.w - 200).step_by(6).map(move |x| (x, y)))
+        .filter_map(|(x, y)| {
+            let at = ground.world(x as f64, y as f64)?;
+            let session = window.host.session();
+            let accepted = session.check_trackside_station(at, 0.0).is_ok();
+            let away = engine::track::distance(at, near);
+            (accepted == legal).then_some((away, ((x + v.x) as f32, (y + v.y) as f32)))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .expect("a site in view")
+        .1
+}
+
+#[test]
+fn eastern_canada_is_clear_to_a_new_player() {
+    let dir = std::env::temp_dir().join(format!("rt3play-ease-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("a directory");
+    let map = rt3play::launch::OFFERS[1].map;
+    let Some(mut window) = Installed::open_map(&dir, map, (WIDTH, HEIGHT), true) else {
+        eprintln!("RT3_HOME unset; skipping Eastern Canada");
+        return;
+    };
+    let mut t = 1_000;
+    let mut click = |window: &mut Window, control: Control| {
+        t += 3_000;
+        window.click_control(control, t);
+        settle(window, t + 2_500);
+    };
+    click(&mut window, Control::Start);
+    shot(&mut window, "01-start");
+    // Every button of the strip has its name on it, until it is used.
+    let lettered = |window: &mut Window, control: Control| {
+        let rect = rect_of(&window.chrome, control);
+        count(&window.frame(), rect, NOTE)
+    };
+    let hammers = [Tool::Track, Tool::Station, Tool::Train].map(Control::Tool);
+    let books = [BankPage::Company, BankPage::Exchange].map(Control::Bank);
+    let closed = [Closed::Companies, Closed::Overview].map(Control::Closed);
+    let lists = [List::Stations, List::Trains].map(Control::List);
+    let nine = hammers.into_iter().chain(books).chain(closed).chain(lists);
+    for control in nine {
+        assert!(lettered(&mut window, control) > 8, "{control:?}");
+    }
+    click(&mut window, Control::Bank(BankPage::Company));
+    click(&mut window, Control::TurnTo(BankPage::Bonds));
+    click(&mut window, Control::AskDeal(Deal::IssueBond));
+    shot(&mut window, "02-loan");
+    let lines = window.host.railway().deal.expect("a question").lines;
+    assert!(
+        lines[2].starts_with("Your credit goes from 6 to 2 of 10."),
+        "{lines:?}"
+    );
+    assert_eq!(lettered(&mut window, Control::Bank(BankPage::Company)), 0);
+    click(&mut window, Control::MakeDeal);
+    click(&mut window, Control::CloseBank);
+    click(&mut window, Control::Tool(Tool::Station));
+    let towns = window.host.objective_towns();
+    click(&mut window, Control::Focus(0));
+    let refused = site_in(&window, towns[0].at, false);
+    window.poll(&pointer(Some(refused), false, 0.0, 40_000));
+    shot(&mut window, "03-refused");
+    assert!(lettered(&mut window, Control::OtherBuildings) > 8);
+    for (index, town) in towns.iter().enumerate() {
+        click(&mut window, Control::Focus(index));
+        let at = site_in(&window, town.at, true);
+        window.click(at, 50_000 + index as u64 * 3_000);
+    }
+    click(&mut window, Control::Focus(1));
+    click(&mut window, Control::Tool(Tool::Track));
+    click(&mut window, Control::Route);
+    window.read_on(90_000);
+    click(&mut window, Control::Tool(Tool::Select));
+    shot(&mut window, "04-station");
+    click(&mut window, Control::Tool(Tool::Train));
+    click(&mut window, Control::Buy);
+    let stations = window.host.railway().stations;
+    for one in &stations {
+        click(&mut window, Control::AddStop(one.id));
+    }
+    click(&mut window, Control::Cargo);
+    shot(&mut window, "05-cargo");
+    let cargo = window.host.railway().choice.expect("a choice").cargo;
+    let waits = |name: &str| {
+        let index = cargo.iter().position(|one| one == name).expect("a cargo");
+        window.chrome.is_waiting(Control::TakeNamed(index))
+    };
+    assert_eq!(waits("Passengers"), Some(true));
+    assert_eq!(waits("Troops"), Some(false));
+    click(&mut window, Control::LeaveCargo);
+    click(&mut window, Control::Dispatch);
+    shot(&mut window, "06-dispatched");
+    click(&mut window, Control::Focus(0));
+    shot(&mut window, "07-montreal");
+    window.host.advance(60);
+    window.read_on(150_000);
+    click(&mut window, Control::FocusTrain);
+    shot(&mut window, "08-find");
+    click(&mut window, Control::Follow);
+    shot(&mut window, "09-follow");
+    for (nth, name) in ["10-out", "11-out", "12-out", "13-out"].iter().enumerate() {
+        let _ = nth;
+        click(&mut window, Control::Camera(Camera::ZoomOut));
+        shot(&mut window, name);
+    }
+    click(&mut window, Control::List(List::Stations));
+    shot(&mut window, "14-stations");
+    click(&mut window, Control::Ledger);
+    shot(&mut window, "15-ledger");
+    click(&mut window, Control::LeaveCargo);
+    click(&mut window, Control::Tool(Tool::Select));
+    click(&mut window, Control::Focus(0));
+    shot(&mut window, "17-coins");
+    click(&mut window, Control::List(List::Industry));
+    shot(&mut window, "18-for-sale");
+    let first = window.host.railway().for_sale[0].works;
+    click(&mut window, Control::Works(first));
+    shot(&mut window, "19-one-for-sale");
+    click(&mut window, Control::LeaveDeal);
+    shot(&mut window, "20-back");
+    while window.host.session().asked().is_none() {
+        window.host.advance(30);
+        settle(&mut window, 200_000);
+        if window.host.session().asked().is_none() {
+            window.read_on(200_100);
+        }
+    }
+    shot(&mut window, "16-question");
+    window.click_control(Control::Answer(1), 200_200);
+
+    // What the guide says a line costs is what it then costs, and no more.
+    while window.host.session().player().cash < 1_000_000.0 {
+        window.host.advance(30);
+        settle(&mut window, 210_000);
+        window.read_on(210_100);
+    }
+    let before = window.host.session().player().cash;
+    let next = window.host.guide().next;
+    let said = next
+        .strip_prefix("Next: build toward Quebec. Station and line cost about $")
+        .and_then(|sum| sum.strip_suffix("K."))
+        .unwrap_or_else(|| panic!("{next}"));
+    let said = 1_000.0 * said.replace(',', "").parse::<f64>().expect("a sum");
+    click(&mut window, Control::Tool(Tool::Station));
+    click(&mut window, Control::Focus(1));
+    let town = window.host.objective_towns()[1].at;
+    let at = site_in(&window, town, true);
+    window.click(at, 220_000);
+    click(&mut window, Control::Tool(Tool::Track));
+    click(&mut window, Control::Route);
+    let paid = before - window.host.session().player().cash;
+    assert!(paid > 0.8 * said && paid <= 1.1 * said, "{paid} for {said}");
+    drop(window);
+    let _ = std::fs::remove_dir_all(&dir);
+}
