@@ -14,11 +14,18 @@
 //! - a segment crosses no building or station footprint;
 //! - the grade is no rule, but it costs: a segment costs its length times
 //!   `1 + 20 × grade`, so the search prefers gentle ground and takes steep
-//!   ground only where the way round is long.
+//!   ground only where the way round is long;
+//! - in a game with bridges ([`crate::bridge`]) a segment may also run
+//!   straight over water, from the last vertex before it to the first after
+//!   it. There its water costs as much more than track as its price does. A
+//!   way with a bridge is taken only where there is none over land, or where
+//!   that has the higher price.
 
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
 
+use crate::bridge::{self, bridges};
+use crate::prices::{Funds, TRACK_PER_UNIT};
 use crate::track::{
     distance, segment_crosses_polygon, steepest_grade, turn_degrees, validate_prefix, Footprint,
     TrackWorld, WorldPoint, MAX_TURN_DEGREES, TERRAIN_CELL_UNITS,
@@ -30,9 +37,16 @@ pub const ROUTE_STEP: f64 = TERRAIN_CELL_UNITS;
 /// Declared: how much a unit of grade adds to a segment's cost.
 pub const GRADE_COST: f64 = 20.0;
 
+/// Declared: how much more a second search for a way over water makes of
+/// each bridge: about what hills make of land.
+const RELUCTANCE: f64 = 4.0;
+
 /// How far beyond the box of the two ends the search may go, in lattice
 /// steps.
 const MARGIN: i64 = 60;
+/// The same for a way that avoids a bridge found so: a strait can lie far to
+/// the side.
+const WIDE_MARGIN: i64 = 150;
 
 /// A route found: its vertices from the start to the end, with collinear
 /// vertices removed, and what it measures.
@@ -191,6 +205,85 @@ pub fn find_route_between(
     to: WorldPoint,
     meeting: Option<WorldPoint>,
 ) -> Option<Route> {
+    let mut known = Known::default();
+    let mut find = |over: Over, margin: i64| {
+        let ends = [(from, leaving), (to, meeting)];
+        search(world, ends, over, margin, &mut known)
+    };
+    if world.bridge_year().is_none() {
+        return find(Over::Land { longest: f64::MAX }, MARGIN);
+    }
+    let first = find(Over::Water { weight: 1.0 }, MARGIN);
+    if let Some(route) = &first {
+        if bridges(&route.points, world).is_empty() {
+            return first;
+        }
+    }
+    // The search weighs grades and the company pays for none, so a wide water
+    // can look shorter than hills that cost less. Of the ways found the
+    // cheapest is taken, one over land at an equal price.
+    let rates = rates(world);
+    let price = |route: &Route| bridge::cost(&route.points, &rates, world);
+    let longest = first
+        .as_ref()
+        .map_or(f64::MAX, |route| price(route) / rates.track_per_unit);
+    let mut over_land = find(Over::Land { longest }, MARGIN);
+    let mut margin = MARGIN;
+    if over_land.is_none() {
+        margin = WIDE_MARGIN;
+        over_land = find(Over::Land { longest }, margin);
+    }
+    let narrower = find(Over::Water { weight: RELUCTANCE }, margin);
+    [over_land, narrower, first]
+        .into_iter()
+        .flatten()
+        .min_by(|a, b| price(a).total_cmp(&price(b)))
+}
+
+/// The price of track where the game has none, too: a sandbox takes the same
+/// ways.
+fn rates(world: &dyn TrackWorld) -> Funds {
+    world
+        .funds()
+        .filter(|funds| funds.track_per_unit > 0.0)
+        .unwrap_or(Funds {
+            cash: 0.0,
+            station: 0.0,
+            track_per_unit: TRACK_PER_UNIT,
+        })
+}
+
+/// What a search may cross.
+#[derive(Clone, Copy)]
+enum Over {
+    /// Land alone, and no way that must be longer than `longest`.
+    Land { longest: f64 },
+    /// Water too, by bridges, each at `weight` times its cost.
+    Water { weight: f64 },
+}
+
+/// What one search has found out for the next with the same margin.
+#[derive(Default)]
+struct Known {
+    margin: i64,
+    /// What a step from a vertex in a direction costs, once it was needed. A
+    /// vertex is reached in up to three directions that may go on in the same
+    /// one. `NAN` is not known yet, [`WET`] no way over land, a cost less than
+    /// zero that of a segment over water, and infinity no way at all.
+    steps: Vec<f64>,
+    /// How many steps a segment over water has.
+    far: HashMap<usize, i64>,
+}
+
+const WET: f64 = f64::NEG_INFINITY;
+
+fn search(
+    world: &dyn TrackWorld,
+    [(from, leaving), (to, meeting)]: [(WorldPoint, Option<WorldPoint>); 2],
+    over: Over,
+    margin: i64,
+    known: &mut Known,
+) -> Option<Route> {
     // How far the leg from `at` to `next` turns from the track that ends at
     // `at`, against the limit.
     let runs_on = |at: WorldPoint, out: Option<WorldPoint>, next: WorldPoint| {
@@ -209,8 +302,8 @@ pub fn find_route_between(
         ((to[0] - from[0]) / ROUTE_STEP).round() as i64,
         ((to[1] - from[1]) / ROUTE_STEP).round() as i64,
     );
-    let (min_i, max_i) = (target.0.min(0) - MARGIN, target.0.max(0) + MARGIN);
-    let (min_j, max_j) = (target.1.min(0) - MARGIN, target.1.max(0) + MARGIN);
+    let (min_i, max_i) = (target.0.min(0) - margin, target.0.max(0) + margin);
+    let (min_j, max_j) = (target.1.min(0) - margin, target.1.max(0) + margin);
     let (width, height) = ((max_i - min_i + 1) as usize, (max_j - min_j + 1) as usize);
     let index =
         |i: i64, j: i64, d: usize| (((j - min_j) as usize * width) + (i - min_i) as usize) * 8 + d;
@@ -236,10 +329,14 @@ pub fn find_route_between(
             d,
         )
     };
-    // What a step from a vertex in a direction costs, once it was needed:
-    // infinite where it may not be taken. A vertex is reached in up to three
-    // directions that may go on in the same one.
-    let mut steps = vec![f64::NAN; total];
+    if known.margin != margin {
+        *known = Known {
+            margin,
+            steps: vec![f64::NAN; total],
+            far: HashMap::new(),
+        };
+    }
+    let Known { steps, far, .. } = known;
     let step_cost = |here: WorldPoint, next: WorldPoint| {
         let middle = [(here[0] + next[0]) / 2.0, (here[1] + next[1]) / 2.0];
         if !world.inside_map(next)
@@ -247,9 +344,46 @@ pub fn find_route_between(
             || world.is_water(middle)
             || obstacles.crossed(here, next)
         {
-            return f64::INFINITY;
+            return WET;
         }
         distance(here, next) * (1.0 + GRADE_COST * steepest_grade(here, next, world))
+    };
+    let too_early = world
+        .bridge_year()
+        .is_some_and(|year| year < bridge::SUSPENSION_YEAR);
+    // A segment straight on in direction `e` to the first vertex past the
+    // water, and what it costs.
+    let rates = rates(world);
+    let crossing = |i: i64, j: i64, e: usize| -> Option<(i64, f64)> {
+        let (di, dj) = DIRECTIONS[e];
+        let inside = |k: i64| {
+            (min_i..=max_i).contains(&(i + k * di)) && (min_j..=max_j).contains(&(j + k * dj))
+        };
+        let there = |k: i64| vertex(i + k * di, j + k * dj);
+        let mut far = 1;
+        loop {
+            let at = there(far);
+            if !inside(far) || !world.inside_map(at) {
+                return None;
+            }
+            if !world.is_water(at) {
+                break;
+            }
+            // Open water waits for its year.
+            if too_early && world.is_open_water(at) {
+                return None;
+            }
+            far += 1;
+        }
+        // Step by step: a long slanting segment's box holds many footprints.
+        if (0..far).any(|k| obstacles.crossed(there(k), there(k + 1))) {
+            return None;
+        }
+        let segment = [vertex(i, j), there(far)];
+        bridge::check(&segment, world).ok()?;
+        let climb = (world.height(segment[1]) - world.height(segment[0])).abs();
+        let price = bridge::cost(&segment, &rates, world);
+        Some((far, price / rates.track_per_unit + GRADE_COST * climb))
     };
     let mut finish: Option<usize> = None;
     while let Some(Entry { state, cost }) = open.pop() {
@@ -289,14 +423,45 @@ pub fn find_route_between(
             if (i, j) == (0, 0) && !runs_on(from, leaving, next) {
                 continue;
             }
-            let known = &mut steps[index(i, j, e)];
+            let edge = index(i, j, e);
+            let known = &mut steps[edge];
             if known.is_nan() {
                 *known = step_cost(here, next);
             }
-            if known.is_infinite() {
+            let (mut ni, mut nj, mut cost) = (ni, nj, *known);
+            match over {
+                Over::Land { longest } => {
+                    let least = || {
+                        let next = vertex(ni, nj);
+                        distance(from, next) + distance(next, to)
+                    };
+                    if cost < 0.0 || (longest < f64::MAX && least() > longest) {
+                        continue;
+                    }
+                }
+                Over::Water { weight } if cost < 0.0 => {
+                    if cost == WET {
+                        *known = match crossing(i, j, e) {
+                            Some((count, cost)) => {
+                                far.insert(edge, count);
+                                -cost
+                            }
+                            None => f64::INFINITY,
+                        };
+                    }
+                    if known.is_infinite() {
+                        continue;
+                    }
+                    let count = far[&edge];
+                    (ni, nj) = (i + count * di, j + count * dj);
+                    cost = -*known * weight;
+                }
+                Over::Water { .. } => {}
+            }
+            if cost.is_infinite() {
                 continue;
             }
-            let step = best[state] + *known;
+            let step = best[state] + cost;
             let target_state = index(ni, nj, e);
             if step < best[target_state] {
                 best[target_state] = step;

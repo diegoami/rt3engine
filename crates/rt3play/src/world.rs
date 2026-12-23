@@ -24,11 +24,12 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use client_core::scene::{
-    local_x_axis, to_fixed, vehicles_of, Beside, BuildingKind, FootprintInput, Model, ModelInput,
-    SceneInput, TerrainLayer, Texture, CELL_UNITS, FIXED_PER_UNIT, HEIGHT_FIXED_PER_UNIT,
-    TEXTURE_FIXED_PER_UNIT,
+    local_x_axis, raised_height, spans, to_fixed, vehicles_of, Beside, BridgeKind, BuildingKind,
+    FootprintInput, Model, ModelInput, PlayerPathInput, SceneInput, Span, SpanPart, TerrainLayer,
+    Texture, CELL_UNITS, FIXED_PER_UNIT, HEIGHT_FIXED_PER_UNIT, TEXTURE_FIXED_PER_UNIT,
 };
 use client_core::WorldPoint;
+use engine::bridge::PIECE;
 use engine::session::Place;
 use raster3d::Camera3;
 
@@ -172,13 +173,150 @@ pub fn trains(
                     at,
                     // The wheels' bottom on the rail, which the view
                     // draws this far over the ground.
-                    base: ground(terrain, at) + raster3d::TRACK_LIFT as f64 - model.lowest,
+                    base: raised_height(&input.player_track, at)
+                        .unwrap_or_else(|| ground(terrain, at))
+                        + raster3d::TRACK_LIFT as f64
+                        - model.lowest,
                     along,
                 });
             }
         }
     }
     models
+}
+
+/// The original's models of a bridge for a single track. Each lies along its
+/// `y` axis with its deck at height zero.
+#[derive(Debug, Clone, Default)]
+pub struct BridgeModels {
+    /// Two pieces of a wooden bridge, about their middle.
+    pub wood: Option<Rc<Model>>,
+    /// The stone pier under either end of it, about the middle of the end's
+    /// piece, on the side of `-y`.
+    pub abutment: Option<Rc<Model>>,
+    /// Ten pieces of a suspension bridge about their tower.
+    pub suspension: Option<Rc<Model>>,
+    /// Its first end, and its last ones by their pieces: the tower at the
+    /// origin, half a section on the side of `+y`, and the rest on the other.
+    pub first_end: Option<Rc<Model>>,
+    pub last_ends: Vec<(usize, Rc<Model>)>,
+}
+
+/// How far a bridge's line may leave a straight model of it, in world units: a
+/// span that bends more is left to the view's own shape.
+const MOST_BEND: f64 = 4.0;
+
+/// Half a section of a suspension bridge, and half a piece of track.
+const HALF_SECTION: f64 = 5.0 * PIECE;
+const HALF_PIECE: f64 = PIECE / 2.0;
+
+/// The models of the bridges of the tracks: a model for each span, and a pier
+/// at either end of a wooden bridge.
+pub fn bridges(
+    tracks: &[PlayerPathInput],
+    models: &BridgeModels,
+    sight: Option<&Sight>,
+) -> Vec<ModelInput> {
+    let mut placed = Vec::new();
+    for track in tracks {
+        let mut counted = 0;
+        for raised in &track.raised {
+            let Some(kind) = raised.bridge else {
+                continue;
+            };
+            let start = raised.from();
+            let at = |along: f64| {
+                raised.points.windows(2).find_map(|pair| {
+                    let (a, b) = (pair[0], pair[1]);
+                    let part = (start + along - a.along) / (b.along - a.along);
+                    (part <= 1.0 || b.along >= raised.to()).then(|| {
+                        let part = part.clamp(0.0, 1.0);
+                        [0, 1].map(|axis| a.at[axis] + (b.at[axis] - a.at[axis]) * part)
+                    })
+                })
+            };
+            let all = spans(kind, raised.to() - start);
+            for (index, span) in all.iter().enumerate() {
+                let beside = Beside::Bridge {
+                    path: track.path,
+                    span: counted + index,
+                };
+                let (Some(from), Some(to)) = (at(span.from), at(span.to)) else {
+                    continue;
+                };
+                let bends = raised.points.iter().any(|point| {
+                    (span.from..=span.to).contains(&(point.along - start))
+                        && from_segment(point.at, from, to) > MOST_BEND
+                });
+                let far = distance(from, to);
+                let Some((model, length, tower)) = model_of(models, kind, span) else {
+                    continue;
+                };
+                // A deck cut short by another is none of the models' lengths.
+                if bends || far < 0.8 * length {
+                    continue;
+                }
+                let along = [(to[0] - from[0]) / far, (to[1] - from[1]) / far];
+                let back = along.map(|part| -part);
+                let base = raised.points[0].height;
+                let mut stand = |model: &Rc<Model>, from: WorldPoint, on: f64, way: WorldPoint| {
+                    let at = [from[0] + way[0] * on, from[1] + way[1] * on];
+                    if sight.is_none_or(|sight| sight.shows(at, base, reach(model))) {
+                        placed.push(ModelInput {
+                            beside,
+                            model: Rc::clone(model),
+                            at,
+                            base,
+                            along: way,
+                        });
+                    }
+                };
+                match span.part {
+                    // The last end is turned about: its free side is `-y`.
+                    SpanPart::End { last: true, .. } => stand(model, to, tower, back),
+                    SpanPart::End { .. } => stand(model, from, tower, along),
+                    SpanPart::Section => stand(model, from, far / 2.0, along),
+                }
+                if let (BridgeKind::Wood, Some(pier)) = (kind, &models.abutment) {
+                    if index == 0 {
+                        stand(pier, from, HALF_PIECE, along);
+                    }
+                    if index + 1 == all.len() {
+                        stand(pier, to, HALF_PIECE, back);
+                    }
+                }
+            }
+            counted += all.len();
+        }
+    }
+    placed
+}
+
+/// The model of a span, its length, and for an end of a suspension bridge how
+/// far its tower stands from the end.
+fn model_of<'a>(
+    models: &'a BridgeModels,
+    kind: BridgeKind,
+    span: &Span,
+) -> Option<(&'a Rc<Model>, f64, f64)> {
+    match (kind, span.part) {
+        (BridgeKind::Wood, _) => Some((models.wood.as_ref()?, 2.0 * PIECE, 0.0)),
+        (BridgeKind::Suspension, SpanPart::Section) => {
+            Some((models.suspension.as_ref()?, 2.0 * HALF_SECTION, 0.0))
+        }
+        (BridgeKind::Suspension, SpanPart::End { pieces, last }) => {
+            let model = match last {
+                false => models.first_end.as_ref(),
+                true => models
+                    .last_ends
+                    .iter()
+                    .find(|(own, _)| *own == pieces)
+                    .map(|(_, model)| model),
+            };
+            let length = pieces as f64 * PIECE;
+            Some((model?, length, length - HALF_SECTION))
+        }
+    }
 }
 
 /// The models of the footprints whose saved type, by slot in `types`, has

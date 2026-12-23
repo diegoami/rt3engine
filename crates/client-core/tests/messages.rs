@@ -32,6 +32,10 @@ fn every_refusal() -> Vec<Refusal> {
         },
         TrackRefusal::LoopUnsupported,
         TrackRefusal::OverTrack { length: 200.0 },
+        TrackRefusal::OpenWater {
+            length: 900.0,
+            year: 1860,
+        },
         TrackRefusal::JoinMismatch { end: 0 },
     ];
     let mut all: Vec<Refusal> = vec![Refusal::HorizonNotRaised {

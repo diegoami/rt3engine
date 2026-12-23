@@ -29,6 +29,7 @@ declared price until the owner decides otherwise.
 | upkeep of track and stations | 5% a year of what they cost | **original's text**: `RT3.lng` 1306 and 1307 ("normally runs 5% per year") |
 | starting cash | $2,720,000 | **declared**: what *Go West!* on Easy shows once the company is founded with all the investment offered (captures 69, 70) |
 | single track | $70 a world unit | **declared estimate**, below |
+| a bridge, in place of the track | wood $150, suspension $601 a unit of water | **read**: the original's $5,000 and $20,000 a piece ([bridges-v1.md](bridges-v1.md)); not in games made before 2026-12-23 |
 | what a car earns | $20 a world unit | **declared for play**; the engine loads no cargo |
 
 **Track.** In the recorded play the cash is $2,520K after Boston's station and

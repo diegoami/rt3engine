@@ -26,10 +26,10 @@ use crate::prices::{afford, Funds, Prices, Shortfall};
 use crate::rules::{self, Facts, Party, Question, Rules, Standing, Verdict};
 use crate::schedule::{Consist, Schedule, Station, Stop, Train, DEFAULT_DWELL_TICKS};
 use crate::track::{
-    check_station, check_station_on_track, check_trackside_station, path_length, station_points,
-    station_polygon, BuildTrackPath, Chain, ChainPoint, Footprint, Join, Network, Provenance,
-    Refusal as TrackRefusal, SessionTrackWorld, SnapTarget, StationRefusal, TargetKind, TrackSite,
-    WorldPoint, STATION_CATCHMENT, STATION_TYPE,
+    check_station, check_station_on_track, check_trackside_station, station_points,
+    station_polygon, BuildTrackPath, Chain, ChainPoint, Footprint, Join, Network, OpenWater,
+    Provenance, Refusal as TrackRefusal, SessionTrackWorld, SnapTarget, StationRefusal, TargetKind,
+    TrackSite, WorldPoint, STATION_CATCHMENT, STATION_TYPE,
 };
 use crate::world::World;
 
@@ -306,6 +306,9 @@ pub struct Session {
     /// What building costs and trains earn: a boot input; `None` in a
     /// sandbox, where building is free.
     prices: Option<Prices>,
+    /// The map's open water, in a game with bridges: a boot input; `None` in
+    /// one where track lies on the water.
+    open_water: Option<OpenWater>,
     /// What each path in the network cleared when it was built, by commit
     /// index: the player's route, trip and stops, for `RemoveLastBuild`.
     cleared: Vec<ClearedRoute>,
@@ -1040,6 +1043,7 @@ impl Session {
             player_stops: None,
             cleared: Vec::new(),
             prices: None,
+            open_water: None,
             player_consist,
             player_train_id: 0,
             receipts: Vec::new(),
@@ -1099,6 +1103,7 @@ impl Session {
             player_stops: None,
             cleared: Vec::new(),
             prices: None,
+            open_water: None,
             player_consist: None,
             player_train_id: 0,
             receipts: Vec::new(),
@@ -1723,7 +1728,38 @@ impl Session {
                 station: prices.station,
                 track_per_unit: prices.track_per_unit,
             }),
+            bridges: self
+                .open_water
+                .as_ref()
+                .zip(self.date())
+                .map(|(open, date)| (open, date.year)),
         }
+    }
+
+    /// Makes the session a game with bridges ([`crate::bridge`]), a boot
+    /// input: on a map start, before any order, or `None`. `open` says which
+    /// of the map's water is open.
+    pub fn with_bridges(mut self, open: OpenWater) -> Option<Session> {
+        self.start?;
+        if !self.orders.is_empty() {
+            return None;
+        }
+        self.open_water = Some(open);
+        self.boot_digest.take();
+        Some(self)
+    }
+
+    /// Whether track that crosses water is a bridge in this game.
+    pub fn has_bridges(&self) -> bool {
+        self.open_water.is_some()
+    }
+
+    /// What a path costs the company: 0 in a sandbox.
+    pub fn track_cost(&self, points: &[WorldPoint]) -> f64 {
+        let world = self.track_world();
+        world
+            .funds
+            .map_or(0.0, |funds| crate::bridge::cost(points, &funds, &world))
     }
 
     /// The declared track site, for a host that draws it: the boot site and
@@ -2314,9 +2350,7 @@ impl Session {
                     .check_order(path, &self.track_world())
                     .map_err(Refusal::Track)?;
                 self.network.record(path);
-                let paid = self.prices.as_ref().map_or(0.0, |prices| {
-                    prices.track_per_unit * path_length(&path.points)
-                });
+                let paid = self.track_cost(&path.points);
                 self.player.cash -= paid;
                 // Building clears the schedule (orders-v1.md): the current
                 // trip ends and no other starts until one is assigned. The
@@ -2802,6 +2836,10 @@ impl Session {
                     )
                     .unwrap();
                 }
+            }
+            if let Some(open) = &self.open_water {
+                let version = crate::bridge::BRIDGES_VERSION;
+                writeln!(out, "bridges {version} {}", open.canonical()).unwrap();
             }
             writeln!(out, "footprints {}", self.site.footprints.len()).unwrap();
             for footprint in &self.site.footprints {

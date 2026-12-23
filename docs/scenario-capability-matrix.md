@@ -54,7 +54,7 @@ open.
 | Industry ownership and profit | 12 | P | buy, build, upgrade, sell; yearly accounts | `rt3_kit::recipes` | 10b-5 |
 | Personal net worth and shares | 12 | P | the chairman's money, share price, trading | `rt3_kit::players`, `companies` | 10b-6 |
 | Other companies and control | 4 | P *S* | rivals that build, own and can disappear | `engine::company` (idle competitor) | 10b-7 |
-| Bridges and tunnels | not a medal test | P | building, drawing and pricing them; the rules, prices, stored pieces and models are read ([rules](evidence/track-laying-rules-v1.md), [structures](evidence/track-structures-v1.md)); *Italy*'s Venice and Palermo, and *Texas Tea*'s Mexico, lie behind water | `engine::track`, `rt3_kit::rail` | with 10b-1, owner's choice |
+| Bridges and tunnels | not a medal test | P L S K O G | bridges over water are built, priced and drawn ([bridges-v1.md](evidence/bridges-v1.md)); stone, steel and double track, rivers above sea level, dry valleys, tunnels and overpasses are not ([rules](evidence/track-laying-rules-v1.md), [structures](evidence/track-structures-v1.md)) | `engine::bridge`, `rt3_kit::rail` | done for water (#377); the rest is the owner's choice |
 
 "Needed by" 14 is any of book value, cash, revenue, profit, debt or track miles;
 12 for territories is any test that names one.

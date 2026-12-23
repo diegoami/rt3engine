@@ -3,6 +3,8 @@
 //! in the original's sandbox mode. The basis of every number is in
 //! `docs/evidence/costs-v1.md`.
 
+use crate::bridge::BridgeKind;
+
 /// Declared: a company's cash at the start of a game with costs. The original
 /// shows it in *Go West!* on Easy once the company is founded with the $250K
 /// and $2,500K offered.
@@ -11,6 +13,21 @@ pub const START_CASH: f64 = 2_720_000.0;
 /// Declared: a world unit of single track. Estimated from one recorded
 /// Boston to Lowell line of the original.
 pub const TRACK_PER_UNIT: f64 = 70.0;
+
+/// A world unit of a wooden bridge and of a suspension bridge, in place of
+/// the track's: the original's $5,000 and $20,000 a piece of 33.3 units.
+pub const WOODEN_BRIDGE_PER_UNIT: f64 = 150.0;
+pub const SUSPENSION_BRIDGE_PER_UNIT: f64 = 601.0;
+
+impl BridgeKind {
+    /// What a world unit of the bridge costs, its track included.
+    pub fn per_unit(self) -> f64 {
+        match self {
+            BridgeKind::Wood => WOODEN_BRIDGE_PER_UNIT,
+            BridgeKind::Suspension => SUSPENSION_BRIDGE_PER_UNIT,
+        }
+    }
+}
 
 /// Declared for play: what a car earns for a world unit it is carried. The
 /// engine loads no cargo yet, so the original's prices do not apply.

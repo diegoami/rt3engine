@@ -21,6 +21,7 @@
 //! canonical state), `company` (scripted company finance and the declared
 //! competitor v0) and `session` (the joined live run for the observer).
 
+pub mod bridge;
 pub mod company;
 pub mod curve;
 pub mod economy;

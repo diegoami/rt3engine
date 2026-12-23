@@ -380,6 +380,7 @@ pub fn parse(text: &str) -> Result<Scenario, ScenarioError> {
                     path,
                     points: line.points(1, "point")?,
                     grades: Vec::new(),
+                    raised: Vec::new(),
                 });
             }
             "footprint" => {

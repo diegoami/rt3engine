@@ -206,3 +206,63 @@ fn a_sandbox_is_free_and_is_another_game() {
     };
     assert!(sandbox(0.0).with_prices(bad).is_none());
 }
+
+/// A game made before there were bridges: track over a lake lies on the water
+/// and costs what track costs. The digest is the one
+/// the engine gave it before.
+#[test]
+fn an_older_game_crosses_water_at_the_price_of_track() {
+    let mut heights = vec![10.0; 3600];
+    for row in 0..60 {
+        for col in 20..30 {
+            heights[row * 60 + col] = 0.0;
+        }
+    }
+    let world = World {
+        map_name: "synthetic".to_string(),
+        terrain: HeightGrid {
+            offset: 0,
+            rows: 60,
+            cols: 60,
+            heights,
+            nan_cells: 0,
+            zero_cells: 600,
+        },
+        city_records: 0,
+        building_records: 0,
+        cargo: Vec::new(),
+    };
+    let rules = SessionRules {
+        ticks_per_month: 30,
+        months: 48,
+        seed: 1,
+        company: CompanyRules {
+            initial_cash: 1_000_000.0,
+            ..CompanyRules::default()
+        },
+        policy: CompetitorPolicy::default(),
+    };
+    let mut session = Session::from_map(world, 1840, rules)
+        .unwrap()
+        .with_prices(prices())
+        .unwrap();
+    session
+        .apply(SessionOrder::BuildTrackPath(BuildTrackPath {
+            points: vec![[1000.0, 1000.0], [3500.0, 1000.0]],
+            joins: [None, None],
+        }))
+        .expect("over 1012 units of water in 1840");
+    session.step_ticks(45);
+    let paid = 70.0 * 2500.0;
+    let upkeep = paid * 0.05 / 12.0;
+    assert!((session.player().cash - (1_000_000.0 - paid - upkeep)).abs() < 1e-6);
+    let digest: String = session
+        .state_digest()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    assert_eq!(
+        digest,
+        "eae1b40eb20790f4921e1f249655665c3d0f783d8dc894b372741748feb76552"
+    );
+}

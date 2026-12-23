@@ -26,11 +26,12 @@ use crate::scene::{
     PlayerPathInput, SavedPieceInput, SceneInput, TerrainInput, TrainInput,
 };
 use crate::WorldPoint;
+use engine::bridge::{self, RailPoint, Raised};
 use engine::movement::{Movement, Path, Pose};
 use engine::schedule::Train;
 use engine::session::{Session, BUILT_PIECE_BASE};
 use engine::site::StationMark;
-use engine::track::{steepest_grade, TrackWorld};
+use engine::track::{path_length, TrackWorld};
 use rt3_kit::rail::track_footprint;
 use rt3_kit::sparse::SparseBlobCollection;
 
@@ -350,12 +351,77 @@ pub fn placed_train(
 }
 
 /// The steepest grade of each segment of a path, against the terrain the
-/// session validates against (the grade bands of the drawn track).
+/// session validates against, or the deck and the ramps of a bridge (the grade
+/// bands of the drawn track).
 pub fn segment_grades(points: &[WorldPoint], world: &dyn TrackWorld) -> Vec<f64> {
-    points
-        .windows(2)
-        .map(|pair| steepest_grade(pair[0], pair[1], world))
-        .collect()
+    bridge::grades(points, &bridge::raised(points, world), world)
+}
+
+/// A path that is not in the network yet, as the scene takes it: the track
+/// tool's draft.
+pub fn draft_input(
+    path: usize,
+    points: Vec<WorldPoint>,
+    world: &dyn TrackWorld,
+) -> PlayerPathInput {
+    let raised = bridge::raised(&points, world);
+    PlayerPathInput {
+        path,
+        grades: bridge::grades(&points, &raised, world),
+        raised,
+        points,
+    }
+}
+
+/// The raised stretches of the paths a line runs over, each measured along
+/// the line. A bridge and its ramps are its own path's, whichever way the line
+/// runs over that.
+fn line_raised(
+    line: &[WorldPoint],
+    paths: &[&Vec<WorldPoint>],
+    world: &dyn TrackWorld,
+) -> Vec<Raised> {
+    let mut found: Vec<Raised> = Vec::new();
+    for path in paths {
+        let own = bridge::raised(path, world);
+        if own.is_empty() || path.len() > line.len() {
+            continue;
+        }
+        let place = line.windows(path.len()).enumerate().find_map(|(at, run)| {
+            if run == path.as_slice() {
+                Some((at, false))
+            } else if run.iter().eq(path.iter().rev()) {
+                Some((at, true))
+            } else {
+                None
+            }
+        });
+        let Some((at, turned)) = place else {
+            continue;
+        };
+        let (before, length) = (path_length(&line[..=at]), path_length(path));
+        found.extend(own.into_iter().map(|raised| {
+            let mut points: Vec<RailPoint> = raised
+                .points
+                .iter()
+                .map(|point| RailPoint {
+                    along: before
+                        + if turned {
+                            length - point.along
+                        } else {
+                            point.along
+                        },
+                    ..*point
+                })
+                .collect();
+            if turned {
+                points.reverse();
+            }
+            Raised { points, ..raised }
+        }));
+    }
+    found.sort_by(|a, b| a.from().total_cmp(&b.from()));
+    found
 }
 
 /// The lines the built track is drawn as, each with the first path in it.
@@ -364,20 +430,32 @@ pub fn segment_grades(points: &[WorldPoint], world: &dyn TrackWorld) -> Vec<f64>
 /// branch is a line of its own from the point it leaves the other. The paths
 /// of a line with saved pieces are drawn each on its own, since the pieces
 /// between them are drawn from the save.
-fn built_lines(session: &Session) -> Vec<(usize, Vec<WorldPoint>)> {
+fn built_lines(session: &Session) -> Vec<PlayerPathInput> {
     let paths = session.network().paths();
-    let mut lines: Vec<(usize, Vec<WorldPoint>)> = Vec::new();
+    let world = session.track_world();
+    let input = |path: usize, points: Vec<WorldPoint>, over: &[usize]| {
+        let over: Vec<_> = over.iter().map(|path| &paths[*path]).collect();
+        let raised = line_raised(&points, &over, &world);
+        PlayerPathInput {
+            path,
+            grades: bridge::grades(&points, &raised, &world),
+            raised,
+            points,
+        }
+    };
+    let mut lines: Vec<PlayerPathInput> = Vec::new();
     for chain in session.chains() {
         for line in &chain.lines {
             if line.saved {
-                lines.extend(line.paths.iter().map(|path| (*path, paths[*path].clone())));
+                let own = |path: &usize| input(*path, paths[*path].clone(), &[*path]);
+                lines.extend(line.paths.iter().map(own));
             } else {
                 let points = line.points.iter().map(|index| chain.points[*index].1);
-                lines.push((line.paths[0], points.collect()));
+                lines.push(input(line.paths[0], points.collect(), &line.paths));
             }
         }
     }
-    lines.sort_by_key(|(path, _)| *path);
+    lines.sort_by_key(|line| line.path);
     lines
 }
 
@@ -410,14 +488,7 @@ pub fn scene_input(session: &Session, saved: &SavedTrack) -> SceneInput {
                 corners: piece.corners,
             })
             .collect(),
-        player_track: built_lines(session)
-            .into_iter()
-            .map(|(path, points)| PlayerPathInput {
-                path,
-                grades: segment_grades(&points, &session.track_world()),
-                points,
-            })
-            .collect(),
+        player_track: built_lines(session),
         // The session holds what is built; a host adds its tool's draft.
         draft_track: Vec::new(),
         footprints: footprints

@@ -46,7 +46,8 @@ and [gmp-format-v1.md](gmp-format-v1.md) (map prelude; claim level: parse).
 How the original lays and prices track is in
 [track-laying-rules-v1.md](track-laying-rules-v1.md), and how bridges, tunnels,
 overpasses and double track are stored in
-[track-structures-v1.md](track-structures-v1.md).
+[track-structures-v1.md](track-structures-v1.md); the bridges the engine builds are in
+[bridges-v1.md](bridges-v1.md).
 City collection findings live in [gmp-cities-v1.md](gmp-cities-v1.md);
 building/event collections are in
 [gmp-collections-v1.md](gmp-collections-v1.md), and what the events test and do,

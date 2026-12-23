@@ -43,8 +43,9 @@ replay. A digest of version 1 and one of a game without rules are pinned.
 | *Germantown* | bronze |
 
 **Judged is not the same as within reach.** The route search finds a way over land for
-27 of the 29 lines the offered scenarios ask for. *Italy*'s Venice and Palermo need a
-bridge, so its gold and silver wait for that; the launcher says so.
+27 of the 29 lines the offered scenarios ask for. *Italy*'s Venice and Palermo take a
+bridge, which a new game has ([bridges-v1.md](bridges-v1.md)), so all its lines can be
+laid; its gold and silver also ask for a book value.
 
 ## Checks
 

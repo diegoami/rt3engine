@@ -33,12 +33,18 @@ use rt3_kit::three_dp::{self, Mesh};
 use rt3_kit::typed::{scan_family, BuildingType, CarType};
 use rt3_kit::vehicle::{self, LOCOMOTIVE_KIND, TENDER_KIND};
 
-use crate::world::BuildingModels;
+use crate::world::{BridgeModels, BuildingModels};
 
 /// The archive of models, and the archives of textures, under an
 /// installation's `Data/3D`.
 const MODELS: &str = "Data/3D/rt3_3DPF.PK4";
 const TEXTURES: [&str; 2] = ["rt3_DDSF.PK4", "rt3_DDSW.PK4"];
+
+/// The archive of the models that are no building and no vehicle, and the
+/// family of the texture its bridges are drawn from: the one whose parts their
+/// coordinates fall on (`docs/evidence/bridges-v1.md`).
+const WORLD_MODELS: &str = "Data/3D/rt3_3DPW.PK4";
+const BRIDGE_TEXTURE: &str = "Infrastructure";
 
 /// The station drawn for a station whose saved building type has no record
 /// of its own.
@@ -236,6 +242,8 @@ pub struct Assets {
     /// The models of the building types the session names, and the default
     /// station's.
     pub buildings: BuildingModels,
+    /// The models of bridges for a single track.
+    pub bridges: BridgeModels,
 }
 
 impl Assets {
@@ -290,8 +298,10 @@ impl Assets {
             })
             .collect();
         let station = model_of(DEFAULT_STATION);
+        let bridges = bridge_models(root, &archives);
         Some(Assets {
             archives,
+            bridges,
             cars: cars.records.into_iter().map(|(_, record)| record).collect(),
             vehicles: RefCell::new(HashMap::new()),
             buildings: BuildingModels::new(models, station),
@@ -380,6 +390,39 @@ impl Assets {
         }
         Some(own)
     }
+}
+
+/// The bridges' models; one that is missing is left out, and the view draws its
+/// own shape there.
+fn bridge_models(root: &Path, archives: &Archives) -> BridgeModels {
+    let mut models = BridgeModels::default();
+    let opened = Pk4Archive::open(&root.join(WORLD_MODELS)).ok();
+    let texture = archives.texture(BRIDGE_TEXTURE).map(Rc::new);
+    let (Some(archive), Some(texture)) = (opened, texture) else {
+        return models;
+    };
+    let index = by_name(&archive);
+    let read = |name: &str| {
+        let entry = &archive.entries()[*index.get(&format!("{name}.3dp").to_ascii_lowercase())?];
+        let model = three_dp::read(&archive.read(entry).ok()?).ok()?;
+        let mesh = model.meshes().next()?.clone();
+        merged(&[mesh], Rc::clone(&texture)).map(Rc::new)
+    };
+    models.wood = read("BridgeSTWood_Section");
+    models.abutment = read("BallastCapST_Cap");
+    models.suspension = read("BridgeSTSuspension_Section");
+    models.first_end = read("BridgeSTSuspension_CapR10");
+    models.last_ends = (10..=18)
+        .step_by(2)
+        .filter_map(|pieces| {
+            let name = match pieces {
+                10 => "BridgeSTSuspension_CapL10".to_string(),
+                _ => format!("BridgeSTSuspension_Cap{pieces}"),
+            };
+            Some((pieces, read(&name)?))
+        })
+        .collect();
+    models
 }
 
 #[cfg(test)]

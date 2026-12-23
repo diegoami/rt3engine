@@ -95,6 +95,15 @@ pub const TABLE: &[Message] = &[
     own("JunctionUnsupported", "Track that came with the save cannot be branched yet"),
     own("LoopUnsupported", "A station cannot be joined to itself"),
     own("OverTrack", "There is track there already"),
+    Message {
+        reason: "OpenWater",
+        source: Source::Original {
+            id: 736,
+            fit: Fit::Near,
+            placeholders: 1,
+        },
+        note: "before 1895 neither crosses open water; a river is crossed at any time",
+    },
     own("JoinMismatch", "The track does not join where the order says"),
     // Session orders (`engine::session::Refusal`).
     own("HorizonNotRaised", "The run can only be extended, not shortened"),
