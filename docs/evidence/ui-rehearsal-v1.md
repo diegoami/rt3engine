@@ -5,16 +5,17 @@
 [#349](https://github.com/diegoami/rt3engine/issues/349). *Go West!* is played
 from the launcher with the mouse alone, quit **before the train is bought**,
 continued by a second process, won, quit and continued by a third. It is
-preparation: the owner's own play is C9
-([#286](https://github.com/diegoami/rt3engine/issues/286)), and nothing here is
-an acceptance.
+the check of C9 since the owner's decision of 2026-12-23
+([the runs](m10-play-acceptance.md#automated-proof-2026-12-23)), and nothing here is
+an acceptance by a person.
 
 **It has not been run on Windows.** The script for that is ready; see
 [On Windows](#on-windows).
 
 **Since 2026-12-23** (#388) the medal is judged as the month ends, by track alone. The
 plans run the clock for it after the dispatch: three orders before the purchase and five
-after it are as they were. The runs below are of the rule before.
+after it are as they were. The runs below are of the rule before; those of the present rule are in the
+[play record](m10-play-acceptance.md#automated-proof-2026-12-23).
 
 ## What there is
 
