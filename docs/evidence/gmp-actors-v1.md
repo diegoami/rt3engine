@@ -45,6 +45,11 @@ payload and the remaining record fields remain open.
 | Companies | `0x32CE / 0x61A9`; end `0x61AA / 0x61AB` | 30,340 | offset 4, 64 bytes |
 | Players | `0x32D0 / 0x5209`; end `0x520A / 0x520B` | 3,243 | offset 8, 31 bytes |
 
+**Correction (2026-12-23, #369):** offset 67 is the year the *present chairman*
+took over, which is the founding year only while the first one stays. The
+founding date is at offset 343 (`+0x157`), and the other money fields are in
+[company-finance-v1.md](company-finance-v1.md). What follows is the first reading.
+
 Company record offset 67 is a little-endian **founding/creation year**. All 37
 shipped records have scenario-appropriate years: 1830 ×19, 1832 ×1, 1867 ×3,
 1870 ×8, 1871 ×1, 1872 ×1, 1939 ×2 and 1964 ×2. In the controlled save, the
