@@ -50,6 +50,7 @@ pub mod map;
 pub mod pk4;
 pub mod players;
 pub mod rail;
+pub mod recipes;
 pub mod render;
 pub mod save;
 pub mod sparse;
