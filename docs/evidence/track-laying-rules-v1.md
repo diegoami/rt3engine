@@ -1,0 +1,271 @@
+# How the original lays track and what it charges (v1)
+
+Claim level: **rules and constants read from the executable; the prices are
+confirmed to the dollar by what shipped maps record**. Established 2026-12-23,
+[#142](https://github.com/diegoami/rt3engine/issues/142) (gap G8) and
+[#139](https://github.com/diegoami/rt3engine/issues/139). The fields named here are in
+[track-structures-v1.md](track-structures-v1.md). It changes no engine
+behaviour. Addresses are the image's, base `0x00400000`. Nothing was run in the
+original.
+
+Each statement below is one of: **read** (from `RT3.exe`), **measured** (over
+the ten shipped maps and two saves that hold track), **stated** (the string
+table, the manual or the owner's play frames) or **inferred**. The rules are
+read unless marked otherwise. A piece is 33.3 units (0.362 cells).
+
+## What a piece costs
+
+`0x0048abf0`, the only price of track. A preview is the sum over the new pieces
+after grading (`0x0049af50`), and the same sum is paid (`0x0049ae00`).
+
+1. The track itself:
+   - on the ground and on ramps:
+     **1000 + 100 × B × fill^1.2 + 700 × B × grade^1.13**, truncated after each
+     term. `fill` is the rail's height over the ground at the piece's middle less
+     3, at least 0. `grade` is the displayed grade in percent (below);
+   - on a bridge, in a tunnel, on an overpass: 1000.
+2. The structure:
+
+   | Structure | Added | Piece | A unit of length |
+   |---|---:|---:|---:|
+   | wooden bridge | 4,000 | **$5,000** | $150 |
+   | overpass | 4,000 | **$5,000** | $150 |
+   | steel ("iron") bridge | 9,000 | **$10,000** | $300 |
+   | stone bridge | 14,000 | **$15,000** | $450 |
+   | suspension bridge | 19,000 | **$20,000** | $601 |
+   | tunnel | 24,000 | **$25,000** | $751 |
+
+   Bridges and overpasses take the *bridge* effect, tunnels the *tunnel*
+   effect. The kinds' multipliers 10, 15, 20, 5 are at `0x00621a34`.
+3. **Double track and transitions: both amounts × 1.666.**
+4. The cell under the middle: **$250 for each tree-count step** (0 to 7), or
+   $2,000 where the building grid at `0x0062b300` is set. What sets that grid
+   apart from a building's blocking cells is not settled.
+5. **Electric: + $600 single, + $999.6 double**, on any structure.
+6. All of it × the *overall* effect × the economy × the company's factor,
+   truncated after each.
+
+| Factor | Values | Address |
+|---|---|---|
+| effects 61 to 65 | overall, graded (`B` above), electric, bridge, tunnel: the products of the map's, company's, chairman's and territory's percentages, at least 0.01. **The electric one is computed and thrown away**, so it changes nothing here | `0x00436590` |
+| economy | 0.8, 0.9, 1.0, 1.1, 1.2 by the state 0 to 4; depression to boom (order inferred) | `0x005f3390` |
+| a human's company | **0.9, 1.0, 1.05, 1.1** by the difficulty 0 to 3 | `0x00424140`, `0x005f3cf8` |
+| a computer's company | 1.0, 1.0, 0.95, 0.9 at first, by the same difficulty; the company's own field `+0xd31` moves it toward the other row | `0x005f3d08` |
+
+The year changes no price. That a human pays less at the easy level, and a
+computer opponent more, is stated in the manual (*Skill level*).
+
+**Upgrades.** Doubling or electrifying a piece already paid for costs **1.5 ×
+the difference** between the new price and the old one. The manual states
+that laying single and doubling later is dearer than double at once.
+
+### Against what the maps record
+
+Each piece keeps what was paid for it (`+0x230`). Measured:
+
+- **Every paid bridge, tunnel and overpass piece outside *War Effort* costs
+  its table price plus 0, 250, 500 … 1,500**, the trees, except two pieces
+  that are $1,600 over it. Of these 1,273 pieces 980 cost it exactly. Examples: 5,000,
+  10,000, 20,000, 25,000; double steel 16,660; double electric steel 17,659;
+  electric tunnel 25,600 and double 42,649.
+- *War Effort* was laid plain and electrified later: a stone piece records
+  15,900 = 15,000 + 1.5 × 600, a double steel one 18,158 = 16,660 + 1.5 × 999.
+- Single ground pieces outside *War Effort* record a median of 1.00 to 1.10
+  times the formula. Pieces scatter by a factor of two or more either way: the price was taken
+  when the piece was laid, and trees, and later grading beside it, are not in
+  the comparison.
+
+So the factors were 1 when these maps were laid, and items 1 to 5 stand.
+
+### Against the prices shown in play
+
+| Shown | By the rule | Verdict |
+|---|---|---|
+| *Texas Tea*, El Paso to Ciudad Juarea, $224K (E60, 15:08) | a straight line between the two city markers is 58 pieces: 37 on the ground and 21 of bridge, $184K with wood and $289K with steel, trees left out | consistent with wood; the end points, the kind and the map's effects are not in the frame |
+| *Go West!*, about $238K from Boston to Lowell ([costs-v1.md](costs-v1.md)) | 96 pieces straight, no bridge: $150K at the easy level, $93K to $241K as the ends move by up to 4 cells, trees left out | right size, low |
+| *Go West!*, segments of $24K and $13K | the cheapest piece at the easy level is $900, so at most 26 and 14 pieces, 890 and 480 units | consistent; no length can be read from the frames |
+
+The first two are a sketch of the layer (straight line, three smoothing
+passes, the bridge rule below), not a run of the original.
+
+### Against the engine's $70 a unit
+
+Flat ground without trees is **$30 a unit** ($27 for a human at the easy
+level). What was really paid for single plain ground pieces averages $54 and
+$56 a unit in the two saves and $72 to $108 in five maps. So $70 is a fair mean
+over hilly land and more than twice the price of a plain. Because the grade's
+term is nearly linear in the climb, a slope costs about what it climbs: $350 a
+unit of height, however it is spread.
+
+## Grade
+
+- **The displayed grade is not rise over run.** `0x0048a790` takes the rise
+  along the piece × 0.0050928, times 100. Over 33.3 units that is **16.96 × the true
+  slope**: a displayed 6 % is a true 35 %. This function was described in
+  [track-piece-accessors-v1.md](track-piece-accessors-v1.md) as a difference
+  across an end edge; its arguments are corners T1 and T3, so it is the rise
+  along the piece.
+- **Colour** (`0x0048a7f0`, `0x0051dfc0`): a continuous ramp over 0 % to 6 %
+  displayed. No red below 0.8 %, both colours full at 3 % (yellow), no green
+  from 5.2 %, unchanged above 6 %. There are no three bands, whatever the help
+  text suggests.
+- **A grade limit exists**, though no message names it. When the ground
+  between the middles of an ordinary piece's two ends is steeper than
+  **0.8 rad (103 %, displayed 17.5 %)** the layer stops there and keeps what it
+  has (`0x004951f0`, called at `0x0049f0e9`). The first piece, bridges and
+  tunnels are exempt. Measured: 2 of 16,914 ordinary and ramp pieces have a rail steeper
+  than that, both on *Greenland Growing*.
+- A station on existing track needs a displayed grade of at most 5.5 %
+  (`0x004197e0`).
+- **Grading** (`0x00496070`): rails start 4.5 over the highest ground under
+  the piece, are averaged three times with weights ¼, ½, ¼, then relieved of
+  peaks and bends, and are kept at least 1.5 over the ground. Structures and
+  ramps are held fixed.
+
+## The route and its curves
+
+- **The original does not search for a cheap or level route.** `0x0049cc40`
+  takes the straight line from the start to the cursor and only bends it round
+  blocked cells. Slope and water do not enter.
+- A piece turns by what the remaining distance needs, but by **0.1 rad if that
+  is more than enough** (`0x0049d380`), a radius of 333 units. Measured: the
+  sharpest tenth of the joints starts at 0.10 in six of the twelve files, and
+  lower in the rest.
+- Joining existing track at both ends uses two arcs and a straight of radius
+  **3.62 cells (333 units)**. If that route is longer than twice the direct
+  distance, 1.81 cells (167 units) is tried, and then the join is refused
+  (`0x00498320`).
+- Track leaves or meets an existing end within **0.6 rad (34°)** or not at all.
+
+## Bridges
+
+A bridge starts at the end piece (`0x004a3810`) when
+
+- the piece has reached a **water** cell, whatever the *Bridges* setting; or
+- the ground falls ahead more steeply than the setting allows.
+
+| Setting | Bridge when the fall exceeds | Tunnel when the climb exceeds |
+|---|---|---|
+| 0 Never | never | never |
+| 1 Rare | 1.0 rad (156 %) | 0.7 rad (84 %) |
+| 2 Average | 0.7 rad (84 %) | 0.35 rad (36 %) |
+| 3 Common | 0.4 rad (42 %) | 0.2 rad (20 %) |
+
+(`0x005f33f4`, `0x005f3404`; true angles, not displayed grades.) The manual
+states the same: bridges are always used over water when legal, and *Average*
+bridges a gorge only in severe cases.
+
+**The far bank** (`0x004a2640`). The layer looks ahead piece by piece up to the
+cursor for the first dry point at least as high as the start. If none
+comes, the first dry point past the water lower than 40 (60 in one case) serves.
+The bridge is refused when
+
+- there is no such point: the mouse was released too early;
+- it is less than 1.448 cells (4 pieces) away;
+- **open water** (shore classes 1, 3, 4, 5) lies between and the year is
+  before **1895**; rivers carry only the other water flags;
+- the two banks are in different territories and the company lacks the
+  rights in one.
+
+Over water a refusal ends the track there.
+
+**The kind** (`0x004a1bd0`). Not chosen by height or by cost: it is the one
+picked in the track pane, except that a bridge over open water of more than
+**7.24 cells (20 pieces, 666 units)** is a suspension bridge. The pane offers
+wood and stone always, steel from **1865**, and never suspension
+(`0x0050d2d0`); wood is the default. Double track over wood becomes single.
+Measured: every suspension run is longer than 20 pieces and every other run
+over open water shorter.
+
+**The deck** is level. Its height is the highest ground on the way + 10, and over
+water at least the ground at the start + **40 for steel and wood, 50 for stone,
+120 for suspension** (`0x005f3414`). It ends at the first place that is dry here
+and ahead and where the ground is within 10 of the deck, on an odd piece.
+
+**Speed** on a bridge: steel 0.75, stone 1.0, suspension 0.9, wood 0.5
+(`0x005f3a50`, `0x004b0310`), averaged over the train's cars.
+
+## Ramps
+
+From a bridge or an overpass the rail falls by **5 a piece** (displayed 2.5 %)
+until it meets the ground. If that takes 20 pieces or more, 6.25, 7.5 and 8.75
+are tried (`0x00492610`). So a deck 40 up on level ground needs about 8
+pieces, 270 units, on either side: the long drag the manual asks for.
+
+## Tunnels
+
+`0x004a0d20`, `0x004a1550`, `0x004a1820`. When the climb ahead exceeds the setting's angle:
+
+- the hill must rise at least **175** over the entrance;
+- the exit is the first point beyond that is no higher than the entrance and
+  nearly level (0.1 rad), or else the end of the drag, moved until the slope
+  is below the setting's angle;
+- it may not pass under a cell with the river flag;
+- it is at least 1.81 cells (5 pieces) long, straight, and of one slope, which must be
+  below 0.5 rad (55 %).
+
+Otherwise the track climbs. The lining is brick before **1920** and concrete
+from then on, at the same price.
+
+A bridge or a tunnel also needs three plain pieces before it, without a junction,
+a structure or an overpass (`0x004a1440`).
+
+## Overpasses
+
+Where new track crosses old (`0x00495720`, `0x00495b80`):
+
+- with *Overpasses* off, no overpass: a level crossing (inferred, here and
+  below, from the one call all these cases share, `0x0048e820`);
+- when the two run within **0.6 rad (34°)** of each other, a level crossing, with
+  message 747;
+- else an overpass: its rail is **31 over the mean rail height of the track
+  below**, and both ramps must reach the ground within the ramp rule, before a
+  junction or the end of the track. If one does not, it becomes a level
+  crossing, with message 748.
+
+The old track is not changed.
+
+## Consequences for a build tool
+
+- The engine's rule that a path avoids water and the original's agree on
+  the ends only: inside a drag the original bridges.
+- The engine's grades are true slopes, so its bands of 2 % and 5 % are far
+  stricter than the original's colours. Shown as the original shows them,
+  yellow is a true 18 % and red a true 31 % and up.
+- A price per unit cannot reproduce the original's; the formula needs only
+  what the engine already has, trees excepted.
+
+Whether to adopt any of this is the owner's decision.
+
+## Open
+
+- The names of the difficulty levels 0 to 3 and economy states 0 to 4; the
+  values are read, the order is inferred.
+- What the building grid at `0x0062b300` marks. No recorded piece shows the
+  $2,000.
+- The case in which the low far bank may be 60 high instead of 40.
+- How the peak and bend passes of the grading order their terms; the
+  smoothing is described, not reproduced number for number.
+- The refund for bulldozed track. The tutorial states that *Undo* returns the money.
+- Doubling a stone or steel bridge and lengthening one were not traced.
+- A check in the original of the thresholds, the 0.8 rad stop first.
+
+## Reproduce
+
+The addresses above, with the Ghidra runner of
+[environment.md](../environment.md):
+
+```sh
+sh tools/ghidra/headless.sh Decomp.java 0x0048abf0 0x00424140 0x00436590 0x0048a790 0x0051dfc0
+sh tools/ghidra/headless.sh Decomp.java 0x0049d380 0x0049cc40 0x00498320 0x004951f0 0x00496070
+sh tools/ghidra/headless.sh Decomp.java 0x004a3810 0x004a2640 0x004a1bd0 0x004a1df0 0x004a0d20 0x00492610 0x00495720
+sh tools/ghidra/headless.sh ReadConst.java 0x00621a34 0x005f3390 0x005f3cf8 0x005f33f4 0x005f3404 0x005f3414 0x005f3a50
+```
+
+The decompiler drops the floating-point arguments of several of these; the
+formula was taken from the instructions at `0x0048abf0` to `0x0048b0d3`. For the
+comparison with the recorded prices:
+
+```sh
+cargo run --release -p rt3-kit --example track_structures -- "$RT3_HOME"/maps/*.gmp "$RT3_TRACK_SAVE"
+```

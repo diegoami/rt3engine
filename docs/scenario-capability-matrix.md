@@ -54,7 +54,7 @@ open.
 | Industry ownership and profit | 12 | P | buy, build, upgrade, sell; yearly accounts | `rt3_kit::recipes` | 10b-5 |
 | Personal net worth and shares | 12 | P | the chairman's money, share price, trading | `rt3_kit::players`, `companies` | 10b-6 |
 | Other companies and control | 4 | P *S* | rivals that build, own and can disappear | `engine::company` (idle competitor) | 10b-7 |
-| Bridges and tunnels | not a medal test | none | geometry and cost ([#139](https://github.com/diegoami/rt3engine/issues/139)); a river splits *Texas Tea* and *Germantown* | `engine::track` | with 10b-1, owner's choice |
+| Bridges and tunnels | not a medal test | P | building, drawing and pricing them; the rules, prices, stored pieces and models are read ([rules](evidence/track-laying-rules-v1.md), [structures](evidence/track-structures-v1.md)); a river splits *Texas Tea* and *Germantown* | `engine::track`, `rt3_kit::rail` | with 10b-1, owner's choice |
 
 "Needed by" 14 is any of book value, cash, revenue, profit, debt or track miles;
 12 for territories is any test that names one.
@@ -112,5 +112,7 @@ saves passing.
 
 - *Go West!*'s years and its train: see
   [m10-objective-v1.md](evidence/m10-objective-v1.md).
+- Whether track is priced by the original's formula in place of $70 a unit
+  ([track-laying-rules-v1.md](evidence/track-laying-rules-v1.md)).
 - Whether known slips of the original's price tables are copied
   ([freight-movement-v1.md](evidence/freight-movement-v1.md)).

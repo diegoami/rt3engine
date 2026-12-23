@@ -14,6 +14,11 @@ A new game is one of two kinds, chosen at its start and kept in its checkpoint:
   **New sandbox**. Every game made before this change is one, and replays to
   the same digests. Unlike the original's, it keeps the scenario's medals.
 
+**Later evidence (2026-12-23, #142):** the original's own price of track, bridges and
+tunnels is read ([track-laying-rules-v1.md](track-laying-rules-v1.md)). Flat single
+track is $30 a unit there, and slopes cost more. The $70 below stays the engine's
+declared price until the owner decides otherwise.
+
 ## The prices
 
 | What | Value | Claim and basis |

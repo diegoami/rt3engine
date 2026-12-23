@@ -36,6 +36,10 @@ mouse (`FUN_00448ac0`), then picks one message and draws it in red
 
 ## Finding
 
+**Later evidence (2026-12-23, #142):** the track does stop, without a message, where the
+ground is steeper than 0.8 rad (103 %), and the colours are a continuous ramp
+([track-laying-rules-v1.md](track-laying-rules-v1.md#grade)).
+
 **No message of the track tool refuses for ground grade or for a sharp turn.**
 `RT3.lng` has no "too steep" text for track (the only steep refusal, 2906,
 is for *buildings*; the only "steep" in the overpass text is the crossing
