@@ -44,7 +44,7 @@ Version 3 adds loads hauled and cities connected, version 4 territories.
 | Scenario | Judged now |
 | --- | --- |
 | *Italy*, *Rhodes Unfinished* | every medal |
-| *Central Pacific*, *Coast to Coast*, *Crossing the Alps* | silver and bronze |
+| *Central Pacific*, *Crossing the Alps* | silver and bronze |
 | *Germantown* | bronze |
 
 **Judged is not the same as within reach.** The route search finds a way over land for

@@ -170,3 +170,7 @@ What the original's `.bty` loader and placement check do with a footprint grid
 Milestone 3 adds map findings; later milestones add save
 findings, each with its producer command and method note (Ghidra address,
 oracle session, or both).
+
+What a scripted player came to in every offered scenario with costs, the money by year, why
+medals were missed, and what the declared numbers do to it:
+[scenario-plays-v1.md](scenario-plays-v1.md).

@@ -87,6 +87,11 @@ fn every_offered_scenario_starts_and_says_what_it_cannot_judge() {
             assert_eq!(cannot, said, "{}", offer.map);
         }
         let goal = window.host.goal().expect("a goal");
+        if offer.map == "Dutchlantis" {
+            // Its two towns to join lie in countries that are closed.
+            let rights = goal.rights.iter().map(|none| none.name.as_str());
+            assert_eq!(rights.collect::<Vec<_>>(), ["Germania", "Britain"]);
+        }
         // Lines to lay between two towns, or else goods, money or towns to
         // reach, some of them of a territory.
         let line = |words: &str| {

@@ -59,6 +59,25 @@ open.
 "Needed by" 14 is any of book value, cash, revenue, profit, debt or track miles;
 12 for territories is any test that names one.
 
+## What was reached in play
+
+**By a script, not by a person** ([scenario-plays-v1.md](evidence/scenario-plays-v1.md), #387):
+in the games the launcher starts, with costs, 23 of the 26 offered scenarios that have goods
+ended with a medal.
+
+| Came to | Scenarios |
+| --- | --- |
+| gold | Eastern Canada, Italy, Rhodes Unfinished, Louisiana, Crossing the Alps, Dutchlantis |
+| silver, the best there is in this version | Central Pacific, East Coast USA, South East USA, **Texas Tea** |
+| bronze, the best there is in this version | Argentina Opens Up, Britain, British Isles, Chicago to New York, **Germantown**, Germany, Ireland, Mississippi Valley, Spanish Mainline, Tex-Mex |
+| less than the best | Eastern China (silver), Japan Trembles, South East Australia (bronze) |
+| nothing | Pacific NW and War Effort for want of industry; Orient Express for want of money |
+
+What would open most now is **industry** (10b-5): it is why two of the three were lost, and twelve
+scenarios' better medals ask for it. **Choices** (10b-1) keep *Coast to Coast* and *Mexico* shut.
+**Passengers and mail** (10b-3) were 42 to 77 % of what trains earned in two railways of the
+original.
+
 ## An order that opens scenarios
 
 Each step makes the medals of these scenarios testable once those before it are

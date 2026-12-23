@@ -339,6 +339,31 @@ fn a_choice_is_reported_and_answers_nothing() {
     assert_eq!(state.verdict(), None);
 }
 
+/// A medal behind a variable that only the answer to a choice would set cannot be
+/// won while no choice is answered, and is not said to be within reach.
+#[test]
+fn a_medal_behind_a_choice_is_not_answerable() {
+    let company = |number| Measure::Variable(Owner::Company, number);
+    let asks = |measure, value| condition(Join::And, measure, Comparison::Equal, value);
+    let sets = |number, value| {
+        let action = Action::Variable(Owner::Company, number);
+        list(Target::Tested, &[(action, Operation::Set, value)])
+    };
+    let known = |_: Measure, _: Option<&[u8]>| true;
+    let medal = event(1, vec![asks(company(2), 1)], win(Medal::Silver));
+    let line = event(2, vec![asks(company(1), 3)], sets(2, 1));
+    let mut start = event(3, vec![asks(Measure::Always, 0)], sets(1, 3));
+    let silver = Verdict::Won(Medal::Silver);
+    let all = |start: &ScenarioEvent| rules(vec![medal.clone(), line.clone(), start.clone()]);
+    assert!(all(&start).answerable(silver, known));
+    start.display = Display::Choice;
+    assert!(!all(&start).answerable(silver, known));
+    // A dialog's further lists are an unanswered choice's too.
+    start.display = Display::Dialog;
+    start.effects.swap(0, 1);
+    assert!(!all(&start).answerable(silver, known));
+}
+
 fn shipped(map: &str) -> Option<Rules> {
     let home = std::env::var_os("RT3_HOME")?;
     let path = std::path::Path::new(&home).join(format!("maps/{map}.gmp"));

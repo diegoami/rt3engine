@@ -322,6 +322,44 @@ fn a_damaged_game_says_so_and_the_others_stay_usable() {
     assert!(screen.words().0.contains("go-west-001"));
 }
 
+/// Each scenario's note says which medals there are and what a script came to, in
+/// words that fit the button.
+#[test]
+fn the_notes_say_what_was_reached() {
+    let temp = Temp::new("notes");
+    let mut screen = launcher(temp.shelf(), Err("none".to_string()));
+    if let Some(home) = home() {
+        screen = launcher(temp.shelf(), Ok(home));
+    }
+    let mut notes = BTreeMap::new();
+    for offer in rt3play::launch::OFFERS {
+        let new = placed(&screen, Target::New);
+        assert_eq!(new.label, format!("New {}", offer.map));
+        // The body's letters are some 6 pixels wide.
+        let room = new.rect.w as usize / 6;
+        assert!(new.detail.len() <= room, "{}: {}", offer.map, new.detail);
+        notes.insert(offer.map, new.detail);
+        if !new.enabled {
+            // Without an installation nothing can be turned over.
+            return;
+        }
+        click(&mut screen, Target::Another);
+    }
+    for (map, words) in [
+        ("Go West!", "Track, stations and trains cost money"),
+        ("Eastern Canada", "Our test player won gold here"),
+        ("Pacific NW", "Our test player won no medal here"),
+        ("Texas Tea", "No gold in this version; a test won silver"),
+        ("Germantown", "Only bronze here; our test player won it"),
+        (
+            "Orient Express",
+            "Only bronze here, and our test player lost",
+        ),
+    ] {
+        assert_eq!(notes[map], words, "{map}");
+    }
+}
+
 #[test]
 fn a_new_game_takes_a_number_no_file_has() {
     let temp = Temp::new("number");

@@ -25,7 +25,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::SystemTime;
 
-use engine::session::{Outcome, Session};
+use engine::session::{Medal, Outcome, Session};
 use raster2d::{Frame, Rgb};
 use rt3_kit::save::sha256;
 use rt3ctl::session_cmd::{self, Action, SessionCommand, SessionStore};
@@ -48,6 +48,30 @@ const LONG: u32 = 1_200;
 pub struct Offer {
     pub map: &'static str,
     pub unjudged: &'static str,
+    /// The medal the scripted player came to in the very game with costs that the
+    /// launcher starts (`docs/evidence/scenario-plays-v1.md`); `None` where it lost,
+    /// or did not play.
+    pub reached: Option<Medal>,
+}
+
+impl Offer {
+    /// What the player is told of the scenario before a new game with costs. No
+    /// person has played most of them.
+    fn words(&self) -> String {
+        let Some(medal) = self.reached else {
+            return match self.unjudged {
+                _ if self.map == SCENARIO => "Track, stations and trains cost money".to_string(),
+                "" => "Our test player won no medal here".to_string(),
+                GOLD_AND_SILVER => "Only bronze here, and our test player lost".to_string(),
+                unjudged => format!("{unjudged}, others not reached"),
+            };
+        };
+        match self.unjudged {
+            "" => format!("Our test player won {} here", medal.name()),
+            GOLD => format!("No gold in this version; a test won {}", medal.name()),
+            _ => format!("Only {} here; our test player won it", medal.name()),
+        }
+    }
 }
 
 const GOLD: &str = "Gold cannot be won in this version";
@@ -55,40 +79,47 @@ const GOLD_AND_SILVER: &str = "Only bronze can be won in this version";
 
 /// The scenarios, the first campaign's first one first and then those that can
 /// be judged most fully. `launcher.rs` checks the list against the maps.
-pub const OFFERS: [Offer; 28] = [
-    offer(SCENARIO, ""),
-    offer("Eastern Canada", ""),
-    offer("Italy", ""),
-    offer("Rhodes Unfinished", ""),
-    offer("Louisiana", ""),
-    offer("Crossing the Alps", ""),
-    offer("Eastern China", ""),
-    offer("Japan Trembles", ""),
-    offer("Pacific NW", ""),
-    offer("Dutchlantis", ""),
-    offer("War Effort", ""),
-    offer("Central Pacific", GOLD),
-    offer("Coast to Coast", GOLD),
-    offer("East Coast, USA", GOLD),
-    offer("South East Australia", GOLD),
-    offer("South East USA", GOLD),
-    offer("Texas Tea", GOLD),
-    offer("Argentina Opens Up", GOLD_AND_SILVER),
-    offer("Britain", GOLD_AND_SILVER),
-    offer("British Isles", GOLD_AND_SILVER),
-    offer("Chicago to New York", GOLD_AND_SILVER),
-    offer("Germantown", GOLD_AND_SILVER),
-    offer("Germany", GOLD_AND_SILVER),
-    offer("Ireland", GOLD_AND_SILVER),
-    offer("Mississippi Valley", GOLD_AND_SILVER),
-    offer("Orient Express", GOLD_AND_SILVER),
-    offer("Spanish Mainline", GOLD_AND_SILVER),
-    offer("Tex-Mex", GOLD_AND_SILVER),
+pub const OFFERS: [Offer; 27] = [
+    offer(SCENARIO, "", None),
+    offer("Eastern Canada", "", WON_GOLD),
+    offer("Italy", "", WON_GOLD),
+    offer("Rhodes Unfinished", "", WON_GOLD),
+    offer("Louisiana", "", WON_GOLD),
+    offer("Crossing the Alps", "", WON_GOLD),
+    offer("Eastern China", "", WON_SILVER),
+    offer("Japan Trembles", "", WON_BRONZE),
+    offer("Pacific NW", "", None),
+    offer("Dutchlantis", "", WON_GOLD),
+    offer("War Effort", "", None),
+    offer("Central Pacific", GOLD, WON_SILVER),
+    offer("East Coast, USA", GOLD, WON_SILVER),
+    offer("South East Australia", GOLD, WON_BRONZE),
+    offer("South East USA", GOLD, WON_SILVER),
+    offer("Texas Tea", GOLD, WON_SILVER),
+    offer("Argentina Opens Up", GOLD_AND_SILVER, WON_BRONZE),
+    offer("Britain", GOLD_AND_SILVER, WON_BRONZE),
+    offer("British Isles", GOLD_AND_SILVER, WON_BRONZE),
+    offer("Chicago to New York", GOLD_AND_SILVER, WON_BRONZE),
+    offer("Germantown", GOLD_AND_SILVER, WON_BRONZE),
+    offer("Germany", GOLD_AND_SILVER, WON_BRONZE),
+    offer("Ireland", GOLD_AND_SILVER, WON_BRONZE),
+    offer("Mississippi Valley", GOLD_AND_SILVER, WON_BRONZE),
+    offer("Orient Express", GOLD_AND_SILVER, None),
+    offer("Spanish Mainline", GOLD_AND_SILVER, WON_BRONZE),
+    offer("Tex-Mex", GOLD_AND_SILVER, WON_BRONZE),
 ];
 
-const fn offer(map: &'static str, unjudged: &'static str) -> Offer {
-    Offer { map, unjudged }
+const fn offer(map: &'static str, unjudged: &'static str, reached: Option<Medal>) -> Offer {
+    Offer {
+        map,
+        unjudged,
+        reached,
+    }
 }
+
+const WON_GOLD: Option<Medal> = Some(Medal::Gold);
+const WON_SILVER: Option<Medal> = Some(Medal::Silver);
+const WON_BRONZE: Option<Medal> = Some(Medal::Bronze);
 
 /// The start of a scenario's file names: `go-west-`.
 fn stem(map: &str) -> String {
@@ -718,11 +749,7 @@ impl Launcher {
                 Target::New,
                 NEW,
                 &format!("New {}", offer.map),
-                if offer.unjudged.is_empty() {
-                    "Track, stations and trains cost money".to_string()
-                } else {
-                    offer.unjudged.to_string()
-                },
+                offer.words(),
                 ready,
             ),
             placed(

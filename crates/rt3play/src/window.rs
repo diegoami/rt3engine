@@ -94,6 +94,7 @@ pub fn poll(
         host.follow();
     }
     chrome.set_towns(host.objective_towns());
+    chrome.set_findable(host.findable());
     chrome.set_tool(host.core().tool());
     chrome.set_activity(&host.tool_panel());
     chrome.set_railway(host.railway(), host.inspected());

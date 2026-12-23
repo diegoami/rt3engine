@@ -1,0 +1,98 @@
+//! The scripted player (#387): that it earns on an authored map, keeps to what the
+//! session allows and plays the same twice; and its result on two scenarios of the
+//! installation, which skip themselves without `RT3_HOME`. The other plays are in
+//! `docs/evidence/scenario-plays-v1.md`.
+
+mod common;
+use common::*;
+use engine::prices::{LocomotivePrice, Prices};
+use engine::session::{Medal, Outcome, Place, Session, SessionOrder};
+use rt3_kit::events::kind::Period;
+use rt3ctl::session_cmd::new_map_session;
+use rt3play::player::{play, play_on, Style};
+use std::path::PathBuf;
+
+/// The shared map with costs, its pit and its market, and a company with `cash`.
+fn authored(cash: f64) -> Session {
+    let shared = session();
+    let mut rules = *shared.rules();
+    rules.company.initial_cash = cash;
+    let planet = LocomotivePrice {
+        name: "Planet Loco".to_string(),
+        price: 10_000.0,
+        upkeep: 6_000.0,
+    };
+    let places = [("Westville", 1_000.0), ("Eastburg", 2_050.0)];
+    let places = places.map(|(name, x)| Place {
+        name: name.to_string(),
+        at: [x, 1_450.0],
+    });
+    let session = Session::from_map(shared.world().clone(), 1840, rules).expect("a start");
+    let session = session.with_track_site(shared.track_site().clone());
+    let session = session
+        .expect("a site")
+        .with_prices(Prices::new(50_000.0, vec![planet]));
+    let session = session.and_then(|session| session.with_freight(ore()));
+    let session = session.and_then(|session| session.with_trains());
+    let session = session.and_then(|session| session.with_places(places.to_vec()));
+    session.expect("a map start")
+}
+
+#[test]
+fn it_lays_the_line_that_pays_and_plays_the_same_twice() {
+    let poor = play_on(authored(0.0), "authored", 1, &Style::default()).expect("a play");
+    assert_eq!(poor.orders().len(), 0, "without money nothing is ordered");
+
+    let rich = || play_on(authored(1e6), "authored", 1, &Style::default()).expect("a play");
+    let first = rich();
+    let (stations, trains) = (
+        first.session.built_stations().len(),
+        first.session.trains().len(),
+    );
+    assert_eq!(stations, 2, "{:?}", first.diary);
+    assert!(trains >= 1);
+    assert!(first.session.player().revenue > 0.0);
+    assert!(first.goods.contains_key("Ore"));
+    let digest = |play: &rt3play::player::Play| play.session.state_digest();
+    assert_eq!(digest(&first), digest(&rich()));
+}
+
+/// *Eastern Canada* for its gold, and played again from its orders alone; *War
+/// Effort*, whose ammunition nobody makes in this version, to its loss.
+#[test]
+fn two_scenarios_end_as_the_record_says() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the scripted player's scenarios");
+        return;
+    };
+    let window = Style::default();
+    let canada = play(&home, "Eastern Canada", 7, &window).expect("a play");
+    let gold = |outcome| {
+        matches!(
+            outcome,
+            Outcome::Medal {
+                medal: Medal::Gold,
+                ..
+            }
+        )
+    };
+    assert!(gold(canada.outcome), "{}", canada.outcome.describe());
+    println!("{} {:?}", canada.outcome.describe(), canada.years.last());
+    assert_eq!(canada.outcome.describe(), "gold in January 1904");
+    // What the window sells, and nothing else.
+    for timed in canada.orders() {
+        if let SessionOrder::BuyTrain { locomotive, cars } = &timed.order {
+            assert_eq!((locomotive.as_str(), cars.len()), ("Planet Loco", 4));
+        }
+    }
+    let boot = new_map_session(&home, "Eastern Canada", 1_200, 7, true).expect("a start");
+    let ticks = canada.session.tick();
+    let again = Session::replay(boot, canada.orders(), ticks).expect("replays");
+    assert_eq!(again.state_digest(), canada.session.state_digest());
+
+    let war = play(&home, "War Effort", 7, &window).expect("a play");
+    assert_eq!(war.outcome.describe(), "lost in January 1949");
+    let hauled = |cargo: &[u8]| war.session.hauled(Some(cargo), Period::LifeToDate);
+    assert_eq!(hauled(b"Ammunition"), Some(0.0));
+    assert!(hauled(b"Meat") > Some(0.0));
+}

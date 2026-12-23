@@ -2125,6 +2125,43 @@ impl Session {
         carriage.map_or_else(Vec::new, |carriage| carriage.goods(self.tick, station))
     }
 
+    /// What a station at a place would have of a cargo, given by its name, and
+    /// what a load is worth there. `None` off the map, for a cargo the map does not
+    /// trade and in a game without goods.
+    pub fn goods_at(&self, at: WorldPoint, cargo: &str) -> Option<Goods> {
+        let freight = self.freight()?;
+        let index = freight
+            .map()
+            .cargo
+            .iter()
+            .position(|one| one.name == cargo)?;
+        let [x, z] = at.map(|at| at / crate::track::TERRAIN_CELL_UNITS);
+        let offer = freight.would_offer(x, z, index)?;
+        Some(Goods {
+            cargo: cargo.to_string(),
+            loads: f64::from(offer.loads),
+            price: offer.price,
+        })
+    }
+
+    /// Up to `count` places that have most of a cargo now, among those `wanted`
+    /// holds for. Empty for a cargo the map does not trade.
+    pub fn richest(
+        &self,
+        cargo: &str,
+        count: usize,
+        wanted: impl Fn(WorldPoint) -> bool,
+    ) -> Vec<WorldPoint> {
+        let world = |x: f64, z: f64| [x, z].map(|at| at * crate::track::TERRAIN_CELL_UNITS);
+        let Some(freight) = self.freight() else {
+            return Vec::new();
+        };
+        let index = freight.map().cargo.iter().position(|one| one.name == cargo);
+        let found = index.map(|index| freight.richest(index, count, &|x, z| wanted(world(x, z))));
+        let found = found.unwrap_or_default().into_iter();
+        found.map(|(x, z)| world(x, z)).collect()
+    }
+
     /// Loads the company has hauled, counted as they arrive: of one cargo by its
     /// name or of all, this year or since the start. Passengers, mail and troops
     /// are not carried yet: `None`, and not in the sum.
@@ -2450,7 +2487,7 @@ impl Session {
         self.player_consist = self.consist.clone();
         self.player_train_id = 0;
         self.receipts.clear();
-        self.fleet = self.fleet.take().map(|_| Fleet::default());
+        self.fleet = self.fleet.take().map(|fleet| Fleet::of(fleet.version()));
         (self.moved, self.ended) = ([0.0; 2], None);
         self.carriage = self
             .carriage
@@ -3314,8 +3351,8 @@ impl Session {
             if let Some(carriage) = &self.carriage {
                 writeln!(out, "{}", carriage.boot_line()).unwrap();
             }
-            if self.fleet.is_some() {
-                writeln!(out, "trains {TRAINS_VERSION}").unwrap();
+            if let Some(fleet) = &self.fleet {
+                writeln!(out, "trains {}", fleet.version()).unwrap();
             }
             if let Some(land) = &self.land {
                 writeln!(out, "territories {}", land.map.canonical()).unwrap();

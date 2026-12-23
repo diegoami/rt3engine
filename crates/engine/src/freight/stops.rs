@@ -266,6 +266,48 @@ impl Freight {
             .collect()
     }
 
+    /// What a small station at a place in terrain cells would have of a cargo,
+    /// and what a load is worth there. `None` off the map.
+    pub fn would_offer(&self, x: f64, z: f64, cargo: usize) -> Option<Offer> {
+        let ground = &self.map.ground;
+        let cell = ground.cell_at(x, z)?;
+        let (plane, lane) = self.place[cargo];
+        let stock = &self.planes[plane].stock;
+        let cells = reach(ground, x, z, SMALL);
+        Some(Offer {
+            cargo,
+            loads: cells.iter().map(|&(cell, _)| stock[cell][lane]).sum(),
+            price: self.price(cell, cargo),
+        })
+    }
+
+    /// The dry cells that hold most of a cargo, each away from those before it,
+    /// for a map of where it is: their middles in terrain cells.
+    pub fn richest(
+        &self,
+        cargo: usize,
+        count: usize,
+        wanted: &dyn Fn(f64, f64) -> bool,
+    ) -> Vec<(f64, f64)> {
+        /// Terrain cells between two of them: twice a station's reach.
+        const APART: f64 = 2.5 * CELL_SIDE as f64;
+        let ground = &self.map.ground;
+        let (plane, lane) = self.place[cargo];
+        let stock = &self.planes[plane].stock;
+        let mut cells: Vec<usize> = (0..ground.cells())
+            .filter(|&cell| stock[cell][lane] >= 0.05 && !ground.is_water(cell))
+            .collect();
+        cells.sort_by(|&a, &b| stock[b][lane].total_cmp(&stock[a][lane]).then(a.cmp(&b)));
+        let mut found: Vec<(f64, f64)> = Vec::new();
+        for (x, z) in cells.into_iter().map(|cell| ground.centre(cell)) {
+            let apart = |at: &(f64, f64)| (at.0 - x).hypot(at.1 - z) >= APART;
+            if found.len() < count && found.iter().all(apart) && wanted(x, z) {
+                found.push((x, z));
+            }
+        }
+        found
+    }
+
     /// Takes up to `most` loads of a cargo out of the cells of a station for
     /// one it is sent to, and lifts the prices in them to the station's less
     /// the way (`0x0047e9a0`).

@@ -440,6 +440,7 @@ pub(super) fn label(control: Control) -> &'static str {
         },
         // Their names are the session's.
         Control::Focus(_)
+        | Control::FindGoal(_)
         | Control::AddStop(_)
         | Control::Station(_)
         | Control::Train(_)
@@ -565,6 +566,10 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "Close the briefing. The clock stays paused until you run it.",
         ),
         Control::Focus(_) => ("Find this town", "Move the view to it. Nothing is built."),
+        Control::FindGoal(_) => (
+            "Find this",
+            "Move the view to a place this is about. Click again for the next one.",
+        ),
         Control::TurnStation(steps) => {
             if steps < 0 {
                 ("Turn the station left", "By 45 degrees. (G)")

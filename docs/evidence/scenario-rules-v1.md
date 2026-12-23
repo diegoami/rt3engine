@@ -87,14 +87,21 @@ Of the 40 maps that start, with the facts of version 4. **Bold** is new with it.
 | Scenario | Medals |
 | --- | --- |
 | *Eastern Canada*, *Italy*, *Rhodes Unfinished*, *Louisiana*, **Crossing the Alps** (gold), **Eastern China** (gold, silver), **Japan Trembles**, **Pacific NW**, **Dutchlantis**, **War Effort** | all |
-| *Central Pacific*, *Coast to Coast*, *East Coast, USA*, *South East Australia*, *South East USA*, **Texas Tea** (silver) | silver and bronze |
+| *Central Pacific*, *East Coast, USA*, *South East Australia*, *South East USA*, **Texas Tea** (silver) | silver and bronze |
 | *Argentina Opens Up*, *Britain*, *British Isles*, *Chicago to New York*, *Germantown*, *Germany*, *Ireland*, *Mississippi Valley*, *Orient Express*, *Spanish Mainline*, **Tex-Mex** | bronze |
 
-The launcher offers these and *Go West!*. *Third Republic* (bronze), *Poland* and *Mexico*
-(silver) can be judged too and are not offered: their medals hang on what has not been
-looked at in play. *Central Pacific*'s and *Russia*'s medals count troops, which are not
-carried. **Judged is not within reach:** *Louisiana*'s gold asks for $30M and 50 towns with one
-train.
+The launcher offers these and *Go West!*. *Third Republic* (bronze) and *Poland* (silver)
+can be judged too and are not offered: their medals hang on what has not been looked at in
+play. *Central Pacific*'s and *Russia*'s medals count troops, which are not carried.
+
+**Correction (2026-12-23, #387).** *Coast to Coast* was listed with silver and bronze and
+offered, and *Mexico* was said to have a silver. Their medals ask for a variable that only the
+answer to a choice sets, and no choice is applied yet, so they cannot be won.
+`Rules::answerable` now follows the variables back to such a choice and says so, and the
+launcher no longer offers *Coast to Coast*.
+
+**Judged is not within reach.** What a script reached in each offered scenario, with the money
+by year, is in [scenario-plays-v1.md](scenario-plays-v1.md).
 
 ## Checks
 
