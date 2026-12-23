@@ -68,7 +68,7 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 19] = [
+const BOOT_FIELDS: [&str; 20] = [
     "save",
     "save_sha256",
     "map",
@@ -81,6 +81,7 @@ const BOOT_FIELDS: [&str; 19] = [
     "territories",
     "industry",
     "market",
+    "events",
     "months",
     "seed",
     "stations",
@@ -193,6 +194,8 @@ pub enum Refusal {
     AccessRefused(String),
     /// The engine refused an order for an industry.
     IndustryRefused(String),
+    /// A choice of the map is open, or its answer was refused.
+    ChoiceRefused(String),
     /// The engine refused a `BuildStation`.
     StationRefused(String),
     /// Anything else (a file that cannot be written, a held lock); worded for
@@ -217,6 +220,7 @@ impl fmt::Display for Refusal {
             Refusal::RetireRefused(detail) => ("RetireRefused", detail),
             Refusal::AccessRefused(detail) => ("AccessRefused", detail),
             Refusal::IndustryRefused(detail) => ("IndustryRefused", detail),
+            Refusal::ChoiceRefused(detail) => ("ChoiceRefused", detail),
             Refusal::StationRefused(detail) => ("StationRefused", detail),
             Refusal::Failed(detail) => return f.write_str(detail),
         };
@@ -614,7 +618,8 @@ enum BootSource {
     /// carry the map's. With `trains` a purchase adds a train, and with
     /// `territories` the company builds where it has the rights. With `industry`
     /// it can own the map's and build its own; with `market` it pays the original's
-    /// prices and buys the locomotives of the date.
+    /// prices and buys the locomotives of the date. With `events` it is told the
+    /// map's news, asked its choices, and changed by what its events do.
     Map {
         name: String,
         sha256: String,
@@ -626,6 +631,7 @@ enum BootSource {
         territories: bool,
         industry: bool,
         market: bool,
+        events: bool,
     },
 }
 
@@ -708,6 +714,7 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
             territories,
             industry,
             market,
+            events,
         } => {
             value["boot"]["map"] = json!(name);
             value["boot"]["map_sha256"] = json!(sha256);
@@ -742,6 +749,10 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
             // Absent where track is $70 a unit and every locomotive is sold.
             if *market {
                 value["boot"]["market"] = json!(engine::market::MARKET_VERSION);
+            }
+            // Absent where a choice is never asked and most effects pass.
+            if *events {
+                value["boot"]["events"] = json!(engine::effects::EVENTS_VERSION);
             }
         }
     }
@@ -925,11 +936,12 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 "territories",
                 "industry",
                 "market",
+                "events",
             ];
             if map_only.iter().any(|field| boot.contains_key(*field)) {
                 return Err(corrupt(format!(
                     "{what} has a map digest, costs, rules, bridges, freight, trains, \
-                     territories, industry or a market and no map"
+                     territories, industry, a market or events and no map"
                 )));
             }
             BootSource::Save {
@@ -984,6 +996,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 industry: versioned("industry", u64::from(engine::industry::INDUSTRY_VERSION))?
                     .is_some(),
                 market: versioned("market", u64::from(engine::market::MARKET_VERSION))?.is_some(),
+                events: versioned("events", u64::from(engine::effects::EVENTS_VERSION))?.is_some(),
             }
         }
         _ => {
@@ -1111,6 +1124,9 @@ fn order_json(order: &SessionOrder) -> Value {
         }
         SessionOrder::BuyIndustry { works } => json!({"buy-industry": {"works": works}}),
         SessionOrder::SellIndustry { works } => json!({"sell-industry": {"works": works}}),
+        SessionOrder::AnswerChoice { event, answer } => {
+            json!({"answer-choice": {"event": event, "answer": answer}})
+        }
         SessionOrder::BuildIndustry { kind, at, heading } => json!({"build-industry": {
             "at": [at[0], at[1]],
             "heading": heading,
@@ -1374,6 +1390,15 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                 _ => SessionOrder::SellIndustry { works },
             })
         }
+        "answer-choice" => {
+            let [answer, event] = members(fields, &["answer", "event"], name)?[..] else {
+                unreachable!("two members")
+            };
+            Ok(SessionOrder::AnswerChoice {
+                answer: whole(answer, "answer")?,
+                event: whole(event, "event")?,
+            })
+        }
         "build-industry" => {
             let [at, heading, kind] = members(fields, &["at", "heading", "kind"], name)?[..] else {
                 unreachable!("three members")
@@ -1599,6 +1624,14 @@ fn replay_order(
         )));
     }
     session.step_ticks(line.at_tick - session.tick());
+    if let Some(asked) = session.asked().filter(|_| session.tick() != line.at_tick) {
+        return Err(bad(format!(
+            "the choice of event {} stopped the session at tick {} before at_tick {}",
+            asked.event.id,
+            session.tick(),
+            line.at_tick
+        )));
+    }
     if session.tick() != line.at_tick {
         return Err(bad(format!(
             "the horizon stopped the session at tick {} before at_tick {}",
@@ -1794,6 +1827,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
             territories,
             industry,
             market,
+            events,
         } => {
             let bytes = read_map(&root, name)?;
             let digest = digest_hex(&bytes);
@@ -1818,6 +1852,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
                     territories: *territories,
                     industry: *industry,
                     market: *market,
+                    events: *events,
                 },
             )
             .map_err(|failure| match failure {
@@ -1868,6 +1903,21 @@ fn summary(session: &Session) -> Value {
                 .collect();
             value["not_judged"] = json!(unknown);
         }
+    }
+    // What the map asks: the clock stands still until an order answers it. The
+    // texts are the map's own.
+    if let Some(asked) = session.asked() {
+        let text = |bytes: &[u8]| bytes.iter().map(|b| char::from(*b)).collect::<String>();
+        let answers = asked.event.answers.iter().take(asked.answers);
+        value["asked"] = json!({
+            "event": asked.event.id,
+            "text": text(&asked.event.text),
+            "answers": answers.map(|answer| text(answer)).collect::<Vec<_>>(),
+        });
+    }
+    // What its events did that this version has nothing for, and how often.
+    if let Some(left_out) = session.left_out().filter(|left_out| !left_out.is_empty()) {
+        value["not_applied"] = json!(left_out);
     }
     value
 }
@@ -2052,6 +2102,7 @@ fn new_map_game(
             territories: whole,
             industry: whole,
             market: whole,
+            events: whole,
         },
         inputs: BootInputs {
             months,
@@ -2129,8 +2180,19 @@ fn publish_init(command: &SessionCommand, recorded: Recorded) -> Result<(), Refu
 fn step(command: &SessionCommand, ticks: u64) -> Result<(), Refusal> {
     let _locks = lock_session(command)?;
     let (mut session, log, checkpoint) = resume_current(command)?;
+    let wanted = session.tick().saturating_add(ticks);
     session.step_ticks(ticks);
     write_checkpoint(command, &checkpoint.boot, &session, &log)?;
+    if let Some(asked) = session.asked().filter(|_| session.tick() < wanted) {
+        eprintln!(
+            "the clock stands at tick {}: event {} asks for an answer from 1 to {}. Give it with \
+             order --order '{{\"answer-choice\":{{\"answer\":1,\"event\":{}}}}}'",
+            session.tick(),
+            asked.event.id,
+            asked.answers,
+            asked.event.id
+        );
+    }
     println!("{}", summary(&session));
     Ok(())
 }
@@ -2182,6 +2244,9 @@ fn order_refusal(refusal: OrderRefusal) -> Refusal {
         OrderRefusal::Retire(refusal) => Refusal::RetireRefused(format!("{refusal:?}")),
         OrderRefusal::Industry(refusal) => {
             Refusal::IndustryRefused(format!("{}: {refusal:?}", refusal.name()))
+        }
+        OrderRefusal::Choice(refusal) => {
+            Refusal::ChoiceRefused(format!("{}: {refusal:?}", refusal.name()))
         }
         OrderRefusal::Access(refusal) => Refusal::AccessRefused(format!("{refusal:?}")),
         OrderRefusal::Station(refusal) => Refusal::StationRefused(format!("{refusal:?}")),
@@ -3047,6 +3112,10 @@ mod tests {
             SessionOrder::BuyAccess { territory: 2 },
             SessionOrder::BuyIndustry { works: 41 },
             SessionOrder::SellIndustry { works: 41 },
+            SessionOrder::AnswerChoice {
+                event: 5,
+                answer: 2,
+            },
             SessionOrder::BuildIndustry {
                 kind: "Textile Mill".to_string(),
                 at: [0.1 + 0.2, 1200.0],
@@ -3237,6 +3306,13 @@ mod tests {
             (
                 SessionOrder::SellIndustry { works: 41 },
                 r#"{"sell-industry":{"works":41}}"#,
+            ),
+            (
+                SessionOrder::AnswerChoice {
+                    event: 5,
+                    answer: 2,
+                },
+                r#"{"answer-choice":{"answer":2,"event":5}}"#,
             ),
             (
                 SessionOrder::BuildIndustry {

@@ -7,17 +7,23 @@
 //! rule whose result hangs on it does not hold and is remembered, so that a
 //! medal nobody can judge is never given or refused silently.
 //!
-//! Declared, where the original does more: a choice is reported and none of
-//! its answers is applied; an effect that lasts for a time, and every effect
-//! but the medals, the loss and the variables, is handed to the caller.
+//! There are two ways through a moment. [`Rules::evaluate`] is that of the games
+//! made before the maps' choices were asked (#397): a choice is reported and none
+//! of its answers is applied, and an effect that lasts for a time is handed to the
+//! caller. A [`Course`] goes from event to event as the original does: it stops
+//! where a choice is asked, goes on with the answer, and takes back what lasted for
+//! a time. Every effect but the medals, the loss and the variables is the caller's.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use rt3_kit::events::kind::{scope, Action, Measure, Medal, Owner};
 use rt3_kit::events::scenario::{
     Comparison, Condition, Display, EffectList, Join, Mode, Operand, Operation, Scenario,
     ScenarioEvent, Target, Territory, Tested, Trigger,
 };
+use rt3_kit::events::text::{self, Part};
+
+use crate::effects::{place, Place};
 
 /// A company or a player that rules are tested against.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,6 +87,127 @@ pub struct State {
     verdict: Option<Verdict>,
     /// The events whose last test could not be answered.
     unanswered: BTreeSet<usize>,
+    /// What is to be taken back of effects that last for a time, in the order they
+    /// came. Only a [`Course`] has any.
+    undo: Vec<Undo>,
+    /// The day, the event and the kind that changed a sum or a variable of each
+    /// object last, of events that change each only once.
+    stamps: BTreeMap<Place, (u32, usize, i32)>,
+}
+
+/// An event the original makes to take back an effect (`0x00430b50`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Undo {
+    /// Not before this year and, in a year, this month.
+    year: i32,
+    month: i32,
+    /// As that month ends, else as it begins.
+    at_end: bool,
+    action: Action,
+    value: i32,
+    operation: Operation,
+    name: Option<Vec<u8>>,
+    subject: Subject,
+}
+
+/// The day a moment falls on: the year, the month from 1 and the day from 1 to 28.
+/// At the end of a period it is the last day of that period.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Day {
+    pub year: i32,
+    pub month: i32,
+    pub day: u32,
+}
+
+impl Day {
+    fn serial(self) -> u32 {
+        ((self.year * 12 + self.month) * 28) as u32 + self.day
+    }
+}
+
+/// A way through the events of a moment ([`Rules::advance`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Course {
+    trigger: Trigger,
+    day: Day,
+    /// The event it is at, and whom that is still to be tested for.
+    at: usize,
+    left: Option<VecDeque<Subject>>,
+    /// The event at hand has said its text, or its choice was answered.
+    said: bool,
+    answer: Option<usize>,
+    /// Whom the choice that is open is asked for.
+    asked: Option<Subject>,
+    /// A choice was asked: the events for the moment after one follow.
+    chose: bool,
+}
+
+impl Course {
+    pub fn new(trigger: Trigger, day: Day) -> Course {
+        Course {
+            trigger,
+            day,
+            at: 0,
+            left: None,
+            said: false,
+            answer: None,
+            asked: None,
+            chose: false,
+        }
+    }
+
+    /// Answers the choice that is open: 0 for its first answer.
+    pub fn answer(&mut self, answer: usize) {
+        self.answer = Some(answer);
+    }
+
+    pub fn canonical(&self) -> String {
+        let left = self.left.as_ref().map_or(0, VecDeque::len);
+        format!(
+            "{:?} {} {} {left} {}",
+            self.trigger,
+            self.day.serial(),
+            self.at,
+            u8::from(self.chose)
+        )
+    }
+}
+
+/// Where a [`Course`] came to.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Step {
+    /// The moment is over.
+    Over,
+    /// An event held.
+    Held(Held),
+    /// An event asks the player, and nothing goes on without an answer.
+    Asks { event: usize, subject: Subject },
+}
+
+/// What an event that held does.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Held {
+    /// `None` where something that lasted for a time ends.
+    pub event: Option<usize>,
+    pub subject: Subject,
+    /// Its text is shown now: once for a moment, whomever it holds for.
+    pub says: bool,
+    /// The answer whose effects these are, for a choice.
+    pub answer: Option<usize>,
+    /// What is left to the caller, and where the original keeps those that stand.
+    pub changes: Vec<(Change, Option<Place>)>,
+}
+
+/// How many answers a choice has: those before the first empty one.
+pub fn answers(event: &ScenarioEvent) -> usize {
+    let texts = event.answers.iter();
+    texts.take_while(|text| !text.is_empty()).count()
+}
+
+/// Whether an event stops the game for an answer. One without a text or without
+/// answers does not.
+fn stops(event: &ScenarioEvent) -> bool {
+    event.display == Display::Choice && !event.text.is_empty() && answers(event) > 0
 }
 
 impl State {
@@ -112,6 +239,28 @@ impl State {
         }
         if !self.unanswered.is_empty() {
             writeln!(out, "unanswered {}", list(&self.unanswered)).unwrap();
+        }
+        for undo in &self.undo {
+            let id = |party: Option<Party>| party.map_or(0, |party| party.id);
+            let name = undo.name.as_deref().unwrap_or_default();
+            writeln!(
+                out,
+                "undo {} {} {} {:?} {} {:?} {} {} {} {}",
+                undo.year,
+                undo.month,
+                u8::from(undo.at_end),
+                undo.action,
+                undo.value,
+                undo.operation,
+                String::from_utf8_lossy(name).replace(' ', "_"),
+                id(undo.subject.company),
+                id(undo.subject.player),
+                undo.subject.territory.unwrap_or(0),
+            )
+            .unwrap();
+        }
+        for ((owner, id), (day, event, kind)) in &self.stamps {
+            writeln!(out, "stamp {owner} {id} {day} {event} {kind}").unwrap();
         }
         match self.verdict {
             None => {}
@@ -271,14 +420,23 @@ impl Rules {
     }
 
     /// Whether everything a verdict hangs on can be answered by facts that know
-    /// the measures `known` names, given the cargo of those that count one.
+    /// the measures `known` names, given the cargo of those that count one, in a
+    /// game that asks no choice: one behind a choice cannot come.
     pub fn answerable(
         &self,
         verdict: Verdict,
         known: impl Fn(Measure, Option<&[u8]>) -> bool,
     ) -> bool {
+        self.comes_without_a_choice(verdict) && self.answerable_by_choices(verdict, known)
+    }
+
+    /// As [`Rules::answerable`], in a game that asks its choices.
+    pub fn answerable_by_choices(
+        &self,
+        verdict: Verdict,
+        known: impl Fn(Measure, Option<&[u8]>) -> bool,
+    ) -> bool {
         self.verdicts().contains(&verdict)
-            && self.comes_without_a_choice(verdict)
             && self
                 .behind(verdict)
                 .into_iter()
@@ -295,8 +453,8 @@ impl Rules {
                 })
     }
 
-    /// Whether some event can give the verdict when no choice is ever answered,
-    /// as none is yet. An event cannot when it asks a variable for a value that
+    /// Whether some event can give the verdict when no choice is ever answered.
+    /// An event cannot when it asks a variable for a value that
     /// only the answers of choices would give it.
     fn comes_without_a_choice(&self, verdict: Verdict) -> bool {
         let mut can: Vec<&ScenarioEvent> = Vec::new();
@@ -334,8 +492,8 @@ impl Rules {
     }
 
     /// Whether an answer to one of the scenario's choices gives the right to a
-    /// territory. No choice is applied yet, so nothing would give back one that
-    /// an event took.
+    /// territory. In a game that asks none, nothing would give back one that an
+    /// event took.
     pub fn given_by_choice(&self, territory: i32) -> bool {
         self.events.iter().any(|event| {
             let mut effects = event.effects.iter().flat_map(|list| &list.effects);
@@ -390,6 +548,319 @@ impl Rules {
             }
         }
         fired
+    }
+
+    /// Goes on to the next event of a moment that does something, sets the rules'
+    /// own variables and the verdict, and hands over the rest. The caller applies
+    /// that before it asks again, for the next event sees it. After a verdict only
+    /// what lasted for a time is taken back.
+    pub fn advance(&self, course: &mut Course, facts: &dyn Facts, state: &mut State) -> Step {
+        loop {
+            let Some(event) = self.events.get(course.at) else {
+                if let Some(held) = take_back(course, state) {
+                    return Step::Held(held);
+                }
+                if !std::mem::take(&mut course.chose) {
+                    return Step::Over;
+                }
+                (course.trigger, course.at) = (Trigger::AfterChoice, 0);
+                continue;
+            };
+            if let Some(subject) = course.asked {
+                if course.answer.is_none() {
+                    return Step::Asks {
+                        event: event.id,
+                        subject,
+                    };
+                }
+                course.asked = None;
+                return self.does(event, subject, course, facts, state);
+            }
+            let Some(left) = &mut course.left else {
+                if state.verdict.is_some()
+                    || event.trigger != course.trigger
+                    || event.mode == Mode::Multiplayer
+                    || event.conditions.is_empty()
+                    || state.done.contains(&event.id)
+                {
+                    course.at += 1;
+                    continue;
+                }
+                state.unanswered.remove(&event.id);
+                course.left = Some(subjects(event, facts).into());
+                (course.said, course.answer) = (false, None);
+                continue;
+            };
+            let Some(subject) = left.pop_front() else {
+                (course.left, course.at) = (None, course.at + 1);
+                continue;
+            };
+            match holds(event, facts, state, subject) {
+                Some(false) => {}
+                None => {
+                    state.unanswered.insert(event.id);
+                }
+                Some(true) if stops(event) && course.answer.is_none() => {
+                    (course.asked, course.chose) = (Some(subject), true);
+                }
+                Some(true) => return self.does(event, subject, course, facts, state),
+            }
+        }
+    }
+
+    /// Applies an event that held, by the answer where it was asked for one.
+    fn does(
+        &self,
+        event: &ScenarioEvent,
+        subject: Subject,
+        course: &mut Course,
+        facts: &dyn Facts,
+        state: &mut State,
+    ) -> Step {
+        let answer = course.answer.filter(|_| stops(event));
+        let list = &event.effects[answer.unwrap_or(0).min(3)];
+        let changes = carry_out(event, list, facts, state, subject, course.day);
+        let says = !course.said && answer.is_none() && !event.text.is_empty();
+        course.said = true;
+        if event.once {
+            state.done.insert(event.id);
+            state.unanswered.remove(&event.id);
+            (course.left, course.at) = (None, course.at + 1);
+        }
+        Step::Held(Held {
+            event: Some(event.id),
+            subject,
+            says: says && event.display != Display::Status,
+            answer,
+            changes,
+        })
+    }
+
+    /// The lines of the status page as they are now: each event that writes one and
+    /// holds, and whom for.
+    pub fn status(&self, facts: &dyn Facts, state: &State) -> Vec<(&ScenarioEvent, Subject)> {
+        let lines = self.events.iter().filter(|event| {
+            event.trigger == Trigger::StatusPage
+                && event.mode != Mode::Multiplayer
+                && !event.text.is_empty()
+        });
+        lines
+            .filter_map(|event| {
+                let mut all = subjects(event, facts).into_iter();
+                let subject =
+                    all.find(|subject| holds(event, facts, state, *subject) == Some(true));
+                Some((event, subject?))
+            })
+            .collect()
+    }
+
+    /// The values in an event's texts for a subject, in their order: those of its
+    /// text and then of its second one. `cargo` gives the name of a cargo by the
+    /// number a kind has for it.
+    pub fn values(
+        &self,
+        event: &ScenarioEvent,
+        subject: Subject,
+        facts: &dyn Facts,
+        state: &State,
+        cargo: &dyn Fn(u8) -> Option<Vec<u8>>,
+    ) -> Vec<Option<i64>> {
+        // A line that asks nothing of a company speaks of the player's, and one that
+        // asks nothing of a player of the company's chairman (`0x00430560`).
+        let mut subject = subject;
+        subject.company = subject.company.or_else(|| {
+            let runs = |one: &Party| facts.chairman(one.id) == subject.player;
+            subject
+                .player
+                .and_then(|_| facts.companies().into_iter().find(runs))
+        });
+        let chairs = subject.company.and_then(|one| facts.chairman(one.id));
+        subject.player = subject.player.or(chairs);
+        let texts = [&event.text, &event.headline];
+        let parts = texts.into_iter().flat_map(|one| text::parts(one));
+        parts
+            .filter_map(|part| match part {
+                Part::Words(_) => None,
+                Part::Value { measure, .. } => Some(measure),
+            })
+            .map(|measure| {
+                let named = match measure {
+                    Measure::CargoLoads(_, _, number) => Some(cargo(number)?),
+                    _ => None,
+                };
+                worth(measure, named.as_deref(), [0; 2], facts, state, subject)
+            })
+            .collect()
+    }
+
+    /// Whether an event can hold no more because of a choice made: it asks a variable
+    /// for a value it has not, and every event that changes that has held for the one
+    /// time it does.
+    pub fn is_shut(&self, event: &ScenarioEvent, facts: &dyn Facts, state: &State) -> bool {
+        let Some(subject) = subjects(event, facts).into_iter().next() else {
+            return false;
+        };
+        event.conditions.iter().any(|condition| {
+            let Measure::Variable(owner, number) = condition.measure else {
+                return false;
+            };
+            let mut changing = self.events.iter().filter(|one| changes(one, owner, number));
+            test(condition, facts, state, subject) == Some(false)
+                && changing.all(|one| one.once && state.done.contains(&one.id))
+        })
+    }
+
+    /// The event with an id.
+    pub fn event(&self, id: usize) -> Option<&ScenarioEvent> {
+        self.events.iter().find(|event| event.id == id)
+    }
+}
+
+/// Takes back the first effect whose time is over in a moment. The original's own
+/// events for it stand after the map's.
+fn take_back(course: &Course, state: &mut State) -> Option<Held> {
+    let at_end = match course.trigger {
+        Trigger::MonthBeginning => false,
+        Trigger::MonthEnd => true,
+        _ => return None,
+    };
+    let Day { year, month, .. } = course.day;
+    let index = state
+        .undo
+        .iter()
+        .position(|undo| undo.at_end == at_end && year >= undo.year && month >= undo.month)?;
+    let undo = state.undo.remove(index);
+    let mut changes = Vec::new();
+    let change = Change {
+        action: undo.action,
+        value: undo.value,
+        operation: undo.operation,
+        lasts: None,
+        name: undo.name,
+        subject: undo.subject,
+    };
+    keep(change, Target::Tested, None, state, &mut changes);
+    Some(Held {
+        event: None,
+        subject: undo.subject,
+        says: false,
+        answer: None,
+        changes,
+    })
+}
+
+/// Applies an effect list to the subjects its target names, and returns what is
+/// left to the caller (`0x00432130`, `0x00431b20`, `0x004315d0`).
+fn carry_out(
+    event: &ScenarioEvent,
+    list: &EffectList,
+    facts: &dyn Facts,
+    state: &mut State,
+    tested: Subject,
+    day: Day,
+) -> Vec<(Change, Option<Place>)> {
+    let mut left = Vec::new();
+    for mut subject in reached(list, facts, tested) {
+        // An effect on a company reaches its chairman too.
+        if let (Some(company), None) = (subject.company, subject.player) {
+            subject.player = facts.chairman(company.id);
+        }
+        for effect in &list.effects {
+            let verdict = match effect.action {
+                Action::Win(medal) => Some(Verdict::Won(medal)),
+                Action::Lose => Some(Verdict::Lost),
+                _ => None,
+            };
+            if verdict.is_some() {
+                // The first verdict stands.
+                state.verdict = state.verdict.or(verdict);
+                continue;
+            }
+            let change = Change {
+                action: effect.action,
+                value: effect.value,
+                operation: effect.operation,
+                lasts: effect.lasts,
+                name: effect.name.clone(),
+                subject,
+            };
+            let once = list.once_per_object;
+            let stamp = once.then(|| (day.serial(), event.id % 1_000, effect.kind));
+            keep(change, list.target, stamp, state, &mut left);
+            if let Some((years, months)) = effect.lasts {
+                let month = day.month + months;
+                let over = (month - 1).max(0) / 12;
+                state.undo.push(Undo {
+                    year: day.year + years + over,
+                    month: month - over * 12,
+                    at_end: day.day > 13,
+                    action: effect.action,
+                    // What was set goes back to nothing, whatever it was before, and
+                    // what was switched stays so: slips of the original, kept.
+                    value: match effect.operation {
+                        Operation::Add => effect.value.wrapping_neg(),
+                        Operation::Flag => i32::from(effect.value != 0),
+                        _ => 0,
+                    },
+                    operation: effect.operation,
+                    name: effect.name.clone(),
+                    subject,
+                });
+            }
+        }
+    }
+    left
+}
+
+/// Keeps a variable, or hands a change on with where it is kept.
+fn keep(
+    change: Change,
+    target: Target,
+    stamp: Option<(u32, usize, i32)>,
+    state: &mut State,
+    left: &mut Vec<(Change, Option<Place>)>,
+) {
+    let stands = matches!(
+        change.action,
+        Action::Variable(..)
+            | Action::Modifier(_)
+            | Action::CargoPrice(_)
+            | Action::CargoProduction(_)
+            | Action::LocomotiveAvailable(_)
+            | Action::LocomotiveCost(_)
+    );
+    if !stands {
+        left.push((change, None));
+        return;
+    }
+    let Some(place) = place(change.action, target, change.subject) else {
+        return;
+    };
+    if let Some(stamp) = stamp {
+        // Only the last change of an object is remembered, as in the original: a
+        // list of two kinds changes it again for the next one the event holds for.
+        if state.stamps.insert(place, stamp) == Some(stamp) {
+            return;
+        }
+    }
+    let Action::Variable(owner, number) = change.action else {
+        left.push((change, Some(place)));
+        return;
+    };
+    let own = match owner {
+        Owner::Game => 0,
+        Owner::Company => 1,
+        Owner::Player => 2,
+        Owner::Territory => 3,
+    };
+    // A variable of another class than the object's is written where nobody reads.
+    if own != place.0 {
+        return;
+    }
+    let held = state.variables.entry((own, place.1, number)).or_insert(0);
+    match change.operation {
+        Operation::Add => *held = held.saturating_add(change.value),
+        _ => *held = change.value,
     }
 }
 
@@ -561,9 +1032,23 @@ fn present(
     state: &State,
     subject: Subject,
 ) -> Option<i64> {
+    let cargo = condition.cargo.as_deref();
+    let places = condition.places;
+    worth(condition.measure, cargo, places, facts, state, subject)
+}
+
+/// The present value of a measure for a subject.
+fn worth(
+    measure: Measure,
+    cargo: Option<&[u8]>,
+    places: [i32; 2],
+    facts: &dyn Facts,
+    state: &State,
+    subject: Subject,
+) -> Option<i64> {
     let (year, month) = facts.date();
     let id = |party: Option<Party>| party.map(|party| i64::from(party.id));
-    Some(match condition.measure {
+    Some(match measure {
         Measure::Always | Measure::Never => return None,
         Measure::ForceCompanies | Measure::ForcePlayers | Measure::ForceTerritories => 1,
         Measure::YearsElapsed => i64::from(year - facts.start_year()),
@@ -581,8 +1066,8 @@ fn present(
         }
         measure => facts.value(&Question {
             measure,
-            cargo: condition.cargo.as_deref(),
-            places: condition.places,
+            cargo,
+            places,
             subject,
         })?,
     })
@@ -602,53 +1087,8 @@ fn variable(owner: Owner, number: u8, subject: Subject) -> Option<(u8, i32, u8)>
 /// Applies an effect list to the subjects its target names (`0x00432130`), and
 /// returns what is left to the caller.
 fn apply(list: &EffectList, facts: &dyn Facts, state: &mut State, tested: Subject) -> Vec<Change> {
-    let companies = |keep: fn(&Party) -> bool| -> Vec<Subject> {
-        facts
-            .companies()
-            .into_iter()
-            .rev()
-            .filter(keep)
-            .map(|company| Subject {
-                company: Some(company),
-                ..Subject::default()
-            })
-            .collect()
-    };
-    let players = |keep: fn(&Party) -> bool| -> Vec<Subject> {
-        facts
-            .players()
-            .into_iter()
-            .rev()
-            .filter(keep)
-            .map(|player| Subject {
-                player: Some(player),
-                ..Subject::default()
-            })
-            .collect()
-    };
-    let targets = match list.target {
-        Target::Tested => vec![tested],
-        Target::Game => vec![Subject::default()],
-        Target::AllCompanies => companies(|_| true),
-        Target::HumanCompanies => companies(|party| party.human),
-        Target::ComputerCompanies => companies(|party| !party.human),
-        Target::Territories => facts
-            .territories()
-            .into_iter()
-            .rev()
-            .filter(|id| list.territory < 1 || *id == list.territory)
-            .map(|id| Subject {
-                territory: Some(id),
-                ..Subject::default()
-            })
-            .collect(),
-        Target::AllPlayers => players(|_| true),
-        Target::HumanPlayers => players(|party| party.human),
-        Target::ComputerPlayers => players(|party| !party.human),
-        Target::Unknown(_) => Vec::new(),
-    };
     let mut left = Vec::new();
-    for mut subject in targets {
+    for mut subject in reached(list, facts, tested) {
         // An effect on a company reaches its chairman too.
         if let (Some(company), None) = (subject.company, subject.player) {
             subject.player = facts.chairman(company.id);
@@ -687,4 +1127,53 @@ fn apply(list: &EffectList, facts: &dyn Facts, state: &mut State, tested: Subjec
         }
     }
     left
+}
+
+/// The subjects an effect list's target names.
+fn reached(list: &EffectList, facts: &dyn Facts, tested: Subject) -> Vec<Subject> {
+    let companies = |keep: fn(&Party) -> bool| -> Vec<Subject> {
+        facts
+            .companies()
+            .into_iter()
+            .rev()
+            .filter(keep)
+            .map(|company| Subject {
+                company: Some(company),
+                ..Subject::default()
+            })
+            .collect()
+    };
+    let players = |keep: fn(&Party) -> bool| -> Vec<Subject> {
+        facts
+            .players()
+            .into_iter()
+            .rev()
+            .filter(keep)
+            .map(|player| Subject {
+                player: Some(player),
+                ..Subject::default()
+            })
+            .collect()
+    };
+    match list.target {
+        Target::Tested => vec![tested],
+        Target::Game => vec![Subject::default()],
+        Target::AllCompanies => companies(|_| true),
+        Target::HumanCompanies => companies(|party| party.human),
+        Target::ComputerCompanies => companies(|party| !party.human),
+        Target::Territories => facts
+            .territories()
+            .into_iter()
+            .rev()
+            .filter(|id| list.territory < 1 || *id == list.territory)
+            .map(|id| Subject {
+                territory: Some(id),
+                ..Subject::default()
+            })
+            .collect(),
+        Target::AllPlayers => players(|_| true),
+        Target::HumanPlayers => players(|party| party.human),
+        Target::ComputerPlayers => players(|party| !party.human),
+        Target::Unknown(_) => Vec::new(),
+    }
 }

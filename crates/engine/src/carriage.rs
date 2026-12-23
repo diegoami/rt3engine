@@ -19,8 +19,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use rt3_kit::typed::{scan_family, Locomotive};
 
+use crate::effects::{Concerns, Standing};
 use crate::freight::{
-    self, Freight, Placed, Taken, Unhashed, CELL_UNITS, LEAST_LOADS, QUARTERS_A_MONTH,
+    self, Freight, Output, Outside, Placed, Taken, Unhashed, CELL_UNITS, LEAST_LOADS,
+    QUARTERS_A_MONTH,
 };
 use crate::territory::{Hauls, Territories, Way};
 use crate::world::WorldError;
@@ -278,6 +280,91 @@ impl Carriage {
                 .unwrap_or(0),
         };
         freight.build(&placed).ok()
+    }
+
+    /// Lets the events of a scenario change prices, output and the economy from
+    /// `tick` on.
+    pub fn set_outside(&self, tick: u64, economy: usize, standing: &Standing) {
+        let mut freight = self.freight(tick);
+        freight.set_economy(economy);
+        let outside = self.outside(&freight, standing);
+        freight.set_outside(outside);
+    }
+
+    fn outside(&self, freight: &Freight, standing: &Standing) -> Option<Outside> {
+        let ours = |key: &str| {
+            key.ends_with("-production")
+                || key == "all-cargo-prices"
+                || key.starts_with("price ")
+                || key.starts_with("production ")
+        };
+        standing.sums().find(|(key, _, _)| ours(key))?;
+        let cargo = &freight.map().cargo;
+        let named = |what: &str, name: &str| format!("{what} {}", name.to_ascii_lowercase());
+        // Prices know the game's effects alone (`0x00437d20`).
+        let all = standing.factor("all-cargo-prices", Concerns::GAME);
+        let price = |name: &str| all * standing.factor(&named("price", name), Concerns::GAME);
+        let output = |concerns: Concerns| {
+            let of = |key: &str| standing.factor(key, concerns);
+            let every = of("all-cargo-production");
+            Output {
+                all: ["farm-mine-production", "factory-production"]
+                    .map(|key| (every * of(key)) as f32),
+                cargo: (cargo.iter())
+                    .map(|one| of(&named("production", &one.name)) as f32)
+                    .collect(),
+            }
+        };
+        let made_in = |key: &str| ours(key) && key.contains("production");
+        let lands = standing.territories(made_in);
+        let map = self.abroad.as_ref().map(|abroad| &abroad.map);
+        let mut outside = Outside {
+            price: cargo.iter().map(|one| price(&one.name) as f32).collect(),
+            made: BTreeMap::new(),
+            lands: BTreeMap::new(),
+        };
+        for owned in [false, true] {
+            for land in std::iter::once(0).chain(lands.iter().copied()) {
+                let concerns = Concerns {
+                    company: owned,
+                    territory: Some(land).filter(|land| *land != 0),
+                };
+                outside.made.insert((owned, land), output(concerns));
+            }
+        }
+        if let Some(map) = map.filter(|_| !lands.is_empty()) {
+            for building in 0..freight.map().buildings.len() {
+                let at = freight.place_of(building);
+                let at = at.map(|(x, z)| [x * CELL_UNITS, z * CELL_UNITS]);
+                let land = at.and_then(|at| map.counted_at(at));
+                if let Some(land) = land.filter(|land| lands.contains(land)) {
+                    outside.lands.insert(building, land);
+                }
+            }
+        }
+        Some(outside)
+    }
+
+    /// The type of building that has a name, in any letter case.
+    pub fn kind_named(&self, name: &str) -> Option<String> {
+        let mut kinds = self.opening.freight.map().kinds.iter();
+        let kind = kinds.find(|kind| kind.name.eq_ignore_ascii_case(name))?;
+        Some(kind.name.clone())
+    }
+
+    /// Whether trains carry a cargo, by its name: `None` for one the installation
+    /// has not.
+    pub fn carries(&self, cargo: &[u8]) -> Option<bool> {
+        let kinds = &self.opening.freight.map().cargo;
+        let kind = kinds
+            .iter()
+            .find(|kind| kind.name.as_bytes().eq_ignore_ascii_case(cargo))?;
+        Some(!kind.express)
+    }
+
+    /// The state of the economy the map opens in.
+    pub fn first_economy(&self) -> usize {
+        self.opening.freight.economy()
     }
 
     pub fn open_station(&mut self, tick: u64, id: usize, at: [f64; 2], year: i32) {

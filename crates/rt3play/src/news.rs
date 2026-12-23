@@ -1,0 +1,380 @@
+//! What the map says and asks, in the words the window shows
+//! (`docs/evidence/scenario-effects-v1.md`, #397). The texts are the map's own; what
+//! stands in brackets in them is written out as the original writes it
+//! (`0x00430560`).
+
+use std::rc::Rc;
+
+use engine::effects::LeftOut;
+use engine::session::{Said, Session, Voice};
+use rt3_kit::events::kind::{Action, Belongings, Measure, Owner};
+use rt3_kit::events::scenario::{Display, ScenarioEvent};
+use rt3_kit::events::text::{self, Form, Part};
+
+use crate::skin::Skin;
+
+/// Declared: a session's company and its player have no names of their own yet.
+const COMPANY: &str = "Your Railroad";
+const PLAYER: &str = "The Chairman";
+const UNKNOWN: &str = "(not known)";
+
+/// What kind of thing was said.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Kind {
+    #[default]
+    Dialog,
+    Choice,
+    Newspaper,
+    /// Something said in a corner, which stops nothing.
+    Message,
+}
+
+/// An answer of a choice.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Answer {
+    pub words: String,
+    /// What of it this version leaves out.
+    pub note: Option<String>,
+}
+
+/// One thing the player was told or asked.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Card {
+    pub kind: Kind,
+    /// `March 1893`.
+    pub date: String,
+    /// A newspaper's headline.
+    pub title: Option<String>,
+    pub words: String,
+    /// What it did in the original and does not here.
+    pub note: Option<String>,
+    pub answers: Vec<Answer>,
+    /// The answer given, by its place among them.
+    pub answered: Option<usize>,
+}
+
+impl Card {
+    /// Its first words, for a list.
+    pub fn line(&self) -> String {
+        let words = self.title.as_deref().unwrap_or(&self.words);
+        let first = words.lines().find(|line| !line.trim().is_empty());
+        first.unwrap_or_default().trim().to_string()
+    }
+}
+
+/// Everything said so far, as the window takes it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct News {
+    /// The game has the map's news at all.
+    pub kept: bool,
+    pub cards: Rc<Vec<Card>>,
+    /// How many of them there were when the game was opened, which were read
+    /// then. The one that waits for an answer is not among them.
+    pub read: usize,
+    /// The last card waits for an answer.
+    pub asks: bool,
+    /// The map's own lines about how the game stands.
+    pub status: Vec<String>,
+}
+
+fn latin1(bytes: &[u8]) -> String {
+    let shown = bytes
+        .iter()
+        .filter(|byte| **byte == b'\n' || **byte >= 32 && **byte != 127);
+    shown.map(|byte| char::from(*byte)).collect()
+}
+
+fn grouped(value: i64) -> String {
+    let digits = value.unsigned_abs().to_string();
+    let mut out = String::new();
+    if value < 0 {
+        out.push('-');
+    }
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
+}
+
+fn dollars(value: i64) -> String {
+    let sum = grouped(value.saturating_abs());
+    if value < 0 {
+        format!("-${sum}")
+    } else {
+        format!("${sum}")
+    }
+}
+
+/// Whether a kind is counted in dollars (the byte at `+0x4b` of its row is 2).
+fn is_money(measure: Measure) -> bool {
+    matches!(
+        measure,
+        Measure::PlayerCash
+            | Measure::GameRevenue(_)
+            | Measure::CompanyCash
+            | Measure::CompanyDebt
+            | Measure::CompanyTotalAssets
+            | Measure::CompanyBookValue
+            | Measure::CompanyRevenue(_)
+            | Measure::CompanyProfit(_)
+            | Measure::CompanyIndustryProfit(_)
+            | Measure::PlayerStockValue
+            | Measure::PlayerNetWorth
+            | Measure::TerritoryRevenue(..)
+    )
+}
+
+/// A value in the form its text asks for. The words of yes and no are the
+/// installation's own, by their numbers.
+fn value(measure: Measure, form: Form, value: Option<i64>, skin: Option<&Skin>) -> String {
+    let Some(value) = value else {
+        return UNKNOWN.to_string();
+    };
+    let either = |id: i64, words: [&str; 2]| {
+        let which = usize::from(value == 0);
+        let own = skin.and_then(|skin| skin.string(id + which as i64));
+        own.unwrap_or_else(|| words[which].to_string())
+    };
+    match form {
+        Form::Own if measure.is_flag() => either(1742, ["TRUE", "FALSE"]),
+        Form::Own if is_money(measure) => dollars(value),
+        Form::Own => match measure {
+            // A year has no comma.
+            Measure::CurrentYear | Measure::StartYear | Measure::CurrentYearMonth => {
+                value.to_string()
+            }
+            _ => grouped(value),
+        },
+        Form::Money => dollars(value),
+        Form::YesNo => either(2838, ["Yes", "No"]),
+        Form::TrueFalse => either(2840, ["True", "False"]),
+        Form::Connected => either(2842, ["Connected", "Unconnected"]),
+        Form::Complete => either(2844, ["Complete", "Incomplete"]),
+    }
+}
+
+/// A text with its values, which it takes from `values` in their order.
+fn written(
+    text: &[u8],
+    said: &Said,
+    values: &mut impl Iterator<Item = Option<i64>>,
+    session: &Session,
+    skin: Option<&Skin>,
+) -> String {
+    let mut out = String::new();
+    for part in text::parts(text) {
+        let (measure, form) = match part {
+            Part::Words(words) => {
+                out.push_str(&latin1(words));
+                continue;
+            }
+            Part::Value { measure, form } => (measure, form),
+        };
+        let now = values.next().flatten();
+        let name = match measure {
+            Measure::Name(Owner::Company) => COMPANY.to_string(),
+            Measure::Name(Owner::Player) => PLAYER.to_string(),
+            Measure::Name(Owner::Territory) => {
+                let map = session.territories();
+                let territory = said.subject.territory;
+                let one = map.zip(territory).and_then(|(map, id)| map.get(id));
+                one.map_or_else(|| UNKNOWN.to_string(), |one| one.name.clone())
+            }
+            _ => value(measure, form, now, skin),
+        };
+        out.push_str(&name);
+    }
+    out.trim().to_string()
+}
+
+/// How the player reads what an effect changes, or `None` for one nobody sees.
+fn effect(one: &LeftOut) -> &'static str {
+    match one.action {
+        Action::PlayerCash => "the chairman's own money",
+        Action::CompanyTrackPiecesBuildable => "a limit on how much track may be laid",
+        Action::Destroy(what) => match what {
+            Belongings::All => "the destruction of what stands there",
+            Belongings::Track => "damage to track",
+            Belongings::Trains => "the loss of trains",
+            Belongings::Stations => "damage to stations",
+            Belongings::Buildings => "damage to buildings",
+        },
+        Action::Confiscate(_) => "taking a company's property",
+        Action::RetireTrains => "the loss of trains",
+        Action::DeactivateCompany | Action::DeactivatePlayer | Action::HumanControl => {
+            "what becomes of other companies"
+        }
+        Action::Earthquake(_) | Action::StartStorm => "the sight of it",
+        Action::CargoPrice(_) | Action::CargoProduction(_) => "passengers, mail and troops",
+        Action::AddBuilding(_) => "a new building",
+        Action::Modifier(what) => match what {
+            "stock-price" | "merger-premium" => "the prices of shares",
+            "credit-rating" | "prime-rate" => "loans and their interest",
+            "company-overhead" => "a company's overhead",
+            "tunnel-cost" => "the price of tunnels",
+            "electric-track-cost" => "the price of electric track",
+            "load-unload-time" => "the time trains take to load",
+            "bulldoze-cost" => "the price of bulldozing",
+            "hotel-revenue" | "tavern-revenue" | "restaurant-revenue" => "hotels and taverns",
+            what if what.ends_with("fuel-cost") => "the cost of fuel",
+            what if what.ends_with("reliability") => "breakdowns",
+            what if what.ends_with("-power") => "the power of locomotives",
+            what if what.ends_with("acceleration") => "how fast trains gather speed",
+            what if what.ends_with("-use") => "oil, sand and water",
+            _ => "something else",
+        },
+        _ => "something else",
+    }
+}
+
+/// The note under a text whose effects are not all here, or `None`.
+fn note(left_out: &[LeftOut]) -> Option<String> {
+    let mut words: Vec<&str> = Vec::new();
+    for one in left_out.iter().map(effect) {
+        if !words.contains(&one) {
+            words.push(one);
+        }
+    }
+    let (last, more) = words.split_last()?;
+    let list = if more.is_empty() {
+        last.to_string()
+    } else {
+        format!("{} and {last}", more.join(", "))
+    };
+    Some(format!("Not in this version: {list}."))
+}
+
+/// The choice of the event `said` is about, answers and all.
+fn answers(event: &ScenarioEvent, session: &Session) -> Vec<Answer> {
+    let count = engine::rules::answers(event);
+    let answers = event.answers.iter().take(count).enumerate();
+    answers
+        .map(|(index, words)| Answer {
+            words: latin1(words).trim().to_string(),
+            note: note(&session.left_out_of(event, index + 1)),
+        })
+        .collect()
+}
+
+/// What was said, for the window.
+pub fn card(said: &Said, session: &Session, skin: Option<&Skin>) -> Card {
+    let date = said.date.to_string();
+    let event = match said.voice {
+        Voice::Event(id) => session.event(id),
+        Voice::Economy { from, to } => return economy(date, from, to, skin),
+    };
+    let Some(event) = event else {
+        return Card::default();
+    };
+    let mut values = said.values.iter().copied();
+    let text = written(&event.text, said, &mut values, session, skin);
+    let more = written(&event.headline, said, &mut values, session, skin);
+    let kind = match event.display {
+        Display::Newspaper => Kind::Newspaper,
+        Display::Choice if engine::rules::answers(event) > 0 => Kind::Choice,
+        Display::Message => Kind::Message,
+        _ => Kind::Dialog,
+    };
+    // A newspaper's first text is its headline.
+    let (title, words) = match kind {
+        Kind::Newspaper => (Some(text), more),
+        _ => (None, text),
+    };
+    Card {
+        kind,
+        date,
+        title,
+        words,
+        note: note(&said.left_out),
+        answers: if kind == Kind::Choice {
+            answers(event, session)
+        } else {
+            Vec::new()
+        },
+        answered: said.answer.map(|answer| answer - 1),
+    }
+}
+
+/// The original's own newspaper for a change of the economy: ten pairs of strings
+/// by the state it came to, falling and rising (`0x00620c70`).
+fn economy(date: String, from: usize, to: usize, skin: Option<&Skin>) -> Card {
+    const STATES: [&str; 5] = ["a depression", "a recession", "normal", "good", "a boom"];
+    let id = 2646 + 2 * (if to >= from { to + 3 } else { to }) as i64;
+    let own = |id| skin.and_then(|skin| skin.string(id));
+    let turn = if to > from { "improves" } else { "worsens" };
+    let title = own(id).unwrap_or_else(|| format!("The economy {turn}"));
+    let words = own(id + 1).unwrap_or_else(|| format!("It is now {}.", STATES[to.min(4)]));
+    let moved = if to > from { "more" } else { "less" };
+    Card {
+        kind: Kind::Newspaper,
+        date,
+        title: Some(title),
+        words: format!("{words}\nFreight is made and paid {moved}, and track costs {moved}."),
+        ..Card::default()
+    }
+}
+
+/// The map's status lines as they are now, a paragraph for each.
+pub fn status(session: &Session, skin: Option<&Skin>) -> Vec<String> {
+    let lines = session.status_page().into_iter().filter_map(|said| {
+        let Voice::Event(id) = said.voice else {
+            return None;
+        };
+        let event = session.event(id)?;
+        let mut values = said.values.iter().copied();
+        Some(written(&event.text, &said, &mut values, session, skin))
+    });
+    lines.filter(|line| !line.is_empty()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_value_is_written_in_the_form_its_text_asks_for() {
+        let cash = Measure::CompanyCash;
+        assert_eq!(value(cash, Form::Own, Some(1_234_567), None), "$1,234,567");
+        assert_eq!(value(cash, Form::Own, Some(-5_000), None), "-$5,000");
+        assert_eq!(value(cash, Form::Own, None, None), UNKNOWN);
+        let year = Measure::CurrentYear;
+        assert_eq!(value(year, Form::Own, Some(1893), None), "1893");
+        let goal = Measure::Variable(Owner::Company, 1);
+        assert_eq!(value(goal, Form::Own, Some(1_200), None), "1,200");
+        assert_eq!(value(goal, Form::Connected, Some(0), None), "Unconnected");
+        assert_eq!(value(goal, Form::Complete, Some(3), None), "Complete");
+        let access = Measure::CompanyHasAccess;
+        assert_eq!(value(access, Form::Own, Some(1), None), "TRUE");
+    }
+
+    #[test]
+    fn a_note_names_each_thing_left_out_once() {
+        let one = |action| LeftOut { action, name: None };
+        assert_eq!(note(&[]), None);
+        let left = [
+            one(Action::Modifier("fuel-cost")),
+            one(Action::Modifier("steam-fuel-cost")),
+            one(Action::Destroy(Belongings::Track)),
+        ];
+        assert_eq!(
+            note(&left).as_deref(),
+            Some("Not in this version: the cost of fuel and damage to track.")
+        );
+    }
+
+    #[test]
+    fn bytes_that_are_no_letters_are_left_out() {
+        assert_eq!(latin1(b"a\r\n\x01b\xe9"), "a\nb\u{e9}");
+    }
+
+    #[test]
+    fn the_economys_paper_says_which_way_it_went() {
+        let rise = economy("March 1893".to_string(), 1, 2, None);
+        assert_eq!(rise.line(), "The economy improves");
+        let fall = economy("March 1893".to_string(), 1, 0, None);
+        assert!(fall.words.starts_with("It is now a depression."));
+    }
+}

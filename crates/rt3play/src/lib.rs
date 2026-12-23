@@ -36,6 +36,7 @@ pub mod goal;
 pub mod host;
 mod landmarks;
 pub mod launch;
+pub mod news;
 mod overlay;
 pub mod player;
 pub mod railway;

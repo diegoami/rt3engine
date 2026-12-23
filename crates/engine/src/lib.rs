@@ -29,6 +29,7 @@ pub mod carriage;
 pub mod company;
 pub mod curve;
 pub mod economy;
+pub mod effects;
 pub mod freight;
 pub mod industry;
 pub mod market;

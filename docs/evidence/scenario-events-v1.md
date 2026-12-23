@@ -389,10 +389,11 @@ what the file says and applies none of this.
   ([company-finance-v1.md](company-finance-v1.md#territory-accounts)).
 - What puts a station into the state the connection test asks for (`+0x3d4`
   equal to 1).
-- The player-count and difficulty values, the economy's five states, and the
-  percent scales of the modifiers.
+- The player-count and difficulty values.
 - Effect kind 29; the 12 unread bytes of an effect; the flag at `+0x66de`.
-- Text substitution beyond the token form given above.
+
+The economy's states, the scales of the modifiers and the values in texts were read for #397:
+[scenario-effects-v1.md](scenario-effects-v1.md).
 
 ## Checks
 

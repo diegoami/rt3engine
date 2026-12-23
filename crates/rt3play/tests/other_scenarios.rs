@@ -175,6 +175,7 @@ fn lay_next_line(window: &mut Window, click: &mut dyn FnMut(&mut Window, Control
         click(window, Control::Focus(index));
         let at = site(window, town.at);
         window.click(at, 500_000 + before as u64 * 1_000 + index as u64 * 100);
+        window.read_on(500_050 + before as u64 * 1_000 + index as u64 * 100);
         assert!(
             window.host.guide().served[index],
             "{}: {:?}",
@@ -212,6 +213,7 @@ fn eastern_canada_is_won_with_the_mouse_by_what_the_window_says_next() {
     let mut click = |window: &mut Window, control: Control| {
         t += 1_000;
         window.click_control(control, t);
+        window.read_on(t + 100);
     };
     click(&mut window, Control::Start);
     while window.host.session().outcome() == Outcome::Pending {
@@ -277,6 +279,7 @@ fn italys_lines_are_laid_with_the_mouse_over_water() {
     let mut click = |window: &mut Window, control: Control| {
         t += 1_000;
         window.click_control(control, t);
+        window.read_on(t + 100);
     };
     click(&mut window, Control::Start);
     while done(&window) < 3 {

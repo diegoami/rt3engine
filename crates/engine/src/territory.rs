@@ -229,6 +229,8 @@ pub struct Rights<'a> {
     pub access: &'a [bool],
     /// A sandbox takes nothing for them.
     pub free: bool,
+    /// What the events of a scenario do to their price, in a game that has them.
+    pub(crate) dear: Option<&'a crate::effects::Standing>,
 }
 
 impl Rights<'_> {
@@ -265,7 +267,19 @@ impl Rights<'_> {
     /// not for sale because it is not restricted (`0x00426be0`).
     pub fn price(&self, territory: &Territory) -> Option<i64> {
         let sold = territory.restricted && !self.has(territory.id);
-        sold.then_some(if self.free { 0 } else { territory.price })
+        let price = match self.dear {
+            None => territory.price,
+            // To the nearest $1,000 (`0x004879f0`).
+            Some(standing) => {
+                let concerns = crate::effects::Concerns {
+                    company: true,
+                    territory: Some(territory.id),
+                };
+                let factor = standing.factor("territory-access-cost", concerns);
+                ((territory.price as f64 * factor + 1e-6) as i64 + 500) / 1_000 * 1_000
+            }
+        };
+        sold.then_some(if self.free { 0 } else { price })
     }
 }
 
@@ -451,6 +465,7 @@ mod tests {
             map: &map,
             access: &access,
             free: false,
+            dear: None,
         };
         assert_eq!(map.counted_at([100.0, 10.0]), Some(3));
         assert_eq!(map.at([100.0, 10.0]).unwrap().name, "Home");

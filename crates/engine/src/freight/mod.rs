@@ -23,6 +23,7 @@ mod books;
 mod cells;
 mod ground;
 mod load;
+mod outside;
 mod settle;
 mod state;
 mod stops;
@@ -32,6 +33,7 @@ mod works;
 pub use books::{Books, YEARS_KEPT};
 pub use ground::{Ground, Land, CELL_SIDE, DIRECTIONS};
 pub use load::{load, Loaded, Site};
+pub use outside::{Output, Outside};
 pub use settle::{settle, Class, Model, Settlement, Town, Trait};
 pub use state::Unhashed;
 pub use stops::{Offer, Taken, LEAST_LOADS};
@@ -198,6 +200,10 @@ pub struct Freight {
     profits: f64,
     /// Whether the books and the owners are part of the state.
     keeps_books: bool,
+    /// The state of the economy: the map's until something changes it.
+    economy: usize,
+    /// What the events of a scenario do to it.
+    outside: Option<Outside>,
 }
 
 impl Freight {
@@ -284,6 +290,8 @@ impl Freight {
             turn: turns(),
             profits: 0.0,
             keeps_books: false,
+            economy: map.economy,
+            outside: None,
             map,
         };
         freight.survey();
@@ -412,9 +420,10 @@ impl Freight {
                 let kind = &self.map.cargo[cargo];
                 Some((kind.price, kind.factor))
             });
-            plane.rates = Rates::new(years, self.map.economy, warm, kinds);
+            plane.rates = Rates::new(years, self.economy, warm, kinds);
             (plane.makes, plane.takes) = (vec![0; cells], vec![0; cells]);
         }
+        self.show_prices();
         let mut port = vec![false; cells];
         for index in 0..self.works.len() {
             let works = &self.works[index];
@@ -453,10 +462,10 @@ impl Freight {
         &self.map
     }
 
-    /// Dollars for a load.
+    /// Dollars for a load, with what events do to it.
     pub fn price(&self, cell: usize, cargo: usize) -> i32 {
         let (plane, lane) = self.place[cargo];
-        i32::from(self.planes[plane].price[cell][lane]) * PRICE_UNIT
+        self.planes[plane].shown(cell, lane)
     }
 
     /// About the loads wanted in a year.

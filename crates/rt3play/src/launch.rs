@@ -80,25 +80,26 @@ const GOLD_AND_SILVER: &str = "Only bronze can be won in this version";
 
 /// The scenarios, the first campaign's first one first and then those that can
 /// be judged most fully. `launcher.rs` checks the list against the maps.
-pub const OFFERS: [Offer; 26] = [
+pub const OFFERS: [Offer; 27] = [
     offer(SCENARIO, "", None),
     offer("Eastern Canada", "", WON_GOLD),
-    offer("Italy", "", WON_GOLD),
+    offer("Italy", "", WON_SILVER),
     offer("Rhodes Unfinished", "", WON_GOLD),
     offer("Louisiana", "", WON_GOLD),
     offer("Crossing the Alps", "", WON_GOLD),
     offer("Eastern China", "", WON_GOLD),
     offer("Ireland", "", WON_GOLD),
     offer("Argentina Opens Up", "", WON_GOLD),
-    offer("Spanish Mainline", "", WON_SILVER),
+    offer("Spanish Mainline", "", None),
     offer("Dutchlantis", "", WON_GOLD),
+    offer("Coast to Coast", "", WON_GOLD),
     offer("Chicago to New York", "", WON_SILVER),
     offer("East Coast, USA", "", WON_BRONZE),
-    offer("Japan Trembles", "", WON_BRONZE),
+    offer("Japan Trembles", "", None),
     offer("Pacific NW", "", None),
     offer("Central Pacific", GOLD, WON_SILVER),
     offer("Germantown", GOLD, WON_SILVER),
-    offer("South East Australia", GOLD, None),
+    offer("South East Australia", GOLD, WON_BRONZE),
     offer("South East USA", GOLD, WON_SILVER),
     offer("Texas Tea", GOLD, WON_SILVER),
     offer("Britain", GOLD_AND_SILVER, WON_BRONZE),
@@ -538,6 +539,7 @@ pub fn prepare(
     if host.goal().is_some() && host.orders().is_empty() {
         chrome.open_briefing();
     }
+    chrome.set_news(host.news(false), 0);
     Ok((chrome, host))
 }
 

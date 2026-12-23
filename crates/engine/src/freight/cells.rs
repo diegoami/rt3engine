@@ -144,6 +144,8 @@ pub(super) struct Rates {
     limits: Lanes<(f64, f64)>,
     /// How far a price moves at an update, of a year's way.
     speed: f64,
+    /// What events make of a price where somebody reads it (`0x00437d20`).
+    pub shown: Lanes<f64>,
 }
 
 impl Rates {
@@ -160,6 +162,7 @@ impl Rates {
             speed: if warm { WARM_UP_SPEED } else { 1.0 } / UPDATES,
             kept: [1.0; LANES],
             dust: [-1.0; LANES],
+            shown: [1.0; LANES],
             ..Rates::default()
         };
         for (lane, cargo) in cargo.into_iter().enumerate() {
@@ -235,6 +238,12 @@ pub(super) struct Around<'a> {
 }
 
 impl Plane {
+    /// The price of a load as it is read, in dollars (`0x0042c960`).
+    #[inline(always)]
+    pub(super) fn shown(&self, cell: usize, lane: usize) -> i32 {
+        whole(f64::from(i32::from(self.price[cell][lane]) * PRICE_UNIT) * self.rates.shown[lane])
+    }
+
     /// Updates the cells of a sweep one after another: `0x0042d580`. `far` has
     /// the far looks open to each visit, and is written by the plane that
     /// holds the cargoes they depend on, the `lead`.
@@ -318,7 +327,8 @@ impl Plane {
             }
         }
         let old = i32::from(old) * PRICE_UNIT;
-        let dearness = f64::from(old) / rates.par[lane];
+        let shown = whole(f64::from(old) * rates.shown[lane]);
+        let dearness = f64::from(shown) / rates.par[lane];
         if dearness < 1.0 && pull > 0.0 {
             pull *= (1.0 - dearness) * 1.5 + 1.0;
         }

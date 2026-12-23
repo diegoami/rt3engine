@@ -83,17 +83,24 @@ pub fn poll(
     {
         chrome.announce(&label, poll.t_ms);
     }
-    let due = clock.due(poll.t_ms);
+    // The clock waits while the map's news or a question is open.
+    let waits = chrome.holds_the_clock();
+    let mut due = clock.due(poll.t_ms);
+    if waits {
+        due = 0;
+    }
     if due > 0 {
         host.advance(due);
     }
+    chrome.set_news(host.news(chrome.wants_status()), poll.t_ms);
     if let Some(words) = host.new_engines() {
         chrome.announce_news(&words, poll.t_ms);
     }
     // Trains are drawn between the last tick and the one before it, as far as
     // the clock is on its way to the next.
-    host.set_between(clock.between(poll.t_ms));
-    if !clock.paused() || due > 0 {
+    let waits = waits || chrome.holds_the_clock();
+    host.set_between(if waits { 1.0 } else { clock.between(poll.t_ms) });
+    if !waits && !clock.paused() || due > 0 {
         host.follow();
     }
     chrome.set_towns(host.objective_towns());

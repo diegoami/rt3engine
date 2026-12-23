@@ -79,7 +79,11 @@ fn two_scenarios_end_as_the_record_says() {
     };
     assert!(gold(canada.outcome), "{}", canada.outcome.describe());
     println!("{} {:?}", canada.outcome.describe(), canada.years.last());
-    assert_eq!(canada.outcome.describe(), "gold in May 1911");
+    assert_eq!(canada.outcome.describe(), "gold in January 1906");
+    // The map asks once on the way, and is answered (#397).
+    let answers = canada.orders().iter();
+    let answers = answers.filter(|one| matches!(one.order, SessionOrder::AnswerChoice { .. }));
+    assert_eq!(answers.count(), 1);
     // What the window sold in 1893 and after, and never a *Planet*.
     for timed in canada.orders() {
         if let SessionOrder::BuyTrain { locomotive, cars } = &timed.order {

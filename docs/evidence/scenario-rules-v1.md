@@ -30,9 +30,10 @@ cannot judge.
 
 ## Declared
 
-- A choice is reported and none of its answers is applied.
-- A variable that is set for a time, and `highest` and `lowest`, are not handled. No
-  medal of the three scenarios below uses them.
+- Up to version 5 a choice is reported and none of its answers is applied. Since version 6 it is asked
+  and answered ([scenario-effects-v1.md](scenario-effects-v1.md), #397).
+- `highest` and `lowest` are not handled. No medal of the three scenarios below uses them. A variable that is
+  set for a time is taken back since version 6.
 - A comparison with a present value is unanswered. No shipped map has one.
 
 ## In a session (#374)
@@ -75,13 +76,17 @@ another territory; and an event that gives or takes the rights in a territory do
 **Since version 5** ([industry-ownership-v1.md](industry-ownership-v1.md), #393) they have the
 profit of the company's industry, this year and since the start. *Go West!* keeps version 4.
 
+**Since version 6** ([scenario-effects-v1.md](scenario-effects-v1.md), #397) the events of a moment are gone
+through one after another and stop at a choice until it is answered; what one does holds for the next, rights
+included; events *after a choice* follow; and what lasts for a time is taken back.
+
 **In the window** the bar names the two towns to join next, the nearest pair that is
 not joined; the pane lists each line with a lamp; the briefing says what each medal
 takes and which cannot be won.
 
 **What still differs from the original in these scenarios:** track, stations and
-companies the map starts with are not there; news, choices and the effects of events
-on prices and cash are not shown or applied; there is no rival.
+companies the map starts with are not there; some effects of events have nothing to act on
+([which](scenario-effects-v1.md#not-applied-and-why)); there is no rival.
 
 ## What can be judged
 
@@ -106,7 +111,8 @@ play. *Central Pacific*'s and *Russia*'s medals count troops, which are not carr
 offered, and *Mexico* was said to have a silver. Their medals ask for a variable that only the
 answer to a choice sets, and no choice is applied yet, so they cannot be won.
 `Rules::answerable` now follows the variables back to such a choice and says so, and the
-launcher no longer offers *Coast to Coast*.
+launcher no longer offers *Coast to Coast*. **Since #397** its choices are asked, all three of its medals can
+be judged, and it is offered again. *Mexico* has no silver either way.
 
 **Judged is not within reach.** What a script reached in each offered scenario, with the money
 by year, is in [scenario-plays-v1.md](scenario-plays-v1.md).

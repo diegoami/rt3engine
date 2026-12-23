@@ -134,7 +134,7 @@ the medals; it has none of the others. The steps are those of the
 
 | Step | Done | Left |
 | --- | --- | --- |
-| 10b-1 rules, connections, variables | medals judged by the maps' own events, every version-9701 map starts (#372, #374); a medal behind a choice is said not to be within reach (#387) | choices (*Coast to Coast* hangs on one), news and what events do to cash, prices and buildings; variables set for a time |
+| 10b-1 rules, connections, variables | medals judged by the maps' own events, every version-9701 map starts (#372, #374); news shown, choices asked and answered, and effects applied where the engine has what they change (#397) | effects on what is not built yet ([list](docs/evidence/scenario-effects-v1.md#not-applied-and-why)) |
 | 10b-2 company accounts | book value, revenue and profit (#375) | yearly lines, bonds |
 | 10b-3 freight and loads | the map's freight (#379), cargo on trains (#381), several trains (#383) | passengers, mail and troops; average speed; double track |
 | 10b-4 territories | rights to build and run, loads by territory (#385) | track by territory; other companies' rights |

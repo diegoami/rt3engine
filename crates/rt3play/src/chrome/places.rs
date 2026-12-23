@@ -450,7 +450,19 @@ pub(super) fn label(control: Control) -> &'static str {
         | Control::Deal
         | Control::DealNow
         | Control::Engine(_)
+        | Control::NewsRow(_)
+        | Control::NewsStatus
+        | Control::Answer(_)
         | Control::AskRights(_) => "",
+        Control::News => "News",
+        Control::CloseNews => "Close",
+        Control::NewsScroll(by) => {
+            if by < 0 {
+                "^"
+            } else {
+                "v"
+            }
+        }
         Control::MoreEngines => "More",
     }
 }
@@ -695,6 +707,17 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::MoreEngines => ("More locomotives", "Show the others on sale."),
         Control::Expand(true) => ("Expand this list", "Show more rows."),
         Control::Expand(false) => ("Reduce this list", "Back to its normal size."),
+        Control::News => (
+            "Read the news again",
+            "What the map has told and asked you, and how the game stands.",
+        ),
+        Control::NewsRow(_) | Control::NewsStatus => ("Read this", "Nothing is changed by it."),
+        Control::NewsScroll(_) => ("Read on", "More of this text. The wheel does it too."),
+        Control::CloseNews => ("Close", "Go on. News has it, to be read again."),
+        Control::Answer(_) => (
+            "Give this answer",
+            "It is done at once and cannot be taken back. The clock waits until you answer.",
+        ),
         Control::Scroll(_) => ("Scroll the list", "One row at a time."),
         Control::Map(by) => match by {
             MapMove::In => ("Zoom in", "This map only: the world's view stays."),

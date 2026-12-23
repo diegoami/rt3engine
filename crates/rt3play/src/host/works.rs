@@ -81,7 +81,10 @@ impl SessionHost {
             return;
         };
         let built = self.session.built_industries();
-        if self.dealing.read_for == Some(built.len()) {
+        // An event of the map can put some up too.
+        let buildings = self.session.freight();
+        let key = buildings.map_or(0, |freight| freight.map().buildings.len());
+        if self.dealing.read_for == Some(key) {
             return;
         }
         let spot = |one: IndustryView| {
@@ -98,7 +101,7 @@ impl SessionHost {
         };
         let spots = self.session.industries().into_iter().filter_map(spot);
         self.dealing.spots = spots.collect();
-        self.dealing.read_for = Some(built.len());
+        self.dealing.read_for = Some(key);
     }
 
     /// The map's own industries as the scene draws them, each with its model's
@@ -280,8 +283,8 @@ impl SessionHost {
             .map(|one| IndustryRow {
                 kind: one.name.clone(),
                 label: one.label.clone(),
-                price: paid.then(|| money(one.cost as f64)),
-                payable: !paid || one.cost as f64 <= cash,
+                price: paid.then(|| money(self.session.industry_cost(one) as f64)),
+                payable: !paid || self.session.industry_cost(one) as f64 <= cash,
                 trade: trade(&self.session.recipe_of(&one.name)),
             })
             .collect()
@@ -498,7 +501,10 @@ impl SessionHost {
             lines,
             notice,
             next,
-            cost: self.session.prices().map(|_| money(one.cost as f64)),
+            cost: self
+                .session
+                .prices()
+                .map(|_| money(self.session.industry_cost(one) as f64)),
             hint: None,
             note: Vec::new(),
         })

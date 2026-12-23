@@ -148,8 +148,10 @@ opening they do not.
   distances fit the 930 buildings of two original openings.
 - **A direction** is drawn from a disc in place of a sine and cosine.
 - **Effects are 1:** the scenario's percentages by cargo, territory and company
-  (`0x00436590`), and with them what events do to prices and output.
-- **The economic state** stays what the map says. The original changes it in play.
+  (`0x00436590`), and with them what events do to prices and output. New games have what events do since
+  #397 ([scenario-effects-v1.md](scenario-effects-v1.md)).
+- **The economic state** stays what the map says in older games and in sandboxes. In new games with costs it
+  changes in play, as in the original (#397).
 - **Not modelled:** towns that grow, shrink or lose buildings after the opening. The ten months
   of demand for a building put up during the game are as read, not checked.
 - **The start year** is the map record's third year word, as elsewhere in the

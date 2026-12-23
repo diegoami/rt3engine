@@ -102,6 +102,7 @@ impl Freight {
                 out.push('\n');
             }
         }
+        self.write_outside(&mut out);
         for stop in &self.stops.list {
             let _ = write!(
                 out,
@@ -190,6 +191,10 @@ impl Freight {
                 fields: line.split(' '),
                 line: number + 1,
             };
+            if let Some(read) = freight.read_outside(line) {
+                read?;
+                continue;
+            }
             match parts.next()? {
                 "clock" => {
                     freight.quarter = parts.number()?;
@@ -306,7 +311,8 @@ impl Freight {
                 _ => return Err(parts.wrong("an unknown entry")),
             }
         }
-        if !(clock && random && cargo == cargoes && cell == cells) {
+        let whole = freight.outside_fits();
+        if !(whole && clock && random && cargo == cargoes && cell == cells) {
             return Err(FreightError("the state is cut short".to_owned()));
         }
         (freight.map.buildings, freight.map.opening) = (buildings, opening);

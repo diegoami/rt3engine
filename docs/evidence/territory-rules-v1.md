@@ -63,8 +63,8 @@ rules' facts. *Go West!* and every older game build anywhere, and replay to thei
   this year and since the start; `CompanyHasAccess`; `TerritoryToTerritory` and
   `TerritoryToCity`, by the company and by anyone.
 - **Effects.** Of what events do beyond medals and variables, the right to a territory is
-  the one that is applied. Cash, prices, production, buildings, earthquakes, news and the
-  answers of choices are still not.
+  the one that was applied here. The others, and the answers of choices, came with #397
+  ([scenario-effects-v1.md](scenario-effects-v1.md)).
 - **Digest.** The map's territories at the boot; the rights held, the counters, and the
   territory each train last stopped in.
 
@@ -72,14 +72,15 @@ rules' facts. *Go West!* and every older game build anywhere, and replay to thei
 
 - **In a sandbox** the rights are still asked for and cost nothing. The original asks for
   them there too, but for track only.
-- Effects of events on the price are 1.
+- Effects of events on the price were 1; they are applied since #397.
 - A station's own track is asked about like any other, piece by piece.
 - A path is refused whole. The original lays it as far as the border.
-- An event's right holds once the moment it fired in is over, not for the next event of the
-  same moment.
-- **A right that only a choice would give back is not taken.** *Coast to Coast* closes three
-  countries at the founding and opens them by its choices, which are not applied yet; it
-  could not be won. *War Effort*'s three depots stay open for the same reason.
+- In games of before #397 an event's right holds once the moment it fired in is over, not for the next
+  event of the same moment.
+- **A right that only a choice would give back is not taken** in games of before #397. *Coast to Coast* closes three
+  countries at the founding and opens them by its choices, which were not applied; it
+  could not be won. *War Effort*'s three depots stayed open for the same reason. Now they are closed
+  until the answer.
 - A train that runs when an event closes a country runs on; new stops through it are
   refused. The original's train finds no way. No offered map does this in play.
 - The company is the only one, so what anybody hauled is what it hauled.

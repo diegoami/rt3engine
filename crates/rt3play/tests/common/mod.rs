@@ -307,6 +307,20 @@ impl Window {
         self.click((x as f32, y as f32), t_ms)
     }
 
+    /// Reads what the map says until nothing is open any more: closes each sheet, with
+    /// the first answer to a question.
+    pub fn read_on(&mut self, t_ms: u64) {
+        while self.chrome.news_sheet().is_some() {
+            let asks = self.chrome.rect_of(Control::Answer(0)).is_some();
+            let done = if asks {
+                Control::Answer(0)
+            } else {
+                Control::CloseNews
+            };
+            self.click_control(done, t_ms);
+        }
+    }
+
     /// The window's pause key, which the window answers itself.
     pub fn pause_key(&mut self, t_ms: u64) {
         self.clock.toggle(t_ms);
@@ -392,6 +406,7 @@ impl Installed {
         .expect("the pair opens")
         .with_projection(Projection::ThreeD)
         .with_skin(skin);
+        chrome.set_asked(host.goal().is_some());
         chrome.show_map(host.terrain(), &host.objective_towns());
         chrome.show_borders(host.borders());
         let clock = SessionClock::new(500, true);

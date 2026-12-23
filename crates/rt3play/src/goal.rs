@@ -235,6 +235,8 @@ pub fn goal(session: &Session) -> Option<Goal> {
             continue;
         }
         let mut standing = session.standing(verdict);
+        // What an answer to one of the map's questions has shut is no goal any more.
+        standing.retain(|one| one.direct || !session.is_shut(one.event));
         let asked = lines(&standing);
         let when = standing
             .iter()
@@ -244,7 +246,10 @@ pub fn goal(session: &Session) -> Option<Goal> {
         let direct: Vec<Standing> = standing.iter().filter(|one| one.direct).cloned().collect();
         standing.retain(|one| one.direct || leads_there(one, &direct));
         let mut sums: Vec<Sum> = Vec::new();
-        for sum in standing.iter().filter_map(|one| sum(one, session)) {
+        for sum in standing.iter().filter_map(|one| {
+            let counts = one.direct || session.has_events() && sets_what_is_asked(one, &direct);
+            sum(one, session, counts)
+        }) {
             // The same amount can be asked by several events.
             if sums.iter().all(|other| other.step != sum.step) {
                 sums.push(sum);
@@ -448,7 +453,22 @@ fn leads_there(one: &Standing, asked: &[Standing]) -> bool {
     })
 }
 
-fn sum(one: &Standing, session: &Session) -> Option<Sum> {
+/// Whether the event of a condition changes a variable a medal asks for itself.
+fn sets_what_is_asked(one: &Standing, asked: &[Standing]) -> bool {
+    let mut effects = one.event.effects.iter().flat_map(|list| &list.effects);
+    effects.any(|effect| {
+        let Action::Variable(owner, number) = effect.action else {
+            return false;
+        };
+        let variable = Measure::Variable(owner, number);
+        asked
+            .iter()
+            .any(|medal| medal.condition.measure == variable)
+    })
+}
+
+/// `counts` says whether an amount of money is the medal's own to ask.
+fn sum(one: &Standing, session: &Session, counts: bool) -> Option<Sum> {
     let own = one.subject.and_then(|subject| subject.territory);
     let land = |id: Option<i32>| -> Option<String> {
         let name = &session.territories()?.get(id?)?.name;
@@ -542,7 +562,7 @@ fn sum(one: &Standing, session: &Session) -> Option<Sum> {
             haul: None,
             what: What::Towns(target),
         },
-        _ if !one.direct => return None,
+        _ if !counts => return None,
         Measure::CompanyBookValue => money("book value", What::BookValue(target)),
         Measure::CompanyCash => money("company cash", What::Cash(target)),
         Measure::CompanyRevenue(_) => money("revenue", What::Revenue(target)),

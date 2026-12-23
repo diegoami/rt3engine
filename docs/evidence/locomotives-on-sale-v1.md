@@ -71,7 +71,7 @@ What is on sale and can run here, at the start:
 | *Pacific NW* 1930 | *Atlantic*, *H10*, *Northern*, *Pacific*, *Shay* |
 | *Italy* 1946 | *Class 01*, *Kriegslok*, *Mallard* |
 | *Eastern China* 1953 | *Class 01*, *Class A1*, *H10*: an event of the founding takes diesels and electrics off |
-| *South East Australia* 1950 | none: its list allows no type, and a choice gives all steam or all diesel ones. Choices are not applied yet, so the window has the nearest, a *GP7* |
+| *South East Australia* 1950 | none: its list allows no type, and a choice at the founding gives all steam or all diesel ones (applied since #397; before, the window had the nearest, a *GP7*) |
 
 ## What track costs here
 
@@ -132,10 +132,10 @@ pinned. The types, the map's permission and the trees are in the boot digest.
 
 - `BuyTrain` is refused with `NotOnSale`, or `NoElectricTrack`.
 - The books keep what a train and each line were **paid**, and `RemoveLastBuild` gives back that sum.
-- **Beside industry** (#393): both are on in a new game. An industry's price takes no effect of an event.
+- **Beside industry** (#393): both are on in a new game. An industry's price takes the effects of events since #397.
 - **Events** change what is on sale and what track, grading, bridges and locomotives cost,
   added up for the game and for the company and then multiplied (`0x00436590`,
-  `0x00436710`). Those of a choice are not applied, as before. *Eastern Canada* makes track 15 % dearer at each New Year from 1906.
+  `0x00436710`). Those of a choice are applied since #397. *Eastern Canada* makes track 15 % dearer at each New Year from 1906.
 - **Route** weighs each step by about its price in place of its grade, and takes the cheapest of
   the ways it finds. For the search a step's price is rough: rails are not smoothed, and a crossing is its
   decks alone. *St. Louis* to *Cleveland*, 38,247 units, takes 0.2 s, *Rome* to *Palermo* 0.4 s,
@@ -169,8 +169,8 @@ cab-forward engine.) It is a matter of drawing alone, and no golden frame has su
   units, its price spread over 20 years, among those the cash pays for.
 - **Electric types are not offered**: there is no electric track. The original lists them and
   says at the dispatch that the track has no wire. If nothing else is on sale, the nearest is offered.
-- An event's effect that lasts for a time is not applied. No scenario has one of these outside a choice.
-- Events on stations' cost, maintenance, speed and power are not applied.
+- Effects that last for a time, and those on stations' cost, maintenance and speed, came with #397
+  ([scenario-effects-v1.md](scenario-effects-v1.md)). Those on power are not applied.
 - The *Consolidation*'s two length points are stored the other way round and are put in order.
 
 ## Checks

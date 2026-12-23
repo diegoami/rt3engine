@@ -170,6 +170,8 @@ fn a_locomotive_is_chosen_by_mouse_and_bought_at_the_price_shown() {
 fn one_that_cannot_be_paid_says_so_and_a_new_one_is_announced() {
     let mut window = over(game(16_000.0));
     window.click_control(Control::Start, 50);
+    settle(&mut window, 52);
+    window.read_on(54);
     window.click_control(Control::Tool(Tool::Train), 1_000);
     settle(&mut window, 1_050);
     assert_eq!(chosen(&window).title, "Kind4 2-2-0", "the one it can pay");
@@ -240,7 +242,8 @@ fn dump(window: &mut Window, name: &str) {
 
 #[test]
 fn the_window_sells_the_locomotives_of_the_year_of_each_scenario() {
-    for (map, first, count) in [("Germantown", "Norris 4-2-0", 2), ("Pacific NW", "", 5)] {
+    // The first answer to *Germantown*'s question brings a third one early (#397).
+    for (map, first, count) in [("Germantown", "Norris 4-2-0", 3), ("Pacific NW", "", 5)] {
         let dir = Dir::new(&map.replace(' ', "-"));
         let size = (WIDTH, HEIGHT);
         let Some(mut window) = Installed::open_map(&dir.0, map, size, true) else {
@@ -249,7 +252,11 @@ fn the_window_sells_the_locomotives_of_the_year_of_each_scenario() {
         };
         if window.chrome.rect_of(Control::Start).is_some() {
             window.click_control(Control::Start, 50);
+            settle(&mut window, 52);
+            window.read_on(54);
         }
+        settle(&mut window, 60);
+        window.read_on(70);
         window.click_control(Control::Tool(Tool::Train), 100);
         settle(&mut window, 150);
         let engines = window.host.railway().engines;
@@ -289,6 +296,8 @@ fn a_draft_over_a_slope_costs_what_it_says() {
         return;
     };
     window.click_control(Control::Start, 50);
+    settle(&mut window, 52);
+    window.read_on(54);
     let session = window.host.session();
     // Two stations with a slope between them, by what the session allows.
     let world = session.track_world();
@@ -381,6 +390,8 @@ fn a_later_locomotive_runs_with_its_own_model() {
         return;
     };
     window.click_control(Control::Start, 50);
+    settle(&mut window, 52);
+    window.read_on(54);
     let site = |window: &Window, town: &str| {
         let session = window.host.session();
         let places = session.places().iter();
