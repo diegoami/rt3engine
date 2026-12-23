@@ -1,0 +1,120 @@
+//! What the scripted player does with bonds, shares and its own money (#403), by one
+//! declared rule that knows nothing of a single scenario:
+//!
+//! - **Borrow** one bond a month where the best line or train it cannot pay for would
+//!   bring twice the bond's interest a year on what it costs, while the company's cash is
+//!   not overdrawn and more than five years are left.
+//! - **Repay** the dearest bond when nothing was found to build and three times its sum
+//!   is there.
+//! - **Dividend:** as the company was founded. Where the goal asks for the player's own
+//!   worth, half of last year's profit, looked at each January.
+//! - **Its own money** goes into shares of the company, with cash alone: it never borrows
+//!   for them. (Tried once: buying on margin all it could took *Texas Tea*'s player to $15M
+//!   in three years and to a debt of $2M in six, as the broker sold and the price fell.)
+//! - **Buy back** a block of shares a quarter with money no line wants, where the goal
+//!   asks for the player's own worth.
+//! - Where the goal asks for the company's cash and it is not there, neither of the last two
+//!   takes any of it in the last five years.
+//!
+//! It issues no shares and never goes bankrupt.
+
+use engine::money::Deal;
+use engine::session::SessionOrder;
+use rt3_kit::companies::BOND;
+
+use super::Player;
+use crate::goal::{Goal, Want, What};
+
+/// How many times its interest a bond should bring.
+const WORTH_BORROWING: f64 = 2.0;
+/// The most purchases of shares in a month.
+const LOTS_A_MONTH: usize = 20;
+
+impl Player {
+    /// What the company has to pay in a year beside its upkeep.
+    pub(super) fn dues(&self) -> f64 {
+        let Some(books) = self.session.books() else {
+            return 0.0;
+        };
+        f64::from(books.yearly_overhead + books.chairman_salary)
+            + books.debt() * books.mean_bond_rate()
+            + f64::from(books.shares) * f64::from(books.dividend_rate)
+    }
+
+    fn deal(&mut self, deal: Deal) -> bool {
+        self.order(SessionOrder::Deal(deal)).is_ok()
+    }
+
+    /// Borrows for a line it cannot pay for, where that is worth it.
+    pub(super) fn borrow(&mut self, left: f64) {
+        if left < 5.0 || self.cash() < 0.0 {
+            return;
+        }
+        let Ok(bond) = self.session.quote(Deal::IssueBond) else {
+            return;
+        };
+        let have = self.spare();
+        let with = have + (bond.sum - bond.fee) as f64;
+        let best = self
+            .plans(with, None, None)
+            .into_iter()
+            .map(|plan| (plan.net / plan.cost, plan.cost))
+            .max_by(|a, b| a.0.total_cmp(&b.0));
+        let Some((gain, cost)) = best else {
+            return;
+        };
+        if cost > have && gain > WORTH_BORROWING * bond.rate && self.deal(Deal::IssueBond) {
+            let (sum, rate) = (BOND / 1_000, bond.rate * 100.0);
+            self.note(format!("borrowed ${sum}K at {rate:.0} %"));
+        }
+    }
+
+    /// The rest of the rule, once a month, after what was built. `keep` dollars are kept
+    /// for the goal, and `idle` says that nothing was found to build.
+    pub(super) fn look_after_the_money(&mut self, goal: &Goal, left: f64, keep: f64, idle: bool) {
+        let Some(books) = self.session.books() else {
+            return;
+        };
+        let asks = |want: &Want| matches!(want.what, What::NetWorth(_));
+        let worth = goal.wants.iter().any(asks);
+        let short = |want: &Want| matches!(want.what, What::Cash(_)) && !want.done;
+        let saving = left < 5.0 && goal.wants.iter().any(short);
+        let month = self.session.month();
+        let spare = self.spare() - keep;
+        if idle && !books.bonds.is_empty() && spare > 3.0 * f64::from(BOND) {
+            let bonds = books.bonds.iter().enumerate();
+            let dearest = bonds.max_by(|a, b| a.1.rate.total_cmp(&b.1.rate));
+            if let Some((index, bond)) = dearest {
+                if self.deal(Deal::RepayBond(index)) {
+                    self.note(format!("repaid ${}K", bond.principal / 1_000));
+                }
+            }
+        }
+        if worth && month.is_multiple_of(12) {
+            let profit = books.profit(1).unwrap_or(0.0).max(0.0);
+            let half = (profit / 2.0 / f64::from(books.shares) * 100.0) as u32;
+            let most = self.session.most_dividend().unwrap_or(0);
+            let new = if saving { 0 } else { half.min(most) };
+            let now = (f64::from(books.dividend_rate) * 100.0).round() as u32;
+            // The founder's stands until there is a year to go by.
+            if month > 0 && new != now && self.deal(Deal::SetDividend(new)) {
+                self.note(format!("set the dividend to {new} cents"));
+            }
+        }
+        if worth && idle && !saving && month.is_multiple_of(3) && left > 0.5 {
+            let price = self.session.quote(Deal::BuyBackShares);
+            let price = price.map_or(f64::INFINITY, |quote| (quote.sum + quote.fee) as f64);
+            if price < 0.5 * spare && self.deal(Deal::BuyBackShares) {
+                self.note("the company bought shares back".to_string());
+            }
+        }
+        for _ in 0..LOTS_A_MONTH {
+            let lot = self.session.lot_to_buy();
+            let quote = self.session.quote(Deal::BuyShares(lot));
+            let paid = quote.is_ok_and(|quote| !quote.margin && quote.left >= 0);
+            if !paid || !self.deal(Deal::BuyShares(lot)) {
+                break;
+            }
+        }
+    }
+}

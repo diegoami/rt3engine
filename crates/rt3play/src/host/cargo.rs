@@ -1,7 +1,7 @@
 //! What the window says of passengers, mail and troops, of what a train takes on, and
 //! of what the cargo brought by the year (#399).
 
-use engine::carriage::{CargoChoice, CargoLine, Travellers};
+use engine::carriage::{CargoChoice, CargoLine, Takings, Travellers};
 use engine::session::BuiltStation;
 
 use super::{money, short_label, SessionHost};
@@ -90,11 +90,26 @@ impl SessionHost {
         let row = |head: bool, name: String, lines: &[&CargoLine]| LedgerRow {
             head,
             name,
-            loads: format!("{:.1}", lines.iter().map(|line| line.loads).sum::<f64>()),
-            dollars: money(lines.iter().map(|line| line.dollars).sum()),
+            // The sum of nothing is less than nothing by its sign.
+            loads: format!(
+                "{:.1}",
+                lines.iter().map(|line| line.loads).sum::<f64>() + 0.0
+            ),
+            dollars: money(lines.iter().map(|line| line.dollars).sum::<f64>() + 0.0),
         };
         let mut rows = Vec::new();
-        for year in self.session.takings() {
+        let mut takings = self.session.takings();
+        if let (Some(books), Some(now)) = (self.session.books(), now) {
+            // The books have the years in which no train brought anything too.
+            for year in i32::from(books.founded_year).max(now - 10)..=now {
+                if takings.iter().all(|one| one.year != year) {
+                    let lines = Vec::new();
+                    takings.push(Takings { year, lines });
+                }
+            }
+            takings.sort_by_key(|one| std::cmp::Reverse(one.year));
+        }
+        for year in takings {
             let all: Vec<&CargoLine> = year.lines.iter().collect();
             let name = if Some(year.year) == now {
                 format!("{} so far: loads, paid", year.year)
@@ -111,6 +126,14 @@ impl SessionHost {
                 rows.push(row(false, "All goods".to_string(), &goods));
             }
             rows.extend(goods.iter().map(one));
+            let ago = now.and_then(|now| usize::try_from(now - year.year).ok());
+            let books = ago.map_or_else(Vec::new, |ago| self.book_rows(ago));
+            rows.extend(books.into_iter().map(|(name, sum)| LedgerRow {
+                head: false,
+                name,
+                loads: String::new(),
+                dollars: money(sum),
+            }));
         }
         if rows.is_empty() {
             rows.push(LedgerRow {

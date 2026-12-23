@@ -33,6 +33,7 @@ pub mod effects;
 pub mod freight;
 pub mod industry;
 pub mod market;
+pub mod money;
 pub mod movement;
 pub mod orders;
 pub mod pieces;

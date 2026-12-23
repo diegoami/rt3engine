@@ -38,7 +38,7 @@ games made before.** So is a *Planet* in every year.
 | a locomotive's price | per type; Planet $10,000 | **read**: the word at offset 63 of its `.lco`, as a float. The original's buy screen shows Planet at `$10K` (capture 46), and the recorded play's cash falls by $40K at a purchase in 1840, the value of both the American and the Norris |
 | a locomotive's upkeep | per type; Planet $6,000 a year | **read**: the word at offset 75, likewise; the same screen shows `$6K` |
 | upkeep of track and stations | 5% a year of what they cost | **original's text**: `RT3.lng` 1306 and 1307 ("normally runs 5% per year") |
-| starting cash | $2,720,000 | **declared**: what *Go West!* on Easy shows once the company is founded with all the investment offered (captures 69, 70) |
+| starting cash | $2,720,000 | **declared**: what *Go West!* on Easy shows once the company is founded with all the investment offered (captures 69, 70). Since #403 a new game with costs of another map starts with what its own founding gives ([money-and-shares-v1.md](money-and-shares-v1.md#founding)) |
 | single track | $70 a world unit | **declared estimate**, below |
 | a bridge, in place of the track | wood $150, suspension $601 a unit of water | **read**: the original's $5,000 and $20,000 a piece ([bridges-v1.md](bridges-v1.md)); not in games made before 2026-12-23 |
 | what a car earns, in *Go West!* and in games made before 2026-12-23 | $20 a world unit | **declared for play**. Elsewhere the goods are paid for ([train-cargo-v1.md](train-cargo-v1.md)) |

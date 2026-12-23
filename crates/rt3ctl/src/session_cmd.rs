@@ -24,6 +24,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use engine::carriage::CargoChoice;
+use engine::money::Deal;
 use engine::session::{
     Refusal as OrderRefusal, SavedPositionBasis, Session, SessionOrder, SESSION_VERSION,
 };
@@ -69,7 +70,7 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 21] = [
+const BOOT_FIELDS: [&str; 22] = [
     "save",
     "save_sha256",
     "map",
@@ -84,6 +85,7 @@ const BOOT_FIELDS: [&str; 21] = [
     "market",
     "events",
     "express",
+    "money",
     "months",
     "seed",
     "stations",
@@ -198,6 +200,8 @@ pub enum Refusal {
     AccessRefused(String),
     /// The engine refused an order for an industry.
     IndustryRefused(String),
+    /// The engine refused a deal with bonds or shares.
+    MoneyRefused(String),
     /// A choice of the map is open, or its answer was refused.
     ChoiceRefused(String),
     /// The engine refused a `BuildStation`.
@@ -225,6 +229,7 @@ impl fmt::Display for Refusal {
             Refusal::CargoRefused(detail) => ("CargoRefused", detail),
             Refusal::AccessRefused(detail) => ("AccessRefused", detail),
             Refusal::IndustryRefused(detail) => ("IndustryRefused", detail),
+            Refusal::MoneyRefused(detail) => ("MoneyRefused", detail),
             Refusal::ChoiceRefused(detail) => ("ChoiceRefused", detail),
             Refusal::StationRefused(detail) => ("StationRefused", detail),
             Refusal::Failed(detail) => return f.write_str(detail),
@@ -626,7 +631,7 @@ enum BootSource {
     /// prices and buys the locomotives of the date. With `events` it is told the
     /// map's news, asked its choices, and changed by what its events do. With
     /// `express` passengers, mail and troops travel, and a train can be told what to
-    /// take on.
+    /// take on. With `money` the company has bonds and shares and the player a purse.
     Map {
         name: String,
         sha256: String,
@@ -640,6 +645,7 @@ enum BootSource {
         market: bool,
         events: bool,
         express: bool,
+        money: bool,
     },
 }
 
@@ -724,6 +730,7 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
             market,
             events,
             express,
+            money,
         } => {
             value["boot"]["map"] = json!(name);
             value["boot"]["map_sha256"] = json!(sha256);
@@ -766,6 +773,10 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
             // Absent where trains carry goods alone.
             if *express {
                 value["boot"]["express"] = json!(engine::carriage::EXPRESS_VERSION);
+            }
+            // Absent where nothing is borrowed and nobody owns the company.
+            if *money {
+                value["boot"]["money"] = json!(engine::money::MONEY_VERSION);
             }
         }
     }
@@ -951,11 +962,12 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 "market",
                 "events",
                 "express",
+                "money",
             ];
             if map_only.iter().any(|field| boot.contains_key(*field)) {
                 return Err(corrupt(format!(
                     "{what} has a map digest, costs, rules, bridges, freight, trains, \
-                     territories, industry, a market, events or express and no map"
+                     territories, industry, a market, events, express or money and no map"
                 )));
             }
             BootSource::Save {
@@ -1013,6 +1025,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 events: versioned("events", u64::from(engine::effects::EVENTS_VERSION))?.is_some(),
                 express: versioned("express", u64::from(engine::carriage::EXPRESS_VERSION))?
                     .is_some(),
+                money: versioned("money", u64::from(engine::money::MONEY_VERSION))?.is_some(),
             }
         }
         _ => {
@@ -1148,6 +1161,16 @@ fn order_json(order: &SessionOrder) -> Value {
             };
             json!({"choose-cargo": {"cargo": cargo, "station": station, "train": train}})
         }
+        SessionOrder::Deal(deal) => match deal {
+            Deal::IssueBond => json!({"issue-bond": {}}),
+            Deal::RepayBond(bond) => json!({"repay-bond": {"bond": bond}}),
+            Deal::IssueShares => json!({"issue-shares": {}}),
+            Deal::BuyBackShares => json!({"buy-back-shares": {}}),
+            Deal::SetDividend(cents) => json!({"set-dividend": {"cents": cents}}),
+            Deal::Bankruptcy => json!({"declare-bankruptcy": {}}),
+            Deal::BuyShares(shares) => json!({"buy-shares": {"shares": shares}}),
+            Deal::SellShares(shares) => json!({"sell-shares": {"shares": shares}}),
+        },
         SessionOrder::BuyAccess { territory } => {
             json!({"buy-access": {"territory": territory}})
         }
@@ -1425,6 +1448,39 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                     None => CargoChoice::Named(strings(cargo, "cargo")?),
                 },
             })
+        }
+        "issue-bond" | "issue-shares" | "buy-back-shares" | "declare-bankruptcy" => {
+            members(fields, &[], name)?;
+            Ok(SessionOrder::Deal(match name.as_str() {
+                "issue-bond" => Deal::IssueBond,
+                "issue-shares" => Deal::IssueShares,
+                "buy-back-shares" => Deal::BuyBackShares,
+                _ => Deal::Bankruptcy,
+            }))
+        }
+        "repay-bond" => {
+            let [bond] = members(fields, &["bond"], name)?[..] else {
+                unreachable!("one member")
+            };
+            Ok(SessionOrder::Deal(Deal::RepayBond(whole(bond, "bond")?)))
+        }
+        "set-dividend" => {
+            let [cents] = members(fields, &["cents"], name)?[..] else {
+                unreachable!("one member")
+            };
+            Ok(SessionOrder::Deal(Deal::SetDividend(whole(
+                cents, "cents",
+            )?)))
+        }
+        "buy-shares" | "sell-shares" => {
+            let [shares] = members(fields, &["shares"], name)?[..] else {
+                unreachable!("one member")
+            };
+            let shares = whole(shares, "shares")?;
+            Ok(SessionOrder::Deal(match name.as_str() {
+                "buy-shares" => Deal::BuyShares(shares),
+                _ => Deal::SellShares(shares),
+            }))
         }
         "buy-access" => {
             let [territory] = members(fields, &["territory"], name)?[..] else {
@@ -1883,6 +1939,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
             market,
             events,
             express,
+            money,
         } => {
             let bytes = read_map(&root, name)?;
             let digest = digest_hex(&bytes);
@@ -1909,6 +1966,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
                     market: *market,
                     events: *events,
                     express: *express,
+                    money: *money,
                 },
             )
             .map_err(|failure| match failure {
@@ -1969,6 +2027,21 @@ fn summary(session: &Session) -> Value {
             "event": asked.event.id,
             "text": text(&asked.event.text),
             "answers": answers.map(|answer| text(answer)).collect::<Vec<_>>(),
+        });
+    }
+    // What the company's shares are worth, and the player.
+    if let (Some(price), Some(purse), Some(rating)) = (
+        session.share_price(),
+        session.purse(),
+        session.credit_rating(),
+    ) {
+        value["money"] = json!({
+            "share_price": price,
+            "credit_rating": rating,
+            "debt": session.assets().bonds,
+            "shares": purse.shares,
+            "cash": purse.cash,
+            "net_worth": purse.net_worth(price),
         });
     }
     // What its events did that this version has nothing for, and how often.
@@ -2160,6 +2233,8 @@ fn new_map_game(
             market: whole,
             events: whole,
             express: whole,
+            // Nothing costs anything in a sandbox.
+            money: whole && costs,
         },
         inputs: BootInputs {
             months,
@@ -2302,6 +2377,9 @@ fn order_refusal(refusal: OrderRefusal) -> Refusal {
         OrderRefusal::Cargo(refusal) => Refusal::CargoRefused(format!("{refusal:?}")),
         OrderRefusal::Industry(refusal) => {
             Refusal::IndustryRefused(format!("{}: {refusal:?}", refusal.name()))
+        }
+        OrderRefusal::Money(refusal) => {
+            Refusal::MoneyRefused(format!("{}: {refusal:?}", refusal.name()))
         }
         OrderRefusal::Choice(refusal) => {
             Refusal::ChoiceRefused(format!("{}: {refusal:?}", refusal.name()))
@@ -3183,6 +3261,14 @@ mod tests {
                 cargo: CargoChoice::Goods,
             },
             SessionOrder::BuyAccess { territory: 2 },
+            SessionOrder::Deal(Deal::IssueBond),
+            SessionOrder::Deal(Deal::RepayBond(3)),
+            SessionOrder::Deal(Deal::IssueShares),
+            SessionOrder::Deal(Deal::BuyBackShares),
+            SessionOrder::Deal(Deal::SetDividend(125)),
+            SessionOrder::Deal(Deal::Bankruptcy),
+            SessionOrder::Deal(Deal::BuyShares(2_000)),
+            SessionOrder::Deal(Deal::SellShares(1_000)),
             SessionOrder::BuyIndustry { works: 41 },
             SessionOrder::SellIndustry { works: 41 },
             SessionOrder::AnswerChoice {
@@ -3387,6 +3473,19 @@ mod tests {
             (
                 SessionOrder::BuyAccess { territory: 2 },
                 r#"{"buy-access":{"territory":2}}"#,
+            ),
+            (SessionOrder::Deal(Deal::IssueBond), r#"{"issue-bond":{}}"#),
+            (
+                SessionOrder::Deal(Deal::RepayBond(3)),
+                r#"{"repay-bond":{"bond":3}}"#,
+            ),
+            (
+                SessionOrder::Deal(Deal::SetDividend(125)),
+                r#"{"set-dividend":{"cents":125}}"#,
+            ),
+            (
+                SessionOrder::Deal(Deal::BuyShares(2_000)),
+                r#"{"buy-shares":{"shares":2000}}"#,
             ),
             (
                 SessionOrder::BuyIndustry { works: 41 },

@@ -29,6 +29,7 @@
 //! installation supplies them ([`crate::skin`]); without one the same
 //! layout is drawn plainly.
 
+mod bank;
 mod cargo;
 mod news;
 mod paint;
@@ -39,11 +40,12 @@ use std::rc::Rc;
 
 use client_core::scene::{TerrainLayer, CELL_UNITS};
 use client_core::{Tool, WorldPoint};
+use engine::money::Deal;
 use raster2d::Rgb;
 
 use crate::clock::{SessionClock, Speed};
 use crate::host::SessionHost;
-use crate::railway::{CargoSheet, Railway, RightsView};
+use crate::railway::{BankPage, CargoSheet, Railway, RightsView};
 use crate::skin::{Board, Face, Skin};
 use crate::{PointerState, Poll, Projection};
 pub use news::{DeskShown, Sheet};
@@ -291,6 +293,16 @@ pub enum Control {
     CargoScroll(i32),
     /// Scrolls the table of cargo over the pane.
     TableScroll(i32),
+    /// Opens the company's money or the player's, from the strip; turns to another page of
+    /// it, closes it, and scrolls its buttons.
+    Bank(BankPage),
+    TurnTo(BankPage),
+    CloseBank,
+    BankScroll(i32),
+    /// Asks about a deal with bonds or shares, makes it, or closes the question.
+    AskDeal(Deal),
+    MakeDeal,
+    LeaveAsking,
     /// Opens the list of the map's news, or one thing of it by its number, or how
     /// the game stands.
     News,
@@ -349,8 +361,25 @@ impl Control {
                 | Control::Dispatch
         ) {
             chrome.open_cargo(None);
+            chrome.open_bank(None);
         }
         match self {
+            Control::Bank(page) | Control::TurnTo(page) => {
+                chrome.open_cargo(None);
+                chrome.open_bank(Some(page));
+            }
+            Control::CloseBank => chrome.open_bank(None),
+            Control::BankScroll(by) => chrome.scroll_bank(by),
+            Control::AskDeal(deal) => chrome.ask_deal(Some(deal)),
+            Control::LeaveAsking => chrome.ask_deal(None),
+            Control::MakeDeal => {
+                if let Some(deal) = chrome.sure_deal() {
+                    if host.make_deal(deal).is_ok() {
+                        chrome.announce(crate::host::done(deal), now_ms);
+                    }
+                }
+                chrome.ask_deal(None);
+            }
             Control::Cargo | Control::TakesOn => {
                 if chrome.railway.choice.is_some() {
                     chrome.open_cargo(Some(Control::Cargo));
@@ -358,7 +387,10 @@ impl Control {
                     chrome.announce("Buy the train first: then choose its cargo", now_ms);
                 }
             }
-            Control::Ledger => chrome.open_cargo(Some(Control::Ledger)),
+            Control::Ledger => {
+                chrome.open_bank(None);
+                chrome.open_cargo(Some(Control::Ledger));
+            }
             Control::LeaveCargo => chrome.open_cargo(None),
             Control::TurnChoice(by) => chrome.turn_choice(by),
             Control::CargoScroll(by) => chrome.scroll_cargo(by),
@@ -801,6 +833,7 @@ pub struct Shown {
     engines: Option<usize>,
     news: DeskShown,
     cargo: cargo::CargoDesk,
+    bank: bank::BankDesk,
 }
 
 /// The window's controls, laid out for one window size.
@@ -887,6 +920,8 @@ pub struct Chrome {
     desk: news::Desk,
     /// The choice of a train's cargo, and the ledger.
     cargo: cargo::CargoDesk,
+    /// The company's money and the stock market.
+    bank: bank::BankDesk,
 }
 
 impl Chrome {
@@ -952,6 +987,7 @@ impl Chrome {
             engine_page: None,
             desk: news::Desk::default(),
             cargo: cargo::CargoDesk::default(),
+            bank: bank::BankDesk::default(),
         }
     }
 
@@ -1157,6 +1193,7 @@ impl Chrome {
         placed.extend(self.start());
         placed.extend(self.news_buttons());
         placed.extend(self.cargo_buttons());
+        placed.extend(self.bank_buttons());
         placed.extend(self.go_on());
         placed.extend(self.retire_buttons());
         placed.extend(self.rights_buttons());
@@ -1174,6 +1211,12 @@ impl Chrome {
     fn strip(&self) -> Vec<Placed> {
         let strip = places::STRIP.map(|control| match control {
             Control::Closed(Closed::Ledger) if self.railway.express => Control::Ledger,
+            Control::Closed(Closed::CompanyDetail) if self.railway.money => {
+                Control::Bank(BankPage::Company)
+            }
+            Control::Closed(Closed::Stock) if self.railway.money => {
+                Control::Bank(BankPage::Exchange)
+            }
             other => other,
         });
         let strip = strip.into_iter();
@@ -1226,6 +1269,9 @@ impl Chrome {
             .is_some_and(|rect| rect.contains(x, y))
         {
             let own = self.cargo_buttons().into_iter();
+            Some(own.map(|placed| placed.control).collect())
+        } else if self.bank_rect().is_some_and(|rect| rect.contains(x, y)) {
+            let own = self.bank_buttons().into_iter();
             Some(own.map(|placed| placed.control).collect())
         } else if self.result_rect().is_some_and(|rect| rect.contains(x, y)) {
             Some(vec![Control::Continue])
@@ -1469,6 +1515,7 @@ impl Chrome {
             engines: self.engine_page,
             news: self.news_shown(),
             cargo: self.cargo_desk_shown(),
+            bank: self.bank_shown(),
         }
     }
 
@@ -2238,6 +2285,8 @@ impl Chrome {
             let by = if now.wheel > 0.0 { -2 } else { 2 };
             if over(self.cargo_desk_rect()) {
                 clicks.push(Control::CargoScroll(by));
+            } else if over(self.bank_rect()) {
+                clicks.push(Control::BankScroll(by.signum()));
             } else if over(self.cargo_rect()) {
                 clicks.push(Control::TableScroll(by));
             }

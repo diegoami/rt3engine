@@ -6,6 +6,7 @@
 use std::rc::Rc;
 
 use engine::effects::LeftOut;
+use engine::money::MoneyNews;
 use engine::session::{Said, Session, Voice};
 use rt3_kit::events::kind::{Action, Belongings, Measure, Owner};
 use rt3_kit::events::scenario::{Display, ScenarioEvent};
@@ -265,6 +266,7 @@ pub fn card(said: &Said, session: &Session, skin: Option<&Skin>) -> Card {
     let event = match said.voice {
         Voice::Event(id) => session.event(id),
         Voice::Economy { from, to } => return economy(date, from, to, skin),
+        Voice::Money(news) => return of_money(date, news),
     };
     let Some(event) = event else {
         return Card::default();
@@ -313,6 +315,78 @@ fn economy(date: String, from: usize, to: usize, skin: Option<&Skin>) -> Card {
         date,
         title: Some(title),
         words: format!("{words}\nFreight is made and paid {moved}, and track costs {moved}."),
+        ..Card::default()
+    }
+}
+
+/// What the board, the bank or the broker did (declared wording; the original has a
+/// dialog for each of these).
+fn of_money(date: String, news: MoneyNews) -> Card {
+    let sum = |sum: i64| crate::host::money(sum as f64);
+    let (kind, words) = match news {
+        MoneyNews::DividendCut { cents } => (
+            Kind::Dialog,
+            format!(
+                "Your board finds the company too weak for its dividend, and lowers it to {} a \
+                 share, a year.",
+                crate::host::cents(cents)
+            ),
+        ),
+        MoneyNews::DividendSuspended => (
+            Kind::Dialog,
+            "Your board finds the company too weak to pay a dividend, and stops it. You can set \
+             one again when things go better."
+                .to_string(),
+        ),
+        MoneyNews::Split { into } => (
+            Kind::Dialog,
+            format!(
+                "The shares of your company were dear, and are split: everybody has {into} for \
+                 each one now, and each is worth less by as much. Nobody gains or loses by it."
+            ),
+        ),
+        MoneyNews::BondsDue {
+            count: 1,
+            sum: owed,
+        } => (
+            Kind::Dialog,
+            format!("A bond was due, and your company repaid {}.", sum(owed)),
+        ),
+        MoneyNews::BondsDue { count, sum: owed } => (
+            Kind::Dialog,
+            format!(
+                "{count} bonds were due, and your company repaid {}.",
+                sum(owed)
+            ),
+        ),
+        MoneyNews::Bonus { sum: paid } => (
+            Kind::Message,
+            format!(
+                "A good year: the company pays you {} besides your salary.",
+                sum(paid)
+            ),
+        ),
+        MoneyNews::MarginCall { short } => (
+            Kind::Dialog,
+            format!(
+                "Your broker calls. Your shares are worth too little for what you borrowed: {} is \
+                 missing. Sell shares, or find the money, by the end of next month. After that \
+                 the broker sells them for you.",
+                sum(short)
+            ),
+        ),
+        MoneyNews::SoldByBroker { shares } => (
+            Kind::Dialog,
+            format!(
+                "Your broker sold {} thousand of your shares to get the borrowed money back.",
+                shares / 1_000
+            ),
+        ),
+    };
+    Card {
+        kind,
+        date,
+        words,
         ..Card::default()
     }
 }

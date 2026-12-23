@@ -79,7 +79,7 @@ fn every_offered_scenario_starts_and_says_what_it_cannot_judge() {
                 .into_iter()
                 .filter(|medal| !session.can_judge(Verdict::Won(*medal)))
                 .count();
-            let said = match offer.unjudged {
+            let said = match offer.in_a_sandbox {
                 "" => 0,
                 words if words.contains("Gold") => 1,
                 _ => 2,
@@ -107,7 +107,7 @@ fn every_offered_scenario_starts_and_says_what_it_cannot_judge() {
             assert!(["Haul", "Reach", "Join"].contains(&order), "{goal:?}");
             assert!(!window.host.guide().next.is_empty(), "{}", offer.map);
         }
-        let said = match offer.unjudged {
+        let said = match offer.in_a_sandbox {
             "" => 3,
             words if words.contains("Gold") => 2,
             _ => 1,

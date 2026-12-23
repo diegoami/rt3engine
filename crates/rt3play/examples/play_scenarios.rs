@@ -101,7 +101,8 @@ fn as_json(play: &Play) -> String {
         .map(|year| {
             format!(
                 "{{\"year\":{},\"cash\":{:.0},\"book_value\":{:.0},\"trains\":{},\"stations\":{},\
-                 \"loads\":{:.1},\"revenue\":{:.0},\"express\":{:.0},\"industry\":{:.0},\"costs\":{:.0},\"built\":{:.0}}}",
+                 \"loads\":{:.1},\"revenue\":{:.0},\"express\":{:.0},\"industry\":{:.0},\"costs\":{:.0},\"built\":{:.0},\
+                 \"debt\":{:.0},\"share_price\":{},\"net_worth\":{}}}",
                 year.year,
                 year.cash,
                 year.book_value,
@@ -112,7 +113,10 @@ fn as_json(play: &Play) -> String {
                 year.express,
                 year.industry,
                 year.costs,
-                year.built
+                year.built,
+                year.debt,
+                year.share_price,
+                year.net_worth
             )
         })
         .collect();
@@ -133,7 +137,7 @@ fn as_csv(play: &Play) -> String {
     let thousands = |sum: f64| (sum / 1_000.0).round() as i64;
     let last = play.years.len().saturating_sub(1);
     let line = |(index, year): (usize, &rt3play::player::Year)| {
-        let [cash, book, revenue, express, industry, costs, built] = [
+        let [cash, book, revenue, express, industry, costs, built, debt, worth] = [
             year.cash,
             year.book_value,
             year.revenue,
@@ -141,13 +145,15 @@ fn as_csv(play: &Play) -> String {
             year.industry,
             year.costs,
             year.built,
+            year.debt,
+            year.net_worth as f64,
         ]
         .map(thousands);
         let outcome = play.outcome.describe();
         let outcome = if index == last { outcome.as_str() } else { "" };
         format!(
-            "\"{}\",{},{},{cash},{book},{},{},{:.0},{revenue},{express},{industry},{costs},{built},{outcome}\n",
-            play.map, play.seed, year.year, year.trains, year.stations, year.loads
+            "\"{}\",{},{},{cash},{book},{},{},{:.0},{revenue},{express},{industry},{costs},{built},{debt},{},{worth},{outcome}\n",
+            play.map, play.seed, year.year, year.trains, year.stations, year.loads, year.share_price
         )
     };
     play.years.iter().enumerate().map(line).collect()
@@ -157,12 +163,13 @@ fn as_text(play: &Play, asked: &Asked, seconds: f64) -> String {
     let millions = |sum: f64| format!("{:.2}M", sum / 1e6);
     let last = play.years.last();
     let mut out = format!(
-        "{} seed {}: {}; cash {}, book value {}, {} trains, {} stations, {} orders, {seconds:.0} s\n",
+        "{} seed {}: {}; cash {}, book value {}, own worth {}, {} trains, {} stations, {} orders, {seconds:.0} s\n",
         play.map,
         play.seed,
         play.outcome.describe(),
         last.map_or(String::new(), |year| millions(year.cash)),
         last.map_or(String::new(), |year| millions(year.book_value)),
+        last.map_or(String::new(), |year| millions(year.net_worth as f64)),
         last.map_or(0, |year| year.trains),
         last.map_or(0, |year| year.stations),
         play.orders().len(),
@@ -191,11 +198,11 @@ fn as_text(play: &Play, asked: &Asked, seconds: f64) -> String {
     }
     if asked.years {
         out.push_str(
-            "  year   cash    book  trains stations loads revenue express industry   costs   built\n",
+            "  year   cash    book  trains stations loads revenue express industry   costs   built    debt share   worth\n",
         );
         for year in &play.years {
             out.push_str(&format!(
-                "  {} {:>7} {:>7} {:>5} {:>6} {:>8.1} {:>7} {:>7} {:>7} {:>7} {:>7}\n",
+                "  {} {:>7} {:>7} {:>5} {:>6} {:>8.1} {:>7} {:>7} {:>7} {:>7} {:>7} {:>7} {:>5} {:>7}\n",
                 year.year,
                 millions(year.cash),
                 millions(year.book_value),
@@ -206,7 +213,10 @@ fn as_text(play: &Play, asked: &Asked, seconds: f64) -> String {
                 millions(year.express),
                 millions(year.industry),
                 millions(year.costs),
-                millions(year.built)
+                millions(year.built),
+                millions(year.debt),
+                year.share_price,
+                millions(year.net_worth as f64)
             ));
         }
     }
@@ -318,7 +328,7 @@ fn main() {
     } else {
         if asked.csv {
             println!(
-                "map,seed,year,cash,book_value,trains,stations,loads,revenue,express,industry,costs,built,outcome"
+                "map,seed,year,cash,book_value,trains,stations,loads,revenue,express,industry,costs,built,debt,share_price,net_worth,outcome"
             );
         }
         print!("{}", told.concat());

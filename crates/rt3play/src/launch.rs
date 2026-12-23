@@ -43,11 +43,13 @@ pub const MONTHS: u32 = 400;
 const LONG: u32 = 1_200;
 
 /// A scenario the launcher offers: its map, and what the player is told of the
-/// medals this version cannot judge (`docs/evidence/scenario-rules-v1.md`).
+/// medals a game with costs cannot judge (`docs/evidence/scenario-rules-v1.md`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Offer {
     pub map: &'static str,
     pub unjudged: &'static str,
+    /// The same of a sandbox, which has no money and so no worth of the player's own.
+    pub in_a_sandbox: &'static str,
     /// The medal the scripted player came to in the very game with costs that the
     /// launcher starts (`docs/evidence/scenario-plays-v1.md`); `None` where it lost,
     /// or did not play.
@@ -80,7 +82,7 @@ const GOLD_AND_SILVER: &str = "Only bronze can be won in this version";
 
 /// The scenarios, the first campaign's first one first and then those that can
 /// be judged most fully. `launcher.rs` checks the list against the maps.
-pub const OFFERS: [Offer; 28] = [
+pub const OFFERS: [Offer; 29] = [
     offer(SCENARIO, "", None),
     offer("Eastern Canada", "", WON_GOLD),
     offer("Italy", "", WON_GOLD),
@@ -100,13 +102,14 @@ pub const OFFERS: [Offer; 28] = [
     offer("Central Pacific", "", WON_GOLD),
     offer("Russia", "", WON_GOLD),
     offer("Germantown", GOLD, WON_SILVER),
-    offer("South East Australia", GOLD, None),
+    asks_for_own_money("South East Australia", GOLD, None),
     offer("South East USA", GOLD, WON_SILVER),
-    offer("Texas Tea", GOLD, WON_SILVER),
+    asks_for_own_money("Texas Tea", GOLD, WON_GOLD),
+    offer("Third Republic", GOLD, WON_SILVER),
     offer("Britain", GOLD_AND_SILVER, WON_BRONZE),
-    offer("British Isles", GOLD_AND_SILVER, WON_BRONZE),
+    asks_for_own_money("British Isles", GOLD_AND_SILVER, WON_GOLD),
     offer("Germany", GOLD_AND_SILVER, WON_BRONZE),
-    offer("Mississippi Valley", GOLD_AND_SILVER, WON_BRONZE),
+    asks_for_own_money("Mississippi Valley", GOLD_AND_SILVER, WON_GOLD),
     offer("Orient Express", GOLD_AND_SILVER, WON_BRONZE),
     offer("Tex-Mex", GOLD_AND_SILVER, WON_BRONZE),
 ];
@@ -115,6 +118,22 @@ const fn offer(map: &'static str, unjudged: &'static str, reached: Option<Medal>
     Offer {
         map,
         unjudged,
+        in_a_sandbox: unjudged,
+        reached,
+    }
+}
+
+/// A scenario whose better medals ask for the player's own money and nothing else that is
+/// not counted.
+const fn asks_for_own_money(
+    map: &'static str,
+    in_a_sandbox: &'static str,
+    reached: Option<Medal>,
+) -> Offer {
+    Offer {
+        map,
+        unjudged: "",
+        in_a_sandbox,
         reached,
     }
 }

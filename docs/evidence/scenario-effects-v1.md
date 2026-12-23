@@ -22,7 +22,7 @@ buildings and variables stand at their first kind.
 
 | Kind | What | Effects | Maps | For a time | By a choice | For | Applied |
 |---:|---|---:|---:|---:|---:|---|---|
-| 1 | PlayerCash | 12 | 8 | 0 | 3 | players, tested | no |
+| 1 | PlayerCash | 12 | 8 | 0 | 3 | players, tested | yes |
 | 2 | CompanyCash | 64 | 25 | 0 | 31 | companies, tested | yes |
 | 3 | TerritoryAccess | 43 | 11 | 0 | 11 | tested | yes |
 | 4 | Win(Bronze) | 40 | 40 | 0 | 0 | players, tested | yes |
@@ -50,9 +50,9 @@ buildings and variables stand at their first kind.
 | 43 | variables: Company | 194 | 30 | 10 | 48 | companies, tested | yes |
 | 47 | variables: Player | 40 | 12 | 0 | 20 | players, tested | yes |
 | 51 | variables: Territory | 47 | 1 | 0 | 0 | territories, tested | yes |
-| 55 | stock-price | 5 | 4 | 1 | 0 | game | no |
-| 56 | credit-rating | 9 | 8 | 0 | 2 | game, tested | no |
-| 57 | prime-rate | 7 | 4 | 3 | 2 | game, players, tested | no |
+| 55 | stock-price | 5 | 4 | 1 | 0 | game | yes |
+| 56 | credit-rating | 9 | 8 | 0 | 2 | game, tested | yes |
+| 57 | prime-rate | 7 | 4 | 3 | 2 | game, players, tested | yes |
 | 58 | merger-premium | 1 | 1 | 0 | 0 | tested | no |
 | 59 | station-build-cost | 3 | 3 | 0 | 2 | game, tested | yes |
 | 60 | industry-buy-build-cost | 6 | 6 | 0 | 2 | companies, game, tested | yes |
@@ -62,7 +62,7 @@ buildings and variables stand at their first kind.
 | 65 | tunnel-cost | 3 | 3 | 0 | 0 | game | no |
 | 66 | track-maintenance | 7 | 6 | 1 | 2 | companies, game, tested | yes |
 | 67 | station-maintenance | 6 | 5 | 1 | 2 | companies, game, tested | yes |
-| 68 | company-overhead | 8 | 7 | 3 | 3 | game, tested | no |
+| 68 | company-overhead | 8 | 7 | 3 | 3 | game, tested | yes |
 | 69 | engine-cost | 6 | 6 | 0 | 3 | game, tested | yes |
 | 70 | steam-engine-cost | 5 | 4 | 1 | 3 | game, tested | yes |
 | 71 | diesel-engine-cost | 1 | 1 | 0 | 0 | game | yes |
@@ -106,6 +106,9 @@ buildings and variables stand at their first kind.
 | 455 | diesel-available | 4 | 3 | 0 | 3 | tested | yes |
 | 456 | electric-available | 2 | 1 | 0 | 1 | tested | yes |
 | 503 | new buildings | 21 | 5 | 0 | 3 | game, territories, tested | yes |
+
+*Applied* above is of the games of now, with costs: the player's cash, stock price, credit, prime rate and overhead
+came with #403 ([money-and-shares-v1.md](money-and-shares-v1.md)). A sandbox and an older game leave them out and name them.
 
 Passengers, mail and troops travel since #399, and 61 of these effects make more or fewer of them set out.
 Nothing asks for a price of theirs, in the original either ([express-v1.md](express-v1.md)). In games made before they
@@ -204,8 +207,8 @@ that was said, and *How the game stands*, the map's own status page. A game open
 
 | Effect | What is missing |
 | --- | --- |
-| the player's cash, stocks, credit, the prime rate, mergers, company or player deactivated, human control | persons, shares, loans and rivals |
-| fuel, overhead, power, reliability, acceleration, loading time, oil, sand and water | trains and accounts have none of these yet |
+| mergers, company or player deactivated, human control | rivals. The player's cash, the price of shares, credit and the prime rate are applied since #403 |
+| fuel, power, reliability, acceleration, loading time, oil, sand and water | trains and accounts have none of these yet |
 | electric track, tunnels, limits on pieces of track | not built, not counted |
 | track, stations and trains destroyed or confiscated; earthquakes | a build cannot be damaged or taken yet |
 | hotels, taverns and restaurants | not sold |

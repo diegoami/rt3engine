@@ -7,8 +7,8 @@ the [capability matrix](../scenario-capability-matrix.md). Implemented as
 
 ## Book value
 
-`cash + stations + track + trains + industry`, as `0x00429c70` adds them, less bonds, which the
-engine has not. Industry came with #393 ([industry-ownership-v1.md](industry-ownership-v1.md)): it
+`cash + stations + track + trains + industry`, as `0x00429c70` adds them, less bonds, which
+new games beside *Go West!* have since #403 ([money-and-shares-v1.md](money-and-shares-v1.md)). Industry came with #393 ([industry-ownership-v1.md](industry-ownership-v1.md)): it
 stands at what was paid, and what it earns is revenue of the company. Each thing stands at **what was paid for it**:
 
 - **Stations and track** change only when something is built or taken away. In the
@@ -24,7 +24,7 @@ what trains earn and falls by upkeep. The rights in a territory are no asset: bu
 takes their price from cash and book value, and is no cost of the year
 ([territory-rules-v1.md](territory-rules-v1.md)).
 
-Also given to a map's rules: the debt, always 0, and revenue and profit since the
+Also given to a map's rules: the debt (0 in a game without bonds), and revenue and profit since the
 start. Revenue is what the goods gained ([train-cargo-v1.md](train-cargo-v1.md)), or the
 declared fare ([costs-v1.md](costs-v1.md)) in *Go West!* and in older games. Passengers and
 mail earn too since #399 ([express-v1.md](express-v1.md)), in new games beside *Go West!*.
@@ -39,7 +39,7 @@ cash and 2 since the accounts. Otherwise a medal that could not be judged when a
 was saved would be given when it is opened by a later version, and its log would not
 replay. A digest of version 1, two of version 2 and one of a game without rules are pinned.
 Version 3 adds loads hauled and cities connected, version 4 territories, version 5 the profit of
-industry.
+industry, version 8 the player's own money, total assets, debt, and the year's revenue and profit.
 
 ## What it opens
 

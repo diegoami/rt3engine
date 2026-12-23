@@ -23,10 +23,13 @@
 //! put a train on it, repeat with what comes in; put more trains on track that
 //! has goods left; tell a train that is sent for a cargo to take nothing else where that
 //! is loaded; send trains that earn little elsewhere; keep money for what
-//! the goal asks as its date comes near; buy industry with what no line wants, and
+//! the goal asks as its date comes near; borrow for a line that brings twice the interest,
+//! and repay when nothing is left to build; put its own money into shares (#403,
+//! `player/bank.rs`); buy industry with what no line wants, and
 //! build what the goal asks for where too little is made; stop building where cash is the goal
 //! and a line could not pay for itself in time.
 
+mod bank;
 mod works;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -94,6 +97,11 @@ pub struct Year {
     pub costs: f64,
     /// Paid for track, stations and trains this year.
     pub built: f64,
+    /// Owed on bonds, the price of a share, and what the player is worth; 0 in a game
+    /// without them.
+    pub debt: f64,
+    pub share_price: i64,
+    pub net_worth: i64,
 }
 
 /// A whole play.
@@ -480,6 +488,12 @@ impl Player {
             costs: to[2] - from[2],
             built: to[3] - from[3],
             industry: to[4] - from[4],
+            debt: session.assets().bonds,
+            share_price: session.share_price().unwrap_or(0),
+            net_worth: session
+                .share_price()
+                .zip(session.purse())
+                .map_or(0, |(price, purse)| purse.net_worth(price)),
         }
     }
 
@@ -489,7 +503,7 @@ impl Player {
 
     /// What is left in hand for the upkeep.
     fn spare(&self) -> f64 {
-        self.cash() - 30_000.0 - self.session.yearly_upkeep() / 4.0
+        self.cash() - 30_000.0 - (self.session.yearly_upkeep() + self.dues()) / 4.0
     }
 
     fn note(&mut self, words: String) {
@@ -1142,6 +1156,7 @@ impl Player {
         if self.session.month().is_multiple_of(3) {
             self.move_poor_trains(left);
         }
+        self.borrow(left);
         let mut grew = false;
         for _ in 0..4 {
             if !self.grow(&goal, left, saving) {
@@ -1151,6 +1166,7 @@ impl Player {
         }
         let idle = !grew && self.session.month() > 12;
         self.buy_industry(&goal, left, saving, idle);
+        self.look_after_the_money(&goal, left, saving, idle);
         self.sell_bad_industry(&goal);
     }
 

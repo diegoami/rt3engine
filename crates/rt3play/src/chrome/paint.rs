@@ -326,7 +326,8 @@ impl Chrome {
             Control::Scroll(rows)
             | Control::NewsScroll(rows)
             | Control::CargoScroll(rows)
-            | Control::TableScroll(rows) => {
+            | Control::TableScroll(rows)
+            | Control::BankScroll(rows) => {
                 let arrow = if rows < 0 { ARROW_UP } else { ARROW_DOWN };
                 self.game_image(frame, arrow + usize::from(down), r)
             }
@@ -1230,6 +1231,7 @@ impl Chrome {
             self.page(frame, page, &words.map(|words| (words, INK)));
         }
         self.draw_cargo_desk(frame, state);
+        self.draw_bank(frame, state);
         self.draw_news(frame, state);
         if self.briefing {
             let sheet = self.briefing_rect();
@@ -1351,7 +1353,7 @@ impl Chrome {
     }
 
     /// Paragraphs on a sheet, each line in its middle, as many as fit.
-    fn page(&self, frame: &mut Frame, page: Rect, words: &[(String, Rgb)]) {
+    pub(super) fn page(&self, frame: &mut Frame, page: Rect, words: &[(String, Rgb)]) {
         let step = self.skin.line(&self.board, Face::Body);
         let mut y = page.y;
         for (paragraph, ink) in words.iter().filter(|(words, _)| !words.is_empty()) {

@@ -4,8 +4,9 @@
 to 10b-4 of the [capability matrix](../scenario-capability-matrix.md). Implemented as
 `rt3play::player`; the command is the example `play_scenarios`.
 
-**Current: [*The present version*](#the-present-version-passengers-mail-and-troops)**, with passengers, mail and
-troops (#399). Everything else is history, kept as it was written: *News, choices and what events do* is the version before it
+**Current: [*The present version*](#the-present-version-bonds-shares-and-the-players-own-money)**, with bonds, shares and
+the player's own money (#403). Everything else is history, kept as it was written: *Passengers, mail and troops* is the version
+before it (#399), *News, choices and what events do* the one before that
 (#397), *Industry and the original's prices* the one before that (#393 and #394 together), *With the original's prices* and *With
 industry* have each change alone, and the rest is of the version before both (#387).
 
@@ -14,10 +15,93 @@ game was run. They show that a medal *can* be reached in this version, not that 
 hard as in the original. All money is that of a game with costs, on the engine's one level
 ([costs-v1.md](costs-v1.md)).
 
-## The present version: passengers, mail and troops
+## The present version: bonds, shares and the player's own money
 
-2026-12-23 · [#399](https://github.com/diegoami/rt3engine/issues/399). **This is the current section**: the
-games the launcher starts now, with `boot.express` and `boot.rules` 7. What travels and what it pays is in
+2026-12-23 · [#403](https://github.com/diegoami/rt3engine/issues/403). **This is the current section**: the
+games the launcher starts now, with `boot.money` and `boot.rules` 8. What it is and how sure is in
+[money-and-shares-v1.md](money-and-shares-v1.md).
+
+Two things make these games harder, and one easier. **Each map starts with the money of its own founding**, mostly $1,100,000
+where every map had $2,720,000. **Overhead and the player's salary are charged.** And the company can borrow, where the map lets it.
+
+The player is the one of the section below, with these rules more, the same in every scenario
+(`rt3play::player`, `bank.rs`):
+
+- **Borrow** $500,000 a month at most, where the best line or train it cannot pay for brings twice the bond's interest, with
+  more than five years left.
+- **Repay** the dearest bond when nothing was found to build and three times its sum is there.
+- **Its own money** goes into the company's shares, with cash alone.
+- **Where a medal asks for the player's own worth**: a dividend of half of last year's profit, looked at each January, and the
+  company buys shares back each quarter when no line wants the money. Not in the last five years while the medal's cash is missing.
+
+It issues no shares. One rule was tried first and given up: buying shares with all it could borrow and paying the highest
+dividend. In *Texas Tea* the player was worth $15.7M at the end of 1891 and owed $2.4M at the end of 1894, after the broker sold; in
+*Mississippi Valley* it ended below zero too. That is the only change made after seeing plays.
+
+**25 of 28 end with a medal** with seed 7: gold in seventeen, silver in four, bronze in four. Three are lost, the same as before.
+*Texas Tea*, *Mississippi Valley* and *British Isles* are won with gold, which could not be judged before. *Third Republic* is new.
+
+| Scenario | Before, with book value | **Now** | Book value | The player's own worth | Owed at the end | Seeds 8 and 9, with own worth |
+| --- | --- | --- | ---: | ---: | ---: | --- |
+| *Eastern Canada* | gold, 1895, $16.7M | **gold**, 1896 | $14.2M | $4.6M | $1.0M |  |
+| *Italy* | gold, 1955, $30.4M | **gold**, 1962 | $33.8M | $2.6M | $0.0M |  |
+| *Rhodes Unfinished* | gold, 1919, $63.9M | **gold**, 1920 | $41.0M | $8.7M | $6.5M |  |
+| *Louisiana* | gold, 1889, $198.6M | **gold**, 1895 | $115.5M | $7.1M | $0.0M |  |
+| *Crossing the Alps* | gold, 1902, $157.4M | **gold**, 1908 | $126.3M | $11.1M | $0.0M |  |
+| *Eastern China* | gold, 1973, $79.3M | **gold**, 1973 | $29.1M | $2.4M | $3.5M |  |
+| *Ireland* | gold, 1890, $236.2M | **gold**, 1890 | $164.1M | $9.4M | $0.0M |  |
+| *Argentina Opens Up* | gold, 1894, $88.7M | **gold**, 1897 | $65.5M | $49.6M | $1.5M |  |
+| *Spanish Mainline* | gold, 1888, $62.8M | **gold**, 1890 | $52.5M | $5.3M | $2.0M |  |
+| *Dutchlantis* | gold, 2043, $100.2M | **gold**, 2043 | $66.9M | $9.3M | $6.5M |  |
+| *Coast to Coast* | gold, 1907, $93.1M | **gold**, 1908 | $62.9M | $7.0M | $0.0M |  |
+| *Chicago to New York* | silver, 1930, $385.8M | **silver**, 1930 | $205.8M | $11.8M | $0.0M |  |
+| *East Coast, USA* | gold, 1838, $87.7M | **gold**, 1839 | $69.1M | $5.6M | $0.0M |  |
+| *Japan Trembles* | lost, 1986, $29.5M | **lost**, 1986 | -$8.0M | $0.0M | $0.5M |  |
+| *Pacific NW* | lost, 1956, $36.3M | **lost**, 1956 | $31.3M | $1.5M | $9.5M |  |
+| *Central Pacific* | gold, 1870, $78.0M | **gold**, 1871 | $55.5M | $5.8M | $0.0M |  |
+| *Russia* | gold, 1876, $225.9M | **gold**, 1874 | $156.3M | $15.1M | $0.0M |  |
+| *Germantown* | silver, 1880, $326.8M | **silver**, 1880 | $168.5M | $12.2M | $0.0M |  |
+| *South East Australia* | lost, 1976, $27.1M | **lost**, 1976 | $8.4M | $2.5M | $0.0M | 8: silver, 1975, $3.2M; 9: silver, 1975, $3.0M |
+| *South East USA* | silver, 1850, $199.3M | **silver**, 1850 | $145.2M | $13.2M | $0.0M |  |
+| *Texas Tea* | silver, 1918, $346.1M | **gold**, 1915 | $73.5M | $21.7M | $0.0M | 8: gold, 1914, $34.4M; 9: gold, 1916, $16.1M |
+| *Third Republic* | not offered | **silver**, 1896 | $180.1M | $10.0M | $0.0M | 8: silver, 1896, $14.1M; 9: silver, 1896, $15.8M |
+| *Britain* | bronze, 1865, $278.1M | **bronze**, 1865 | $189.6M | $10.1M | $0.0M |  |
+| *British Isles* | bronze, 1854, $275.3M | **gold**, 1845 | $95.4M | $17.4M | $0.0M |  |
+| *Germany* | bronze, 1902, $2,038.3M | **bronze**, 1902 | $1,008.6M | $72.1M | $0.0M |  |
+| *Mississippi Valley* | bronze, 1925, $421.8M | **gold**, 1915 | $48.3M | $15.0M | $8.5M | 8: gold, 1916, $15.1M; 9: gold, 1915, $15.0M |
+| *Orient Express* | bronze, 1913, $210.5M | **bronze**, 1913 | $129.2M | $12.6M | $0.0M | 8: bronze, 1913, $11.0M; 9: bronze, 1913, $13.7M |
+| *Tex-Mex* | bronze, 2018, $99.4M | **bronze**, 2018 | $61.1M | $4.1M | $0.0M | 8: bronze, 2018, $5.0M; 9: bronze, 2018, $5.2M |
+
+All years are in [scenario-plays-money-v1.csv](scenario-plays-money-v1.csv), with columns for what is owed, the price of a share
+and what the player is worth.
+
+**What changed, and why**
+
+- **Railways are smaller**: where the play ends in the same year as before, by a seventh to two thirds of the book value. Gold that
+  was won before comes up to seven years later, but *Russia*'s two years sooner. Which part is the start and which the overhead was not measured apart.
+- **Gold for one's own worth** comes of dividends and of shares bought with them, over fifteen to twenty-seven years.
+
+**Out of the script's reach, and why**
+
+| Scenario | Not reached | Why |
+| --- | --- | --- |
+| *Japan Trembles* | every medal | **Money.** It put $3.3M into one line of the goal in the first month, had two trains, and never earned its upkeep. It ends $11.3M overdrawn; the original's creditors would have ended it long before |
+| *South East Australia* | every medal with seed 7, gold with 8 and 9 | **Slow start.** The map bars bonds and new shares. With seed 7 it never had more than three trains, and paid half of a small profit as dividends |
+| *Pacific NW* | every medal | **Goods**, as before: 77 of 200 loads of furniture, 62 of 200 of meat, 91 of 300 of livestock |
+| *Chicago to New York* | gold | No automobiles, as before |
+| *California Island*, *New Beginnings*, *Poland* | every medal, so they are **not offered**, though all can be judged now | One play each, with seed 7. *California Island*: no train ran in thirty years. *New Beginnings*: $4.2M of its own of $25M, and neither line from Paris. *Poland*: $0.5M of $20M, and the company in debt |
+| *East of Mississippi*, *State of Germany* | not judged ([why](scenario-rules-v1.md#what-can-be-judged)) | Average speed and territories joined. In *State of Germany* no town was open to the script |
+
+```sh
+cargo run --release -p rt3play --example play_scenarios -- --seed 7 --csv
+cargo run --release -p rt3play --example play_scenarios -- "Mississippi Valley" "Orient Express" "South East Australia" \
+  "Tex-Mex" "Texas Tea" "Third Republic" --seed 8,9 --csv
+```
+
+## Passengers, mail and troops
+
+2026-12-23 · [#399](https://github.com/diegoami/rt3engine/issues/399). This was the current section until #403: the
+games the launcher started then, with `boot.express` and `boot.rules` 7. What travels and what it pays is in
 [express-v1.md](express-v1.md).
 
 The player is the one of the section below, with two rules more. **A line is also worth what the passengers and mail

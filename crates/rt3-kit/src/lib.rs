@@ -52,6 +52,7 @@ pub mod fixed;
 pub mod imb;
 pub mod locomotives;
 pub mod map;
+pub mod money;
 pub mod pk4;
 pub mod players;
 pub mod rail;

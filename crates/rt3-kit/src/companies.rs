@@ -12,6 +12,14 @@
 
 use crate::fixed::{FixedBlobCollection, FixedBlobRecord, HeaderWord, Spec};
 
+mod deals;
+
+pub use deals::{
+    earned_on_cash, Dividend, Founding, BOND, BOND_FEE, BOND_YEARS, BUY_BACK_FEE, FOUNDERS_SALARY,
+    ISSUE_FEE, LEAST_ISSUE_PRICE, LEAST_RATING, MONTH_MINUTES, MOST_BONDS, OVERHEAD_AT_FIRST,
+    YEAR_MINUTES,
+};
+
 pub type CompanyRecord = FixedBlobRecord;
 pub type CompanyCollection = FixedBlobCollection;
 pub const COMPANY_BLOB_BYTES: usize = 30_340;
@@ -127,7 +135,7 @@ const LINES: usize = 43;
 pub const LEDGER_YEARS: usize = 11;
 const LEDGER: usize = 0xd7f;
 const LIFETIME: usize = 0x1c47;
-const MAX_BONDS: usize = 20;
+const MAX_BONDS: usize = MOST_BONDS;
 /// Cargo slots of every per-cargo table. A slot is the one-based position in
 /// the installed cargo catalogue sorted by name; slot 0 is unused.
 pub const CARGO_SLOTS: usize = 53;
@@ -205,6 +213,15 @@ pub struct Finance {
     pub yearly_overhead: i32,
     pub bankruptcy_year: i32,
     pub founded_minutes: i32,
+    /// Paid out per share in this year.
+    pub dividends_paid: f32,
+    /// How the chairman did, about -100 to 100 (ledger line 41).
+    pub performance: i32,
+    /// The year of the chairman's last bonus, 0 for none.
+    pub bonus_year: i32,
+    /// When stock was issued last and the time before, in minutes; `None` for
+    /// never.
+    pub issued: [Option<i32>; 2],
     /// `[line][years ago]`; read it through [`Finance::line`].
     ledger: Vec<[f64; LEDGER_YEARS]>,
     lifetime: Vec<f64>,
@@ -229,7 +246,12 @@ pub struct Market {
     pub economy: usize,
     /// Prime rate as a fraction.
     pub prime_rate: f32,
-    share_price_effect: i32,
+    /// What events multiply every share price by.
+    pub share_price_factor: f64,
+    /// Points that events add to every credit rating, and to the prime rate of the
+    /// companies in percent.
+    pub credit_effect: i32,
+    pub prime_effect: i32,
 }
 
 fn bytes_at<const N: usize>(data: &[u8], at: usize) -> Option<[u8; N]> {
@@ -246,6 +268,20 @@ fn f32_at(data: &[u8], at: usize) -> Option<f32> {
 
 fn f64_at(data: &[u8], at: usize) -> Option<f64> {
     Some(f64::from_le_bytes(bytes_at(data, at)?))
+}
+
+/// An entry of an effect table as a factor.
+fn effect_factor(effect: i32) -> f64 {
+    1.0 + f64::from(effect.max(-99)) / 100.0
+}
+
+/// A date of a stock issue in minutes. A company that issued none has the year
+/// 1800 there.
+fn issue_date(data: &[u8], at: usize) -> Option<Option<i32>> {
+    let year = i32::from(u16::from_le_bytes(bytes_at(data, at)?));
+    let [month, _, day] = bytes_at::<3>(data, at + 2)?.map(i32::from);
+    let days = (year * 12 + month - 1) * 28 + day - 1;
+    Some((year > 1_800).then_some(days * 1_440))
 }
 
 fn counter(data: &[u8], this_year: usize, prior_years: usize) -> Option<Counter> {
@@ -339,6 +375,10 @@ impl Finance {
             yearly_overhead: i32_at(data, 0x153)?,
             bankruptcy_year: i32_at(data, 0x163)?,
             founded_minutes: i32_at(data, 0xd07)?,
+            dividends_paid: f32_at(data, 0x53)?,
+            performance: i32_at(data, 0x34b)?,
+            bonus_year: i32_at(data, 0x34f)?,
+            issued: [issue_date(data, 0x16b)?, issue_date(data, 0x173)?],
             loads: hauled(0x323, 22)?,
             express_loads: hauled(0x32f, 24)?,
             freight_loads: hauled(0x33b, 26)?,
@@ -527,6 +567,11 @@ impl Finance {
     /// The quoted share price (`0x00424fd0`) without the chairman's own
     /// effect entry, which is zero in every record seen.
     pub fn computed_share_price(&self, market: &Market) -> Option<f64> {
+        self.price_with(market, f64::from(self.trade_pressure))
+    }
+
+    /// The quote with so much pressure of recent trades.
+    fn price_with(&self, market: &Market, pressure: f64) -> Option<f64> {
         if !self.active || self.shares <= 0 {
             return Some(0.001);
         }
@@ -540,7 +585,7 @@ impl Finance {
             value = ((50.0 - months) * first + (50.0 + months) * value) / 100.0;
         }
         let shares = f64::from(self.shares);
-        let push = (shares / 20_000.0).powf(0.33) * 1.4 * f64::from(self.trade_pressure);
+        let push = deals::power(shares / 20_000.0, 0.33) * 1.4 * pressure;
         let mut factor = (shares + push) / shares;
         for floor in [0.6, 0.45] {
             if factor < floor {
@@ -554,9 +599,7 @@ impl Finance {
             }
         }
         value *= factor.min(6.0);
-        for effect in [market.share_price_effect, self.share_price_effect] {
-            value *= 1.0 + f64::from(effect.max(-99)) / 100.0;
-        }
+        value *= market.share_price_factor * effect_factor(self.share_price_effect);
         Some((value + 0.5).trunc().max(0.0001))
     }
 }
@@ -567,6 +610,7 @@ impl Market {
         let calendar = crate::calendar::read(bytes)?;
         let payload = crate::map::scenario_payload(bytes)?;
         // Payload offsets are four less than the scenario object's.
+        let effect = |entry: usize| i32_at(payload, 0x86 + entry * 4);
         Some(Self {
             year: calendar.current.year,
             month: calendar.current.month,
@@ -574,7 +618,9 @@ impl Market {
             minutes: i32::try_from(calendar.minutes).ok()?,
             economy: usize::try_from(i32_at(payload, 0x29)?).ok()?,
             prime_rate: f32_at(payload, 0x25)?,
-            share_price_effect: i32_at(payload, 0x86 + SHARE_PRICE_EFFECT * 4)?,
+            share_price_factor: effect_factor(effect(SHARE_PRICE_EFFECT)?),
+            credit_effect: effect(SHARE_PRICE_EFFECT + 1)?,
+            prime_effect: effect(SHARE_PRICE_EFFECT + 2)?,
         })
     }
 }
@@ -641,7 +687,9 @@ mod tests {
             minutes: 0,
             economy: 2,
             prime_rate: 0.07,
-            share_price_effect: 0,
+            share_price_factor: 1.0,
+            credit_effect: 0,
+            prime_effect: 0,
         }
     }
 

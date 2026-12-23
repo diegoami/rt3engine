@@ -18,6 +18,7 @@ use crate::effects::{has, Concerns, Economy, LeftOut, Place, Standing};
 use crate::freight::CELL_UNITS;
 use crate::industry::check_site;
 use crate::market::Effects;
+use crate::money::MoneyNews;
 use crate::pieces::Factors;
 use crate::rng::SplitMix64;
 use crate::rules::{answers, Change, Course, Day, Held, Step, Subject};
@@ -42,6 +43,12 @@ pub(super) enum Moment {
     Economy { date: ScenarioDate },
     /// The year's sums become those of the years before.
     EndYear,
+    /// The shareholders judge the year that ends, in a game with shares.
+    Review { date: ScenarioDate },
+    /// The charges of the month that begins, in the same.
+    Charges { date: ScenarioDate },
+    /// The broker looks at what the player borrowed.
+    Margin,
 }
 
 /// The state of a game that has the map's news, choices and effects.
@@ -70,6 +77,8 @@ pub enum Voice {
     Event(usize),
     /// The economy went from one state to another, 0 to 4.
     Economy { from: usize, to: usize },
+    /// The board, the bank or the broker did something.
+    Money(MoneyNews),
 }
 
 /// Something the player was told or asked.
@@ -341,8 +350,11 @@ impl Session {
         for moment in moments {
             match moment {
                 Moment::Judge { trigger, date, .. } => self.judge(trigger, date),
-                Moment::Economy { .. } => {}
                 Moment::EndYear => self.end_year(),
+                Moment::Economy { .. }
+                | Moment::Review { .. }
+                | Moment::Charges { .. }
+                | Moment::Margin => {}
             }
         }
     }
@@ -357,6 +369,9 @@ impl Session {
                 None => return,
                 Some(Moment::EndYear) => self.end_year(),
                 Some(Moment::Economy { date }) => self.draw_economy(date),
+                Some(Moment::Review { date }) => self.review_year(date),
+                Some(Moment::Charges { date }) => self.charge_month(date),
+                Some(Moment::Margin) => self.check_margin(),
                 Some(Moment::Judge { date: None, .. }) => {}
                 Some(Moment::Judge {
                     trigger,
@@ -379,6 +394,22 @@ impl Session {
             carriage.end_year();
         }
         self.end_industry_year();
+        self.close_money_year();
+    }
+
+    /// Tells what happened to the money by itself.
+    pub(super) fn tell_money(&mut self, news: MoneyNews) {
+        let (Some(date), Some(events)) = (self.date(), &mut self.events) else {
+            return;
+        };
+        events.said.push(Said {
+            voice: Voice::Money(news),
+            date,
+            values: Vec::new(),
+            subject: Subject::default(),
+            answer: None,
+            left_out: Vec::new(),
+        });
     }
 
     /// Goes from event to event until the moment is over or a choice is asked.
@@ -497,6 +528,10 @@ impl Session {
                     self.kind_to_put_up(&name).is_some()
                 }
                 Action::TerritoryAccess => self.land.is_some(),
+                Action::PlayerCash
+                | Action::Modifier(
+                    "stock-price" | "credit-rating" | "prime-rate" | "company-overhead",
+                ) => self.has_money(),
                 _ => true,
             }
     }
@@ -615,6 +650,12 @@ impl Session {
         };
         if let Some(place) = place {
             return events.standing.take(change, place);
+        }
+        if change.action == Action::PlayerCash {
+            if change.subject.player == Some(PLAYER) {
+                self.change_purse(change.value, change.operation == Operation::Set);
+            }
+            return false;
         }
         let company = change.subject.company.filter(|party| *party == PLAYER);
         match (change.action, company, change.subject.territory) {

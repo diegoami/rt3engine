@@ -788,7 +788,7 @@ impl Carriage {
     /// The train has come to a station: every car is paid and emptied into the
     /// station's cell, and its loads are counted (`0x004adf30`, `0x0041cbc0`). Those
     /// who are not there yet wait for another train. The dollars.
-    pub fn unload(&mut self, tick: u64, at: usize) -> f64 {
+    pub fn unload(&mut self, tick: u64, at: usize) -> (f64, f64) {
         self.age(tick, false);
         if let Some((from, left, kinds)) = self.aboard.left.take() {
             let month = f64::from(self.ticks_per_month);
@@ -799,10 +799,13 @@ impl Carriage {
         let cars = std::mem::take(&mut self.aboard.cars);
         let (from, to) = (self.aboard.from.take(), self.territory(at));
         let year = self.opening.freight.map().start_year + (self.day(tick) / 336) as i32;
-        let mut total = 0.0;
+        let (mut total, mut fares) = (0.0, 0.0);
         for car in cars.iter().filter(|car| car.loads > 0.0) {
             let paid = f64::from(car.value * car.kept);
             total += paid;
+            if self.opening.freight.map().cargo[car.cargo].express {
+                fares += paid;
+            }
             let taken = self.takings.entry(year).or_default();
             for line in [
                 self.aboard.paid.entry(car.cargo).or_default(),
@@ -824,7 +827,7 @@ impl Carriage {
         if !parties.is_empty() {
             self.freight(tick).alight(at, parties);
         }
-        total
+        (total, fares)
     }
 
     /// The trip is over: what it was paid, by cargo.

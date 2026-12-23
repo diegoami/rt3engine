@@ -547,8 +547,8 @@ pub(crate) fn start_session(
 /// map's own rules with the facts of a version, with bridges, with the map's
 /// freight on its trains in place of declared fares, with several trains, with
 /// the map's territories, with industry the company can own, with the
-/// original's market, with the map's news, choices and effects, and with passengers,
-/// mail and troops.
+/// original's market, with the map's news, choices and effects, with passengers, mail and
+/// troops, and with bonds, shares and the player's own money.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct MapGame {
     pub costs: bool,
@@ -562,6 +562,7 @@ pub(crate) struct MapGame {
     pub market: bool,
     pub events: bool,
     pub express: bool,
+    pub money: bool,
 }
 
 /// Starts a session from a shipped map with no save (milestone 10, claim
@@ -586,6 +587,7 @@ pub(crate) fn start_map_session(
         market,
         events,
         express,
+        money,
     }: MapGame,
 ) -> Result<Session, StartFailure> {
     let file = FsPath::new(name).with_extension("gmp");
@@ -647,6 +649,15 @@ pub(crate) fn start_map_session(
         .then(|| load_market(root, bytes, &world.terrain))
         .transpose()
         .map_err(|error| StartFailure::Other(format!("{name}: {error}")))?;
+    // In place of the cash every company was given: what this map's player has.
+    let money = money
+        .then(|| {
+            let start = rt3_kit::money::read(bytes).map(engine::money::Opening::from);
+            start.ok_or_else(|| {
+                StartFailure::Other(format!("{name}: the map's players and money do not read"))
+            })
+        })
+        .transpose()?;
     let prices = costs
         .then(|| load_prices(root))
         .transpose()
@@ -683,6 +694,10 @@ pub(crate) fn start_map_session(
         .and_then(|session| match events {
             true => session.with_events(),
             false => Some(session),
+        })
+        .and_then(|session| match money {
+            Some(money) => session.with_money(money),
+            None => Some(session),
         })
         .and_then(|session| session.with_track_site(site))
         .and_then(|session| {
