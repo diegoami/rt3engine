@@ -28,6 +28,7 @@ pub mod movement;
 pub mod orders;
 pub mod prices;
 pub mod route;
+pub mod rules;
 pub mod schedule;
 pub mod session;
 pub mod site;
