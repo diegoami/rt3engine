@@ -1,4 +1,12 @@
 //! Scenario event collections (`0x32dc` / `0x4e99`).
+//!
+//! [`read`] gives the raw records; [`read_scenario`] gives the rules: when an
+//! event is evaluated, its conditions and its effects.
+
+pub mod kind;
+pub mod scenario;
+
+pub use scenario::{read_scenario, Scenario, ScenarioEvent};
 
 use crate::sparse::{SparseBlobCollection, SparseBlobRecord, Spec};
 
@@ -29,6 +37,9 @@ pub fn read(bytes: &[u8]) -> Option<EventCollection> {
         },
     )
 }
+
+#[cfg(test)]
+mod scenario_tests;
 
 #[cfg(test)]
 mod tests {

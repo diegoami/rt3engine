@@ -45,7 +45,9 @@ production, prices and freight without rail, read from the executable)
 and [gmp-format-v1.md](gmp-format-v1.md) (map prelude; claim level: parse).
 City collection findings live in [gmp-cities-v1.md](gmp-cities-v1.md);
 building/event collections are in
-[gmp-collections-v1.md](gmp-collections-v1.md); company/player collections are
+[gmp-collections-v1.md](gmp-collections-v1.md), and what the events test and do,
+with the medal rules of three scenarios, in
+[scenario-events-v1.md](scenario-events-v1.md); company/player collections are
 in [gmp-actors-v1.md](gmp-actors-v1.md).
 Original save inventory findings are in
 [gmc-save-v1.md](gmc-save-v1.md), with the independent-pair differential in
