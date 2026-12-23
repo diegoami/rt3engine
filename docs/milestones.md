@@ -537,6 +537,17 @@ Claims, each naming the check that proves it:
   and resume; an install-backed scripted playthrough of *Go West!* — two
   stations, the C6 route, a train and a schedule — that ends with a medal;
   and the client showing the date, the objective and the outcome.
+  *Owner decision, 2026-12-23 ("Fix years and train", [#388](https://github.com/diegoami/rt3engine/issues/388)):*
+  the scenario is judged by the map's own rule, read since from its events
+  ([scenario-events](evidence/scenario-events-v1.md)). At the end of a month
+  gold is earned with 1855, silver with 1860 and bronze with 1865, and the
+  scenario is lost as January 1866 begins. The connection is a station serving
+  each city on track that hangs together; no train is needed. A game started
+  before keeps the rule above. Check, in place of the boundary years above:
+  `engine/tests/rules.rs` for every boundary and
+  `rt3ctl/tests/playthrough_go_west.rs` for bronze in December 1865, the loss
+  in January 1866 and an older game's digest. The session no longer finishes
+  at the scenario's end: it can be played on.
 - **C8 — The 2D view stays.** The 2D view remains in the same client as a
   toggle over the same session and view state. Check: the M9 golden hash
   tests pass unchanged, and a `rt3play` test that switching views keeps
@@ -562,7 +573,7 @@ owner.
 | Renderer route for the 3D view | An integer CPU rasteriser in a new crate, no runtime dependency; a GPU backend is a later opt-in | The M9 gates depend on a bit-identical offscreen frame on Linux and Windows; a GPU route adds a large dependency tree and has no GPU on CI; under an orthographic camera affine texturing is exact, so real models do not force it | owner decision, pending |
 | The declared grade refusal | Removed; grade shown and banded (C6) | C6's basis: the original has no grade refusal, and the chosen scenario is uncompletable with one | owner decision, pending |
 | The player's starting cash | 250 000, the scenario's private capital per the guide; no investor capital, as there is no stock market | The map does not decode a start cash; building costs nothing in this release, so cash does not block the objective | owner decision, pending |
-| What "connected" means | One player train's schedule calls at a station serving each city | The map's events show a connection trigger, not its rule; the guide and play experience say a route is needed; an oracle session can settle it | owner decision, pending |
+| What "connected" means (**decided 2026-12-23**: stations and track, as the original; see C7) | One player train's schedule calls at a station serving each city | The map's events show a connection trigger, not its rule; the guide and play experience say a route is needed; an oracle session can settle it | owner decision, pending |
 
 **Not in this release:** costs for track, stations and trains, and revenue
 from carried cargo (the declared fare per trip stays); the stock market,

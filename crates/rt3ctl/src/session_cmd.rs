@@ -32,7 +32,8 @@ use rt3_kit::sparse::SparseBlobCollection;
 use serde_json::{json, Map, Value};
 
 use crate::boot_cmd::{
-    has_own_rules, parse_named, start_map_session, start_session, BootInputs, MapGame, StartFailure,
+    has_own_rules, is_first_scenario, parse_named, start_map_session, start_session, BootInputs,
+    MapGame, StartFailure,
 };
 use crate::durable::{
     lock_pair_no_follow, lock_path, pair_command, parent_directory, publish_new,
@@ -1906,6 +1907,8 @@ fn init_map(
     })?;
     let bytes = read_map(&root, map)?;
     let own_rules = has_own_rules(&bytes);
+    // *Go West!* keeps its fares and its one train.
+    let whole = own_rules && !is_first_scenario(&bytes);
     let recorded = Recorded {
         session_id: new_session_id(&command.checkpoint),
         log: log_relative_to_checkpoint(command)?,
@@ -1915,11 +1918,9 @@ fn init_map(
             costs,
             rules: own_rules.then_some(engine::session::RULES_VERSION),
             bridges: true,
-            // *Go West!* keeps its fares and its one train, as it keeps its
-            // objective.
-            freight: own_rules,
-            trains: own_rules,
-            territories: own_rules,
+            freight: whole,
+            trains: whole,
+            territories: whole,
         },
         inputs: BootInputs {
             months,

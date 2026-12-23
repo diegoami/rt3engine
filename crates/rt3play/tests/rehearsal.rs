@@ -372,11 +372,7 @@ fn journey(size: (u32, u32), costs: bool) -> Option<Vec<(Held, Held)>> {
     game.control("second-stop", Control::AddStop(stops[1]));
     game.control("dispatch", Control::Dispatch);
     assert_eq!(game.held().orders, 5);
-    if !costs {
-        assert_eq!(game.held().outcome, "gold in January 1840");
-        assert!(game.window.chrome.result_open());
-        game.control("continue", Control::Continue);
-    }
+    assert_eq!(game.held().outcome, "pending");
     game.control("trains", Control::List(List::Trains));
     game.control("follow", Control::Follow);
     let start = game.window.host.train_at().expect("the train");
@@ -405,14 +401,21 @@ fn journey(size: (u32, u32), costs: bool) -> Option<Vec<(Held, Held)>> {
         game.control("last-stop", Control::AddStop(stops[2]));
         game.control("dispatch", Control::Dispatch);
         assert_eq!(game.held().orders, 8);
+        // The medal is judged as the month ends.
+        game.control("run", Control::Clock { paused: false });
+        game.run("medal", |window| window.chrome.result_open());
         assert!(game.held().outcome.starts_with("gold in "));
         game.control("continue", Control::Continue);
+        game.control("pause", Control::Clock { paused: true });
     } else {
         game.control("run", Control::Clock { paused: false });
         game.run("moving", |window| {
             let now = window.host.train_at().expect("the train");
             engine::track::distance(start, now) > 100.0
         });
+        game.run("medal", |window| window.chrome.result_open());
+        assert_eq!(game.held().outcome, "gold in January 1840");
+        game.control("continue", Control::Continue);
         game.control("very-fast", Control::Speed(Speed::VeryFast));
         game.run("first-trip", |window| next(window) != stop);
         game.control("pause", Control::Clock { paused: true });

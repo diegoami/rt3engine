@@ -1148,7 +1148,7 @@ impl SessionHost {
                 .iter()
                 .position(|station| station.serves.contains(name))
             else {
-                self.route_notice = Some(format!("Build a station serving {name} first (F4)"));
+                self.route_notice = Some(format!("Build a station serving {name} first"));
                 return;
             };
             *number = index + 1;
@@ -1579,7 +1579,12 @@ impl SessionHost {
             (None, _)
                 if joined && goal.steps.iter().all(|(_, done)| *done) && !goal.steps.is_empty() =>
             {
-                "Every line is there. Run the clock to the day it counts.".to_string()
+                let last = "Every line is there. Run the clock to the day it counts";
+                if train {
+                    format!("{last}.")
+                } else {
+                    format!("{last}, and buy a train to earn.")
+                }
             }
             (_, engine::session::Outcome::Pending)
                 if !joined && rights.is_some() && (running || !costs) =>
@@ -2794,6 +2799,10 @@ impl SessionHost {
             text = format!("{date} | {text}");
         }
         if let Some(goal) = session.scenario_rules().and_then(|_| self.goal()) {
+            // What Route last said comes first, as in an older game.
+            if let (Tool::Track, Some(notice)) = (self.core.tool(), &self.route_notice) {
+                text = format!("{notice} | {text}");
+            }
             text.push_str(&format!(
                 " | objective: {} | outcome: {}",
                 goal.objective,

@@ -548,7 +548,7 @@ fn continue_brings_back_the_digest_and_the_three_orders() {
     let mut screen = launcher(temp.shelf(), Ok(home.clone()));
     let started = start(&mut screen, Target::Sandbox).expect("a new game");
     let pair = three_orders(started, &home);
-    order(&pair, &home, Action::Step { ticks: 40 });
+    order(&pair, &home, Action::Step { ticks: 20 });
     let kept = rt3ctl::session_cmd::SessionStore::open(
         pair.checkpoint.clone(),
         pair.log.clone(),
@@ -565,7 +565,7 @@ fn continue_brings_back_the_digest_and_the_three_orders() {
     let resumed = start(&mut screen, Target::Continue).expect("the saved game");
     let session = resumed.host.session();
     assert_eq!(session.state_digest(), kept.state_digest());
-    assert_eq!(session.tick(), 40);
+    assert_eq!(session.tick(), 20);
     assert_eq!(session.orders(), kept.orders());
     assert_eq!(session.orders().len(), 3);
     assert_eq!(session.built_stations().len(), 2);

@@ -765,18 +765,23 @@ fn map_places(bytes: &[u8]) -> Option<Vec<engine::session::Place>> {
 }
 
 /// Whether a new game of a map is judged by the map's own rules: they read and
-/// give a medal, and the map has none of milestone 10's objectives, which
-/// *Go West!* keeps.
+/// give a medal.
 pub(crate) fn has_own_rules(bytes: &[u8]) -> bool {
+    map_rules(bytes, engine::session::RULES_VERSION).is_some_and(|scenario| {
+        scenario
+            .rules
+            .verdicts()
+            .iter()
+            .any(|verdict| matches!(verdict, engine::rules::Verdict::Won(_)))
+    })
+}
+
+/// Whether a map is milestone 10's scenario, *Go West!*, known by the objective
+/// its older games are judged by. It has its own rules since the owner's decision
+/// of 2026-12-23, and keeps its fares and its one train.
+pub(crate) fn is_first_scenario(bytes: &[u8]) -> bool {
     let places = map_places(bytes).unwrap_or_default();
-    map_objective(bytes, &places).is_none()
-        && map_rules(bytes, engine::session::RULES_VERSION).is_some_and(|scenario| {
-            scenario
-                .rules
-                .verdicts()
-                .iter()
-                .any(|verdict| matches!(verdict, engine::rules::Verdict::Won(_)))
-        })
+    map_objective(bytes, &places).is_some()
 }
 
 /// A map's own rules, with its city names by slot and the territories that

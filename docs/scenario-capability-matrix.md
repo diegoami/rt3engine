@@ -42,9 +42,9 @@ open.
 
 | Capability | Needed by | Reached | What is missing | Code | Proposed |
 | --- | ---: | --- | --- | --- | --- |
-| Calendar and deadlines | 41 | P L S K O G | *Go West!* keeps its declared, inclusive years | `engine::rules`, `engine::session` | 10b-1 |
-| Medal rules from the map's events | 41 | P L S K O G | used by every map but *Go West!* ([scenario-rules-v1.md](evidence/scenario-rules-v1.md)); a medal that needs a row below without S is named as not judged | `rt3_kit::events`, `engine::rules`, `rt3play::goal` | 10b-1 |
-| Cities connected | 26 | P L S K O G | what a station covers is declared; track, stations and companies a map starts with are not loaded; *Go West!* keeps its train | `engine::session` | 10b-1 |
+| Calendar and deadlines | 41 | P L S K O G | older games of *Go West!* keep its declared, inclusive years | `engine::rules`, `engine::session` | 10b-1 |
+| Medal rules from the map's events | 41 | P L S K O G | used by every map, *Go West!* too since #388 ([scenario-rules-v1.md](evidence/scenario-rules-v1.md)); a medal that needs a row below without S is named as not judged | `rt3_kit::events`, `engine::rules`, `rt3play::goal` | 10b-1 |
+| Cities connected | 26 | P L S K O G | what a station covers is declared; track, stations and companies a map starts with are not loaded | `engine::session` | 10b-1 |
 | Scenario variables | 17 | P L S K | those set for a time | `engine::rules` | 10b-1 |
 | Choices, news, status lines and effects | 41 | P L | shown and applied: cash, prices, buildings, the answers of choices | `engine::rules` hands them over; the right to a territory is applied | 10b-1 |
 | Book value, cash, accounts | 14 | P L S K O G | income by line and by year, bonds; express revenue ([company-accounts-v1.md](evidence/company-accounts-v1.md)) | `engine::session::Assets`, `engine::prices` | 10b-2 |
@@ -118,7 +118,7 @@ saves passing.
 - **The level of difficulty.** Goods pay as on *Easy* (1.37, where normal is 1.13),
   because the start cash is Easy's.
 
-- *Go West!*'s years and its train: see
+- Decided 2026-12-23: *Go West!*'s years and its connection are the original's (#388); see
   [m10-objective-v1.md](evidence/m10-objective-v1.md).
 - Whether track is priced by the original's formula in place of $70 a unit
   ([track-laying-rules-v1.md](evidence/track-laying-rules-v1.md)).
