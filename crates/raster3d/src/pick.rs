@@ -13,7 +13,9 @@
 //! from above the ground to below it: the surface nearest the camera, the
 //! one the view draws. The terrain heights it reads are the scene's
 //! fixed-point ones, through the engine's own sampler, so what it returns
-//! lies on the surface the 3D view draws.
+//! lies on the surface the 3D view draws. At the far zooms the view draws the
+//! terrain in blocks of several cells by their corners alone, and the cast
+//! then reads those blocks and their diagonals in place of the cells'.
 //!
 //! Everything here is floating point built from `+`, `−`, `×` and `÷`
 //! over the camera's integer tables, so it is the same on every platform.
@@ -22,6 +24,7 @@ use client_core::scene::{TerrainLayer, CELL_UNITS, FIXED_PER_UNIT};
 use client_core::WorldPoint;
 
 use crate::angles::ANGLE_UNIT;
+use crate::mesh::block_step;
 use crate::Camera3;
 
 /// A point of the terrain surface under a frame pixel, in world units.
@@ -50,26 +53,38 @@ pub fn ground_at(terrain: &TerrainLayer, x: f64, z: f64) -> Option<f64> {
     {
         return None;
     }
-    Some(surface(terrain, row, col))
+    Some(surface(terrain, 1, row, col))
 }
 
-/// The surface at a point given in cells, the map's outer edges included: a
+/// The two grid lines of the drawn block a place lies in, `step` cells apart or
+/// fewer in a side's last block, on a side of `count` lines; two at least.
+fn block(at: f64, step: usize, count: usize) -> (usize, usize) {
+    let last = (count - 2) / step * step;
+    let near = (at as usize / step * step).min(last);
+    (near, (near + step).min(count - 1))
+}
+
+/// The surface drawn in blocks of `step` cells at a point given in cells, the
+/// map's outer edges included: a
 /// point on the last row or column is read in the cell before it. The grid has
 /// two rows and two columns at least.
-fn surface(terrain: &TerrainLayer, row: f64, col: f64) -> f64 {
+fn surface(terrain: &TerrainLayer, step: usize, row: f64, col: f64) -> f64 {
     let (rows, cols) = (terrain.rows, terrain.cols);
     let (row, col) = (
         row.clamp(0.0, (rows - 1) as f64),
         col.clamp(0.0, (cols - 1) as f64),
     );
-    let (r, c) = ((row as usize).min(rows - 2), (col as usize).min(cols - 2));
-    let (u, v) = (col - c as f64, row - r as f64);
+    let ((r, up), (c, right)) = (block(row, step, rows), block(col, step, cols));
+    let (u, v) = (
+        (col - c as f64) / (right - c) as f64,
+        (row - r as f64) / (up - r) as f64,
+    );
     let get = |r: usize, c: usize| terrain.heights[r * cols + c] as f64 / FIXED_PER_UNIT as f64;
     let start = get(r, c);
     let (side, end) = if u >= v {
-        (get(r, c + 1), get(r + 1, c + 1))
+        (get(r, right), get(up, right))
     } else {
-        (get(r + 1, c), get(r + 1, c + 1))
+        (get(up, c), get(up, right))
     };
     start + u.max(v) * (side - start) + u.min(v) * (end - side)
 }
@@ -115,7 +130,15 @@ impl Camera3 {
         [origin_x - back * sin_yaw, origin_z - back * cos_yaw]
     }
 
-    /// The terrain surface point under frame pixel `(x, y)`: `None` when
+    /// The height at which the view draws the terrain at a world point:
+    /// [`ground_at`] from the Game zoom in, that of the block's two triangles at
+    /// the far zooms. `None` off the grid.
+    pub fn drawn_ground_at(&self, terrain: &TerrainLayer, x: f64, z: f64) -> Option<f64> {
+        let cell = CELL_UNITS as f64;
+        ground_at(terrain, x, z).map(|_| surface(terrain, block_step(self), z / cell, x / cell))
+    }
+
+    /// The drawn terrain point under frame pixel `(x, y)`: `None` when
     /// the pixel's ray leaves the map above the ground (it shows the
     /// background). A ray that starts under the ground is only picked once
     /// it is above it again, as the view draws the terrain's underside not
@@ -162,12 +185,20 @@ impl Camera3 {
         // coordinate x, z and x − z are each a whole number of cells there.
         // Both ends of the on-map stretch, the camera's side first, and
         // the breaks in between.
+        let step = block_step(self);
         let mut heights = vec![high, low];
-        for (origin, slope) in [
+        for (index, (origin, slope)) in [
             (origin_x, slope_x),
             (origin_z, slope_z),
             (origin_x - origin_z, slope_x - slope_z),
-        ] {
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if index == 2 && step > 1 {
+                // The diagonals of blocks are found block by block, below.
+                break;
+            }
             if slope.abs() < 1e-12 {
                 continue;
             }
@@ -181,6 +212,29 @@ impl Camera3 {
                 }
             }
         }
+        if step > 1 {
+            // Between two neighbouring lines the ray is over one block, whose
+            // diagonal it crosses once at most. A side's last block may be no
+            // square, so the diagonals are no family of lines.
+            heights.sort_by(|a, b| b.total_cmp(a));
+            let mut diagonals = Vec::new();
+            for pair in heights.windows(2) {
+                let middle = (pair[0] + pair[1]) / 2.0;
+                let across = |origin: f64, slope: f64, count: usize| {
+                    let at = ((origin + middle * slope) / cell).clamp(0.0, (count - 1) as f64);
+                    let (near, far) = block(at, step, count);
+                    let wide = (far - near) as f64 * cell;
+                    ((origin - near as f64 * cell) / wide, slope / wide)
+                };
+                let (u, by_u) = across(origin_x, slope_x, cols);
+                let (v, by_v) = across(origin_z, slope_z, rows);
+                let height = (v - u) / (by_u - by_v);
+                if height.is_finite() && height < pair[0] && height > pair[1] {
+                    diagonals.push(height);
+                }
+            }
+            heights.extend(diagonals);
+        }
         // From the camera into the scene: the nearest height first. The
         // visible surface is the first passage from above the ground to
         // below it along that way.
@@ -189,7 +243,7 @@ impl Camera3 {
             let (px, pz) = (origin_x + height * slope_x, origin_z + height * slope_z);
             // Every height taken has its point on the map, its edges included:
             // where the ray comes in over the last row or column is one.
-            height - surface(terrain, pz / cell, px / cell)
+            height - surface(terrain, step, pz / cell, px / cell)
         };
         let (mut previous_height, mut previous) = (f64::INFINITY, None);
         let mut was_above = false;

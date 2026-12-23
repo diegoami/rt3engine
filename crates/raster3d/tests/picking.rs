@@ -44,7 +44,7 @@ fn picking_is_the_inverse_of_the_projection_at_every_yaw_pitch_and_zoom() {
                 for x in (150..=500).step_by(20) {
                     for z in (150..=310).step_by(20) {
                         let (x, z) = (f64::from(x), f64::from(z));
-                        let y = ground_at(&terrain, x, z).expect("on the map");
+                        let y = camera.drawn_ground_at(&terrain, x, z).expect("on the map");
                         let (sx, sy) = camera.pixel(fixed([x, y, z]));
                         if !(4.0..124.0).contains(&sx) || !(4.0..116.0).contains(&sy) {
                             continue;
@@ -59,8 +59,13 @@ fn picking_is_the_inverse_of_the_projection_at_every_yaw_pitch_and_zoom() {
                             hit.x,
                             hit.z
                         );
-                        // And the hit lies on the surface the sampler reads.
-                        let surface = ground_at(&terrain, hit.x, hit.z).expect("hit on the map");
+                        // And the hit lies on the surface that is drawn, which is
+                        // the sampler's from the Game zoom in.
+                        let drawn = camera.drawn_ground_at(&terrain, hit.x, hit.z);
+                        let surface = drawn.expect("hit on the map");
+                        if px_per_cell >= 32 {
+                            assert_eq!(drawn, ground_at(&terrain, hit.x, hit.z));
+                        }
                         assert!(
                             (hit.y - surface).abs() < 1e-6,
                             "hit height {}",
@@ -76,6 +81,93 @@ fn picking_is_the_inverse_of_the_projection_at_every_yaw_pitch_and_zoom() {
             }
         }
     }
+}
+
+/// A hill one cell wide between the corners of a drawn block is not drawn at the
+/// far zooms, and what is not drawn is not picked (#418).
+#[test]
+fn a_hill_that_a_far_zoom_does_not_draw_is_not_picked() {
+    let mut terrain = TerrainLayer {
+        rows: 5,
+        cols: 5,
+        heights: vec![0; 25],
+        water: vec![false; 25],
+    };
+    terrain.heights[17] = 154 * 16;
+    let sky = client_core::scene::build(&SceneInput::default());
+    let mut scene = client_core::scene::build(&SceneInput::default());
+    scene.terrain = Some(terrain.clone());
+    let middle = 4 * (HEIGHT / 2 * WIDTH + WIDTH / 2) as usize;
+    let mut drawn_at = Vec::new();
+    for zoom in [2, 8, 32, 64] {
+        let camera = make([184.0, 430.0], zoom, 0, 2);
+        let ground = raster3d::render(&scene, &camera).rgba;
+        let blank = raster3d::render(&sky, &camera).rgba;
+        let drawn = ground[middle..middle + 4] != blank[middle..middle + 4];
+        assert_eq!(drawn, camera.pick(&terrain, 80.0, 60.0).is_some(), "{zoom}");
+        drawn_at.push(drawn);
+    }
+    assert_eq!(drawn_at, [false, false, true, true]);
+}
+
+/// At every zoom, over rough ground whose sides are no whole number of blocks, a
+/// pixel is picked where terrain is drawn on it and nowhere else.
+#[test]
+fn what_is_drawn_is_picked_at_every_zoom() {
+    let (rows, cols) = (22, 27);
+    let height = |index: usize| (index * 7919 % 97) as i64 * 16 * 3;
+    let terrain = TerrainLayer {
+        rows,
+        cols,
+        heights: (0..rows * cols).map(height).collect(),
+        water: vec![false; rows * cols],
+    };
+    let sky = client_core::scene::build(&SceneInput::default());
+    let mut scene = client_core::scene::build(&SceneInput::default());
+    scene.terrain = Some(terrain.clone());
+    let (mut hits, mut misses, mut unequal, mut looked) = (0, 0, 0, 0);
+    for zoom in [2, 8, 32, 64] {
+        for yaw in (0..YAW_STEPS).step_by(3) {
+            for pitch in 0..PITCH_DEGREES.len() as u8 {
+                let camera = make([1150.0, 900.0], zoom, yaw, pitch);
+                let ground = raster3d::render(&scene, &camera).rgba;
+                let blank = raster3d::render(&sky, &camera).rgba;
+                let drawn = |x: u32, y: u32| {
+                    let at = 4 * (y * WIDTH + x) as usize;
+                    ground[at..at + 4] != blank[at..at + 4]
+                };
+                for y in (3..HEIGHT - 3).step_by(9) {
+                    for x in (3..WIDTH - 3).step_by(11) {
+                        // Away from an outline, which falls between pixels.
+                        let here = drawn(x, y);
+                        let near = [(-2, 0), (2, 0), (0, -2), (0, 2)];
+                        if near.iter().any(|(dx, dy)| {
+                            drawn((x as i32 + dx) as u32, (y as i32 + dy) as u32) != here
+                        }) {
+                            continue;
+                        }
+                        let hit = camera.pick(&terrain, f64::from(x) + 0.5, f64::from(y) + 0.5);
+                        looked += 1;
+                        match (here, hit) {
+                            (true, Some(hit)) => {
+                                hits += 1;
+                                let y = camera.drawn_ground_at(&terrain, hit.x, hit.z);
+                                assert!(y.is_none_or(|y| (y - hit.y).abs() < 1e-6));
+                            }
+                            (false, None) => misses += 1,
+                            // The map's edge walls are drawn and are no ground.
+                            (true, None) => unequal += 1,
+                            (false, Some(hit)) => {
+                                panic!("{zoom} px yaw {yaw} pitch {pitch} ({x}, {y}): {hit:?}")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(hits > 1000 && misses > 1000, "{hits} {misses}");
+    assert!(unequal * 20 < looked, "{unequal} of {looked} are walls");
 }
 
 /// The ray may come in over the map's last row or column with no edge or
