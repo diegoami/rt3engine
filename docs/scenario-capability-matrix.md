@@ -43,7 +43,7 @@ open.
 | Capability | Needed by | Reached | What is missing | Code | Proposed |
 | --- | ---: | --- | --- | --- | --- |
 | Calendar and deadlines | 41 | P L *S K O G* | one deadline shape only; years are inclusive where the original's are not; week, month and year moments | `engine::session::Objective` | 10b-1 |
-| Medal rules from the map's events | 41 | P | an evaluator; today `map_objective` recognizes *Go West!* alone | `rt3_kit::events`, `rt3ctl::boot_cmd` | 10b-1 |
+| Medal rules from the map's events | 41 | P L | evaluated ([scenario-rules-v1.md](evidence/scenario-rules-v1.md)), and not used by a session yet; there `map_objective` recognizes *Go West!* alone | `rt3_kit::events`, `engine::rules` | 10b-1 |
 | Cities connected | 26 | P L *S K O G* | several pairs; "by anyone" and "by the company"; ours needs a train, the original only stations and track | `engine::session` | 10b-1 |
 | Scenario variables | 17 | P | four each for game, company, player, territory; the effects that set them | none | 10b-1 |
 | Choices, news and status lines | 41 | P | text, answers and effects in the window | none | 10b-1 |
