@@ -53,6 +53,10 @@ terrain share units. The last three maps do not (a negative mean, a worst of
 hundreds): in those files the middle corner component is not terrain-relative
 for every piece, and their grades are unreliable.
 
+**Correction (2026-12-23, #139):** the pieces far under the ground on those maps are
+tunnels, and their elevations are sound
+([track-structures-v1.md](track-structures-v1.md#geometry)).
+
 ## Reading
 
 1. **Turn.** No joined pair turns more than 42.4°, under the declared 45°.

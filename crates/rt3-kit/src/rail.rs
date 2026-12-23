@@ -512,6 +512,146 @@ pub fn station_buildings(bytes: &[u8]) -> Option<Vec<StationBuilding<'_>>> {
         .collect()
 }
 
+/// What carries a track piece, the i32 at `+0x226` of its record
+/// (`docs/evidence/track-structures-v1.md`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum TrackStructure {
+    Ground,
+    Bridge(BridgeKind),
+    /// `concrete` tells the lining used from 1920 from the brick one.
+    Tunnel {
+        concrete: bool,
+    },
+    Overpass,
+    /// The piece at which a ramp meets the ground.
+    RampFoot,
+    /// A piece of the ramp of a bridge or an overpass.
+    Ramp,
+}
+
+/// The kind of a bridge, the byte at `+0x219`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum BridgeKind {
+    /// "Iron" in the track pane, "steel" in the model names.
+    Steel,
+    Stone,
+    Suspension,
+    Wood,
+}
+
+/// How many tracks a piece carries, the byte at `+0x218`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum TrackLayout {
+    Single,
+    /// Between a single and a double piece.
+    Transition,
+    Double,
+}
+
+/// The state of a track piece beside its footprint.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TrackState {
+    pub structure: TrackStructure,
+    pub layout: TrackLayout,
+    pub electric: bool,
+    /// Rail height at the edge of corners 0–1 and at the edge of corners 2–3.
+    pub rail_height: [f32; 2],
+    /// The pieces joined at the two ends; which end is which is not decoded.
+    pub neighbors: [Option<u32>; 2],
+    /// The third piece at a junction.
+    pub branch: Option<u32>,
+    /// The company that owns the piece.
+    pub owner: u16,
+    /// What the company paid for the piece, upgrades included. Zero in pieces
+    /// the editor laid.
+    pub paid: i32,
+}
+
+/// Decodes the state of a track record; `None` when the blob is short or a
+/// field holds a value outside those known.
+pub fn track_state(record: &SparseBlobRecord) -> Option<TrackState> {
+    let data = record.data.as_slice();
+    let byte = |offset: usize| data.get(offset).copied();
+    let structure = match slot_word(data, 0x226)? {
+        0 => TrackStructure::Ground,
+        1 => TrackStructure::Bridge(match byte(0x219)? {
+            0 => BridgeKind::Steel,
+            1 => BridgeKind::Stone,
+            2 => BridgeKind::Suspension,
+            3 => BridgeKind::Wood,
+            _ => return None,
+        }),
+        2 => TrackStructure::Tunnel {
+            concrete: match byte(0x251)? {
+                0 => false,
+                1 => true,
+                _ => return None,
+            },
+        },
+        3 => TrackStructure::Overpass,
+        12 => TrackStructure::RampFoot,
+        13 => TrackStructure::Ramp,
+        _ => return None,
+    };
+    let layout = match byte(0x218)? {
+        1 => TrackLayout::Single,
+        2 => TrackLayout::Transition,
+        4 => TrackLayout::Double,
+        _ => return None,
+    };
+    let link = |offset: usize| decode_optional_slot(slot_word(data, offset)?);
+    Some(TrackState {
+        structure,
+        layout,
+        electric: byte(0x44)? != 0,
+        rail_height: [float_word(data, 0x1f1)?, float_word(data, 0x1ed)?],
+        neighbors: [link(0x206)?, link(0x20a)?],
+        branch: link(0x20e)?,
+        owner: u16::from_le_bytes([byte(0x22e)?, byte(0x22f)?]),
+        paid: slot_word(data, 0x230)? as i32,
+    })
+}
+
+/// The names of the 3D models attached to each track piece, in record order,
+/// from the trailer of the track collection. `None` when an entry does not
+/// read or bytes are left over.
+pub fn track_models(track: &SparseBlobCollection) -> Option<Vec<Vec<&str>>> {
+    /// Bytes after a model's names; not decoded.
+    const POSE_BYTES: usize = 30;
+
+    fn take<'a>(rest: &mut &'a [u8], count: usize) -> Option<&'a [u8]> {
+        let (head, tail) = rest.split_at_checked(count)?;
+        *rest = tail;
+        Some(head)
+    }
+    fn tag(rest: &mut &[u8], value: u32) -> Option<()> {
+        (take(rest, 4)? == value.to_le_bytes()).then_some(())
+    }
+    fn name<'a>(rest: &mut &'a [u8]) -> Option<&'a str> {
+        let count = usize::from(take(rest, 1)?[0]);
+        std::str::from_utf8(take(rest, count)?.strip_suffix(&[0])?).ok()
+    }
+
+    let mut rest = track.trailer.as_slice();
+    take(&mut rest, 4)?;
+    let mut pieces = Vec::new();
+    for _ in &track.records {
+        // A count, then the index of the overhead line's model or -1.
+        let head = take(&mut rest, 3)?;
+        let mut models = Vec::new();
+        for _ in 0..u16::from_le_bytes([head[0], head[1]]) {
+            tag(&mut rest, 0x55f1)?;
+            take(&mut rest, 2)?;
+            models.push(name(&mut rest)?);
+            name(&mut rest)?;
+            tag(&mut rest, 0x55f2)?;
+            take(&mut rest, POSE_BYTES)?;
+        }
+        pieces.push(models);
+    }
+    rest.is_empty().then_some(pieces)
+}
+
 fn slot_word(bytes: &[u8], offset: usize) -> Option<u32> {
     Some(u32::from_le_bytes(
         bytes.get(offset..offset + 4)?.try_into().ok()?,
@@ -2063,5 +2203,166 @@ mod tests {
                 "accepted {capacity} slots and {trailer_bytes} trailer bytes"
             );
         }
+    }
+
+    fn track_record(fields: &[(usize, &[u8])]) -> SparseBlobRecord {
+        let mut data = vec![0u8; 599];
+        data[0x218] = 1;
+        for offset in [0x206, 0x20a, 0x20e] {
+            data[offset..offset + 4].fill(0xff);
+        }
+        for (offset, bytes) in fields {
+            data[*offset..offset + bytes.len()].copy_from_slice(bytes);
+        }
+        SparseBlobRecord {
+            slot: 1,
+            prefix: [0; 6],
+            data,
+        }
+    }
+
+    #[test]
+    fn decodes_the_state_of_a_track_piece() {
+        let state = track_state(&track_record(&[
+            (0x44, &[3]),
+            (0x1ed, &20f32.to_le_bytes()),
+            (0x1f1, &10f32.to_le_bytes()),
+            (0x206, &7u32.to_le_bytes()),
+            (0x20e, &9u32.to_le_bytes()),
+            (0x218, &[4]),
+            (0x219, &[2]),
+            (0x226, &1u32.to_le_bytes()),
+            (0x22e, &5u16.to_le_bytes()),
+            (0x230, &20_000i32.to_le_bytes()),
+        ]))
+        .expect("track state");
+        assert_eq!(
+            state,
+            TrackState {
+                structure: TrackStructure::Bridge(BridgeKind::Suspension),
+                layout: TrackLayout::Double,
+                electric: true,
+                rail_height: [10.0, 20.0],
+                neighbors: [Some(7), None],
+                branch: Some(9),
+                owner: 5,
+                paid: 20_000,
+            }
+        );
+
+        let plain = track_state(&track_record(&[])).expect("plain piece");
+        assert_eq!(plain.structure, TrackStructure::Ground);
+        assert_eq!(plain.layout, TrackLayout::Single);
+        assert!(!plain.electric);
+
+        for bad in [
+            &[(0x226usize, [4u8].as_slice())] as &[(usize, &[u8])],
+            &[(0x218, &[3])],
+            &[(0x226, &[1]), (0x219, &[0xff])],
+        ] {
+            assert_eq!(track_state(&track_record(bad)), None);
+        }
+        let mut short = track_record(&[]);
+        short.data.truncate(0x230);
+        assert_eq!(track_state(&short), None);
+    }
+
+    #[test]
+    fn reads_track_models_and_consumes_the_trailer() {
+        let mut trailer = vec![1, 2, 3, 4];
+        trailer.extend([0, 0, 0xff]);
+        trailer.extend([1, 0, 0xff]);
+        push_u32(&mut trailer, 0x55f1);
+        trailer.extend([1, 0]);
+        for name in [b"A.3dp\0".as_slice(), b"Group\0"] {
+            trailer.push(name.len() as u8);
+            trailer.extend_from_slice(name);
+        }
+        push_u32(&mut trailer, 0x55f2);
+        trailer.extend([0; 30]);
+        let mut collection = SparseBlobCollection {
+            section_offset: 0,
+            capacity: 2,
+            records: vec![track_record(&[]), track_record(&[])],
+            end_offset: 0,
+            trailer,
+        };
+        assert_eq!(
+            track_models(&collection),
+            Some(vec![Vec::new(), vec!["A.3dp"]])
+        );
+        for end in 0..collection.trailer.len() {
+            let mut cut = collection.clone();
+            cut.trailer.truncate(end);
+            assert_eq!(track_models(&cut), None, "accepted prefix {end}");
+        }
+        collection.trailer.push(0);
+        assert_eq!(track_models(&collection), None);
+    }
+
+    /// Every piece of the shipped maps decodes, its rail heights are those of
+    /// its corners, and the bridge and tunnel models stand on bridge and
+    /// tunnel pieces of the same kind.
+    #[test]
+    fn decodes_track_structures_in_shipped_maps() {
+        let Ok(home) = std::env::var("RT3_HOME") else {
+            eprintln!("RT3_HOME unset; skipping track structure check");
+            return;
+        };
+        let mut counts = std::collections::BTreeMap::new();
+        for map in [
+            "Dutchlantis",
+            "East Coast, USA",
+            "Eastern Canada",
+            "Greenland Growing",
+            "Japan Trembles",
+            "Poland",
+            "Rhodes Unfinished",
+            "Southern Pacific",
+            "War Effort",
+        ] {
+            let path = std::path::Path::new(&home).join(format!("maps/{map}.gmp"));
+            let bytes = fs::read(path).expect("shipped map");
+            let track = track(&bytes).expect("track collection");
+            let models = track_models(&track).expect("track models");
+            for (record, models) in track.records.iter().zip(models) {
+                let label = format!("{map} piece {}", record.slot);
+                let state = track_state(record).unwrap_or_else(|| panic!("{label}"));
+                *counts.entry(state.structure).or_insert(0usize) += 1;
+                let corners = track_footprint(record).expect("footprint").corners;
+                for (rail, edge) in state.rail_height.iter().zip([[0, 1], [2, 3]]) {
+                    let mean = (corners[edge[0]][1] + corners[edge[1]][1]) / 2.0;
+                    assert!((rail - mean).abs() < 0.01, "{label}: {rail} against {mean}");
+                }
+                for model in models {
+                    let expected = match state.structure {
+                        TrackStructure::Bridge(BridgeKind::Steel) => "Steel",
+                        TrackStructure::Bridge(BridgeKind::Stone) => "Stone",
+                        TrackStructure::Bridge(BridgeKind::Suspension) => "Suspension",
+                        TrackStructure::Bridge(BridgeKind::Wood) => "Wood",
+                        TrackStructure::Tunnel { .. } => "Tunnel",
+                        TrackStructure::Overpass => "Overpass",
+                        _ => "",
+                    };
+                    let structural = ["Bridge", "Tunnel", "Overpass"]
+                        .iter()
+                        .any(|prefix| model.starts_with(prefix));
+                    assert!(
+                        !structural || (!expected.is_empty() && model.contains(expected)),
+                        "{label}: {model}"
+                    );
+                }
+            }
+        }
+        let count = |structure| counts.get(&structure).copied().unwrap_or(0);
+        assert_eq!(count(TrackStructure::Bridge(BridgeKind::Steel)), 819);
+        assert_eq!(count(TrackStructure::Bridge(BridgeKind::Stone)), 31);
+        assert_eq!(count(TrackStructure::Bridge(BridgeKind::Suspension)), 88);
+        assert_eq!(count(TrackStructure::Bridge(BridgeKind::Wood)), 250);
+        assert_eq!(count(TrackStructure::Overpass), 17);
+        assert_eq!(count(TrackStructure::Ramp), 877);
+        assert_eq!(count(TrackStructure::RampFoot), 154);
+        assert_eq!(count(TrackStructure::Tunnel { concrete: false }), 98);
+        assert_eq!(count(TrackStructure::Tunnel { concrete: true }), 570);
     }
 }

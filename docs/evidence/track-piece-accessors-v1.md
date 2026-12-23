@@ -6,6 +6,10 @@ the image's, base `0x00400000`). It answers part of G4
 ([m9-gaps.md](../m9-gaps.md)): what the piece's corner triples *mean*. It
 does not settle curves, junctions or the `+68` sentinel (below).
 
+**Correction (2026-12-23, #142):** `0x0048a790` is called with corners T1 and T3,
+so it is the rise **along** the piece, the displayed grade, and not a difference
+across an end edge ([track-laying-rules-v1.md](track-laying-rules-v1.md#grade)).
+
 ## The accessor and its users
 
 `FUN_005394b0` copies the four triples at offsets `+0x14`, `+0x20`, `+0x2c`
