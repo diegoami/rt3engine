@@ -234,10 +234,12 @@ pub struct SessionHost {
     /// changes.
     outline: Vec<WorldPoint>,
     outline_key: Option<(ViewState, Projection)>,
-    /// What the scenario asks for, and the orders and the month it was read at:
-    /// nothing else changes it.
-    goal: RefCell<Option<((usize, u32), Option<Goal>)>>,
+    /// What the scenario asks for, as it was last read.
+    goal: RefCell<Option<ReadGoal>>,
 }
+
+/// A goal, and the orders and the month it was read at: nothing else changes it.
+type ReadGoal = ((usize, u32), Option<Goal>);
 
 /// A press on an end of track in the Track tool, and what became of it.
 #[derive(Debug, Clone)]
