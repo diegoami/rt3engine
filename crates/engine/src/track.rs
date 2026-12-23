@@ -1768,7 +1768,8 @@ fn validate_geometry(
     }
     for (index, triple) in points.windows(3).enumerate() {
         let degrees = turn_degrees(triple[0], triple[1], triple[2]);
-        if degrees > MAX_TURN_DEGREES {
+        // The search's own corners are of just that angle, but for rounding.
+        if degrees > MAX_TURN_DEGREES + 1e-6 {
             return Err(Refusal::TooSharp {
                 vertex: index + 1,
                 degrees,

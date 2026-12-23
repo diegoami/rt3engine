@@ -694,11 +694,19 @@ impl Chrome {
             return;
         };
         let title = match &state.scenario {
-            Some(name) => format!("{name} {objective}."),
+            // "Go West!" stops itself.
+            Some(name) if name.ends_with(['!', '?', '.']) => format!("{name} {objective}."),
+            Some(name) => format!("{name}. {objective}."),
             None => objective.clone(),
         };
         write(frame, &title, room.x, INK);
-        write(frame, &state.medals.join(", "), room.x, MUTED);
+        // A medal's line may go on to say what it takes: the steps do.
+        let short: Vec<&str> = state
+            .medals
+            .iter()
+            .map(|medal| medal.split(':').next().unwrap_or(medal))
+            .collect();
+        write(frame, &short.join(", "), room.x, MUTED);
         let mut steps: Vec<(String, bool)> = self
             .towns
             .iter()
@@ -712,21 +720,39 @@ impl Chrome {
                 (words, *served)
             })
             .collect();
-        steps.push(if state.guide.joined {
-            ("Track joins them".to_string(), true)
+        if state.steps.is_empty() {
+            steps.push(if state.guide.joined {
+                ("Track joins them".to_string(), true)
+            } else {
+                ("Track does not join them yet".to_string(), false)
+            });
+            steps.push(match (state.guide.train, state.guide.running) {
+                (_, true) => ("Your train has its route".to_string(), true),
+                (true, false) => ("Your train needs a route".to_string(), false),
+                (false, _) => ("You have no train yet".to_string(), false),
+            });
         } else {
-            ("Track does not join them yet".to_string(), false)
-        });
-        steps.push(match (state.guide.train, state.guide.running) {
-            (_, true) => ("Your train has its route".to_string(), true),
-            (true, false) => ("Your train needs a route".to_string(), false),
-            (false, _) => ("You have no train yet".to_string(), false),
-        });
+            steps = state.steps.clone();
+        }
         let indent = self.art(36.0);
-        for (words, done) in steps {
-            let ink = if done { INK } else { MUTED };
-            let at = write(frame, &words, room.x + indent, ink);
-            self.lamp(frame, room.x + indent / 2, at + step / 2, done);
+        // A long list stands in two columns.
+        let columns = if steps.len() > 4 { 2 } else { 1 };
+        for row in steps.chunks(columns) {
+            let mut at = 0;
+            for (column, (words, done)) in row.iter().enumerate() {
+                let x = room.x + column as i64 * room.w / columns as i64;
+                let ink = if *done { INK } else { MUTED };
+                if column == 0 {
+                    at = write(frame, words, x + indent, ink);
+                } else {
+                    let limit = room.right();
+                    let place = (x + indent, at);
+                    let face = Face::Body;
+                    self.skin
+                        .write(frame, &self.board, face, words, place, ink, limit);
+                }
+                self.lamp(frame, x + indent / 2, at + step / 2, *done);
+            }
         }
         if let Some(outcome) = &state.outcome {
             write(frame, &format!("Outcome: {outcome}"), room.x, NOTE);
@@ -1014,7 +1040,7 @@ impl Chrome {
     fn page(&self, frame: &mut Frame, page: Rect, words: &[(String, Rgb)]) {
         let step = self.skin.line(&self.board, Face::Body);
         let mut y = page.y;
-        for (paragraph, ink) in words {
+        for (paragraph, ink) in words.iter().filter(|(words, _)| !words.is_empty()) {
             for line in self.skin.wrap(&self.board, Face::Body, paragraph, page.w) {
                 if y + step > page.bottom() {
                     return;
@@ -1042,6 +1068,7 @@ impl Chrome {
                 INK,
             ),
             (state.medals.join("\n"), INK),
+            (state.unjudged.clone().unwrap_or_default(), MUTED),
             (
                 if state.costs {
                     format!(

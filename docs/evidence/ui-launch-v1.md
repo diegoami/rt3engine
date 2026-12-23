@@ -29,6 +29,12 @@ are disabled and the screen says how to name one.
 
 ## What it does
 
+**Since 2026-12-23** (#374) *Other*, beside New, turns through thirteen scenarios;
+New and New sandbox start the one named, in files of its own name
+(`eastern-canada-001.json`). Those beside *Go West!* are judged by their maps' own
+rules, and New says which medals this version cannot judge
+([scenario-rules-v1.md](scenario-rules-v1.md)). They run for a century.
+
 - **New** makes a pair with the session's own `init --map`, numbered past
   every file there (`go-west-003.json`, `go-west-003.orders.jsonl`), so it
   replaces nothing. It runs for 400 months: past 1866, the bronze year.

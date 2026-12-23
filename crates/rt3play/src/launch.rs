@@ -39,8 +39,52 @@ pub const SCENARIO: &str = "Go West!";
 /// The months a new game may run: past the end of 1866, the bronze year,
 /// from January 1840, with years to go on playing.
 pub const MONTHS: u32 = 400;
+/// How long another scenario runs: a century, past every date its rules name.
+const LONG: u32 = 1_200;
+
+/// A scenario the launcher offers: its map, and what the player is told of the
+/// medals this version cannot judge (`docs/evidence/scenario-rules-v1.md`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Offer {
+    pub map: &'static str,
+    pub unjudged: &'static str,
+}
+
+const GOLD: &str = "Gold cannot be won in this version";
+const GOLD_AND_SILVER: &str = "Only bronze can be won in this version";
+
+/// The scenarios, the first campaign's first one first and then those that can
+/// be judged most fully. `launcher.rs` checks the list against the maps.
+pub const OFFERS: [Offer; 13] = [
+    offer(SCENARIO, ""),
+    offer("Eastern Canada", ""),
+    offer("Crossing the Alps", GOLD),
+    offer("Britain", GOLD_AND_SILVER),
+    offer("Central Pacific", GOLD_AND_SILVER),
+    offer("Chicago to New York", GOLD_AND_SILVER),
+    offer("Coast to Coast", GOLD_AND_SILVER),
+    offer("Eastern China", GOLD_AND_SILVER),
+    offer("Italy", GOLD_AND_SILVER),
+    offer("Louisiana", GOLD_AND_SILVER),
+    offer("Mississippi Valley", GOLD_AND_SILVER),
+    offer("Orient Express", GOLD_AND_SILVER),
+    offer("Spanish Mainline", GOLD_AND_SILVER),
+];
+
+const fn offer(map: &'static str, unjudged: &'static str) -> Offer {
+    Offer { map, unjudged }
+}
+
+/// The start of a scenario's file names: `go-west-`.
+fn stem(map: &str) -> String {
+    let words: Vec<String> = map
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect();
+    format!("{}-", words.join("-"))
+}
 const SEED: u64 = 7;
-const STEM: &str = "go-west-";
 const LOG: &str = ".orders.jsonl";
 const NOTE_FORMAT: &str = "rt3play saved game note 2";
 /// The file beside the saves that remembers the installation's folder.
@@ -80,7 +124,7 @@ impl About {
                 Some(date) => date.to_string(),
                 None => format!("month {}", session.month()),
             },
-            outcome: match (session.objective(), session.outcome()) {
+            outcome: match (crate::goal::goal(session), session.outcome()) {
                 (None, _) => "no medal to win".to_string(),
                 (_, Outcome::Pending) => "medal pending".to_string(),
                 (_, Outcome::Medal { medal, .. }) => format!("{} medal won", medal.name()),
@@ -266,14 +310,15 @@ impl Shelf {
 
     /// The files of the next new game: a number past every number in use,
     /// by any file, so that nothing that is there is ever written over.
-    pub fn next_pair(&self) -> Pair {
+    pub fn next_pair(&self, map: &str) -> Pair {
+        let stem = stem(map);
         let last = self
             .names()
             .iter()
             .filter_map(|name| {
                 let digits: String = name
                     .trim_start_matches('.')
-                    .strip_prefix(STEM)?
+                    .strip_prefix(stem.as_str())?
                     .chars()
                     .take_while(char::is_ascii_digit)
                     .collect();
@@ -281,19 +326,19 @@ impl Shelf {
             })
             .max()
             .unwrap_or(0);
-        Pair::new(&self.dir, &format!("{STEM}{:03}", last.saturating_add(1)))
+        Pair::new(&self.dir, &format!("{stem}{:03}", last.saturating_add(1)))
     }
 
-    /// Makes a new game of [`SCENARIO`] from the installation's map: with
-    /// costs, or a sandbox, where building is free.
-    pub fn create(&self, root: &Path, costs: bool) -> Result<Pair, String> {
+    /// Makes a new game of a map of the installation: with costs, or a
+    /// sandbox, where building is free.
+    pub fn create(&self, root: &Path, map: &str, costs: bool) -> Result<Pair, String> {
         fs::create_dir_all(&self.dir).map_err(|error| {
             format!(
                 "The folder for saved games, {}, cannot be made: {error}.",
                 self.shown
             )
         })?;
-        let pair = self.next_pair();
+        let pair = self.next_pair(map);
         // The session's own initialization, which refuses to replace a file.
         // It says why it failed on the console only, and its exit code cannot
         // be compared, so the files it leaves tell.
@@ -303,8 +348,8 @@ impl Shelf {
             path: Some(root.to_path_buf()),
             json: false,
             action: Action::InitMap {
-                map: SCENARIO.to_string(),
-                months: MONTHS,
+                map: map.to_string(),
+                months: if map == SCENARIO { MONTHS } else { LONG },
                 seed: SEED,
                 costs,
             },
@@ -312,7 +357,7 @@ impl Shelf {
         if !pair.checkpoint.is_file() || !pair.log.is_file() {
             return Err(format!(
                 "The new game could not be made. Check that {} can be written to and that the \
-                 installation's map {SCENARIO} is whole.",
+                 installation's map {map} is whole.",
                 self.shown
             ));
         }
@@ -442,7 +487,7 @@ pub fn prepare(
     .with_projection(play.projection)
     .with_skin(skin);
     chrome.show_map(host.terrain(), &host.objective_towns());
-    if host.session().objective().is_some() && host.orders().is_empty() {
+    if host.goal().is_some() && host.orders().is_empty() {
         chrome.open_briefing();
     }
     Ok((chrome, host))
@@ -452,6 +497,8 @@ pub fn prepare(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
     New,
+    /// Offer the next scenario for a new game.
+    Another,
     /// A new game where building is free.
     Sandbox,
     /// Continue the chosen game.
@@ -500,6 +547,8 @@ pub struct Launcher {
     shelf: Option<Shelf>,
     root: Result<PathBuf, String>,
     games: Vec<Game>,
+    /// The scenario a new game is of, by its place in [`OFFERS`].
+    offer: usize,
     /// The game Continue opens.
     chosen: Option<usize>,
     /// The first game of the list's page.
@@ -517,7 +566,8 @@ pub struct Launcher {
 const PAGE: usize = 5;
 /// The layout, in pixels of the 800 × 600 window: `[x, y, w, h]`. The
 /// column stands between the two windows of the original's menu.
-const NEW: [i64; 4] = [222, 128, 356, 50];
+const NEW: [i64; 4] = [222, 128, 288, 50];
+const ANOTHER: [i64; 4] = [514, 128, 64, 50];
 const SANDBOX: [i64; 4] = [222, 182, 356, 50];
 const CONTINUE: [i64; 4] = [222, 236, 356, 50];
 const PANEL: [i64; 4] = [222, 292, 356, 244];
@@ -563,6 +613,7 @@ impl Launcher {
             shelf,
             root,
             games: Vec::new(),
+            offer: 0,
             chosen: None,
             first: 0,
             failure: None,
@@ -637,6 +688,7 @@ impl Launcher {
             detail,
             enabled,
         };
+        let offer = OFFERS[self.offer];
         let continued = match self.chosen() {
             None => "No saved game yet".to_string(),
             Some(Game {
@@ -648,15 +700,26 @@ impl Launcher {
             placed(
                 Target::New,
                 NEW,
-                &format!("New {SCENARIO}"),
-                "Track, stations and trains cost money".to_string(),
+                &format!("New {}", offer.map),
+                if offer.unjudged.is_empty() {
+                    "Track, stations and trains cost money".to_string()
+                } else {
+                    offer.unjudged.to_string()
+                },
+                ready,
+            ),
+            placed(
+                Target::Another,
+                ANOTHER,
+                "Other",
+                "scenario".to_string(),
                 ready,
             ),
             placed(
                 Target::Sandbox,
                 SANDBOX,
                 "New sandbox",
-                format!("{SCENARIO} with free building"),
+                format!("{} with free building", offer.map),
                 ready,
             ),
             placed(
@@ -732,11 +795,12 @@ impl Launcher {
         if over != Some(target) {
             return;
         }
-        if !matches!(target, Target::Newer | Target::Older) {
+        if !matches!(target, Target::Newer | Target::Older | Target::Another) {
             self.failure = None;
         }
         match target {
             Target::New => self.opening = Some(Choice::New { costs: true }),
+            Target::Another => self.offer = (self.offer + 1) % OFFERS.len(),
             Target::Sandbox => self.opening = Some(Choice::New { costs: false }),
             Target::Continue => self.opening = self.chosen.map(Choice::Continue),
             Target::Game(index) => self.chosen = Some(index),
@@ -771,7 +835,7 @@ impl Launcher {
                 .shelf
                 .as_ref()
                 .ok_or("There is no folder for saved games.")?
-                .create(&root, costs)?,
+                .create(&root, OFFERS[self.offer].map, costs)?,
             Choice::Continue(index) => self
                 .games
                 .get(index)
@@ -890,8 +954,8 @@ impl Launcher {
     fn draw_opening(&self, frame: &mut Frame, choice: Choice) {
         self.felt(frame, self.place([222, 230, 356, 120]));
         let what = match choice {
-            Choice::New { costs: true } => format!("A new {SCENARIO}"),
-            Choice::New { costs: false } => format!("A new {SCENARIO} sandbox"),
+            Choice::New { costs: true } => format!("A new {}", OFFERS[self.offer].map),
+            Choice::New { costs: false } => format!("A new {} sandbox", OFFERS[self.offer].map),
             Choice::Continue(index) => match self.games.get(index) {
                 Some(Game {
                     about: Ok(about), ..

@@ -34,6 +34,37 @@ cannot judge.
   medal of the three scenarios below uses them.
 - A comparison with a present value is unanswered. No shipped map has one.
 
+## In a session (#374)
+
+A new game of a version-9701 map that gives medals takes the map's events as its
+rules; the checkpoint records `rules: 1`. Games made before have none and resume to
+their old digests. *Go West!* keeps milestone 10's objective until the owner decides.
+
+- **Moments.** A month has four weeks. At a month's end the order is week, month and
+  year end by the date that ends, then year, month and week beginning by the next. A
+  build is judged at once, and the scenario's start when the session starts.
+- **Facts it has:** the date, cities joined by track, the company's cash, and that one
+  human runs the one company. *Joined* means two different stations, one serving each
+  city, on track that hangs together; no train is needed.
+- **Everything else is unanswered**, the number of companies included: no rival is
+  simulated. `can_judge` tells the medals apart, and `rt3ctl` prints them as
+  `not_judged`.
+
+**What can be judged today:** all of *Eastern Canada*; silver and bronze of *Crossing
+the Alps*; bronze of *Britain*, *Central Pacific*, *Chicago to New York*, *Coast to
+Coast*, *Eastern China*, *Italy*, *Louisiana*, *Mississippi Valley*, *Orient Express*,
+*Rhodes Unfinished* and *Spanish Mainline*. The launcher offers these but *Rhodes
+Unfinished*, whose loss cannot be judged either (*Central Pacific* shares that and is
+offered). *Pacific Coastal* does not start: its map is of an older version.
+
+**In the window** the bar names the two towns to join next, the nearest pair that is
+not joined; the pane lists each line with a lamp; the briefing says what each medal
+takes and which cannot be won.
+
+**What still differs from the original in these scenarios:** track, stations and
+companies the map starts with are not there; news, choices and the effects of events
+on prices and cash are not shown or applied; there is no rival.
+
 ## Checks
 
 `crates/engine/tests/rules.rs`. Six tests use authored events and need nothing. Three
@@ -48,3 +79,11 @@ read the installation's maps and give authored facts:
 ```sh
 cargo test -p engine --test rules
 ```
+
+In a session: `crates/engine/tests/session_rules.rs` (authored rules: the moments,
+track alone, the loss, digest, reset, replay),
+`crates/rt3ctl/tests/playthrough_eastern_canada.rs` (won in January 1893 and lost as
+1918 ends, through the session pair; an older game's digest) and
+`crates/rt3play/tests/other_scenarios.rs` (each scenario offered, and *Eastern Canada*
+won with the mouse by what the window says next). That run found a 45 degree corner
+refused for a rounding of 5e-12, which is mended.

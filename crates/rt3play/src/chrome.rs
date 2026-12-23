@@ -461,6 +461,11 @@ pub struct ChromeState {
     pub objective: Option<String>,
     /// The scenario's deadlines, a medal and its year each.
     pub medals: Vec<String>,
+    /// Which of its medals this version cannot judge, in a sentence.
+    pub unjudged: Option<String>,
+    /// The conditions of a scenario judged by its map's own rules, and whether
+    /// each holds; empty for another.
+    pub steps: Vec<(String, bool)>,
     /// How far the player is with it.
     pub guide: Guide,
     /// How the scenario stands.
@@ -498,6 +503,8 @@ impl Default for ChromeState {
             scenario: None,
             objective: None,
             medals: Vec::new(),
+            unjudged: None,
+            steps: Vec::new(),
             guide: Guide::default(),
             outcome: None,
             outcome_title: None,
@@ -715,6 +722,14 @@ impl Chrome {
         self.terrain = terrain.cloned().map(Rc::new);
         self.map = routes::MapView::default();
         self.list = None;
+    }
+
+    /// The two towns the scenario asks to join next, when they are others.
+    pub fn set_towns(&mut self, towns: Vec<Town>) {
+        if self.towns != towns {
+            self.towns = towns;
+            self.selected = None;
+        }
     }
 
     /// The radar's picture: the whole terrain, north up, as large as the

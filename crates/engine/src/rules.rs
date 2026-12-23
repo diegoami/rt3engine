@@ -158,6 +158,9 @@ pub struct Fired {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Standing<'a> {
     pub condition: &'a Condition,
+    /// Of an event that gives the verdict, not of one that changes a variable
+    /// it reads.
+    pub direct: bool,
     pub holds: Option<bool>,
 }
 
@@ -192,26 +195,54 @@ impl Rules {
         .collect()
     }
 
-    /// How each condition of a verdict stands, for the event that gives it: the
-    /// first in order, and the subject tested first.
+    /// How each condition a verdict hangs on stands, for the subject each event
+    /// tests first: those of the events that give it, then those behind its
+    /// variables.
     pub fn standing(
         &self,
         verdict: Verdict,
         facts: &dyn Facts,
         state: &State,
     ) -> Vec<Standing<'_>> {
-        let Some(event) = self.events.iter().find(|event| gives(event, verdict)) else {
-            return Vec::new();
-        };
-        let subject = subjects(event, facts).into_iter().next();
-        event
-            .conditions
+        let mut all = Vec::new();
+        for event in self.behind(verdict) {
+            let subject = subjects(event, facts).into_iter().next();
+            let direct = gives(event, verdict);
+            for condition in &event.conditions {
+                all.push(Standing {
+                    condition,
+                    direct,
+                    holds: subject.and_then(|subject| test(condition, facts, state, subject)),
+                });
+            }
+        }
+        all
+    }
+
+    /// The events a verdict hangs on: those that give it, then those that
+    /// change a variable any of them reads, and so on.
+    fn behind(&self, verdict: Verdict) -> Vec<&ScenarioEvent> {
+        let mut found: Vec<&ScenarioEvent> = self
+            .events
             .iter()
-            .map(|condition| Standing {
-                condition,
-                holds: subject.and_then(|subject| test(condition, facts, state, subject)),
-            })
-            .collect()
+            .filter(|event| gives(event, verdict))
+            .collect();
+        let mut next = 0;
+        while let Some(event) = found.get(next).copied() {
+            for condition in &event.conditions {
+                let Measure::Variable(owner, number) = condition.measure else {
+                    continue;
+                };
+                for other in &self.events {
+                    let known = found.iter().any(|event| event.id == other.id);
+                    if !known && changes(other, owner, number) {
+                        found.push(other);
+                    }
+                }
+            }
+            next += 1;
+        }
+        found
     }
 
     /// Every measure a verdict hangs on: those of the events that give it, and
@@ -219,26 +250,11 @@ impl Rules {
     /// own measures are left out.
     pub fn needs(&self, verdict: Verdict) -> Vec<Measure> {
         let mut needed: Vec<Measure> = Vec::new();
-        let mut seen = BTreeSet::new();
-        let mut open: Vec<&ScenarioEvent> = self
-            .events
-            .iter()
-            .filter(|event| gives(event, verdict))
-            .collect();
-        while let Some(event) = open.pop() {
-            if !seen.insert(event.id) {
-                continue;
-            }
+        for event in self.behind(verdict) {
             for condition in &event.conditions {
-                match condition.measure {
-                    Measure::Variable(owner, number) => open.extend(
-                        self.events
-                            .iter()
-                            .filter(|event| changes(event, owner, number)),
-                    ),
-                    measure if own(measure) => {}
-                    measure if needed.contains(&measure) => {}
-                    measure => needed.push(measure),
+                let measure = condition.measure;
+                if !own(measure) && !needed.contains(&measure) {
+                    needed.push(measure);
                 }
             }
         }

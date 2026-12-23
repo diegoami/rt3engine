@@ -1,0 +1,218 @@
+//! Scenarios beside *Go West!*, judged by their maps' own rules (#374): the
+//! launcher's list against the installation's maps, and *Eastern Canada* won in
+//! the window with the mouse alone. They skip themselves without `RT3_HOME`.
+
+mod common;
+use client_core::Tool;
+use common::*;
+use engine::rules::Verdict;
+use engine::session::Outcome;
+use rt3_kit::events::kind::Medal;
+use rt3play::chrome::Control;
+use rt3play::launch::{Launcher, Play, Shelf, Started, Target, OFFERS};
+use rt3play::Projection;
+use std::path::{Path, PathBuf};
+
+/// A launcher over an empty shelf.
+fn launcher(dir: &Path, home: &Path) -> Launcher {
+    let _ = std::fs::remove_dir_all(dir);
+    let shelf = Shelf::new(dir.to_path_buf(), "the saves folder".to_string());
+    let skin = std::rc::Rc::new(rt3play::skin::Skin::load(home).expect("the art"));
+    Launcher::new((WIDTH, HEIGHT), skin, Some(shelf), Ok(home.to_path_buf()))
+}
+
+fn press(launcher: &mut Launcher, target: Target) {
+    let (x, y) = launcher.rect_of(target).expect("a target").centre();
+    for down in [false, true, false] {
+        launcher.route(&pointer(Some((x as f32, y as f32)), down, 0.0, 0));
+    }
+}
+
+fn start(launcher: &mut Launcher, target: Target) -> Window {
+    press(launcher, target);
+    let play = Play {
+        width: WIDTH,
+        height: HEIGHT,
+        projection: Projection::ThreeD,
+        boxes: false,
+    };
+    let Started { chrome, host, .. } = launcher
+        .open(play)
+        .unwrap_or_else(|| panic!("{:?}", launcher.words()));
+    Window {
+        chrome,
+        host,
+        clock: rt3play::clock::SessionClock::new(500, true),
+    }
+}
+
+/// Writes a private picture when `RT3_SCENARIO_SHOTS` names a directory.
+fn shot(window: &mut Window, name: &str) {
+    if let Some(dir) = std::env::var_os("RT3_SCENARIO_SHOTS") {
+        std::fs::create_dir_all(&dir).expect("a directory");
+        let path = Path::new(&dir).join(format!("{name}.png"));
+        std::fs::write(path, raster2d::png(&window.frame())).expect("written");
+    }
+}
+
+#[test]
+fn every_offered_scenario_starts_and_says_what_it_cannot_judge() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the offered scenarios");
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("rt3play-offers-{}", std::process::id()));
+    let mut launcher = launcher(&dir, &home);
+    for offer in OFFERS {
+        let label = launcher.targets()[0].label.clone();
+        assert_eq!(label, format!("New {}", offer.map));
+        let mut window = start(&mut launcher, Target::Sandbox);
+        let session = window.host.session();
+        assert_eq!(session.outcome(), Outcome::Pending, "{}", offer.map);
+        if session.scenario_rules().is_some() {
+            let cannot = [Medal::Gold, Medal::Silver, Medal::Bronze]
+                .into_iter()
+                .filter(|medal| !session.can_judge(Verdict::Won(*medal)))
+                .count();
+            let said = match offer.unjudged {
+                "" => 0,
+                words if words.contains("Gold") => 1,
+                _ => 2,
+            };
+            assert_eq!(cannot, said, "{}", offer.map);
+        }
+        let goal = window.host.goal().expect("a goal");
+        assert_eq!(goal.pair.len(), 2, "{}: {goal:?}", offer.map);
+        let said = match offer.unjudged {
+            "" => 3,
+            words if words.contains("Gold") => 2,
+            _ => 1,
+        };
+        assert_eq!(goal.medals.len(), said, "{}: {goal:?}", offer.map);
+        assert_eq!(goal.unjudged.is_some(), said < 3, "{}", offer.map);
+        assert_eq!(window.host.objective_towns().len(), 2, "{}", offer.map);
+        assert!(window.chrome.briefing_open());
+        settle(&mut window, 10);
+        shot(&mut window, &format!("briefing-{}", offer.map));
+        drop(window);
+        press(&mut launcher, Target::Another);
+    }
+    assert!(
+        launcher.targets()[0].label.ends_with("Go West!"),
+        "round again"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The pixel nearest a town, in the view as it is, where a station would be
+/// accepted.
+fn site(window: &Window, near: [f64; 2]) -> (f32, f32) {
+    use rt3play::Ground;
+    let v = window.chrome.viewport();
+    let ground = window.host.ground().expect("ground");
+    (20..v.h - 80)
+        .step_by(6)
+        .flat_map(|y| (200..v.w - 200).step_by(6).map(move |x| (x, y)))
+        .filter_map(|(x, y)| {
+            let at = ground.world(x as f64, y as f64)?;
+            let session = window.host.session();
+            session.check_trackside_station(at, 0.0).ok()?;
+            let away = engine::track::distance(at, near);
+            Some((away, ((x + v.x) as f32, (y + v.y) as f32)))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .expect("a site in view")
+        .1
+}
+
+#[test]
+fn eastern_canada_is_won_with_the_mouse_by_what_the_window_says_next() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping Eastern Canada");
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("rt3play-canada-{}", std::process::id()));
+    let mut launcher = launcher(&dir, &home);
+    press(&mut launcher, Target::Another);
+    let mut window = start(&mut launcher, Target::Sandbox);
+    let goal = window.host.goal().expect("a goal");
+    assert_eq!(
+        goal.objective,
+        "Connect Montreal to Ottawa, Detroit, Quebec, Boston and Toronto"
+    );
+    assert_eq!(goal.medals[0], "Gold by 1918");
+    assert!(goal.medals[2].starts_with("Bronze in 1918: Montreal to "));
+    assert_eq!(goal.steps.len(), 5);
+    let mut t = 1_000;
+    let mut click = |window: &mut Window, control: Control| {
+        t += 1_000;
+        window.click_control(control, t);
+    };
+    click(&mut window, Control::Start);
+    let mut joined = 0;
+    while window.host.session().outcome() == Outcome::Pending {
+        assert!(joined < 5, "{:?}", window.host.goal());
+        let pair = window.host.objective_towns();
+        let guide = window.host.guide();
+        assert!(!guide.joined, "the next two towns are not joined yet");
+        for (index, town) in pair.iter().enumerate() {
+            if guide.served[index] {
+                continue;
+            }
+            click(&mut window, Control::Tool(Tool::Station));
+            assert!(
+                window.host.guide().next.contains(&town.name),
+                "{}",
+                window.host.guide().next
+            );
+            click(&mut window, Control::Focus(index));
+            let at = site(&window, town.at);
+            window.click(at, 500_000 + joined * 1_000 + index as u64 * 100);
+            assert!(
+                window.host.guide().served[index],
+                "{}: {:?}",
+                town.name,
+                window.host.notice()
+            );
+        }
+        click(&mut window, Control::Tool(Tool::Track));
+        click(&mut window, Control::Route);
+        joined += 1;
+        let steps = window.host.goal().expect("a goal").steps;
+        let done = steps.iter().filter(|(_, done)| *done).count() as u64;
+        assert!(done >= joined, "{steps:?} {:?}", window.host.notice());
+        if joined == 2 {
+            click(&mut window, Control::Tool(Tool::Select));
+            shot(&mut window, "canada-two-lines");
+        }
+    }
+    assert!(window
+        .host
+        .session()
+        .outcome()
+        .describe()
+        .starts_with("gold in January 1893"));
+    assert!(window.chrome.result_open());
+    shot(&mut window, "canada-gold");
+    let digest = window.host.session().state_digest();
+    window.host.save().expect("kept");
+    drop(window);
+    let mut launcher = Launcher::new(
+        (WIDTH, HEIGHT),
+        std::rc::Rc::new(rt3play::skin::Skin::plain()),
+        Some(Shelf::new(dir.clone(), "the saves folder".to_string())),
+        Ok(home),
+    );
+    let saved = launcher.chosen().expect("the saved game");
+    assert!(saved.pair.name.starts_with("eastern-canada-"));
+    assert!(saved
+        .about
+        .as_ref()
+        .expect("read")
+        .words()
+        .contains("gold medal won"));
+    let window = start(&mut launcher, Target::Continue);
+    assert_eq!(window.host.session().state_digest(), digest);
+    drop(window);
+    let _ = std::fs::remove_dir_all(&dir);
+}

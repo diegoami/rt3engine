@@ -561,8 +561,7 @@ fn play_in(
     println!("opened {}", held(&host));
 
     let clock = Instant::now();
-    let mut session_clock =
-        SessionClock::new(options.tick_ms, host.session().objective().is_some());
+    let mut session_clock = SessionClock::new(options.tick_ms, host.goal().is_some());
     let mut shown = 0u64;
     let mut screenshot = options.screenshot.clone();
     let mut buffer = Vec::new();

@@ -168,6 +168,7 @@ fn the_first_start_shows_new_continue_and_quit() {
         shown,
         [
             (Target::New, "New Go West!", true),
+            (Target::Another, "Other", true),
             (Target::Sandbox, "New sandbox", true),
             (Target::Continue, "Continue", false),
             (Target::Quit, "Quit", true),
@@ -324,11 +325,11 @@ fn a_damaged_game_says_so_and_the_others_stay_usable() {
 #[test]
 fn a_new_game_takes_a_number_no_file_has() {
     let temp = Temp::new("number");
-    assert_eq!(temp.shelf().next_pair().name, "go-west-001");
+    assert_eq!(temp.shelf().next_pair("Go West!").name, "go-west-001");
     temp.noted("go-west-004", 0);
     // A log left without its checkpoint is no game, and keeps its number.
     fs::write(temp.0.join("saves/go-west-009.orders.jsonl"), "left").expect("a file");
-    assert_eq!(temp.shelf().next_pair().name, "go-west-010");
+    assert_eq!(temp.shelf().next_pair("Go West!").name, "go-west-010");
     assert_eq!(temp.shelf().games(None).len(), 1);
     // A map that is no map makes no game, and the screen says so.
     let mut screen = launcher(temp.shelf(), Ok(temp.stub()));
