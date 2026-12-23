@@ -383,8 +383,10 @@ what the file says and applies none of this.
 
 - **Play.** No recorded original game confirms a medal date or a connection
   without a train.
-- How a delivered load is credited: transfers, part loads and the moment of
-  counting (`YearToDate` and `LifeToDate` are read; their writers are not).
+- Part loads. A load is credited when its train arrives, by the train's previous
+  stop and the arrival station, so a load carried on from an intermediate stop
+  counts again from there
+  ([company-finance-v1.md](company-finance-v1.md#territory-accounts)).
 - What puts a station into the state the connection test asks for (`+0x3d4`
   equal to 1).
 - The player-count and difficulty values, the economy's five states, and the
