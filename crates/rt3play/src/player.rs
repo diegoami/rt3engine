@@ -36,11 +36,11 @@ use engine::carriage::Goods;
 use engine::market::Offer;
 use engine::prices::Prices;
 use engine::rules::{Standing, Verdict};
-use engine::session::{Outcome, Session, SessionOrder, TimedOrder};
+use engine::session::{Outcome, Refusal, Session, SessionOrder, TimedOrder};
 use engine::territory::Way;
 use engine::track::{distance, TrackWorld, STATION_CATCHMENT, TERRAIN_CELL_UNITS};
-use rt3_kit::events::kind::{Measure, Period};
-use rt3_kit::events::scenario::{Comparison, Operand};
+use rt3_kit::events::kind::{Action, Measure, Period};
+use rt3_kit::events::scenario::{Comparison, EffectList, Operand};
 use rt3ctl::session_cmd::{new_map_session, route_order};
 
 use crate::goal::{goal, Goal, Want, What};
@@ -343,6 +343,7 @@ impl Player {
     /// The company by year, and how the goal stood in the last month before it
     /// was decided.
     fn run(&mut self) -> (Vec<Year>, Vec<(String, bool)>) {
+        self.answer();
         self.look_round();
         self.look_at_the_sea();
         let mut years: Vec<Year> = Vec::new();
@@ -351,11 +352,11 @@ impl Player {
         while self.session.outcome() == Outcome::Pending && !self.session.finished() {
             self.manage();
             let year = self.year();
-            self.session.step_ticks(TICKS_A_MONTH - 1);
+            self.wait(TICKS_A_MONTH - 1);
             if let Some(goal) = goal(&self.session) {
                 steps = goal.steps;
             }
-            self.session.step();
+            self.wait(1);
             self.read_receipts();
             if self.year() == SUSPENSION_YEAR as i32 && year < self.year() {
                 self.look_at_the_sea();
@@ -368,6 +369,43 @@ impl Player {
             }
         }
         (years, steps)
+    }
+
+    /// Gives an order, and answers what the map asks because of it.
+    fn order(&mut self, order: SessionOrder) -> Result<(), Refusal> {
+        let done = self.session.apply(order);
+        self.answer();
+        done
+    }
+
+    /// Lets the clock run, and answers what the map asks on the way.
+    fn wait(&mut self, ticks: u64) {
+        let end = self.session.tick() + ticks;
+        while self.session.tick() < end && !self.session.finished() {
+            self.session.step_ticks(end - self.session.tick());
+            self.answer();
+        }
+    }
+
+    /// Answers every question that is open by one declared rule: the first answer
+    /// that takes no cash from the company, or the first where all of them do. What
+    /// else an answer brings the player does not weigh.
+    fn answer(&mut self) {
+        while let Some(asked) = self.session.asked() {
+            let event = asked.event;
+            let costs = |list: &EffectList| {
+                let mut effects = list.effects.iter();
+                effects.any(|one| one.action == Action::CompanyCash && one.value < 0)
+            };
+            let mut lists = event.effects.iter().take(asked.answers);
+            let answer = lists.position(|list| !costs(list)).unwrap_or(0) + 1;
+            let (event, answers) = (event.id, asked.answers);
+            let order = SessionOrder::AnswerChoice { event, answer };
+            self.session
+                .apply(order)
+                .expect("an answer of the open question");
+            self.note(format!("answered question {event}: {answer} of {answers}"));
+        }
     }
 
     fn year(&self) -> i32 {
@@ -515,7 +553,7 @@ impl Player {
             return false;
         };
         let order = SessionOrder::BuildTracksideStation { at, heading };
-        if self.session.apply(order).is_err() {
+        if self.order(order).is_err() {
             return false;
         }
         let id = self
@@ -531,7 +569,7 @@ impl Player {
 
     /// Takes back the last thing built.
     fn undo(&mut self) -> bool {
-        let done = self.session.apply(SessionOrder::RemoveLastBuild).is_ok();
+        let done = self.order(SessionOrder::RemoveLastBuild).is_ok();
         let stations = self.session.built_stations();
         for town in &mut self.towns {
             let there = |id: usize| stations.iter().any(|station| station.id == id);
@@ -717,7 +755,8 @@ impl Player {
             0.0
         } else {
             let away = distance(a.at, b.at);
-            stations as f64 * prices.station + away * self.track_per_unit(1.15)
+            stations as f64 * self.session.station_cost().unwrap_or(prices.station)
+                + away * self.track_per_unit(1.15)
         };
         // The locomotive that should bring most, a tenth of its price a year.
         let of = |(engine, offer): (usize, &Offer)| {
@@ -828,7 +867,7 @@ impl Player {
             let [from, to] = ends.map(|town| number(town).expect("it was built"));
             if let Ok(order) = route_order(&self.session, from, to) {
                 let asked = self.cash();
-                if self.session.apply(order).is_ok() {
+                if self.order(order).is_ok() {
                     // A line that is taken back taught what track costs too.
                     self.laid[0] += asked - self.cash();
                     self.laid[1] += away;
@@ -857,7 +896,7 @@ impl Player {
             locomotive: self.offers[engine].name.clone(),
             cars: vec![first.cars[0].clone(); self.cars()],
         };
-        if self.session.apply(order).is_err() {
+        if self.order(order).is_err() {
             return false;
         }
         let train = self.session.trains().last().expect("it was bought").id;
@@ -889,7 +928,7 @@ impl Player {
             stops: vec![a, b],
             dwell_ticks: DWELL,
         };
-        if self.session.apply(order).is_err() {
+        if self.order(order).is_err() {
             return false;
         }
         let service = &mut self.services[service];
@@ -1022,7 +1061,7 @@ impl Player {
 
     fn buy_right(&mut self, territory: i32) {
         let order = SessionOrder::BuyAccess { territory };
-        if self.session.apply(order).is_ok() {
+        if self.order(order).is_ok() {
             let name = self
                 .session
                 .territories()
@@ -1113,7 +1152,9 @@ impl Player {
             .filter(|town| self.towns[**town].station.is_none())
             .count();
         let track = self.away(ends) * self.track_per_unit(1.2);
-        track + new as f64 * prices.station + self.rights_cost(ends)
+        track
+            + new as f64 * self.session.station_cost().unwrap_or(prices.station)
+            + self.rights_cost(ends)
     }
 
     /// The price of the rights a hop from the first of two towns to the second
@@ -1316,7 +1357,7 @@ impl Player {
 
     fn retire(&mut self, train: usize) {
         self.services.retain(|one| one.train != train);
-        let _ = self.session.apply(SessionOrder::RetireTrain { train });
+        let _ = self.order(SessionOrder::RetireTrain { train });
     }
 
     /// The best thing to put money into, if there is one. `keep` dollars are
@@ -1422,7 +1463,7 @@ impl Player {
                 }
                 None if self.brought(&self.services[index]) < 0.3 * least && left > 1.0 => {
                     let train = self.services.remove(index).train;
-                    let _ = self.session.apply(SessionOrder::RetireTrain { train });
+                    let _ = self.order(SessionOrder::RetireTrain { train });
                 }
                 None => {}
             }

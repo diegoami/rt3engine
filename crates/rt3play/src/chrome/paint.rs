@@ -111,6 +111,7 @@ impl Chrome {
     pub fn draw(&self, frame: &mut Frame, state: &ChromeState) {
         self.draw_pointer_note(frame);
         self.draw_banner(frame);
+        self.draw_corner(frame);
         self.draw_bodies(frame);
         if let Some(overview) = &self.overview {
             self.draw_overview(frame, overview, state);
@@ -174,7 +175,7 @@ impl Chrome {
     }
 
     /// Words in the middle of a rectangle, on one line.
-    fn centred(&self, frame: &mut Frame, face: Face, words: &str, r: Rect, ink: Rgb) {
+    pub(super) fn centred(&self, frame: &mut Frame, face: Face, words: &str, r: Rect, ink: Rgb) {
         let w = self.skin.width(&self.board, face, words);
         let line = self.skin.line(&self.board, face);
         let at = (r.x + ((r.w - w) / 2).max(0), r.y + (r.h - line) / 2);
@@ -273,7 +274,7 @@ impl Chrome {
             )
     }
 
-    fn draw_control(&self, frame: &mut Frame, placed: &Placed, state: &ChromeState) {
+    pub(super) fn draw_control(&self, frame: &mut Frame, placed: &Placed, state: &ChromeState) {
         let look = self.look(placed.control, state);
         let r = placed.rect;
         if self.in_the_art(placed.control) {
@@ -319,7 +320,7 @@ impl Chrome {
         let down = look.pressed
             || (look.active && matches!(placed.control, Control::Clock { .. } | Control::Speed(_)));
         let art = match placed.control {
-            Control::Scroll(rows) => {
+            Control::Scroll(rows) | Control::NewsScroll(rows) => {
                 let arrow = if rows < 0 { ARROW_UP } else { ARROW_DOWN };
                 self.game_image(frame, arrow + usize::from(down), r)
             }
@@ -1214,6 +1215,7 @@ impl Chrome {
             ];
             self.page(frame, page, &words.map(|words| (words, INK)));
         }
+        self.draw_news(frame, state);
         if self.briefing {
             let sheet = self.briefing_rect();
             self.draw_frame(frame, sheet);
@@ -1306,7 +1308,7 @@ impl Chrome {
 
     /// The original's dialog frame at a sheet's rectangle: its top, its
     /// bottom, and its middle repeated between them.
-    fn draw_frame(&self, frame: &mut Frame, sheet: Rect) {
+    pub(super) fn draw_frame(&self, frame: &mut Frame, sheet: Rect) {
         const BAG: &str = "DefaultDialog.imb";
         let (top, bottom) = (self.art(SHEET_TOP), self.art(SHEET_BOTTOM));
         let middle = sheet.h - top - bottom;

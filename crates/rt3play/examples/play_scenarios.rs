@@ -171,6 +171,22 @@ fn as_text(play: &Play, asked: &Asked, seconds: f64) -> String {
             if *done { "done" } else { "open" }
         ));
     }
+    if let Some(left_out) = play.session.left_out() {
+        let left: Vec<String> = left_out
+            .iter()
+            .map(|(name, times)| format!("{name} ({times})"))
+            .collect();
+        let told = play.session.news().len();
+        let answers = play.orders().iter().filter(|timed| {
+            let order = &timed.order;
+            matches!(order, engine::session::SessionOrder::AnswerChoice { .. })
+        });
+        out.push_str(&format!(
+            "  told {told} things, answered {} questions; not applied: {}\n",
+            answers.count(),
+            left.join(", ")
+        ));
+    }
     if asked.years {
         out.push_str(
             "  year   cash    book  trains stations loads revenue industry   costs   built\n",

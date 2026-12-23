@@ -386,6 +386,16 @@ impl Fleet {
         self.position(id).map(|index| self.trains[index].paid)
     }
 
+    /// Gives every running train the speed its locomotive has now.
+    pub fn set_speeds(&mut self, speed: impl Fn(&str) -> Option<f64>) {
+        for train in &mut self.trains {
+            let speed = speed(&train.consist.locomotive);
+            if let (Some(trip), Some(speed)) = (&mut train.trip, speed) {
+                trip.movement.cruise = speed;
+            }
+        }
+    }
+
     fn position(&self, id: usize) -> Option<usize> {
         self.trains.iter().position(|train| train.id == id)
     }
@@ -919,8 +929,7 @@ impl Session {
     fn first_trip(&self, consist: &Consist, route: &Route) -> Option<Train> {
         let (path, schedule) = &route.way;
         let mut trip = Train::new(consist.clone(), schedule.clone(), path.clone())?;
-        let carriage = self.carriage.as_ref();
-        if let Some(cruise) = carriage.and_then(|carriage| carriage.cruise(&consist.locomotive)) {
+        if let Some(cruise) = self.speed_of(&consist.locomotive) {
             trip.movement.cruise = cruise;
         }
         Some(trip)

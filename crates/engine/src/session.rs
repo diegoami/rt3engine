@@ -41,12 +41,15 @@ use crate::track::{
 };
 use crate::world::World;
 
+mod events;
 mod fleet;
 mod industry;
 
+pub use events::{Asked, ChoiceRefusal, Said, Voice};
 pub use fleet::{TrainStatus, TRAINS_VERSION, VEHICLE_SPACE};
 pub use industry::{BuiltIndustry, IndustryView, Trade};
 
+use events::{Happenings, Moment};
 use fleet::{Fleet, Rails};
 use industry::Industry;
 
@@ -359,6 +362,10 @@ pub struct Session {
     /// a boot input and what the scenario's events make of it. `None` where track
     /// has one price a unit and every locomotive is sold.
     trade: Option<Box<Dealings>>,
+    /// The map's news, choices and effects, in a game that has them: the state that
+    /// follows from its rules. `None` where a choice is never asked and most effects
+    /// pass.
+    events: Option<Box<Happenings>>,
     /// How far the player's one train and the competitor's came in the last
     /// tick, and the player's trip that ended in it: views for a client that
     /// draws between the ticks. Not in the digest.
@@ -541,8 +548,9 @@ pub struct ScenarioRules {
 }
 
 /// The version of the facts a new game is judged by: 2 since the company's
-/// accounts, 3 since the loads it hauls, 4 since territories, 5 since industry.
-pub const RULES_VERSION: u32 = 5;
+/// accounts, 3 since the loads it hauls, 4 since territories, 5 since industry, 6
+/// since the rules draw numbers and the economy moves.
+pub const RULES_VERSION: u32 = 6;
 
 /// Whether a game started with a version's facts can give a measure. A rule
 /// that needs another cannot be answered, and says so.
@@ -568,6 +576,7 @@ fn measured(measure: Measure, version: u32) -> bool {
         | Measure::TerritoryToTerritory { .. }
         | Measure::TerritoryToCity { .. } => version >= 4,
         Measure::CompanyIndustryProfit(_) => version >= 5,
+        _ if events::drawn_or_felt(measure) => version >= 6,
         _ => false,
     }
 }
@@ -594,6 +603,9 @@ struct At<'a> {
     territories: &'a [i32],
     start: u32,
     date: ScenarioDate,
+    /// Where a rule that asks for a number at random gets it; `None` where one only
+    /// looks.
+    draws: Option<&'a std::cell::RefCell<crate::rng::SplitMix64>>,
 }
 
 impl Facts for At<'_> {
@@ -651,6 +663,11 @@ impl Facts for At<'_> {
             Measure::CompanyIndustryProfit(period) => {
                 self.session.industry_profit(period == Period::YearToDate)? as i64
             }
+            Measure::Random(most) => {
+                let mut draws = self.draws?.borrow_mut();
+                i64::from(draws.between(1, i32::from(most)))
+            }
+            Measure::EconomyState => self.session.economy_state()? as i64,
             Measure::CompanyHasAccess => {
                 i64::from(self.session.has_access(question.subject.territory?)?)
             }
@@ -824,6 +841,9 @@ pub enum SessionOrder {
     },
     /// Sells an industry of the company's for half of what was paid.
     SellIndustry { works: usize },
+    /// Answers the choice that is open ([`Session::asked`]), with the number of an
+    /// answer from 1. The game goes on where the choice stopped it.
+    AnswerChoice { event: usize, answer: usize },
     /// Removes the last path still in the network (design section 4,
     /// *Laying track*, item 5): an order, not a truncation of the log. If
     /// the player has no route, the route and trip the build cleared come
@@ -862,6 +882,9 @@ impl SessionOrder {
             SessionOrder::BuyAccess { territory } => format!("buy-access {territory}"),
             SessionOrder::BuyIndustry { works } => format!("buy-industry {works}"),
             SessionOrder::SellIndustry { works } => format!("sell-industry {works}"),
+            SessionOrder::AnswerChoice { event, answer } => {
+                format!("answer-choice {event} {answer}")
+            }
             SessionOrder::BuildIndustry { kind, at, heading } => {
                 let kind = escape(kind);
                 format!("build-industry {kind} {} {} {heading}", at[0], at[1])
@@ -1021,6 +1044,8 @@ pub enum Refusal {
     Access(AccessRefusal),
     /// An order for an industry was refused, for the named reason.
     Industry(IndustryRefusal),
+    /// A choice is open and the order was not its answer, or the answer was refused.
+    Choice(ChoiceRefusal),
 }
 
 impl Refusal {
@@ -1037,6 +1062,7 @@ impl Refusal {
             Refusal::Retire(reason) => reason.name(),
             Refusal::Access(reason) => reason.name(),
             Refusal::Industry(reason) => reason.name(),
+            Refusal::Choice(reason) => reason.name(),
         }
     }
 }
@@ -1197,6 +1223,12 @@ pub enum ReplayError {
         at_tick: u64,
         tick: u64,
     },
+    /// A choice stopped the clock before `at_tick`, and no order answers it.
+    ChoiceOpen {
+        index: Option<usize>,
+        at_tick: u64,
+        event: usize,
+    },
     /// The order was refused at its tick.
     Refused { index: usize, refusal: Refusal },
 }
@@ -1272,6 +1304,7 @@ impl Session {
             land: None,
             industry: None,
             trade: None,
+            events: None,
             moved: [0.0; 2],
             ended: None,
         })
@@ -1340,6 +1373,7 @@ impl Session {
             land: None,
             industry: None,
             trade: None,
+            events: None,
             moved: [0.0; 2],
             ended: None,
         })
@@ -1417,10 +1451,15 @@ impl Session {
                         | Measure::TerritoryToTerritory { .. }
                         | Measure::TerritoryToCity { .. } => self.land.is_some(),
                         Measure::CompanyIndustryProfit(_) => self.industry.is_some(),
+                        _ if events::drawn_or_felt(measure) => self.has_events(),
                         _ => true,
                     }
             };
-            scenario.rules.answerable(verdict, known)
+            if self.has_events() {
+                scenario.rules.answerable_by_choices(verdict, known)
+            } else {
+                scenario.rules.answerable(verdict, known)
+            }
         })
     }
 
@@ -1437,6 +1476,7 @@ impl Session {
             territories: &scenario.territories,
             start: start.year,
             date,
+            draws: None,
         };
         scenario.rules.standing(verdict, &facts, &self.rules_state)
     }
@@ -1507,13 +1547,18 @@ impl Session {
         if let Some(trade) = &mut self.trade {
             trade.effects = Effects::default();
         }
+        self.restart_events();
         let date = self.date();
-        for trigger in [Trigger::ScenarioStart, Trigger::CompanyStarted] {
-            self.judge(trigger, date);
-        }
+        let triggers = [Trigger::ScenarioStart, Trigger::CompanyStarted];
+        self.go_through(triggers.map(|trigger| Moment::Judge {
+            trigger,
+            date,
+            day: 1,
+        }));
     }
 
-    /// Evaluates the rules of a moment, whose date is `date`. Of what an event
+    /// Evaluates the rules of a moment, whose date is `date`, in a game made before
+    /// the maps' news and choices ([`Session::go_through`] has the others). Of what an event
     /// changes beyond the rules' own variables, the right to a territory is
     /// given or taken once the moment is over (`0x00431b20`, effect 3), in a game
     /// that has territories, and what it does to the market in a game that has one.
@@ -1534,6 +1579,7 @@ impl Session {
             territories: &scenario.territories,
             start: start.year,
             date,
+            draws: None,
         };
         let fired = scenario.rules.evaluate(trigger, &facts, &mut state);
         if let Some(land) = self.land.as_mut().filter(|_| scenario.version >= 4) {
@@ -1563,15 +1609,8 @@ impl Session {
                 trade.effects.take(change);
             }
         }
-        self.outcome = match state.verdict() {
-            None => Outcome::Pending,
-            Some(Verdict::Lost) => Outcome::Lost { date },
-            Some(Verdict::Won(medal)) => Outcome::Medal {
-                medal: medal.into(),
-                date,
-            },
-        };
         self.rules_state = state;
+        self.settle_outcome(date);
         self.scenario = Some(scenario);
     }
 
@@ -1949,7 +1988,7 @@ impl Session {
             site: &self.live_site,
             funds: self.prices.as_ref().map(|prices| Funds {
                 cash: self.player.cash,
-                station: prices.station,
+                station: self.station_cost().unwrap_or(prices.station),
                 track_per_unit: prices.track_per_unit,
             }),
             bridges: self
@@ -1959,9 +1998,8 @@ impl Session {
                 .map(|(open, date)| (open, date.year)),
             rights: self.rights(),
             pieces: self
-                .trade
-                .as_ref()
-                .map(|trade| (trade.effects.of_track(), &trade.market.trees)),
+                .track_factors()
+                .zip(self.trade.as_ref().map(|trade| &trade.market.trees)),
         }
     }
 
@@ -1991,7 +2029,14 @@ impl Session {
     /// pays.
     pub fn on_sale(&self) -> Option<Vec<Offer>> {
         let (trade, date) = (self.trade.as_ref()?, self.date()?);
-        Some(trade.market.on_sale(date.year, date.month, &trade.effects))
+        let mut offers = trade.market.on_sale(date.year, date.month, &trade.effects);
+        if self.has_events() {
+            for offer in &mut offers {
+                offer.upkeep *= self.dearness_of("maintenance", &offer.name);
+                offer.top_speed *= self.dearness_of("speed", &offer.name);
+            }
+        }
+        Some(offers)
     }
 
     /// The types of locomotive the installation has, in a game with a market.
@@ -2002,9 +2047,9 @@ impl Session {
     /// Roughly what a unit of track costs: on level ground, where that is not the
     /// same everywhere. 0 in a sandbox.
     pub fn track_per_unit(&self) -> f64 {
-        match (&self.prices, &self.trade) {
+        match (&self.prices, self.track_factors()) {
             (None, _) => 0.0,
-            (Some(_), Some(trade)) => trade.effects.of_track().level_per_unit(),
+            (Some(_), Some(factors)) => factors.level_per_unit(),
             (Some(prices), None) => prices.track_per_unit,
         }
     }
@@ -2049,6 +2094,7 @@ impl Session {
             map: &land.map,
             access: &land.access,
             free: self.prices.is_none(),
+            dear: self.events.as_ref().map(|events| &events.standing),
         })
     }
 
@@ -2137,8 +2183,9 @@ impl Session {
 
     /// Pays for a station that is among the builds `RemoveLastBuild` takes
     /// back. It changes no line a train runs on, so it clears no route.
-    fn pay_for_station(&mut self) {
-        let paid = self.prices.as_ref().map_or(0.0, |prices| prices.station);
+    fn pay_for_station(&mut self, id: usize) {
+        let paid = self.station_cost().unwrap_or(0.0);
+        self.note_station(id, paid);
         self.player.cash -= paid;
         self.cleared.push(ClearedRoute {
             paid,
@@ -2302,6 +2349,29 @@ impl Session {
                 train.movement.cruise = cruise;
             }
         }
+        if self.has_events() {
+            self.set_speeds();
+        }
+    }
+
+    /// How fast a locomotive runs now: its top speed, as events have it.
+    fn speed_of(&self, locomotive: &str) -> Option<f64> {
+        let cruise = self.carriage.as_ref()?.cruise(locomotive)?;
+        Some(cruise * self.dearness_of("speed", locomotive))
+    }
+
+    /// Lets the trains that run have the speed their locomotives have now.
+    fn set_speeds(&mut self) {
+        if let Some(mut train) = self.player_train.take() {
+            if let Some(speed) = self.speed_of(&train.consist.locomotive) {
+                train.movement.cruise = speed;
+            }
+            self.player_train = Some(train);
+        }
+        if let Some(mut fleet) = self.fleet.take() {
+            fleet.set_speeds(|locomotive| self.speed_of(locomotive));
+            self.fleet = Some(fleet);
+        }
     }
 
     /// Loads the player's train at a stop of its schedule for the next, or tops
@@ -2417,6 +2487,16 @@ impl Session {
             .count();
         let built: f64 = self.cleared.iter().map(|build| build.paid).sum::<f64>()
             + apart as f64 * prices.station;
+        if self.has_events() {
+            let assets = self.assets();
+            let kept = assets.track * self.dearness("track-maintenance")
+                + assets.stations * self.dearness("station-maintenance");
+            let engines = self.consists().into_iter().filter_map(|consist| {
+                let engine = prices.locomotive(&consist.locomotive)?;
+                Some(engine.upkeep * self.dearness_of("maintenance", &consist.locomotive))
+            });
+            return kept * prices.upkeep_per_year + engines.sum::<f64>();
+        }
         let engines: f64 = self
             .consists()
             .iter()
@@ -2437,19 +2517,18 @@ impl Session {
         let Some(prices) = &self.prices else {
             return assets;
         };
-        let mut stations = 0;
         for station in &self.stations {
-            stations += 1;
+            let paid = self.station_paid(station.id, prices.station);
+            assets.stations += paid;
             // A station with its own track or on track is among the builds; an
             // older one is not.
             let kept = self.network.track_of(station.id).is_some()
                 || self.network.stand_of(station.id).is_some();
             if kept {
-                assets.track -= prices.station;
+                assets.track -= paid;
             }
         }
         assets.industry = self.industry_value();
-        assets.stations = f64::from(stations) * prices.station;
         assets.track += self.cleared.iter().map(|build| build.paid).sum::<f64>();
         assets.trains = match &self.fleet {
             Some(fleet) => fleet.paid(),
@@ -2897,8 +2976,25 @@ impl Session {
                 | SessionOrder::BuildStationOnTrack { .. }
                 | SessionOrder::BuildTracksideStation { .. }
         );
+        // The original's clock and player wait before a choice. Raising the horizon
+        // is no move of the game.
+        let waits = !matches!(
+            order,
+            SessionOrder::AnswerChoice { .. } | SessionOrder::SetHorizon { .. }
+        );
+        if let Some(asked) = self.asked().filter(|_| waits) {
+            let event = asked.event.id;
+            return Err(Refusal::Choice(ChoiceRefusal::Open { event }));
+        }
         self.ended = None;
         match order {
+            SessionOrder::AnswerChoice { event, answer } => {
+                self.check_answer(event, answer).map_err(Refusal::Choice)?;
+                // The order is in the log before what it leads to.
+                self.log(order, false);
+                self.take_answer(answer);
+                return Ok(());
+            }
             SessionOrder::SetHorizon { months } => {
                 // It must raise the months the session may run; removing a
                 // bound of `u32::MAX` months raises nothing and is refused.
@@ -2983,6 +3079,7 @@ impl Session {
                     if let Some(carriage) = &mut self.carriage {
                         carriage.close_station(self.tick, station);
                     }
+                    self.forget_station(station);
                 }
                 self.network = self.network.without_last().expect("checked");
                 let cleared = self.cleared.pop().expect("one cleared route per build");
@@ -3003,7 +3100,9 @@ impl Session {
             SessionOrder::BuildStation { at, heading } => {
                 self.check_station(at, heading).map_err(Refusal::Station)?;
                 let id = self.build_station(at, heading);
-                self.player.cash -= self.prices.as_ref().map_or(0.0, |prices| prices.station);
+                let paid = self.station_cost().unwrap_or(0.0);
+                self.note_station(id, paid);
+                self.player.cash -= paid;
                 for (point, target) in station_points(at, heading).into_iter().enumerate() {
                     self.live_site.stations.push(SnapTarget {
                         at: target,
@@ -3021,14 +3120,14 @@ impl Session {
                 let id = self.build_station(centre, heading);
                 self.network.record_stand(id, path, at);
                 self.trains_run_on();
-                self.pay_for_station();
+                self.pay_for_station(id);
             }
             SessionOrder::BuildTracksideStation { at, heading } => {
                 self.check_trackside_station(at, heading)
                     .map_err(Refusal::Station)?;
                 let id = self.build_station(at, heading);
                 self.network.record_station(id, at, heading);
-                self.pay_for_station();
+                self.pay_for_station(id);
             }
             SessionOrder::BuyAccess { territory } => {
                 // Cash alone pays for it: it is no asset, and no cost of the
@@ -3106,8 +3205,12 @@ impl Session {
             order,
         });
         if places {
-            let date = self.date();
-            self.judge(Trigger::TrackOrStationPlaced, date);
+            let month = u64::from(self.rules.ticks_per_month);
+            self.go_through([Moment::Judge {
+                trigger: Trigger::TrackOrStationPlaced,
+                date: self.date(),
+                day: (self.tick % month * 28 / month) as u32 + 1,
+            }]);
         }
     }
 
@@ -3138,6 +3241,13 @@ impl Session {
             });
         }
         self.step_ticks(at_tick - self.tick);
+        if let Some(asked) = self.asked().filter(|_| self.tick != at_tick) {
+            return Err(ReplayError::ChoiceOpen {
+                index,
+                at_tick,
+                event: asked.event.id,
+            });
+        }
         if self.tick != at_tick {
             return Err(ReplayError::HorizonReached {
                 index,
@@ -3148,9 +3258,10 @@ impl Session {
         Ok(())
     }
 
-    /// Advances the run by one fixed tick, if the horizon allows.
+    /// Advances the run by one fixed tick, if the horizon allows. Before a choice
+    /// that is open the clock stands still.
     pub fn step(&mut self) {
-        if self.finished() {
+        if self.finished() || self.asked().is_some() {
             return;
         }
         self.tick += 1;
@@ -3161,11 +3272,14 @@ impl Session {
         // Four weeks to a month, as the original's. A period's end is judged
         // by the date that ends, its beginning by the next one.
         let of_month = self.tick % u64::from(self.rules.ticks_per_month);
-        let week = (1..4).any(|week| of_month == u64::from(self.rules.ticks_per_month) * week / 4);
-        if week && of_month != 0 {
-            let date = self.date();
-            self.judge(Trigger::WeekEnd, date);
-            self.judge(Trigger::WeekBeginning, date);
+        let judge = |trigger, date, day| Moment::Judge { trigger, date, day };
+        let week = (1..4).find(|week| of_month == u64::from(self.rules.ticks_per_month) * week / 4);
+        if let Some(week) = week.filter(|_| of_month != 0) {
+            let (date, ends) = (self.date(), week as u32 * 7);
+            self.go_through([
+                judge(Trigger::WeekEnd, date, ends),
+                judge(Trigger::WeekBeginning, date, ends + 1),
+            ]);
         }
         if self
             .tick
@@ -3181,28 +3295,31 @@ impl Session {
             self.player.costs += upkeep;
             self.check_deadline();
             let year_ends = ending.is_some_and(|date| date.month == 12);
-            self.judge(Trigger::WeekEnd, ending);
-            self.judge(Trigger::MonthEnd, ending);
-            if year_ends {
-                self.judge(Trigger::YearEnd, ending);
-                if let Some(carriage) = &mut self.carriage {
-                    carriage.end_year();
-                }
-                self.end_industry_year();
-            }
             let begins = self.date();
+            let mut moments = vec![judge(Trigger::WeekEnd, ending, 28)];
+            // The original's economy moves at the ends of February and August.
+            let half = ending.filter(|date| matches!(date.month, 2 | 8));
+            moments.extend(half.map(|date| Moment::Economy { date }));
+            moments.push(judge(Trigger::MonthEnd, ending, 28));
             if year_ends {
-                self.judge(Trigger::YearBeginning, begins);
+                moments.extend([
+                    judge(Trigger::YearEnd, ending, 28),
+                    Moment::EndYear,
+                    judge(Trigger::YearBeginning, begins, 1),
+                ]);
             }
-            self.judge(Trigger::MonthBeginning, begins);
-            self.judge(Trigger::WeekBeginning, begins);
+            moments.extend([
+                judge(Trigger::MonthBeginning, begins, 1),
+                judge(Trigger::WeekBeginning, begins, 1),
+            ]);
+            self.go_through(moments);
         }
     }
 
     /// Advances `ticks` ticks, stopping at the horizon.
     pub fn step_ticks(&mut self, ticks: u64) {
         for _ in 0..ticks {
-            if self.finished() {
+            if self.finished() || self.asked().is_some() {
                 break;
             }
             self.step();
@@ -3544,6 +3661,9 @@ impl Session {
             if let Some(trade) = &self.trade {
                 out.push_str(&trade.market.canonical());
             }
+            if self.events.is_some() {
+                writeln!(out, "events {}", crate::effects::EVENTS_VERSION).unwrap();
+            }
             writeln!(out, "footprints {}", self.site.footprints.len()).unwrap();
             for footprint in &self.site.footprints {
                 let provenance = match footprint.provenance {
@@ -3661,6 +3781,7 @@ impl Session {
         if let Some(trade) = &self.trade {
             out.push_str(&trade.effects.canonical());
         }
+        self.write_events(&mut out);
         out.push_str(&format!("orders {}\n", self.orders.len()));
         out.push_str(&self.orders_text);
         match goods {

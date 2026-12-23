@@ -123,6 +123,26 @@ pub struct Effects {
 }
 
 impl Effects {
+    /// The effects of a game that keeps every standing change
+    /// ([`crate::effects`]): those of the market among them, for the game, its
+    /// company and its player.
+    pub(crate) fn of_standing(standing: &crate::effects::Standing) -> Effects {
+        let ours = |key: &str| {
+            matches!(key, "track-cost" | "graded-track-cost" | "bridge-cost")
+                || key.ends_with("engine-cost")
+                || key.ends_with("-available")
+                || key.starts_with("available ")
+                || key.starts_with("cost ")
+        };
+        let sums = standing.sums();
+        Effects {
+            sums: sums
+                .filter(|(key, place, _)| place.0 < 3 && ours(key))
+                .map(|(key, place, sum)| ((key.to_string(), place.0), sum))
+                .collect(),
+        }
+    }
+
     /// Takes an event's change if it is one of the market (`0x004315d0`). One that
     /// lasts for a time is not applied: no scenario has one outside a choice.
     pub fn take(&mut self, change: &Change) {
@@ -293,6 +313,12 @@ impl Market {
         });
         let offers = found.into_iter();
         offers.map(|model| self.offer(model, effects)).collect()
+    }
+
+    /// What drives a type, as the events of a scenario name it.
+    pub(crate) fn power_of(&self, name: &str) -> Option<&'static str> {
+        let named = self.models.iter().find(|model| model.name == name);
+        named.map(|model| kind(model.power))
     }
 
     /// Whether a type is electric, which no track here can feed.

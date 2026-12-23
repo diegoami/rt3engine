@@ -2,7 +2,7 @@
 //! player can act on, and what to do about it (P3; declared wording).
 
 use engine::industry::IndustryRefusal;
-use engine::session::{BuyRefusal, DispatchRefusal, Refusal, UndoRefusal};
+use engine::session::{BuyRefusal, ChoiceRefusal, DispatchRefusal, Refusal, UndoRefusal};
 use engine::territory::{AccessRefusal, NoRights};
 use engine::track::{Refusal as TrackRefusal, StationRefusal};
 
@@ -138,6 +138,11 @@ pub(crate) fn refusal(refusal: &Refusal) -> Words {
         Refusal::Buy(_) => ("That train cannot be bought", ""),
         Refusal::Access(reason) => return access(reason),
         Refusal::Industry(reason) => return industry(reason),
+        Refusal::Choice(ChoiceRefusal::Open { .. }) => (
+            "You are asked something",
+            "Answer it first: the clock waits for you.",
+        ),
+        Refusal::Choice(_) => ("Nothing is asked now", ""),
         Refusal::Retire(_) => ("There is no such train to retire", ""),
         Refusal::HorizonNotRaised { .. } => ("The horizon cannot be lowered", ""),
     })

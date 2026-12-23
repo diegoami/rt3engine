@@ -4,9 +4,9 @@
 to 10b-4 of the [capability matrix](../scenario-capability-matrix.md). Implemented as
 `rt3play::player`; the command is the example `play_scenarios`.
 
-**Current: [*The present version*](#the-present-version-industry-and-the-originals-prices)**, with
-industry (#393) and the original's prices and locomotives (#394). Everything else is history, kept as it was
-written: *With the original's prices* and *With industry* have each change alone, and the rest is of the
+**Current: [*The present version*](#the-present-version-news-choices-and-what-events-do)**, with the maps' news,
+choices and effects (#397). Everything else is history, kept as it was written: *Industry and the original's
+prices* is the version before it (#393 and #394 together), *With the original's prices* and *With industry* have each change alone, and the rest is of the
 version before both (#387).
 
 Claim level: **plays of this engine by a script.** No person played them, and no original
@@ -14,11 +14,79 @@ game was run. They show that a medal *can* be reached in this version, not that 
 hard as in the original. All money is that of a game with costs, on the engine's one level
 ([costs-v1.md](costs-v1.md)).
 
-## The present version: industry and the original's prices
+## The present version: news, choices and what events do
+
+2026-12-23 · [#397](https://github.com/diegoami/rt3engine/issues/397). **This is the current section**: the
+games the launcher starts now, with `boot.events` and `boot.rules` 6. What events do, and what of it is applied,
+is in [scenario-effects-v1.md](scenario-effects-v1.md).
+
+The player is the one of the section below, with one rule more. **It answers a question with the first answer that
+takes no cash from the company, else with the first**, and weighs nothing else. The *Before* column is
+that section's *Now*. Nothing was tuned to win.
+
+**22 of 26 end with a medal** with seed 7: gold in nine, silver in six, bronze in seven. Four are lost.
+*Coast to Coast* is new and is won with gold with all three seeds.
+
+| Scenario | Before | **Now** | Book value | Seeds 8 and 9 |
+| --- | --- | --- | ---: | --- |
+| *Eastern Canada* | gold, 1911, $38.7M | **gold**, 1906 | $27.5M |  |
+| *Italy* | gold, 1964, $30.1M | **silver**, 1970 | $25.5M | 8: silver, 1970, $27.6M; 9: bronze, 1970, $14.8M |
+| *Rhodes Unfinished* | gold, 1921, $39.0M | **gold**, 1920 | $38.7M |  |
+| *Louisiana* | gold, 1894, $93.8M | **gold**, 1891 | $142.1M |  |
+| *Crossing the Alps* | gold, 1908, $85.9M | **gold**, 1910 | $89.3M |  |
+| *Eastern China* | gold, 1976, $62.0M | **gold**, 1975 | $60.8M |  |
+| *Ireland* | gold, 1890, $45.1M | **gold**, 1890 | $45.2M |  |
+| *Argentina Opens Up* | gold, 1905, $60.4M | **gold**, 1901 | $61.8M |  |
+| *Spanish Mainline* | silver, 1901, $18.5M | **lost**, 1902 | $9.0M | 8: gold, 1896, $27.4M; 9: lost, 1886, $2.7M |
+| *Dutchlantis* | gold, 2043, $37.2M | **gold**, 2044 | $56.1M |  |
+| *Coast to Coast* | not offered | **gold**, 1908 | $56.4M | 8: gold, 1908, $89.7M; 9: gold, 1909, $55.9M |
+| *Chicago to New York* | silver, 1930, $202.5M | **silver**, 1930 | $264.3M |  |
+| *East Coast, USA* | bronze, 1855, $27.4M | **bronze**, 1855 | $40.6M | 8: bronze, 1855, $35.8M; 9: bronze, 1855, $38.2M |
+| *Japan Trembles* | bronze, 1985, $16.4M | **lost**, 1986 | $20.4M | 8: lost, 1986, $18.9M; 9: lost, 1986, $16.7M |
+| *Pacific NW* | lost, 1956, $30.8M | **lost**, 1956 | $33.1M | 8: lost, 1956, $19.3M; 9: lost, 1956, $46.2M |
+| *Central Pacific* | silver, 1875, $39.4M | **silver**, 1875 | $47.6M |  |
+| *Germantown* | silver, 1880, $207.3M | **silver**, 1880 | $198.4M |  |
+| *South East Australia* | lost, 1976, $36.4M | **bronze**, 1975 | $48.9M | 8: silver, 1975, $79.0M; 9: silver, 1975, $90.3M |
+| *South East USA* | silver, 1850, $94.6M | **silver**, 1850 | $89.7M |  |
+| *Texas Tea* | silver, 1918, $192.0M | **silver**, 1918 | $130.1M |  |
+| *Britain* | bronze, 1865, $48.8M | **bronze**, 1865 | $50.9M |  |
+| *British Isles* | bronze, 1854, $44.1M | **bronze**, 1854 | $44.7M |  |
+| *Germany* | bronze, 1902, $35.6M | **bronze**, 1902 | $257.0M |  |
+| *Mississippi Valley* | bronze, 1925, $56.7M | **bronze**, 1925 | $190.4M |  |
+| *Orient Express* | lost, 1914, $25.9M | **lost**, 1914 | $32.9M | 8: bronze, 1913, $40.9M; 9: bronze, 1913, $76.7M |
+| *Tex-Mex* | bronze, 2018, $45.1M | **bronze**, 2018 | $56.2M |  |
+
+All years are in [scenario-plays-events-v1.csv](scenario-plays-events-v1.csv).
+
+**What changed, and why**
+
+- ***South East Australia*** was lost for want of a locomotive. The first answer to its founding question sells all
+  diesel ones: 80 trains where there were 13. With seed 7 it brought 211 of the 250 loads of wool silver asks
+  for; with 8 and 9 it won silver, the best there is in this version.
+- ***Coast to Coast***: its first answer is the northern route. Gold asks for that line, $50M of book value and $50M
+  of profit since the start. The countries its choices open were opened in 1897 and 1900.
+- ***Spanish Mainline***: from the sixth year the map takes $150K from a company that has it, each New Year, and
+  counts the years it has less. At the sixth it is liquidated, which is the loss in 1886 with seed 9. The
+  player does not know of it and had too little that earns. With seed 8 it won gold.
+- ***Japan Trembles***: Tokyo to Niigata, across the mountains, was not laid with seed 7. No loads of meat
+  reached Niigata, and bronze asks for 20.
+- ***Italy***: $25.6M of the $30M gold asks for.
+- ***Pacific NW*** and ***Orient Express***: as before, goods and money.
+
+A small change in what a year brings changes which line is laid next, and so all that follows. **One play is
+no measure of how hard a scenario is**; the seeds above show how far they spread.
+
+```sh
+cargo run --release -p rt3play --example play_scenarios -- --seed 7 --csv
+cargo run --release -p rt3play --example play_scenarios -- "South East Australia" "Coast to Coast" \
+  "Spanish Mainline" "Japan Trembles" "Pacific NW" "Orient Express" Italy "East Coast, USA" --seed 8,9 --csv
+```
+
+## Industry and the original's prices
 
 2026-12-23 · [#393](https://github.com/diegoami/rt3engine/issues/393) and
-[#394](https://github.com/diegoami/rt3engine/issues/394) in one game. **This is the current section**: the
-games the launcher starts now. New ones have both `boot.industry` and `boot.market`. The player is that of
+[#394](https://github.com/diegoami/rt3engine/issues/394) in one game. This was the current section
+until #397: the games the launcher started then. New ones have both `boot.industry` and `boot.market`. The player is that of
 both: the best line with the locomotive that suits it, then industry with the money no line wants, at the
 prices shown. Nothing was tuned to win. *War Effort* is no longer offered.
 

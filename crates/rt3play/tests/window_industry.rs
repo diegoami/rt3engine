@@ -331,6 +331,8 @@ fn germantown_sells_an_industry_and_takes_a_new_one() {
         },
     });
     let mut window = Installed::resume(&dir, WIDTH, HEIGHT).expect("the installation");
+    settle(&mut window, 10);
+    window.read_on(20);
     let session = window.host.session();
     // What earned most of what it costs, and can be paid.
     let cash = session.player().cash;
@@ -411,7 +413,13 @@ fn germantown_sells_an_industry_and_takes_a_new_one() {
     assert_eq!(session.player().cash, cash - 1_200_000.0);
     assert_eq!(session.industries_owned(), 2);
 
-    window.host.advance(30 * 13);
+    // It stops wherever the map says something, which is read.
+    let end = window.host.session().tick() + 30 * 13;
+    while window.host.session().tick() < end {
+        window.host.advance(end - window.host.session().tick());
+        settle(&mut window, 2_250);
+        window.read_on(2_260);
+    }
     let earned = window.host.session().industry_profit(false).unwrap();
     assert_ne!(earned, 0.0);
     window.click_control(Control::Tool(Tool::Select), 2_300);

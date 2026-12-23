@@ -29,6 +29,7 @@
 //! installation supplies them ([`crate::skin`]); without one the same
 //! layout is drawn plainly.
 
+mod news;
 mod paint;
 mod places;
 mod routes;
@@ -44,6 +45,7 @@ use crate::host::SessionHost;
 use crate::railway::{CargoSheet, Railway, RightsView};
 use crate::skin::{Board, Face, Skin};
 use crate::{PointerState, Poll, Projection};
+pub use news::{DeskShown, Sheet};
 pub use places::{Closed, Only};
 
 /// The guide bar's height as a share of the board's width: 28 pixels at
@@ -269,6 +271,16 @@ pub enum Control {
     /// them.
     Engine(usize),
     MoreEngines,
+    /// Opens the list of the map's news, or one thing of it by its number, or how
+    /// the game stands.
+    News,
+    NewsRow(usize),
+    NewsStatus,
+    /// Scrolls what is open of it, by lines or rows, and closes it.
+    NewsScroll(i32),
+    CloseNews,
+    /// Gives the nth answer to the map's question.
+    Answer(usize),
     /// Goes to a station of the list, by its id.
     Station(usize),
     /// Makes the list tall, or normal again.
@@ -401,6 +413,16 @@ impl Control {
                 }
             }
             Control::MoreEngines => chrome.turn_engines(),
+            Control::News => chrome.read_news(Some(Sheet::List)),
+            Control::NewsRow(index) => chrome.read_news(Some(Sheet::Card(index))),
+            Control::NewsStatus => chrome.read_news(Some(Sheet::Status)),
+            Control::NewsScroll(by) => chrome.scroll_news(by),
+            Control::CloseNews => chrome.close_news(),
+            Control::Answer(answer) => {
+                if host.answer(answer).is_ok() {
+                    chrome.answered();
+                }
+            }
             Control::Expand(tall) => {
                 (chrome.expanded, chrome.scrolled) = (tall, 0);
             }
@@ -465,6 +487,7 @@ impl Control {
                 if host.reopen().is_ok() {
                     chrome.show_map(host.terrain(), &host.objective_towns());
                     chrome.show_borders(host.borders());
+                    chrome.forget_news();
                     chrome.close_briefing();
                     chrome.file = false;
                     clock.set_paused(true, now_ms);
@@ -724,6 +747,7 @@ pub struct Shown {
     railway: Railway,
     map: routes::MapView,
     engines: Option<usize>,
+    news: DeskShown,
 }
 
 /// The window's controls, laid out for one window size.
@@ -806,6 +830,8 @@ pub struct Chrome {
     map: routes::MapView,
     /// Which page of the locomotives on sale shows; `None` for the chosen one's.
     engine_page: Option<usize>,
+    /// The map's news.
+    desk: news::Desk,
 }
 
 impl Chrome {
@@ -869,6 +895,7 @@ impl Chrome {
             dealing: false,
             map: routes::MapView::default(),
             engine_page: None,
+            desk: news::Desk::default(),
         }
     }
 
@@ -1072,6 +1099,7 @@ impl Chrome {
             );
         }
         placed.extend(self.start());
+        placed.extend(self.news_buttons());
         placed.extend(self.go_on());
         placed.extend(self.retire_buttons());
         placed.extend(self.rights_buttons());
@@ -1123,6 +1151,9 @@ impl Chrome {
             Some(places::FILE.to_vec())
         } else if self.briefing && self.briefing_rect().contains(x, y) {
             Some(vec![Control::Start])
+        } else if self.news_rect().is_some_and(|rect| rect.contains(x, y)) {
+            let own = self.news_buttons().into_iter();
+            Some(own.map(|placed| placed.control).collect())
         } else if self.result_rect().is_some_and(|rect| rect.contains(x, y)) {
             Some(vec![Control::Continue])
         } else if self.retire_rect().is_some_and(|rect| rect.contains(x, y)) {
@@ -1363,6 +1394,7 @@ impl Chrome {
             railway: self.railway.clone(),
             map: self.map,
             engines: self.engine_page,
+            news: self.news_shown(),
         }
     }
 
@@ -1809,21 +1841,22 @@ impl Chrome {
             Pane::Draft => Vec::new(),
             // The conditions with places to find, and the rights for sale at the
             // foot of the objective.
-            Pane::Objective if self.railway.rights.is_empty() => self.goal_controls(),
             Pane::Objective => {
                 let pane = self.pane();
                 let (w, h) = (self.art(150.0), self.art(44.0));
-                vec![Placed {
-                    control: Control::Rights,
+                let rights = (!self.railway.rights.is_empty()).then_some(Control::Rights);
+                let news = self.has_news().then_some(Control::News);
+                let foot = rights.into_iter().chain(news).enumerate();
+                foot.map(|(place, control)| Placed {
+                    control,
                     rect: Rect {
-                        x: pane.right() - w - self.art(12.0),
+                        x: pane.right() - (place as i64 + 1) * (w + self.art(12.0)),
                         y: pane.bottom() - h - self.art(8.0),
                         w,
                         h,
                     },
-                    label: places::label(Control::Rights).to_string(),
-                }]
-                .into_iter()
+                    label: places::label(control).to_string(),
+                })
                 .chain(self.goal_controls())
                 .collect()
             }
@@ -2114,6 +2147,14 @@ impl Chrome {
                     clicks.push(pressed);
                 }
             }
+        }
+        // The wheel turns the pages of an open sheet of news.
+        let turned = position.is_some_and(|(x, y)| {
+            let sheet = self.news_rect();
+            now.wheel != 0.0 && !self.file && sheet.is_some_and(|sheet| sheet.contains(x, y))
+        });
+        if turned {
+            clicks.push(Control::NewsScroll(if now.wheel > 0.0 { -3 } else { 3 }));
         }
         // The world sees nothing of a gesture that began on the chrome,
         // the poll that ends it included.

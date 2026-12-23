@@ -560,4 +560,57 @@ impl Action {
             _ => Self::Unknown(kind),
         }
     }
+
+    /// Whom a standing change can be kept for ([`scope`] bits), as the byte at
+    /// `+0x61` of its row in the executable's table. Those that happen at once are
+    /// told by what they name.
+    pub fn scope(self) -> u8 {
+        use scope::{COMPANY, GAME, PLAYER, TERRITORY};
+        const ANY: u8 = COMPANY | PLAYER | TERRITORY | GAME;
+        match self {
+            Self::CompanyCash
+            | Self::Confiscate(_)
+            | Self::DeactivateCompany
+            | Self::CompanyTrackPiecesBuildable => COMPANY,
+            Self::PlayerCash
+            | Self::Win(_)
+            | Self::Lose
+            | Self::DeactivatePlayer
+            | Self::HumanControl => PLAYER,
+            Self::TerritoryAccess => COMPANY | TERRITORY,
+            Self::RetireTrains | Self::Destroy(_) => COMPANY | TERRITORY | GAME,
+            Self::Variable(owner, _) => match owner {
+                Owner::Game => GAME,
+                Owner::Company => COMPANY,
+                Owner::Player => PLAYER,
+                Owner::Territory => TERRITORY,
+            },
+            Self::EconomyState
+            | Self::StartStorm
+            | Self::Earthquake(_)
+            | Self::AddBuilding(_)
+            | Self::CargoPrice(_)
+            | Self::Unknown(_) => GAME,
+            Self::CargoProduction(_) => ANY,
+            Self::LocomotiveAvailable(_) | Self::LocomotiveCost(_) => COMPANY | PLAYER | GAME,
+            Self::Modifier(what) => match what {
+                "all-cargo-prices" => GAME,
+                "stock-price"
+                | "credit-rating"
+                | "prime-rate"
+                | "merger-premium"
+                | "track-maintenance"
+                | "station-maintenance"
+                | "company-overhead"
+                | "engine-cost"
+                | "steam-engine-cost"
+                | "diesel-engine-cost"
+                | "electric-engine-cost"
+                | "steam-available"
+                | "diesel-available"
+                | "electric-available" => COMPANY | PLAYER | GAME,
+                _ => ANY,
+            },
+        }
+    }
 }

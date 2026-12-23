@@ -21,6 +21,7 @@
 //! message area. `rt3play::store` is the sink over a joined checkpoint and
 //! log pair (`rt3ctl`'s `SessionStore`).
 
+mod news;
 mod works;
 
 use std::cell::RefCell;
@@ -271,6 +272,8 @@ pub struct SessionHost {
     /// name, and those that were on sale in the month they were looked at last.
     engine: Option<String>,
     sold: Option<(u32, BTreeSet<String>)>,
+    /// What the map said, in words.
+    written: news::Written,
 }
 
 /// What stands still in the view, drawn, and what it was drawn for.
@@ -541,7 +544,9 @@ impl SessionHost {
             works_clicks: ClickRecogniser::default(),
             engine: None,
             sold: None,
+            written: news::Written::default(),
         };
+        host.news_read();
         host.read_industries();
         host
     }
@@ -762,8 +767,22 @@ impl SessionHost {
     /// Steps the session `ticks` ticks (stopping at its horizon).
     pub fn advance(&mut self, ticks: u64) {
         let before = self.session.tick();
-        self.session.step_ticks(ticks);
-        self.over = ticks > 0 && self.session.tick() == before;
+        if self.session.has_events() {
+            // It stops where the map has something to say, as the original's clock
+            // does.
+            let told = self.session.news().len();
+            for _ in 0..ticks {
+                self.session.step();
+                if self.session.news().len() > told {
+                    break;
+                }
+            }
+            self.read_industries();
+        } else {
+            self.session.step_ticks(ticks);
+        }
+        let waits = self.session.asked().is_some();
+        self.over = ticks > 0 && !waits && self.session.tick() == before;
         // The map's freight is worked out when it is asked for. A little at
         // each step is not noticed; the months between two stops would be.
         drop(self.session.freight());
@@ -2708,6 +2727,7 @@ impl SessionHost {
             SessionOrder::BuyIndustry { .. } => "bought an industry".to_string(),
             SessionOrder::BuildIndustry { .. } => "built an industry".to_string(),
             SessionOrder::SellIndustry { .. } => "sold an industry".to_string(),
+            SessionOrder::AnswerChoice { .. } => "answered a question".to_string(),
             SessionOrder::RemoveLastBuild => "undid the last build".to_string(),
             SessionOrder::SetHorizon { .. } => "set the horizon".to_string(),
         };
@@ -2835,7 +2855,7 @@ impl SessionHost {
                     lines,
                     notice,
                     next,
-                    cost: self.session.prices().map(|prices| money(prices.station)),
+                    cost: self.session.station_cost().map(money),
                     hint: None,
                     note: Vec::new(),
                 }

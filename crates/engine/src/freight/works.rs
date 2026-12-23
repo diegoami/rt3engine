@@ -236,7 +236,8 @@ impl Freight {
             .filter(|r| r.output.is_some() && !r.inputs.is_empty() && self.applies(r))
             .count();
         let shares = if competing > 1 {
-            self.shares(cell, &kind, rate)
+            let [_, boost] = self.output_factor(index, kind.is_factory(), 0);
+            self.shares(cell, &kind, rate * boost)
         } else {
             Vec::new()
         };
@@ -247,7 +248,10 @@ impl Freight {
             if !self.applies(recipe) {
                 continue;
             }
-            let full = self.full_runs(cell, &kind, recipe, rate);
+            let boost = recipe.output.map_or(1.0, |(made, _)| {
+                self.output_factor(index, kind.is_factory(), made)[0]
+            });
+            let full = self.full_runs(cell, &kind, recipe, rate * boost);
             let mut runs = full;
             if recipe.output.is_some() && !recipe.inputs.is_empty() {
                 runs *= shares.get(number).copied().unwrap_or(1.0);
@@ -325,7 +329,7 @@ impl Freight {
 
     /// The runs a month would have with stock enough.
     fn full_runs(&self, cell: usize, kind: &BuildingKind, recipe: &Recipe, rate: f64) -> f64 {
-        let economy = self.map.economy;
+        let economy = self.economy;
         let ratio = |cargo: usize| {
             f64::from(self.price(cell, cargo)) / over(f64::from(self.map.cargo[cargo].price), 0.001)
         };

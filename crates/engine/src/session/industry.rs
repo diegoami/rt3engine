@@ -136,14 +136,30 @@ impl Session {
             return Vec::new();
         };
         let count = freight.map().buildings.len();
+        let dear = self.industry_dearness();
         (0..count)
-            .filter_map(|works| view(industry, &freight, works))
+            .filter_map(|works| view(industry, &freight, works, dear))
             .collect()
     }
 
     /// One industry of the map by its number.
     pub fn industry(&self, works: usize) -> Option<IndustryView> {
-        view(self.industry.as_deref()?, &*self.freight()?, works)
+        view(
+            self.industry.as_deref()?,
+            &*self.freight()?,
+            works,
+            self.industry_dearness(),
+        )
+    }
+
+    /// What events multiply the price of an industry by, bought or built.
+    fn industry_dearness(&self) -> f64 {
+        self.dearness("industry-buy-build-cost")
+    }
+
+    /// What a new industry of a type costs now.
+    pub fn industry_cost(&self, one: &IndustryType) -> i64 {
+        dearer(one.cost, self.industry_dearness())
     }
 
     /// The types the company can build now, in the order of their names: those
@@ -263,7 +279,7 @@ impl Session {
             one.half,
             &others,
         )?;
-        self.pay_for_industry(one.label.clone(), one.cost)
+        self.pay_for_industry(one.label.clone(), self.industry_cost(one))
     }
 
     /// The type an order names, if the company can build it now.
@@ -342,6 +358,7 @@ impl Session {
             provenance: Provenance::Declared,
             polygon: rectangle(at, heading, one.half),
         });
+        self.buildings_changed();
         Ok(())
     }
 
@@ -409,6 +426,11 @@ impl Session {
     }
 }
 
+/// A price with what events do to it, in whole dollars.
+fn dearer(price: i64, factor: f64) -> i64 {
+    (price as f64 * factor + 1e-6) as i64
+}
+
 /// What a kind makes and takes in now.
 fn trade(freight: &Freight, kind: usize) -> Trade {
     let name = |cargo: usize| freight.map().cargo[cargo].name.clone();
@@ -435,7 +457,7 @@ fn trade(freight: &Freight, kind: usize) -> Trade {
     trade
 }
 
-fn view(industry: &Industry, freight: &Freight, works: usize) -> Option<IndustryView> {
+fn view(industry: &Industry, freight: &Freight, works: usize, dear: f64) -> Option<IndustryView> {
     let map = freight.map();
     let placed = map.buildings.get(works)?;
     let kind = map.kinds.get(placed.kind).filter(|kind| kind.industry)?;
@@ -447,7 +469,7 @@ fn view(industry: &Industry, freight: &Freight, works: usize) -> Option<Industry
     let upgrade = one.upgrade.filter(|_| upgraded).unwrap_or(0);
     let owned = industry.owned.get(&works).copied();
     let cost = (one.base + upgrade) as f64;
-    let price = || books.price(cost, freight.year(), freight.month());
+    let price = || dearer(books.price(cost, freight.year(), freight.month()), dear);
     Some(IndustryView {
         works,
         kind: kind.name.clone(),

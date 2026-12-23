@@ -45,8 +45,8 @@ open.
 | Calendar and deadlines | 41 | P L S K O G | older games of *Go West!* keep its declared, inclusive years | `engine::rules`, `engine::session` | 10b-1 |
 | Medal rules from the map's events | 41 | P L S K O G | used by every map, *Go West!* too since #388 ([scenario-rules-v1.md](evidence/scenario-rules-v1.md)); a medal that needs a row below without S is named as not judged | `rt3_kit::events`, `engine::rules`, `rt3play::goal` | 10b-1 |
 | Cities connected | 26 | P L S K O G | what a station covers is declared; track, stations and companies a map starts with are not loaded | `engine::session` | 10b-1 |
-| Scenario variables | 17 | P L S K | those set for a time | `engine::rules` | 10b-1 |
-| Choices, news, status lines and effects | 41 | P L | shown and applied: cash, prices, buildings, the answers of choices | `engine::rules` hands them over; the right to a territory is applied | 10b-1 |
+| Scenario variables | 17 | P L S K O G | nothing known | `engine::rules` | 10b-1 |
+| Choices, news, status lines and effects | 41 | P L S K O G | effects on what is not built: persons' money, loans, fuel, overhead, power, breakdowns, damage to track. All is shown and asked, and effects on cash, prices, output, costs, speed, sale, rights, variables and new buildings are applied ([scenario-effects-v1.md](evidence/scenario-effects-v1.md)) | `engine::effects`, `engine::rules`, `rt3play::news` | 10b-1 |
 | Book value, cash, accounts | 14 | P L S K O G | income by line and by year, bonds; express revenue. Industry counts since #393 ([company-accounts-v1.md](evidence/company-accounts-v1.md)) | `engine::session::Assets`, `engine::prices` | 10b-2 |
 | Loads hauled, by cargo | 13 | P L S K O G | passengers, mail and troops. A train takes on, carries and is paid for freight by the original's rules, and its loads are counted ([train-cargo-v1.md](evidence/train-cargo-v1.md)); *Go West!* keeps its fares. The company owns several trains that wait for each other ([several-trains-v1.md](evidence/several-trains-v1.md)) | `engine::carriage`, `engine::session`, `engine::freight`, `rt3_kit::recipes`, `trade` | 10b-3 |
 | Average speed | 5 | P | load-miles and speeds, with cargo | none | 10b-3 |
@@ -76,11 +76,15 @@ goods ended with a medal.
 **Since #394** these games also have the original's track price and locomotives. The table above is of industry
 alone; now 22 of 25 end with a medal: *Spanish Mainline* and *East Coast USA* come one medal lower, and
 *Pacific NW*, *Orient Express* and *South East Australia* are lost with seed 7
-([the present version](evidence/scenario-plays-v1.md#the-present-version-industry-and-the-originals-prices)).
-*South East Australia* waits for choices: its answer gives it its locomotives.
+([that version](evidence/scenario-plays-v1.md#industry-and-the-originals-prices)).
+
+**Since #397** the maps' choices are answered and their effects applied: 22 of 26 end with a medal.
+*Coast to Coast* is offered again and won with gold; *South East Australia* gets its locomotives and
+won bronze, or silver with other seeds. *Spanish Mainline*, *Japan Trembles*, *Pacific NW* and *Orient Express*
+are lost with seed 7 ([the present version](evidence/scenario-plays-v1.md#the-present-version-news-choices-and-what-events-do)).
 
 What would open most now is **personal money and shares** (10b-6): twelve scenarios' better medals ask
-for it, *Texas Tea*'s gold among them. **Choices** (10b-1) keep *Coast to Coast* shut.
+for it, *Texas Tea*'s gold among them.
 **Passengers and mail** (10b-3) were 42 to 77 % of what trains earned in two railways of the
 original.
 

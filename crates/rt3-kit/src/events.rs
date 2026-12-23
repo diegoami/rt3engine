@@ -5,6 +5,7 @@
 
 pub mod kind;
 pub mod scenario;
+pub mod text;
 
 pub use scenario::{read_scenario, Scenario, ScenarioEvent};
 

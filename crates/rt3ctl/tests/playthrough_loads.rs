@@ -87,12 +87,19 @@ impl Game {
         kept.map_err(|r| r.to_string()).expect("kept");
     }
 
+    /// Steps so many ticks, with the first answer to what the map asks on the way.
     fn step(&mut self, ticks: u64) {
-        self.opened
-            .as_mut()
-            .expect("open")
-            .session
-            .step_ticks(ticks);
+        let end = self.session().tick() + ticks;
+        loop {
+            let session = &mut self.opened.as_mut().expect("open").session;
+            session.step_ticks(end - session.tick());
+            let Some(asked) = session.asked() else {
+                assert_eq!(session.tick(), end);
+                return;
+            };
+            let event = asked.event.id;
+            self.order(SessionOrder::AnswerChoice { event, answer: 1 });
+        }
     }
 
     /// Saves the game and opens it again: the same game.

@@ -366,7 +366,7 @@ fn reads_the_medal_rules_of_the_three_reference_scenarios() {
 }
 
 /// The executable's own table says which classes each condition kind reads and
-/// which kinds are yes-or-no.
+/// which kinds are yes-or-no, and whom each effect kind can be kept for.
 #[test]
 fn condition_kinds_match_the_table_in_the_executable() {
     let Some(home) = install() else { return };
@@ -376,13 +376,16 @@ fn condition_kinds_match_the_table_in_the_executable() {
     let sections = pe + 24 + (u32_at(pe + 20) & 0xffff);
     let count = u32_at(pe + 6) & 0xffff;
     let base = u32_at(pe + 24 + 28);
-    let table = 0x5f3d98 - base;
-    let offset = (0..count)
-        .map(|i| sections + 40 * i)
-        .map(|s| (u32_at(s + 12), u32_at(s + 16), u32_at(s + 20)))
-        .find(|(start, size, _)| (*start..start + size).contains(&table))
-        .map(|(start, _, raw)| table - start + raw)
-        .expect("the section of the table");
+    let place = |address: usize| {
+        let table = address - base;
+        (0..count)
+            .map(|i| sections + 40 * i)
+            .map(|s| (u32_at(s + 12), u32_at(s + 16), u32_at(s + 20)))
+            .find(|(start, size, _)| (*start..start + size).contains(&table))
+            .map(|(start, _, raw)| table - start + raw)
+            .expect("the section of the table")
+    };
+    let offset = place(0x5f3d98);
     for kind in 1..=872 {
         let row = offset + kind * 129;
         assert_eq!(u32_at(row), kind, "row number");
@@ -392,4 +395,11 @@ fn condition_kinds_match_the_table_in_the_executable() {
         assert_eq!(measure.is_flag(), flag, "class of {kind}");
     }
     assert_eq!(Measure::Always.scope().unwrap() & scope::COMPANY, 1);
+    let effects = place(0x61039c);
+    for kind in (1..=0x265).filter(|kind| !matches!(Action::from_kind(*kind), Action::Unknown(_))) {
+        let row = effects + kind as usize * 110;
+        assert_eq!(u32_at(row), kind as usize, "row number");
+        let scope = Action::from_kind(kind).scope();
+        assert_eq!(scope, exe[row + 0x61], "scope of effect {kind}");
+    }
 }

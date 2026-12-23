@@ -82,7 +82,7 @@ impl Player {
                 one.price.unwrap_or(0) / 1_000
             );
             let order = SessionOrder::BuyIndustry { works: one.works };
-            if self.session.apply(order).is_err() {
+            if self.order(order).is_err() {
                 return;
             }
             self.note(words);
@@ -123,7 +123,7 @@ impl Player {
             .collect();
         for one in bad {
             let order = SessionOrder::SellIndustry { works: one.works };
-            if self.session.apply(order).is_ok() {
+            if self.order(order).is_ok() {
                 self.note(format!("sold a {}", one.label.to_lowercase()));
             }
         }
@@ -154,7 +154,13 @@ impl Player {
             .session
             .industries_to_build()
             .iter()
-            .map(|one| (one.name.clone(), one.label.clone(), one.cost as f64))
+            .map(|one| {
+                (
+                    one.name.clone(),
+                    one.label.clone(),
+                    self.session.industry_cost(one) as f64,
+                )
+            })
             .collect();
         let mut best: Option<(f64, usize, String, String, f64, bool)> = None;
         // What its works would take in, where it lies nowhere.
@@ -214,7 +220,7 @@ impl Player {
             return 0.0;
         };
         let order = SessionOrder::BuildIndustry { kind, at, heading };
-        if self.session.apply(order).is_ok() {
+        if self.order(order).is_ok() {
             let works = self
                 .session
                 .built_industries()

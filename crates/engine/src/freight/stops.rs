@@ -4,7 +4,7 @@
 
 use super::cells::{bits, Plane};
 use super::ground::{Ground, CELL_SIDE};
-use super::{Freight, FreightError, PRICE_UNIT, QUARTERS_A_MONTH};
+use super::{Freight, FreightError, MAX_PRICE, PRICE_UNIT, QUARTERS_A_MONTH};
 
 /// How far from its centre the cells of a small, a medium and a large station
 /// may be, in cells (`0x0047f320`).
@@ -141,7 +141,7 @@ impl Stops {
     /// more (`0x0042cbb0`).
     pub fn sold_on(&self, plane: &Plane, cell: usize) -> u8 {
         self.memories(plane, cell).fold(0, |sold, (lane, memory)| {
-            let price = i32::from(plane.price[cell][lane]) * PRICE_UNIT;
+            let price = plane.shown(cell, lane);
             sold | u8::from(memory.draw > LEAST_DRAW && (price as f32) < memory.fetch) << lane
         })
     }
@@ -150,7 +150,7 @@ impl Stops {
     /// the less there is to take (`0x0042cc50`).
     pub fn pull(&self, plane: &mut Plane, cell: usize) {
         for (lane, memory) in self.memories(plane, cell).collect::<Vec<_>>() {
-            let price = (i32::from(plane.price[cell][lane]) * PRICE_UNIT) as f32;
+            let price = plane.shown(cell, lane) as f32;
             let gap = memory.fetch - price;
             if memory.draw <= LEAST_DRAW || gap <= 0.0 {
                 continue;
@@ -159,7 +159,10 @@ impl Stops {
             if supply <= 3.0 {
                 let part = (3.0 - f64::from(supply)) * 0.16666;
                 let price = part * f64::from(gap) + f64::from(price);
-                plane.price[cell][lane] = (price as i32 / PRICE_UNIT) as u16;
+                // What is read is written back: with an effect on prices the cell
+                // keeps it twice over. A slip of the original, kept.
+                let price = price as i32 / PRICE_UNIT;
+                plane.price[cell][lane] = price.min(i32::from(MAX_PRICE)) as u16;
             }
         }
     }
@@ -336,7 +339,7 @@ impl Freight {
             return Taken::default();
         }
         memory.sent = Some((to, quarter));
-        let price = i32::from(plane.price[stop.cell][lane]) * PRICE_UNIT;
+        let price = plane.shown(stop.cell, lane);
         Taken {
             loads,
             worth: price as f32 * loads,

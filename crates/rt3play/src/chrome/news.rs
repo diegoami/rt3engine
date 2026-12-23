@@ -1,0 +1,487 @@
+//! The map's news and choices over the world (#397): a sheet for each thing said,
+//! the answers of a choice, and the list where earlier news is read again. The clock
+//! waits while a sheet is open.
+//!
+//! Declared: they stand on the original's dialog frame, whose art is identified; the
+//! original has a newspaper of its own.
+
+use raster2d::Frame;
+
+use super::*;
+use crate::news::{Card, Kind, News};
+
+/// How long a message stands in the corner.
+const CORNER_MS: u64 = 9_000;
+
+/// What the news' sheet shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sheet {
+    /// Something said, by its number.
+    Card(usize),
+    /// The map's lines about how the game stands.
+    Status,
+    /// The list of all of it, newest first.
+    List,
+}
+
+/// The state of the news in the window.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Desk {
+    news: News,
+    /// Whether the news was given before: a game that is opened shows only what is
+    /// new.
+    given: bool,
+    /// How many cards were shown.
+    seen: usize,
+    /// What the player reads again.
+    reads: Option<Sheet>,
+    /// The first line or row that shows.
+    first: usize,
+    /// What a message says in the corner, and until when.
+    corner: Option<(String, u64)>,
+}
+
+/// Everything of it that changes what is drawn.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeskShown {
+    sheet: Option<Sheet>,
+    first: usize,
+    cards: usize,
+    status: Vec<String>,
+    corner: Option<String>,
+}
+
+/// A line of a sheet.
+struct Line {
+    words: String,
+    ink: Rgb,
+}
+
+impl Chrome {
+    /// Tells the chrome what the map said so far. What is new is shown, one after
+    /// another; a message goes to the corner of the world.
+    pub fn set_news(&mut self, news: News, now_ms: u64) {
+        let desk = &mut self.desk;
+        if !desk.given || news.cards.len() < desk.seen {
+            *desk = Desk {
+                given: true,
+                seen: news.read,
+                ..Desk::default()
+            };
+        }
+        desk.news = news;
+        while let Some(card) = desk.news.cards.get(desk.seen) {
+            if card.kind != Kind::Message {
+                break;
+            }
+            desk.corner = Some((card.words.clone(), now_ms + CORNER_MS));
+            desk.seen += 1;
+        }
+        if desk.corner.as_ref().is_some_and(|(_, end)| now_ms >= *end) {
+            desk.corner = None;
+        }
+    }
+
+    /// Forgets the news with the game it was of.
+    pub fn forget_news(&mut self) {
+        self.desk = Desk::default();
+    }
+
+    /// The sheet of the news that is open: what was not shown yet, else what the
+    /// player reads again.
+    pub fn news_sheet(&self) -> Option<Sheet> {
+        let desk = &self.desk;
+        // The briefing comes first.
+        if self.briefing {
+            return None;
+        }
+        let new = desk.seen < desk.news.cards.len();
+        new.then_some(Sheet::Card(desk.seen)).or(desk.reads)
+    }
+
+    /// Whether the clock waits: the original's does while something is shown.
+    pub fn holds_the_clock(&self) -> bool {
+        self.desk.seen < self.desk.news.cards.len() || self.news_sheet().is_some()
+    }
+
+    /// Whether the status lines are to be read from the session.
+    pub fn wants_status(&self) -> bool {
+        matches!(self.news_sheet(), Some(Sheet::Status | Sheet::List))
+    }
+
+    pub(super) fn news_shown(&self) -> DeskShown {
+        DeskShown {
+            sheet: self.news_sheet(),
+            first: self.desk.first,
+            cards: self.desk.news.cards.len(),
+            status: self.desk.news.status.clone(),
+            corner: self.corner_words().map(str::to_string),
+        }
+    }
+
+    fn card(&self) -> Option<&Card> {
+        match self.news_sheet()? {
+            Sheet::Card(index) => self.desk.news.cards.get(index),
+            _ => None,
+        }
+    }
+
+    /// Whether the open sheet is a choice that waits for its answer.
+    fn asks(&self) -> bool {
+        self.news_sheet() == Some(Sheet::Card(self.desk.seen))
+            && self.desk.news.asks
+            && self.desk.seen + 1 == self.desk.news.cards.len()
+    }
+
+    /// Whether the game has news to read again.
+    pub(super) fn has_news(&self) -> bool {
+        self.desk.news.kept
+    }
+
+    /// The sheet over the world.
+    pub fn news_rect(&self) -> Option<Rect> {
+        self.news_sheet().map(|_| self.sheet(310.0))
+    }
+
+    /// Opens the list, or a row of it.
+    pub(super) fn read_news(&mut self, sheet: Option<Sheet>) {
+        (self.desk.reads, self.desk.first) = (sheet, 0);
+    }
+
+    /// The player is done with the open sheet.
+    pub(super) fn close_news(&mut self) {
+        self.desk.first = 0;
+        if self.desk.seen < self.desk.news.cards.len() {
+            if !self.asks() {
+                self.desk.seen += 1;
+            }
+        } else {
+            self.desk.reads = None;
+        }
+    }
+
+    /// The open choice was answered.
+    pub(super) fn answered(&mut self) {
+        (self.desk.seen, self.desk.first) = (self.desk.seen + 1, 0);
+    }
+
+    /// The rows of the list: the status page first where the map writes one, then
+    /// what was said, newest first.
+    fn news_rows(&self) -> Vec<Control> {
+        let status = !self.desk.news.status.is_empty();
+        let cards = (0..self.desk.news.cards.len()).rev();
+        status
+            .then_some(Control::NewsStatus)
+            .into_iter()
+            .chain(cards.map(Control::NewsRow))
+            .collect()
+    }
+
+    /// How deep a row of the list is, and how many fit on it.
+    fn news_room(&self, page: Rect) -> (i64, usize) {
+        let h = self.skin.line(&self.board, Face::Body) + self.art(10.0);
+        (h, (page.h / h).max(1) as usize)
+    }
+
+    /// The answers of an open choice, from the sheet's foot up: each as deep as its
+    /// words.
+    fn answer_buttons(&self, sheet: Rect) -> Vec<Placed> {
+        let Some(card) = self.card().filter(|_| self.asks()) else {
+            return Vec::new();
+        };
+        let page = self.sheet_page(sheet);
+        let line = self.skin.line(&self.board, Face::Body);
+        let pad = self.art(8.0);
+        let mut bottom = sheet.bottom() - self.art(150.0);
+        let mut placed: Vec<Placed> = (card.answers.iter().enumerate().rev())
+            .map(|(index, answer)| {
+                let lines = self.answer_lines(&answer.words, page.w).len().max(1);
+                let h = lines as i64 * line + 2 * pad;
+                bottom -= h + pad;
+                Placed {
+                    control: Control::Answer(index),
+                    rect: Rect {
+                        x: page.x,
+                        y: bottom,
+                        w: page.w,
+                        h,
+                    },
+                    label: String::new(),
+                }
+            })
+            .collect();
+        placed.reverse();
+        placed
+    }
+
+    fn answer_lines(&self, words: &str, w: i64) -> Vec<String> {
+        let room = w - self.art(40.0);
+        self.skin.wrap(&self.board, Face::Body, words, room)
+    }
+
+    /// Where the words of the sheet stand: over its button, or over the answers.
+    fn news_page(&self, sheet: Rect) -> Rect {
+        let mut page = self.sheet_page(sheet);
+        if let Some(first) = self.answer_buttons(sheet).first() {
+            page.h = first.rect.y - self.art(8.0) - page.y;
+        }
+        page
+    }
+
+    /// The buttons of the open sheet.
+    pub(super) fn news_buttons(&self) -> Vec<Placed> {
+        let (Some(sheet), Some(open)) = (self.news_rect(), self.news_sheet()) else {
+            return Vec::new();
+        };
+        let mut placed = self.answer_buttons(sheet);
+        let page = self.news_page(sheet);
+        let (step, room, all) = match open {
+            Sheet::List => {
+                let rows = self.news_rows();
+                let (h, room) = self.news_room(page);
+                let gap = self.art(6.0);
+                let shown = rows.iter().skip(self.desk.first).take(room).enumerate();
+                placed.extend(shown.map(|(place, control)| Placed {
+                    control: *control,
+                    rect: Rect {
+                        y: page.y + place as i64 * h,
+                        h: h - gap,
+                        ..page
+                    },
+                    label: String::new(),
+                }));
+                (room, room, rows.len())
+            }
+            _ => {
+                let line = self.skin.line(&self.board, Face::Body);
+                let room = (page.h / line).max(1) as usize;
+                ((room - 1).max(1), room, self.news_lines(page.w).len())
+            }
+        };
+        // The arrows beside the words, where there is more of them.
+        let size = self.art(44.0);
+        let arrow = |by: usize, down: bool| Placed {
+            control: Control::NewsScroll(if down { by as i32 } else { -(by as i32) }),
+            rect: Rect {
+                x: page.right() + self.art(8.0),
+                y: if down { page.bottom() - size } else { page.y },
+                w: size,
+                h: size,
+            },
+            label: places::label(Control::Scroll(if down { 1 } else { -1 })).to_string(),
+        };
+        if self.desk.first > 0 {
+            placed.push(arrow(step, false));
+        }
+        if self.desk.first + room < all {
+            placed.push(arrow(step, true));
+        }
+        if self.asks() {
+            return placed;
+        }
+        let mut close = self.sheet_button(sheet, Control::CloseNews);
+        let back = !matches!(open, Sheet::List) && self.desk.seen >= self.desk.news.cards.len();
+        if back {
+            let mut list = self.sheet_button(sheet, Control::News);
+            list.label = "All news".to_string();
+            let aside = self.art(105.0);
+            list.rect.x -= aside;
+            close.rect.x += aside;
+            placed.push(list);
+        }
+        placed.push(close);
+        placed
+    }
+
+    /// Scrolls the open sheet by lines or rows, no further than its end.
+    pub(super) fn scroll_news(&mut self, by: i32) {
+        let (Some(sheet), Some(open)) = (self.news_rect(), self.news_sheet()) else {
+            return;
+        };
+        let page = self.news_page(sheet);
+        let (room, all) = match open {
+            Sheet::List => (self.news_room(page).1, self.news_rows().len()),
+            _ => {
+                let line = self.skin.line(&self.board, Face::Body);
+                let room = (page.h / line).max(1) as usize;
+                (room, self.news_lines(page.w).len())
+            }
+        };
+        let last = all.saturating_sub(room);
+        self.desk.first = (self.desk.first)
+            .saturating_add_signed(by as isize)
+            .min(last);
+    }
+
+    /// The lines of the open card or of the status page, broken to a width.
+    fn news_lines(&self, w: i64) -> Vec<Line> {
+        let mut lines: Vec<Line> = Vec::new();
+        let mut add = |words: &str, ink: Rgb| {
+            for paragraph in words.lines() {
+                let broken = self.skin.wrap(&self.board, Face::Body, paragraph, w);
+                // An empty line stays one.
+                let broken = if broken.is_empty() {
+                    vec![String::new()]
+                } else {
+                    broken
+                };
+                lines.extend(broken.into_iter().map(|words| Line { words, ink }));
+            }
+        };
+        let Some(card) = self.card() else {
+            add("How the game stands", paint::NOTE);
+            for words in &self.desk.news.status {
+                add("\n", paint::INK);
+                add(words, paint::INK);
+            }
+            return lines;
+        };
+        add(&card.date, paint::MUTED);
+        if let Some(title) = &card.title {
+            add(title, paint::NOTE);
+        }
+        add(&card.words, paint::INK);
+        if let Some(given) = card.answered.and_then(|answer| card.answers.get(answer)) {
+            add(&format!("\nYour answer: {}", given.words), paint::NOTE);
+        }
+        if self.asks() {
+            // What an answer would do in the original and does not here.
+            for (index, answer) in card.answers.iter().enumerate() {
+                if let Some(note) = &answer.note {
+                    add(&format!("Answer {}. {note}", index + 1), paint::MUTED);
+                }
+            }
+        }
+        if let Some(note) = &card.note {
+            add(&format!("\n{note}"), paint::MUTED);
+        }
+        lines
+    }
+
+    /// The words on the open sheet, as they can be scrolled to: for a test and for
+    /// what is said of a picture.
+    pub fn news_words(&self) -> Vec<String> {
+        let Some(sheet) = self.news_rect() else {
+            return Vec::new();
+        };
+        let lines = self.news_lines(self.news_page(sheet).w);
+        lines.into_iter().map(|line| line.words).collect()
+    }
+
+    /// How many of those lines are above the page, and how many show.
+    pub fn news_part(&self) -> (usize, usize) {
+        let line = self.skin.line(&self.board, Face::Body);
+        let page = self.news_rect().map(|sheet| self.news_page(sheet));
+        let room = page.map_or(0, |page| (page.h / line).max(1) as usize);
+        (self.desk.first, room)
+    }
+
+    /// What stands in the corner of the world.
+    pub fn corner_words(&self) -> Option<&str> {
+        self.desk.corner.as_ref().map(|(words, _)| words.as_str())
+    }
+
+    /// A message in the upper left corner of the world, as the original has it.
+    pub(super) fn draw_corner(&self, frame: &mut Frame) {
+        let Some(words) = self.corner_words() else {
+            return;
+        };
+        let v = self.viewport;
+        let (pad, step) = (self.art(14.0), self.skin.line(&self.board, Face::Body));
+        let room = v.w * 2 / 5;
+        let lines = self.skin.wrap(&self.board, Face::Body, words, room);
+        let widths = lines.iter();
+        let w = widths.map(|line| self.skin.width(&self.board, Face::Body, line));
+        let note = Rect {
+            x: v.x + pad,
+            y: v.y + pad,
+            w: w.max().unwrap_or(0) + 2 * pad,
+            h: lines.len() as i64 * step + 2 * pad,
+        };
+        paint::fill(frame, note, paint::WOOD);
+        paint::edge(frame, note, paint::BRASS);
+        for (index, line) in lines.iter().enumerate() {
+            let at = (note.x + pad, note.y + pad + index as i64 * step);
+            let ink = paint::INK;
+            self.skin
+                .write(frame, &self.board, Face::Body, line, at, ink, note.right());
+        }
+    }
+
+    /// The open sheet with its words; its buttons are drawn over it.
+    pub(super) fn draw_news(&self, frame: &mut Frame, state: &ChromeState) {
+        let (Some(sheet), Some(open)) = (self.news_rect(), self.news_sheet()) else {
+            return;
+        };
+        self.draw_frame(frame, sheet);
+        let page = self.news_page(sheet);
+        let step = self.skin.line(&self.board, Face::Body);
+        if open != Sheet::List {
+            let room = (page.h / step).max(1) as usize;
+            let lines = self.news_lines(page.w).into_iter();
+            for (row, line) in lines.skip(self.desk.first).take(room).enumerate() {
+                let row = Rect {
+                    y: page.y + row as i64 * step,
+                    h: step,
+                    ..page
+                };
+                self.centred(frame, Face::Body, &line.words, row, line.ink);
+            }
+        } else if self.news_rows().is_empty() {
+            let row = Rect { h: step, ..page };
+            self.centred(frame, Face::Body, "No news yet.", row, paint::INK);
+        }
+        for placed in self.news_buttons() {
+            self.draw_control(frame, &placed, state);
+            self.write_row(frame, &placed);
+        }
+    }
+
+    /// The words on a row of the list or on an answer.
+    fn write_row(&self, frame: &mut Frame, placed: &Placed) {
+        let r = placed.rect;
+        let pad = self.art(12.0);
+        let step = self.skin.line(&self.board, Face::Body);
+        let words = match placed.control {
+            Control::NewsStatus => vec!["How the game stands".to_string()],
+            Control::NewsRow(index) => {
+                let Some(card) = self.desk.news.cards.get(index) else {
+                    return;
+                };
+                let text = format!("{}  {}", card.date, card.line());
+                vec![self.cut(&text, r.w - 2 * pad)]
+            }
+            Control::Answer(index) => {
+                let card = self.card();
+                let Some(answer) = card.and_then(|card| card.answers.get(index)) else {
+                    return;
+                };
+                self.answer_lines(&answer.words, r.w)
+            }
+            _ => return,
+        };
+        let top = r.y + (r.h - words.len() as i64 * step) / 2;
+        for (index, line) in words.iter().enumerate() {
+            let at = (r.x + pad, top + index as i64 * step);
+            let limit = r.right() - pad / 2;
+            self.skin
+                .write(frame, &self.board, Face::Body, line, at, paint::DARK, limit);
+        }
+    }
+
+    /// Words cut to a width, with dots for what is left out.
+    fn cut(&self, words: &str, w: i64) -> String {
+        let fits = |words: &str| self.skin.width(&self.board, Face::Body, words) <= w;
+        if fits(words) {
+            return words.to_string();
+        }
+        let mut short: String = words.to_string();
+        while short.pop().is_some() {
+            let dotted = format!("{}...", short.trim_end());
+            if fits(&dotted) {
+                return dotted;
+            }
+        }
+        String::new()
+    }
+}

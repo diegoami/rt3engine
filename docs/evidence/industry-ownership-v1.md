@@ -135,8 +135,8 @@ orders as `NoIndustry`, and replay to their digests.
 
 ## Declared
 
-- **The effects of events are 1**: the original multiplies prices and output by them (entry
-  `0x3c` for industry).
+- **The effects of events were 1.** Since #397 new games multiply prices and output by them, as the original
+  does (entry `0x3c` for industry; [scenario-effects-v1.md](scenario-effects-v1.md)).
 - **A map's own industries give way to track and stations**, as the houses of the towns do: they
   stand where the engine's own drawing put them, not where the original's would. A *new industry*
   keeps clear of them.
@@ -154,7 +154,7 @@ orders as `NoIndustry`, and replay to their digests.
 - The **upgrade** for money. An owned industry therefore stays as large as it was bought.
 - Hotels, taverns, post offices and customs houses, which the same list has in the original.
 - Towns that grow and shrink, so no industry closes and none comes; rivals that buy.
-- Events that build, destroy or confiscate industries or change their prices.
+- Events that destroy or confiscate industries. Those that build them or change their prices came with #397.
 - The original's list of the company's industries (`RT3.lng` 1199).
 
 ## Checks

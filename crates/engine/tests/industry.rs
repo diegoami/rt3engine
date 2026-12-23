@@ -520,8 +520,8 @@ fn a_medal_for_industry_profit_is_judged_by_what_the_companys_own_earned() {
             matches!(session.outcome(), Outcome::Medal { .. }),
             "{period:?}"
         );
-        // The version before does not know, and says so.
-        let mut older = start(period, RULES_VERSION - 1);
+        // The version before industry, 4, does not know, and says so.
+        let mut older = start(period, 4);
         assert!(!older.can_judge(gold));
         order(&mut older, buy(PIT));
         older.step_ticks(20 * TPM);
