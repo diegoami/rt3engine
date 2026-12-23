@@ -3,8 +3,8 @@
 Claim level: **read from the executable, statically**. Established 2026-12-23 for
 [#363](https://github.com/diegoami/rt3engine/issues/363). The engine runs these
 rules as `engine::freight`, and the cells of five original saves agree with them
-([freight-model-v1.md](freight-model-v1.md), #379). No game uses that model yet; a
-session keeps its [declared economy](economy-v1.md).
+([freight-model-v1.md](freight-model-v1.md), #379). Stations and trains were read next, with
+#381: [train-cargo-v1.md](train-cargo-v1.md), which goes before what is said of them here.
 
 Corrected the same day with #379: demand is counted before the shares of several
 recipes, the far look of the warm-up, the height unit of the slope, and a factory's
@@ -321,7 +321,7 @@ Read only as far as it touches the cells.
   stocks these rules give ([freight-model-v1.md](freight-model-v1.md#against-the-original)).
   That covers the grid, the distances, waste, prices, movement and production from
   the warm-up to 40 days of play.
-- **Not checked:** the rules for stations, for a building put up during the game, for
+- **Not checked:** the rules for a building put up during the game, for
   states of the economy other than normal, and for upgrades, of which no save has
   one.
 
@@ -330,7 +330,8 @@ Read only as far as it touches the cells.
 - Closed 2026-12-23: `rise` is the terrain height as stored (`0x00448aa0`), which
   the saves confirm, and a factory's overhead is set out above.
 - Why the ten months of demand of a new building leave no trace at the opening.
-- How long a station keeps what its trains could earn, and the lists behind it.
+- Closed 2026-12-23: how long a station keeps what its trains could earn, and the rules
+  of its cells ([train-cargo-v1.md](train-cargo-v1.md)).
 - The scenario's percentages by cargo, territory and company (`0x00436590`):
   where they are applied is read, how events set them is not.
 - The meaning of shore classes 2 to 5 beyond the tests above.

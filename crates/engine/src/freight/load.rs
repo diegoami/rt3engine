@@ -15,12 +15,9 @@ use rt3_kit::{buildings, cellstate, cities, terrain, tiles, trade};
 use super::settle::{Class, Model, Settlement, Town, Trait};
 use super::{
     settle, BuildingKind, Cargo, Freight, FreightError, FreightMap, Ground, Land, Placed, Recipe,
-    Special, WARM_UP_YEARS,
+    Special, CELL_UNITS, WARM_UP_YEARS,
 };
 use crate::world::WorldError;
-
-/// World units a terrain cell.
-const CELL_UNITS: f64 = 92.0;
 
 /// A named place, in terrain cells.
 #[derive(Debug, Clone, PartialEq)]

@@ -18,7 +18,8 @@ use rt3_kit::rail::TrackGraph;
 
 /// Simulated seconds in one tick.
 pub const TICK_SECONDS: f64 = 1.0;
-/// Declared cruise speed, in track-world units per second.
+/// Declared cruise speed, in track-world units per second. A game with freight
+/// runs at the locomotive's own ([`Movement::cruise`]).
 pub const MAX_SPEED: f64 = 12.0;
 /// Declared acceleration and braking rate, in units per second squared.
 pub const ACCELERATION: f64 = 2.0;
@@ -287,6 +288,8 @@ pub struct Movement {
     pub distance: f64,
     /// Current speed in units per second.
     pub speed: f64,
+    /// The speed it runs up to: [`MAX_SPEED`] unless it is given another.
+    pub cruise: f64,
     /// True once the consist has reached the path end.
     pub stopped: bool,
 }
@@ -299,6 +302,7 @@ impl Movement {
             tick: 0,
             distance: 0.0,
             speed: 0.0,
+            cruise: MAX_SPEED,
             stopped: false,
         }
     }
@@ -322,7 +326,11 @@ impl Movement {
         let limit = limit.clamp(self.distance, self.path.length());
         let remaining = limit - self.distance;
         let braking = self.speed * self.speed / (2.0 * ACCELERATION);
-        let target = if remaining <= braking { 0.0 } else { MAX_SPEED };
+        let target = if remaining <= braking {
+            0.0
+        } else {
+            self.cruise
+        };
         self.speed = if target > self.speed {
             (self.speed + ACCELERATION * TICK_SECONDS).min(target)
         } else {

@@ -47,8 +47,8 @@ open.
 | Cities connected | 26 | P L S K O G | what a station covers is declared; track, stations and companies a map starts with are not loaded; *Go West!* keeps its train | `engine::session` | 10b-1 |
 | Scenario variables | 17 | P L S K | those set for a time | `engine::rules` | 10b-1 |
 | Choices, news, status lines and effects | 41 | P L | shown and applied: cash, prices, access, buildings | `engine::rules` hands them over | 10b-1 |
-| Book value, cash, accounts | 14 | P L S K O G | income by line and by year, bonds; fares are declared ([company-accounts-v1.md](evidence/company-accounts-v1.md)) | `engine::session::Assets`, `engine::prices` | 10b-2 |
-| Loads hauled, by cargo | 13 | P L S | cargo on trains; stations in the freight model. What is there runs headless and in no game: production, prices and freight without a railway ([freight-model-v1.md](evidence/freight-model-v1.md)) | `engine::freight`, `rt3_kit::recipes`, `trade`; a session still runs `engine::economy` | 10b-3 |
+| Book value, cash, accounts | 14 | P L S K O G | income by line and by year, bonds; express revenue ([company-accounts-v1.md](evidence/company-accounts-v1.md)) | `engine::session::Assets`, `engine::prices` | 10b-2 |
+| Loads hauled, by cargo | 13 | P L S K O G | passengers, mail and troops; loads by territory. A train takes on, carries and is paid for freight by the original's rules, and its loads are counted ([train-cargo-v1.md](evidence/train-cargo-v1.md)); *Go West!* keeps its fares | `engine::carriage`, `engine::freight`, `rt3_kit::recipes`, `trade` | 10b-3 |
 | Average speed | 5 | P | load-miles and speeds, with cargo | none | 10b-3 |
 | Territories and access | 12 | P | rights to build and run; loads by territory | `rt3_kit::territories` | 10b-4 |
 | Industry ownership and profit | 12 | P | buy, build, upgrade, sell; yearly accounts | `rt3_kit::recipes` | 10b-5 |
@@ -70,6 +70,7 @@ an event's effect can still be in the way.
 | 10b-1 | rules from events, connections, variables | Eastern Canada, *Go West!*, Greenland Growing | 3 |
 | 10b-2 | company accounts | Italy, Rhodes Unfinished, Southern Pacific | 6 |
 | 10b-3 | freight, loads hauled, speed | Central Pacific, Louisiana, Russia | 9 |
+| | *so far (#381):* freight | *Louisiana. The other two count troops* | *7* |
 | 10b-4 | territories | Alternate USA, Crossing the Alps, Dutchlantis, Eastern China, Japan Trembles, Pacific Coastal, Pacific NW, South East USA, War Effort | 18 |
 | 10b-5 | industry | Argentina Opens Up, Chicago to New York, East Coast USA, France, Germany, Ireland, Mexico, Spanish Mainline | 26 |
 | 10b-6 | personal money and shares | California Island, East of Mississippi, Mississippi Valley, New Beginnings, Orient Express, Poland, South East Australia, State of Germany, Tex-Mex, **Texas Tea**, Third Republic | 37 |
@@ -96,7 +97,7 @@ saves passing.
 4. **Freight without a railway.** The grid of prices, demands and stocks of the
    freight record, headless. Accept when: a surplus moves along a river further than
    over a ridge, with no train, and the run replays bit for bit. Then cargo on
-   trains, credited on arrival once, also across a save.
+   trains, credited on arrival once, also across a save. *Done with #379 and #381.*
 
 ## Tests the freight and territory steps need
 
@@ -109,6 +110,12 @@ saves passing.
   own reason.
 
 ## Open for the owner
+
+- **Whether *Go West!* gets the freight** of the other scenarios. Its milestone 10 result
+  rests on the declared fare. With goods a line earns a fifth to an eighth of that for a
+  trip and about half for a year.
+- **The level of difficulty.** Goods pay as on *Easy* (1.37, where normal is 1.13),
+  because the start cash is Easy's.
 
 - *Go West!*'s years and its train: see
   [m10-objective-v1.md](evidence/m10-objective-v1.md).

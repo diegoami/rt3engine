@@ -6,7 +6,7 @@
 use engine::rules::{Standing, Verdict};
 use engine::session::Session;
 use engine::track::distance;
-use rt3_kit::events::kind::{Measure, Medal};
+use rt3_kit::events::kind::{Haul, Measure, Medal};
 use rt3_kit::events::scenario::{Comparison, Operand};
 
 /// A scenario's goal as it stands.
@@ -99,17 +99,14 @@ pub fn goal(session: &Session) -> Option<Goal> {
             .map(|(words, _)| format!(" {words}"))
             .unwrap_or_default();
         let sums: Vec<Sum> = standing.iter().filter_map(sum).collect();
-        let money: String = sums
-            .iter()
-            .map(|sum| format!(", {} {}", sum.what, dollars(sum.target)))
-            .collect();
+        let money: String = sums.iter().map(|sum| format!(", {}", sum.asked)).collect();
         medals.push((format!("{name}{when}{money}"), asked.clone()));
         let year = session.date().map_or(start, |date| date.year as i32);
         let passed = standing
             .iter()
             .filter_map(|one| deadline(one, start))
             .any(|(_, last)| year > last);
-        if within.is_none() && !passed && !asked.is_empty() {
+        if within.is_none() && !passed && !(asked.is_empty() && sums.is_empty()) {
             within = Some((asked, sums));
         }
     }
@@ -157,7 +154,10 @@ pub fn goal(session: &Session) -> Option<Goal> {
         cities,
         pair,
         objective: match connect(&within) {
-            words if words.is_empty() => "Read the conditions".to_string(),
+            words if words.is_empty() => {
+                let asked = sums.iter().find(|sum| !sum.done).or(sums.last());
+                asked.map_or("Read the conditions".to_string(), |sum| sum.order.clone())
+            }
             words => format!("Connect {words}"),
         },
         medals,
@@ -165,43 +165,67 @@ pub fn goal(session: &Session) -> Option<Goal> {
         steps: within
             .iter()
             .map(|([from, to], done)| (format!("{from} to {to}"), *done))
-            .chain(sums.iter().map(|sum| {
-                let words = format!(
-                    "{} {} of {}",
-                    crate::host::capital(sum.what),
-                    dollars(sum.now),
-                    dollars(sum.target)
-                );
-                (words, sum.done)
-            }))
+            .chain(sums.into_iter().map(|sum| (sum.step, sum.done)))
             .collect(),
     })
 }
 
-/// A sum of money a medal asks for, and how much of it is there.
+/// Something a medal asks an amount of, and how much of it is there.
 struct Sum {
-    what: &'static str,
-    target: i64,
-    now: i64,
+    /// As the medal's line says it: `book value $30M`.
+    asked: String,
+    /// As an order: `Haul 50 loads of clothing`.
+    order: String,
+    /// How it stands: `Book value $2,720K of $30M`.
+    step: String,
     done: bool,
 }
 
 fn sum(one: &Standing) -> Option<Sum> {
-    let what = match one.condition.measure {
-        Measure::CompanyBookValue => "book value",
-        Measure::CompanyCash => "company cash",
-        Measure::CompanyRevenue(_) => "revenue",
-        Measure::CompanyProfit(_) => "profit",
-        _ => return None,
-    };
     let Operand::Value(target) = one.condition.operand else {
         return None;
     };
-    (one.direct && one.condition.comparison == Comparison::AtLeast).then_some(Sum {
-        what,
-        target: i64::from(target),
-        now: one.value.unwrap_or(0),
+    if one.condition.comparison != Comparison::AtLeast {
+        return None;
+    }
+    let (target, now) = (i64::from(target), one.value.unwrap_or(0));
+    let money = |what: &str| Sum {
+        asked: format!("{what} {}", dollars(target)),
+        order: format!("Reach a {what} of {}", dollars(target)),
+        step: format!(
+            "{} {} of {}",
+            crate::host::capital(what),
+            dollars(now),
+            dollars(target)
+        ),
         done: one.holds == Some(true),
+    };
+    Some(match one.condition.measure {
+        // Loads and towns may be counted behind a variable, as lines are.
+        Measure::Loads(Haul::Game | Haul::Company, _)
+        | Measure::CargoLoads(Haul::Game | Haul::Company, _, _) => {
+            let cargo = one.condition.cargo.as_deref();
+            let cargo = cargo.map(|name| String::from_utf8_lossy(name).to_lowercase());
+            let of = cargo.map_or(String::new(), |cargo| format!(" of {cargo}"));
+            Sum {
+                asked: format!("{target} loads{of}"),
+                order: format!("Haul {target} loads{of}"),
+                step: format!("{now} of {target} loads{of}"),
+                done: one.holds == Some(true),
+            }
+        }
+        Measure::CompanyCitiesConnected => Sum {
+            asked: format!("{target} towns joined"),
+            order: format!("Join {target} towns"),
+            step: format!("{now} of {target} towns joined"),
+            done: one.holds == Some(true),
+        },
+        _ if !one.direct => return None,
+        Measure::CompanyBookValue => money("book value"),
+        Measure::CompanyCash => money("company cash"),
+        Measure::CompanyRevenue(_) => money("revenue"),
+        Measure::CompanyProfit(_) => money("profit"),
+        _ => return None,
     })
 }
 

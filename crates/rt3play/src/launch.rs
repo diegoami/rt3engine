@@ -55,22 +55,30 @@ const GOLD_AND_SILVER: &str = "Only bronze can be won in this version";
 
 /// The scenarios, the first campaign's first one first and then those that can
 /// be judged most fully. `launcher.rs` checks the list against the maps.
-pub const OFFERS: [Offer; 15] = [
+pub const OFFERS: [Offer; 23] = [
     offer(SCENARIO, ""),
     offer("Eastern Canada", ""),
     offer("Italy", ""),
     offer("Rhodes Unfinished", ""),
+    offer("Louisiana", ""),
     offer("Crossing the Alps", GOLD),
     offer("Central Pacific", GOLD),
     offer("Coast to Coast", GOLD),
+    offer("East Coast, USA", GOLD),
+    offer("South East Australia", GOLD),
+    offer("South East USA", GOLD),
+    offer("Argentina Opens Up", GOLD_AND_SILVER),
     offer("Britain", GOLD_AND_SILVER),
+    offer("British Isles", GOLD_AND_SILVER),
     offer("Chicago to New York", GOLD_AND_SILVER),
     offer("Eastern China", GOLD_AND_SILVER),
     offer("Germantown", GOLD_AND_SILVER),
-    offer("Louisiana", GOLD_AND_SILVER),
+    offer("Germany", GOLD_AND_SILVER),
+    offer("Ireland", GOLD_AND_SILVER),
     offer("Mississippi Valley", GOLD_AND_SILVER),
     offer("Orient Express", GOLD_AND_SILVER),
     offer("Spanish Mainline", GOLD_AND_SILVER),
+    offer("Texas Tea", GOLD_AND_SILVER),
 ];
 
 const fn offer(map: &'static str, unjudged: &'static str) -> Offer {
@@ -488,6 +496,7 @@ pub fn prepare(
     )?
     .with_projection(play.projection)
     .with_skin(skin);
+    chrome.set_asked(host.goal().is_some());
     chrome.show_map(host.terrain(), &host.objective_towns());
     if host.goal().is_some() && host.orders().is_empty() {
         chrome.open_briefing();
@@ -953,7 +962,7 @@ impl Launcher {
     }
 
     fn draw_opening(&self, frame: &mut Frame, choice: Choice) {
-        self.felt(frame, self.place([222, 230, 356, 120]));
+        self.felt(frame, self.place([222, 230, 356, 128]));
         let what = match choice {
             Choice::New { costs: true } => format!("A new {}", OFFERS[self.offer].map),
             Choice::New { costs: false } => format!("A new {} sandbox", OFFERS[self.offer].map),
@@ -969,6 +978,16 @@ impl Launcher {
         self.centred(frame, Face::Large, "Opening...", large, NOTE);
         let small = self.place([226, 300, 348, 26]);
         self.centred(frame, Face::Body, &what, small, INK);
+        // The years before a game opens, or those it was played, are run here.
+        let wait = match choice {
+            Choice::New { .. } if OFFERS[self.offer].map != SCENARIO => {
+                "Its towns and their trade are being prepared."
+            }
+            Choice::New { .. } => "Its map is being read.",
+            Choice::Continue(_) => "It is played again up to where you saved it.",
+        };
+        let lower = self.place([226, 322, 348, 26]);
+        self.centred(frame, Face::Body, wait, lower, INK);
     }
 
     fn draw_game(&self, frame: &mut Frame, placed: &Placed, index: usize, margin: i64) {

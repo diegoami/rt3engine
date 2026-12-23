@@ -13,6 +13,11 @@ rules are a declared model, not recovered original train physics. Established
 | `MAX_SPEED` | 12.0 | cruise speed in track-world units per second |
 | `ACCELERATION` | 2.0 | acceleration and braking rate, units per second squared |
 
+**In a game with freight** (2026-12-23, #381) the cruise speed is the locomotive's top
+speed at the scale four original saves give, 154 units a month for each mile an hour
+([train-cargo-v1.md](train-cargo-v1.md#trains-run-at-their-own-speed)): 129 units a tick for
+a *Planet* in place of 12. Everything else here stays.
+
 One tick: the consist targets cruise speed unless the remaining path is inside
 its stopping distance `v² / (2a)`, in which case it brakes at `a`; the speed
 changes by at most `a` per tick, the distance advances by `speed × 1 s`, and

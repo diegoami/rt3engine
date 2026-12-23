@@ -277,6 +277,95 @@ fn the_same_seed_gives_the_same_state_and_a_stop_changes_nothing() {
     }
 }
 
+/// A station at the mine and one at the workshop, between which a train takes
+/// ore once a month.
+fn served(seed: u64) -> Freight {
+    let mut freight = Freight::new(busy(), seed, 1).expect("freight");
+    freight.warm_up();
+    freight.open_stop(7, 5.5, 6.0).expect("a station");
+    freight.open_stop(9, 38.0, 18.0).expect("a station");
+    assert!(freight.open_stop(9, 5.0, 5.0).is_err(), "not twice");
+    assert!(freight.open_stop(8, 500.0, 5.0).is_err(), "off the map");
+    freight
+}
+
+fn haul(freight: &mut Freight) -> f32 {
+    freight.reckon(7, 9, 4);
+    let loads = freight.take(7, 9, ORE, 1.0).loads;
+    freight.bring(9, ORE, loads);
+    loads
+}
+
+#[test]
+fn a_long_run_in_one_go_is_the_same_as_in_small_steps_and_across_a_stop() {
+    let run = |step: u64, stop: bool| {
+        let mut freight = served(9);
+        let mut hauled = 0.0;
+        for month in 0..30 {
+            hauled += haul(&mut freight);
+            let mut quarter = month * 112;
+            while quarter < (month + 1) * 112 {
+                quarter = (quarter + step).min((month + 1) * 112);
+                freight.advance_quarters(quarter);
+            }
+            if stop {
+                let state = freight.state();
+                freight = Freight::resume(busy(), &state).expect("resumed");
+                assert_eq!(freight.state(), state);
+            }
+        }
+        assert!(hauled > 5.0, "{hauled}");
+        (freight.state(), freight.digest())
+    };
+    let whole = run(112, false);
+    assert_eq!(run(1, false), whole);
+    assert_eq!(run(5, false), whole);
+    assert_eq!(run(112, true), whole);
+    let mut other = served(9);
+    let digest = other.digest();
+    assert_eq!(served(9).digest(), digest);
+    haul(&mut other);
+    assert_ne!(other.digest(), digest);
+}
+
+#[test]
+fn a_small_station_sells_from_the_cells_within_a_cell_and_a_quarter() {
+    let freight = served(9);
+    let ground = &freight.map().ground;
+    // It stands at (5.5, 6), in the cell (1, 1). It counts from the middle of
+    // a quarter of the cell, (1.25, 1.75) in cells.
+    let mut cells: Vec<(usize, usize)> = freight
+        .stop_cells(7)
+        .into_iter()
+        .map(|cell| (cell % ground.cols, cell / ground.cols))
+        .collect();
+    assert_eq!(cells[0], (1, 1), "its own first");
+    cells.sort_unstable();
+    assert_eq!(cells, [(0, 1), (0, 2), (1, 1), (1, 2)]);
+}
+
+#[test]
+fn a_line_draws_goods_from_farther_than_its_station_reaches() {
+    // Two years on, the ore in the cells just out of the station's reach is
+    // dearer where a train asks for more than there is.
+    let price = |asked: bool| {
+        let mut freight = served(9);
+        for month in 1..=24 {
+            if asked {
+                haul(&mut freight);
+            }
+            freight.advance_quarters(month * 112);
+        }
+        let cols = freight.map().ground.cols;
+        [(3, 1), (1, 3), (3, 3)].map(|(col, row)| freight.price(row * cols + col, ORE))
+    };
+    let (with, without) = (price(true), price(false));
+    assert!(
+        with.iter().sum::<i32>() > without.iter().sum(),
+        "{with:?} {without:?}"
+    );
+}
+
 #[test]
 fn a_year_is_twelve_months_of_28_days_after_the_warm_up() {
     let mut freight = Freight::new(busy(), 9, 2).expect("freight");

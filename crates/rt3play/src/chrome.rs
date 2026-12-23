@@ -41,7 +41,7 @@ use raster2d::Rgb;
 
 use crate::clock::{SessionClock, Speed};
 use crate::host::SessionHost;
-use crate::railway::Railway;
+use crate::railway::{CargoSheet, Railway};
 use crate::skin::{Board, Face, Skin};
 use crate::{PointerState, Poll, Projection};
 pub use places::{Closed, Only};
@@ -591,6 +591,8 @@ pub struct Chrome {
     overview: Option<Overview>,
     /// Whether the briefing is shown.
     briefing: bool,
+    /// The scenario asks for something, with or without towns.
+    asked: bool,
     /// Whether the file menu is shown.
     file: bool,
     /// Whether the player asked to close the window, and whether the last
@@ -672,6 +674,7 @@ impl Chrome {
             towns: Vec::new(),
             overview: None,
             briefing: false,
+            asked: false,
             file: false,
             quit: false,
             unsaved: false,
@@ -715,13 +718,19 @@ impl Chrome {
     pub fn show_map(&mut self, terrain: Option<&TerrainLayer>, towns: &[Town]) {
         self.towns = towns.to_vec();
         self.selected = None;
-        if towns.is_empty() {
+        if towns.is_empty() && !self.asked {
             self.briefing = false;
         }
         self.overview = terrain.and_then(|terrain| self.picture(terrain));
         self.terrain = terrain.cloned().map(Rc::new);
         self.map = routes::MapView::default();
         self.list = None;
+    }
+
+    /// Tells the chrome whether the scenario asks for something. One can ask
+    /// for goods or money and name no town.
+    pub fn set_asked(&mut self, asked: bool) {
+        self.asked = asked;
     }
 
     /// The two towns the scenario asks to join next, when they are others.
@@ -952,8 +961,19 @@ impl Chrome {
                 .any(|place| self.of_place(place).contains(x, y))
             || self.close_tab().is_some_and(|tab| tab.contains(x, y))
             || self.expand_tab().is_some_and(|tab| tab.contains(x, y))
-            || (self.tall() && self.of_place(&places::TALL).contains(x, y));
+            || (self.tall() && self.of_place(&places::TALL).contains(x, y))
+            || self.cargo_rect().is_some_and(|sheet| sheet.contains(x, y));
         solid.then_some(Region::Solid)
+    }
+
+    /// The table of cargo over the world: the inspected station's beside the
+    /// list, or the train's beside its service.
+    pub fn cargo_sheet(&self) -> Option<&CargoSheet> {
+        match self.showing() {
+            Pane::Stations if !self.tall() => self.railway.goods.as_ref(),
+            Pane::Service => self.railway.aboard.as_ref(),
+            _ => None,
+        }
     }
 
     /// The tab of the pane's close button, over the world's lower edge.
@@ -1479,7 +1499,7 @@ impl Chrome {
 
     /// Shows the briefing.
     pub fn open_briefing(&mut self) {
-        if !self.towns.is_empty() {
+        if self.asked || !self.towns.is_empty() {
             self.briefing = true;
             self.result = false;
         }

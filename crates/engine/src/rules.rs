@@ -265,8 +265,12 @@ impl Rules {
     }
 
     /// Whether everything a verdict hangs on can be answered by facts that know
-    /// the measures `known` names.
-    pub fn answerable(&self, verdict: Verdict, known: impl Fn(Measure) -> bool) -> bool {
+    /// the measures `known` names, given the cargo of those that count one.
+    pub fn answerable(
+        &self,
+        verdict: Verdict,
+        known: impl Fn(Measure, Option<&[u8]>) -> bool,
+    ) -> bool {
         self.verdicts().contains(&verdict)
             && self
                 .behind(verdict)
@@ -280,7 +284,7 @@ impl Rules {
                     let measure = condition.measure;
                     !ranks
                         && matches!(condition.operand, Operand::Value(_))
-                        && (own(measure) || known(measure))
+                        && (own(measure) || known(measure, condition.cargo.as_deref()))
                 })
     }
 

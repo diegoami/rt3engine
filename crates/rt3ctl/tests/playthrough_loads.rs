@@ -1,0 +1,253 @@
+//! Scenarios whose rules ask for goods and for money, won by script with the
+//! map's own freight (#381). The runs need the installation (`RT3_HOME`) and
+//! skip without it.
+
+use std::path::{Path, PathBuf};
+
+use engine::rules::Verdict;
+use engine::session::{Session, SessionOrder};
+use rt3_kit::events::kind::{Medal, Period};
+use rt3ctl::session_cmd::{route_order, run, Action, Opened, SessionCommand, SessionStore};
+
+const MONTH: u64 = 30;
+const YEAR: u64 = 12 * MONTH;
+
+/// A game in a pair of files, kept after every order as the window keeps it.
+struct Game {
+    home: PathBuf,
+    dir: PathBuf,
+    opened: Option<Opened>,
+}
+
+impl Drop for Game {
+    fn drop(&mut self) {
+        self.opened = None;
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+impl Game {
+    /// A new game of a map with costs.
+    fn new(home: &Path, map: &str, tag: &str) -> Game {
+        let dir = std::env::temp_dir().join(format!("rt3ctl-loads-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let mut game = Game {
+            home: home.to_path_buf(),
+            dir,
+            opened: None,
+        };
+        let [checkpoint, log] = game.files();
+        // It says on the console why it fails, and then there is nothing to open.
+        let _ = run(SessionCommand {
+            checkpoint,
+            log,
+            path: Some(game.home.clone()),
+            json: false,
+            action: Action::InitMap {
+                map: map.to_string(),
+                months: 600,
+                seed: 7,
+                costs: true,
+            },
+        });
+        game.open();
+        game
+    }
+
+    fn files(&self) -> [PathBuf; 2] {
+        ["session.json", "orders.jsonl"].map(|name| self.dir.join(name))
+    }
+
+    fn open(&mut self) {
+        self.opened = None;
+        let [checkpoint, log] = self.files();
+        let opened = SessionStore::open(checkpoint, log, Some(self.home.clone()));
+        self.opened = Some(
+            opened
+                .map_err(|refusal| refusal.to_string())
+                .expect("opens"),
+        );
+    }
+
+    fn session(&self) -> &Session {
+        &self.opened.as_ref().expect("open").session
+    }
+
+    fn order(&mut self, order: SessionOrder) {
+        let Opened { session, store, .. } = self.opened.as_mut().expect("open");
+        store
+            .save(session)
+            .map_err(|r| r.to_string())
+            .expect("kept");
+        session.apply(order.clone()).expect("applied");
+        let kept = store.commit(session, &order);
+        kept.map_err(|r| r.to_string()).expect("kept");
+    }
+
+    fn step(&mut self, ticks: u64) {
+        self.opened
+            .as_mut()
+            .expect("open")
+            .session
+            .step_ticks(ticks);
+    }
+
+    /// Saves the game and opens it again: the same game.
+    fn save_and_open(&mut self) {
+        let Opened { session, store, .. } = self.opened.as_mut().expect("open");
+        store
+            .save(session)
+            .map_err(|r| r.to_string())
+            .expect("kept");
+        let digest = session.state_digest();
+        self.open();
+        assert_eq!(self.session().state_digest(), digest);
+    }
+
+    /// A station as near to a town as one can stand.
+    fn station(&mut self, town: &str) {
+        let session = self.session();
+        let places = session.places();
+        let centre = places.iter().find(|p| p.name == town).expect("a town").at;
+        let mut points: Vec<[f64; 2]> = (-20_i32..=20)
+            .flat_map(|dx| (-20_i32..=20).map(move |dz| (dx, dz)))
+            .map(|(dx, dz)| [dx, dz].map(|cells| f64::from(cells) * 23.0))
+            .map(|[dx, dz]| [centre[0] + dx, centre[1] + dz])
+            .collect();
+        let away = |point: &[f64; 2]| engine::track::distance(*point, centre);
+        points.sort_by(|a, b| away(a).total_cmp(&away(b)));
+        let at = points
+            .into_iter()
+            .find(|at| session.check_trackside_station(*at, 0.0).is_ok())
+            .unwrap_or_else(|| panic!("a site near {town}"));
+        self.order(SessionOrder::BuildTracksideStation { at, heading: 0.0 });
+    }
+
+    /// Track between two stations, numbered from 1.
+    fn track(&mut self, from: usize, to: usize) {
+        let order = route_order(self.session(), from, to).expect("a way");
+        self.order(order);
+    }
+
+    /// A line through some towns and a train of 8 cars up and down it.
+    fn line(&mut self, towns: &[&str], locomotive: &str) {
+        for town in towns {
+            self.station(town);
+        }
+        for station in 1..towns.len() {
+            self.track(station, station + 1);
+        }
+        self.order(SessionOrder::BuyTrain {
+            locomotive: locomotive.to_string(),
+            cars: vec!["Boxcar".to_string(); 8],
+        });
+        let ids: Vec<usize> = self
+            .session()
+            .built_stations()
+            .iter()
+            .map(|s| s.id)
+            .collect();
+        let back = ids.iter().rev().skip(1);
+        self.order(SessionOrder::AssignSchedule {
+            train: 1,
+            stops: ids.iter().chain(back).copied().collect(),
+            dwell_ticks: 5,
+        });
+    }
+
+    fn hauled(&self, cargo: &str) -> f64 {
+        let hauled = self
+            .session()
+            .hauled(Some(cargo.as_bytes()), Period::LifeToDate);
+        hauled.expect("a freight cargo")
+    }
+}
+
+fn home() -> Option<PathBuf> {
+    let home = std::env::var_os("RT3_HOME").map(PathBuf::from);
+    if home.is_none() {
+        eprintln!("RT3_HOME unset; skipping the games won with freight");
+    }
+    home
+}
+
+/// Bronze at the end of 1890 for 50 loads of clothing, 25 years after the start.
+#[test]
+fn ireland_is_won_by_hauling_clothing() {
+    let Some(home) = home() else { return };
+    let mut game = Game::new(&home, "Ireland", "won");
+    let bronze = Verdict::Won(Medal::Bronze);
+    assert!(game.session().can_judge(bronze));
+    // A mill's clothing to a town that pays more for it.
+    game.line(&["Lifford", "Coleraine"], "Planet Loco");
+    assert!(game
+        .session()
+        .aboard()
+        .iter()
+        .any(|l| l.cargo == "Clothing"));
+    // Saved with goods aboard and opened again, twelve years on.
+    game.step(12 * YEAR + 40);
+    game.save_and_open();
+    assert!(game.hauled("Clothing") > 10.0);
+    let revenue = game.session().player().revenue;
+    let trips = game.session().trip_receipts();
+    let paid: f64 = trips.iter().map(|trip| trip.fare).sum();
+    // What the trip under way has brought to its first stop is not yet in a
+    // receipt.
+    assert!(paid <= revenue && trips.len() > 10, "{paid} of {revenue}");
+
+    game.step(26 * YEAR - game.session().tick() - 1);
+    assert_eq!(game.session().outcome().describe(), "pending");
+    assert!(
+        game.hauled("Clothing") >= 50.0,
+        "{}",
+        game.hauled("Clothing")
+    );
+    game.step(1);
+    let outcome = game.session().outcome().describe();
+    assert_eq!(outcome, "bronze in December 1890");
+    game.save_and_open();
+    assert_eq!(game.session().outcome().describe(), outcome);
+}
+
+/// Without the 50 loads there is no medal, whatever else was hauled.
+#[test]
+fn ireland_is_lost_without_clothing() {
+    let Some(home) = home() else { return };
+    let mut game = Game::new(&home, "Ireland", "lost");
+    game.step(26 * YEAR);
+    assert_eq!(game.session().outcome().describe(), "lost in January 1891");
+}
+
+/// *Louisiana* asks its bronze for $5M in cash and New Orleans joined to
+/// St. Louis as 1900 ends. A line in Texas earns the money in thirty years,
+/// and the long line is laid at the last.
+#[test]
+fn louisiana_is_won_with_what_a_train_earns() {
+    let Some(home) = home() else { return };
+    let mut game = Game::new(&home, "Louisiana", "money");
+    for medal in [Medal::Gold, Medal::Silver, Medal::Bronze] {
+        assert!(game.session().can_judge(Verdict::Won(medal)), "{medal:?}");
+    }
+    game.line(&["Beaumont", "Houston", "Austin"], "American 4-4-0 Loco");
+    game.step(30 * YEAR + 10 * MONTH);
+    let cash = game.session().player().cash;
+    assert!(cash > 8_000_000.0, "{cash}");
+    let loads = game.session().hauled(None, Period::LifeToDate).unwrap();
+    // Some $20,000 a load, near the difference of $20 to $60K between places.
+    let each = game.session().player().revenue / loads;
+    assert!(
+        (10_000.0..60_000.0).contains(&each),
+        "{each} for {loads} loads"
+    );
+    game.station("New Orleans");
+    game.station("St. Louis");
+    game.track(4, 5);
+    assert_eq!(game.session().outcome().describe(), "pending");
+    game.step(2 * MONTH);
+    assert_eq!(
+        game.session().outcome().describe(),
+        "bronze in December 1900"
+    );
+}

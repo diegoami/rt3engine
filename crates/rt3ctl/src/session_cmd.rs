@@ -66,7 +66,7 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 14] = [
+const BOOT_FIELDS: [&str; 15] = [
     "save",
     "save_sha256",
     "map",
@@ -74,6 +74,7 @@ const BOOT_FIELDS: [&str; 14] = [
     "costs",
     "rules",
     "bridges",
+    "freight",
     "months",
     "seed",
     "stations",
@@ -590,13 +591,15 @@ enum BootSource {
     /// A map of the installation (`maps/<name>.gmp`), by name and SHA-256.
     /// `costs` makes it a game with costs instead of a sandbox, and `rules`
     /// one judged by the map's own rules, with the facts of that version.
-    /// With `bridges`, track over water is a bridge.
+    /// With `bridges`, track over water is a bridge, and with `freight` trains
+    /// carry the map's.
     Map {
         name: String,
         sha256: String,
         costs: bool,
         rules: Option<u32>,
         bridges: bool,
+        freight: bool,
     },
 }
 
@@ -674,6 +677,7 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
             costs,
             rules,
             bridges,
+            freight,
         } => {
             value["boot"]["map"] = json!(name);
             value["boot"]["map_sha256"] = json!(sha256);
@@ -688,6 +692,10 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
             // Absent where track lies on the water, as it did before.
             if *bridges {
                 value["boot"]["bridges"] = json!(engine::bridge::BRIDGES_VERSION);
+            }
+            // Absent where a trip earns the declared fare.
+            if *freight {
+                value["boot"]["freight"] = json!(engine::carriage::FREIGHT_VERSION);
             }
         }
     }
@@ -861,12 +869,12 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                     save.display()
                 )));
             }
-            if ["map_sha256", "costs", "rules", "bridges"]
+            if ["map_sha256", "costs", "rules", "bridges", "freight"]
                 .iter()
                 .any(|field| boot.contains_key(*field))
             {
                 return Err(corrupt(format!(
-                    "{what} has a map digest, costs, rules or bridges and no map"
+                    "{what} has a map digest, costs, rules, bridges or freight and no map"
                 )));
             }
             BootSource::Save {
@@ -909,6 +917,8 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 costs,
                 rules,
                 bridges: versioned("bridges", u64::from(engine::bridge::BRIDGES_VERSION))?
+                    .is_some(),
+                freight: versioned("freight", u64::from(engine::carriage::FREIGHT_VERSION))?
                     .is_some(),
             }
         }
@@ -1618,6 +1628,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
             costs,
             rules,
             bridges,
+            freight,
         } => {
             let bytes = read_map(&root, name)?;
             let digest = digest_hex(&bytes);
@@ -1637,6 +1648,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
                     costs: *costs,
                     rules: *rules,
                     bridges: *bridges,
+                    freight: *freight,
                 },
             )
             .map_err(|failure| match failure {
@@ -1835,6 +1847,7 @@ fn init_map(
         Refusal::InstallMissing("no installation root: pass --path or set RT3_HOME".into())
     })?;
     let bytes = read_map(&root, map)?;
+    let own_rules = has_own_rules(&bytes);
     let recorded = Recorded {
         session_id: new_session_id(&command.checkpoint),
         log: log_relative_to_checkpoint(command)?,
@@ -1842,8 +1855,10 @@ fn init_map(
             name: map.to_string(),
             sha256: digest_hex(&bytes),
             costs,
-            rules: has_own_rules(&bytes).then_some(engine::session::RULES_VERSION),
+            rules: own_rules.then_some(engine::session::RULES_VERSION),
             bridges: true,
+            // *Go West!* keeps its fares, as it keeps its objective.
+            freight: own_rules,
         },
         inputs: BootInputs {
             months,

@@ -30,6 +30,7 @@ fn press(launcher: &mut Launcher, target: Target) {
 
 fn start(launcher: &mut Launcher, target: Target) -> Window {
     press(launcher, target);
+    picture(&launcher.draw(), "opening");
     let play = Play {
         width: WIDTH,
         height: HEIGHT,
@@ -46,12 +47,16 @@ fn start(launcher: &mut Launcher, target: Target) -> Window {
     }
 }
 
-/// Writes a private picture when `RT3_SCENARIO_SHOTS` names a directory.
 fn shot(window: &mut Window, name: &str) {
+    picture(&window.frame(), name);
+}
+
+/// Writes a private picture when `RT3_SCENARIO_SHOTS` names a directory.
+fn picture(frame: &raster2d::Frame, name: &str) {
     if let Some(dir) = std::env::var_os("RT3_SCENARIO_SHOTS") {
         std::fs::create_dir_all(&dir).expect("a directory");
         let path = Path::new(&dir).join(format!("{name}.png"));
-        std::fs::write(path, raster2d::png(&window.frame())).expect("written");
+        std::fs::write(path, raster2d::png(frame)).expect("written");
     }
 }
 
@@ -82,7 +87,15 @@ fn every_offered_scenario_starts_and_says_what_it_cannot_judge() {
             assert_eq!(cannot, said, "{}", offer.map);
         }
         let goal = window.host.goal().expect("a goal");
-        assert_eq!(goal.pair.len(), 2, "{}: {goal:?}", offer.map);
+        // Lines to lay, or else goods or money or towns to reach.
+        let lines = goal.steps.iter().any(|(words, _)| words.contains(" to "));
+        let pair = if lines || goal.steps.is_empty() { 2 } else { 0 };
+        assert_eq!(goal.pair.len(), pair, "{}: {goal:?}", offer.map);
+        if pair == 0 {
+            let order = goal.objective.split(' ').next().expect("a word");
+            assert!(["Haul", "Reach", "Join"].contains(&order), "{goal:?}");
+            assert!(!window.host.guide().next.is_empty(), "{}", offer.map);
+        }
         let said = match offer.unjudged {
             "" => 3,
             words if words.contains("Gold") => 2,
@@ -90,7 +103,7 @@ fn every_offered_scenario_starts_and_says_what_it_cannot_judge() {
         };
         assert_eq!(goal.medals.len(), said, "{}: {goal:?}", offer.map);
         assert_eq!(goal.unjudged.is_some(), said < 3, "{}", offer.map);
-        assert_eq!(window.host.objective_towns().len(), 2, "{}", offer.map);
+        assert_eq!(window.host.objective_towns().len(), pair, "{}", offer.map);
         assert!(window.chrome.briefing_open());
         settle(&mut window, 10);
         shot(&mut window, &format!("briefing-{}", offer.map));

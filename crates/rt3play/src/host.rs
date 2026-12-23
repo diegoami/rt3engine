@@ -30,6 +30,7 @@ use client_core::session_scene::{
 };
 use client_core::view::ViewState;
 use client_core::{ClientCore, Tool, WorldPoint, STATION_HEADING_STEP_DEGREES};
+use engine::carriage::Goods;
 use engine::session::{Refusal as SessionRefusal, Session, SessionOrder, StationPlace, TimedOrder};
 use engine::track::{
     distance, grade_band, station_polygon, station_track, End, GradeBand, Join, Network,
@@ -42,7 +43,7 @@ use std::rc::Rc;
 
 use crate::clock::Speed;
 use crate::goal::{self, Goal};
-use crate::railway::{Railway, StationView, StopView};
+use crate::railway::{CargoSheet, Railway, StationView, StopView};
 use crate::skin::Skin;
 use crate::{
     assets::{Assets, VehicleModel},
@@ -358,11 +359,13 @@ impl std::fmt::Debug for SessionHost {
 
 /// The train the one-key buy gives a session that has none (a map start):
 /// the catalogue's *Planet* locomotive with two boxcars, by catalogue names,
-/// so the 3D view draws the original's models (declared).
-pub fn first_train() -> Consist {
+/// so the 3D view draws the original's models (declared). Where a train carries
+/// goods it has four cars, the most the original's new trains take.
+pub fn first_train(session: &Session) -> Consist {
+    let cars = if session.has_freight() { 4 } else { 2 };
     Consist {
         locomotive: "Planet Loco".to_string(),
-        cars: vec!["Boxcar".to_string(), "Boxcar".to_string()],
+        cars: vec!["Boxcar".to_string(); cars],
     }
 }
 
@@ -645,6 +648,9 @@ impl SessionHost {
     /// Steps the session `ticks` ticks (stopping at its horizon).
     pub fn advance(&mut self, ticks: u64) {
         self.session.step_ticks(ticks);
+        // The map's freight is worked out when it is asked for. A little at
+        // each step is not noticed; the months between two stops would be.
+        drop(self.session.freight());
     }
 
     /// Applies keys in the order reported by the poll, then pointer events.
@@ -1013,7 +1019,7 @@ impl SessionHost {
             .session
             .player_consist()
             .cloned()
-            .unwrap_or_else(first_train);
+            .unwrap_or_else(|| first_train(&self.session));
         self.buy(&consist.locomotive, &consist.cars)
     }
 
@@ -1234,9 +1240,24 @@ impl SessionHost {
         let train = self.session.player_consist().is_some();
         let running = self.session.player_route().is_some();
         let Some(goal) = self.goal().filter(|goal| goal.pair.len() == 2) else {
+            // Goods or money are asked for and no line.
+            let next = match (self.goal(), self.session.outcome()) {
+                (None, _) => String::new(),
+                (_, engine::session::Outcome::Medal { .. }) => {
+                    "You have won. Play on, or start another scenario.".to_string()
+                }
+                (_, engine::session::Outcome::Lost { .. }) => {
+                    "The time is over. Load goes back to your last save.".to_string()
+                }
+                _ if running => {
+                    "Your train is at work. See in the stations' list what pays where.".to_string()
+                }
+                _ => self.next_with_costs(None, false),
+            };
             return Guide {
                 train,
                 running,
+                next,
                 ..Guide::default()
             };
         };
@@ -1459,7 +1480,7 @@ impl SessionHost {
         let consist = session
             .player_consist()
             .cloned()
-            .unwrap_or_else(first_train);
+            .unwrap_or_else(|| first_train(&self.session));
         let tool = self.core.train();
         let blocked = tool.picked().and_then(|train| {
             session
@@ -1517,7 +1538,118 @@ impl SessionHost {
             status: self.roster(),
             following: self.following,
             earnings: self.earnings(),
+            goods: self.inspected.and_then(|id| self.goods_sheet(id)),
+            aboard: self.aboard_sheet(),
         }
+    }
+
+    /// What a station has, what each cargo is worth there, and the player's
+    /// station that pays most for it. `None` in a game with declared fares.
+    fn goods_sheet(&self, id: usize) -> Option<CargoSheet> {
+        let session = &self.session;
+        if !session.has_freight() {
+            return None;
+        }
+        let stations = session.built_stations();
+        let name = stations.iter().find(|station| station.id == id)?;
+        let mut goods = session.goods(id);
+        // The most of it first, and then what is dearest here.
+        goods.sort_by(|a, b| {
+            let there = |goods: &Goods| (goods.loads * 10.0) as i64;
+            (there(b), b.price).cmp(&(there(a), a.price))
+        });
+        let others: Vec<(String, Vec<Goods>)> = stations
+            .iter()
+            .filter(|station| station.id != id)
+            .map(|station| (short_label(&station.label), session.goods(station.id)))
+            .collect();
+        let best = |cargo: &str| {
+            let priced = others.iter().filter_map(|(name, goods)| {
+                let found = goods.iter().find(|goods| goods.cargo == cargo)?;
+                Some((found.price, name))
+            });
+            priced.max_by_key(|(price, _)| *price)
+        };
+        let (here, gone): (Vec<&Goods>, Vec<&Goods>) =
+            goods.iter().partition(|goods| goods.loads >= 0.1);
+        let rows = here
+            .iter()
+            .map(|goods| {
+                let more = match best(&goods.cargo) {
+                    Some((price, name)) if price > goods.price => {
+                        format!("{} at {name}", money(f64::from(price)))
+                    }
+                    Some(_) => "pays best here".to_string(),
+                    None => String::new(),
+                };
+                [
+                    goods.cargo.clone(),
+                    format!("{:.1}", goods.loads),
+                    money(f64::from(goods.price)),
+                    more,
+                ]
+            })
+            .collect();
+        let gone: Vec<String> = gone
+            .iter()
+            .map(|goods| format!("{} {}", goods.cargo, money(f64::from(goods.price))))
+            .collect();
+        Some(CargoSheet {
+            title: format!("{}: loads, and what one is worth", short_label(&name.label)),
+            rows,
+            foot: if gone.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "It has none of these, but pays for them: {}.",
+                    gone.join(", ")
+                )
+            },
+        })
+    }
+
+    /// What the player's train carries and what its last trip was paid for.
+    /// `None` without a route or in a game with declared fares.
+    fn aboard_sheet(&self) -> Option<CargoSheet> {
+        let session = &self.session;
+        let (_, schedule) = session.player_route()?;
+        if !session.has_freight() {
+            return None;
+        }
+        let aboard = session.aboard();
+        let next = session.player_train().as_ref().and_then(|train| {
+            let stop = schedule.stops.get(train.stops.len())?;
+            Some(short_label(&stop.station.label))
+        });
+        let title = match (aboard.is_empty(), next) {
+            (true, _) => "The train carries nothing now".to_string(),
+            (false, Some(next)) => format!("The train carries, for {next}"),
+            (false, None) => "The train carries".to_string(),
+        };
+        let rows = aboard
+            .iter()
+            .map(|line| {
+                [
+                    line.cargo.clone(),
+                    format!("{:.1}", line.loads),
+                    money(line.dollars),
+                    "on arrival".to_string(),
+                ]
+            })
+            .collect();
+        let foot = match session.trip_receipts().last() {
+            None => "It is paid as it arrives: what the goods are worth more there than here."
+                .to_string(),
+            Some(trip) if trip.cargo.is_empty() => "The last trip carried nothing.".to_string(),
+            Some(trip) => {
+                let paid = trip.cargo.iter().map(|line| {
+                    let loads = format!("{:.1}", line.loads);
+                    format!("{loads} {} {}", line.cargo, money(line.dollars))
+                });
+                format!("The last trip: {}.", paid.collect::<Vec<_>>().join(", "))
+            }
+        };
+        Some(CargoSheet { title, rows, foot })
     }
 
     /// Inspects a station (P6): the view goes to it at the play zoom, and
@@ -2069,7 +2201,7 @@ impl SessionHost {
                     .session
                     .player_consist()
                     .cloned()
-                    .unwrap_or_else(first_train);
+                    .unwrap_or_else(|| first_train(&self.session));
                 let mut lines = vec![format!(
                     "{} with {} cars",
                     consist.locomotive,

@@ -16,24 +16,36 @@
 //! subtraction, multiplication and division of f64 and rounding to f32, which
 //! IEEE 754 fixes on every platform. No power, root or sine is taken.
 //!
-//! Nothing runs this model in a session yet.
+//! A session runs it through [`crate::carriage`], which also has the stations and
+//! the train.
 
 mod cells;
 mod ground;
 mod load;
 mod settle;
 mod state;
+mod stops;
+mod sweep;
 mod works;
 
 pub use ground::{Ground, Land, CELL_SIDE, DIRECTIONS};
 pub use load::{load, Loaded, Site};
 pub use settle::{settle, Class, Model, Settlement, Town, Trait};
+pub use stops::{Offer, Taken, LEAST_LOADS};
 pub use works::{BuildingKind, Recipe, Special};
 
 use crate::rng::SplitMix64;
+use cells::{Plane, Rates, LANES};
+use stops::Stops;
 
+/// World units a terrain cell.
+pub const CELL_UNITS: f64 = 92.0;
 /// Dollars in one unit of a stored price.
 pub const PRICE_UNIT: i32 = 16;
+/// The highest stored price the cells can work with, and the highest base price
+/// that stays under it at its dearest. The original's cargoes stay under half.
+const MAX_PRICE: u16 = (((1 << 11) - 1) << 4) - 1;
+const MAX_BASE_PRICE: f32 = 280_000.0;
 /// Parts of a load in one unit of a stored demand.
 const DEMAND_UNIT: f64 = 1024.0;
 /// Years a new game runs alone before it opens (`0x00437b20`).
@@ -41,7 +53,8 @@ pub const WARM_UP_YEARS: u32 = 3;
 
 pub const DAYS_A_MONTH: u32 = 28;
 pub const MONTHS_A_YEAR: u32 = 12;
-const QUARTERS_A_MONTH: u64 = DAYS_A_MONTH as u64 * 4;
+const QUARTERS_A_WEEK: u64 = 7 * 4;
+pub const QUARTERS_A_MONTH: u64 = DAYS_A_MONTH as u64 * 4;
 const QUARTERS_A_YEAR: u64 = QUARTERS_A_MONTH * MONTHS_A_YEAR as u64;
 
 /// A cargo set is a word with a bit for each index.
@@ -156,16 +169,20 @@ pub struct Freight {
     /// Quarter-days run since the start of the warm-up.
     quarter: u64,
     warm_up: u64,
-    /// By `cell × cargoes + cargo`.
-    price: Vec<u16>,
-    demand: Vec<u16>,
-    stock: Vec<f32>,
+    /// Where each cargo is kept: its plane and its lane.
+    place: Vec<(usize, usize)>,
+    planes: Vec<Plane>,
+    /// Loads made and used by cargo since the run began. The planes count what
+    /// is wasted.
     flow: Vec<Flow>,
-    /// Derived: the cargoes an industry in a cell makes, those a factory
-    /// there takes in, and whether a port stands there.
-    makes: Vec<u64>,
-    takes: Vec<u64>,
-    port: Vec<bool>,
+    /// The stations, and with them what their trains can fetch.
+    stops: Stops,
+    /// Derived: the freight on the map now, and which of it each cell wants.
+    active: u64,
+    wanted: Vec<u64>,
+    /// Derived: the directions goods can take out of a cell. They leave the land
+    /// or the water where one of the two cells has a port.
+    open: Vec<u8>,
     /// Derived: the day of the fortnight a cell is updated on, by the low
     /// byte of its index.
     turn: [u8; 256],
@@ -183,6 +200,13 @@ impl Freight {
         if map.economy > 4 {
             return fail(format!("economy {} is not 0 to 4", map.economy));
         }
+        if let Some(cargo) = map
+            .cargo
+            .iter()
+            .find(|cargo| !(0.0..=MAX_BASE_PRICE).contains(&cargo.price))
+        {
+            return fail(format!("{}: price {}", cargo.name, cargo.price));
+        }
         if !map.opening.is_empty() && map.opening.len() != cells * cargoes {
             return fail(format!(
                 "{} opening prices for {cells} cells of {cargoes} cargoes",
@@ -197,28 +221,54 @@ impl Freight {
             .iter()
             .map(|placed| map.works(placed))
             .collect::<Result<Vec<_>, _>>()?;
-        let price = if map.opening.is_empty() {
-            let base: Vec<u16> = map
-                .cargo
-                .iter()
-                .map(|cargo| (cargo.price as i32 / PRICE_UNIT) as u16)
-                .collect();
-            base.repeat(cells)
-        } else {
-            map.opening.clone()
-        };
+        // Together what is on the map together, so that a plane of the rest
+        // need not run. The first three lead ([`cells::far_looks`]).
+        let mut order: Vec<usize> = (0..cargoes).collect();
+        order.sort_by_key(|&cargo| match cargo {
+            0..3 => (cargo, false, 0),
+            _ => {
+                let kind = &map.cargo[cargo];
+                (3, kind.express || !kind.offered, kind.from_year)
+            }
+        });
+        let mut place = vec![(0, 0); cargoes];
+        let mut planes = Vec::new();
+        for (index, lanes) in order.chunks(LANES).enumerate() {
+            let mut plane = Plane {
+                cargo: [None; LANES],
+                price: vec![[0; LANES]; cells],
+                demand: vec![[0; LANES]; cells],
+                stock: vec![[0.0; LANES]; cells],
+                wasted: [0.0; LANES],
+                makes: Vec::new(),
+                takes: Vec::new(),
+                rates: Rates::default(),
+            };
+            for (lane, &cargo) in lanes.iter().enumerate() {
+                place[cargo] = (index, lane);
+                plane.cargo[lane] = Some(cargo);
+                let base = (map.cargo[cargo].price as i32 / PRICE_UNIT) as u16;
+                for (cell, price) in plane.price.iter_mut().enumerate() {
+                    price[lane] = *map.opening.get(cell * cargoes + cargo).unwrap_or(&base);
+                    if price[lane] > MAX_PRICE {
+                        return fail(format!("{}: price {}", map.cargo[cargo].name, price[lane]));
+                    }
+                }
+            }
+            planes.push(plane);
+        }
         let mut freight = Freight {
             works,
             rng: SplitMix64::new(seed),
             quarter: 0,
             warm_up: u64::from(warm_up_years) * QUARTERS_A_YEAR,
-            price,
-            demand: vec![0; cells * cargoes],
-            stock: vec![0.0; cells * cargoes],
+            place,
+            planes,
             flow: vec![Flow::default(); cargoes],
-            makes: Vec::new(),
-            takes: Vec::new(),
-            port: Vec::new(),
+            stops: Stops::default(),
+            active: 0,
+            wanted: vec![0; cells],
+            open: Vec::new(),
             turn: turns(),
             map,
         };
@@ -238,9 +288,7 @@ impl Freight {
 
     /// Runs what is left of the warm-up.
     pub fn warm_up(&mut self) {
-        while self.warming_up() {
-            self.quarter_day();
-        }
+        self.advance_to(self.warm_up);
     }
 
     /// Whether the game has not opened yet: prices move three times as fast
@@ -249,46 +297,52 @@ impl Freight {
         self.quarter < self.warm_up
     }
 
+    /// Quarter-days since the opening.
+    pub fn quarters(&self) -> u64 {
+        self.quarter.saturating_sub(self.warm_up)
+    }
+
+    /// Runs to a number of quarter-days since the opening. It never goes back.
+    pub fn advance_quarters(&mut self, quarters: u64) {
+        self.advance_to(self.warm_up + quarters);
+    }
+
     pub fn advance_day(&mut self) {
-        loop {
-            self.quarter_day();
-            if self.quarter.is_multiple_of(4) {
-                return;
-            }
-        }
+        self.advance_to((self.quarter / 4 + 1) * 4);
     }
 
     pub fn advance_month(&mut self) {
-        for _ in 0..DAYS_A_MONTH {
-            self.advance_day();
-        }
+        self.advance_to(self.quarter + QUARTERS_A_MONTH);
     }
 
-    /// One step of the original's clock (`0x0040ab50`): a quarter of the
-    /// cells whose turn it is, and on the last quarter of a week a quarter of
-    /// the buildings.
-    fn quarter_day(&mut self) {
-        if self.quarter.is_multiple_of(QUARTERS_A_YEAR) {
-            self.survey();
-        }
-        let day = (self.quarter % QUARTERS_A_MONTH / 4) as usize + 1;
-        let quarter = (self.quarter % 4) as usize + 1;
-        // 0x00450030.
-        for cell in (quarter % 4..self.map.ground.cells()).step_by(4) {
-            if usize::from(self.turn[cell % 256]) == day % 14 {
-                self.waste_and_price(cell);
-                self.spread(cell);
+    /// Runs the original's clock (`0x0040ab50`), week by week: the cells whose
+    /// turn it is, a quarter of them each quarter of a day, and at the week's end
+    /// a quarter of the buildings. A long way in one call is quicker than in
+    /// many, and comes to the same.
+    fn advance_to(&mut self, quarter: u64) {
+        while self.quarter < quarter {
+            if self.quarter.is_multiple_of(QUARTERS_A_YEAR) {
+                self.survey();
             }
-        }
-        // 0x00413580.
-        if quarter == 4 && day.is_multiple_of(7) {
-            for index in (day / 7 % 4..self.works.len()).step_by(4) {
-                self.work(index, false);
+            let week = self.quarter / QUARTERS_A_WEEK;
+            let end = quarter.min((week + 1) * QUARTERS_A_WEEK);
+            self.stops.quarter = self.quarter;
+            self.sweep(self.quarter, end);
+            // 0x00413580.
+            if end.is_multiple_of(QUARTERS_A_WEEK) {
+                let first = (week as usize + 1) % 4;
+                for index in (first..self.works.len()).step_by(4) {
+                    self.work(index, false);
+                }
+                if end.is_multiple_of(QUARTERS_A_MONTH) {
+                    self.stops.quarter = end;
+                    self.stops.fade();
+                }
             }
-        }
-        self.quarter += 1;
-        if self.quarter == self.warm_up {
-            self.survey();
+            self.quarter = end;
+            if self.quarter == self.warm_up {
+                self.survey();
+            }
         }
     }
 
@@ -322,33 +376,55 @@ impl Freight {
     }
 
     /// Finds again what each cell makes, takes in and has a port for
-    /// (`0x0042c680`), which changes with the year and the buildings.
+    /// (`0x0042c680`), and the rates of the cargoes, all of which change with
+    /// the year and the buildings.
     fn survey(&mut self) {
         let cells = self.map.ground.cells();
-        (self.makes, self.takes) = (vec![0; cells], vec![0; cells]);
-        self.port = vec![false; cells];
+        let freight: Vec<bool> = (0..self.map.cargo.len())
+            .map(|cargo| self.is_freight(cargo))
+            .collect();
+        let set = freight.iter().enumerate();
+        self.active = set.fold(0, |set, (cargo, &on)| set | u64::from(on) << cargo);
+        let (years, warm) = (self.year() - self.map.start_year, self.warming_up());
+        for plane in &mut self.planes {
+            let kinds = plane.cargo.map(|cargo| {
+                let cargo = cargo.filter(|&cargo| freight[cargo])?;
+                let kind = &self.map.cargo[cargo];
+                Some((kind.price, kind.factor))
+            });
+            plane.rates = Rates::new(years, self.map.economy, warm, kinds);
+            (plane.makes, plane.takes) = (vec![0; cells], vec![0; cells]);
+        }
+        let mut port = vec![false; cells];
         for index in 0..self.works.len() {
             let works = &self.works[index];
             let (cell, kind) = (works.cell, &self.map.kinds[works.kind]);
-            self.port[cell] |= kind.port;
+            port[cell] |= kind.port;
             if !kind.industry {
                 continue;
             }
-            let (mut makes, mut takes) = (0, 0);
             for recipe in &kind.recipes {
                 let Some((made, _)) = recipe.output else {
                     continue;
                 };
                 if self.applies(recipe) {
-                    makes |= 1 << made;
-                    for (cargo, _) in &recipe.inputs {
-                        takes |= 1 << cargo;
+                    let (plane, lane) = self.place[made];
+                    self.planes[plane].makes[cell] |= 1 << lane;
+                    if kind.is_factory() {
+                        for &(cargo, _) in &recipe.inputs {
+                            let (plane, lane) = self.place[cargo];
+                            self.planes[plane].takes[cell] |= 1 << lane;
+                        }
                     }
                 }
             }
-            self.makes[cell] |= makes;
-            if kind.is_factory() {
-                self.takes[cell] |= takes;
+        }
+        let ground = &self.map.ground;
+        self.open = ground.near.iter().map(|&(_, alike)| alike).collect();
+        for cell in (0..cells).filter(|&cell| port[cell]) {
+            self.open[cell] = ground.near[cell].0;
+            for way in ground.ways(cell, 1) {
+                self.open[ground.next(cell, way, 1)] |= 1 << ((way + 4) % 8);
             }
         }
     }
@@ -357,38 +433,53 @@ impl Freight {
         &self.map
     }
 
-    fn at(&self, cell: usize, cargo: usize) -> usize {
-        cell * self.map.cargo.len() + cargo
-    }
-
     /// Dollars for a load.
     pub fn price(&self, cell: usize, cargo: usize) -> i32 {
-        i32::from(self.price[self.at(cell, cargo)]) * PRICE_UNIT
+        let (plane, lane) = self.place[cargo];
+        i32::from(self.planes[plane].price[cell][lane]) * PRICE_UNIT
     }
 
     /// About the loads wanted in a year.
     pub fn demand(&self, cell: usize, cargo: usize) -> f64 {
-        f64::from(self.demand[self.at(cell, cargo)]) / DEMAND_UNIT
+        let (plane, lane) = self.place[cargo];
+        f64::from(self.planes[plane].demand[cell][lane]) / DEMAND_UNIT
     }
 
     /// Loads lying in the cell.
     pub fn stock(&self, cell: usize, cargo: usize) -> f64 {
-        f64::from(self.stock[self.at(cell, cargo)])
+        let (plane, lane) = self.place[cargo];
+        f64::from(self.planes[plane].stock[cell][lane])
+    }
+
+    fn stock_mut(&mut self, cell: usize, cargo: usize) -> &mut f32 {
+        let (plane, lane) = self.place[cargo];
+        &mut self.planes[plane].stock[cell][lane]
+    }
+
+    fn set_demand(&mut self, cell: usize, cargo: usize, demand: u16) {
+        let (plane, lane) = self.place[cargo];
+        self.planes[plane].demand[cell][lane] = demand;
+        self.wanted[cell] &= !(1 << cargo);
+        self.wanted[cell] |= u64::from(demand != 0) << cargo;
     }
 
     /// Puts loads into a cell, as a train would, or takes them out down to
     /// nothing. What it moves is counted as made or used.
     pub fn add_stock(&mut self, cell: usize, cargo: usize, loads: f64) {
-        let at = self.at(cell, cargo);
-        let before = f64::from(self.stock[at]);
-        self.stock[at] = (before + loads).max(0.0) as f32;
-        let change = f64::from(self.stock[at]) - before;
+        let stock = self.stock_mut(cell, cargo);
+        let before = f64::from(*stock);
+        *stock = (before + loads).max(0.0) as f32;
+        let change = f64::from(*stock) - before;
         self.flow[cargo].made += change.max(0.0);
         self.flow[cargo].used += (-change).max(0.0);
     }
 
     pub fn flow(&self, cargo: usize) -> Flow {
-        self.flow[cargo]
+        let (plane, lane) = self.place[cargo];
+        Flow {
+            wasted: self.planes[plane].wasted[lane],
+            ..self.flow[cargo]
+        }
     }
 
     /// How many buildings have upgraded themselves.

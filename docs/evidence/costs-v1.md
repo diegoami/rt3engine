@@ -14,6 +14,11 @@ A new game is one of two kinds, chosen at its start and kept in its checkpoint:
   **New sandbox**. Every game made before this change is one, and replays to
   the same digests. Unlike the original's, it keeps the scenario's medals.
 
+**Since 2026-12-23 (#381)** trains carry the map's goods in new games of every scenario
+but *Go West!*, and a trip is paid what the goods gain, by the original's rules
+([train-cargo-v1.md](train-cargo-v1.md)). The fare below is for *Go West!* and for older
+games. All other prices hold for both.
+
 **Later evidence (2026-12-23, #142):** the original's own price of track, bridges and
 tunnels is read ([track-laying-rules-v1.md](track-laying-rules-v1.md)). Flat single
 track is $30 a unit there, and slopes cost more. The $70 below stays the engine's
@@ -30,7 +35,7 @@ declared price until the owner decides otherwise.
 | starting cash | $2,720,000 | **declared**: what *Go West!* on Easy shows once the company is founded with all the investment offered (captures 69, 70) |
 | single track | $70 a world unit | **declared estimate**, below |
 | a bridge, in place of the track | wood $150, suspension $601 a unit of water | **read**: the original's $5,000 and $20,000 a piece ([bridges-v1.md](bridges-v1.md)); not in games made before 2026-12-23 |
-| what a car earns | $20 a world unit | **declared for play**; the engine loads no cargo |
+| what a car earns, in *Go West!* and in games made before 2026-12-23 | $20 a world unit | **declared for play**. Elsewhere the goods are paid for ([train-cargo-v1.md](train-cargo-v1.md)) |
 
 **Track.** In the recorded play the cash is $2,520K after Boston's station and
 $2,282K before Lowell's, so about $238K went into the line between them. The towns'
@@ -45,7 +50,8 @@ was measured. The original's price also depends on grade and on difficulty
   other rule (`TooExpensive`, `StationTooExpensive`, `TrainTooExpensive`), and
   changes nothing. Previews apply the same check.
 - `RemoveLastBuild` pays back all of what the build cost.
-- A trip earns by its cars and its distance when it arrives. Upkeep is taken at
+- A trip earns by its cars and its distance when it arrives, or with freight what its
+  goods gained, at every stop. Upkeep is taken at
   each month's end and can take the cash below zero. Nothing else follows from a
   debt: there are no bonds, no bankruptcy and no interest.
 - The prices are in the boot digest. A checkpoint names the version of the

@@ -58,6 +58,14 @@ Coast*, *Eastern China*, *Italy*, *Louisiana*, *Mississippi Valley*, *Orient Exp
 Unfinished*, whose loss cannot be judged either (*Central Pacific* shares that and is
 offered). *Pacific Coastal* does not start: its map is of an older version.
 
+**Since version 3** ([train-cargo-v1.md](train-cargo-v1.md), #381) the facts have the loads
+hauled, by cargo or in all, by the company and in the game, this year and since the
+start, and the number of cities connected. Loads count in whole ones, as the original
+rounds them down (`0x0042e580`): 49.9 is 49. Passengers, mail and troops are not carried,
+so a rule that counts one of them is not answered, and one that counts all loads gets the
+freight alone. What each scenario now has is in
+[*What can be judged*](#what-can-be-judged).
+
 **In the window** the bar names the two towns to join next, the nearest pair that is
 not joined; the pane lists each line with a lamp; the briefing says what each medal
 takes and which cannot be won.
@@ -65,6 +73,22 @@ takes and which cannot be won.
 **What still differs from the original in these scenarios:** track, stations and
 companies the map starts with are not there; news, choices and the effects of events
 on prices and cash are not shown or applied; there is no rival.
+
+## What can be judged
+
+Of the 40 maps that start, with the facts of version 3. **Bold** is new with it.
+
+| Scenario | Medals |
+| --- | --- |
+| *Eastern Canada*, *Italy*, *Rhodes Unfinished*, *Louisiana* (**gold, silver**) | all |
+| *Central Pacific*, *Coast to Coast*, *Crossing the Alps*, ***East Coast, USA***, ***South East Australia***, ***South East USA*** | silver and bronze |
+| ***Argentina Opens Up***, *Britain*, ***British Isles***, *Chicago to New York*, *Eastern China*, *Germantown*, ***Germany***, ***Ireland***, *Mississippi Valley*, *Orient Express*, *Spanish Mainline*, ***Texas Tea*** | bronze |
+
+The launcher offers these and *Go West!*. *Third Republic* (bronze), *Poland* and *Mexico*
+(silver) can be judged too and are not offered: their medals hang on what has not been
+looked at in play. *Central Pacific*'s and *Russia*'s medals count troops, which are not
+carried. **Judged is not within reach:** *Louisiana*'s gold asks for $30M and 50 towns with one
+train.
 
 ## Checks
 
@@ -86,5 +110,8 @@ track alone, the loss, digest, reset, replay),
 `crates/rt3ctl/tests/playthrough_eastern_canada.rs` (won in January 1893 and lost as
 1918 ends, through the session pair; an older game's digest) and
 `crates/rt3play/tests/other_scenarios.rs` (each scenario offered, and *Eastern Canada*
-won with the mouse by what the window says next). That run found a 45 degree corner
+won with the mouse by what the window says next). With goods:
+`crates/engine/tests/carriage.rs` (49 and 50 loads, an older game that does not learn the
+measure, troops unanswered) and `crates/rt3ctl/tests/playthrough_loads.rs` (*Ireland* and
+*Louisiana*). That run found a 45 degree corner
 refused for a rounding of 5e-12, which is mended.
