@@ -158,7 +158,8 @@ No sign-off, release review or C9 verdict is requested here.
   revision, checks, known gaps and comparison record. Verify real local
   models in Go West! and authored fallbacks separately. Run the [no-key check](original-widgets.md#no-key-acceptance). A fixture-only
   demonstration does not reach this checkpoint. Continue to P5 without
-  waiting for optional feedback. Only the owner can perform C9.
+  waiting for optional feedback. C9 was the owner's
+  own play; since the owner's decision of 2026-12-23 it is an automated run.
 
 ## Comparison record for V7 and P5
 

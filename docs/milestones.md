@@ -564,6 +564,17 @@ Claims, each naming the check that proves it:
   client has an interface comparable to the original game. The interface
   work is tracked in [#306](https://github.com/diegoami/rt3engine/issues/306).
 
+  *Owner decision, 2026-12-23: "Automated proof only".* The owner does not play
+  the scenario through ("I am not playing end to end toget a medal, that is too
+  time intensive"), and was offered a short check on Windows instead. **C9 is now an automated play, not an
+  owner's acceptance.** Check: `tools/x11-journey.py` plays *Go West!* in the real
+  program from the launcher to a medal, with the system's pointer alone, quits
+  before the train is bought, resumes in a second process and again in a third;
+  with costs and as a sandbox; in the Linux program and in `rt3play.exe` under
+  Wine. The runs are recorded in the [play record](evidence/m10-play-acceptance.md#automated-proof-2026-12-23).
+  **What this does not show:** that the game runs, draws or feels right on real
+  Windows, or that a person finds it playable. No release text may say so.
+
 **Decisions recorded with this scope.** Each has a recommended default that
 the work follows until the owner decides otherwise; none is signed by the
 owner.
@@ -599,7 +610,8 @@ claim names; the claims stay as fixed above.
   a `BoxA` car 13.8 and a small station 63. "Normal zoom" for the owner's
   play is not a claim yet.
 
-**Gate:** C1-C8 met on the candidate and the owner's C9 session recorded.
+**Gate:** C1-C8 met on the candidate and C9's automated runs recorded (owner
+decision of 2026-12-23; before it, the owner's own C9 session).
 
 ## Selection and completion rules
 

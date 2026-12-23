@@ -89,8 +89,8 @@ W4 · Go West! · [Visual plan and acceptance](docs/ui/visual-plan.md) ·
 This is the proposed execution order across both plans. Use one ordinary
 PR per ID. The issues were filed on 2026-12-22 and carry each task's state; what landed is
 recorded in [ui-widget-art-v1.md](docs/evidence/ui-widget-art-v1.md) and
-[ui-lower-strip-v1.md](docs/evidence/ui-lower-strip-v1.md). Keep #286 for owner
-acceptance. This queue changes no release claim or review candidate.
+[ui-lower-strip-v1.md](docs/evidence/ui-lower-strip-v1.md). C9 (#286) is an
+automated proof by the owner's decision of 2026-12-23. This queue changes no release claim or review candidate.
 
 | Order | Task | Player-visible result |
 | --- | --- | --- |
@@ -125,7 +125,9 @@ under separate scope after M10, independently of the cargo investigation.
 
 ## Milestone 10b, proposed steps in progress (2026-12-23)
 
-**Milestone 10 is unchanged and waits for the owner's play (#286).** The steps below were
+**Milestone 10 no longer waits for the owner's play**: by the owner's decision of 2026-12-23
+C9 is an [automated proof](docs/evidence/m10-play-acceptance.md#automated-proof-2026-12-23).
+What it waits for is its milestone review, which the owner starts. The steps below were
 taken by owner direction of 2026-12-23, to continue toward the milestones. They are proposed
 for 10b, which the owner has not opened, and **no release claim is made for them**. *Go
 West!* has the bridges and, by the owner's decision of 2026-12-23 (#388), its own rule for

@@ -1,4 +1,8 @@
-# Milestone 10 C9 — Go West! owner play acceptance
+# Milestone 10 C9 — Go West! play record
+
+**Since 2026-12-23 C9 rests on an [automated proof](#automated-proof-2026-12-23)**, by the
+owner's decision of that day. The owner's sessions of 2026-12-17 below are the only play by a
+person and the only runs on Windows; neither reached a medal, and there is no owner acceptance.
 
 Windows play session on 2026-12-17 for [claim C9](../milestones.md) and
 [#286](https://github.com/diegoami/rt3engine/issues/286). Setup followed the
@@ -91,3 +95,38 @@ open. The missing town labels are tracked in #299.
 The owner then deferred further hands-on acceptance until the game has an
 interface comparable to the original. The interface work is tracked in
 [#306](https://github.com/diegoami/rt3engine/issues/306).
+
+## Automated proof, 2026-12-23
+
+**Decision.** The owner, asked what should take the place of their playthrough: "Automated
+proof only". Their reason: "I am not playing end to end toget a medal, that is too time
+intensive". A five-minute check on Windows was offered and not chosen.
+
+**What was run.** Commit `6a1b1277d754314811a14fb90e8e89778667a6a4`, session version 5. A
+script moves the system's pointer over the real program's window, from the launcher to the
+medal. It uses no key and no order of its own. The game is closed with three orders and no
+medal, opened by a second process, which buys, dispatches and wins, and opened again by a
+third ([how it works](ui-rehearsal-v1.md)).
+
+| Program | Game | Checks | Orders | Medal | State SHA-256 at the end |
+| --- | --- | ---: | ---: | --- | --- |
+| Linux | sandbox, 1280 × 960 | 41 of 41 | 5 | gold in January 1840 | `5c4c3de33371c9369424c74c7f51e11fba75492bcae252302f2d62a943ffb169` |
+| Linux | with costs, 800 × 600 | 51 of 51 | 8 | gold in August 1847 | `bcad3ac7442171ccbcc9bd5ed83606c4ae0631275cfcc67c0c96eef9662bc842` |
+| `rt3play.exe`, Wine 9 | sandbox, 1280 × 960 | 41 of 41 | 5 | gold in January 1840 | `63ab53b593dc08ac12c6d113807b9da7290a55d5b5a4c07d46bc3cc139292a9e` |
+| `rt3play.exe`, Wine 9 | with costs, 800 × 600 | 51 of 51 | 8 | gold in August 1847 | `7f691caacdcabefc5dc795e4f678183c9f0e3094afb24642d69f61c76d8b6053` |
+
+The states differ between programs because the clock runs in real time and an order falls on
+another tick. `rt3ctl sim session resume` replays each game to the state its window closed
+with. Until the clock runs, no pixel differs from the picture the in-process test expects.
+
+A first run of the Linux sandbox stopped when the disk was full; it was run again whole.
+
+`rt3play.exe` has SHA-256 `92617560f4468e12be48535875208669ed417f0760f5614a065f72ae2d4450dc`.
+The games, order logs, plans, pictures and logs are private, in
+`rt3drive:rt3engine/saves/acceptance/m10-c9-automated-2026-12-23-01/`, whose `SHA256SUMS.txt`
+has SHA-256 `699744f5e650042622ae0078399efccdf2dd2aa7237ccf09d4f5b8a642f3e5a8`.
+
+**What it does not show.** Wine is not Windows: nothing here says that the program starts,
+draws or answers well on a real Windows machine. A script does not get lost, tired or bored:
+nothing here says that a person finds the game playable. The owner's last word on that is of
+2026-12-17, about an earlier interface: "we are far from playability".
