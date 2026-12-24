@@ -63,7 +63,7 @@ def quarter_end(before, after, following):
     from the value before the draw to the next it shows, its last minute
     counting as reached. None where there is none."""
     end = (max(before, after, following) + 1) // QUARTER * QUARTER
-    return end if end > before - 1 and end >= after - 1 else None
+    return end if end >= before else None
 
 
 def read_watch(watched):

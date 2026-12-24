@@ -166,6 +166,7 @@ def derive(runs, quiet, track, home, tracer=None, rt3ctl=None):
         "cells": {"tried": len(cells), "refuted": sum(bool(quarter["in_one_alone"]) for quarter in cells)},
         "checkpoint": {"tried": len(engine) * len(SPLITS), "refuted": sum(
             digest != one["checkpoint"]["digests"]["in one go"] for one in engine for digest in one["checkpoint"]["digests"].values())}}
+    out["rows"] = {"freight-turns": {"result": "pass" if cells and not out["results"]["cells"]["refuted"] else "mismatch"}}
     out["status"] = "compared"
     return out
 

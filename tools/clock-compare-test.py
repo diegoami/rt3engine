@@ -87,6 +87,12 @@ class Checkpoint(unittest.TestCase):
         self.assertEqual((self.digests(False)["alike"], len(self.digests(False)["digests"])), (True, 4))
         self.assertFalse(self.digests(True)["alike"])
 
+    def test_a_game_that_stopped_short_is_no_checkpoint(self):
+        said = json.dumps({"tick": clock.TICKS - 1, "state_sha256": "x"})
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(clock, "run", lambda *_: said), \
+                mock.patch.object(clock.fidelity, "SCRATCH", Path(tmp)), self.assertRaises(clock.Incomplete):
+            clock.checkpoints("root", "map", [])
+
 
 class Whole(unittest.TestCase):
     def test_what_is_missing_is_not_compared(self):

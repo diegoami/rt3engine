@@ -42,6 +42,10 @@ class Generator(unittest.TestCase):
         self.assertEqual(found, {3, 4, 5})
         self.assertEqual(watch.drawn(0x80000000, 0, 13), 0, "the highest bit is not looked at")
 
+    def test_a_day_begins_with_a_seed_of_its_minute_and_its_day(self):
+        self.assertEqual(watch.day_seed(1, 1000, 2), 1 + 1000 + 2 * 37)
+        self.assertEqual(watch.day_seed(0xffffffff, 1, 0), 0, "in 32 bits")
+
     def test_the_turns_are_the_programs_table(self):
         # The first of the 256 bytes that the running original holds.
         self.assertEqual(watch.turns()[:12], [4, 4, 9, 0, 1, 5, 6, 12, 10, 12, 5, 0])
@@ -158,6 +162,21 @@ class Rules(unittest.TestCase):
         self.watched["entries"][6][2] = watch.draw(self.watched["entries"][6][2])
         self.assertEqual((self.judged()["turn"], self.judged()["still"]), ((1, 1), (1, 1)))
 
+    def test_a_reseeding_first_seen_with_the_new_minute(self):
+        entries = self.watched["entries"]
+        entries[7][2] = entries[8][2] = entries[9][2] = watch.day_seed(entries[5][2], FEB, 1)
+        del entries[6]
+        self.assertEqual(self.judged()["reseed"], (1, 0))
+
+    def test_the_money_and_the_date_apart_with_no_draw(self):
+        entries = self.watched["entries"]
+        entries.insert(6, [7, FEB - 1, entries[5][2], -5.0, 5.0])
+        self.assertEqual((self.judged()["turn"], self.judged()["still"]), ((1, 1), (1, 0)), "the whole of it before the date")
+        self.watched = month_turn()
+        self.watched["entries"][6][3:] = [-5.0, 10.0]
+        self.watched["entries"].insert(7, [7, FEB, self.watched["entries"][6][2], -5.0, 5.0])
+        self.assertEqual((self.judged()["turn"], self.judged()["still"]), ((1, 1), (1, 0)), "a second change after the date")
+
     def test_money_in_two_samples_and_money_that_does_not_move(self):
         self.watched["entries"].insert(6, [7, FEB - 1, self.watched["entries"][5][2], -5.0, 10.0])
         self.assertEqual((self.judged()["turn"], self.judged()["still"]), ((1, 1), (1, 0)))
@@ -177,6 +196,10 @@ class Rules(unittest.TestCase):
             quarter = order.read_cells(grid)["quarters"][0]
             self.assertGreater(quarter["not_due"], 0, by)
             self.assertGreater(quarter["due_and_unchanged"], 0, by)
+        due = sorted(watch.due(FEB // 360, 1024, table))
+        for changed in (due[1:], sorted({*due, 0, 3})):
+            seen = order.read_cells({"cells": 1024, "turns": table, "quarters": [[FEB // 360, changed]]})
+            self.assertEqual(order.judge({"watches": {}, "grids": {"g": seen}})["cells"], {"tried": 1, "refuted": 1})
         self.assertFalse(order.read_cells({"cells": 4, "turns": table[::-1], "quarters": []})["turns_fit"])
 
 
