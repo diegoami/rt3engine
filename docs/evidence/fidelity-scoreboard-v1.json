@@ -1,0 +1,1375 @@
+{
+ "schema": "fidelity-scoreboard/v1",
+ "revision": {
+  "engine": "9c583af4d70045c5d45e61c5ad399589dd5b6dc9",
+  "note": "the revision whose code and evidence the rows describe"
+ },
+ "builds": {
+  "vanilla-105": {
+   "executable_sha256": "accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2",
+   "what": "the GOG 1.05 installation, the fidelity target"
+  }
+ },
+ "fixtures": {
+  "shipped-maps": "the maps and tutorials of the vanilla installation; a tutorial that holds a played railway is one of them",
+  "owner-save": "RT3_SAVE, Go West!, sha256 3c11cbbd…",
+  "control-start": "RT3_CONTROL_SAVE, British Isles, January 1829, sha256 f892bc28…",
+  "control-start-105": "RT3_CONTROL_SAVE_105, British Isles, January 1829, sha256 e714873c…",
+  "track-save": "RT3_TRACK_SAVE, British Isles, February 1829 with one train, sha256 2a8f6e72…",
+  "private-train-saves": "the private saves with trains under way that the row's records name; not all are restored in a cloud session"
+ },
+ "issues": {
+  "62": {
+   "state": "open",
+   "disposition": "the rail sections are read; speed, loads and progress are not: rows train-import, save-entry, progress-import, original-save-export"
+  },
+  "137": {
+   "state": "open",
+   "disposition": "the grid is read, a sample's size only bounded: rows footprints, building-surcharge, station-placement"
+  },
+  "139": {
+   "state": "open",
+   "disposition": "the records and the building of structures are done; row track-structures. Trains at a junction: train-traffic"
+  },
+  "140": {
+   "state": "open",
+   "disposition": "the rules are checked on saved trains; the saved run state is not all read: rows train-import, train-speed, train-service"
+  },
+  "141": {
+   "state": "open",
+   "disposition": "cells and industries are read and modelled; no paired run: rows freight-prices, cargo-import, industry-production, town-change, station-loading"
+  },
+  "142": {
+   "state": "open",
+   "disposition": "price, grade and curves are read; no line was laid in the original beside ours: rows track-price, track-grading, track-route, station-placement, building-surcharge"
+  },
+  "145": {
+   "state": "open",
+   "disposition": "the water rule and the trees are read, other layers are open: row ground"
+  },
+  "353": {
+   "state": "open",
+   "disposition": "the owner's own to judge; what is compared with the original is in rows track-route, track-takedown and station-placement"
+  },
+  "433": {
+   "state": "closed",
+   "disposition": "built by #471 on static reading; no vote of the original was seen: row shares-mergers"
+  },
+  "438": {
+   "state": "open",
+   "disposition": "the first comparison that can give a row a result"
+  },
+  "439": {
+   "state": "open",
+   "disposition": "rows calendar, update-order, random-draws, economic-state"
+  },
+  "440": {
+   "state": "open",
+   "disposition": "rows delivery-pay, station-loading, freight-prices, express, train-costs"
+  },
+  "441": {
+   "state": "open",
+   "disposition": "rows building-surcharge, track-price, station-cost, footprints"
+  },
+  "442": {
+   "state": "open",
+   "disposition": "rows weather-threshold, weather-course, train-speed, train-service, locomotive-market"
+  },
+  "443": {
+   "state": "open",
+   "disposition": "the rows of the area rivals"
+  },
+  "444": {
+   "state": "open",
+   "disposition": "rows monthly-charges, bonds-dividends, rival-finance, company-import, industry-ownership"
+  },
+  "445": {
+   "state": "open",
+   "disposition": "rows event-conditions, event-effects, medals, connections, progress-import, checkpoint-resume"
+  }
+ },
+ "outside": {
+  "rendering": "what is drawn changes no state that a run compares; its own records are raster3d-v1.md and m10-assets-v1.md",
+  "ui": "orders are compared, not how they are given; the catalog is docs/ui/README.md",
+  "multiplayer": "not built, and no fixture has it; the original's network clock and draws are another path of its program"
+ },
+ "rows": [
+  {
+   "id": "calendar",
+   "area": "clock-rng",
+   "mechanic": "28-day months; the date kept in a save",
+   "implementation": "partial",
+   "entry_points": [
+    "crates/rt3-kit/src/calendar.rs::read",
+    "crates/engine/src/session.rs::date"
+   ],
+   "gap": "a run begun from a save starts at month 0 of its own count; the saved date only labels the reports, if asked",
+   "evidence": "observed",
+   "refs": [
+    "docs/evidence/gmp-format-v1.md#scenario-calendar",
+    "docs/evidence/save-entry-v1.md#optional-report-dates"
+   ],
+   "build": "vanilla-105",
+   "fixture": [
+    "shipped-maps",
+    "control-start-105"
+   ],
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "import",
+   "issues": [
+    438,
+    439
+   ],
+   "next_test": "#438: align the start and the boundaries by the saved minute, not by the month"
+  },
+  {
+   "id": "update-order",
+   "area": "clock-rng",
+   "mechanic": "What is worked out in which quarter of a day, day, week and month",
+   "implementation": "partial",
+   "entry_points": [
+    "crates/engine/src/session.rs::step_ticks",
+    "crates/engine/src/freight/mod.rs::advance_quarters"
+   ],
+   "gap": "ticks of the engine's own for trains and builds; the freight model keeps the original's quarters. The order between them is not compared",
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/freight-movement-v1.md#when-it-runs",
+    "docs/evidence/scenario-events-v1.md#how-an-event-is-evaluated"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-day",
+   "issues": [
+    439
+   ],
+   "next_test": "#439: one month boundary, traced on both sides"
+  },
+  {
+   "id": "random-draws",
+   "area": "clock-rng",
+   "mechanic": "Random numbers: their source and the order they are drawn in",
+   "implementation": "intentional-divergence",
+   "entry_points": [
+    "crates/engine/src/rng.rs::SplitMix64"
+   ],
+   "gap": "streams of the engine's own, seeded by the game; the original's draws are not reproduced, so an outcome drawn by chance is compared by its spread",
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/freight-model-v1.md#declared",
+    "docs/evidence/rivals-building-v1.md#in-the-engine"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-day",
+   "issues": [
+    439
+   ],
+   "next_test": "#437 for how far two runs of the original differ, then #439 for one bounded draw"
+  },
+  {
+   "id": "freight-prices",
+   "area": "cargo",
+   "mechanic": "Price, demand and stock of every cargo in every cell, and goods that move without rail",
+   "implementation": "implemented",
+   "entry_points": [
+    "crates/engine/src/freight/mod.rs::Freight",
+    "crates/engine/src/freight/sweep.rs::sweep"
+   ],
+   "gap": null,
+   "evidence": "observed",
+   "refs": [
+    "docs/evidence/freight-model-v1.md#against-the-original",
+    "docs/evidence/freight-movement-v1.md#movement"
+   ],
+   "build": "vanilla-105",
+   "fixture": [
+    "control-start",
+    "owner-save"
+   ],
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-day",
+   "issues": [
+    141,
+    440
+   ],
+   "next_test": "#438: the saved cells of one start beside the engine's at each month boundary"
+  },
+  {
+   "id": "cargo-import",
+   "area": "cargo",
+   "mechanic": "The prices, demands and stocks a save holds, taken over by a run from it",
+   "implementation": "partial",
+   "entry_points": [
+    "crates/rt3-kit/src/tiles.rs::read"
+   ],
+   "gap": "read, but a run from a save starts from the declared stock and seed",
+   "evidence": "observed",
+   "refs": [
+    "docs/evidence/save-entry-v1.md#capability-and-gaps-report",
+    "docs/evidence/freight-movement-v1.md#the-grid"
+   ],
+   "build": "vanilla-105",
+   "fixture": [
+    "control-start-105"
+   ],
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "import",
+   "issues": [
+    438,
+    141
+   ],
+   "next_test": "#438: report it at time zero as a missing capability"
+  },
+  {
+   "id": "station-loading",
+   "area": "cargo",
+   "mechanic": "What a station draws and holds, and which load a train takes",
+   "implementation": "partial",
+   "entry_points": [
+    "crates/engine/src/freight/stops.rs::Stops",
+    "crates/engine/src/carriage.rs::Carriage"
+   ],
+   "gap": "the least and most cars at a stop, and a share of other companies' track, are missing",
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/train-cargo-v1.md#loading",
+    "docs/evidence/train-cargo-v1.md#missing"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-train",
+   "issues": [
+    141,
+    440
+   ],
+   "next_test": "#440: one trip from the station's stock on"
+  },
+  {
+   "id": "delivery-pay",
+   "area": "cargo",
+   "mechanic": "What a delivery of freight pays",
+   "implementation": "implemented",
+   "entry_points": [
+    "crates/engine/src/carriage.rs::unload"
+   ],
+   "gap": null,
+   "evidence": "observed",
+   "refs": [
+    "docs/evidence/train-cargo-v1.md#what-a-delivery-pays",
+    "docs/evidence/train-cargo-v1.md#checks-against-saves"
+   ],
+   "build": "vanilla-105",
+   "fixture": [
+    "private-train-saves"
+   ],
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-delivery",
+   "issues": [
+    440
+   ],
+   "next_test": "#440: quantity and money of one delivery, in both ledgers"
+  },
+  {
+   "id": "express",
+   "area": "cargo",
+   "mechanic": "Passengers, mail and troops: where they wait, what they pay, which train they take",
+   "implementation": "partial",
+   "entry_points": [
+    "crates/engine/src/freight/express.rs::Express"
+   ],
+   "gap": "hotels, taverns, restaurants, post offices and dining cars are missing",
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/express-v1.md#against-the-original",
+    "docs/evidence/express-v1.md#missing"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-train",
+   "issues": [
+    440
+   ],
+   "next_test": "after #440: the same trip with a passenger car"
+  },
+  {
+   "id": "industry-production",
+   "area": "industries",
+   "mechanic": "What each building makes, uses and earns",
+   "implementation": "implemented",
+   "entry_points": [
+    "crates/engine/src/freight/works.rs::BuildingKind",
+    "crates/engine/src/freight/books.rs::Books"
+   ],
+   "gap": null,
+   "evidence": "observed",
+   "refs": [
+    "docs/evidence/industry-recipes-v1.md#what-a-rule-means",
+    "docs/evidence/freight-model-v1.md#against-the-original"
+   ],
+   "build": "vanilla-105",
+   "fixture": [
+    "control-start",
+    "owner-save"
+   ],
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-month",
+   "issues": [
+    141,
+    438
+   ],
+   "next_test": "#438: the saved books of the industries at two month boundaries"
+  },
+  {
+   "id": "town-change",
+   "area": "industries",
+   "mechanic": "Buildings that come and go after the opening: towns that grow and shrink",
+   "implementation": "missing",
+   "entry_points": [],
+   "gap": "the buildings of the opening stay as they are; only events and the player change them",
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/freight-model-v1.md#declared",
+    "docs/evidence/industry-ownership-v1.md#not-here-yet"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-month",
+   "issues": [
+    141
+   ],
+   "next_test": "#437: count what came and went by the first two month boundaries of an undisturbed start"
+  },
+  {
+   "id": "industry-ownership",
+   "area": "industries",
+   "mechanic": "Buying, building and selling an industry, and its profit",
+   "implementation": "partial",
+   "entry_points": [
+    "crates/engine/src/industry.rs::IndustryRules"
+   ],
+   "gap": "the upgrade for money, hotels and post offices are missing",
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/industry-ownership-v1.md#the-originals",
+    "docs/evidence/industry-ownership-v1.md#not-here-yet"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "later",
+   "issues": [
+    444
+   ],
+   "next_test": "a purchase and a year's profit from one save, in both ledgers"
+  },
+  {
+   "id": "building-import",
+   "area": "save-continuity",
+   "mechanic": "The buildings a save holds: type, place, heading",
+   "implementation": "implemented",
+   "entry_points": [
+    "crates/rt3-kit/src/buildings.rs::read_markers",
+    "crates/engine/src/site.rs::site_from_save"
+   ],
+   "gap": null,
+   "evidence": "observed",
+   "refs": [
+    "docs/evidence/gmp-building-markers-v1.md#validation"
+   ],
+   "build": "vanilla-105",
+   "fixture": [
+    "shipped-maps",
+    "track-save"
+   ],
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "import",
+   "issues": [
+    438
+   ],
+   "next_test": "#438: the count and the places at time zero"
+  },
+  {
+   "id": "station-placement",
+   "area": "stations",
+   "mechanic": "Where a station may stand, what it reaches, how it joins track",
+   "implementation": "partial",
+   "entry_points": [
+    "crates/engine/src/session.rs::check_station",
+    "crates/engine/src/track.rs::check_trackside_station"
+   ],
+   "gap": "the engine's own rules throughout; the original's refusals and catchment are not recovered",
+   "evidence": "unknown",
+   "refs": [
+    "docs/evidence/m10-stations-v1.md#refusals-in-the-order-checked"
+   ],
+   "build": null,
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-build",
+   "issues": [
+    137,
+    142,
+    353
+   ],
+   "next_test": "read the placement tool's refusals, then one site refused and one admitted in the original"
+  },
+  {
+   "id": "station-cost",
+   "area": "stations",
+   "mechanic": "What a station costs and is worth by its size",
+   "implementation": "partial",
+   "entry_points": [
+    "crates/engine/src/prices.rs::Prices"
+   ],
+   "gap": "every station a player builds is a small one",
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/costs-v1.md#the-prices",
+    "docs/evidence/express-v1.md#declared"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-build",
+   "issues": [
+    441
+   ],
+   "next_test": "the debit for one small station in the original"
+  },
+  {
+   "id": "track-price",
+   "area": "track",
+   "mechanic": "What a piece of track costs: ground, grade, structure, trees, factors",
+   "implementation": "implemented",
+   "entry_points": [
+    "crates/engine/src/pieces.rs::Rails",
+    "crates/engine/src/pieces.rs::Factors"
+   ],
+   "gap": null,
+   "evidence": "observed",
+   "refs": [
+    "docs/evidence/track-laying-rules-v1.md#against-what-the-maps-record",
+    "docs/evidence/locomotives-on-sale-v1.md#against-what-the-maps-record"
+   ],
+   "build": "vanilla-105",
+   "fixture": [
+    "shipped-maps"
+   ],
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-build",
+   "issues": [
+    142,
+    441
+   ],
+   "next_test": "#441: one line on open and on wooded ground, preview and debit"
+  },
+  {
+   "id": "building-surcharge",
+   "area": "track",
+   "mechanic": "$2,000 in place of the trees where the cell under a piece's middle is marked in the building grid",
+   "implementation": "missing",
+   "entry_points": [],
+   "gap": "the engine always takes the trees' $250 a step; what marks a cell apart from a blocked one is not settled",
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/track-laying-rules-v1.md#what-a-piece-costs",
+    "docs/evidence/bty-loader-v1.md#the-placement-check-reads-them-on-a-finer-grid-than-the-terrain"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-build",
+   "issues": [
+    137,
+    142,
+    441
+   ],
+   "next_test": "#441: an empty, a wooded and a marked cell, or the refusal that keeps it from being reached"
+  },
+  {
+   "id": "track-route",
+   "area": "track",
+   "mechanic": "The way a line takes and how it curves",
+   "implementation": "intentional-divergence",
+   "entry_points": [
+    "crates/engine/src/route.rs::find_route",
+    "crates/engine/src/curve.rs::bend"
+   ],
+   "gap": "the engine looks for a cheap way; the original lays straight to the pointer and bends round what is blocked",
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/track-laying-rules-v1.md#the-route-and-its-curves"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-build",
+   "issues": [
+    142,
+    353
+   ],
+   "next_test": "none for the search itself; the pieces and the price of one straight line in #441"
+  },
+  {
+   "id": "track-grading",
+   "area": "track",
+   "mechanic": "How high the rail lies, and what a grade is",
+   "implementation": "partial",
+   "entry_points": [
+    "crates/engine/src/pieces.rs::Rails",
+    "crates/engine/src/track.rs::steepest_grade"
+   ],
+   "gap": "a path is levelled as one line and refused as a whole; the original lays piece by piece and stops where it cannot go on",
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/track-laying-rules-v1.md#grade",
+    "docs/evidence/building-structures-v1.md#declared"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-build",
+   "issues": [
+    142,
+    441
+   ],
+   "next_test": "#441: the heights the original stores along one surveyed line"
+  },
+  {
+   "id": "track-structures",
+   "area": "track",
+   "mechanic": "Double track, bridges, tunnels and overpasses",
+   "implementation": "partial",
+   "entry_points": [
+    "crates/engine/src/laying.rs::Laying",
+    "crates/engine/src/bridge.rs::Bridge"
+   ],
+   "gap": "electric track cannot be built; no bridge over a dry valley, no branch from a structure",
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/track-structures-v1.md#the-record",
+    "docs/evidence/building-structures-v1.md#in-the-engine"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-build",
+   "issues": [
+    139
+   ],
+   "next_test": "one bridge over one river: kind, pieces and debit"
+  },
+  {
+   "id": "track-takedown",
+   "area": "track",
+   "mechanic": "Taking down track and stations, and what comes back for it",
+   "implementation": "implemented",
+   "entry_points": [
+    "crates/engine/src/session/takedown.rs::check_take_down"
+   ],
+   "gap": null,
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/taking-down-v1.md#what-the-original-does"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "later",
+   "issues": [
+    353
+   ],
+   "next_test": "the refund for one piece and one station in the original"
+  },
+  {
+   "id": "footprints",
+   "area": "track",
+   "mechanic": "The ground a building blocks",
+   "implementation": "partial",
+   "entry_points": [
+    "crates/engine/src/site.rs::Extents"
+   ],
+   "gap": "the grids are read; a sample's size is bounded by the shipped placements, not known",
+   "evidence": "observed",
+   "refs": [
+    "docs/evidence/bty-loader-v1.md#what-it-says-about-the-scale-and-what-it-does-not",
+    "docs/evidence/building-extent-bound-v1.md#the-declared-extents-are-contradicted"
+   ],
+   "build": "vanilla-105",
+   "fixture": [
+    "shipped-maps",
+    "control-start"
+   ],
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-build",
+   "issues": [
+    137,
+    441
+   ],
+   "next_test": "one line laid ever closer to one building until the original refuses"
+  },
+  {
+   "id": "ground",
+   "area": "track",
+   "mechanic": "Water, trees and kinds of ground",
+   "implementation": "partial",
+   "entry_points": [
+    "crates/rt3-kit/src/cellstate.rs::CellState",
+    "crates/rt3-kit/src/trees.rs::read"
+   ],
+   "gap": "what several of the stored layers mean is open",
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/terrain-cell-state-v1.md#the-originals-water-rule",
+    "docs/evidence/locomotives-on-sale-v1.md#trees"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-build",
+   "issues": [
+    145,
+    441
+   ],
+   "next_test": "#441 for the trees; a painted cell in the original's editor for the rest"
+  },
+  {
+   "id": "train-speed",
+   "area": "trains",
+   "mechanic": "What a locomotive reaches with its load on slopes, bends and bridges, and how it gathers speed",
+   "implementation": "implemented",
+   "entry_points": [
+    "crates/engine/src/pull.rs::Puller",
+    "crates/engine/src/pull.rs::Slopes"
+   ],
+   "gap": null,
+   "evidence": "observed",
+   "refs": [
+    "docs/evidence/train-movement-v1.md#against-the-saves"
+   ],
+   "build": "vanilla-105",
+   "fixture": [
+    "private-train-saves"
+   ],
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-train",
+   "issues": [
+    140,
+    442
+   ],
+   "next_test": "#442: one train on a straight, dry section, by the saved minute"
+  },
+  {
+   "id": "train-service",
+   "area": "trains",
+   "mechanic": "Water, sand, oil and breakdowns",
+   "implementation": "intentional-divergence",
+   "entry_points": [
+    "crates/engine/src/pull.rs::Haul"
+   ],
+   "gap": "every station does the work of a tower and a shed, at no cost",
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/train-movement-v1.md#water-sand-and-oil",
+    "docs/evidence/train-movement-v1.md#declared"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-train",
+   "issues": [
+    140,
+    442
+   ],
+   "next_test": "#442: keep it out of the comparison by a train that is full"
+  },
+  {
+   "id": "train-costs",
+   "area": "trains",
+   "mechanic": "Upkeep by age, and fuel",
+   "implementation": "implemented",
+   "entry_points": [
+    "crates/engine/src/pull.rs::older",
+    "crates/engine/src/pull.rs::bill"
+   ],
+   "gap": null,
+   "evidence": "observed",
+   "refs": [
+    "docs/evidence/train-movement-v1.md#what-it-costs"
+   ],
+   "build": "vanilla-105",
+   "fixture": [
+    "private-train-saves"
+   ],
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-train",
+   "issues": [
+    440,
+    444
+   ],
+   "next_test": "#440: the week's charges in one month with one train"
+  },
+  {
+   "id": "train-traffic",
+   "area": "trains",
+   "mechanic": "Trains that meet, pass and wait",
+   "implementation": "partial",
+   "entry_points": [
+    "crates/engine/src/session/fleet.rs::Fleet"
+   ],
+   "gap": "priorities and trains that meet at a junction are missing",
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/several-trains-v1.md#where-two-trains-meet-the-original",
+    "docs/evidence/several-trains-v1.md#missing"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "later",
+   "issues": [
+    139
+   ],
+   "next_test": "two trains on one single line, who waits and for how long"
+  },
+  {
+   "id": "train-import",
+   "area": "trains",
+   "mechanic": "The trains a save holds: consist, stops, place, speed and loads",
+   "implementation": "partial",
+   "entry_points": [
+    "crates/rt3-kit/src/rail.rs::resolved_train_routes",
+    "crates/engine/src/session.rs::SavedPlacement"
+   ],
+   "gap": "one train's consist, stops and place are taken over when asked for; its speed is read and not applied, and what each car holds is not taken over",
+   "evidence": "observed",
+   "refs": [
+    "docs/evidence/rail-v1.md#saved-consists",
+    "docs/evidence/save-entry-v1.md#optional-saved-route"
+   ],
+   "build": "vanilla-105",
+   "fixture": [
+    "track-save"
+   ],
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "import",
+   "issues": [
+    62,
+    140,
+    438
+   ],
+   "next_test": "#438 on the populated save: what is missing at time zero"
+  },
+  {
+   "id": "locomotive-market",
+   "area": "trains",
+   "mechanic": "Which locomotives are on sale, and when",
+   "implementation": "implemented",
+   "entry_points": [
+    "crates/engine/src/market.rs::Market"
+   ],
+   "gap": null,
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/locomotives-on-sale-v1.md#which-locomotive-is-on-sale-the-original"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-train",
+   "issues": [
+    442
+   ],
+   "next_test": "the original's purchase list on one date"
+  },
+  {
+   "id": "weather-threshold",
+   "area": "weather",
+   "mechanic": "A train goes at 0.8 of its speed in bad weather, from some intensity on",
+   "implementation": "missing",
+   "entry_points": [],
+   "gap": "left out. The factor is read; the intensity from which it holds (128 is a lead of the 1.06 reference) is not confirmed for 1.05",
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/train-movement-v1.md#what-it-can-reach"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-train",
+   "issues": [
+    442
+   ],
+   "next_test": "#442: 127, 128 and 129 if it can be set, else the observed values on either side"
+  },
+  {
+   "id": "weather-course",
+   "area": "weather",
+   "mechanic": "What makes the weather and moves it",
+   "implementation": "missing",
+   "entry_points": [],
+   "gap": "not built, and not found in the program",
+   "evidence": "unknown",
+   "refs": [
+    "docs/evidence/train-movement-v1.md#what-it-can-reach"
+   ],
+   "build": null,
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-train",
+   "issues": [
+    442
+   ],
+   "next_test": "#442: find where the intensity is written; then its course over one month"
+  },
+  {
+   "id": "rival-founding",
+   "area": "rivals",
+   "mechanic": "When a chairman founds a company, and with what",
+   "implementation": "implemented",
+   "entry_points": [
+    "crates/engine/src/session/builders.rs::found_a_company"
+   ],
+   "gap": null,
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/rivals-building-v1.md#a-chairman-founds-a-company-0x004073a0"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-year",
+   "issues": [
+    443
+   ],
+   "next_test": "#443: one founding, its date and its money"
+  },
+  {
+   "id": "rival-first-route",
+   "area": "rivals",
+   "mechanic": "Which two towns a rival joins first: worth, distance, chance",
+   "implementation": "partial",
+   "entry_points": [
+    "crates/engine/src/builders.rs::first_lines",
+    "crates/engine/src/builders.rs::worth"
+   ],
+   "gap": "a town is worth what its buildings make by their types, not what they made; the way is searched for",
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/rivals-building-v1.md#the-first-line-0x00404ce0",
+    "docs/evidence/rivals-building-v1.md#declared"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-year",
+   "issues": [
+    443
+   ],
+   "next_test": "#443: the ranking of the pairs from one start"
+  },
+  {
+   "id": "rival-route-retries",
+   "area": "rivals",
+   "mechanic": "How many ways a rival tries before it gives up or chooses",
+   "implementation": "intentional-divergence",
+   "entry_points": [
+    "crates/engine/src/builders.rs::FIRST_LINES",
+    "crates/engine/src/builders.rs::NEXT_LINES",
+    "crates/engine/src/session/builders.rs::lay_a_first_line"
+   ],
+   "gap": "5 pairs until 3 are found, and 4 towns until 2; the original tries up to 20 until 3, and up to 10 until 2",
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/rivals-building-v1.md#the-first-line-0x00404ce0",
+    "docs/evidence/rivals-building-v1.md#declared"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-year",
+   "issues": [
+    443
+   ],
+   "next_test": "#443: a start whose first five pairs fail and a later one can be laid"
+  },
+  {
+   "id": "rival-trains",
+   "area": "rivals",
+   "mechanic": "How many trains a rival runs, which, and where to",
+   "implementation": "implemented",
+   "entry_points": [
+    "crates/engine/src/session/rivals.rs::see_to_trains"
+   ],
+   "gap": null,
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/rivals-v1.md#what-the-original-does"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-year",
+   "issues": [
+    443
+   ],
+   "next_test": "after #443: the first two trains of the founded company"
+  },
+  {
+   "id": "rival-growth",
+   "area": "rivals",
+   "mechanic": "A second track and industry for rivals",
+   "implementation": "missing",
+   "entry_points": [],
+   "gap": "not built: passing trains are not counted, and an industry has no owner but the player",
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/rivals-building-v1.md#a-second-track-and-industry",
+    "docs/evidence/rivals-building-v1.md#not-built"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "later",
+   "issues": [
+    443,
+    444
+   ],
+   "next_test": "a November of an original rival with $300,000 and two stations"
+  },
+  {
+   "id": "company-import",
+   "area": "finance",
+   "mechanic": "The money, shares and debts a save holds, taken over by a run from it",
+   "implementation": "partial",
+   "entry_points": [
+    "crates/rt3-kit/src/companies.rs::Finance"
+   ],
+   "gap": "read, but a run from a save starts from the declared cash, and its companies are not bound to the player",
+   "evidence": "observed",
+   "refs": [
+    "docs/evidence/company-finance-v1.md#checks-against-the-saves",
+    "docs/evidence/save-entry-v1.md#capability-and-gaps-report"
+   ],
+   "build": "vanilla-105",
+   "fixture": [
+    "control-start",
+    "track-save"
+   ],
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "import",
+   "issues": [
+    438,
+    444
+   ],
+   "next_test": "#438: cash, shares and price at time zero"
+  },
+  {
+   "id": "monthly-charges",
+   "area": "finance",
+   "mechanic": "Overhead, salary, maintenance and interest on cash at each month's turn",
+   "implementation": "implemented",
+   "entry_points": [
+    "crates/engine/src/session/money.rs::charge_month"
+   ],
+   "gap": null,
+   "evidence": "observed",
+   "refs": [
+    "docs/evidence/money-and-shares-v1.md#the-companys-year",
+    "docs/evidence/company-finance-v1.md#what-is-charged"
+   ],
+   "build": "vanilla-105",
+   "fixture": [
+    "shipped-maps",
+    "control-start"
+   ],
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-month",
+   "issues": [
+    444
+   ],
+   "next_test": "#438: the ledger of an idle company over two month boundaries"
+  },
+  {
+   "id": "bonds-dividends",
+   "area": "finance",
+   "mechanic": "Interest on bonds and the dividend, each quarter",
+   "implementation": "implemented",
+   "entry_points": [
+    "crates/engine/src/session/money.rs::charge_month",
+    "crates/engine/src/money.rs::interest"
+   ],
+   "gap": null,
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/money-and-shares-v1.md#the-companys-year"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-quarter",
+   "issues": [
+    444
+   ],
+   "next_test": "#444: a company with a bond and a dividend, over a March"
+  },
+  {
+   "id": "rival-finance",
+   "area": "finance",
+   "mechanic": "When a rival borrows, repays, pays a dividend or goes bankrupt",
+   "implementation": "implemented",
+   "entry_points": [
+    "crates/engine/src/session/rivals.rs::review_rivals"
+   ],
+   "gap": null,
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/rivals-v1.md#what-the-original-does"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-year",
+   "issues": [
+    444
+   ],
+   "next_test": "#444: one repayment or one dividend at its threshold"
+  },
+  {
+   "id": "shares-mergers",
+   "area": "finance",
+   "mechanic": "Shares of other companies, votes and mergers, the end of a bad company",
+   "implementation": "partial",
+   "entry_points": [
+    "crates/engine/src/dealing.rs::best_deal"
+   ],
+   "gap": "selling short, and becoming chairman of another company, are missing",
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/mergers-v1.md#what-the-original-does",
+    "docs/evidence/money-and-shares-v1.md#not-built"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "later",
+   "issues": [
+    433
+   ],
+   "next_test": "one offer to merge in the original, its votes and its price"
+  },
+  {
+   "id": "event-conditions",
+   "area": "events",
+   "mechanic": "When a map's event holds",
+   "implementation": "partial",
+   "entry_points": [
+    "crates/engine/src/rules.rs::Rules"
+   ],
+   "gap": "electricity and seeded land are not among the facts, so what asks for them stays unanswered: every medal of France and Greenland Growing",
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/scenario-events-v1.md#how-an-event-is-evaluated",
+    "docs/evidence/scenario-rules-v1.md#what-can-be-judged"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-day",
+   "issues": [
+    445
+   ],
+   "next_test": "a fresh British Isles, which ends two companies on its first day: saved before and after it"
+  },
+  {
+   "id": "event-effects",
+   "area": "events",
+   "mechanic": "What an event does: news, choices, standing effects",
+   "implementation": "partial",
+   "entry_points": [
+    "crates/engine/src/session/events.rs::take_answer",
+    "crates/engine/src/effects.rs::Standing"
+   ],
+   "gap": "human control, damage to the player's railway, confiscation and earthquakes are not applied; kind 29 is unknown",
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/scenario-effects-v1.md#how-the-original-applies-them",
+    "docs/evidence/scenario-effects-v1.md#not-applied-and-why"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-day",
+   "issues": [
+    445
+   ],
+   "next_test": "#445: one dated event in each of two scenarios"
+  },
+  {
+   "id": "economic-state",
+   "area": "events",
+   "mechanic": "The economy between depression and boom, and the prime rate",
+   "implementation": "implemented",
+   "entry_points": [
+    "crates/engine/src/effects.rs::Economy"
+   ],
+   "gap": null,
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/scenario-effects-v1.md#how-the-original-applies-them",
+    "docs/evidence/money-and-shares-v1.md#the-companys-year"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "first-month",
+   "issues": [
+    439
+   ],
+   "next_test": "#437: how the state moves over the first months, twice"
+  },
+  {
+   "id": "medals",
+   "area": "objectives",
+   "mechanic": "Bronze, silver, gold and loss by the map's own events",
+   "implementation": "partial",
+   "entry_points": [
+    "crates/engine/src/rules.rs::medal_name",
+    "crates/engine/src/session.rs::Objective"
+   ],
+   "gap": "the medals of France and Greenland Growing cannot be judged",
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/scenario-rules-v1.md#what-can-be-judged",
+    "docs/evidence/scenario-events-v1.md#the-medal-rules-of-the-three-scenarios"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "later",
+   "issues": [
+    445
+   ],
+   "next_test": "#445: one objective reached in the original, and its date"
+  },
+  {
+   "id": "connections",
+   "area": "objectives",
+   "mechanic": "Whether two towns are joined, by track or by a train",
+   "implementation": "implemented",
+   "entry_points": [
+    "crates/engine/src/session.rs::connected_cities"
+   ],
+   "gap": null,
+   "evidence": "static",
+   "refs": [
+    "docs/evidence/scenario-events-v1.md#how-a-connection-is-tested"
+   ],
+   "build": "vanilla-105",
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "later",
+   "issues": [
+    445
+   ],
+   "next_test": "#445: *Go West!* with its first pair of towns joined"
+  },
+  {
+   "id": "progress-import",
+   "area": "objectives",
+   "mechanic": "The progress of a campaign or scenario that a save holds",
+   "implementation": "missing",
+   "entry_points": [],
+   "gap": "not decoded",
+   "evidence": "unknown",
+   "refs": [
+    "docs/evidence/save-entry-v1.md#capability-and-gaps-report"
+   ],
+   "build": null,
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "import",
+   "issues": [
+    62,
+    445
+   ],
+   "next_test": "#445: a save before and one after an objective is met"
+  },
+  {
+   "id": "save-entry",
+   "area": "save-continuity",
+   "mechanic": "A run that begins from a save of the original",
+   "implementation": "partial",
+   "entry_points": [
+    "crates/rt3-kit/src/save.rs::from_bytes",
+    "crates/engine/src/session.rs::from_save"
+   ],
+   "gap": "ten named gaps, each reported; only version 9701 is read",
+   "evidence": "observed",
+   "refs": [
+    "docs/evidence/save-entry-v1.md#capability-and-gaps-report",
+    "docs/evidence/gmc-save-v1.md#shared-parser-checks"
+   ],
+   "build": "vanilla-105",
+   "fixture": [
+    "track-save",
+    "control-start"
+   ],
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "import",
+   "issues": [
+    62,
+    438
+   ],
+   "next_test": "#438: the same start in both, with every gap reported at time zero"
+  },
+  {
+   "id": "checkpoint-resume",
+   "area": "save-continuity",
+   "mechanic": "A game of the engine saved and gone on with",
+   "implementation": "implemented",
+   "entry_points": [
+    "crates/engine/src/session.rs::replay",
+    "crates/engine/src/session.rs::state_digest"
+   ],
+   "gap": null,
+   "evidence": "unknown",
+   "refs": [
+    "docs/evidence/session-checkpoint-v1.md#resume",
+    "docs/evidence/session-digest-v1.md#session-orders-and-replay"
+   ],
+   "build": null,
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "later",
+   "issues": [
+    445
+   ],
+   "next_test": "#445: an uninterrupted run beside one resumed; that the original goes on alike from its own save is another question"
+  },
+  {
+   "id": "original-save-export",
+   "area": "save-continuity",
+   "mechanic": "Writing a save the original can open",
+   "implementation": "missing",
+   "entry_points": [],
+   "gap": "not claimed by any release so far",
+   "evidence": "unknown",
+   "refs": [
+    "docs/evidence/gmc-save-v1.md#open-in-the-original-inventory-record"
+   ],
+   "build": null,
+   "fixture": null,
+   "comparison": null,
+   "result": "unmeasured",
+   "first_mismatch": null,
+   "shows": "later",
+   "issues": [
+    62
+   ],
+   "next_test": "none before the reader knows what every section means"
+  }
+ ]
+}
