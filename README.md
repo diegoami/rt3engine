@@ -185,7 +185,7 @@ of milestone 9 is in [docs/evidence/m9-windows-run.md](docs/evidence/m9-windows-
 
 ```sh
 # Gates (CI runs the same)
-make test        # cargo test --workspace + install-backed evidence check
+make test        # cargo test --workspace + evidence check + tool tests
 make fmt clippy
 
 # Installation inventory (metadata only; never reads file contents)
