@@ -697,11 +697,11 @@ impl Carriage {
         self.opening.freight.economy()
     }
 
-    pub fn open_station(&mut self, tick: u64, id: usize, at: [f64; 2], year: i32) {
+    pub fn open_station(&mut self, tick: u64, (id, size): (usize, usize), at: [f64; 2], year: i32) {
         let mut freight = self.freight(tick);
         let [x, z] = at.map(|at| at / CELL_UNITS);
         // A station off the grid sells nothing; the order was checked.
-        let opened = freight.open_stop(id, x, z).is_ok();
+        let opened = freight.open_stop_of(id, [x, z], size).is_ok();
         let town = freight.map().ground.cell_at(x, z);
         drop(freight);
         let town = town.and_then(|cell| self.opening.owners.get(cell).copied());

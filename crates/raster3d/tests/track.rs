@@ -4,7 +4,8 @@
 //! mark than one that does not. No private fixture; it cannot skip.
 
 use client_core::scene::{
-    fixed_point, PlayerPathInput, SavedPieceInput, SceneInput, TerrainInput, TrainInput,
+    self, fixed_point, BridgeKind, PlayerPathInput, RailPoint, Raised, SavedPieceInput, SceneInput,
+    TerrainInput, TrainInput, OTHERS_TRACK,
 };
 use client_core::view::ViewState;
 use raster3d::{ground_at, render, Camera3, Frame, PITCH_DEGREES, TRACK_LIFT, YAW_STEPS};
@@ -98,7 +99,7 @@ struct View {
 
 impl View {
     fn new(input: &SceneInput, camera: Camera3) -> View {
-        let scene = client_core::scene::build(input);
+        let scene = scene::build(input);
         View {
             frame: render(&scene, &camera),
             camera,
@@ -516,4 +517,76 @@ fn trains_drawn_over_the_rest_are_the_whole_scene_and_one_aside_is_seen_through(
     let (whole, half) = (covers(&drawn(&solid)), covers(&drawn(&aside)));
     assert!(whole > 100, "{whole}");
     assert!((half * 2).abs_diff(whole) * 10 < whole, "{half} of {whole}");
+}
+
+/// What a railway that stood on the map has and the player cannot build yet (#420): each
+/// kind is drawn, a tunnel has portals and leaves the ground over it, and another
+/// company's bridge is drawn otherwise than the player's.
+#[test]
+fn each_standing_structure_has_a_shape_of_its_own() {
+    let line: Vec<[f64; 2]> = (0..=8)
+        .map(|index| [480.0 + 30.0 * f64::from(index), 640.0])
+        .collect();
+    let shot = |kind: Option<BridgeKind>, path_id: usize, scale: u32| {
+        let mut input = terrain(slope);
+        let built = scene::build(&terrain(slope));
+        let height = |at: [f64; 2]| {
+            let ground = ground_at(built.terrain.as_ref().unwrap(), at[0], at[1]);
+            ground.expect("on the map")
+                + if kind == Some(BridgeKind::Tunnel) {
+                    0.0
+                } else {
+                    40.0
+                }
+        };
+        let points = line.iter().enumerate().map(|(index, at)| RailPoint {
+            along: 30.0 * index as f64,
+            at: *at,
+            height: height(*at),
+        });
+        let raised = Raised {
+            bridge: kind,
+            points: points.collect(),
+        };
+        input.player_track = vec![PlayerPathInput {
+            path: path_id,
+            raised: match kind {
+                Some(_) => vec![raised],
+                None => Vec::new(),
+            },
+            ..path(line.clone())
+        }];
+        render(&scene::build(&input), &camera([600.0, 640.0], scale, 0, 1))
+    };
+    let differ = |a: &Frame, b: &Frame| {
+        let all = (0..SIDE).flat_map(|y| (0..SIDE).map(move |x| (x, y)));
+        all.filter(|(x, y)| a.pixel(*x, *y) != b.pixel(*x, *y))
+            .count()
+    };
+    for scale in [32, 128] {
+        let bare = render(
+            &scene::build(&terrain(slope)),
+            &camera([600.0, 640.0], scale, 0, 1),
+        );
+        let kinds = [
+            BridgeKind::Wood,
+            BridgeKind::Steel,
+            BridgeKind::Stone,
+            BridgeKind::Overpass,
+            BridgeKind::Tunnel,
+        ];
+        for kind in kinds {
+            let drawn = shot(Some(kind), 0, scale);
+            assert!(differ(&drawn, &bare) > 20, "{kind:?} at {scale}");
+        }
+        let tunnel = shot(Some(BridgeKind::Tunnel), 0, scale);
+        let track = shot(None, 0, scale);
+        assert!(
+            differ(&tunnel, &bare) < differ(&track, &bare) * 2,
+            "no track over it"
+        );
+        let steel = Some(BridgeKind::Steel);
+        let others = shot(steel, OTHERS_TRACK, scale);
+        assert!(differ(&others, &shot(steel, 0, scale)) > 20, "at {scale}");
+    }
 }

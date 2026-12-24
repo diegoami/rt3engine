@@ -41,6 +41,7 @@ fn terrain_pixels_follow_the_engine_at_any_pan() {
         terrain: &grid,
         chain: &[],
         site: &site,
+        others: &[],
     };
     let scene = scene::build(&SceneInput {
         terrain: Some(TerrainInput {

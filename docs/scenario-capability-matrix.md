@@ -44,17 +44,17 @@ open.
 | --- | ---: | --- | --- | --- | --- |
 | Calendar and deadlines | 41 | P L S K O G | older games of *Go West!* keep its declared, inclusive years | `engine::rules`, `engine::session` | 10b-1 |
 | Medal rules from the map's events | 41 | P L S K O G | used by every map, *Go West!* too since #388 ([scenario-rules-v1.md](evidence/scenario-rules-v1.md)); a medal that needs a row below without S is named as not judged | `rt3_kit::events`, `engine::rules`, `rt3play::goal` | 10b-1 |
-| Cities connected | 26 | P L S K O G | what a station covers is declared; track, stations and companies a map starts with are not loaded | `engine::session` | 10b-1 |
+| Cities connected | 26 | P L S K O G | what a station covers is declared. The player's railway that a map starts with counts since #420 ([standing-railways-v1.md](evidence/standing-railways-v1.md)) | `engine::session` | 10b-1 |
 | Scenario variables | 17 | P L S K O G | nothing known | `engine::rules` | 10b-1 |
 | Choices, news, status lines and effects | 41 | P L S K O G | effects on what is not built: damage to track, electric track. All is shown and asked, and effects on cash, the player's too, shares, credit, interest, overhead, prices, output, costs, speed, power, reliability and what trains use up, sale, rights, variables and new buildings are applied ([scenario-effects-v1.md](evidence/scenario-effects-v1.md)) | `engine::effects`, `engine::rules`, `rt3play::news` | 10b-1 |
 | Book value, cash, accounts | 14 | P L S K O G | nothing known. Fuel and upkeep by age are charged since #413 ([train-movement-v1.md](evidence/train-movement-v1.md)). The ledger shows what each year's cargo brought and each line of costs, and bonds count (#399, #403). Industry counts since #393 ([company-accounts-v1.md](evidence/company-accounts-v1.md)) | `engine::session::Assets`, `engine::prices` | 10b-2 |
 | Loads hauled, by cargo | 13 | P L S K O G | nothing known. Passengers, mail and troops travel since #399 ([express-v1.md](evidence/express-v1.md)). A train takes on, carries and is paid for freight by the original's rules, and its loads are counted ([train-cargo-v1.md](evidence/train-cargo-v1.md)); *Go West!* keeps its fares. The company owns several trains that wait for each other ([several-trains-v1.md](evidence/several-trains-v1.md)) | `engine::carriage`, `engine::session`, `engine::freight`, `rt3_kit::recipes`, `trade` | 10b-3 |
-| Average speed | 5 | P L S K O G | nothing known of the counting ([speeds-and-lines-v1.md](evidence/speeds-and-lines-v1.md), #411). Trains move by the original's rules since #413: pull, slopes, bends, breakdowns ([train-movement-v1.md](evidence/train-movement-v1.md)); service towers, double track and weather are missing | `engine::carriage`, `engine::pull` | 10b-3 |
+| Average speed | 5 | P L S K O G | nothing known of the counting ([speeds-and-lines-v1.md](evidence/speeds-and-lines-v1.md), #411). Trains move by the original's rules since #413: pull, slopes, bends, breakdowns ([train-movement-v1.md](evidence/train-movement-v1.md)); building service towers and double track, and weather are missing | `engine::carriage`, `engine::pull` | 10b-3 |
 | Territories and access | 12 | P L S K O G | other companies' rights. Miles of track, pieces by territory and joined territories are counted since #411. Rights are asked for, bought and given by events, and loads are counted by territory ([territory-rules-v1.md](evidence/territory-rules-v1.md)) | `engine::territory`, `rt3_kit::territories` | 10b-4 |
 | Industry ownership and profit | 12 | P L S K O G | upgrades for money, hotels and post offices, towns that grow and shrink. Industry is bought, built and sold, and earns and is judged ([industry-ownership-v1.md](evidence/industry-ownership-v1.md)) | `engine::industry`, `engine::session`, `engine::freight`, `rt3_kit::recipes`, `trade` | 10b-5 |
 | Personal net worth and shares | 12 | P L S K O G | *highest of all players*, other companies' shares, short selling, mergers, the end of a bad company. The rest works in new games with costs beside *Go West!* ([money-and-shares-v1.md](evidence/money-and-shares-v1.md)) | `engine::money`, `rt3_kit::companies`, `rt3_kit::money` | 10b-6 |
-| Other companies and control | 4 | P *S* | rivals that build, own and can disappear | `engine::company` (idle competitor) | 10b-7 |
-| Bridges and tunnels | not a medal test | P L S K O G | bridges over water are built, priced and drawn ([bridges-v1.md](evidence/bridges-v1.md)); stone, steel and double track, rivers above sea level, dry valleys, tunnels and overpasses are not ([rules](evidence/track-laying-rules-v1.md), [structures](evidence/track-structures-v1.md)) | `engine::bridge`, `rt3_kit::rail` | done for water (#377); the rest is the owner's choice |
+| Other companies and control | 4 | P *S* | rivals that build, own and can disappear. Their railways on the map are read, drawn and in the way since #420, and do nothing | `engine::company` (idle competitor) | 10b-7 |
+| Bridges and tunnels | not a medal test | P L S K O G | bridges over water are built, priced and drawn ([bridges-v1.md](evidence/bridges-v1.md)). Stone, steel, double track, tunnels and overpasses stand where a map has them (#420) and are not built; nor is anything over rivers above sea level and dry valleys ([rules](evidence/track-laying-rules-v1.md), [structures](evidence/track-structures-v1.md)) | `engine::bridge`, `rt3_kit::rail` | done for water (#377); the rest is the owner's choice |
 
 "Needed by" 14 is any of book value, cash, revenue, profit, debt or track miles;
 12 for territories is any test that names one.
@@ -71,7 +71,7 @@ goods ended with a medal.
 | silver, the best there is in this version | Central Pacific, South East USA, **Germantown**, **Texas Tea** |
 | bronze, the best there is in this version | Britain, British Isles, Germany, Mississippi Valley, Orient Express, Tex-Mex |
 | less than the best | Chicago to New York, East Coast USA (silver), Japan Trembles, Pacific NW, South East Australia (bronze) |
-| nothing | War Effort: its map forbids building of any kind and gives its goods in a mode of its own, which is not built |
+| nothing | War Effort: its map forbids building of any kind and gives its goods in a mode of its own, which is not built ([the list](evidence/standing-railways-v1.md#what-war-effort-still-lacks)) |
 
 **Since #394** these games also have the original's track price and locomotives. The table above is of industry
 alone; now 22 of 25 end with a medal: *Spanish Mainline* and *East Coast USA* come one medal lower, and
@@ -101,11 +101,15 @@ end with a medal, eighteen with gold: *South East USA* is won with gold, *Japan 
 
 **Since #413** locomotives differ in pull, slopes slow a train, and trains break down, age and burn fuel, by the original's rules. 25 of 32 end with a medal, fifteen with gold: *Germany*, *Britain* and the new
 *East of Mississippi* win silver, which asks for a speed; *Texas Tea*, *Orient Express*, *California Island* and *New Beginnings* are lost with seed 7, for a railway that has stopped growing costs more each year
-([the present version](evidence/scenario-plays-v1.md#the-present-version-pull-slopes-breakdowns-and-fuel)).
+([that version](evidence/scenario-plays-v1.md#pull-slopes-breakdowns-and-fuel)).
+
+**Since #420** the player takes over the railway a map has for them. *Japan Trembles* wins a medal with seeds 7, 8 and 9, silver with one, where it won one of three. *Poland* is still lost,
+*Rhodes Unfinished* has bronze with seed 7 in place of gold, and *Dutchlantis* bronze in place of silver
+([the present version](evidence/scenario-plays-v1.md#the-present-version-the-railway-a-map-starts-with)).
 
 What would open most now:
 
-- **The companies and railways that maps start with:** *State of Germany*, *Japan Trembles* and *Poland* are made for a player who takes one over.
+- **A choice of company at the start**, for *State of Germany*, and *War Effort*'s own mode of goods.
 
 ## An order that opens scenarios
 

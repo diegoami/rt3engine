@@ -74,7 +74,9 @@ in [gmp-actors-v1.md](gmp-actors-v1.md), their money, shares, debt and haulage i
 [company-finance-v1.md](company-finance-v1.md), and the territories, their cells
 and who may enter them in [territories-v1.md](territories-v1.md); how the engine uses
 them for rights and for counting loads is in
-[territory-rules-v1.md](territory-rules-v1.md). What an industry earns and costs, and how a
+[territory-rules-v1.md](territory-rules-v1.md). The railways that maps start with, and how the
+player takes one over, are in
+[standing-railways-v1.md](standing-railways-v1.md). What an industry earns and costs, and how a
 company buys, builds and sells one, is in
 [industry-ownership-v1.md](industry-ownership-v1.md).
 Original save inventory findings are in

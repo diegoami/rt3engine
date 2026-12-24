@@ -26,6 +26,7 @@ fn opening_of(cash: i64) -> Opening {
     Opening {
         cash,
         company: None,
+        railway: false,
         bars: Bars::default(),
     }
 }
@@ -196,6 +197,7 @@ fn a_company_of_the_maps_is_taken_over_with_its_cash_and_the_players_shares() {
     let opening = Opening {
         cash: 150_000,
         company: Some((company, 3_000)),
+        railway: false,
         bars: Bars::default(),
     };
     let session = with_events(opening, Vec::new());

@@ -23,7 +23,7 @@
 
 use crate::scene::{
     cumulative_lengths, BuildingKind, Extent, Fallback, FootprintInput, Orientation,
-    PlayerPathInput, SavedPieceInput, SceneInput, TerrainInput, TrainInput,
+    PlayerPathInput, SavedPieceInput, SceneInput, TerrainInput, TrainInput, OTHERS_TRACK,
 };
 use crate::WorldPoint;
 use engine::bridge::{self, RailPoint, Raised};
@@ -31,7 +31,7 @@ use engine::movement::{Movement, Path, Pose};
 use engine::schedule::Train;
 use engine::session::{Session, BUILT_PIECE_BASE};
 use engine::site::StationMark;
-use engine::track::{path_length, TrackWorld};
+use engine::track::{distance, path_length, TrackWorld};
 use rt3_kit::rail::track_footprint;
 use rt3_kit::sparse::SparseBlobCollection;
 
@@ -435,14 +435,9 @@ pub fn draft_input(
 /// The raised stretches of the paths a line runs over, each measured along
 /// the line. A bridge and its ramps are its own path's, whichever way the line
 /// runs over that.
-fn line_raised(
-    line: &[WorldPoint],
-    paths: &[&Vec<WorldPoint>],
-    world: &dyn TrackWorld,
-) -> Vec<Raised> {
+fn line_raised(line: &[WorldPoint], paths: &[(&Vec<WorldPoint>, Vec<Raised>)]) -> Vec<Raised> {
     let mut found: Vec<Raised> = Vec::new();
-    for path in paths {
-        let own = bridge::raised(path, world);
+    for (path, own) in paths {
         if own.is_empty() || path.len() > line.len() {
             continue;
         }
@@ -459,7 +454,7 @@ fn line_raised(
             continue;
         };
         let (before, length) = (path_length(&line[..=at]), path_length(path));
-        found.extend(own.into_iter().map(|raised| {
+        found.extend(own.iter().map(|raised| {
             let mut points: Vec<RailPoint> = raised
                 .points
                 .iter()
@@ -476,7 +471,10 @@ fn line_raised(
             if turned {
                 points.reverse();
             }
-            Raised { points, ..raised }
+            Raised {
+                points,
+                bridge: raised.bridge,
+            }
         }));
     }
     found.sort_by(|a, b| a.from().total_cmp(&b.from()));
@@ -493,8 +491,10 @@ fn built_lines(session: &Session) -> Vec<PlayerPathInput> {
     let paths = session.network().paths();
     let world = session.track_world();
     let input = |path: usize, points: Vec<WorldPoint>, over: &[usize]| {
-        let over: Vec<_> = over.iter().map(|path| &paths[*path]).collect();
-        let raised = line_raised(&points, &over, &world);
+        let network = session.network();
+        let raised = |path: &usize| (&paths[*path], network.raised(*path, &world));
+        let over: Vec<_> = over.iter().map(raised).collect();
+        let raised = line_raised(&points, &over);
         PlayerPathInput {
             path,
             grades: bridge::grades(&points, &raised, &world),
@@ -518,6 +518,67 @@ fn built_lines(session: &Session) -> Vec<PlayerPathInput> {
     lines
 }
 
+/// The track of other companies that stands on the map: what lies on the ground as pieces
+/// of saved track, which tells it from the player's, and what does not as paths of its
+/// own.
+fn others(session: &Session) -> (Vec<SavedPieceInput>, Vec<PlayerPathInput>) {
+    use engine::standing::Carrier;
+    let mut pieces = Vec::new();
+    let mut paths = Vec::new();
+    let railways = session.railways().map_or(&[][..], |all| &all.others);
+    for line in railways.iter().flat_map(|one| &one.lines) {
+        for raised in line.raised() {
+            let points: Vec<WorldPoint> = raised.points.iter().map(|point| point.at).collect();
+            let start = raised.from();
+            let along = |point: &RailPoint| RailPoint {
+                along: point.along - start,
+                ..*point
+            };
+            paths.push(PlayerPathInput {
+                path: OTHERS_TRACK + paths.len(),
+                points,
+                grades: Vec::new(),
+                raised: vec![Raised {
+                    bridge: raised.bridge,
+                    points: raised.points.iter().map(along).collect(),
+                }],
+            });
+        }
+        // Neighbours share their edge to the bit, which tells how a piece lies.
+        let points = line.points();
+        let edges: Vec<[WorldPoint; 2]> = (0..points.len())
+            .map(|index| {
+                let last = points.len() - 1;
+                let (a, b) = (
+                    points[index.saturating_sub(1)],
+                    points[(index + 1).min(last)],
+                );
+                let length = distance(a, b);
+                let side = [(a[1] - b[1]) / length, (b[0] - a[0]) / length];
+                [-OTHERS_HALF, OTHERS_HALF].map(|half| {
+                    [
+                        points[index][0] + side[0] * half,
+                        points[index][1] + side[1] * half,
+                    ]
+                })
+            })
+            .collect();
+        for (index, piece) in line.pieces().iter().enumerate() {
+            if piece.carrier == Carrier::Ground {
+                let ([a, b], [c, d]) = (edges[index], edges[index + 1]);
+                pieces.push(SavedPieceInput {
+                    slot: OTHERS_TRACK + pieces.len(),
+                    corners: [a, b, d, c],
+                });
+            }
+        }
+    }
+    (pieces, paths)
+}
+
+/// Half the width another company's track is drawn with on the ground.
+const OTHERS_HALF: f64 = 6.0;
+
 /// The scene input of a session: the world's terrain, the saved pieces'
 /// quads, the player's committed paths, and the running trains placed by
 /// the pose contract. A train whose path names a saved piece `saved` does
@@ -536,6 +597,9 @@ pub fn scene_input(session: &Session, saved: &SavedTrack) -> SceneInput {
 pub fn ground_input(session: &Session, saved: &SavedTrack) -> SceneInput {
     let grid = &session.world().terrain;
     let footprints = &session.track_site().footprints;
+    let (others_pieces, others_paths) = others(session);
+    let mut player_track = built_lines(session);
+    player_track.extend(others_paths);
     SceneInput {
         terrain: Some(TerrainInput {
             rows: grid.rows,
@@ -553,8 +617,9 @@ pub fn ground_input(session: &Session, saved: &SavedTrack) -> SceneInput {
                 slot: piece.slot,
                 corners: piece.corners,
             })
+            .chain(others_pieces)
             .collect(),
-        player_track: built_lines(session),
+        player_track,
         // The session holds what is built; a host adds its tool's draft.
         draft_track: Vec::new(),
         footprints: footprints

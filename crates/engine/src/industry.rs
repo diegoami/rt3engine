@@ -303,12 +303,12 @@ pub(crate) fn check_site(
     {
         return Err(in_the_way(name));
     }
-    let crossed = network.paths().iter().any(|path| {
-        path.windows(2)
-            .any(|pair| segment_crosses_polygon(pair[0], pair[1], &polygon))
-    });
-    if crossed {
+    let across = |a: WorldPoint, b: WorldPoint| segment_crosses_polygon(a, b, &polygon);
+    if network.crossed_on_the_surface(across).is_some() {
         return Err(in_the_way("track"));
+    }
+    if let Some(owner) = crate::track::crossed_owner(world, across) {
+        return Err(in_the_way(&format!("the track of {owner}")));
     }
     Ok(())
 }

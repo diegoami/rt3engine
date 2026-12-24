@@ -30,6 +30,8 @@ const ENGINE_ROW: f64 = 38.0;
 const CARS_ROW: f64 = 38.0;
 
 const TRACK: Rgb = [250, 244, 214];
+/// Another company's.
+const OTHERS: Rgb = [96, 72, 48];
 const MARK: Rgb = [250, 250, 246];
 const CHOSEN: Rgb = [196, 226, 150];
 
@@ -525,11 +527,13 @@ impl Chrome {
                 }
             }
         }
-        for track in &self.railway.track {
+        let own = self.railway.track.iter().map(|track| (track, TRACK));
+        let others = self.railway.others.iter().map(|track| (track, OTHERS));
+        for (track, colour) in others.chain(own) {
             for pair in track.windows(2) {
                 let [from, to] = [pair[0], pair[1]].map(|at| Chrome::on_map(map, ground, at));
-                line(frame, map, from, to, TRACK);
-                line(frame, map, (from.0, from.1 + 1), (to.0, to.1 + 1), TRACK);
+                line(frame, map, from, to, colour);
+                line(frame, map, (from.0, from.1 + 1), (to.0, to.1 + 1), colour);
             }
         }
         for station in &self.railway.stations {

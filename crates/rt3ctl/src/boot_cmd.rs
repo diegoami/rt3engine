@@ -548,8 +548,8 @@ pub(crate) fn start_session(
 /// freight on its trains in place of declared fares, with several trains, with
 /// the map's territories, with industry the company can own, with the
 /// original's market, with the map's news, choices and effects, with passengers, mail and
-/// troops, with bonds, shares and the player's own money, and with locomotives that differ in
-/// pull.
+/// troops, with bonds, shares and the player's own money, with locomotives that differ in
+/// pull, and with the railways that stand on the map.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct MapGame {
     pub costs: bool,
@@ -565,6 +565,7 @@ pub(crate) struct MapGame {
     pub express: bool,
     pub money: bool,
     pub pull: bool,
+    pub standing: bool,
 }
 
 /// Starts a session from a shipped map with no save (milestone 10, claim
@@ -591,6 +592,7 @@ pub(crate) fn start_map_session(
         express,
         money,
         pull,
+        standing,
     }: MapGame,
 ) -> Result<Session, StartFailure> {
     let file = FsPath::new(name).with_extension("gmp");
@@ -652,10 +654,23 @@ pub(crate) fn start_map_session(
         .then(|| load_market(root, bytes, &world.terrain))
         .transpose()
         .map_err(|error| StartFailure::Other(format!("{name}: {error}")))?;
+    let railways = standing
+        .then(|| {
+            let catalogue = RailwayCatalogue::read(root, &world.cargo)?;
+            let read = engine::standing::read(bytes, &catalogue);
+            read.ok_or("the railways that stand on it do not read".to_string())
+        })
+        .transpose()
+        .map_err(|error| StartFailure::Other(format!("{name}: {error}")))?;
+    let runs = railways.as_ref().is_some_and(|all| all.own.is_some());
     // In place of the cash every company was given: what this map's player has.
     let money = money
         .then(|| {
             let start = rt3_kit::money::read(bytes).map(engine::money::Opening::from);
+            let start = start.map(|start| engine::money::Opening {
+                railway: runs,
+                ..start
+            });
             start.ok_or_else(|| {
                 StartFailure::Other(format!("{name}: the map's players and money do not read"))
             })
@@ -714,6 +729,10 @@ pub(crate) fn start_map_session(
         .and_then(|session| {
             let objective = map_objective(bytes, &places);
             let session = session.with_places(places)?;
+            let session = match railways {
+                Some(railways) => session.with_railways(railways)?,
+                None => session,
+            };
             match (scenario, objective) {
                 (Some(scenario), _) => session.with_rules(scenario),
                 (None, Some(objective)) => session.with_objective(objective),
@@ -864,6 +883,57 @@ fn load_market(
         any_time: allowed.any_time,
         trees,
     })
+}
+
+/// The locomotives by the id a map's trains name them by, and the cargoes by number.
+struct RailwayCatalogue {
+    /// Vehicle id, catalogue name and price.
+    locomotives: Vec<(String, String, f64)>,
+    cargoes: Vec<String>,
+}
+
+impl RailwayCatalogue {
+    fn read(root: &FsPath, cargo: &[rt3_kit::typed::CargoType]) -> Result<Self, String> {
+        use rt3_kit::typed::{scan_family, CarType, Locomotive};
+        let dir = root.join("Data/EngineTypes");
+        let engines = scan_family(&dir, "lco", Locomotive::parse);
+        let cars = scan_family(&dir, "car", CarType::parse);
+        let failed = engines.failures.iter().chain(&cars.failures).next();
+        if let Some(failure) = failed {
+            return Err(format!("Data/EngineTypes: {}", failure.detail()));
+        }
+        let mut locomotives = Vec::new();
+        for (_, car) in &cars.records {
+            let engine = engines.records.iter().find(|(file, _)| {
+                car.flag == LOCOMOTIVE_KIND
+                    && file[..file.len() - 4].eq_ignore_ascii_case(&car.lco_name)
+            });
+            if let Some((file, engine)) = engine {
+                let name = file[..file.len() - 4].to_string();
+                locomotives.push((car.id_name.clone(), name, f64::from(engine.price())));
+            }
+        }
+        // The original numbers them in the order of their names.
+        let mut cargoes: Vec<String> = cargo.iter().map(|one| one.name.clone()).collect();
+        cargoes.sort_by_key(|name| name.to_ascii_lowercase());
+        Ok(RailwayCatalogue {
+            locomotives,
+            cargoes,
+        })
+    }
+}
+
+impl engine::standing::Catalogue for RailwayCatalogue {
+    fn locomotive(&self, id: &str) -> Option<(String, f64)> {
+        let mut known = self.locomotives.iter();
+        let found = known.find(|(own, ..)| own.eq_ignore_ascii_case(id));
+        found.map(|(_, name, price)| (name.clone(), *price))
+    }
+
+    fn cargo(&self, number: i32) -> Option<String> {
+        let index = usize::try_from(number).ok()?.checked_sub(1)?;
+        self.cargoes.get(index).cloned()
+    }
 }
 
 /// The cities a station of a map may serve: every record of the city

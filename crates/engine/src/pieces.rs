@@ -9,7 +9,9 @@
 //! exact and what is adapted is in `docs/evidence/locomotives-on-sale-v1.md`.
 
 use crate::bridge::{bridges, point_at, raised, vertex_distances, BridgeKind, Raised, PIECE};
+use crate::standing::{Carrier, Line};
 use crate::track::{distance, TrackWorld, WorldPoint};
+use std::sync::Arc;
 
 /// What a piece on level ground costs before anything is added.
 const PLAIN: f32 = 1_000.0;
@@ -87,10 +89,7 @@ impl Factors {
 
     fn on_a_bridge(&self, kind: BridgeKind) -> f32 {
         // The table's multiple of the track's price, the track in it.
-        let times = match kind {
-            BridgeKind::Wood => 5.0,
-            BridgeKind::Suspension => 20.0,
-        };
+        let times = kind.times_track();
         PLAIN + ((times - 1.0) * PLAIN * self.bridge as f32).trunc()
     }
 }
@@ -258,9 +257,24 @@ pub struct Rails {
     pub ends: Vec<f64>,
     laid: Laid,
     decks: Vec<(f64, f64, BridgeKind)>,
+    /// The line the path is, where it stood on the map: its rails lie as they did.
+    stood: Option<(Arc<Vec<Line>>, usize)>,
 }
 
 impl Rails {
+    /// Those of a line that stood on the map, as the path through `points` has it now.
+    pub fn standing(points: &[WorldPoint], lines: &Arc<Vec<Line>>, line: usize) -> Rails {
+        Rails {
+            ends: vertex_distances(points),
+            laid: Laid {
+                piece: PIECE,
+                rails: vec![0.0; 2],
+            },
+            decks: Vec::new(),
+            stood: Some((Arc::clone(lines), line)),
+        }
+    }
+
     /// Lays them. `joined` are the heights of other rails at the ends.
     pub fn over(points: &[WorldPoint], joined: [Option<f64>; 2], world: &dyn TrackWorld) -> Rails {
         let ends = vertex_distances(points);
@@ -274,6 +288,7 @@ impl Rails {
                 ends,
                 laid: flat,
                 decks: Vec::new(),
+                stood: None,
             };
         }
         let carried = raised(points, world);
@@ -284,11 +299,15 @@ impl Rails {
             laid: lay(length, &across, &carried, joined),
             decks: decks.collect(),
             ends,
+            stood: None,
         }
     }
 
     /// Their height at a distance along the path.
     pub fn height(&self, along: f64) -> f64 {
+        if let Some((lines, line)) = &self.stood {
+            return lines[*line].height_at(along);
+        }
         let Laid { piece, rails } = &self.laid;
         let at = (along / piece).clamp(0.0, (rails.len() - 1) as f64);
         let from = (at as usize).min(rails.len() - 2);
@@ -297,6 +316,12 @@ impl Rails {
 
     /// The bridge that carries them there.
     pub fn deck(&self, along: f64) -> Option<BridgeKind> {
+        if let Some((lines, line)) = &self.stood {
+            return match lines[*line].piece_at(along).carrier {
+                Carrier::Built(kind) => Some(kind),
+                _ => None,
+            };
+        }
         let mut decks = self.decks.iter();
         let deck = decks.find(|(from, to, _)| (*from..=*to).contains(&along));
         deck.map(|(_, _, kind)| *kind)

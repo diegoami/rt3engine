@@ -110,6 +110,10 @@ const EARTH_COLOUR: Rgb = [126, 112, 78];
 const PLANK_COLOUR: Rgb = [158, 116, 74];
 const POST_COLOUR: Rgb = [112, 80, 52];
 const STEEL_COLOUR: Rgb = [132, 74, 62];
+const PORTAL_COLOUR: Rgb = [168, 160, 148];
+/// A tunnel's portal: half the width of its opening, and how high it is.
+const PORTAL_HALF_WIDTH: f64 = 8.0;
+const PORTAL_HEIGHT: i64 = 24 * H;
 /// How much wider than the far line a bridge's is.
 const FAR_BRIDGE: f64 = 1.6;
 /// A declared deck's half width and its depth, in world units.
@@ -796,7 +800,7 @@ impl Layer<'_, '_, '_> {
     /// Draws the stretches of a line that are off the ground, each on its own
     /// legs. `own` says of a span, counted along the line, that a model stands
     /// for it.
-    fn raised(&mut self, look: &Look, detail: Detail, own: &dyn Fn(usize) -> bool) {
+    fn raised(&mut self, look: &Look, others: bool, detail: Detail, own: &dyn Fn(usize) -> bool) {
         let mut counted = 0;
         for one in &look.raised {
             let line: Vec<Ground> = one.points.iter().map(|[x, _, z]| units([*x, *z])).collect();
@@ -805,6 +809,10 @@ impl Layer<'_, '_, '_> {
             let parts = one.bridge.map_or_else(Vec::new, |kind| spans(kind, total));
             let first = counted;
             counted += parts.len();
+            if one.bridge == Some(BridgeKind::Tunnel) {
+                self.tunnel(&run, &one.points, detail);
+                continue;
+            }
             for leg in &run {
                 let heights = [leg.index, leg.index + 1].map(|point| one.points[point][1]);
                 self.surface.plane = Some(Plane {
@@ -846,7 +854,10 @@ impl Layer<'_, '_, '_> {
                 // may be part ramp and part deck.
                 let [low, high] = heights.map(|height| height as f64 / H as f64);
                 let grade = grade_band((high - low).abs() / leg.length);
-                let colour = mesh::grade_colour(grade);
+                let colour = match others {
+                    true => palette::SAVED_TRACK,
+                    false => mesh::grade_colour(grade),
+                };
                 self.raised_leg(leg, one.bridge, colour, look.draft, detail);
             }
             self.surface.plane = None;
@@ -859,6 +870,53 @@ impl Layer<'_, '_, '_> {
                     self.support(&run, kind, *span, level, look.draft);
                 }
             }
+        }
+    }
+
+    /// A tunnel: a portal of stone at either end, and from further off dashes on the ground
+    /// over it, so that its line can be followed. The declared shape: nothing of the
+    /// original's is drawn for it.
+    fn tunnel(&mut self, run: &[Leg], points: &[[i64; 3]], detail: Detail) {
+        if detail != Detail::Rails {
+            let (length, spacing) = self.dashes();
+            for leg in run {
+                let pixel = self.surface.pixel(self.camera, leg, leg.along);
+                let half = FAR_LINE_PIXELS / 2.0 * pixel;
+                if !self.surface.shows(&[leg.from, leg.to], 2.0 * half) {
+                    continue;
+                }
+                for (_, low, high) in repeats(leg, 0.0, length, spacing) {
+                    self.lay(&plank(leg, low, high, half), FAR_LINE, FAR_CASING_COLOUR);
+                }
+            }
+        }
+        let (Some(first), Some(last)) = (run.first(), run.last()) else {
+            return;
+        };
+        let ends = [
+            (first.from, first.along, points[0][1]),
+            (last.to, last.along, points[points.len() - 1][1]),
+        ];
+        for (at, along, level) in ends {
+            if !self.surface.shows(&[at], 4.0 * PORTAL_HALF_WIDTH) {
+                continue;
+            }
+            let block = |from: f64, to: f64| {
+                [(-2.0, from), (2.0, from), (2.0, to), (-2.0, to)]
+                    .map(|(ahead, aside)| plus(plus(at, along, ahead), normal(along), aside))
+            };
+            let (inner, outer) = (PORTAL_HALF_WIDTH, PORTAL_HALF_WIDTH + 4.0);
+            let foot = level - 8 * H;
+            for (from, to) in [(-outer, -inner), (inner, outer)] {
+                let side = block(from, to);
+                self.block(side, [level + PORTAL_HEIGHT; 4], [foot; 4], PORTAL_COLOUR);
+            }
+            self.block(
+                block(-outer, outer),
+                [level + PORTAL_HEIGHT + 6 * H; 4],
+                [level + PORTAL_HEIGHT; 4],
+                PORTAL_COLOUR,
+            );
         }
     }
 
@@ -1035,9 +1093,17 @@ impl Layer<'_, '_, '_> {
                 self.block(square, [top; 4], [foot; 4], tone(colour));
             }
         };
-        if kind == BridgeKind::Wood {
-            posts(span.from, 5.0, 1.5, level - DECK_DEPTH, POST_COLOUR);
-            posts(span.to, 5.0, 1.5, level - DECK_DEPTH, POST_COLOUR);
+        let post = match kind {
+            BridgeKind::Suspension => None,
+            BridgeKind::Wood => Some((1.5, POST_COLOUR)),
+            BridgeKind::Steel => Some((1.5, STEEL_COLOUR)),
+            BridgeKind::Stone | BridgeKind::Overpass | BridgeKind::Tunnel => {
+                Some((3.0, PORTAL_COLOUR))
+            }
+        };
+        if let Some((half, colour)) = post {
+            posts(span.from, 5.0, half, level - DECK_DEPTH, colour);
+            posts(span.to, 5.0, half, level - DECK_DEPTH, colour);
             return;
         }
         let middle = (span.from + span.to) / 2.0;
@@ -1291,6 +1357,7 @@ pub(crate) fn draw(
                     draft: *draft,
                     raised: raised.clone(),
                 };
+                let others = *path >= client_core::scene::OTHERS_TRACK;
                 if !raised.is_empty() {
                     let detail = match (close, built) {
                         (true, _) => Detail::Rails,
@@ -1300,9 +1367,9 @@ pub(crate) fn draw(
                     let modelled = |span: usize| {
                         !draft && modelled.contains(&Beside::Bridge { path: *path, span })
                     };
-                    layer.raised(&look, detail, &modelled);
+                    layer.raised(&look, others, detail, &modelled);
                 }
-                if !built && !draft {
+                if !built && !draft || others {
                     continue;
                 }
                 if close {

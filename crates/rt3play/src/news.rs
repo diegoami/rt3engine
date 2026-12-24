@@ -14,7 +14,8 @@ use rt3_kit::events::text::{self, Form, Part};
 
 use crate::skin::Skin;
 
-/// Declared: a session's company and its player have no names of their own yet.
+/// Declared: a session's company has no name of its own, but for one that was taken over
+/// with its railway, and its player has none yet.
 const COMPANY: &str = "Your Railroad";
 const PLAYER: &str = "The Chairman";
 const UNKNOWN: &str = "(not known)";
@@ -176,7 +177,10 @@ fn written(
         };
         let now = values.next().flatten();
         let name = match measure {
-            Measure::Name(Owner::Company) => COMPANY.to_string(),
+            Measure::Name(Owner::Company) => {
+                let own = session.railways().and_then(|all| all.own.as_ref());
+                own.map_or_else(|| COMPANY.to_string(), |own| own.name.clone())
+            }
             Measure::Name(Owner::Player) => PLAYER.to_string(),
             Measure::Name(Owner::Territory) => {
                 let map = session.territories();

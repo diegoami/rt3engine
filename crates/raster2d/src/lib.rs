@@ -596,12 +596,20 @@ fn draw_item(frame: &mut Frame, camera: &Camera, rules: DrawRules, item: &Item) 
             }
         }
         Item::PlayerTrack {
+            path,
             centre,
             band,
             grades,
             raised,
             ..
         } => {
+            // Another company's is of the colour of its pieces on the ground.
+            let others = *path >= client_core::scene::OTHERS_TRACK;
+            let plain = if others {
+                palette::SAVED_TRACK
+            } else {
+                palette::PLAYER_TRACK
+            };
             // Declared style: a hatched band under a centre line; the line
             // alone at Z0. A path with grades draws each segment in its
             // grade band: colour and, as a second channel, the hatch (a
@@ -616,7 +624,7 @@ fn draw_item(frame: &mut Frame, camera: &Camera, rules: DrawRules, item: &Item) 
                             });
                         }
                         None => fill_quad(frame, project4(quad), &|x: i64, y: i64| {
-                            ((x - y).rem_euclid(6) < 2).then_some(palette::PLAYER_TRACK)
+                            ((x - y).rem_euclid(6) < 2).then_some(plain)
                         }),
                     }
                 }
@@ -628,7 +636,7 @@ fn draw_item(frame: &mut Frame, camera: &Camera, rules: DrawRules, item: &Item) 
                 }
             } else {
                 for pair in points.windows(2) {
-                    line(frame, pair[0], pair[1], palette::PLAYER_TRACK, &|_| true);
+                    line(frame, pair[0], pair[1], plain, &|_| true);
                 }
             }
             // A bridge has a pale casing, and on it the band of a level deck.
@@ -636,9 +644,17 @@ fn draw_item(frame: &mut Frame, camera: &Camera, rules: DrawRules, item: &Item) 
                 let deck: Vec<FixedPoint> =
                     bridge.points.iter().map(|[x, _, z]| [*x, *z]).collect();
                 casing(frame, camera, &deck);
-                let colour = grade_style(GradeBand::Green).0;
+                let colour = if others {
+                    plain
+                } else {
+                    grade_style(GradeBand::Green).0
+                };
+                // A tunnel is dashed.
+                let tunnel = bridge.bridge == Some(client_core::scene::BridgeKind::Tunnel);
                 for pair in project(&deck).windows(2) {
-                    line(frame, pair[0], pair[1], colour, &|_| true);
+                    line(frame, pair[0], pair[1], colour, &|step| {
+                        !tunnel || step % 8 < 4
+                    });
                 }
             }
         }

@@ -87,8 +87,8 @@ its name and all among the loads. *Go West!* keeps version 4.
 not joined; the pane lists each line with a lamp; the briefing says what each medal
 takes and which cannot be won.
 
-**What still differs from the original in these scenarios:** track, stations and
-companies the map starts with are not there; some effects of events have nothing to act on
+**What still differs from the original in these scenarios:** other
+companies' railways stand and do nothing ([standing-railways-v1.md](standing-railways-v1.md)); some effects of events have nothing to act on
 ([which](scenario-effects-v1.md#not-applied-and-why)); there is no rival.
 
 ## What can be judged

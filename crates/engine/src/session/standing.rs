@@ -1,0 +1,224 @@
+//! The railway a game starts with (#420, `docs/evidence/standing-railways-v1.md`): the
+//! company's own is put on the network, with its stations, trains, industry and what they
+//! stand at in its books; the others' are kept to be drawn and to be in the way.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use super::fleet::Fleet;
+use super::{BuiltStation, Session, BUILT_STATION_BASE};
+use crate::freight::CELL_UNITS;
+use crate::standing::{Count, LeftOut, Line, Railway, Railways, Service};
+use crate::track::{distance, WorldPoint, STATION_CATCHMENT};
+
+/// Declared: how much further than a small station a medium and a large one reach for the
+/// towns they serve, as the cells they sell from do (`0x0047f320`: 1.25, 2 and 3).
+const REACHES: [f64; 3] = [1.0, 1.6, 2.4];
+
+/// A railway that is another company's, at a place.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OthersTrack<'a> {
+    pub owner: &'a Railway,
+    /// How far from the place its line is, in world units.
+    pub away: f64,
+}
+
+/// The nearest line of another company's to a place, if one is within `reach`.
+pub fn others_track(others: &[Railway], at: WorldPoint, reach: f64) -> Option<OthersTrack<'_>> {
+    let away = |line: &Line| {
+        let legs = line.points().windows(2);
+        legs.map(|leg| distance(crate::track::nearest_on_segment(at, leg[0], leg[1]), at))
+            .fold(f64::INFINITY, f64::min)
+    };
+    others
+        .iter()
+        .flat_map(|owner| owner.lines.iter().map(move |line| (owner, line)))
+        .map(|(owner, line)| OthersTrack {
+            owner,
+            away: away(line),
+        })
+        .filter(|one| one.away <= reach)
+        .min_by(|a, b| a.away.total_cmp(&b.away))
+}
+
+impl Session {
+    /// Gives the game what stands on its map, a boot input: in a game with several trains
+    /// and the map's freight, after its places and its site and before any order, or
+    /// `None`. The company's own railway is its own from the first day.
+    pub fn with_railways(mut self, standing: Railways) -> Option<Session> {
+        if self.fleet.is_none() || self.carriage.is_none() {
+            return None;
+        }
+        if !self.orders.is_empty() || self.tick != 0 || self.standing.is_some() {
+            return None;
+        }
+        if standing.is_empty() {
+            return Some(self);
+        }
+        self.standing = Some(Arc::new(standing));
+        self.boot_digest.take();
+        self.outcome = super::Outcome::Pending;
+        self.start_rules();
+        Some(self)
+    }
+
+    /// What stood on the map as the game began.
+    pub fn railways(&self) -> Option<&Railways> {
+        self.standing.as_deref()
+    }
+
+    /// The railway the company started with.
+    pub(super) fn own_standing(&self) -> Option<&Railway> {
+        self.standing.as_deref()?.own.as_ref()
+    }
+
+    /// What of the railway the company started with is left out or taken otherwise, and how
+    /// much of it.
+    pub fn not_taken_over(&self) -> BTreeMap<LeftOut, usize> {
+        let mut left = self
+            .railways()
+            .map_or_else(BTreeMap::new, |standing| standing.left_out.clone());
+        let trains = self.own_standing().map_or(&[][..], |own| &own.trains);
+        let idle = trains.iter().filter(|train| train.stops.is_empty()).count();
+        let found = [
+            (LeftOut::TrainWithoutStops, idle),
+            (LeftOut::TrainWithoutWay, self.without_way),
+            (LeftOut::UnknownIndustry, self.without_works),
+        ];
+        left.extend(found.into_iter().filter(|(_, count)| *count > 0));
+        left
+    }
+
+    /// Whether a station stood as the game began. No undo takes one away.
+    pub fn stood(&self, station: usize) -> bool {
+        let count = self.own_standing().map_or(0, |own| own.stations().count());
+        (BUILT_STATION_BASE..BUILT_STATION_BASE + count).contains(&station)
+    }
+
+    /// The paths that were built, without those that stood as the game began.
+    pub(super) fn built_paths(&self) -> &[Vec<WorldPoint>] {
+        let stood = self.network.standing_lines().map_or(0, |lines| lines.len());
+        &self.network.paths()[stood..]
+    }
+
+    /// The pieces of the railway the company started with, by kind: all, or those whose
+    /// middle lies in a territory.
+    pub fn standing_count(&self, territory: Option<i32>) -> Count {
+        let mut count = Count::default();
+        let Some(own) = self.own_standing() else {
+            return count;
+        };
+        let map = self.territories();
+        for (piece, middle) in own.lines.iter().flat_map(Line::whole_pieces) {
+            let within = territory.is_none_or(|territory| {
+                map.and_then(|map| map.counted_at(middle)) == Some(territory)
+            });
+            if within {
+                count.take(piece);
+            }
+        }
+        count
+    }
+
+    /// Whether the company has electric track.
+    pub fn has_wire(&self) -> bool {
+        let lines = self.network.standing_lines();
+        lines.is_some_and(|lines| {
+            let mut pieces = lines.iter().flat_map(|line| line.pieces());
+            pieces.any(|piece| piece.electric)
+        })
+    }
+
+    /// The nearest line of another company's to a place, if one is within `reach`.
+    pub fn others_track(&self, at: WorldPoint, reach: f64) -> Option<OthersTrack<'_>> {
+        others_track(&self.railways()?.others, at, reach)
+    }
+
+    /// Where the service towers and maintenance sheds stand on the company's track. A train
+    /// that is low stops at them as at a station.
+    pub(super) fn service_places(&self) -> Vec<WorldPoint> {
+        let buildings = self.own_standing().map_or(&[][..], |own| &own.buildings);
+        let serve = |service| matches!(service, Service::Tower | Service::Shed);
+        let places = buildings.iter().filter(|one| serve(one.service));
+        places.filter_map(|one| Some(one.on?.1)).collect()
+    }
+
+    /// Puts the company's railway where it stood before the first order. The events of the
+    /// scenario's start find it there.
+    pub(super) fn stand_railway(&mut self) {
+        let Some(standing) = self.standing.clone() else {
+            return;
+        };
+        self.live_site = self.site.clone();
+        self.stations.clear();
+        self.player_train_id = 0;
+        self.fleet = self.fleet.take().map(|fleet| Fleet::of(fleet.version()));
+        if let Some(own) = &standing.own {
+            self.stand_own(own);
+        }
+        self.count_track();
+    }
+
+    fn stand_own(&mut self, own: &Railway) {
+        // The ids of the stations, by their place among the buildings; the towers and
+        // sheds have none.
+        let mut ids = Vec::with_capacity(own.buildings.len());
+        let mut stands = Vec::new();
+        for one in &own.buildings {
+            let Some((line, at)) = one.on else {
+                ids.push(None);
+                continue;
+            };
+            let id = BUILT_STATION_BASE + stands.len();
+            let is_station = matches!(one.service, Service::Station(_));
+            if is_station {
+                stands.push((id, line, at));
+            }
+            ids.push(is_station.then_some(id));
+        }
+        self.network = crate::track::Network::standing(own.lines.clone(), &stands);
+        for (one, id) in own.buildings.iter().zip(&ids) {
+            let (&Some(id), Service::Station(size)) = (id, one.service) else {
+                continue;
+            };
+            let size = size.min(2);
+            let serves = self.served_from(one.at, STATION_CATCHMENT * REACHES[size]);
+            let footprints = self.live_site.footprints.iter_mut();
+            for footprint in footprints.filter(|print| print.slot == one.slot) {
+                footprint.slot = id;
+            }
+            self.stations.push(BuiltStation {
+                id,
+                at: one.at,
+                heading: one.heading,
+                label: one.name.clone(),
+                serves,
+                size,
+            });
+            if let Some(carriage) = &mut self.carriage {
+                carriage.open_station(self.tick, (id, size), one.at, one.built);
+            }
+        }
+        self.without_works = self.own_works(&own.works);
+        self.without_way = self.put_trains(&own.trains, &ids);
+    }
+
+    /// Gives the company the industry the map has for it; how many are not among the map's.
+    fn own_works(&mut self, works: &[(WorldPoint, f64)]) -> usize {
+        let mut lost = 0;
+        for (at, paid) in works {
+            let found = self.freight().and_then(|freight| {
+                let map = freight.map();
+                map.buildings.iter().position(|placed| {
+                    let there = [placed.x * CELL_UNITS, placed.z * CELL_UNITS];
+                    map.kinds[placed.kind].industry && distance(there, *at) < 1.0
+                })
+            });
+            match found.filter(|_| self.industry.is_some()) {
+                Some(works) => self.take_over(works, *paid),
+                None => lost += 1,
+            }
+        }
+        lost
+    }
+}

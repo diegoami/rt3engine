@@ -327,7 +327,8 @@ impl<'a> Process<'a> {
 
     fn stops(&self) -> Vec<usize> {
         let railway = self.window.host.railway();
-        railway.stations.iter().map(|station| station.id).collect()
+        let joined = railway.stations.iter().filter(|station| station.joined);
+        joined.map(|station| station.id).collect()
     }
 }
 
@@ -626,13 +627,19 @@ fn canada() -> Option<Vec<(Held, Held)>> {
     assert_eq!((opened.orders, opened.tick), (0, 0));
     assert_eq!(game.open(), ["briefing"]);
     game.control("start", Control::Start);
+    // First the player is told of the railway they take over (#420).
+    assert_eq!(news_kind(&game.window).as_deref(), Some("newspaper"));
+    let first = game.window.chrome.news_words().join(" ");
+    assert!(first.contains("18 miles of track"), "{first}");
+    game.control("read-what-is-taken-over", Control::CloseNews);
     assert!(game.open().is_empty(), "{:?}", game.open());
     game.control("money", Control::Bank(BankPage::Company));
     game.control("bonds", Control::TurnTo(BankPage::Bonds));
     game.control("ask-for-a-loan", Control::AskDeal(Deal::IssueBond));
     assert_eq!(game.open(), ["bonds", "question of money"]);
     let lines = game.window.host.railway().deal.expect("asked").lines;
-    assert!(lines[2].contains("credit goes from 6 to 2"), "{lines:?}");
+    // The map founded the company in 1830: it is no young one, and has earned nothing.
+    assert!(lines[2].contains("credit goes from 10 to 1"), "{lines:?}");
     game.control("borrow", Control::MakeDeal);
     game.control("close-the-bank", Control::CloseBank);
     game.control("station-tool", Control::Tool(Tool::Station));
@@ -674,6 +681,8 @@ fn canada() -> Option<Vec<(Held, Held)>> {
     game.control("locomotive", Control::Engine(duke));
     game.control("buy-train", Control::Buy);
     let stops = game.stops();
+    // The route goes to the station that stood at Montreal.
+    assert_eq!(stops.len(), 2);
     game.control("first-stop", Control::AddStop(stops[0]));
     game.control("second-stop", Control::AddStop(stops[1]));
     game.control("cargo", Control::Cargo);

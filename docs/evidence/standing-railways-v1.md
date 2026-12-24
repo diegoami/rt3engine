@@ -1,0 +1,153 @@
+# The railways maps start with (v1)
+
+2026-12-23 · [#420](https://github.com/diegoami/rt3engine/issues/420). Implemented as
+`rt3_kit::standing` (the records), `engine::standing` (what the engine takes over) and
+`engine::session` (`standing.rs`: how it is seated in a game).
+
+Claim levels: **corroborated** where two independent records agree, **inferred** where the
+code reads so and nothing contradicts it, **unknown** where neither helps. Addresses are of the
+executable, base `0x00400000`. **No original game was run.** What the engine does instead is
+under [*Declared*](#declared).
+
+## What stands on which map
+
+All 41 shipped maps of version 9701 were read. On nine something stands. **Nobody owns
+an industry on any map**, and no company with a railway has bonds.
+
+| Map, start | Company | Track: pieces | Off the ground | Stations, other buildings | Trains | Cash |
+| --- | --- | --- | --- | --- | --- | ---: |
+| *Japan Trembles*, 1964 | **the player's**, Honshu Fire | 1,296, all electric; 138 double | 158 steel bridge, 155 tunnel | 7, 10 | 2 electric | $3.34M |
+| | Niigata Blue | 237, all double and electric | 21 tunnel | 3, 3 | 2 | |
+| *Poland*, 1993 | **the player's**, Polish National Railway | 1,666; 204 double | 22 steel, 47 wood | 6, 8 | 3 steam, of 1973 | $0.47M |
+| *War Effort*, 1941 | **the player's**, Gateway Eastern | 6,269, all electric; 965 double | 100 steel, 31 stone, 79 wood, 394 tunnel, 3 overpass | 26, 37 | 2, without stops | $59.7M |
+| | USRA Depot Yards | none | | none | 3 | |
+| *Eastern Canada*, 1893 | **the player's**, Northernlights Railroad | 36, all double | | 1, 0 | none | $0.90M |
+| *Rhodes Unfinished*, 1902 | **the player's**, Trans-African Railway | 75 | | 1, 0 | none | $0.70M |
+| *Greenland Growing*, 2050, not offered | **the player's** | 5,626 | 539 steel, 88 suspension, 14 overpass | 15, 39 | 1, without cars | $161M |
+| *Southern Pacific*, 1862, not judged | **the player's** | 5 | | 1, 0 | none | |
+| | five others | 223 to 640 each | | | none | |
+| *East Coast, USA*, 1830 | Atlantic & Southern | 312 | 20 wood | 3, 1 | 2 | |
+| | Roanoke Railroad | 243 | 11 wood | 3, 1 | 2 | |
+| *Dutchlantis*, 2025 | two that were wound up | 22 and 28 | all tunnel | none | none | |
+
+The two of *Dutchlantis* are wound up, and what they built stands. Two of *War Effort* are too, and nothing of theirs does. Other maps
+have companies with money alone, and *State of Germany* three of them to choose from.
+
+**Who owns what** is **corroborated**: the merger of two companies (`0x00427e20`) moves the
+word `+0x22e` of a piece of track, `+0x276` of a building and `+0x51` of a train to the other
+company, and the pieces of each owner are as many as its own record says ([speeds-and-lines-v1.md](speeds-and-lines-v1.md)). What
+the trains of a company cost adds up to the ledger's line for them, to the dollar.
+
+## What the original does with it as a game begins
+
+| What | Level | Where |
+| --- | --- | --- |
+| **The player takes the company over as it is.** The first player's record names it (`+0x1dd`), and the game's own (`+0x21`) is set to that. Without one the player founds a company. There is no question and nothing is wound up | inferred | `0x00437220`, `0x004377a0` |
+| A sandbox keeps the map's company where there is one | inferred | `0x0047d440` |
+| The ledger's sums since the founding start at nothing; its yearly columns stay | inferred | `0x00438080`, `0x004241c0` |
+| A year of founding after the start is set to the start | inferred | `0x004268e0` |
+| The editor has a command that clears a ledger. Some maps were saved without it | inferred | `0x00424180`, called at `0x00466b34` |
+| A stop holds a choice for each of eight cars, the least and the most cars, one choice for all, and whether it is a point on the way alone | inferred | `0x004ac6d0`, `0x0041e260` |
+| Double track has its own rails for each direction | inferred | `0x0048a620`, `0x0048a660`, `0x004afeb0` |
+| A double piece counts twice for miles, one in between once | inferred | `0x0042a250` |
+| The track of a company that was wound up can be bought: half of what its track and industry are worth | inferred; not built | `0x004ec640` |
+| What a rival without a chairman does with its trains | unknown | |
+
+**Overhead** ([money-and-shares-v1.md](money-and-shares-v1.md)) is **corroborated** by *Poland*'s own ledger of three
+years: $1.060M, $0.943M and $0.817M by the formula, where the ledger has $1.062M, $0.944M and $0.819M.
+
+## In the engine
+
+New games of maps judged by their own rules have `boot.standing: 1`. A game without that field, *Go West!* and
+every map where nothing stands keep their digests.
+
+- **Lines.** Pieces are joined by the links in their records. Where three meet, the two that run straightest are one line and
+  the third branches off it, as if the player had laid it so. Every point is where the map has it, to the bit, but for what is under [*sizes*](#what-is-not-taken-over).
+- **Structures** stand whether or not the player can build them yet: steel and stone bridges, tunnels, overpasses, double and electric track. Trains
+  slow on them by the original's factors. No station and no branch goes on a ramp, bridge or tunnel; a building may stand over a tunnel.
+- **Double track:** trains that meet on it pass each other.
+- **Electric track:** electric locomotives are sold to a company that has a wire, and go only where it runs all the way
+  (`NoElectricTrack`). Track the player lays has none.
+- **Stations** have their size, serve towns, and hold goods from the first day. Towers and sheds fill up trains that pass.
+- **Trains** stand where they stood, with their age and what is left of water, sand and oil, their stops and what each is told to take on.
+- **Books:** cash, shares, balances, finished years, salary and overhead are the map's. Track, stations and trains are worth what the map says, and cost upkeep.
+- **Undo** never reaches it: `RemoveLastBuild` ends at the first thing built in the game. All else is as with what the player builds: join, branch,
+  build a station on it, send trains elsewhere, retire them.
+- **Counting:** miles, pieces by kind and territory, joined towns and joined territories include it.
+- **Other companies' railways** are kept and drawn, and do nothing. The player's track may cross one, and neither join it nor run along it
+  within 12 units (`OthersTrack`); no station goes on it (`OverlapsOthersTrack`). Nothing of theirs is counted.
+
+**In the window** the first card says what is taken over and what stands beside it. The pointer on track says what it is and
+whose. Others' track is brown, on the map in the corner too. Bridges of steel and stone have the original's
+models. A tunnel is two plain portals, with dashes over the hill between them.
+
+## What is not taken over
+
+The session counts it (`Session::not_taken_over`), the command line reports it as `not_as_on_the_map`, and the first card says what of it a player would miss.
+
+| What | How much |
+| --- | --- |
+| A place where two lines lie over each other without a link, moved so that they stay apart | 10 in *Japan Trembles*, by 1/32 of a unit. By links that do not quite meet, the furthest is 0.49 units in *War Effort* and 0.28 in *Greenland Growing*; nothing moves on the other maps |
+| Trains without stops: taken over, with four cars, and wait | 2 in *War Effort* |
+| Stations that serve no town | 5 of 26 in *War Effort*: three depots, Harrisburg and Richmond. Taken over; not in the session's count |
+| Other companies' trains: read, and neither drawn nor run | 2 in *Japan Trembles*, 4 in *East Coast, USA*, 3 in *War Effort* |
+| Track of wound-up companies, which the original sells | 50 pieces in *Dutchlantis* |
+
+Choices for each car, stops without a station, unknown locomotives, joints with another's track and stations off the track are counted too. The five
+offered or played maps above with a railway for the player have none.
+
+## Declared
+
+- **The running year begins with no income and no cost.** *Japan Trembles* was saved with $104.3M in and $88.3M out in the running
+  year, which are the editor's. By the formula they would charge some $24.7M of overhead in 1965.
+- **The year of founding is the map's**, as the original reads: 1830 for *Eastern Canada* and 1832 for *Rhodes Unfinished*. So the company is an old one that has earned nothing: its credit is 10 without debt and
+  falls to 1 with the first bond, where a company as young as the game had 6 and 2. The player pays less for the first bond, and gets no second until it earns.
+- Trains start from rest. One that stood between stops goes on to its next one.
+- A station reaches for towns by its size, small, medium or large: 1, 1.6 and 2.4 times as far as one that the player builds.
+- Double track is drawn as single, and wires are not drawn. The start card counts miles of line; a goal counts double track twice, as the original does.
+- Portals, dashes, overpasses and the ends of steel and stone bridges are the engine's own simple shapes. The steel bridge's faces are drawn
+  from both sides, since its model has them on the outside alone.
+- Mean speeds since the founding count from the start of the game.
+- Nothing is bulldozed: neither the player's old track nor another's.
+- The effects *destroy track*, *earthquake* and *track pieces that may be built* are still not applied.
+
+## What *War Effort* still lacks
+
+It is **not offered**. Its railway now stands, with 21 towns joined. To play it as it is meant takes:
+
+- its goods: each building gives a fixed number of loads once, a mode of its own;
+- trains that take what a stop asks for, whatever it is worth. Its medals ask for ammunition, weapons, diesel, meat, clothing and cheese at one port;
+- its bars, all at once: no building of track, stations, trains or industry, and no money;
+- a way for the player to use its two trains, which have no stops, and to get more, if the original gives any (unknown);
+- the depots' company, with three trains and no track.
+
+## Times
+
+Opening a game took as long as before, the mean of three, before and now: *War Effort* 0.70 and 0.74 s, *Japan Trembles* 0.61 and 0.64,
+*Poland* 0.86 and 0.85, *Southern Pacific* 1.72 and 1.84, *Italy* 0.82 and 0.85. A first picture takes up to 32 ms (*War Effort*, whole map), the next ones 2 ms, and the first of a new month up to 28 ms (*Southern Pacific*).
+
+## In the real program
+
+Replayed by `tools/x11-journey.py` with pointer events alone, 2026-12-24, every check passed. *Eastern Canada* begins with the card of what is taken over
+and sends its train to the station that stood at Montreal. Nothing ran on Windows.
+
+| Program | Journey | Checks |
+| --- | --- | ---: |
+| Linux | *Eastern Canada*, 800 × 600 | 69 of 69 |
+| `rt3play.exe`, Wine 9 | *Eastern Canada*, 800 × 600 | 69 of 69 |
+| Linux | *Go West!* with costs, 800 × 600 | 53 of 53 |
+| `rt3play.exe`, Wine 9 | *Go West!* sandbox, 1280 × 960 | 43 of 43 |
+
+Private: the plans, captures and programs are in `rt3drive:rt3engine/evidence/ui-standing-2026-12-24-01/`.
+
+## Checks and commands
+
+`crates/rt3-kit/src/standing.rs` and `crates/engine/src/standing.rs` (the records and the lines), `crates/engine/tests/standing.rs` (a made-up railway for each rule,
+with replay), `crates/client-core/tests/session_scene.rs` and `crates/raster3d/tests/track.rs` (drawing), `crates/rt3play/tests/window_standing.rs` (by mouse at
+800 × 600), `crates/rt3ctl/tests/standing_railways.rs` (the maps, and a pair saved and resumed), `crates/rt3ctl/tests/playthrough_eastern_canada.rs`
+(two games of the version before with their digests). What a script reached is in [scenario-plays-v1.md](scenario-plays-v1.md).
+
+```sh
+cargo run --release -p rt3-kit --example standing_railways -- "$RT3_HOME"/maps/*.gmp
+cargo run --release -p rt3ctl --example standing_start -- "$RT3_HOME" 3 "Japan Trembles" Poland "War Effort"
+```

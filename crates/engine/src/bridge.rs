@@ -46,19 +46,50 @@ pub const STEEPEST_RAMP: f64 = 8.75 / PIECE;
 /// How far apart the heights of a ramp are taken, at most.
 const RAMP_STEP: f64 = 15.0;
 
-/// What carries a bridge.
+/// What carries track off the ground. The player builds the first two; the others stand
+/// on some maps as a game begins ([`crate::standing`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum BridgeKind {
     Wood,
     Suspension,
+    Steel,
+    Stone,
+    /// Over other track.
+    Overpass,
+    /// Under the ground.
+    Tunnel,
 }
 
 impl BridgeKind {
     /// How far over the water the deck lies at least, as the original has it.
     pub fn clearance(self) -> f64 {
         match self {
-            BridgeKind::Wood => 40.0,
+            BridgeKind::Wood | BridgeKind::Steel => 40.0,
+            BridgeKind::Stone => 50.0,
             BridgeKind::Suspension => 120.0,
+            BridgeKind::Overpass => 31.0,
+            BridgeKind::Tunnel => 0.0,
+        }
+    }
+
+    /// What it leaves of a train's speed (`0x005f3a50`).
+    pub fn leaves(self) -> f64 {
+        match self {
+            BridgeKind::Wood => 0.5,
+            BridgeKind::Steel => 0.75,
+            BridgeKind::Suspension => 0.9,
+            BridgeKind::Stone | BridgeKind::Overpass | BridgeKind::Tunnel => 1.0,
+        }
+    }
+
+    /// What a piece of it costs, in prices of plain track (`0x00621a34`, `0x0048abf0`).
+    pub fn times_track(self) -> f32 {
+        match self {
+            BridgeKind::Wood | BridgeKind::Overpass => 5.0,
+            BridgeKind::Steel => 10.0,
+            BridgeKind::Stone => 15.0,
+            BridgeKind::Suspension => 20.0,
+            BridgeKind::Tunnel => 25.0,
         }
     }
 
@@ -67,9 +98,9 @@ impl BridgeKind {
     pub(crate) fn pieces(self, length: f64) -> usize {
         let pairs = (length / (2.0 * PIECE)).ceil().max(1.0) as usize;
         match self {
-            BridgeKind::Wood => (WOOD_SPAN * pairs).max(4),
             // An end of ten pieces at least on either side.
             BridgeKind::Suspension => (2 * pairs).max(2 * SUSPENSION_SPAN),
+            _ => (WOOD_SPAN * pairs).max(4),
         }
     }
 }

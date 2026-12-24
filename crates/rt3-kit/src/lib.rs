@@ -60,6 +60,7 @@ pub mod recipes;
 pub mod render;
 pub mod save;
 pub mod sparse;
+pub mod standing;
 pub mod terrain;
 pub mod territories;
 pub mod three_dp;

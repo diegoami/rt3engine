@@ -241,6 +241,28 @@ impl Finance {
         }
     }
 
+    /// The company of a map as a new game takes it over with its railway: its books as they
+    /// stand, with the finished years, what the board pays and the salary. What it took in
+    /// and spent since the founding starts at nothing, as the original has it
+    /// (`0x004241c0`), and it keeps its year of founding if that is no later than the
+    /// scenario's first (`0x004268e0`).
+    ///
+    /// Declared: what the running year has of income and costs starts at nothing too. The
+    /// makers of the maps gave a company its money and took it away through those lines,
+    /// $104,300,000 and $88,343,349 in *Japan Trembles*, and the original as it reads
+    /// keeps them, which makes the next year's overhead $24,000,000 there.
+    pub fn taken_over_running(&self, year: u16, minutes: i32) -> Finance {
+        let mut finance = self.clone();
+        for line in Line::ExpressRevenue as usize..=Line::MiscCosts as usize {
+            finance.ledger[line][0] = 0.0;
+            finance.lifetime[line] = 0.0;
+        }
+        finance.founded_year = self.founded_year.min(year);
+        finance.founded_minutes = self.founded_minutes.min(minutes);
+        finance.dividends_paid = 0.0;
+        finance
+    }
+
     /// Writes an amount to a line of this year, as income or, below zero, as a cost.
     /// The cash is the caller's.
     pub fn note(&mut self, line: Line, amount: f64) {

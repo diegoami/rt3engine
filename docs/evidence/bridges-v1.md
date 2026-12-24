@@ -52,8 +52,8 @@ water and costs what track costs, as it did. Both kinds of digest are pinned.
 | a bridge may bend; a span that bends more than 4 units from a model is drawn as the declared shape | straight, piece by piece |
 | trains keep their speed | wood 0.5, suspension 0.9 of it |
 
-No station stands on a deck or a ramp and no branch leaves one. There are no tunnels, no
-overpasses and no bridges over dry valleys. A ramp counts as very steep in the engine's
+No station stands on a deck or a ramp and no branch leaves one. The player builds no tunnels, no
+overpasses and no bridges over dry valleys; those that stand on a map are taken over since #420 ([standing-railways-v1.md](standing-railways-v1.md)). A ramp counts as very steep in the engine's
 own grade bands, which are true slopes.
 
 ## The route search

@@ -70,7 +70,7 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 23] = [
+const BOOT_FIELDS: [&str; 24] = [
     "save",
     "save_sha256",
     "map",
@@ -87,6 +87,7 @@ const BOOT_FIELDS: [&str; 23] = [
     "express",
     "money",
     "pull",
+    "standing",
     "months",
     "seed",
     "stations",
@@ -633,7 +634,8 @@ enum BootSource {
     /// map's news, asked its choices, and changed by what its events do. With
     /// `express` passengers, mail and troops travel, and a train can be told what to
     /// take on. With `money` the company has bonds and shares and the player a purse.
-    /// With `pull` locomotives differ in what they pull, and slopes slow a train.
+    /// With `pull` locomotives differ in what they pull, and slopes slow a train. With
+    /// `standing` the railways the map starts with stand, and the player runs their own.
     Map {
         name: String,
         sha256: String,
@@ -649,6 +651,7 @@ enum BootSource {
         express: bool,
         money: bool,
         pull: bool,
+        standing: bool,
     },
 }
 
@@ -735,6 +738,7 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
             express,
             money,
             pull,
+            standing,
         } => {
             value["boot"]["map"] = json!(name);
             value["boot"]["map_sha256"] = json!(sha256);
@@ -784,6 +788,10 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
             }
             if *pull {
                 value["boot"]["pull"] = json!(engine::pull::PULL_VERSION);
+            }
+            // Absent where a company the map has for the player gets its money alone.
+            if *standing {
+                value["boot"]["standing"] = json!(engine::standing::STANDING_VERSION);
             }
         }
     }
@@ -971,11 +979,13 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 "express",
                 "money",
                 "pull",
+                "standing",
             ];
             if map_only.iter().any(|field| boot.contains_key(*field)) {
                 return Err(corrupt(format!(
                     "{what} has a map digest, costs, rules, bridges, freight, trains, \
-                     territories, industry, a market, events, express, money or pull and no map"
+                     territories, industry, a market, events, express, money, pull or \
+                     standing railways and no map"
                 )));
             }
             BootSource::Save {
@@ -1035,6 +1045,8 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                     .is_some(),
                 money: versioned("money", u64::from(engine::money::MONEY_VERSION))?.is_some(),
                 pull: versioned("pull", u64::from(engine::pull::PULL_VERSION))?.is_some(),
+                standing: versioned("standing", u64::from(engine::standing::STANDING_VERSION))?
+                    .is_some(),
             }
         }
         _ => {
@@ -1950,6 +1962,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
             express,
             money,
             pull,
+            standing,
         } => {
             let bytes = read_map(&root, name)?;
             let digest = digest_hex(&bytes);
@@ -1978,6 +1991,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
                     express: *express,
                     money: *money,
                     pull: *pull,
+                    standing: *standing,
                 },
             )
             .map_err(|failure| match failure {
@@ -2053,6 +2067,34 @@ fn summary(session: &Session) -> Value {
             "shares": purse.shares,
             "cash": purse.cash,
             "net_worth": purse.net_worth(price),
+        });
+    }
+    // What stood on the map as the game began: the player's own, and the others' that do
+    // nothing yet; and what of the player's was left out or taken otherwise.
+    if let Some(railways) = session.railways() {
+        let railway = |one: &engine::standing::Railway| {
+            let count = one.count();
+            json!({
+                "company": one.name,
+                "pieces": count.pieces,
+                "double": count.double,
+                "electric": count.electric,
+                "bridge": count.bridge,
+                "tunnel": count.tunnel,
+                "overpass": count.overpass,
+                "stations": one.stations().count(),
+                "towers_and_sheds": one.buildings.len() - one.stations().count(),
+                "trains": one.trains.len(),
+            })
+        };
+        let left = session.not_taken_over().into_iter();
+        let left: serde_json::Map<String, Value> = left
+            .map(|(what, count)| (what.name().to_string(), json!(count)))
+            .collect();
+        value["railway"] = json!({
+            "taken_over": railways.own.as_ref().map(railway),
+            "of_others": railways.others.iter().map(railway).collect::<Vec<_>>(),
+            "not_as_on_the_map": left,
         });
     }
     // What its events did that this version has nothing for, and how often.
@@ -2247,6 +2289,7 @@ fn new_map_game(
             // Nothing costs anything in a sandbox.
             money: whole && costs,
             pull: whole,
+            standing: whole,
         },
         inputs: BootInputs {
             months,
