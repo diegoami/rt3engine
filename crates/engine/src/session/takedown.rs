@@ -162,6 +162,26 @@ impl Kept {
     pub fn has(&self, station: usize) -> bool {
         self.stations.contains_key(&station)
     }
+
+    /// The books of two railways in one. `from` says of each path whose it was and its
+    /// number there; the other's service buildings come `shift` places later in the list,
+    /// and all of theirs stands at a `part` of what it did.
+    pub fn with(mut self, other: Kept, from: &[(usize, usize)], shift: usize, part: f64) -> Kept {
+        let track = from.iter().map(|(whose, path)| match whose {
+            0 => self.track[*path],
+            _ => other.track[*path] * part,
+        });
+        self.track = track.collect();
+        let stations = other.stations.into_iter();
+        self.stations
+            .extend(stations.map(|(id, paid)| (id, paid * part)));
+        let services = other.services.into_iter();
+        self.services
+            .extend(services.map(|(index, paid)| (index + shift, paid * part)));
+        self.gone
+            .extend(other.gone.into_iter().map(|index| index + shift));
+        self
+    }
 }
 
 /// Shares a sum by weights. By their number where they weigh nothing.
@@ -467,7 +487,7 @@ impl Session {
 
     /// What everything that stands now was paid for, one by one. An undo no longer
     /// reaches it.
-    fn settle_books(&self) -> Kept {
+    pub(super) fn settle_books(&self) -> Kept {
         let mut kept = match &self.kept {
             Some(kept) => (**kept).clone(),
             None => self.kept_at_the_start(),

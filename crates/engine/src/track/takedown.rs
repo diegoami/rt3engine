@@ -674,7 +674,7 @@ impl Network {
     }
 
     /// The same network with nothing on it that an undo could take back.
-    fn for_good(mut self, lines: Vec<StandingLine>) -> Network {
+    pub(super) fn for_good(mut self, lines: Vec<StandingLine>) -> Network {
         (self.stood, self.builds) = (None, Vec::new());
         Network {
             stood: Some(Arc::new(Stood {

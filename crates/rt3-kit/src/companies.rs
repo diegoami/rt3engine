@@ -13,8 +13,10 @@
 use crate::fixed::{FixedBlobCollection, FixedBlobRecord, HeaderWord, Spec};
 
 mod deals;
+mod merger;
 mod rival;
 
+pub use merger::{carries, Confidence, Mood, SALVAGE};
 pub use rival::{Deeds, Holders, YEARS_OF_LOSS};
 
 pub use deals::{
@@ -132,6 +134,9 @@ const LINE_BOOK_VALUE_PER_SHARE: usize = 29;
 const LINE_REVENUE_PER_SHARE: usize = 30;
 const LINE_EARNINGS_PER_SHARE: usize = 31;
 const LINE_DIVIDEND_PER_SHARE: usize = 32;
+
+/// What the state of the economy makes of a price.
+const ECONOMY: [f64; 5] = [0.8, 0.9, 1.0, 1.1, 1.2];
 
 const LINES: usize = 43;
 /// The current year and the ten before it.
@@ -492,6 +497,37 @@ impl Finance {
     /// The share price the accounts justify before recent trades
     /// (`0x004248d0`).
     pub fn fundamental_share_price(&self, market: &Market) -> Option<f64> {
+        if !self.active || self.shares <= 0 {
+            return Some(0.0);
+        }
+        let (parts, weights) = self.price_parts(market)?;
+        let total: f64 = weights.iter().sum();
+        let sum: f64 = parts.iter().zip(weights).map(|(part, w)| part * w).sum();
+        let mut value = ECONOMY.get(market.economy)? * sum / total;
+        let since_bankruptcy = i32::from(market.year) - self.bankruptcy_year;
+        if since_bankruptcy < 10 {
+            value *= f64::from(since_bankruptcy) * 0.025 + 0.75;
+        }
+        Some(value.max(1.0))
+    }
+
+    /// What a player no person plays thinks a share is worth (`+0xd19`, which `0x004248d0`
+    /// writes): the same without what the dividends are worth, half as much moved by the
+    /// economy, and at least half a dollar.
+    pub fn dealers_value(&self, market: &Market) -> Option<f64> {
+        if !self.active || self.shares <= 0 {
+            return Some(0.0);
+        }
+        let (parts, weights) = self.price_parts(market)?;
+        let of = |list: [f64; 4]| list[3] + list[1] + list[0];
+        let products = [0, 1, 2, 3].map(|part| parts[part] * weights[part]);
+        let economy = (ECONOMY.get(market.economy)? + 1.0) / 2.0;
+        Some((of(products) / of(weights) * economy).max(0.5))
+    }
+
+    /// What earnings, revenue, dividends and book value make a share worth, and how much
+    /// each counts.
+    fn price_parts(&self, market: &Market) -> Option<([f64; 4], [f64; 4])> {
         const WEIGHTS: [f64; 4] = [40.0, 10.0, 20.0, 30.0];
         // Percent of each weight in the company's first five calendar years.
         const YOUNG: [[f64; 4]; 5] = [
@@ -501,10 +537,6 @@ impl Finance {
             [75.0, 75.0, 85.0, 100.0],
             [100.0, 100.0, 100.0, 100.0],
         ];
-        const ECONOMY: [f64; 5] = [0.8, 0.9, 1.0, 1.1, 1.2];
-        if !self.active || self.shares <= 0 {
-            return Some(0.0);
-        }
         let shares = f64::from(self.shares);
         // An edited scenario can predate a company it carries: no year of
         // the ledger counts then.
@@ -573,14 +605,7 @@ impl Finance {
         }
         weights[high] *= 1.25;
         weights[low] *= 0.8;
-        let total: f64 = weights.iter().sum();
-        let sum: f64 = parts.iter().zip(weights).map(|(part, w)| part * w).sum();
-        let mut value = ECONOMY.get(market.economy)? * sum / total;
-        let since_bankruptcy = i32::from(market.year) - self.bankruptcy_year;
-        if since_bankruptcy < 10 {
-            value *= f64::from(since_bankruptcy) * 0.025 + 0.75;
-        }
-        Some(value.max(1.0))
+        Some((parts, weights))
     }
 
     /// The quoted share price (`0x00424fd0`) without the chairman's own
@@ -868,6 +893,36 @@ mod tests {
         let cached = f64_at(&records[0].data, 0xcff).unwrap();
         let computed = first.fundamental_share_price(&market).unwrap();
         assert!((computed - cached).abs() < 0.01, "{computed} {cached}");
+        // What it cached for the players that deal in shares, by both companies (#433).
+        for record in &records {
+            let finance = Finance::read(record).unwrap();
+            let cached = f64::from(f32_at(&record.data, 0xd19).unwrap());
+            let computed = finance.dealers_value(&market).unwrap();
+            assert!((computed - cached).abs() < 1e-5, "{computed} {cached}");
+        }
+        // The return to those who hold its shares, as each finished year has it.
+        let mut years = 0;
+        for record in &records {
+            let finance = Finance::read(record).unwrap();
+            for ago in 1..10 {
+                let year = i32::from(market.year) - ago as i32;
+                if year < i32::from(finance.founded_year) {
+                    break;
+                }
+                let mut then = finance.clone();
+                for line in &mut then.ledger {
+                    line.copy_within(ago.., 0);
+                }
+                let [stored, paid, price] = [33, 35, 28].map(|line| then.ledger[line][0]);
+                let computed = then.return_by(12, price, paid, year);
+                assert!(
+                    (computed - stored).abs() < 1e-9,
+                    "{year}: {computed} {stored}"
+                );
+                years += 1;
+            }
+        }
+        assert_eq!(years, 15);
     }
 
     /// Six weeks of the populated save: what the income lines add up to is

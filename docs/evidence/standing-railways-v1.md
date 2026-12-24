@@ -50,7 +50,7 @@ the trains of a company cost adds up to the ledger's line for them, to the dolla
 | A stop holds a choice for each of eight cars, the least and the most cars, one choice for all, and whether it is a point on the way alone | inferred | `0x004ac6d0`, `0x0041e260` |
 | Double track has its own rails for each direction | inferred | `0x0048a620`, `0x0048a660`, `0x004afeb0` |
 | A double piece counts twice for miles, one in between once | inferred | `0x0042a250` |
-| The track of a company that was wound up can be bought: half of what its track and industry are worth | inferred; not built | `0x004ec640` |
+| The track of a company that was wound up can be bought, for two thirds of what its track and stations stand at (this said half, and industry, before #433) | inferred; built since #433 ([mergers-v1.md](mergers-v1.md)) | `0x004ec640`, `0x00424200` |
 | What a rival without a chairman does with its trains: it runs them like one with a chairman ([rivals-v1.md](rivals-v1.md), #429) | inferred | `0x00406c10` |
 
 **Overhead** ([money-and-shares-v1.md](money-and-shares-v1.md)) is **corroborated** by *Poland*'s own ledger of three
@@ -91,7 +91,7 @@ The session counts it (`Session::not_taken_over`), the command line reports it a
 | Trains without stops: taken over, with four cars, and wait | 2 in *War Effort* |
 | Stations that serve no town | 5 of 26 in *War Effort*: three depots, Harrisburg and Richmond. Taken over; not in the session's count |
 | Other companies' trains: read, and drawn and run since #429 but for the depots' of *War Effort*, which have no track | 2 in *Japan Trembles*, 4 in *East Coast, USA*, 3 in *War Effort* |
-| Track of wound-up companies, which the original sells | 50 pieces in *Dutchlantis* |
+| Track of wound-up companies, which the original sells: since #433 it is for sale here too | 50 pieces in *Dutchlantis* |
 
 Choices for each car, stops without a station, unknown locomotives, joints with another's track and stations off the track are counted too. The five
 offered or played maps above with a railway for the player have none.

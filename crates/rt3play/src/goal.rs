@@ -342,10 +342,12 @@ pub fn goal(session: &Session) -> Option<Goal> {
     });
     if !alone.is_empty() {
         let medals = alone.iter().map(|name| name.to_string());
-        let hint = format!(
-            "{}: nobody can buy a company in this version, so the others have to fail.",
-            list(medals.collect())
-        );
+        let barred = session.bars().is_some_and(|bars| bars.merging);
+        let how = match session.deals_in_others() && !barred {
+            true => "your company has to buy up the others, or they have to fail.",
+            false => "nobody can buy a company here, so the others have to fail.",
+        };
+        let hint = format!("{}: {how}", list(medals.collect()));
         unjudged = Some(match unjudged {
             Some(words) => format!("{words} {hint}"),
             None => hint,

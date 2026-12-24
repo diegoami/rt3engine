@@ -1868,6 +1868,16 @@ impl SessionHost {
         self.guide_to(train, running)
     }
 
+    /// What there is to do once the scenario is lost.
+    fn lost_words(&self) -> String {
+        let why = match self.session.company_lost() {
+            None => "The time is over.",
+            Some(engine::money::Loss::WoundUp) => "Your company is wound up.",
+            Some(engine::money::Loss::Dismissed) => "You run no company any more.",
+        };
+        format!("{why} Load goes back to your last save.")
+    }
+
     /// [`SessionHost::guide`] for a company with a train, or one at work.
     fn guide_to(&self, train: bool, running: bool) -> Guide {
         let rights = self.rights_next(running);
@@ -1878,9 +1888,7 @@ impl SessionHost {
                 (_, engine::session::Outcome::Medal { .. }) => {
                     "You have won. Play on, or start another scenario.".to_string()
                 }
-                (_, engine::session::Outcome::Lost { .. }) => {
-                    "The time is over. Load goes back to your last save.".to_string()
-                }
+                (_, engine::session::Outcome::Lost { .. }) => self.lost_words(),
                 _ if running && rights.is_some() => rights.unwrap_or_default(),
                 _ if running && self.session.trains().len() > 1 => {
                     "Your trains are at work. See in the stations' list what pays where."
@@ -1949,9 +1957,7 @@ impl SessionHost {
             (_, engine::session::Outcome::Pending) if costs && !joined => {
                 self.next_with_costs(missing.map(String::as_str), running)
             }
-            (_, engine::session::Outcome::Lost { .. }) => {
-                "The time is over. Load goes back to your last save.".to_string()
-            }
+            (_, engine::session::Outcome::Lost { .. }) => self.lost_words(),
             (Some(city), _) if tool == Tool::Station => {
                 format!("Next: find {city} and click dry ground beside it.")
             }

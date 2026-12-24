@@ -645,7 +645,8 @@ enum BootSource {
     /// `standing` the railways the map starts with stand, and the player runs their own.
     /// With `track_limit` the company lays no more track than the map's events let it. With
     /// `rivals` the other companies of the map do business, and from version 2 on found
-    /// others and lay lines.
+    /// others and lay lines, and from version 3 on everybody deals in their shares and the
+    /// player can buy them. From version 2 of `money` on the player's own company can end.
     Map {
         name: String,
         sha256: String,
@@ -659,7 +660,7 @@ enum BootSource {
         market: bool,
         events: bool,
         express: bool,
-        money: bool,
+        money: Option<u32>,
         pull: bool,
         standing: bool,
         track_limit: bool,
@@ -797,8 +798,8 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
                 value["boot"]["express"] = json!(engine::carriage::EXPRESS_VERSION);
             }
             // Absent where nothing is borrowed and nobody owns the company.
-            if *money {
-                value["boot"]["money"] = json!(engine::money::MONEY_VERSION);
+            if let Some(version) = money {
+                value["boot"]["money"] = json!(version);
             }
             if *pull {
                 value["boot"]["pull"] = json!(engine::pull::PULL_VERSION);
@@ -1067,7 +1068,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 events: versioned("events", u64::from(engine::effects::EVENTS_VERSION))?.is_some(),
                 express: versioned("express", u64::from(engine::carriage::EXPRESS_VERSION))?
                     .is_some(),
-                money: versioned("money", u64::from(engine::money::MONEY_VERSION))?.is_some(),
+                money: versioned("money", u64::from(engine::money::MONEY_VERSION))?,
                 pull: versioned("pull", u64::from(engine::pull::PULL_VERSION))?.is_some(),
                 standing: versioned("standing", u64::from(engine::standing::STANDING_VERSION))?
                     .is_some(),
@@ -1243,6 +1244,16 @@ fn order_json(order: &SessionOrder) -> Value {
             Deal::Bankruptcy => json!({"declare-bankruptcy": {}}),
             Deal::BuyShares(shares) => json!({"buy-shares": {"shares": shares}}),
             Deal::SellShares(shares) => json!({"sell-shares": {"shares": shares}}),
+            Deal::BuySharesOf { company, shares } => {
+                json!({"buy-shares-of": {"company": company, "shares": shares}})
+            }
+            Deal::SellSharesOf { company, shares } => {
+                json!({"sell-shares-of": {"company": company, "shares": shares}})
+            }
+            Deal::OfferMerger { company, price } => {
+                json!({"offer-merger": {"company": company, "price": price}})
+            }
+            Deal::BuyRailway { company } => json!({"buy-railway": {"company": company}}),
         },
         SessionOrder::BuyAccess { territory } => {
             json!({"buy-access": {"territory": territory}})
@@ -1653,6 +1664,33 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
             Ok(SessionOrder::Deal(match name.as_str() {
                 "buy-shares" => Deal::BuyShares(shares),
                 _ => Deal::SellShares(shares),
+            }))
+        }
+        "buy-shares-of" | "sell-shares-of" => {
+            let [company, shares] = members(fields, &["company", "shares"], name)?[..] else {
+                unreachable!("two members")
+            };
+            let (company, shares) = (whole(company, "company")?, whole(shares, "shares")?);
+            Ok(SessionOrder::Deal(match name.as_str() {
+                "buy-shares-of" => Deal::BuySharesOf { company, shares },
+                _ => Deal::SellSharesOf { company, shares },
+            }))
+        }
+        "offer-merger" => {
+            let [company, price] = members(fields, &["company", "price"], name)?[..] else {
+                unreachable!("two members")
+            };
+            Ok(SessionOrder::Deal(Deal::OfferMerger {
+                company: whole(company, "company")?,
+                price: whole(price, "price")?,
+            }))
+        }
+        "buy-railway" => {
+            let [company] = members(fields, &["company"], name)?[..] else {
+                unreachable!("one member")
+            };
+            Ok(SessionOrder::Deal(Deal::BuyRailway {
+                company: whole(company, "company")?,
             }))
         }
         "buy-access" => {
@@ -2222,8 +2260,11 @@ fn summary(session: &Session) -> Value {
             "debt": session.assets().bonds,
             "shares": purse.shares,
             "cash": purse.cash,
-            "net_worth": purse.net_worth(price),
+            "net_worth": session.net_worth(),
         });
+    }
+    if let Some(lost) = session.company_lost_on() {
+        value["company_lost"] = json!(lost.to_string());
     }
     // What the map lets the company lay yet, a double piece twice.
     if let Some(left) = session.track_left() {
@@ -2233,8 +2274,11 @@ fn summary(session: &Session) -> Value {
     if session.has_rivals() {
         let rival = |one: engine::session::RivalView| {
             json!({
+                "id": one.id,
                 "company": one.name,
                 "chairman": one.chairman,
+                "yours": session.shares_of(one.id),
+                "bought": one.bought,
                 "wound_up": one.ended.map(|date| date.to_string()),
                 "trains": one.trains.len(),
                 "stations": one.stations.len(),
@@ -2467,7 +2511,7 @@ fn new_map_game(
             events: whole,
             express: whole,
             // Nothing costs anything in a sandbox.
-            money: whole && costs,
+            money: (whole && costs).then_some(engine::money::MONEY_VERSION),
             pull: whole,
             standing: whole,
             // As the map's bans on deals, in a game with money alone.
@@ -2624,6 +2668,9 @@ fn order_refusal(refusal: OrderRefusal) -> Refusal {
         }
         OrderRefusal::Money(refusal) => {
             Refusal::MoneyRefused(format!("{}: {refusal:?}", refusal.name()))
+        }
+        OrderRefusal::NoCompany => {
+            Refusal::MoneyRefused("NoCompany: the player runs no company any more".to_string())
         }
         OrderRefusal::Choice(refusal) => {
             Refusal::ChoiceRefused(format!("{}: {refusal:?}", refusal.name()))
@@ -3446,6 +3493,19 @@ mod tests {
             SessionOrder::Deal(Deal::Bankruptcy),
             SessionOrder::Deal(Deal::BuyShares(2_000)),
             SessionOrder::Deal(Deal::SellShares(1_000)),
+            SessionOrder::Deal(Deal::BuySharesOf {
+                company: 2,
+                shares: 1_000,
+            }),
+            SessionOrder::Deal(Deal::SellSharesOf {
+                company: 2,
+                shares: 1_000,
+            }),
+            SessionOrder::Deal(Deal::OfferMerger {
+                company: 3,
+                price: 71,
+            }),
+            SessionOrder::Deal(Deal::BuyRailway { company: 4 }),
             SessionOrder::BuyIndustry { works: 41 },
             SessionOrder::SellIndustry { works: 41 },
             SessionOrder::AnswerChoice {
@@ -3698,6 +3758,24 @@ mod tests {
                 r#"{"buy-access":{"territory":2}}"#,
             ),
             (SessionOrder::Deal(Deal::IssueBond), r#"{"issue-bond":{}}"#),
+            (
+                SessionOrder::Deal(Deal::BuySharesOf {
+                    company: 2,
+                    shares: 1_000,
+                }),
+                r#"{"buy-shares-of":{"company":2,"shares":1000}}"#,
+            ),
+            (
+                SessionOrder::Deal(Deal::OfferMerger {
+                    company: 3,
+                    price: 71,
+                }),
+                r#"{"offer-merger":{"company":3,"price":71}}"#,
+            ),
+            (
+                SessionOrder::Deal(Deal::BuyRailway { company: 4 }),
+                r#"{"buy-railway":{"company":4}}"#,
+            ),
             (
                 SessionOrder::Deal(Deal::RepayBond(3)),
                 r#"{"repay-bond":{"bond":3}}"#,

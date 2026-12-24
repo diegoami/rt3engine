@@ -71,8 +71,14 @@ impl Session {
         self.standing.as_deref()
     }
 
-    /// The railway the company started with.
-    pub(super) fn own_standing(&self) -> Option<&Railway> {
+    /// The railway the company started with, and the buildings of those it bought since,
+    /// after its own.
+    pub fn own_standing(&self) -> Option<&Railway> {
+        self.grown.as_deref().or_else(|| self.started_with())
+    }
+
+    /// The railway the company started with alone.
+    fn started_with(&self) -> Option<&Railway> {
         self.standing.as_deref()?.own.as_ref()
     }
 
@@ -82,7 +88,7 @@ impl Session {
         let mut left = self
             .railways()
             .map_or_else(BTreeMap::new, |standing| standing.left_out.clone());
-        let trains = self.own_standing().map_or(&[][..], |own| &own.trains);
+        let trains = self.started_with().map_or(&[][..], |own| &own.trains);
         let idle = trains.iter().filter(|train| train.stops.is_empty()).count();
         let found = [
             (LeftOut::TrainWithoutStops, idle),
@@ -96,7 +102,7 @@ impl Session {
     /// Whether a station stood as the game began. No undo takes one away, and no other gets
     /// its id.
     pub fn stood(&self, station: usize) -> bool {
-        let count = self.own_standing().map_or(0, |own| own.stations().count());
+        let count = self.started_with().map_or(0, |own| own.stations().count());
         let first = self.first_station();
         (first..first + count).contains(&station)
     }

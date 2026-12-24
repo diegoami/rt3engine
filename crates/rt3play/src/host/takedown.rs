@@ -128,7 +128,7 @@ impl SessionHost {
         let reach = |(px, least): (f64, f64)| (px * per_px).max(least);
         let stations = self.session.built_stations().iter();
         let stations = stations.map(|one| (one.at, TakeDown::Station(one.id)));
-        let own = self.session.railways().and_then(|all| all.own.as_ref());
+        let own = self.session.own_standing();
         let services = self.session.services().into_iter().filter_map(|index| {
             let building = &own?.buildings[index];
             Some((building.at, TakeDown::Service(index)))
@@ -368,7 +368,7 @@ impl SessionHost {
                 format!("the station {}", short_label(&self.station_label(*id)))
             }
             Chosen::Building(TakeDown::Service(index)) => {
-                let own = self.session.railways().and_then(|all| all.own.as_ref());
+                let own = self.session.own_standing();
                 own.map_or_else(String::new, |own| own.buildings[*index].name.clone())
             }
             Chosen::Building(TakeDown::Track(_)) => String::new(),
@@ -475,7 +475,7 @@ impl SessionHost {
             Chosen::Building(what) => {
                 let slot = match what {
                     TakeDown::Service(index) => {
-                        let own = self.session.railways().and_then(|all| all.own.as_ref());
+                        let own = self.session.own_standing();
                         own.map(|own| own.buildings[*index].slot)
                     }
                     TakeDown::Station(id) => Some(*id),

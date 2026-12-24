@@ -22,6 +22,7 @@ use crate::territory::{piece_middles, NoRights, Rights};
 
 mod double;
 mod lines;
+mod merged;
 mod takedown;
 
 pub use double::Laid;

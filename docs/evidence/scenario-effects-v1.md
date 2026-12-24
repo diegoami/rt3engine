@@ -53,7 +53,7 @@ buildings and variables stand at their first kind.
 | 55 | stock-price | 5 | 4 | 1 | 0 | game | yes |
 | 56 | credit-rating | 9 | 8 | 0 | 2 | game, tested | yes |
 | 57 | prime-rate | 7 | 4 | 3 | 2 | game, players, tested | yes |
-| 58 | merger-premium | 1 | 1 | 0 | 0 | tested | no |
+| 58 | merger-premium | 1 | 1 | 0 | 0 | tested | yes |
 | 59 | station-build-cost | 3 | 3 | 0 | 2 | game, tested | yes |
 | 60 | industry-buy-build-cost | 6 | 6 | 0 | 2 | companies, game, tested | yes |
 | 61 | track-cost | 20 | 12 | 3 | 7 | companies, game, players, tested | yes |
@@ -208,7 +208,7 @@ that was said, and *How the game stands*, the map's own status page. A game open
 
 | Effect | What is missing |
 | --- | --- |
-| mergers, human control | shares of other companies, and a choice of company. Other companies and players are ended, and their track, stations and trains destroyed, since #429 ([rivals-v1.md](rivals-v1.md)). The player's cash, the price of shares, credit and the prime rate are applied since #403 |
+| human control | a choice of company. What a merger's premium is multiplied by is applied since #433 ([mergers-v1.md](mergers-v1.md)). Other companies and players are ended, and their track, stations and trains destroyed, since #429 ([rivals-v1.md](rivals-v1.md)). The player's cash, the price of shares, credit and the prime rate are applied since #403 |
 | electric track | not built |
 | the player's track, stations and trains destroyed; anything confiscated; earthquakes | a build cannot be damaged or taken yet |
 | hotels, taverns and restaurants | not sold |

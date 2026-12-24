@@ -229,7 +229,11 @@ fn begun(rivals: kit::Rivals, country: Country) -> Session {
         cash: 100_000,
         company: None,
         railway: false,
-        bars: Bars::default(),
+        // An idle player keeps their company here, or most of these would end early.
+        bars: Bars {
+            dismissal: true,
+            ..Bars::default()
+        },
     };
     let version = country.version.unwrap_or(engine::rivals::RIVALS_VERSION);
     let rivals = Rivals::of_version(rivals, version);

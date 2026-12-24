@@ -332,6 +332,7 @@ pub fn has(action: Action) -> bool {
                     | "farm-mine-production"
                     | "territory-access-cost"
                     | "stock-price"
+                    | "merger-premium"
                     | "credit-rating"
                     | "prime-rate"
                     | "company-overhead"

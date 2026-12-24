@@ -41,10 +41,16 @@ use crate::standing::{Building, Count, Railway, Railways, Service};
 use crate::territory::Way;
 use crate::track::{distance, Stretch, WorldPoint};
 
+mod mergers;
+mod shares;
+
+pub use mergers::{Outlook, Vote};
+use shares::Stakes;
+
 /// The rivals' own stream of random numbers, beside those of the seed.
 const DRAWS: u64 = 0x7269_7661_6c73_0429;
 /// How far the ids of one company's stations are from those of the next.
-const STATION_IDS: usize = 1_000_000;
+pub(super) const STATION_IDS: usize = 1_000_000;
 /// The player's number among the players, as the map's first.
 const PLAYER: i32 = 1;
 /// A cargo worth less than this is no reason to keep an old train, in dollars
@@ -63,6 +69,25 @@ pub(super) struct Rivals {
     /// How often one of those changed since the game began. A view: a client that draws them
     /// looks at it.
     pub changes: usize,
+    /// Shares of companies that others run, in a game where everybody deals in them.
+    pub stakes: Stakes,
+    /// How those vote who are offered a merger.
+    votes: SplitMix64,
+    /// The month in which the last offer was voted down.
+    refused: Option<u32>,
+    /// The votes there were. A view, not in the digest.
+    held: Vec<Vote>,
+}
+
+/// How a company comes to its end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum End {
+    /// Its creditors wound it up.
+    Failed,
+    /// An event of the map did.
+    ByEvent,
+    /// Another company bought it.
+    Bought,
 }
 
 /// A player no person plays, without a company: they keep what they have.
@@ -89,6 +114,8 @@ pub(super) struct Rival {
     /// What it owned when it was worked on last.
     assets: Assets,
     pub ended: Option<ScenarioDate>,
+    /// The player's company bought it, or what was left of it.
+    pub bought: bool,
 }
 
 /// A company as it begins, before it has a place of its own.
@@ -141,6 +168,8 @@ pub(super) struct Seat {
     pulling: Option<Box<Pulling>>,
     money: Option<Box<Money>>,
     standing: Option<Arc<Railways>>,
+    /// Nobody but the player buys companies, so it is `None` but while the player's is here.
+    grown: Option<Arc<Railway>>,
     access: Vec<bool>,
     industry: Option<Box<Industry>>,
     counts: Counts,
@@ -160,6 +189,8 @@ pub(super) struct Guest {
     /// Shares of it that others than its chairman hold.
     held: i64,
     patience: f64,
+    /// Whether its books tell the stations that stood on the map from those it built.
+    exact: bool,
     bars: rt3_kit::rivals::Bars,
     pub draws: SplitMix64,
     /// What it means to build, in a game where rivals do.
@@ -194,6 +225,17 @@ pub enum CompanyNews {
     Founded { company: u32, towns: [usize; 2] },
     /// It opened a line from a town it served to another.
     Opened { company: u32, towns: [usize; 2] },
+    /// Its shareholders voted on the player's offer of so much a share. Where they were for
+    /// it the company is the player's. How the vote went is at this place of
+    /// [`Session::votes`].
+    Voted {
+        company: u32,
+        price: i64,
+        carried: bool,
+        vote: usize,
+    },
+    /// The player's company bought for so much what was left of it.
+    Salvaged { company: u32, price: i64 },
 }
 
 /// Another company as the player may see it. The original shows the books of every company.
@@ -214,6 +256,8 @@ pub struct RivalView<'a> {
     pub share_price: i64,
     /// Loads it has hauled this year.
     pub loads: f64,
+    /// The player's company bought it, or what was left of it.
+    pub bought: bool,
 }
 
 impl Rivals {
@@ -292,6 +336,10 @@ impl Session {
             lone: Vec::new(),
             railways: Vec::new(),
             changes: 0,
+            stakes: Stakes::default(),
+            votes: SplitMix64::new(0),
+            refused: None,
+            held: Vec::new(),
         }));
         self.boot_digest.take();
         self.outcome = super::Outcome::Pending;
@@ -353,6 +401,7 @@ impl Session {
             loads: carriage
                 .hauled_of(&one.seat.counts, None, None, true)
                 .unwrap_or(0.0),
+            bought: one.bought,
             books,
         })
     }
@@ -428,6 +477,7 @@ impl Session {
         swap(&mut self.pulling, &mut seat.pulling);
         swap(&mut self.money, &mut seat.money);
         swap(&mut self.standing, &mut seat.standing);
+        swap(&mut self.grown, &mut seat.grown);
         swap(&mut self.industry, &mut seat.industry);
         swap(&mut self.track_left, &mut seat.track_left);
         swap(&mut self.without_way, &mut seat.without[0]);
@@ -450,8 +500,12 @@ impl Session {
         let before = look(self, one.whose());
         self.guest = one.guest.take();
         let done = work(self);
+        // Which of its stations stood on the map hangs on whose place it is. Before the third
+        // version they were taken for built ones, and their price for track's.
+        let exact = self.guest.as_ref().is_some_and(|guest| guest.exact);
+        let assets = exact.then(|| self.assets());
         one.guest = self.guest.take();
-        one.assets = self.assets();
+        one.assets = assets.unwrap_or_else(|| self.assets());
         if let Some(before) = before {
             look(self, before);
         }
@@ -497,7 +551,10 @@ impl Session {
             .map_or_else(Vec::new, |all| all.others.clone());
         let year = self.start.map_or(0, |start| start.year);
         let mut all = Vec::with_capacity(start.map.companies.len());
-        for company in &start.map.companies {
+        // What is left of others can be bought where companies can.
+        let gone = start.map.gone.iter().filter(|_| start.deal());
+        let begin = self.date();
+        for company in start.map.companies.iter().chain(gone) {
             let found = railways.iter().find(|one| one.company == company.id);
             let mut railway = found.cloned().unwrap_or_default();
             railway.stands_at(&company.books);
@@ -509,6 +566,7 @@ impl Session {
                     session.know_ways();
                 }
             });
+            one.ended = begin.filter(|_| !company.books.active);
             all.push(one);
         }
         let runs = |id: u32| {
@@ -519,16 +577,39 @@ impl Session {
         let lone = lone.map(|one| Lone {
             id: one.id as i32,
             cash: one.cash,
-            held: one.held.clone(),
+            held: match start.deal() {
+                true => Vec::new(),
+                false => one.held.clone(),
+            },
             plans: Plans::begin(self.rules.seed, one.id),
         });
-        self.rivals = Some(Box::new(Rivals {
-            lone: lone.collect(),
+        let lone = lone.collect();
+        let mut stakes = Stakes::default();
+        for one in start.map.players.iter().filter(|_| start.deal()) {
+            let mut companies = start.map.companies.iter();
+            let runs = companies.find(|company| company.chairman == Some(one.id));
+            for (company, shares) in &one.held {
+                let goes_on = start.map.gone.iter().all(|gone| gone.id != *company);
+                if goes_on && runs.is_none_or(|runs| runs.id != *company) {
+                    stakes.add(one.id as i32, *company, *shares);
+                }
+            }
+        }
+        let mut rivals = Rivals {
+            lone,
             all,
             railways,
             changes: 0,
+            stakes,
+            votes: SplitMix64::new(self.rules.seed ^ mergers::DRAWS),
+            refused: None,
+            held: Vec::new(),
             start,
-        }));
+        };
+        if rivals.start.deal() {
+            rivals.count_holders();
+        }
+        self.rivals = Some(Box::new(rivals));
         self.count_track();
     }
 
@@ -548,7 +629,8 @@ impl Session {
             railway: true,
             bars: self.bars().unwrap_or_default(),
         };
-        let money = Money::begin(opening, year as u16, seed);
+        let version = self.money.as_deref().map_or(1, Money::version);
+        let money = Money::begin(version, opening, year as u16, seed);
         // It may go wherever anybody may from the first day, and where the map lets it.
         let access = self.land.as_ref().map_or_else(Vec::new, |land| {
             let mut access = land.map.at_the_founding();
@@ -585,6 +667,7 @@ impl Session {
                         ..Railways::default()
                     })
                 }),
+                grown: None,
                 access,
                 industry: None,
                 counts: counts.map_or_else(Counts::default, |one| one.no_counts()),
@@ -600,6 +683,7 @@ impl Session {
                 visited: BTreeSet::new(),
                 held: one.others_shares,
                 patience: rules::patience(character),
+                exact: start.deal(),
                 bars: start.map.bars,
                 draws: SplitMix64::new(seed ^ DRAWS),
                 plans: start.build().then(|| Lines::of(character)),
@@ -608,6 +692,7 @@ impl Session {
             })),
             assets: Assets::default(),
             ended: None,
+            bought: false,
         }
     }
 
@@ -693,18 +778,34 @@ impl Session {
         self.supply(&guest.ways)?.next(here, &guest.visited, bound)
     }
 
+    /// The books of the rivals' year are closed.
+    pub(super) fn end_rivals_year(&mut self) {
+        let count = self.rivals.as_ref().map_or(0, |rivals| rivals.all.len());
+        for index in 0..count {
+            let into = self.as_rival(index, Session::end_year).unwrap_or(1);
+            let company = self.rivals.as_ref().map_or(0, |all| all.all[index].id);
+            self.split_stakes(company, into);
+        }
+    }
+
     // ---- a month ---------------------------------------------------------
 
     /// The charges of a month, as the player's company has them.
     pub(super) fn charge_rivals(&mut self, date: ScenarioDate) {
+        let mut paid: Vec<(u32, f64)> = Vec::new();
         self.each_rival(|session| {
-            session.charge_month(date);
+            let share = session.charge_month(date);
+            let company = session.guest.as_ref().map_or(0, |guest| guest.id);
+            paid.push((company, share));
             // What nobody runs has no purse to pay a salary into.
             let nobody = session.guest.as_ref().is_some_and(|g| g.whose.player == 0);
             if let Some(money) = session.money.as_mut().filter(|_| nobody) {
                 *money.purse_mut() = Purse::default();
             }
         });
+        for (company, share) in paid {
+            self.pay_holders(company, share);
+        }
         // The cash of a chairman without a company earns interest, as the player's does.
         let prime = f64::from(self.market_on(date, 1).prime_rate);
         if let Some(rivals) = self.rivals.as_mut().filter(|all| all.start.build()) {
@@ -728,7 +829,7 @@ impl Session {
                 Some(ends && !guest.bars.winding_up)
             });
             if failed.flatten() == Some(true) {
-                self.wind_up(index, date, true);
+                self.wind_up(index, date, End::Failed);
             }
         }
     }
@@ -739,6 +840,9 @@ impl Session {
         let Some(date) = self.date() else {
             return;
         };
+        if self.deals_in_others() {
+            self.players_deal();
+        }
         let count = self.rivals.as_ref().map_or(0, |rivals| rivals.all.len());
         for index in 0..count {
             let bankrupt = self.as_rival(index, |session| session.guests_turn(date));
@@ -956,7 +1060,7 @@ impl Session {
 
     /// Winds a rival up (`0x00426d60`): its trains go, its shares are worth nothing, and
     /// its track and stations stand idle.
-    fn wind_up(&mut self, index: usize, date: ScenarioDate, failed: bool) {
+    fn wind_up(&mut self, index: usize, date: ScenarioDate, end: End) {
         self.as_rival(index, |session| {
             session.fleet = session.fleet.take().map(|own| Fleet::of(own.version()));
         });
@@ -965,7 +1069,10 @@ impl Session {
         };
         let one = &mut rivals.all[index];
         one.ended = Some(date);
+        one.bought = end == End::Bought;
         let company = one.id;
+        rivals.stakes.forget(company);
+        let one = &mut rivals.all[index];
         if let Some((id, _)) = one.chairman {
             let cash = one.purse().map_or(0, |purse| purse.cash);
             // They may found another at once, if the map does not keep them from it.
@@ -979,7 +1086,8 @@ impl Session {
                 plans,
             });
         }
-        if self.tick > 0 {
+        let failed = end == End::Failed;
+        if self.tick > 0 && end != End::Bought {
             self.tell_company(CompanyNews::Ended { company, failed });
         }
     }
@@ -1047,7 +1155,7 @@ impl Session {
             }
             Action::DeactivateCompany => {
                 if let Some(date) = self.date() {
-                    self.wind_up(index, date, false);
+                    self.wind_up(index, date, End::ByEvent);
                 }
             }
             Action::Destroy(what) => self.destroy_of(index, what, subject.territory),
@@ -1182,7 +1290,9 @@ impl Session {
 
     /// The companies that are not wound up, by their numbers.
     pub(super) fn parties(&self) -> Vec<Party> {
-        let mut all = vec![self.own_party()];
+        let lost = self.company_lost() == Some(crate::money::Loss::WoundUp);
+        let mut all: Vec<Party> = Vec::new();
+        all.extend((!lost).then(|| self.own_party()));
         let rivals = self.rivals.iter().flat_map(|rivals| &rivals.all);
         all.extend(rivals.filter(|one| one.ended.is_none()).map(|one| Party {
             id: one.id as i32,
@@ -1207,7 +1317,7 @@ impl Session {
 
     pub(super) fn chairman_of(&self, company: i32) -> Option<Party> {
         if company == self.own_party().id {
-            return Some(super::PLAYER);
+            return self.company_lost().is_none().then_some(super::PLAYER);
         }
         let rivals = self.rivals.as_ref()?;
         let (id, _) = rivals.all[rivals.place(company)?].chairman.as_ref()?;
@@ -1323,6 +1433,7 @@ impl Session {
                 (one.cash, worth.sum())
             }
         };
+        let stock = stock + self.stakes_worth(player);
         Some(match measure {
             Measure::PlayerCash => cash,
             Measure::PlayerStockValue => stock,
@@ -1401,7 +1512,17 @@ impl Session {
             if rivals.start.build() {
                 one.plans.write(out);
             }
+            if rivals.start.deal() {
+                write!(out, " {}", u8::from(one.plans.gave_up)).unwrap();
+            }
             out.push('\n');
+        }
+        if rivals.start.deal() {
+            rivals.stakes.write(out);
+            let refused = rivals
+                .refused
+                .map_or("never".to_string(), |m| m.to_string());
+            writeln!(out, "votes {:x} {refused}", rivals.votes.state).unwrap();
         }
         for one in &rivals.all {
             if let Some(date) = one.ended {

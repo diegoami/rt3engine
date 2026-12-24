@@ -24,6 +24,10 @@ const BANKRUPTCY_AT: usize = 0x4a8f;
 const DIVIDEND_AT: usize = 0x4a93;
 /// The same of the bulldozer, which its button asks (`0x0050e5c0`).
 const BULLDOZER_AT: usize = 0x4adf;
+/// That no company buys another, and that no chairman is dismissed and no company wound up
+/// for doing badly (`0x00428ad0`).
+const MERGING_AT: usize = 0x4adb;
+const DISMISSAL_AT: usize = 0x4ac7;
 
 /// The deals a map bars, and the bulldozer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -41,6 +45,10 @@ pub struct Bars {
     pub dividend: bool,
     /// Nothing may be taken down.
     pub bulldozer: bool,
+    /// No company may merge with another.
+    pub merging: bool,
+    /// The player's company is not wound up by its creditors, nor the player dismissed.
+    pub dismissal: bool,
 }
 
 /// How the player of a new game starts.
@@ -76,6 +84,8 @@ pub fn read(bytes: &[u8]) -> Option<Start> {
             bankruptcy: barred(BANKRUPTCY_AT)?,
             dividend: barred(DIVIDEND_AT)?,
             bulldozer: barred(BULLDOZER_AT)?,
+            merging: barred(MERGING_AT)?,
+            dismissal: barred(DISMISSAL_AT)?,
         },
     })
 }
@@ -127,6 +137,15 @@ mod tests {
             let path = std::path::Path::new(&home).join("maps").join(name);
             read(&std::fs::read(path).unwrap()).expect("a start")
         };
+        // Who may merge, and where nobody loses their company (#433).
+        let bars = |name: &str| {
+            let bars = start(name).bars;
+            (bars.merging, bars.dismissal)
+        };
+        assert_eq!(bars("Britain.gmp"), (false, false));
+        assert_eq!(bars("Third Republic.gmp"), (true, false));
+        assert_eq!(bars("Chicago to New York.gmp"), (true, true));
+        assert_eq!(bars("Louisiana.gmp"), (false, true));
         for (map, cash) in [
             ("British Isles.gmp", 100_000),
             ("Go West!.gmp", 250_000),

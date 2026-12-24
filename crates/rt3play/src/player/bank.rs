@@ -33,7 +33,7 @@ use crate::goal::{Goal, Want, What};
 /// How many times its interest a bond should bring, and the company earn that owes it.
 const WORTH_BORROWING: f64 = 2.0;
 /// The most purchases of shares in a month.
-const LOTS_A_MONTH: usize = 20;
+pub(super) const LOTS_A_MONTH: usize = 20;
 
 impl Player {
     /// What the company has to pay in a year beside its upkeep.
@@ -46,7 +46,7 @@ impl Player {
             + f64::from(books.shares) * f64::from(books.dividend_rate)
     }
 
-    fn deal(&mut self, deal: Deal) -> bool {
+    pub(super) fn deal(&mut self, deal: Deal) -> bool {
         self.order(SessionOrder::Deal(deal)).is_ok()
     }
 

@@ -52,8 +52,8 @@ open.
 | Average speed | 5 | P L S K O G | nothing known of the counting ([speeds-and-lines-v1.md](evidence/speeds-and-lines-v1.md), #411). Trains move by the original's rules since #413: pull, slopes, bends, breakdowns ([train-movement-v1.md](evidence/train-movement-v1.md)); building service towers and double track, and weather are missing | `engine::carriage`, `engine::pull` | 10b-3 |
 | Territories and access | 12 | P L S K O G | other companies' rights. Miles of track, pieces by territory and joined territories are counted since #411. Rights are asked for, bought and given by events, and loads are counted by territory ([territory-rules-v1.md](evidence/territory-rules-v1.md)) | `engine::territory`, `rt3_kit::territories` | 10b-4 |
 | Industry ownership and profit | 12 | P L S K O G | upgrades for money, hotels and post offices, towns that grow and shrink. Industry is bought, built and sold, and earns and is judged ([industry-ownership-v1.md](evidence/industry-ownership-v1.md)) | `engine::industry`, `engine::session`, `engine::freight`, `rt3_kit::recipes`, `trade` | 10b-5 |
-| Personal net worth and shares | 12 | P L S K O G | other companies' shares, short selling, mergers, the end of the player's bad company. *Highest of all players* is judged since #431. The rest works in new games with costs beside *Go West!* ([money-and-shares-v1.md](evidence/money-and-shares-v1.md)) | `engine::money`, `rt3_kit::companies`, `rt3_kit::money` | 10b-6 |
-| Other companies and control | 4 | P L S K O G | mergers and other companies' shares, a choice of company; a second track and industry of rivals. Since #429 those a map starts with run their trains, have books, and end ([rivals-v1.md](evidence/rivals-v1.md)); since #431 chairmen found companies, and all of them lay lines ([rivals-building-v1.md](evidence/rivals-building-v1.md)) | `engine::rivals`, `engine::builders`, `rt3_kit::rivals`, `rt3_kit::companies` | 10b-7 |
+| Personal net worth and shares | 12 | P L S K O G | short selling, and control of another company by a vote without buying it. *Highest of all players* is judged since #431. Shares of every company, mergers and the end of the player's bad company are there since #433 ([mergers-v1.md](evidence/mergers-v1.md)). All of it works in new games with costs beside *Go West!* ([money-and-shares-v1.md](evidence/money-and-shares-v1.md)) | `engine::money`, `rt3_kit::companies`, `rt3_kit::money` | 10b-6 |
+| Other companies and control | 4 | P L S K O G | a choice of company; a second track and industry of rivals. Since #429 those a map starts with run their trains, have books, and end ([rivals-v1.md](evidence/rivals-v1.md)); since #431 chairmen found companies, and all of them lay lines ([rivals-building-v1.md](evidence/rivals-building-v1.md)); since #433 the player's company can buy them ([mergers-v1.md](evidence/mergers-v1.md)) | `engine::rivals`, `engine::builders`, `rt3_kit::rivals`, `rt3_kit::companies` | 10b-7 |
 | Bridges and tunnels | not a medal test | P L S K O G | bridges over water are built, priced and drawn ([bridges-v1.md](evidence/bridges-v1.md)). Stone and steel bridges, double track, tunnels and overpasses are built since #427, and a map's limit to track is kept ([building-structures-v1.md](evidence/building-structures-v1.md)). All of it can be taken down (#425, [taking-down-v1.md](evidence/taking-down-v1.md)). Nothing is built over rivers above sea level and dry valleys ([rules](evidence/track-laying-rules-v1.md), [structures](evidence/track-structures-v1.md)) | `engine::bridge`, `rt3_kit::rail` | done for water (#377) and for tunnels, overpasses and double track (#427); valleys and electric track are the owner's choice |
 
 "Needed by" 14 is any of book value, cash, revenue, profit, debt or track miles;
@@ -118,11 +118,13 @@ end with a medal, eighteen with gold: *South East USA* is won with gold, *Japan 
 ([that version](evidence/scenario-plays-v1.md#other-companies-do-business)).
 
 **Since #431** chairmen found companies and all of them lay lines; others are on 21 of the 32 offered maps. *Third Republic* wins the gold that could not be judged before, with three seeds. *Britain* and *Germantown* can be judged and stay at silver: their gold takes mergers. Of the
-60 plays that moved four win a better medal and ten a worse; with seed 7 *Eastern China* and *Mississippi Valley* are lost ([the present version](evidence/scenario-plays-v1.md#the-present-version-rivals-build)).
+60 plays that moved four win a better medal and ten a worse; with seed 7 *Eastern China* and *Mississippi Valley* are lost ([that version](evidence/scenario-plays-v1.md#rivals-build)).
+
+**Since #433** the player can buy the shares of others and whole companies, and can lose their own. *Britain* and *Germantown* are won with gold, with seeds 7, 8 and 9. *Dutchlantis*, and with seed 7 *East of Mississippi*, are lost where they had bronze: the shareholders
+dismiss a player whose railway loses money for years ([the present version](evidence/scenario-plays-v1.md#the-present-version-shares-and-mergers)).
 
 What would open most now:
 
-- **Mergers**, for the gold of *Britain* and *Germantown*.
 - **A choice of company at the start**, for *State of Germany*, and *War Effort*'s own mode of goods.
 
 ## An order that opens scenarios
@@ -148,6 +150,7 @@ an event's effect can still be in the way.
 | 10b-7 | rivals | Britain, British Isles, Coast to Coast, **Germantown** | 41 |
 | | *so far (#429):* the companies a map starts with | *Southern Pacific can be judged. The gold of Britain, Germantown and Third Republic waits for companies founded on the way* | *33* |
 | | *so far (#431):* companies founded on the way, and lines | *Britain, Germantown and Third Republic can be judged. The gold of the first two asks for no other company left, which takes a merger to win* | *36* |
+| | *so far (#433):* mergers | *Britain and Germantown are won in gold. Southern Pacific can be judged, and no play has won it* | *36* |
 
 ## Proposed first tasks
 

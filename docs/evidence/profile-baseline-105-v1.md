@@ -26,6 +26,7 @@ says that this is no pass. The tool's own tests run in
 | | |
 | --- | --- |
 | Engine | `main` at `ec48b70`, no Rust file changed since; release build, rustc 1.98.1 |
+| Changed since | the *British Isles* game, by [#433](https://github.com/diegoami/rt3engine/issues/433); see *What moved* |
 | Installation | the vanilla root, `RT3.exe` `accb099b…` |
 | Formats | checkpoint 1, session 5, log 1, order state 1 |
 | Profile | none named: the unqualified run is what is frozen |
@@ -50,6 +51,22 @@ bytes and no path of a machine. Its checkpoint has no freight, money or rival
 rules, as *Go West!* games of that release have none. Older rule sets on other
 maps are held by the tests `playthrough_eastern_canada` and
 `playthrough_go_west`, which need `RT3_HOME`.
+
+## What moved
+
+**2026-12-24, shares and mergers ([#433](https://github.com/diegoami/rt3engine/issues/433), [mergers-v1.md](mergers-v1.md)).** Only the
+*British Isles* game, because a new game with costs and other companies now begins with
+`boot.money` 2 (it was 1) and `boot.rivals` 3 (it was 2). Every state digest of that game
+moved with them. The report also names each company's `id`, whether it was `bought`, and how
+many of its shares are `yours`. Its money, dates and books are the same to the last figure.
+
+- **The other cases** did not move: `--check` against the file as #451 froze it named
+  `games[1]` and nothing else.
+- **Games on the old versions** play on as they were. The same orders were played by this
+  change's program with `boot` set back to the frozen one: the digests of all six order
+  states and all three month ends were those #451 froze. That was one run of a script that
+  is not kept. What stays in the tests is
+  `a_game_made_before_mergers_keeps_its_companies_and_its_digests`, on three other maps.
 
 ## What did not run
 

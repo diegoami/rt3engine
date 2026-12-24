@@ -33,11 +33,13 @@
 //! is loaded; send trains that earn little elsewhere; keep money for what
 //! the goal asks as its date comes near; borrow for a line that brings twice the interest,
 //! and repay when nothing is left to build; put its own money into shares (#403,
-//! `player/bank.rs`); buy industry with what no line wants, and
+//! `player/bank.rs`); buy other companies that pay, or all of them where the goal asks for
+//! that (#433, `player/buyout.rs`); buy industry with what no line wants, and
 //! build what the goal asks for where too little is made; stop building where cash is the goal
 //! and a line could not pay for itself in time.
 
 mod bank;
+mod buyout;
 mod double;
 mod idle;
 mod works;
@@ -50,6 +52,7 @@ use std::rc::Rc;
 use engine::bridge::{PIECE, SUSPENSION_YEAR};
 use engine::carriage::{CargoChoice, Goods};
 use engine::market::Offer;
+use engine::money::Loss;
 use engine::prices::Prices;
 use engine::pull::{mean_age, older, Slopes};
 use engine::rules::{Standing, Verdict};
@@ -400,6 +403,48 @@ fn load(mut found: Vec<Lot>, cars: usize, asked: Option<&str>) -> (f64, f64) {
     (value, loads)
 }
 
+/// Makes the stations of a railway that is taken over those of their towns, the first of each,
+/// and its trains services, but for those that are known: each as if it ran between the two
+/// of its stops that lie furthest apart.
+fn taken_over(session: &Session, towns: &mut [Town], known: &BTreeSet<usize>) -> Vec<Service> {
+    for station in session.built_stations() {
+        let served = towns
+            .iter_mut()
+            .find(|town| station.serves.first() == Some(&town.name));
+        if let Some(town) = served {
+            town.station.get_or_insert(station.id);
+        }
+    }
+    let trains = session.trains().into_iter();
+    let new = trains.filter(|train| !known.contains(&train.id));
+    let services = new.filter_map(|train| {
+        let stops = &train.route?.1.stops;
+        let called: BTreeSet<usize> = (stops.iter())
+            .filter_map(|stop| {
+                let mut all = towns.iter();
+                all.position(|town| town.station == Some(stop.station.slot))
+            })
+            .collect();
+        let pairs = called
+            .iter()
+            .flat_map(|a| called.iter().map(move |b| [*a, *b]));
+        let away = |[a, b]: &[usize; 2]| distance(towns[*a].at, towns[*b].at);
+        let ends = pairs
+            .filter(|[a, b]| a < b)
+            .max_by(|a, b| away(a).total_cmp(&away(b)))?;
+        Some(Service {
+            train: train.id,
+            ends,
+            since: 0,
+            earned: Vec::new(),
+            moved: false,
+            hoped: 0.0,
+            asked: None,
+        })
+    });
+    services.collect()
+}
+
 impl Player {
     fn new(session: Session, style: Style, start: i32) -> Player {
         let town = |name: &str, at| Town {
@@ -419,40 +464,7 @@ impl Player {
         }
         // The railway the company starts with: the first station of each town, and the
         // trains, each as if it ran between the two of its stops that lie furthest apart.
-        for station in session.built_stations() {
-            let served = towns
-                .iter_mut()
-                .find(|town| station.serves.first() == Some(&town.name));
-            if let Some(town) = served {
-                town.station.get_or_insert(station.id);
-            }
-        }
-        let services = session.trains().into_iter().filter_map(|train| {
-            let stops = &train.route?.1.stops;
-            let called: BTreeSet<usize> = (stops.iter())
-                .filter_map(|stop| {
-                    let mut all = towns.iter();
-                    all.position(|town| town.station == Some(stop.station.slot))
-                })
-                .collect();
-            let pairs = called
-                .iter()
-                .flat_map(|a| called.iter().map(move |b| [*a, *b]));
-            let away = |[a, b]: &[usize; 2]| distance(towns[*a].at, towns[*b].at);
-            let ends = pairs
-                .filter(|[a, b]| a < b)
-                .max_by(|a, b| away(a).total_cmp(&away(b)))?;
-            Some(Service {
-                train: train.id,
-                ends,
-                since: 0,
-                earned: Vec::new(),
-                moved: false,
-                hoped: 0.0,
-                asked: None,
-            })
-        });
-        let services: Vec<Service> = services.collect();
+        let services = taken_over(&session, &mut towns, &BTreeSet::new());
         Player {
             offers: Vec::new(),
             laid: [0.0; 2],
@@ -512,7 +524,25 @@ impl Player {
                 at = now;
             }
         }
+        if let Some(loss) = self.session.company_lost() {
+            self.note(match loss {
+                Loss::WoundUp => "its creditors wound the company up".to_string(),
+                Loss::Dismissed => "its shareholders dismissed the player".to_string(),
+            });
+        }
         (years, steps)
+    }
+
+    /// Makes what a merger brought the player's own.
+    fn take_over_trains(&mut self) {
+        let known = self.services.iter().map(|one| one.train).collect();
+        let mut new = taken_over(&self.session, &mut self.towns, &known);
+        for one in &mut new {
+            one.since = self.session.tick();
+        }
+        self.services.append(&mut new);
+        self.look_at_stations();
+        self.apart.clear();
     }
 
     /// Gives an order, and answers what the map asks because of it.
@@ -596,10 +626,7 @@ impl Player {
             industry: to[4] - from[4],
             debt: session.assets().bonds,
             share_price: session.share_price().unwrap_or(0),
-            net_worth: session
-                .share_price()
-                .zip(session.purse())
-                .map_or(0, |(price, purse)| purse.net_worth(price)),
+            net_worth: session.net_worth().unwrap_or(0),
             miles: session.track_pieces(None) / 2,
             speeds: classes.map(|class| {
                 let kept = session.speed(class, Period::LifeToDate);
@@ -1459,6 +1486,7 @@ impl Player {
             self.renew(left);
         }
         self.give_up_what_is_idle(&goal, left);
+        let saving = saving + self.buy_companies(&goal, left);
         self.borrow(left);
         let mut grew = false;
         for _ in 0..4 {
@@ -1470,6 +1498,7 @@ impl Player {
         self.lay_second_tracks(left, saving);
         let idle = !grew && self.session.month() > 12;
         self.buy_industry(&goal, left, saving, idle);
+        self.buy_votes(&goal);
         self.look_after_the_money(&goal, left, saving, idle);
         self.sell_bad_industry(&goal);
     }

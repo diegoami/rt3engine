@@ -4,12 +4,13 @@
 use client_core::session_scene::rivals_train;
 use client_core::view::ZoomLevel;
 use client_core::WorldPoint;
+use engine::money::Deal;
 use engine::session::RivalView;
 use engine::track::{distance, nearest_on_segment};
 
 use super::standing::of;
 use super::{capital, money, train_state, SessionHost};
-use crate::railway::{BankView, CompanyRow, Step};
+use crate::railway::{BankPage, BankView, CompanyRow, Step};
 
 /// How near a train the pointer has to be, in pixels and at least in world units.
 const NEAR: (f64, f64) = (10.0, 30.0);
@@ -63,6 +64,7 @@ impl SessionHost {
                     one.miles,
                     Some(one.share_price),
                 ),
+                Some(date) if one.bought => format!("Bought by you in {date}"),
                 Some(date) if one.miles > 0 => {
                     format!("Wound up in {date}; its track stands idle")
                 }
@@ -72,7 +74,7 @@ impl SessionHost {
         rows
     }
 
-    fn rival(&self, company: u32) -> Option<RivalView<'_>> {
+    pub(super) fn rival(&self, company: u32) -> Option<RivalView<'_>> {
         let mut all = self.session.rivals().into_iter();
         all.find(|one| one.id == company)
     }
@@ -84,19 +86,42 @@ impl SessionHost {
         let row = |what: &str, sum: String| [what.to_string(), sum];
         let books = &one.books;
         let find = (one.miles > 0).then(|| (Step::Find(company), "Go there".to_string()));
-        let steps = find.into_iter().collect();
+        let steps: Vec<(Step, String)> = find.into_iter().collect();
         if let Some(date) = one.ended {
+            if one.bought {
+                return Some(BankView {
+                    title: one.name.to_string(),
+                    rows: vec![row("Yours since", date.to_string())],
+                    words: vec!["Your company bought it. All it had is yours.".to_string()],
+                    steps,
+                });
+            }
+            let price = self.session.price_of_what_is_left(company);
+            let deals = self.session.deals_in_others();
             let stands = match one.miles {
                 0 => "Nothing of it is left.".to_string(),
                 miles => format!(
-                    "Its {} of track and its stations stand idle. You can lay track across them, \
-                     and in this version nobody can buy them.",
-                    of(miles, "mile")
+                    "Its {} of track and its stations stand idle. You can lay track across them{}",
+                    of(miles, "mile"),
+                    match deals {
+                        true => ", and your company can buy them.",
+                        false => ", and in this version nobody can buy them.",
+                    }
                 ),
             };
+            let mut rows = vec![row("Wound up in", date.to_string())];
+            let mut steps = steps;
+            if let Some(price) = price {
+                rows.push(row("Its track and stations cost", money(price as f64)));
+                rows.push(row("Your company has in cash", {
+                    money(self.session.player().cash)
+                }));
+                let buy = Deal::BuyRailway { company };
+                steps.push((Step::Deal(buy), "Buy them".to_string()));
+            }
             return Some(BankView {
                 title: one.name.to_string(),
-                rows: vec![row("Wound up in", date.to_string())],
+                rows,
                 words: vec![format!(
                     "Its trains are gone, and its shares are worth nothing. {stands}"
                 )],
@@ -133,6 +158,17 @@ impl SessionHost {
         });
         rows.extend(last.map(|sum| earned(year - 1, sum)));
         rows.push(row("Price of a share", format!("${}", one.share_price)));
+        let mut steps = steps;
+        if self.session.deals_in_others() {
+            let price = u32::try_from(one.share_price).unwrap_or(1);
+            // What a first offer stands at: half as much again, which half the public may take.
+            let offer = price + price / 2;
+            steps.push((Step::Page(BankPage::Stock(company)), "Shares".to_string()));
+            steps.push((
+                Step::Page(BankPage::Offer(company, offer.max(1))),
+                "Buy it".to_string(),
+            ));
+        }
         Some(BankView {
             title: one.name.to_string(),
             rows,

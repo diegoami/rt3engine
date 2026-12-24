@@ -125,8 +125,9 @@ fn scenarios_end_as_the_record_says() {
 
     // Its gold asks for $5M that industry earned.
     let coast = play(&home, "East Coast, USA", 7, &window).expect("a play");
-    // Two other companies haul there too (#429), and lay lines (#431).
-    assert_eq!(coast.outcome.describe(), "gold in May 1839");
+    // Two other companies haul there too (#429), and lay lines (#431);
+    // the player buys one of them (#433).
+    assert_eq!(coast.outcome.describe(), "gold in October 1838");
     assert!(coast.session.industries_owned() > 10);
     assert!(coast.session.industry_profit(false) > Some(1_000_000.0));
 
@@ -143,4 +144,78 @@ fn scenarios_end_as_the_record_says() {
     let hauled = |cargo: &[u8]| war.session.hauled(Some(cargo), Period::LifeToDate);
     assert_eq!(hauled(b"Ammunition"), Some(0.0));
     assert!(hauled(b"Meat") > Some(0.0));
+}
+
+/// *Britain* in gold (#433): two chairmen found companies, and the player buys both, by the
+/// vote of those who have their shares. Played again from its orders alone it is the same;
+/// and what was bought can be taken down and built on, and is not undone.
+#[test]
+fn britain_is_won_in_gold_by_buying_the_others() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the play that buys the others");
+        return;
+    };
+    let britain = play(&home, "Britain", 7, &Style::default()).expect("a play");
+    assert_eq!(britain.outcome.describe(), "gold in May 1841");
+    let offers = britain.orders().iter();
+    let offers =
+        offers.filter(|one| matches!(one.order, SessionOrder::Deal(Deal::OfferMerger { .. })));
+    let offers: Vec<u64> = offers.map(|one| one.at_tick).collect();
+    let votes = britain.session.votes();
+    assert_eq!((offers.len(), votes.len()), (2, 2));
+    assert!(votes
+        .iter()
+        .all(|vote| vote.carried && vote.votes * 2 > vote.shares));
+    let session = &britain.session;
+    assert!(session.others().is_empty());
+    assert!(session.rivals().iter().all(|one| one.bought));
+    let boot = new_map_session(&home, "Britain", 1_200, 7, true).expect("a start");
+    let again = Session::replay(boot, britain.orders(), session.tick()).expect("replays");
+    assert_eq!(again.state_digest(), session.state_digest());
+
+    // Everything the first company had goes on: the trains of both run on the way they were.
+    let boot = new_map_session(&home, "Britain", 1_200, 7, true).expect("a start");
+    let first = britain
+        .orders()
+        .iter()
+        .position(|one| matches!(one.order, SessionOrder::Deal(Deal::OfferMerger { .. })));
+    let first = first.expect("an offer");
+    let orders = &britain.orders()[..first];
+    let mut session = Session::replay(boot, orders, offers[0]).expect("replays");
+    let Deal::OfferMerger { company, .. } = deal_of(&britain.orders()[first].order) else {
+        panic!("an offer");
+    };
+    let places = |session: &Session| -> Vec<[u64; 2]> {
+        let own = session.trains().into_iter().map(|one| one.drawn);
+        let others = session.rivals_trains().into_iter();
+        let others = others
+            .filter(|(id, _)| *id == company)
+            .map(|one| one.1.drawn);
+        let at = |trip: &engine::schedule::Train| {
+            let [x, z, _] = trip.movement.position().1;
+            [x.to_bits(), z.to_bits()]
+        };
+        own.chain(others).flatten().map(at).collect()
+    };
+    let (stood, stations) = (places(&session), session.built_stations().len());
+    let theirs = session.rivals().into_iter().find(|one| one.id == company);
+    let theirs = theirs.expect("it is there").stations.len();
+    let bought = britain.orders()[first].order.clone();
+    session.apply(bought).expect("an offer");
+    assert_eq!(places(&session), stood, "no train moved");
+    assert_eq!(session.built_stations().len(), stations + theirs);
+    assert!(session.apply(SessionOrder::RemoveLastBuild).is_err());
+    // A station of theirs goes, and its trains with nowhere to go wait for stops.
+    let last = session.built_stations().last().unwrap().id;
+    let take = SessionOrder::TakeDownStation { station: last };
+    session.apply(take).expect("it is the player's");
+    assert_eq!(session.built_stations().len(), stations + theirs - 1);
+    session.step_ticks(60);
+}
+
+fn deal_of(order: &SessionOrder) -> Deal {
+    match order {
+        SessionOrder::Deal(deal) => *deal,
+        other => panic!("{other:?}"),
+    }
 }

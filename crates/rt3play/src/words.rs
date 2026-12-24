@@ -250,6 +250,10 @@ pub(crate) fn refusal(refusal: &Refusal) -> Words {
         Refusal::Access(reason) => return access(reason),
         Refusal::Industry(reason) => return industry(reason),
         Refusal::Money(reason) => return deal(reason),
+        Refusal::NoCompany => (
+            "You have no company any more",
+            "The scenario is lost. Open an earlier save, or begin again.",
+        ),
         Refusal::Choice(ChoiceRefusal::Open { .. }) => (
             "You are asked something",
             "Answer it first: the clock waits for you.",
@@ -426,6 +430,29 @@ pub(crate) fn deal(refusal: &MoneyRefusal) -> Words {
                 "Your salary and dividends add to it, and so does a better price.".to_string(),
             )
         }
+        MoneyRefusal::NoSuchCompany => (
+            "There is nothing left to buy",
+            "The button with the people lists every company.",
+        ),
+        MoneyRefusal::CoolingOff { months } => {
+            return (
+                "Your last offer was voted down".to_string(),
+                match months {
+                    1 => "Your bankers let you ask again next month.".to_string(),
+                    _ => format!("Your bankers let you ask again in {months} months."),
+                },
+            )
+        }
+        MoneyRefusal::OfferOutOfRange { least, most } => {
+            return (
+                format!("The offer has to be from ${least} to ${most} a share"),
+                "That is from the price of today to twice as much.".to_string(),
+            )
+        }
+        MoneyRefusal::NoCompany => (
+            "You have no company any more",
+            "You can still sell your shares.",
+        ),
         MoneyRefusal::MarginBarred(short) => {
             return (
                 format!(

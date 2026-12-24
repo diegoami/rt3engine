@@ -564,7 +564,8 @@ pub(crate) struct MapGame {
     pub market: bool,
     pub events: bool,
     pub express: bool,
-    pub money: bool,
+    /// By the rules of a version.
+    pub money: Option<u32>,
     pub pull: bool,
     pub standing: bool,
     pub track_limit: bool,
@@ -681,12 +682,13 @@ pub(crate) fn start_map_session(
     let runs = railways.as_ref().is_some_and(|all| all.own.is_some());
     // In place of the cash every company was given: what this map's player has.
     let money = money
-        .then(|| {
+        .map(|version| {
             let start = rt3_kit::money::read(bytes).map(engine::money::Opening::from);
             let start = start.map(|start| engine::money::Opening {
                 railway: runs,
                 ..start
             });
+            let start = start.map(|start| (start, version));
             start.ok_or_else(|| {
                 StartFailure::Other(format!("{name}: the map's players and money do not read"))
             })
@@ -742,7 +744,7 @@ pub(crate) fn start_map_session(
             false => Some(session),
         })
         .and_then(|session| match money {
-            Some(money) => session.with_money(money),
+            Some((money, version)) => session.with_money_of(money, version),
             None => Some(session),
         })
         .and_then(|session| session.with_track_site(site))
