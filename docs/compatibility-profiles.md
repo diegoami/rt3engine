@@ -246,7 +246,7 @@ usable on a root the resolver refuses, since they are how one finds out why.
 | Recognised on the owner's root | real root | real root | real root | #452 |
 | Catalogue counts | baseline | real root | real root | #453 |
 | Map read | baseline | real root | real root | #454 |
-| Save read | **no fixture here** | **no fixture** | **no fixture** | #454 |
+| Save read | baseline, with the private save | **no fixture** | **no fixture** | #454 |
 | Orders, month ends, resume, replay | baseline | to do | to do | #455, #456 |
 | A legacy checkpoint | baseline | must be refused | must be refused | #456 |
 | Every pair of different profiles, checkpoint against run | synthetic | synthetic | synthetic | #456 |
