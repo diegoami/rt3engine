@@ -97,4 +97,7 @@ cargo run --release -p rt3ctl --example taking_down -- "$RT3_HOME" Poland "Japan
 ```
 
 **In the real program** on Linux (Xvfb, 800 × 600, 2026-12-24) a line and a dragged stretch of *Poland* were taken down with pointer events alone, by a script that is not kept: the window asked, the two
-orders were in the log, and the clock ran on. That is no replayed journey: the plans of `tools/x11-journey.py` have no step for the bulldozer yet. Nothing ran under Wine or on Windows.
+orders were in the log, and the clock ran on. That is no replayed journey: the plans of `tools/x11-journey.py` have no step for the bulldozer yet. Nothing ran on Windows.
+
+The journeys that have a plan were replayed with this version, and every check passed: *Eastern Canada* 69 of 69 on Linux and under Wine 9, *Go West!* 53 of 53 with costs on Linux and 43 of 43 as a
+sandbox under Wine. None of them takes anything down. Private: captures, plans and programs are in `rt3drive:rt3engine/evidence/ui-takedown-2026-12-24-01/`.
