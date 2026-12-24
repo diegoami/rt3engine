@@ -11,6 +11,9 @@
 #   sh tools/oracle/launch.sh [stage-file]     (default: menu screenshot)
 # The stage file lists actions for tools/oracle/drive.py:
 #   wait <s> | click <x> <y> | key <k> | type <t> | shot <tag> | dump <tag>
+# Anything after the stage file goes to the driver: for a run on one named
+# installation, `sh tools/oracle/launch.sh stage.txt --profile community-106`
+# (docs/evidence/research-runs-v1.md).
 #
 # Working config: DXVK x32 d3d8/d3d9 on lavapipe (passes RT3's D3D8.1
 # hardware check), binkw32 disabled, Wine virtual desktop, game copy at
@@ -24,9 +27,11 @@ STAGES="${1:-}"
 if [ -z "$STAGES" ]; then
   STAGES="$(mktemp /tmp/opencode/rt3-stages.XXXXXX)"
   printf 'wait 40\nshot menu\n' > "$STAGES"
+else
+  shift                    # the stage file; what follows is the driver's
 fi
 
 # The lock is acquired INSIDE drive.py (tools/oracle/capture_lock.py) and
 # held until the game exits — do not wrap this in shell flock too: two
 # flock file descriptions in one process conflict and would self-deadlock.
-exec python3 "$ROOT/tools/oracle/drive.py" "$STAGES"
+exec python3 "$ROOT/tools/oracle/drive.py" "$STAGES" "$@"

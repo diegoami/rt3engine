@@ -7,12 +7,18 @@ identity.** Recognising a root says nothing of whether its profile plays.
 
 ```sh
 cargo test -p rt3-kit --test profile           # made-up roots; the real ones where set
-cargo run --release -p rt3-kit --example resolve_profile -- [--profile <id>] [--path <folder>]
+cargo run --release -p rt3-kit --example resolve_profile -- [--profile <id>] [--path <folder>] [--json]
 cargo run --release -p rt3-kit --example resolve_profile -- --inspect <folder>
 ```
 
 `--inspect` judges nothing, for finding out why a root is refused. For the
 files behind a part that differs, `tools/install-audit.py` compares two roots.
+
+With `--json` it prints one object instead of prose — the profile, the rules
+revision, the fingerprint, `recorded` or `altered` with the altered parts,
+where the root came from, and what `RT3.exe` is — and a refusal is an object
+too, `{"refused": "…"}`. The research launcher reads it
+([research-runs-v1.md](research-runs-v1.md)); no path is in either.
 
 ## What is recorded
 

@@ -129,8 +129,11 @@ and two things do not work as above:
   A Linux checkout, as in a cloud session, runs the script as it is.
 - Measured on that host (2026-12-24): Ghidra 12.2 runs on the system JDK 25, so
    no JDK under `~/tools` is needed; Wine 10.0's packages are installed without
-   the `wine` loader and there is no Wine prefix, so the oracle has not run there
-   yet; the save fixtures are not on that host, so every save-backed check skips
+   the `wine` loader and there is no Wine prefix of the owner's. The game does
+   run there: all three installations booted to the main menu under Wine's own
+   Direct3D 8 with no DLL override, each from a prefix of its own
+   ([research-runs-v1.md](evidence/research-runs-v1.md)); the save fixtures are
+   not on that host, so every save-backed check skips
    itself. A Ghidra project is made there by importing a copy of the executable
    into a folder of the session's working area, never the installation itself.
 
