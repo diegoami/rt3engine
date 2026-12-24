@@ -201,7 +201,11 @@ whose paths are actually present (after unsetting the managed `RT3_*` and
 an unrestored part). It is safe to run again. A marker from an
 older manifest, a damaged installation or a missing required file is
 invalidated and the part is pulled again; a corrupt archive is discarded
-before extraction. In a cloud session (`CLAUDE_CODE_REMOTE=true`, or with
+before extraction. A folder part (`saves`, `evidence`, …) is compared with
+Drive on every run: what is missing or new there arrives, and a cached file
+that differs is reported, never replaced, since it may be a session played on
+in place. With `research` the setup also fetches the full history of a
+shallow clone, which the address survey reads. In a cloud session (`CLAUDE_CODE_REMOTE=true`, or with
 `SETUP_PROFILE=1`) it also adds a line to `~/.bashrc` that loads
 `.cache/env.sh`. The environment's network access must reach
 `downloads.rclone.org`, Google's APIs (`www.googleapis.com`,
@@ -234,7 +238,9 @@ Without the script, the underlying commands are:
 3. `python3 tools/artifacts.py verify` reports missing/stale markers,
    incomplete parts and wrong profile content; `verify-profiles [NAME...]`
    checks the `rt3-content/v1` fingerprint and `RT3.exe` SHA-256 of restored
-   roots and names a wrong profile explicitly. It never substitutes vanilla
+   roots and names a wrong profile explicitly. `verify-drive [SELECTOR...]`
+   compares cached folders with Drive file by file by checksum, and the
+   archives on Drive with the SHA-256 recorded here, downloading nothing. It never substitutes vanilla
    for a requested 1.06 profile.
 4. For the oracle, restore `wine` (the script links `~/tools/wine-rt3` and
    copies `.cache/profiles/vanilla-105` — or `.cache/RT3` if only the legacy

@@ -94,7 +94,7 @@ How the product chooses between the three, and what each profile is, is in
 | Ghidra | 12.2 at `~/tools/ghidra_12.2_PUBLIC`; run headless via the wrapper `~/tools/bin/ghidra-headless` (sets `JAVA_HOME`) |
 | Ghidra, cloud session | the zip is on Drive (`ghidra_12.2_PUBLIC_20261016.zip`, sha256 recorded in `artifacts.json`); `bash tools/cloud-setup.sh ghidra` pulls/unpacks it and the projects, or unpack into `.cache/` and `python3 tools/artifacts.py pull ghidra/rt3engine`; JDK 25 from apt (`openjdk-25-jdk-headless`); then `sh tools/ghidra/headless.sh Decomp.java <address>` prints the decompiled function (works on a copy of the project; see the script for two quirks). Community image project: `.cache/ghidra/rt3-106c` (`RT3-106c.exe`) |
 | JDK | Ghidra 12.2 requires JDK **25**: `~/tools/jdk-25.0.5.1+2` (wrapper sets it; JDK 21 at `~/tools/jdk-21.0.13.1+2` is spare) |
-| Wine | 9.0 (`wine-9.0`, Ubuntu package). The oracle runs on a copy of the installation at `C:\RT3` in the prefix `~/tools/wine-rt3`; the GOG install stays untouched. Launcher `tools/oracle/launch.sh` (DXVK x32 d3d8/d3d9 on lavapipe, binkw32 disabled, Wine virtual desktop, GLX-capable Xvfb under a renamed binary). Take the capture lock below before any oracle boot. On the WSL host (2026-12-24) Wine 10 in WoW64 mode boots all three roots with no DLL override (`RT3_DLL_OVERRIDES=`) on Wine's own D3D8 over llvmpipe; each profile is staged with its own prefix by `tools/oracle/profiles.py`. Cloud restore: `bash tools/cloud-setup.sh wine` restores the prefix files; Wine/Xvfb/display packages remain host dependencies and a headless cloud container is not claimed to boot the game |
+| Wine | 9.0 (`wine-9.0`, Ubuntu package). The oracle runs on a copy of the installation at `C:\RT3` in the prefix `~/tools/wine-rt3`; the GOG install stays untouched. Launcher `tools/oracle/launch.sh` (DXVK x32 d3d8/d3d9 on lavapipe, binkw32 disabled, Wine virtual desktop, GLX-capable Xvfb under a renamed binary). Take the capture lock below before any oracle boot. On the WSL host (2026-12-24) Wine 10 in WoW64 mode boots all three roots with no DLL override (`RT3_DLL_OVERRIDES=`) on Wine's own D3D8 over llvmpipe; each profile is staged with its own prefix by `tools/oracle/profiles.py`. Cloud restore: `bash tools/cloud-setup.sh wine` restores the prefix files; Wine and the display packages are added by hand (*The original in a cloud container*, below) |
 | Python | 3.12.3 (helper scripts only; stdlib) |
 
 Installations live in `~/tools` (user-space; `sudo apt` requires the owner).
@@ -165,11 +165,36 @@ is present: `RT3_HOME`, `RT3_HOME_105`, `RT3_HOME_106`,
 `RT3_HOME_106_FULL`, the save variables (including `RT3_MISMATCH_SAVE`),
 `OPENRT3_REFERENCE` when the research selector restored them. The script
 never falls back from an explicitly requested community profile to vanilla:
-a missing/corrupt/wrong archive is an error. A headless cloud container has
-no Wine, Xvfb or GPU guarantee; restoring the prefix archive (`wine`) puts
-its files in place, but booting the original game or claiming native
-play/graphics requires the host packages and is verified on the owner's
-WSL/Windows hosts, not by files alone.
+a missing/corrupt/wrong archive is an error.
+
+### The original in a cloud container
+
+Measured on 2026-12-24 in the container of the project's cloud environment
+(Ubuntu 24.04, four cores, no GPU). It has Xvfb and starts without Wine.
+These packages were added, all from the Ubuntu archive:
+
+```sh
+dpkg --add-architecture i386 && apt-get update
+apt-get install -y --no-install-recommends wine wine64 wine32:i386 \
+  libgl1-mesa-dri:i386 libgl1:i386 libglx-mesa0:i386 \
+  mesa-vulkan-drivers:i386 libvulkan1:i386 xdotool x11-apps x11-utils imagemagick
+```
+
+- With them, vanilla-105 **booted to its main menu** (Version 1.05) through
+  the research launcher, from a fresh prefix with Wine's own Direct3D 8
+  (`RT3_DLL_OVERRIDES=`), the menu still after 174 s, the installation
+  unchanged. The owner's prefix from Drive is not needed for that.
+- **Wine 9.0 crashes at its start wherever `TMPDIR` is set**, whatever its
+  value, and a cloud session sets it. The driver takes it out of its
+  environment; a Wine called by hand needs `env -u TMPDIR`.
+- **Not every try worked.** A second boot, on the same prefix and with the
+  session's other variables passed on, showed Wine's empty desktop: the game
+  did not start, and the driver ended the run after 240 s. The run that
+  worked was given a small environment (`env -i` with `PATH`, `HOME` and the
+  `RT3_*` variables). Which of the two made the difference is not settled.
+
+A boot is claimed from its run log and frame, never from files alone.
+Native Windows play is still verified on the owner's host.
 
 ## Conventions
 
