@@ -6,11 +6,11 @@ Kept by the orchestrator. One row per child session; the rules are in
 | Track | Issues | Session | Branch | Status | Merged as |
 | --- | --- | --- | --- | --- | --- |
 | [A gameplay](A-gameplay.md) | #391 | session_01DzM9LMw4pNVUHMkAarZPRw (Opus) | `claude/track-a-gameplay` | running since 2026-12-24, from `9c583af` | - |
-| [B compatibility](B-compatibility.md) | #453 | session_01DzM9LNS4qNvjeBF7nEJshn (Opus) | `claude/track-b-compatibility` | running since 2026-12-24, from `9c583af` | - |
-| [C fidelity](C-fidelity.md) | #437, #436 | session_01DzM9LM7iVPVreBiEpnv3wg (Opus) | `claude/track-c-fidelity` | merged; the session goes on with #438 on `claude/track-c-438` | `8224d8c` (#478), `741e3c5` (#479) |
+| [B compatibility](B-compatibility.md) | #453, #454 | session_01DzM9LNS4qNvjeBF7nEJshn (Opus) | `claude/track-b-compatibility` | #453 merged; the session goes on with #454 on `claude/track-b-454` | #480 |
+| [C fidelity](C-fidelity.md) | #437, #436, #438, #439 | session_01DzM9LM7iVPVreBiEpnv3wg (Opus) | `claude/track-c-fidelity` | #437, #436 and #438 merged; the session goes on with #439 on `claude/track-c-439` | #478, #479, #484 |
 | wave-0 smoke | - | session_01DzM9LPpUzZfvRAqrZQXvG7 (Sonnet) | - | done: `profiles research` restored in 305 s, the three profiles identified, `rt3-kit`'s profile test 17 of 17 on the real roots | - |
 
 **Order across tracks:** #391 before #456 (one store); #453 before #454's
-full content and #455; #436 and #437 before #438. Changes to simulation
+full content and #455; #456 before #488 (a run that begins as its save). Changes to simulation
 rules, the checkpoint format or the frozen 1.05 baseline: one session at a
 time (#450).

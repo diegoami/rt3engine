@@ -1,0 +1,2785 @@
+{
+ "build": {
+  "original": "accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2"
+ },
+ "declared": [
+  {
+   "field": "minutes",
+   "original": "minutes",
+   "reason": "the original is paused within the first quarter of a day; the engine stands at the first minute",
+   "tolerance": 359,
+   "unit": "game minutes"
+  },
+  {
+   "field": "economic_state",
+   "original": "economic_state",
+   "reason": "a whole number",
+   "tolerance": 0,
+   "unit": "state 0 to 4"
+  },
+  {
+   "field": "company.shares",
+   "original": "{own}.shares",
+   "reason": "a whole number",
+   "tolerance": 0,
+   "unit": "shares"
+  },
+  {
+   "field": "company.share_price",
+   "original": "{own}.share_price",
+   "reason": "a whole number in both",
+   "tolerance": 0,
+   "unit": "dollars a share"
+  },
+  {
+   "field": "company.cash",
+   "original": "{own}.cash",
+   "reason": "the original books in double precision what it worked out in single, which steps by 12.5 cents near $1.1M: up to 6.25 cents a booking, and eight bookings at most in two months",
+   "tolerance": 0.5,
+   "unit": "dollars"
+  },
+  {
+   "field": "company.book_value",
+   "original": "{own}.book_value",
+   "reason": "the original books in double precision what it worked out in single, which steps by 12.5 cents near $1.1M: up to 6.25 cents a booking, and eight bookings at most in two months",
+   "tolerance": 0.5,
+   "unit": "dollars"
+  },
+  {
+   "field": "company.dividend_rate",
+   "original": "{own}.dividend_rate",
+   "reason": "read as stored",
+   "tolerance": 0,
+   "unit": "dollars a share and year"
+  },
+  {
+   "field": "company.yearly_overhead",
+   "original": "{own}.yearly_overhead",
+   "reason": "a whole number",
+   "tolerance": 0,
+   "unit": "dollars a year"
+  },
+  {
+   "field": "company.salary",
+   "original": "{own}.salary",
+   "reason": "a whole number",
+   "tolerance": 0,
+   "unit": "dollars a year"
+  },
+  {
+   "field": "company.bond_count",
+   "original": "{own}.bond_count",
+   "reason": "a whole number",
+   "tolerance": 0,
+   "unit": "bonds"
+  },
+  {
+   "field": "company.interest",
+   "original": "{own}.interest",
+   "reason": "single precision steps by less than a cent below $100,000",
+   "tolerance": 0.01,
+   "unit": "dollars"
+  },
+  {
+   "field": "company.overhead",
+   "original": "{own}.overhead",
+   "reason": "single precision steps by less than a cent below $100,000",
+   "tolerance": 0.01,
+   "unit": "dollars"
+  },
+  {
+   "field": "company.salaries",
+   "original": "{own}.salaries",
+   "reason": "single precision steps by less than a cent below $100,000",
+   "tolerance": 0.01,
+   "unit": "dollars"
+  },
+  {
+   "field": "company.misc_costs",
+   "original": "{own}.misc_costs",
+   "reason": "single precision steps by less than a cent below $100,000",
+   "tolerance": 0.01,
+   "unit": "dollars"
+  },
+  {
+   "field": "company.express_revenue",
+   "original": "{own}.express_revenue",
+   "reason": "single precision steps by less than a cent below $100,000",
+   "tolerance": 0.01,
+   "unit": "dollars"
+  },
+  {
+   "field": "company.freight_revenue",
+   "original": "{own}.freight_revenue",
+   "reason": "single precision steps by less than a cent below $100,000",
+   "tolerance": 0.01,
+   "unit": "dollars"
+  },
+  {
+   "field": "company.industry_profits",
+   "original": "{own}.industry_profits",
+   "reason": "single precision steps by less than a cent below $100,000",
+   "tolerance": 0.01,
+   "unit": "dollars"
+  },
+  {
+   "field": "company.stations",
+   "original": "{own}.stations",
+   "reason": "single precision steps by less than a cent below $100,000",
+   "tolerance": 0.01,
+   "unit": "dollars"
+  },
+  {
+   "field": "company.track",
+   "original": "{own}.track",
+   "reason": "single precision steps by less than a cent below $100,000",
+   "tolerance": 0.01,
+   "unit": "dollars"
+  },
+  {
+   "field": "company.trains",
+   "original": "{own}.trains",
+   "reason": "single precision steps by less than a cent below $100,000",
+   "tolerance": 0.01,
+   "unit": "dollars"
+  },
+  {
+   "field": "company.industry_buildings",
+   "original": "{own}.industry_buildings",
+   "reason": "single precision steps by less than a cent below $100,000",
+   "tolerance": 0.01,
+   "unit": "dollars"
+  },
+  {
+   "field": "company.bonds",
+   "original": "{own}.bonds",
+   "reason": "single precision steps by less than a cent below $100,000",
+   "tolerance": 0.01,
+   "unit": "dollars"
+  },
+  {
+   "field": "player.cash",
+   "original": "players[0].cash",
+   "reason": "the engine keeps whole dollars",
+   "tolerance": 1,
+   "unit": "dollars"
+  },
+  {
+   "field": "player.shares",
+   "original": "players[0].shares",
+   "reason": "a whole number",
+   "tolerance": 0,
+   "unit": "shares of the own company"
+  },
+  {
+   "field": "count.companies",
+   "original": "count.companies",
+   "reason": "a whole number",
+   "tolerance": 0,
+   "unit": "records, those wound up included"
+  },
+  {
+   "field": "count.trains",
+   "original": "count.trains",
+   "reason": "a whole number",
+   "tolerance": 0,
+   "unit": "records"
+  },
+  {
+   "field": "count.stations",
+   "original": "count.stations",
+   "reason": "a whole number",
+   "tolerance": 0,
+   "unit": "records"
+  },
+  {
+   "field": "count.track",
+   "original": "count.track",
+   "reason": "a whole number",
+   "tolerance": 0,
+   "unit": "pieces"
+  },
+  {
+   "field": "count.buildings",
+   "original": "count.buildings",
+   "reason": "a whole number",
+   "tolerance": 0,
+   "unit": "records"
+  },
+  {
+   "field": "placed",
+   "original": "the placed buildings",
+   "reason": "a place is stored in single precision, 92 units to a cell; no two buildings stand so near. Compared by place alone: the engine keeps what a building does and not its model",
+   "tolerance": 0.001,
+   "unit": "terrain cells"
+  },
+  {
+   "field": "grid.price",
+   "original": "grid.price",
+   "reason": "the original stores prices in steps of $16",
+   "tolerance": 16,
+   "unit": "dollars a load"
+  },
+  {
+   "field": "grid.demand",
+   "original": "grid.demand",
+   "reason": "the original stores demand in steps of 1/1024 load",
+   "tolerance": 0.0009765625,
+   "unit": "loads"
+  },
+  {
+   "field": "grid.stock",
+   "original": "grid.stock",
+   "reason": "single precision on both sides; a thousandth of a load is worth no dollar step",
+   "tolerance": 0.001,
+   "unit": "loads"
+  }
+ ],
+ "input": {
+  "bytes": 10295491,
+  "date": "1829-01-01 00:00",
+  "sha256": "e714873c94e00f62f08391213e0c4fe5c2a9fbcd9e38321ad60915e1dbf67470",
+  "source_map": "British Isles.gmp"
+ },
+ "new_game": {
+  "counts": {
+   "equal": 75,
+   "mismatch": 8,
+   "outside-noise": 2,
+   "within-noise": 2
+  },
+  "entries": [
+   {
+    "actual": [
+     1,
+     1,
+     1
+    ],
+    "entity": "count",
+    "expected": [
+     3,
+     3,
+     3
+    ],
+    "field": "count.companies",
+    "result": "mismatch",
+    "time": "start",
+    "tolerance": 0,
+    "unit": "records, those wound up included",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     512,
+     526,
+     509
+    ],
+    "entity": "count",
+    "expected": [
+     530,
+     530,
+     530
+    ],
+    "field": "count.buildings",
+    "result": "mismatch",
+    "time": "start",
+    "tolerance": 0,
+    "unit": "records",
+    "varies_by_seed": true
+   },
+   {
+    "actual": [
+     884983680,
+     884983680,
+     884983680
+    ],
+    "entity": "game",
+    "expected": [
+     884983689,
+     884983681,
+     884983681
+    ],
+    "field": "minutes",
+    "result": "within-noise",
+    "time": "month-1",
+    "tolerance": 359,
+    "unit": "game minutes",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     2,
+     2,
+     2
+    ],
+    "entity": "count",
+    "expected": [
+     3,
+     3,
+     3
+    ],
+    "field": "count.companies",
+    "result": "mismatch",
+    "time": "month-1",
+    "tolerance": 0,
+    "unit": "records, those wound up included",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     2,
+     2,
+     2
+    ],
+    "entity": "count",
+    "expected": [
+     0,
+     0,
+     0
+    ],
+    "field": "count.trains",
+    "result": "mismatch",
+    "time": "month-1",
+    "tolerance": 0,
+    "unit": "records",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     2,
+     2,
+     2
+    ],
+    "entity": "count",
+    "expected": [
+     0,
+     0,
+     0
+    ],
+    "field": "count.stations",
+    "result": "mismatch",
+    "time": "month-1",
+    "tolerance": 0,
+    "unit": "records",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     512,
+     526,
+     509
+    ],
+    "entity": "count",
+    "expected": [
+     530,
+     531,
+     531
+    ],
+    "field": "count.buildings",
+    "result": "outside-noise",
+    "time": "month-1",
+    "tolerance": 0,
+    "unit": "records",
+    "varies_by_seed": true
+   },
+   {
+    "actual": [
+     885024000,
+     885024000,
+     885024000
+    ],
+    "entity": "game",
+    "expected": [
+     885024008,
+     885024000,
+     885024014
+    ],
+    "field": "minutes",
+    "result": "within-noise",
+    "time": "month-2",
+    "tolerance": 359,
+    "unit": "game minutes",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     2,
+     2,
+     2
+    ],
+    "entity": "count",
+    "expected": [
+     3,
+     3,
+     3
+    ],
+    "field": "count.companies",
+    "result": "mismatch",
+    "time": "month-2",
+    "tolerance": 0,
+    "unit": "records, those wound up included",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     2,
+     2,
+     2
+    ],
+    "entity": "count",
+    "expected": [
+     0,
+     0,
+     0
+    ],
+    "field": "count.trains",
+    "result": "mismatch",
+    "time": "month-2",
+    "tolerance": 0,
+    "unit": "records",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     2,
+     2,
+     2
+    ],
+    "entity": "count",
+    "expected": [
+     0,
+     0,
+     0
+    ],
+    "field": "count.stations",
+    "result": "mismatch",
+    "time": "month-2",
+    "tolerance": 0,
+    "unit": "records",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     512,
+     526,
+     509
+    ],
+    "entity": "count",
+    "expected": [
+     532,
+     532,
+     534
+    ],
+    "field": "count.buildings",
+    "result": "outside-noise",
+    "time": "month-2",
+    "tolerance": 0,
+    "unit": "records",
+    "varies_by_seed": true
+   }
+  ],
+  "money": [
+   {
+    "actual": [
+     1100000.0,
+     1100000.0,
+     1100000.0
+    ],
+    "entity": "company",
+    "expected": [
+     1100000.0,
+     1100000.0,
+     1100000.0
+    ],
+    "field": "company.cash",
+    "result": "equal",
+    "time": "start",
+    "tolerance": 0.5,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     -10000,
+     -10000,
+     -10000
+    ],
+    "entity": "player",
+    "expected": [
+     -10000.0,
+     -10000.0,
+     -10000.0
+    ],
+    "field": "player.cash",
+    "result": "equal",
+    "time": "start",
+    "tolerance": 1,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     1101415.4166939731,
+     1101415.4166939731,
+     1101415.4166939731
+    ],
+    "entity": "company",
+    "expected": [
+     1101415.375,
+     1101415.375,
+     1101415.375
+    ],
+    "field": "company.cash",
+    "result": "equal",
+    "time": "month-1",
+    "tolerance": 0.5,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     -9220,
+     -9220,
+     -9220
+    ],
+    "entity": "player",
+    "expected": [
+     -9220.0,
+     -9220.0,
+     -9220.0
+    ],
+    "field": "player.cash",
+    "result": "equal",
+    "time": "month-1",
+    "tolerance": 1,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     1100334.3719297163,
+     1100334.3719297163,
+     1100334.3719297163
+    ],
+    "entity": "company",
+    "expected": [
+     1100334.25,
+     1100334.25,
+     1100334.25
+    ],
+    "field": "company.cash",
+    "result": "equal",
+    "time": "month-2",
+    "tolerance": 0.5,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     -8184,
+     -8184,
+     -8184
+    ],
+    "entity": "player",
+    "expected": [
+     -8184.0,
+     -8184.0,
+     -8184.0
+    ],
+    "field": "player.cash",
+    "result": "equal",
+    "time": "month-2",
+    "tolerance": 1,
+    "unit": "dollars",
+    "varies_by_seed": false
+   }
+  ],
+  "note": "another start: a new game of the same map, its towns drawn anew. No row is judged by it"
+ },
+ "not_compared": [
+  "companies[0].active",
+  "companies[0].bankruptcy_year",
+  "companies[0].bond_count",
+  "companies[0].bond_principal",
+  "companies[0].bonds",
+  "companies[0].book_value",
+  "companies[0].cash",
+  "companies[0].chairman",
+  "companies[0].dividend_rate",
+  "companies[0].express_revenue",
+  "companies[0].freight_revenue",
+  "companies[0].fuel",
+  "companies[0].id",
+  "companies[0].industry_buildings",
+  "companies[0].industry_profits",
+  "companies[0].interest",
+  "companies[0].loads_this_year",
+  "companies[0].misc_costs",
+  "companies[0].misc_revenue",
+  "companies[0].name",
+  "companies[0].overhead",
+  "companies[0].salaries",
+  "companies[0].salary",
+  "companies[0].share_price",
+  "companies[0].shares",
+  "companies[0].station_maintenance",
+  "companies[0].stations",
+  "companies[0].track",
+  "companies[0].track_maintenance",
+  "companies[0].trade_pressure",
+  "companies[0].train_maintenance",
+  "companies[0].trains",
+  "companies[0].yearly_overhead",
+  "companies[1].active",
+  "companies[1].bankruptcy_year",
+  "companies[1].bond_count",
+  "companies[1].bond_principal",
+  "companies[1].bonds",
+  "companies[1].book_value",
+  "companies[1].cash",
+  "companies[1].chairman",
+  "companies[1].dividend_rate",
+  "companies[1].express_revenue",
+  "companies[1].freight_revenue",
+  "companies[1].fuel",
+  "companies[1].id",
+  "companies[1].industry_buildings",
+  "companies[1].industry_profits",
+  "companies[1].interest",
+  "companies[1].loads_this_year",
+  "companies[1].misc_costs",
+  "companies[1].misc_revenue",
+  "companies[1].name",
+  "companies[1].overhead",
+  "companies[1].salaries",
+  "companies[1].salary",
+  "companies[1].share_price",
+  "companies[1].shares",
+  "companies[1].station_maintenance",
+  "companies[1].stations",
+  "companies[1].track",
+  "companies[1].track_maintenance",
+  "companies[1].trade_pressure",
+  "companies[1].train_maintenance",
+  "companies[1].trains",
+  "companies[1].yearly_overhead",
+  "companies[2].active",
+  "companies[2].bankruptcy_year",
+  "companies[2].bond_principal",
+  "companies[2].chairman",
+  "companies[2].fuel",
+  "companies[2].id",
+  "companies[2].loads_this_year",
+  "companies[2].misc_revenue",
+  "companies[2].name",
+  "companies[2].station_maintenance",
+  "companies[2].track_maintenance",
+  "companies[2].trade_pressure",
+  "companies[2].train_maintenance",
+  "count.cars",
+  "count.cities",
+  "count.events",
+  "count.players",
+  "count.track_lines",
+  "players[0].company",
+  "players[0].id",
+  "players[0].in_use",
+  "players[0].name",
+  "players[1].cash",
+  "players[1].company",
+  "players[1].holdings",
+  "players[1].id",
+  "players[1].in_use",
+  "players[1].name",
+  "players[2].cash",
+  "players[2].company",
+  "players[2].holdings",
+  "players[2].id",
+  "players[2].in_use",
+  "players[2].name",
+  "prime_rate",
+  "source_map"
+ ],
+ "original_runs": {
+  "a": {
+   "month-1": "de9ee6d928942464d0b4d12ea7aa4d6b163da263e673656ae45dde863f6d4d9e",
+   "month-2": "6a34048cdb24366f5645c24ce4968ab2fa39c64759c8b27fdfd0fe5846a98f91",
+   "start": "de2fcaa10c70c941b4a88d9c4b621b2852a822baa365f489d163e8ff3177e4cd"
+  },
+  "b": {
+   "month-1": "aa7dbe3a6f427de06456c822db304ed90adc18f0462abd98f670af10c02938fc",
+   "month-2": "1f5eb7b371017554299892fd16adb09e9a28f65900d16d15be24c07d348988a5",
+   "start": "bd77937a6826527e5c3f32ec225cf3cbb6580736a4af98d1b79f35ac156e1caa"
+  },
+  "c": {
+   "month-1": "122b6043725091d1e1776d065ba9312bc711cdd8c1da1f67efb5a344fb1ab26c",
+   "month-2": "9befd2c69214e797652d09bdaf910d9ede0342e0948612850c36159d1bd98003",
+   "start": "90e6e135dc0d307a4ff97255ef45d326ae89338a70feade79d0d4236493d9f4a"
+  }
+ },
+ "reasons": [],
+ "rows": {
+  "building-import": {
+   "fields": [
+    "placed"
+   ],
+   "first_mismatch": "placed at start",
+   "result": "mismatch",
+   "times": [
+    "start"
+   ]
+  },
+  "cargo-import": {
+   "fields": [
+    "grid.price",
+    "grid.demand",
+    "grid.stock"
+   ],
+   "first_mismatch": "grid.price at start",
+   "result": "mismatch",
+   "times": [
+    "start"
+   ]
+  },
+  "monthly-charges": {
+   "fields": [
+    "company.cash",
+    "company.interest",
+    "company.overhead",
+    "company.salaries"
+   ],
+   "first_mismatch": null,
+   "result": "pass",
+   "times": [
+    "start",
+    "month-1",
+    "month-2"
+   ]
+  }
+ },
+ "save_itself": {
+  "counts": {
+   "equal": 76,
+   "mismatch": 17,
+   "outside-noise": 4,
+   "within-noise": 2
+  },
+  "entries": [
+   {
+    "actual": [
+     884943360,
+     884943360,
+     884943360
+    ],
+    "entity": "game",
+    "expected": [
+     884943360,
+     884943360,
+     884943360
+    ],
+    "field": "minutes",
+    "result": "equal",
+    "time": "start",
+    "tolerance": 359,
+    "unit": "game minutes",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     2,
+     2,
+     2
+    ],
+    "entity": "game",
+    "expected": [
+     2,
+     2,
+     2
+    ],
+    "field": "economic_state",
+    "result": "equal",
+    "time": "start",
+    "tolerance": 0,
+    "unit": "state 0 to 4",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     20000,
+     20000,
+     20000
+    ],
+    "entity": "company",
+    "expected": [
+     20000,
+     20000,
+     20000
+    ],
+    "field": "company.shares",
+    "result": "equal",
+    "time": "start",
+    "tolerance": 0,
+    "unit": "shares",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     55,
+     55,
+     55
+    ],
+    "entity": "company",
+    "expected": [
+     55.0,
+     55.0,
+     55.0
+    ],
+    "field": "company.share_price",
+    "result": "equal",
+    "time": "start",
+    "tolerance": 0,
+    "unit": "dollars a share",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     1100000.0,
+     1100000.0,
+     1100000.0
+    ],
+    "entity": "company",
+    "expected": [
+     1100000.0,
+     1100000.0,
+     1100000.0
+    ],
+    "field": "company.cash",
+    "result": "equal",
+    "time": "start",
+    "tolerance": 0.5,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     1100000.0,
+     1100000.0,
+     1100000.0
+    ],
+    "entity": "company",
+    "expected": [
+     1100000.0,
+     1100000.0,
+     1100000.0
+    ],
+    "field": "company.book_value",
+    "result": "equal",
+    "time": "start",
+    "tolerance": 0.5,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0.5,
+     0.5,
+     0.5
+    ],
+    "entity": "company",
+    "expected": [
+     0.5,
+     0.5,
+     0.5
+    ],
+    "field": "company.dividend_rate",
+    "result": "equal",
+    "time": "start",
+    "tolerance": 0,
+    "unit": "dollars a share and year",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     6000,
+     6000,
+     6000
+    ],
+    "entity": "company",
+    "expected": [
+     6000,
+     6000,
+     6000
+    ],
+    "field": "company.yearly_overhead",
+    "result": "equal",
+    "time": "start",
+    "tolerance": 0,
+    "unit": "dollars a year",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     10000,
+     10000,
+     10000
+    ],
+    "entity": "company",
+    "expected": [
+     10000,
+     10000,
+     10000
+    ],
+    "field": "company.salary",
+    "result": "equal",
+    "time": "start",
+    "tolerance": 0,
+    "unit": "dollars a year",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0,
+     0,
+     0
+    ],
+    "entity": "company",
+    "expected": [
+     0,
+     0,
+     0
+    ],
+    "field": "company.bond_count",
+    "result": "equal",
+    "time": "start",
+    "tolerance": 0,
+    "unit": "bonds",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.interest",
+    "result": "equal",
+    "time": "start",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.overhead",
+    "result": "equal",
+    "time": "start",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.salaries",
+    "result": "equal",
+    "time": "start",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.misc_costs",
+    "result": "equal",
+    "time": "start",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.express_revenue",
+    "result": "equal",
+    "time": "start",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.freight_revenue",
+    "result": "equal",
+    "time": "start",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.industry_profits",
+    "result": "equal",
+    "time": "start",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.stations",
+    "result": "equal",
+    "time": "start",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.track",
+    "result": "equal",
+    "time": "start",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     -0.0,
+     -0.0,
+     -0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.trains",
+    "result": "equal",
+    "time": "start",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     -0.0,
+     -0.0,
+     -0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.industry_buildings",
+    "result": "equal",
+    "time": "start",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     -0.0,
+     -0.0,
+     -0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.bonds",
+    "result": "equal",
+    "time": "start",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     100000,
+     100000,
+     100000
+    ],
+    "entity": "player",
+    "expected": [
+     -10000.0,
+     -10000.0,
+     -10000.0
+    ],
+    "field": "player.cash",
+    "result": "mismatch",
+    "time": "start",
+    "tolerance": 1,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     2000,
+     2000,
+     2000
+    ],
+    "entity": "player",
+    "expected": [
+     2000,
+     2000,
+     2000
+    ],
+    "field": "player.shares",
+    "result": "equal",
+    "time": "start",
+    "tolerance": 0,
+    "unit": "shares of the own company",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     1,
+     1,
+     1
+    ],
+    "entity": "count",
+    "expected": [
+     3,
+     3,
+     3
+    ],
+    "field": "count.companies",
+    "result": "mismatch",
+    "time": "start",
+    "tolerance": 0,
+    "unit": "records, those wound up included",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0,
+     0,
+     0
+    ],
+    "entity": "count",
+    "expected": [
+     0,
+     0,
+     0
+    ],
+    "field": "count.trains",
+    "result": "equal",
+    "time": "start",
+    "tolerance": 0,
+    "unit": "records",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0,
+     0,
+     0
+    ],
+    "entity": "count",
+    "expected": [
+     0,
+     0,
+     0
+    ],
+    "field": "count.stations",
+    "result": "equal",
+    "time": "start",
+    "tolerance": 0,
+    "unit": "records",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0,
+     0,
+     0
+    ],
+    "entity": "count",
+    "expected": [
+     0,
+     0,
+     0
+    ],
+    "field": "count.track",
+    "result": "equal",
+    "time": "start",
+    "tolerance": 0,
+    "unit": "pieces",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     563,
+     563,
+     555
+    ],
+    "entity": "count",
+    "expected": [
+     530,
+     530,
+     530
+    ],
+    "field": "count.buildings",
+    "result": "mismatch",
+    "time": "start",
+    "tolerance": 0,
+    "unit": "records",
+    "varies_by_seed": true
+   },
+   {
+    "actual": [
+     563,
+     563,
+     555
+    ],
+    "entity": "buildings",
+    "expected": [
+     530,
+     530,
+     530
+    ],
+    "extra": [
+     33,
+     33,
+     25
+    ],
+    "field": "placed",
+    "in_every_run": 530,
+    "lacking": [
+     0,
+     0,
+     0
+    ],
+    "result": "mismatch",
+    "time": "start",
+    "tolerance": 0.001,
+    "unit": "terrain cells",
+    "varies_by_seed": true
+   },
+   {
+    "counts": {
+     "engine-varies": 32975,
+     "equal": 300582,
+     "mismatch": 86283
+    },
+    "entity": "freight grid",
+    "field": "grid.price",
+    "first": {
+     "actual": [
+      184880,
+      177024,
+      177024
+     ],
+     "cargo": 1,
+     "cell": 0,
+     "expected": 175888
+    },
+    "largest": 98192,
+    "result": "mismatch",
+    "time": "start",
+    "tolerance": 16,
+    "unit": "dollars a load",
+    "values": 419840,
+    "varies_by_seed": true
+   },
+   {
+    "counts": {
+     "engine-varies": 1104,
+     "equal": 417394,
+     "mismatch": 1342
+    },
+    "entity": "freight grid",
+    "field": "grid.demand",
+    "first": {
+     "actual": [
+      0.005859375,
+      0.009765625,
+      0.01171875
+     ],
+     "cargo": 1,
+     "cell": 419,
+     "expected": 0.0224609375
+    },
+    "largest": 5.5205078125,
+    "result": "mismatch",
+    "time": "start",
+    "tolerance": 0.0009765625,
+    "unit": "loads",
+    "values": 419840,
+    "varies_by_seed": true
+   },
+   {
+    "counts": {
+     "engine-varies": 1932,
+     "equal": 413804,
+     "mismatch": 4104
+    },
+    "entity": "freight grid",
+    "field": "grid.stock",
+    "first": {
+     "actual": [
+      0.7688186168670654,
+      0.7688186168670654,
+      0.7688186168670654
+     ],
+     "cargo": 20,
+     "cell": 556,
+     "expected": 0.8408898711204529
+    },
+    "largest": 2.9761366844177246,
+    "result": "mismatch",
+    "time": "start",
+    "tolerance": 0.001,
+    "unit": "loads",
+    "values": 419840,
+    "varies_by_seed": true
+   },
+   {
+    "actual": [
+     884983680,
+     884983680,
+     884983680
+    ],
+    "entity": "game",
+    "expected": [
+     884983689,
+     884983681,
+     884983681
+    ],
+    "field": "minutes",
+    "result": "within-noise",
+    "time": "month-1",
+    "tolerance": 359,
+    "unit": "game minutes",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     2,
+     2,
+     2
+    ],
+    "entity": "game",
+    "expected": [
+     2,
+     2,
+     2
+    ],
+    "field": "economic_state",
+    "result": "equal",
+    "time": "month-1",
+    "tolerance": 0,
+    "unit": "state 0 to 4",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     20000,
+     20000,
+     20000
+    ],
+    "entity": "company",
+    "expected": [
+     20000,
+     20000,
+     20000
+    ],
+    "field": "company.shares",
+    "result": "equal",
+    "time": "month-1",
+    "tolerance": 0,
+    "unit": "shares",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     55,
+     55,
+     55
+    ],
+    "entity": "company",
+    "expected": [
+     55.0,
+     55.0,
+     55.0
+    ],
+    "field": "company.share_price",
+    "result": "equal",
+    "time": "month-1",
+    "tolerance": 0,
+    "unit": "dollars a share",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     1101415.4166939731,
+     1101415.4166939731,
+     1101415.4166939731
+    ],
+    "entity": "company",
+    "expected": [
+     1101415.375,
+     1101415.375,
+     1101415.375
+    ],
+    "field": "company.cash",
+    "result": "equal",
+    "time": "month-1",
+    "tolerance": 0.5,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     1101415.4166939731,
+     1101415.4166939731,
+     1101415.4166939731
+    ],
+    "entity": "company",
+    "expected": [
+     1101415.375,
+     1101415.375,
+     1101415.375
+    ],
+    "field": "company.book_value",
+    "result": "equal",
+    "time": "month-1",
+    "tolerance": 0.5,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0.5,
+     0.5,
+     0.5
+    ],
+    "entity": "company",
+    "expected": [
+     0.5,
+     0.5,
+     0.5
+    ],
+    "field": "company.dividend_rate",
+    "result": "equal",
+    "time": "month-1",
+    "tolerance": 0,
+    "unit": "dollars a share and year",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     6000,
+     6000,
+     6000
+    ],
+    "entity": "company",
+    "expected": [
+     6000,
+     6000,
+     6000
+    ],
+    "field": "company.yearly_overhead",
+    "result": "equal",
+    "time": "month-1",
+    "tolerance": 0,
+    "unit": "dollars a year",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     10000,
+     10000,
+     10000
+    ],
+    "entity": "company",
+    "expected": [
+     10000,
+     10000,
+     10000
+    ],
+    "field": "company.salary",
+    "result": "equal",
+    "time": "month-1",
+    "tolerance": 0,
+    "unit": "dollars a year",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0,
+     0,
+     0
+    ],
+    "entity": "company",
+    "expected": [
+     0,
+     0,
+     0
+    ],
+    "field": "company.bond_count",
+    "result": "equal",
+    "time": "month-1",
+    "tolerance": 0,
+    "unit": "bonds",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     2748.750027306378,
+     2748.750027306378,
+     2748.750027306378
+    ],
+    "entity": "company",
+    "expected": [
+     2748.75,
+     2748.75,
+     2748.75
+    ],
+    "field": "company.interest",
+    "result": "equal",
+    "time": "month-1",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     -500.0,
+     -500.0,
+     -500.0
+    ],
+    "entity": "company",
+    "expected": [
+     -500.0,
+     -500.0,
+     -500.0
+    ],
+    "field": "company.overhead",
+    "result": "equal",
+    "time": "month-1",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     -833.3333333333334,
+     -833.3333333333334,
+     -833.3333333333334
+    ],
+    "entity": "company",
+    "expected": [
+     -833.3333129882812,
+     -833.3333129882812,
+     -833.3333129882812
+    ],
+    "field": "company.salaries",
+    "result": "equal",
+    "time": "month-1",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.misc_costs",
+    "result": "equal",
+    "time": "month-1",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.express_revenue",
+    "result": "equal",
+    "time": "month-1",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.freight_revenue",
+    "result": "equal",
+    "time": "month-1",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.industry_profits",
+    "result": "equal",
+    "time": "month-1",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.stations",
+    "result": "equal",
+    "time": "month-1",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.track",
+    "result": "equal",
+    "time": "month-1",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     -0.0,
+     -0.0,
+     -0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.trains",
+    "result": "equal",
+    "time": "month-1",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     -0.0,
+     -0.0,
+     -0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.industry_buildings",
+    "result": "equal",
+    "time": "month-1",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     -0.0,
+     -0.0,
+     -0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.bonds",
+    "result": "equal",
+    "time": "month-1",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     101085,
+     101085,
+     101085
+    ],
+    "entity": "player",
+    "expected": [
+     -9220.0,
+     -9220.0,
+     -9220.0
+    ],
+    "field": "player.cash",
+    "result": "mismatch",
+    "time": "month-1",
+    "tolerance": 1,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     2000,
+     2000,
+     2000
+    ],
+    "entity": "player",
+    "expected": [
+     2000,
+     2000,
+     2000
+    ],
+    "field": "player.shares",
+    "result": "equal",
+    "time": "month-1",
+    "tolerance": 0,
+    "unit": "shares of the own company",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     1,
+     1,
+     1
+    ],
+    "entity": "count",
+    "expected": [
+     3,
+     3,
+     3
+    ],
+    "field": "count.companies",
+    "result": "mismatch",
+    "time": "month-1",
+    "tolerance": 0,
+    "unit": "records, those wound up included",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0,
+     0,
+     0
+    ],
+    "entity": "count",
+    "expected": [
+     0,
+     0,
+     0
+    ],
+    "field": "count.trains",
+    "result": "equal",
+    "time": "month-1",
+    "tolerance": 0,
+    "unit": "records",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0,
+     0,
+     0
+    ],
+    "entity": "count",
+    "expected": [
+     0,
+     0,
+     0
+    ],
+    "field": "count.stations",
+    "result": "equal",
+    "time": "month-1",
+    "tolerance": 0,
+    "unit": "records",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0,
+     0,
+     0
+    ],
+    "entity": "count",
+    "expected": [
+     0,
+     0,
+     0
+    ],
+    "field": "count.track",
+    "result": "equal",
+    "time": "month-1",
+    "tolerance": 0,
+    "unit": "pieces",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     563,
+     563,
+     555
+    ],
+    "entity": "count",
+    "expected": [
+     530,
+     531,
+     531
+    ],
+    "field": "count.buildings",
+    "result": "outside-noise",
+    "time": "month-1",
+    "tolerance": 0,
+    "unit": "records",
+    "varies_by_seed": true
+   },
+   {
+    "actual": [
+     563,
+     563,
+     555
+    ],
+    "entity": "buildings",
+    "expected": [
+     530,
+     531,
+     531
+    ],
+    "extra": [
+     33,
+     33,
+     25
+    ],
+    "field": "placed",
+    "in_every_run": 529,
+    "lacking": [
+     0,
+     0,
+     0
+    ],
+    "result": "outside-noise",
+    "time": "month-1",
+    "tolerance": 0.001,
+    "unit": "terrain cells",
+    "varies_by_seed": true
+   },
+   {
+    "counts": {
+     "engine-varies": 34698,
+     "equal": 301993,
+     "mismatch": 80750,
+     "outside-noise": 1421,
+     "within-noise": 978
+    },
+    "entity": "freight grid",
+    "field": "grid.price",
+    "first": {
+     "actual": [
+      184864,
+      176976,
+      176976
+     ],
+     "cargo": 1,
+     "cell": 0,
+     "expected": 176288
+    },
+    "largest": 98096,
+    "result": "mismatch",
+    "time": "month-1",
+    "tolerance": 16,
+    "unit": "dollars a load",
+    "values": 419840,
+    "varies_by_seed": true
+   },
+   {
+    "counts": {
+     "engine-varies": 402,
+     "equal": 417355,
+     "mismatch": 409,
+     "outside-noise": 1479,
+     "within-noise": 195
+    },
+    "entity": "freight grid",
+    "field": "grid.demand",
+    "first": {
+     "actual": [
+      0.0107421875,
+      0.0087890625,
+      0.0107421875
+     ],
+     "cargo": 29,
+     "cell": 419,
+     "expected": 0.0068359375
+    },
+    "largest": 5.55078125,
+    "result": "mismatch",
+    "time": "month-1",
+    "tolerance": 0.0009765625,
+    "unit": "loads",
+    "values": 419840,
+    "varies_by_seed": true
+   },
+   {
+    "counts": {
+     "engine-varies": 1978,
+     "equal": 413629,
+     "mismatch": 3960,
+     "outside-noise": 260,
+     "within-noise": 13
+    },
+    "entity": "freight grid",
+    "field": "grid.stock",
+    "first": {
+     "actual": [
+      0.8376908898353577,
+      0.8376908898353577,
+      0.8376908898353577
+     ],
+     "cargo": 20,
+     "cell": 556,
+     "expected": 0.7719866037368774
+    },
+    "largest": 3.0481150150299072,
+    "result": "mismatch",
+    "time": "month-1",
+    "tolerance": 0.001,
+    "unit": "loads",
+    "values": 419840,
+    "varies_by_seed": true
+   },
+   {
+    "actual": [
+     885024000,
+     885024000,
+     885024000
+    ],
+    "entity": "game",
+    "expected": [
+     885024008,
+     885024000,
+     885024014
+    ],
+    "field": "minutes",
+    "result": "within-noise",
+    "time": "month-2",
+    "tolerance": 359,
+    "unit": "game minutes",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     2,
+     2,
+     2
+    ],
+    "entity": "game",
+    "expected": [
+     2,
+     2,
+     2
+    ],
+    "field": "economic_state",
+    "result": "equal",
+    "time": "month-2",
+    "tolerance": 0,
+    "unit": "state 0 to 4",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     20000,
+     20000,
+     20000
+    ],
+    "entity": "company",
+    "expected": [
+     20000,
+     20000,
+     20000
+    ],
+    "field": "company.shares",
+    "result": "equal",
+    "time": "month-2",
+    "tolerance": 0,
+    "unit": "shares",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     55,
+     55,
+     55
+    ],
+    "entity": "company",
+    "expected": [
+     55.0,
+     55.0,
+     55.0
+    ],
+    "field": "company.share_price",
+    "result": "equal",
+    "time": "month-2",
+    "tolerance": 0,
+    "unit": "dollars a share",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     1100334.3719297163,
+     1100334.3719297163,
+     1100334.3719297163
+    ],
+    "entity": "company",
+    "expected": [
+     1100334.25,
+     1100334.25,
+     1100334.25
+    ],
+    "field": "company.cash",
+    "result": "equal",
+    "time": "month-2",
+    "tolerance": 0.5,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     1100334.3719297163,
+     1100334.3719297163,
+     1100334.3719297163
+    ],
+    "entity": "company",
+    "expected": [
+     1100334.25,
+     1100334.25,
+     1100334.25
+    ],
+    "field": "company.book_value",
+    "result": "equal",
+    "time": "month-2",
+    "tolerance": 0.5,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0.5,
+     0.5,
+     0.5
+    ],
+    "entity": "company",
+    "expected": [
+     0.5,
+     0.5,
+     0.5
+    ],
+    "field": "company.dividend_rate",
+    "result": "equal",
+    "time": "month-2",
+    "tolerance": 0,
+    "unit": "dollars a share and year",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     6000,
+     6000,
+     6000
+    ],
+    "entity": "company",
+    "expected": [
+     6000,
+     6000,
+     6000
+    ],
+    "field": "company.yearly_overhead",
+    "result": "equal",
+    "time": "month-2",
+    "tolerance": 0,
+    "unit": "dollars a year",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     10000,
+     10000,
+     10000
+    ],
+    "entity": "company",
+    "expected": [
+     10000,
+     10000,
+     10000
+    ],
+    "field": "company.salary",
+    "result": "equal",
+    "time": "month-2",
+    "tolerance": 0,
+    "unit": "dollars a year",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0,
+     0,
+     0
+    ],
+    "entity": "company",
+    "expected": [
+     0,
+     0,
+     0
+    ],
+    "field": "company.bond_count",
+    "result": "equal",
+    "time": "month-2",
+    "tolerance": 0,
+    "unit": "bonds",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     5501.038596382841,
+     5501.038596382841,
+     5501.038596382841
+    ],
+    "entity": "company",
+    "expected": [
+     5501.0380859375,
+     5501.0380859375,
+     5501.0380859375
+    ],
+    "field": "company.interest",
+    "result": "equal",
+    "time": "month-2",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     -1000.0,
+     -1000.0,
+     -1000.0
+    ],
+    "entity": "company",
+    "expected": [
+     -1000.0,
+     -1000.0,
+     -1000.0
+    ],
+    "field": "company.overhead",
+    "result": "equal",
+    "time": "month-2",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     -1666.6666666666667,
+     -1666.6666666666667,
+     -1666.6666666666667
+    ],
+    "entity": "company",
+    "expected": [
+     -1666.6666259765625,
+     -1666.6666259765625,
+     -1666.6666259765625
+    ],
+    "field": "company.salaries",
+    "result": "equal",
+    "time": "month-2",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.misc_costs",
+    "result": "equal",
+    "time": "month-2",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.express_revenue",
+    "result": "equal",
+    "time": "month-2",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.freight_revenue",
+    "result": "equal",
+    "time": "month-2",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.industry_profits",
+    "result": "equal",
+    "time": "month-2",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.stations",
+    "result": "equal",
+    "time": "month-2",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.track",
+    "result": "equal",
+    "time": "month-2",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     -0.0,
+     -0.0,
+     -0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.trains",
+    "result": "equal",
+    "time": "month-2",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     -0.0,
+     -0.0,
+     -0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.industry_buildings",
+    "result": "equal",
+    "time": "month-2",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     -0.0,
+     -0.0,
+     -0.0
+    ],
+    "entity": "company",
+    "expected": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "field": "company.bonds",
+    "result": "equal",
+    "time": "month-2",
+    "tolerance": 0.01,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     102423,
+     102423,
+     102423
+    ],
+    "entity": "player",
+    "expected": [
+     -8184.0,
+     -8184.0,
+     -8184.0
+    ],
+    "field": "player.cash",
+    "result": "mismatch",
+    "time": "month-2",
+    "tolerance": 1,
+    "unit": "dollars",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     2000,
+     2000,
+     2000
+    ],
+    "entity": "player",
+    "expected": [
+     2000,
+     2000,
+     2000
+    ],
+    "field": "player.shares",
+    "result": "equal",
+    "time": "month-2",
+    "tolerance": 0,
+    "unit": "shares of the own company",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     1,
+     1,
+     1
+    ],
+    "entity": "count",
+    "expected": [
+     3,
+     3,
+     3
+    ],
+    "field": "count.companies",
+    "result": "mismatch",
+    "time": "month-2",
+    "tolerance": 0,
+    "unit": "records, those wound up included",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0,
+     0,
+     0
+    ],
+    "entity": "count",
+    "expected": [
+     0,
+     0,
+     0
+    ],
+    "field": "count.trains",
+    "result": "equal",
+    "time": "month-2",
+    "tolerance": 0,
+    "unit": "records",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0,
+     0,
+     0
+    ],
+    "entity": "count",
+    "expected": [
+     0,
+     0,
+     0
+    ],
+    "field": "count.stations",
+    "result": "equal",
+    "time": "month-2",
+    "tolerance": 0,
+    "unit": "records",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     0,
+     0,
+     0
+    ],
+    "entity": "count",
+    "expected": [
+     0,
+     0,
+     0
+    ],
+    "field": "count.track",
+    "result": "equal",
+    "time": "month-2",
+    "tolerance": 0,
+    "unit": "pieces",
+    "varies_by_seed": false
+   },
+   {
+    "actual": [
+     563,
+     563,
+     555
+    ],
+    "entity": "count",
+    "expected": [
+     532,
+     532,
+     534
+    ],
+    "field": "count.buildings",
+    "result": "outside-noise",
+    "time": "month-2",
+    "tolerance": 0,
+    "unit": "records",
+    "varies_by_seed": true
+   },
+   {
+    "actual": [
+     563,
+     563,
+     555
+    ],
+    "entity": "buildings",
+    "expected": [
+     532,
+     532,
+     534
+    ],
+    "extra": [
+     33,
+     33,
+     25
+    ],
+    "field": "placed",
+    "in_every_run": 529,
+    "lacking": [
+     0,
+     0,
+     0
+    ],
+    "result": "outside-noise",
+    "time": "month-2",
+    "tolerance": 0.001,
+    "unit": "terrain cells",
+    "varies_by_seed": true
+   },
+   {
+    "counts": {
+     "engine-varies": 35506,
+     "equal": 303394,
+     "mismatch": 74991,
+     "outside-noise": 4140,
+     "within-noise": 1809
+    },
+    "entity": "freight grid",
+    "field": "grid.price",
+    "first": {
+     "actual": [
+      184816,
+      176944,
+      176944
+     ],
+     "cargo": 1,
+     "cell": 0,
+     "expected": 176240
+    },
+    "largest": 97856,
+    "result": "mismatch",
+    "time": "month-2",
+    "tolerance": 16,
+    "unit": "dollars a load",
+    "values": 419840,
+    "varies_by_seed": true
+   },
+   {
+    "counts": {
+     "engine-varies": 299,
+     "equal": 417347,
+     "mismatch": 251,
+     "outside-noise": 1656,
+     "within-noise": 287
+    },
+    "entity": "freight grid",
+    "field": "grid.demand",
+    "first": {
+     "actual": [
+      0.01171875,
+      0.009765625,
+      0.01171875
+     ],
+     "cargo": 29,
+     "cell": 419,
+     "expected": 0.0078125
+    },
+    "largest": 5.578125,
+    "result": "mismatch",
+    "time": "month-2",
+    "tolerance": 0.0009765625,
+    "unit": "loads",
+    "values": 419840,
+    "varies_by_seed": true
+   },
+   {
+    "counts": {
+     "engine-varies": 1958,
+     "equal": 413511,
+     "mismatch": 3431,
+     "outside-noise": 900,
+     "within-noise": 40
+    },
+    "entity": "freight grid",
+    "field": "grid.stock",
+    "first": {
+     "actual": [
+      0.7686597108840942,
+      0.7686597108840942,
+      0.7686597108840942
+     ],
+     "cargo": 20,
+     "cell": 556,
+     "expected": 0.7212106585502625
+    },
+    "largest": 3.116028070449829,
+    "result": "mismatch",
+    "time": "month-2",
+    "tolerance": 0.001,
+    "unit": "loads",
+    "values": 419840,
+    "varies_by_seed": true
+   }
+  ],
+  "first_difference": {
+   "actual": [
+    100000,
+    100000,
+    100000
+   ],
+   "entity": "player",
+   "expected": [
+    -10000.0,
+    -10000.0,
+    -10000.0
+   ],
+   "field": "player.cash",
+   "result": "mismatch",
+   "time": "start",
+   "tolerance": 1,
+   "unit": "dollars",
+   "varies_by_seed": false
+  }
+ },
+ "schema": "fidelity-comparison/v1",
+ "seeds": [
+  7,
+  8,
+  9
+ ],
+ "status": "compared"
+}
