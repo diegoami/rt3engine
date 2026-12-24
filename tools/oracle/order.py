@@ -12,8 +12,11 @@ earlier watch that is not among them:
   minute before it: it counts for the quarter whose end the counter shows next;
 - **reseed**: as a day begins the state becomes itself + the minute counter of that
   midnight + 0x25 x the day of the month, in 32 bits, with no draw in between;
-- **turn of the month**: the money changes once, as the date does, and between
-  the last draw before it and the first after it the state is the same;
+- **turn**: the money changes once, as the date does, and with no draw;
+- **still**: at a month's turn every change of the money and the change of the date fall
+  between two draws: the state is one and the same from the first of them to the last.
+  *Declared later*, when the first run read, `q`, had refuted **turn** at its first
+  boundary and before any other run was opened: the money was seen to change in two samples;
 - **turns**: the table of 256 draws is the one from the seed 0x61;
 - **cells**: what changed between the middles of two quarters is exactly what was
   due in the quarter that ended, by its own day.
@@ -32,7 +35,7 @@ import watch
 
 SCHEMA = "original-order/v1"
 DAY, QUARTER = save_state.DAY, save_state.QUARTER_DAY
-RULES = ("quarters", "reseed", "turn", "turns", "cells")
+RULES = ("quarters", "reseed", "turn", "still", "turns", "cells")
 
 
 def midnight(before, after):
@@ -94,10 +97,16 @@ def read_watch(watched):
         if moved:
             out["money"].append({"date": save_state.date_of(after["minutes"]), "gap_us": gap, "changed": moved,
                                  "date_moved_too": before["minutes"] // DAY != after["minutes"] // DAY,
-                                 "drawn_too": before["random"] != after["random"],
+                                 "drawn_too": before["random"] != after["random"], "state": after["random"],
                                  "values": {name: after[name] for name in moved}})
         last = values
     return out
+
+
+def with_turns(watched):
+    """`read_watch` with its month's turns; of the states only their number is kept."""
+    return {**read_watch(watched), "month_turns": [
+        {"date": turn["date"], "states": len(turn["states"]), "changes": turn["changes"]} for turn in month_turns(watched)]}
 
 
 def read_cells(seen):
@@ -113,17 +122,39 @@ def read_cells(seen):
     return out
 
 
+def month_turns(watched):
+    """At each beginning of a month that a watch passes: the changes of the money
+    around that midnight, from its last minute on, and the state the date changed in."""
+    out = []
+    names, last = watched["names"], None
+    for _, *values in watched["entries"]:
+        now = dict(zip(names, values))
+        if last is not None:
+            end = now["minutes"] // DAY * DAY
+            if last["minutes"] < end <= now["minutes"] and day_of(end) == 1:
+                out.append({"date": save_state.date_of(end), "end": end, "states": {last["random"], now["random"]}, "changes": []})
+        last = now
+    seen = read_watch(watched)["money"]
+    for turn in out:
+        turn["changes"] = [change for change in seen
+                           if turn["end"] - 1 <= save_state.minutes_of(*map(int, change["date"][:10].split("-")), *map(int, change["date"][11:].split(":")))
+                           < turn["end"] + 60]
+        turn["states"] |= {change["state"] for change in turn["changes"]}
+    return out
+
+
 def judge(run):
     """Each rule on one run: how often it was tried, and how often refuted."""
     watches, grids = run["watches"].values(), run["grids"].values()
-    monthly = [change for seen in watches for change in seen["money"]
-               if change["date"][8:10] == "01" and "overhead" in change["changed"]]
+    turns = [turn for seen in watches for turn in seen["month_turns"]]
     quarters = [quarter for grid in grids for quarter in grid["quarters"]]
     reseeds = [one for seen in watches for one in seen["reseeds"]]
     tried = {
         "quarters": (sum(len(seen["draws"]) for seen in watches), sum(len(seen["off_quarter"]) for seen in watches)),
         "reseed": (len(reseeds), sum(not one["fits"] for one in reseeds)),
-        "turn": (len(monthly), sum(change["drawn_too"] or not change["date_moved_too"] for change in monthly)),
+        "turn": (len(turns), sum(len(turn["changes"]) != 1 or turn["changes"][0]["drawn_too"]
+                                 or not turn["changes"][0]["date_moved_too"] for turn in turns)),
+        "still": (len(turns), sum(not turn["changes"] or turn["states"] != 1 for turn in turns)),
         "turns": (len(grids), sum(not grid["turns_fit"] for grid in grids)),
         "cells": (len(quarters), sum(bool(quarter["not_due"] or quarter["due_and_unchanged"]) for quarter in quarters)),
     }
@@ -145,7 +176,7 @@ def derive(folders):
             continue
         held = {"input": record["input"], "executable": run["executable_sha256"], "watches": {}, "grids": {}}
         for number in record["watched"] if "watched" in record else range(1, len(record["boundaries"]) + 1):
-            for kind, read, into in (("watch", read_watch, "watches"), ("cells", read_cells, "grids")):
+            for kind, read, into in (("watch", with_turns, "watches"), ("cells", read_cells, "grids")):
                 path = folder / "saves" / f"{kind}-month-{number}.json"
                 if not path.is_file():
                     out["reasons"].append(f"{name}: no {path.name}")

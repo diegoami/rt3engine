@@ -127,11 +127,11 @@ class Rules(unittest.TestCase):
     def judged(self):
         table = watch.turns()
         grid = {"cells": 1024, "turns": table, "quarters": [[FEB // 360, sorted(watch.due(FEB // 360, 1024, table))]]}
-        run = {"watches": {"month-1": order.read_watch(self.watched)}, "grids": {"month-1": order.read_cells(grid)}}
+        run = {"watches": {"month-1": order.with_turns(self.watched)}, "grids": {"month-1": order.read_cells(grid)}}
         return {name: (rule["tried"], rule["refuted"]) for name, rule in order.judge(run).items()}
 
     def test_a_watch_that_keeps_them(self):
-        self.assertEqual(self.judged(), {"quarters": (2, 0), "reseed": (1, 0), "turn": (1, 0), "turns": (1, 0), "cells": (1, 0)})
+        self.assertEqual(self.judged(), {"quarters": (2, 0), "reseed": (1, 0), "turn": (1, 0), "still": (1, 0), "turns": (1, 0), "cells": (1, 0)})
         seen = order.read_watch(self.watched)
         self.assertEqual(seen["draws"], {"1829-01-28 18:00": 3, "1829-02-01 00:00": 5}, "a draw seen with the old minute is the next quarter's")
         self.assertEqual(seen["money"][0]["changed"], ["overhead", "cash"])
@@ -151,10 +151,24 @@ class Rules(unittest.TestCase):
 
     def test_money_that_moves_before_the_date_or_with_a_draw(self):
         self.watched["entries"][5][3:] = [-5.0, 5.0]
-        self.assertEqual(self.judged()["turn"], (0, 0), "money that moves in the old month is not the month's turn")
+        judged = self.judged()
+        self.assertEqual(judged["turn"], (1, 1), "a boundary whose money moved early is counted, and against the rule")
+        self.assertEqual(judged["still"], (1, 0), "in the old month's last minute, and with no draw between: one state")
         self.watched = month_turn()
         self.watched["entries"][6][2] = watch.draw(self.watched["entries"][6][2])
-        self.assertEqual(self.judged()["turn"], (1, 1))
+        self.assertEqual((self.judged()["turn"], self.judged()["still"]), ((1, 1), (1, 1)))
+
+    def test_money_in_two_samples_and_money_that_does_not_move(self):
+        self.watched["entries"].insert(6, [7, FEB - 1, self.watched["entries"][5][2], -5.0, 10.0])
+        self.assertEqual((self.judged()["turn"], self.judged()["still"]), ((1, 1), (1, 0)))
+        self.watched = month_turn()
+        self.watched["entries"].insert(6, [7, FEB - 1, watch.draw(self.watched["entries"][5][2]), -5.0, 10.0])
+        self.watched["entries"].insert(7, [7, FEB - 1, watch.draw(self.watched["entries"][6][2]), -5.0, 10.0])
+        self.assertEqual(self.judged()["still"], (1, 1), "a draw between the money and the date")
+        self.watched = month_turn()
+        for entry in self.watched["entries"]:
+            entry[3:] = [0.0, 10.0]
+        self.assertEqual((self.judged()["turn"], self.judged()["still"]), ((1, 1), (1, 1)), "an idle turn passed for one that was seen")
 
     def test_cells_a_quarter_too_early_or_too_late(self):
         table = watch.turns()
