@@ -9,7 +9,7 @@ use super::fleet::Fleet;
 use super::{BuiltStation, Session, BUILT_STATION_BASE};
 use crate::freight::CELL_UNITS;
 use crate::standing::{Count, LeftOut, Line, Piece, Railway, Railways, Service};
-use crate::track::{distance, WorldPoint, STATION_CATCHMENT};
+use crate::track::{distance, far_apart, WorldPoint, STATION_CATCHMENT};
 
 /// Declared: how much further than a small station a medium and a large one reach for the
 /// towns they serve, as the cells they sell from do (`0x0047f320`: 1.25, 2 and 3).
@@ -26,8 +26,12 @@ pub struct OthersTrack<'a> {
 /// The nearest line of another company's to a place, if one is within `reach`.
 pub fn others_track(others: &[Railway], at: WorldPoint, reach: f64) -> Option<OthersTrack<'_>> {
     let away = |line: &Line| {
+        if line.is_far_from(&[at], reach) {
+            return f64::INFINITY;
+        }
         let legs = line.points().windows(2);
-        legs.map(|leg| distance(crate::track::nearest_on_segment(at, leg[0], leg[1]), at))
+        let near = legs.filter(|leg| !far_apart(leg, &[at], reach));
+        near.map(|leg| distance(crate::track::nearest_on_segment(at, leg[0], leg[1]), at))
             .fold(f64::INFINITY, f64::min)
     };
     others
@@ -144,6 +148,9 @@ impl Session {
     /// The railways of other companies as they stand now, whether those are wound up or
     /// not.
     pub fn others(&self) -> &[Railway] {
+        if let Some(guest) = &self.guest {
+            return guest.others();
+        }
         match &self.rivals {
             Some(rivals) => rivals.railways(),
             None => self.railways().map_or(&[], |all| &all.others),

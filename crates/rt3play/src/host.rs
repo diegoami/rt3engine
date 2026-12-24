@@ -323,10 +323,11 @@ struct Behind {
 
 /// All that changes what stands still: the view, the orders, the month (which
 /// bridges there are), and the track being drawn.
-type BehindKey = (ViewState, (usize, u32), Option<Vec<WorldPoint>>);
+type BehindKey = (ViewState, (usize, u32), usize, Option<Vec<WorldPoint>>);
 
-/// A goal, and the orders and the month it was read at: nothing else changes it.
-type ReadGoal = ((usize, u32), Option<Goal>);
+/// A goal, and the orders, the month and what others had built when it was read: nothing else
+/// changes it.
+type ReadGoal = ((usize, u32, usize), Option<Goal>);
 
 /// A press on an end of track in the Track tool, and what became of it.
 #[derive(Debug, Clone)]
@@ -674,11 +675,15 @@ impl SessionHost {
             }
         }
         if let (Some(terrain), Some(sight)) = (terrain, &sight) {
+            // No house stands on anybody's track.
+            let mut track = self.session.network().paths().to_vec();
+            let others = self.session.others().iter().flat_map(|one| &one.lines);
+            track.extend(others.map(|line| line.points().to_vec()));
             models.extend(self.town_houses.stand(
                 self.session.places(),
                 &input.footprints,
                 &types,
-                self.session.network().paths(),
+                &track,
                 terrain,
                 sight,
             ));
@@ -1733,7 +1738,11 @@ impl SessionHost {
 
     /// What the scenario asks for, as it stands.
     pub fn goal(&self) -> Option<Goal> {
-        let key = (self.session.orders().len(), self.session.month());
+        let key = (
+            self.session.orders().len(),
+            self.session.month(),
+            self.session.changes_by_others(),
+        );
         let mut kept = self.goal.borrow_mut();
         match &*kept {
             Some((at, goal)) if *at == key => goal.clone(),
@@ -3392,6 +3401,7 @@ impl SessionHost {
         let key = (
             *self.core.view(),
             (self.session.orders().len(), self.session.month()),
+            self.session.changes_by_others(),
             self.drawn_draft(),
         );
         let mut kept = self.behind.borrow_mut();

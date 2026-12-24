@@ -167,9 +167,15 @@ pub(crate) fn takeover(session: &Session) -> Option<Card> {
         let mut others: Vec<String> = railways.others.iter().map(has).collect();
         let run = match session.has_rivals() {
             true => {
-                "Their trains run beside yours, and goods go to whoever comes first. The button \
-                 with the people lists every company. In this version they lay no track, and \
-                 nobody can buy their shares."
+                let more = match session.rivals_build() {
+                    true => "They lay new lines as time goes on.",
+                    false => "In this game they lay no track.",
+                };
+                &format!(
+                    "Their trains run beside yours, and goods go to whoever comes first. {more} \
+                     The button with the people lists every company. In this version nobody can \
+                     buy their shares."
+                )
             }
             false => "In this version nobody runs them, and no train of theirs moves.",
         };
@@ -226,7 +232,6 @@ impl SessionHost {
     }
 
     fn railway_note(&self) -> Option<Vec<String>> {
-        let railways = self.session.railways()?;
         let at = self.pointer?;
         let reach = (NEAR.0 * self.core.view().world_per_px()).max(NEAR.1);
         if let Some(note) = self.rivals_train_note(at) {
@@ -242,7 +247,8 @@ impl SessionHost {
                 ]);
             }
         }
-        if let Some(own) = &railways.own {
+        let railways = self.session.railways();
+        if let Some(own) = railways.and_then(|all| all.own.as_ref()) {
             let there = |index: &usize| distance(own.buildings[*index].at, at) < AT_STATION;
             let serves = self.session.services().into_iter().find(there);
             if let Some(building) = serves.map(|index| &own.buildings[index]) {

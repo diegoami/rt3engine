@@ -27,7 +27,7 @@ use engine::carriage::CargoChoice;
 use engine::laying::{BridgeChoice, Laying, Tunnels};
 use engine::money::Deal;
 use engine::session::{
-    Refusal as OrderRefusal, SavedPositionBasis, Session, SessionOrder, SESSION_VERSION,
+    NoWay, Refusal as OrderRefusal, SavedPositionBasis, Session, SessionOrder, SESSION_VERSION,
 };
 use engine::site::{station_marks, Extents, StationMark};
 use engine::track::{BuildTrackPath, Join, Stretch};
@@ -644,7 +644,8 @@ enum BootSource {
     /// With `pull` locomotives differ in what they pull, and slopes slow a train. With
     /// `standing` the railways the map starts with stand, and the player runs their own.
     /// With `track_limit` the company lays no more track than the map's events let it. With
-    /// `rivals` the other companies of the map do business.
+    /// `rivals` the other companies of the map do business, and from version 2 on found
+    /// others and lay lines.
     Map {
         name: String,
         sha256: String,
@@ -662,7 +663,7 @@ enum BootSource {
         pull: bool,
         standing: bool,
         track_limit: bool,
-        rivals: bool,
+        rivals: Option<u32>,
     },
 }
 
@@ -810,9 +811,9 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
             if *track_limit {
                 value["boot"]["track_limit"] = json!(engine::session::TRACK_LIMIT_VERSION);
             }
-            // Absent where the map has no other company, and where they stood idle.
-            if *rivals {
-                value["boot"]["rivals"] = json!(engine::rivals::RIVALS_VERSION);
+            // Absent where the map has nobody else, and where they stood idle.
+            if let Some(version) = rivals {
+                value["boot"]["rivals"] = json!(version);
             }
         }
     }
@@ -1075,7 +1076,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                     u64::from(engine::session::TRACK_LIMIT_VERSION),
                 )?
                 .is_some(),
-                rivals: versioned("rivals", u64::from(engine::rivals::RIVALS_VERSION))?.is_some(),
+                rivals: versioned("rivals", u64::from(engine::rivals::RIVALS_VERSION))?,
             }
         }
         _ => {
@@ -2472,7 +2473,8 @@ fn new_map_game(
             // As the map's bans on deals, in a game with money alone.
             track_limit: whole && costs && limits_track(&bytes) == Some(true),
             // A sandbox has no companies with money.
-            rivals: whole && costs && rt3_kit::rivals::are_there(&bytes),
+            rivals: (whole && costs && rt3_kit::rivals::are_there(&bytes))
+                .then_some(engine::rivals::RIVALS_VERSION),
         },
         inputs: BootInputs {
             months,
@@ -2709,120 +2711,26 @@ pub fn route_order_for(
                 )
             })
     };
-    let (a, b) = (station(from)?, station(to)?);
-    let world = session.track_world_for(laying);
-    let network = session.network();
-    let places = session.station_places();
-    let chain = |id: usize| places.iter().find(|p| p.station == id).map(|p| p.chain);
-    if chain(a.id).is_some() && chain(a.id) == chain(b.id) {
-        return Err(format!(
-            "route: stations {from} and {to} are already joined"
-        ));
-    }
-    // Where a station takes track, each with the join a path there names
-    // and the way track leads out: the free ends of a trackside station's
-    // own track, or both connection points of a station no path has joined
-    // yet, from which a path may leave any way. A line that is there also
-    // takes a branch, where it comes nearest to the other station.
-    let free = |id: usize, other: engine::track::WorldPoint| -> Vec<Outlet> {
-        if network.track_of(id).is_some() || network.stand_of(id).is_some() {
-            return session
-                .line_ends(id)
-                .into_iter()
-                .chain(session.branch_toward(id, other))
-                .map(|(at, join, out)| (at, join, Some(out)))
-                .collect();
-        }
-        let attached = session.network().joins().iter().flatten().flatten().any(
-            |join| matches!(join, engine::track::Join::Station { station, .. } if *station == id),
-        );
-        if attached {
-            return Vec::new();
-        }
-        session
-            .track_site()
-            .stations
-            .iter()
-            .filter_map(|target| match target.kind {
-                engine::track::TargetKind::StationPoint { station, point } if station == id => {
-                    Some((target.at, Join::Station { station, point }, None))
-                }
-                _ => None,
-            })
-            .collect()
-    };
-    let (starts, ends) = (free(a.id, b.at), free(b.id, a.at));
-    if starts.is_empty() || ends.is_empty() {
-        return Err(format!(
+    let (a, b) = (station(from)?.id, station(to)?.id);
+    let path = session.way_between(a, b, laying).map_err(|why| match why {
+        NoWay::Joined => format!("route: stations {from} and {to} are already joined"),
+        NoWay::Taken { first } => format!(
             "route: station {} already has track at its connection point",
-            if starts.is_empty() { from } else { to }
-        ));
-    }
-    let mut pairs: Vec<(Outlet, Outlet)> = starts
-        .iter()
-        .flat_map(|start| ends.iter().map(move |end| (*start, *end)))
-        .collect();
-    let apart = |pair: &(Outlet, Outlet)| engine::track::distance(pair.0 .0, pair.1 .0);
-    pairs.sort_by(|a, b| apart(a).total_cmp(&apart(b)));
-    // The nearest pair first. Track beside a station can lead out into water
-    // or a building there; then the next pair is tried.
-    let trackside = starts[0].2.is_some() || ends[0].2.is_some();
-    let tries = if trackside { pairs.len() } else { 1 };
-    // A way the session would refuse, over track that is there for instance, is
-    // none; but one that costs too much is the answer, and the session says so.
-    let laid = |path: &BuildTrackPath| {
-        matches!(
-            network.check_order(path, &world),
-            Ok(()) | Err(engine::track::Refusal::TooExpensive(_))
-        )
-    };
-    let mut refused = None;
-    let found = pairs[..tries].iter().find_map(|(start, end)| {
-        // The lattice's corners become bends, where there is room.
-        let route = engine::route::find_route_between(&world, start.0, start.2, end.0, end.2)?;
-        let path = BuildTrackPath {
-            points: engine::curve::round(&route.points, start.2, end.2, &world),
-            joins: [Some(start.1), Some(end.1)],
-        };
-        if laid(&path) {
-            return Some(path);
+            if first { from } else { to }
+        ),
+        NoWay::NotFound => {
+            let ways = match engine::track::TrackWorld::bridge_year(&session.track_world()) {
+                None => "over the map's land (the search keeps out of water and off buildings)",
+                Some(year) if year < engine::bridge::SUSPENSION_YEAR => {
+                    "over land or a river (open water is bridged from 1895)"
+                }
+                Some(_) => "over land or by bridge",
+            };
+            format!("route: no route from station {from} to station {to} {ways}")
         }
-        refused.get_or_insert(path);
-        None
-    });
-    // A way that takes rights the company has not is the answer too, where there
-    // is no other: the session says which. The nearest pair decides.
-    let abroad = || {
-        let (start, end) = pairs.first()?;
-        let way = engine::route::find_route_with_rights;
-        let route = way(&world, start.0, start.2, end.0, end.2)?;
-        Some(BuildTrackPath {
-            points: route.points,
-            joins: [Some(start.1), Some(end.1)],
-        })
-    };
-    // With none that would do, the nearest pair's: the session says why not.
-    let path = found.or(refused).or_else(abroad).ok_or_else(|| {
-        let year = engine::track::TrackWorld::bridge_year(&world);
-        let ways = match year {
-            None => "over the map's land (the search keeps out of water and off buildings)",
-            Some(year) if year < engine::bridge::SUSPENSION_YEAR => {
-                "over land or a river (open water is bridged from 1895)"
-            }
-            Some(_) => "over land or by bridge",
-        };
-        format!("route: no route from station {from} to station {to} {ways}")
     })?;
     Ok(session.order_for(path, laying))
 }
-
-/// Where a station takes track: the point, the join a path there names, and
-/// the unit direction track leads out of it, where that is fixed.
-type Outlet = (
-    engine::track::WorldPoint,
-    Join,
-    Option<engine::track::WorldPoint>,
-);
 
 /// Commits `order`, which `session` has just applied: the log's line first,
 /// bound to the checkpoint file `file_sha256` it is appended against, and then

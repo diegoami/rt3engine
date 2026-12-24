@@ -322,7 +322,7 @@ impl Freight {
         cells.sort_by(|&a, &b| stock[b][lane].total_cmp(&stock[a][lane]).then(a.cmp(&b)));
         let mut found: Vec<(f64, f64)> = Vec::new();
         for (x, z) in cells.into_iter().map(|cell| ground.centre(cell)) {
-            let apart = |at: &(f64, f64)| (at.0 - x).hypot(at.1 - z) >= APART;
+            let apart = |at: &(f64, f64)| crate::exact::hypot(at.0 - x, at.1 - z) >= APART;
             if found.len() < count && found.iter().all(apart) && wanted(x, z) {
                 found.push((x, z));
             }

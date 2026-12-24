@@ -13,10 +13,12 @@ use std::fmt::Write;
 
 use rt3_kit::rivals as kit;
 
+use crate::builders::FOUNDERS_CASH;
 use crate::freight::Offer;
 
-/// The version of these rules a new game is started with.
-pub const RIVALS_VERSION: u32 = 1;
+/// The version of these rules a new game is started with. In a game of the first only the
+/// companies that a map starts with do business, and nobody lays a line.
+pub const RIVALS_VERSION: u32 = 2;
 
 /// A load has to gain more than this to count, in dollars (`0x005c88e0`).
 const LEAST_GAIN: f64 = 2_000.0;
@@ -30,8 +32,6 @@ const AGING: f64 = 27.0;
 const FAR: f64 = 3.0;
 /// So many trains are bought at once for each that number is short of what it wants.
 const AT_ONCE: f64 = 16.0;
-/// A chairman without a company founds one with more than this in cash (`0x005c8830`).
-const FOUNDERS_CASH: i64 = 80_000;
 /// By the original's 41 characters, how much in percent they like to deal in shares
 /// (`0x005f2d37` and every 39 bytes after): the more, the longer the company keeps its cash
 /// before it buys back its own (`0x004021df`).
@@ -169,6 +169,18 @@ pub(crate) struct Ways {
     pub pieces: Vec<Vec<Option<f64>>>,
     /// Terrain cells between the first two, as the crow flies.
     pub apart: f64,
+}
+
+impl Ways {
+    /// The stations with a way to another one, by their ids.
+    pub fn joined(&self) -> impl Iterator<Item = usize> + '_ {
+        let ways = self.stations.iter().zip(&self.pieces).enumerate();
+        ways.filter_map(|(index, (id, ways))| {
+            let mut others = ways.iter().enumerate();
+            let any = others.any(|(to, way)| to != index && way.is_some());
+            any.then_some(*id)
+        })
+    }
 }
 
 /// What the stations of a rival have, and what the others would pay for it.
@@ -354,25 +366,47 @@ impl<'a> Supply<'a> {
 
 /// The others on a map as a game begins: a boot input of a session.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Rivals(pub(crate) kit::Rivals);
+pub struct Rivals {
+    pub(crate) map: kit::Rivals,
+    pub(crate) version: u32,
+}
 
 impl Rivals {
-    /// `None` where the map has no other company.
-    pub fn new(rivals: kit::Rivals) -> Option<Rivals> {
-        (!rivals.companies.is_empty()).then_some(Rivals(rivals))
+    /// `None` where the map has no other company, and nobody who could found one.
+    pub fn new(map: kit::Rivals) -> Option<Rivals> {
+        Rivals::of_version(map, RIVALS_VERSION)
     }
 
-    /// Whether a player without a company would found one in the original, which nobody does
-    /// here. What is compared with all companies or players is not known then.
+    /// The same by the rules of a version. By those of the first a player without a company
+    /// is nobody.
+    pub fn of_version(map: kit::Rivals, version: u32) -> Option<Rivals> {
+        let nobody = map.companies.is_empty() && (version < 2 || map.players.is_empty());
+        (!nobody).then_some(Rivals { map, version })
+    }
+
+    /// Whether they found companies and lay lines.
+    pub(crate) fn build(&self) -> bool {
+        self.version >= 2
+    }
+
+    /// Whether a player without a company would found one in the original and does not here.
+    /// What is compared with all companies or players is not known then.
     pub(crate) fn others_would_found(&self) -> bool {
-        let runs = |id: u32| self.0.companies.iter().any(|one| one.chairman == Some(id));
-        let mut players = self.0.players.iter();
-        !self.0.bars.founding && players.any(|one| !runs(one.id) && one.cash > FOUNDERS_CASH)
+        let runs = |id: u32| {
+            self.map
+                .companies
+                .iter()
+                .any(|one| one.chairman == Some(id))
+        };
+        let mut players = self.map.players.iter();
+        !self.build()
+            && !self.map.bars.founding
+            && players.any(|one| !runs(one.id) && one.cash > FOUNDERS_CASH)
     }
 
     /// Everything as text, for the digest.
     pub(crate) fn canonical(&self) -> String {
-        let rivals = &self.0;
+        let rivals = &self.map;
         let mut out = format!("{} {:?}\n", rivals.player_company, rivals.bars);
         for one in &rivals.companies {
             let books = &one.books;
@@ -397,6 +431,9 @@ impl Rivals {
         }
         for one in &rivals.players {
             writeln!(out, "player {one:?}").unwrap();
+        }
+        if self.build() {
+            writeln!(out, "{:?}", rivals.building).unwrap();
         }
         out
     }

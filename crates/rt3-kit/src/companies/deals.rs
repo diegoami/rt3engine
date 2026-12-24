@@ -75,6 +75,28 @@ impl Founding {
         let least = (most / 2).min(500_000 - own).max(0);
         let least = (least + by - 1) / by * by;
         let outside = (most - most % by).max(least + by);
+        Founding::with(own, outside, |price| (own / price + 500) / 1_000 * 1_000)
+    }
+
+    /// The company of a chairman no person plays (`0x004073a0`): all of their money, of what
+    /// is over $3,000,000 a half, and from the public what is missing to $1,500,000, up to
+    /// nine times as much as they put in.
+    pub fn of_a_rival(money: i64) -> Founding {
+        const ENOUGH: i64 = 3_000_000;
+        const WANTED: i64 = 1_500_000;
+        let own = money.clamp(0, 100_000_000);
+        let own = own.min(ENOUGH) + (own - ENOUGH).max(0) / 2;
+        let own = own / 1_000 * 1_000;
+        let outside = (WANTED - own).max(0).min(own * 9);
+        // What is a little short of a thousand shares more buys them on credit.
+        Founding::with(own, outside, |price| {
+            (money + 8_000) / price / 1_000 * 1_000
+        })
+    }
+
+    /// The shares of a company with so much money, and how many of them its founder takes at
+    /// a price.
+    fn with(own: i64, outside: i64, takes: impl Fn(i64) -> i64) -> Founding {
         let sum = own + outside;
         let mut first_price = (sum / 10_000) as f32;
         while first_price >= 100.0 {
@@ -82,7 +104,7 @@ impl Founding {
         }
         let shares = (sum as f32 / first_price / 1_000.0) as i64 * 1_000;
         let price = first_price as i64;
-        let founders = ((own / price.max(1) + 500) / 1_000 * 1_000).clamp(0, shares);
+        let founders = takes(price.max(1)).clamp(0, shares);
         Founding {
             own,
             outside,

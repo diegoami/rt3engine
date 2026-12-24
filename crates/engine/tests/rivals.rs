@@ -63,6 +63,7 @@ fn others(cash: f64) -> kit::Rivals {
             character: 0,
         }],
         bars: kit::Bars::default(),
+        building: kit::Building::default(),
     }
 }
 
@@ -148,6 +149,11 @@ fn old_railway() -> Railway {
 /// A game with the map's events in which the railway is another's. Without `rivals` that
 /// one does nothing.
 fn begun(rivals: Option<kit::Rivals>, railway: Railway, events: Vec<ScenarioEvent>) -> Session {
+    let rivals = rivals.map(|rivals| Rivals::new(rivals).expect("one is there"));
+    begun_beside(rivals, railway, events)
+}
+
+fn begun_beside(rivals: Option<Rivals>, railway: Railway, events: Vec<ScenarioEvent>) -> Session {
     let rules = ScenarioRules {
         version: RULES_VERSION,
         rules: Rules::new(Scenario {
@@ -176,7 +182,7 @@ fn begun(rivals: Option<kit::Rivals>, railway: Railway, events: Vec<ScenarioEven
             })
         })
         .and_then(|session| match rivals {
-            Some(rivals) => session.with_rivals(Rivals::new(rivals).expect("one is there")),
+            Some(rivals) => session.with_rivals(rivals),
             None => Some(session),
         })
         .and_then(|session| session.with_rules(rules))
@@ -463,10 +469,11 @@ fn rules_compare_all_companies_where_all_are_known() {
             vec![effect(Action::Win(Medal::Silver), 1)],
         )
     };
-    let of = |rivals: kit::Rivals| {
+    let by = |rivals: kit::Rivals, version| {
         let events = vec![gold(Tested::Human), alone()];
-        begun(Some(rivals), old_railway(), events)
+        begun_beside(Rivals::of_version(rivals, version), old_railway(), events)
     };
+    let of = |rivals: kit::Rivals| by(rivals, engine::rivals::RIVALS_VERSION);
     let (first, second) = (Verdict::Won(Medal::Gold), Verdict::Won(Medal::Silver));
     // $1.1M against $0.7M: the player's is the highest, and not the only one.
     let mut session = of(others(100_000.0));
@@ -479,16 +486,19 @@ fn rules_compare_all_companies_where_all_are_known() {
     assert_eq!(session.outcome(), Outcome::Pending);
     let shown = session.standing(second);
     assert_eq!((shown[0].value, shown[0].holds), (Some(2), Some(false)));
-    // Somebody with the money for a company of their own would found one: nobody knows.
+    // Somebody with the money for a company of their own founds one, in a game where they do.
     let mut founder = others(100_000.0);
     founder.players[0].cash = 100_000;
-    let mut session = of(founder.clone());
+    let session = of(founder.clone());
+    assert!(session.can_judge(first) && session.can_judge(second));
+    // In a game of the version before nobody does, and so nobody knows.
+    let mut session = by(founder.clone(), 1);
     assert!(!session.can_judge(first) && !session.can_judge(second));
     session.step_ticks(YEAR);
     assert_eq!(session.outcome(), Outcome::Pending);
     // Unless the map keeps them from it.
     founder.bars.founding = true;
-    assert!(of(founder).can_judge(first));
+    assert!(by(founder, 1).can_judge(first));
 }
 
 /// What a line that asks for the highest of all players sees.

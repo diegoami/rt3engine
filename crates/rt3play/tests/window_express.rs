@@ -368,7 +368,9 @@ fn ireland_shows_its_passengers() {
             let kept = opened.store.commit(session, &order);
             kept.map_err(|refusal| refusal.to_string()).expect("kept");
         };
-        for town in ["Lifford", "Coleraine"] {
+        // Two towns between which many travel: the train is to have some of them aboard soon,
+        // though another company is founded on the way (#431).
+        for town in ["Waterford", "Wexford"] {
             let centre = session.places().iter().find(|p| p.name == town).unwrap().at;
             let points = (0..41 * 41)
                 .map(|nth| [nth % 41 - 20, nth / 41 - 20].map(f64::from))
@@ -397,7 +399,7 @@ fn ireland_shows_its_passengers() {
         sheet
             .rows
             .iter()
-            .any(|row| row[3].starts_with("to Coleraine")),
+            .any(|row| row[3].starts_with("to Wexford")),
         "{sheet:?}"
     );
     shot(&mut window, "station");

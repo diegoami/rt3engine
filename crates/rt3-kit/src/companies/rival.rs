@@ -12,9 +12,10 @@ const OVERDRAWN: f64 = -250_000.0;
 const OVERDRAWN_FOR_A_TRAIN: f64 = -30_000.0;
 /// A new bond has to save so much interest a year to take an old one's place.
 const WORTH_CHANGING: f64 = 8_000.0;
-/// A bond of this rate and more is repaid early by a company that has nothing to build. One
-/// that has looks at 10 % first, which no rival here does.
+/// A bond of this rate and more is repaid early by a company that has nothing to build, and
+/// by any other where the dearest is of the second.
 const DEAR: f64 = 0.06;
+const VERY_DEAR: f64 = 0.1;
 /// What it keeps in cash beside the bond it repays, and what it repays one from at most.
 const KEPT: f64 = 15_000.0;
 const MOST_NEEDED: f64 = 550_000.0;
@@ -101,14 +102,14 @@ impl Finance {
     }
 
     /// What a company that no person runs does with its money as a month begins. `bought`
-    /// says that it bought a train in it. No rival builds here, so there is never anything
-    /// it saves its cash for.
+    /// says that it bought a train in it, and `idle` that it has nothing to build: only then
+    /// it buys back shares and repays a bond that is not very dear.
     pub fn rivals_month(
         &mut self,
         market: &Market,
         bars: &Bars,
         holders: Holders,
-        bought: bool,
+        (bought, idle): (bool, bool),
     ) -> Deeds {
         let mut deeds = Deeds::default();
         if !bars.bankruptcy && self.gives_up(market) {
@@ -136,8 +137,10 @@ impl Finance {
             deeds.borrowed += 1;
             change = change.saturating_sub(1);
         }
-        self.repay_dear_bonds(bars, &mut deeds);
-        self.buy_back_shares(market, bars, holders, &mut deeds);
+        self.repay_dear_bonds(bars, idle, &mut deeds);
+        if idle {
+            self.buy_back_shares(market, bars, holders, &mut deeds);
+        }
         if deeds == Deeds::default() {
             if !bars.bankruptcy && self.is_broke(market) {
                 self.declare_bankruptcy(market);
@@ -152,13 +155,16 @@ impl Finance {
         deeds
     }
 
-    /// Since there is nothing to build, a bond of 6 % and more goes once the cash does for
-    /// it and a little more.
-    fn repay_dear_bonds(&mut self, bars: &Bars, deeds: &mut Deeds) {
+    /// Where there is nothing to build, a bond of 6 % and more goes once the cash does for
+    /// it and a little more. Else the dearest has to be of 10 %.
+    fn repay_dear_bonds(&mut self, bars: &Bars, idle: bool, deeds: &mut Deeds) {
         let Some(first) = self.dearest_bond().filter(|_| !bars.bonds) else {
             return;
         };
         let bond = self.bonds[first];
+        if !idle && f64::from(bond.rate) < VERY_DEAR {
+            return;
+        }
         let needed = (f64::from(bond.principal) + KEPT).min(MOST_NEEDED);
         while self.cash() > needed {
             let Some(dearest) = self.dearest_bond() else {
@@ -361,7 +367,7 @@ mod tests {
         let month = |cash: f64, bought: bool| {
             let mut books = with_cash(cash);
             books.set_balance(Line::Track, 2_000_000.0);
-            let deeds = books.rivals_month(&market(1881, 3), &bars, NOBODY, bought);
+            let deeds = books.rivals_month(&market(1881, 3), &bars, NOBODY, (bought, true));
             (deeds.borrowed, books.cash())
         };
         assert_eq!(month(-20_000.0, true).0, 0);
@@ -375,7 +381,7 @@ mod tests {
             bonds: true,
             ..Bars::default()
         };
-        let deeds = books.rivals_month(&market(1881, 3), &no, NOBODY, true);
+        let deeds = books.rivals_month(&market(1881, 3), &no, NOBODY, (true, true));
         assert_eq!(deeds, Deeds::default());
     }
 
@@ -385,26 +391,31 @@ mod tests {
         let mut books = with_cash(100_000.0);
         books.issue_bond(&now, BOND, BOND_YEARS);
         // $590,000: more than the bond and $15,000.
-        let deeds = books.rivals_month(&now, &Bars::default(), NOBODY, false);
+        let deeds = books.rivals_month(&now, &Bars::default(), NOBODY, (false, true));
         assert_eq!((deeds.repaid, books.bonds.len()), (1, 0));
         assert_eq!(books.cash(), 80_000.0);
         let mut books = with_cash(1_100_000.0);
-        let deeds = books.rivals_month(&now, &Bars::default(), NOBODY, false);
+        let deeds = books.rivals_month(&now, &Bars::default(), NOBODY, (false, true));
         assert!(deeds.bought_back >= 1_000);
         assert!(books.cash() < RICH && books.cash() > RICH - 100_000.0);
+        // One that would build keeps its shares, and a bond that is not very dear.
+        let kept =
+            with_cash(1_100_000.0).rivals_month(&now, &Bars::default(), NOBODY, (false, false));
+        assert_eq!(kept, Deeds::default());
         // A patient chairman waits for more.
         let patient = Holders {
             patience: 1.25,
             ..NOBODY
         };
-        let kept = with_cash(990_000.0).rivals_month(&now, &Bars::default(), patient, false);
+        let kept =
+            with_cash(990_000.0).rivals_month(&now, &Bars::default(), patient, (false, true));
         assert_eq!(kept.bought_back, 0);
         // Nobody sells what the players hold.
         let held = Holders {
             held: 20_000,
             ..NOBODY
         };
-        let none = with_cash(5e6).rivals_month(&now, &Bars::default(), held, false);
+        let none = with_cash(5e6).rivals_month(&now, &Bars::default(), held, (false, true));
         assert_eq!(none.bought_back, 0);
     }
 
@@ -420,7 +431,7 @@ mod tests {
             ..Bars::default()
         };
         assert!(!books.is_broke(&market(1882, 3)), "it is too young");
-        let deeds = books.rivals_month(&market(1884, 3), &no_bonds, NOBODY, false);
+        let deeds = books.rivals_month(&market(1884, 3), &no_bonds, NOBODY, (false, true));
         assert!(deeds.bankrupt);
         assert_eq!(books.bankruptcy_year, 1884);
         assert!(books.cash() > -310_000.0);

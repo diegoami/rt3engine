@@ -56,6 +56,20 @@ const MARGIN: i64 = 60;
 /// the side.
 const WIDE_MARGIN: i64 = 150;
 
+/// How much a search may look at, for one that is made while the clock runs.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Bounds {
+    /// How far beyond the box of the two ends it goes, in lattice steps.
+    pub margin: i64,
+    /// The most states it takes up; then there is no route.
+    pub states: usize,
+    /// The most pairs of ends it is tried between.
+    pub tries: usize,
+    /// How much it makes for its end: 1 finds the cheapest way, more a way that costs at most
+    /// so many times as much, and looks at much less for it.
+    pub haste: f64,
+}
+
 /// A route found: its vertices from the start to the end, with collinear
 /// vertices removed, and what it measures.
 #[derive(Debug, Clone, PartialEq)]
@@ -220,7 +234,7 @@ pub fn find_route_between(
     let mut known = Known::default();
     let mut find = |over: Over, margin: i64| {
         let ends = [(from, leaving), (to, meeting)];
-        search(world, ends, over, margin, &mut known)
+        search(world, ends, over, (margin, usize::MAX, 1.0), &mut known)
     };
     if world.bridge_year().is_none() {
         return find(Over::Land { longest: f64::MAX }, MARGIN);
@@ -250,6 +264,93 @@ pub fn find_route_between(
         .into_iter()
         .flatten()
         .min_by(|a, b| price(a).total_cmp(&price(b)))
+}
+
+/// A route as [`find_route_between`] finds one, by a single search within `bounds`: over
+/// water where that costs less than the way round, by the search's own costs, and beside the
+/// `lines` that are there only where there is no other way. `None` too where the bounds end
+/// it.
+pub fn find_route_within(
+    world: &dyn TrackWorld,
+    ends: [(WorldPoint, Option<WorldPoint>); 2],
+    lines: &Lines,
+    bounds: Bounds,
+) -> Option<Route> {
+    if ends.iter().any(|end| world.no_rights(end.0).is_some()) {
+        return None;
+    }
+    let over = match world.bridge_year() {
+        None => Over::Land { longest: f64::MAX },
+        Some(_) => Over::Water { weight: 1.0 },
+    };
+    let limits = (bounds.margin, bounds.states, bounds.haste);
+    let mut known = Known {
+        lines: Some(lines),
+        ..Known::default()
+    };
+    search(world, ends, over, limits, &mut known)
+}
+
+/// The lines that are there, by the terrain cells they run through, for a search that keeps
+/// off them.
+pub struct Lines {
+    legs: Vec<[WorldPoint; 2]>,
+    cells: HashMap<(i64, i64), Vec<usize>>,
+}
+
+impl Lines {
+    /// So near a line, in world units, is beside it: about two beds.
+    pub const BESIDE: f64 = 12.0;
+    /// How much more a step along a line costs than one in the open.
+    const DEARER: f64 = 6.0;
+
+    pub fn new<'a>(lines: impl Iterator<Item = &'a [WorldPoint]>) -> Lines {
+        let legs = lines.flat_map(|line| line.windows(2).map(|leg| [leg[0], leg[1]]));
+        let legs: Vec<[WorldPoint; 2]> = legs.collect();
+        let mut cells: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+        for (index, leg) in legs.iter().enumerate() {
+            let (low, high) = bounds(leg.iter().copied());
+            let low = low.map(|part| part - Lines::BESIDE);
+            let high = high.map(|part| part + Lines::BESIDE);
+            for cell in cells_of(low, high) {
+                cells.entry(cell).or_default().push(index);
+            }
+        }
+        Lines { legs, cells }
+    }
+
+    /// Whether a place is beside a line.
+    fn has(&self, at: WorldPoint) -> bool {
+        let cell = at.map(|part| (part / TERRAIN_CELL_UNITS).floor() as i64);
+        let near = self.cells.get(&(cell[0], cell[1])).into_iter().flatten();
+        near.map(|index| self.legs[*index])
+            .any(|[a, b]| distance(crate::track::nearest_on_segment(at, a, b), at) < Lines::BESIDE)
+    }
+
+    /// Whether the way from one place to another runs along a line, and does not only cross
+    /// it.
+    fn along(&self, a: WorldPoint, b: WorldPoint) -> bool {
+        let at = |part: f64| [a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part];
+        [0.25, 0.75].iter().all(|part| self.has(at(*part)))
+    }
+
+    /// How much of a path runs along them, in world units.
+    pub fn length_along(&self, points: &[WorldPoint]) -> f64 {
+        /// It is looked at this often.
+        const STEP: f64 = 30.0;
+        let legs = points.windows(2).map(|leg| {
+            let (a, b) = (leg[0], leg[1]);
+            let length = distance(a, b);
+            let count = (length / STEP).ceil().max(1.0) as usize;
+            let at = |step: usize| {
+                let part = step as f64 / count as f64;
+                [a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part]
+            };
+            let along = (0..count).filter(|step| self.along(at(*step), at(step + 1)));
+            along.count() as f64 * length / count as f64
+        });
+        legs.sum()
+    }
 }
 
 /// The way [`find_route_between`] would find if the company had every right, for
@@ -356,8 +457,10 @@ enum Over {
 
 /// What one search has found out for the next with the same margin.
 #[derive(Default)]
-struct Known {
+struct Known<'a> {
     margin: i64,
+    /// What it keeps off, if anything.
+    lines: Option<&'a Lines>,
     /// What a step from a vertex in a direction costs, once it was needed. A
     /// vertex is reached in up to three directions that may go on in the same
     /// one. `NAN` is not known yet, [`WET`] no way over land, a cost less than
@@ -373,7 +476,7 @@ fn search(
     world: &dyn TrackWorld,
     [(from, leaving), (to, meeting)]: [(WorldPoint, Option<WorldPoint>); 2],
     over: Over,
-    margin: i64,
+    (margin, most, haste): (i64, usize, f64),
     known: &mut Known,
 ) -> Option<Route> {
     // How far the leg from `at` to `next` turns from the track that ends at
@@ -403,7 +506,7 @@ fn search(
     let mut best = vec![f64::INFINITY; total];
     let mut parent = vec![usize::MAX; total];
     let mut open = BinaryHeap::new();
-    let estimate = |i: i64, j: i64| distance(vertex(i, j), to);
+    let estimate = |i: i64, j: i64| haste * distance(vertex(i, j), to);
     for d in 0..8 {
         let state = index(0, 0, d);
         best[state] = 0.0;
@@ -424,11 +527,14 @@ fn search(
     if known.margin != margin {
         *known = Known {
             margin,
+            lines: known.lines,
             steps: vec![f64::NAN; total],
             far: HashMap::new(),
         };
     }
-    let Known { steps, far, .. } = known;
+    let Known {
+        steps, far, lines, ..
+    } = known;
     let rates = rates(world);
     let by_piece = world.piece_factors().is_some();
     let step_cost = |here: WorldPoint, next: WorldPoint| {
@@ -443,9 +549,13 @@ fn search(
         if closed(world, here, next) {
             return f64::INFINITY;
         }
-        match world.piece_factors() {
+        let cost = match world.piece_factors() {
             Some(factors) => pieces::roughly(here, next, &factors, world) / rates.track_per_unit,
             None => distance(here, next) * (1.0 + GRADE_COST * steepest_grade(here, next, world)),
+        };
+        match lines.filter(|lines| lines.along(here, next)) {
+            Some(_) => cost * Lines::DEARER,
+            None => cost,
         }
     };
     let too_early = world
@@ -495,7 +605,12 @@ fn search(
         Some((far, price / rates.track_per_unit + GRADE_COST * climb))
     };
     let mut finish: Option<usize> = None;
+    let mut taken = 0;
     while let Some(Entry { state, cost }) = open.pop() {
+        taken += 1;
+        if taken > most {
+            return None;
+        }
         let (i, j, d) = decode(state);
         let here = vertex(i, j);
         if cost - estimate(i, j) > best[state] + 1e-9 {

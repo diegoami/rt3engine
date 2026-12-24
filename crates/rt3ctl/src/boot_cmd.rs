@@ -568,7 +568,8 @@ pub(crate) struct MapGame {
     pub pull: bool,
     pub standing: bool,
     pub track_limit: bool,
-    pub rivals: bool,
+    /// By the rules of a version.
+    pub rivals: Option<u32>,
 }
 
 /// Starts a session from a shipped map with no save (milestone 10, claim
@@ -668,14 +669,15 @@ pub(crate) fn start_map_session(
         .transpose()
         .map_err(|error| StartFailure::Other(format!("{name}: {error}")))?;
     let rivals = rivals
-        .then(|| {
+        .map(|version| {
             let read = rt3_kit::rivals::read(bytes);
-            read.ok_or_else(|| {
+            let read = read.ok_or_else(|| {
                 StartFailure::Other(format!("{name}: the map's other companies do not read"))
-            })
+            })?;
+            Ok(engine::rivals::Rivals::of_version(read, version))
         })
         .transpose()?
-        .and_then(engine::rivals::Rivals::new);
+        .flatten();
     let runs = railways.as_ref().is_some_and(|all| all.own.is_some());
     // In place of the cash every company was given: what this map's player has.
     let money = money

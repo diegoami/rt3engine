@@ -402,6 +402,10 @@ fn of_company(date: String, news: CompanyNews, session: &Session) -> Card {
     let rivals = session.rivals();
     let of = |company: u32| rivals.iter().find(|one| one.id == company);
     let named = |company: u32| of(company).map_or("A company", |one| one.name);
+    let town = |place: usize| {
+        let place = session.places().get(place);
+        place.map_or("a town", |place| place.name.as_str())
+    };
     let (title, words) = match news {
         CompanyNews::Bankrupt { company } => (
             format!("{} is bankrupt", named(company)),
@@ -426,6 +430,29 @@ fn of_company(date: String, news: CompanyNews, session: &Session) -> Card {
                 format!("{} is no more", named(company)),
                 format!("{why}{left}"),
             )
+        }
+        CompanyNews::Founded { company, towns } => {
+            let [from, to] = towns.map(town);
+            let who = of(company).and_then(|one| one.chairman);
+            (
+                format!("{} founds a company", who.unwrap_or("A chairman")),
+                format!(
+                    "The {} opens its first line, from {from} to {to}. Its trains take goods, \
+                     passengers and mail from the towns it serves, as yours do. You can lay track \
+                     across its line, but not join it.",
+                    named(company)
+                ),
+            )
+        }
+        // Said in the corner: it stops nothing, and the list keeps it.
+        CompanyNews::Opened { company, towns } => {
+            let [from, to] = towns.map(town);
+            return Card {
+                kind: Kind::Message,
+                date,
+                words: format!("{} opens a line from {from} to {to}.", named(company)),
+                ..Card::default()
+            };
         }
     };
     Card {

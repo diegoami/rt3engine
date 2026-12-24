@@ -74,6 +74,8 @@ pub enum What {
     NetWorth(i64),
     /// More than any other company or player has.
     Highest,
+    /// No other company but the player's.
+    Alone,
     Loads {
         count: i64,
         now: i64,
@@ -233,6 +235,7 @@ pub fn goal(session: &Session) -> Option<Goal> {
     };
     let mut medals = Vec::new();
     let mut unjudged: Vec<&str> = Vec::new();
+    let mut alone: Vec<&str> = Vec::new();
     // The best medal that can be judged and whose date has not passed.
     let mut within: Option<Asked> = None;
     for (medal, name) in MEDALS {
@@ -264,6 +267,9 @@ pub fn goal(session: &Session) -> Option<Goal> {
             if sums.iter().all(|other| other.step != sum.step) {
                 sums.push(sum);
             }
+        }
+        if sums.iter().any(|sum| sum.what == What::Alone) {
+            alone.push(name);
         }
         let money = asks(&sums);
         medals.push((format!("{name}{when}{money}"), asked.clone()));
@@ -327,13 +333,24 @@ pub fn goal(session: &Session) -> Option<Goal> {
             lines => format!("{words}: {lines}"),
         })
         .collect();
-    let unjudged = (!unjudged.is_empty()).then(|| {
+    let mut unjudged = (!unjudged.is_empty()).then(|| {
         // A sandbox has no money, which some medals ask for.
         let sandbox = session.prices().is_none();
         let here = if sandbox { "game" } else { "version" };
         let medals = unjudged.iter().map(|name| name.to_string());
         format!("{} cannot be won in this {here}.", list(medals.collect()))
     });
+    if !alone.is_empty() {
+        let medals = alone.iter().map(|name| name.to_string());
+        let hint = format!(
+            "{}: nobody can buy a company in this version, so the others have to fail.",
+            list(medals.collect())
+        );
+        unjudged = Some(match unjudged {
+            Some(words) => format!("{words} {hint}"),
+            None => hint,
+        });
+    }
     let mut cities: Vec<String> = Vec::new();
     for name in within.iter().flat_map(|(towns, _)| towns) {
         if !cities.contains(name) {
@@ -534,6 +551,26 @@ fn sum(one: &Standing, session: &Session, counts: bool) -> Option<Sum> {
             territory: None,
             haul: None,
             what: What::Highest,
+        });
+    }
+    // The one company there may be is the player's: another condition asks for theirs.
+    if (one.condition.measure, target) == (Measure::Companies, 1)
+        && one.condition.effective_comparison() == Comparison::Equal
+        && counts
+    {
+        let others = one.value.unwrap_or(1).saturating_sub(1);
+        return Some(Sum {
+            asked: "no other company".to_string(),
+            order: "Be the only company left".to_string(),
+            step: match others {
+                0 => "No other company there".to_string(),
+                1 => "No other company left: there is 1".to_string(),
+                _ => format!("No other company left: there are {others}"),
+            },
+            done,
+            territory: None,
+            haul: None,
+            what: What::Alone,
         });
     }
     if one.condition.comparison != Comparison::AtLeast {

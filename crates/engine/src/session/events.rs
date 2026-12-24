@@ -647,7 +647,9 @@ impl Session {
                 middle - f64::from(radius) + f64::from(drawn) / 20.0
             };
             let [x, z] = middle.map(&mut near);
-            if (x - middle[0]).hypot(z - middle[1]) > f64::from(radius) || !self.is_free(x, z) {
+            if crate::exact::hypot(x - middle[0], z - middle[1]) > f64::from(radius)
+                || !self.is_free(x, z)
+            {
                 continue;
             }
             let at = [x * CELL_UNITS, z * CELL_UNITS];
@@ -673,7 +675,7 @@ impl Session {
     fn is_free(&self, x: f64, z: f64) -> bool {
         self.freight().is_some_and(|freight| {
             let mut buildings = freight.map().buildings.iter();
-            buildings.all(|one| (one.x - x).hypot(one.z - z) >= 0.5)
+            buildings.all(|one| crate::exact::hypot(one.x - x, one.z - z) >= 0.5)
         })
     }
 
