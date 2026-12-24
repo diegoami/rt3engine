@@ -25,6 +25,10 @@
   one save twice in isolated working copies, runs it over the first two month
   boundaries and saves at each. If a boundary cannot be reached, record the
   exact reason and leave the line open.
+- **First:** find which session variable keeps the game from starting
+  (*Give the run a small environment* in `environment.md`), and let the
+  driver see to it, so that a plain call works in a cloud session and on the
+  owner's host as before.
 - **Rules:** take the capture lock (the driver does); wait on conditions,
   never the clock; one game at a time; the sound off. A timeout, a missing
   tool or an unequal start is a non-passing result, never a pass. Units,
