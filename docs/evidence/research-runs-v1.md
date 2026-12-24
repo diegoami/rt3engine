@@ -261,6 +261,9 @@ so a plain call works there:
   which the documented list is. The run without a profile, in the owner's prefix, has that list as before. What the variable says wins, empty included.
 - **A `--work` that is relative** was handed to Wine as it was, and Wine refuses it. It is made absolute.
 
+`sh tools/oracle/save_start.sh community-106-full <name>` was run to its end there from the session's own shell, with both variables set, no `env -i`
+and no `RT3_DLL_OVERRIDES`: exit 0, a save of 10,289,211 bytes with the version word 9901, the installation unchanged, no Wine left running.
+
 The changes were run in the container alone. On the WSL host and the owner's reference machine they are not measured: there neither variable is
 known to be set, the WSL host has no `wineserver` on its path and so ends a run as before, and a run without a profile keeps its override list.
 
