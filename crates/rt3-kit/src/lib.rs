@@ -50,6 +50,7 @@ pub mod events;
 pub mod express;
 pub mod fixed;
 pub mod imb;
+pub mod install;
 pub mod locomotives;
 pub mod map;
 pub mod money;

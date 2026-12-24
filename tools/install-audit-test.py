@@ -81,6 +81,21 @@ class Classification(unittest.TestCase):
                     self.assertEqual(audit.classify(rel), cls)
         self.assertEqual(audit.classify("something.odd"), "unclassified")
 
+    def test_the_audit_and_the_engine_classify_the_shared_examples_alike(self):
+        """#460: `rt3-kit::install::classify` counts the installation from the
+        same rules. One list holds both to them."""
+        path = os.path.join(HERE, "..", "crates", "rt3-kit", "tests", "fixtures", "install-classes.txt")
+        seen = set()
+        with open(path, encoding="utf-8") as f:
+            examples = [line.rstrip("\n").split("\t") for line in f
+                        if line.strip() and not line.startswith("#")]
+        for cls, relative in examples:
+            with self.subTest(relative=relative):
+                self.assertEqual(audit.classify(relative), cls)
+                seen.add(cls)
+        self.assertEqual(seen, {c for c, _ in audit.RULES} | {"resource", "unclassified"})
+        self.assertGreaterEqual(len(examples), 71)
+
 
 class PE(unittest.TestCase):
     def test_header_fields_and_sections(self):

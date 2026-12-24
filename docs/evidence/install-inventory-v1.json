@@ -1,8 +1,8 @@
 {
-  "root": "Railroad Tycoon 3",
+  "root": "105",
   "total": {
-    "files": 1177,
-    "bytes": 2032240149
+    "files": 1175,
+    "bytes": 2023435173
   },
   "top_level": {
     "CPUInfo.exe": {
@@ -27,7 +27,7 @@
     },
     "Launch Railroad Tycoon 3.lnk": {
       "files": 1,
-      "bytes": 1972
+      "bytes": 1979
     },
     "Movies": {
       "files": 6,
@@ -45,14 +45,6 @@
       "files": 1,
       "bytes": 35635
     },
-    "Saved Games": {
-      "files": 1,
-      "bytes": 8490851
-    },
-    "Screenshots": {
-      "files": 0,
-      "bytes": 0
-    },
     "Support": {
       "files": 35,
       "bytes": 38581
@@ -68,10 +60,6 @@
     "_Extras": {
       "files": 35,
       "bytes": 291822753
-    },
-    "__support": {
-      "files": 0,
-      "bytes": 0
     },
     "binkw32.dll": {
       "files": 1,
@@ -97,10 +85,6 @@
       "files": 1,
       "bytes": 54912
     },
-    "goglog.ini": {
-      "files": 1,
-      "bytes": 559
-    },
     "manual.pdf": {
       "files": 1,
       "bytes": 819009
@@ -111,7 +95,7 @@
     },
     "unins000.dat": {
       "files": 1,
-      "bytes": 627474
+      "bytes": 313901
     },
     "unins000.exe": {
       "files": 1,
@@ -177,7 +161,7 @@
     },
     "dat": {
       "files": 3,
-      "bytes": 685418
+      "bytes": 371845
     },
     "dll": {
       "files": 5,
@@ -194,10 +178,6 @@
     "g": {
       "files": 5,
       "bytes": 2552
-    },
-    "gmc": {
-      "files": 1,
-      "bytes": 8490851
     },
     "gmp": {
       "files": 43,
@@ -216,8 +196,8 @@
       "bytes": 892
     },
     "ini": {
-      "files": 2,
-      "bytes": 55471
+      "files": 1,
+      "bytes": 54912
     },
     "js": {
       "files": 3,
@@ -233,7 +213,7 @@
     },
     "lnk": {
       "files": 1,
-      "bytes": 1972
+      "bytes": 1979
     },
     "m3d": {
       "files": 6,
