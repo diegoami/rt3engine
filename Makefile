@@ -40,6 +40,7 @@ research-tools-test:
 	python3 tools/address-survey-test.py
 	python3 tools/profile-baseline-test.py
 	python3 tools/version-register-test.py
+	python3 tools/version-cases-test.py
 
 # The frozen 1.05 behaviour every profile change is held against (#450):
 # minutes long, so not part of `test`. Skips itself without RT3_HOME.

@@ -1,0 +1,631 @@
+{
+ "baseline": {
+  "executable_identity": {
+   "community-106": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+   "community-106-full": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+   "vanilla-105": "accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2"
+  },
+  "profiles": {
+   "community-106": {
+    "markers": {
+     "Data/PopTopExtraContent": true,
+     "Patches/rt3patch.nsi": true,
+     "Patches/src": false,
+     "RT3.exe.105": true,
+     "backup/RT3.lng": true
+    },
+    "sha256": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+    "version_resource": {
+     "file_flags": 0,
+     "file_os": 262148,
+     "file_type": 1,
+     "file_version": "1.0.0.1",
+     "product_version": "0.6.0.1"
+    }
+   },
+   "community-106-full": {
+    "markers": {
+     "Data/PopTopExtraContent": true,
+     "Patches/rt3patch.nsi": true,
+     "Patches/src": true,
+     "RT3.exe.105": true,
+     "backup/RT3.lng": true
+    },
+    "sha256": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+    "version_resource": {
+     "file_flags": 0,
+     "file_os": 262148,
+     "file_type": 1,
+     "file_version": "1.0.0.1",
+     "product_version": "0.6.0.1"
+    }
+   },
+   "vanilla-105": {
+    "markers": {
+     "Data/PopTopExtraContent": true,
+     "Patches/rt3patch.nsi": false,
+     "Patches/src": false,
+     "RT3.exe.105": false,
+     "backup/RT3.lng": false
+    },
+    "sha256": "accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2",
+    "version_resource": {
+     "file_flags": 0,
+     "file_os": 262148,
+     "file_type": 1,
+     "file_version": "1.0.0.1",
+     "product_version": "0.5.0.1"
+    }
+   }
+  },
+  "repository_revision": "076f56a52339a8432fe09bbcb7994ff5340d20ba",
+  "version_policy": "GOG 1.05 is the fidelity target; no 1.06-only feature is a 1.05 regression"
+ },
+ "case_count": 7,
+ "cases": [
+  {
+   "acceptance_open": [
+    {
+     "id": "rival-industry-outside-november",
+     "needs": "original 1.05 and 1.06 execution on a matched eligible-rival save pair",
+     "pass_criteria": "1.05: no rival industry purchase in the matched pre-November month when ineligible by the month gate, and a purchase in the matched November/December case when otherwise eligible. 1.06: record whether a purchase occurs in the matched pre-November case. Any other difference is failure/unresolved; record selected industry and month.",
+     "procedure": [
+      "Create or clone two 1.05 saves with the same rival-enabled scenario, seed, cash, two stations and industry state; save A before November, save B in November/December; record both SHA-256 hashes and the month field.",
+      "Verify rival eligibility and cooldown state in both saves (cash above $300,000, two stations, no purchase within the cooldown field at +0xd29 / clock at +0x15).",
+      "Run 1.05 from save A and save B separately; record whether the rival purchases industry (industry ownership/company cash/ledger), not only whether the AI turn ran.",
+      "Run 1.06 from the same two input saves; record purchase month/selection/cash; compare against 1.05.",
+      "If a difference appears, hold cooldown and candidate set constant and attribute it to the removed gate only after alternative purchase paths are excluded."
+     ],
+     "status": "open"
+    }
+   ],
+   "checks_completed": [
+    {
+     "id": "timing_gate",
+     "method": "compare 0x4019e0 month branch and cooldown immediate in both images",
+     "result": "vanilla month branch displacement 0x2d; cooldown 241920 clock units; community displacement 0x00; cooldown 0",
+     "source": "static bytes/data",
+     "status": "completed"
+    },
+    {
+     "id": "alternate_purchase_paths",
+     "method": "list relative call sites to 0x4014b0 in both images",
+     "result": "vanilla callers ['0x401bf9']; community callers ['0x401bf9']; 0x4014b0 not in the changed-function list",
+     "source": "static bytes/data",
+     "status": "completed"
+    },
+    {
+     "id": "data_scope",
+     "method": "compare typed data and map manifests",
+     "result": "minimal 1.06 cargo/building/map data equal to 1.05 (True, True, True); timing change is executable-only",
+     "source": "static bytes/data",
+     "status": "completed"
+    }
+   ],
+   "claim_level": "research inventory; both builds read statically, no original execution",
+   "controls": [
+    "same rival-enabled scenario and seed",
+    "same rival cash, stations and map position",
+    "same recent-purchase/cooldown state",
+    "same industry availability and government/territory rights",
+    "record month and calendar date from the save, not from the host date",
+    "distinguish industry purchase from second-track construction and ordinary station/train orders"
+   ],
+   "id": "F0c-industry-timing",
+   "inputs": "GOG 1.05 and community 1.06 RT3.exe plus unchanged typed/map data",
+   "issues": [
+    "#448",
+    "#443",
+    "#444",
+    "#447"
+   ],
+   "links": [
+    "docs/evidence/version-differences-v1.md#industry-timing-rival-purchase",
+    "docs/evidence/rivals-v1.md",
+    "docs/evidence/rivals-building-v1.md",
+    "docs/evidence/industry-ownership-v1.md"
+   ],
+   "missing_fixtures": [
+    "original 1.05 rival-enabled save before November and one in November/December, with an eligible rival and no recent purchase",
+    "existing owner fixtures RT3_TRACK_SAVE/control saves are not present on this machine for this check"
+   ],
+   "published_claim": "Community release notes say the AI may now purchase industry at any time; prior evidence recorded a November/December gate.",
+   "register_entry": "industry-timing-rival-purchase",
+   "status": "static_only_open_execution",
+   "title": "Industry timing and eligible rival purchases"
+  },
+  {
+   "acceptance_open": [
+    {
+     "id": "empty-dispatch-controlled",
+     "needs": "original 1.05 and 1.06 runs with fixed route, cargo and train state",
+     "pass_criteria": "1.05 baseline records its actual empty-dispatch/route choice. 1.06 passes this case only if the controlled outcome is recorded and any departure from 1.05 is tied to the changed wait flag rather than to cargo threshold or route selection; otherwise mark unresolved.",
+     "procedure": [
+      "Prepare a matched pair of original saves with one rival train at a station, one route with no cargo at the station and one with a load above the $1,500 threshold; record train/route fields and cash.",
+      "Run 1.05 for the next dispatch decision and record whether the train departs empty, waits, or takes the other route; keep the ordinary cargo threshold constant.",
+      "Run 1.06 from identical input states and record the same fields.",
+      "Repeat with the route/cargo swapped so route selection is not confused with empty dispatch; exclude any difference explained by the $1,500 threshold control."
+     ],
+     "status": "open"
+    }
+   ],
+   "checks_completed": [
+    {
+     "id": "order_branch_changes",
+     "method": "compare 0x408380 changed ranges and flag-store patterns between images",
+     "result": "ranges [['0x4084ff', '0x408510'], ['0x408d04', '0x408d04'], ['0x408d3f', '0x408dcd'], ['0x408de4', '0x408deb']]; vanilla zero-store matches 1; community conditional +0x22 stores 2",
+     "source": "static bytes/data",
+     "status": "completed"
+    },
+    {
+     "id": "threshold_control_unchanged_at_1_05",
+     "method": "compare 0x47f910 $1,500 threshold site and constant reference",
+     "result": "threshold constant reference at 0x47fa54 identical=True; selection tail differs=True",
+     "source": "static bytes/data",
+     "status": "completed"
+    },
+    {
+     "id": "data_scope",
+     "method": "compare minimal 1.06 typed data to 1.05",
+     "result": "cargo and map data equal=True/True",
+     "source": "static bytes/data",
+     "status": "completed"
+    }
+   ],
+   "claim_level": "research inventory; changed range and flag store read statically, no original run",
+   "controls": [
+    "same rival company and player company state",
+    "same stations, route choices and available station cargo",
+    "hold the ordinary $1,500 cargo selection threshold fixed in both builds",
+    "same train consist/hire date and same random seed if available",
+    "separate empty dispatch from route selection, cargo loading and ordinary AI purchase path"
+   ],
+   "id": "F0c-empty-trains",
+   "inputs": "both RT3.exe images and the 1.05 cargo/route evidence; no rival save present",
+   "issues": [
+    "#448",
+    "#443",
+    "#447"
+   ],
+   "links": [
+    "docs/evidence/version-differences-v1.md#empty-train-dispatch",
+    "docs/evidence/rivals-v1.md",
+    "docs/evidence/train-cargo-v1.md"
+   ],
+   "missing_fixtures": [
+    "original 1.05 rival train/save with a route that can dispatch empty and a matched case where cargo is available"
+   ],
+   "published_claim": "Community release notes say AI trains run empty less often; change notes say some AI trains wait for cargo.",
+   "register_entry": "empty-train-dispatch",
+   "status": "static_only_open_execution",
+   "title": "Empty trains and cargo waiting"
+  },
+  {
+   "acceptance_open": [
+    {
+     "id": "fixed-name-save-word-and-load",
+     "needs": "original 1.05 execution plus a private save fixture; optional 1.06 load",
+     "pass_criteria": "The matched 1.05 save records 9801 and the unmatched control records 9701; 1.06 writes 9901. Load/no-load outcomes are recorded per build; parser refusal of 9801/9901 remains the required behavior for this baseline. Any promotion of an unsupported format to pass fails the case.",
+     "procedure": [
+      "On an isolated 1.05 copy, prepare the condition that makes the 0x442a40 scan return true; read the eight fixed names privately from the 1.05 image (addresses in the register static facts) and do not commit their text.",
+      "Save the same game state twice: once with an active train matching one fixed name and once with no match; record both first 4 bytes and SHA-256.",
+      "Expected open check: unmatched save writes 9701, matched save writes 9801. Reopen both in 1.05 and record any load difference.",
+      "In community 1.06, write the same state and record first 4 bytes (expect 9901); attempt to reopen a copied 9701, 9801 and 9901 save and record acceptance/refusal.",
+      "Keep the Rust parser refusing unsupported 9801/9901 until a verified profile format contract exists (#451/#454)."
+     ],
+     "status": "open"
+    },
+    {
+     "id": "map-framing-without-header-inference",
+     "needs": "no private map needed for refusal; optional 1.06-generated map if one exists",
+     "pass_criteria": "The 43 shipped maps remain the 9701/legacy baseline; unsupported 9801/9901 maps stay rejected and never imply the executable version.",
+     "procedure": [
+      "Do not modify shipped maps or relax the parser. If an original 1.06-generated 9801/9901 map becomes available, record its header, version word and refusal on 1.05 and in the Rust reader."
+     ],
+     "status": "open"
+    }
+   ],
+   "checks_completed": [
+    {
+     "id": "save_writer_words",
+     "method": "read save writer immediate and fixed-name call in both images",
+     "result": "vanilla calls fixed-name helper=True, writes [9701, 9801] (9701/9801); community calls helper=False, writes 9901 (9901)",
+     "source": "static bytes/data",
+     "status": "completed"
+    },
+    {
+     "id": "fixed_name_trigger_static",
+     "method": "count fixed-name comparison pushes in vanilla helper 0x442a40 and verify 1.06 repurposes that address",
+     "result": "vanilla helper compares 8 fixed names; same bytes=False; 0x442a40 in changed functions=True",
+     "source": "static bytes/data",
+     "status": "completed"
+    },
+    {
+     "id": "map_corpus",
+     "method": "read all shipped map format words and compare metadata across the three roots",
+     "result": "43 maps, versions {'9609': 2, '9610': 1, '9701': 40}; 9801 count 0, 9901 count 0; same shape=True; full-byte source=#449 install-comparison-v1.json",
+     "source": "static bytes/data",
+     "status": "completed"
+    },
+    {
+     "id": "unsupported_formats_refused",
+     "method": "read the existing #451 profile-baseline run of rt3ctl save inspect / sim inspect on synthetic 9801 and 9901 files",
+     "result": "refused versions from profile baseline: save inspect v9801 exit 1, sim inspect v9801 exit 1, save inspect v9901 exit 1, sim inspect v9901 exit 1; neither a 1.05 nor 1.06 header makes a file accepted",
+     "source": "docs/evidence/profile-baseline-105-v1.json (#451)",
+     "status": "completed"
+    },
+    {
+     "id": "no_executable_version_inference",
+     "method": "compare executable identity and map headers",
+     "result": "PE headers equal across both builds=True (entry/image base/size/link stamp); only SHA-256 distinguishes the images; map version word 9701 does not identify the executable build",
+     "source": "static bytes/data",
+     "status": "completed"
+    }
+   ],
+   "claim_level": "static both-image + existing parser refusal run; fixed-name save fixture open",
+   "controls": [
+    "same scenario/date/company state for both saves",
+    "one save whose active trains match a fixed name (9801 path) and one with no match (9701 path)",
+    "same save filename/conditions if fixed-name behavior depends on the save path",
+    "test 9801 and 9901 maps and saves as unsupported inputs without relaxing the parser"
+   ],
+   "id": "F0c-save-map-framing",
+   "inputs": "both executables, 43 shipped maps, committed #449 map comparison and #451 parser refusal run",
+   "issues": [
+    "#448",
+    "#8",
+    "#62",
+    "#447"
+   ],
+   "links": [
+    "docs/evidence/version-differences-v1.md#save-map-version-markers",
+    "docs/evidence/gmc-save-v1.md",
+    "docs/evidence/gmp-format-v1.md",
+    "docs/evidence/profile-baseline-105-v1.md"
+   ],
+   "missing_fixtures": [
+    "original 1.05 save written through the fixed-name condition (9801 path) and its unmatched 9701 control",
+    "1.05/1.06 save produced by the original game with the new components; no save fixture is on this machine"
+   ],
+   "published_claim": "The community patch's release notes/changelog state new file versions; the patch's change notes describe the 9801/9901 markers. A header or version word is not an executable identity.",
+   "register_entry": "save-map-version-markers",
+   "status": "partially_completed_open_fixture",
+   "title": "Save and map framing: 9701, 9801, 9901 and fixed-name condition"
+  },
+  {
+   "acceptance_open": [
+    {
+     "id": "loco-effect-limit-and-order",
+     "needs": "original 1.05 vs 1.06 execution with >100 effect entries and a 1.05 save before/after component install",
+     "pass_criteria": "The 1.05 baseline keeps its 66 records and 100-slot rule; any 1.06 full-build effect beyond slot 100 is observed only on a disposable fixture. The case passes only when the 1.06 limit behavior and the save-disruption behavior are each recorded against the matching controls; otherwise the unresumed part stays open.",
+     "procedure": [
+      "Read the actual 1.05 .lco/.car records and record the on-sale set and lookup order (filenames, display names and internal ids) before comparing.",
+      "On a disposable 106-full/custom fixture with more than 100 and up to 129 locomotive effect entries, record which entries survive and whether the Zephyr-like tail loses availability/cost effects; compare to the 1.05 100-entry limit.",
+      "Attempt to load a 1.05 save before and after installing/replacing the full component pack; record changed engine types, missing/extra rows and whether the game continues.",
+      "Publish only counts/identifiers/derived summary, not original component bytes or private saves."
+     ],
+     "status": "open"
+    }
+   ],
+   "checks_completed": [
+    {
+     "id": "effect_limit",
+     "method": "decode immediate compare at 0x4623f5 in both images",
+     "result": "vanilla limit 100 (16-bit immediate compare); community limit 129 (32-bit immediate compare)",
+     "source": "static bytes/data",
+     "status": "completed"
+    },
+    {
+     "id": "effect_helper_repurposed",
+     "method": "compare 0x442a40 in both images",
+     "result": "vanilla helper is fixed-name save scan; community helper at 0x442a40 has ranges [['0x442a40', '0x442b9a']] and bounds ['0xf1', '0x160', '0x1c9', '0x1db']",
+     "source": "static bytes/data",
+     "status": "completed"
+    },
+    {
+     "id": "actual_1_05_records_and_components",
+     "method": "parse .lco/.car from all roots",
+     "result": "1.05 and minimal 1.06 have the same 66 .lco and 145 .car records (equal=True/True); full has 85 .lco/178 .car, removed 19 .lco / 19 .car, added 38 .lco / 52 .car",
+     "source": "static bytes/data",
+     "status": "completed"
+    },
+    {
+     "id": "lookup_order_static",
+     "method": "compare filename-sorted .lco names between 1.05 and full",
+     "result": "case-sensitive filename order positions differing: 63; 1.05 first entries ['242_A1_L.lco', '2D2L.lco', '88L.lco', 'AMD103.lco', 'Adler  2-2-2 Loco.lco']; full first entries ['242_A1_L.lco', '262tl.lco', '2D2L.lco', '88L.lco', 'Adler  2-2-2 Loco.lco']",
+     "source": "static bytes/data",
+     "status": "completed"
+    },
+    {
+     "id": "hidden_recipes_in_1_05",
+     "method": "count offset-40 value-2 rules in the 1.05 .bca corpus",
+     "result": "1.05 hidden rules 0; minimal 1.06 0; full 25",
+     "source": "static bytes/data",
+     "status": "completed"
+    }
+   ],
+   "claim_level": "static both-image + typed data corpus; no 1.06 full run or >100-slot fixture",
+   "controls": [
+    "same map, year and on-sale restrictions; distinguish executable effect-slot handling from component-installed .lco records",
+    "compare minimum core 1.06 (identical data to 1.05) before full component install",
+    "same save before and after installing/uninstalling a locomotive component in a disposable root",
+    "keep hidden production flags in the separate recipe case"
+   ],
+   "id": "F0c-locomotive-effects",
+   "inputs": "both executables, all three EngineTypes sets, minimal/full component manifests",
+   "issues": [
+    "#448",
+    "#440",
+    "#442",
+    "#447"
+   ],
+   "links": [
+    "docs/evidence/version-differences-v1.md#locomotive-effect-limit-and-lookup",
+    "docs/evidence/locomotives-on-sale-v1.md",
+    "docs/evidence/typed-formats-v1.md",
+    "docs/evidence/train-movement-v1.md"
+   ],
+   "missing_fixtures": [
+    "a save with more than 100 locomotive-effect slots or a synthetic full-catalogue fixture",
+    "original full-component run and a 1.05 save reused after component install"
+   ],
+   "published_claim": "Community release notes/source notes: eventable locomotive list expanded from 100 to 129; special Coast-to-Coast ordering removed; installing/uninstalling locomotive components can disrupt existing saves and list order.",
+   "register_entry": "locomotive-effect-limit-and-lookup",
+   "status": "static_only_open_execution",
+   "title": "Locomotive effects, lookup order and actual 1.05 records"
+  },
+  {
+   "acceptance_open": [
+    {
+     "id": "hidden-recipe-behaviour",
+     "needs": "original 1.05 vs 1.06 execution and UI/menu observation, plus a synthetic offset-40=2 copy",
+     "pass_criteria": "The 1.05 baseline has 99 rules and zero offset-40=2 flags. The full 1.06 observation records the concrete visibility/demand/output effect of 2; if the effect cannot be observed or the run cannot isolate the flag, the case remains open rather than passed.",
+     "procedure": [
+      "Pick a changed full-only building record with offset-40=2 (list in artifact, e.g. a mill demanding machinery) and one matched vanilla building without the flag; record file hashes and rule records.",
+      "In 1.05 start a game with the vanilla data and record menu/status visibility, monthly demand and output for that building over two months at fixed inputs/prices/year.",
+      "In 1.06 full (and minimal 1.06 control) record the same fields; then run a synthetic disposable .bca copy differing only at offset 40 (0 vs 2) to bracket the flag's effect.",
+      "Distinguish hidden from normal production: record whether the rule appears in UI, contributes demand, produces, or changes upgrade eligibility."
+     ],
+     "status": "open"
+    }
+   ],
+   "checks_completed": [
+    {
+     "id": "hidden_flag_corpus",
+     "method": "parse every .bca rule offset +0x24/+0x28 across roots",
+     "result": "vanilla 0 offset-40=2 of 99 rules; minimal 1.06 0 of 99; full 25 of 159",
+     "source": "static bytes/data",
+     "status": "completed"
+    },
+    {
+     "id": "hidden_rule_shape",
+     "method": "summarize every offset-40=2 rule",
+     "result": "25 hidden rules in 25 files; outputs ['{Demand Only}']; input names ['~4493Machinery']; all demand-only=True; wanted loads=[0.1]; wanted cargoes=['~4493Machinery']; present in vanilla/minimal=False",
+     "source": "static bytes/data",
+     "status": "completed"
+    },
+    {
+     "id": "building_data_delta",
+     "method": "compare .bca manifests 1.05->full",
+     "result": "changed files 30, added files 10, changed files with new rules 29; 1.05/minimal equal=True",
+     "source": "static bytes/data",
+     "status": "completed"
+    },
+    {
+     "id": "predicate_change",
+     "method": "compare 0x412560/0x40fb70 rule semantics bytes",
+     "result": "vanilla reads 32-bit flags 24/28=True; community byte checks 24/25=True; active-record test of offset 28=True",
+     "source": "static bytes/data",
+     "status": "completed"
+    }
+   ],
+   "claim_level": "static both-image + all .bca records; UI/production meaning unrun",
+   "controls": [
+    "same building type, year, inputs and stock for compared runs",
+    "compare vanilla 1.05 data/executable vs full 1.06 data/executable; minimal 1.06 keeps identical vanilla data",
+    "test a synthetic copy of a .bca with offset 40 changed between 0 and 2 only in a disposable workspace",
+    "separate menu/display visibility from demand and monthly production; hidden flag is not a 1.05 rule"
+   ],
+   "id": "F0c-hidden-recipes",
+   "inputs": "67 vanilla/minimal .bca and 77 full .bca records, plus both executables",
+   "issues": [
+    "#448",
+    "#440",
+    "#393",
+    "#447"
+   ],
+   "links": [
+    "docs/evidence/version-differences-v1.md#hidden-production-recipes",
+    "docs/evidence/industry-recipes-v1.md",
+    "docs/evidence/freight-movement-v1.md",
+    "docs/evidence/industry-ownership-v1.md"
+   ],
+   "missing_fixtures": [
+    "original 1.05 and 1.06 gameplay run with UI/menu observation for a building carrying offset-40=2",
+    "existing save with one of the changed buildings under production (not present on this machine)"
+   ],
+   "published_claim": "Community release notes: hidden production chains by setting offset 40 in a production record to 2; several existing buildings modified for new cargoes and new buildings added.",
+   "register_entry": "hidden-production-recipes",
+   "status": "static_only_open_execution",
+   "title": "Hidden production flags and recipes in actual 1.05/1.06 data"
+  },
+  {
+   "acceptance_open": [
+    {
+     "id": "track-removal-connectivity",
+     "needs": "original 1.05/1.06 run on disposable copies of one populated save",
+     "pass_criteria": "Both builds record the same fields for the same removal. The case distinguishes crash-only guards from a changed cleanup/connectivity result. Without the private save/original run, all cleanup/connectivity criteria stay open.",
+     "procedure": [
+      "Copy a populated track save to review-tmp/, record SHA-256 and inspect the track graph/station links/consist with rt3ctl.",
+      "In 1.05 and 1.06 separately, remove the same piece, then the same stretch/whole line, using identical coordinates; include a bridge/tunnel/ramp and a station-adjacent piece.",
+      "After each removal record surviving track graph components/connectivity, station links, train stops, retained/lost cargo, ledger cost/loss and whether the program crashes or continues.",
+      "Repeat with a train whose route is cut and with a track-limit map; compare with the Rust take-down check on the same fixture."
+     ],
+     "status": "open"
+    }
+   ],
+   "checks_completed": [
+    {
+     "id": "track_functions_changed",
+     "method": "compare selected track/route/train functions against the #446 diff",
+     "result": "12 of 12 selected functions changed: ['0x48e140', '0x48e160', '0x48e180', '0x48e1a0', '0x494fb0', '0x4950f0', '0x4a45f0', '0x4a4ce0', '0x4a5280', '0x4a5fc0', '0x4ae250', '0x4b2580']",
+     "source": "static bytes/data",
+     "status": "completed"
+    },
+    {
+     "id": "guard_differences",
+     "method": "compare 0x48e140, 0x494fcb, 0x4ae95b, 0x4b25eb",
+     "result": "vanilla 0x48e140 begins with test=False, reads field 0x206=True; community begins with test=True; community adds helper call at 0x494fcb=True; train stop text differs=True; resolve clash differs=True",
+     "source": "static bytes/data",
+     "status": "completed"
+    },
+    {
+     "id": "maps_unchanged",
+     "method": "compare map corpus across roots",
+     "result": "43 maps identical shape=True; versions {'9609': 2, '9610': 1, '9701': 40}",
+     "source": "static bytes/data",
+     "status": "completed"
+    }
+   ],
+   "claim_level": "static both-image changed-function/ranges; no disposable track fixture run",
+   "controls": [
+    "same map, save, rail geometry and coordinates for removal in both builds",
+    "disposable copy of a save with a junction, bridge/tunnel and station; include at least one train nearby and one away",
+    "record removal result, crash/survival, remaining pieces/components, station connectivity, train stops/cargo and ledger cost/loss",
+    "do not reuse the installed RT3_HOME; keep original saves and raw captures private"
+   ],
+   "id": "F0c-track-removal",
+   "inputs": "both executables, unchanged maps, changed track/route/train ranges; private track saves unavailable",
+   "issues": [
+    "#448",
+    "#142",
+    "#353",
+    "#442",
+    "#447"
+   ],
+   "links": [
+    "docs/evidence/version-differences-v1.md#track-removal-crash-fixes",
+    "docs/evidence/taking-down-v1.md",
+    "docs/evidence/rail-v1.md",
+    "docs/evidence/track-structures-v1.md"
+   ],
+   "missing_fixtures": [
+    "private populated track save (RT3_TRACK_SAVE/b1.gms or owner save) and a disposable copy with a junction/bridge/tunnel/station; none on this machine",
+    "original 1.05 and 1.06 execution capability for the same fixture"
+   ],
+   "published_claim": "Community release notes/changelog say several crashes when bulldozing or destroying track were fixed; some crashes remain in 1.05.",
+   "register_entry": "track-removal-crash-fixes",
+   "status": "static_only_open_execution",
+   "title": "Track removal: cleanup and resulting connectivity"
+  },
+  {
+   "acceptance_open": [
+    {
+     "id": "player-metadata-extension",
+     "needs": "original 1.05 and 1.06 scenario start/save/load with authored player metadata",
+     "pass_criteria": "Field-by-field record of name/portrait/description at start, in-game and save reload on both builds; no passing claim until both builds are observed. Any difference is labelled presentation/metadata unless it touches company/player rules.",
+     "procedure": [
+      "In a disposable scenario edit a pre-existing player name, portrait and description; save/start the scenario in 1.05 and record initial-select and in-game values.",
+      "Repeat in 1.06; record whether all metadata survive start, ledger display and save/reload, and whether any simulation field changes."
+     ],
+     "status": "open"
+    },
+    {
+     "id": "report-and-newspaper-overrides",
+     "needs": "original 1.05/1.06 run with authored newspaper/status events",
+     "pass_criteria": "Both builds record the newspaper fields, number of status pages and event-execution state. 1.05 baseline is the control; extension pass requires the 1.06 fields and event execution both recorded, otherwise open.",
+     "procedure": [
+      "Author an event of display Newspaper with choice fields for tertiary headline/name/price/date and a status event for pages 2-6; run on 1.05 and 1.06 with fixed date.",
+      "Record each displayed field and the queued newspaper/status history after the event; verify events after a choice still execute in order.",
+      "Separate whether fields are ignored (1.05 baseline), overridden only in display, or persisted in the save; record ledger/objective side effects separately from text."
+     ],
+     "status": "open"
+    },
+    {
+     "id": "extended-effects-weather-economy",
+     "needs": "original 1.05/1.06 run with authored event effects and controlled weather/economy state",
+     "pass_criteria": "Each effect is recorded separately on both builds; unsupported or unrun effects remain open, never counted as pass.",
+     "procedure": [
+      "Author disposable events using variables/operators, temporary durations and economy/weather values claimed for 1.06; keep map/date/seed fixed.",
+      "Run 1.05 and 1.06, record condition evaluation, effect value/timing/decay, ledger and state; compare to the existing scenario-effects-v1 rules.",
+      "Do not infer event rules from 1.06-only effect support; keep unsupported effects named."
+     ],
+     "status": "open"
+    }
+   ],
+   "checks_completed": [
+    {
+     "id": "map_corpus_scope",
+     "method": "compare all shipped maps and versions",
+     "result": "43 maps, versions {'9609': 2, '9610': 1, '9701': 40}; 9801/9901 maps=0/0; all roots same shape=True",
+     "source": "static bytes/data",
+     "status": "completed"
+    },
+    {
+     "id": "extension_functions",
+     "method": "compare player/news/report/dialog/rules functions against #446 diff",
+     "result": "changed functions ['0x437220', '0x473ce0', '0x476140', '0x4c98a0', '0x4d8d50', '0x4d8ea0', '0x4e51f0', '0x4f2ea0'] with ranges {'0x437220': [['0x4375f7', '0x4375f9']], '0x473ce0': [['0x473d0c', '0x473d44']], '0x476140': [['0x47619d', '0x4761a2']], '0x4c98a0': [['0x4c9a2f', '0x4c9a2f'], ['0x4c9b74', '0x4c9b74']], '0x4d8d50': [['0x4d8d8c', '0x4d8d8c']], '0x4d8ea0': [['0x4d8edd', '0x4d8ee3'], ['0x4d8f07', '0x4d8f0a'], ['0x4d8f1e', '0x4d8f26'], ['0x4d8fdd', '0x4d8fe0'], ['0x4d8ff4', '0x4d8ffa'], ['0x4d9043', '0x4d9044'], ['0x4d9059', '0x4d905a'], ['0x4d9085', '0x4d9086'], ['0x4d926e', '0x4d9297']], '0x4e51f0': [['0x4e51ea', '0x4e51fb']], '0x4f2ea0': [['0x4f2ecd', '0x4f2ed2'], ['0x4f2f03', '0x4f2f0e'], ['0x4f2fb8', '0x4f2fcc'], ['0x4f3278', '0x4f327c']]}; cited 0x4e51f0 in changed range=True",
+     "source": "static bytes/data",
+     "status": "completed"
+    },
+    {
+     "id": "language_and_data_scope",
+     "method": "compare language/typed data manifests",
+     "result": "minimal 1.06 language/cargo/building data equals 1.05 (True, True, True); full adds 49 language ids and component data only",
+     "source": "static bytes/data",
+     "status": "completed"
+    }
+   ],
+   "claim_level": "static both-image ranges + unchanged map corpus; no authored scenario run",
+   "controls": [
+    "author one scenario event fixture per extension and run the same fixture on 1.05 and 1.06 with fixed date/state",
+    "separate event execution (conditions/effects/variables/ledger/objective) from presentation (news, report pages, dialogs, player metadata)",
+    "record displayed text fields, saved fields and any state side effect separately",
+    "keep the 9701 shipped-map corpus as the 1.05 baseline; never treat a 1.06-only override as a 1.05 regression"
+   ],
+   "id": "F0c-scenario-extensions",
+   "inputs": "both executables, 43 unchanged shipped maps, 67/77 building and language manifests; no scenario extension fixture",
+   "issues": [
+    "#448",
+    "#445",
+    "#447"
+   ],
+   "links": [
+    "docs/evidence/version-differences-v1.md#scenario-extensions-news-status-player",
+    "docs/evidence/scenario-events-v1.md",
+    "docs/evidence/scenario-effects-v1.md",
+    "docs/evidence/scenario-rules-v1.md"
+   ],
+   "missing_fixtures": [
+    "authored disposable scenario/event fixture for newspaper overrides, six status pages and player metadata; not present",
+    "original 1.05/1.06 scenario execution"
+   ],
+   "published_claim": "Community release notes/changelog claim newspaper tertiary headline/name/price/date overrides via choice fields, up to six status pages, editable/persisted player names, portraits and descriptions, scenario-accessible version, extended effect operators/variables/temporary durations, economy/weather controls and lightning magnitude.",
+   "register_entry": "scenario-extensions-news-status-player",
+   "status": "static_only_open_execution",
+   "title": "Scenario extensions: player metadata, report pages and newspaper overrides"
+  }
+ ],
+ "common_procedure": [
+  "Work only on isolated disposable copies under review-tmp/ or a temporary directory; RT3_HOME and the three profile roots stay read-only.",
+  "Record the executable SHA-256, PE header fields, profile root components, map/save SHA-256 and scenario/date at each run.",
+  "Before any original-game or emulator boot take the capture lock per docs/environment.md and keep original saves/captures private outside Git.",
+  "Run the same input, seed, settings and controls on vanilla 1.05 and community 1.06; publish only small derived summaries and commands under docs/evidence/."
+ ],
+ "links": [
+  "docs/evidence/version-differences-v1.md",
+  "docs/evidence/profile-baseline-105-v1.md"
+ ],
+ "producer": "tools/version-cases.py",
+ "schema": "version-cases/v1",
+ "summary": {
+  "behavioural_delta_confirmed": false,
+  "cases": 7,
+  "cases_with_open_acceptance": 7,
+  "completed_checks": 26,
+  "open_acceptance": 10,
+  "original_execution_available": false,
+  "parser_refusal_check_source": "docs/evidence/profile-baseline-105-v1.json",
+  "private_fixtures_available": false
+ }
+}

@@ -43,6 +43,7 @@ fi
 for line in \
     'RT3_HOME_105, RT3_HOME_106 or RT3_HOME_106_FULL unset; skipping install-comparison-check' \
     'RT3_HOME_105, RT3_HOME_106 or RT3_HOME_106_FULL unset; skipping version-differences-check' \
+    'RT3_HOME_105, RT3_HOME_106 or RT3_HOME_106_FULL unset; skipping version-cases-check' \
     'RT3_HOME_105 or RT3_HOME_106 unset; skipping community-106-exe-diff-check' \
     'OPENRT3_REFERENCE unset; skipping address-survey-check'; do
     if ! printf '%s\n' "$output" | grep -Fxq "$line"; then
