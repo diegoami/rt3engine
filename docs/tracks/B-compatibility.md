@@ -55,3 +55,23 @@
   byte for byte the same.
 - **Excluded:** writing original formats, 1.06 rules (#455), checkpoint
   identity (#456), starting a game from a 9901 save.
+
+## Third slice: checkpoints and logs carry their profile
+
+- **Issue:** [#456](https://github.com/diegoami/rt3engine/issues/456) (CP5),
+  after #454. Branch `claude/track-b-456`. It is the one session that changes
+  the checkpoint format while it runs (#450).
+- **Owns, for this slice:** `crates/engine/src/session.rs` where identity is
+  held, `crates/rt3ctl/src/session_cmd.rs`, `durable.rs`,
+  `crates/rt3play/src/store.rs` and `launch.rs`, their tests, a new
+  `docs/evidence/session-identity-v1.md`.
+- **Done when:** the four lines of #456, as far as the catalogues carry real
+  runs; what waits for #455 is said so.
+- **Required tests:** every kept game of an earlier version opens to the same
+  digest; every pairing of profiles that does not match is refused before
+  anything is written; the same content at another path is accepted; content
+  altered under the same name is not. `make baseline-check` unchanged.
+- **First:** a short design for the orchestrator before any format changes:
+  the fields, the version numbers, what enters the digest and what does not.
+- **Excluded:** a `--profile` option (#457), the launcher's choice (#458), a
+  run that begins as its save (#488).

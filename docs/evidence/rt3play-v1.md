@@ -102,7 +102,8 @@ Since milestone 10 C3 `rt3play` also depends on `rt3-kit`, which it had for
 its tests only: to read the installation's models and textures
 (`rt3play::assets`). `rt3-kit` is a workspace crate with no dependency of
 its own, so the table above is unchanged
-([m10-assets-v1.md](m10-assets-v1.md)).
+([m10-assets-v1.md](m10-assets-v1.md)). Since 2026-12-24 it has one, `sha2`
+([decision 0009](../decisions/0009-sha2-in-rt3-kit.md)).
 
 ## Checks
 

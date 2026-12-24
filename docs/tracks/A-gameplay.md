@@ -29,3 +29,25 @@
 - **Excluded:** new rules, a new checkpoint or log version, skipping or
   sampling checks, trusting an unverified cache.
 - **Deliver:** one pull request that closes #391, with the measurements.
+
+**Done with #482, #391 stays open:** a long game opens in 11 to 12 s on an
+idle machine and in 26 to 28 s on a busy one. What is left is the replay
+itself, on one thread ([open-time-v1.md](../evidence/open-time-v1.md)).
+
+## Second slice: the train roster is filtered and sorted
+
+- **Issue:** [#485](https://github.com/diegoami/rt3engine/issues/485).
+  Branch `claude/track-a-gameplay` again, from `main` after #482.
+- **Owns:** `crates/rt3play/src/chrome.rs`, `chrome/`, `host.rs`, `host/`,
+  `skin.rs` and `words.rs`, a list model in `crates/client-core/`, their
+  tests, a new `docs/evidence/ui-roster-v1.md`. A figure the session has and
+  does not show may get a read-only function in a new
+  `crates/engine/src/session/roster.rs`; nothing else under `session`.
+- **Not yours any more:** `session.rs`, `session_cmd.rs`, `durable.rs`,
+  `store.rs` and `launch.rs` (Track B, for #456).
+- **Done when:** the issue's acceptance criteria. A filter for a figure the
+  session does not keep is listed and left out; no state is added for it.
+- **Required tests:** the subset shown with several trains; the reset; no
+  write, no log line and the same digest after filtering; the roster without
+  a filter the same picture as before.
+- **Excluded:** orders from the roster, #486 and #483.
