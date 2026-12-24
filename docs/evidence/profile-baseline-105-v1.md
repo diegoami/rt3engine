@@ -66,7 +66,9 @@ are **not run**, and the artifact says so with `complete: false`:
 changed 2026-12-15. It is the baseline for its case, but nobody has
 reproduced it at the revision above. #451 stays open for these three.
 
-**Left out on purpose:** the installation's file totals. They count files
-beside the game as well, and
-[#460](https://github.com/diegoami/rt3engine/issues/460) is changing what is
-counted. No result above depends on them.
+**Held elsewhere:** the installation's file totals, by
+[install-inventory-v1.json](install-inventory-v1.json) and `make
+evidence-check`. They were left out while
+[#460](https://github.com/diegoami/rt3engine/issues/460) changed what is
+counted; it has landed (1,175 files), and the check is clean on the vanilla
+root. No result above depends on them.
