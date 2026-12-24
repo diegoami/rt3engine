@@ -1,0 +1,251 @@
+# Installation profiles: the contract
+
+CP0 of the compatibility plan
+([#450](https://github.com/diegoami/rt3engine/issues/450),
+[#451](https://github.com/diegoami/rt3engine/issues/451)), under
+[decision 0008](decisions/0008-three-installation-profiles.md). It says what
+CP1 to CP8 build against. **Where a section describes code, that code exists
+only once the issue named beside it has landed.**
+
+## Four things kept apart
+
+| Axis | What it is | Fixed by |
+| --- | --- | --- |
+| Rules revision | Which mechanics the simulation applies | the profile |
+| Installed resources | Cargoes, buildings, recipes, vehicles in the root | the content, measured |
+| Original file format | The version word of a `.gmp`, `.gmc` or `.gms` | the file |
+| Native schema | Our checkpoint, log and state versions | this program |
+
+None is read off another. A version-9901 file does not make a run a 1.06
+run, and a 1.06 run does not make a 9901 file readable.
+
+## The profiles
+
+| | `vanilla-105` | `community-106` | `community-106-full` |
+| --- | --- | --- | --- |
+| Rules revision | `1.05` | `community-1.06` | `community-1.06` |
+| Chosen by | nothing, or its name | its name | its name |
+| Root variable | `RT3_HOME` | `RT3_HOME_106` | `RT3_HOME_106_FULL` |
+| `RT3.exe`, if there | `accb099b…` | `1993c46d…` | `1993c46d…` |
+| Cargoes / recipes (`.bca`) / locomotives / car records | 41 / 67 / 66 / 145 | the same files | 51 / 77 / 85 / 178 |
+| `Data/PopTopExtraContent` | empty | 4 files | 27 files |
+
+Measured on the owner's three roots
+([install-comparison-v1.md](evidence/install-comparison-v1.md)). The full
+digests are in that record and its artifact.
+
+### Installer components
+
+Observed on the owner's roots, by the names in the patch's own script.
+
+- **`community-106`** is two components: *boilerplate*, which the script does
+  not let one leave out, and *Railroad Tycoon 3 patch 1.06*. Game data gains one changed executable, three window layouts and one
+  sound.
+- **`community-106-full`** adds every component with game data: new cargo
+  types, new buildings, new cargo chains in existing buildings, the buildable
+  Fertilizer Factory, the Department Store's growth, 13 European and 6
+  American locomotives, and the patches to 19 existing ones. The patch's
+  source code is also installed there and is not game data.
+- **Coast to Coast is no component of the patch.** It is PopTop's own
+  expansion: the vanilla root's `History.rtf` describes it, and that root
+  holds `Data/2D/RT3_CoastToCoast.PK4` and the maps. The patch's notes only
+  mention its locomotives. This settles what the audit had left pending.
+- **Pending:** whether *Add Documentation to Menu* was chosen (it writes
+  outside the root, so no root shows it); which parts of the full set change
+  a rule rather than a resource
+  ([#455](https://github.com/diegoami/rt3engine/issues/455)); and any
+  other selection of components, which is **not a profile** and is refused.
+
+## Selecting a profile
+
+1. The profile is the one named for this run, else `vanilla-105`.
+2. An unknown name is an error that lists the three. Names are exact: no
+   case folding, no alias, no prefix.
+3. **Nothing else selects.** Not a variable, a remembered setting, the
+   root's name or content, the only installation present, or a checkpoint.
+
+So a 1.06 run leaves nothing behind that a later unqualified run could read.
+
+## Finding the root
+
+The first of these that is named is used:
+
+1. the run's explicit folder (`--path`);
+2. the profile's root variable, an empty one counting as unset;
+3. in `rt3play` only, the folder remembered **for that profile**. Vanilla
+   keeps `installation.txt`; the others get files of their own
+   ([#458](https://github.com/diegoami/rt3engine/issues/458)).
+
+- **The first that is named is final.** If it is wrong the run stops; the
+  next one is not tried.
+- **No profile reads another's variable.** `community-106` with only
+  `RT3_HOME` set has no root.
+- `RT3_HOME_105` belongs to the research tools. The product does not read it;
+  if it is the only one set, the message says to use `RT3_HOME`.
+- `--path` keeps its present meaning everywhere. In `save inspect` and
+  `save diff` it names a file, and no profile is involved.
+
+| Named | Result |
+| --- | --- |
+| no profile, `RT3_HOME` | vanilla, as today |
+| no profile, `--path` and `RT3_HOME` | vanilla, `--path`, as today |
+| no profile, only `RT3_HOME_106` | error: no vanilla root; names both remedies |
+| no profile, a root holding 1.06 | error: names the profile found and how to choose it |
+| `community-106`, only `RT3_HOME` | error: no root for it |
+| `community-106`, the full root | error: that root is `community-106-full` |
+
+## Checking the root
+
+The check compares content with what was recorded for each profile. A folder's
+name, a PE header field or a time stamp is never evidence.
+
+| Finding | `vanilla-105` | A community profile |
+| --- | --- | --- |
+| Not a folder, unreadable, or a required folder missing or empty | error | error |
+| Two files whose names differ only in case | error | error |
+| Content recorded for another profile | error, naming it | error, naming it |
+| Parts of two profiles together | error, naming the parts | error, naming the parts |
+| Content nobody recorded | **admitted, marked `altered`** | error |
+| `RT3.exe` absent | admitted, noted | admitted, noted |
+| `RT3.exe` of another profile | error | error |
+| `RT3.exe` nobody recorded | admitted, noted | error |
+
+Required folders: `Data/CargoTypes`, `Data/BuildingTypes`,
+`Data/EngineTypes` (each with at least one record) and `maps`.
+
+- **Why vanilla is lenient.** Edited and localised 1.05 installations work
+  today and must go on working. They are marked, so no evidence is taken from
+  one unknowingly. A community profile has no such users, and an unknown
+  selection of components is what must not pass as one of the two.
+- **Why the executable may be absent.** It is no runtime dependency. Where it
+  is present it must agree; where it is not, the content still tells the
+  three apart.
+- **A changed outcome, on purpose:** an unqualified run on a 1.06 root works
+  by accident today, and will be refused once
+  [#457](https://github.com/diegoami/rt3engine/issues/457) and
+  [#458](https://github.com/diegoami/rt3engine/issues/458) use the resolver.
+  No valid 1.05 run changes.
+
+## The content fingerprint
+
+`rt3-content/v1`: SHA-256 of a text naming the scheme, then each part in the
+order below with its file count, then each file's name and SHA-256.
+
+| Part | Files |
+| --- | --- |
+| `cargo` | `Data/CargoTypes/*.cty` |
+| `buildings` | `Data/BuildingTypes/*.bca`, `*.bty` |
+| `vehicles` | `Data/EngineTypes/*.lco`, `*.car`, `*.cgo`, `*.cct` |
+| `extra` | `Data/PopTopExtraContent/*` with the endings `pk4`, `win`, `wav`, `imb`, `dds`, `tga` |
+
+Files are ordered as the game numbers them: by name, letters of either case
+alike. The name is hashed as it is written, since some readers order by it.
+
+Left out, and why:
+
+| Left out | Reason |
+| --- | --- |
+| The root's path, time stamps, permissions | the machine's; a moved copy is the same content |
+| Saves, screenshots, logs, this project's programs | the user's |
+| `maps/` | a session records its own map's SHA-256; adding a map must not disown every game |
+| `Data/Configuration/` | the original writes its settings there |
+| `Data/Language/` | wording; a localised copy plays the same |
+| `Data/2D`, `3D`, `Sound`, `Music`, `Movies`, … | what is drawn and heard; hundreds of megabytes, equal in all three roots |
+| `RT3.exe` | recorded beside the fingerprint, as evidence for the rules |
+
+**Open, for [#453](https://github.com/diegoami/rt3engine/issues/453):** in
+which order the original reads `PopTopExtraContent` against the archives and
+loose files, and whether it reads `Data/UserExtraContent` (empty in all three
+roots, read by nothing here). If either matters to the simulation the scheme
+becomes `v2`; `v1` is not redefined.
+
+The class of a file in the installation inventory is another question, owned
+by [#460](https://github.com/diegoami/rt3engine/issues/460) and
+`tools/install-audit.py`. The fingerprint names its few folders itself and
+takes nothing from those classes.
+
+## The session's identity
+
+Resolving gives one immutable value: the profile, its rules revision, the
+fingerprint, whether the content is `recorded` or `altered`, and the root.
+
+- **Resolved once, before anything is created.** A session, its assets and
+  its catalogue all take the same value. Nothing resolves a second time.
+- **Frozen for the session's life.** Changing profile takes another session.
+  A failed or cancelled start leaves the current game and every file alone.
+- **The root is local.** Only the portable part (profile, rules, fingerprint)
+  goes into files, observer output and reports. Two roots with equal content
+  have equal identities.
+
+## Errors
+
+Each is a typed value with a message of what was selected, what was found and
+what to do. It names where the root came from (`--path`, a variable) and paths
+inside the root, never the machine's path. The kinds: unknown profile, no
+root, not a folder, unreadable, incomplete, ambiguous names, another profile's
+content, mixed content, unrecorded content. Resolving writes nothing and never
+retries with another profile. `rt3ctl inventory` and the listing commands stay
+usable on a root the resolver refuses, since they are how one finds out why.
+
+## What each part of the program has to change
+
+| Where | Today | Changes in |
+| --- | --- | --- |
+| `rt3-kit` | no notion of a root's identity | CP1: the resolver. CP3: version guards in `map`, `save`, `calendar`, `trade`, `locomotives` |
+| `engine::world`, `freight::load`, `industry`, `pull`, `carriage`, `site` | each reads typed folders from a root it is handed | CP2: from the resolved installation; no fixed 1.05 counts |
+| `engine::session` | no rules revision | CP4: versioned rules, 1.05 unchanged |
+| `rt3ctl::install_root`, and `typed`, `map` (twice), `pk4`, which read `RT3_HOME` themselves | `--path`, else `RT3_HOME` | CP6: the resolver, at every entry |
+| `rt3ctl` `sim run`, `freight`, `compare`, `inspect`, `boot`, `company`, `session`, `observe`, `models` | use `install_root` | CP6 |
+| `rt3ctl` `sim init` … `recover` (the order pair) | the root only guards where files go | CP5 decides whether it carries an identity |
+| `rt3play::launch` (`Shelf::installation`, notes, saves folder), `store`, `assets`, `skin` | one root, one saves folder, one remembered folder | CP7 |
+| `client-core`, `raster2d`, `raster3d` | no root | none; the profile's name may be shown |
+
+### Files and outputs
+
+| Format | Now | Plan |
+| --- | --- | --- |
+| Session checkpoint (`rt3ctl-session-checkpoint`) | 1 | **2** when it carries an identity. A 1 is a legacy vanilla game and stays readable. An older program then says the version is unknown, not that the file is damaged |
+| Session log (`rt3ctl-session-log`) | 1 | **2** with the identity in its header; 1 only beside a checkpoint 1 |
+| Session state (`SESSION_VERSION`) | 5 | unchanged: the identity stands beside the digest, not in it, so no 1.05 digest moves |
+| A game's facts (`rules`, `freight`, … in `boot`) | per feature | unchanged for 1.05; the rules revision is separate from them |
+| Order pair (`ORDER_STATE_VERSION`) | 1 | unchanged unless CP5 finds it depends on content |
+| `rt3play` note | 2 | 3 if it shows the profile; a note that does not match is already rebuilt |
+| Observer snapshots, `--json` reports | unversioned | CP6 adds members; none is removed or renamed |
+| Persistent caches | **none exist**: assets and catalogues are read into memory per process | a later one is keyed by scheme and fingerprint, and one of rendered assets also by its archives, which the fingerprint leaves out |
+
+### Migration
+
+- **A checkpoint with no identity is a vanilla game.** It is read under the
+  1.05 contract with its present checks, and never offered to a 1.06 run.
+- **A checkpoint with an identity** is opened only by a run of its profile,
+  rules and fingerprint. A mismatch names both sides and how to open it, and
+  changes no file. Another root with equal content is fine.
+- **Nothing is converted**, in either direction.
+- **Changing a digest.** The change says which cases of the baseline move and
+  why, shows that the others do not, bumps the version that owns the digest,
+  and keeps older games on their old rules, as `boot`'s versions do now. A
+  baseline is never regenerated to make a check pass.
+
+## Test matrix
+
+"Synthetic" is a made-up installation, in CI. "Baseline" is
+[profile-baseline-105-v1.md](evidence/profile-baseline-105-v1.md).
+
+| Case | `vanilla-105` | `community-106` | `community-106-full` | Issue |
+| --- | --- | --- | --- | --- |
+| Selection, root precedence, no fallback | synthetic | synthetic | synthetic | #452 |
+| Moved copy equal; changed recipe or locomotive not | synthetic | synthetic | synthetic | #452 |
+| Wrong, partial, mixed, unreadable, ambiguous root | synthetic | synthetic | synthetic | #452 |
+| Launches alternating between profiles | synthetic | synthetic | synthetic | #452 |
+| Recognised on the owner's root | real root | real root | real root | #452 |
+| Catalogue counts | baseline | real root | real root | #453 |
+| Map read | baseline | real root | real root | #454 |
+| Save read | **no fixture here** | **no fixture** | **no fixture** | #454 |
+| Orders, month ends, resume, replay | baseline | to do | to do | #455, #456 |
+| A legacy checkpoint | baseline | must be refused | must be refused | #456 |
+| Every pair of different profiles, checkpoint against run | synthetic | synthetic | synthetic | #456 |
+| CLI and observer | to do | to do | to do | #457 |
+| Native play | to do, by hand too | the same | the same | #458 |
+
+A case that did not run is reported as not run. Reading an installation's
+files never makes its profile playable.

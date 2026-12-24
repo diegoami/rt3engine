@@ -114,11 +114,14 @@ replacements and their tenders.
 | Locomotive Readme, Locomotive Chart; documentation | full; both | four PDFs in `Patches/`; two in the minimal root |
 | Add Documentation to Menu | not observable | it would write outside the roots |
 
-**Pending, not established:** which components the release notes call "Coast
-to Coast". The script names no such component; its locomotive groups are the
-three listed. The component set of each profile is recorded here as
-*observed on the owner's roots*, and is to be confirmed before a profile
-contract cites it ([#451](https://github.com/diegoami/rt3engine/issues/451)).
+**Coast to Coast is not a component of the patch** (settled 2026-12-24 for
+[#451](https://github.com/diegoami/rt3engine/issues/451); it was recorded here
+as pending). It is PopTop's own expansion: the vanilla root's `History.rtf` has
+a section on it, and that root holds `Data/2D/RT3_CoastToCoast.PK4` and
+`maps/Coast to Coast.gmp`. The script names no such component, and the patch's
+release notes only mention the expansion's locomotives. The component set of
+each profile stands as *observed on the owner's roots*;
+[compatibility-profiles.md](../compatibility-profiles.md) cites it as such.
 
 ## The engine's own readers
 
