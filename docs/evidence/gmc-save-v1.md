@@ -107,7 +107,8 @@ after startup. No save bytes or original assets are committed.
 ## Shared parser checks
 
 A dependency-free SHA-256 implementation identifies each fixture and has a
-standard `abc` known-vector test. Save parsing rejects other versions and any
+standard `abc` known-vector test. (Since 2026-12-24 the `sha2` crate, with the
+same results: [decision 0009](../decisions/0009-sha2-in-rt3-kit.md).) Save parsing rejects other versions and any
 missing proven section. Fixture regressions check file size, hash, source-map
 basename, dimensions and every collection count above.
 
