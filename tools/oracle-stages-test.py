@@ -42,7 +42,9 @@ class KeptStages(unittest.TestCase):
         run = play_stage.lines("# one\nhold 1 2\nshot {name}-a", "my")
         self.assertEqual(run[-5:], ["shot my-a", "key shift+F7", "waitfile 60 Saved Games/Quicksave.gms",
                                     "keep Saved Games/Quicksave.gms my", "end"])
-        self.assertEqual(play_stage.lines("hold 1 2", "my", new=True)[:2], ["settle 240", "hold 1 2"])
+        self.assertEqual(play_stage.lines("hold 1 2", "my", "new"), ["settle 240", "hold 1 2", *play_stage.lines("", "my")[-4:]])
+        self.assertEqual(play_stage.lines("hold 1 2", "my", "editor"),
+                         ["settle 240", "hold 1 2", "waitfile 60 maps/my.gmp", "keep maps/my.gmp my", "end"])
         with self.assertRaises(ValueError):
             play_stage.lines("end", "my")
 
@@ -91,7 +93,7 @@ class Playing(unittest.TestCase):
                 self.seen = sorted(path.name for path in (self.place.game / "Saved Games").iterdir())
                 done.returncode = self.status
                 if not self.status:
-                    (self.place.saves / f"{name}.gms").write_bytes(struct.pack("<I", 9801) + b"rest")
+                    (self.place.saves / f"{name}{'.gmp' if start == 'editor' else '.gms'}").write_bytes(struct.pack("<I", 9801) + b"rest")
                     (self.place.runs / "1.json").write_text(json.dumps({key: key for key in (
                         "profile", "rules", "fingerprint", "executable_sha256", "installation_unchanged", "observations")}))
             return done
@@ -115,6 +117,14 @@ class Playing(unittest.TestCase):
     def test_a_new_scenario_takes_no_save_along(self):
         self.assertEqual((self.play(start="new")[0], self.seen), (0, []))
         self.assertEqual(json.loads((self.tmp / "keep" / "made.json").read_text())["start"], "a new scenario")
+
+    def test_the_editor_leaves_a_map(self):
+        self.assertEqual((self.play(start="editor")[0], self.seen), (0, []))
+        sidecar = json.loads((self.tmp / "keep" / "made.json").read_text())
+        self.assertEqual((sidecar["file"], sidecar["start"]), ("made.gmp", "the map editor"))
+        (self.place.game / "maps").mkdir()
+        (self.place.game / "maps" / "second.gmp").write_bytes(b"x")
+        self.assertEqual(self.play("second", "editor")[0], 2)
 
     def test_nothing_is_overwritten_and_a_failed_run_makes_nothing(self):
         self.status = 3
