@@ -17,14 +17,15 @@ use std::fmt::Write;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use rt3_kit::catalogue::{self, Catalogue, Family};
 use rt3_kit::companies::speed_to_date;
 use rt3_kit::events::kind::TrainClass;
-use rt3_kit::typed::{scan_family, Locomotive};
+use rt3_kit::typed::Locomotive;
 
 use crate::effects::{Concerns, Standing};
 use crate::freight::{
-    self, Freight, Output, Outside, Party, Placed, Taken, Unhashed, CELL_UNITS, KINDS, LEAST_LOADS,
-    QUARTERS_A_MONTH,
+    self, Freight, Loaded, Output, Outside, Party, Placed, Taken, Unhashed, CELL_UNITS, KINDS,
+    LEAST_LOADS, QUARTERS_A_MONTH,
 };
 use crate::territory::{Hauls, Territories, Way};
 use crate::world::WorldError;
@@ -155,13 +156,37 @@ impl Opening {
         express: bool,
     ) -> Result<Opening, WorldError> {
         let loaded = freight::load(map, home)?;
+        let engines = catalogue::locomotives(home)
+            .map_err(|failure| WorldError::new(&home.join("Data/EngineTypes"), failure.detail()))?;
+        Opening::of(map, loaded, &engines, seed, express)
+    }
+
+    /// [`Opening::read_as`] with the typed data of a catalogue that was read.
+    pub fn read_with(
+        map: &Path,
+        catalogue: &Catalogue,
+        seed: u64,
+        express: bool,
+    ) -> Result<Opening, WorldError> {
+        let loaded = freight::load_with(map, catalogue)?;
+        Opening::of(map, loaded, &catalogue.locomotives, seed, express)
+    }
+
+    /// The locomotives come by their files, whose names without the `.lco`
+    /// are the catalogue's.
+    fn of(
+        map: &Path,
+        loaded: Loaded,
+        engines: &Family<Locomotive>,
+        seed: u64,
+        express: bool,
+    ) -> Result<Opening, WorldError> {
         let freight = if express {
             loaded.open_with_express(seed)
         } else {
             loaded.open(seed)
         };
         let towns = &loaded.settlement.towns;
-        let engines = locomotives(home)?;
         let engines = || {
             let named = |(file, engine): &(String, Locomotive)| {
                 (file[..file.len() - 4].to_owned(), engine.clone())
@@ -185,17 +210,6 @@ impl Opening {
                 .collect(),
             owners: loaded.settlement.owners,
         })
-    }
-}
-
-/// The installation's locomotives by their files, whose names without the
-/// `.lco` are the catalogue's.
-fn locomotives(home: &Path) -> Result<Vec<(String, Locomotive)>, WorldError> {
-    let dir = home.join("Data/EngineTypes");
-    let scan = scan_family(&dir, "lco", Locomotive::parse);
-    match scan.failures.into_iter().next() {
-        Some(failure) => Err(WorldError::new(&dir, failure.detail().to_owned())),
-        None => Ok(scan.records),
     }
 }
 

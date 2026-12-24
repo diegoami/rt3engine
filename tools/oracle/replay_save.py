@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Loads one save in the original, in a working copy of its own, and saves
+again at the start and at each of the next month boundaries (#437).
+
+    python3 tools/oracle/replay_save.py <save> --work DIR [--months 2] [--profile vanilla-105]
+
+DIR must be new: a run shares nothing with another, neither the copy of the
+game nor the Wine prefix. No order is given to the game. It is the driver
+(tools/oracle/drive.py) on one stage file, so the capture lock, the staging,
+the silence and the run log are its; nothing waits for this machine's clock.
+
+- *Load Scenario* holds the one save, and it is the one chosen.
+- The save opens paused; it is saved again before the clock has moved
+  (`start`), so what a save round trip alone changes is known.
+- At speed 3 to the last day of the month, then at speed 1, the slowest, over
+  the boundary, and paused as soon as the game's clock shows the new month:
+  within its first quarter of a day, the step the game's own clock works in.
+- Each save is the game's quick save, which asks nothing, moved away.
+
+Writes DIR/<profile>/replay.json: what went in, the stages, what the driver
+saw and what came out. It states no comparison: baseline.py does. Exits as
+the driver does: 0, or 3 where a condition did not come true; 2 when the run
+could not be made at all.
+"""
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import profiles
+import save_state
+
+SCHEMA = "original-replay/v1"
+QUICKSAVE = "Saved Games/Quicksave.gms"
+FAST, SLOW = 3, 1
+
+
+def day(minutes):
+    return save_state.date_of(minutes)[:10]
+
+
+def boundaries(minutes, months):
+    """The minute counters of the next month beginnings after a date."""
+    first = minutes // save_state.MONTH + 1
+    return [(first + n) * save_state.MONTH for n in range(months)]
+
+
+def stages(start, ends):
+    """The stage file: the save's own minute and the boundaries to stop at."""
+    save = [f"key shift+F7", f"waitfile 60 {QUICKSAVE}"]
+    lines = ["# The main menu, still; Single Player; Load Scenario; Start",
+             "settle 240", "click 400 238", "settle 30", "click 400 356", "settle 30", "shot list",
+             "click 470 452", f"waitdate {day(start)} 90",
+             "# The file button: the game's own panel is up",
+             "waitfor 197 552 cdb567 90", "speed 0",
+             "observe start", *save, f"keep {QUICKSAVE} start", "shot start"]
+    for number, end in enumerate(ends, 1):
+        lines += [f"# Month boundary {number}", f"speed {FAST}",
+                  f"waitdate {day(end - save_state.DAY)} 180", f"speed {SLOW}",
+                  f"waitdate {day(end)} 60", "speed 0",
+                  f"observe month-{number}", *save, f"keep {QUICKSAVE} month-{number}", f"shot month-{number}"]
+    return lines + ["end"]
+
+
+def digest(path):
+    return {"bytes": path.stat().st_size, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+
+
+def settings(game):
+    """The digests of the game's own settings, by name."""
+    folder = game / "Data" / "Configuration"
+    return {path.name: digest(path)["sha256"] for path in sorted(folder.glob("*.cfg"))}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("save", type=Path)
+    ap.add_argument("--work", type=Path, required=True)
+    ap.add_argument("--profile", default="vanilla-105")
+    ap.add_argument("--months", type=int, default=2)
+    args = ap.parse_args(argv)
+    work = Path(os.path.abspath(args.work))
+    try:
+        if args.months < 1:
+            raise save_state.Unreadable("no month boundary was asked for")
+        if work.exists() and any(work.iterdir()):
+            raise save_state.Unreadable("the working directory is not new: a run shares nothing with another")
+        opened = save_state.inspect(args.save)
+        start = opened["calendar"]["minutes"]
+    except (save_state.Unreadable, OSError) as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 2
+    drive = [sys.executable, str(HERE / "drive.py"), "--profile", args.profile, "--work", str(work)]
+    staged = subprocess.run([*drive, "--plan-only"], stdout=subprocess.DEVNULL)
+    if staged.returncode:
+        return staged.returncode
+    place = profiles.Place(args.profile, work / args.profile)
+    ends = boundaries(start, args.months)
+    lines = stages(start, ends)
+    stage = place.config / "replay.txt"
+    stage.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    copy = place.game / "Saved Games" / "replay-input.gms"
+    shutil.copyfile(args.save, copy)
+    record = {"schema": SCHEMA, "profile": args.profile, "input": {"name": args.save.name, **digest(copy)},
+              "start": {"minutes": start, "date": save_state.date_of(start)},
+              "boundaries": [{"minutes": end, "date": save_state.date_of(end)} for end in ends],
+              "stages": lines, "settings_before": settings(place.game)}
+    status = subprocess.run([*drive, str(stage)]).returncode
+    logs = sorted(place.runs.glob("*.json"))
+    record.update({
+        "driver_status": status, "settings_after": settings(place.game),
+        "run": json.loads(logs[-1].read_text(encoding="utf-8")) if logs else None,
+        "saves": {path.stem: digest(path) for path in sorted(place.saves.glob("*.gms"))}})
+    (place.base / "replay.json").write_text(json.dumps(record, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    print(f"replay: driver status {status}, saves {', '.join(record['saves']) or 'none'}")
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main())

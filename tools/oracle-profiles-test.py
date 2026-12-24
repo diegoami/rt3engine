@@ -817,6 +817,148 @@ BESIDE = ("import ctypes, os, time\n"
           "print(pid, flush=True)\n")
 
 
+class FitEnvironment(unittest.TestCase):
+    """What a run does not hand on to Wine (#437): one variable of a cloud
+    session kept the game from starting, whatever its value."""
+
+    def test_the_unfit_variables_go_and_nothing_else(self):
+        import drive
+        env = {"PATH": "/bin", "NoDefaultCurrentDirectoryInExePath": "", "TMPDIR": "/tmp", "TEMP": "/tmp"}
+        self.assertEqual(drive.make_fit(env), ["NoDefaultCurrentDirectoryInExePath", "TMPDIR"])
+        self.assertEqual(env, {"PATH": "/bin", "TEMP": "/tmp"})
+        env = {"NODEFAULTCURRENTDIRECTORYINEXEPATH": "1"}
+        drive.make_fit(env)
+        self.assertEqual(env, {}, "a Windows name has no case")
+
+    def test_the_driver_takes_them_out_of_what_it_and_the_launcher_hand_on(self):
+        run = subprocess.run(
+            [sys.executable, "-c", "import json, os, sys\nsys.path.insert(0, sys.argv[1])\nimport drive\n"
+             "print(json.dumps([sorted(drive.ENV), sorted(os.environ)]))", os.path.join(HERE, "oracle")],
+            env=clean(TMPDIR="/tmp", NoDefaultCurrentDirectoryInExePath="1", KEPT="1"), capture_output=True, text=True, check=True)
+        for names in json.loads(run.stdout):
+            self.assertIn("KEPT", names)
+            self.assertNotIn("TMPDIR", names)
+            self.assertNotIn("NoDefaultCurrentDirectoryInExePath", names)
+
+
+class Overrides(unittest.TestCase):
+    def test_a_prefix_of_the_runs_own_has_no_dxvk_and_what_is_set_wins(self):
+        import drive
+        self.assertEqual(drive.dll_overrides(False, {}), "d3d8=n,d3d9=n,binkw32=", "the owner's prefix, as it was")
+        self.assertEqual(drive.dll_overrides(True, {}), "")
+        for own in (True, False):
+            for given in ("", "d3d8=b"):
+                self.assertEqual(drive.dll_overrides(own, {"RT3_DLL_OVERRIDES": given}), given)
+
+
+class GameClock(unittest.TestCase):
+    """How the driver reads the game's clock and waits for it (#437), on a
+    made-up game: a state that a test moves, no memory of any program but
+    this one's own."""
+
+    def setUp(self):
+        import drive
+        self.drive = drive
+        self.tmp = tempfile.mkdtemp(prefix="rt3-clock-")
+        self.clock = Clock()
+        self.start = drive.save_state.minutes_of(1829, 1, 27)
+        self.now = {"minutes": self.start, "speed": 0, "random": 5}
+        self.pressed = []
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def game(self, **changes):
+        """The driver on the made-up game."""
+        return patched(self.drive, **{"time": self.clock, "GAME": self.tmp, "game_pids": lambda: [1],
+                                      "clock_addresses": lambda folder: (1, 2),
+                                      "game_state": lambda pid, addresses: self.now and dict(self.now), **changes})
+
+    def keys(self, command, **_):
+        """The game's own keys, as it takes them."""
+        key = command[-1]
+        self.pressed.append(key)
+        speed = self.now["speed"]
+        self.now["speed"] = {"Pause": 0 if speed else 1, "equal": min(speed + 1, 5), "minus": max(speed - 1, 1)}.get(key, speed)
+
+    def run_lines(self, *lines, **changes):
+        said = io.StringIO()
+        with self.game(**changes), patched(self.drive.subprocess, run=self.keys), contextlib.redirect_stdout(said):
+            self.drive.run_actions(lines)
+        return said.getvalue()
+
+    def fails(self, why, *lines, **changes):
+        with self.assertRaises(self.drive.Failed) as held:
+            self.run_lines(*lines, **changes)
+        self.assertIn(why, str(held.exception))
+
+    def test_the_state_is_read_where_it_is_and_none_without_a_scenario(self):
+        import ctypes
+        scenario = ctypes.create_string_buffer(64)
+        struct.pack_into("<II", scenario, self.drive.MINUTES_AT, 884943360, 3)
+        base = ctypes.addressof(scenario)
+        cells = ctypes.create_string_buffer(8)
+        with patched(self.drive.struct, unpack=lambda shape, raw: (base,) if raw == b"HERE" else struct.Struct(shape).unpack(raw)):
+            cells[0:8] = b"HERE" + struct.Struct("<I").pack(77)
+            at = ctypes.addressof(cells)
+            self.assertEqual(self.drive.game_state(os.getpid(), (at, at + 4)), {"minutes": 884943360, "speed": 3, "random": 77})
+        cells[0:4] = bytes(4)
+        self.assertIsNone(self.drive.game_state(os.getpid(), (at, at + 4)), "a scenario was read where there is none")
+        self.assertIsNone(self.drive.game_state(2 ** 22 + 1, (at, at + 4)), "a process that is not there")
+
+    def test_an_executable_that_is_not_recorded_is_not_read(self):
+        write(os.path.join(self.tmp, "RT3.exe"), b"another build")
+        self.assertIsNone(self.drive.clock_addresses(self.tmp))
+        self.assertIsNone(self.drive.clock_addresses(os.path.join(self.tmp, "nowhere")))
+        self.fails("not recorded", "observe a", clock_addresses=self.drive.clock_addresses)
+
+    def test_a_date_is_waited_for_while_the_scenario_loads_and_until_its_minute(self):
+        begun, self.now = self.now, None
+
+        def later(now):
+            if now > 1:
+                self.now = {**begun, "minutes": self.start + int((now - 1) * 1000)}
+        self.clock.on_sleep = later
+        said = self.run_lines("waitdate 1829-01-28 10")
+        self.assertIn("1829-01-28 reached: 1829-01-28 00:", said)
+        self.assertGreaterEqual(self.now["minutes"], self.start + 1440)
+
+    def test_a_date_that_does_not_come_fails_and_says_where_the_game_is(self):
+        self.fails("did not reach 1829-01-28 within 2s; it is 1829-01-27 00:00", "waitdate 1829-01-28 2")
+        self.now = None
+        self.fails("within 2s; no scenario runs", "waitdate 1829-01-28 2")
+        self.fails("0 games are running, not one", "waitdate 1829-01-28 2", game_pids=lambda: [])
+        self.fails("not understood", "waitdate soon")
+
+    def test_a_speed_is_reached_by_the_games_keys_and_read_back(self):
+        self.run_lines("speed 3")
+        self.assertEqual((self.now["speed"], self.pressed), (3, ["Pause", "equal", "equal"]))
+        self.run_lines("speed 1", "speed 0", "speed 0")
+        self.assertEqual((self.now["speed"], self.pressed[3:]), (0, ["minus", "minus", "Pause"]))
+        self.fails("the game did not go to speed 9", "speed 9")
+
+    def test_what_is_observed_is_kept_for_the_run_log(self):
+        with patched(self.drive, OBSERVED=[]):
+            self.run_lines("observe start")
+            self.assertEqual(self.drive.OBSERVED,
+                             [{"tag": "start", "minutes": self.start, "speed": 0, "random": 5, "date": "1829-01-27 00:00"}])
+        self.now = None
+        self.fails("no scenario runs", "observe a")
+
+    def test_a_save_is_kept_once_and_never_over_another(self):
+        name, saves = os.path.join(self.tmp, "Saved Games", "Quicksave.gms"), os.path.join(self.tmp, "kept")
+        os.makedirs(saves)
+        write(name, b"first")
+        self.run_lines("keep Saved Games/Quicksave.gms start", SAVES=saves)
+        self.assertEqual(os.listdir(saves), ["start.gms"])
+        self.assertFalse(os.path.exists(name), "the next save of that name would not be a new one")
+        self.fails("could not be moved", "keep Saved Games/Quicksave.gms next", SAVES=saves)
+        write(name, b"second")
+        self.fails("start.gms is already there", "keep Saved Games/Quicksave.gms start", SAVES=saves)
+        with open(os.path.join(saves, "start.gms"), "rb") as f:
+            self.assertEqual(f.read(), b"first")
+
+
 class GameProcesses(unittest.TestCase):
     """How the driver tells whether the game is still running (#449). A
     process is named with the game's name through `prctl`, as Wine names it;
@@ -931,7 +1073,7 @@ class EndingTheRun(Base):
         of_the_run = [pid for pid in (grandchild, stubborn.pid, beside) if drive.descended_from(pid, os.getpid())]
         self.assertEqual(sorted(of_the_run), sorted([grandchild, stubborn.pid]),
                          "a game beside the run was taken for the run's, or one of the run's for another's")
-        with patched(drive, LAUNCHED=(launcher, self.wine)):
+        with patched(drive, LAUNCHED=(launcher, self.wine), WINESERVER=None):
             said = drive.stop_game(grace=0.5)
         self.assertEqual(said, "the launcher exited with 0")
         self.assertEqual((launcher.poll(), nested.poll()), (0, None),
@@ -943,6 +1085,20 @@ class EndingTheRun(Base):
         with open(self.asked, encoding="utf-8") as f:
             self.assertEqual(f.read().split(), ["wineserver", "-k"], "the prefix's server was not asked to end")
 
+    def test_a_machine_with_a_server_program_has_that_asked_and_not_wine(self):
+        """Ubuntu's Wine 9.0 finds no program `wineserver` when asked for one,
+        and the server and its desktop were left behind (#437)."""
+        import drive
+        launcher = self.launcher()
+        server = os.path.join(self.tmp, "server")
+        with open(server, "w", encoding="utf-8") as f:
+            f.write(f'#!/bin/sh\necho "server $@" >> {self.asked}\ntouch {self.ended}\n')
+        os.chmod(server, 0o755)
+        with patched(drive, LAUNCHED=(launcher, self.wine), WINESERVER=server):
+            self.assertEqual(drive.stop_game(grace=0.1), "the launcher exited with 0")
+        with open(self.asked, encoding="utf-8") as f:
+            self.assertEqual(f.read().split(), ["server", "-k"])
+
     def test_a_condition_that_does_not_come_true_ends_the_run_with_the_game_stopped_and_the_screen_kept(self):
         import drive
         plan = self.plan_of()
@@ -950,7 +1106,7 @@ class EndingTheRun(Base):
         launcher, game = self.launcher(), self.start(NAMED, "RT3.exe", "30")
         self.assertIn(game.pid, self.games_started(before, 1), "the case is not made")
         kept, said = [], io.StringIO()
-        with patched(drive, settle=lambda limit: False, take_shot=kept.append), contextlib.redirect_stdout(said):
+        with patched(drive, settle=lambda limit: False, take_shot=kept.append, WINESERVER=None), contextlib.redirect_stdout(said):
             status = drive.conduct(["settle 240", "click 400 238"], plan, launcher, self.wine)
         self.assertEqual(status, 3, "a failed run's status")
         self.assertEqual(kept, [os.path.join(drive.OUT, "shot-failed.xwd")], "the screen was not kept where a run's captures go")
@@ -971,7 +1127,7 @@ class EndingTheRun(Base):
         launcher, game = self.launcher(), self.start(NAMED, "RT3.exe", "30")
         self.assertIn(game.pid, self.games_started(before, 1), "the case is not made")
         kept, said = [], io.StringIO()
-        with patched(drive, take_shot=kept.append), contextlib.redirect_stdout(said):
+        with patched(drive, take_shot=kept.append, WINESERVER=None), contextlib.redirect_stdout(said):
             status = drive.conduct(["end"], plan, launcher, self.wine)
         self.assertEqual(status, 0)
         self.assertEqual(kept, [], "a screen was kept as if something had failed")

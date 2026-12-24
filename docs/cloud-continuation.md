@@ -94,11 +94,10 @@ restored and identified; `make fmt`, `make clippy`, `make evidence-check`
   cannot pass until the 1.06 fixture gaps are filled.
 - **#437–#445 (F2–F6)** — require original-game execution and/or private
   matches (British Isles quiet start, populated save, rival-enabled start,
-  ledgers). They follow each other as the issues say; #437 is first. They no
+  ledgers). They follow each other as the issues say; #437 and #436 are done. They no
   longer need the owner's host for want of Wine: in a cloud container the
   original has been started and has saved a game
-  ([`environment.md`](environment.md), *The original in a cloud container*,
-  which says how the run must be called).
+  ([`environment.md`](environment.md), *The original in a cloud container*).
 - **#135, #137, #139–#143, #145** (RE gaps) — static/Ghidra parts can
   continue; experiments needing the running original need the owner's host
   or a supplied fixture.
@@ -127,6 +126,7 @@ the default.
 | `research/analysis-2026-12-24/` | Added 2026-12-24 | `.cache/research/...` | function lists, patch ranges, anchor/decomp/caller/callee and survey inputs for #446–#448 |
 | `research/research-runs-2026-12-24/` | Added 2026-12-24 | `.cache/research/...` | private menu captures, logs and run records of the three profile boots (#449/#472) |
 | `research/start-saves-2026-12-24/` | Added 2026-12-24 | `.cache/research/...` | private captures, logs and run records of the controlled start saved through each profile's own program (#449) |
+| `research/original-baseline-2026-12-24/` | Added 2026-12-24 | `.cache/research/...` | three runs of the original 1.05 from one save, with saves at the start and two month boundaries (`RT3_BASELINE_RUNS`, #437, #438) |
 | `wine-rt3.tar.gz` | Present | `.cache/wine-rt3` (+ `~/tools/wine-rt3` link) | oracle Wine prefix without the game copy |
 | `ghidra_12.2_PUBLIC_20261016.zip` | Present | `.cache/ghidra_12.2_PUBLIC` | public Ghidra 12.2 distribution |
 | `evidence/<run-id>/` | Present (large) | `.cache/evidence/<run-id>` | private native UI run captures/plans/Windows programs |

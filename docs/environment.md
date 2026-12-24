@@ -181,24 +181,17 @@ apt-get install -y --no-install-recommends wine wine64 wine32:i386 \
 ```
 
 - With them, vanilla-105 **booted to its main menu** (Version 1.05) through
-  the research launcher, on Wine's own Direct3D 8 (`RT3_DLL_OVERRIDES=`), the
+  the research launcher, on Wine's own Direct3D 8, the
   menu still after 174 s; and `tools/oracle/save_start.sh` then **made and
   saved a British Isles start** there, on the same prefix. The installation
   read unchanged after each run. The owner's prefix from Drive is not needed.
-- **Give the run a small environment.** Both runs that worked had `env -i`
-  with `PATH`, `HOME` and the `RT3_*` variables; two with the session's other
-  200 variables passed on showed Wine's empty desktop and no game. Which
-  variable does it is not known:
-
-  ```sh
-  env -i PATH="$HOME/.cargo/bin:/usr/bin:/bin" HOME="$HOME" RT3_DLL_OVERRIDES= \
-    RT3_HOME_105="$RT3_HOME_105" RT3_HOME="$RT3_HOME" \
-    sh tools/oracle/save_start.sh vanilla-105 my-start
-  ```
-
-- **Wine 9.0 crashes at its start wherever `TMPDIR` is set**, whatever its
-  value, and a cloud session sets it. The driver takes it out of its
-  environment; a Wine called by hand needs `env -u TMPDIR`.
+- **A plain call works:** the driver takes out the two variables of a cloud
+  session that stop Wine or the game (`TMPDIR`,
+  `NoDefaultCurrentDirectoryInExePath`), and a run with `--profile` needs no
+  `RT3_DLL_OVERRIDES`. A Wine called by hand needs
+  `env -u TMPDIR -u NoDefaultCurrentDirectoryInExePath`. Measured in
+  [research-runs-v1.md](evidence/research-runs-v1.md), *What the cloud
+  container needed*.
 
 A boot is claimed from its run log and frame, never from files alone.
 Native Windows play is still verified on the owner's host.
