@@ -96,15 +96,21 @@ def make_fit(env):
 
 make_fit(os.environ)
 
+def dll_overrides(own_prefix, env=os.environ):
+    """Wine's override list: `RT3_DLL_OVERRIDES` where it is set, empty
+    included. Else, in the owner's prefix, DXVK's d3d8 and d3d9 in place of
+    Wine's, which passes the game's D3D8.1 check, and the film library left
+    out; a prefix that a profile's run made has no DXVK, and there that list
+    keeps the game from loading: none."""
+    return env.get("RT3_DLL_OVERRIDES", "" if own_prefix else "d3d8=n,d3d9=n,binkw32=")
+
+
 ENV = dict(
     os.environ,
     WINEPREFIX=PREFIX,
     # errors only; `RT3_WINEDEBUG` raises it for a traced run (+file, +snoop…)
     WINEDEBUG=os.environ.get("RT3_WINEDEBUG", "err+all"),
-    # DXVK's d3d8 and d3d9 in place of Wine's, which passes the game's D3D8.1
-    # check, and the intro film disabled. A host without DXVK names its own
-    # list in RT3_DLL_OVERRIDES, for instance "binkw32=".
-    WINEDLLOVERRIDES=os.environ.get("RT3_DLL_OVERRIDES", "d3d8=n,d3d9=n,binkw32="),
+    WINEDLLOVERRIDES=dll_overrides(own_prefix=False),
     DISPLAY=":99",
 )
 
@@ -163,7 +169,8 @@ def clock_addresses(folder):
 
 def game_state(pid, addresses):
     """The running game's minute counter, speed and random state, read from
-    its memory; None while no scenario runs or when it cannot be read."""
+    its memory; None when it cannot be read, as while no scenario runs: the
+    pointer is null then, and nothing is mapped there."""
     scenario, random = addresses
     try:
         with open(f"/proc/{pid}/mem", "rb", buffering=0) as memory:
@@ -171,8 +178,6 @@ def game_state(pid, addresses):
                 memory.seek(address)
                 return struct.unpack("<I", memory.read(4))[0]
             base = word(scenario)
-            if not base:
-                return None
             return {"minutes": word(base + MINUTES_AT), "speed": word(base + SPEED_AT),
                     "random": word(random)}
     except (OSError, struct.error, ValueError):
@@ -291,7 +296,7 @@ def main():
     stage_file = sys.argv[1]
     if plan is not None:
         GAME, PREFIX, OUT, SAVES = (plan["_work"][name] for name in ("game", "prefix", "out", "saves"))
-        ENV["WINEPREFIX"] = PREFIX
+        ENV.update(WINEPREFIX=PREFIX, WINEDLLOVERRIDES=dll_overrides(own_prefix=True))
         wine = plan["wine"] or wine
         stage_file = plan["_stage"]
         if plan["plan_only"]:

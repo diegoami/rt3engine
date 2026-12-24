@@ -5,7 +5,8 @@ leaves behind. **Claim level: oracle reproducibility at boot, and one
 controlled start saved by each profile's own program.** Each of the owner's
 three installations was booted to its main menu under one condition; beyond
 that, each started the British Isles scenario once and saved it at once.
-Nothing was built, bought or ordered, and no save was loaded back.
+Nothing was built, bought or ordered, and no save was loaded back here; one
+was loaded back and left to run in [original-baseline-v1.md](original-baseline-v1.md) (#437).
 
 ## Selecting
 
@@ -234,6 +235,39 @@ a sidecar saying it is kept for comparison only.
   The grammar now has `settle`, `waitfor`, `waitfile` and `end`, and a
   condition that does not come true ends the run and says which.
 
+## What the cloud container needed (2026-12-24, #437)
+
+Ubuntu 24.04 with its Wine 9.0; the packages are in
+[environment.md](../environment.md#the-original-in-a-cloud-container). The driver now sees to all of the following itself,
+so a plain call works there:
+
+- **One variable kept the game from starting: `NoDefaultCurrentDirectoryInExePath`.** The session sets it, and Wine takes it
+  as Windows does: it leaves the working directory out where it looks for a program named without a path. The driver launches
+  `RT3.exe` so, and only Wine's desktop came up. Found by bisecting the session's 200 variables, and settled from a clean slate,
+  the prefix's server ended before each probe:
+
+  | Environment (vanilla-105, the driver of `9c583af4`) | A process named `RT3.exe` after 10 s |
+  | --- | --- |
+  | `PATH`, `HOME` and the `RT3_*` variables | yes |
+  | the same and `NoDefaultCurrentDirectoryInExePath=1` | **no** |
+  | the same and the session's other 199 variables | yes |
+
+  The driver takes it out of its environment, as it does `TMPDIR`, in any spelling of the case. With both set the game then came to its
+  main menu, and three whole runs were made ([original-baseline-v1.md](original-baseline-v1.md#the-runs)).
+- **The run did not end Wine.** `wine wineserver -k`, which works on the WSL host, is refused by Ubuntu's Wine (*Application could not
+  be started*), and the server stayed, after a failed start the desktop too. Where there is a `wineserver` on the path the driver
+  asks that; else it does as before.
+- **The override list.** Without `RT3_DLL_OVERRIDES` a run with `--profile` names no override: its prefix is its own and has no DXVK, for
+  which the documented list is. The run without a profile, in the owner's prefix, has that list as before. What the variable says wins, empty included.
+- **A `--work` that is relative** was handed to Wine as it was, and Wine refuses it. It is made absolute.
+
+The changes were run in the container alone. On the WSL host and the owner's reference machine they are not measured: there neither variable is
+known to be set, the WSL host has no `wineserver` on its path and so ends a run as before, and a run without a profile keeps its override list.
+
+New words of a stage file, for a run that goes on in time: `waitdate`, `speed`, `observe` and `keep`. The first three read the
+game's own clock from its memory, for the 1.05 executable alone, and write nothing there; the + key is pressed without its Shift, with which the game does not take it.
+What `observe` saw is in the run log as `observations`.
+
 ## Limits
 
 - One boot of each, with the sound on: the opening film had ended by 100 s.
@@ -242,7 +276,7 @@ a sidecar saying it is kept for comparison only.
   always stands still at 172 s, or that a condition always comes true at
   its first look, is not claimed; a run that misses says so instead.
 - A start says how a profile begins, not how it plays: nothing was built,
-  bought or ordered, and no save was loaded back by the original. The cases
+  bought or ordered. The cases
   of [version-cases-v1.md](version-cases-v1.md) that wait for an original
   run still wait.
 - The reader takes a 9701 save only, so the community starts are dated and

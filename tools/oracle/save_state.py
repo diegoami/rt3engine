@@ -134,7 +134,7 @@ def placed(data, held):
             take(take(1)[0])
         take(9)
         tag(0x5dc2)
-        found.append((kind.decode("latin-1"), x, z))
+        found.append((text(kind), x, z))
     return found
 
 
