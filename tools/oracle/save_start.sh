@@ -70,6 +70,7 @@ for TAKEN in "$SAVED" "$KEEP/$NAME.gms"; do
 done
 mkdir -p "$KEEP"
 OUT="$WORK/$PROFILE/out"
+mkdir -p /tmp/opencode
 STAGE=$(mktemp /tmp/opencode/rt3-save-start.XXXXXX)
 trap 'rm -f "$STAGE"' EXIT
 cat > "$STAGE" <<EOF

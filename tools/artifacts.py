@@ -7,6 +7,8 @@ Google Drive (docs/artifacts.md, artifacts.json); never in this repository.
     python3 tools/artifacts.py pull [SELECTOR...] copy Drive parts into .cache/, unpacking archives,
                                                   verifying SHA-256 and skipping valid cached parts
     python3 tools/artifacts.py verify [SELECTOR...] validate cached parts, markers and profile identities
+    python3 tools/artifacts.py verify-drive [SELECTOR...] compare with Drive by checksum: cached folders file
+                                                  by file, archives on Drive against the recorded SHA-256
     python3 tools/artifacts.py verify-profiles [PROFILE...] check restored installations' content fingerprints
     python3 tools/artifacts.py push SRC PART      upload a local file or directory as PART, keeping its layout
     python3 tools/artifacts.py env                print exports for the artifacts actually present in .cache/
@@ -235,16 +237,29 @@ def run_rclone(args: list, part: str) -> None:
 
 
 def pull_path(cfg: dict, exe: str, part: str) -> None:
-    if marker_valid(cfg, part):
-        print(f"already present: {part}")
-        return
+    """Copy a folder part, always comparing it with Drive.
+
+    A marker cannot tell that a cached file was cut short or that Drive has
+    gained one, so a valid marker does not skip the comparison (a listing; only
+    what is missing is transferred). `--immutable` refuses to replace a cached
+    file that differs: it may be a session played on in place. The parts are
+    many small files: 16 transfers carry about three times what rclone's 4 do,
+    and 32 no more than 16 (measured on `evidence`, 2026-12-24).
+    """
+    cached = marker_valid(cfg, part)
     local = cfg["localDir"]
     target = local / part
     target.parent.mkdir(parents=True, exist_ok=True)
-    run_rclone(
-        [exe, "copy", "--links", "--progress", join(cfg["remote"], part), str(target)],
-        part,
-    )
+    try:
+        run_rclone(
+            [exe, "copy", "--links", "--immutable", "--transfers", "16", "--progress", join(cfg["remote"], part), str(target)],
+            part,
+        )
+    except ArtifactError as exc:
+        raise ArtifactError(
+            f"{exc}; if rclone reported 'immutable file modified', the cached file differs "
+            f"from Drive: move it out of .cache/{part} and pull again"
+        ) from exc
     missing = missing_requirements(cfg, part)
     if missing:
         raise ArtifactError(
@@ -252,6 +267,33 @@ def pull_path(cfg: dict, exe: str, part: str) -> None:
             f"(expected under .cache/{part})"
         )
     write_marker(cfg, part)
+    if cached:
+        print(f"already present: {part} (compared with Drive)")
+
+
+def verify_drive(cfg: dict, exe: str, part: str) -> str:
+    """Compare a part with Drive by checksum; nothing is downloaded or changed."""
+    source = join(cfg["remote"], part)
+    if part in cfg["archives"]:
+        done = subprocess.run([exe, "hashsum", "SHA256", source], capture_output=True, text=True)
+        found = done.stdout.split()[0] if done.stdout.split() else ""
+        expected = cfg["archives"][part].get("sha256", "")
+        if done.returncode or found != expected:
+            raise ArtifactError(
+                f"the archive on Drive has SHA-256 {found or '(none: missing or unreadable)'}, "
+                f"recorded {expected}"
+            )
+        return f"the archive on Drive has the recorded SHA-256 {found[:12]}…"
+    target = target_path(cfg, part)
+    if not target.exists():
+        raise ArtifactError(f"not present at .cache/{part}")
+    done = subprocess.run(
+        [exe, "check", "--links", "--one-way", source, str(target)], capture_output=True, text=True
+    )
+    if done.returncode:
+        detail = [line for line in done.stderr.splitlines() if "ERROR" in line][:5]
+        raise ArtifactError("differs from Drive: " + ("; ".join(detail) or done.stderr.strip()[-300:]))
+    return f"every file on Drive is in .cache/{part} with the same checksum"
 
 
 def ascii_lower(name: str) -> str:
@@ -564,6 +606,7 @@ def main(argv: list) -> int:
         "parts",
         "pull",
         "verify",
+        "verify-drive",
         "verify-profiles",
         "push",
         "env",
@@ -623,11 +666,15 @@ def main(argv: list) -> int:
             for part in expand(cfg, names):
                 pull_one(cfg, exe, part)
             return 0
-        if command == "verify":
+        if command in ("verify", "verify-drive"):
+            exe = rclone(cfg) if command == "verify-drive" else ""
             failed = False
             for part in expand(cfg, names):
+                if exe and part == "reference":
+                    continue      # from GitHub at a pinned revision, never on Drive
                 try:
-                    print("ok", part, "-", verify_part(cfg, part))
+                    print("ok", part, "-", verify_drive(cfg, exe, part) if exe else verify_part(cfg, part),
+                          flush=True)
                 except ArtifactError as exc:
                     print("error", part, "-", exc, file=sys.stderr)
                     failed = True

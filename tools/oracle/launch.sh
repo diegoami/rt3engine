@@ -31,6 +31,7 @@ ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
 STAGES="${1:-}"
 
 if [ -z "$STAGES" ]; then
+  mkdir -p /tmp/opencode
   STAGES="$(mktemp /tmp/opencode/rt3-stages.XXXXXX)"
   printf 'wait 40\nshot menu\n' > "$STAGES"
 else

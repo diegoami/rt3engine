@@ -58,6 +58,11 @@ def tool(variable, default, name):
 XD = tool("XDOTOOL", os.path.expanduser("~/tools/xdotool/bin/xdotool"), "xdotool")
 XWD = tool("XWD", os.path.expanduser("~/tools/xwd-pkg/usr/bin/xwd"), "xwd")
 OUT = "/tmp/opencode"
+os.makedirs(OUT, exist_ok=True)
+
+# Ubuntu's Wine 9.0 aborts at its start wherever TMPDIR is set, whatever its
+# value (measured in a cloud container, which sets it, 2026-12-24).
+os.environ.pop("TMPDIR", None)
 
 ENV = dict(
     os.environ,
