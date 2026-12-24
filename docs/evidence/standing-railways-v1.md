@@ -126,6 +126,20 @@ It is **not offered**. Its railway now stands, with 21 towns joined. To play it 
 Opening a game took as long as before, the mean of three, before and now: *War Effort* 0.70 and 0.74 s, *Japan Trembles* 0.61 and 0.64,
 *Poland* 0.86 and 0.85, *Southern Pacific* 1.72 and 1.84, *Italy* 0.82 and 0.85. A first picture takes up to 32 ms (*War Effort*, whole map), the next ones 2 ms, and the first of a new month up to 28 ms (*Southern Pacific*).
 
+## In the real program
+
+Replayed by `tools/x11-journey.py` with pointer events alone, 2026-12-24, every check passed. *Eastern Canada* begins with the card of what is taken over
+and sends its train to the station that stood at Montreal. Nothing ran on Windows.
+
+| Program | Journey | Checks |
+| --- | --- | ---: |
+| Linux | *Eastern Canada*, 800 × 600 | 69 of 69 |
+| `rt3play.exe`, Wine 9 | *Eastern Canada*, 800 × 600 | 69 of 69 |
+| Linux | *Go West!* with costs, 800 × 600 | 53 of 53 |
+| `rt3play.exe`, Wine 9 | *Go West!* sandbox, 1280 × 960 | 43 of 43 |
+
+Private: the plans, captures and programs are in `rt3drive:rt3engine/evidence/ui-standing-2026-12-24-01/`.
+
 ## Checks and commands
 
 `crates/rt3-kit/src/standing.rs` and `crates/engine/src/standing.rs` (the records and the lines), `crates/engine/tests/standing.rs` (a made-up railway for each rule,
