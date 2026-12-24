@@ -144,7 +144,7 @@ def derive(folders):
             out["reasons"].append(f"{name}: the run did not end well ({run.get('failed') or record.get('driver_status')})")
             continue
         held = {"input": record["input"], "executable": run["executable_sha256"], "watches": {}, "grids": {}}
-        for number in range(1, len(record["boundaries"]) + 1):
+        for number in record["watched"] if "watched" in record else range(1, len(record["boundaries"]) + 1):
             for kind, read, into in (("watch", read_watch, "watches"), ("cells", read_cells, "grids")):
                 path = folder / "saves" / f"{kind}-month-{number}.json"
                 if not path.is_file():

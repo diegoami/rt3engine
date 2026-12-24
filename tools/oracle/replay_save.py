@@ -2,7 +2,7 @@
 """Loads one save in the original, in a working copy of its own, and saves
 again at the start and at each of the next month boundaries (#437).
 
-    python3 tools/oracle/replay_save.py <save> --work DIR [--months 2] [--profile vanilla-105] [--watch]
+    python3 tools/oracle/replay_save.py <save> --work DIR [--months 2] [--profile vanilla-105] [--watch [--last]]
 
 DIR must be new: a run shares nothing with another, neither the copy of the
 game nor the Wine prefix. No order is given to the game. It is the driver
@@ -19,7 +19,8 @@ the silence and the run log are its; nothing waits for this machine's clock.
 - With `--watch` the last day of each month and the first of the next are watched
   from outside, and then four days of the freight grid, at the slowest speed; the
   save at the boundary is then not made, since the game does not stop there
-  (docs/evidence/clock-and-order-v1.md).
+  (docs/evidence/clock-and-order-v1.md). `--last` lets all boundaries but the last
+  pass unwatched and unsaved: for a year's end.
 
 Writes DIR/<profile>/replay.json: what went in, the stages, what the driver
 saw and what came out. It states no comparison: baseline.py does. Exits as
@@ -55,7 +56,7 @@ def boundaries(minutes, months):
     return [(first + n) * save_state.MONTH for n in range(months)]
 
 
-def stages(start, ends, watched=False):
+def stages(start, ends, watched=False, last=False):
     """The stage file: the save's own minute and the boundaries to stop at, or
     to watch as they pass."""
     save = [f"key shift+F7", f"waitfile 60 {QUICKSAVE}"]
@@ -66,6 +67,9 @@ def stages(start, ends, watched=False):
              "waitfor 197 552 cdb567 90", "speed 0",
              "observe start", *save, f"keep {QUICKSAVE} start", "shot start"]
     for number, end in enumerate(ends, 1):
+        if last and number < len(ends):
+            lines += [f"# Month boundary {number}, passed", f"speed {FAST}", f"waitdate {day(end)} 180"]
+            continue
         if watched:
             lines += [f"# Month boundary {number}, watched", f"speed {FAST}",
                       f"waitdate {day(end - 2 * save_state.DAY)} 180", f"speed {SLOW}",
@@ -106,9 +110,12 @@ def main(argv=None):
     ap.add_argument("--profile", default="vanilla-105")
     ap.add_argument("--months", type=int, default=2)
     ap.add_argument("--watch", action="store_true")
+    ap.add_argument("--last", action="store_true")
     args = ap.parse_args(argv)
     work = Path(os.path.abspath(args.work))
     try:
+        if args.last and not args.watch:
+            raise save_state.Unreadable("--last says which boundary to watch: give --watch too")
         if args.months < 1:
             raise save_state.Unreadable("no month boundary was asked for")
         if work.exists() and any(work.iterdir()):
@@ -124,7 +131,7 @@ def main(argv=None):
         return staged.returncode
     place = profiles.Place(args.profile, work / args.profile)
     ends = boundaries(start, args.months)
-    lines = stages(start, ends, args.watch)
+    lines = stages(start, ends, args.watch, args.last)
     stage = place.config / "replay.txt"
     stage.write_text("\n".join(lines) + "\n", encoding="utf-8")
     if args.watch:
@@ -134,6 +141,7 @@ def main(argv=None):
     record = {"schema": SCHEMA, "profile": args.profile, "input": {"name": args.save.name, **digest(copy)},
               "start": {"minutes": start, "date": save_state.date_of(start)},
               "boundaries": [{"minutes": end, "date": save_state.date_of(end)} for end in ends],
+              "watched": [n for n in range(1, len(ends) + 1) if args.watch and (not args.last or n == len(ends))],
               "stages": lines, "settings_before": settings(place.game)}
     status = subprocess.run([*drive, str(stage)]).returncode
     logs = sorted(place.runs.glob("*.json"))
