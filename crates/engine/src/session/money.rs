@@ -14,8 +14,8 @@ use rt3_kit::companies::{
 };
 
 use super::events::Moment;
-use super::{ScenarioDate, Session};
-use crate::effects::Concerns;
+use super::{Assets, ScenarioDate, Session};
+use crate::effects::{Concerns, Whose};
 use crate::money::{
     Bars, Deal, MoneyNews, MoneyRefusal, Opening, Purse, Quote, BETWEEN_BANKRUPTCIES, COMMISSION,
     LOT,
@@ -35,6 +35,37 @@ pub(super) struct Money {
     books: Finance,
     purse: Purse,
     draws: SplitMix64,
+}
+
+impl Money {
+    /// A company's money as a game begins. The numbers it draws are its own.
+    pub fn begin(opening: Opening, year: u16, seed: u64) -> Money {
+        let first = ScenarioDate {
+            year: u32::from(year),
+            month: 1,
+        };
+        let (books, purse) = opening.begin(year, minutes(first, 1));
+        Money {
+            opening,
+            books,
+            purse,
+            draws: SplitMix64::new(seed ^ DRAWS),
+        }
+    }
+
+    pub fn purse(&self) -> &Purse {
+        &self.purse
+    }
+
+    pub fn purse_mut(&mut self) -> &mut Purse {
+        &mut self.purse
+    }
+
+    /// The books as they stood when they were last worked on: without what the company has
+    /// and owes since.
+    pub fn books(&self) -> &Finance {
+        &self.books
+    }
 }
 
 fn minutes(date: ScenarioDate, day: u32) -> i32 {
@@ -70,17 +101,8 @@ impl Session {
     }
 
     fn fresh_money(&self, opening: Opening) -> Money {
-        let first = ScenarioDate {
-            year: self.start.map_or(0, |start| start.year),
-            month: 1,
-        };
-        let (books, purse) = opening.begin(first.year as u16, minutes(first, 1));
-        Money {
-            opening,
-            books,
-            purse,
-            draws: SplitMix64::new(self.rules.seed ^ DRAWS),
-        }
+        let year = self.start.map_or(0, |start| start.year);
+        Money::begin(opening, year as u16, self.rules.seed)
     }
 
     /// The money before the first event.
@@ -115,17 +137,7 @@ impl Session {
 
     /// Writes what the company has and owes to its books.
     fn balance(&self, books: &mut Finance) {
-        let assets = self.assets();
-        for (line, value) in [
-            (Line::Cash, assets.cash),
-            (Line::Stations, assets.stations),
-            (Line::Track, assets.track),
-            (Line::Trains, assets.trains),
-            (Line::IndustryBuildings, assets.industry),
-            (Line::Bonds, -assets.bonds),
-        ] {
-            books.set_balance(line, value);
-        }
+        balance(books, &self.assets());
     }
 
     /// What the company owes on its bonds.
@@ -138,7 +150,7 @@ impl Session {
 
     /// Works on balanced books, and takes over what became of the company's cash and
     /// sums.
-    fn with_books<R>(
+    pub(super) fn with_books<R>(
         &mut self,
         work: impl FnOnce(&mut Finance, &mut Purse, &mut SplitMix64) -> R,
     ) -> Option<R> {
@@ -168,10 +180,16 @@ impl Session {
     }
 
     /// What share prices and rates hang on beside the company, on a day.
-    fn market_on(&self, date: ScenarioDate, day: u32) -> Market {
+    pub(super) fn market_on(&self, date: ScenarioDate, day: u32) -> Market {
+        self.market_of(None, date, day)
+    }
+
+    /// The same of another company than the one looked at.
+    pub(super) fn market_of(&self, whose: Option<Whose>, date: ScenarioDate, day: u32) -> Market {
         let economy = self.economy_state().unwrap_or(2);
-        let events = self.events.as_ref();
-        let sum = |key: &str| events.map_or(0, |events| events.standing.sum(key, true));
+        let standing = self.events.as_ref().map(|events| &events.standing);
+        let standing = standing.map(|standing| standing.seen_by(whose));
+        let sum = |key: &str| standing.as_ref().map_or(0, |all| all.sum(key, true));
         Market {
             year: date.year as u16,
             month: date.month,
@@ -179,8 +197,9 @@ impl Session {
             minutes: minutes(date, day),
             economy,
             prime_rate: Market::prime_in(economy),
-            share_price_factor: events
-                .map_or(1.0, |e| e.standing.factor("stock-price", Concerns::COMPANY)),
+            share_price_factor: standing
+                .as_ref()
+                .map_or(1.0, |all| all.factor("stock-price", Concerns::COMPANY)),
             credit_effect: sum("credit-rating"),
             prime_effect: sum("prime-rate"),
         }
@@ -619,34 +638,53 @@ impl Session {
         let (Some(money), Some(books)) = (self.money.as_deref(), self.books()) else {
             return;
         };
-        let issued = books
-            .issued
-            .map(|at| at.map_or("never".to_string(), |at| at.to_string()));
-        writeln!(
-            out,
-            "money {} {:08x} {:08x} {:08x} {:08x} {:08x} {} {} {} {} {} {} {:016x}",
-            books.shares,
-            books.first_share_price.to_bits(),
-            books.share_price.to_bits(),
-            books.dividend_rate.to_bits(),
-            books.dividends_paid.to_bits(),
-            books.trade_pressure.to_bits(),
-            books.chairman_salary,
-            books.yearly_overhead,
-            books.performance,
-            books.bonus_year,
-            books.bankruptcy_year,
-            issued.join(" "),
-            money.draws.state
-        )
-        .unwrap();
-        for bond in &books.bonds {
-            let rate = bond.rate.to_bits();
-            writeln!(out, "bond {} {} {rate:08x}", bond.principal, bond.due_year).unwrap();
-        }
-        out.push_str(&books.canonical_ledger());
-        out.push_str(&money.purse.canonical());
+        write_state(out, money, &books);
     }
+}
+
+/// Writes what a company has and owes to its books.
+pub(super) fn balance(books: &mut Finance, assets: &Assets) {
+    for (line, value) in [
+        (Line::Cash, assets.cash),
+        (Line::Stations, assets.stations),
+        (Line::Track, assets.track),
+        (Line::Trains, assets.trains),
+        (Line::IndustryBuildings, assets.industry),
+        (Line::Bonds, -assets.bonds),
+    ] {
+        books.set_balance(line, value);
+    }
+}
+
+/// The money's text in the digest. `books` have what the company has and owes in them.
+pub(super) fn write_state(out: &mut String, money: &Money, books: &Finance) {
+    let issued = books
+        .issued
+        .map(|at| at.map_or("never".to_string(), |at| at.to_string()));
+    writeln!(
+        out,
+        "money {} {:08x} {:08x} {:08x} {:08x} {:08x} {} {} {} {} {} {} {:016x}",
+        books.shares,
+        books.first_share_price.to_bits(),
+        books.share_price.to_bits(),
+        books.dividend_rate.to_bits(),
+        books.dividends_paid.to_bits(),
+        books.trade_pressure.to_bits(),
+        books.chairman_salary,
+        books.yearly_overhead,
+        books.performance,
+        books.bonus_year,
+        books.bankruptcy_year,
+        issued.join(" "),
+        money.draws.state
+    )
+    .unwrap();
+    for bond in &books.bonds {
+        let rate = bond.rate.to_bits();
+        writeln!(out, "bond {} {} {rate:08x}", bond.principal, bond.due_year).unwrap();
+    }
+    out.push_str(&books.canonical_ledger());
+    out.push_str(&money.purse.canonical());
 }
 
 fn short(cost: i64, cash: f64) -> Shortfall {

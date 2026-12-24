@@ -1,0 +1,175 @@
+//! The companies a map starts with beside the player's, who runs them, and what the
+//! scenario keeps them from (`docs/evidence/rivals-v1.md`, #429).
+
+use crate::companies::{self, Finance};
+use crate::map::{scenario_payload, SCENARIO_FRAME_AT};
+use crate::money;
+use crate::players::{self, Chairman};
+
+/// What the scenario can forbid a company that no person runs, by the word of its record:
+/// a new locomotive for an old one (`0x00409300`), to give up a train (`0x00409950`), a new
+/// train (`0x00409830`), to be wound up (`0x00428ad0`), and a new company (`0x004073a0`).
+const REPLACING_AT: usize = 0x4a97;
+const RETIRING_AT: usize = 0x4a9b;
+const TRAINS_AT: usize = 0x4aa3;
+const WINDING_UP_AT: usize = 0x4ac7;
+const FOUNDING_AT: usize = 0x4ad3;
+
+/// What a map bars rivals from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Bars {
+    pub replacing: bool,
+    pub retiring: bool,
+    pub trains: bool,
+    /// No company is wound up by its creditors.
+    pub winding_up: bool,
+    /// Nobody but the player founds a company.
+    pub founding: bool,
+}
+
+/// A company that is not the player's.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Company {
+    pub id: u32,
+    pub name: String,
+    pub books: Finance,
+    /// Who runs it, by the number of their record; `None` for nobody.
+    pub chairman: Option<u32>,
+}
+
+/// A player no person plays.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Rival {
+    pub id: u32,
+    pub name: String,
+    pub cash: i64,
+    /// Shares by company.
+    pub held: Vec<(u32, i64)>,
+    /// Which of the original's 41 characters they are: it decides their traits.
+    pub character: u8,
+}
+
+/// The others on a map as a new game begins.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Rivals {
+    /// The number of the player's company: the map's, or the next free one for a company
+    /// they found.
+    pub player_company: u32,
+    /// Those that are not wound up.
+    pub companies: Vec<Company>,
+    pub players: Vec<Rival>,
+    pub bars: Bars,
+}
+
+/// Reads who else is on a map. `None` for another version or records that do not read.
+pub fn read(bytes: &[u8]) -> Option<Rivals> {
+    scenario_payload(bytes)?;
+    let object = &bytes[SCENARIO_FRAME_AT..];
+    let barred = |at: usize| {
+        let word = object.get(at..at + 4)?.try_into().ok()?;
+        Some(i32::from_le_bytes(word) != 0)
+    };
+    let records = companies::read(bytes)?.records;
+    let own = money::read(bytes)?.company.map(|(one, _)| one.id);
+    let mut all = Vec::with_capacity(records.len());
+    for record in &records {
+        let name = companies::name(record).unwrap_or("A company").to_string();
+        all.push((name, Finance::read(record)?));
+    }
+    let next = all.iter().map(|(_, one)| one.id).max().unwrap_or(0) + 1;
+    let player_company = own.unwrap_or(next);
+    let mut players = Vec::new();
+    for record in &players::read(bytes)?.records {
+        let one = Chairman::read(record)?;
+        if !one.in_use || one.human {
+            continue;
+        }
+        let held = one.holdings.iter().enumerate();
+        players.push(Rival {
+            id: one.id,
+            name: players::name(record).unwrap_or("A chairman").to_string(),
+            cash: one.cash as i64,
+            held: held
+                .filter(|(_, shares)| **shares > 0)
+                .map(|(company, shares)| (company as u32, i64::from(*shares)))
+                .collect(),
+            character: players::character(record).unwrap_or(0),
+        });
+    }
+    let runs = |company: &Finance| {
+        let id = u32::try_from(company.chairman).ok().filter(|id| *id > 0)?;
+        players.iter().any(|one| one.id == id).then_some(id)
+    };
+    Some(Rivals {
+        player_company,
+        companies: all
+            .into_iter()
+            .filter(|(_, one)| one.active && one.id != player_company)
+            .map(|(name, books)| Company {
+                id: books.id,
+                name,
+                chairman: runs(&books),
+                books,
+            })
+            .collect(),
+        players,
+        bars: Bars {
+            replacing: barred(REPLACING_AT)?,
+            retiring: barred(RETIRING_AT)?,
+            trains: barred(TRAINS_AT)?,
+            winding_up: barred(WINDING_UP_AT)?,
+            founding: barred(FOUNDING_AT)?,
+        },
+    })
+}
+
+/// Whether a new game of a map has other companies.
+pub fn are_there(bytes: &[u8]) -> bool {
+    read(bytes).is_some_and(|rivals| !rivals.companies.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Which maps have another company as a game begins, who runs it, and the number of
+    /// the player's.
+    #[test]
+    fn the_installations_maps_say_who_else_is_there() {
+        let Ok(home) = std::env::var("RT3_HOME") else {
+            eprintln!("RT3_HOME unset; skipping the maps' companies");
+            return;
+        };
+        let read = |name: &str| {
+            let path = std::path::Path::new(&home).join("maps").join(name);
+            read(&std::fs::read(path).unwrap()).expect("it reads")
+        };
+        let whole = |name: &str| {
+            let rivals = read(name);
+            let of = rivals.companies.iter().map(|one| (one.id, one.chairman));
+            (rivals.player_company, of.collect::<Vec<_>>())
+        };
+        for (map, own, others) in [
+            ("East Coast, USA.gmp", 3, vec![(1, None), (2, None)]),
+            // The player's is the map's second.
+            ("Japan Trembles.gmp", 2, vec![(1, None)]),
+            ("State of Germany.gmp", 1, vec![(2, Some(2)), (3, Some(3))]),
+            ("Chicago to New York.gmp", 2, vec![(1, Some(2))]),
+            // Three were wound up before.
+            ("Germany.gmp", 4, vec![]),
+            ("Go West!.gmp", 1, vec![]),
+        ] {
+            assert_eq!(whole(map), (own, others), "{map}");
+        }
+        let pacific = read("Southern Pacific.gmp");
+        assert_eq!(pacific.companies.len(), 5);
+        assert!(pacific.bars.founding && !pacific.bars.trains);
+        assert!(pacific.companies.iter().all(|one| one.chairman.is_some()));
+        assert_eq!(pacific.players[0].held, [(2, 2_000)]);
+        let coast = read("East Coast, USA.gmp");
+        assert_eq!(coast.players.len(), 2);
+        assert!(!coast.bars.winding_up && !coast.bars.founding);
+        // Only one map keeps rivals from buying trains and can be begun at all.
+        assert!(read("War Effort.gmp").bars.trains);
+    }
+}

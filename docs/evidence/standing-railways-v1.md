@@ -51,7 +51,7 @@ the trains of a company cost adds up to the ledger's line for them, to the dolla
 | Double track has its own rails for each direction | inferred | `0x0048a620`, `0x0048a660`, `0x004afeb0` |
 | A double piece counts twice for miles, one in between once | inferred | `0x0042a250` |
 | The track of a company that was wound up can be bought: half of what its track and industry are worth | inferred; not built | `0x004ec640` |
-| What a rival without a chairman does with its trains | unknown | |
+| What a rival without a chairman does with its trains: it runs them like one with a chairman ([rivals-v1.md](rivals-v1.md), #429) | inferred | `0x00406c10` |
 
 **Overhead** ([money-and-shares-v1.md](money-and-shares-v1.md)) is **corroborated** by *Poland*'s own ledger of three
 years: $1.060M, $0.943M and $0.817M by the formula, where the ledger has $1.062M, $0.944M and $0.819M.
@@ -74,7 +74,7 @@ every map where nothing stands keep their digests.
 - **Undo** never reaches it: `RemoveLastBuild` ends at the first thing built in the game. Since #425 it can be [taken down](taking-down-v1.md). All else is as with what the player builds: join, branch,
   build a station on it, send trains elsewhere, retire them.
 - **Counting:** miles, pieces by kind and territory, joined towns and joined territories include it.
-- **Other companies' railways** are kept and drawn, and do nothing. The player's track may cross one, and neither join it nor run along it
+- **Other companies' railways** are kept and drawn. Since #429 their companies run them in new games with costs ([rivals-v1.md](rivals-v1.md)); in older games and sandboxes they do nothing. The player's track may cross one, and neither join it nor run along it
   within 12 units (`OthersTrack`); no station goes on it (`OverlapsOthersTrack`). Nothing of theirs is counted.
 
 **In the window** the first card says what is taken over and what stands beside it. The pointer on track says what it is and
@@ -90,7 +90,7 @@ The session counts it (`Session::not_taken_over`), the command line reports it a
 | A place where two lines lie over each other without a link, moved so that they stay apart | 10 in *Japan Trembles*, by 1/32 of a unit. By links that do not quite meet, the furthest is 0.49 units in *War Effort* and 0.28 in *Greenland Growing*; nothing moves on the other maps |
 | Trains without stops: taken over, with four cars, and wait | 2 in *War Effort* |
 | Stations that serve no town | 5 of 26 in *War Effort*: three depots, Harrisburg and Richmond. Taken over; not in the session's count |
-| Other companies' trains: read, and neither drawn nor run | 2 in *Japan Trembles*, 4 in *East Coast, USA*, 3 in *War Effort* |
+| Other companies' trains: read, and drawn and run since #429 but for the depots' of *War Effort*, which have no track | 2 in *Japan Trembles*, 4 in *East Coast, USA*, 3 in *War Effort* |
 | Track of wound-up companies, which the original sells | 50 pieces in *Dutchlantis* |
 
 Choices for each car, stops without a station, unknown locomotives, joints with another's track and stations off the track are counted too. The five

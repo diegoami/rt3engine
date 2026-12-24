@@ -78,8 +78,8 @@ A railway of a game that was begun before there were bridges has the bridge butt
 
 It lays second tracks where its trains wait, by one rule for all maps (`rt3play::player`, `double.rs`), and none on a map that limits track. It lays no tunnel and no overpass, and builds on wood.
 
-**The limit costs it medals:** *Japan Trembles* is lost with seeds 7, 8 and 9 where it was won, and *Italy* and *Central Pacific* win less in four plays of six. **Second tracks are no clear gain:** of the 87 plays of the other 29 scenarios three win a better medal and one a worse,
-and 37 have a higher book value and 40 a lower. The figures are in [scenario-plays-v1.md](scenario-plays-v1.md#the-present-version-second-tracks-and-a-maps-limit-to-track).
+**The limit costs it medals:** *Japan Trembles* is lost with seeds 7, 8 and 9 where it was won, and *Italy* and *Central Pacific* win less in four plays of six. In *Japan Trembles* the player went without the 300 pieces that the map gives them, by a fault that is gone since #429 ([rivals-v1.md](rivals-v1.md)); it is lost without it too. **Second tracks are no clear gain:** of the 87 plays of the other 29 scenarios three win a better medal and one a worse,
+and 37 have a higher book value and 40 a lower. The figures are in [scenario-plays-v1.md](scenario-plays-v1.md#second-tracks-and-a-maps-limit-to-track).
 
 ## Checks and commands
 

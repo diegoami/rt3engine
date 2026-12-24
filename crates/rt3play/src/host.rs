@@ -26,6 +26,7 @@ mod cargo;
 mod laying;
 mod news;
 mod next;
+mod rivals;
 mod signs;
 mod standing;
 mod takedown;
@@ -281,6 +282,8 @@ pub struct SessionHost {
     /// The page of the company's or the player's money that is open, and the deal asked
     /// about.
     bank: (Option<BankPage>, Option<Deal>),
+    /// Whether the window lists the companies.
+    companies: bool,
     /// The borders on the ground: the map's, which do not change.
     borders: Vec<[WorldPoint; 2]>,
     /// What the player does with industry, and the clicks that are for it.
@@ -580,6 +583,7 @@ impl SessionHost {
             wanted: None,
             ledger: false,
             bank: (None, None),
+            companies: false,
             borders,
             dealing: works::Dealing::default(),
             works_clicks: ClickRecogniser::default(),
@@ -992,6 +996,7 @@ impl SessionHost {
             .collect()
     }
 
+    /// Every train on the map, those of other companies too.
     fn drawn_trains(&self) -> Vec<DrawnTrain<'_>> {
         drawn_trains(&self.session, self.between)
     }
@@ -2192,10 +2197,10 @@ impl SessionHost {
                     lines.map(move |line| line.points.iter().map(place).collect())
                 })
                 .collect(),
-            others: session.railways().map_or_else(Vec::new, |all| {
-                let lines = all.others.iter().flat_map(|one| &one.lines);
+            others: {
+                let lines = session.others().iter().flat_map(|one| &one.lines);
                 lines.map(|line| line.points().to_vec()).collect()
-            }),
+            },
             several,
             trains: self.train_views(),
             owned: self.player_train(),
@@ -2235,6 +2240,7 @@ impl SessionHost {
             takes: self.takes(),
             ledger: self.ledger_rows(),
             money: session.has_money(),
+            companies: self.company_rows(),
             bank: self.bank_view(),
             deal: self.deal_card(),
             rights: self.rights_for_sale(),
@@ -3248,7 +3254,8 @@ impl SessionHost {
                 .iter()
                 .map(|station| station.at)
                 .collect(),
-            trains: self.train_marks(),
+            trains: self.train_marks(false),
+            rivals: self.train_marks(true),
             works: self.works_marks(),
             needle: self.needle(),
             activity: self.activity(),

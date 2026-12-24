@@ -125,7 +125,8 @@ fn scenarios_end_as_the_record_says() {
 
     // Its gold asks for $5M that industry earned.
     let coast = play(&home, "East Coast, USA", 7, &window).expect("a play");
-    assert_eq!(coast.outcome.describe(), "gold in November 1838");
+    // Two other companies haul there too (#429).
+    assert_eq!(coast.outcome.describe(), "gold in March 1839");
     assert!(coast.session.industries_owned() > 10);
     assert!(coast.session.industry_profit(false) > Some(1_000_000.0));
 

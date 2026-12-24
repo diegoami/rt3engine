@@ -58,6 +58,7 @@ pub mod players;
 pub mod rail;
 pub mod recipes;
 pub mod render;
+pub mod rivals;
 pub mod save;
 pub mod sparse;
 pub mod standing;

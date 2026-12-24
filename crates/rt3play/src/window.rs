@@ -113,6 +113,7 @@ pub fn poll(
     host.read_ledger(chrome.wants_ledger());
     host.read_choice(chrome.wants_choice());
     host.read_market(chrome.list() == Some(List::Industry));
+    host.read_companies(chrome.list() == Some(List::Companies));
     let (page, deal) = chrome.wants_bank();
     host.read_bank(page, deal);
     chrome.set_railway(host.railway(), host.inspected());

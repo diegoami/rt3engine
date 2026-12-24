@@ -72,6 +72,8 @@ pub enum What {
     IndustryProfit(i64),
     /// The player's own cash and shares.
     NetWorth(i64),
+    /// More than any other company or player has.
+    Highest,
     Loads {
         count: i64,
         now: i64,
@@ -516,6 +518,24 @@ fn sum(one: &Standing, session: &Session, counts: bool) -> Option<Sum> {
     let Operand::Value(target) = one.condition.operand else {
         return None;
     };
+    // More than anybody else has: the number written beside it is not looked at.
+    if one.condition.comparison == Comparison::Highest && counts {
+        let (what, whose) = match one.condition.measure {
+            Measure::CompanyBookValue => ("book value", "companies"),
+            Measure::PlayerNetWorth => ("fortune", "players"),
+            _ => return None,
+        };
+        let now = dollars(one.value.unwrap_or(0));
+        return Some(Sum {
+            asked: format!("the highest {what} of all {whose}"),
+            order: format!("Have the highest {what} of all {whose}"),
+            step: format!("Highest {what} of all {whose}: yours is {now}"),
+            done,
+            territory: None,
+            haul: None,
+            what: What::Highest,
+        });
+    }
     if one.condition.comparison != Comparison::AtLeast {
         return None;
     }

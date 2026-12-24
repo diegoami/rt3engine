@@ -151,6 +151,7 @@ impl Chrome {
             control: match step {
                 Step::Page(page) => Control::TurnTo(*page),
                 Step::Deal(deal) => Control::AskDeal(*deal),
+                Step::Find(company) => Control::FindCompany(*company),
             },
             rect: Rect {
                 x: page.x + (nth % columns) as i64 * (w + gap),

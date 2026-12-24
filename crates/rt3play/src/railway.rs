@@ -39,6 +39,15 @@ pub struct TrainView {
     pub shown: bool,
 }
 
+/// A company as the list shows it: the player's own, or another.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CompanyRow {
+    /// Its number; `None` for the player's.
+    pub id: Option<u32>,
+    pub name: String,
+    pub about: String,
+}
+
 /// A table of cargo over the world: a station's goods or a train's.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CargoSheet {
@@ -186,6 +195,8 @@ pub enum BankPage {
     Dividend,
     /// The stock market, where the player deals with their own money.
     Exchange,
+    /// What another company has, by its number.
+    Other(u32),
 }
 
 /// What a button of such a page leads to.
@@ -194,6 +205,8 @@ pub enum Step {
     Page(BankPage),
     /// The question about a deal.
     Deal(Deal),
+    /// The railway of another company, on the map.
+    Find(u32),
 }
 
 /// A page: what there is and how much, what to say of it, and its buttons.
@@ -266,6 +279,8 @@ pub struct Railway {
     /// Whether the company has bonds and shares in this game, and the player money; the
     /// page of it that is open, and the question about a deal.
     pub money: bool,
+    /// The companies on the map, the player's first, while they are listed.
+    pub companies: Vec<CompanyRow>,
     pub bank: Option<BankView>,
     pub deal: Option<DealCard>,
     /// The rights the company can buy, and the territory something was refused in

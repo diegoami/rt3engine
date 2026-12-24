@@ -368,7 +368,7 @@ fn the_notes_say_what_was_reached() {
 /// The notes are those of the record: the last year of each play with seed 7.
 #[test]
 fn the_notes_are_those_of_the_record() {
-    let record = include_str!("../../../docs/evidence/scenario-plays-structures-v1.csv");
+    let record = include_str!("../../../docs/evidence/scenario-plays-rivals-v1.csv");
     let mut last = BTreeMap::new();
     for line in record.lines().skip(1) {
         let (map, rest) = line[1..].split_once("\",").expect("a map's name");

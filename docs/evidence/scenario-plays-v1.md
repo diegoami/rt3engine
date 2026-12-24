@@ -4,7 +4,7 @@
 to 10b-4 of the [capability matrix](../scenario-capability-matrix.md). Implemented as
 `rt3play::player`; the command is the example `play_scenarios`.
 
-**Current: [*The present version*](#the-present-version-second-tracks-and-a-maps-limit-to-track)** for all scenarios (#427). Everything else is history, kept as it was written: *Idle track is given up* is the version before it (#425), *The railway a map starts with* the one before that (#420), *Pull, slopes, breakdowns and fuel* the one before that (#413), *Speeds, miles of track and joined territories* the one before that (#411), *Bonds, shares and the player's own money* the one before that (#403), *Passengers, mail and
+**Current: [*The present version*](#the-present-version-other-companies-do-business)** (#429), which changes two scenarios; for all others [*Second tracks, and a map's limit to track*](#second-tracks-and-a-maps-limit-to-track) (#427) still holds. Everything else is history, kept as it was written: *Idle track is given up* is the version before it (#425), *The railway a map starts with* the one before that (#420), *Pull, slopes, breakdowns and fuel* the one before that (#413), *Speeds, miles of track and joined territories* the one before that (#411), *Bonds, shares and the player's own money* the one before that (#403), *Passengers, mail and
 troops* the one before that (#399), *News, choices and what events do* the one before that
 (#397), *Industry and the original's prices* the one before that (#393 and #394 together), *With the original's prices* and *With
 industry* have each change alone, and the rest is of the version before both (#387).
@@ -14,9 +14,27 @@ game was run. They show that a medal *can* be reached in this version, not that 
 hard as in the original. All money is that of a game with costs, on the engine's one level
 ([costs-v1.md](costs-v1.md)).
 
-## The present version: second tracks, and a map's limit to track
+## The present version: other companies do business
 
-2026-12-24 · [#427](https://github.com/diegoami/rt3engine/issues/427). **This is the current section for every scenario.** Two things changed
+2026-12-24 · [#429](https://github.com/diegoami/rt3engine/issues/429). The companies a map starts with run their trains and take goods from the places they serve
+([rivals-v1.md](rivals-v1.md)). The player's rules are as they were: it knows nothing of the others.
+
+All 32 offered scenarios were played with seed 7. **Thirty came out to the dollar as before.** The two where another company has a railway moved, and were played with seeds 8 and 9 too.
+*Chicago to New York* and *British Isles*, where others have money alone, were also played with seeds 8 and 9 and did not move. The other 28 have no other company in business and were not played again with those seeds.
+
+| Scenario | Seed 7 | Seed 8 | Seed 9 |
+| --- | --- | --- | --- |
+| *East Coast, USA* | gold November 1838, now **March 1839**<br>$59.7M to $57.8M | gold February 1839, now **April 1839**<br>$63.7M to $65.2M | gold December 1838, now **February 1839**<br>$62.4M to $59.6M |
+| *Japan Trembles* | lost 1986<br>$22.9M to $28.7M | lost 1986<br>$13.4M to $16.3M | lost 1986<br>$17.9M to $25.4M |
+
+No medal changed. The gold of *East Coast, USA* comes two to four months later. *Japan Trembles* leaves the player more because of a fault that is gone: the map's
+first event is for company number 2, the player's there, and the engine took the player's for number 1. So the player went without what the event gives: 300 pieces of track that may be laid instead of 50, half the
+upkeep of track, and a better credit rating. The three losses in *Second tracks, and a map's limit to track* below are of the game with that fault. The map is lost without it too.
+All years are in [scenario-plays-rivals-v1.csv](scenario-plays-rivals-v1.csv).
+
+## Second tracks, and a map's limit to track
+
+2026-12-24 · [#427](https://github.com/diegoami/rt3engine/issues/427). Current for every scenario but the two above. Two things changed
 ([building-structures-v1.md](building-structures-v1.md)): three maps limit how much track may be laid, and the game now keeps to it; and the player lays second tracks. All 32 scenarios
 that are offered were played with seeds 7, 8 and 9, by this version and by the one before.
 

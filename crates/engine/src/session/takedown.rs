@@ -240,7 +240,7 @@ impl Session {
     }
 
     /// The train that is on some pieces or within two of them.
-    fn train_at(&self, pieces: &Pieces, chosen: &BTreeSet<usize>) -> Option<usize> {
+    pub(super) fn train_at(&self, pieces: &Pieces, chosen: &BTreeSet<usize>) -> Option<usize> {
         let near = pieces.within(chosen, NEAR);
         let mut trains = self.trains().into_iter();
         let there = trains.find(|train| {
@@ -343,6 +343,11 @@ impl Session {
     /// Takes it down.
     pub(super) fn take_down(&mut self, what: &TakeDown) -> Result<TakenDown, TakeDownRefusal> {
         let (gone, cost) = self.may_take_down(what)?;
+        Ok(self.lose(what, gone, cost))
+    }
+
+    /// Takes something off the map that nothing keeps, for so much.
+    pub(super) fn lose(&mut self, what: &TakeDown, gone: BTreeSet<usize>, cost: f64) -> TakenDown {
         let before = (self.yearly_upkeep(), self.track_pieces(None) / 2);
         let (towns, territories) = (self.connected_cities(), self.territories_connected());
         let assets = self.assets();
@@ -425,7 +430,7 @@ impl Session {
         taken.territories = territories
             .zip(self.territories_connected())
             .map(Into::into);
-        Ok(taken)
+        taken
     }
 
     /// What was paid for each piece of a path that cost so much as a whole.
@@ -509,7 +514,7 @@ impl Session {
         let mut stations = 0;
         for (index, (one, paid)) in own.buildings.iter().zip(values).enumerate() {
             if matches!(one.service, Service::Station(_)) && one.on.is_some() {
-                kept.stations.insert(BUILT_STATION_BASE + stations, paid);
+                kept.stations.insert(self.first_station() + stations, paid);
                 stations += 1;
             } else {
                 kept.services.insert(index, paid);

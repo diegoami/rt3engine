@@ -428,6 +428,15 @@ impl Railway {
         std::iter::from_fn(move || all.find(|one| matches!(one.service, Service::Station(_))))
     }
 
+    /// Has its track, stations and trains stand at what the books of its company say.
+    pub(crate) fn stands_at(&mut self, books: &rt3_kit::companies::Finance) {
+        use rt3_kit::companies::Line as Ledger;
+        let value = |line| books.line(line, 0).unwrap_or(0.0);
+        self.track_value = value(Ledger::Track);
+        self.station_value = value(Ledger::Stations);
+        share(&mut self.trains, value(Ledger::Trains));
+    }
+
     fn canonical(&self, out: &mut String) {
         writeln!(
             out,

@@ -88,8 +88,8 @@ not joined; the pane lists each line with a lamp; the briefing says what each me
 takes and which cannot be won.
 
 **What still differs from the original in these scenarios:** other
-companies' railways stand and do nothing ([standing-railways-v1.md](standing-railways-v1.md)); some effects of events have nothing to act on
-([which](scenario-effects-v1.md#not-applied-and-why)); there is no rival.
+companies run what they start with since #429, lay no lines and found no company ([rivals-v1.md](rivals-v1.md)); some effects of events have nothing to act on
+([which](scenario-effects-v1.md#not-applied-and-why)).
 
 ## What can be judged
 
@@ -133,11 +133,12 @@ of *East of Mississippi* and *State of Germany*. What still cannot be:
 
 | Scenario | Not judged | It asks for |
 | --- | --- | --- |
-| *Britain*, *Germantown* | gold | the number of companies, which would be a gift without rivals |
-| *Third Republic* | gold | the highest net worth of all players |
-| *Southern Pacific* | every medal | the highest of all companies |
+| *Britain*, *Germantown* | gold | the number of companies: chairmen could still found some, which is not built (#429) |
+| *Third Republic* | gold | the highest net worth of all players, for the same reason |
 | *France* | every medal | electricity |
 | *Greenland Growing* | every medal | seeded land |
+
+*Southern Pacific*, whose medals ask for the highest of all companies, can be judged since #429.
 
 ## Checks
 

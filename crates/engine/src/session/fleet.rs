@@ -146,6 +146,54 @@ impl Rails<'_> {
         places
     }
 
+    /// Whether a station of the one kind hangs together by track with another
+    /// one, of the other kind.
+    pub fn joined(
+        &self,
+        from: impl Fn(&BuiltStation) -> bool,
+        to: impl Fn(&BuiltStation) -> bool,
+    ) -> bool {
+        let places = self.places(&self.chains());
+        let chains = |of: &dyn Fn(&BuiltStation) -> bool| -> Vec<(usize, usize)> {
+            self.stations
+                .iter()
+                .filter(|station| of(station))
+                .filter_map(|station| {
+                    let place = places.iter().find(|place| place.station == station.id)?;
+                    Some((station.id, place.chain))
+                })
+                .collect()
+        };
+        let to = chains(&to);
+        chains(&from)
+            .iter()
+            .any(|(a, chain)| to.iter().any(|(b, other)| a != b && chain == other))
+    }
+
+    /// The cities that have a station that hangs together by track with one that serves
+    /// another city and not this one, in the map's order (`0x00422850`).
+    pub fn connected(&self, cities: &[Place]) -> Vec<String> {
+        let places = self.places(&self.chains());
+        let on_track: Vec<(usize, &BuiltStation)> = self
+            .stations
+            .iter()
+            .filter_map(|station| {
+                let place = places.iter().find(|place| place.station == station.id)?;
+                (!station.serves.is_empty()).then_some((place.chain, station))
+            })
+            .collect();
+        let joined = |city: &String| {
+            on_track.iter().any(|(chain, station)| {
+                station.serves.contains(city)
+                    && on_track
+                        .iter()
+                        .any(|(other, far)| chain == other && !far.serves.contains(city))
+            })
+        };
+        let cities = cities.iter().map(|place| &place.name);
+        cities.filter(|city| joined(city)).cloned().collect()
+    }
+
     /// The way through `stops` in order, each leg the shortest, or why there is
     /// none: the refusals of an `AssignSchedule` in the session's order.
     pub fn route(&self, stops: &[usize], dwell_ticks: u64) -> Result<Route, DispatchRefusal> {
@@ -536,6 +584,55 @@ impl Fleet {
 
     pub(super) fn get(&self, id: usize) -> Option<&Owned> {
         self.position(id).map(|index| &self.trains[index])
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.trains.is_empty()
+    }
+
+    pub(super) fn statuses(&self) -> Vec<TrainStatus<'_>> {
+        self.trains.iter().map(Owned::status).collect()
+    }
+
+    pub(super) fn aboard(&self, id: usize) -> Option<&Aboard> {
+        self.get(id).map(|train| &train.aboard)
+    }
+
+    /// How many trains are on their way to each station, and which each has come to that
+    /// stands at one.
+    pub(super) fn bound(&self) -> (BTreeMap<usize, usize>, Vec<usize>) {
+        let (mut bound, mut there) = (BTreeMap::new(), Vec::new());
+        for trip in self.trains.iter().filter_map(|train| train.trip.as_ref()) {
+            let next = trip.schedule_progress().0;
+            let slot = |stop: usize| Some(trip.schedule.stops.get(stop)?.station.slot);
+            if let Some(slot) = slot(next) {
+                *bound.entry(slot).or_insert(0) += 1;
+            }
+            if let Some(slot) = next
+                .checked_sub(1)
+                .filter(|_| trip.dwelling())
+                .and_then(slot)
+            {
+                there.push(slot);
+            }
+        }
+        (bound, there)
+    }
+
+    /// Puts a new locomotive, bought in a year for so much, before a train's cars.
+    pub(super) fn renew(&mut self, id: usize, locomotive: &str, year: i32, paid: f64) {
+        let Some(index) = self.position(id) else {
+            return;
+        };
+        let train = &mut self.trains[index];
+        train.consist.locomotive = locomotive.to_string();
+        train.paid = paid;
+        if let Some(trip) = &mut train.trip {
+            trip.consist.locomotive = locomotive.to_string();
+        }
+        if let Some(pulled) = &mut train.pulled {
+            pulled.haul = Haul::new(year);
+        }
     }
 
     /// Runs every train for a tick. `worth` is what a train's cargo is worth,
@@ -967,7 +1064,7 @@ fn begin_again(ended: &Train, moved: f64, route: &Route) -> Option<Train> {
 /// The cars of a train that was taken over, as the window's own purchase names them.
 const STANDING_CAR: &str = "Boxcar";
 /// The ticks it is told to stand at a stop, as the window's own orders say.
-const STANDING_DWELL: u64 = DEFAULT_DWELL_TICKS;
+pub(super) const STANDING_DWELL: u64 = DEFAULT_DWELL_TICKS;
 
 /// The trip of a train that stands on the map, at rest where it is: on the leg to the stop
 /// it is bound for. `None` where it is not on that leg, within a cell.
@@ -1058,7 +1155,7 @@ impl Session {
             });
             return one.into_iter().collect();
         };
-        fleet.trains.iter().map(Owned::status).collect()
+        fleet.statuses()
     }
 
     /// How far the competitor's train came in the last tick.
@@ -1446,6 +1543,8 @@ impl Session {
             rule.as_ref(),
         );
         let week_ends = self.week_ends();
+        // Another company's trains look for the best way on.
+        let bound = self.guest.is_some().then(|| fleet.bound().0);
         if let Some(rule) = rule {
             let after = wear(&mut fleet, &rule, self.draws(), week_ends);
             self.take_wear(&mut fleet, after);
@@ -1485,6 +1584,15 @@ impl Session {
             if let Some(receipt) = receipt {
                 train.last = Some(receipt.clone());
                 self.keep_receipt(receipt);
+            }
+            if let Some(bound) = &bound {
+                let stops = trip.schedule.stops.last().map(|stop| stop.station.slot);
+                let next = stops.and_then(|here| self.another_way(here, &train.consist, bound));
+                if let Some((stops, route)) = next {
+                    train.stops = Some((stops, STANDING_DWELL));
+                    train.route = Some(route);
+                    train.choices = CargoChoices::default();
+                }
             }
             // It begins again at once, where it stands.
             if let Some(route) = &train.route {
@@ -1564,35 +1672,8 @@ impl Session {
     /// Where a way has two tracks between two distances along it, for a view that draws a
     /// train on its own.
     pub fn two_tracks_on(&self, way: &Path, from: f64, to: f64) -> Vec<[f64; 2]> {
-        let Some(fleet) = self.fleet.as_ref().filter(|fleet| !fleet.double.is_empty()) else {
-            return Vec::new();
-        };
-        let along = &way.cumulative;
-        let first = along.partition_point(|at| *at <= from).saturating_sub(1);
-        let mut found: Vec<[f64; 2]> = Vec::new();
-        for leg in first..along.len().saturating_sub(1) {
-            let (start, end) = (along[leg], along[leg + 1]);
-            if start >= to {
-                break;
-            }
-            let ends = [key(&way.points[leg]), key(&way.points[leg + 1])];
-            let onward = ends[0] <= ends[1];
-            let ends = if onward { ends } else { [ends[1], ends[0]] };
-            let two = fleet.double.get(&ends).map_or(&[][..], Vec::as_slice);
-            let own = two.iter().map(|(low, high)| match onward {
-                true => [start + low, (start + high).min(end)],
-                false => [(end - high).max(start), end - low],
-            });
-            let mut own: Vec<[f64; 2]> = own.collect();
-            own.sort_by(|a, b| a[0].total_cmp(&b[0]));
-            for one in own {
-                match found.last_mut() {
-                    Some(last) if one[0] <= last[1] + 1e-3 => last[1] = one[1],
-                    _ => found.push(one),
-                }
-            }
-        }
-        found
+        let fleet = self.fleet.as_ref();
+        fleet.map_or_else(Vec::new, |fleet| fleet.two_tracks_on(way, from, to))
     }
 
     /// Notes where double track lies: a station or a branch cuts a stretch of it in two.
@@ -1784,11 +1865,68 @@ impl Session {
 
     /// The trains' state in the digest's text.
     pub(super) fn write_fleet(&self, out: &mut String) {
-        let Some(fleet) = &self.fleet else {
-            return;
-        };
-        writeln!(out, "trains {}", fleet.trains.len()).unwrap();
-        for train in &fleet.trains {
+        if let Some(fleet) = &self.fleet {
+            fleet.write(out, self.trade.is_some());
+        }
+    }
+
+    /// The way a train of another company takes next from a station where it has made a
+    /// round: to the station that promises most and back. `None` where it stays with its
+    /// own, as one on wires does (`0x00409770`).
+    fn another_way(
+        &self,
+        here: usize,
+        consist: &Consist,
+        bound: &BTreeMap<usize, usize>,
+    ) -> Option<(Vec<usize>, Route)> {
+        let market = self.market();
+        if market.is_some_and(|market| market.is_electric(&consist.locomotive)) {
+            return None;
+        }
+        let stops = vec![here, self.next_stop_for(here, bound)?];
+        let route = self.rails().route(&ring(&stops), STANDING_DWELL).ok()?;
+        Some((stops, route))
+    }
+}
+
+impl Fleet {
+    /// Where a way has two tracks ([`Session::two_tracks_on`]).
+    pub(super) fn two_tracks_on(&self, way: &Path, from: f64, to: f64) -> Vec<[f64; 2]> {
+        if self.double.is_empty() {
+            return Vec::new();
+        }
+        let along = &way.cumulative;
+        let first = along.partition_point(|at| *at <= from).saturating_sub(1);
+        let mut found: Vec<[f64; 2]> = Vec::new();
+        for leg in first..along.len().saturating_sub(1) {
+            let (start, end) = (along[leg], along[leg + 1]);
+            if start >= to {
+                break;
+            }
+            let ends = [key(&way.points[leg]), key(&way.points[leg + 1])];
+            let onward = ends[0] <= ends[1];
+            let ends = if onward { ends } else { [ends[1], ends[0]] };
+            let two = self.double.get(&ends).map_or(&[][..], Vec::as_slice);
+            let own = two.iter().map(|(low, high)| match onward {
+                true => [start + low, (start + high).min(end)],
+                false => [(end - high).max(start), end - low],
+            });
+            let mut own: Vec<[f64; 2]> = own.collect();
+            own.sort_by(|a, b| a[0].total_cmp(&b[0]));
+            for one in own {
+                match found.last_mut() {
+                    Some(last) if one[0] <= last[1] + 1e-3 => last[1] = one[1],
+                    _ => found.push(one),
+                }
+            }
+        }
+        found
+    }
+
+    /// Their state as text. In a game with a market it says what each cost.
+    pub(super) fn write(&self, out: &mut String, priced: bool) {
+        writeln!(out, "trains {}", self.trains.len()).unwrap();
+        for train in &self.trains {
             write!(
                 out,
                 "owned {} {}",
@@ -1813,7 +1951,7 @@ impl Session {
                     write!(out, " at {station} {}", choice_text(choice)).unwrap();
                 }
             }
-            if self.trade.is_some() {
+            if priced {
                 write!(out, " paid {:x}", train.paid.to_bits()).unwrap();
             }
             writeln!(out, " {:?}", train.state).unwrap();

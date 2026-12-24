@@ -93,7 +93,13 @@ impl Session {
     /// its id.
     pub fn stood(&self, station: usize) -> bool {
         let count = self.own_standing().map_or(0, |own| own.stations().count());
-        (BUILT_STATION_BASE..BUILT_STATION_BASE + count).contains(&station)
+        let first = self.first_station();
+        (first..first + count).contains(&station)
+    }
+
+    /// The id of the company's first station.
+    pub(super) fn first_station(&self) -> usize {
+        BUILT_STATION_BASE + self.guest.as_ref().map_or(0, |guest| guest.stations_from())
     }
 
     /// The pieces of the railway the company started with, by kind, with the second tracks
@@ -132,7 +138,16 @@ impl Session {
 
     /// The nearest line of another company's to a place, if one is within `reach`.
     pub fn others_track(&self, at: WorldPoint, reach: f64) -> Option<OthersTrack<'_>> {
-        others_track(&self.railways()?.others, at, reach)
+        others_track(self.others(), at, reach)
+    }
+
+    /// The railways of other companies as they stand now, whether those are wound up or
+    /// not.
+    pub fn others(&self) -> &[Railway] {
+        match &self.rivals {
+            Some(rivals) => rivals.railways(),
+            None => self.railways().map_or(&[], |all| &all.others),
+        }
     }
 
     /// Where the service towers and maintenance sheds stand on the company's track. A train
@@ -162,9 +177,10 @@ impl Session {
         self.count_track();
     }
 
-    fn stand_own(&mut self, own: &Railway) {
+    pub(super) fn stand_own(&mut self, own: &Railway) {
         // The ids of the stations, by their place among the buildings; the towers and
         // sheds have none.
+        let first = self.first_station();
         let mut ids = Vec::with_capacity(own.buildings.len());
         let mut stands = Vec::new();
         for one in &own.buildings {
@@ -172,7 +188,7 @@ impl Session {
                 ids.push(None);
                 continue;
             };
-            let id = BUILT_STATION_BASE + stands.len();
+            let id = first + stands.len();
             let is_station = matches!(one.service, Service::Station(_));
             if is_station {
                 stands.push((id, line, at));
@@ -200,6 +216,9 @@ impl Session {
             });
             if let Some(carriage) = &mut self.carriage {
                 carriage.open_station(self.tick, (id, size), one.at, one.built);
+                if self.guest.is_some() {
+                    carriage.stood_since(id, one.at, one.built);
+                }
             }
         }
         self.without_works = self.own_works(&own.works);

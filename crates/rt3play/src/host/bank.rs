@@ -63,6 +63,7 @@ impl SessionHost {
             BankPage::Shares => self.shares_page(&books)?,
             BankPage::Dividend => self.dividend_page(&books)?,
             BankPage::Exchange => self.exchange_page(&books)?,
+            BankPage::Other(company) => self.rivals_page(company)?,
         })
     }
 

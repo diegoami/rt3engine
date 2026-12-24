@@ -190,6 +190,9 @@ Milestone 3 adds map findings; later milestones add save
 findings, each with its producer command and method note (Ghidra address,
 oracle session, or both).
 
+What the companies do that a map starts with, which maps have them, and which of the original's rules they go by (#429):
+[rivals-v1.md](rivals-v1.md).
+
 What a scripted player came to in every offered scenario with costs, the money by year, why
 medals were missed, and what the declared numbers do to it:
 [scenario-plays-v1.md](scenario-plays-v1.md).

@@ -36,6 +36,8 @@ const STATION: Rgb = [255, 206, 84];
 /// An industry for sale and a train, on the radar.
 const FOR_SALE: Rgb = [120, 230, 120];
 const TRAIN: Rgb = [255, 96, 64];
+/// A train of another company's there, paler than its track.
+const RIVALS_TRAIN: Rgb = [176, 132, 88];
 const CHOSEN_EDGE: Rgb = [226, 232, 206];
 
 /// The bag of the game window, and the images in it drawn without a
@@ -340,6 +342,13 @@ impl Chrome {
             }
             return;
         }
+        if let Control::Firm(company) = placed.control {
+            let mut rows = self.railway.companies.iter();
+            if let Some(one) = rows.find(|one| one.id == company) {
+                self.draw_row(frame, r, look, [one.name.clone(), one.about.clone()]);
+            }
+            return;
+        }
         if let Control::Engine(index) = placed.control {
             self.draw_engine_row(frame, index, r, look);
             return;
@@ -555,7 +564,7 @@ impl Chrome {
         let corner = (corner[0], corner[1]);
         match self.showing() {
             Pane::Objective | Pane::Draft => self.draw_objective(frame, state),
-            Pane::Stations | Pane::Trains | Pane::Industries | Pane::Market => {
+            Pane::Stations | Pane::Trains | Pane::Industries | Pane::Market | Pane::Companies => {
                 self.draw_list(frame)
             }
             Pane::Service => self.draw_service(frame),
@@ -1165,6 +1174,10 @@ impl Chrome {
                 "Each has a coin on the map. What you can pay comes first. Click a row to go there.",
             ),
             Pane::Trains => return line("Your trains", "Click a row to look at that train."),
+            Pane::Companies => return line(
+                "Companies",
+                "Click a row to see what that company has, owes and earns.",
+            ),
             Pane::Service => {
                 return line(
                     "Your train",
@@ -1618,14 +1631,16 @@ impl Chrome {
                 );
             }
         }
-        // The trains over everything: they are what moves.
-        for at in &state.trains {
+        // The trains over everything: they are what moves. The player's lie over others'.
+        let others = state.rivals.iter().map(|at| (at, RIVALS_TRAIN));
+        let own = state.trains.iter().map(|at| (at, TRAIN));
+        for (at, own) in others.chain(own) {
             if let Some((x, y)) = self.overview_pixel(*at) {
                 for (dx, dy) in (-2i64..=2).flat_map(|dx| (-2..=2).map(move |dy| (dx, dy))) {
                     let ink = if dx * dx == 4 || dy * dy == 4 {
                         WOOD_EDGE
                     } else {
-                        TRAIN
+                        own
                     };
                     plot(frame, r, x + dx, y + dy, ink);
                 }

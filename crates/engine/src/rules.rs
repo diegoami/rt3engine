@@ -64,6 +64,11 @@ pub trait Facts {
     fn chairman(&self, company: i32) -> Option<Party>;
     /// The ids of the territories that hold land.
     fn territories(&self) -> Vec<i32>;
+    /// Whether the companies and players here are all there would be, so that they can be
+    /// compared.
+    fn knows_everybody(&self) -> bool {
+        false
+    }
     /// The value of a measure, 1 or 0 for a yes-or-no one, or `None` when the
     /// session does not know.
     fn value(&self, question: &Question) -> Option<i64>;
@@ -361,7 +366,7 @@ impl Rules {
     ) -> Vec<Standing<'_>> {
         let mut all = Vec::new();
         for event in self.behind(verdict) {
-            let subject = subjects(event, facts).into_iter().next();
+            let subject = players_first(subjects(event, facts)).into_iter().next();
             let direct = gives(event, verdict);
             for condition in &event.conditions {
                 all.push(Standing {
@@ -436,6 +441,17 @@ impl Rules {
         verdict: Verdict,
         known: impl Fn(Measure, Option<&[u8]>) -> bool,
     ) -> bool {
+        self.answerable_among(verdict, known, false)
+    }
+
+    /// As [`Rules::answerable_by_choices`]. Whether everybody is there who is compared
+    /// where the highest or the lowest is asked for.
+    pub fn answerable_among(
+        &self,
+        verdict: Verdict,
+        known: impl Fn(Measure, Option<&[u8]>) -> bool,
+        everybody: bool,
+    ) -> bool {
         self.verdicts().contains(&verdict)
             && self
                 .behind(verdict)
@@ -447,7 +463,7 @@ impl Rules {
                         Comparison::Highest | Comparison::Lowest
                     );
                     let measure = condition.measure;
-                    !ranks
+                    (!ranks || everybody)
                         && matches!(condition.operand, Operand::Value(_))
                         && (own(measure) || known(measure, condition.cargo.as_deref()))
                 })
@@ -646,7 +662,7 @@ impl Rules {
         });
         lines
             .filter_map(|event| {
-                let mut all = subjects(event, facts).into_iter();
+                let mut all = players_first(subjects(event, facts)).into_iter();
                 let subject =
                     all.find(|subject| holds(event, facts, state, *subject) == Some(true));
                 Some((event, subject?))
@@ -697,7 +713,8 @@ impl Rules {
     /// for a value it has not, and every event that changes that has held for the one
     /// time it does.
     pub fn is_shut(&self, event: &ScenarioEvent, facts: &dyn Facts, state: &State) -> bool {
-        let Some(subject) = subjects(event, facts).into_iter().next() else {
+        let all = players_first(subjects(event, facts));
+        let Some(subject) = all.into_iter().next() else {
             return false;
         };
         event.conditions.iter().any(|condition| {
@@ -977,6 +994,16 @@ fn subjects(event: &ScenarioEvent, facts: &dyn Facts) -> Vec<Subject> {
     all
 }
 
+/// The same with those that are about no other company and no other player first: what the
+/// person at the game is told of is theirs.
+fn players_first(mut subjects: Vec<Subject>) -> Vec<Subject> {
+    subjects.sort_by_key(|subject| {
+        let others = |party: Option<Party>| party.is_some_and(|party| !party.human);
+        others(subject.company) || others(subject.player)
+    });
+    subjects
+}
+
 /// Whether an event's conditions hold for a subject: folded left to right with
 /// no precedence. `None` when that hangs on something not known.
 fn holds(
@@ -1020,9 +1047,46 @@ fn test(condition: &Condition, facts: &dyn Facts, state: &State, subject: Subjec
     };
     let value = value.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
     match condition.effective_comparison() {
-        Comparison::Highest | Comparison::Lowest => None,
+        Comparison::Highest => extreme(condition, facts, state, subject, true),
+        Comparison::Lowest => extreme(condition, facts, state, subject, false),
         comparison => comparison.holds(value, operand),
     }
+}
+
+/// Whether nobody of the subject's kind has a higher value of a measure, or a lower one: of
+/// all companies where it is about one, else of all players. The number written beside it
+/// is not looked at (`0x004323a0`).
+fn extreme(
+    condition: &Condition,
+    facts: &dyn Facts,
+    state: &State,
+    subject: Subject,
+    highest: bool,
+) -> Option<bool> {
+    if !facts.knows_everybody() {
+        return None;
+    }
+    let others: Vec<Subject> = match (subject.company, subject.player, subject.territory) {
+        (Some(_), _, _) => {
+            let all = facts.companies().into_iter().map(Some);
+            all.map(|company| Subject { company, ..subject }).collect()
+        }
+        // Territories are compared first in the original, and no map asks for it.
+        (None, _, Some(_)) => return None,
+        (None, Some(_), None) => {
+            let all = facts.players().into_iter().map(Some);
+            all.map(|player| Subject { player, ..subject }).collect()
+        }
+        (None, None, None) => return None,
+    };
+    let own = present(condition, facts, state, subject)?;
+    let mut all = Some(true);
+    for other in others {
+        let value = present(condition, facts, state, other)?;
+        let beats = if highest { value > own } else { value < own };
+        all = all.map(|all| all && !beats);
+    }
+    all
 }
 
 /// The present value of a condition's measure for a subject.

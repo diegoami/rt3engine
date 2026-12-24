@@ -30,7 +30,9 @@ const MOST_CASH: f64 = 5e8;
 /// Of an issue or a purchase, the part that has moved the price when it is quoted.
 const QUOTED: f64 = 0.7;
 
-const LINE_SHARE_PRICE: usize = 28;
+pub(super) const LINE_SHARE_PRICE: usize = 28;
+/// How long a bankruptcy keeps another away, in years.
+pub(super) const BETWEEN_BANKRUPTCIES: i32 = 5;
 const LINE_CREDIT_RATING: usize = 34;
 const LINE_DIVIDENDS_PAID: usize = 35;
 const LINE_PERFORMANCE: usize = 41;
@@ -457,6 +459,17 @@ impl Finance {
     /// Writes the present price to the record.
     pub fn refresh_price(&mut self, market: &Market) {
         self.share_price = self.computed_share_price(market).unwrap_or(0.0) as f32;
+    }
+
+    /// The price of a share as a year ended, or as it was computed last for the running one.
+    pub(super) fn past_share_price(&self, years_ago: usize) -> f64 {
+        match years_ago {
+            0 => f64::from(self.share_price),
+            _ => self.ledger[LINE_SHARE_PRICE]
+                .get(years_ago)
+                .copied()
+                .unwrap_or(0.0),
+        }
     }
 
     /// How many shares are issued or bought back at once: a twentieth, in whole

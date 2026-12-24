@@ -565,6 +565,11 @@ impl Pulling {
         }
     }
 
+    /// How far the numbers breakdowns are drawn from have come.
+    pub fn drawn(&self) -> u64 {
+        self.draws.state
+    }
+
     /// The same before the first tick.
     pub fn restarted(&self, seed: u64) -> Pulling {
         Pulling::of(Arc::clone(&self.stock), seed)

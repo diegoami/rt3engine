@@ -5,7 +5,7 @@
 //! keeps its size.
 
 use client_core::scene;
-use client_core::session_scene::{train_placement, DrawnTrain};
+use client_core::session_scene::{rivals_train, train_placement, DrawnTrain};
 use client_core::view::ZoomLevel;
 use client_core::{Tool, WorldPoint};
 use raster2d::Frame;
@@ -52,7 +52,8 @@ impl SessionHost {
         }
         // The train the window is on has its name, the others their number.
         let shown = self.player_train();
-        for (id, [head, back]) in self.train_ends() {
+        let own = self.train_ends().into_iter();
+        for (id, [head, back]) in own.filter(|(id, _)| rivals_train(*id).is_none()) {
             let words = if Some(id) == shown {
                 format!("Train {id}")
             } else {
@@ -119,10 +120,11 @@ impl SessionHost {
         kept.1.clone()
     }
 
-    /// Where the company's trains are, for the radar.
-    pub(super) fn train_marks(&self) -> Vec<WorldPoint> {
+    /// Where the company's trains are, for the radar, or those of others.
+    pub(super) fn train_marks(&self, others: bool) -> Vec<WorldPoint> {
         let step = |at: f64| (at / MARK_STEP).round() * MARK_STEP;
         let ends = self.train_ends().into_iter();
+        let ends = ends.filter(|(id, _)| rivals_train(*id).is_some() == others);
         ends.map(|(_, [head, _])| head.map(step)).collect()
     }
 }

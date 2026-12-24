@@ -297,7 +297,7 @@ pub(super) fn original(control: Control) -> Option<Place> {
         Control::Tool(Tool::Track) => grid(2011, 0, 0),
         Control::Tool(Tool::Station) => grid(2012, 1, 0),
         Control::Tool(Tool::Train) => grid(2013, 2, 0),
-        Control::Closed(Closed::Companies) => grid(2017, 0, 1),
+        Control::Closed(Closed::Companies) | Control::List(List::Companies) => grid(2017, 0, 1),
         Control::List(List::Stations) => grid(2018, 1, 1),
         Control::List(List::Trains) => grid(2019, 2, 1),
         Control::Closed(Closed::CompanyDetail) | Control::Bank(BankPage::Company) => {
@@ -466,6 +466,8 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::List(List::Stations) => "Depots",
         Control::List(List::Trains) => "Trains",
         Control::List(List::Industry) => "Industry",
+        Control::List(List::Companies) => "Firms",
+        Control::FindCompany(_) => "",
         Control::Expand(up) => {
             if up {
                 "^"
@@ -496,6 +498,7 @@ pub(super) fn label(control: Control) -> &'static str {
         | Control::Train(_)
         | Control::PickIndustry(_)
         | Control::Works(_)
+        | Control::Firm(_)
         | Control::Deal
         | Control::DealNow
         | Control::Engine(_)
@@ -557,7 +560,7 @@ pub(super) fn caption(control: Control) -> Option<&'static str> {
         Control::Tool(Tool::Track) => "Track",
         Control::Tool(Tool::Station) => "Station",
         Control::Tool(Tool::Train) => "Train",
-        Control::Closed(Closed::Companies) => "Firms",
+        Control::Closed(Closed::Companies) | Control::List(List::Companies) => "Firms",
         Control::List(List::Stations) => "Stations",
         Control::List(List::Trains) => "Trains",
         Control::Closed(Closed::CompanyDetail) | Control::Bank(BankPage::Company) => "Money",
@@ -850,6 +853,22 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "Industry for sale",
             "List what your company can buy: farms, mines and factories, and what they earn.",
         ),
+        Control::List(List::Companies) => (
+            "View companies",
+            "List every company on the map: yours, and others with a railway or money.",
+        ),
+        Control::Firm(None) => (
+            "Your company",
+            "What it has, owes and earns: borrow, sell shares, set the dividend.",
+        ),
+        Control::Firm(Some(_)) => (
+            "Look at this company",
+            "What it has, owes and earns, and what became of it.",
+        ),
+        Control::FindCompany(_) => (
+            "Go to its railway",
+            "Move the view to a station of its, or to its track.",
+        ),
         Control::Works(_) => (
             "Look at this",
             "Go to it, and see what it makes, earns and costs. Nothing is bought yet.",
@@ -916,6 +935,10 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
                 "Sell new shares for cash, or buy back those other people have.",
             ),
             BankPage::Dividend => ("Dividend", "What the company pays to those who own it."),
+            BankPage::Other(_) => (
+                "Look at this company",
+                "What it has, owes and earns, and what became of it.",
+            ),
         },
         Control::CloseBank => (
             "Close",

@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use engine::effects::LeftOut;
 use engine::money::MoneyNews;
-use engine::session::{Said, Session, Voice};
+use engine::session::{CompanyNews, Said, Session, Voice};
 use rt3_kit::events::kind::{Action, Belongings, Measure, Owner};
 use rt3_kit::events::scenario::{Display, ScenarioEvent};
 use rt3_kit::events::text::{self, Form, Part};
@@ -271,6 +271,7 @@ pub fn card(said: &Said, session: &Session, skin: Option<&Skin>) -> Card {
         Voice::Event(id) => session.event(id),
         Voice::Economy { from, to } => return economy(date, from, to, skin),
         Voice::Money(news) => return of_money(date, news),
+        Voice::Company(news) => return of_company(date, news, session),
     };
     let Some(event) = event else {
         return Card::default();
@@ -390,6 +391,47 @@ fn of_money(date: String, news: MoneyNews) -> Card {
     Card {
         kind,
         date,
+        words,
+        ..Card::default()
+    }
+}
+
+/// What happened to another company (declared wording; the original has a line of news for
+/// a bankruptcy and a dialog for an end).
+fn of_company(date: String, news: CompanyNews, session: &Session) -> Card {
+    let rivals = session.rivals();
+    let of = |company: u32| rivals.iter().find(|one| one.id == company);
+    let named = |company: u32| of(company).map_or("A company", |one| one.name);
+    let (title, words) = match news {
+        CompanyNews::Bankrupt { company } => (
+            format!("{} is bankrupt", named(company)),
+            "It keeps its railway and runs on. Half of what it owed on bonds is gone, and so is \
+             its cash."
+                .to_string(),
+        ),
+        CompanyNews::Ended { company, failed } => {
+            let why = match failed {
+                true => "It lost money for years, and its creditors wind it up. ",
+                false => "",
+            };
+            let track = of(company).is_some_and(|one| one.miles > 0);
+            let left = match track {
+                true => {
+                    "Its trains are gone. What is left of its track and stations stands idle on \
+                     the map: you can lay track across it, and in this version nobody can buy it."
+                }
+                false => "Nothing of its railway is left.",
+            };
+            (
+                format!("{} is no more", named(company)),
+                format!("{why}{left}"),
+            )
+        }
+    };
+    Card {
+        kind: Kind::Newspaper,
+        date,
+        title: Some(title),
         words,
         ..Card::default()
     }
