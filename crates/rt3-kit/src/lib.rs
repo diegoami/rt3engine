@@ -55,6 +55,7 @@ pub mod map;
 pub mod money;
 pub mod pk4;
 pub mod players;
+pub mod profile;
 pub mod rail;
 pub mod recipes;
 pub mod render;

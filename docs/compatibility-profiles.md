@@ -5,7 +5,11 @@ CP0 of the compatibility plan
 [#451](https://github.com/diegoami/rt3engine/issues/451)), under
 [decision 0008](decisions/0008-three-installation-profiles.md). It says what
 CP1 to CP8 build against. **Where a section describes code, that code exists
-only once the issue named beside it has landed.**
+only once the issue named beside it has landed.** CP1
+([#452](https://github.com/diegoami/rt3engine/issues/452)) has: the resolver
+is `rt3_kit::profile`, recorded in
+[profile-resolver-v1.md](evidence/profile-resolver-v1.md). No command uses it
+yet.
 
 ## Four things kept apart
 
@@ -140,6 +144,8 @@ order below with its file count, then each file's name and SHA-256.
 
 Files are ordered as the game numbers them: by name, letters of either case
 alike. The name is hashed as it is written, since some readers order by it.
+The text is `rt3-content/v1`, then per part `part <name> <count>` and per file
+its name, a NUL and its digest in hexadecimal, each ended by a newline.
 
 Left out, and why:
 
