@@ -361,8 +361,12 @@ fi
 if [ -n "$RT3_CONTROL_SAVE_105" ] && [ -n "${RT3_BASELINE_RUNS:-}" ]; then
     produce docs/evidence/original-baseline-105-v1.json python3 tools/oracle/baseline.py \
         "$RT3_CONTROL_SAVE_105" "$RT3_BASELINE_RUNS/a/vanilla-105" "$RT3_BASELINE_RUNS/b/vanilla-105" || status=$?
+    # The engine beside those runs, from the same save (#438); half a minute.
+    produce docs/evidence/fidelity-first-difference-105-v1.json python3 tools/fidelity-compare.py \
+        "$RT3_CONTROL_SAVE_105" --runs "$RT3_BASELINE_RUNS" || status=$?
 else
     echo "RT3_CONTROL_SAVE_105 or RT3_BASELINE_RUNS unset; skipping original-baseline-$mode"
+    echo "RT3_CONTROL_SAVE_105 or RT3_BASELINE_RUNS unset; skipping fidelity-first-difference-$mode"
 fi
 if [ -n "${OPENRT3_REFERENCE:-}" ]; then
     produce docs/evidence/address-survey-v1.json python3 tools/address-survey.py \
