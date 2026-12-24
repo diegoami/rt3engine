@@ -5,7 +5,7 @@
   proven.
 - **Issues:** [#437](https://github.com/diegoami/rt3engine/issues/437) (F2a)
   and [#436](https://github.com/diegoami/rt3engine/issues/436) (F1), one pull
-  request each. Next in line: #438 (F2b), which needs both.
+  request each. Both are done (#478, #479). Now: #438 (F2b), which needs both.
 - **Depends on:** #435's findings, on `main` through #446 to #448. The
   original runs in a cloud container: [`environment.md`](../environment.md),
   *The original in a cloud container*, holds the packages and what was

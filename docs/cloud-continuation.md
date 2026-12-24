@@ -94,11 +94,10 @@ restored and identified; `make fmt`, `make clippy`, `make evidence-check`
   cannot pass until the 1.06 fixture gaps are filled.
 - **#437–#445 (F2–F6)** — require original-game execution and/or private
   matches (British Isles quiet start, populated save, rival-enabled start,
-  ledgers). They follow each other as the issues say; #437 is first. They no
+  ledgers). They follow each other as the issues say; #437 and #436 are done. They no
   longer need the owner's host for want of Wine: in a cloud container the
   original has been started and has saved a game
-  ([`environment.md`](environment.md), *The original in a cloud container*,
-  which says how the run must be called).
+  ([`environment.md`](environment.md), *The original in a cloud container*).
 - **#135, #137, #139–#143, #145** (RE gaps) — static/Ghidra parts can
   continue; experiments needing the running original need the owner's host
   or a supplied fixture.
