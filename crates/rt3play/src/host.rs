@@ -30,6 +30,7 @@ mod rivals;
 mod signs;
 mod standing;
 mod takedown;
+mod trains;
 mod works;
 
 use std::cell::RefCell;
@@ -64,7 +65,7 @@ use crate::goal::{self, Goal};
 pub(crate) use bank::{cents, done};
 
 use crate::railway::{
-    BankPage, CargoSheet, EngineView, Railway, RightsView, StationView, StopView, TrainView,
+    BankPage, CargoSheet, EngineView, Railway, RightsView, StationView, StopView,
 };
 use crate::skin::Skin;
 use crate::{
@@ -2218,6 +2219,9 @@ impl SessionHost {
             },
             several,
             trains: self.train_views(),
+            year: session
+                .date()
+                .and_then(|date| i32::try_from(date.year).ok()),
             owned: self.player_train(),
             worth: self.train().and_then(|train| {
                 session.prices()?;
@@ -2273,35 +2277,6 @@ impl SessionHost {
             take: self.take_card().or_else(|| self.second_card()),
             laying: self.laying_view(),
         }
-    }
-
-    /// The rows of the trains' list.
-    fn train_views(&self) -> Vec<TrainView> {
-        let shown = self.player_train();
-        let load = |train: &TrainStatus| {
-            let aboard = self.session.aboard_train(train.id);
-            let loads: f64 = aboard.iter().map(|line| line.loads).sum();
-            match (self.session.has_freight(), aboard.as_slice()) {
-                (false, _) => match train.consist.cars.len() {
-                    1 => "1 car".to_string(),
-                    cars => format!("{cars} cars"),
-                },
-                (true, []) => "empty".to_string(),
-                (true, [line]) => format!("{loads:.1} {}", line.cargo),
-                (true, _) => format!("{loads:.1} loads"),
-            }
-        };
-        let view = |train: TrainStatus| TrainView {
-            id: train.id,
-            state: capital(&train_state(&train)),
-            load: load(&train),
-            earned: match train.last {
-                Some(trip) => format!("last trip {}", money(trip.fare)),
-                None => "no trip yet".to_string(),
-            },
-            shown: Some(train.id) == shown,
-        };
-        self.session.trains().into_iter().map(view).collect()
     }
 
     /// What a station has, what each cargo is worth there, and the player's

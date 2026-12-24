@@ -581,6 +581,8 @@ pub struct MemoryPair {
     pub held: bool,
     /// How many saves and reopens the window asked for.
     pub saves: usize,
+    /// And how many orders it kept.
+    pub commits: usize,
     pub reopens: usize,
 }
 
@@ -599,6 +601,7 @@ impl OrderSink for MemorySink {
             return Err(LOCKED.to_string());
         }
         pair.kept = Some(session.clone());
+        pair.commits += 1;
         Ok(())
     }
 
