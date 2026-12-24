@@ -188,7 +188,8 @@ of milestone 9 is in [docs/evidence/m9-windows-run.md](docs/evidence/m9-windows-
 make test        # cargo test --workspace + evidence check + tool tests
 make fmt clippy
 
-# Installation inventory (metadata only; never reads file contents)
+# Installation inventory: what the game ships, never what was put beside it
+# (metadata only; never reads file contents; --excluded lists the rest)
 export RT3_HOME="/mnt/c/Program Files/GOG Galaxy/Games/Railroad Tycoon 3"
 cargo run -p rt3ctl -- inventory --json
 ```

@@ -66,7 +66,9 @@ python3 tools/artifacts.py push review-tmp/wine-rt3.tar.gz wine-rt3.tar.gz
 ```
 
 The prefix's `drive_c/RT3` is a copy of `RT3/`, so it is not uploaded twice.
-The installation (1,177 files) and the prefix (over 900 files and its own
+The installation (1,177 files when it was archived; the inventory
+`install-inventory-v1.json` counts what the game ships, not a user's saves
+and logs, so it states fewer) and the prefix (over 900 files and its own
 symbolic links, which `tar` keeps) go up as archives, and the saves and
 the Ghidra project (a few files each) as directories. Drive creates about
 one file a second, and the first, file-by-file upload of the installation

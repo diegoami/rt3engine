@@ -74,38 +74,38 @@ EOF
 # row behind a correct one, must both be rejected. It runs with the check.
 selftest_documented_totals() {
     ok=0
-    documented_total_line_matches 'Aggregate installation inventory: 1,177 files, ~2.03 GB;' 1177 2.03 || ok=1
-    if documented_total_line_matches 'Aggregate installation inventory: 11,177 files, ~2.03 GB;' 1177 2.03; then
+    documented_total_line_matches 'Aggregate installation inventory: 1,175 files, ~2.02 GB;' 1175 2.02 || ok=1
+    if documented_total_line_matches 'Aggregate installation inventory: 11,175 files, ~2.02 GB;' 1175 2.02; then
         echo "documented totals self-test: accepted a stale file count" >&2
         ok=1
     fi
-    if documented_total_line_matches 'Aggregate installation inventory: 1,177 files, ~12.03 GB;' 1177 2.03; then
+    if documented_total_line_matches 'Aggregate installation inventory: 1,175 files, ~12.02 GB;' 1175 2.02; then
         echo "documented totals self-test: accepted a stale size" >&2
         ok=1
     fi
-    if documented_total_line_matches 'Aggregate installation inventory: 1,176 files, ~2.03 GB;' 1177 2.03; then
+    if documented_total_line_matches 'Aggregate installation inventory: 1,177 files, ~2.02 GB;' 1175 2.02; then
         echo "documented totals self-test: accepted a stale file count" >&2
         ok=1
     fi
-    if documented_total_line_matches 'Aggregate installation inventory: 1,177 files, ~2.03 GB, previously 1,176 files;' 1177 2.03; then
+    if documented_total_line_matches 'Aggregate installation inventory: 1,175 files, ~2.02 GB, previously 1,177 files;' 1175 2.02; then
         echo "documented totals self-test: accepted two file counts on one row" >&2
         ok=1
     fi
     tmp=$(mktemp "${TMPDIR:-/tmp}/evidence-totals.XXXXXX") || return 2
     printf '%s\n%s\n' \
-        '| `install-inventory-v1.json` | 1,177 files, ~2.03 GB |' \
-        '| `install-inventory-v1.json` | 11,177 files, ~2.03 GB |' > "$tmp"
-    if check_doc_totals_file "$tmp" 1177 2.03 2>/dev/null; then
+        '| `install-inventory-v1.json` | 1,175 files, ~2.02 GB |' \
+        '| `install-inventory-v1.json` | 11,175 files, ~2.02 GB |' > "$tmp"
+    if check_doc_totals_file "$tmp" 1175 2.02 2>/dev/null; then
         echo "documented totals self-test: accepted a stale duplicate row" >&2
         ok=1
     fi
     printf '%s\n' 'no install-inventory-v1.json row here' > "$tmp"
-    if check_doc_totals_file "$tmp" 1177 2.03 2>/dev/null; then
+    if check_doc_totals_file "$tmp" 1175 2.02 2>/dev/null; then
         echo "documented totals self-test: accepted a missing row" >&2
         ok=1
     fi
-    printf '%s\n' '| `install-inventory-v1xjson` | 1,177 files, ~2.03 GB |' > "$tmp"
-    if check_doc_totals_file "$tmp" 1177 2.03 2>/dev/null; then
+    printf '%s\n' '| `install-inventory-v1xjson` | 1,175 files, ~2.02 GB |' > "$tmp"
+    if check_doc_totals_file "$tmp" 1175 2.02 2>/dev/null; then
         echo "documented totals self-test: accepted a near-miss artifact name" >&2
         ok=1
     fi
@@ -113,16 +113,16 @@ selftest_documented_totals() {
         'install-inventory-v1.json.bak' \
         'install-inventory-v1.json~' \
         'xinstall-inventory-v1.json'; do
-        printf '| `%s` | 1,177 files, ~2.03 GB |\n' "$lookalike" > "$tmp"
-        if check_doc_totals_file "$tmp" 1177 2.03 2>/dev/null; then
+        printf '| `%s` | 1,175 files, ~2.02 GB |\n' "$lookalike" > "$tmp"
+        if check_doc_totals_file "$tmp" 1175 2.02 2>/dev/null; then
             echo "documented totals self-test: accepted a lookalike artifact name ($lookalike)" >&2
             ok=1
         fi
     done
     printf '%s\n%s\n' \
-        '| `install-inventory-v1.json` | 1,177 files, ~2.03 GB |' \
-        '| `install-inventory-v1.json` | 1,177 files, ~2.03 GB |' > "$tmp"
-    check_doc_totals_file "$tmp" 1177 2.03 2>/dev/null || ok=1
+        '| `install-inventory-v1.json` | 1,175 files, ~2.02 GB |' \
+        '| `install-inventory-v1.json` | 1,175 files, ~2.02 GB |' > "$tmp"
+    check_doc_totals_file "$tmp" 1175 2.02 2>/dev/null || ok=1
     rm -f "$tmp"
     [ "$ok" -eq 0 ] || echo "documented totals self-test failed" >&2
     return "$ok"
