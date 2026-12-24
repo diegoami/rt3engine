@@ -4,7 +4,8 @@
     python3 tools/oracle/play_stage.py <profile> <start.gms> <stage file> <name> [--work DIR] [--keep DIR]
 
 The stage files are under tools/oracle/stages/, one for each case; `{name}` in
-one is the save's name. This adds what is the same for all: *Load Scenario* with
+one is the save's name. `new` in place of the start plays a stage file that begins its own
+scenario from the main menu. This adds what is the same for all: *Load Scenario* with
 the start as the only save there, the wait for the game's own panel, and at the end the
 quick save, moved to `<keep>/<name>.gms` with a sidecar `<name>.json` beside it: its
 digest, what it was made from and by, and what the run's log says. The driver
@@ -31,12 +32,12 @@ LOAD = ("settle 240", "click 400 238", "settle 30", "click 400 356", "settle 30"
 SAVE = ("key shift+F7", "waitfile 60 Saved Games/Quicksave.gms", "keep Saved Games/Quicksave.gms {name}", "end")
 
 
-def lines(stage, name):
-    """The whole run: loading, the kept stages, the save."""
+def lines(stage, name, new=False):
+    """The whole run: loading, or the main menu alone; the kept stages; the save."""
     kept = [line for line in stage.splitlines()]
     if any(line.split()[:1] == ["end"] for line in kept):
         raise ValueError("a kept stage file does not end the run: the save comes after it")
-    return [line.replace("{name}", name) for line in (*LOAD, *kept, *SAVE)]
+    return [line.replace("{name}", name) for line in (*(LOAD[:1] if new else LOAD), *kept, *SAVE)]
 
 
 def digest(path):
@@ -60,8 +61,9 @@ def main(argv=None):
         for taken in (kept, sidecar, place.saves / f"{args.name}.gms"):
             if taken.exists():
                 raise ValueError(f"{taken.name} is already there: another name")
-        run = lines(args.stage.read_text(encoding="utf-8"), args.name)
-        start = {"name": args.start.name, "sha256": digest(args.start)}
+        new = str(args.start) == "new"
+        run = lines(args.stage.read_text(encoding="utf-8"), args.name, new)
+        start = "a new scenario" if new else {"name": args.start.name, "sha256": digest(args.start)}
     except (ValueError, OSError) as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 2
@@ -76,7 +78,8 @@ def main(argv=None):
     script = place.config / f"{args.name}.txt"
     script.write_text("\n".join(run) + "\n", encoding="utf-8")
     copy = folder / "start.gms"
-    shutil.copyfile(args.start, copy)
+    if not new:
+        shutil.copyfile(args.start, copy)
     try:
         status = subprocess.run([*drive, str(script)]).returncode
     finally:

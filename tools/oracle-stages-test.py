@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.join(HERE, "oracle"))
 import drive
 import play_stage
 
-WORDS = {"wait", "click", "dblclick", "press", "hold", "drag", "settle", "waitfor", "key", "type", "waitfile", "speed",
+WORDS = {"wait", "click", "dblclick", "press", "hold", "drag", "settle", "waitfor", "key", "holdkey", "type", "waitfile", "speed",
          "waitdate", "observe", "shot"}
 
 
@@ -42,6 +42,7 @@ class KeptStages(unittest.TestCase):
         run = play_stage.lines("# one\nhold 1 2\nshot {name}-a", "my")
         self.assertEqual(run[-5:], ["shot my-a", "key shift+F7", "waitfile 60 Saved Games/Quicksave.gms",
                                     "keep Saved Games/Quicksave.gms my", "end"])
+        self.assertEqual(play_stage.lines("hold 1 2", "my", new=True)[:2], ["settle 240", "hold 1 2"])
         with self.assertRaises(ValueError):
             play_stage.lines("end", "my")
 
@@ -59,8 +60,12 @@ class Pointer(unittest.TestCase):
         drag = [act for act in self.acts("drag 1 2 3 4 5 6") if act != "wait"]
         self.assertEqual(drag, [["mousemove", "1", "2"], ["mousedown", "1"], ["mousemove", "3", "4"], ["mousemove", "5", "6"], ["mouseup", "1"]])
 
+    def test_keys_are_held_together_and_let_go(self):
+        self.assertEqual([act for act in self.acts("holdkey 2.5 shift Down") if act != "wait"],
+                         [["keydown", "shift"], ["keydown", "Down"], ["keyup", "Down"], ["keyup", "shift"]])
+
     def test_points_that_are_no_pairs_fail_before_the_button_goes_down(self):
-        for line in ("hold 5", "hold 1 2 3 4", "drag 1 2", "drag 1 2 3", "drag 1 2 x 4"):
+        for line in ("hold 5", "hold 1 2 3 4", "drag 1 2", "drag 1 2 3", "drag 1 2 x 4", "holdkey 2", "holdkey Down 2"):
             with self.subTest(line=line), mock.patch.object(drive.subprocess, "run") as ran, self.assertRaises(drive.Failed):
                 drive.run_actions([line])
             ran.assert_not_called()
@@ -79,7 +84,7 @@ class Playing(unittest.TestCase):
         (self.tmp / "stage.txt").write_text("hold 1 2\n")
         self.status, self.seen = 0, []
 
-    def play(self, name="made"):
+    def play(self, name="made", start=None):
         def run(command, **_):
             done = mock.Mock(returncode=0)
             if "--plan-only" not in command:
@@ -92,7 +97,7 @@ class Playing(unittest.TestCase):
             return done
         said = io.StringIO()
         with mock.patch.object(play_stage.subprocess, "run", run), contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
-            code = play_stage.main(["vanilla-105", str(self.tmp / "start.gms"), str(self.tmp / "stage.txt"), name,
+            code = play_stage.main(["vanilla-105", start or str(self.tmp / "start.gms"), str(self.tmp / "stage.txt"), name,
                                     "--work", str(self.tmp / "work"), "--keep", str(self.tmp / "keep")])
         return code, said.getvalue()
 
@@ -106,6 +111,10 @@ class Playing(unittest.TestCase):
                          (8, 9801, "start.gms", "stage.txt"))
         self.assertEqual(sidecar["sha256"], play_stage.digest(self.tmp / "keep" / "made.gms"))
         self.assertNotIn(str(self.tmp), json.dumps(sidecar), "a path of this machine")
+
+    def test_a_new_scenario_takes_no_save_along(self):
+        self.assertEqual((self.play(start="new")[0], self.seen), (0, []))
+        self.assertEqual(json.loads((self.tmp / "keep" / "made.json").read_text())["start"], "a new scenario")
 
     def test_nothing_is_overwritten_and_a_failed_run_makes_nothing(self):
         self.status = 3

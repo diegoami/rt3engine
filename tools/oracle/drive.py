@@ -17,6 +17,8 @@ The stage file lists one action per line:
                          (until that point of the window shows that colour: what is
                          about to be clicked is on the screen)
   key <keysym>           (xdotool key name, e.g. Return, Escape, Down)
+  holdkey <seconds> <keysym>...
+                         (keys held down together for so long: the camera to the end of its zoom)
   type <text>
   waitfile <seconds> <path>
                          (until the file under the game's folder exists, holds something
@@ -682,6 +684,17 @@ def run_actions(lines):
             elif cmd == "key":
                 subprocess.run([XD, "key", "--clearmodifiers", args[0]], env=ENV)
                 print(f"key {args}", flush=True)
+                time.sleep(1.5)
+            elif cmd == "holdkey":
+                if len(args) < 2:
+                    raise ValueError("seconds and at least one key")
+                held = float(args[0])
+                for name in args[1:]:
+                    subprocess.run([XD, "keydown", name], env=ENV)
+                time.sleep(held)
+                for name in reversed(args[1:]):
+                    subprocess.run([XD, "keyup", name], env=ENV)
+                print(f"holdkey {args}", flush=True)
                 time.sleep(1.5)
             elif cmd == "type":
                 subprocess.run([XD, "type", "--", " ".join(args)], env=ENV)
