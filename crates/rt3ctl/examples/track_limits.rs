@@ -21,7 +21,7 @@ fn piece_grade(piece: &TrackFootprint) -> Option<f64> {
     let rise = f64::from((c[1] + d[1]) / 2.0 - (a[1] + b[1]) / 2.0).abs();
     let [x, z] = piece.axis();
     let run = x.hypot(z);
-    (run > 1.0).then(|| rise / run)
+    (run > 1.0).then_some(rise / run)
 }
 
 /// The turn between two pieces' axes, folded to 0..=90 degrees (an axis has
