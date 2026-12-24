@@ -1,0 +1,2370 @@
+{
+ "engine": {
+  "quiet": {
+   "cells": [
+    {
+     "engine": 160,
+     "in_one_alone": 0,
+     "original": 160,
+     "quarter": "1829-02-02 00:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 120,
+     "in_one_alone": 0,
+     "original": 120,
+     "quarter": "1829-02-02 06:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 160,
+     "in_one_alone": 0,
+     "original": 160,
+     "quarter": "1829-02-02 12:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 200,
+     "in_one_alone": 0,
+     "original": 200,
+     "quarter": "1829-02-02 18:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 160,
+     "in_one_alone": 0,
+     "original": 160,
+     "quarter": "1829-02-03 00:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 240,
+     "in_one_alone": 0,
+     "original": 240,
+     "quarter": "1829-02-03 06:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 280,
+     "in_one_alone": 0,
+     "original": 280,
+     "quarter": "1829-02-03 12:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 40,
+     "in_one_alone": 0,
+     "original": 40,
+     "quarter": "1829-02-03 18:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 120,
+     "in_one_alone": 0,
+     "original": 120,
+     "quarter": "1829-02-04 00:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 200,
+     "in_one_alone": 0,
+     "original": 200,
+     "quarter": "1829-02-04 06:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 400,
+     "in_one_alone": 0,
+     "original": 400,
+     "quarter": "1829-02-04 12:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 360,
+     "in_one_alone": 0,
+     "original": 360,
+     "quarter": "1829-02-04 18:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 160,
+     "in_one_alone": 0,
+     "original": 160,
+     "quarter": "1829-02-05 00:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 120,
+     "in_one_alone": 0,
+     "original": 120,
+     "quarter": "1829-02-05 06:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 120,
+     "in_one_alone": 0,
+     "original": 120,
+     "quarter": "1829-02-05 12:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 160,
+     "in_one_alone": 0,
+     "original": 160,
+     "quarter": "1829-03-02 00:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 120,
+     "in_one_alone": 0,
+     "original": 120,
+     "quarter": "1829-03-02 06:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 160,
+     "in_one_alone": 0,
+     "original": 160,
+     "quarter": "1829-03-02 12:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 200,
+     "in_one_alone": 0,
+     "original": 200,
+     "quarter": "1829-03-02 18:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 160,
+     "in_one_alone": 0,
+     "original": 160,
+     "quarter": "1829-03-03 00:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 240,
+     "in_one_alone": 0,
+     "original": 240,
+     "quarter": "1829-03-03 06:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 280,
+     "in_one_alone": 0,
+     "original": 280,
+     "quarter": "1829-03-03 12:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 40,
+     "in_one_alone": 0,
+     "original": 40,
+     "quarter": "1829-03-03 18:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 120,
+     "in_one_alone": 0,
+     "original": 120,
+     "quarter": "1829-03-04 00:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 200,
+     "in_one_alone": 0,
+     "original": 200,
+     "quarter": "1829-03-04 06:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 400,
+     "in_one_alone": 0,
+     "original": 400,
+     "quarter": "1829-03-04 12:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 360,
+     "in_one_alone": 0,
+     "original": 360,
+     "quarter": "1829-03-04 18:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 160,
+     "in_one_alone": 0,
+     "original": 160,
+     "quarter": "1829-03-05 00:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 120,
+     "in_one_alone": 0,
+     "original": 120,
+     "quarter": "1829-03-05 06:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 120,
+     "in_one_alone": 0,
+     "original": 120,
+     "quarter": "1829-03-05 12:00",
+     "shared_with_a_quarter_beside": 0
+    }
+   ],
+   "checkpoint": {
+    "alike": true,
+    "digests": {
+     "in one go": "d8d6f53277a727de68bf44c4c59e63857f58f2cf16cc0f3cb2cc9069f9f6fc9a",
+     "saved at tick 28": "d8d6f53277a727de68bf44c4c59e63857f58f2cf16cc0f3cb2cc9069f9f6fc9a",
+     "saved at tick 30": "d8d6f53277a727de68bf44c4c59e63857f58f2cf16cc0f3cb2cc9069f9f6fc9a",
+     "saved at tick 32": "d8d6f53277a727de68bf44c4c59e63857f58f2cf16cc0f3cb2cc9069f9f6fc9a"
+    },
+    "ticks": 45
+   },
+   "quarters_at_ticks": [
+    0,
+    3,
+    7,
+    11,
+    14,
+    18,
+    22,
+    26,
+    29,
+    33,
+    37,
+    41,
+    44,
+    48,
+    52,
+    56,
+    59,
+    63,
+    67,
+    70,
+    74,
+    78,
+    82,
+    85,
+    89,
+    93,
+    97,
+    100,
+    104,
+    108,
+    112
+   ],
+   "turns": [
+    {
+     "changed": [
+      "interest",
+      "overhead",
+      "salaries",
+      "cash",
+      "player_cash"
+     ],
+     "date_moves": true,
+     "tick": 30
+    },
+    {
+     "changed": [
+      "interest",
+      "overhead",
+      "salaries",
+      "cash",
+      "player_cash"
+     ],
+     "date_moves": true,
+     "tick": 60
+    }
+   ]
+  },
+  "track": {
+   "cells": [
+    {
+     "engine": 160,
+     "in_one_alone": 0,
+     "original": 160,
+     "quarter": "1829-03-02 00:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 120,
+     "in_one_alone": 0,
+     "original": 120,
+     "quarter": "1829-03-02 06:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 160,
+     "in_one_alone": 0,
+     "original": 160,
+     "quarter": "1829-03-02 12:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 200,
+     "in_one_alone": 0,
+     "original": 200,
+     "quarter": "1829-03-02 18:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 160,
+     "in_one_alone": 0,
+     "original": 160,
+     "quarter": "1829-03-03 00:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 240,
+     "in_one_alone": 0,
+     "original": 240,
+     "quarter": "1829-03-03 06:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 280,
+     "in_one_alone": 0,
+     "original": 280,
+     "quarter": "1829-03-03 12:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 40,
+     "in_one_alone": 0,
+     "original": 40,
+     "quarter": "1829-03-03 18:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 120,
+     "in_one_alone": 0,
+     "original": 120,
+     "quarter": "1829-03-04 00:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 200,
+     "in_one_alone": 0,
+     "original": 200,
+     "quarter": "1829-03-04 06:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 400,
+     "in_one_alone": 0,
+     "original": 400,
+     "quarter": "1829-03-04 12:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 360,
+     "in_one_alone": 0,
+     "original": 360,
+     "quarter": "1829-03-04 18:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 160,
+     "in_one_alone": 0,
+     "original": 160,
+     "quarter": "1829-03-05 00:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 120,
+     "in_one_alone": 0,
+     "original": 120,
+     "quarter": "1829-03-05 06:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 120,
+     "in_one_alone": 0,
+     "original": 120,
+     "quarter": "1829-03-05 12:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 160,
+     "in_one_alone": 0,
+     "original": 160,
+     "quarter": "1829-03-02 00:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 120,
+     "in_one_alone": 0,
+     "original": 120,
+     "quarter": "1829-03-02 06:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 160,
+     "in_one_alone": 0,
+     "original": 160,
+     "quarter": "1829-03-02 12:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 200,
+     "in_one_alone": 0,
+     "original": 200,
+     "quarter": "1829-03-02 18:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 160,
+     "in_one_alone": 0,
+     "original": 160,
+     "quarter": "1829-03-03 00:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 240,
+     "in_one_alone": 0,
+     "original": 240,
+     "quarter": "1829-03-03 06:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 280,
+     "in_one_alone": 0,
+     "original": 280,
+     "quarter": "1829-03-03 12:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 40,
+     "in_one_alone": 0,
+     "original": 40,
+     "quarter": "1829-03-03 18:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 120,
+     "in_one_alone": 0,
+     "original": 120,
+     "quarter": "1829-03-04 00:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 200,
+     "in_one_alone": 0,
+     "original": 200,
+     "quarter": "1829-03-04 06:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 400,
+     "in_one_alone": 0,
+     "original": 400,
+     "quarter": "1829-03-04 12:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 360,
+     "in_one_alone": 0,
+     "original": 360,
+     "quarter": "1829-03-04 18:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 160,
+     "in_one_alone": 0,
+     "original": 160,
+     "quarter": "1829-03-05 00:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 120,
+     "in_one_alone": 0,
+     "original": 120,
+     "quarter": "1829-03-05 06:00",
+     "shared_with_a_quarter_beside": 0
+    },
+    {
+     "engine": 120,
+     "in_one_alone": 0,
+     "original": 120,
+     "quarter": "1829-03-05 12:00",
+     "shared_with_a_quarter_beside": 0
+    }
+   ],
+   "checkpoint": {
+    "alike": true,
+    "digests": {
+     "in one go": "819602a6e90eead88da0bce3658df8f269f3667c5cfc4e1c8c348cdd7d09248c",
+     "saved at tick 28": "819602a6e90eead88da0bce3658df8f269f3667c5cfc4e1c8c348cdd7d09248c",
+     "saved at tick 30": "819602a6e90eead88da0bce3658df8f269f3667c5cfc4e1c8c348cdd7d09248c",
+     "saved at tick 32": "819602a6e90eead88da0bce3658df8f269f3667c5cfc4e1c8c348cdd7d09248c"
+    },
+    "ticks": 45
+   },
+   "quarters_at_ticks": [
+    0,
+    3,
+    7,
+    11,
+    14,
+    18,
+    22,
+    26,
+    29,
+    33,
+    37,
+    41,
+    44,
+    48,
+    52,
+    56,
+    59,
+    63,
+    67,
+    70,
+    74,
+    78,
+    82,
+    85,
+    89,
+    93,
+    97,
+    100,
+    104,
+    108,
+    112
+   ],
+   "start": [
+    {
+     "actual": [
+      884943360,
+      884943360,
+      884943360
+     ],
+     "entity": "game",
+     "expected": [
+      885001140,
+      885001140
+     ],
+     "field": "minutes",
+     "result": "mismatch",
+     "time": "start",
+     "tolerance": 359,
+     "unit": "game minutes",
+     "varies_by_seed": false
+    },
+    {
+     "actual": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "entity": "company",
+     "expected": [
+      1939.3892822265625,
+      1939.3892822265625
+     ],
+     "field": "company.interest",
+     "result": "mismatch",
+     "time": "start",
+     "tolerance": 0.01,
+     "unit": "dollars",
+     "varies_by_seed": false
+    },
+    {
+     "actual": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "entity": "company",
+     "expected": [
+      -500.0,
+      -500.0
+     ],
+     "field": "company.overhead",
+     "result": "mismatch",
+     "time": "start",
+     "tolerance": 0.01,
+     "unit": "dollars",
+     "varies_by_seed": false
+    },
+    {
+     "actual": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "entity": "company",
+     "expected": [
+      -833.3333129882812,
+      -833.3333129882812
+     ],
+     "field": "company.salaries",
+     "result": "mismatch",
+     "time": "start",
+     "tolerance": 0.01,
+     "unit": "dollars",
+     "varies_by_seed": false
+    },
+    {
+     "actual": [
+      100000,
+      100000,
+      100000
+     ],
+     "entity": "player",
+     "expected": [
+      -9220.0,
+      -9220.0
+     ],
+     "field": "player.cash",
+     "result": "mismatch",
+     "time": "start",
+     "tolerance": 1,
+     "unit": "dollars",
+     "varies_by_seed": false
+    },
+    {
+     "actual": [
+      1,
+      1,
+      1
+     ],
+     "entity": "count",
+     "expected": [
+      3,
+      3
+     ],
+     "field": "count.companies",
+     "result": "mismatch",
+     "time": "start",
+     "tolerance": 0,
+     "unit": "records, those wound up included",
+     "varies_by_seed": false
+    },
+    {
+     "actual": [
+      2,
+      2,
+      2
+     ],
+     "entity": "count",
+     "expected": [
+      3,
+      3
+     ],
+     "field": "count.stations",
+     "result": "mismatch",
+     "time": "start",
+     "tolerance": 0,
+     "unit": "records",
+     "varies_by_seed": false
+    },
+    {
+     "actual": [
+      537,
+      547,
+      540
+     ],
+     "entity": "count",
+     "expected": [
+      515,
+      515
+     ],
+     "field": "count.buildings",
+     "result": "mismatch",
+     "time": "start",
+     "tolerance": 0,
+     "unit": "records",
+     "varies_by_seed": true
+    },
+    {
+     "actual": [
+      537,
+      547,
+      540
+     ],
+     "entity": "buildings",
+     "expected": [
+      515,
+      515
+     ],
+     "extra": [
+      22,
+      32,
+      25
+     ],
+     "field": "placed",
+     "in_every_run": 515,
+     "lacking": [
+      0,
+      0,
+      0
+     ],
+     "result": "mismatch",
+     "time": "start",
+     "tolerance": 0.001,
+     "unit": "terrain cells",
+     "varies_by_seed": true
+    },
+    {
+     "counts": {
+      "engine-varies": 5401,
+      "equal": 266542,
+      "mismatch": 147897
+     },
+     "entity": "freight grid",
+     "field": "grid.price",
+     "first": {
+      "actual": [
+       182144,
+       182144,
+       182144
+      ],
+      "cargo": 1,
+      "cell": 0,
+      "expected": 180704
+     },
+     "largest": 74176,
+     "result": "mismatch",
+     "time": "start",
+     "tolerance": 16,
+     "unit": "dollars a load",
+     "values": 419840,
+     "varies_by_seed": true
+    },
+    {
+     "counts": {
+      "engine-varies": 1123,
+      "equal": 417455,
+      "mismatch": 1262
+     },
+     "entity": "freight grid",
+     "field": "grid.demand",
+     "first": {
+      "actual": [
+       0.015625,
+       0.009765625,
+       0.0087890625
+      ],
+      "cargo": 1,
+      "cell": 419,
+      "expected": 0.01953125
+     },
+     "largest": 5.8642578125,
+     "result": "mismatch",
+     "time": "start",
+     "tolerance": 0.0009765625,
+     "unit": "loads",
+     "values": 419840,
+     "varies_by_seed": true
+    },
+    {
+     "counts": {
+      "engine-varies": 2234,
+      "equal": 413016,
+      "mismatch": 4590
+     },
+     "entity": "freight grid",
+     "field": "grid.stock",
+     "first": {
+      "actual": [
+       0.04022449254989624,
+       0.04359966889023781,
+       0.04485480114817619
+      ],
+      "cargo": 24,
+      "cell": 419,
+      "expected": 0.05559813976287842
+     },
+     "largest": 2.2626456045545638,
+     "result": "mismatch",
+     "time": "start",
+     "tolerance": 0.001,
+     "unit": "loads",
+     "values": 419840,
+     "varies_by_seed": true
+    }
+   ],
+   "start_equal": [
+    "economic_state",
+    "company.shares",
+    "company.share_price",
+    "company.cash",
+    "company.book_value",
+    "company.dividend_rate",
+    "company.yearly_overhead",
+    "company.salary",
+    "company.bond_count",
+    "company.misc_costs",
+    "company.express_revenue",
+    "company.freight_revenue",
+    "company.industry_profits",
+    "company.stations",
+    "company.track",
+    "company.trains",
+    "company.industry_buildings",
+    "company.bonds",
+    "player.shares",
+    "count.trains",
+    "count.track"
+   ],
+   "turns": [
+    {
+     "changed": [
+      "interest",
+      "overhead",
+      "salaries",
+      "cash",
+      "player_cash"
+     ],
+     "date_moves": true,
+     "tick": 30
+    },
+    {
+     "changed": [
+      "interest",
+      "overhead",
+      "salaries",
+      "cash",
+      "player_cash"
+     ],
+     "date_moves": true,
+     "tick": 60
+    }
+   ]
+  }
+ },
+ "original": {
+  "declared": [
+   "Rules, declared before these runs were made, from the program's code and one\nearlier watch that is not among them:",
+   "- **quarters**: the random state moves only in the step that ends a quarter of a day.\n  The program sets its counter late in a step, so a draw may be seen with the\n  minute before it: it counts for the quarter whose end the counter shows next;\n- **reseed**: as a day begins the state becomes itself + the minute counter of that\n  midnight + 0x25 x the day of the month, in 32 bits, with no draw in between;\n- **turn**: the money changes once, as the date does, and with no draw;\n- **still**: at a month's turn every change of the money and the change of the date fall\n  between two draws: the state is one and the same from the first of them to the last.\n  *Declared later*, when the first run read, `q`, had refuted **turn** at its first\n  boundary and before any other run was opened: the money was seen to change in two samples;\n- **turns**: the table of 256 draws is the one from the seed 0x61;\n- **cells**: what changed between the middles of two quarters is exactly what was\n  due in the quarter that ended, by its own day;\n- **undue**: no cell changed that was not due. *Read off the runs* after `y` had refuted\n  **cells**, where a few due cells kept their prices: a count, and no test foretold."
+  ],
+  "reasons": [],
+  "rules": {
+   "cells": {
+    "refuted": 9,
+    "tried": 78
+   },
+   "quarters": {
+    "refuted": 0,
+    "tried": 36
+   },
+   "reseed": {
+    "refuted": 0,
+    "tried": 9
+   },
+   "still": {
+    "refuted": 2,
+    "tried": 5
+   },
+   "turn": {
+    "refuted": 4,
+    "tried": 5
+   },
+   "turns": {
+    "refuted": 0,
+    "tried": 5
+   },
+   "undue": {
+    "refuted": 0,
+    "tried": 78
+   }
+  },
+  "runs": {
+   "q": {
+    "executable": "accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2",
+    "grids": {
+     "month-1": {
+      "cells": 10240,
+      "quarters": [
+       {
+        "changed": 160,
+        "due": 160,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 120,
+        "ended": "1829-02-02 00:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 120,
+        "due": 120,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 160,
+        "ended": "1829-02-02 06:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 160,
+        "due": 160,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 200,
+        "ended": "1829-02-02 12:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 200,
+        "due": 200,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 160,
+        "ended": "1829-02-02 18:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 160,
+        "due": 160,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 240,
+        "ended": "1829-02-03 00:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 240,
+        "due": 240,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 280,
+        "ended": "1829-02-03 06:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 280,
+        "due": 280,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 40,
+        "ended": "1829-02-03 12:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 40,
+        "due": 40,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 120,
+        "ended": "1829-02-03 18:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 120,
+        "due": 120,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 200,
+        "ended": "1829-02-04 00:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 200,
+        "due": 200,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 400,
+        "ended": "1829-02-04 06:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 400,
+        "due": 400,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 360,
+        "ended": "1829-02-04 12:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 360,
+        "due": 360,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 160,
+        "ended": "1829-02-04 18:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 160,
+        "due": 160,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 120,
+        "ended": "1829-02-05 00:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 120,
+        "due": 120,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 120,
+        "ended": "1829-02-05 06:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 120,
+        "due": 120,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 120,
+        "ended": "1829-02-05 12:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       }
+      ],
+      "turns_fit": true
+     },
+     "month-2": {
+      "cells": 10240,
+      "quarters": [
+       {
+        "changed": 160,
+        "due": 160,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 120,
+        "ended": "1829-03-02 00:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 120,
+        "due": 120,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 160,
+        "ended": "1829-03-02 06:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 160,
+        "due": 160,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 200,
+        "ended": "1829-03-02 12:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 200,
+        "due": 200,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 160,
+        "ended": "1829-03-02 18:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 160,
+        "due": 160,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 240,
+        "ended": "1829-03-03 00:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 240,
+        "due": 240,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 280,
+        "ended": "1829-03-03 06:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 280,
+        "due": 280,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 40,
+        "ended": "1829-03-03 12:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 40,
+        "due": 40,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 120,
+        "ended": "1829-03-03 18:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 120,
+        "due": 120,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 200,
+        "ended": "1829-03-04 00:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 200,
+        "due": 200,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 400,
+        "ended": "1829-03-04 06:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 400,
+        "due": 400,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 360,
+        "ended": "1829-03-04 12:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 360,
+        "due": 360,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 160,
+        "ended": "1829-03-04 18:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 160,
+        "due": 160,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 120,
+        "ended": "1829-03-05 00:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 120,
+        "due": 120,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 120,
+        "ended": "1829-03-05 06:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 120,
+        "due": 120,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 120,
+        "ended": "1829-03-05 12:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       }
+      ],
+      "turns_fit": true
+     }
+    },
+    "input": {
+     "bytes": 10295491,
+     "name": "rt3c-bi-1829-105.gms",
+     "sha256": "e714873c94e00f62f08391213e0c4fe5c2a9fbcd9e38321ad60915e1dbf67470"
+    },
+    "rules": {
+     "cells": {
+      "refuted": 0,
+      "tried": 30
+     },
+     "quarters": {
+      "refuted": 0,
+      "tried": 16
+     },
+     "reseed": {
+      "refuted": 0,
+      "tried": 4
+     },
+     "still": {
+      "refuted": 0,
+      "tried": 2
+     },
+     "turn": {
+      "refuted": 1,
+      "tried": 2
+     },
+     "turns": {
+      "refuted": 0,
+      "tried": 2
+     },
+     "undue": {
+      "refuted": 0,
+      "tried": 30
+     }
+    },
+    "watches": {
+     "month-1": {
+      "draws": {
+       "1829-01-28 06:00": 158,
+       "1829-01-28 12:00": 224,
+       "1829-01-28 18:00": 361,
+       "1829-02-01 00:00": 11083,
+       "1829-02-01 06:00": 99,
+       "1829-02-01 12:00": 128,
+       "1829-02-01 18:00": 268,
+       "1829-02-02 00:00": 260
+      },
+      "money": [
+       {
+        "changed": [
+         "overhead",
+         "salaries",
+         "cash",
+         "player_cash"
+        ],
+        "date": "1829-01-28 23:59",
+        "date_moved_too": false,
+        "drawn_too": false,
+        "gap_us": 8,
+        "state": 1501743930,
+        "values": {
+         "cash": 1101415.375,
+         "overhead": -500.0,
+         "player_cash": -9167.0,
+         "salaries": -833.3333129882812
+        }
+       },
+       {
+        "changed": [
+         "interest",
+         "player_cash"
+        ],
+        "date": "1829-02-01 00:00",
+        "date_moved_too": true,
+        "drawn_too": false,
+        "gap_us": 10,
+        "state": 1501743930,
+        "values": {
+         "interest": 2748.75,
+         "player_cash": -9220.0
+        }
+       }
+      ],
+      "month_turns": [
+       {
+        "changes": [
+         {
+          "changed": [
+           "overhead",
+           "salaries",
+           "cash",
+           "player_cash"
+          ],
+          "date": "1829-01-28 23:59",
+          "date_moved_too": false,
+          "drawn_too": false,
+          "gap_us": 8,
+          "state": 1501743930,
+          "values": {
+           "cash": 1101415.375,
+           "overhead": -500.0,
+           "player_cash": -9167.0,
+           "salaries": -833.3333129882812
+          }
+         },
+         {
+          "changed": [
+           "interest",
+           "player_cash"
+          ],
+          "date": "1829-02-01 00:00",
+          "date_moved_too": true,
+          "drawn_too": false,
+          "gap_us": 10,
+          "state": 1501743930,
+          "values": {
+           "interest": 2748.75,
+           "player_cash": -9220.0
+          }
+         }
+        ],
+        "date": "1829-02-01 00:00",
+        "states": 1
+       }
+      ],
+      "off_quarter": [],
+      "reseeds": [
+       {
+        "date": "1829-02-01 00:00",
+        "fits": true
+       },
+       {
+        "date": "1829-02-02 00:00",
+        "fits": true
+       }
+      ],
+      "samples_with_a_change": 1347,
+      "seconds": 8.422
+     },
+     "month-2": {
+      "draws": {
+       "1829-02-28 06:00": 158,
+       "1829-02-28 12:00": 223,
+       "1829-02-28 18:00": 358,
+       "1829-03-01 00:00": 803,
+       "1829-03-01 06:00": 99,
+       "1829-03-01 12:00": 128,
+       "1829-03-01 18:00": 268,
+       "1829-03-02 00:00": 260
+      },
+      "money": [
+       {
+        "changed": [
+         "interest",
+         "overhead",
+         "salaries",
+         "cash",
+         "player_cash"
+        ],
+        "date": "1829-03-01 00:00",
+        "date_moved_too": true,
+        "drawn_too": false,
+        "gap_us": 12,
+        "state": 612752951,
+        "values": {
+         "cash": 1100334.25,
+         "interest": 5501.0380859375,
+         "overhead": -1000.0,
+         "player_cash": -8184.0,
+         "salaries": -1666.6666259765625
+        }
+       }
+      ],
+      "month_turns": [
+       {
+        "changes": [
+         {
+          "changed": [
+           "interest",
+           "overhead",
+           "salaries",
+           "cash",
+           "player_cash"
+          ],
+          "date": "1829-03-01 00:00",
+          "date_moved_too": true,
+          "drawn_too": false,
+          "gap_us": 12,
+          "state": 612752951,
+          "values": {
+           "cash": 1100334.25,
+           "interest": 5501.0380859375,
+           "overhead": -1000.0,
+           "player_cash": -8184.0,
+           "salaries": -1666.6666259765625
+          }
+         }
+        ],
+        "date": "1829-03-01 00:00",
+        "states": 1
+       }
+      ],
+      "off_quarter": [],
+      "reseeds": [
+       {
+        "date": "1829-03-01 00:00",
+        "fits": true
+       },
+       {
+        "date": "1829-03-02 00:00",
+        "fits": true
+       }
+      ],
+      "samples_with_a_change": 832,
+      "seconds": 8.367
+     }
+    }
+   },
+   "t1": {
+    "executable": "accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2",
+    "grids": {
+     "month-1": {
+      "cells": 10240,
+      "quarters": [
+       {
+        "changed": 160,
+        "due": 160,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 120,
+        "ended": "1829-03-02 00:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 120,
+        "due": 120,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 160,
+        "ended": "1829-03-02 06:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 160,
+        "due": 160,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 200,
+        "ended": "1829-03-02 12:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 200,
+        "due": 200,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 160,
+        "ended": "1829-03-02 18:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 160,
+        "due": 160,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 240,
+        "ended": "1829-03-03 00:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 240,
+        "due": 240,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 280,
+        "ended": "1829-03-03 06:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 280,
+        "due": 280,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 40,
+        "ended": "1829-03-03 12:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 40,
+        "due": 40,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 120,
+        "ended": "1829-03-03 18:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 120,
+        "due": 120,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 200,
+        "ended": "1829-03-04 00:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 200,
+        "due": 200,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 400,
+        "ended": "1829-03-04 06:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 400,
+        "due": 400,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 360,
+        "ended": "1829-03-04 12:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 360,
+        "due": 360,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 160,
+        "ended": "1829-03-04 18:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 160,
+        "due": 160,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 120,
+        "ended": "1829-03-05 00:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 120,
+        "due": 120,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 120,
+        "ended": "1829-03-05 06:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 120,
+        "due": 120,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 120,
+        "ended": "1829-03-05 12:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       }
+      ],
+      "turns_fit": true
+     }
+    },
+    "input": {
+     "bytes": 10323174,
+     "name": "b1.gms",
+     "sha256": "2a8f6e723fffcdd7cf9d82fbcc5e9f5b309918108687f8ae985093803830a27a"
+    },
+    "rules": {
+     "cells": {
+      "refuted": 0,
+      "tried": 15
+     },
+     "quarters": {
+      "refuted": 0,
+      "tried": 8
+     },
+     "reseed": {
+      "refuted": 0,
+      "tried": 2
+     },
+     "still": {
+      "refuted": 1,
+      "tried": 1
+     },
+     "turn": {
+      "refuted": 1,
+      "tried": 1
+     },
+     "turns": {
+      "refuted": 0,
+      "tried": 1
+     },
+     "undue": {
+      "refuted": 0,
+      "tried": 15
+     }
+    },
+    "watches": {
+     "month-1": {
+      "draws": {
+       "1829-02-28 06:00": 169,
+       "1829-02-28 12:00": 210,
+       "1829-02-28 18:00": 314,
+       "1829-03-01 00:00": 807,
+       "1829-03-01 06:00": 89,
+       "1829-03-01 12:00": 123,
+       "1829-03-01 18:00": 262,
+       "1829-03-02 00:00": 240
+      },
+      "money": [
+       {
+        "changed": [
+         "track_maintenance",
+         "station_maintenance",
+         "interest",
+         "overhead",
+         "salaries",
+         "cash",
+         "player_cash"
+        ],
+        "date": "1829-03-01 00:00",
+        "date_moved_too": true,
+        "drawn_too": false,
+        "gap_us": 14,
+        "state": 3046539331,
+        "values": {
+         "cash": 791209.5625,
+         "interest": 3920.79296875,
+         "overhead": -1000.0,
+         "player_cash": -8184.0,
+         "salaries": -1666.6666259765625,
+         "station_maintenance": -1916.666748046875,
+         "track_maintenance": -683.4583740234375
+        }
+       },
+       {
+        "changed": [
+         "fuel",
+         "cash"
+        ],
+        "date": "1829-03-01 00:00",
+        "date_moved_too": false,
+        "drawn_too": true,
+        "gap_us": 14,
+        "state": 183880531,
+        "values": {
+         "cash": 791073.6875,
+         "fuel": -618.449951171875
+        }
+       },
+       {
+        "changed": [
+         "train_maintenance"
+        ],
+        "date": "1829-03-01 00:00",
+        "date_moved_too": false,
+        "drawn_too": false,
+        "gap_us": 15,
+        "state": 183880531,
+        "values": {
+         "train_maintenance": -1000.0
+        }
+       }
+      ],
+      "month_turns": [
+       {
+        "changes": [
+         {
+          "changed": [
+           "track_maintenance",
+           "station_maintenance",
+           "interest",
+           "overhead",
+           "salaries",
+           "cash",
+           "player_cash"
+          ],
+          "date": "1829-03-01 00:00",
+          "date_moved_too": true,
+          "drawn_too": false,
+          "gap_us": 14,
+          "state": 3046539331,
+          "values": {
+           "cash": 791209.5625,
+           "interest": 3920.79296875,
+           "overhead": -1000.0,
+           "player_cash": -8184.0,
+           "salaries": -1666.6666259765625,
+           "station_maintenance": -1916.666748046875,
+           "track_maintenance": -683.4583740234375
+          }
+         },
+         {
+          "changed": [
+           "fuel",
+           "cash"
+          ],
+          "date": "1829-03-01 00:00",
+          "date_moved_too": false,
+          "drawn_too": true,
+          "gap_us": 14,
+          "state": 183880531,
+          "values": {
+           "cash": 791073.6875,
+           "fuel": -618.449951171875
+          }
+         },
+         {
+          "changed": [
+           "train_maintenance"
+          ],
+          "date": "1829-03-01 00:00",
+          "date_moved_too": false,
+          "drawn_too": false,
+          "gap_us": 15,
+          "state": 183880531,
+          "values": {
+           "train_maintenance": -1000.0
+          }
+         }
+        ],
+        "date": "1829-03-01 00:00",
+        "states": 2
+       }
+      ],
+      "off_quarter": [],
+      "reseeds": [
+       {
+        "date": "1829-03-01 00:00",
+        "fits": true
+       },
+       {
+        "date": "1829-03-02 00:00",
+        "fits": true
+       }
+      ],
+      "samples_with_a_change": 746,
+      "seconds": 8.264
+     }
+    }
+   },
+   "t2": {
+    "executable": "accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2",
+    "grids": {
+     "month-1": {
+      "cells": 10240,
+      "quarters": [
+       {
+        "changed": 160,
+        "due": 160,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 120,
+        "ended": "1829-03-02 00:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 120,
+        "due": 120,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 160,
+        "ended": "1829-03-02 06:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 160,
+        "due": 160,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 200,
+        "ended": "1829-03-02 12:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 200,
+        "due": 200,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 160,
+        "ended": "1829-03-02 18:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 160,
+        "due": 160,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 240,
+        "ended": "1829-03-03 00:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 240,
+        "due": 240,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 280,
+        "ended": "1829-03-03 06:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 280,
+        "due": 280,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 40,
+        "ended": "1829-03-03 12:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 40,
+        "due": 40,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 120,
+        "ended": "1829-03-03 18:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 120,
+        "due": 120,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 200,
+        "ended": "1829-03-04 00:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 200,
+        "due": 200,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 400,
+        "ended": "1829-03-04 06:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 400,
+        "due": 400,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 360,
+        "ended": "1829-03-04 12:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 360,
+        "due": 360,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 160,
+        "ended": "1829-03-04 18:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 160,
+        "due": 160,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 120,
+        "ended": "1829-03-05 00:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 120,
+        "due": 120,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 120,
+        "ended": "1829-03-05 06:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 120,
+        "due": 120,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 120,
+        "ended": "1829-03-05 12:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       }
+      ],
+      "turns_fit": true
+     }
+    },
+    "input": {
+     "bytes": 10323174,
+     "name": "b1.gms",
+     "sha256": "2a8f6e723fffcdd7cf9d82fbcc5e9f5b309918108687f8ae985093803830a27a"
+    },
+    "rules": {
+     "cells": {
+      "refuted": 0,
+      "tried": 15
+     },
+     "quarters": {
+      "refuted": 0,
+      "tried": 8
+     },
+     "reseed": {
+      "refuted": 0,
+      "tried": 2
+     },
+     "still": {
+      "refuted": 1,
+      "tried": 1
+     },
+     "turn": {
+      "refuted": 1,
+      "tried": 1
+     },
+     "turns": {
+      "refuted": 0,
+      "tried": 1
+     },
+     "undue": {
+      "refuted": 0,
+      "tried": 15
+     }
+    },
+    "watches": {
+     "month-1": {
+      "draws": {
+       "1829-02-28 06:00": 169,
+       "1829-02-28 12:00": 210,
+       "1829-02-28 18:00": 314,
+       "1829-03-01 00:00": 1063,
+       "1829-03-01 06:00": 89,
+       "1829-03-01 12:00": 123,
+       "1829-03-01 18:00": 263,
+       "1829-03-02 00:00": 241
+      },
+      "money": [
+       {
+        "changed": [
+         "track_maintenance",
+         "station_maintenance",
+         "interest",
+         "overhead",
+         "salaries",
+         "cash",
+         "player_cash"
+        ],
+        "date": "1829-03-01 00:00",
+        "date_moved_too": true,
+        "drawn_too": false,
+        "gap_us": 16,
+        "state": 87237264,
+        "values": {
+         "cash": 791209.5625,
+         "interest": 3920.79296875,
+         "overhead": -1000.0,
+         "player_cash": -8184.0,
+         "salaries": -1666.6666259765625,
+         "station_maintenance": -1916.666748046875,
+         "track_maintenance": -683.4583740234375
+        }
+       },
+       {
+        "changed": [
+         "train_maintenance",
+         "fuel",
+         "cash"
+        ],
+        "date": "1829-03-01 00:00",
+        "date_moved_too": false,
+        "drawn_too": true,
+        "gap_us": 13,
+        "state": 2813039062,
+        "values": {
+         "cash": 791073.6875,
+         "fuel": -618.449951171875,
+         "train_maintenance": -1000.0
+        }
+       }
+      ],
+      "month_turns": [
+       {
+        "changes": [
+         {
+          "changed": [
+           "track_maintenance",
+           "station_maintenance",
+           "interest",
+           "overhead",
+           "salaries",
+           "cash",
+           "player_cash"
+          ],
+          "date": "1829-03-01 00:00",
+          "date_moved_too": true,
+          "drawn_too": false,
+          "gap_us": 16,
+          "state": 87237264,
+          "values": {
+           "cash": 791209.5625,
+           "interest": 3920.79296875,
+           "overhead": -1000.0,
+           "player_cash": -8184.0,
+           "salaries": -1666.6666259765625,
+           "station_maintenance": -1916.666748046875,
+           "track_maintenance": -683.4583740234375
+          }
+         },
+         {
+          "changed": [
+           "train_maintenance",
+           "fuel",
+           "cash"
+          ],
+          "date": "1829-03-01 00:00",
+          "date_moved_too": false,
+          "drawn_too": true,
+          "gap_us": 13,
+          "state": 2813039062,
+          "values": {
+           "cash": 791073.6875,
+           "fuel": -618.449951171875,
+           "train_maintenance": -1000.0
+          }
+         }
+        ],
+        "date": "1829-03-01 00:00",
+        "states": 2
+       }
+      ],
+      "off_quarter": [],
+      "reseeds": [
+       {
+        "date": "1829-03-01 00:00",
+        "fits": true
+       },
+       {
+        "date": "1829-03-02 00:00",
+        "fits": true
+       }
+      ],
+      "samples_with_a_change": 695,
+      "seconds": 8.194
+     }
+    }
+   },
+   "y": {
+    "executable": "accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2",
+    "grids": {
+     "month-12": {
+      "cells": 10240,
+      "quarters": [
+       {
+        "changed": 119,
+        "due": 120,
+        "due_and_unchanged": 1,
+        "due_in_the_next": 200,
+        "ended": "1830-01-01 06:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 200,
+        "due": 200,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 200,
+        "ended": "1830-01-01 12:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 200,
+        "due": 200,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 160,
+        "ended": "1830-01-01 18:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 159,
+        "due": 160,
+        "due_and_unchanged": 1,
+        "due_in_the_next": 120,
+        "ended": "1830-01-02 00:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 119,
+        "due": 120,
+        "due_and_unchanged": 1,
+        "due_in_the_next": 160,
+        "ended": "1830-01-02 06:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 160,
+        "due": 160,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 200,
+        "ended": "1830-01-02 12:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 199,
+        "due": 200,
+        "due_and_unchanged": 1,
+        "due_in_the_next": 160,
+        "ended": "1830-01-02 18:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 160,
+        "due": 160,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 240,
+        "ended": "1830-01-03 00:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 239,
+        "due": 240,
+        "due_and_unchanged": 1,
+        "due_in_the_next": 280,
+        "ended": "1830-01-03 06:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 278,
+        "due": 280,
+        "due_and_unchanged": 2,
+        "due_in_the_next": 40,
+        "ended": "1830-01-03 12:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 40,
+        "due": 40,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 120,
+        "ended": "1830-01-03 18:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 120,
+        "due": 120,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 200,
+        "ended": "1830-01-04 00:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 199,
+        "due": 200,
+        "due_and_unchanged": 1,
+        "due_in_the_next": 400,
+        "ended": "1830-01-04 06:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 399,
+        "due": 400,
+        "due_and_unchanged": 1,
+        "due_in_the_next": 360,
+        "ended": "1830-01-04 12:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 360,
+        "due": 360,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 160,
+        "ended": "1830-01-04 18:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 159,
+        "due": 160,
+        "due_and_unchanged": 1,
+        "due_in_the_next": 120,
+        "ended": "1830-01-05 00:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 120,
+        "due": 120,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 120,
+        "ended": "1830-01-05 06:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       },
+       {
+        "changed": 120,
+        "due": 120,
+        "due_and_unchanged": 0,
+        "due_in_the_next": 120,
+        "ended": "1830-01-05 12:00",
+        "not_due": 0,
+        "of_them_changed": 0
+       }
+      ],
+      "turns_fit": true
+     }
+    },
+    "input": {
+     "bytes": 10295491,
+     "name": "rt3c-bi-1829-105.gms",
+     "sha256": "e714873c94e00f62f08391213e0c4fe5c2a9fbcd9e38321ad60915e1dbf67470"
+    },
+    "rules": {
+     "cells": {
+      "refuted": 9,
+      "tried": 18
+     },
+     "quarters": {
+      "refuted": 0,
+      "tried": 4
+     },
+     "reseed": {
+      "refuted": 0,
+      "tried": 1
+     },
+     "still": {
+      "refuted": 0,
+      "tried": 1
+     },
+     "turn": {
+      "refuted": 1,
+      "tried": 1
+     },
+     "turns": {
+      "refuted": 0,
+      "tried": 1
+     },
+     "undue": {
+      "refuted": 0,
+      "tried": 18
+     }
+    },
+    "watches": {
+     "month-12": {
+      "draws": {
+       "1829-12-28 06:00": 157,
+       "1829-12-28 12:00": 224,
+       "1829-12-28 18:00": 359,
+       "1830-01-01 00:00": 764
+      },
+      "money": [
+       {
+        "changed": [
+         "interest",
+         "overhead",
+         "salaries"
+        ],
+        "date": "1830-01-01 00:00",
+        "date_moved_too": false,
+        "drawn_too": false,
+        "gap_us": 13,
+        "state": 3849881608,
+        "values": {
+         "interest": 0.0,
+         "overhead": 0.0,
+         "salaries": 0.0
+        }
+       },
+       {
+        "changed": [
+         "interest",
+         "overhead",
+         "salaries",
+         "cash",
+         "player_cash"
+        ],
+        "date": "1830-01-01 00:00",
+        "date_moved_too": false,
+        "drawn_too": false,
+        "gap_us": 11,
+        "state": 3849881608,
+        "values": {
+         "cash": 1107748.875,
+         "interest": 2763.9208984375,
+         "overhead": -83.33333587646484,
+         "player_cash": 452.0,
+         "salaries": -583.3333129882812
+        }
+       }
+      ],
+      "month_turns": [
+       {
+        "changes": [
+         {
+          "changed": [
+           "interest",
+           "overhead",
+           "salaries"
+          ],
+          "date": "1830-01-01 00:00",
+          "date_moved_too": false,
+          "drawn_too": false,
+          "gap_us": 13,
+          "state": 3849881608,
+          "values": {
+           "interest": 0.0,
+           "overhead": 0.0,
+           "salaries": 0.0
+          }
+         },
+         {
+          "changed": [
+           "interest",
+           "overhead",
+           "salaries",
+           "cash",
+           "player_cash"
+          ],
+          "date": "1830-01-01 00:00",
+          "date_moved_too": false,
+          "drawn_too": false,
+          "gap_us": 11,
+          "state": 3849881608,
+          "values": {
+           "cash": 1107748.875,
+           "interest": 2763.9208984375,
+           "overhead": -83.33333587646484,
+           "player_cash": 452.0,
+           "salaries": -583.3333129882812
+          }
+         }
+        ],
+        "date": "1830-01-01 00:00",
+        "states": 1
+       }
+      ],
+      "off_quarter": [],
+      "reseeds": [
+       {
+        "date": "1830-01-01 00:00",
+        "fits": true
+       }
+      ],
+      "samples_with_a_change": 436,
+      "seconds": 6.725
+     }
+    }
+   }
+  },
+  "schema": "original-order/v1",
+  "status": "measured"
+ },
+ "reasons": [],
+ "results": {
+  "cells": {
+   "refuted": 0,
+   "tried": 60
+  },
+  "checkpoint": {
+   "refuted": 0,
+   "tried": 6
+  },
+  "turn": {
+   "refuted": 0,
+   "tried": 4
+  }
+ },
+ "rows": {
+  "freight-turns": {
+   "result": "pass"
+  }
+ },
+ "schema": "clock-and-order/v1",
+ "status": "compared",
+ "track_runs_differ_in": {
+  "count.buildings": [
+   516,
+   517
+  ],
+  "count.cars": [
+   4,
+   3
+  ],
+  "grid.demand.total": [
+   255.111328125,
+   255.0849609375
+  ],
+  "grid.price.total": [
+   19658200208.0,
+   19658263280.0
+  ],
+  "grid.stock.total": [
+   368.03252302936016,
+   368.65050300209987
+  ]
+ }
+}

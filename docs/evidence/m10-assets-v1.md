@@ -307,7 +307,8 @@ read the archives, the models, the textures and the catalogue. `rt3-kit` has
 no dependency of its own (`cargo tree -p rt3-kit --edges normal` prints the
 crate alone); `engine` and `rt3-kit` are untouched by any graphics
 dependency — the one new graphics code is in `raster3d`, which depends on
-nothing outside the workspace.
+nothing outside the workspace. (Since 2026-12-24 `rt3-kit` has one, `sha2`:
+[decision 0009](../decisions/0009-sha2-in-rt3-kit.md).)
 
 ## Reproduce
 

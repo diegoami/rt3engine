@@ -119,6 +119,27 @@ class Stages(unittest.TestCase):
         self.assertLess(lines.index("observe start"), lines.index("speed 3"), "the start is saved after the clock moved")
         self.assertIn("waitdate 1829-03-01 60", lines)
 
+    def test_a_watched_boundary_is_passed_slowly_and_not_stopped_at(self):
+        lines = replay_save.stages(START, ENDS, watched=True)
+        at = lines.index("watch month-1 1829-02-02 60")
+        self.assertEqual(lines[at - 3:at + 3], ["waitdate 1829-01-27 180", "speed 1", "waitdate 1829-01-28 60",
+                                                "watch month-1 1829-02-02 60", "cells month-1 1829-02-06 90", "speed 0"])
+        self.assertIn("watch month-2 1829-03-02 60", lines)
+        alone = replay_save.stages(START, ENDS, watched=True, last=True)
+        self.assertEqual([line for line in alone if line.startswith("watch ")], ["watch month-2 1829-03-02 60"])
+        self.assertIn("waitdate 1829-02-01 180", alone)
+
+    def test_a_years_end_is_watched_until_the_ledger_opens_and_closed_by_its_ribbon(self):
+        lines = replay_save.stages(START, replay_save.boundaries(START, 12), watched=True, last=True)
+        at = lines.index("watch month-12 1830-01-01 60 3")
+        self.assertEqual(lines[at + 1:at + 5], ["shot ledger-12", "click 182 414", "speed 1", "cells month-12 1830-01-06 90"])
+        self.assertIn("speed 5", lines)
+
+    def test_whom_to_watch(self):
+        fields = {"players[0].company": 5, "players[0].id": 1, "players[0].name": "One", "companies[0].id": 4,
+                  "companies[0].name": "Other", "companies[1].id": 5, "companies[1].name": "Own"}
+        self.assertEqual(replay_save.whom(fields), {"company": [5, "Own"], "player": [1, "One"]})
+
     def test_a_used_working_directory_and_an_unreadable_save_are_refused_before_anything_is_staged(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(replay_save.subprocess, "run") as ran:
             save, used = Path(tmp, "a.gms"), Path(tmp, "used")
@@ -131,6 +152,10 @@ class Stages(unittest.TestCase):
                 with mock.patch.object(save_state, "inspect", **inspect), contextlib.redirect_stderr(said):
                     self.assertEqual(replay_save.main([str(save), "--work", str(work)]), 2)
                 self.assertIn(why, said.getvalue())
+            said = io.StringIO()
+            with mock.patch.object(replay_save, "ROOM", 1 << 60), contextlib.redirect_stderr(said):
+                self.assertEqual(replay_save.main([str(save), "--work", str(Path(tmp, "new"))]), 2)
+            self.assertIn("too little room", said.getvalue())
             ran.assert_not_called()
 
 

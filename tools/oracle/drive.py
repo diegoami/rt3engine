@@ -21,6 +21,13 @@ The stage file lists one action per line:
   speed <n>              (the game's speed, 0 paused to 5, set with its own keys and read back)
   waitdate <YYYY-MM-DD> [seconds]
                          (until the game's own clock has reached that day)
+  watch <tag> <YYYY-MM-DD> [seconds [seconds after]]
+                         (until that day every change of the clock, the random state and the
+                         money of the company and the player that config/watch.json names, as
+                         fast as they can be read, to watch-<tag>.json among the run's saves)
+  cells <tag> <YYYY-MM-DD> [seconds]
+                         (until that day which cells of the freight grid changed in each
+                         quarter of a day, to cells-<tag>.json there)
   observe <tag>          (the game's date, speed and random state, into the run log)
   shot <tag>             (screenshot to /tmp/opencode/shot-<tag>.xwd)
   dump <tag>             (memory dump to /tmp/opencode/mem-<tag>/)
@@ -45,6 +52,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import capture_lock
 import profiles
 import save_state
+import watch
 
 GAME = os.path.expanduser("~/tools/wine-rt3/drive_c/RT3")
 PREFIX = os.path.expanduser("~/tools/wine-rt3")
@@ -70,6 +78,8 @@ XWD = tool("XWD", os.path.expanduser("~/tools/xwd-pkg/usr/bin/xwd"), "xwd")
 OUT = "/tmp/opencode"
 # Where `keep` puts a save: a profile's own folder, else beside the captures.
 SAVES = None
+# A profile's configuration folder, where `watch` finds whom to watch.
+CONFIG = None
 os.makedirs(OUT, exist_ok=True)
 
 # Variables of a cloud session that keep the game from starting, whatever
@@ -215,6 +225,44 @@ def keep(name, tag):
     return target
 
 
+# The pointer to the map object, whose freight grid begins at its +0x2129,
+# +0x2145 across and +0x2149 down (freight-movement-v1.md), and the table of turns.
+MAP_AT, GRID_AT, ACROSS_AT, DOWN_AT, TURNS_AT = 0x62c120, 0x2129, 0x2145, 0x2149, 0x62c150
+
+
+def watching(kind, tag, date, limit, after=0):
+    """`watch` and `cells`: what is seen until a date, written among the run's
+    saves. Returns its number of entries."""
+    running_state()                     # one game, a recorded executable, a scenario
+    pid, (scenario, random) = game_pids()[0], clock_addresses(GAME)
+    until = save_state.minutes_of(*(int(part) for part in date.split("-")))
+    with open(f"/proc/{pid}/mem", "rb", buffering=0) as memory:
+        def word(address):
+            memory.seek(address)
+            return struct.unpack("<I", memory.read(4))[0]
+        clock = word(scenario) + MINUTES_AT
+        if kind == "watch":
+            with open(os.path.join(CONFIG or "", "watch.json"), encoding="utf-8") as f:
+                whom = json.load(f)
+            found = watch.find_records(memory, watch.regions(pid), whom["company"], whom["player"])
+            if [len(places) for places in found.values()] != [1, 1]:
+                raise Failed(f"watch: not one record each: { {name: len(places) for name, places in found.items()} }")
+            places = [(name, found["company"][0] + at) for name, at in watch.COMPANY.items()]
+            places += [(name, found["player"][0] + at) for name, at in watch.PLAYER.items()]
+            seen = watch.watch(memory, clock, random, places, until, limit, after)
+        else:
+            grid = word(MAP_AT)
+            cells = word(grid + ACROSS_AT) * word(grid + DOWN_AT)
+            quarters = watch.watch_cells(memory, clock, word(grid + GRID_AT), cells, until, limit)
+            memory.seek(TURNS_AT)
+            seen = quarters and {"cells": cells, "turns": list(memory.read(256)), "quarters": quarters}
+    if not seen:
+        raise Failed(f"{kind}: the game did not reach {date} within {limit:g}s")
+    with open(os.path.join(SAVES or OUT, f"{kind}-{tag}.json"), "w", encoding="utf-8") as f:
+        json.dump(seen, f)
+    return len(seen["entries" if kind == "watch" else "quarters"])
+
+
 def waitdate(date, limit, gap=0.02):
     """Waits until the game's clock has reached a date; until a scenario is
     there it has none. Returns the state that showed it, None at the limit."""
@@ -290,12 +338,13 @@ def main():
     # boot (tools/oracle/profiles.py); it refuses, with the reason, what it
     # cannot select, and never falls back to another profile. Without one the
     # run is the unqualified 1.05 route, as it was.
-    global GAME, PREFIX, OUT, SAVES
+    global GAME, PREFIX, OUT, SAVES, CONFIG
     plan = profiles.prepare(sys.argv[1:])
     wine = "wine"
     stage_file = sys.argv[1]
     if plan is not None:
-        GAME, PREFIX, OUT, SAVES = (plan["_work"][name] for name in ("game", "prefix", "out", "saves"))
+        GAME, PREFIX, OUT, SAVES, CONFIG = (
+            plan["_work"][name] for name in ("game", "prefix", "out", "saves", "config"))
         ENV.update(WINEPREFIX=PREFIX, WINEDLLOVERRIDES=dll_overrides(own_prefix=True))
         wine = plan["wine"] or wine
         stage_file = plan["_stage"]
@@ -632,6 +681,10 @@ def run_actions(lines):
                     raise Failed(f"waitdate: the game did not reach {args[0]} within {limit:g}s; "
                                  + (f"it is {save_state.date_of(now['minutes'])}" if now else "no scenario runs"))
                 print(f"{args[0]} reached: {save_state.date_of(state['minutes'])}", flush=True)
+            elif cmd in ("watch", "cells"):
+                count = watching(cmd, args[0], args[1], float(args[2]) if len(args) > 2 else 300,
+                                 float(args[3]) if len(args) > 3 else 0)
+                print(f"{cmd} {args[0]}: {count} entries until {args[1]}", flush=True)
             elif cmd == "keep":
                 tag = args[-1]
                 keep(" ".join(args[:-1]), tag)

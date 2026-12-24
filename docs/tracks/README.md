@@ -39,7 +39,11 @@ stays in the issues, [`BACKLOG.md`](../../BACKLOG.md) and
    with the restored fixtures. The install-backed play-throughs are slow in a
    debug build; the same tests with the same assertions and overflow checks
    run many times faster with
-   `CARGO_PROFILE_DEV_OPT_LEVEL=2 CARGO_PROFILE_TEST_OPT_LEVEL=2`. State which
+   `CARGO_PROFILE_DEV_OPT_LEVEL=2 CARGO_PROFILE_TEST_OPT_LEVEL=2`. Add
+   `CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0`:
+   with debug symbols, builds of three revisions took 39 GB and filled a
+   container's disk. A test run counts only when the whole build succeeded and
+   every test program ran, so count the programs too. State which
    build ran, how many tests passed, and every check that skipped itself.
 6. Private files stay private: no original bytes, saves or captures in git,
    no secret in a log. The installations are read-only. Drive uploads go
