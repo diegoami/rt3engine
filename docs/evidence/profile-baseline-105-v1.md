@@ -68,20 +68,26 @@ many of its shares are `yours`. Its money, dates and books are the same to the l
   is not kept. What stays in the tests is
   `a_game_made_before_mergers_keeps_its_companies_and_its_digests`, on three other maps.
 
-## What did not run
+## The save-backed cases
 
-The populated private save (`RT3_TRACK_SAVE`) is not on this machine. These
-are **not run**, and the artifact says so with `complete: false`:
+`tools/profile-baseline.py` does not run what needs the private save
+(`RT3_TRACK_SAVE`): its artifact lists three cases as `not-run`, and is
+`complete: false` for that reason. Other checks hold them, and those **ran on
+2026-12-24**, after the save was restored from Drive
+([artifacts.md](../artifacts.md)) with the SHA-256 that `save-entry-v1.json`
+records (`2a8f6e72…`):
 
-| Case | Where it is checked, with the save |
-| --- | --- |
-| Save admission; the monthly digests of a boot from it | `make evidence-check`, against [save-entry-v1.json](save-entry-v1.json) |
-| A session from a save: orders, checkpoint, resume | `cargo test -p rt3ctl --test sim_session --test boot` |
-| A company run and the observer over a save's track | `cargo test -p rt3ctl --test sim_company --test observe` |
+| Case | Check | `ec48b70`, before any profile code | `9079ed4`, with CP0 and CP1 | `412a144`, with #433 |
+| --- | --- | --- | --- | --- |
+| Save admission; the monthly digests of a boot from it | `make evidence-check`, against [save-entry-v1.json](save-entry-v1.json) | reproduced | reproduced | reproduced |
+| A session from a save: orders, checkpoint, resume | `cargo test --release -p rt3ctl --test sim_session --test boot` | 36 passed | 36 passed | 36 passed |
+| A company run and the observer over a save's track | `cargo test --release -p rt3ctl --test sim_company --test observe` | 7 passed | 7 passed | 7 passed |
 
-`save-entry-v1.json` was recorded with that save on an earlier day, last
-changed 2026-12-15. It is the baseline for its case, but nobody has
-reproduced it at the revision above. #451 stays open for these three.
+No test skipped itself. The three other save artifacts (`save-inventory`,
+`controlled-save-inventory`, `controlled-save-diff`) reproduced as well. The
+one drift at `ec48b70` was the installation inventory's, which #460 has since
+settled. On a machine without the save these cases are not run, and that is no
+pass.
 
 **Held elsewhere:** the installation's file totals, by
 [install-inventory-v1.json](install-inventory-v1.json) and `make
