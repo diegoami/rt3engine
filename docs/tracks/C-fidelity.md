@@ -42,3 +42,19 @@
   Rust comparison itself (#438).
 - **Deliver:** the pull requests, and a list of private captures and saves
   worth keeping, for the orchestrator to upload.
+
+## Between the fidelity slices: three original files for #454
+
+The owner's saves hold none of these, and the driver can make them, as it
+made the starts of #449. After #439, before #440:
+
+- a save of `community-106-full` with a small railway: two stations, track
+  between them, one train with cars, bought and running, some weeks played;
+- a save of vanilla-105 that carries version word 9801: the program writes it
+  where a train has one of eight locomotives
+  ([save-formats-v1.md](../evidence/save-formats-v1.md), with #491);
+- a map written by the 1.06 editor, if the editor can be driven; else the
+  reason it cannot.
+
+Each with a sidecar like those of the starts, kept private, listed for the
+upload. The upload to Drive is asked of the owner in the session.
