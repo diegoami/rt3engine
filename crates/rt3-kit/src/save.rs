@@ -94,113 +94,138 @@ pub fn from_bytes(bytes: &[u8]) -> Option<SaveGame> {
     })
 }
 
-/// Dependency-free SHA-256: it identifies files and checks a session's state,
-/// which with a map's freight is megabytes at every order.
+/// SHA-256: it identifies files and checks a session's state, which with a map's freight
+/// is megabytes at every order. The `sha2` crate uses the processor's instructions for it
+/// where it has them, which it finds out as it runs (decision 0009).
 pub fn sha256(bytes: &[u8]) -> [u8; 32] {
-    let mut state = [
-        0x6a09e667u32,
-        0xbb67ae85,
-        0x3c6ef372,
-        0xa54ff53a,
-        0x510e527f,
-        0x9b05688c,
-        0x1f83d9ab,
-        0x5be0cd19,
-    ];
-    let (blocks, rest) = bytes.as_chunks::<64>();
-    for block in blocks {
-        sha256_block(&mut state, block);
-    }
-    // The last bytes, a one bit, zeros and the length in bits.
-    let mut end = [0u8; 128];
-    end[..rest.len()].copy_from_slice(rest);
-    end[rest.len()] = 0x80;
-    let size = if rest.len() < 56 { 64 } else { 128 };
-    let bits = (bytes.len() as u64).wrapping_mul(8);
-    end[size - 8..size].copy_from_slice(&bits.to_be_bytes());
-    for block in end[..size].as_chunks::<64>().0 {
-        sha256_block(&mut state, block);
-    }
-    let mut out = [0u8; 32];
-    for (slot, word) in out.as_chunks_mut::<4>().0.iter_mut().zip(state) {
-        *slot = word.to_be_bytes();
-    }
-    out
-}
-
-/// One block of SHA-256. The words are worked out sixteen at a time and the
-/// eight variables change their names instead of their places.
-fn sha256_block(state: &mut [u32; 8], block: &[u8; 64]) {
-    const K: [u32; 64] = [
-        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
-        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
-        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
-        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
-        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
-        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
-        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
-        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
-        0xc67178f2,
-    ];
-    let mut w = [0u32; 16];
-    for (word, bytes) in w.iter_mut().zip(block.as_chunks::<4>().0) {
-        *word = u32::from_be_bytes(*bytes);
-    }
-    let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
-    macro_rules! round {
-        ($a:ident $b:ident $c:ident $d:ident $e:ident $f:ident $g:ident $h:ident $k:expr, $i:expr) => {
-            let s1 = $e.rotate_right(6) ^ $e.rotate_right(11) ^ $e.rotate_right(25);
-            let ch = $g ^ ($e & ($f ^ $g));
-            let t1 = $h
-                .wrapping_add(s1)
-                .wrapping_add(ch)
-                .wrapping_add($k[$i])
-                .wrapping_add(w[$i]);
-            let s0 = $a.rotate_right(2) ^ $a.rotate_right(13) ^ $a.rotate_right(22);
-            let maj = ($a & $b) | ($c & ($a | $b));
-            $d = $d.wrapping_add(t1);
-            $h = t1.wrapping_add(s0).wrapping_add(maj);
-        };
-    }
-    for (turn, k) in K.as_chunks::<16>().0.iter().enumerate() {
-        if turn > 0 {
-            for i in 0..16 {
-                let (x, y) = (w[(i + 1) & 15], w[(i + 14) & 15]);
-                let s0 = x.rotate_right(7) ^ x.rotate_right(18) ^ (x >> 3);
-                let s1 = y.rotate_right(17) ^ y.rotate_right(19) ^ (y >> 10);
-                w[i] = w[i]
-                    .wrapping_add(s0)
-                    .wrapping_add(w[(i + 9) & 15])
-                    .wrapping_add(s1);
-            }
-        }
-        round!(a b c d e f g h k, 0);
-        round!(h a b c d e f g k, 1);
-        round!(g h a b c d e f k, 2);
-        round!(f g h a b c d e k, 3);
-        round!(e f g h a b c d k, 4);
-        round!(d e f g h a b c k, 5);
-        round!(c d e f g h a b k, 6);
-        round!(b c d e f g h a k, 7);
-        round!(a b c d e f g h k, 8);
-        round!(h a b c d e f g k, 9);
-        round!(g h a b c d e f k, 10);
-        round!(f g h a b c d e k, 11);
-        round!(e f g h a b c d k, 12);
-        round!(d e f g h a b c k, 13);
-        round!(c d e f g h a b k, 14);
-        round!(b c d e f g h a k, 15);
-    }
-    for (slot, value) in state.iter_mut().zip([a, b, c, d, e, f, g, h]) {
-        *slot = slot.wrapping_add(value);
-    }
+    use sha2::Digest;
+    sha2::Sha256::digest(bytes).into()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::fs;
+
+    /// SHA-256 as it was here before the `sha2` crate, to compare with.
+    fn plain_sha256(bytes: &[u8]) -> [u8; 32] {
+        let mut state = [
+            0x6a09e667u32,
+            0xbb67ae85,
+            0x3c6ef372,
+            0xa54ff53a,
+            0x510e527f,
+            0x9b05688c,
+            0x1f83d9ab,
+            0x5be0cd19,
+        ];
+        let (blocks, rest) = bytes.as_chunks::<64>();
+        for block in blocks {
+            sha256_block(&mut state, block);
+        }
+        // The last bytes, a one bit, zeros and the length in bits.
+        let mut end = [0u8; 128];
+        end[..rest.len()].copy_from_slice(rest);
+        end[rest.len()] = 0x80;
+        let size = if rest.len() < 56 { 64 } else { 128 };
+        let bits = (bytes.len() as u64).wrapping_mul(8);
+        end[size - 8..size].copy_from_slice(&bits.to_be_bytes());
+        for block in end[..size].as_chunks::<64>().0 {
+            sha256_block(&mut state, block);
+        }
+        let mut out = [0u8; 32];
+        for (slot, word) in out.as_chunks_mut::<4>().0.iter_mut().zip(state) {
+            *slot = word.to_be_bytes();
+        }
+        out
+    }
+
+    /// One block of SHA-256. The words are worked out sixteen at a time and the
+    /// eight variables change their names instead of their places.
+    fn sha256_block(state: &mut [u32; 8], block: &[u8; 64]) {
+        const K: [u32; 64] = [
+            0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+            0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+            0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+            0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+            0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+            0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+            0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+            0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+            0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+            0xc67178f2,
+        ];
+        let mut w = [0u32; 16];
+        for (word, bytes) in w.iter_mut().zip(block.as_chunks::<4>().0) {
+            *word = u32::from_be_bytes(*bytes);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
+        macro_rules! round {
+            ($a:ident $b:ident $c:ident $d:ident $e:ident $f:ident $g:ident $h:ident $k:expr, $i:expr) => {
+                let s1 = $e.rotate_right(6) ^ $e.rotate_right(11) ^ $e.rotate_right(25);
+                let ch = $g ^ ($e & ($f ^ $g));
+                let t1 = $h
+                    .wrapping_add(s1)
+                    .wrapping_add(ch)
+                    .wrapping_add($k[$i])
+                    .wrapping_add(w[$i]);
+                let s0 = $a.rotate_right(2) ^ $a.rotate_right(13) ^ $a.rotate_right(22);
+                let maj = ($a & $b) | ($c & ($a | $b));
+                $d = $d.wrapping_add(t1);
+                $h = t1.wrapping_add(s0).wrapping_add(maj);
+            };
+        }
+        for (turn, k) in K.as_chunks::<16>().0.iter().enumerate() {
+            if turn > 0 {
+                for i in 0..16 {
+                    let (x, y) = (w[(i + 1) & 15], w[(i + 14) & 15]);
+                    let s0 = x.rotate_right(7) ^ x.rotate_right(18) ^ (x >> 3);
+                    let s1 = y.rotate_right(17) ^ y.rotate_right(19) ^ (y >> 10);
+                    w[i] = w[i]
+                        .wrapping_add(s0)
+                        .wrapping_add(w[(i + 9) & 15])
+                        .wrapping_add(s1);
+                }
+            }
+            round!(a b c d e f g h k, 0);
+            round!(h a b c d e f g k, 1);
+            round!(g h a b c d e f k, 2);
+            round!(f g h a b c d e k, 3);
+            round!(e f g h a b c d k, 4);
+            round!(d e f g h a b c k, 5);
+            round!(c d e f g h a b k, 6);
+            round!(b c d e f g h a k, 7);
+            round!(a b c d e f g h k, 8);
+            round!(h a b c d e f g k, 9);
+            round!(g h a b c d e f k, 10);
+            round!(f g h a b c d e k, 11);
+            round!(e f g h a b c d k, 12);
+            round!(d e f g h a b c k, 13);
+            round!(c d e f g h a b k, 14);
+            round!(b c d e f g h a k, 15);
+        }
+        for (slot, value) in state.iter_mut().zip([a, b, c, d, e, f, g, h]) {
+            *slot = slot.wrapping_add(value);
+        }
+    }
+
+    /// The same as the implementation every kept digest was made with, at every length
+    /// around the ends of blocks and over some megabytes.
+    #[test]
+    fn sha256_is_what_it_was() {
+        let bytes: Vec<u8> = (0..5_000_003_u32)
+            .map(|index| (index.wrapping_mul(0x9e37_79b9) >> 24) as u8)
+            .collect();
+        for size in (0..=300).chain([4_095, 4_096, 65_537, 1 << 20, 5_000_003]) {
+            let part = &bytes[..size];
+            assert_eq!(sha256(part), plain_sha256(part), "{size} bytes");
+        }
+        // Nor does it matter where in memory they begin.
+        for from in 1..64 {
+            let part = &bytes[from..from + 1_000];
+            assert_eq!(sha256(part), plain_sha256(part), "from byte {from}");
+        }
+    }
 
     #[test]
     fn sha256_known_vector() {

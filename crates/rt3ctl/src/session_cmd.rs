@@ -702,7 +702,8 @@ struct Checkpoint {
     file_sha256: String,
 }
 
-fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
+/// `state_sha256` is the session's digest, in hex.
+fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8], state_sha256: &str) -> Vec<u8> {
     let stations: Vec<Value> = boot
         .inputs
         .stations
@@ -728,7 +729,7 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
         "finished": session.finished(),
         "orders": session.orders().len(),
         "log_sha256": digest_hex(log),
-        "state_sha256": hex(&session.state_digest()),
+        "state_sha256": state_sha256,
     });
     match &boot.source {
         BootSource::Save { path, sha256 } => {
@@ -2574,7 +2575,7 @@ fn publish_init(command: &SessionCommand, recorded: Recorded) -> Result<(), Refu
     })?;
     publish_new(
         &command.checkpoint,
-        &checkpoint_bytes(&recorded, &session, &log),
+        &checkpoint_bytes(&recorded, &session, &log, &hex(&session.state_digest())),
     )
     .map_err(|failure| match failure {
         WriteFailure::NotReplaced(error) => format!(
@@ -2623,7 +2624,7 @@ fn write_checkpoint(
     log: &[u8],
 ) -> Result<String, Refusal> {
     let recover = recover_command(command);
-    let bytes = checkpoint_bytes(boot, session, log);
+    let bytes = checkpoint_bytes(boot, session, log, &hex(&session.state_digest()));
     replace_file(&command.checkpoint, &bytes).map_err(|failure| match failure {
         WriteFailure::NotReplaced(error) => format!(
             "{}: {error}; the checkpoint is unchanged and the session was not saved at tick {}",
@@ -2832,7 +2833,7 @@ fn write_order(
             command.log.display()
         ),
     })?;
-    let checkpoint_file = checkpoint_bytes(boot, session, &new_log);
+    let checkpoint_file = checkpoint_bytes(boot, session, &new_log, &digest);
     replace_file(&command.checkpoint, &checkpoint_file).map_err(|failure| match failure {
         WriteFailure::NotReplaced(error) => format!(
             "{}: {error}; order seq {seq} is committed to the log but the checkpoint was not \
@@ -2892,7 +2893,7 @@ fn recover(command: &SessionCommand) -> Result<(), Refusal> {
         Some(ahead) => {
             replace_file(
                 &command.checkpoint,
-                &checkpoint_bytes(&checkpoint.boot, &ahead, &log),
+                &checkpoint_bytes(&checkpoint.boot, &ahead, &log, &hex(&ahead.state_digest())),
             )
             .map_err(|failure| match failure {
                 WriteFailure::NotReplaced(error) => format!(
