@@ -57,7 +57,7 @@
   },
   "438": {
    "state": "open",
-   "disposition": "the first comparison that can give a row a result"
+   "disposition": "the first paired run: rows monthly-charges, building-import, cargo-import, and the gaps at the start in company-import and save-entry"
   },
   "439": {
    "state": "open",
@@ -162,7 +162,8 @@
    "evidence": "static",
    "refs": [
     "docs/evidence/freight-model-v1.md#declared",
-    "docs/evidence/rivals-building-v1.md#in-the-engine"
+    "docs/evidence/rivals-building-v1.md#in-the-engine",
+    "docs/evidence/original-baseline-v1.md#the-runs"
    ],
    "build": "vanilla-105",
    "fixture": null,
@@ -173,7 +174,7 @@
    "issues": [
     439
    ],
-   "next_test": "#437 for how far two runs of the original differ, then #439 for one bounded draw"
+   "next_test": "#439: one bounded draw; the original's random state can be read as it runs"
   },
   {
    "id": "freight-prices",
@@ -213,25 +214,43 @@
    "entry_points": [
     "crates/rt3-kit/src/tiles.rs::read"
    ],
-   "gap": "read, but a run from a save starts from the declared stock and seed",
-   "evidence": "observed",
+   "gap": "read, but a run works out its own three years of trade and does not take the saved cells over",
+   "evidence": "differentially-tested",
    "refs": [
     "docs/evidence/save-entry-v1.md#capability-and-gaps-report",
-    "docs/evidence/freight-movement-v1.md#the-grid"
+    "docs/evidence/freight-movement-v1.md#the-grid",
+    "docs/evidence/fidelity-first-difference-v1.md#the-save-itself"
    ],
    "build": "vanilla-105",
    "fixture": [
     "control-start-105"
    ],
-   "comparison": null,
-   "result": "unmeasured",
-   "first_mismatch": null,
+   "comparison": {
+    "rule": "within one step of the original's storage, cell by cell and cargo by cargo",
+    "observation": "the start",
+    "fields": [
+     "price",
+     "demand",
+     "stock"
+    ],
+    "units": "dollars a load; loads",
+    "tolerance": "16; 1/1024; 0.001",
+    "reason": "the steps in which the original stores them",
+    "artifact": "docs/evidence/fidelity-first-difference-105-v1.json",
+    "states": [
+     "rows",
+     "cargo-import",
+     "result"
+    ]
+   },
+   "result": "mismatch",
+   "first_mismatch": "prices, demands and stocks at the start",
    "shows": "import",
    "issues": [
     438,
     141
    ],
-   "next_test": "#438: report it at time zero as a missing capability"
+   "next_test": "a run that begins with the save's own cells, then this comparison again"
   },
   {
    "id": "station-loading",
@@ -352,7 +371,8 @@
    "evidence": "static",
    "refs": [
     "docs/evidence/freight-model-v1.md#declared",
-    "docs/evidence/industry-ownership-v1.md#not-here-yet"
+    "docs/evidence/industry-ownership-v1.md#not-here-yet",
+    "docs/evidence/original-baseline-v1.md#unstable"
    ],
    "build": "vanilla-105",
    "fixture": null,
@@ -363,7 +383,7 @@
    "issues": [
     141
    ],
-   "next_test": "#437: count what came and went by the first two month boundaries of an undisturbed start"
+   "next_test": "how often each kind comes and goes over a year of the original, several times"
   },
   {
    "id": "industry-ownership",
@@ -394,29 +414,44 @@
    "id": "building-import",
    "area": "save-continuity",
    "mechanic": "The buildings a save holds: type, place, heading",
-   "implementation": "implemented",
+   "implementation": "partial",
    "entry_points": [
     "crates/rt3-kit/src/buildings.rs::read_markers",
     "crates/engine/src/site.rs::site_from_save"
    ],
-   "gap": null,
-   "evidence": "observed",
+   "gap": "the saved buildings are read, and a run then puts up more, as the opening of a new game does",
+   "evidence": "differentially-tested",
    "refs": [
-    "docs/evidence/gmp-building-markers-v1.md#validation"
+    "docs/evidence/gmp-building-markers-v1.md#validation",
+    "docs/evidence/fidelity-first-difference-v1.md#the-save-itself"
    ],
    "build": "vanilla-105",
    "fixture": [
-    "shipped-maps",
-    "track-save"
+    "control-start-105"
    ],
-   "comparison": null,
-   "result": "unmeasured",
-   "first_mismatch": null,
+   "comparison": {
+    "rule": "every place has a building in both or in neither",
+    "observation": "the start",
+    "fields": [
+     "the placed buildings"
+    ],
+    "units": "terrain cells",
+    "tolerance": 0.001,
+    "reason": "places are stored in single precision",
+    "artifact": "docs/evidence/fidelity-first-difference-105-v1.json",
+    "states": [
+     "rows",
+     "building-import",
+     "result"
+    ]
+   },
+   "result": "mismatch",
+   "first_mismatch": "33 buildings too many at the start; the saved 530 are all there",
    "shows": "import",
    "issues": [
     438
    ],
-   "next_test": "#438: the count and the places at time zero"
+   "next_test": "a run that begins with the save's own buildings, then this comparison again"
   },
   {
    "id": "station-placement",
@@ -910,7 +945,7 @@
    "issues": [
     443
    ],
-   "next_test": "#443: one founding, its date and its money"
+   "next_test": "#443: one founding, its date and its money. The engine founds within a month of a new British Isles; no run of the original had by March"
   },
   {
    "id": "rival-first-route",
@@ -1021,11 +1056,12 @@
    "entry_points": [
     "crates/rt3-kit/src/companies.rs::Finance"
    ],
-   "gap": "read, but a run from a save starts from the declared cash, and its companies are not bound to the player",
+   "gap": "read. `sim boot` starts from declared cash; read as a map, a save gives the company its own money, and the player the map's opening cash",
    "evidence": "observed",
    "refs": [
     "docs/evidence/company-finance-v1.md#checks-against-the-saves",
-    "docs/evidence/save-entry-v1.md#capability-and-gaps-report"
+    "docs/evidence/save-entry-v1.md#capability-and-gaps-report",
+    "docs/evidence/fidelity-first-difference-v1.md#the-save-itself"
    ],
    "build": "vanilla-105",
    "fixture": [
@@ -1040,7 +1076,7 @@
     438,
     444
    ],
-   "next_test": "#438: cash, shares and price at time zero"
+   "next_test": "a run that begins with the saved player's cash and every saved company"
   },
   {
    "id": "monthly-charges",
@@ -1051,24 +1087,43 @@
     "crates/engine/src/session/money.rs::charge_month"
    ],
    "gap": null,
-   "evidence": "observed",
+   "evidence": "differentially-tested",
    "refs": [
     "docs/evidence/money-and-shares-v1.md#the-companys-year",
-    "docs/evidence/company-finance-v1.md#what-is-charged"
+    "docs/evidence/company-finance-v1.md#what-is-charged",
+    "docs/evidence/fidelity-first-difference-v1.md#the-save-itself"
    ],
    "build": "vanilla-105",
    "fixture": [
-    "shipped-maps",
-    "control-start"
+    "control-start-105"
    ],
-   "comparison": null,
-   "result": "unmeasured",
+   "comparison": {
+    "rule": "within the tolerance of what three runs of the original agree on, with two seeds",
+    "observation": "the start, 1 February and 1 March 1829, an idle company",
+    "fields": [
+     "cash",
+     "interest",
+     "overhead",
+     "salaries"
+    ],
+    "units": "dollars",
+    "tolerance": "0.50 for cash, 0.01 for a line",
+    "reason": "single precision of the original",
+    "artifact": "docs/evidence/fidelity-first-difference-105-v1.json",
+    "states": [
+     "rows",
+     "monthly-charges",
+     "result"
+    ]
+   },
+   "result": "pass",
    "first_mismatch": null,
    "shows": "first-month",
    "issues": [
-    444
+    444,
+    438
    ],
-   "next_test": "#438: the ledger of an idle company over two month boundaries"
+   "next_test": "#444: a company with track, trains and a bond"
   },
   {
    "id": "bonds-dividends",
