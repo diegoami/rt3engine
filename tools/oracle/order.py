@@ -7,7 +7,9 @@
 Rules, declared before these runs were made, from the program's code and one
 earlier watch that is not among them:
 
-- **quarters**: the random state moves only in the step that ends a quarter of a day;
+- **quarters**: the random state moves only in the step that ends a quarter of a day.
+  The program sets its counter late in a step, so a draw may be seen with the
+  minute before it: it counts for the quarter whose end the counter shows next;
 - **reseed**: as a day begins the state becomes itself + the minute counter of that
   midnight + 0x25 x the day of the month, in 32 bits, with no draw in between;
 - **turn of the month**: the money changes once, as the date does, and between
@@ -43,6 +45,24 @@ def day_of(minutes):
     return minutes // DAY % 28 + 1
 
 
+def next_minutes(minutes):
+    """For each entry the next other value that the counter shows; its own at the end."""
+    out, following = [], minutes[-1] if minutes else None
+    for at in range(len(minutes) - 1, -1, -1):
+        if at + 1 < len(minutes) and minutes[at + 1] != minutes[at]:
+            following = minutes[at + 1]
+        out.append(following)
+    return out[::-1]
+
+
+def quarter_end(before, after, following):
+    """The end of a quarter that a draw belongs to: one that the counter reaches
+    from the value before the draw to the next it shows, its last minute
+    counting as reached. None where there is none."""
+    end = (max(before, after, following) + 1) // QUARTER * QUARTER
+    return end if end > before - 1 and end >= after - 1 else None
+
+
 def read_watch(watched):
     """One watch, step by step: the draws in each quarter's step, each reseed, and
     each change of the money, tried against the rules."""
@@ -50,8 +70,9 @@ def read_watch(watched):
     money = names[2:]
     out = {"seconds": watched["seconds"], "samples_with_a_change": len(watched["entries"]),
            "draws": {}, "reseeds": [], "money": [], "off_quarter": []}
-    last, since = None, None
-    for gap, *values in watched["entries"]:
+    last = None
+    shown = next_minutes([values[1] for values in watched["entries"]])
+    for (gap, *values), after_it in zip(watched["entries"], shown):
         if last is None:
             last = values
             continue
@@ -63,12 +84,12 @@ def read_watch(watched):
                 fits = watch.day_seed(before["random"], at, day_of(at)) == after["random"]
                 out["reseeds"].append({"date": save_state.date_of(at), "fits": fits})
             else:
-                # The end of a quarter: the state moves in the last minute or in the first.
-                part = (after["minutes"] + 1) % QUARTER
-                if part > 60:
+                end = quarter_end(before["minutes"], after["minutes"], after_it)
+                if end is None:
                     out["off_quarter"].append(save_state.date_of(after["minutes"]))
-                step = save_state.date_of((after["minutes"] + 1) // QUARTER * QUARTER)
-                out["draws"][step] = out["draws"].get(step, 0) + count
+                else:
+                    step = save_state.date_of(end)
+                    out["draws"][step] = out["draws"].get(step, 0) + count
         moved = [name for name in money if before[name] != after[name]]
         if moved:
             out["money"].append({"date": save_state.date_of(after["minutes"]), "gap_us": gap, "changed": moved,
