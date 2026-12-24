@@ -73,6 +73,10 @@ three holds a save. With `RT3_HOME` naming the vanilla root as it is now,
 `make evidence-check` reports one drift, that of the installation inventory
 ([#460](https://github.com/diegoami/rt3engine/issues/460)).
 
+How the product chooses between the three, and what each profile is, is in
+[compatibility-profiles.md](compatibility-profiles.md) (#451). It reads
+`RT3_HOME` for vanilla; `RT3_HOME_105` is the research tools' alone.
+
 ## Toolchain
 
 | Tool | Location / note |

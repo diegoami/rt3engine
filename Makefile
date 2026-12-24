@@ -1,4 +1,4 @@
-.PHONY: test rust fmt clippy evidence-regen evidence-check evidence-skip-test journey-proof-test research-tools-test
+.PHONY: test rust fmt clippy evidence-regen evidence-check evidence-skip-test journey-proof-test research-tools-test baseline-check
 
 # prefer cargo on PATH, fall back to the rustup default location
 CARGO := $(shell command -v cargo 2>/dev/null || echo $$HOME/.cargo/bin/cargo)
@@ -38,6 +38,13 @@ research-tools-test:
 	python3 tools/install-audit-test.py
 	python3 tools/exe-diff-test.py
 	python3 tools/address-survey-test.py
+	python3 tools/profile-baseline-test.py
+
+# The frozen 1.05 behaviour every profile change is held against (#450):
+# minutes long, so not part of `test`. Skips itself without RT3_HOME.
+baseline-check:
+	$(CARGO) build -q --release -p rt3ctl
+	RT3_HOME="$(RT3_HOME)" python3 tools/profile-baseline.py --check docs/evidence/profile-baseline-105-v1.json
 
 # Full local suite: Rust workspace + evidence verification.
 test: rust evidence-check evidence-skip-test journey-proof-test research-tools-test

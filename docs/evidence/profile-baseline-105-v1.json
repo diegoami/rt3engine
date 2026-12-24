@@ -1,0 +1,692 @@
+{
+ "catalogue": {
+  "command": "rt3ctl typed list --json",
+  "report": {
+   "building_behaviors": {
+    "files": 67,
+    "scripts": 35,
+    "subrecords": 99
+   },
+   "building_types": {
+    "files": 190
+   },
+   "car_types": {
+    "files": 145
+   },
+   "cargo_types": {
+    "files": 41
+   },
+   "engine_cfg": {
+    "height": 600,
+    "width": 800
+   },
+   "game_cfg": {
+    "leading_u32": 1065
+   },
+   "language": {
+    "strings": 3868
+   },
+   "locomotives": {
+    "files": 66
+   },
+   "text_tables": {
+    "airplane_types_rows": 7,
+    "tree_types_rows": 268
+   }
+  },
+  "sha256": "11398e5b725d612e6fd4a7dd8b5946f2dcf8eec9b867ba365b788444a74ef953"
+ },
+ "complete": false,
+ "executable_sha256": "accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2",
+ "games": [
+  {
+   "boot": {
+    "bridges": 1,
+    "map": "Go West!",
+    "map_sha256": "e57bfa7a6c412761f5ec09c6456afcca7387a4e4257fe8293510e6fa3acb4f70",
+    "months": 120,
+    "rules": 4,
+    "saved_consist": false,
+    "saved_route": false,
+    "seed": 7,
+    "stations": []
+   },
+   "checkpoint": {
+    "format": "rt3ctl-session-checkpoint",
+    "session_version": 5,
+    "version": 1
+   },
+   "costs": false,
+   "map": "Go West!",
+   "month_ends": [
+    {
+     "date": "February 1840",
+     "month": 1,
+     "orders": 5,
+     "outcome": "gold in January 1840",
+     "state_sha256": "1ac29a9587f96de9af5199faddb8ff412e4bd72fafc0e081c11084df6cd859c5",
+     "tick": 30
+    },
+    {
+     "date": "March 1840",
+     "month": 2,
+     "orders": 5,
+     "outcome": "gold in January 1840",
+     "state_sha256": "a156c7a06c02d88a55cc616d2a9eb9293ac6cda3201f6e049b997e0816765243",
+     "tick": 60
+    },
+    {
+     "date": "April 1840",
+     "month": 3,
+     "orders": 5,
+     "outcome": "gold in January 1840",
+     "state_sha256": "f3222c65e58b683425db87f0b402b541a2b30f697fc7b85e947dcda82e90a02b",
+     "tick": 90
+    }
+   ],
+   "one_step_equals_monthly": true,
+   "orders": [
+    {
+     "date": "January 1840",
+     "month": 0,
+     "orders": 0,
+     "outcome": "pending",
+     "state_sha256": "f413f907efbd19fc06f30005da2bf233d75041bb0784e2617a7d2abd0910ff2b",
+     "tick": 0
+    },
+    {
+     "date": "January 1840",
+     "month": 0,
+     "orders": 1,
+     "outcome": "pending",
+     "state_sha256": "eb77eec5be375b9dcb0d902d4e54677130b29e0debb0c4e751106ab9d76f6277",
+     "tick": 0
+    },
+    {
+     "date": "January 1840",
+     "month": 0,
+     "orders": 2,
+     "outcome": "pending",
+     "state_sha256": "cfcf2c15d9f6fad5d43a61ec66f3b6d352883894ca8d6660c287ced9eb17c8d5",
+     "tick": 0
+    },
+    {
+     "date": "January 1840",
+     "month": 0,
+     "orders": 3,
+     "outcome": "pending",
+     "state_sha256": "fc7da9fed25795d639b11fa2ce5cd199e3764a9aa7f15d03225e0885c08d6c01",
+     "tick": 0
+    },
+    {
+     "date": "January 1840",
+     "month": 0,
+     "orders": 4,
+     "outcome": "pending",
+     "state_sha256": "2f85766a92950a377709d8a860e42f7adf6cc8077b9883531a120ddea9b5ce81",
+     "tick": 0
+    },
+    {
+     "date": "January 1840",
+     "month": 0,
+     "orders": 5,
+     "outcome": "pending",
+     "state_sha256": "06a9a5ccf4ebd1ccfd917bec94a48fba87e93ce30479541a3503d9c0c6198447",
+     "tick": 0
+    }
+   ],
+   "resumed_equals_played": true,
+   "seed": 7
+  },
+  {
+   "boot": {
+    "bridges": 1,
+    "costs": 1,
+    "events": 1,
+    "express": 1,
+    "freight": 1,
+    "industry": 1,
+    "map": "British Isles",
+    "map_sha256": "b45d96018204b1b6d1347dc0ccd7f7c3302bb9e7987d42a11dfc5409ab19dd01",
+    "market": 1,
+    "money": 1,
+    "months": 120,
+    "pull": 1,
+    "rivals": 2,
+    "rules": 9,
+    "saved_consist": false,
+    "saved_route": false,
+    "seed": 7,
+    "standing": 1,
+    "stations": [],
+    "territories": 1,
+    "trains": 2
+   },
+   "checkpoint": {
+    "format": "rt3ctl-session-checkpoint",
+    "session_version": 5,
+    "version": 1
+   },
+   "costs": true,
+   "map": "British Isles",
+   "month_ends": [
+    {
+     "date": "February 1829",
+     "money": {
+      "cash": -9220,
+      "credit_rating": 6,
+      "debt": 0.0,
+      "net_worth": 100780,
+      "share_price": 55,
+      "shares": 2000
+     },
+     "month": 1,
+     "orders": 5,
+     "outcome": "pending",
+     "rivals": [
+      {
+       "book_value": 995895,
+       "cash": 361492,
+       "chairman": "Isambard Kingdom Brunel",
+       "company": "Cardiff & Newton Railway",
+       "debt": 0,
+       "loads": 0,
+       "miles": 109,
+       "revenue": 0,
+       "share_price": 50,
+       "stations": 2,
+       "trains": 2,
+       "wound_up": null
+      }
+     ],
+     "state_sha256": "4fa1b96abb2c8f0f9bc5f6f28019f8076fb312723fd799b4dc6e83b9e4a9dd4d",
+     "tick": 30
+    },
+    {
+     "date": "March 1829",
+     "money": {
+      "cash": -8184,
+      "credit_rating": 6,
+      "debt": 0.0,
+      "net_worth": 101816,
+      "share_price": 55,
+      "shares": 2000
+     },
+     "month": 2,
+     "orders": 5,
+     "outcome": "pending",
+     "rivals": [
+      {
+       "book_value": 988727,
+       "cash": 354324,
+       "chairman": "Isambard Kingdom Brunel",
+       "company": "Cardiff & Newton Railway",
+       "debt": 0,
+       "loads": 0,
+       "miles": 109,
+       "revenue": 0,
+       "share_price": 49,
+       "stations": 2,
+       "trains": 2,
+       "wound_up": null
+      }
+     ],
+     "state_sha256": "c4d10e736ac1cc06511ab5eadb0f515c1c3cd5e1c27843e1691c2a0241db04f8",
+     "tick": 60
+    },
+    {
+     "date": "April 1829",
+     "money": {
+      "cash": -7393,
+      "credit_rating": 6,
+      "debt": 0.0,
+      "net_worth": 102607,
+      "share_price": 55,
+      "shares": 2000
+     },
+     "month": 3,
+     "orders": 5,
+     "outcome": "pending",
+     "rivals": [
+      {
+       "book_value": 983779,
+       "cash": 349376,
+       "chairman": "Isambard Kingdom Brunel",
+       "company": "Cardiff & Newton Railway",
+       "debt": 0,
+       "loads": 0,
+       "miles": 109,
+       "revenue": 0,
+       "share_price": 49,
+       "stations": 2,
+       "trains": 2,
+       "wound_up": null
+      }
+     ],
+     "state_sha256": "10fc2c9269e801dcea56f11cc9e6edf6295dff3b2bb068f8602a7a414202105a",
+     "tick": 90
+    }
+   ],
+   "one_step_equals_monthly": true,
+   "orders": [
+    {
+     "date": "January 1829",
+     "money": {
+      "cash": -10000,
+      "credit_rating": 6,
+      "debt": 0.0,
+      "net_worth": 100000,
+      "share_price": 55,
+      "shares": 2000
+     },
+     "month": 0,
+     "orders": 0,
+     "outcome": "pending",
+     "rivals": [],
+     "state_sha256": "eeb0b9f934cad23c1ade7d5d69836fb82c5585c78c4606944df9a7b4263f938b",
+     "tick": 0
+    },
+    {
+     "date": "January 1829",
+     "money": {
+      "cash": -10000,
+      "credit_rating": 6,
+      "debt": 0.0,
+      "net_worth": 100000,
+      "share_price": 55,
+      "shares": 2000
+     },
+     "month": 0,
+     "orders": 1,
+     "outcome": "pending",
+     "rivals": [],
+     "state_sha256": "4f63c7318e041c1e2b1b400d1aee2dcf8fbac19ab32a8273bbd55c43eaa56792",
+     "tick": 0
+    },
+    {
+     "date": "January 1829",
+     "money": {
+      "cash": -10000,
+      "credit_rating": 6,
+      "debt": 0.0,
+      "net_worth": 100000,
+      "share_price": 55,
+      "shares": 2000
+     },
+     "month": 0,
+     "orders": 2,
+     "outcome": "pending",
+     "rivals": [],
+     "state_sha256": "10cf8cfc414f0e824832c68d16ca1a744c4dc327f584b3e879b089bda0f8fe74",
+     "tick": 0
+    },
+    {
+     "date": "January 1829",
+     "money": {
+      "cash": -10000,
+      "credit_rating": 6,
+      "debt": 0.0,
+      "net_worth": 100000,
+      "share_price": 55,
+      "shares": 2000
+     },
+     "month": 0,
+     "orders": 3,
+     "outcome": "pending",
+     "rivals": [],
+     "state_sha256": "ea64edf6e673d0b87d8feaea7e23f5e9b7cdb01198b8ab0d2279006abeefaee4",
+     "tick": 0
+    },
+    {
+     "date": "January 1829",
+     "money": {
+      "cash": -10000,
+      "credit_rating": 6,
+      "debt": 0.0,
+      "net_worth": 100000,
+      "share_price": 55,
+      "shares": 2000
+     },
+     "month": 0,
+     "orders": 4,
+     "outcome": "pending",
+     "rivals": [],
+     "state_sha256": "a2acda8066ea013bd52a4ebdc4b334ce39a2f5858cfe0510463b4d20652357e8",
+     "tick": 0
+    },
+    {
+     "date": "January 1829",
+     "money": {
+      "cash": -10000,
+      "credit_rating": 6,
+      "debt": 0.0,
+      "net_worth": 100000,
+      "share_price": 55,
+      "shares": 2000
+     },
+     "month": 0,
+     "orders": 5,
+     "outcome": "pending",
+     "rivals": [],
+     "state_sha256": "21653b2474d2b78f7b35636509b0040baba877df857203a6aad26e6d151a805a",
+     "tick": 0
+    }
+   ],
+   "resumed_equals_played": true,
+   "seed": 7
+  }
+ ],
+ "legacy_session": {
+  "checkpoint_sha256": "d1ab1ce936ba9abc9195b8ab6d0bf795a5c37d77e34fa5c1d3df98e61abed39e",
+  "fixture": "tools/fixtures/session-v0.11.0",
+  "log_sha256": "781abc106de496a91820c64f96dfa1c67dd4fb210bf1a06c9abca48ecd6aa384",
+  "resumed": {
+   "date": "March 1840",
+   "month": 2,
+   "orders": 5,
+   "outcome": "gold in January 1840",
+   "state_sha256": "a156c7a06c02d88a55cc616d2a9eb9293ac6cda3201f6e049b997e0816765243",
+   "tick": 60
+  },
+  "two_months_on": {
+   "date": "May 1840",
+   "month": 4,
+   "orders": 5,
+   "outcome": "gold in January 1840",
+   "state_sha256": "556b1785c69ac9c1e0ab77a16d92221a5bcbfeb3511096d6b70ae01293ca65dd",
+   "tick": 120
+  }
+ },
+ "maps": {
+  "command": "rt3ctl map list --json",
+  "total": {
+   "current": 40,
+   "legacy": 3,
+   "maps": 43
+  },
+  "versions": {
+   "9609 legacy": 2,
+   "9610 legacy": 1,
+   "9701 current": 40
+  }
+ },
+ "order_pair": {
+  "orders": [
+   "init",
+   "build-track",
+   "buy-train",
+   "assign-schedule"
+  ],
+  "replayed_equals_played": true,
+  "state_sha256": [
+   "893c68e736d300f1161e43c12ce8ddd05f9c358f9217a4db04d76cfa0f07989a",
+   "2d26ece38569203f5647514104497dbc0138169ce9dafa73dd3ef44437015c2d",
+   "309ade08b6821c4f77ccfae9a3a579d02acb32b9645611662046a98572679d00",
+   "2812712de17e02b8108012f70895f52cc5ac24bf9ff15591a880799d8274514d"
+  ]
+ },
+ "producer": "tools/profile-baseline.py",
+ "profile": "vanilla-105, implicit: no profile was named",
+ "refused_versions": [
+  {
+   "command": "save inspect",
+   "exit": 1,
+   "message": "rt3ctl: v9801.gms: not a supported version-9701 save with all proven sections",
+   "version": 9801
+  },
+  {
+   "command": "sim inspect",
+   "exit": 1,
+   "message": "rt3ctl: Synthetic.gmp: not a supported version-9701 map: unsupported .gmp version 9801",
+   "version": 9801
+  },
+  {
+   "command": "save inspect",
+   "exit": 1,
+   "message": "rt3ctl: v9901.gms: not a supported version-9701 save with all proven sections",
+   "version": 9901
+  },
+  {
+   "command": "sim inspect",
+   "exit": 1,
+   "message": "rt3ctl: Synthetic.gmp: not a supported version-9701 map: unsupported .gmp version 9901",
+   "version": 9901
+  }
+ ],
+ "runs": {
+  "sim freight British Isles --months 2 --json": {
+   "stdout_sha256": "051eb89e3d0ac9291c8b1356051b6d349d11e26ff22c93a9bdf320f622edb9f4"
+  },
+  "sim run British Isles --months 3": {
+   "cargo": [
+    {
+     "name": "Alcohol",
+     "price": 100136.08,
+     "stock": 9909.28
+    },
+    {
+     "name": "Aluminum",
+     "price": 85068.16,
+     "stock": 9919.81
+    },
+    {
+     "name": "Ammunition",
+     "price": 160220.11,
+     "stock": 9908.29
+    },
+    {
+     "name": "Automobiles",
+     "price": 200312.1,
+     "stock": 9921.97
+    },
+    {
+     "name": "Bauxite",
+     "price": 30022.04,
+     "stock": 9926.54
+    },
+    {
+     "name": "Livestock",
+     "price": 90349.73,
+     "stock": 9913.65
+    },
+    {
+     "name": "Cheese",
+     "price": 235544.33,
+     "stock": 9922.79
+    },
+    {
+     "name": "Chemicals",
+     "price": 30022.82,
+     "stock": 9923.93
+    },
+    {
+     "name": "Coal",
+     "price": 30026.35,
+     "stock": 9912.17
+    },
+    {
+     "name": "Coffee",
+     "price": 45057.19,
+     "stock": 9915.27
+    },
+    {
+     "name": "Corn",
+     "price": 25039.81,
+     "stock": 9920.39
+    },
+    {
+     "name": "Cotton",
+     "price": 30041.14,
+     "stock": 9908.58
+    },
+    {
+     "name": "Milk",
+     "price": 110513.34,
+     "stock": 9915.15
+    },
+    {
+     "name": "Diesel",
+     "price": 100084.32,
+     "stock": 9915.68
+    },
+    {
+     "name": "Fertilizer",
+     "price": 80096.18,
+     "stock": 9919.85
+    },
+    {
+     "name": "Meat",
+     "price": 195471.69,
+     "stock": 9919.37
+    },
+    {
+     "name": "Furniture",
+     "price": 220213.83,
+     "stock": 9902.8
+    },
+    {
+     "name": "Goods",
+     "price": 170116.23,
+     "stock": 9931.63
+    },
+    {
+     "name": "Iron",
+     "price": 30027.07,
+     "stock": 9909.77
+    },
+    {
+     "name": "Logs",
+     "price": 30036.57,
+     "stock": 9918.74
+    },
+    {
+     "name": "Lumber",
+     "price": 85067.1,
+     "stock": 9921.06
+    },
+    {
+     "name": "Mail",
+     "price": 80063.19,
+     "stock": 9921.01
+    },
+    {
+     "name": "Oil",
+     "price": 40032.19,
+     "stock": 9919.53
+    },
+    {
+     "name": "Paper",
+     "price": 85067.94,
+     "stock": 9920.07
+    },
+    {
+     "name": "Passengers",
+     "price": 85062.18,
+     "stock": 9926.85
+    },
+    {
+     "name": "Plastic",
+     "price": 85074.94,
+     "stock": 9911.84
+    },
+    {
+     "name": "Produce",
+     "price": 45177.55,
+     "stock": 9912.32
+    },
+    {
+     "name": "Pulpwood",
+     "price": 30036.12,
+     "stock": 9919.73
+    },
+    {
+     "name": "Waste",
+     "price": 40119.22,
+     "stock": 9914.84
+    },
+    {
+     "name": "Rice",
+     "price": 30032.68,
+     "stock": 9927.37
+    },
+    {
+     "name": "Rubber",
+     "price": 30026.6,
+     "stock": 9911.33
+    },
+    {
+     "name": "Troops",
+     "price": 50044.94,
+     "stock": 9910.12
+    },
+    {
+     "name": "Steel",
+     "price": 85064.45,
+     "stock": 9924.17
+    },
+    {
+     "name": "Sugar",
+     "price": 35041.48,
+     "stock": 9921.0
+    },
+    {
+     "name": "Clothing",
+     "price": 95158.65,
+     "stock": 9916.5
+    },
+    {
+     "name": "Tires",
+     "price": 85071.19,
+     "stock": 9916.25
+    },
+    {
+     "name": "Uranium",
+     "price": 200305.38,
+     "stock": 9923.66
+    },
+    {
+     "name": "Wool",
+     "price": 30026.94,
+     "stock": 9910.18
+    },
+    {
+     "name": "Grain",
+     "price": 30054.31,
+     "stock": 9909.49
+    },
+    {
+     "name": "Weapons",
+     "price": 235291.65,
+     "stock": 9917.26
+    },
+    {
+     "name": "Toys",
+     "price": 175242.53,
+     "stock": 9930.7
+    }
+   ],
+   "month": 1
+  }
+ },
+ "save_backed": [
+  {
+   "case": "save admission and the monthly digests of a boot from it",
+   "check": "make evidence-check, against docs/evidence/save-entry-v1.json",
+   "needs": "RT3_TRACK_SAVE",
+   "status": "not-run"
+  },
+  {
+   "case": "a session from a save: orders, checkpoint, resume",
+   "check": "cargo test -p rt3ctl --test sim_session --test boot",
+   "needs": "RT3_TRACK_SAVE",
+   "status": "not-run"
+  },
+  {
+   "case": "a company run and the observer over a save's track",
+   "check": "cargo test -p rt3ctl --test sim_company --test observe",
+   "needs": "RT3_TRACK_SAVE",
+   "status": "not-run"
+  }
+ ],
+ "schema": "profile-baseline/v1"
+}

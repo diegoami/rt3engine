@@ -1,0 +1,72 @@
+# The 1.05 baseline of the profile plan, version 1 (#451)
+
+What this engine answers on the vanilla installation **before** any profile
+work, so that each change of the compatibility plan
+([#450](https://github.com/diegoami/rt3engine/issues/450)) can show that 1.05
+did not move. **Claim level: this program's own repeatability.** Nothing here
+compares with the original game.
+
+```sh
+export RT3_HOME=...            # the vanilla root
+make baseline-check            # builds rt3ctl in release, then compares
+python3 tools/profile-baseline.py --out docs/evidence/profile-baseline-105-v1.json
+```
+
+Artifact: [profile-baseline-105-v1.json](profile-baseline-105-v1.json). It is
+two to five minutes over the WSL mount, nearly all of it reading, so it is a
+target of its own and no part of `make test`. Without `RT3_HOME` it skips and
+says that this is no pass. The tool's own tests run in
+`make research-tools-test`, with a stub for the program.
+
+**Regenerating it is a decision, never a repair**: see *Changing a digest* in
+[compatibility-profiles.md](../compatibility-profiles.md).
+
+## Versions
+
+| | |
+| --- | --- |
+| Engine | `main` at `ec48b70`, no Rust file changed since; release build, rustc 1.98.1 |
+| Installation | the vanilla root, `RT3.exe` `accb099b…` |
+| Formats | checkpoint 1, session 5, log 1, order state 1 |
+| Profile | none named: the unqualified run is what is frozen |
+
+## What is held
+
+| Case | Frozen |
+| --- | --- |
+| Map admission | 43 maps: 40 of version 9701 read; 2 of 9609 and 1 of 9610 listed as legacy |
+| Refused versions | synthetic 9801 and 9901 files, as a save and as a map: refused, with the message |
+| Catalogue | 41 cargoes, 190 building types, 67 behaviours, 66 locomotives, 145 car types; the whole listing's digest |
+| Economy | `sim run` (3 months) and `sim freight` (2 months) on *British Isles* |
+| *Go West!* | a sandbox: two stations, the found route, a train, its schedule; the state after each order and at three month ends |
+| *British Isles* | the same with costs, the map's freight and a rival company; money and the rival's books at each month end |
+| Resume | a moved copy of each pair resumes to the played state |
+| Replay | the same orders give the same states again, and one step of 90 ticks the state of three of 30; the older order pair replays to its digest |
+| A legacy game | kept by release v0.11.0 (`f032621`): resumes to its digest, and two months on to `556b1785…`, which is what v0.11.0 itself makes of them |
+
+The legacy game is `tools/fixtures/session-v0.11.0/`, written by `rt3ctl`
+built from that tag. It holds orders, digests and the map's name: no original
+bytes and no path of a machine. Its checkpoint has no freight, money or rival
+rules, as *Go West!* games of that release have none. Older rule sets on other
+maps are held by the tests `playthrough_eastern_canada` and
+`playthrough_go_west`, which need `RT3_HOME`.
+
+## What did not run
+
+The populated private save (`RT3_TRACK_SAVE`) is not on this machine. These
+are **not run**, and the artifact says so with `complete: false`:
+
+| Case | Where it is checked, with the save |
+| --- | --- |
+| Save admission; the monthly digests of a boot from it | `make evidence-check`, against [save-entry-v1.json](save-entry-v1.json) |
+| A session from a save: orders, checkpoint, resume | `cargo test -p rt3ctl --test sim_session --test boot` |
+| A company run and the observer over a save's track | `cargo test -p rt3ctl --test sim_company --test observe` |
+
+`save-entry-v1.json` was recorded with that save on an earlier day, last
+changed 2026-12-15. It is the baseline for its case, but nobody has
+reproduced it at the revision above. #451 stays open for these three.
+
+**Left out on purpose:** the installation's file totals. They count files
+beside the game as well, and
+[#460](https://github.com/diegoami/rt3engine/issues/460) is changing what is
+counted. No result above depends on them.

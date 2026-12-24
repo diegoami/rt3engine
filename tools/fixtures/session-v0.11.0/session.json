@@ -1,0 +1,25 @@
+{
+  "boot": {
+    "bridges": 1,
+    "map": "Go West!",
+    "map_sha256": "e57bfa7a6c412761f5ec09c6456afcca7387a4e4257fe8293510e6fa3acb4f70",
+    "months": 120,
+    "rules": 4,
+    "saved_consist": false,
+    "saved_route": false,
+    "seed": 7,
+    "stations": []
+  },
+  "finished": false,
+  "format": "rt3ctl-session-checkpoint",
+  "horizon_months": 120,
+  "log": "orders.jsonl",
+  "log_sha256": "781abc106de496a91820c64f96dfa1c67dd4fb210bf1a06c9abca48ecd6aa384",
+  "month": 2,
+  "orders": 5,
+  "session_id": "80fee34d245f395925a050b4d5f5041dfc25a788848712f76d850dbed6dbf8d8",
+  "session_version": 5,
+  "state_sha256": "a156c7a06c02d88a55cc616d2a9eb9293ac6cda3201f6e049b997e0816765243",
+  "tick": 60,
+  "version": 1
+}
