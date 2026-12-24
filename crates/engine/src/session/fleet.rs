@@ -12,9 +12,9 @@
 //! under the trains in place of pieces.
 
 use std::cell::{OnceCell, RefCell};
-use std::collections::{HashMap, HashSet};
 
 use super::pull::{Pulled, Rule};
+use super::quick::{HashMap, HashSet};
 use super::*;
 use crate::pull::Haul;
 use crate::rng::SplitMix64;
@@ -452,11 +452,17 @@ fn spans(path: &Path, from: f64, to: f64, double: &Double) -> Vec<Span> {
     found
 }
 
+impl Span {
+    fn touches(&self, other: &Span) -> bool {
+        self.ends == other.ends
+            && self.rails == other.rails
+            && self.from < other.to
+            && other.from < self.to
+    }
+}
+
 fn touch(a: &[Span], b: &[Span]) -> bool {
-    a.iter().any(|a| {
-        b.iter()
-            .any(|b| a.ends == b.ends && a.rails == b.rails && a.from < b.to && b.from < a.to)
-    })
+    a.iter().any(|a| b.iter().any(|b| a.touches(b)))
 }
 
 impl Owned {
@@ -537,7 +543,7 @@ impl Fleet {
         Fleet {
             version,
             trains: Vec::new(),
-            double: Double::new(),
+            double: Double::default(),
         }
     }
 
@@ -725,7 +731,21 @@ impl Fleet {
                 })
             })
             .collect();
-        let near = |a: usize| (0..reach.len()).any(|b| a != b && touch(&reach[a], &reach[b]));
+        // Who is on each stretch, so that only those are compared.
+        let mut on: HashMap<[Key; 2], Vec<(usize, &Span)>> = HashMap::default();
+        for (train, spans) in reach.iter().enumerate() {
+            for span in spans {
+                on.entry(span.ends).or_default().push((train, span));
+            }
+        }
+        let near = |a: usize| {
+            let mut spans = reach[a].iter();
+            spans.any(|span| {
+                on[&span.ends]
+                    .iter()
+                    .any(|(b, other)| a != *b && span.touches(other))
+            })
+        };
         let mut running: Vec<usize> = (0..reach.len()).filter(|train| near(*train)).collect();
         if running.is_empty() {
             return halts;
@@ -865,8 +885,8 @@ struct Ground {
 impl Ground {
     fn of(rails: &Rails) -> Ground {
         let chains = rails.chains();
-        let mut at = HashMap::new();
-        let mut next = HashSet::new();
+        let mut at = HashMap::default();
+        let mut next = HashSet::default();
         for (chain, found) in chains.iter().enumerate() {
             for (index, (_, [x, z])) in found.points.iter().enumerate() {
                 at.entry(key(&[*x, *z, 0.0])).or_insert((chain, index));
@@ -1322,7 +1342,7 @@ impl Session {
     }
 
     fn wire_over(&self, way: &Path) -> bool {
-        let mut wired: HashSet<[Key; 2]> = HashSet::new();
+        let mut wired: HashSet<[Key; 2]> = HashSet::default();
         for path in 0..self.network.standing_lines().map_or(0, |lines| lines.len()) {
             let pieces = self.network.standing_pieces(path).unwrap_or_default();
             let points = &self.network.paths()[path];
@@ -1703,7 +1723,7 @@ impl Session {
         if self.fleet.is_none() {
             return;
         }
-        let mut double = Double::new();
+        let mut double = Double::default();
         if self.network.has_double() {
             for path in 0..self.network.paths().len() {
                 let two = self.network.double_track(path);

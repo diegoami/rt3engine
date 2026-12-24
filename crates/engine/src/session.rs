@@ -54,6 +54,7 @@ mod fleet;
 mod industry;
 mod money;
 mod pull;
+mod quick;
 mod rivals;
 mod standing;
 mod takedown;
