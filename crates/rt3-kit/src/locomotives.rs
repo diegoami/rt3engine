@@ -63,6 +63,7 @@ fn u32_at(bytes: &[u8], at: usize) -> Option<u32> {
 /// Reads what a version-9701 map says of its locomotives; `None` when the record
 /// or the list is not where it should be.
 pub fn read(bytes: &[u8]) -> Option<Allowed> {
+    crate::formats::meaning(bytes)?;
     if u32_at(bytes, SCENARIO_TAG_AT)? != SCENARIO_TAG {
         return None;
     }

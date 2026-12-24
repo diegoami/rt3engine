@@ -12,6 +12,7 @@
 //! | `typed` | `CargoTypes/*.cty`, `BuildingTypes/*.bty`+`.bca`, `EngineTypes/*.car`+`.lco`, `TreeTypes.txt`, `AirplaneTypes.txt` | milestone 2 |
 //! | `config` | `Data/Configuration/*.cfg` | milestone 2 |
 //! | `catalogue` | the typed records of one installation, read together and checked against each other | #453 |
+//! | `formats` | which versions of maps and saves are read, and how far | #454 |
 //! | `language` | `Data/Language/RT3.lng` | milestone 2 |
 //! | `map` | `maps/*.gmp`, `Data/GrayscaleMaps/*.TGA` | milestone 3 |
 //! | `cities` | city collections and raw labels in `maps/*.gmp` | milestone 3b |
@@ -51,6 +52,7 @@ pub mod dds;
 pub mod events;
 pub mod express;
 pub mod fixed;
+pub mod formats;
 pub mod imb;
 pub mod install;
 pub mod locomotives;

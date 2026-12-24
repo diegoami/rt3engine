@@ -41,6 +41,7 @@ fn u32_at(bytes: &[u8], at: usize) -> Option<u32> {
 /// The groups of a version-9701 save, in the file's order; `None` where there is no
 /// such collection.
 pub fn read(bytes: &[u8]) -> Option<Vec<Group>> {
+    crate::formats::meaning(bytes)?;
     let tag = TAG.to_le_bytes();
     let tags = bytes.windows(4).enumerate().filter(|(_, at)| *at == tag);
     tags.map(|(at, _)| at + 4).find_map(|at| list(bytes, at))

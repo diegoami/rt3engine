@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use rt3_kit::fixed::FixedBlobRecord;
-use rt3_kit::save::{self, SaveGame};
+use rt3_kit::save::{self, Inventory, SaveGame};
 
 const MAX_DIFFERING_OFFSETS: usize = 16;
 
@@ -31,6 +31,15 @@ pub fn run(command: SaveDiff) -> ExitCode {
             return ExitCode::from(1);
         }
     };
+    // Two formats differ in more than what was played.
+    if left.version != right.version {
+        eprintln!(
+            "rt3ctl: the saves are of versions {} and {}: only two of one version are compared",
+            left.version, right.version
+        );
+        return ExitCode::from(1);
+    }
+    let (left, right) = (left.save, right.save);
     let left_name = file_name(&command.left);
     let right_name = file_name(&command.right);
     if let Err(detail) = validate_actor_counts(&left, &right) {
@@ -64,15 +73,11 @@ pub fn run(command: SaveDiff) -> ExitCode {
     }
 }
 
-fn read_save(path: &Path) -> Result<SaveGame, String> {
+fn read_save(path: &Path) -> Result<Inventory, String> {
     let bytes =
         fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-    save::from_bytes(&bytes).ok_or_else(|| {
-        format!(
-            "{}: not a supported version-9701 save with all proven sections",
-            path.display()
-        )
-    })
+    save::inventory(&bytes)
+        .map_err(|why| format!("{}: {}", path.display(), crate::save_cmd::refusal(why)))
 }
 
 fn file_name(path: &Path) -> &str {
@@ -313,8 +318,8 @@ mod tests {
             eprintln!("controlled save pair unset; skipping differential check");
             return;
         };
-        let left = read_save(&left).unwrap();
-        let right = read_save(&right).unwrap();
+        let left = read_save(&left).unwrap().save;
+        let right = read_save(&right).unwrap().save;
         let json = render_diff_json(&left, "first.gms", &right, "second.gms").unwrap();
         assert!(json.contains("\"file_bytes_delta\": 30604"));
         assert!(json.contains("\"equal\": true"));
@@ -332,8 +337,8 @@ mod tests {
             eprintln!("RT3_CONTROL_SAVE unset; skipping unequal-count check");
             return;
         };
-        let left = read_save(&path).unwrap();
-        let mut right = read_save(&path).unwrap();
+        let left = read_save(&path).unwrap().save;
+        let mut right = read_save(&path).unwrap().save;
         right.companies.records.pop();
         assert_eq!(
             validate_actor_counts(&left, &right),

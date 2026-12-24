@@ -61,6 +61,7 @@ impl<'a> Reader<'a> {
 /// Reads the trees behind `grid`'s heights and the cell state; `None` when they
 /// do not read.
 pub fn read(bytes: &[u8], grid: &HeightGrid) -> Option<Trees> {
+    crate::formats::meaning(bytes)?;
     let (rows, cols) = (grid.rows, grid.cols);
     let cells = rows.checked_add(1)?.checked_mul(cols.checked_add(1)?)?;
     // The heights, two arrays of a byte with their tags, and the state words.

@@ -55,7 +55,8 @@ pub struct ScenarioTrade {
     /// How densely towns and regions are built up, 1 by default.
     pub density: f32,
     pub trades: Vec<Trade>,
-    /// Every industry by behaviour name and whether the scenario has it.
+    /// Every industry by behaviour name and whether the scenario has it. In a
+    /// file of version 9901 the buildings that are no industry are here too.
     pub industries: Vec<(String, bool)>,
     /// Companies may not build new industries.
     pub bars_building: bool,
@@ -87,6 +88,7 @@ fn text(field: &[u8]) -> Option<String> {
 /// Whether the scenario limits how much track a company lays. `None` for a map or a save
 /// of another version.
 pub fn limits_track(bytes: &[u8]) -> Option<bool> {
+    crate::formats::meaning(bytes)?;
     scenario_payload(bytes)?;
     let object = &bytes[SCENARIO_FRAME_AT..];
     Some(u32_at(object, LIMITS_TRACK_AT)? != 0)
@@ -95,6 +97,7 @@ pub fn limits_track(bytes: &[u8]) -> Option<bool> {
 /// Reads the scenario's trade from a map or a save of version 9701, or `None`
 /// when any part of it does not have the shape described above.
 pub fn read(bytes: &[u8]) -> Option<ScenarioTrade> {
+    crate::formats::meaning(bytes)?;
     scenario_payload(bytes)?;
     let object = &bytes[SCENARIO_FRAME_AT..];
     let economy = usize::try_from(u32_at(object, ECONOMY_AT)?).ok()?;
@@ -135,9 +138,26 @@ pub fn read(bytes: &[u8]) -> Option<ScenarioTrade> {
     })
 }
 
+/// The building types a map or a save lists, of any version that has the list,
+/// as [`ScenarioTrade::industries`] has them.
+pub fn listed(bytes: &[u8]) -> Option<Vec<(String, bool)>> {
+    industries(bytes)
+}
+
 /// The collection of industry names, each with a word that is 1 when the
 /// scenario has it.
 fn industries(bytes: &[u8]) -> Option<Vec<(String, bool)>> {
+    let (start, end) = industry_list(bytes)?;
+    bytes[start..end]
+        .as_chunks::<ENTRY_BYTES>()
+        .0
+        .iter()
+        .map(|entry| Some((text(&entry[..NAME_BYTES])?, u32_at(entry, NAME_BYTES)? != 0)))
+        .collect()
+}
+
+/// Where the entries of that collection begin and end. A tag follows them.
+pub(crate) fn industry_list(bytes: &[u8]) -> Option<(usize, usize)> {
     let mut head = [0; 20];
     for (word, value) in
         head.as_chunks_mut::<4>()
@@ -156,16 +176,7 @@ fn industries(bytes: &[u8]) -> Option<Vec<(String, bool)>> {
     }
     let first = header + HEADER_BYTES + (capacity + 8) / 8;
     let end = first + active * ENTRY_BYTES;
-    let entries = bytes.get(first..end)?;
-    if u32_at(bytes, end)? != EVENTS {
-        return None;
-    }
-    entries
-        .as_chunks::<ENTRY_BYTES>()
-        .0
-        .iter()
-        .map(|entry| Some((text(&entry[..NAME_BYTES])?, u32_at(entry, NAME_BYTES)? != 0)))
-        .collect()
+    (u32_at(bytes, end)? == EVENTS).then_some((first, end))
 }
 
 /// The id of the town or region each coarse cell of 4 × 4 terrain cells
@@ -248,6 +259,13 @@ mod tests {
         assert!(!trade.has_industry("Brewery") && !trade.has_industry("Oil Well"));
 
         assert_eq!(read(&bytes[..bytes.len() - 1]), None, "no closing tag");
+        // Of a version whose numbers are not known only the list is read.
+        for version in [9801u32, 9901] {
+            let mut other = bytes.clone();
+            put(&mut other, 0, &version.to_le_bytes());
+            assert_eq!((read(&other), limits_track(&other)), (None, None));
+            assert_eq!(listed(&other).map(|list| list.len()), Some(2));
+        }
         let mut wrong = bytes;
         put(
             &mut wrong,

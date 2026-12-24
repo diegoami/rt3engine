@@ -123,6 +123,7 @@ impl Territory {
 
 /// Reads every territory record of a map or save, unpainted ones included.
 pub fn read(bytes: &[u8]) -> Option<Vec<Territory>> {
+    crate::formats::meaning(bytes)?;
     let collection = crate::sparse::read(
         bytes,
         Spec {
@@ -194,6 +195,7 @@ impl TerritoryMap {
 /// Reads the per-cell map, found by the nine size words and the tags around
 /// it.
 pub fn read_map(bytes: &[u8]) -> Option<TerritoryMap> {
+    crate::formats::meaning(bytes)?;
     let mut pair = [0; 8];
     pair[..4].copy_from_slice(&0x2ee3u32.to_le_bytes());
     pair[4..].copy_from_slice(&0x2ef4u32.to_le_bytes());
