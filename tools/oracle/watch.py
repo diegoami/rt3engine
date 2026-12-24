@@ -139,13 +139,14 @@ def find_records(memory, spans, company, player):
     return found
 
 
-def watch(memory, clock, random, places, until, limit, tick=time.perf_counter):
+def watch(memory, clock, random, places, until, limit, after=0, tick=time.perf_counter):
     """Samples until the minute counter reaches `until`; each change of anything
     is one entry `[gap in microseconds, values]`. `places` are (name, address)
-    of doubles. None when the time limit comes first."""
+    of doubles. None when the time limit comes first. With `after` it goes on for so
+    many seconds once the minute is reached: for a game that stops there by itself."""
     names = ["minutes", "random", *(name for name, _ in places)]
     start = before = tick()
-    entries, last = [], None
+    entries, last, reached = [], None, None
     while True:
         # The random state is read last: a change seen in the money with the old
         # state came before the next draw.
@@ -162,9 +163,11 @@ def watch(memory, clock, random, places, until, limit, tick=time.perf_counter):
             entries.append([round((now - before) * 1e6), *values])
             last = values
         before = now
-        if values[0] >= until:
+        if reached is None and values[0] >= until:
+            reached = now
+        if reached is not None and now - reached >= after:
             return {"names": names, "entries": entries, "seconds": round(now - start, 3)}
-        if now - start >= limit:
+        if reached is None and now - start >= limit:
             return None
 
 

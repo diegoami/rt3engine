@@ -43,7 +43,7 @@ import save_state
 
 SCHEMA = "original-replay/v1"
 QUICKSAVE = "Saved Games/Quicksave.gms"
-FAST, SLOW = 3, 1
+PASSING, FAST, SLOW = 5, 3, 1
 # What a run takes on the disk, measured: 1.9 GB of game and 1.3 GB of prefix, and some to spare.
 ROOM = 5 << 30
 
@@ -58,6 +58,15 @@ def boundaries(minutes, months):
     return [(first + n) * save_state.MONTH for n in range(months)]
 
 
+def over(number, end):
+    """Watching a month's turn. As a year begins the game opens its ledger and stands
+    until it is closed: the watch then ends a little after the turn, and the ledger's
+    red ribbon, at 182 414, closes it."""
+    if end // save_state.MONTH % 12:
+        return [f"watch month-{number} {day(end + save_state.DAY)} 60"]
+    return [f"watch month-{number} {day(end)} 60 3", f"shot ledger-{number}", "click 182 414", f"speed {SLOW}"]
+
+
 def stages(start, ends, watched=False, last=False):
     """The stage file: the save's own minute and the boundaries to stop at, or
     to watch as they pass."""
@@ -70,13 +79,13 @@ def stages(start, ends, watched=False, last=False):
              "observe start", *save, f"keep {QUICKSAVE} start", "shot start"]
     for number, end in enumerate(ends, 1):
         if last and number < len(ends):
-            lines += [f"# Month boundary {number}, passed", f"speed {FAST}", f"waitdate {day(end)} 180"]
+            lines += [f"# Month boundary {number}, passed", f"speed {PASSING}", f"waitdate {day(end)} 180"]
             continue
         if watched:
             lines += [f"# Month boundary {number}, watched", f"speed {FAST}",
                       f"waitdate {day(end - 2 * save_state.DAY)} 180", f"speed {SLOW}",
                       f"waitdate {day(end - save_state.DAY)} 60",
-                      f"watch month-{number} {day(end + save_state.DAY)} 60",
+                      *over(number, end),
                       f"cells month-{number} {day(end + 5 * save_state.DAY)} 90",
                       "speed 0", f"observe after-{number}", *save, f"keep {QUICKSAVE} after-{number}"]
             continue

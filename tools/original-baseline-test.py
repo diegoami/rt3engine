@@ -129,6 +129,12 @@ class Stages(unittest.TestCase):
         self.assertEqual([line for line in alone if line.startswith("watch ")], ["watch month-2 1829-03-02 60"])
         self.assertIn("waitdate 1829-02-01 180", alone)
 
+    def test_a_years_end_is_watched_until_the_ledger_opens_and_closed_by_its_ribbon(self):
+        lines = replay_save.stages(START, replay_save.boundaries(START, 12), watched=True, last=True)
+        at = lines.index("watch month-12 1830-01-01 60 3")
+        self.assertEqual(lines[at + 1:at + 5], ["shot ledger-12", "click 182 414", "speed 1", "cells month-12 1830-01-06 90"])
+        self.assertIn("speed 5", lines)
+
     def test_whom_to_watch(self):
         fields = {"players[0].company": 5, "players[0].id": 1, "players[0].name": "One", "companies[0].id": 4,
                   "companies[0].name": "Other", "companies[1].id": 5, "companies[1].name": "Own"}

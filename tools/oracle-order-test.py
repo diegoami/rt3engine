@@ -100,6 +100,11 @@ class Watching(unittest.TestCase):
         self.assertEqual([entry[1:] for entry in seen["entries"]], [[5, 1, 0.0], [6, 1, 0.0], [6, 2, 7.0], [9, 2, 7.0]])
         self.assertIsNone(watch.watch(Memory([(5, 1, 0.0)]), 1, 2, [("cash", 3)], 9, 0.01))
 
+    def test_a_watch_goes_on_after_its_minute_when_told(self):
+        frames = [(5, 1, 0.0), (9, 1, 0.0), (9, 2, 0.0)]
+        ends = [watch.watch(Memory(frames), 1, 2, [("cash", 3)], 9, 10, after, iter(range(100)).__next__)["entries"][-1][2] for after in (0, 3)]
+        self.assertEqual(ends, [1, 2])
+
     def test_a_record_is_known_by_its_number_and_its_name(self):
         data = bytearray(200_000)
         for at, number in ((100, 3), (50_000, 4)):

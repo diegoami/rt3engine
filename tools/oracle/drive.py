@@ -21,7 +21,7 @@ The stage file lists one action per line:
   speed <n>              (the game's speed, 0 paused to 5, set with its own keys and read back)
   waitdate <YYYY-MM-DD> [seconds]
                          (until the game's own clock has reached that day)
-  watch <tag> <YYYY-MM-DD> [seconds]
+  watch <tag> <YYYY-MM-DD> [seconds [seconds after]]
                          (until that day every change of the clock, the random state and the
                          money of the company and the player that config/watch.json names, as
                          fast as they can be read, to watch-<tag>.json among the run's saves)
@@ -230,7 +230,7 @@ def keep(name, tag):
 MAP_AT, GRID_AT, ACROSS_AT, DOWN_AT, TURNS_AT = 0x62c120, 0x2129, 0x2145, 0x2149, 0x62c150
 
 
-def watching(kind, tag, date, limit):
+def watching(kind, tag, date, limit, after=0):
     """`watch` and `cells`: what is seen until a date, written among the run's
     saves. Returns its number of entries."""
     running_state()                     # one game, a recorded executable, a scenario
@@ -249,7 +249,7 @@ def watching(kind, tag, date, limit):
                 raise Failed(f"watch: not one record each: { {name: len(places) for name, places in found.items()} }")
             places = [(name, found["company"][0] + at) for name, at in watch.COMPANY.items()]
             places += [(name, found["player"][0] + at) for name, at in watch.PLAYER.items()]
-            seen = watch.watch(memory, clock, random, places, until, limit)
+            seen = watch.watch(memory, clock, random, places, until, limit, after)
         else:
             grid = word(MAP_AT)
             cells = word(grid + ACROSS_AT) * word(grid + DOWN_AT)
@@ -682,7 +682,8 @@ def run_actions(lines):
                                  + (f"it is {save_state.date_of(now['minutes'])}" if now else "no scenario runs"))
                 print(f"{args[0]} reached: {save_state.date_of(state['minutes'])}", flush=True)
             elif cmd in ("watch", "cells"):
-                count = watching(cmd, args[0], args[1], float(args[2]) if len(args) > 2 else 300)
+                count = watching(cmd, args[0], args[1], float(args[2]) if len(args) > 2 else 300,
+                                 float(args[3]) if len(args) > 3 else 0)
                 print(f"{cmd} {args[0]}: {count} entries until {args[1]}", flush=True)
             elif cmd == "keep":
                 tag = args[-1]
