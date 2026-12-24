@@ -352,6 +352,13 @@ if [ -n "${RT3_HOME_105:-}" ] && [ -n "${RT3_HOME_106:-}" ]; then
 else
     echo "RT3_HOME_105 or RT3_HOME_106 unset; skipping community-106-exe-diff-$mode"
 fi
+# How far the original agrees with itself (#437), from two runs' private saves.
+if [ -n "$RT3_CONTROL_SAVE_105" ] && [ -n "${RT3_BASELINE_RUNS:-}" ]; then
+    produce docs/evidence/original-baseline-105-v1.json python3 tools/oracle/baseline.py \
+        "$RT3_CONTROL_SAVE_105" "$RT3_BASELINE_RUNS/a/vanilla-105" "$RT3_BASELINE_RUNS/b/vanilla-105" || status=$?
+else
+    echo "RT3_CONTROL_SAVE_105 or RT3_BASELINE_RUNS unset; skipping original-baseline-$mode"
+fi
 if [ -n "${OPENRT3_REFERENCE:-}" ]; then
     produce docs/evidence/address-survey-v1.json python3 tools/address-survey.py \
         --revision 076f56a5 --reference "$OPENRT3_REFERENCE" \
