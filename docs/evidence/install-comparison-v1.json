@@ -35,8 +35,8 @@
    "equal_game_data": false,
    "identical": {
     "(root)": {
-     "bytes": 13240198,
-     "files": 22
+     "bytes": 4362844,
+     "files": 18
     },
     "Data": {
      "bytes": 927576258,
@@ -61,10 +61,6 @@
     "_Extras": {
      "bytes": 291822753,
      "files": 35
-    },
-    "drive-download-20261222T164132Z-1-001": {
-     "bytes": 8877059,
-     "files": 3
     },
     "maps": {
      "bytes": 524571988,
@@ -451,8 +447,8 @@
    "equal_game_data": false,
    "identical": {
     "(root)": {
-     "bytes": 13240198,
-     "files": 22
+     "bytes": 4362844,
+     "files": 18
     },
     "Data": {
      "bytes": 927325278,
@@ -477,10 +473,6 @@
     "_Extras": {
      "bytes": 291822753,
      "files": 35
-    },
-    "drive-download-20261222T164132Z-1-001": {
-     "bytes": 8877059,
-     "files": 3
     },
     "maps": {
      "bytes": 524571988,
@@ -2196,8 +2188,8 @@
    "equal_game_data": false,
    "identical": {
     "(root)": {
-     "bytes": 17942589,
-     "files": 25
+     "bytes": 9065235,
+     "files": 21
     },
     "Data": {
      "bytes": 927491141,
@@ -2230,10 +2222,6 @@
     "backup": {
      "bytes": 225519,
      "files": 1
-    },
-    "drive-download-20261222T164132Z-1-001": {
-     "bytes": 8877059,
-     "files": 3
     },
     "maps": {
      "bytes": 524571988,
@@ -3607,20 +3595,12 @@
      "bytes": 524571988,
      "files": 41
     },
-    "project-tooling": {
-     "bytes": 17754118,
-     "files": 6
-    },
     "resource": {
      "bytes": 1200068890,
      "files": 1034
-    },
-    "user-generated": {
-     "bytes": 295,
-     "files": 1
     }
    },
-   "bytes": 2041189586,
+   "bytes": 2023435173,
    "executable": {
     "build": "vanilla-1.05",
     "bytes": 2330624,
@@ -3651,7 +3631,7 @@
      "product_version": "0.5.0.1"
     }
    },
-   "files": 1182,
+   "files": 1175,
    "label": "vanilla-105",
    "manifest_sha256": "ce6d8f80a4593e1073260b7b22d55afa16a344faa6abe819839d698d23901e8e",
    "present": true,
@@ -3679,20 +3659,12 @@
      "bytes": 3389792,
      "files": 12
     },
-    "project-tooling": {
-     "bytes": 17754118,
-     "files": 6
-    },
     "resource": {
      "bytes": 1200234753,
      "files": 1038
-    },
-    "user-generated": {
-     "bytes": 295,
-     "files": 1
     }
    },
-   "bytes": 2044745241,
+   "bytes": 2026990828,
    "executable": {
     "build": "community-1.06",
     "bytes": 2330624,
@@ -3723,7 +3695,7 @@
      "product_version": "0.6.0.1"
     }
    },
-   "files": 1198,
+   "files": 1191,
    "label": "community-106",
    "manifest_sha256": "4e3cca23f98ccb17528ec7549a3913102ad20a2de3e44533413b17870c5dc628",
    "present": true,
@@ -3751,20 +3723,12 @@
      "bytes": 8953339,
      "files": 99
     },
-    "project-tooling": {
-     "bytes": 17754118,
-     "files": 6
-    },
     "resource": {
      "bytes": 1250728270,
      "files": 1143
-    },
-    "user-generated": {
-     "bytes": 295,
-     "files": 1
     }
    },
-   "bytes": 2100803367,
+   "bytes": 2083048954,
    "executable": {
     "build": "community-1.06",
     "bytes": 2330624,
@@ -3795,7 +3759,7 @@
      "product_version": "0.6.0.1"
     }
    },
-   "files": 1390,
+   "files": 1383,
    "label": "community-106-full",
    "manifest_sha256": "a4249f36a66fe7c2ba7959b645972a48d46e876498e286ba6c1b3b7ffb7ac5da",
    "present": true,

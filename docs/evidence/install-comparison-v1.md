@@ -22,7 +22,7 @@ roots are read, never written. `RT3_HOME` names the vanilla root.
 
 | | `vanilla-105` (`RT3_HOME_105`, also `RT3_HOME`) | `community-106` (`RT3_HOME_106`) | `community-106-full` (`RT3_HOME_106_FULL`) |
 | --- | --- | --- | --- |
-| Files / bytes | 1,182 / 2,041,189,586 | 1,198 / 2,044,745,241 | 1,390 / 2,100,803,367 |
+| Files / bytes | 1,175 / 2,023,435,173 | 1,191 / 2,026,990,828 | 1,383 / 2,083,048,954 |
 | Game data (executable, configuration, map, resource) | 1,093 files | 1,097 files | 1,202 files |
 | `RT3.exe` SHA-256 | `accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2` | `1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6` | the same as `community-106` |
 | `RT3.exe` size | 2,330,624 | 2,330,624 | 2,330,624 |
@@ -31,15 +31,15 @@ roots are read, never written. `RT3_HOME` names the vanilla root.
 | Shipped maps | 41 | 41, identical | 41, identical |
 | Saves in `Saved Games` | none | none | none |
 
-Each root also holds six files of this project's own (`rt3ctl.exe`,
-`rt3play.exe`, `play.cmd` at its root and once more in a download folder):
-they are classed `project-tooling` and are not game data, as is the vendor's
-log `goglog.ini`, classed `user-generated`. The inventory
-[install-inventory-v1.json](install-inventory-v1.json) leaves both kinds out
-and counts the same 1,175 files of the vanilla root as this audit does
-([#460](https://github.com/diegoami/rt3engine/issues/460)); its two
-installer files, the shortcut and `unins000.dat`, encode where the game was
-installed, so they differ from an installation at another path.
+The owner's working roots at audit time also held six files of this
+project's own (`rt3ctl.exe`, `rt3play.exe`, `play.cmd` at the root and once
+more in a download folder) and the vendor's log `goglog.ini`. They are not
+game data and the clean archives restored from Drive leave them out, as the
+inventory [install-inventory-v1.json](install-inventory-v1.json) already
+does ([#460](https://github.com/diegoami/rt3engine/issues/460)); the counts
+above are the installation only. The inventory's two installer files, the
+shortcut and `unins000.dat`, encode where the game was installed, so they
+differ from an installation at another path (#463).
 
 The string fields of the version resource (`FileVersion` `1`,
 `ProductVersion` `0, 2, 0, 1`) are the same in all three and say nothing; the
