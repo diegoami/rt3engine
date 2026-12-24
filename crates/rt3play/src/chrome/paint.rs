@@ -62,10 +62,10 @@ const PANE_CORNER: [f64; 4] = [0.3994, 0.6967, 0.0, 0.0];
 
 /// How a control is drawn beside its picture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Look {
-    active: bool,
-    hovered: bool,
-    pressed: bool,
+pub(super) struct Look {
+    pub active: bool,
+    pub hovered: bool,
+    pub pressed: bool,
 }
 
 /// Mixes a rectangle of the frame toward a colour, by `share` of 256.
@@ -331,6 +331,17 @@ impl Chrome {
             self.draw_train_row(frame, id, r, look);
             return;
         }
+        if matches!(
+            placed.control,
+            Control::ShowTrains | Control::SortBy(_) | Control::SortValue(_) | Control::EveryTrain
+        ) {
+            self.draw_sort_row(frame, placed.control, r, look);
+            return;
+        }
+        if let Control::SortTrains(_) = placed.control {
+            self.draw_sort_button(frame, placed, look);
+            return;
+        }
         if let Control::PickIndustry(index) = placed.control {
             self.draw_industry_row(frame, index, r, look);
             return;
@@ -478,7 +489,7 @@ impl Chrome {
 
     /// A button of this client's own: the file menu's blank button with
     /// words on it, or a plain one.
-    fn button(&self, frame: &mut Frame, placed: &Placed, look: Look) {
+    pub(super) fn button(&self, frame: &mut Frame, placed: &Placed, look: Look) {
         let r = placed.rect;
         let (bag, down, up) = BLANK;
         let sunk = look.pressed || look.active;
@@ -773,7 +784,7 @@ impl Chrome {
     }
 
     /// A row of a list: its name over what there is to say of it.
-    fn draw_row(&self, frame: &mut Frame, r: Rect, look: Look, words: [String; 2]) {
+    pub(super) fn draw_row(&self, frame: &mut Frame, r: Rect, look: Look, words: [String; 2]) {
         if look.active {
             wash(frame, r, CHOSEN_EDGE, 50);
             edge(frame, r, CHOSEN_EDGE);
@@ -1116,6 +1127,9 @@ impl Chrome {
                 let name = self.sale(id).map_or(title, |one| &one.name);
                 return line(&format!("Rights in {name}"), words);
             }
+            if let Some((title, words)) = self.sort_help(control) {
+                return line(title, words);
+            }
             if let Control::AddStop(id) | Control::Station(id) = control {
                 return line(&self.railway.name(id), words);
             }
@@ -1173,7 +1187,10 @@ impl Chrome {
                 "Industry for sale",
                 "Each has a coin on the map. What you can pay comes first. Click a row to go there.",
             ),
-            Pane::Trains => return line("Your trains", "Click a row to look at that train."),
+            Pane::Trains => {
+                let (title, words) = self.trains_help();
+                return line(title, words);
+            }
             Pane::Companies => return line(
                 "Companies",
                 "Click a row to see what that company has, owes and earns.",

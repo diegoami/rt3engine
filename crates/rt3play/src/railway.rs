@@ -2,7 +2,7 @@
 //! the session's railway (U4, U5, P4, P6): read from the session each poll,
 //! with nothing of its own.
 
-use client_core::WorldPoint;
+use client_core::{roster, WorldPoint};
 use engine::carriage::CargoChoice;
 use engine::laying::{BridgeChoice, Tunnels};
 use engine::money::Deal;
@@ -28,7 +28,7 @@ pub struct StopView {
 }
 
 /// A train of the company's, as the list shows it.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct TrainView {
     pub id: usize,
     /// Its next stop, or what it is doing.
@@ -37,6 +37,8 @@ pub struct TrainView {
     pub earned: String,
     /// Whether the window is on it.
     pub shown: bool,
+    /// What the list can be narrowed and sorted by.
+    pub facts: roster::Train,
 }
 
 /// A company as the list shows it: the player's own, or another.
@@ -244,6 +246,8 @@ pub struct Railway {
     /// Whether the company can own several trains, and those it has.
     pub several: bool,
     pub trains: Vec<TrainView>,
+    /// The year of the game, for those bought in it.
+    pub year: Option<i32>,
     /// The train the window is on, what it stands in the books for, in a game
     /// with costs, and what it is made of.
     pub owned: Option<usize>,

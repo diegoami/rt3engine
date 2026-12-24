@@ -11,6 +11,7 @@
 
 pub mod input;
 pub mod messages;
+pub mod roster;
 pub mod scenario;
 pub mod scene;
 pub mod session_scene;
