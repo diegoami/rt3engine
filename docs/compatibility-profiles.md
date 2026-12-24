@@ -166,8 +166,8 @@ roots, read by nothing here). If either matters to the simulation the scheme
 becomes `v2`; `v1` is not redefined.
 
 The class of a file in the installation inventory is another question, owned
-by [#460](https://github.com/diegoami/rt3engine/issues/460) and
-`tools/install-audit.py`. The fingerprint names its few folders itself and
+by `rt3_kit::install` ([#460](https://github.com/diegoami/rt3engine/issues/460))
+and `tools/install-audit.py`. The fingerprint names its few folders itself and
 takes nothing from those classes.
 
 ## The session's identity
