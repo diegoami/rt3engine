@@ -142,6 +142,12 @@ What the scripted player reached beside them is in [scenario-plays-v1.md](scenar
 The Linux program was run on *Britain* at 800 × 600 with pointer events alone, 2026-12-24, by a script that is not kept: the clock ran into September 1840, the paper told of the first company and held the clock, and the list, the page and *Go there* led to its
 station and its line. The pictures were looked at by eye. There was no journey with checks. On Windows only the engine ran, under Wine, for the digests above.
 
+**Older saves open.** 32 pairs that the versions of 2026-12-23 and 2026-12-24 made in the real program, 15 of them by the Windows build under Wine 9, were opened with this version on Linux and under Wine: each came to one and the
+same digest on both, and those of the [automated proof](m10-play-acceptance.md#automated-proof-2026-12-23) to the ones recorded there. They are *Go West!* and *Eastern Canada*, without rivals.
+
+The journeys that have a plan were replayed too, and every check passed: *Eastern Canada* 69 of 69 on Linux and under Wine, *Go West!* 53 of 53 with costs on Linux and 43 of 43 as a sandbox under Wine.
+Private: `rt3drive:rt3engine/evidence/ui-rivals-building-2026-12-24-01/`.
+
 ## Checks and commands
 
 `crates/engine/src/builders.rs` (each rule and its numbers), `crates/engine/tests/rivals_building.rs` (an authored country: founding with money and price, the next line, bars, foreign land, water, the player's track, the limit, destruction, replay),
