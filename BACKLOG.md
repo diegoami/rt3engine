@@ -71,6 +71,9 @@ compensates for absent engine mechanics.
    one shipped scenario, *Go West!*; its claims are in
    [`docs/milestones.md`](docs/milestones.md), and the campaign breadth it
    moved out is milestone 10b.**
+   **Milestone 10 is released as `v0.11.0`** (review PR #322, AGREE round 4
+   by OpenAI Codex, GPT-6). Findings #418 and #422 are fixed on `main`
+   after the tag. The native Windows run remains open in #349.
 3. The prior-art survey [#3](https://github.com/diegoami/rt3engine/issues/3) is
    closed by the 2026-11-25 web/forum survey recorded in
    [`docs/prior-art.md`](docs/prior-art.md); new candidates are added there as
@@ -127,7 +130,7 @@ under separate scope after M10, independently of the cargo investigation.
 
 **Milestone 10 no longer waits for the owner's play**: by the owner's decision of 2026-12-23
 C9 is an [automated proof](docs/evidence/m10-play-acceptance.md#automated-proof-2026-12-23).
-What it waits for is its milestone review, which the owner starts. The steps below were
+Its milestone review ended in AGREE and it is released as `v0.11.0`. The steps below were
 taken by owner direction of 2026-12-23, to continue toward the milestones. They are proposed
 for 10b, which the owner has not opened, and **no release claim is made for them**. *Go
 West!* has the bridges and, by the owner's decision of 2026-12-23 (#388), its own rule for

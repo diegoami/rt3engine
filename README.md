@@ -45,7 +45,7 @@ from visible controls through construction, train operation, and save/load.
 | Headless simulation | Continue a bounded run from your own populated save (`rt3ctl sim boot`) | released (`v0.9.0`) |
 | Browser observer | Watch a run in your browser: map, train, cash, economy (`rt3ctl observe`) | released (`v0.8.0`) |
 | 2D window | Lay track, buy and dispatch a train, save and resume (`rt3play`) | released in `v0.10.0` ([milestone 9](docs/milestones.md)). Track laying uses the engine's declared model. |
-| Native 3D window | Start and play *Go West!* in development builds | Automated playthrough verified. The interface and hands-on acceptance are open. See the [UI target](docs/ui/README.md). |
+| Native 3D window | Start and play *Go West!* from the map to its medal (`rt3play`) | released in `v0.11.0` ([milestone 10](docs/milestones.md)). Verified by automated play on Linux and under Wine; not yet run on native Windows. The interface is still being developed: see the [UI target](docs/ui/README.md). |
 | Wider campaigns, MCP agent interface, enhanced play | | planned; see the [mission](docs/mission.md) and [milestones](docs/milestones.md) |
 
 ## Quick start
