@@ -28,6 +28,8 @@ Checks self-skip without `RT3_HOME` (CI).
 | `community-106-cited-patch-v1.json` | The 76 cited addresses that lie in functions the community patch changes | `tools/address-survey.py --patched` |
 | `profile-baseline-105-v1.json` | The 1.05 behaviour every profile change is held against (#451): maps and versions admitted, catalogue counts, two games with orders at three month ends, resume, replay and a game kept by v0.11.0; three save-backed cases listed as not run ([record](profile-baseline-105-v1.md)) | `tools/profile-baseline.py`; `make baseline-check` |
 | `profile-resolver-v1.md` | How a root is recognised as one of the three profiles (#452): the recorded counts and digests of each, by part, and what the check was shown to catch; optional `RT3_HOME`, `RT3_HOME_106`, `RT3_HOME_106_FULL` | `cargo test -p rt3-kit --test profile`; `cargo run -p rt3-kit --example resolve_profile` |
+| `version-differences-v1.json` | Version differences register (#447): 11 topic entries with separated observation/claim/reference/engine/unresolved records, sensitivity vs cause, the both-build data-pack facts, static checks and a prioritized partition of the 76 affected addresses; optional `RT3_HOME_105`, `RT3_HOME_106`, `RT3_HOME_106_FULL` | `python3 tools/version-register.py`, as `tools/evidence.sh` runs it |
+| `version-cases-v1.json` | Controlled checks for the seven reported 1.05/1.06 differences (#448): 26 completed static/data checks, 10 open acceptance procedures with controls/fixtures/criteria and the #451 parser-refusal evidence; no gameplay or profile claim; optional `RT3_HOME_105`, `RT3_HOME_106`, `RT3_HOME_106_FULL` | `python3 tools/version-cases.py`, as `tools/evidence.sh` runs it |
 | `pk4-archives-v1.json` | PK4 aggregate: 18 archives, format version 1003, 8,375 entries, ~387 MB raw payload, per-archive totals (metadata only) | `rt3ctl pk4 list --json` |
 | `three-dp-corpus-v1.json` | `.3dp` model corpus: every entry of the three `Data/3D` model archives read to its last byte — 3,459 entries, 3,433 models (5,300 meshes, 312,611 vertices, 268,581 faces, 657 lights) and 26 animation entries refused by what they open with; the models milestone 10 draws; the model unit against the world unit — 182 building types' body models against their footprint grids; and the vehicle types by the executable's rules — 145 `.car` records' parts, textures, couplers and tenders (metadata only) | `rt3ctl models corpus --json` |
 | `typed-tables-v1.json` | Typed-data aggregate: 41 cargo, 190 building types, 67 behaviors (99 subrecords, 35 scripts), 66 locomotives, 145 car types, 268 tree rows, 3,868 language strings, engine.cfg 800×600 | `rt3ctl typed list --json` |
@@ -211,6 +213,13 @@ from, how the external reference's image corresponds to it (5,506 of its 5,509
 function entries; identity unverified), the address survey, and three functions both
 name, are in [executable-identity-v1.md](executable-identity-v1.md) (#446): research
 provenance, with the reference's function names as leads and never as authority.
+What differs between the three roots in executable rules, data packs and save
+format markers, with the 76 affected evidence addresses grouped into
+behavioural questions and a validation procedure, is in
+[version-differences-v1.md](version-differences-v1.md) (#447). The seven
+reported differences are tested with controlled static/data checks and recorded
+local procedures for missing original runs in
+[version-cases-v1.md](version-cases-v1.md) (#448).
 
 What a scripted player came to in every offered scenario with costs, the money by year, why
 medals were missed, and what the declared numbers do to it:
