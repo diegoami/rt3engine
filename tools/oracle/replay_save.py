@@ -2,7 +2,7 @@
 """Loads one save in the original, in a working copy of its own, and saves
 again at the start and at each of the next month boundaries (#437).
 
-    python3 tools/oracle/replay_save.py <save> --work DIR [--months 2] [--profile vanilla-105]
+    python3 tools/oracle/replay_save.py <save> --work DIR [--months 2] [--profile vanilla-105] [--watch]
 
 DIR must be new: a run shares nothing with another, neither the copy of the
 game nor the Wine prefix. No order is given to the game. It is the driver
@@ -16,6 +16,10 @@ the silence and the run log are its; nothing waits for this machine's clock.
   the boundary, and paused as soon as the game's clock shows the new month:
   within its first quarter of a day, the step the game's own clock works in.
 - Each save is the game's quick save, which asks nothing, moved away.
+- With `--watch` the last day of each month and the first of the next are watched
+  from outside, and then four days of the freight grid, at the slowest speed; the
+  save at the boundary is then not made, since the game does not stop there
+  (docs/evidence/clock-and-order-v1.md).
 
 Writes DIR/<profile>/replay.json: what went in, the stages, what the driver
 saw and what came out. It states no comparison: baseline.py does. Exits as
@@ -51,8 +55,9 @@ def boundaries(minutes, months):
     return [(first + n) * save_state.MONTH for n in range(months)]
 
 
-def stages(start, ends):
-    """The stage file: the save's own minute and the boundaries to stop at."""
+def stages(start, ends, watched=False):
+    """The stage file: the save's own minute and the boundaries to stop at, or
+    to watch as they pass."""
     save = [f"key shift+F7", f"waitfile 60 {QUICKSAVE}"]
     lines = ["# The main menu, still; Single Player; Load Scenario; Start",
              "settle 240", "click 400 238", "settle 30", "click 400 356", "settle 30", "shot list",
@@ -61,11 +66,27 @@ def stages(start, ends):
              "waitfor 197 552 cdb567 90", "speed 0",
              "observe start", *save, f"keep {QUICKSAVE} start", "shot start"]
     for number, end in enumerate(ends, 1):
+        if watched:
+            lines += [f"# Month boundary {number}, watched", f"speed {FAST}",
+                      f"waitdate {day(end - 2 * save_state.DAY)} 180", f"speed {SLOW}",
+                      f"waitdate {day(end - save_state.DAY)} 60",
+                      f"watch month-{number} {day(end + save_state.DAY)} 60",
+                      f"cells month-{number} {day(end + 5 * save_state.DAY)} 90",
+                      "speed 0", f"observe after-{number}", *save, f"keep {QUICKSAVE} after-{number}"]
+            continue
         lines += [f"# Month boundary {number}", f"speed {FAST}",
                   f"waitdate {day(end - save_state.DAY)} 180", f"speed {SLOW}",
                   f"waitdate {day(end)} 60", "speed 0",
                   f"observe month-{number}", *save, f"keep {QUICKSAVE} month-{number}", f"shot month-{number}"]
     return lines + ["end"]
+
+
+def whom(fields):
+    """Whom to watch: the first player and the company they chair, by number and name."""
+    own = fields["players[0].company"]
+    name = next(fields[f"{slot}.name"] for slot in (key[:-3] for key in fields if key.startswith("companies[") and key.endswith("].id"))
+                if fields[f"{slot}.id"] == own)
+    return {"company": [own, name], "player": [fields["players[0].id"], fields["players[0].name"]]}
 
 
 def digest(path):
@@ -84,6 +105,7 @@ def main(argv=None):
     ap.add_argument("--work", type=Path, required=True)
     ap.add_argument("--profile", default="vanilla-105")
     ap.add_argument("--months", type=int, default=2)
+    ap.add_argument("--watch", action="store_true")
     args = ap.parse_args(argv)
     work = Path(os.path.abspath(args.work))
     try:
@@ -102,9 +124,11 @@ def main(argv=None):
         return staged.returncode
     place = profiles.Place(args.profile, work / args.profile)
     ends = boundaries(start, args.months)
-    lines = stages(start, ends)
+    lines = stages(start, ends, args.watch)
     stage = place.config / "replay.txt"
     stage.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    if args.watch:
+        (place.config / "watch.json").write_text(json.dumps(whom(save_state.read(args.save)["fields"])), encoding="utf-8")
     copy = place.game / "Saved Games" / "replay-input.gms"
     shutil.copyfile(args.save, copy)
     record = {"schema": SCHEMA, "profile": args.profile, "input": {"name": args.save.name, **digest(copy)},
