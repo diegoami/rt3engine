@@ -6,9 +6,10 @@
 use std::fs;
 use std::path::Path;
 
+use rt3_kit::catalogue::{self, Catalogue, Family};
 use rt3_kit::recipes::{BuildingClass, Industry};
 use rt3_kit::trade;
-use rt3_kit::typed::{scan_family, BuildingType};
+use rt3_kit::typed::{plain_name, BuildingType, TypedError};
 
 use crate::prices::Shortfall;
 use crate::site::{rectangle, Extents};
@@ -72,41 +73,41 @@ pub struct IndustryRules {
 impl IndustryRules {
     /// Reads them for `map` from the installation at `home`.
     pub fn read(map: &Path, home: &Path) -> Result<IndustryRules, WorldError> {
+        let failed = |failure: TypedError| {
+            WorldError::new(&home.join("Data/BuildingTypes"), failure.detail())
+        };
+        let industries = catalogue::industries(home).map_err(failed)?;
+        let models = catalogue::buildings(home).map_err(failed)?;
+        IndustryRules::of(map, &industries, &models)
+    }
+
+    /// [`IndustryRules::read`] with the typed data of a catalogue that was read.
+    pub fn read_with(map: &Path, catalogue: &Catalogue) -> Result<IndustryRules, WorldError> {
+        IndustryRules::of(map, &catalogue.industries, &catalogue.buildings)
+    }
+
+    fn of(
+        map: &Path,
+        industries: &Family<Industry>,
+        models: &Family<BuildingType>,
+    ) -> Result<IndustryRules, WorldError> {
         let bytes = fs::read(map).map_err(|error| WorldError::new(map, error))?;
         let scenario = trade::read(&bytes)
             .ok_or_else(|| WorldError::new(map, "no trade in the scenario record"))?;
-        let dir = home.join("Data/BuildingTypes");
-        let failed = |detail: String| WorldError::new(&dir, detail);
-        let mut industries = scan_family(&dir, "bca", Industry::parse);
-        let mut models = scan_family(&dir, "bty", BuildingType::parse);
-        if let Some(failure) = industries.failures.first() {
-            return Err(failed(failure.detail().to_owned()));
-        }
-        if let Some(failure) = models.failures.first() {
-            return Err(failed(failure.detail().to_owned()));
-        }
-        industries
-            .records
-            .sort_by_cached_key(|(file, _)| file.to_ascii_lowercase());
-        models
-            .records
-            .sort_by_cached_key(|(file, _)| file.to_ascii_lowercase());
-        let extents = Extents::from_building_types(&models.records);
+        let extents = Extents::from_building_types(models);
         let types = industries
-            .records
             .iter()
             .map(|(_, industry)| industry)
             .filter(|industry| industry.class == BuildingClass::Industry)
             .map(|industry| {
                 let model = models
-                    .records
                     .iter()
                     .find(|(_, one)| one.behavior().eq_ignore_ascii_case(&industry.name))
                     .map(|(_, one)| one.marker_name().to_owned())
                     .unwrap_or_default();
                 IndustryType {
                     name: industry.name.clone(),
-                    label: industry.label.clone(),
+                    label: plain_name(&industry.label).to_owned(),
                     cost: i64::from(industry.build_cost()),
                     base: i64::from(industry.cost),
                     upgrade: industry.upgrade_cost().map(i64::from),

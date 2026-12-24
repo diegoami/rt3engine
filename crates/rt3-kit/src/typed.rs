@@ -37,6 +37,11 @@ impl TypedError {
         &self.detail
     }
 
+    /// The name of the file (or folder) that failed, without its path.
+    pub fn file_name(&self) -> std::borrow::Cow<'_, str> {
+        self.path.file_name().unwrap_or_default().to_string_lossy()
+    }
+
     pub(crate) fn new(path: &Path, detail: impl fmt::Display) -> TypedError {
         TypedError {
             path: path.to_path_buf(),
@@ -63,6 +68,21 @@ pub(crate) fn fixed_name(bytes: &[u8]) -> Result<String, String> {
         return Err(format!("name field has non-graphical bytes: {name:?}"));
     }
     Ok(String::from_utf8_lossy(name).into_owned())
+}
+
+/// A name of the form `~4467Concrete`, which the community patch gives its
+/// cargoes and labels: the number of its text in `RT3.lng`, and the words
+/// shown where the language has none (`0x0051c920` of 1.06). `None` for any
+/// other name. The whole name is the record's identity.
+pub fn numbered_name(name: &str) -> Option<(i64, &str)> {
+    let (number, words) = name.strip_prefix('~')?.split_at_checked(4)?;
+    let digits = number.bytes().all(|byte| byte.is_ascii_digit());
+    (digits && !words.is_empty()).then(|| (number.parse().unwrap(), words))
+}
+
+/// A name as people see it in no particular language.
+pub fn plain_name(name: &str) -> &str {
+    numbered_name(name).map_or(name, |(_, words)| words)
 }
 
 pub(crate) fn u32_at(d: &[u8], off: usize) -> u32 {

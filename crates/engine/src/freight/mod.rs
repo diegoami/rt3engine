@@ -34,7 +34,7 @@ mod works;
 pub use books::{Books, YEARS_KEPT};
 pub use express::{keeps, Draw, Party, Waiting, KINDS};
 pub use ground::{Ground, Land, CELL_SIDE, DIRECTIONS};
-pub use load::{load, Loaded, Site};
+pub use load::{load, load_with, Loaded, Site};
 pub use outside::{Output, Outside};
 pub use settle::{settle, Class, Model, Settlement, Town, Trait};
 pub use state::Unhashed;
