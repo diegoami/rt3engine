@@ -78,7 +78,7 @@ This file records the Claude-specific process and the project slot.
 
   | gate | command | covers | when | repeats | failure model |
   |---|---|---|---|---|---|
-  | unit | `make test` | `cargo test --workspace` + install-backed evidence check (self-skips without `RT3_HOME`) | every change | 1 | deterministic tests; repeats when a flaky gate appears |
+  | unit | `make test` | `cargo test --workspace` + install-backed evidence check (self-skips without `RT3_HOME`) + the journey-proof and research-tool tests (synthetic inputs, no game files) | every change | 1 | deterministic tests; repeats when a flaky gate appears |
   | fmt | `make fmt` | formatting | every change | 1 | deterministic |
   | clippy | `make clippy` | lints, warnings denied | every change | 1 | deterministic |
   | CI | `.github/workflows/check.yml` | fmt, clippy and the unit gate | pull requests and `main` pushes | as CI runs | a red CI blocks the merge |

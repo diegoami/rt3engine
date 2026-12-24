@@ -48,6 +48,27 @@ or a new machine restores them into `.cache/` as
   the current parser; that is a statement about parser scope, not about which
   patch built this executable.
 
+### Research installations (2026-12-24, #449)
+
+Three roots, named by `RT3_HOME_105`, `RT3_HOME_106` and `RT3_HOME_106_FULL`;
+`RT3_HOME` names the first of them. All three are read-only, and no tool of
+this repository writes into any of them.
+
+| Root | What it is | `RT3.exe` |
+| --- | --- | --- |
+| vanilla-105 | The GOG installation. The default, and the fidelity target | `accb099b…`, as above |
+| community-106 | The unofficial community 1.06 patch, core components only | `1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6`, same length and same header as vanilla |
+| community-106-full | The same patch with its building and locomotive components | the same as community-106 |
+
+Both patched roots keep the vanilla image beside the patched one, as
+`RT3.exe.105`. The patched image keeps every header field, the link time
+stamp included: it is known by its digest alone. What each root holds and how
+they differ is in
+[install-comparison-v1.md](evidence/install-comparison-v1.md); none of the
+three holds a save. With `RT3_HOME` naming the vanilla root as it is now,
+`make evidence-check` reports one drift, that of the installation inventory
+([#460](https://github.com/diegoami/rt3engine/issues/460)).
+
 ## Toolchain
 
 | Tool | Location / note |
@@ -95,6 +116,12 @@ and two things do not work as above:
   The project copy is made with
   `cp -r .cache/ghidra/rt3engine ~/ghidra-rt3-project` from the checkout.
   A Linux checkout, as in a cloud session, runs the script as it is.
+- Measured on that host (2026-12-24): Ghidra 12.2 runs on the system JDK 25, so
+   no JDK under `~/tools` is needed; Wine 10.0's packages are installed without
+   the `wine` loader and there is no Wine prefix, so the oracle has not run there
+   yet; the save fixtures are not on that host, so every save-backed check skips
+   itself. A Ghidra project is made there by importing a copy of the executable
+   into a folder of the session's working area, never the installation itself.
 
 ## Conventions
 

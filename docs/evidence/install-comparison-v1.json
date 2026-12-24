@@ -1,0 +1,3806 @@
+{
+ "comparisons": [
+  {
+   "a": "vanilla-105",
+   "b": "community-106",
+   "by_class": {
+    "changed": {
+     "executable": {
+      "bytes": 0,
+      "files": 1
+     }
+    },
+    "only_a": {},
+    "only_b": {
+     "patch-artefact": {
+      "bytes": 3389792,
+      "files": 12
+     },
+     "resource": {
+      "bytes": 165863,
+      "files": 4
+     }
+    }
+   },
+   "changed": [
+    {
+     "a_bytes": 2330624,
+     "a_sha256": "accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2",
+     "b_bytes": 2330624,
+     "b_sha256": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+     "class": "executable",
+     "path": "RT3.exe"
+    }
+   ],
+   "equal_game_data": false,
+   "identical": {
+    "(root)": {
+     "bytes": 13240198,
+     "files": 22
+    },
+    "Data": {
+     "bytes": 927576258,
+     "files": 790
+    },
+    "HotKeys": {
+     "bytes": 4199,
+     "files": 1
+    },
+    "Movies": {
+     "bytes": 158068000,
+     "files": 6
+    },
+    "Support": {
+     "bytes": 38581,
+     "files": 35
+    },
+    "UserSkinningTools": {
+     "bytes": 114659926,
+     "files": 248
+    },
+    "_Extras": {
+     "bytes": 291822753,
+     "files": 35
+    },
+    "drive-download-20261222T164132Z-1-001": {
+     "bytes": 8877059,
+     "files": 3
+    },
+    "maps": {
+     "bytes": 524571988,
+     "files": 41
+    }
+   },
+   "only_a": [],
+   "only_b": [
+    {
+     "bytes": 2310,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/DefaultDialog.win"
+    },
+    {
+     "bytes": 10394,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/EventEffects.win"
+    },
+    {
+     "bytes": 62667,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/editorDetail.win"
+    },
+    {
+     "bytes": 90492,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/rt3_whistle_twotone.wav"
+    },
+    {
+     "bytes": 103876,
+     "class": "patch-artefact",
+     "path": "Patches/1.06 Patch Liesmich.pdf"
+    },
+    {
+     "bytes": 118921,
+     "class": "patch-artefact",
+     "path": "Patches/1.06 Patch Readme.pdf"
+    },
+    {
+     "bytes": 11370,
+     "class": "patch-artefact",
+     "path": "Patches/CHANGELOG.txt"
+    },
+    {
+     "bytes": 11358,
+     "class": "patch-artefact",
+     "path": "Patches/LICENSE.txt"
+    },
+    {
+     "bytes": 6532,
+     "class": "patch-artefact",
+     "path": "Patches/RELEASENOTES.de.txt"
+    },
+    {
+     "bytes": 6831,
+     "class": "patch-artefact",
+     "path": "Patches/RELEASENOTES.en.txt"
+    },
+    {
+     "bytes": 240054,
+     "class": "patch-artefact",
+     "path": "Patches/banner.bmp"
+    },
+    {
+     "bytes": 233472,
+     "class": "patch-artefact",
+     "path": "Patches/patch106.exe"
+    },
+    {
+     "bytes": 60092,
+     "class": "patch-artefact",
+     "path": "Patches/rt3patch.nsi"
+    },
+    {
+     "bytes": 2330624,
+     "class": "patch-artefact",
+     "path": "RT3.exe.105"
+    },
+    {
+     "bytes": 225519,
+     "class": "patch-artefact",
+     "path": "backup/RT3.lng"
+    },
+    {
+     "bytes": 41143,
+     "class": "patch-artefact",
+     "path": "uninst106.exe"
+    }
+   ]
+  },
+  {
+   "a": "vanilla-105",
+   "b": "community-106-full",
+   "by_class": {
+    "changed": {
+     "configuration": {
+      "bytes": 0,
+      "files": 1
+     },
+     "executable": {
+      "bytes": 0,
+      "files": 1
+     },
+     "resource": {
+      "bytes": 0,
+      "files": 30
+     }
+    },
+    "only_a": {
+     "resource": {
+      "bytes": 6897,
+      "files": 38
+     }
+    },
+    "only_b": {
+     "patch-artefact": {
+      "bytes": 8953339,
+      "files": 99
+     },
+     "resource": {
+      "bytes": 50659321,
+      "files": 147
+     }
+    }
+   },
+   "changed": [
+    {
+     "a_bytes": 412,
+     "a_sha256": "a09c95d2396e3cbb6da07e79a696d94f8fad81ec050904a3f1714a8c08066b27",
+     "b_bytes": 600,
+     "b_sha256": "b276678fcb60c224378772f05f8246abaf3ba413291cfa45defeb5858b0b24c0",
+     "class": "resource",
+     "path": "Data/BuildingTypes/AluminumMill.bca"
+    },
+    {
+     "a_bytes": 412,
+     "a_sha256": "691b793da9cffa52c37cf2191407de28698f4426a5be77abb7c3c4298b0dd400",
+     "b_bytes": 788,
+     "b_sha256": "15828031c13e15e583d46e2e952039ff7e14b5a5c8900d6fcfdf17f266e23a57",
+     "class": "resource",
+     "path": "Data/BuildingTypes/AutoPlant.bca"
+    },
+    {
+     "a_bytes": 600,
+     "a_sha256": "2193819b52e2b1a2243cef1f826953ae4cad591eee9ce059e1a43ee418b832fb",
+     "b_bytes": 788,
+     "b_sha256": "28afa5940847c390c006ef5a7cfdd61df78b6229fd4f22b04c9e96b96d0a717d",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Brewery.bca"
+    },
+    {
+     "a_bytes": 224,
+     "a_sha256": "2a7da8f7fed0a625913799d2cd107c5a3b02e224c7acfb279ff53a38944df8c1",
+     "b_bytes": 412,
+     "b_sha256": "242d37819524eba4ae0f8f812a3c93938a581bf4e3ab0966e19243d0057d19f7",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Cinema.bca"
+    },
+    {
+     "a_bytes": 412,
+     "a_sha256": "0fc29a212d56a0f93158c368d7c32a187bd901f024ef71db64479030f0d91954",
+     "b_bytes": 600,
+     "b_sha256": "b684876fc0478a337166197b8e0a83b40a1625e247ea57405585e0fff347bbdf",
+     "class": "resource",
+     "path": "Data/BuildingTypes/DairyProcessor.bca"
+    },
+    {
+     "a_bytes": 412,
+     "a_sha256": "ea64221dc66085fefed6282dc5be1d53ae261f28f3ddf1f6a88abc47c0f0d314",
+     "b_bytes": 412,
+     "b_sha256": "153394cdf5272bb3b24dec984533602e38f6f294d76dbad4c53c0f4ff5a4b69e",
+     "class": "resource",
+     "path": "Data/BuildingTypes/DepartmentStore.bca"
+    },
+    {
+     "a_bytes": 600,
+     "a_sha256": "8281f520227fc31265670e5eae643b14083e8430f722498226ac118b0d67f9c1",
+     "b_bytes": 788,
+     "b_sha256": "722983f8d6dc8fc6a42089a8d7a2a32dc675888135d26cb9eed78f8ae55ec335",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Distillery.bca"
+    },
+    {
+     "a_bytes": 600,
+     "a_sha256": "a4d4e3e1d4763fb2f05dcd58dd1195327185a5b4396947d6203f30e223a19f37",
+     "b_bytes": 788,
+     "b_sha256": "8f4fb4224b25fb1b62c70174418ac4ffd4cf8685326e00c10a70c2ddda1b1aa9",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Electric Plant.bca"
+    },
+    {
+     "a_bytes": 412,
+     "a_sha256": "d582730299f322be48696459442de9b01731881d16c9564afa77c1696d60e9d5",
+     "b_bytes": 600,
+     "b_sha256": "2761ea01c94d6d4b82e645269286c789486826dccb06bcdaa1d0ac9ea821073d",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Fertilizer Factory.bca"
+    },
+    {
+     "a_bytes": 412,
+     "a_sha256": "fc0ce8fe14d6e1bb4fe895df21abc8ba240b9834abd368c45b1e6d2dba8c5e7a",
+     "b_bytes": 788,
+     "b_sha256": "9fa59acceb7c4c4abf3301e5cf972cda8b2876972b6aef674ecdf5d0b505b6e1",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Furniture Factory.bca"
+    },
+    {
+     "a_bytes": 4360,
+     "a_sha256": "6b37108c4be44ad151d721d83857f6821b1a22bc82c2d318f0ba6a318b49785d",
+     "b_bytes": 4924,
+     "b_sha256": "d77de249c5845f5135ec66e9aa8e1492b34731649d9567e74b4758323b8f7add",
+     "class": "resource",
+     "path": "Data/BuildingTypes/House.bca"
+    },
+    {
+     "a_bytes": 412,
+     "a_sha256": "13d1bab88cf319e982baba88579119338f46b1c75e1a359a5a0525442823ff45",
+     "b_bytes": 600,
+     "b_sha256": "dbf25827fdf50f8bee7867c4d096be3edcf9ccfc5e35670386cc880897feb666",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Lumber Mill.bca"
+    },
+    {
+     "a_bytes": 412,
+     "a_sha256": "a913ed1759b76d5103058bdcd71448329f2f2ba91e6d8b4aa04f5b9c9d58bdb8",
+     "b_bytes": 600,
+     "b_sha256": "dd7352929ccd906c6c2c37be2492c9a305c5d392bfbbeb1ed7f8d1f1d96bd354",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Meat Packing Plant.bca"
+    },
+    {
+     "a_bytes": 788,
+     "a_sha256": "555954c6743ed25438f286a7d80ad72444465530fce391cc22710664e702b158",
+     "b_bytes": 976,
+     "b_sha256": "860bcc12b9a26f16752a023673ed44ff260a1e3f0760dcb59b54c534e208054c",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Military Depot.bca"
+    },
+    {
+     "a_bytes": 788,
+     "a_sha256": "4676f9a4b8b2c6a2c191e3110d173f8bd0de731e43d1b5c5ade19795d9aa401f",
+     "b_bytes": 976,
+     "b_sha256": "63db393bb0c9d92c988a3be2c6b5938e50a37b493ba55e851ec4ed82727400f0",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Munitions Factory.bca"
+    },
+    {
+     "a_bytes": 412,
+     "a_sha256": "82340febeb4c3a849ffb831ee6f9d2cb2f1ba12de11e06505550dfb645bc873b",
+     "b_bytes": 600,
+     "b_sha256": "4bf1b0413d6b887a1e6ad42685f1f6b46be127d68eb6999e2c5b42acfebf9b3e",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Nuclear Power Plant.bca"
+    },
+    {
+     "a_bytes": 412,
+     "a_sha256": "724b277d63158c2fa1ee645264ea6cad7ea9dff6b672af3be849d2725d0bf6e4",
+     "b_bytes": 600,
+     "b_sha256": "1988745c63c6395260b771c12fb1433cbde8f2f42cef6abbcdcece632925f65c",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Oil Refinery.bca"
+    },
+    {
+     "a_bytes": 412,
+     "a_sha256": "84085fdbd42c2b16b66d223d73af01be7723f9c29439fc33885ec6d83d30c60e",
+     "b_bytes": 600,
+     "b_sha256": "176833ff2a57c33718ac823680f2e2fe3819499e7b9564ab6786788c86b2d2f0",
+     "class": "resource",
+     "path": "Data/BuildingTypes/PaperMill.bca"
+    },
+    {
+     "a_bytes": 412,
+     "a_sha256": "2f852822815ed0c6ede3fb34e25edc45c3e66bc2cdc8890519413f839839775b",
+     "b_bytes": 788,
+     "b_sha256": "0ac9299ba724a6dc1386f098c1e1cf744a53855aba186dc92e5bbcbd8b1ce48c",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Plastics Factory.bca"
+    },
+    {
+     "a_bytes": 224,
+     "a_sha256": "551398c58b0e3557243522af9017926e5dc68b236cbb7bc6ac8b34331ec9e686",
+     "b_bytes": 412,
+     "b_sha256": "f0a25d438b8f8a29d896578a1f3a37a76a73c465902ac7cb0768e8d86abfa9a3",
+     "class": "resource",
+     "path": "Data/BuildingTypes/RadioStation.bca"
+    },
+    {
+     "a_bytes": 788,
+     "a_sha256": "1b6c4f0cd0695ffe45d8db79d222936d639c2e0a252745dfcfbbf40f72da22b3",
+     "b_bytes": 976,
+     "b_sha256": "d0d85269acda5fa34353c0b7f43b43a2e1cd4e7f3470fdcb3148f915a8e76fa4",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Recycling Plant.bca"
+    },
+    {
+     "a_bytes": 412,
+     "a_sha256": "e300980b24a5ef1edaf83b43c3bf35871a0e9b1dd7e80053d62123f9fbad5919",
+     "b_bytes": 600,
+     "b_sha256": "642b9e4d76281a80e9e9c22d2084ecead050ce1126eed087407b603d49242aff",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Retail.bca"
+    },
+    {
+     "a_bytes": 224,
+     "a_sha256": "7c7bf584c35ee3de30a3bb529c7372f9982c07bf13baf96f123135dfdfb2a8a6",
+     "b_bytes": 412,
+     "b_sha256": "360af3939a014d1802657539376e29a31ed1bee4135584a7fe99dd4ea8b584de",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Stadium.bca"
+    },
+    {
+     "a_bytes": 412,
+     "a_sha256": "d4edbe063d3a67841d79ceb4428b5db52e370ea92a402bc3fa1849f70c255db0",
+     "b_bytes": 600,
+     "b_sha256": "b1954e05d3cb1133b6808cf25025cc0568df5385db924c5ecd066cec11a9fec7",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Steel Mill.bca"
+    },
+    {
+     "a_bytes": 600,
+     "a_sha256": "4790b62a4e37751cba8b6ff7d45cc4855865a1810be0744d41a25ee75c5858ef",
+     "b_bytes": 1164,
+     "b_sha256": "0e0f768c30b7db53253cf9db7f78c40f08490cbc7e396f6351e0b8d00f89d3be",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Textile Mill.bca"
+    },
+    {
+     "a_bytes": 412,
+     "a_sha256": "3e806b75a010fca16f2b48b2177479b671200b5ebd1abe5b03eee84a74374a7b",
+     "b_bytes": 600,
+     "b_sha256": "4b480d17b6b81550e950052835e67e3419becdbd46c853ab711d6c27dc25008a",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Tire Factory.bca"
+    },
+    {
+     "a_bytes": 976,
+     "a_sha256": "344975375693f871fa669b3175a8eaf7ef0cfef4f6b6ce6f087737956f25516f",
+     "b_bytes": 1164,
+     "b_sha256": "928eb836d2188fe696c27a0275fc489d30386ee417482149b64cf524f112d7f9",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Tool And Die.bca"
+    },
+    {
+     "a_bytes": 600,
+     "a_sha256": "fdac39f29b602a56f041f4ea788e7318b819abd090fc6180f46e5d82f2976c46",
+     "b_bytes": 788,
+     "b_sha256": "e9b6ef07bfd2b885c36dd685134b280c5d59bfceb0bffbed45ff10553d29d2c6",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Toy Factory.bca"
+    },
+    {
+     "a_bytes": 788,
+     "a_sha256": "cf964bb367101eb3ad34347856ad0a8d5b72992483800529056fa44e847dfac1",
+     "b_bytes": 1164,
+     "b_sha256": "cbb350c66383633dca46579981512574459d5f4f171539ba80b730b4264872dd",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Weapons Factory.bca"
+    },
+    {
+     "a_bytes": 224,
+     "a_sha256": "768d47008563737c9dbcea132845461d2405bd210c282ff64482c4546199219b",
+     "b_bytes": 412,
+     "b_sha256": "111abbb9094eb520c5d43defa8eedfd27233cf874fe4d0e972cba59f21dbd50f",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Windmill.bca"
+    },
+    {
+     "a_bytes": 225519,
+     "a_sha256": "b2d416a75e0e2f883cb20fae9a3aa573f3f5cf9cf255a593f94c2359b8116885",
+     "b_bytes": 226581,
+     "b_sha256": "f998e4cebb4bc6aeca707437a6d5dc4dfe7219a8d1639aeb51fee513447862cf",
+     "class": "configuration",
+     "path": "Data/Language/RT3.lng"
+    },
+    {
+     "a_bytes": 2330624,
+     "a_sha256": "accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2",
+     "b_bytes": 2330624,
+     "b_sha256": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+     "class": "executable",
+     "path": "RT3.exe"
+    }
+   ],
+   "equal_game_data": false,
+   "identical": {
+    "(root)": {
+     "bytes": 13240198,
+     "files": 22
+    },
+    "Data": {
+     "bytes": 927325278,
+     "files": 721
+    },
+    "HotKeys": {
+     "bytes": 4199,
+     "files": 1
+    },
+    "Movies": {
+     "bytes": 158068000,
+     "files": 6
+    },
+    "Support": {
+     "bytes": 38581,
+     "files": 35
+    },
+    "UserSkinningTools": {
+     "bytes": 114659926,
+     "files": 248
+    },
+    "_Extras": {
+     "bytes": 291822753,
+     "files": 35
+    },
+    "drive-download-20261222T164132Z-1-001": {
+     "bytes": 8877059,
+     "files": 3
+    },
+    "maps": {
+     "bytes": 524571988,
+     "files": 41
+    }
+   },
+   "only_a": [
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/AMD103.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/AMD103.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/Atlantic Class 4-4-2 Loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/Atlantic Class 4-4-2 Loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/Big Boy.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/Big Boy.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/Challenger Loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/Challenger Loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/Class EF 66.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/Class EF 66.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/Class_460.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/Class_460.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/Class_A1L.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/Class_A1L.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/Class_P8L.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/Class_P8L.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/Consolidation Loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/Consolidation Loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/E 18.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/E 18.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/E 428L.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/E 428L.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/F3 Loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/F3 Loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/Fairlie Loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/Fairlie Loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/GP7.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/GP7.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/Northern 4-8-4 Loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/Northern 4-8-4 Loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/Pacific 4-6-2 Loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/Pacific 4-6-2 Loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/SD90Mac Loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/SD90Mac Loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/Shinkansen Series.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/Shinkansen Series.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/ZephyrL.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/ZephyrL.lco"
+    }
+   ],
+   "only_b": [
+    {
+     "bytes": 600,
+     "class": "resource",
+     "path": "Data/BuildingTypes/ConcretePlant.bca"
+    },
+    {
+     "bytes": 41827,
+     "class": "resource",
+     "path": "Data/BuildingTypes/ConcretePlant.bty"
+    },
+    {
+     "bytes": 976,
+     "class": "resource",
+     "path": "Data/BuildingTypes/ConstructionFirm.bca"
+    },
+    {
+     "bytes": 41827,
+     "class": "resource",
+     "path": "Data/BuildingTypes/ConstructionFirm.bty"
+    },
+    {
+     "bytes": 788,
+     "class": "resource",
+     "path": "Data/BuildingTypes/ElectronicsPlant.bca"
+    },
+    {
+     "bytes": 41827,
+     "class": "resource",
+     "path": "Data/BuildingTypes/ElectronicsPlant.bty"
+    },
+    {
+     "bytes": 600,
+     "class": "resource",
+     "path": "Data/BuildingTypes/FarmDye.bca"
+    },
+    {
+     "bytes": 41827,
+     "class": "resource",
+     "path": "Data/BuildingTypes/FarmDye.bty"
+    },
+    {
+     "bytes": 788,
+     "class": "resource",
+     "path": "Data/BuildingTypes/Furnace.bca"
+    },
+    {
+     "bytes": 41827,
+     "class": "resource",
+     "path": "Data/BuildingTypes/Furnace.bty"
+    },
+    {
+     "bytes": 412,
+     "class": "resource",
+     "path": "Data/BuildingTypes/Hospital.bca"
+    },
+    {
+     "bytes": 41827,
+     "class": "resource",
+     "path": "Data/BuildingTypes/Hospital.bty"
+    },
+    {
+     "bytes": 788,
+     "class": "resource",
+     "path": "Data/BuildingTypes/MachineShop.bca"
+    },
+    {
+     "bytes": 41827,
+     "class": "resource",
+     "path": "Data/BuildingTypes/MachineShop.bty"
+    },
+    {
+     "bytes": 412,
+     "class": "resource",
+     "path": "Data/BuildingTypes/OreMine.bca"
+    },
+    {
+     "bytes": 41827,
+     "class": "resource",
+     "path": "Data/BuildingTypes/OreMine.bty"
+    },
+    {
+     "bytes": 600,
+     "class": "resource",
+     "path": "Data/BuildingTypes/PharmaceuticalPlant.bca"
+    },
+    {
+     "bytes": 41827,
+     "class": "resource",
+     "path": "Data/BuildingTypes/PharmaceuticalPlant.bty"
+    },
+    {
+     "bytes": 600,
+     "class": "resource",
+     "path": "Data/BuildingTypes/Quarry.bca"
+    },
+    {
+     "bytes": 41827,
+     "class": "resource",
+     "path": "Data/BuildingTypes/Quarry.bty"
+    },
+    {
+     "bytes": 62,
+     "class": "resource",
+     "path": "Data/CargoTypes/~4465Ceramics.cty"
+    },
+    {
+     "bytes": 62,
+     "class": "resource",
+     "path": "Data/CargoTypes/~4467Concrete.cty"
+    },
+    {
+     "bytes": 62,
+     "class": "resource",
+     "path": "Data/CargoTypes/~4469Crystals.cty"
+    },
+    {
+     "bytes": 62,
+     "class": "resource",
+     "path": "Data/CargoTypes/~4475Dye.cty"
+    },
+    {
+     "bytes": 62,
+     "class": "resource",
+     "path": "Data/CargoTypes/~4476Electronics.cty"
+    },
+    {
+     "bytes": 62,
+     "class": "resource",
+     "path": "Data/CargoTypes/~4488Ingots.cty"
+    },
+    {
+     "bytes": 62,
+     "class": "resource",
+     "path": "Data/CargoTypes/~4493Machinery.cty"
+    },
+    {
+     "bytes": 62,
+     "class": "resource",
+     "path": "Data/CargoTypes/~4494Medicine.cty"
+    },
+    {
+     "bytes": 62,
+     "class": "resource",
+     "path": "Data/CargoTypes/~4505Ore.cty"
+    },
+    {
+     "bytes": 62,
+     "class": "resource",
+     "path": "Data/CargoTypes/~4513Rock.cty"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/262tl.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/262tl.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/amd103.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/amd103.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/atlantic class 4-4-2 loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/atlantic class 4-4-2 loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/big boy.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/big boy.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/black5l.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/black5l.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/black5t.car"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/br39l.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/br39l.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/br39t.car"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/challenger loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/challenger loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/class ef 66.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/class ef 66.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/class_460.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/class_460.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/class_a1l.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/class_a1l.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/class_g1l.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/class_g1l.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/class_g1t.car"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/class_p8l.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/class_p8l.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/classsl.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/classsl.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/classst.car"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/consolidation loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/consolidation loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/daylight484l.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/daylight484l.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/daylight484t.car"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/e 18.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/e 18.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/e 428l.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/e 428l.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/e111l.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/e111l.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/eurostarl.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/eurostarl.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/f3 loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/f3 loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/fairlie loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/fairlie loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/g4 loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/g4 loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/g4 tender.car"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/goodsl.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/goodsl.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/goodst.car"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/gp40-2l.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/gp40-2l.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/gp7.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/gp7.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/gp7dl.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/gp7dl.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/gp7dt.car"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/icel.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/icel.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/mogull.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/mogull.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/mogult.car"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/northern 4-8-4 loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/northern 4-8-4 loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/p-2l.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/p-2l.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/p-2t.car"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/pacific 4-6-2 loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/pacific 4-6-2 loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/sd90mac loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/sd90mac loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/shinkansen series.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/shinkansen series.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/sm2l.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/sm2l.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/sm2t.car"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/tenwheelers loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/tenwheelers loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/tenwheelers tender.car"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/v2classl.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/v2classl.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/v2classt.car"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/vittoriol.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/vittoriol.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/vittoriot.car"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/zephyrl.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/zephyrl.lco"
+    },
+    {
+     "bytes": 1641140,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/264t.pk4"
+    },
+    {
+     "bytes": 8448500,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/Building106.pk4"
+    },
+    {
+     "bytes": 73126,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/Cargo106.PK4"
+    },
+    {
+     "bytes": 2310,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/DefaultDialog.win"
+    },
+    {
+     "bytes": 10394,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/EventEffects.win"
+    },
+    {
+     "bytes": 949085,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/GP7D.PK4"
+    },
+    {
+     "bytes": 3059925,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/black5.pk4"
+    },
+    {
+     "bytes": 1681253,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/br39.pk4"
+    },
+    {
+     "bytes": 3044259,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/classs.pk4"
+    },
+    {
+     "bytes": 1014914,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/daylight484.pk4"
+    },
+    {
+     "bytes": 3013298,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/dxgoods.pk4"
+    },
+    {
+     "bytes": 1565517,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/e111.pk4"
+    },
+    {
+     "bytes": 62667,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/editorDetail.win"
+    },
+    {
+     "bytes": 174,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/eurostar_profile.imb"
+    },
+    {
+     "bytes": 8320,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/eurostar_profile_a.dds"
+    },
+    {
+     "bytes": 1691890,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/g10.pk4"
+    },
+    {
+     "bytes": 945116,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/g4.pk4"
+    },
+    {
+     "bytes": 559551,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/gp40-2.pk4"
+    },
+    {
+     "bytes": 169,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/ice_profile.imb"
+    },
+    {
+     "bytes": 8320,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/ice_profile_a.dds"
+    },
+    {
+     "bytes": 962694,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/mogul.pk4"
+    },
+    {
+     "bytes": 978098,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/p-2.pk4"
+    },
+    {
+     "bytes": 90492,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/rt3_whistle_twotone.wav"
+    },
+    {
+     "bytes": 11319572,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/sm2.pk4"
+    },
+    {
+     "bytes": 3044318,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/ten.pk4"
+    },
+    {
+     "bytes": 3018457,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/v2class.pk4"
+    },
+    {
+     "bytes": 3022706,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/vittorio.pk4"
+    },
+    {
+     "bytes": 103876,
+     "class": "patch-artefact",
+     "path": "Patches/1.06 Patch Liesmich.pdf"
+    },
+    {
+     "bytes": 118921,
+     "class": "patch-artefact",
+     "path": "Patches/1.06 Patch Readme.pdf"
+    },
+    {
+     "bytes": 11370,
+     "class": "patch-artefact",
+     "path": "Patches/CHANGELOG.txt"
+    },
+    {
+     "bytes": 11358,
+     "class": "patch-artefact",
+     "path": "Patches/LICENSE.txt"
+    },
+    {
+     "bytes": 558887,
+     "class": "patch-artefact",
+     "path": "Patches/Locomotive Chart.pdf"
+    },
+    {
+     "bytes": 1368273,
+     "class": "patch-artefact",
+     "path": "Patches/Locomotive Readme.pdf"
+    },
+    {
+     "bytes": 2216812,
+     "class": "patch-artefact",
+     "path": "Patches/Lokomotiv-Paket Liesmich.pdf"
+    },
+    {
+     "bytes": 800283,
+     "class": "patch-artefact",
+     "path": "Patches/Lokomotivtabelle.pdf"
+    },
+    {
+     "bytes": 6532,
+     "class": "patch-artefact",
+     "path": "Patches/RELEASENOTES.de.txt"
+    },
+    {
+     "bytes": 6831,
+     "class": "patch-artefact",
+     "path": "Patches/RELEASENOTES.en.txt"
+    },
+    {
+     "bytes": 240054,
+     "class": "patch-artefact",
+     "path": "Patches/banner.bmp"
+    },
+    {
+     "bytes": 233472,
+     "class": "patch-artefact",
+     "path": "Patches/patch106.exe"
+    },
+    {
+     "bytes": 60092,
+     "class": "patch-artefact",
+     "path": "Patches/rt3patch.nsi"
+    },
+    {
+     "bytes": 1094,
+     "class": "patch-artefact",
+     "path": "Patches/src/ai.asm"
+    },
+    {
+     "bytes": 2171,
+     "class": "patch-artefact",
+     "path": "Patches/src/building.asm"
+    },
+    {
+     "bytes": 5413,
+     "class": "patch-artefact",
+     "path": "Patches/src/cargo.asm"
+    },
+    {
+     "bytes": 2403,
+     "class": "patch-artefact",
+     "path": "Patches/src/cheat.asm"
+    },
+    {
+     "bytes": 1154,
+     "class": "patch-artefact",
+     "path": "Patches/src/dbgmenu.asm"
+    },
+    {
+     "bytes": 12711,
+     "class": "patch-artefact",
+     "path": "Patches/src/effectDialog.asm"
+    },
+    {
+     "bytes": 13320,
+     "class": "patch-artefact",
+     "path": "Patches/src/effectEngine.asm"
+    },
+    {
+     "bytes": 3674,
+     "class": "patch-artefact",
+     "path": "Patches/src/effectPage.asm"
+    },
+    {
+     "bytes": 610,
+     "class": "patch-artefact",
+     "path": "Patches/src/industry.asm"
+    },
+    {
+     "bytes": 8623,
+     "class": "patch-artefact",
+     "path": "Patches/src/kbd.asm"
+    },
+    {
+     "bytes": 11620,
+     "class": "patch-artefact",
+     "path": "Patches/src/loco.asm"
+    },
+    {
+     "bytes": 5722,
+     "class": "patch-artefact",
+     "path": "Patches/src/news.asm"
+    },
+    {
+     "bytes": 523346,
+     "class": "patch-artefact",
+     "path": "Patches/src/patch106.c"
+    },
+    {
+     "bytes": 1755,
+     "class": "patch-artefact",
+     "path": "Patches/src/player.asm"
+    },
+    {
+     "bytes": 431,
+     "class": "patch-artefact",
+     "path": "Patches/src/railfix.asm"
+    },
+    {
+     "bytes": 196,
+     "class": "patch-artefact",
+     "path": "Patches/src/sound.asm"
+    },
+    {
+     "bytes": 2330624,
+     "class": "patch-artefact",
+     "path": "RT3.exe.105"
+    },
+    {
+     "bytes": 412,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/AluminumMill.bca"
+    },
+    {
+     "bytes": 412,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/AutoPlant.bca"
+    },
+    {
+     "bytes": 600,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Brewery.bca"
+    },
+    {
+     "bytes": 224,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Cinema.bca"
+    },
+    {
+     "bytes": 412,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/DairyProcessor.bca"
+    },
+    {
+     "bytes": 600,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Distillery.bca"
+    },
+    {
+     "bytes": 600,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Electric Plant.bca"
+    },
+    {
+     "bytes": 412,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Fertilizer Factory.bca"
+    },
+    {
+     "bytes": 412,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Furniture Factory.bca"
+    },
+    {
+     "bytes": 4360,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/House.bca"
+    },
+    {
+     "bytes": 412,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Lumber Mill.bca"
+    },
+    {
+     "bytes": 412,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Meat Packing Plant.bca"
+    },
+    {
+     "bytes": 788,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Military Depot.bca"
+    },
+    {
+     "bytes": 788,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Munitions Factory.bca"
+    },
+    {
+     "bytes": 412,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Nuclear Power Plant.bca"
+    },
+    {
+     "bytes": 412,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Oil Refinery.bca"
+    },
+    {
+     "bytes": 412,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/PaperMill.bca"
+    },
+    {
+     "bytes": 412,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Plastics Factory.bca"
+    },
+    {
+     "bytes": 224,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/RadioStation.bca"
+    },
+    {
+     "bytes": 788,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Recycling Plant.bca"
+    },
+    {
+     "bytes": 412,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Retail.bca"
+    },
+    {
+     "bytes": 224,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Stadium.bca"
+    },
+    {
+     "bytes": 412,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Steel Mill.bca"
+    },
+    {
+     "bytes": 600,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Textile Mill.bca"
+    },
+    {
+     "bytes": 412,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Tire Factory.bca"
+    },
+    {
+     "bytes": 976,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Tool And Die.bca"
+    },
+    {
+     "bytes": 600,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Toy Factory.bca"
+    },
+    {
+     "bytes": 788,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Weapons Factory.bca"
+    },
+    {
+     "bytes": 224,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Windmill.bca"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/Big Boy.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/Big Boy.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/amd103.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/amd103.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/atlantic class 4-4-2 loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/atlantic class 4-4-2 loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/challenger loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/challenger loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/class ef 66.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/class ef 66.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/class_460.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/class_460.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/class_a1l.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/class_a1l.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/class_p8l.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/class_p8l.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/consolidation loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/consolidation loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/e 18.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/e 18.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/e 428l.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/e 428l.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/f3 loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/f3 loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/fairlie loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/fairlie loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/gp7.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/gp7.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/northern 4-8-4 loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/northern 4-8-4 loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/pacific 4-6-2 loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/pacific 4-6-2 loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/sd90mac loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/sd90mac loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/shinkansen series.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/shinkansen series.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/zephyrl.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/zephyrl.lco"
+    },
+    {
+     "bytes": 225519,
+     "class": "patch-artefact",
+     "path": "backup/RT3.lng"
+    },
+    {
+     "bytes": 41143,
+     "class": "patch-artefact",
+     "path": "uninst106.exe"
+    }
+   ]
+  },
+  {
+   "a": "community-106",
+   "b": "community-106-full",
+   "by_class": {
+    "changed": {
+     "configuration": {
+      "bytes": 0,
+      "files": 1
+     },
+     "resource": {
+      "bytes": 0,
+      "files": 30
+     }
+    },
+    "only_a": {
+     "resource": {
+      "bytes": 6897,
+      "files": 38
+     }
+    },
+    "only_b": {
+     "patch-artefact": {
+      "bytes": 5563547,
+      "files": 87
+     },
+     "resource": {
+      "bytes": 50493458,
+      "files": 143
+     }
+    }
+   },
+   "changed": [
+    {
+     "a_bytes": 412,
+     "a_sha256": "a09c95d2396e3cbb6da07e79a696d94f8fad81ec050904a3f1714a8c08066b27",
+     "b_bytes": 600,
+     "b_sha256": "b276678fcb60c224378772f05f8246abaf3ba413291cfa45defeb5858b0b24c0",
+     "class": "resource",
+     "path": "Data/BuildingTypes/AluminumMill.bca"
+    },
+    {
+     "a_bytes": 412,
+     "a_sha256": "691b793da9cffa52c37cf2191407de28698f4426a5be77abb7c3c4298b0dd400",
+     "b_bytes": 788,
+     "b_sha256": "15828031c13e15e583d46e2e952039ff7e14b5a5c8900d6fcfdf17f266e23a57",
+     "class": "resource",
+     "path": "Data/BuildingTypes/AutoPlant.bca"
+    },
+    {
+     "a_bytes": 600,
+     "a_sha256": "2193819b52e2b1a2243cef1f826953ae4cad591eee9ce059e1a43ee418b832fb",
+     "b_bytes": 788,
+     "b_sha256": "28afa5940847c390c006ef5a7cfdd61df78b6229fd4f22b04c9e96b96d0a717d",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Brewery.bca"
+    },
+    {
+     "a_bytes": 224,
+     "a_sha256": "2a7da8f7fed0a625913799d2cd107c5a3b02e224c7acfb279ff53a38944df8c1",
+     "b_bytes": 412,
+     "b_sha256": "242d37819524eba4ae0f8f812a3c93938a581bf4e3ab0966e19243d0057d19f7",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Cinema.bca"
+    },
+    {
+     "a_bytes": 412,
+     "a_sha256": "0fc29a212d56a0f93158c368d7c32a187bd901f024ef71db64479030f0d91954",
+     "b_bytes": 600,
+     "b_sha256": "b684876fc0478a337166197b8e0a83b40a1625e247ea57405585e0fff347bbdf",
+     "class": "resource",
+     "path": "Data/BuildingTypes/DairyProcessor.bca"
+    },
+    {
+     "a_bytes": 412,
+     "a_sha256": "ea64221dc66085fefed6282dc5be1d53ae261f28f3ddf1f6a88abc47c0f0d314",
+     "b_bytes": 412,
+     "b_sha256": "153394cdf5272bb3b24dec984533602e38f6f294d76dbad4c53c0f4ff5a4b69e",
+     "class": "resource",
+     "path": "Data/BuildingTypes/DepartmentStore.bca"
+    },
+    {
+     "a_bytes": 600,
+     "a_sha256": "8281f520227fc31265670e5eae643b14083e8430f722498226ac118b0d67f9c1",
+     "b_bytes": 788,
+     "b_sha256": "722983f8d6dc8fc6a42089a8d7a2a32dc675888135d26cb9eed78f8ae55ec335",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Distillery.bca"
+    },
+    {
+     "a_bytes": 600,
+     "a_sha256": "a4d4e3e1d4763fb2f05dcd58dd1195327185a5b4396947d6203f30e223a19f37",
+     "b_bytes": 788,
+     "b_sha256": "8f4fb4224b25fb1b62c70174418ac4ffd4cf8685326e00c10a70c2ddda1b1aa9",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Electric Plant.bca"
+    },
+    {
+     "a_bytes": 412,
+     "a_sha256": "d582730299f322be48696459442de9b01731881d16c9564afa77c1696d60e9d5",
+     "b_bytes": 600,
+     "b_sha256": "2761ea01c94d6d4b82e645269286c789486826dccb06bcdaa1d0ac9ea821073d",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Fertilizer Factory.bca"
+    },
+    {
+     "a_bytes": 412,
+     "a_sha256": "fc0ce8fe14d6e1bb4fe895df21abc8ba240b9834abd368c45b1e6d2dba8c5e7a",
+     "b_bytes": 788,
+     "b_sha256": "9fa59acceb7c4c4abf3301e5cf972cda8b2876972b6aef674ecdf5d0b505b6e1",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Furniture Factory.bca"
+    },
+    {
+     "a_bytes": 4360,
+     "a_sha256": "6b37108c4be44ad151d721d83857f6821b1a22bc82c2d318f0ba6a318b49785d",
+     "b_bytes": 4924,
+     "b_sha256": "d77de249c5845f5135ec66e9aa8e1492b34731649d9567e74b4758323b8f7add",
+     "class": "resource",
+     "path": "Data/BuildingTypes/House.bca"
+    },
+    {
+     "a_bytes": 412,
+     "a_sha256": "13d1bab88cf319e982baba88579119338f46b1c75e1a359a5a0525442823ff45",
+     "b_bytes": 600,
+     "b_sha256": "dbf25827fdf50f8bee7867c4d096be3edcf9ccfc5e35670386cc880897feb666",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Lumber Mill.bca"
+    },
+    {
+     "a_bytes": 412,
+     "a_sha256": "a913ed1759b76d5103058bdcd71448329f2f2ba91e6d8b4aa04f5b9c9d58bdb8",
+     "b_bytes": 600,
+     "b_sha256": "dd7352929ccd906c6c2c37be2492c9a305c5d392bfbbeb1ed7f8d1f1d96bd354",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Meat Packing Plant.bca"
+    },
+    {
+     "a_bytes": 788,
+     "a_sha256": "555954c6743ed25438f286a7d80ad72444465530fce391cc22710664e702b158",
+     "b_bytes": 976,
+     "b_sha256": "860bcc12b9a26f16752a023673ed44ff260a1e3f0760dcb59b54c534e208054c",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Military Depot.bca"
+    },
+    {
+     "a_bytes": 788,
+     "a_sha256": "4676f9a4b8b2c6a2c191e3110d173f8bd0de731e43d1b5c5ade19795d9aa401f",
+     "b_bytes": 976,
+     "b_sha256": "63db393bb0c9d92c988a3be2c6b5938e50a37b493ba55e851ec4ed82727400f0",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Munitions Factory.bca"
+    },
+    {
+     "a_bytes": 412,
+     "a_sha256": "82340febeb4c3a849ffb831ee6f9d2cb2f1ba12de11e06505550dfb645bc873b",
+     "b_bytes": 600,
+     "b_sha256": "4bf1b0413d6b887a1e6ad42685f1f6b46be127d68eb6999e2c5b42acfebf9b3e",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Nuclear Power Plant.bca"
+    },
+    {
+     "a_bytes": 412,
+     "a_sha256": "724b277d63158c2fa1ee645264ea6cad7ea9dff6b672af3be849d2725d0bf6e4",
+     "b_bytes": 600,
+     "b_sha256": "1988745c63c6395260b771c12fb1433cbde8f2f42cef6abbcdcece632925f65c",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Oil Refinery.bca"
+    },
+    {
+     "a_bytes": 412,
+     "a_sha256": "84085fdbd42c2b16b66d223d73af01be7723f9c29439fc33885ec6d83d30c60e",
+     "b_bytes": 600,
+     "b_sha256": "176833ff2a57c33718ac823680f2e2fe3819499e7b9564ab6786788c86b2d2f0",
+     "class": "resource",
+     "path": "Data/BuildingTypes/PaperMill.bca"
+    },
+    {
+     "a_bytes": 412,
+     "a_sha256": "2f852822815ed0c6ede3fb34e25edc45c3e66bc2cdc8890519413f839839775b",
+     "b_bytes": 788,
+     "b_sha256": "0ac9299ba724a6dc1386f098c1e1cf744a53855aba186dc92e5bbcbd8b1ce48c",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Plastics Factory.bca"
+    },
+    {
+     "a_bytes": 224,
+     "a_sha256": "551398c58b0e3557243522af9017926e5dc68b236cbb7bc6ac8b34331ec9e686",
+     "b_bytes": 412,
+     "b_sha256": "f0a25d438b8f8a29d896578a1f3a37a76a73c465902ac7cb0768e8d86abfa9a3",
+     "class": "resource",
+     "path": "Data/BuildingTypes/RadioStation.bca"
+    },
+    {
+     "a_bytes": 788,
+     "a_sha256": "1b6c4f0cd0695ffe45d8db79d222936d639c2e0a252745dfcfbbf40f72da22b3",
+     "b_bytes": 976,
+     "b_sha256": "d0d85269acda5fa34353c0b7f43b43a2e1cd4e7f3470fdcb3148f915a8e76fa4",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Recycling Plant.bca"
+    },
+    {
+     "a_bytes": 412,
+     "a_sha256": "e300980b24a5ef1edaf83b43c3bf35871a0e9b1dd7e80053d62123f9fbad5919",
+     "b_bytes": 600,
+     "b_sha256": "642b9e4d76281a80e9e9c22d2084ecead050ce1126eed087407b603d49242aff",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Retail.bca"
+    },
+    {
+     "a_bytes": 224,
+     "a_sha256": "7c7bf584c35ee3de30a3bb529c7372f9982c07bf13baf96f123135dfdfb2a8a6",
+     "b_bytes": 412,
+     "b_sha256": "360af3939a014d1802657539376e29a31ed1bee4135584a7fe99dd4ea8b584de",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Stadium.bca"
+    },
+    {
+     "a_bytes": 412,
+     "a_sha256": "d4edbe063d3a67841d79ceb4428b5db52e370ea92a402bc3fa1849f70c255db0",
+     "b_bytes": 600,
+     "b_sha256": "b1954e05d3cb1133b6808cf25025cc0568df5385db924c5ecd066cec11a9fec7",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Steel Mill.bca"
+    },
+    {
+     "a_bytes": 600,
+     "a_sha256": "4790b62a4e37751cba8b6ff7d45cc4855865a1810be0744d41a25ee75c5858ef",
+     "b_bytes": 1164,
+     "b_sha256": "0e0f768c30b7db53253cf9db7f78c40f08490cbc7e396f6351e0b8d00f89d3be",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Textile Mill.bca"
+    },
+    {
+     "a_bytes": 412,
+     "a_sha256": "3e806b75a010fca16f2b48b2177479b671200b5ebd1abe5b03eee84a74374a7b",
+     "b_bytes": 600,
+     "b_sha256": "4b480d17b6b81550e950052835e67e3419becdbd46c853ab711d6c27dc25008a",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Tire Factory.bca"
+    },
+    {
+     "a_bytes": 976,
+     "a_sha256": "344975375693f871fa669b3175a8eaf7ef0cfef4f6b6ce6f087737956f25516f",
+     "b_bytes": 1164,
+     "b_sha256": "928eb836d2188fe696c27a0275fc489d30386ee417482149b64cf524f112d7f9",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Tool And Die.bca"
+    },
+    {
+     "a_bytes": 600,
+     "a_sha256": "fdac39f29b602a56f041f4ea788e7318b819abd090fc6180f46e5d82f2976c46",
+     "b_bytes": 788,
+     "b_sha256": "e9b6ef07bfd2b885c36dd685134b280c5d59bfceb0bffbed45ff10553d29d2c6",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Toy Factory.bca"
+    },
+    {
+     "a_bytes": 788,
+     "a_sha256": "cf964bb367101eb3ad34347856ad0a8d5b72992483800529056fa44e847dfac1",
+     "b_bytes": 1164,
+     "b_sha256": "cbb350c66383633dca46579981512574459d5f4f171539ba80b730b4264872dd",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Weapons Factory.bca"
+    },
+    {
+     "a_bytes": 224,
+     "a_sha256": "768d47008563737c9dbcea132845461d2405bd210c282ff64482c4546199219b",
+     "b_bytes": 412,
+     "b_sha256": "111abbb9094eb520c5d43defa8eedfd27233cf874fe4d0e972cba59f21dbd50f",
+     "class": "resource",
+     "path": "Data/BuildingTypes/Windmill.bca"
+    },
+    {
+     "a_bytes": 225519,
+     "a_sha256": "b2d416a75e0e2f883cb20fae9a3aa573f3f5cf9cf255a593f94c2359b8116885",
+     "b_bytes": 226581,
+     "b_sha256": "f998e4cebb4bc6aeca707437a6d5dc4dfe7219a8d1639aeb51fee513447862cf",
+     "class": "configuration",
+     "path": "Data/Language/RT3.lng"
+    }
+   ],
+   "equal_game_data": false,
+   "identical": {
+    "(root)": {
+     "bytes": 17942589,
+     "files": 25
+    },
+    "Data": {
+     "bytes": 927491141,
+     "files": 725
+    },
+    "HotKeys": {
+     "bytes": 4199,
+     "files": 1
+    },
+    "Movies": {
+     "bytes": 158068000,
+     "files": 6
+    },
+    "Patches": {
+     "bytes": 792506,
+     "files": 9
+    },
+    "Support": {
+     "bytes": 38581,
+     "files": 35
+    },
+    "UserSkinningTools": {
+     "bytes": 114659926,
+     "files": 248
+    },
+    "_Extras": {
+     "bytes": 291822753,
+     "files": 35
+    },
+    "backup": {
+     "bytes": 225519,
+     "files": 1
+    },
+    "drive-download-20261222T164132Z-1-001": {
+     "bytes": 8877059,
+     "files": 3
+    },
+    "maps": {
+     "bytes": 524571988,
+     "files": 41
+    }
+   },
+   "only_a": [
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/AMD103.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/AMD103.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/Atlantic Class 4-4-2 Loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/Atlantic Class 4-4-2 Loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/Big Boy.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/Big Boy.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/Challenger Loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/Challenger Loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/Class EF 66.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/Class EF 66.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/Class_460.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/Class_460.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/Class_A1L.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/Class_A1L.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/Class_P8L.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/Class_P8L.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/Consolidation Loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/Consolidation Loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/E 18.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/E 18.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/E 428L.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/E 428L.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/F3 Loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/F3 Loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/Fairlie Loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/Fairlie Loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/GP7.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/GP7.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/Northern 4-8-4 Loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/Northern 4-8-4 Loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/Pacific 4-6-2 Loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/Pacific 4-6-2 Loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/SD90Mac Loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/SD90Mac Loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/Shinkansen Series.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/Shinkansen Series.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/ZephyrL.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/ZephyrL.lco"
+    }
+   ],
+   "only_b": [
+    {
+     "bytes": 600,
+     "class": "resource",
+     "path": "Data/BuildingTypes/ConcretePlant.bca"
+    },
+    {
+     "bytes": 41827,
+     "class": "resource",
+     "path": "Data/BuildingTypes/ConcretePlant.bty"
+    },
+    {
+     "bytes": 976,
+     "class": "resource",
+     "path": "Data/BuildingTypes/ConstructionFirm.bca"
+    },
+    {
+     "bytes": 41827,
+     "class": "resource",
+     "path": "Data/BuildingTypes/ConstructionFirm.bty"
+    },
+    {
+     "bytes": 788,
+     "class": "resource",
+     "path": "Data/BuildingTypes/ElectronicsPlant.bca"
+    },
+    {
+     "bytes": 41827,
+     "class": "resource",
+     "path": "Data/BuildingTypes/ElectronicsPlant.bty"
+    },
+    {
+     "bytes": 600,
+     "class": "resource",
+     "path": "Data/BuildingTypes/FarmDye.bca"
+    },
+    {
+     "bytes": 41827,
+     "class": "resource",
+     "path": "Data/BuildingTypes/FarmDye.bty"
+    },
+    {
+     "bytes": 788,
+     "class": "resource",
+     "path": "Data/BuildingTypes/Furnace.bca"
+    },
+    {
+     "bytes": 41827,
+     "class": "resource",
+     "path": "Data/BuildingTypes/Furnace.bty"
+    },
+    {
+     "bytes": 412,
+     "class": "resource",
+     "path": "Data/BuildingTypes/Hospital.bca"
+    },
+    {
+     "bytes": 41827,
+     "class": "resource",
+     "path": "Data/BuildingTypes/Hospital.bty"
+    },
+    {
+     "bytes": 788,
+     "class": "resource",
+     "path": "Data/BuildingTypes/MachineShop.bca"
+    },
+    {
+     "bytes": 41827,
+     "class": "resource",
+     "path": "Data/BuildingTypes/MachineShop.bty"
+    },
+    {
+     "bytes": 412,
+     "class": "resource",
+     "path": "Data/BuildingTypes/OreMine.bca"
+    },
+    {
+     "bytes": 41827,
+     "class": "resource",
+     "path": "Data/BuildingTypes/OreMine.bty"
+    },
+    {
+     "bytes": 600,
+     "class": "resource",
+     "path": "Data/BuildingTypes/PharmaceuticalPlant.bca"
+    },
+    {
+     "bytes": 41827,
+     "class": "resource",
+     "path": "Data/BuildingTypes/PharmaceuticalPlant.bty"
+    },
+    {
+     "bytes": 600,
+     "class": "resource",
+     "path": "Data/BuildingTypes/Quarry.bca"
+    },
+    {
+     "bytes": 41827,
+     "class": "resource",
+     "path": "Data/BuildingTypes/Quarry.bty"
+    },
+    {
+     "bytes": 62,
+     "class": "resource",
+     "path": "Data/CargoTypes/~4465Ceramics.cty"
+    },
+    {
+     "bytes": 62,
+     "class": "resource",
+     "path": "Data/CargoTypes/~4467Concrete.cty"
+    },
+    {
+     "bytes": 62,
+     "class": "resource",
+     "path": "Data/CargoTypes/~4469Crystals.cty"
+    },
+    {
+     "bytes": 62,
+     "class": "resource",
+     "path": "Data/CargoTypes/~4475Dye.cty"
+    },
+    {
+     "bytes": 62,
+     "class": "resource",
+     "path": "Data/CargoTypes/~4476Electronics.cty"
+    },
+    {
+     "bytes": 62,
+     "class": "resource",
+     "path": "Data/CargoTypes/~4488Ingots.cty"
+    },
+    {
+     "bytes": 62,
+     "class": "resource",
+     "path": "Data/CargoTypes/~4493Machinery.cty"
+    },
+    {
+     "bytes": 62,
+     "class": "resource",
+     "path": "Data/CargoTypes/~4494Medicine.cty"
+    },
+    {
+     "bytes": 62,
+     "class": "resource",
+     "path": "Data/CargoTypes/~4505Ore.cty"
+    },
+    {
+     "bytes": 62,
+     "class": "resource",
+     "path": "Data/CargoTypes/~4513Rock.cty"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/262tl.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/262tl.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/amd103.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/amd103.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/atlantic class 4-4-2 loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/atlantic class 4-4-2 loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/big boy.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/big boy.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/black5l.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/black5l.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/black5t.car"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/br39l.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/br39l.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/br39t.car"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/challenger loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/challenger loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/class ef 66.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/class ef 66.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/class_460.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/class_460.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/class_a1l.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/class_a1l.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/class_g1l.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/class_g1l.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/class_g1t.car"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/class_p8l.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/class_p8l.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/classsl.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/classsl.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/classst.car"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/consolidation loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/consolidation loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/daylight484l.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/daylight484l.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/daylight484t.car"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/e 18.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/e 18.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/e 428l.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/e 428l.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/e111l.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/e111l.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/eurostarl.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/eurostarl.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/f3 loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/f3 loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/fairlie loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/fairlie loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/g4 loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/g4 loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/g4 tender.car"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/goodsl.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/goodsl.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/goodst.car"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/gp40-2l.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/gp40-2l.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/gp7.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/gp7.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/gp7dl.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/gp7dl.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/gp7dt.car"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/icel.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/icel.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/mogull.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/mogull.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/mogult.car"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/northern 4-8-4 loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/northern 4-8-4 loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/p-2l.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/p-2l.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/p-2t.car"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/pacific 4-6-2 loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/pacific 4-6-2 loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/sd90mac loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/sd90mac loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/shinkansen series.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/shinkansen series.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/sm2l.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/sm2l.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/sm2t.car"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/tenwheelers loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/tenwheelers loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/tenwheelers tender.car"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/v2classl.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/v2classl.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/v2classt.car"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/vittoriol.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/vittoriol.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/vittoriot.car"
+    },
+    {
+     "bytes": 272,
+     "class": "resource",
+     "path": "Data/EngineTypes/zephyrl.car"
+    },
+    {
+     "bytes": 91,
+     "class": "resource",
+     "path": "Data/EngineTypes/zephyrl.lco"
+    },
+    {
+     "bytes": 1641140,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/264t.pk4"
+    },
+    {
+     "bytes": 8448500,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/Building106.pk4"
+    },
+    {
+     "bytes": 73126,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/Cargo106.PK4"
+    },
+    {
+     "bytes": 949085,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/GP7D.PK4"
+    },
+    {
+     "bytes": 3059925,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/black5.pk4"
+    },
+    {
+     "bytes": 1681253,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/br39.pk4"
+    },
+    {
+     "bytes": 3044259,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/classs.pk4"
+    },
+    {
+     "bytes": 1014914,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/daylight484.pk4"
+    },
+    {
+     "bytes": 3013298,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/dxgoods.pk4"
+    },
+    {
+     "bytes": 1565517,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/e111.pk4"
+    },
+    {
+     "bytes": 174,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/eurostar_profile.imb"
+    },
+    {
+     "bytes": 8320,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/eurostar_profile_a.dds"
+    },
+    {
+     "bytes": 1691890,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/g10.pk4"
+    },
+    {
+     "bytes": 945116,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/g4.pk4"
+    },
+    {
+     "bytes": 559551,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/gp40-2.pk4"
+    },
+    {
+     "bytes": 169,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/ice_profile.imb"
+    },
+    {
+     "bytes": 8320,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/ice_profile_a.dds"
+    },
+    {
+     "bytes": 962694,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/mogul.pk4"
+    },
+    {
+     "bytes": 978098,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/p-2.pk4"
+    },
+    {
+     "bytes": 11319572,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/sm2.pk4"
+    },
+    {
+     "bytes": 3044318,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/ten.pk4"
+    },
+    {
+     "bytes": 3018457,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/v2class.pk4"
+    },
+    {
+     "bytes": 3022706,
+     "class": "resource",
+     "path": "Data/PopTopExtraContent/vittorio.pk4"
+    },
+    {
+     "bytes": 558887,
+     "class": "patch-artefact",
+     "path": "Patches/Locomotive Chart.pdf"
+    },
+    {
+     "bytes": 1368273,
+     "class": "patch-artefact",
+     "path": "Patches/Locomotive Readme.pdf"
+    },
+    {
+     "bytes": 2216812,
+     "class": "patch-artefact",
+     "path": "Patches/Lokomotiv-Paket Liesmich.pdf"
+    },
+    {
+     "bytes": 800283,
+     "class": "patch-artefact",
+     "path": "Patches/Lokomotivtabelle.pdf"
+    },
+    {
+     "bytes": 1094,
+     "class": "patch-artefact",
+     "path": "Patches/src/ai.asm"
+    },
+    {
+     "bytes": 2171,
+     "class": "patch-artefact",
+     "path": "Patches/src/building.asm"
+    },
+    {
+     "bytes": 5413,
+     "class": "patch-artefact",
+     "path": "Patches/src/cargo.asm"
+    },
+    {
+     "bytes": 2403,
+     "class": "patch-artefact",
+     "path": "Patches/src/cheat.asm"
+    },
+    {
+     "bytes": 1154,
+     "class": "patch-artefact",
+     "path": "Patches/src/dbgmenu.asm"
+    },
+    {
+     "bytes": 12711,
+     "class": "patch-artefact",
+     "path": "Patches/src/effectDialog.asm"
+    },
+    {
+     "bytes": 13320,
+     "class": "patch-artefact",
+     "path": "Patches/src/effectEngine.asm"
+    },
+    {
+     "bytes": 3674,
+     "class": "patch-artefact",
+     "path": "Patches/src/effectPage.asm"
+    },
+    {
+     "bytes": 610,
+     "class": "patch-artefact",
+     "path": "Patches/src/industry.asm"
+    },
+    {
+     "bytes": 8623,
+     "class": "patch-artefact",
+     "path": "Patches/src/kbd.asm"
+    },
+    {
+     "bytes": 11620,
+     "class": "patch-artefact",
+     "path": "Patches/src/loco.asm"
+    },
+    {
+     "bytes": 5722,
+     "class": "patch-artefact",
+     "path": "Patches/src/news.asm"
+    },
+    {
+     "bytes": 523346,
+     "class": "patch-artefact",
+     "path": "Patches/src/patch106.c"
+    },
+    {
+     "bytes": 1755,
+     "class": "patch-artefact",
+     "path": "Patches/src/player.asm"
+    },
+    {
+     "bytes": 431,
+     "class": "patch-artefact",
+     "path": "Patches/src/railfix.asm"
+    },
+    {
+     "bytes": 196,
+     "class": "patch-artefact",
+     "path": "Patches/src/sound.asm"
+    },
+    {
+     "bytes": 412,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/AluminumMill.bca"
+    },
+    {
+     "bytes": 412,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/AutoPlant.bca"
+    },
+    {
+     "bytes": 600,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Brewery.bca"
+    },
+    {
+     "bytes": 224,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Cinema.bca"
+    },
+    {
+     "bytes": 412,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/DairyProcessor.bca"
+    },
+    {
+     "bytes": 600,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Distillery.bca"
+    },
+    {
+     "bytes": 600,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Electric Plant.bca"
+    },
+    {
+     "bytes": 412,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Fertilizer Factory.bca"
+    },
+    {
+     "bytes": 412,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Furniture Factory.bca"
+    },
+    {
+     "bytes": 4360,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/House.bca"
+    },
+    {
+     "bytes": 412,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Lumber Mill.bca"
+    },
+    {
+     "bytes": 412,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Meat Packing Plant.bca"
+    },
+    {
+     "bytes": 788,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Military Depot.bca"
+    },
+    {
+     "bytes": 788,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Munitions Factory.bca"
+    },
+    {
+     "bytes": 412,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Nuclear Power Plant.bca"
+    },
+    {
+     "bytes": 412,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Oil Refinery.bca"
+    },
+    {
+     "bytes": 412,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/PaperMill.bca"
+    },
+    {
+     "bytes": 412,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Plastics Factory.bca"
+    },
+    {
+     "bytes": 224,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/RadioStation.bca"
+    },
+    {
+     "bytes": 788,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Recycling Plant.bca"
+    },
+    {
+     "bytes": 412,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Retail.bca"
+    },
+    {
+     "bytes": 224,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Stadium.bca"
+    },
+    {
+     "bytes": 412,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Steel Mill.bca"
+    },
+    {
+     "bytes": 600,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Textile Mill.bca"
+    },
+    {
+     "bytes": 412,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Tire Factory.bca"
+    },
+    {
+     "bytes": 976,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Tool And Die.bca"
+    },
+    {
+     "bytes": 600,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Toy Factory.bca"
+    },
+    {
+     "bytes": 788,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Weapons Factory.bca"
+    },
+    {
+     "bytes": 224,
+     "class": "patch-artefact",
+     "path": "backup/Bldg/Windmill.bca"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/Big Boy.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/Big Boy.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/amd103.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/amd103.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/atlantic class 4-4-2 loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/atlantic class 4-4-2 loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/challenger loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/challenger loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/class ef 66.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/class ef 66.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/class_460.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/class_460.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/class_a1l.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/class_a1l.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/class_p8l.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/class_p8l.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/consolidation loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/consolidation loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/e 18.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/e 18.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/e 428l.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/e 428l.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/f3 loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/f3 loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/fairlie loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/fairlie loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/gp7.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/gp7.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/northern 4-8-4 loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/northern 4-8-4 loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/pacific 4-6-2 loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/pacific 4-6-2 loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/sd90mac loco.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/sd90mac loco.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/shinkansen series.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/shinkansen series.lco"
+    },
+    {
+     "bytes": 272,
+     "class": "patch-artefact",
+     "path": "backup/Loco/zephyrl.car"
+    },
+    {
+     "bytes": 91,
+     "class": "patch-artefact",
+     "path": "backup/Loco/zephyrl.lco"
+    }
+   ]
+  }
+ ],
+ "complete": true,
+ "producer": "tools/install-audit.py",
+ "roots": [
+  {
+   "by_class": {
+    "configuration": {
+     "bytes": 239493,
+     "files": 11
+    },
+    "executable": {
+     "bytes": 3585624,
+     "files": 7
+    },
+    "installer-support": {
+     "bytes": 294969178,
+     "files": 82
+    },
+    "map": {
+     "bytes": 524571988,
+     "files": 41
+    },
+    "project-tooling": {
+     "bytes": 17754118,
+     "files": 6
+    },
+    "resource": {
+     "bytes": 1200068890,
+     "files": 1034
+    },
+    "user-generated": {
+     "bytes": 295,
+     "files": 1
+    }
+   },
+   "bytes": 2041189586,
+   "executable": {
+    "build": "vanilla-1.05",
+    "bytes": 2330624,
+    "path": "RT3.exe",
+    "pe": {
+     "characteristics": 271,
+     "checksum": 0,
+     "dll_characteristics": 0,
+     "entry_point": 1716539,
+     "file_alignment": 4096,
+     "image_base": 4194304,
+     "linker_version": "7.0",
+     "machine": 332,
+     "optional_magic": 267,
+     "section_alignment": 4096,
+     "sections": 5,
+     "size_of_headers": 4096,
+     "size_of_image": 10260480,
+     "subsystem": 2,
+     "time_date_stamp": 1094653622
+    },
+    "sha256": "accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2",
+    "version_resource": {
+     "file_flags": 0,
+     "file_os": 262148,
+     "file_type": 1,
+     "file_version": "1.0.0.1",
+     "product_version": "0.5.0.1"
+    }
+   },
+   "files": 1182,
+   "label": "vanilla-105",
+   "manifest_sha256": "ce6d8f80a4593e1073260b7b22d55afa16a344faa6abe819839d698d23901e8e",
+   "present": true,
+   "source": "--root"
+  },
+  {
+   "by_class": {
+    "configuration": {
+     "bytes": 239493,
+     "files": 11
+    },
+    "executable": {
+     "bytes": 3585624,
+     "files": 7
+    },
+    "installer-support": {
+     "bytes": 294969178,
+     "files": 82
+    },
+    "map": {
+     "bytes": 524571988,
+     "files": 41
+    },
+    "patch-artefact": {
+     "bytes": 3389792,
+     "files": 12
+    },
+    "project-tooling": {
+     "bytes": 17754118,
+     "files": 6
+    },
+    "resource": {
+     "bytes": 1200234753,
+     "files": 1038
+    },
+    "user-generated": {
+     "bytes": 295,
+     "files": 1
+    }
+   },
+   "bytes": 2044745241,
+   "executable": {
+    "build": "community-1.06",
+    "bytes": 2330624,
+    "path": "RT3.exe",
+    "pe": {
+     "characteristics": 271,
+     "checksum": 0,
+     "dll_characteristics": 0,
+     "entry_point": 1716539,
+     "file_alignment": 4096,
+     "image_base": 4194304,
+     "linker_version": "7.0",
+     "machine": 332,
+     "optional_magic": 267,
+     "section_alignment": 4096,
+     "sections": 5,
+     "size_of_headers": 4096,
+     "size_of_image": 10260480,
+     "subsystem": 2,
+     "time_date_stamp": 1094653622
+    },
+    "sha256": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+    "version_resource": {
+     "file_flags": 0,
+     "file_os": 262148,
+     "file_type": 1,
+     "file_version": "1.0.0.1",
+     "product_version": "0.6.0.1"
+    }
+   },
+   "files": 1198,
+   "label": "community-106",
+   "manifest_sha256": "4e3cca23f98ccb17528ec7549a3913102ad20a2de3e44533413b17870c5dc628",
+   "present": true,
+   "source": "--root"
+  },
+  {
+   "by_class": {
+    "configuration": {
+     "bytes": 240555,
+     "files": 11
+    },
+    "executable": {
+     "bytes": 3585624,
+     "files": 7
+    },
+    "installer-support": {
+     "bytes": 294969178,
+     "files": 82
+    },
+    "map": {
+     "bytes": 524571988,
+     "files": 41
+    },
+    "patch-artefact": {
+     "bytes": 8953339,
+     "files": 99
+    },
+    "project-tooling": {
+     "bytes": 17754118,
+     "files": 6
+    },
+    "resource": {
+     "bytes": 1250728270,
+     "files": 1143
+    },
+    "user-generated": {
+     "bytes": 295,
+     "files": 1
+    }
+   },
+   "bytes": 2100803367,
+   "executable": {
+    "build": "community-1.06",
+    "bytes": 2330624,
+    "path": "RT3.exe",
+    "pe": {
+     "characteristics": 271,
+     "checksum": 0,
+     "dll_characteristics": 0,
+     "entry_point": 1716539,
+     "file_alignment": 4096,
+     "image_base": 4194304,
+     "linker_version": "7.0",
+     "machine": 332,
+     "optional_magic": 267,
+     "section_alignment": 4096,
+     "sections": 5,
+     "size_of_headers": 4096,
+     "size_of_image": 10260480,
+     "subsystem": 2,
+     "time_date_stamp": 1094653622
+    },
+    "sha256": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+    "version_resource": {
+     "file_flags": 0,
+     "file_os": 262148,
+     "file_type": 1,
+     "file_version": "1.0.0.1",
+     "product_version": "0.6.0.1"
+    }
+   },
+   "files": 1390,
+   "label": "community-106-full",
+   "manifest_sha256": "a4249f36a66fe7c2ba7959b645972a48d46e876498e286ba6c1b3b7ffb7ac5da",
+   "present": true,
+   "source": "--root"
+  }
+ ],
+ "schema": "install-audit/v1"
+}

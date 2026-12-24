@@ -247,6 +247,14 @@ process() {
         rm -f "$tmp"
         return 2
     fi
+    finish "$target" "$tmp"
+}
+
+# finish TARGET TMP — in check mode compares TMP with TARGET; otherwise moves
+# it into place.   0 = ok, 1 = drift (check mode), 2 = failure.
+finish() {
+    target=$1
+    tmp=$2
     if [ "$mode" = "check" ]; then
         if same_artifact "$tmp" "$target"; then
             rm -f "$tmp"
@@ -261,6 +269,22 @@ process() {
         return 0
     fi
     return 2
+}
+
+# produce TARGET COMMAND... — the same for a tool that writes its report to
+# standard output (the research comparisons of #446 and #449). A tool that
+# exits non-zero could not measure (a missing input, a reference at another
+# revision than the one asked for): that is a failure, never a pass.
+produce() {
+    target=$1
+    shift
+    tmp=$(mktemp "${target}.tmp.XXXXXX") || return 2
+    if ! "$@" > "$tmp"; then
+        echo "evidence producer failed: $*" >&2
+        rm -f "$tmp"
+        return 2
+    fi
+    finish "$target" "$tmp"
 }
 
 status=0
@@ -289,5 +313,16 @@ if [ -n "$RT3_CONTROL_SAVE" ] && [ -n "$RT3_CONTROL_SAVE_2" ]; then
     process --release docs/evidence/controlled-save-diff-v1.json save diff --path-a "$RT3_CONTROL_SAVE" --path-b "$RT3_CONTROL_SAVE_2" --json || status=$?
 else
     echo "RT3_CONTROL_SAVE_2 unset; skipping optional controlled-save-diff-$mode"
+fi
+
+# The research comparisons (#446, #449): derived metadata of installations
+# and of the external reference. Each skips itself without its own inputs,
+# and a skipped check is no pass. The installation audit is #449's.
+if [ -n "${RT3_HOME_105:-}" ] && [ -n "${RT3_HOME_106:-}" ] && [ -n "${RT3_HOME_106_FULL:-}" ]; then
+    produce docs/evidence/install-comparison-v1.json python3 tools/install-audit.py \
+        --root "vanilla-105=$RT3_HOME_105" --root "community-106=$RT3_HOME_106" \
+        --root "community-106-full=$RT3_HOME_106_FULL" || status=$?
+else
+    echo "RT3_HOME_105, RT3_HOME_106 or RT3_HOME_106_FULL unset; skipping install-comparison-$mode"
 fi
 exit "$status"

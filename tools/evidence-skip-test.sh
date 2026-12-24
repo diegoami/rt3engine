@@ -1,5 +1,6 @@
 #!/bin/sh
-# Exercise evidence check with an install path and every save fixture unset.
+# Exercise evidence check with an install path, every save fixture and every
+# research input (#446, #449) unset: each optional check must say so and skip.
 set -eu
 
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -30,6 +31,7 @@ chmod +x "$fake"
 status=0
 output=$(
     unset RT3_SAVE RT3_CONTROL_SAVE RT3_CONTROL_SAVE_2 RT3_TRACK_SAVE
+    unset RT3_HOME_105 RT3_HOME_106 RT3_HOME_106_FULL OPENRT3_REFERENCE
     RT3_HOME="$work" CARGO="$fake" sh "$repo_root/tools/evidence.sh" check 2>&1
 ) || status=$?
 if [ "$status" -ne 0 ] ||
@@ -38,4 +40,11 @@ if [ "$status" -ne 0 ] ||
     printf '%s\n' "expected a successful save-entry skip, got exit $status" "$output" >&2
     exit 1
 fi
+for line in \
+    'RT3_HOME_105, RT3_HOME_106 or RT3_HOME_106_FULL unset; skipping install-comparison-check'; do
+    if ! printf '%s\n' "$output" | grep -Fxq "$line"; then
+        printf 'expected the research check to skip, missing: %s\n%s\n' "$line" "$output" >&2
+        exit 1
+    fi
+done
 printf '%s\n' 'evidence skip regression passed'

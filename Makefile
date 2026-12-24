@@ -1,4 +1,4 @@
-.PHONY: test rust fmt clippy evidence-regen evidence-check evidence-skip-test journey-proof-test
+.PHONY: test rust fmt clippy evidence-regen evidence-check evidence-skip-test journey-proof-test research-tools-test
 
 # prefer cargo on PATH, fall back to the rustup default location
 CARGO := $(shell command -v cargo 2>/dev/null || echo $$HOME/.cargo/bin/cargo)
@@ -31,5 +31,10 @@ evidence-skip-test:
 journey-proof-test:
 	python3 tools/journey-proof-test.py
 
+# The research tools (#446, #449), on synthetic inputs: no game file, no
+# installation and no external reference is read.
+research-tools-test:
+	python3 tools/install-audit-test.py
+
 # Full local suite: Rust workspace + evidence verification.
-test: rust evidence-check evidence-skip-test journey-proof-test
+test: rust evidence-check evidence-skip-test journey-proof-test research-tools-test

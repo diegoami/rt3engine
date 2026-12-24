@@ -20,6 +20,7 @@ Checks self-skip without `RT3_HOME` (CI).
 | Artifact | Claim | Producer |
 | --- | --- | --- |
 | `install-inventory-v1.json` | Aggregate installation inventory: 1,177 files, ~2.03 GB; per-top-level-entry and per-extension counts/sizes (metadata only) | `rt3ctl inventory --json` |
+| `install-comparison-v1.json` | Three installations side by side — vanilla-105, community-106, community-106-full: files by class, each executable's digest and header fields, the numeric version resource, and every pairwise difference as path, size and digest (metadata only); optional `RT3_HOME_105`, `RT3_HOME_106`, `RT3_HOME_106_FULL` | `python3 tools/install-audit.py --root …`, as `tools/evidence.sh` runs it |
 | `pk4-archives-v1.json` | PK4 aggregate: 18 archives, format version 1003, 8,375 entries, ~387 MB raw payload, per-archive totals (metadata only) | `rt3ctl pk4 list --json` |
 | `three-dp-corpus-v1.json` | `.3dp` model corpus: every entry of the three `Data/3D` model archives read to its last byte — 3,459 entries, 3,433 models (5,300 meshes, 312,611 vertices, 268,581 faces, 657 lights) and 26 animation entries refused by what they open with; the models milestone 10 draws; the model unit against the world unit — 182 building types' body models against their footprint grids; and the vehicle types by the executable's rules — 145 `.car` records' parts, textures, couplers and tenders (metadata only) | `rt3ctl models corpus --json` |
 | `typed-tables-v1.json` | Typed-data aggregate: 41 cargo, 190 building types, 67 behaviors (99 subrecords, 35 scripts), 66 locomotives, 145 car types, 268 tree rows, 3,868 language strings, engine.cfg 800×600 | `rt3ctl typed list --json` |
@@ -193,6 +194,12 @@ oracle session, or both).
 What the companies do that a map starts with, which maps have them, and which of the original's rules they go by (#429):
 [rivals-v1.md](rivals-v1.md). When a chairman founds a company and with what, where its lines run, what it can
 afford, and how the engine's rivals build beside the player (#431): [rivals-building-v1.md](rivals-building-v1.md).
+
+What the owner's three installations hold — the vanilla one, the community 1.06
+patch with its core components, and the same patch with its building and
+locomotive components — which executable is which, and what differs on disk
+between them, is in [install-comparison-v1.md](install-comparison-v1.md)
+(#449): an inventory, not a playability claim.
 
 What a scripted player came to in every offered scenario with costs, the money by year, why
 medals were missed, and what the declared numbers do to it:
