@@ -46,7 +46,11 @@ or a new machine restores them into `.cache/` as
   identifier has been matched to the hashes above, so a 1.06 executable cannot
   be excluded from this evidence alone. Version-9901 originals are rejected by
   the current parser; that is a statement about parser scope, not about which
-  patch built this executable.
+  patch built this executable. (2026-12-24) The image's own markers: link
+  stamp 2004-09-08 14:27:02 UTC, numeric version resource `0.5.0.1`, file
+  version word 9701 — all consistent with 1.05; what that establishes about
+  the external reference's image, and what it does not, is in
+  [executable-identity-v1.md](evidence/executable-identity-v1.md).
 
 ### Research installations (2026-12-24, #449)
 

@@ -41,7 +41,9 @@ if [ "$status" -ne 0 ] ||
     exit 1
 fi
 for line in \
-    'RT3_HOME_105, RT3_HOME_106 or RT3_HOME_106_FULL unset; skipping install-comparison-check'; do
+    'RT3_HOME_105, RT3_HOME_106 or RT3_HOME_106_FULL unset; skipping install-comparison-check' \
+    'RT3_HOME_105 or RT3_HOME_106 unset; skipping community-106-exe-diff-check' \
+    'OPENRT3_REFERENCE unset; skipping address-survey-check'; do
     if ! printf '%s\n' "$output" | grep -Fxq "$line"; then
         printf 'expected the research check to skip, missing: %s\n%s\n' "$line" "$output" >&2
         exit 1
