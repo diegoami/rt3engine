@@ -446,7 +446,7 @@
     ]
    },
    "result": "mismatch",
-   "first_mismatch": "33 buildings too many at the start; the saved 530 are all there",
+   "first_mismatch": "25 to 33 buildings too many at the start, by the seed; the saved 530 are all there",
    "shows": "import",
    "issues": [
     438
@@ -1098,7 +1098,7 @@
     "control-start-105"
    ],
    "comparison": {
-    "rule": "within the tolerance of what three runs of the original agree on, with two seeds",
+    "rule": "within the tolerance of what three runs of the original agree on, with three seeds",
     "observation": "the start, 1 February and 1 March 1829, an idle company",
     "fields": [
      "cash",

@@ -2,7 +2,7 @@
 """Sets the engine beside the original from one save, and says what differs
 first (#438).
 
-    python3 tools/fidelity-compare.py <save> --runs DIR [--home ROOT] [--seeds 7,8] [--out FILE]
+    python3 tools/fidelity-compare.py <save> --runs DIR [--home ROOT] [--seeds 7,8,9] [--out FILE]
 
 DIR holds runs of the original from that save, `<name>/vanilla-105/` as
 tools/oracle/replay_save.py leaves them; at least two. The engine runs from the
@@ -18,6 +18,8 @@ Each value of the engine is one of
 - `outside-noise`: it lies beyond all of them. That is no proven mismatch:
   a few runs do not bound what the original can do;
 - `missing`: the engine has nothing of the kind.
+
+Apart from that each entry says whether the engine's value depends on the seed.
 
 The derived comparison (`fidelity-comparison/v1`) has `status` `compared` or
 `incomplete` with its reasons. Exits 0 when it is compared, **whatever came of
@@ -43,6 +45,8 @@ SCHEMA = "fidelity-comparison/v1"
 TRACE = "fidelity-trace/v1"
 TRACER = "cargo run -q --release -p rt3ctl --example fidelity_trace --"
 MAP = "Baseline Start"
+# Where the scratch root is made: this checkout's working area, which git ignores.
+SCRATCH = REPO / "review-tmp"
 MONEY = ("the original books in double precision what it worked out in single, which steps by 12.5 cents near "
          "$1.1M: up to 6.25 cents a booking, and eight bookings at most in two months")
 # What is compared, in the order in which a difference counts as the first at
@@ -124,7 +128,7 @@ def compare_fields(tag, originals, points):
         actual = [point["fields"].get(name) for point in points]
         found.append({"time": tag, "entity": name.split(".")[0] if "." in name else "game", "field": name, "unit": unit,
                       "expected": expected, "actual": actual, "tolerance": tolerance,
-                      "result": judge(expected, actual, tolerance)})
+                      "varies_by_seed": len(set(actual)) > 1, "result": judge(expected, actual, tolerance)})
     return found
 
 
@@ -151,7 +155,8 @@ def compare_places(tag, originals, points):
         result = "outside-noise" if any(lacking) or any(extra) else "within-noise"
     return {"time": tag, "entity": "buildings", "field": "placed", "unit": PLACE[0], "tolerance": PLACE[1],
             "expected": [one.total() for one in theirs], "actual": [one.total() for one in ours],
-            "in_every_run": always.total(), "lacking": lacking, "extra": extra, "result": result}
+            "in_every_run": always.total(), "lacking": lacking, "extra": extra,
+            "varies_by_seed": any(one != ours[0] for one in ours), "result": result}
 
 
 def compare_grid(tag, originals, points):
@@ -178,7 +183,7 @@ def compare_grid(tag, originals, points):
         order = ("mismatch", "engine-varies", "outside-noise", "within-noise", "equal")
         found.append({"time": tag, "entity": "freight grid", "field": f"grid.{name}", "unit": unit, "tolerance": tolerance,
                       "values": cells * cargoes, "counts": dict(sorted(counts.items())), "largest": largest, "first": first,
-                      "result": next(result for result in order if counts[result])})
+                      "varies_by_seed": any(values != ours[0] for values in ours), "result": next(result for result in order if counts[result])})
     return found
 
 
@@ -285,7 +290,8 @@ def derive(save, runs, home, seeds, tracer=None):
     out["build"] = {"original": loaded[0][0]["run"]["executable_sha256"]}
     months = len(states[0]) - 1
     try:
-        with tempfile.TemporaryDirectory(prefix="rt3-fidelity-") as folder:
+        SCRATCH.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="fidelity-", dir=SCRATCH) as folder:
             traces = engine_runs(scratch_root(folder, home, save), MAP, months, seeds, tracer)
         fresh = engine_runs(home, opened["fields"]["source_map"].removesuffix(".gmp"), months, seeds, tracer)
         same, other = compare(states, traces), compare(states, fresh)
@@ -296,6 +302,7 @@ def derive(save, runs, home, seeds, tracer=None):
     kept = [entry for entry in other["entries"] if entry["entity"] in ("game", "company", "player", "count")]
     out.update({"status": "compared", "save_itself": same, "rows": rows(same["entries"]),
                 "new_game": {"note": "another start: a new game of the same map, its towns drawn anew. No row is judged by it",
+                             "money": [entry for entry in kept if entry["field"] in ("company.cash", "player.cash")],
                              "entries": [entry for entry in kept if entry["result"] != "equal"],
                              "counts": dict(sorted(Counter(entry["result"] for entry in kept).items()))},
                 "not_compared": not_compared(opened)})
@@ -312,6 +319,8 @@ def report(out):
                      f"{first.get('expected', first.get('first'))}, actual {first.get('actual', first.get('counts'))}, "
                      f"tolerance {first['tolerance']}")
         lines.append(f"the save itself: {out['save_itself']['counts']}")
+        lines.append("depends on the seed: " + (", ".join(sorted({
+            entry["field"] for entry in out["save_itself"]["entries"] if entry["varies_by_seed"]})) or "nothing"))
         lines.append(f"a new game, money and counts alone: {out['new_game']['counts']}")
         lines += [f"row {name}: {row['result']}" for name, row in out["rows"].items()]
     return "\n".join(lines)
@@ -322,13 +331,13 @@ def main(argv=None):
     ap.add_argument("save", type=Path)
     ap.add_argument("--runs", type=Path, required=True)
     ap.add_argument("--home", type=Path, default=os.environ.get("RT3_HOME"))
-    ap.add_argument("--seeds", default="7,8")
+    ap.add_argument("--seeds", default="7,8,9")
     ap.add_argument("--out", type=Path)
     args = ap.parse_args(argv)
     try:
         seeds = [int(seed) for seed in args.seeds.split(",")]
-        if len(set(seeds)) < 2:
-            raise Incomplete("two seeds are needed to tell the engine's chance from its rules")
+        if len(set(seeds)) < 3:
+            raise Incomplete("three seeds are needed to tell the engine's chance from its rules")
         if not args.home:
             raise Incomplete("no installation: pass --home or set RT3_HOME")
         out = derive(args.save, args.runs, args.home, seeds)

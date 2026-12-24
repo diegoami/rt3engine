@@ -108,6 +108,7 @@ class Comparing(unittest.TestCase):
             self.assertEqual(self.result("company.cash")[0], result, value)
         self.change("company.cash", 100.0, seeds=(0,))
         self.assertEqual(self.result("company.cash")[0], "engine-varies")
+        self.assertTrue(self.result("company.cash")[1]["varies_by_seed"])
         self.assertIsNone(fidelity.compare(self.runs, self.traces)["first_difference"], "one seed's difference is no reproducible one")
 
     def test_what_the_engine_has_not_is_missing_and_no_mismatch(self):
@@ -124,6 +125,15 @@ class Comparing(unittest.TestCase):
         result, _, out = self.result("count.buildings")
         self.assertEqual(result, "outside-noise")
         self.assertIsNone(out["first_difference"])
+
+    def test_what_depends_on_the_seed_is_said_whatever_the_result(self):
+        self.assertFalse([entry for entry in fidelity.compare(self.runs, self.traces)["entries"] if entry["varies_by_seed"]])
+        self.change("company.cash", 100.25, seeds=(1,))
+        self.traces[1]["points"][1]["placed"].append([7.0, 7.0])
+        self.traces[1]["points"][1]["grid"]["price"][0] = 161
+        out = fidelity.compare(self.runs, self.traces)
+        self.assertEqual({(entry["field"], entry["result"]) for entry in out["entries"] if entry["varies_by_seed"]},
+                         {("company.cash", "equal"), ("placed", "engine-varies"), ("grid.price", "equal")})
 
     def test_places(self):
         self.assertEqual(self.result("placed")[0], "equal")
@@ -200,6 +210,9 @@ class WholeRun(unittest.TestCase):
         self.save.write_bytes(b"save")
         self.trace = {"schema": fidelity.TRACE, "points": [point(tag) for tag in TAGS]}
         self.wrong = {"a": [], "b": []}
+        scratch = mock.patch.object(fidelity, "SCRATCH", self.tmp / "scratch")
+        scratch.start()
+        self.addCleanup(scratch.stop)
 
     def derive(self, seeds=(7, 8), engine=None):
         script = self.tmp / "engine.py"
@@ -209,6 +222,7 @@ class WholeRun(unittest.TestCase):
             f"trace = json.load(open({str(self.tmp / 'trace.json')!r}))\n"
             "saved = os.path.join(root, 'maps', name + '.gmp')\n"
             "assert name == 'Made Up' or open(saved, 'rb').read() == b'save', 'not the save'\n"
+            f"assert name == 'Made Up' or os.path.dirname(root) == {str(self.tmp / 'scratch')!r}, 'made elsewhere'\n"
             "assert months == '1' and os.path.isdir(os.path.join(root, 'Data'))\n"
             "print(json.dumps({**trace, 'seed': int(seed)}))\n"))
         record = {"run": {"executable_sha256": "e"}}
@@ -229,6 +243,7 @@ class WholeRun(unittest.TestCase):
         self.assertIn("first difference: start, count, count.buildings (records): expected [2, 2], actual [9, 9], tolerance 0",
                       fidelity.report(out))
         self.assertEqual(list((self.tmp / "home" / "maps").iterdir()), [], "something was written to the installation")
+        self.assertEqual(list((self.tmp / "scratch").iterdir()), [], "the scratch root was left behind")
 
     def incomplete(self, why, **kwargs):
         out = self.derive(**kwargs)
@@ -255,12 +270,12 @@ class WholeRun(unittest.TestCase):
         said = io.StringIO()
         with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
             for status, code in (("compared", 0), ("incomplete", 1)):
-                out = {"status": status, "reasons": [], "rows": {}, "save_itself": {"first_difference": None, "counts": {}},
+                out = {"status": status, "reasons": [], "rows": {}, "save_itself": {"first_difference": None, "counts": {}, "entries": []},
                        "new_game": {"counts": {}}}
                 with mock.patch.object(fidelity, "derive", lambda *_: out):
                     self.assertEqual(fidelity.main([str(self.save), "--runs", "r", "--home", "h"]), code)
-                    self.assertEqual(fidelity.main([str(self.save), "--runs", "r", "--home", "h", "--seeds", "7"]), 1)
-                    self.assertEqual(fidelity.main([str(self.save), "--runs", "r", "--home", "h", "--seeds", "7,7"]), 1)
+                    self.assertEqual(fidelity.main([str(self.save), "--runs", "r", "--home", "h", "--seeds", "7,8"]), 1)
+                    self.assertEqual(fidelity.main([str(self.save), "--runs", "r", "--home", "h", "--seeds", "7,8,8"]), 1)
 
 
 if __name__ == "__main__":

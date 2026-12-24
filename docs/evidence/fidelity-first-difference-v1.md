@@ -8,24 +8,31 @@ The original's side is [original-baseline-v1.md](original-baseline-v1.md). Nothi
 ## In short
 
 - **They differ at the start, before any time passes.** The first declared difference is the **player's cash: −$10,000 in the save,
-  $100,000 in the engine.** At the same moment the engine lacks the two companies that were wound up, has 33 buildings too many, and has a
-  freight grid of its own.
+  $100,000 in the engine.** At the same moment the engine lacks the two companies that were wound up, has 25 to 33 buildings too many, by the
+  seed, and has a freight grid of its own.
 - **The company's money agrees**, to 12 cents, over both boundaries: cash, interest, overhead and salaries, with the dividend in
   the cash. This is the first row of the [scoreboard](fidelity-scoreboard-v1.md) with a measured pass.
 - **What follows for buildings and freight cannot be read off this run**: they did not begin alike.
 
 ## How the engine was given the save
 
-**No command starts a game from it.** `rt3ctl sim boot --save` refuses it (*the save's track section yields no path*: it has no track), and
-`sim session init` takes the installation's maps alone. So the example `fidelity_trace` reads the save **as a map**, from a scratch
-folder that links to the installation and holds the save under `maps/`. It uses public functions only and goes the way of a new game with
+**No command starts a game from it**, which is a finding by itself, for [#454](https://github.com/diegoami/rt3engine/issues/454) and
+[#62](https://github.com/diegoami/rt3engine/issues/62):
+
+| Command | Refuses it with |
+| --- | --- |
+| `rt3ctl sim boot --save <save> --months 2` | `the save's track section yields no path` (it has no track) |
+| `rt3ctl sim session init --map <save> …` | `"<save>" is not a map name: give a map of the installation's maps directory, as in --map "Go West!"` |
+
+So the example `fidelity_trace` reads the save **as a map**, from a scratch
+folder under `review-tmp/` that links to the installation and holds a link to the save under `maps/`. Nothing is written into an installation. It uses public functions only and goes the way of a new game with
 costs. What the engine then does not take from the save is a finding and is not filled in.
 
 | | |
 | --- | --- |
 | Input | `RT3_CONTROL_SAVE_105`, SHA-256 `e714873c94e00f62…`, for both |
 | Original | three runs, a, b and c, vanilla-105, `accb099b…` |
-| Engine | seeds 7 and 8, the first run twice to see that it repeats itself; release build of the commit that holds this page |
+| Engine | seeds 7, 8 and 9, the first run twice to see that it repeats itself; release build of the commit that holds this page |
 | Observed | the start, 1 February and 1 March 1829 |
 | Orders | none |
 
@@ -37,8 +44,12 @@ tolerance rests on how the original stores the value: $0.50 for cash (single pre
 bookings), a cent for a ledger line, $16 for a price, 1/1024 load for a demand, 0.001 load for a stock, $1 for the player's cash, a quarter of a day for the clock, none for
 a count.
 
-A value is a **mismatch** only where the original's three runs agree and the engine is outside the tolerance with both seeds. Where
-the original does not agree with itself, a value beyond its runs is `outside-noise` and proves nothing: three runs do not bound it.
+**What the rule makes of the cash:** the gaps found, 0.04 and 0.12, are each under one step of 0.125. A gap of one whole step would be called equal
+too, and so would four; a gap of $0.51 would be a mismatch. The rule was not narrowed to the gap that was seen.
+
+A value is a **mismatch** only where the original's three runs agree and the engine is outside the tolerance with all three seeds. At the start the
+original agrees with itself exactly, so there every difference counts. From the first boundary on, where the original does not agree with itself, a value
+beyond its runs is `outside-noise` and proves nothing: three runs do not bound it.
 
 ## The save itself
 
@@ -48,11 +59,14 @@ the original does not agree with itself, a value beyond its runs is `outside-noi
 | --- | ---: | ---: | --- |
 | **Player's cash** | −$10,000 | $100,000 | mismatch, **the first** |
 | Companies, those wound up included | 3 | 1 | mismatch |
-| Buildings | 530 | 563 | mismatch: all 530 are at their places, and 33 more |
-| Prices, of 419,840 | | | 87,687 mismatch with both seeds, 14,778 with one |
-| Demands | | | 1,618 and 715 |
-| Stocks | | | 4,349 and 1,241 |
+| Buildings | 530 | 563, 563, 555 | mismatch: all 530 are at their places, and 33, 33 and 25 more |
+| Prices, of 419,840 | | | 86,283 mismatch with all three seeds, 32,975 with some |
+| Demands | | | 1,342 and 1,104 |
+| Stocks | | | 4,104 and 1,932 |
 | Date, state of the economy, the company's shares, share price, cash, dividend, every ledger line, trains, stations, track | | | equal |
+
+**What depends on the seed:** the number and places of the buildings, and the prices, demands and stocks, at all three moments. Nothing else
+does: the money, the player's cash and every other count are the same with each seed.
 
 *First* at one moment follows the order of declaration; all of these are there at time zero.
 
@@ -70,14 +84,22 @@ the original does not agree with itself, a value beyond its runs is `outside-noi
 | Overhead, salaries | both | −500.00, −833.33 | −1,000.00, −1,666.67 |
 
 The later mismatches are the same fields as at the start. Both boundaries' building counts and places are `outside-noise`: the original
-has 530 to 534 and changes them, the engine keeps its 563.
+has 530 to 534 and changes them, the engine keeps what it began with.
 
 ## A new game beside it
 
 A new *British Isles* of the engine is **another start**: its towns are drawn anew. It is compared in money and counts alone, and no row is judged by it.
-The company's money is within the tolerance there too, and so is the player's cash.
 
-One thing in it is worth a look in [#443](https://github.com/diegoami/rt3engine/issues/443): with both seeds a rival has founded a company, with two stations and two trains, by 1 February. In none of the
+| The same with all three seeds | Start | 1 February | 1 March |
+| --- | ---: | ---: | ---: |
+| Company's cash, original | 1,100,000.000 | 1,101,415.375 | 1,100,334.250 |
+| engine | 1,100,000.000 | 1,101,415.417 | 1,100,334.372 |
+| Player's cash, original | −10,000 | −9,220 | −8,184 |
+| engine | −10,000 | −9,220 | −8,184 |
+| Companies, trains, stations: original | 3, 0, 0 | 3, 0, 0 | 3, 0, 0 |
+| engine | 1, 0, 0 | 2, 2, 2 | 2, 2, 2 |
+
+One thing in it is worth a look in [#443](https://github.com/diegoami/rt3engine/issues/443): with every seed a rival has founded a company, with two stations and two trains, by 1 February. In none of the
 original's three runs had anyone by 1 March. Those runs began from a save and not from a new game, so this is a lead and no mismatch.
 
 ## What this says and does not
@@ -92,11 +114,11 @@ original's three runs had anyone by 1 March. Those runs began from a save and no
 
 ```sh
 . .cache/env.sh
-python3 tools/fidelity-compare.py "$RT3_CONTROL_SAVE_105" --runs "$RT3_BASELINE_RUNS"   # half a minute; boots no original
+python3 tools/fidelity-compare.py "$RT3_CONTROL_SAVE_105" --runs "$RT3_BASELINE_RUNS"   # under a minute; boots no original
 python3 tools/fidelity-compare-test.py                                                  # made-up inputs
 ```
 
 `RT3_BASELINE_RUNS` names the folder of the original's private runs, which `tools/oracle/replay_save.py` makes. The derived
 [comparison](fidelity-first-difference-105-v1.json) comes out again byte for byte. The command exits 0 when the comparison was made, whatever came of it,
 and 1, with `incomplete` and the reasons, when a run is missing, did not begin as the input or did not end well, when the engine refuses or does not repeat itself, or when the grids do not fit.
-28 changes made on purpose to it, each against its test, were all caught.
+32 changes made on purpose to it, each against its test, were all caught.
