@@ -3,9 +3,8 @@
 //! along, the bills for fuel, breakdowns, and what a client is told of it. The rules are
 //! [`crate::pull`]'s.
 
-use std::collections::{HashMap, HashSet};
-
 use super::fleet::{key, Key};
+use super::quick::{HashMap, HashSet};
 use super::*;
 use crate::bridge::{point_at, BridgeKind};
 use crate::effects::Concerns;
