@@ -8,14 +8,17 @@ mod ore;
 use std::collections::BTreeMap;
 
 use engine::industry::{IndustryRules, IndustryType};
+use engine::laying::Laying;
 use engine::market::{Market, Model};
 use engine::prices::{LocomotivePrice, Prices};
 use engine::rules::{answers, Rules, Verdict};
+use engine::session::DoubleRefusal;
 use engine::session::{
     ChoiceRefusal, Outcome, Refusal, ReplayError, ScenarioRules, Session, SessionOrder, Voice,
     RULES_VERSION,
 };
 use engine::territory::{Territories, Territory};
+use engine::track::{BuildTrackPath, Refusal as Track, StationRefusal, Stretch};
 use ore::*;
 use rt3_kit::events::kind::{Action, Belongings, Measure, Medal, Owner};
 use rt3_kit::events::scenario::{
@@ -878,4 +881,99 @@ fn what_lasts_for_a_time_ends_after_the_scenario_is_decided() {
     assert_eq!(session.track_per_unit(), usual);
     session.step_ticks(TPM * 12);
     assert_eq!(session.player().cash, CASH);
+}
+
+/// A company lays as many pieces of track as the map's events let it (#427, effect 16).
+#[test]
+fn a_map_can_limit_how_much_track_is_laid() {
+    let limited = |value: Option<i32>| {
+        let set_it = value.map(|value| {
+            let effects = vec![set(Action::CompanyTrackPiecesBuildable, value)];
+            event(0, Trigger::CompanyStarted, list(Target::Tested, effects))
+        });
+        let more = vec![effect(Action::CompanyTrackPiecesBuildable, 25)];
+        let mut yearly = event(1, Trigger::YearEnd, list(Target::Tested, more));
+        yearly.once = false;
+        plain()
+            .with_trains()
+            .and_then(|session| session.with_events())
+            .and_then(|session| session.with_track_limit())
+            .and_then(|session| {
+                session.with_rules(rules(set_it.into_iter().chain([yearly]).collect()))
+            })
+            .expect("a limited game")
+    };
+    // A company begins with fifty (`0x00428420`), or with what an event gives it.
+    assert_eq!(limited(None).track_left(), Some(50));
+    let boot = limited(Some(35));
+    let mut session = boot.clone();
+    assert_eq!(session.track_left(), Some(35));
+    let path = |long: f64| BuildTrackPath {
+        points: vec![[1_000.0, 500.0], [1_000.0 + long, 500.0]],
+        joins: [None, None],
+    };
+    let double = Laying {
+        double: true,
+        ..Laying::default()
+    };
+    // Twenty pieces, and two for each where they are double.
+    let long = 660.0;
+    let refused = Refusal::Track(Track::NoTrackLeft {
+        needed: 40,
+        left: 35,
+    });
+    let order = session.order_for(path(long), double);
+    assert_eq!(session.apply(order), Err(refused));
+    session
+        .apply(SessionOrder::BuildTrackPath(path(long)))
+        .unwrap();
+    assert_eq!(session.track_left(), Some(15));
+    // A second track takes one more for each, and is refused where there are too few.
+    let stretch = |to| {
+        vec![Stretch {
+            path: 0,
+            from: 0,
+            to,
+        }]
+    };
+    let (needed, left) = (20, 15);
+    let refused = DoubleRefusal::NoTrackLeft { needed, left };
+    assert_eq!(session.check_double(&stretch(19)), Err(refused));
+    let stretches = stretch(9);
+    session
+        .apply(SessionOrder::DoubleTrack { stretches })
+        .unwrap();
+    // The last of the ten is one between, which counts once.
+    assert_eq!(session.track_left(), Some(6));
+    // A station's own track takes some too.
+    let at = [2_400.0, 1_400.0];
+    let (needed, left) = (8, 6);
+    let refused = StationRefusal::NoTrackLeft { needed, left };
+    assert_eq!(session.check_trackside_station(at, 0.0), Err(refused));
+    // What is undone or taken down is given back.
+    session.apply(SessionOrder::RemoveLastBuild).unwrap();
+    assert_eq!(session.track_left(), Some(15));
+    let gone = SessionOrder::TakeDownTrack {
+        stretches: stretch(4),
+    };
+    session.apply(gone).unwrap();
+    assert_eq!(session.track_left(), Some(20));
+    // The year's end brings more.
+    session.step_ticks(12 * TPM);
+    assert_eq!(session.track_left(), Some(45));
+    let again = Session::replay(boot.clone(), session.orders(), session.tick()).unwrap();
+    assert_eq!(again.state_digest(), session.state_digest());
+    assert!(session.left_out().is_some_and(|left| left.is_empty()));
+    // A game without the rule is another game, builds as it likes, and names the effect.
+    let free = game(vec![event(
+        0,
+        Trigger::CompanyStarted,
+        list(
+            Target::Tested,
+            vec![set(Action::CompanyTrackPiecesBuildable, 35)],
+        ),
+    )]);
+    assert_eq!(free.track_left(), None);
+    let left_out = free.left_out().expect("events");
+    assert_eq!(left_out.get("track-pieces-buildable"), Some(&1));
 }

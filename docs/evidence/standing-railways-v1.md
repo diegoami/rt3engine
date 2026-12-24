@@ -63,7 +63,7 @@ every map where nothing stands keep their digests.
 
 - **Lines.** Pieces are joined by the links in their records. Where three meet, the two that run straightest are one line and
   the third branches off it, as if the player had laid it so. Every point is where the map has it, to the bit, but for what is under [*sizes*](#what-is-not-taken-over).
-- **Structures** stand whether or not the player can build them yet: steel and stone bridges, tunnels, overpasses, double and electric track. Trains
+- **Structures** stand whether or not the player can build them (all but electric track since #427): steel and stone bridges, tunnels, overpasses, double and electric track. Trains
   slow on them by the original's factors. No station and no branch goes on a ramp, bridge or tunnel; a building may stand over a tunnel.
 - **Double track:** trains that meet on it pass each other.
 - **Electric track:** electric locomotives are sold to a company that has a wire, and go only where it runs all the way
@@ -104,12 +104,12 @@ offered or played maps above with a railway for the player have none.
   falls to 1 with the first bond, where a company as young as the game had 6 and 2. The player pays less for the first bond, and gets no second until it earns.
 - Trains start from rest. One that stood between stops goes on to its next one.
 - A station reaches for towns by its size, small, medium or large: 1, 1.6 and 2.4 times as far as one that the player builds.
-- Double track is drawn as single, and wires are not drawn. The start card counts miles of line; a goal counts double track twice, as the original does.
+- Wires are not drawn. Double track is drawn double since #427 ([building-structures-v1.md](building-structures-v1.md)). The start card counts miles of line; a goal counts double track twice, as the original does.
 - Portals, dashes, overpasses and the ends of steel and stone bridges are the engine's own simple shapes. The steel bridge's faces are drawn
   from both sides, since its model has them on the outside alone.
 - Mean speeds since the founding count from the start of the game.
 - The player's railway can be taken down since #425 ([taking-down-v1.md](taking-down-v1.md)); another's cannot.
-- The effects *destroy track*, *earthquake* and *track pieces that may be built* are still not applied.
+- The effects *destroy track* and *earthquake* are still not applied. *Track pieces that may be built* is since #427.
 
 ## What *War Effort* still lacks
 

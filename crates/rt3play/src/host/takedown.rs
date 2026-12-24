@@ -8,7 +8,9 @@ use std::rc::Rc;
 
 use client_core::input::InputEvent;
 use client_core::{Tool, WorldPoint};
-use engine::session::{Fate, TakeDown, TakeDownRefusal, TakenDown, A_BUILDING, A_PIECE};
+use engine::session::{
+    DoubleRefusal, Doubled, Fate, TakeDown, TakeDownRefusal, TakenDown, A_BUILDING, A_PIECE,
+};
 use engine::track::{distance, Pieces};
 use raster2d::{Frame, Rgb};
 
@@ -20,12 +22,12 @@ use crate::{overlay, words, Ground, HostKey, Poll};
 
 /// How near the pointer has to be to track, in pixels and at least in world units, and to
 /// the middle of a building.
-const NEAR_TRACK: (f64, f64) = (8.0, 14.0);
+pub(super) const NEAR_TRACK: (f64, f64) = (8.0, 14.0);
 const NEAR_BUILDING: (f64, f64) = (8.0, 45.0);
 
 /// What the player is about to take down.
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum Chosen {
+pub(super) enum Chosen {
     /// Pieces of track, by their numbers, and the one it began with.
     Track(BTreeSet<usize>, usize),
     Building(TakeDown),
@@ -43,16 +45,20 @@ struct Press {
 /// The pieces of the track, and which of them stay for what stands there; found once after
 /// each order.
 #[derive(Debug)]
-struct Known {
+pub(super) struct Known {
     orders: usize,
-    pieces: Pieces,
+    pub pieces: Pieces,
     held: BTreeMap<usize, TakeDown>,
 }
 
 /// What the question says, and when it was worked out: the orders and the tick.
 type Said = ((usize, u64), Result<TakenDown, TakeDownRefusal>);
 
-/// What the player is doing with the bulldozer.
+/// The same of a second track.
+type SecondSaid = ((usize, u64), Result<Doubled, DoubleRefusal>);
+
+/// What the player is doing with the bulldozer, and with track that is to get a second one
+/// beside it.
 #[derive(Debug, Default)]
 pub(super) struct Taking {
     on: bool,
@@ -62,6 +68,10 @@ pub(super) struct Taking {
     since: usize,
     known: RefCell<Option<Rc<Known>>>,
     said: RefCell<Option<Said>>,
+    /// The track a drag runs along that would get a second one beside it, and what the
+    /// question about one says.
+    pub second: Option<Chosen>,
+    pub doubled: RefCell<Option<SecondSaid>>,
 }
 
 impl SessionHost {
@@ -93,9 +103,10 @@ impl SessionHost {
     pub fn leave_chosen(&mut self) {
         (self.taking.chosen, self.taking.press) = (None, None);
         self.taking.said.replace(None);
+        self.taking.doubled.replace(None);
     }
 
-    fn known(&self) -> Rc<Known> {
+    pub(super) fn known(&self) -> Rc<Known> {
         let orders = self.session.orders().len();
         let mut kept = self.taking.known.borrow_mut();
         if let Some(known) = kept.as_ref().filter(|known| known.orders == orders) {
@@ -166,7 +177,7 @@ impl SessionHost {
 
     /// Moves the view on a little where what was clicked is in its middle, so that the
     /// question does not stand over it.
-    fn clear_the_middle(&mut self, at: (f32, f32)) {
+    pub(super) fn clear_the_middle(&mut self, at: (f32, f32)) {
         const MIDDLE: std::ops::Range<f64> = 0.36..0.64;
         const BESIDE: f64 = 0.28;
         let wide = f64::from(self.width);
@@ -184,15 +195,16 @@ impl SessionHost {
     }
 
     /// What is chosen, as long as no other order made its numbers old.
-    fn chosen(&self) -> Option<&Chosen> {
+    pub(super) fn chosen(&self) -> Option<&Chosen> {
         let fresh = self.taking.since == self.session.orders().len();
         self.taking.chosen.as_ref().filter(|_| fresh)
     }
 
-    fn choose(&mut self, chosen: Chosen) {
+    pub(super) fn choose(&mut self, chosen: Chosen) {
         self.taking.chosen = Some(chosen);
         self.taking.since = self.session.orders().len();
         self.taking.said.replace(None);
+        self.taking.doubled.replace(None);
     }
 
     fn order_for(&self, chosen: &Chosen) -> TakeDown {
@@ -209,6 +221,10 @@ impl SessionHost {
             return None;
         };
         let known = self.known();
+        if self.doubling() {
+            let line = known.pieces.line_through(*from, |_| false);
+            return (!line.is_subset(chosen)).then_some(Chosen::Track(line, *from));
+        }
         let stop = |piece: usize| known.held.contains_key(&piece);
         let mut line = known.pieces.line_through(*from, stop);
         line.extend(chosen);
@@ -289,7 +305,12 @@ impl SessionHost {
     /// Keeps the core from laying while things are taken down. The camera is its own.
     pub(super) fn keeps_from_core(&mut self, event: &InputEvent) -> bool {
         if !self.taking_down() {
-            return false;
+            // A question about a second track is left first.
+            let leaves = matches!(event, InputEvent::Cancel) && self.chosen().is_some();
+            if leaves {
+                self.leave_chosen();
+            }
+            return leaves;
         }
         if matches!(event, InputEvent::Cancel) {
             match self.taking.chosen {
@@ -372,6 +393,7 @@ impl SessionHost {
                     sure: false,
                     line,
                     left: aside,
+                    second: false,
                 });
             }
         };
@@ -415,12 +437,18 @@ impl SessionHost {
             sure: true,
             line,
             left: aside,
+            second: false,
         })
+    }
+
+    /// What is said beside the pointer of a drag along track in double.
+    pub(super) fn second_hint(&self, chosen: &Chosen) -> String {
+        format!("Let go for a second track beside {}", self.named(chosen))
     }
 
     /// Whether the question stands at the left of the view: where the thing it is about is
     /// not.
-    fn card_goes_left(&self, chosen: &Chosen) -> bool {
+    pub(super) fn card_goes_left(&self, chosen: &Chosen) -> bool {
         let places: Vec<f64> = self
             .outlines(chosen)
             .iter()
@@ -526,6 +554,13 @@ impl SessionHost {
 
     /// Draws what is pointed at and what is chosen over the world.
     pub(super) fn draw_taking(&self, frame: &mut Frame) {
+        if self.doubling() {
+            let under = || self.pointer.and_then(|at| self.second_at(at));
+            let shown = self.taking.second.clone().or(self.chosen().cloned());
+            if let Some(line) = shown.or_else(under) {
+                self.draw_lines(frame, &line, overlay::OK);
+            }
+        }
         if !self.taking_down() {
             return;
         }

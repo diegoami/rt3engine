@@ -185,7 +185,7 @@ pub fn trains(
     models
 }
 
-/// The original's models of a bridge for a single track. Each lies along its
+/// The original's models of a bridge. Each lies along its
 /// `y` axis with its deck at height zero.
 #[derive(Debug, Clone, Default)]
 pub struct BridgeModels {
@@ -204,6 +204,8 @@ pub struct BridgeModels {
     /// origin, half a section on the side of `+y`, and the rest on the other.
     pub first_end: Option<Rc<Model>>,
     pub last_ends: Vec<(usize, Rc<Model>)>,
+    /// The same for two tracks: no bridge of wood has them.
+    pub two: Option<Rc<BridgeModels>>,
 }
 
 /// How far a bridge's line may leave a straight model of it, in world units: a
@@ -229,6 +231,18 @@ pub fn bridges(
                 continue;
             };
             let start = raised.from();
+            let middle = (start + raised.to()) / 2.0;
+            let mut double = track.double.iter();
+            let double = double.any(|[from, to]| (*from..=*to).contains(&middle));
+            let models = match (double, &models.two) {
+                (false, _) => models,
+                (true, Some(two)) => two,
+                // The view's own shape is wide enough.
+                (true, None) => {
+                    counted += spans(kind, raised.to() - start).len();
+                    continue;
+                }
+            };
             let at = |along: f64| {
                 raised.points.windows(2).find_map(|pair| {
                     let (a, b) = (pair[0], pair[1]);

@@ -24,6 +24,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use engine::carriage::CargoChoice;
+use engine::laying::{BridgeChoice, Laying, Tunnels};
 use engine::money::Deal;
 use engine::session::{
     Refusal as OrderRefusal, SavedPositionBasis, Session, SessionOrder, SESSION_VERSION,
@@ -32,6 +33,7 @@ use engine::site::{station_marks, Extents, StationMark};
 use engine::track::{BuildTrackPath, Join, Stretch};
 use rt3_kit::save::{self, sha256};
 use rt3_kit::sparse::SparseBlobCollection;
+use rt3_kit::trade::limits_track;
 use serde_json::{json, Map, Value};
 
 use crate::boot_cmd::{
@@ -70,7 +72,7 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 24] = [
+const BOOT_FIELDS: [&str; 25] = [
     "save",
     "save_sha256",
     "map",
@@ -88,6 +90,7 @@ const BOOT_FIELDS: [&str; 24] = [
     "money",
     "pull",
     "standing",
+    "track_limit",
     "months",
     "seed",
     "stations",
@@ -639,6 +642,7 @@ enum BootSource {
     /// take on. With `money` the company has bonds and shares and the player a purse.
     /// With `pull` locomotives differ in what they pull, and slopes slow a train. With
     /// `standing` the railways the map starts with stand, and the player runs their own.
+    /// With `track_limit` the company lays no more track than the map's events let it.
     Map {
         name: String,
         sha256: String,
@@ -655,6 +659,7 @@ enum BootSource {
         money: bool,
         pull: bool,
         standing: bool,
+        track_limit: bool,
     },
 }
 
@@ -742,6 +747,7 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
             money,
             pull,
             standing,
+            track_limit,
         } => {
             value["boot"]["map"] = json!(name);
             value["boot"]["map_sha256"] = json!(sha256);
@@ -795,6 +801,10 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
             // Absent where a company the map has for the player gets its money alone.
             if *standing {
                 value["boot"]["standing"] = json!(engine::standing::STANDING_VERSION);
+            }
+            // Absent where the map does not limit track, and where it was not heeded.
+            if *track_limit {
+                value["boot"]["track_limit"] = json!(engine::session::TRACK_LIMIT_VERSION);
             }
         }
     }
@@ -983,12 +993,13 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 "money",
                 "pull",
                 "standing",
+                "track_limit",
             ];
             if map_only.iter().any(|field| boot.contains_key(*field)) {
                 return Err(corrupt(format!(
                     "{what} has a map digest, costs, rules, bridges, freight, trains, \
-                     territories, industry, a market, events, express, money, pull or \
-                     standing railways and no map"
+                     territories, industry, a market, events, express, money, pull, \
+                     standing railways or a limit to track and no map"
                 )));
             }
             BootSource::Save {
@@ -1050,6 +1061,11 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 pull: versioned("pull", u64::from(engine::pull::PULL_VERSION))?.is_some(),
                 standing: versioned("standing", u64::from(engine::standing::STANDING_VERSION))?
                     .is_some(),
+                track_limit: versioned(
+                    "track_limit",
+                    u64::from(engine::session::TRACK_LIMIT_VERSION),
+                )?
+                .is_some(),
             }
         }
         _ => {
@@ -1154,9 +1170,22 @@ fn order_json(order: &SessionOrder) -> Value {
     match order {
         SessionOrder::SetHorizon { months } => json!({"set-horizon": {"months": months}}),
         SessionOrder::BuildTrackPath(path) => {
-            let points: Vec<Value> = path.points.iter().map(|[x, z]| json!([x, z])).collect();
-            let joins: Vec<Value> = path.joins.iter().map(join_json).collect();
+            let (joins, points) = path_json(path);
             json!({"build-track-path": {"joins": joins, "points": points}})
+        }
+        SessionOrder::LayTrack { path, laying } => {
+            let (joins, points) = path_json(path);
+            json!({"lay-track": {
+                "bridge": laying.bridge.name(),
+                "double": laying.double,
+                "joins": joins,
+                "overpasses": laying.overpasses,
+                "points": points,
+                "tunnels": laying.tunnels.name(),
+            }})
+        }
+        SessionOrder::DoubleTrack { stretches } => {
+            json!({"double-track": {"stretches": stretches_json(stretches)}})
         }
         SessionOrder::AssignSchedule {
             train,
@@ -1173,10 +1202,7 @@ fn order_json(order: &SessionOrder) -> Value {
         SessionOrder::RemoveLastBuild => json!({"remove-last-build": {}}),
         SessionOrder::RetireTrain { train } => json!({"retire-train": {"train": train}}),
         SessionOrder::TakeDownTrack { stretches } => {
-            let stretches = stretches
-                .iter()
-                .map(|one| json!([one.path, one.from, one.to]));
-            json!({"take-down-track": {"stretches": stretches.collect::<Vec<_>>()}})
+            json!({"take-down-track": {"stretches": stretches_json(stretches)}})
         }
         SessionOrder::TakeDownStation { station } => {
             json!({"take-down-station": {"station": station}})
@@ -1234,6 +1260,18 @@ fn order_json(order: &SessionOrder) -> Value {
             json!({"build-station": {"at": [at[0], at[1]], "heading": heading}})
         }
     }
+}
+
+fn path_json(path: &BuildTrackPath) -> (Vec<Value>, Vec<Value>) {
+    let points = path.points.iter().map(|[x, z]| json!([x, z])).collect();
+    (path.joins.iter().map(join_json).collect(), points)
+}
+
+fn stretches_json(stretches: &[Stretch]) -> Vec<Value> {
+    let stretches = stretches.iter();
+    stretches
+        .map(|one| json!([one.path, one.from, one.to]))
+        .collect()
 }
 
 fn join_json(join: &Option<Join>) -> Value {
@@ -1372,6 +1410,39 @@ fn order_argument(text: &str) -> Result<SessionOrder, String> {
     Ok(order)
 }
 
+fn path_from_json(name: &str, joins: &Value, points: &Value) -> Result<BuildTrackPath, String> {
+    let points = points
+        .as_array()
+        .ok_or_else(|| format!("{name} points is not an array: {points}"))?
+        .iter()
+        .map(|point| match point.as_array().map(Vec::as_slice) {
+            Some([x, z]) => Ok([coordinate(x)?, coordinate(z)?]),
+            _ => Err(format!("bad point {point} (an array of two coordinates)")),
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let joins = match joins.as_array().map(Vec::as_slice) {
+        Some([start, end]) => [join_from_json(start)?, join_from_json(end)?],
+        _ => return Err(format!("{name} joins must be two: {joins}")),
+    };
+    Ok(BuildTrackPath { points, joins })
+}
+
+fn stretches_from_json(name: &str, stretches: &Value) -> Result<Vec<Stretch>, String> {
+    stretches
+        .as_array()
+        .ok_or_else(|| format!("{name} stretches is not an array: {stretches}"))?
+        .iter()
+        .map(|one| match one.as_array().map(Vec::as_slice) {
+            Some([path, from, to]) => Ok(Stretch {
+                path: whole(path, "path")?,
+                from: whole(from, "piece")?,
+                to: whole(to, "piece")?,
+            }),
+            _ => Err(format!("bad stretch {one} (a path and two of its pieces)")),
+        })
+        .collect()
+}
+
 /// Reads an order's log form, as [`order_json`] writes it: exactly the
 /// members it writes, whole numbers in range, and float coordinates.
 fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
@@ -1401,23 +1472,55 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
             else {
                 unreachable!("two members")
             };
-            let points = points
-                .as_array()
-                .ok_or_else(|| format!("build-track-path points is not an array: {points}"))?
-                .iter()
-                .map(|point| match point.as_array().map(Vec::as_slice) {
-                    Some([x, z]) => Ok([coordinate(x)?, coordinate(z)?]),
-                    _ => Err(format!("bad point {point} (an array of two coordinates)")),
-                })
-                .collect::<Result<Vec<_>, String>>()?;
-            let joins = match joins.as_array().map(Vec::as_slice) {
-                Some([start, end]) => [join_from_json(start)?, join_from_json(end)?],
-                _ => return Err(format!("build-track-path joins must be two: {joins}")),
+            let path = path_from_json(name, joins, points)?;
+            Ok(SessionOrder::BuildTrackPath(path))
+        }
+        "lay-track" => {
+            let names = [
+                "bridge",
+                "double",
+                "joins",
+                "overpasses",
+                "points",
+                "tunnels",
+            ];
+            let [bridge, double, joins, overpasses, points, tunnels] =
+                members(fields, &names, name)?[..]
+            else {
+                unreachable!("six members")
             };
-            Ok(SessionOrder::BuildTrackPath(BuildTrackPath {
-                points,
-                joins,
-            }))
+            let flag = |value: &Value, what: &str| {
+                let bad = || format!("bad lay-track {what} {value} (true or false)");
+                value.as_bool().ok_or_else(bad)
+            };
+            let mut bridges = BridgeChoice::ALL.into_iter();
+            let chosen = bridges.find(|one| Some(one.name()) == bridge.as_str());
+            let mut often = Tunnels::ALL.into_iter();
+            let often = often.find(|one| Some(one.name()) == tunnels.as_str());
+            let laying = Laying {
+                double: flag(double, "double")?,
+                bridge: chosen.ok_or_else(|| {
+                    format!("bad lay-track bridge {bridge} (wood, stone or steel)")
+                })?,
+                tunnels: often.ok_or_else(|| {
+                    format!("bad lay-track tunnels {tunnels} (never, rare, average or common)")
+                })?,
+                overpasses: flag(overpasses, "overpasses")?,
+            };
+            if laying == Laying::default() {
+                return Err("lay-track asks for nothing: write it as build-track-path".into());
+            }
+            Ok(SessionOrder::LayTrack {
+                path: path_from_json(name, joins, points)?,
+                laying,
+            })
+        }
+        "double-track" => {
+            let [stretches] = members(fields, &["stretches"], name)?[..] else {
+                unreachable!("one member")
+            };
+            let stretches = stretches_from_json(name, stretches)?;
+            Ok(SessionOrder::DoubleTrack { stretches })
         }
         "assign-schedule" => {
             let [dwell, stops, train] = members(
@@ -1456,19 +1559,7 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
             let [stretches] = members(fields, &["stretches"], name)?[..] else {
                 unreachable!("one member")
             };
-            let stretches = stretches
-                .as_array()
-                .ok_or_else(|| format!("take-down-track stretches is not an array: {stretches}"))?
-                .iter()
-                .map(|one| match one.as_array().map(Vec::as_slice) {
-                    Some([path, from, to]) => Ok(Stretch {
-                        path: whole(path, "path")?,
-                        from: whole(from, "piece")?,
-                        to: whole(to, "piece")?,
-                    }),
-                    _ => Err(format!("bad stretch {one} (a path and two of its pieces)")),
-                })
-                .collect::<Result<Vec<_>, String>>()?;
+            let stretches = stretches_from_json(name, stretches)?;
             Ok(SessionOrder::TakeDownTrack { stretches })
         }
         "take-down-station" => {
@@ -2013,6 +2104,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
             money,
             pull,
             standing,
+            track_limit,
         } => {
             let bytes = read_map(&root, name)?;
             let digest = digest_hex(&bytes);
@@ -2042,6 +2134,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
                     money: *money,
                     pull: *pull,
                     standing: *standing,
+                    track_limit: *track_limit,
                 },
             )
             .map_err(|failure| match failure {
@@ -2118,6 +2211,10 @@ fn summary(session: &Session) -> Value {
             "cash": purse.cash,
             "net_worth": purse.net_worth(price),
         });
+    }
+    // What the map lets the company lay yet, a double piece twice.
+    if let Some(left) = session.track_left() {
+        value["track_left"] = json!(left);
     }
     // What stood on the map as the game began: the player's own, and the others' that do
     // nothing yet; and what of the player's was left out or taken otherwise.
@@ -2340,6 +2437,8 @@ fn new_map_game(
             money: whole && costs,
             pull: whole,
             standing: whole,
+            // As the map's bans on deals, in a game with money alone.
+            track_limit: whole && costs && limits_track(&bytes) == Some(true),
         },
         inputs: BootInputs {
             months,
@@ -2479,6 +2578,9 @@ fn order_refusal(refusal: OrderRefusal) -> Refusal {
         OrderRefusal::Buy(refusal) => Refusal::BuyRefused(format!("{refusal:?}")),
         OrderRefusal::Undo(refusal) => Refusal::UndoRefused(format!("{refusal:?}")),
         OrderRefusal::Retire(refusal) => Refusal::RetireRefused(format!("{refusal:?}")),
+        OrderRefusal::Double(refusal) => {
+            Refusal::TrackRefused(format!("{}: {refusal:?}", refusal.name()))
+        }
         OrderRefusal::TakeDown(refusal) => Refusal::TakeDownRefused(format!("{refusal:?}")),
         OrderRefusal::Cargo(refusal) => Refusal::CargoRefused(format!("{refusal:?}")),
         OrderRefusal::Industry(refusal) => {
@@ -2530,7 +2632,7 @@ fn route(command: &SessionCommand, from: usize, to: usize) -> Result<(), Refusal
         &session,
         &order,
     )?;
-    if let SessionOrder::BuildTrackPath(path) = &order {
+    if let SessionOrder::BuildTrackPath(path) | SessionOrder::LayTrack { path, .. } = &order {
         eprintln!(
             "route: {} vertices, {:.0} world units",
             path.points.len(),
@@ -2547,6 +2649,17 @@ fn route(command: &SessionCommand, from: usize, to: usize) -> Result<(), Refusal
 /// Plan the `BuildTrackPath` between two built stations, numbered from one.
 /// The caller commits the order through its own session persistence path.
 pub fn route_order(session: &Session, from: usize, to: usize) -> Result<SessionOrder, String> {
+    route_order_for(session, from, to, Laying::default())
+}
+
+/// The same for track laid in a way of its own: the way is looked for at its prices, over
+/// land and water.
+pub fn route_order_for(
+    session: &Session,
+    from: usize,
+    to: usize,
+    laying: Laying,
+) -> Result<SessionOrder, String> {
     if from == to {
         return Err("route: --from and --to are the same station".to_string());
     }
@@ -2563,7 +2676,7 @@ pub fn route_order(session: &Session, from: usize, to: usize) -> Result<SessionO
             })
     };
     let (a, b) = (station(from)?, station(to)?);
-    let world = session.track_world();
+    let world = session.track_world_for(laying);
     let network = session.network();
     let places = session.station_places();
     let chain = |id: usize| places.iter().find(|p| p.station == id).map(|p| p.chain);
@@ -2666,7 +2779,7 @@ pub fn route_order(session: &Session, from: usize, to: usize) -> Result<SessionO
         };
         format!("route: no route from station {from} to station {to} {ways}")
     })?;
-    Ok(SessionOrder::BuildTrackPath(path))
+    Ok(session.order_for(path, laying))
 }
 
 /// Where a station takes track: the point, the join a path there names, and
@@ -3470,6 +3583,9 @@ mod tests {
     #[test]
     fn other_spellings_of_an_order_are_refused() {
         for text in [
+            // Laid in no way of its own, and on a bridge nobody chooses.
+            r#"{"lay-track":{"bridge":"wood","double":false,"joins":[null,null],"overpasses":false,"points":[[1.0,2.0],[3.0,4.0]],"tunnels":"never"}}"#,
+            r#"{"lay-track":{"bridge":"suspension","double":true,"joins":[null,null],"overpasses":false,"points":[[1.0,2.0],[3.0,4.0]],"tunnels":"never"}}"#,
             // An integer coordinate: the log writes 1.0.
             r#"{"build-track-path":{"joins":[null,null],"points":[[1,2.0],[3.0,4.0]]}}"#,
             r#"{"build-track-path":{"joins":[null,null],"points":[[1.0,2.0,0.0],[3.0,4.0]]}}"#,
@@ -3581,6 +3697,31 @@ mod tests {
                     }],
                 },
                 r#"{"take-down-track":{"stretches":[[2,4,9]]}}"#,
+            ),
+            (
+                SessionOrder::DoubleTrack {
+                    stretches: vec![Stretch {
+                        path: 2,
+                        from: 4,
+                        to: 9,
+                    }],
+                },
+                r#"{"double-track":{"stretches":[[2,4,9]]}}"#,
+            ),
+            (
+                SessionOrder::LayTrack {
+                    path: BuildTrackPath {
+                        points: vec![[1.5, -2.0], [3.0, 4.25]],
+                        joins: [None, Some(Join::Branch { path: 2 })],
+                    },
+                    laying: Laying {
+                        double: true,
+                        bridge: BridgeChoice::Steel,
+                        tunnels: Tunnels::Average,
+                        overpasses: true,
+                    },
+                },
+                r#"{"lay-track":{"bridge":"steel","double":true,"joins":[null,{"branch":{"path":2}}],"overpasses":true,"points":[[1.5,-2.0],[3.0,4.25]],"tunnels":"average"}}"#,
             ),
             (
                 SessionOrder::TakeDownStation { station: 7 },

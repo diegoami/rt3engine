@@ -156,6 +156,7 @@ fn changes_ways(order: &SessionOrder) -> bool {
             | SessionOrder::BuildTracksideStation { .. }
             | SessionOrder::BuildStationOnTrack { .. }
             | SessionOrder::BuildTrackPath(_)
+            | SessionOrder::LayTrack { .. }
             | SessionOrder::RemoveLastBuild
             | SessionOrder::BuyAccess { .. }
     )

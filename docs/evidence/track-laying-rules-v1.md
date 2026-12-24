@@ -241,7 +241,8 @@ The old track is not changed.
   what the engine already has, trees excepted.
 
 Whether to adopt any of this is the owner's decision. **Decided 2026-12-23, "Use original
-numbers":** the price is adopted in new games beside *Go West!* (#394); the rest is not.
+numbers":** the price is adopted in new games beside *Go West!* (#394). Double track, the kinds of bridge, tunnels and overpasses follow
+since #427 ([building-structures-v1.md](building-structures-v1.md)).
 
 ## Open
 
@@ -253,7 +254,7 @@ numbers":** the price is adopted in new games beside *Go West!* (#394); the rest
 - How the peak and bend passes of the grading order their terms; the
   smoothing is described, not reproduced number for number.
 - ~~The refund for bulldozed track.~~ There is none ([taking-down-v1.md](taking-down-v1.md), #425). The tutorial states that *Undo* returns the money.
-- Doubling a stone or steel bridge and lengthening one were not traced.
+- ~~Doubling a stone or steel bridge.~~ It gets its second track as a whole ([building-structures-v1.md](building-structures-v1.md), #427). Lengthening one was not traced.
 - A check in the original of the thresholds, the 0.8 rad stop first.
 
 ## Reproduce

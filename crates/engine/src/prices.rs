@@ -25,7 +25,6 @@ impl BridgeKind {
         match self {
             BridgeKind::Wood => WOODEN_BRIDGE_PER_UNIT,
             BridgeKind::Suspension => SUSPENSION_BRIDGE_PER_UNIT,
-            // Nobody builds the others.
             _ => f64::from(self.times_track()) * 1_000.0 / crate::bridge::PIECE,
         }
     }

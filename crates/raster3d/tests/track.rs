@@ -58,6 +58,7 @@ fn curve() -> Vec<[f64; 2]> {
 
 fn path(points: Vec<[f64; 2]>) -> PlayerPathInput {
     PlayerPathInput {
+        double: Vec::new(),
         path: 0,
         points,
         grades: Vec::new(),
@@ -549,6 +550,7 @@ fn each_standing_structure_has_a_shape_of_its_own() {
             points: points.collect(),
         };
         input.player_track = vec![PlayerPathInput {
+            double: Vec::new(),
             path: path_id,
             raised: match kind {
                 Some(_) => vec![raised],
@@ -589,4 +591,58 @@ fn each_standing_structure_has_a_shape_of_its_own() {
         let others = shot(steel, OTHERS_TRACK, scale);
         assert!(differ(&others, &shot(steel, 0, scale)) > 20, "at {scale}");
     }
+}
+
+/// Double track shows four rails from close by and two lines from afar, on a bed without a
+/// gap (#427).
+#[test]
+fn double_track_looks_double() {
+    let line = curve();
+    let long: f64 = line
+        .windows(2)
+        .map(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]))
+        .sum();
+    let double = PlayerPathInput {
+        double: vec![[0.0, long]],
+        ..path(line.clone())
+    };
+    let one = |track: PlayerPathInput| SceneInput {
+        player_track: vec![track],
+        ..terrain(slope)
+    };
+    let lane = client_core::scene::LANE;
+    for (px_per_cell, yaw, pitch) in [(128, 4, 1), (256, 11, 2), (256, 29, 1)] {
+        let what = format!("{px_per_cell} px per cell, yaw {yaw}, pitch {pitch}");
+        let view = View::new(
+            &one(double.clone()),
+            camera([580.0, 640.0], px_per_cell, yaw, pitch),
+        );
+        let row = |side: f64| -> Vec<Pixel> {
+            along(&line, side, 1.0)
+                .into_iter()
+                .filter_map(|point| view.colour(point, TRACK_LIFT as f64))
+                .collect()
+        };
+        let rails = [-lane - RAIL, -lane + RAIL, lane - RAIL, lane + RAIL].map(row);
+        let steel = most(&rails[0]).0;
+        for rail in &rails {
+            let count = rail.iter().filter(|colour| **colour == steel).count();
+            assert!(count * 10 >= rail.len() * 9, "{what}: {count}");
+        }
+        for between in [-lane, 0.0, lane] {
+            assert!(row(between).iter().all(|colour| *colour != steel), "{what}");
+        }
+    }
+    // Far away it is broader than one track, in as many pixels as tell the two.
+    let look = camera([580.0, 640.0], 8, 0, 3);
+    let bare = View::new(&terrain(slope), look);
+    let drawn = |track: PlayerPathInput| {
+        let view = View::new(&one(track), look);
+        let pixels = (0..SIDE).flat_map(|y| (0..SIDE).map(move |x| (x, y)));
+        pixels
+            .filter(|(x, y)| view.frame.pixel(*x, *y) != bare.frame.pixel(*x, *y))
+            .count()
+    };
+    let (single, double) = (drawn(path(line)), drawn(double));
+    assert!(double * 10 >= single * 14, "{single} and {double} pixels");
 }

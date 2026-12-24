@@ -34,7 +34,7 @@ buildings and variables stand at their first kind.
 | 11 | Confiscate(Stations) | 2 | 1 | 0 | 1 | tested | no |
 | 13 | DeactivateCompany | 7 | 4 | 0 | 3 | tested | no |
 | 14 | DeactivatePlayer | 5 | 3 | 0 | 3 | tested | no |
-| 16 | CompanyTrackPiecesBuildable | 59 | 5 | 0 | 5 | companies, tested | no |
+| 16 | CompanyTrackPiecesBuildable | 59 | 5 | 0 | 5 | companies, tested | since #427, for the player, in games with costs on maps with the word for it ([building-structures-v1.md](building-structures-v1.md)) |
 | 17 | Destroy(All) | 2 | 2 | 0 | 0 | territories, tested | no |
 | 18 | Destroy(Track) | 13 | 4 | 0 | 0 | territories, tested | no |
 | 19 | Destroy(Trains) | 13 | 4 | 0 | 2 | territories, tested | no |
@@ -59,7 +59,7 @@ buildings and variables stand at their first kind.
 | 61 | track-cost | 20 | 12 | 3 | 7 | companies, game, players, tested | yes |
 | 63 | electric-track-cost | 3 | 3 | 0 | 2 | game, tested | no |
 | 64 | bridge-cost | 1 | 1 | 0 | 0 | tested | yes |
-| 65 | tunnel-cost | 3 | 3 | 0 | 0 | game | no |
+| 65 | tunnel-cost | 3 | 3 | 0 | 0 | game | since #427 |
 | 66 | track-maintenance | 7 | 6 | 1 | 2 | companies, game, tested | yes |
 | 67 | station-maintenance | 6 | 5 | 1 | 2 | companies, game, tested | yes |
 | 68 | company-overhead | 8 | 7 | 3 | 3 | game, tested | yes |
@@ -209,7 +209,7 @@ that was said, and *How the game stands*, the map's own status page. A game open
 | Effect | What is missing |
 | --- | --- |
 | mergers, company or player deactivated, human control | rivals. The player's cash, the price of shares, credit and the prime rate are applied since #403 |
-| electric track, tunnels, limits on pieces of track | not built, not counted |
+| electric track | not built |
 | track, stations and trains destroyed or confiscated; earthquakes | a build cannot be damaged or taken yet |
 | hotels, taverns and restaurants | not sold |
 | kind 29 | what it does is **unknown** |

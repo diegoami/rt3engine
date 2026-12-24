@@ -7,6 +7,7 @@
 //! control this client adds has no original and says so in its help.
 
 use client_core::Tool;
+use engine::laying::BridgeChoice;
 
 use super::{Control, List, MapMove};
 use crate::clock::Speed;
@@ -24,7 +25,6 @@ pub enum Closed {
     Ledger,
     Settings,
     Resign,
-    DoubleTrack,
     WoodenBridge,
     StoneBridge,
     MediumStation,
@@ -88,12 +88,10 @@ pub(super) const STATION: [Control; 9] = [
     Control::Tool(Tool::Select),
 ];
 
-pub(super) const TRACK: [Control; 7] = [
+pub(super) const TRACK: [Control; 5] = [
     Control::Only(Only::SingleTrack),
-    Control::Closed(Closed::DoubleTrack),
+    Control::LayDouble,
     Control::TakeDown,
-    Control::Closed(Closed::WoodenBridge),
-    Control::Closed(Closed::StoneBridge),
     Control::Undo,
     Control::Tool(Tool::Select),
 ];
@@ -109,6 +107,51 @@ pub(super) struct Place {
 const fn place(window: &'static str, id: u16, rect: [f64; 4]) -> Option<Place> {
     Some(Place { window, id, rect })
 }
+
+/// The buttons of the kinds of bridge: wood and stone, and steel since its year.
+pub(super) fn bridges(steel: bool) -> Vec<(BridgeChoice, Place)> {
+    let at = |id, y, h| Place {
+        window: "tracklay",
+        id,
+        rect: [0.5375, y, 0.0787, h],
+    };
+    match steel {
+        false => vec![
+            (BridgeChoice::Wood, at(39009, 0.7142, 0.1058)),
+            (BridgeChoice::Stone, at(39010, 0.8275, 0.1058)),
+        ],
+        true => vec![
+            (BridgeChoice::Wood, at(39011, 0.7142, 0.0683)),
+            (BridgeChoice::Stone, at(39012, 0.79, 0.0683)),
+            (BridgeChoice::Steel, at(39013, 0.8658, 0.0683)),
+        ],
+    }
+}
+
+/// The pictures of the bridges in the pane's body, by their places in its bag, and the bars
+/// between them, as the layout has them for two kinds and for three.
+pub(super) fn bridge_pictures(steel: bool) -> &'static [(usize, [f64; 2])] {
+    match steel {
+        false => &[
+            (6, [0.5375, 0.7425]),
+            (7, [0.5375, 0.8558]),
+            (5, [0.5362, 0.8183]),
+        ],
+        true => &[
+            (6, [0.5375, 0.7233]),
+            (7, [0.5375, 0.7992]),
+            (8, [0.5375, 0.875]),
+            (5, [0.5362, 0.7808]),
+            (5, [0.5362, 0.8567]),
+        ],
+    }
+}
+
+/// Where the settings of tunnels and overpasses stand, each under its name.
+pub(super) const HOW: [[f64; 4]; 2] = [
+    [0.9125, 0.8067, 0.0775, 0.0367],
+    [0.9125, 0.8733, 0.0775, 0.0367],
+];
 
 /// The radar's glass, the date, the cash and the help strip.
 pub(super) const RADAR: Place = Place {
@@ -295,16 +338,8 @@ pub(super) fn original(control: Control) -> Option<Place> {
         Control::Only(Only::SingleTrack) | Control::LayTrack => {
             place("tracklay", 39006, [0.4144, 0.7125, 0.1069, 0.0608])
         }
-        Control::Closed(Closed::DoubleTrack) => {
-            place("tracklay", 39007, [0.4144, 0.7883, 0.1069, 0.0625])
-        }
+        Control::LayDouble => place("tracklay", 39007, [0.4144, 0.7883, 0.1069, 0.0625]),
         Control::TakeDown => place("tracklay", 39008, [0.4144, 0.8633, 0.1069, 0.0717]),
-        Control::Closed(Closed::WoodenBridge) => {
-            place("tracklay", 39009, [0.5375, 0.7142, 0.0787, 0.1058])
-        }
-        Control::Closed(Closed::StoneBridge) => {
-            place("tracklay", 39010, [0.5375, 0.8275, 0.0787, 0.1058])
-        }
         Control::Expand(true) => place("StationList", 25006, [0.9463, 0.6692, 0.0381, 0.03]),
         Control::Expand(false) => place("StationList", 25005, [0.9463, 0.0275, 0.0381, 0.03]),
         Control::Buy | Control::Dispatch | Control::PickTrain => {
@@ -347,7 +382,6 @@ pub(super) fn label(control: Control) -> &'static str {
             Closed::Ledger => "$",
             Closed::Settings => "Settings",
             Closed::Resign => "Resign",
-            Closed::DoubleTrack => "Double",
             Closed::WoodenBridge => "Wood",
             Closed::StoneBridge => "Stone",
             Closed::MediumStation => "Medium",
@@ -359,6 +393,15 @@ pub(super) fn label(control: Control) -> &'static str {
             Closed::Cargo => "Cargo",
         },
         Control::Only(Only::SingleTrack) | Control::LayTrack => "Single",
+        Control::LayDouble => "Double",
+        Control::Bridge(kind) => match kind {
+            BridgeChoice::Wood => "Wood",
+            BridgeChoice::Stone => "Stone",
+            BridgeChoice::Steel => "Steel",
+        },
+        // Their settings stand on them.
+        Control::Tunnels | Control::Overpasses => "",
+        Control::SecondNow => "Lay it",
         Control::TakeDown => "Bulldoze",
         Control::Only(Only::SmallStation) => "Small",
         Control::Only(Only::LockedHeading) => "Locked",
@@ -529,10 +572,11 @@ pub(super) fn caption(control: Control) -> Option<&'static str> {
         Control::Closed(Closed::Maintenance) => "Repairs",
         Control::Closed(Closed::OtherBuilding) | Control::OtherBuildings => "Factory",
         Control::Only(Only::SingleTrack) | Control::LayTrack => "Single",
-        Control::Closed(Closed::DoubleTrack) => "Double",
+        Control::LayDouble => "Double",
         Control::TakeDown => "Remove",
-        Control::Closed(Closed::WoodenBridge) => "Wood",
-        Control::Closed(Closed::StoneBridge) => "Stone",
+        Control::Closed(Closed::WoodenBridge) | Control::Bridge(BridgeChoice::Wood) => "Wood",
+        Control::Closed(Closed::StoneBridge) | Control::Bridge(BridgeChoice::Stone) => "Stone",
+        Control::Bridge(BridgeChoice::Steel) => "Steel",
         Control::Undo => "Undo",
         _ => return None,
     })
@@ -568,7 +612,6 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
                 Closed::Ledger => "View ledger",
                 Closed::Settings => "Settings",
                 Closed::Resign => "Resign",
-                Closed::DoubleTrack => "Lay double track",
                 Closed::WoodenBridge => "Wooden bridges",
                 Closed::StoneBridge => "Stone bridges",
                 Closed::MediumStation => "Medium station",
@@ -580,9 +623,8 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
                 Closed::Cargo => "Adjust the cargo",
             },
             match closed {
-                Closed::DoubleTrack => "Not in this version: track is single.",
                 Closed::WoodenBridge | Closed::StoneBridge => {
-                    "Not in this version: track keeps to dry ground."
+                    "Not in this railway: its track lies on the water, as when it was begun."
                 }
                 Closed::MediumStation | Closed::LargeStation => {
                     "Not in this version: every station has one size."
@@ -595,9 +637,37 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             },
         ),
         Control::Only(Only::SingleTrack) => {
-            ("Lay single track", "The one kind of track in this version.")
+            ("Lay single track", "Trains that meet on it wait for each other.")
         }
-        Control::LayTrack => ("Lay single track", "Lay track again, and take nothing down."),
+        Control::LayTrack => ("Lay single track", "Lay one track, and take nothing down."),
+        Control::LayDouble => (
+            "Lay double track",
+            "Trains pass each other on it. Drag for a new line, or click a line of yours for a second track.",
+        ),
+        Control::Bridge(BridgeChoice::Wood) => (
+            "Wooden bridges",
+            "The cheapest. They never take two tracks, and trains cross at half their speed.",
+        ),
+        Control::Bridge(BridgeChoice::Stone) => (
+            "Stone bridges",
+            "Three times as dear as wood. They take two tracks, and trains cross at full speed.",
+        ),
+        Control::Bridge(BridgeChoice::Steel) => (
+            "Steel bridges",
+            "Twice as dear as wood. They take two tracks, and trains cross at three quarters of their speed.",
+        ),
+        Control::Tunnels => (
+            "Tunnels",
+            "How soon track goes through a high, steep hill: never, or from which climb on. The price is shown first.",
+        ),
+        Control::Overpasses => (
+            "Overpasses",
+            "On: new track goes over a line it crosses, where ramps have room. Off: they cross on the level.",
+        ),
+        Control::SecondNow => (
+            "Lay it",
+            "It is done at once. Undo takes it back while nothing was built since.",
+        ),
         Control::TakeDown => (
             "Bulldoze",
             "Take down your track, stations and service buildings. You are asked before anything goes.",

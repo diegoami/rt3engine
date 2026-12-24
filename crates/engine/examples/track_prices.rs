@@ -10,6 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use engine::laying::Laying;
 use engine::pieces::{cost, Factors};
 use engine::track::{SessionTrackWorld, TrackSite, TrackWorld, WorldPoint};
 use rt3_kit::rail::{self, TrackLayout, TrackStructure};
@@ -83,6 +84,9 @@ fn show(name: &str, bytes: &[u8]) -> Option<()> {
             &trees,
         )),
         others: &[],
+        laying: Laying::default(),
+        network: None,
+        track_left: None,
     };
     let next = |from: u32, seen: &BTreeSet<u32>| {
         let near = pieces[&from].neighbors.into_iter().flatten();

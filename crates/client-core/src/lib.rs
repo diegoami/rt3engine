@@ -18,6 +18,7 @@ pub mod track;
 pub mod train;
 pub mod view;
 
+use engine::laying::Laying;
 use engine::session::{Refusal, Session, SessionOrder, BUILT_STATION_BASE};
 use engine::track::{
     check_station_on_track, check_trackside_station, distance, station_on_track, Network,
@@ -54,6 +55,10 @@ pub const STATION_HEADING_STEPS: u8 = 8;
 #[derive(Debug, Clone, PartialEq)]
 pub enum OrderDraft {
     BuildTrackPath(BuildTrackPath),
+    LayTrack {
+        path: BuildTrackPath,
+        laying: Laying,
+    },
     BuyTrain {
         locomotive: String,
         cars: Vec<String>,
@@ -109,6 +114,10 @@ impl OrderDraft {
     pub fn to_session_order(&self) -> SessionOrder {
         match self {
             OrderDraft::BuildTrackPath(path) => SessionOrder::BuildTrackPath(path.clone()),
+            OrderDraft::LayTrack { path, laying } => SessionOrder::LayTrack {
+                path: path.clone(),
+                laying: *laying,
+            },
             OrderDraft::BuyTrain { locomotive, cars } => SessionOrder::BuyTrain {
                 locomotive: locomotive.clone(),
                 cars: cars.clone(),
@@ -544,6 +553,10 @@ impl ClientCore {
     fn told(&mut self, outcome: &Outcome) {
         match outcome {
             Outcome::Order(path) => self.emit(OrderDraft::BuildTrackPath(path.clone())),
+            Outcome::Laid(path, laying) => self.emit(OrderDraft::LayTrack {
+                path: path.clone(),
+                laying: *laying,
+            }),
             Outcome::Refused(refusal) => {
                 self.last_refusal = Some(Refusal::Track(refusal.clone()));
             }

@@ -509,10 +509,11 @@ fn draw_items(target: &mut Target, camera: &Camera3, terrain: &TerrainLayer, sce
                 grades,
                 draft: false,
                 raised,
+                double,
                 ..
-            } if strips && !raised.is_empty() => {
+            } if strips && !(raised.is_empty() && double.is_empty()) => {
                 // What is off the ground is drawn with the track.
-                for (index, from, to) in track::on_ground(centre, raised) {
+                for (index, from, to) in track::on_ground(centre, raised, double) {
                     // The grades leave a leg of no length out.
                     let kept = centre[..=index].windows(2).filter(|leg| leg[0] != leg[1]);
                     let colour = grades

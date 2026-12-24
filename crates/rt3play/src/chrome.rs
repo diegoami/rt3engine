@@ -41,6 +41,7 @@ use std::rc::Rc;
 
 use client_core::scene::{TerrainLayer, CELL_UNITS};
 use client_core::{Tool, WorldPoint};
+use engine::laying::{BridgeChoice, Tunnels};
 use engine::money::Deal;
 use raster2d::Rgb;
 
@@ -286,6 +287,16 @@ pub enum Control {
     /// laying.
     TakeDown,
     LayTrack,
+    /// Lays two tracks at once, and a second one beside a line of one.
+    LayDouble,
+    /// Chooses what bridges over water are built of.
+    Bridge(BridgeChoice),
+    /// Turns to the next setting of how soon track goes through a hill, and whether it goes
+    /// over a line it crosses.
+    Tunnels,
+    Overpasses,
+    /// Lays the second track that is asked about.
+    SecondNow,
     /// Chooses the whole line of the track that is asked about; takes down what is asked
     /// about; or leaves it.
     TakeWhole,
@@ -467,7 +478,16 @@ impl Control {
                 }
             }
             Control::TakeDown => host.start_taking_down(),
-            Control::LayTrack => host.stop_taking_down(),
+            Control::LayTrack => host.lay_double(false),
+            Control::LayDouble => host.lay_double(true),
+            Control::Bridge(kind) => host.choose_bridge(kind),
+            Control::Tunnels => host.turn_tunnels(),
+            Control::Overpasses => host.turn_overpasses(),
+            Control::SecondNow => {
+                if host.double_it().is_ok() {
+                    chrome.announce("It has two tracks now", now_ms);
+                }
+            }
             Control::TakeWhole => host.choose_whole_line(),
             Control::LeaveTake => host.leave_chosen(),
             Control::TakeNow => {
@@ -1333,6 +1353,7 @@ impl Chrome {
         } else if self.take_rect().is_some_and(|rect| rect.contains(x, y)) {
             Some(vec![
                 Control::TakeNow,
+                Control::SecondNow,
                 Control::TakeWhole,
                 Control::LeaveTake,
             ])
@@ -1849,7 +1870,8 @@ impl Chrome {
             return Vec::new();
         };
         let controls: Vec<Control> = [
-            (card.sure, Control::TakeNow),
+            (card.sure && !card.second, Control::TakeNow),
+            (card.sure && card.second, Control::SecondNow),
             (card.line, Control::TakeWhole),
             (true, Control::LeaveTake),
         ]
@@ -2162,12 +2184,18 @@ impl Chrome {
             }
             Pane::Track => {
                 let taking = self.railway.taking;
+                let laying = &self.railway.laying;
+                let other = taking || laying.double;
                 let mut placed = bound(&places::TRACK.map(|control| match control {
-                    Control::Only(Only::SingleTrack) if taking => Control::LayTrack,
+                    Control::Only(Only::SingleTrack) if other => Control::LayTrack,
                     other => other,
                 }));
+                placed.extend(self.bridge_buttons());
                 if taking {
                     return placed;
+                }
+                if laying.bridges {
+                    placed.extend(self.how_buttons());
                 }
                 let words = self.words_rect();
                 placed.extend(self.row(
@@ -2209,6 +2237,51 @@ impl Chrome {
                 placed
             }
         }
+    }
+
+    /// The kinds of bridge, where the original has them: two before steel and three since.
+    fn bridge_buttons(&self) -> Vec<Placed> {
+        let laying = &self.railway.laying;
+        let kinds = places::bridges(laying.steel).into_iter();
+        let open = laying.bridges;
+        let placed = kinds.map(|(kind, place)| {
+            let control = if open {
+                Control::Bridge(kind)
+            } else {
+                Control::Closed(match kind {
+                    BridgeChoice::Stone => Closed::StoneBridge,
+                    _ => Closed::WoodenBridge,
+                })
+            };
+            Placed {
+                control,
+                rect: self.of_place(&place),
+                label: places::label(control).to_string(),
+            }
+        });
+        placed.collect()
+    }
+
+    /// How soon there are tunnels and overpasses: under the undo button, each a button with
+    /// its setting on it below its name (declared: the original has them where this client's
+    /// words stand).
+    fn how_buttons(&self) -> Vec<Placed> {
+        let laying = &self.railway.laying;
+        let tunnels = match laying.tunnels {
+            Tunnels::Never => "Never",
+            Tunnels::Rare => "Rare",
+            Tunnels::Average => "Average",
+            Tunnels::Common => "Common",
+        };
+        let over = if laying.overpasses { "On" } else { "Off" };
+        let rows = [(Control::Tunnels, tunnels), (Control::Overpasses, over)];
+        let rows = rows.into_iter().zip(places::HOW);
+        let placed = rows.map(|((control, label), rect)| Placed {
+            control,
+            rect: Rect::of(self.board.place(rect)),
+            label: label.to_string(),
+        });
+        placed.collect()
     }
 
     /// Buttons of one width that share a row, at most half of it each.

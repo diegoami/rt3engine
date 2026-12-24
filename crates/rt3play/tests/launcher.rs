@@ -355,7 +355,7 @@ fn the_notes_say_what_was_reached() {
         ("Texas Tea", "Our test player won no medal here"),
         ("Germantown", "No gold in this version; a test won silver"),
         ("Orient Express", "Our test player won no medal here"),
-        ("Germany", "Our test player won silver here"),
+        ("Germany", "Our test player won gold here"),
         ("East of Mississippi", "Our test player won silver here"),
         ("South East USA", "Our test player won gold here"),
         ("Britain", "No gold in this version; a test won silver"),
@@ -363,6 +363,29 @@ fn the_notes_say_what_was_reached() {
     ] {
         assert_eq!(notes[map], words, "{map}");
     }
+}
+
+/// The notes are those of the record: the last year of each play with seed 7.
+#[test]
+fn the_notes_are_those_of_the_record() {
+    let record = include_str!("../../../docs/evidence/scenario-plays-structures-v1.csv");
+    let mut last = BTreeMap::new();
+    for line in record.lines().skip(1) {
+        let (map, rest) = line[1..].split_once("\",").expect("a map's name");
+        if let Some(year) = rest.strip_prefix("7,") {
+            last.insert(map, year.rsplit(',').next().expect("an outcome"));
+        }
+    }
+    for offer in rt3play::launch::OFFERS {
+        // Go West! has its own proof and no row.
+        let Some(outcome) = last.remove(offer.map) else {
+            assert_eq!(offer.map, "Go West!");
+            continue;
+        };
+        let reached = offer.reached.map_or("lost", |medal| medal.name());
+        assert_eq!(outcome.split(' ').next(), Some(reached), "{}", offer.map);
+    }
+    assert!(last.is_empty(), "{last:?}");
 }
 
 #[test]

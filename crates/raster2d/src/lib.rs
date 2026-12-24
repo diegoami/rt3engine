@@ -19,7 +19,7 @@
 use client_core::scenario::{MAX_FRAME_SIDE, ZOOMS};
 use client_core::scene::{
     fixed_point, BuildingKind, Extent, FixedPoint, GradeBand, Item, Orientation, Scene,
-    TerrainLayer, CELL_UNITS, FIXED_PER_UNIT,
+    TerrainLayer, CELL_UNITS, FIXED_PER_UNIT, LANE,
 };
 use client_core::view::ZoomLevel;
 use client_core::WorldPoint;
@@ -601,6 +601,7 @@ fn draw_item(frame: &mut Frame, camera: &Camera, rules: DrawRules, item: &Item) 
             band,
             grades,
             raised,
+            double,
             ..
         } => {
             // Another company's is of the colour of its pieces on the ground.
@@ -637,6 +638,33 @@ fn draw_item(frame: &mut Frame, camera: &Camera, rules: DrawRules, item: &Item) 
             } else {
                 for pair in points.windows(2) {
                     line(frame, pair[0], pair[1], plain, &|_| true);
+                }
+            }
+            // Two tracks have a second line on either side.
+            for (from, to) in double {
+                for leg in from.0..=to.0.min(centre.len().saturating_sub(2)) {
+                    let (a, b) = (centre[leg], centre[leg + 1]);
+                    let long = (b[0] - a[0]).pow(2) + (b[1] - a[1]).pow(2);
+                    let long = long.isqrt().max(1);
+                    let low = if leg == from.0 { from.1 } else { 0 };
+                    let high = if leg == to.0 { to.1.min(long) } else { long };
+                    if low >= high {
+                        continue;
+                    }
+                    let pixel = CELL_UNITS * FIXED_PER_UNIT / camera.px_per_cell;
+                    let aside = (LANE as i64 * FIXED_PER_UNIT).max(3 * pixel / 2);
+                    let at = |along: i64, way: i64| {
+                        [0, 1].map(|axis| {
+                            let step = b[axis] - a[axis];
+                            let across = [a[1] - b[1], b[0] - a[0]][axis];
+                            a[axis] + step * along / long + way * across * aside / long
+                        })
+                    };
+                    let colour = grades.get(leg).map_or(plain, |grade| grade_style(*grade).0);
+                    for way in [-1, 1] {
+                        let ends = project(&[at(low, way), at(high, way)]);
+                        line(frame, ends[0], ends[1], colour, &|_| true);
+                    }
                 }
             }
             // A bridge has a pale casing, and on it the band of a level deck.

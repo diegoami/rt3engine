@@ -23,7 +23,7 @@
 
 use crate::scene::{
     cumulative_lengths, BuildingKind, Extent, Fallback, FootprintInput, Orientation,
-    PlayerPathInput, SavedPieceInput, SceneInput, TerrainInput, TrainInput, OTHERS_TRACK,
+    PlayerPathInput, SavedPieceInput, SceneInput, TerrainInput, TrainInput, LANE, OTHERS_TRACK,
 };
 use crate::WorldPoint;
 use engine::bridge::{self, RailPoint, Raised};
@@ -31,7 +31,7 @@ use engine::movement::{Movement, Path, Pose};
 use engine::schedule::Train;
 use engine::session::{Session, BUILT_PIECE_BASE};
 use engine::site::StationMark;
-use engine::track::{distance, path_length, TrackWorld};
+use engine::track::{distance, path_length, Laid, TrackWorld};
 use rt3_kit::rail::track_footprint;
 use rt3_kit::sparse::SparseBlobCollection;
 
@@ -310,7 +310,7 @@ fn footprint_input(footprint: &engine::track::Footprint) -> Option<FootprintInpu
 }
 
 /// A train of the session as it is drawn.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct DrawnTrain<'a> {
     pub id: usize,
     pub train: &'a Train,
@@ -319,7 +319,15 @@ pub struct DrawnTrain<'a> {
     /// It stands at a stop or waits on the line, and others pass it: the
     /// original draws such a train half seen through.
     pub aside: bool,
+    /// Where its way has two tracks about where it is. It runs on the right one (declared).
+    pub double: Vec<[f64; 2]>,
 }
+
+/// The way about a train on which it is looked for two tracks: behind its head, which is
+/// longer than any train, and ahead of it.
+const ABOUT: [f64; 2] = [1_000.0, 100.0];
+/// It takes so much of the way to its own track from the line of a single one.
+const TO_ITS_TRACK: f64 = engine::bridge::PIECE;
 
 /// The trains a session shows, between its last tick and the one before it:
 /// `between` is 0 for where they were a tick ago and 1 for where they are. Only
@@ -333,10 +341,14 @@ pub fn drawn_trains(session: &Session, between: f64) -> Vec<DrawnTrain<'_>> {
         .into_iter()
         .filter_map(|status| {
             let train = status.drawn?;
+            let distance = place(train, status.moved);
+            let [behind, ahead] = ABOUT;
+            let way = &train.movement.path;
             Some(DrawnTrain {
                 id: status.id,
                 train,
-                distance: place(train, status.moved),
+                double: session.two_tracks_on(way, distance - behind, distance + ahead),
+                distance,
                 aside: several && (status.waiting || train.dwelling()) && status.moved == 0.0,
             })
         })
@@ -346,6 +358,7 @@ pub fn drawn_trains(session: &Session, between: f64) -> Vec<DrawnTrain<'_>> {
         train,
         distance: place(train, session.competitor_moved()),
         aside: false,
+        double: Vec::new(),
     }));
     drawn
 }
@@ -354,13 +367,72 @@ pub fn drawn_trains(session: &Session, between: f64) -> Vec<DrawnTrain<'_>> {
 pub fn train_input(drawn: &DrawnTrain, saved: &SavedTrack) -> Option<TrainInput> {
     let path = &drawn.train.movement.path;
     let vehicles = 1 + drawn.train.consist.cars.len();
-    placed_at(
+    let mut placed = placed_at(
         drawn.id,
         path,
         path.pose_at(drawn.distance),
         vehicles,
         saved,
-    )
+    )?;
+    if let (false, Some(head)) = (drawn.double.is_empty(), placed.head_distance) {
+        let (line, head) = on_its_track(&placed.centre_line, head, &drawn.double);
+        (placed.centre_line, placed.head_distance) = (line, Some(head));
+    }
+    Some(placed)
+}
+
+/// A line that runs to the right where there are two tracks, and where a place of the old
+/// one is on it.
+fn on_its_track(line: &[WorldPoint], head: f64, double: &[[f64; 2]]) -> (Vec<WorldPoint>, f64) {
+    let walked = cumulative_lengths(line);
+    let end = walked.last().copied().unwrap_or(0.0);
+    let mut places: Vec<(f64, WorldPoint)> =
+        walked.iter().copied().zip(line.iter().copied()).collect();
+    for [from, to] in double {
+        for along in [*from, from + TO_ITS_TRACK, to - TO_ITS_TRACK, *to] {
+            if along > 0.0 && along < end && !walked.contains(&along) {
+                let leg = walked.partition_point(|at| *at <= along) - 1;
+                let part = (along - walked[leg]) / (walked[leg + 1] - walked[leg]);
+                let [a, b] = [line[leg], line[leg + 1]];
+                let at = [0, 1].map(|axis| a[axis] + (b[axis] - a[axis]) * part);
+                places.push((along, at));
+            }
+        }
+    }
+    places.sort_by(|a, b| a.0.total_cmp(&b.0));
+    places.dedup_by(|a, b| a.0 == b.0);
+    let aside = |along: f64| {
+        let within = |[from, to]: &[f64; 2]| {
+            let room = (along - from).min(to - along);
+            (room / TO_ITS_TRACK).clamp(0.0, 1.0)
+        };
+        LANE * double.iter().map(within).fold(0.0, f64::max)
+    };
+    let right = |index: usize| {
+        let before = places[index.saturating_sub(1)].1;
+        let after = places[(index + 1).min(places.len() - 1)].1;
+        let length = distance(before, after).max(f64::MIN_POSITIVE);
+        [
+            (before[1] - after[1]) / length,
+            (after[0] - before[0]) / length,
+        ]
+    };
+    let moved: Vec<WorldPoint> = (0..places.len())
+        .map(|index| {
+            let (along, at) = places[index];
+            let (by, side) = (aside(along), right(index));
+            [at[0] + side[0] * by, at[1] + side[1] * by]
+        })
+        .collect();
+    let new = cumulative_lengths(&moved);
+    let leg = places.partition_point(|(at, _)| *at <= head).max(1) - 1;
+    let head = match (places.get(leg), places.get(leg + 1)) {
+        (Some((from, _)), Some((to, _))) => {
+            new[leg] + (new[leg + 1] - new[leg]) * (head - from) / (to - from)
+        }
+        _ => new[leg],
+    };
+    (moved, head)
 }
 
 /// The scene input of one train of `vehicles` vehicles from its movement:
@@ -425,6 +497,7 @@ pub fn draft_input(
 ) -> PlayerPathInput {
     let raised = bridge::raised(&points, world);
     PlayerPathInput {
+        double: Laid::of(&points, world).double().to_vec(),
         path,
         grades: bridge::grades(&points, &raised, world),
         raised,
@@ -432,13 +505,18 @@ pub fn draft_input(
     }
 }
 
-/// The raised stretches of the paths a line runs over, each measured along
-/// the line. A bridge and its ramps are its own path's, whichever way the line
-/// runs over that.
-fn line_raised(line: &[WorldPoint], paths: &[(&Vec<WorldPoint>, Vec<Raised>)]) -> Vec<Raised> {
+/// A path a line runs over: its points, what of it is off the ground and where it has two
+/// tracks.
+type Over<'a> = (&'a Vec<WorldPoint>, Vec<Raised>, Vec<[f64; 2]>);
+
+/// The raised stretches of the paths a line runs over, and where they have two tracks, each
+/// measured along the line. A bridge and its ramps are its own path's, whichever way the
+/// line runs over that.
+fn line_raised(line: &[WorldPoint], paths: &[Over]) -> (Vec<Raised>, Vec<[f64; 2]>) {
     let mut found: Vec<Raised> = Vec::new();
-    for (path, own) in paths {
-        if own.is_empty() || path.len() > line.len() {
+    let mut double: Vec<[f64; 2]> = Vec::new();
+    for (path, own, two) in paths {
+        if (own.is_empty() && two.is_empty()) || path.len() > line.len() {
             continue;
         }
         let place = line.windows(path.len()).enumerate().find_map(|(at, run)| {
@@ -454,6 +532,10 @@ fn line_raised(line: &[WorldPoint], paths: &[(&Vec<WorldPoint>, Vec<Raised>)]) -
             continue;
         };
         let (before, length) = (path_length(&line[..=at]), path_length(path));
+        double.extend(two.iter().map(|[from, to]| match turned {
+            true => [before + length - to, before + length - from],
+            false => [before + from, before + to],
+        }));
         found.extend(own.iter().map(|raised| {
             let mut points: Vec<RailPoint> = raised
                 .points
@@ -478,7 +560,8 @@ fn line_raised(line: &[WorldPoint], paths: &[(&Vec<WorldPoint>, Vec<Raised>)]) -
         }));
     }
     found.sort_by(|a, b| a.from().total_cmp(&b.from()));
-    found
+    double.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    (found, double)
 }
 
 /// The lines the built track is drawn as, each with the first path in it.
@@ -492,10 +575,14 @@ fn built_lines(session: &Session) -> Vec<PlayerPathInput> {
     let world = session.track_world();
     let input = |path: usize, points: Vec<WorldPoint>, over: &[usize]| {
         let network = session.network();
-        let raised = |path: &usize| (&paths[*path], network.raised(*path, &world));
+        let raised = |path: &usize| {
+            let raised = network.raised(*path, &world);
+            (&paths[*path], raised, network.double_track(*path))
+        };
         let over: Vec<_> = over.iter().map(raised).collect();
-        let raised = line_raised(&points, &over);
+        let (raised, double) = line_raised(&points, &over);
         PlayerPathInput {
+            double,
             path,
             grades: bridge::grades(&points, &raised, &world),
             raised,
@@ -534,7 +621,13 @@ fn others(session: &Session) -> (Vec<SavedPieceInput>, Vec<PlayerPathInput>) {
                 along: point.along - start,
                 ..*point
             };
+            let middle = (raised.from() + raised.to()) / 2.0;
+            let two = line.piece_at(middle).double;
             paths.push(PlayerPathInput {
+                double: two
+                    .then_some([0.0, raised.to() - start])
+                    .into_iter()
+                    .collect(),
                 path: OTHERS_TRACK + paths.len(),
                 points,
                 grades: Vec::new(),
@@ -546,30 +639,31 @@ fn others(session: &Session) -> (Vec<SavedPieceInput>, Vec<PlayerPathInput>) {
         }
         // Neighbours share their edge to the bit, which tells how a piece lies.
         let points = line.points();
-        let edges: Vec<[WorldPoint; 2]> = (0..points.len())
-            .map(|index| {
-                let last = points.len() - 1;
-                let (a, b) = (
-                    points[index.saturating_sub(1)],
-                    points[(index + 1).min(last)],
-                );
-                let length = distance(a, b);
-                let side = [(a[1] - b[1]) / length, (b[0] - a[0]) / length];
-                [-OTHERS_HALF, OTHERS_HALF].map(|half| {
-                    [
-                        points[index][0] + side[0] * half,
-                        points[index][1] + side[1] * half,
-                    ]
-                })
+        let edges = |aside: f64, index: usize| {
+            let last = points.len() - 1;
+            let (a, b) = (
+                points[index.saturating_sub(1)],
+                points[(index + 1).min(last)],
+            );
+            let length = distance(a, b);
+            let side = [(a[1] - b[1]) / length, (b[0] - a[0]) / length];
+            [aside - OTHERS_HALF, aside + OTHERS_HALF].map(|half| {
+                [
+                    points[index][0] + side[0] * half,
+                    points[index][1] + side[1] * half,
+                ]
             })
-            .collect();
+        };
         for (index, piece) in line.pieces().iter().enumerate() {
             if piece.carrier == Carrier::Ground {
-                let ([a, b], [c, d]) = (edges[index], edges[index + 1]);
-                pieces.push(SavedPieceInput {
-                    slot: OTHERS_TRACK + pieces.len(),
-                    corners: [a, b, d, c],
-                });
+                let tracks: &[f64] = if piece.double { &[-LANE, LANE] } else { &[0.0] };
+                for aside in tracks {
+                    let ([a, b], [c, d]) = (edges(*aside, index), edges(*aside, index + 1));
+                    pieces.push(SavedPieceInput {
+                        slot: OTHERS_TRACK + pieces.len(),
+                        corners: [a, b, d, c],
+                    });
+                }
             }
         }
     }

@@ -242,6 +242,7 @@ pub fn has(action: Action) -> bool {
         | Action::CargoProduction(_)
         | Action::LocomotiveAvailable(_)
         | Action::LocomotiveCost(_)
+        | Action::CompanyTrackPiecesBuildable
         | Action::AddBuilding(_) => true,
         Action::Modifier(what) => {
             matches!(
@@ -251,6 +252,7 @@ pub fn has(action: Action) -> bool {
                     | "track-cost"
                     | "graded-track-cost"
                     | "bridge-cost"
+                    | "tunnel-cost"
                     | "track-maintenance"
                     | "station-maintenance"
                     | "engine-cost"

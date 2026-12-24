@@ -37,7 +37,7 @@
 
 use client_core::scene::{
     spans, Beside, BridgeKind, BuildingKind, FixedPoint, GradeBand, Item, OnLine, RaisedTrack,
-    Scene, Span, SpanPart, TerrainLayer, CELL_UNITS, FIXED_PER_UNIT,
+    Scene, Span, SpanPart, TerrainLayer, CELL_UNITS, FIXED_PER_UNIT, LANE,
 };
 use client_core::track::grade_band;
 use raster2d::palette;
@@ -71,6 +71,8 @@ pub const DASH_PIXELS: f64 = 6.0;
 /// The far line's width in pixels, and that of the lighter line on it.
 pub const FAR_LINE_PIXELS: f64 = 3.2;
 pub const FAR_CORE_PIXELS: f64 = 1.5;
+/// How many pixels each of two far lines lies from the middle, at least.
+pub const FAR_LANE_PIXELS: f64 = 1.5;
 /// A line is widened for a slope that turns from the camera by at most this
 /// much over what level ground takes.
 pub const FORESHORTENED: f64 = 2.0;
@@ -444,6 +446,7 @@ fn cut(polygon: &[Ground], from: Ground, to: Ground) -> Vec<Ground> {
 /// One straight leg of a line, and what a strip's offsets to its left are
 /// taken along at its two ends: the leg's own normal at a free end, the
 /// mitre at a bend.
+#[derive(Clone, Copy)]
 struct Leg {
     from: Ground,
     to: Ground,
@@ -519,18 +522,34 @@ fn on_leg((from, to): (OnLine, OnLine), index: usize, length: f64) -> Option<(f6
     (low < high).then_some((low, high))
 }
 
-/// The parts of a leg of line that lie on the ground.
-fn grounded(leg: Leg, raised: &[RaisedTrack]) -> Vec<Leg> {
+/// The parts of a leg of line that lie on the ground, and whether each has two tracks.
+fn grounded(leg: Leg, raised: &[RaisedTrack], double: &[(OnLine, OnLine)]) -> Vec<(Leg, bool)> {
+    let on = |ends: (OnLine, OnLine)| on_leg(ends, leg.index, leg.length);
+    let carried: Vec<(f64, f64)> = raised
+        .iter()
+        .filter_map(|one| on((one.from, one.to)))
+        .collect();
+    let two: Vec<(f64, f64)> = double.iter().filter_map(|ends| on(*ends)).collect();
+    let mut cuts = vec![0.0, leg.length];
+    cuts.extend(
+        carried
+            .iter()
+            .chain(&two)
+            .flat_map(|(low, high)| [*low, *high]),
+    );
+    cuts.sort_by(f64::total_cmp);
     let mut parts = Vec::new();
-    let mut walked = 0.0;
-    let mut add = |low: f64, high: f64| {
+    for pair in cuts.windows(2) {
+        let (low, high) = (pair[0], pair[1]);
+        let middle = (low + high) / 2.0;
+        let within = |all: &[(f64, f64)]| all.iter().any(|(a, b)| (*a..=*b).contains(&middle));
         // Less than a sixteenth of a unit is a rounding.
-        if high - low <= 1.0 / FIXED_PER_UNIT as f64 {
-            return;
+        if high - low <= 1.0 / FIXED_PER_UNIT as f64 || within(&carried) {
+            continue;
         }
         let side = normal(leg.along);
         let (first, last) = (low == 0.0, high == leg.length);
-        parts.push(Leg {
+        let part = Leg {
             from: plus(leg.from, leg.along, low),
             to: if last {
                 leg.to
@@ -546,28 +565,49 @@ fn grounded(leg: Leg, raised: &[RaisedTrack]) -> Vec<Leg> {
             ],
             wedge: leg.wedge.filter(|_| last),
             index: leg.index,
-        });
-    };
-    for one in raised {
-        if let Some((low, high)) = on_leg((one.from, one.to), leg.index, leg.length) {
-            add(walked, low);
-            walked = high;
-        }
+        };
+        parts.push((part, within(&two)));
     }
-    add(walked, leg.length);
     parts
 }
 
+/// The tracks of a leg, each as a leg of its own beside it.
+fn lanes(leg: &Leg, double: bool, aside: f64) -> Vec<Leg> {
+    let ways: &[f64] = if double { &[-1.0, 1.0] } else { &[0.0] };
+    let lane = |way: &f64| {
+        let from = plus(leg.from, leg.sides[0], way * aside);
+        let to = plus(leg.to, leg.sides[1], way * aside);
+        let length = span(from, to);
+        // On the inside of a bend nothing may be left of a short one.
+        if *way == 0.0 || length == 0.0 {
+            return *leg;
+        }
+        let step = plus(to, from, -1.0);
+        Leg {
+            from,
+            to,
+            along: [step[0] / length, step[1] / length],
+            length,
+            ..*leg
+        }
+    };
+    ways.iter().map(lane).collect()
+}
+
 /// The legs of a line of track that lie on the ground, each as its place
-/// among the line's own and its two ends: for the mesh's strips.
+/// among the line's own and its two ends, once for each of its tracks: for the mesh's
+/// strips.
 pub(crate) fn on_ground(
     centre: &[FixedPoint],
     raised: &[RaisedTrack],
+    double: &[(OnLine, OnLine)],
 ) -> Vec<(usize, FixedPoint, FixedPoint)> {
     let line: Vec<Ground> = centre.iter().copied().map(units).collect();
-    legs(&line, 0.0)
+    let half = if double.is_empty() { 0.0 } else { LANE };
+    legs(&line, half)
         .into_iter()
-        .flat_map(|leg| grounded(leg, raised))
+        .flat_map(|leg| grounded(leg, raised, double))
+        .flat_map(|(leg, double)| lanes(&leg, double, LANE))
         .map(|leg| (leg.index, fixed(leg.from), fixed(leg.to)))
         .collect()
 }
@@ -642,6 +682,19 @@ struct Look {
     colours: Vec<Rgb>,
     draft: bool,
     raised: Vec<RaisedTrack>,
+    /// Where it has two tracks.
+    double: Vec<(OnLine, OnLine)>,
+}
+
+impl Look {
+    /// How much wider than one track the line is at its widest.
+    fn wide(&self) -> f64 {
+        if self.double.is_empty() {
+            0.0
+        } else {
+            LANE
+        }
+    }
 }
 
 /// How raised track is drawn at the camera's zoom.
@@ -657,6 +710,8 @@ struct Layer<'a, 'b, 'c> {
     target: &'a mut Target<'b>,
     camera: &'c Camera3,
     surface: Surface<'c>,
+    /// How much wider than one track what is drawn now is, to either side.
+    wide: f64,
 }
 
 impl Layer<'_, '_, '_> {
@@ -674,32 +729,36 @@ impl Layer<'_, '_, '_> {
     /// A line of track with its bed, sleepers and rails; a draft with
     /// dashes and sleepers.
     fn railway(&mut self, line: &[Ground], look: &Look) {
-        for leg in legs(line, BED_HALF_WIDTH)
+        for (leg, double) in legs(line, BED_HALF_WIDTH + look.wide())
             .into_iter()
-            .flat_map(|leg| grounded(leg, &look.raised))
+            .flat_map(|leg| grounded(leg, &look.raised, &look.double))
         {
+            let wide = if double { LANE } else { 0.0 };
             if !self
                 .surface
-                .shows(&[leg.from, leg.to], 2.0 * BED_HALF_WIDTH)
+                .shows(&[leg.from, leg.to], 2.0 * (BED_HALF_WIDTH + wide))
             {
                 continue;
             }
             let colour = look.colours[leg.index];
             let bed = if look.draft {
                 for (_, low, high) in repeats(&leg, 0.0, DASH_LENGTH, DASH_SPACING) {
-                    let dash = plank(&leg, low, high, BALLAST_HALF_WIDTH);
+                    let dash = plank(&leg, low, high, BALLAST_HALF_WIDTH + wide);
                     self.lay(&dash, DRAFT_BED, pale(colour));
                 }
                 (DRAFT_SLEEPER, DRAFT_SLEEPER_COLOUR)
             } else {
-                self.strips(&leg, -BED_HALF_WIDTH, BED_HALF_WIDTH, VERGE, colour);
-                let half = BALLAST_HALF_WIDTH;
+                let half = BED_HALF_WIDTH + wide;
+                self.strips(&leg, -half, half, VERGE, colour);
+                let half = BALLAST_HALF_WIDTH + wide;
                 self.strips(&leg, -half, half, BALLAST, BALLAST_COLOUR);
                 (SLEEPER, SLEEPER_COLOUR)
             };
-            self.sleepers(&leg, bed.0, bed.1);
-            if !look.draft {
-                self.rails(&leg);
+            for lane in lanes(&leg, double, LANE) {
+                self.sleepers(&lane, bed.0, bed.1);
+                if !look.draft {
+                    self.rails(&lane);
+                }
             }
         }
     }
@@ -744,19 +803,21 @@ impl Layer<'_, '_, '_> {
     /// The dashes of a draft at the middle zoom, over the strips there.
     fn dashed_strip(&mut self, line: &[Ground], look: &Look) {
         let (length, spacing) = self.dashes();
-        for leg in legs(line, BED_HALF_WIDTH)
+        for (leg, double) in legs(line, BED_HALF_WIDTH + look.wide())
             .into_iter()
-            .flat_map(|leg| grounded(leg, &look.raised))
+            .flat_map(|leg| grounded(leg, &look.raised, &look.double))
         {
             if !self
                 .surface
-                .shows(&[leg.from, leg.to], 2.0 * BED_HALF_WIDTH)
+                .shows(&[leg.from, leg.to], 2.0 * (BED_HALF_WIDTH + look.wide()))
             {
                 continue;
             }
-            for (_, low, high) in repeats(&leg, 0.0, length, spacing) {
-                let dash = plank(&leg, low, high, BED_HALF_WIDTH);
-                self.lay(&dash, DRAFT_STRIP, pale(look.colours[leg.index]));
+            for lane in lanes(&leg, double, LANE) {
+                for (_, low, high) in repeats(&lane, 0.0, length, spacing) {
+                    let dash = plank(&lane, low, high, BED_HALF_WIDTH - 1.0);
+                    self.lay(&dash, DRAFT_STRIP, pale(look.colours[leg.index]));
+                }
             }
         }
     }
@@ -772,27 +833,35 @@ impl Layer<'_, '_, '_> {
     /// width in pixels whichever way it runs.
     fn far(&mut self, line: &[Ground], look: &Look) {
         let (length, spacing) = self.dashes();
-        for leg in legs(line, 0.0)
+        for (leg, double) in legs(line, 0.0)
             .into_iter()
-            .flat_map(|leg| grounded(leg, &look.raised))
+            .flat_map(|leg| grounded(leg, &look.raised, &look.double))
         {
             let pixel = self.surface.pixel(self.camera, &leg, leg.along);
             let half = FAR_LINE_PIXELS / 2.0 * pixel;
-            if !self.surface.shows(&[leg.from, leg.to], 2.0 * half) {
+            if !self.surface.shows(&[leg.from, leg.to], 4.0 * half) {
                 continue;
             }
             let core = FAR_CORE_PIXELS / 2.0 * pixel;
             let colour = look.colours[leg.index];
+            // Two lines, as far apart as shows them so.
+            let aside = LANE.max(FAR_LANE_PIXELS * pixel);
+            let lanes = lanes(&leg, double, aside);
             if look.draft {
-                for (_, low, high) in repeats(&leg, 0.0, length, spacing) {
-                    let dash = plank(&leg, low, high, (half + core) / 2.0);
-                    self.lay(&dash, FAR_CORE, pale(colour));
+                for lane in &lanes {
+                    for (_, low, high) in repeats(lane, 0.0, length, spacing) {
+                        let dash = plank(lane, low, high, (half + core) / 2.0);
+                        self.lay(&dash, FAR_CORE, pale(colour));
+                    }
                 }
             } else {
                 // Each leg runs on by half its width, which closes a bend.
-                let over = |half: f64| plank(&leg, -half, leg.length + half, half);
-                self.lay(&over(half), FAR_LINE, FAR_CASING_COLOUR);
-                self.lay(&over(core), FAR_CORE, colour);
+                let over = |leg: &Leg, half: f64| plank(leg, -half, leg.length + half, half);
+                let wide = if double { aside } else { 0.0 };
+                self.lay(&over(&leg, half + wide), FAR_LINE, FAR_CASING_COLOUR);
+                for lane in &lanes {
+                    self.lay(&over(lane, core), FAR_CORE, colour);
+                }
             }
         }
     }
@@ -804,7 +873,8 @@ impl Layer<'_, '_, '_> {
         let mut counted = 0;
         for one in &look.raised {
             let line: Vec<Ground> = one.points.iter().map(|[x, _, z]| units([*x, *z])).collect();
-            let run = legs(&line, BED_HALF_WIDTH);
+            self.wide = if one.double { LANE } else { 0.0 };
+            let run = legs(&line, BED_HALF_WIDTH + self.wide);
             let total = run.last().map_or(0.0, |leg| leg.start + leg.length);
             let parts = one.bridge.map_or_else(Vec::new, |kind| spans(kind, total));
             let first = counted;
@@ -871,6 +941,7 @@ impl Layer<'_, '_, '_> {
                 }
             }
         }
+        self.wide = 0.0;
     }
 
     /// A tunnel: a portal of stone at either end, and from further off dashes on the ground
@@ -898,14 +969,18 @@ impl Layer<'_, '_, '_> {
             (last.to, last.along, points[points.len() - 1][1]),
         ];
         for (at, along, level) in ends {
-            if !self.surface.shows(&[at], 4.0 * PORTAL_HALF_WIDTH) {
+            if !self
+                .surface
+                .shows(&[at], 4.0 * (PORTAL_HALF_WIDTH + self.wide))
+            {
                 continue;
             }
             let block = |from: f64, to: f64| {
                 [(-2.0, from), (2.0, from), (2.0, to), (-2.0, to)]
                     .map(|(ahead, aside)| plus(plus(at, along, ahead), normal(along), aside))
             };
-            let (inner, outer) = (PORTAL_HALF_WIDTH, PORTAL_HALF_WIDTH + 4.0);
+            let inner = PORTAL_HALF_WIDTH + self.wide;
+            let outer = inner + 4.0;
             let foot = level - 8 * H;
             for (from, to) in [(-outer, -inner), (inner, outer)] {
                 let side = block(from, to);
@@ -935,8 +1010,8 @@ impl Layer<'_, '_, '_> {
                 _ => self.dashes(),
             };
             let half = match detail {
-                Detail::Rails => BALLAST_HALF_WIDTH,
-                Detail::Strip => BED_HALF_WIDTH,
+                Detail::Rails => BALLAST_HALF_WIDTH + self.wide,
+                Detail::Strip => BED_HALF_WIDTH + self.wide,
                 Detail::Line => {
                     let pixel = self.surface.pixel(self.camera, leg, leg.along);
                     (FAR_LINE_PIXELS + FAR_CORE_PIXELS) / 4.0 * pixel
@@ -946,19 +1021,24 @@ impl Layer<'_, '_, '_> {
                 self.lay(&plank(leg, low, high, half), DRAFT_BED, pale(colour));
             }
             if detail == Detail::Rails {
-                self.sleepers(leg, DRAFT_SLEEPER, DRAFT_SLEEPER_COLOUR);
+                for lane in lanes(leg, self.wide > 0.0, LANE) {
+                    self.sleepers(&lane, DRAFT_SLEEPER, DRAFT_SLEEPER_COLOUR);
+                }
             }
             return;
         }
         match detail {
             Detail::Rails => {
                 if bridge.is_none() {
-                    self.strips(leg, -BED_HALF_WIDTH, BED_HALF_WIDTH, VERGE, colour);
-                    let half = BALLAST_HALF_WIDTH;
+                    let half = BED_HALF_WIDTH + self.wide;
+                    self.strips(leg, -half, half, VERGE, colour);
+                    let half = BALLAST_HALF_WIDTH + self.wide;
                     self.strips(leg, -half, half, BALLAST, BALLAST_COLOUR);
                 }
-                self.sleepers(leg, SLEEPER, SLEEPER_COLOUR);
-                self.rails(leg);
+                for lane in lanes(leg, self.wide > 0.0, LANE) {
+                    self.sleepers(&lane, SLEEPER, SLEEPER_COLOUR);
+                    self.rails(&lane);
+                }
             }
             Detail::Strip => {
                 let edge = if bridge.is_some() {
@@ -966,8 +1046,11 @@ impl Layer<'_, '_, '_> {
                 } else {
                     colour
                 };
-                self.strips(leg, -BED_HALF_WIDTH, BED_HALF_WIDTH, RAIL_TOP, edge);
-                self.strips(leg, -3.0, 3.0, FAR_CORE, colour);
+                let half = BED_HALF_WIDTH + self.wide;
+                self.strips(leg, -half, half, RAIL_TOP, edge);
+                for lane in lanes(leg, self.wide > 0.0, LANE) {
+                    self.strips(&lane, -3.0, 3.0, FAR_CORE, colour);
+                }
             }
             Detail::Line => {
                 let pixel = self.surface.pixel(self.camera, leg, leg.along);
@@ -975,10 +1058,14 @@ impl Layer<'_, '_, '_> {
                     Some(_) => (palette::BRIDGE, FAR_BRIDGE),
                     None => (FAR_CASING_COLOUR, 1.0),
                 };
-                let half = FAR_LINE_PIXELS / 2.0 * pixel * wide;
+                let double = self.wide > 0.0;
+                let aside = LANE.max(FAR_LANE_PIXELS * pixel);
+                let half = FAR_LINE_PIXELS / 2.0 * pixel * wide + if double { aside } else { 0.0 };
                 let core = FAR_CORE_PIXELS / 2.0 * pixel;
                 self.lay(&plank(leg, 0.0, leg.length, half), FAR_LINE, casing);
-                self.lay(&plank(leg, 0.0, leg.length, core), FAR_CORE, colour);
+                for lane in lanes(leg, double, aside) {
+                    self.lay(&plank(&lane, 0.0, lane.length, core), FAR_CORE, colour);
+                }
             }
         }
     }
@@ -988,14 +1075,15 @@ impl Layer<'_, '_, '_> {
     fn bank_edge(&self, at: Ground, side: Ground, height: i64, way: f64) -> [[i64; 3]; 2] {
         let [x, z] = fixed(at);
         let high = height - mesh::ground(self.surface.terrain, x, z);
-        let out = BED_HALF_WIDTH + BANK_SLOPE * (high.max(0) as f64 / H as f64);
+        let bed = BED_HALF_WIDTH + self.wide;
+        let out = bed + BANK_SLOPE * (high.max(0) as f64 / H as f64);
         let [x, z] = fixed(plus(at, side, way * out));
         let foot = [
             x,
             mesh::ground(self.surface.terrain, x, z).min(height) - H,
             z,
         ];
-        let [x, z] = fixed(plus(at, side, way * BED_HALF_WIDTH));
+        let [x, z] = fixed(plus(at, side, way * bed));
         [[x, height + VERGE, z], foot]
     }
 
@@ -1037,7 +1125,7 @@ impl Layer<'_, '_, '_> {
 
     /// The planks of a declared deck between two distances along a leg.
     fn deck(&mut self, leg: &Leg, low: f64, high: f64, draft: bool) {
-        let plank = plank(leg, low, high, DECK_HALF_WIDTH);
+        let plank = plank(leg, low, high, DECK_HALF_WIDTH + self.wide);
         let height = |point: Ground| {
             let plane = self.surface.plane.as_ref().expect("a deck has its plane");
             plane.height(point)
@@ -1073,6 +1161,7 @@ impl Layer<'_, '_, '_> {
     /// ends, or the tower at a suspension bridge's middle and its cables.
     fn support(&mut self, run: &[Leg], kind: BridgeKind, span: Span, level: i64, draft: bool) {
         let tone = |colour: Rgb| if draft { pale(colour) } else { colour };
+        let wide = self.wide;
         let place = |along: f64| -> Option<(Ground, Ground)> {
             let leg = run
                 .iter()
@@ -1102,8 +1191,8 @@ impl Layer<'_, '_, '_> {
             }
         };
         if let Some((half, colour)) = post {
-            posts(span.from, 5.0, half, level - DECK_DEPTH, colour);
-            posts(span.to, 5.0, half, level - DECK_DEPTH, colour);
+            posts(span.from, 5.0 + wide, half, level - DECK_DEPTH, colour);
+            posts(span.to, 5.0 + wide, half, level - DECK_DEPTH, colour);
             return;
         }
         let middle = (span.from + span.to) / 2.0;
@@ -1113,7 +1202,7 @@ impl Layer<'_, '_, '_> {
             SpanPart::End { last: false, .. } => span.to - SECTION_HALF,
             SpanPart::End { last: true, .. } => span.from + SECTION_HALF,
         };
-        let across = DECK_HALF_WIDTH + 3.0;
+        let across = DECK_HALF_WIDTH + wide + 3.0;
         posts(tower, across, 3.0, level + TOWER_HEIGHT, STEEL_COLOUR);
         // The cables, straight from the towers' heads, a little above the
         // deck at the span's ends.
@@ -1159,7 +1248,8 @@ impl Layer<'_, '_, '_> {
             self.lay(&plate, lift, PLATE_COLOUR);
             return;
         }
-        let quad = [(0.0, -7.0), (3.0, -7.0), (3.0, 7.0), (0.0, 7.0)]
+        let half = 7.0 + self.wide;
+        let quad = [(0.0, -half), (3.0, -half), (3.0, half), (0.0, half)]
             .map(|(ahead, across)| plus(plus(at, along, ahead), side, across));
         let ground = quad.map(|point| {
             let [x, z] = fixed(point);
@@ -1288,6 +1378,7 @@ pub(crate) fn draw(
             shown: (terrain.rows >= 2 && terrain.cols >= 2).then(|| mesh::visible(terrain, camera)),
             plane: None,
         },
+        wide: 0.0,
     };
     // The edges of the saved pieces, each with its ends in one order.
     let ordered = |a: FixedPoint, b: FixedPoint| if a <= b { (a, b) } else { (b, a) };
@@ -1325,6 +1416,7 @@ pub(crate) fn draw(
                     colours: vec![colour],
                     draft: false,
                     raised: Vec::new(),
+                    double: Vec::new(),
                 };
                 let line = piece_line(quad, shared);
                 if close {
@@ -1339,6 +1431,7 @@ pub(crate) fn draw(
                 grades,
                 draft,
                 raised,
+                double,
                 ..
             } if built || *draft || !raised.is_empty() => {
                 let line: Vec<Ground> = centre.iter().copied().map(units).collect();
@@ -1356,6 +1449,7 @@ pub(crate) fn draw(
                     colours,
                     draft: *draft,
                     raised: raised.clone(),
+                    double: double.clone(),
                 };
                 let others = *path >= client_core::scene::OTHERS_TRACK;
                 if !raised.is_empty() {
@@ -1386,10 +1480,20 @@ pub(crate) fn draw(
                 let (Some(first), Some(last)) = (run.first(), run.last()) else {
                     continue;
                 };
-                for (at, along) in [
+                let ends = [
+                    double.iter().any(|(from, _)| *from == (0, 0)),
+                    double
+                        .iter()
+                        .any(|(_, to)| to.0 + 1 == line.len() || to.0 == last.index),
+                ];
+                for (index, (at, along)) in [
                     (first.from, [-first.along[0], -first.along[1]]),
                     (last.to, last.along),
-                ] {
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    layer.wide = if ends[index] { LANE } else { 0.0 };
                     let meets = meets(scene, own, at);
                     // Two paths that meet end to end share one plate.
                     if meets && !draft {

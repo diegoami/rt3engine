@@ -519,6 +519,7 @@ impl Session {
         let carriage = self.carriage.as_deref();
         has(action)
             && match action {
+                Action::CompanyTrackPiecesBuildable => self.track_left.is_some(),
                 Action::CargoPrice(_) | Action::CargoProduction(_) => carriage
                     .and_then(|carriage| carriage.carries(name.unwrap_or_default()))
                     .unwrap_or(false),
@@ -681,6 +682,9 @@ impl Session {
                     *held = change.value != 0;
                 }
             }
+            (Action::CompanyTrackPiecesBuildable, Some(_), _) => {
+                self.change_track_left(change.value, change.operation);
+            }
             (Action::EconomyState, ..) => events.economy.set(change.value, change.operation),
             _ => {}
         }
@@ -742,6 +746,7 @@ impl Session {
     /// The factors of track, by the events and the state of the economy.
     pub(super) fn track_factors(&self) -> Option<Factors> {
         let mut factors = self.trade.as_ref()?.effects.of_track();
+        factors.tunnel = self.dearness("tunnel-cost");
         if let Some(events) = &self.events {
             factors.overall *= events.economy.of_track();
         }

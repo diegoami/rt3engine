@@ -40,12 +40,13 @@ use crate::territory::{
 };
 use crate::track::{
     check_station, check_station_on_track, check_trackside_station, station_points,
-    station_polygon, BuildTrackPath, Chain, ChainPoint, Footprint, Join, Network, OpenWater,
+    station_polygon, BuildTrackPath, Chain, ChainPoint, Footprint, Join, Laid, Network, OpenWater,
     Provenance, Refusal as TrackRefusal, SessionTrackWorld, SnapTarget, StationRefusal, Stretch,
     TargetKind, TrackSite, WorldPoint, STATION_CATCHMENT, STATION_TYPE,
 };
 use crate::world::World;
 
+mod double;
 mod events;
 mod fleet;
 mod industry;
@@ -54,6 +55,7 @@ mod pull;
 mod standing;
 mod takedown;
 
+pub use double::{DoubleRefusal, Doubled, TRACK_LIMIT_VERSION};
 pub use events::{Asked, ChoiceRefusal, Said, Voice};
 pub use fleet::{CargoRefusal, TrainStatus, TRAINS_VERSION, VEHICLE_SPACE};
 pub use industry::{BuiltIndustry, IndustryView, Trade};
@@ -61,6 +63,7 @@ pub use pull::{Mishap, Pace};
 pub use standing::{others_track, OthersTrack};
 pub use takedown::{Fate, TakeDown, TakeDownRefusal, TakenDown, Worth, A_BUILDING, A_PIECE};
 
+use crate::laying::Laying;
 use crate::standing::Railways;
 use events::{Happenings, Moment};
 use fleet::{Fleet, Rails};
@@ -400,6 +403,9 @@ pub struct Session {
     /// not among the map's. A view.
     without_way: usize,
     without_works: usize,
+    /// How many pieces of track the scenario still lets the company lay, in a game that has
+    /// that rule: whether it does is a boot input. `None` where nothing limits it.
+    track_left: Option<usize>,
     /// What everything stood at in the books when something was taken down last. `None`
     /// where nothing was.
     kept: Option<Box<takedown::Kept>>,
@@ -626,9 +632,9 @@ fn measured(measure: Measure, version: u32) -> bool {
 /// The first version that judges speeds, track and joined territories.
 const SPEEDS_SINCE: u32 = 9;
 
-/// Whether the track of this engine tells a part of a company's track. What is built is
-/// single and without wire, tunnel or overpass; the railway a map starts with is counted
-/// as the map has it.
+/// Whether the track of this engine tells a part of a company's track. What is built has no
+/// wire, and its bridges are not told apart; the railway a map starts with is counted as
+/// the map has it.
 fn of_our_track(part: TrackPart) -> bool {
     !matches!(part, TrackPart::Bridge | TrackPart::Ordinary)
 }
@@ -699,6 +705,9 @@ impl Facts for At<'_> {
     }
 
     fn value(&self, question: &Question) -> Option<i64> {
+        if question.measure == Measure::CompanyTrackPiecesBuildable {
+            return Some(self.session.track_left? as i64);
+        }
         if !measured(question.measure, self.version) {
             return None;
         }
@@ -764,8 +773,8 @@ impl Facts for At<'_> {
                         Some(question.subject.territory?)
                     }
                 };
-                let stood = self.session.standing_count(land);
-                let all = self.session.track_pieces(land) - stood.double;
+                let stood = self.session.track_count(land);
+                let all = stood.pieces;
                 (match part {
                     TrackPart::All => all,
                     TrackPart::Single => all - stood.double - stood.transition,
@@ -919,6 +928,17 @@ pub enum SessionOrder {
     /// the player's schedule: the train runs no further trip until an
     /// `AssignSchedule`. The trains of a game with several run on.
     BuildTrackPath(BuildTrackPath),
+    /// Lays one declared track path as `BuildTrackPath` does, double, on another kind of
+    /// bridge than wood, or with the tunnels and overpasses its way takes
+    /// ([`crate::laying`]).
+    LayTrack {
+        path: BuildTrackPath,
+        laying: Laying,
+    },
+    /// Lays a second track beside pieces of some stretches of the network as it is now,
+    /// with the whole of every stone or steel bridge, tunnel and overpass they are on. What
+    /// lies on wooden bridges stays single. `RemoveLastBuild` takes it back.
+    DoubleTrack { stretches: Vec<Stretch> },
     /// Binds a train to the chain its stops are on and runs it through the
     /// stops in order, each by the shortest way (design section 4, *Dispatch*). `stops` are station
     /// slots; the train dwells `dwell_ticks` at every stop but the last.
@@ -1017,6 +1037,16 @@ impl SessionOrder {
                 }
                 text
             }
+            SessionOrder::DoubleTrack { stretches } => {
+                let mut text = format!("double-track {}", stretches.len());
+                for Stretch { path, from, to } in stretches {
+                    text.push_str(&format!(" {path}:{from}:{to}"));
+                }
+                text
+            }
+            SessionOrder::LayTrack { path, laying } => {
+                format!("lay-track {} {}", laying.canonical(), path_text(path))
+            }
             SessionOrder::TakeDownStation { station } => format!("take-down-station {station}"),
             SessionOrder::TakeDownService { building } => {
                 format!("take-down-service {building}")
@@ -1080,21 +1110,23 @@ impl SessionOrder {
                 text.push_str(&format!(" {dwell_ticks}"));
                 text
             }
-            SessionOrder::BuildTrackPath(path) => {
-                // Coordinates in Rust's shortest round-trip form: exact, so
-                // two paths that differ at all differ in the text.
-                let mut text = format!("build-track-path {}", path.points.len());
-                for point in &path.points {
-                    text.push_str(&format!(" {} {}", point[0], point[1]));
-                }
-                for join in path.joins {
-                    text.push(' ');
-                    text.push_str(&join_text(join));
-                }
-                text
-            }
+            SessionOrder::BuildTrackPath(path) => format!("build-track-path {}", path_text(path)),
         }
     }
+}
+
+/// A path as the digest has it: coordinates in Rust's shortest round-trip form, which is
+/// exact, so two paths that differ at all differ in the text.
+fn path_text(path: &BuildTrackPath) -> String {
+    let mut text = path.points.len().to_string();
+    for point in &path.points {
+        text.push_str(&format!(" {} {}", point[0], point[1]));
+    }
+    for join in path.joins {
+        text.push(' ');
+        text.push_str(&join_text(join));
+    }
+    text
 }
 
 /// A choice of cargo as the digest has it.
@@ -1215,6 +1247,8 @@ pub enum Refusal {
     Retire(RetireRefusal),
     /// Something was not taken down, for the named reason.
     TakeDown(TakeDownRefusal),
+    /// No second track was laid, for the named reason.
+    Double(DoubleRefusal),
     /// `ChooseCargo` was refused, for the named reason.
     Cargo(CargoRefusal),
     /// `BuyAccess` was refused, for the named reason.
@@ -1240,6 +1274,7 @@ impl Refusal {
             Refusal::Station(reason) => reason.name(),
             Refusal::Retire(reason) => reason.name(),
             Refusal::TakeDown(reason) => reason.name(),
+            Refusal::Double(reason) => reason.name(),
             Refusal::Cargo(reason) => reason.name(),
             Refusal::Access(reason) => reason.name(),
             Refusal::Industry(reason) => reason.name(),
@@ -1492,6 +1527,7 @@ impl Session {
             events: None,
             money: None,
             pulling: None,
+            track_left: None,
             moved: [0.0; 2],
             ended: None,
             standing: None,
@@ -1567,6 +1603,7 @@ impl Session {
             events: None,
             money: None,
             pulling: None,
+            track_left: None,
             moved: [0.0; 2],
             ended: None,
             standing: None,
@@ -1759,6 +1796,7 @@ impl Session {
         }
         self.restart_events();
         self.restart_money();
+        self.restart_track_limit();
         self.stand_railway();
         let date = self.date();
         let triggers = [Trigger::ScenarioStart, Trigger::CompanyStarted];
@@ -2024,6 +2062,10 @@ impl Session {
     /// are placed on the current chains.
     /// With a station on track built last, it is whether the route calls there.
     fn route_uses_last_path(&self) -> bool {
+        // No train needs the second of two tracks.
+        if self.network.ends_with_a_second() {
+            return false;
+        }
         if let (Some(stops), Some(station)) = (&self.player_stops, self.network.last_station()) {
             if self.network.stand_of(station).is_some() {
                 return stops.contains(&station);
@@ -2210,6 +2252,9 @@ impl Session {
                 .map(|(open, date)| (open, date.year)),
             rights: self.rights(),
             others: self.standing.as_ref().map_or(&[], |all| &all.others),
+            laying: Laying::default(),
+            network: Some(&self.network),
+            track_left: self.track_left,
             pieces: self
                 .track_factors()
                 .zip(self.trade.as_ref().map(|trade| &trade.market.trees)),
@@ -2511,18 +2556,11 @@ impl Session {
     /// The pieces of track of the company, some 33 units each and a double one twice: all,
     /// or those whose middle lies in a territory (`0x00426c20`, `0x0042a250`).
     pub fn track_pieces(&self, territory: Option<i32>) -> usize {
-        let stood = self.standing_count(territory);
-        let stood = stood.pieces + stood.double;
-        let paths = self.built_paths().iter();
-        let Some(territory) = territory else {
-            return stood + paths.map(|path| pieces_of(path)).sum::<usize>();
-        };
-        let Some(map) = self.territories() else {
+        if territory.is_some() && self.land.is_none() {
             return 0;
-        };
-        let middles = paths.flat_map(|path| crate::territory::piece_middles(path));
-        let built = middles.filter(|at| map.counted_at(*at) == Some(territory));
-        stood + built.count()
+        }
+        let count = self.track_count(territory);
+        count.pieces + count.double
     }
 
     /// How many territories the company has a station in that hangs together by track
@@ -3337,6 +3375,8 @@ impl Session {
         let places = matches!(
             order,
             SessionOrder::BuildTrackPath(_)
+                | SessionOrder::LayTrack { .. }
+                | SessionOrder::DoubleTrack { .. }
                 | SessionOrder::BuildStation { .. }
                 | SessionOrder::BuildStationOnTrack { .. }
                 | SessionOrder::BuildTracksideStation { .. }
@@ -3352,6 +3392,7 @@ impl Session {
             return Err(Refusal::Choice(ChoiceRefusal::Open { event }));
         }
         self.ended = None;
+        let laid = self.track_left.map(|_| self.track_pieces(None));
         match order {
             SessionOrder::AnswerChoice { event, answer } => {
                 self.check_answer(event, answer).map_err(Refusal::Choice)?;
@@ -3372,12 +3413,20 @@ impl Session {
                 }
                 self.horizon_months = months;
             }
-            SessionOrder::BuildTrackPath(ref path) => {
-                self.network
-                    .check_order(path, &self.track_world())
-                    .map_err(Refusal::Track)?;
-                self.network.record(path);
-                let paid = self.track_cost(&path.points);
+            SessionOrder::DoubleTrack { ref stretches } => {
+                self.double(stretches).map_err(Refusal::Double)?;
+            }
+            SessionOrder::BuildTrackPath(ref path) | SessionOrder::LayTrack { ref path, .. } => {
+                let laying = match order {
+                    SessionOrder::LayTrack { laying, .. } => laying,
+                    _ => Laying::default(),
+                };
+                let world = self.track_world_for(laying);
+                let checked = self.network.check_order(path, &world);
+                checked.map_err(Refusal::Track)?;
+                let how = Laid::of(&path.points, &world);
+                let paid = self.track_cost_for(&path.points, laying);
+                self.network.record_laid(path, how);
                 self.player.cash -= paid;
                 self.trains_run_on();
                 // Building clears the schedule (orders-v1.md): the current
@@ -3582,6 +3631,7 @@ impl Session {
                 }
             }
         }
+        self.count_what_is_laid(laid);
         self.log(order, places);
         Ok(())
     }
@@ -3614,8 +3664,7 @@ impl Session {
         // The original counts all that is on the map, a double piece once (`0x004101e0`).
         let stood = self.standing.as_ref();
         let others = stood.map_or(0, |standing| standing.pieces_of_others());
-        let double = self.standing_count(None).double;
-        let count = self.track_pieces(None) - double + others;
+        let count = self.track_count(None).pieces + others;
         carriage.freight(self.tick).count_track(count);
     }
 
@@ -4092,6 +4141,9 @@ impl Session {
             if self.has_express() {
                 writeln!(out, "express {EXPRESS_VERSION}").unwrap();
             }
+            if self.track_left.is_some() {
+                writeln!(out, "track-limit {TRACK_LIMIT_VERSION}").unwrap();
+            }
             if self.events.is_some() {
                 writeln!(out, "events {}", crate::effects::EVENTS_VERSION).unwrap();
             }
@@ -4226,6 +4278,9 @@ impl Session {
         }
         self.write_events(&mut out);
         self.write_money(&mut out);
+        if let Some(left) = self.track_left {
+            writeln!(out, "track-left {left}").unwrap();
+        }
         out.push_str(&format!("orders {}\n", self.orders.len()));
         out.push_str(&self.orders_text);
         match goods {
@@ -4292,11 +4347,6 @@ fn write_trip(out: &mut String, label: &str, train: Option<&Train>) {
         dwell_remaining,
         train.start_distance.to_bits(),
     ));
-}
-
-/// The original's pieces of track that make up a line.
-fn pieces_of(path: &[WorldPoint]) -> usize {
-    (crate::track::path_length(path) / crate::bridge::PIECE).ceil() as usize
 }
 
 /// How many stops a train has reached and how many it has left.

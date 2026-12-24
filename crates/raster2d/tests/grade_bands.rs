@@ -17,6 +17,7 @@ fn frame_of(grade: Option<f64>) -> Frame {
     let [cx, cz] = view.centre;
     let input = SceneInput {
         player_track: vec![PlayerPathInput {
+            double: Vec::new(),
             path: 0,
             points: vec![[cx - 300.0, cz], [cx + 300.0, cz]],
             grades: grade.into_iter().collect(),

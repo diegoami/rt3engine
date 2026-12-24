@@ -523,7 +523,7 @@ fn a_closed_control_explains_itself_and_every_control_has_help() {
             let (title, words) = help(&mut chrome, control);
             assert!(!title.is_empty() && !words.is_empty(), "{control:?}");
             assert_eq!(
-                words.starts_with("Not in this version"),
+                words.starts_with("Not in this "),
                 control.is_closed(),
                 "{control:?}: {words}"
             );
@@ -1002,7 +1002,7 @@ fn the_tools_pane_shows_the_selected_tool_and_takes_its_own_clicks() {
         Control::Cancel,
         Control::Undo,
         Control::Route,
-        Control::Closed(Closed::DoubleTrack),
+        Control::LayDouble,
     ];
     for (tool, own, other) in [
         (Tool::Station, &station[..], &track[..]),

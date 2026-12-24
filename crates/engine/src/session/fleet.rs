@@ -281,8 +281,7 @@ pub(super) struct Fleet {
     /// The rules the game was started with.
     version: u32,
     trains: Vec<Owned>,
-    /// Where there is double track. It follows from the railway the map starts with, for
-    /// nobody builds any yet.
+    /// Where there is double track. It follows from the network.
     double: Double,
 }
 
@@ -334,8 +333,9 @@ struct Span {
     rails: Option<bool>,
 }
 
-/// The stretches of double track, each with its ends in their order.
-type Double = HashSet<[Key; 2]>;
+/// Where the straight stretches of line have two tracks, by their ends in their order: from
+/// where to where, from the first of them.
+type Double = HashMap<[Key; 2], Vec<(f64, f64)>>;
 
 /// The stretches of `path` between two distances along it.
 fn spans(path: &Path, from: f64, to: f64, double: &Double) -> Vec<Span> {
@@ -370,8 +370,36 @@ fn spans(path: &Path, from: f64, to: f64, double: &Double) -> Vec<Span> {
                 rails: None,
             }
         };
-        span.rails = double.contains(&span.ends).then_some(onward);
-        found.push(span);
+        let Some(two) = double.get(&span.ends) else {
+            found.push(span);
+            continue;
+        };
+        // In parts, each on one track or on two.
+        let whole = span.to;
+        let mut walked = span.from;
+        for (low, high) in two {
+            let (low, high) = (low.max(walked), high.min(whole));
+            if low >= high {
+                continue;
+            }
+            if low > walked {
+                found.push(Span {
+                    from: walked,
+                    to: low,
+                    ..span
+                });
+            }
+            (span.from, span.to) = (low, high);
+            found.push(Span {
+                rails: Some(onward),
+                ..span
+            });
+            walked = high;
+        }
+        if walked < whole {
+            (span.from, span.to) = (walked, whole);
+            found.push(span);
+        }
     }
     found
 }
@@ -1533,22 +1561,88 @@ impl Session {
         self.follow_ways(None, stations);
     }
 
+    /// Where a way has two tracks between two distances along it, for a view that draws a
+    /// train on its own.
+    pub fn two_tracks_on(&self, way: &Path, from: f64, to: f64) -> Vec<[f64; 2]> {
+        let Some(fleet) = self.fleet.as_ref().filter(|fleet| !fleet.double.is_empty()) else {
+            return Vec::new();
+        };
+        let along = &way.cumulative;
+        let first = along.partition_point(|at| *at <= from).saturating_sub(1);
+        let mut found: Vec<[f64; 2]> = Vec::new();
+        for leg in first..along.len().saturating_sub(1) {
+            let (start, end) = (along[leg], along[leg + 1]);
+            if start >= to {
+                break;
+            }
+            let ends = [key(&way.points[leg]), key(&way.points[leg + 1])];
+            let onward = ends[0] <= ends[1];
+            let ends = if onward { ends } else { [ends[1], ends[0]] };
+            let two = fleet.double.get(&ends).map_or(&[][..], Vec::as_slice);
+            let own = two.iter().map(|(low, high)| match onward {
+                true => [start + low, (start + high).min(end)],
+                false => [(end - high).max(start), end - low],
+            });
+            let mut own: Vec<[f64; 2]> = own.collect();
+            own.sort_by(|a, b| a[0].total_cmp(&b[0]));
+            for one in own {
+                match found.last_mut() {
+                    Some(last) if one[0] <= last[1] + 1e-3 => last[1] = one[1],
+                    _ => found.push(one),
+                }
+            }
+        }
+        found
+    }
+
     /// Notes where double track lies: a station or a branch cuts a stretch of it in two.
     pub(super) fn follow_double(&mut self) {
-        let Some(lines) = self.network.standing_lines() else {
+        if self.fleet.is_none() {
             return;
-        };
+        }
         let mut double = Double::new();
-        for path in 0..lines.len() {
-            let pieces = self.network.standing_pieces(path).unwrap_or_default();
-            if !pieces.iter().any(|piece| piece.double) {
-                continue;
-            }
-            let points = &self.network.paths()[path];
-            for (pair, piece) in points.windows(2).zip(pieces) {
-                if piece.double {
+        if self.network.has_double() {
+            for path in 0..self.network.paths().len() {
+                let two = self.network.double_track(path);
+                if two.is_empty() {
+                    continue;
+                }
+                let points = &self.network.paths()[path];
+                let ends = crate::bridge::vertex_distances(points);
+                for (pair, along) in points.windows(2).zip(ends.windows(2)) {
+                    let long = along[1] - along[0];
+                    let own = two.iter().filter_map(|[from, to]| {
+                        let low = from - along[0];
+                        let high = to - along[0];
+                        // A sum of the same lengths may differ a little.
+                        let low = if low < SAME_PLACE { 0.0 } else { low };
+                        let high = if high > long - SAME_PLACE {
+                            f64::INFINITY
+                        } else {
+                            high
+                        };
+                        (low < long && high > 0.0).then_some((low, high))
+                    });
+                    let mut own: Vec<(f64, f64)> = own.collect();
+                    if own.is_empty() {
+                        continue;
+                    }
                     let [a, b] = [pair[0], pair[1]].map(|[x, z]| key(&[x, z, 0.0]));
-                    double.insert(if a <= b { [a, b] } else { [b, a] });
+                    if a <= b {
+                        double.insert([a, b], own);
+                    } else {
+                        // From the other end.
+                        let turned = |(low, high): &(f64, f64)| {
+                            let to = if *low == 0.0 {
+                                f64::INFINITY
+                            } else {
+                                long - low
+                            };
+                            ((long - high).max(0.0), to)
+                        };
+                        own = own.iter().rev().map(turned).collect();
+                        double.insert([b, a], own);
+                    }
                 }
             }
         }
