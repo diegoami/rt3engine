@@ -462,6 +462,11 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::OtherBuildings => "Other",
         Control::PlaceStations => "Small",
         Control::AllTrains => "All trains",
+        Control::SortTrains(_)
+        | Control::ShowTrains
+        | Control::SortBy(_)
+        | Control::SortValue(_)
+        | Control::EveryTrain => "",
         Control::LeaveTrain => "Cancel",
         Control::List(List::Stations) => "Depots",
         Control::List(List::Trains) => "Trains",
@@ -581,6 +586,7 @@ pub(super) fn caption(control: Control) -> Option<&'static str> {
         Control::Closed(Closed::StoneBridge) | Control::Bridge(BridgeChoice::Stone) => "Stone",
         Control::Bridge(BridgeChoice::Steel) => "Steel",
         Control::Undo => "Undo",
+        Control::SortTrains(true) => "Sort",
         _ => return None,
     })
 }
@@ -807,6 +813,14 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "It goes at once, with what it carries. Nothing is paid back.",
         ),
         Control::AllTrains => ("All trains", "Go back to the list."),
+        Control::SortTrains(true) => (
+            "Find and sort trains",
+            "List only some of them, or in another order. This version's own.",
+        ),
+        Control::SortTrains(false) | Control::ShowTrains => ("Back to the trains", "What you chose stays."),
+        Control::EveryTrain => ("Every train", "List them all again, by number."),
+        Control::SortBy(_) => ("Choose by this", "See what there is to choose from."),
+        Control::SortValue(_) => ("Choose this", "It goes with what else you chose."),
         Control::KeepTrain => ("Keep it", "Close this. The train runs on."),
         Control::Rights => (
             "Rights in other territories",
