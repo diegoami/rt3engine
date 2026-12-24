@@ -8,6 +8,10 @@ The stage file lists one action per line:
   click <x> <y>          (virtual-desktop coordinates)
   dblclick <x> <y>        (a list entry opens only so)
   press <x> <y>           (a click held for a moment: Save needs one)
+  hold <x> <y>           (the pointer rests there first, then a click held for a moment: what is
+                         placed on the map follows the pointer, and a click that comes with it is lost)
+  drag <x> <y> <x> <y>...
+                         (pressed at the first point, by way of the others, let go at the last: track)
   settle [seconds]       (until the picture shows something and stands still: a menu)
   waitfor <x> <y> <rrggbb> [seconds]
                          (until that point of the window shows that colour: what is
@@ -161,6 +165,9 @@ def game_pids():
 # are the calendar's (gmp-format-v1.md, *Scenario calendar*) and the speed's.
 CLOCKS = {
     "accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2": (0x6cec78, 0x62431c),
+    # The community 1.06 image: the same places, and the routines that step the
+    # generator, set the minutes and set the speed are byte for byte the same.
+    "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6": (0x6cec78, 0x62431c),
 }
 MINUTES_AT, SPEED_AT = 0x15, 0x19
 # What `observe` saw, in order: the run log's `observations`.
@@ -654,6 +661,23 @@ def run_actions(lines):
                 time.sleep(0.6)
                 subprocess.run([XD, "mouseup", "1"], env=ENV)
                 print(f"press {args}", flush=True)
+                time.sleep(1.5)
+            elif cmd in ("hold", "drag"):
+                points = [int(word) for word in args]
+                if len(points) % 2 or len(points) < (2 if cmd == "hold" else 4) or (cmd == "hold" and len(points) > 2):
+                    raise ValueError("points are pairs")
+                points = [(str(x), str(y)) for x, y in zip(points[::2], points[1::2])]
+                subprocess.run([XD, "mousemove", *points[0]], env=ENV)
+                time.sleep(0.8)
+                subprocess.run([XD, "mousedown", "1"], env=ENV)
+                time.sleep(0.4)
+                for point in points[1:]:
+                    subprocess.run([XD, "mousemove", *point], env=ENV)
+                    time.sleep(0.5)
+                if cmd == "drag":
+                    time.sleep(1.0)             # the line is worked out while the button is down
+                subprocess.run([XD, "mouseup", "1"], env=ENV)
+                print(f"{cmd} {args}", flush=True)
                 time.sleep(1.5)
             elif cmd == "key":
                 subprocess.run([XD, "key", "--clearmodifiers", args[0]], env=ENV)
