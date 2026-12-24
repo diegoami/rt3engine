@@ -29,10 +29,9 @@ use engine::money::Deal;
 use engine::session::{
     NoWay, Refusal as OrderRefusal, SavedPositionBasis, Session, SessionOrder, SESSION_VERSION,
 };
-use engine::site::{station_marks, Extents, StationMark};
+use engine::site::{station_marks, StationMark};
 use engine::track::{BuildTrackPath, Join, Stretch};
-use rt3_kit::catalogue::Catalogue;
-use rt3_kit::profile::{Installation, Problem, Profile, Request, Resolver, SCHEME};
+use rt3_kit::profile::{Identity, Installation, Profile, SCHEME};
 use rt3_kit::save::{self, sha256};
 use rt3_kit::sparse::SparseBlobCollection;
 use rt3_kit::trade::limits_track;
@@ -47,6 +46,8 @@ use crate::durable::{
     refuse_inside_installation, replace_file, same_file_path, shell_quote, sync_existing, Lock,
     WriteFailure,
 };
+pub use crate::profile::Choice;
+use crate::profile::{content_text, identity_json, report_json, Source};
 use crate::sim_cmd::file_label;
 
 /// The checkpoint format's name, so another JSON file is not mistaken for
@@ -186,23 +187,6 @@ pub enum Action {
     Recover,
 }
 
-/// Which profile a run plays, and what tells installations apart. The default
-/// names none: a run of vanilla 1.05 (decision 0008).
-#[derive(Debug, Clone, Default)]
-pub struct Choice {
-    pub profile: Option<Profile>,
-    pub resolver: Resolver,
-}
-
-impl Choice {
-    pub fn of(profile: Profile) -> Choice {
-        Choice {
-            profile: Some(profile),
-            ..Choice::default()
-        }
-    }
-}
-
 /// A command and the profile it runs under.
 struct Job {
     command: SessionCommand,
@@ -235,21 +219,14 @@ impl Job {
         }
     }
 
-    /// The run's installation, read and compared with its profile.
+    /// The run's installation, checked.
     fn installation(&self) -> Result<Installation, Refusal> {
-        let request = Request {
-            profile: Some(self.profile()),
-            path: self.path.clone(),
-            remembered: None,
-        };
-        let found = (self.choice.resolver).resolve(&request, |name| std::env::var_os(name));
-        found.map_err(|refusal| {
-            let message = refusal.to_string();
-            match refusal.problem {
-                Problem::OtherProfile { .. }
-                | Problem::Mixed { .. }
-                | Problem::Unrecorded { .. } => Refusal::ProfileMismatch(message),
-                _ => Refusal::InstallMissing(message),
+        let found = self.choice.installation(self.path.as_deref());
+        found.map_err(|none| {
+            if none.mismatch {
+                Refusal::ProfileMismatch(none.message)
+            } else {
+                Refusal::InstallMissing(none.message)
             }
         })
     }
@@ -269,7 +246,8 @@ impl Job {
                 Profile::Vanilla105
             ))),
             Some(kept) if kept.profile != run => Err(Refusal::ProfileMismatch(format!(
-                "this game was kept as {}, and {how}. Open it as {0}, with an installation of {0}",
+                "this game was kept as {}, and {how}. Open it as {0} (--profile {0}), with an \
+                 installation of {0}",
                 kept.profile
             ))),
             _ => Ok(()),
@@ -279,12 +257,12 @@ impl Job {
     /// The root a kept game is played from. One that carries its profile needs
     /// the very content it was begun with, wherever that lies now; one that
     /// does not is read from the folder of the run, as it always was.
-    fn root_of(&self, kept: Option<&KeptProfile>) -> Result<Option<PathBuf>, Refusal> {
-        let Some(kept) = kept else {
-            return Ok(self.path.clone());
+    fn source_of(&self, recorded: &Recorded) -> Result<Option<Source>, Refusal> {
+        let Some(kept) = &recorded.profile else {
+            return Ok(self.path.clone().map(Source::plain));
         };
         let installation = self.installation()?;
-        let found = KeptProfile::of(&installation);
+        let found = KeptProfile::of(installation.identity());
         if found.content != kept.content {
             return Err(Refusal::ProfileMismatch(format!(
                 "the installation's data is not what this {} game was begun with: it was {}, and \
@@ -292,8 +270,15 @@ impl Job {
                 kept.profile, kept.content, found.content
             )));
         }
-        Ok(Some(installation.root().to_path_buf()))
+        // A map or a save that is not the game's is told before the data's faults.
+        recorded_bytes(recorded, installation.root())?;
+        checked(installation).map(Some)
     }
+}
+
+/// The typed data of a checked installation, read once.
+fn checked(installation: Installation) -> Result<Source, Refusal> {
+    Source::checked(installation).map_err(|broken| Refusal::BootFailed(broken.message))
 }
 
 /// The profile a pair carries: what is the same wherever the installation
@@ -306,20 +291,15 @@ struct KeptProfile {
 }
 
 impl KeptProfile {
-    fn of(installation: &Installation) -> KeptProfile {
-        let identity = installation.identity();
+    fn of(identity: Identity) -> KeptProfile {
         KeptProfile {
             profile: identity.profile(),
-            content: format!("{SCHEME}:{}", identity.fingerprint()),
+            content: content_text(identity),
         }
     }
 
     fn json(&self) -> Value {
-        json!({
-            "content": self.content,
-            "id": self.profile.id(),
-            "rules": self.profile.rules().id(),
-        })
+        identity_json(self.profile, &self.content)
     }
 
     /// Reads the member of a checkpoint. A name or a scheme that is not known
@@ -2200,8 +2180,8 @@ struct Resumed {
     ahead: Option<Session>,
     /// How many log lines follow the checkpoint.
     ahead_lines: usize,
-    /// The folder it was booted from, else `RT3_HOME`.
-    root: Option<PathBuf>,
+    /// The installation it was booted from, else `RT3_HOME`.
+    source: Option<Source>,
 }
 
 /// Boots the session the checkpoint records, replays the log's lines it
@@ -2233,8 +2213,8 @@ fn replay(command: &Job, checkpoint: &Checkpoint, log: &[u8]) -> Result<Resumed,
 
     // The files are sound, so the installation is looked at: once, and what is
     // booted is read from the folder that was.
-    let root = command.root_of(kept)?;
-    let mut session = boot(&checkpoint.boot, root.clone())?;
+    let source = command.source_of(&checkpoint.boot)?;
+    let mut session = boot(&checkpoint.boot, source.clone())?;
     replay_lines(&mut session, &lines[..covered], |detail| {
         corrupt(format!(
             "its boot inputs do not reproduce the log it covers: {detail}"
@@ -2317,44 +2297,36 @@ fn replay(command: &Job, checkpoint: &Checkpoint, log: &[u8]) -> Result<Resumed,
         session,
         ahead,
         ahead_lines,
-        root,
+        source,
     })
 }
 
 /// Boots the recorded session: the installation must be there, and the
 /// save or map must be the one recorded.
-fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, Refusal> {
-    let root = crate::install_root(explicit_root).ok_or_else(|| {
-        Refusal::InstallMissing("no installation root: pass --path or set RT3_HOME".into())
-    })?;
+fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal> {
+    let source = source
+        .or_else(|| crate::install_root(None).map(Source::plain))
+        .ok_or_else(|| {
+            Refusal::InstallMissing("no installation root: pass --path or set RT3_HOME".into())
+        })?;
+    let root = source.root();
     if !root.is_dir() {
         return Err(Refusal::InstallMissing(format!(
             "{} is not a directory",
             root.display()
         )));
     }
+    let bytes = recorded_bytes(recorded, root)?;
     match &recorded.source {
-        BootSource::Save { path, sha256 } => {
+        BootSource::Save { path, .. } => {
             let label = file_label(path);
-            let bytes = fs::read(path).map_err(|error| {
-                Refusal::MapMismatch(format!(
-                    "cannot read the recorded save {} ({error})",
-                    path.display()
-                ))
-            })?;
-            let digest = digest_hex(&bytes);
-            if &digest != sha256 {
-                return Err(Refusal::MapMismatch(format!(
-                    "{label} has SHA-256 {digest}; the session was booted from {sha256}"
-                )));
-            }
             let save = save::from_bytes(&bytes).ok_or_else(|| {
                 Refusal::BootFailed(format!(
                     "{label}: not a supported version-9701 save with all proven sections"
                 ))
             })?;
             start_session(
-                &root,
+                &source,
                 &label,
                 &save,
                 &bytes,
@@ -2369,7 +2341,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
         }
         BootSource::Map {
             name,
-            sha256,
+            sha256: _,
             costs,
             rules,
             bridges,
@@ -2385,8 +2357,59 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
             standing,
             track_limit,
             rivals,
-        } => {
-            let bytes = read_map(&root, name)?;
+        } => start_map_session(
+            &source,
+            name,
+            &bytes,
+            recorded.inputs.months,
+            recorded.inputs.seed,
+            MapGame {
+                costs: *costs,
+                rules: *rules,
+                bridges: *bridges,
+                freight: *freight,
+                trains: *trains,
+                territories: *territories,
+                industry: *industry,
+                market: *market,
+                events: *events,
+                express: *express,
+                money: *money,
+                pull: *pull,
+                standing: *standing,
+                track_limit: *track_limit,
+                rivals: *rivals,
+            },
+        )
+        .map_err(|failure| match failure {
+            StartFailure::MapNotInstalled(message) => Refusal::InstallMissing(message),
+            StartFailure::Other(message) => Refusal::BootFailed(message),
+        }),
+    }
+}
+
+/// The bytes of the installation's `maps/<name>.gmp`.
+/// The save or the map a game was booted from, which is still the one it was.
+fn recorded_bytes(recorded: &Recorded, root: &Path) -> Result<Vec<u8>, Refusal> {
+    match &recorded.source {
+        BootSource::Save { path, sha256 } => {
+            let bytes = fs::read(path).map_err(|error| {
+                Refusal::MapMismatch(format!(
+                    "cannot read the recorded save {} ({error})",
+                    path.display()
+                ))
+            })?;
+            let digest = digest_hex(&bytes);
+            if &digest != sha256 {
+                return Err(Refusal::MapMismatch(format!(
+                    "{} has SHA-256 {digest}; the session was booted from {sha256}",
+                    file_label(path)
+                )));
+            }
+            Ok(bytes)
+        }
+        BootSource::Map { name, sha256, .. } => {
+            let bytes = read_map(root, name)?;
             let digest = digest_hex(&bytes);
             if &digest != sha256 {
                 return Err(Refusal::MapMismatch(format!(
@@ -2394,39 +2417,11 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
                      from {sha256}"
                 )));
             }
-            start_map_session(
-                &root,
-                name,
-                &bytes,
-                recorded.inputs.months,
-                recorded.inputs.seed,
-                MapGame {
-                    costs: *costs,
-                    rules: *rules,
-                    bridges: *bridges,
-                    freight: *freight,
-                    trains: *trains,
-                    territories: *territories,
-                    industry: *industry,
-                    market: *market,
-                    events: *events,
-                    express: *express,
-                    money: *money,
-                    pull: *pull,
-                    standing: *standing,
-                    track_limit: *track_limit,
-                    rivals: *rivals,
-                },
-            )
-            .map_err(|failure| match failure {
-                StartFailure::MapNotInstalled(message) => Refusal::InstallMissing(message),
-                StartFailure::Other(message) => Refusal::BootFailed(message),
-            })
+            Ok(bytes)
         }
     }
 }
 
-/// The bytes of the installation's `maps/<name>.gmp`.
 fn read_map(root: &Path, name: &str) -> Result<Vec<u8>, Refusal> {
     let file = root.join("maps").join(format!("{name}.gmp"));
     fs::read(&file).map_err(|error| {
@@ -2437,7 +2432,7 @@ fn read_map(root: &Path, name: &str) -> Result<Vec<u8>, Refusal> {
 }
 
 /// The command's one-line report.
-fn summary(session: &Session) -> Value {
+fn summary(recorded: &Recorded, session: &Session) -> Value {
     let mut value = json!({
         "tick": session.tick(),
         "month": session.month(),
@@ -2555,6 +2550,9 @@ fn summary(session: &Session) -> Value {
     if let Some(left_out) = session.left_out().filter(|left_out| !left_out.is_empty()) {
         value["not_applied"] = json!(left_out);
     }
+    if let Some(kept) = &recorded.profile {
+        value["profile"] = report_json(kept.profile, &kept.content);
+    }
     value
 }
 
@@ -2565,6 +2563,9 @@ fn recover_command(command: &Job) -> String {
     if let Some(root) = &command.path {
         text.push_str(" --path ");
         text.push_str(&shell_quote(root));
+    }
+    if let Some(profile) = command.choice.profile {
+        text.push_str(&format!(" --profile {profile}"));
     }
     text
 }
@@ -2664,22 +2665,15 @@ fn init(command: &Job, save_path: &Path, inputs: &BootInputs) -> Result<(), Refu
     let label = file_label(&save);
     let bytes = fs::read(&save).map_err(|error| format!("cannot read {label}: {error}"))?;
     let begun = begin(command)?;
-    if let Some((catalogue, kept, _)) = &begun {
-        let unknown = save::from_bytes(&bytes)
-            .map(|save| rt3_kit::formats::unknown_to(catalogue, &save, &bytes))
-            .unwrap_or_default();
-        if !unknown.is_empty() {
-            let names: Vec<String> = unknown.iter().map(ToString::to_string).collect();
-            return Err(Refusal::ProfileMismatch(format!(
-                "{label} names what the {} installation does not have: {}. It is a save of \
-                 another installation",
-                kept.profile,
-                names.join(", ")
-            )));
-        }
+    if let (Some(source), Some(save)) = (&begun, save::from_bytes(&bytes)) {
+        let strange = source.refuse_strange(&save, &bytes, &label);
+        strange.map_err(Refusal::ProfileMismatch)?;
     }
     let recorded = Recorded {
-        profile: begun.as_ref().map(|(_, kept, _)| kept.clone()),
+        profile: begun
+            .as_ref()
+            .and_then(Source::identity)
+            .map(KeptProfile::of),
         session_id: new_session_id(&command.checkpoint),
         log: log_relative_to_checkpoint(command)?,
         source: BootSource::Save {
@@ -2689,34 +2683,19 @@ fn init(command: &Job, save_path: &Path, inputs: &BootInputs) -> Result<(), Refu
         inputs: inputs.clone(),
         saved_position_basis: SavedPositionBasis::LeadCar,
     };
-    let root = begun.map_or(command.path.clone(), |(_, _, root)| Some(root));
-    publish_init(command, recorded, root)
+    let source = begun.or_else(|| command.path.clone().map(Source::plain));
+    publish_init(command, recorded, source)
 }
 
-/// What a new game under a named profile begins with: the installation's data,
-/// which has to fit together, the profile it will carry, and the folder, all
-/// of one look at it. None for a run that names no profile, whose games carry
-/// none (#457 decides when they do).
-fn begin(command: &Job) -> Result<Option<(Catalogue, KeptProfile, PathBuf)>, Refusal> {
+/// What a new game under a named profile begins with: the installation, checked
+/// and read once. None for a run that names no profile, whose games carry none.
+fn begin(command: &Job) -> Result<Option<Source>, Refusal> {
     if command.choice.profile.is_none() {
         return Ok(None);
     }
-    let installation = command.installation()?;
-    let catalogue =
-        Catalogue::of(&installation).map_err(|refused| Refusal::BootFailed(refused.to_string()))?;
-    if !installation.altered().is_empty() {
-        let folders: Vec<&str> = (installation.altered().iter())
-            .map(|part| part.folder())
-            .collect();
-        eprintln!(
-            "note: this {} installation is not as recorded in {}; the game keeps the data it \
-             has now, and opens with nothing else",
-            installation.profile(),
-            folders.join(", ")
-        );
-    }
-    let kept = KeptProfile::of(&installation);
-    Ok(Some((catalogue, kept, installation.root().to_path_buf())))
+    let source = checked(command.installation()?)?;
+    source.announce();
+    Ok(Some(source))
 }
 
 /// `init --map`: a session from a map of the installation, with no save.
@@ -2737,18 +2716,21 @@ fn init_map(command: &Job, map: &str, months: u32, seed: u64, costs: bool) -> Re
         }
     }
     let begun = begin(command)?;
-    let kept = begun.as_ref().map(|(_, kept, _)| kept.clone());
-    let root = match begun {
-        Some((_, _, root)) => root,
-        None => crate::install_root(command.path.clone()).ok_or_else(|| {
+    let kept = begun
+        .as_ref()
+        .and_then(Source::identity)
+        .map(KeptProfile::of);
+    let source = match begun {
+        Some(source) => source,
+        None => Source::plain(crate::install_root(command.path.clone()).ok_or_else(|| {
             Refusal::InstallMissing("no installation root: pass --path or set RT3_HOME".into())
-        })?,
+        })?),
     };
     let id = new_session_id(&command.checkpoint);
     let log = log_relative_to_checkpoint(command)?;
-    let mut recorded = new_map_game(&root, map, months, seed, costs, (id, log))?;
+    let mut recorded = new_map_game(source.root(), map, months, seed, costs, (id, log))?;
     recorded.profile = kept;
-    publish_init(command, recorded, Some(root))
+    publish_init(command, recorded, Some(source))
 }
 
 /// What a new game of a map records of its boot, with its id and its log's name.
@@ -2817,13 +2799,13 @@ pub fn new_map_session(
 ) -> Result<Session, String> {
     let no_files = (String::new(), String::new());
     new_map_game(root, map, months, seed, costs, no_files)
-        .and_then(|recorded| boot(&recorded, Some(root.to_path_buf())))
+        .and_then(|recorded| boot(&recorded, Some(Source::plain(root.to_path_buf()))))
         .map_err(|refusal| refusal.to_string())
 }
 
 /// Boots `recorded` and publishes its log and then its checkpoint.
-fn publish_init(command: &Job, recorded: Recorded, root: Option<PathBuf>) -> Result<(), Refusal> {
-    let session = boot(&recorded, root)?;
+fn publish_init(command: &Job, recorded: Recorded, source: Option<Source>) -> Result<(), Refusal> {
+    let session = boot(&recorded, source)?;
     // The log first: it opens with the session's header, and a checkpoint is
     // never published without the log it belongs to. A log left without a
     // checkpoint belongs to nothing and is removed by hand.
@@ -2864,7 +2846,7 @@ fn publish_init(command: &Job, recorded: Recorded, root: Option<PathBuf>) -> Res
             command.checkpoint.display()
         ),
     })?;
-    println!("{}", summary(&session));
+    println!("{}", summary(&recorded, &session));
     Ok(())
 }
 
@@ -2885,7 +2867,7 @@ fn step(command: &Job, ticks: u64) -> Result<(), Refusal> {
             asked.event.id
         );
     }
-    println!("{}", summary(&session));
+    println!("{}", summary(&checkpoint.boot, &session));
     Ok(())
 }
 
@@ -2971,7 +2953,7 @@ fn commit_order(command: &Job, order: SessionOrder) -> Result<(), Refusal> {
         &session,
         &order,
     )?;
-    println!("{}", summary(&session));
+    println!("{}", summary(&checkpoint.boot, &session));
     Ok(())
 }
 
@@ -3003,7 +2985,7 @@ fn route(command: &Job, from: usize, to: usize) -> Result<(), Refusal> {
                 .sum::<f64>()
         );
     }
-    println!("{}", summary(&session));
+    println!("{}", summary(&checkpoint.boot, &session));
     Ok(())
 }
 
@@ -3128,9 +3110,10 @@ fn write_order(
 }
 
 fn resume(command: &Job) -> Result<(), Refusal> {
-    let session = resume_current(command)?.0.session;
+    let (resumed, _, checkpoint) = resume_current(command)?;
+    let session = resumed.session;
     if command.json {
-        println!("{}", summary(&session));
+        println!("{}", summary(&checkpoint.boot, &session));
     } else {
         println!(
             "tick {} month {} horizon {} orders {}",
@@ -3143,6 +3126,9 @@ fn resume(command: &Job) -> Result<(), Refusal> {
         );
         if session.finished() {
             println!("finished");
+        }
+        if let Some(kept) = &checkpoint.boot.profile {
+            println!("profile {} with {}", kept.profile, kept.content);
         }
         println!("state_sha256 {}", hex(&session.state_digest()));
     }
@@ -3196,7 +3182,7 @@ fn recover(command: &Job) -> Result<(), Refusal> {
             resumed.session
         }
     };
-    let mut report = summary(&session);
+    let mut report = summary(&checkpoint.boot, &session);
     report["recovered"] = json!(resumed.ahead_lines);
     println!("{report}");
     Ok(())
@@ -3274,7 +3260,7 @@ impl SessionStore {
         let locks = lock_session(&command)?;
         let (resumed, log, checkpoint) = resume_current(&command)?;
         let session = resumed.session;
-        let (track, stations) = saved_track(&checkpoint.boot, &resumed.root)?;
+        let (track, stations) = saved_track(&checkpoint.boot, resumed.source)?;
         Ok(Opened {
             store: SessionStore {
                 boot: checkpoint.boot,
@@ -3433,8 +3419,9 @@ impl SessionStore {
 /// own station buildings.
 fn saved_track(
     recorded: &Recorded,
-    path: &Option<PathBuf>,
+    source: Option<Source>,
 ) -> Result<(SparseBlobCollection, Vec<StationMark>), Refusal> {
+    let source = source.or_else(|| crate::install_root(None).map(Source::plain));
     let (bytes, label) = match &recorded.source {
         BootSource::Save { path, .. } => (
             fs::read(path).map_err(|error| {
@@ -3446,10 +3433,10 @@ fn saved_track(
             file_label(path),
         ),
         BootSource::Map { name, .. } => {
-            let root = crate::install_root(path.clone()).ok_or_else(|| {
+            let source = source.as_ref().ok_or_else(|| {
                 Refusal::InstallMissing("no installation root: pass --path or set RT3_HOME".into())
             })?;
-            (read_map(&root, name)?, format!("{name}.gmp"))
+            (read_map(source.root(), name)?, format!("{name}.gmp"))
         }
     };
     let track = match &recorded.source {
@@ -3471,9 +3458,7 @@ fn saved_track(
         },
     };
     // Station extents come from the installation's grids, as the site's do.
-    let extents = crate::install_root(path.clone())
-        .map(|root| Extents::load(&root))
-        .unwrap_or_default();
+    let extents = source.map(|source| source.extents()).unwrap_or_default();
     let stations = station_marks(&bytes, &extents)
         .ok_or_else(|| Refusal::BootFailed(format!("{label}: the building markers do not read")))?;
     Ok((track, stations))

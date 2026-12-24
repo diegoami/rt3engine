@@ -13,6 +13,7 @@ use std::fmt::Write;
 use std::path::Path as FsPath;
 use std::sync::OnceLock;
 
+use rt3_kit::catalogue::{Catalogue, Family};
 use rt3_kit::typed::{scan_family, CarCargo, CarType, CargoType, Locomotive, Power};
 
 use crate::bridge::PIECE;
@@ -125,6 +126,32 @@ impl Stock {
         let bodies = all(&dir, "car", CarType::parse)?;
         let holds = all(&dir, "cgo", CarCargo::parse)?;
         let cargo = all(&home.join("Data/CargoTypes"), "cty", CargoType::parse)?;
+        Ok(Stock::of(&engines, &bodies, &holds, &cargo))
+    }
+
+    /// [`Stock::read`] from a catalogue that was read. The records are taken in
+    /// the order a folder is scanned in, by the bytes of their names: a
+    /// session's digest has them in it.
+    pub fn read_with(catalogue: &Catalogue) -> Stock {
+        fn scanned<T: Clone>(family: &Family<T>) -> Family<T> {
+            let mut records = family.clone();
+            records.sort_by(|(a, _), (b, _)| a.cmp(b));
+            records
+        }
+        Stock::of(
+            &scanned(&catalogue.locomotives),
+            &scanned(&catalogue.vehicles),
+            &scanned(&catalogue.holds),
+            &scanned(&catalogue.cargoes),
+        )
+    }
+
+    fn of(
+        engines: &Family<Locomotive>,
+        bodies: &Family<CarType>,
+        holds: &Family<CarCargo>,
+        cargo: &Family<CargoType>,
+    ) -> Stock {
         let stem = |file: &str| file[..file.len() - 4].to_ascii_lowercase();
         let weight_of = |engine: &Locomotive| {
             // Its own body has its name, and its tender that with a T for the last
@@ -168,13 +195,13 @@ impl Stock {
                 weight: f64::from(car.weight()),
             })
         });
-        Ok(Stock {
+        Stock {
             engines: engines.collect(),
             cars: cars.collect(),
             cargo: (cargo.iter())
                 .map(|(_, cargo)| (cargo.name.clone(), cargo.car_type.clone()))
                 .collect(),
-        })
+        }
     }
 
     pub fn engine(&self, name: &str) -> Option<&Engine> {
