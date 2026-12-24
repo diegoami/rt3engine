@@ -14,6 +14,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use rt3_kit::buildings;
+use rt3_kit::catalogue::Catalogue;
 use rt3_kit::cities;
 use rt3_kit::map::GmpMap;
 use rt3_kit::terrain::{self, HeightGrid};
@@ -122,8 +123,21 @@ pub fn load_cargo(home: &Path) -> Result<Vec<CargoType>, WorldError> {
     if cargo.is_empty() {
         return Err(WorldError::new(&dir, "no cargo types found"));
     }
-    cargo.sort_by(|a, b| a.index.cmp(&b.index).then_with(|| a.name.cmp(&b.name)));
+    in_order(&mut cargo);
     Ok(cargo)
+}
+
+/// The cargoes of a catalogue that was read, in [`load_cargo`]'s order.
+pub fn cargo_of(catalogue: &Catalogue) -> Vec<CargoType> {
+    let records = catalogue.cargoes.iter();
+    let mut cargo: Vec<CargoType> = records.map(|(_, cargo)| cargo.clone()).collect();
+    in_order(&mut cargo);
+    cargo
+}
+
+/// By the number in the record, then by name.
+fn in_order(cargo: &mut [CargoType]) {
+    cargo.sort_by(|a, b| a.index.cmp(&b.index).then_with(|| a.name.cmp(&b.name)));
 }
 
 /// Loads a map and the installation's cargo catalogue into one world.

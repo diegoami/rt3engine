@@ -5,11 +5,12 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
+use rt3_kit::catalogue::{self, Catalogue, Family, MOST_CARGOES};
 use rt3_kit::map::GmpMap;
 use rt3_kit::recipes::{BuildingClass, Industry, Rule};
 use rt3_kit::terrain::HeightGrid;
 use rt3_kit::trade::{ScenarioTrade, TRADE_SLOTS};
-use rt3_kit::typed::{scan_family, BuildingType, CargoType, FamilyScan};
+use rt3_kit::typed::{BuildingType, CargoType, TypedError};
 use rt3_kit::{buildings, cellstate, cities, terrain, tiles, trade};
 
 use super::settle::{Class, Model, Settlement, Town, Trait};
@@ -90,6 +91,43 @@ impl Loaded {
 /// Reads `map` and the typed data under the installation root `home`. A saved
 /// game of the original reads the same way.
 pub fn load(map: &Path, home: &Path) -> Result<Loaded, WorldError> {
+    let data = home.join("Data");
+    let dir = data.join("BuildingTypes");
+    let cargoes = whole(catalogue::cargoes(home), &data.join("CargoTypes"))?;
+    let industries = whole(catalogue::industries(home), &dir)?;
+    let buildings = whole(catalogue::buildings(home), &dir)?;
+    read(map, &cargoes, &industries, &buildings)
+}
+
+/// [`load`] with the typed data of a catalogue that was read.
+pub fn load_with(map: &Path, catalogue: &Catalogue) -> Result<Loaded, WorldError> {
+    let Catalogue {
+        cargoes,
+        industries,
+        buildings,
+        ..
+    } = catalogue;
+    read(map, cargoes, industries, buildings)
+}
+
+fn read(
+    map: &Path,
+    cargo_types: &Family<CargoType>,
+    industries: &Family<Industry>,
+    types: &Family<BuildingType>,
+) -> Result<Loaded, WorldError> {
+    // A cell of a map has that many places, and the model reads one for each.
+    if cargo_types.len() > MOST_CARGOES {
+        return Err(WorldError::new(
+            Path::new("Data/CargoTypes"),
+            format!(
+                "{} cargoes, and a map has room for {MOST_CARGOES}",
+                cargo_types.len()
+            ),
+        ));
+    }
+    let industries: Vec<&Industry> = industries.iter().map(|(_, record)| record).collect();
+    let types: Vec<&BuildingType> = types.iter().map(|(_, record)| record).collect();
     let bytes = fs::read(map).map_err(|e| WorldError::new(map, e))?;
     let fail = |what: &str| WorldError::new(map, what);
     let record = GmpMap::from_bytes(map, &bytes)
@@ -111,19 +149,6 @@ pub fn load(map: &Path, home: &Path) -> Result<Loaded, WorldError> {
     let standing_markers =
         buildings::read_markers(&bytes, &standing).ok_or_else(|| fail("no building markers"))?;
 
-    let data = home.join("Data");
-    let dir = data.join("BuildingTypes");
-    let cargo_types = by_name(
-        whole(scan_family(
-            &data.join("CargoTypes"),
-            "cty",
-            CargoType::parse,
-        ))?,
-        &data.join("CargoTypes"),
-    )?;
-    let industries = by_name(whole(scan_family(&dir, "bca", Industry::parse))?, &dir)?;
-    let types = by_name(whole(scan_family(&dir, "bty", BuildingType::parse))?, &dir)?;
-
     let mut missing = Vec::new();
     let places: BTreeMap<usize, cities::Place> = city_records
         .records
@@ -134,7 +159,7 @@ pub fn load(map: &Path, home: &Path) -> Result<Loaded, WorldError> {
     let offered = offered(&industries, &scenario, places.values());
     let cargo: Vec<Cargo> = cargo_types
         .iter()
-        .map(|kind| {
+        .map(|(_, kind)| {
             let express = ["Passengers", "Mail", "Troops"]
                 .iter()
                 .any(|name| kind.name.eq_ignore_ascii_case(name));
@@ -156,7 +181,7 @@ pub fn load(map: &Path, home: &Path) -> Result<Loaded, WorldError> {
         draws: Vec::new(),
         missing: &mut missing,
     };
-    for industry in &industries {
+    for &industry in &industries {
         if industry.is_port || industry.is_warehouse {
             // One kind for each slot, as `0x00412d70` makes them.
             let family = if industry.is_port {
@@ -190,15 +215,18 @@ pub fn load(map: &Path, home: &Path) -> Result<Loaded, WorldError> {
     let mut placed = Vec::new();
     for (record, marker) in standing.records.iter().zip(&standing_markers) {
         let name = text(marker.fields[0]);
-        let model = types
-            .iter()
-            .find(|t| t.marker_name().eq_ignore_ascii_case(&name));
         let label = record.label_bytes().map(text).unwrap_or_default();
-        // A port's label names its slot; every other type names its behaviour.
-        let Some((model, kind)) = model.and_then(|model| {
-            let kind = kind(&label).or_else(|| kind(model.behavior()))?;
-            Some((model, kind))
-        }) else {
+        let model = model_of(&types, &name, &label);
+        let model = match model {
+            Ok(model) => model,
+            Err(why) => {
+                missing.push(format!("building {name}: {why}"));
+                continue;
+            }
+        };
+        // A port's label names its slot. Every other one is the type's own name,
+        // and the type says the behaviour.
+        let Some(kind) = kind(&label).or_else(|| kind(model.behavior())) else {
             missing.push(format!("building {name}: no such type"));
             continue;
         };
@@ -432,7 +460,7 @@ fn most(industry: &Industry) -> usize {
 /// The cargoes something in the scenario makes: an industry it has, or the
 /// port or warehouse of one of its towns (`0x0041eac0`).
 fn offered<'a>(
-    industries: &[Industry],
+    industries: &[&Industry],
     scenario: &ScenarioTrade,
     places: impl Iterator<Item = &'a cities::Place>,
 ) -> Vec<String> {
@@ -485,23 +513,109 @@ fn text(field: &[u8]) -> String {
         .collect()
 }
 
-/// A family with every file read, or the first failure.
-fn whole<T>(scan: FamilyScan<T>) -> Result<Vec<(String, T)>, WorldError> {
-    match scan.failures.into_iter().next() {
-        Some(failure) => Err(WorldError::new(
-            Path::new("typed data"),
-            failure.detail().to_owned(),
-        )),
-        None => Ok(scan.records),
+/// The type of a building that stands on a map, by the name its marker has.
+/// Several types may share a marker, as they share a model: the community
+/// patch's Concrete Plant stands as a `Warehouse`. The label then tells which:
+/// it is the type's own name, or for a port and a warehouse the behaviour and
+/// its slot (`Warehouse03`). One that names none of them leaves it open, and it
+/// is not guessed (`docs/evidence/profile-catalogues-v1.md`).
+fn model_of<'a>(
+    types: &[&'a BuildingType],
+    marker: &str,
+    label: &str,
+) -> Result<&'a BuildingType, String> {
+    let of_marker = |one: &&&BuildingType| one.marker_name().eq_ignore_ascii_case(marker);
+    let shared: Vec<&BuildingType> = types.iter().filter(of_marker).copied().collect();
+    if let [] | [_] = shared[..] {
+        return shared.first().copied().ok_or("no such type".to_owned());
     }
+    let family = label.trim_end_matches(|c: char| c.is_ascii_digit());
+    let own = |one: &&BuildingType| one.names[0].eq_ignore_ascii_case(label);
+    let slot = |one: &&BuildingType| one.behavior().eq_ignore_ascii_case(family);
+    let mut found = shared.iter().copied().find(own);
+    if found.is_none() && family != label {
+        found = shared.iter().copied().find(slot);
+    }
+    found.ok_or_else(|| {
+        let of: Vec<&str> = shared.iter().map(|one| one.names[0].as_str()).collect();
+        format!(
+            "{label:?} is none of the types that stand so: {}",
+            of.join(", ")
+        )
+    })
 }
 
-/// The records in the order of their file names, letters of either case
-/// alike, which is how the original numbers them (`0x0041ede0`).
-fn by_name<T>(mut records: Vec<(String, T)>, dir: &Path) -> Result<Vec<T>, WorldError> {
+/// A family with every file read and one at least.
+fn whole<T>(read: Result<Family<T>, TypedError>, dir: &Path) -> Result<Family<T>, WorldError> {
+    let records = read
+        .map_err(|failure| WorldError::new(Path::new("typed data"), failure.detail().to_owned()))?;
     if records.is_empty() {
         return Err(WorldError::new(dir, "no records found"));
     }
-    records.sort_by_cached_key(|(file, _)| file.to_ascii_lowercase());
-    Ok(records.into_iter().map(|(_, record)| record).collect())
+    Ok(records)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn building(name: &str, behaviour: &str, marker: &str) -> BuildingType {
+        let mut bytes = vec![0; 0xCF + 2 + 8 + 60 + 30 + 50];
+        bytes[..4].copy_from_slice(&1004i32.to_le_bytes());
+        for (at, name) in [name, behaviour, marker].iter().enumerate() {
+            bytes[4 + 30 * at..][..name.len()].copy_from_slice(name.as_bytes());
+        }
+        bytes[0xB8..0xBB].copy_from_slice(&[1, 1, 2]);
+        BuildingType::parse(Path::new("one.bty"), &bytes).expect("a type")
+    }
+
+    #[test]
+    fn a_shared_marker_is_told_apart_by_the_label() {
+        let types = [
+            building("Concrete", "Concrete", "Warehouse"),
+            building("Hospital", "Hospital", "Warehouse"),
+            building("Warehouse", "Warehouse", "Warehouse"),
+            building("Farm Dye", "FarmDye", "FarmCotton"),
+            building("Farm Cotton", "FarmCotton", "FarmCotton"),
+            building("Coal Mine", "Coal Mine", "Coalmine"),
+        ];
+        let types: Vec<&BuildingType> = types.iter().collect();
+        let of = |marker, label| {
+            let found = model_of(&types, marker, label);
+            found.ok().map(|one| one.names[0].as_str())
+        };
+        assert_eq!(of("warehouse", "Warehouse03"), Some("Warehouse"));
+        assert_eq!(of("Warehouse", "hospital"), Some("Hospital"));
+        assert_eq!(of("FarmCotton", "Farm Cotton"), Some("Farm Cotton"));
+        assert_eq!(of("Warehouse", "Concrete"), Some("Concrete"));
+        // One alone needs no label. Of several none is picked by its place.
+        assert_eq!(of("Coalmine", "Other"), Some("Coal Mine"));
+        assert_eq!(of("Mill", "Warehouse"), None);
+        let open = model_of(&types, "Warehouse", "Other").expect_err("open");
+        assert!(open.contains("\"Other\" is none"), "{open}");
+        assert!(open.ends_with("Concrete, Hospital, Warehouse"), "{open}");
+    }
+
+    #[test]
+    fn more_cargoes_than_a_cell_holds_are_refused_before_the_map_is_read() {
+        let cargo = |number: usize| CargoType {
+            name: format!("C{number}"),
+            price: 30_000.0,
+            factor: 0.1,
+            category: 0,
+            icon: 1800,
+            car_type: "BOX".to_owned(),
+            index: number as i32,
+        };
+        let refused = |count: usize| {
+            let cargoes = (0..count)
+                .map(|n| (format!("C{n}.cty"), cargo(n)))
+                .collect();
+            let map = Path::new("no such map.gmp");
+            let error = read(map, &cargoes, &Vec::new(), &Vec::new()).expect_err("no map");
+            error.detail().to_owned()
+        };
+        assert!(refused(53).contains("53 cargoes, and a map has room for 52"));
+        assert!(!refused(52).contains("cargoes"), "{}", refused(52));
+    }
 }
