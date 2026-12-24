@@ -21,6 +21,11 @@ Checks self-skip without `RT3_HOME` (CI).
 | --- | --- | --- |
 | `install-inventory-v1.json` | Aggregate installation inventory: 1,177 files, ~2.03 GB; per-top-level-entry and per-extension counts/sizes (metadata only) | `rt3ctl inventory --json` |
 | `install-comparison-v1.json` | Three installations side by side — vanilla-105, community-106, community-106-full: files by class, each executable's digest and header fields, the numeric version resource, and every pairwise difference as path, size and digest (metadata only); optional `RT3_HOME_105`, `RT3_HOME_106`, `RT3_HOME_106_FULL` | `python3 tools/install-audit.py --root …`, as `tools/evidence.sh` runs it |
+| `community-106-exe-diff-v1.json` | Where the community 1.06 executable differs from the vanilla one: 8,689 bytes in 866 ranges, each by address, with both digests and header fields; the header is equal (metadata only); optional `RT3_HOME_105`, `RT3_HOME_106` | `python3 tools/exe-diff.py`, as `tools/evidence.sh` runs it |
+| `address-survey-v1.json` | The addresses our evidence cites against the external reference's function catalogue: 60 files, 478 addresses, 352 of 368 aligned ones are entries; the manifest, the rules and every address (the catalogue's names are leads); optional `OPENRT3_REFERENCE` | `python3 tools/address-survey.py`, as `tools/evidence.sh` runs it |
+| `community-106-exe-functions-v1.json` | Which 118 functions of the vanilla image hold the 235 changed code ranges, and the 28 ranges no function holds | `tools/exe-diff.py --contains`, after `tools/ghidra/Contains.java` on a private copy |
+| `function-entries-v1.json` | 5,506 of the reference's 5,509 function entries are function starts in our vanilla image | `tools/address-survey.py --function-list`, after `tools/ghidra/Functions.java` |
+| `community-106-cited-patch-v1.json` | The 76 cited addresses that lie in functions the community patch changes | `tools/address-survey.py --patched` |
 | `pk4-archives-v1.json` | PK4 aggregate: 18 archives, format version 1003, 8,375 entries, ~387 MB raw payload, per-archive totals (metadata only) | `rt3ctl pk4 list --json` |
 | `three-dp-corpus-v1.json` | `.3dp` model corpus: every entry of the three `Data/3D` model archives read to its last byte — 3,459 entries, 3,433 models (5,300 meshes, 312,611 vertices, 268,581 faces, 657 lights) and 26 animation entries refused by what they open with; the models milestone 10 draws; the model unit against the world unit — 182 building types' body models against their footprint grids; and the vehicle types by the executable's rules — 145 `.car` records' parts, textures, couplers and tenders (metadata only) | `rt3ctl models corpus --json` |
 | `typed-tables-v1.json` | Typed-data aggregate: 41 cargo, 190 building types, 67 behaviors (99 subrecords, 35 scripts), 66 locomotives, 145 car types, 268 tree rows, 3,868 language strings, engine.cfg 800×600 | `rt3ctl typed list --json` |
@@ -199,7 +204,11 @@ What the owner's three installations hold — the vanilla one, the community 1.0
 patch with its core components, and the same patch with its building and
 locomotive components — which executable is which, and what differs on disk
 between them, is in [install-comparison-v1.md](install-comparison-v1.md)
-(#449): an inventory, not a playability claim.
+(#449): an inventory, not a playability claim. Which executable our evidence was read
+from, how the external reference's image corresponds to it (5,506 of its 5,509
+function entries; identity unverified), the address survey, and three functions both
+name, are in [executable-identity-v1.md](executable-identity-v1.md) (#446): research
+provenance, with the reference's function names as leads and never as authority.
 
 What a scripted player came to in every offered scenario with costs, the money by year, why
 medals were missed, and what the declared numbers do to it:

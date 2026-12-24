@@ -1,0 +1,884 @@
+{
+ "addresses": [
+  {
+   "catalogue": {
+    "name": "AI_CompanyTurn",
+    "subsystem": "src/game/AI.cpp"
+   },
+   "cited_in": [
+    31,
+    32
+   ],
+   "differs_itself": false,
+   "function": "0x4019e0",
+   "va": "0x4019e0"
+  },
+  {
+   "catalogue": {
+    "name": "Company_PickTrainOrder",
+    "subsystem": "src/game/AI.cpp"
+   },
+   "cited_in": [
+    32
+   ],
+   "differs_itself": false,
+   "function": "0x408380",
+   "va": "0x408380"
+  },
+  {
+   "catalogue": {
+    "name": "Industry_Produce",
+    "subsystem": "src/game/Buildings.cpp"
+   },
+   "cited_in": [
+    11,
+    13,
+    19,
+    20,
+    35,
+    37
+   ],
+   "differs_itself": false,
+   "function": "0x4101e0",
+   "va": "0x4101e0"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    13
+   ],
+   "differs_itself": false,
+   "function": "0x4101e0",
+   "va": "0x410fdd"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    13
+   ],
+   "differs_itself": false,
+   "function": "0x4101e0",
+   "va": "0x411007"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    13
+   ],
+   "differs_itself": false,
+   "function": "0x4101e0",
+   "va": "0x41130d"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    13
+   ],
+   "differs_itself": false,
+   "function": "0x4101e0",
+   "va": "0x41164a"
+  },
+  {
+   "catalogue": {
+    "name": "Vehicle_Available",
+    "subsystem": "src/game/Buildings.cpp"
+   },
+   "cited_in": [
+    20
+   ],
+   "differs_itself": false,
+   "function": "0x412560",
+   "va": "0x412560"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    18
+   ],
+   "differs_itself": false,
+   "function": "0x412560",
+   "va": "0x412585"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    18
+   ],
+   "differs_itself": false,
+   "function": "0x412560",
+   "va": "0x412597"
+  },
+  {
+   "catalogue": {
+    "name": "Industries_RebuildPortsWarehouses",
+    "subsystem": "src/game/Buildings.cpp"
+   },
+   "cited_in": [
+    16,
+    20
+   ],
+   "differs_itself": false,
+   "function": "0x412d70",
+   "va": "0x412d70"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    16
+   ],
+   "differs_itself": true,
+   "function": "0x412d70",
+   "va": "0x412f3b"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    16
+   ],
+   "differs_itself": false,
+   "function": "0x412d70",
+   "va": "0x412f59"
+  },
+  {
+   "catalogue": {
+    "name": "BuildingTypes_LoadAll",
+    "subsystem": "src/game/Buildings.cpp"
+   },
+   "cited_in": [
+    16,
+    58
+   ],
+   "differs_itself": false,
+   "function": "0x412fb0",
+   "va": "0x412fb0"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    16
+   ],
+   "differs_itself": false,
+   "function": "0x412fb0",
+   "va": "0x41305f"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    16
+   ],
+   "differs_itself": false,
+   "function": "0x412fb0",
+   "va": "0x413068"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    16
+   ],
+   "differs_itself": false,
+   "function": "0x412fb0",
+   "va": "0x413074"
+  },
+  {
+   "catalogue": {
+    "name": "Car_LoadAt",
+    "subsystem": "src/game/Cars.cpp"
+   },
+   "cited_in": [
+    11,
+    56
+   ],
+   "differs_itself": false,
+   "function": "0x41bb40",
+   "va": "0x41bb40"
+  },
+  {
+   "catalogue": {
+    "name": "Load_PayOut",
+    "subsystem": "src/game/Cars.cpp"
+   },
+   "cited_in": [
+    7,
+    13,
+    43,
+    56
+   ],
+   "differs_itself": false,
+   "function": "0x41cbc0",
+   "va": "0x41cbc0"
+  },
+  {
+   "catalogue": {
+    "name": "CarType_Available",
+    "subsystem": "src/game/Cars.cpp"
+   },
+   "cited_in": [
+    21
+   ],
+   "differs_itself": false,
+   "function": "0x41d550",
+   "va": "0x41d550"
+  },
+  {
+   "catalogue": {
+    "name": "CargoTypes_MarkAvailable",
+    "subsystem": "src/game/Cargo.cpp"
+   },
+   "cited_in": [
+    12
+   ],
+   "differs_itself": false,
+   "function": "0x41eac0",
+   "va": "0x41eac0"
+  },
+  {
+   "catalogue": {
+    "name": "City_Grow",
+    "subsystem": "src/game/Cities.cpp"
+   },
+   "cited_in": [
+    12
+   ],
+   "differs_itself": false,
+   "function": "0x4235c0",
+   "va": "0x4235c0"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    16
+   ],
+   "differs_itself": false,
+   "function": "0x4235c0",
+   "va": "0x423aeb"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    16
+   ],
+   "differs_itself": false,
+   "function": "0x4235c0",
+   "va": "0x423af0"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    16
+   ],
+   "differs_itself": false,
+   "function": "0x4235c0",
+   "va": "0x423afe"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    16
+   ],
+   "differs_itself": false,
+   "function": "0x4235c0",
+   "va": "0x423b13"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    16
+   ],
+   "differs_itself": false,
+   "function": "0x4235c0",
+   "va": "0x423b35"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    16
+   ],
+   "differs_itself": false,
+   "function": "0x4235c0",
+   "va": "0x423b40"
+  },
+  {
+   "catalogue": {
+    "name": "Company_CountTrack",
+    "subsystem": "src/game/Company.cpp"
+   },
+   "cited_in": [
+    7,
+    43
+   ],
+   "differs_itself": false,
+   "function": "0x426c20",
+   "va": "0x426c20"
+  },
+  {
+   "catalogue": {
+    "name": "Company_Init",
+    "subsystem": "src/game/Company.cpp"
+   },
+   "cited_in": [
+    3,
+    7,
+    22,
+    31,
+    47
+   ],
+   "differs_itself": false,
+   "function": "0x428420",
+   "va": "0x428420"
+  },
+  {
+   "catalogue": {
+    "name": "City_ProduceCargo",
+    "subsystem": "src/game/Records.cpp"
+   },
+   "cited_in": [
+    35
+   ],
+   "differs_itself": false,
+   "function": "0x42cab0",
+   "va": "0x42cab0"
+  },
+  {
+   "catalogue": {
+    "name": "Station_CapStocks",
+    "subsystem": "src/game/Records.cpp"
+   },
+   "cited_in": [
+    13,
+    56
+   ],
+   "differs_itself": false,
+   "function": "0x42cb30",
+   "va": "0x42cb30"
+  },
+  {
+   "catalogue": {
+    "name": "EventRules_Load",
+    "subsystem": "src/game/Records.cpp"
+   },
+   "cited_in": [
+    36
+   ],
+   "differs_itself": false,
+   "function": "0x42db20",
+   "va": "0x42db20"
+  },
+  {
+   "catalogue": {
+    "name": "RuleVar_Get",
+    "subsystem": "src/game/Records.cpp"
+   },
+   "cited_in": [
+    7,
+    19,
+    36,
+    38,
+    43,
+    47
+   ],
+   "differs_itself": false,
+   "function": "0x42e580",
+   "va": "0x42e580"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    7
+   ],
+   "differs_itself": false,
+   "function": "0x42e580",
+   "va": "0x42ea2f"
+  },
+  {
+   "catalogue": {
+    "name": "Event_BuildIndustries",
+    "subsystem": "src/game/Events.cpp"
+   },
+   "cited_in": [
+    35
+   ],
+   "differs_itself": false,
+   "function": "0x430270",
+   "va": "0x430270"
+  },
+  {
+   "catalogue": {
+    "name": "Events_AddTimed",
+    "subsystem": "src/game/Events.cpp"
+   },
+   "cited_in": [
+    35,
+    36
+   ],
+   "differs_itself": false,
+   "function": "0x430b50",
+   "va": "0x430b50"
+  },
+  {
+   "catalogue": {
+    "name": "EventRules_Save",
+    "subsystem": "src/game/Events.cpp"
+   },
+   "cited_in": [
+    36
+   ],
+   "differs_itself": false,
+   "function": "0x430d70",
+   "va": "0x430d70"
+  },
+  {
+   "catalogue": {
+    "name": "Effects_Apply",
+    "subsystem": "src/game/Events.cpp"
+   },
+   "cited_in": [
+    21,
+    35,
+    36
+   ],
+   "differs_itself": false,
+   "function": "0x4315d0",
+   "va": "0x4315d0"
+  },
+  {
+   "catalogue": {
+    "name": "Event_ShowText",
+    "subsystem": "src/game/Events.cpp"
+   },
+   "cited_in": [
+    35
+   ],
+   "differs_itself": false,
+   "function": "0x4317c0",
+   "va": "0x4317c0"
+  },
+  {
+   "catalogue": {
+    "name": "Effects_Dispatch",
+    "subsystem": "src/game/Events.cpp"
+   },
+   "cited_in": [
+    3,
+    35,
+    36,
+    47,
+    48
+   ],
+   "differs_itself": false,
+   "function": "0x431b20",
+   "va": "0x431b20"
+  },
+  {
+   "catalogue": {
+    "name": "Effects_RunTrigger",
+    "subsystem": "src/game/World.cpp"
+   },
+   "cited_in": [
+    35,
+    36
+   ],
+   "differs_itself": false,
+   "function": "0x432130",
+   "va": "0x432130"
+  },
+  {
+   "catalogue": {
+    "name": "Event_Check",
+    "subsystem": "src/game/World.cpp"
+   },
+   "cited_in": [
+    32,
+    35,
+    36,
+    38
+   ],
+   "differs_itself": false,
+   "function": "0x4323a0",
+   "va": "0x4323a0"
+  },
+  {
+   "catalogue": {
+    "name": "World_EconomyTick",
+    "subsystem": "src/game/World.cpp"
+   },
+   "cited_in": [
+    35
+   ],
+   "differs_itself": false,
+   "function": "0x434aa0",
+   "va": "0x434aa0"
+  },
+  {
+   "catalogue": {
+    "name": "World_SetupPlayers",
+    "subsystem": "src/game/World.cpp"
+   },
+   "cited_in": [
+    44
+   ],
+   "differs_itself": false,
+   "function": "0x437220",
+   "va": "0x437220"
+  },
+  {
+   "catalogue": {
+    "name": "Effects_CargoMultiplier",
+    "subsystem": "src/game/World.cpp"
+   },
+   "cited_in": [
+    11,
+    35
+   ],
+   "differs_itself": false,
+   "function": "0x437d20",
+   "va": "0x437d20"
+  },
+  {
+   "catalogue": {
+    "name": "World_Frame",
+    "subsystem": "src/game/Camera.cpp"
+   },
+   "cited_in": [
+    35
+   ],
+   "differs_itself": false,
+   "function": "0x439140",
+   "va": "0x439140"
+  },
+  {
+   "catalogue": {
+    "name": "World_LoadGame",
+    "subsystem": "src/game/Commands.cpp"
+   },
+   "cited_in": [
+    16,
+    17,
+    18,
+    21,
+    36
+   ],
+   "differs_itself": false,
+   "function": "0x443a50",
+   "va": "0x443a50"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    18
+   ],
+   "differs_itself": false,
+   "function": "0x443a50",
+   "va": "0x443dc9"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    18
+   ],
+   "differs_itself": false,
+   "function": "0x443a50",
+   "va": "0x443de3"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    17,
+    28
+   ],
+   "differs_itself": false,
+   "function": "0x443a50",
+   "va": "0x444467"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    28
+   ],
+   "differs_itself": false,
+   "function": "0x443a50",
+   "va": "0x444522"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    28
+   ],
+   "differs_itself": false,
+   "function": "0x443a50",
+   "va": "0x44452b"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    28
+   ],
+   "differs_itself": false,
+   "function": "0x443a50",
+   "va": "0x444623"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    16
+   ],
+   "differs_itself": false,
+   "function": "0x443a50",
+   "va": "0x44483d"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    16
+   ],
+   "differs_itself": false,
+   "function": "0x443a50",
+   "va": "0x444887"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    17
+   ],
+   "differs_itself": false,
+   "function": "0x443a50",
+   "va": "0x444959"
+  },
+  {
+   "catalogue": {
+    "name": "World_SaveGame",
+    "subsystem": "src/game/SaveGame.cpp"
+   },
+   "cited_in": [
+    18
+   ],
+   "differs_itself": false,
+   "function": "0x444dd0",
+   "va": "0x444dd0"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    18
+   ],
+   "differs_itself": false,
+   "function": "0x444dd0",
+   "va": "0x444f83"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    18
+   ],
+   "differs_itself": false,
+   "function": "0x444dd0",
+   "va": "0x444fa0"
+  },
+  {
+   "catalogue": {
+    "name": "Obj_EffectScale",
+    "subsystem": "src/game/Hotkeys.cpp"
+   },
+   "cited_in": [
+    21,
+    35
+   ],
+   "differs_itself": false,
+   "function": "0x4619c0",
+   "va": "0x4619c0"
+  },
+  {
+   "catalogue": {
+    "name": "EngineTypes_Load",
+    "subsystem": "src/game/Hotkeys.cpp"
+   },
+   "cited_in": [
+    57,
+    58
+   ],
+   "differs_itself": false,
+   "function": "0x461f10",
+   "va": "0x461f10"
+  },
+  {
+   "catalogue": null,
+   "cited_in": [
+    44
+   ],
+   "differs_itself": false,
+   "function": "0x464410",
+   "va": "0x466b34"
+  },
+  {
+   "catalogue": {
+    "name": "Player_Init",
+    "subsystem": "src/game/Players.cpp"
+   },
+   "cited_in": [
+    7,
+    31
+   ],
+   "differs_itself": false,
+   "function": "0x476140",
+   "va": "0x476140"
+  },
+  {
+   "catalogue": {
+    "name": "Station_PickCargo",
+    "subsystem": "src/game/Stations.cpp"
+   },
+   "cited_in": [
+    11,
+    56
+   ],
+   "differs_itself": false,
+   "function": "0x47f910",
+   "va": "0x47f910"
+  },
+  {
+   "catalogue": {
+    "name": "World_CountTrack",
+    "subsystem": "src/game/StationTypes.cpp"
+   },
+   "cited_in": [
+    47,
+    55
+   ],
+   "differs_itself": false,
+   "function": "0x487960",
+   "va": "0x487960"
+  },
+  {
+   "catalogue": {
+    "name": "Track_SmoothHeights",
+    "subsystem": "src/game/TrackNet.cpp"
+   },
+   "cited_in": [
+    21,
+    51
+   ],
+   "differs_itself": false,
+   "function": "0x496070",
+   "va": "0x496070"
+  },
+  {
+   "catalogue": {
+    "name": "Route_Find",
+    "subsystem": "src/game/TrackNet.cpp"
+   },
+   "cited_in": [
+    48
+   ],
+   "differs_itself": false,
+   "function": "0x4a5280",
+   "va": "0x4a5280"
+  },
+  {
+   "catalogue": {
+    "name": "Train_ShareRevenue",
+    "subsystem": "src/game/Train.cpp"
+   },
+   "cited_in": [
+    7,
+    47,
+    48,
+    56
+   ],
+   "differs_itself": false,
+   "function": "0x4abf00",
+   "va": "0x4abf00"
+  },
+  {
+   "catalogue": {
+    "name": "Train_ProcessStop",
+    "subsystem": "src/game/Train.cpp"
+   },
+   "cited_in": [
+    57
+   ],
+   "differs_itself": false,
+   "function": "0x4ae250",
+   "va": "0x4ae250"
+  },
+  {
+   "catalogue": {
+    "name": "Trains_ResolveClash",
+    "subsystem": "src/game/Trains.cpp"
+   },
+   "cited_in": [
+    42
+   ],
+   "differs_itself": false,
+   "function": "0x4b2580",
+   "va": "0x4b2580"
+  },
+  {
+   "catalogue": {
+    "name": "Dialog_RunMessage",
+    "subsystem": "src/game/CompanyList.cpp"
+   },
+   "cited_in": [
+    35
+   ],
+   "differs_itself": false,
+   "function": "0x4c98a0",
+   "va": "0x4c98a0"
+  },
+  {
+   "catalogue": {
+    "name": "RulesDialog_Store",
+    "subsystem": "src/game/RulesDialog.cpp"
+   },
+   "cited_in": [
+    36
+   ],
+   "differs_itself": false,
+   "function": "0x4d8d50",
+   "va": "0x4d8d50"
+  },
+  {
+   "catalogue": {
+    "name": "RulesDialog_StoreRule",
+    "subsystem": "src/game/RulesDialog.cpp"
+   },
+   "cited_in": [
+    36
+   ],
+   "differs_itself": false,
+   "function": "0x4d8ea0",
+   "va": "0x4d8ea0"
+  },
+  {
+   "catalogue": {
+    "name": "EventPanel_Draw",
+    "subsystem": "src/game/Reports.cpp"
+   },
+   "cited_in": [
+    36
+   ],
+   "differs_itself": true,
+   "function": "0x4e51f0",
+   "va": "0x4e51f0"
+  },
+  {
+   "catalogue": {
+    "name": "BuildingDialog_Construct",
+    "subsystem": "src/game/StationWindow.cpp"
+   },
+   "cited_in": [
+    19,
+    20
+   ],
+   "differs_itself": false,
+   "function": "0x509d80",
+   "va": "0x509d80"
+  }
+ ],
+ "base": "vanilla-1.05",
+ "cited_in_changed_functions": 76,
+ "cited_total": 478,
+ "of_which_in_a_changed_range": 2,
+ "other_sha256": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+ "patched_function_count": 118,
+ "producer": "tools/address-survey.py",
+ "schema": "cited-in-patched/v1"
+}

@@ -1,0 +1,32 @@
+{
+ "by_band": {
+  "0x40-0x51 (game code)": {
+   "catalogue": 2536,
+   "function_starts_of_ours": 2536
+  },
+  "0x52-0x53": {
+   "catalogue": 563,
+   "function_starts_of_ours": 563
+  },
+  "0x54-0x5c7 (libraries)": {
+   "catalogue": 2410,
+   "function_starts_of_ours": 2407
+  }
+ },
+ "catalogue": {
+  "entries": 5509
+ },
+ "catalogue_entries_not_function_starts_of_ours": [
+  "0x5a76ee",
+  "0x5c7ed0",
+  "0x5c7ee0"
+ ],
+ "common": 5506,
+ "of_which_inside_another_function_of_ours": 0,
+ "ours": {
+  "function_starts": 5513,
+  "not_in_catalogue": 7
+ },
+ "producer": "tools/address-survey.py",
+ "schema": "function-entries/v1"
+}

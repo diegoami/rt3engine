@@ -317,12 +317,27 @@ fi
 
 # The research comparisons (#446, #449): derived metadata of installations
 # and of the external reference. Each skips itself without its own inputs,
-# and a skipped check is no pass. The installation audit is #449's.
+# and a skipped check is no pass. The installation audit is #449's;
+# the executable diff and the address survey are #446's.
 if [ -n "${RT3_HOME_105:-}" ] && [ -n "${RT3_HOME_106:-}" ] && [ -n "${RT3_HOME_106_FULL:-}" ]; then
     produce docs/evidence/install-comparison-v1.json python3 tools/install-audit.py \
         --root "vanilla-105=$RT3_HOME_105" --root "community-106=$RT3_HOME_106" \
         --root "community-106-full=$RT3_HOME_106_FULL" || status=$?
 else
     echo "RT3_HOME_105, RT3_HOME_106 or RT3_HOME_106_FULL unset; skipping install-comparison-$mode"
+fi
+if [ -n "${RT3_HOME_105:-}" ] && [ -n "${RT3_HOME_106:-}" ]; then
+    produce docs/evidence/community-106-exe-diff-v1.json python3 tools/exe-diff.py \
+        --base "$RT3_HOME_105/RT3.exe" --other "$RT3_HOME_106/RT3.exe" \
+        --label vanilla-1.05 --label community-1.06 || status=$?
+else
+    echo "RT3_HOME_105 or RT3_HOME_106 unset; skipping community-106-exe-diff-$mode"
+fi
+if [ -n "${OPENRT3_REFERENCE:-}" ]; then
+    produce docs/evidence/address-survey-v1.json python3 tools/address-survey.py \
+        --revision 076f56a5 --reference "$OPENRT3_REFERENCE" \
+        --reference-revision 2c8e817eb387c53b06eb85f1c861c19238fc8385 || status=$?
+else
+    echo "OPENRT3_REFERENCE unset; skipping address-survey-$mode"
 fi
 exit "$status"

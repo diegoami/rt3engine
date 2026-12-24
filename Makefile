@@ -31,10 +31,13 @@ evidence-skip-test:
 journey-proof-test:
 	python3 tools/journey-proof-test.py
 
-# The research tools (#446, #449), on synthetic inputs: no game file, no
+# The research tools (#446, #449): the installation audit, the executable
+# diff and the address survey, on synthetic inputs. No game file, no
 # installation and no external reference is read.
 research-tools-test:
 	python3 tools/install-audit-test.py
+	python3 tools/exe-diff-test.py
+	python3 tools/address-survey-test.py
 
 # Full local suite: Rust workspace + evidence verification.
 test: rust evidence-check evidence-skip-test journey-proof-test research-tools-test
