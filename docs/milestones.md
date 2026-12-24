@@ -628,6 +628,13 @@ claim names; the claims stay as fixed above.
 **Gate:** C1-C8 met on the candidate and C9's automated runs recorded (owner
 decision of 2026-12-23; before it, the owner's own C9 session).
 
+**Released as `v0.11.0`** on `f032621b6b2db3735776ec59b875f54ad3acc872`
+after [round 4 AGREE](https://github.com/diegoami/rt3engine/pull/322#issuecomment-8013460971).
+C2-C9 are met; C1 is partly met, graded non-blocking (#418). #418 and #422
+are fixed on `main` after the tagged commit. The release has no recorded run
+on native Windows (#349) and no person's playthrough (C9, owner decision of
+2026-12-23).
+
 ## Selection and completion rules
 
 1. Work proceeds milestone by milestone in the order above unless the owner
