@@ -194,6 +194,10 @@ pub struct BridgeModels {
     /// The stone pier under either end of it, about the middle of the end's
     /// piece, on the side of `-y`.
     pub abutment: Option<Rc<Model>>,
+    /// Two pieces of a steel and of a stone bridge, about their middle. Nobody builds one;
+    /// some maps start with them.
+    pub steel: Option<Rc<Model>>,
+    pub stone: Option<Rc<Model>>,
     /// Ten pieces of a suspension bridge about their tower.
     pub suspension: Option<Rc<Model>>,
     /// Its first end, and its last ones by their pieces: the tower at the
@@ -301,6 +305,10 @@ fn model_of<'a>(
 ) -> Option<(&'a Rc<Model>, f64, f64)> {
     match (kind, span.part) {
         (BridgeKind::Wood, _) => Some((models.wood.as_ref()?, 2.0 * PIECE, 0.0)),
+        (BridgeKind::Steel, _) => Some((models.steel.as_ref()?, 2.0 * PIECE, 0.0)),
+        (BridgeKind::Stone, _) => Some((models.stone.as_ref()?, 2.0 * PIECE, 0.0)),
+        // The view's own shapes.
+        (BridgeKind::Overpass | BridgeKind::Tunnel, _) => None,
         (BridgeKind::Suspension, SpanPart::Section) => {
             Some((models.suspension.as_ref()?, 2.0 * HALF_SECTION, 0.0))
         }

@@ -62,7 +62,8 @@ struct Rails {
 impl Rails {
     /// Brings them up to date with the network. What was laid before the first path that
     /// changed stays, so they come out the same whatever was built and taken away since.
-    fn follow(&mut self, paths: &[Vec<WorldPoint>], world: &dyn crate::track::TrackWorld) {
+    fn follow(&mut self, network: &Network, world: &dyn crate::track::TrackWorld) {
+        let paths = network.paths();
         let same = self.paths.iter().zip(paths);
         let same = same.take_while(|((old, _), new)| old == *new).count();
         if same < self.paths.len() {
@@ -77,7 +78,10 @@ impl Rails {
                 let found = self.heights.get(key?);
                 found.map(|(_, height)| *height)
             });
-            let laid = Laid::over(points, joined, world);
+            let laid = match network.standing_lines().filter(|lines| index < lines.len()) {
+                Some(lines) => Laid::standing(points, lines, index),
+                None => Laid::over(points, joined, world),
+            };
             for (key, along) in keys.iter().zip(&laid.ends) {
                 let height = laid.height(*along);
                 self.heights.entry(*key).or_insert((index, height));
@@ -155,11 +159,7 @@ impl Rails {
 
 /// What a bridge leaves of a train's speed (`0x005f3a50`).
 fn deck(kind: Option<BridgeKind>) -> f64 {
-    match kind {
-        None => 1.0,
-        Some(BridgeKind::Wood) => 0.5,
-        Some(BridgeKind::Suspension) => 0.9,
-    }
+    kind.map_or(1.0, BridgeKind::leaves)
 }
 
 /// How a train of the company's is pulled.
@@ -319,10 +319,13 @@ impl Session {
         let Some(mut pulling) = self.pulling.take() else {
             return;
         };
+        pulling.rails.follow(&self.network, &self.track_world());
+        pulling.rails.stations = stations;
+        let served = self.service_places().into_iter();
         pulling
             .rails
-            .follow(self.network.paths(), &self.track_world());
-        pulling.rails.stations = stations;
+            .stations
+            .extend(served.map(|[x, z]| key(&[x, z, 0.0])));
         self.pulling = Some(pulling);
     }
 

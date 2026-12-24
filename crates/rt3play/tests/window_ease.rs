@@ -174,6 +174,8 @@ fn eastern_canada_is_clear_to_a_new_player() {
         settle(window, t + 2_500);
     };
     click(&mut window, Control::Start);
+    // The railway that is taken over is told first (#420).
+    window.read_on(5_000);
     shot(&mut window, "01-start");
     // Every button of the strip has its name on it, until it is used.
     let lettered = |window: &mut Window, control: Control| {
@@ -194,7 +196,7 @@ fn eastern_canada_is_clear_to_a_new_player() {
     shot(&mut window, "02-loan");
     let lines = window.host.railway().deal.expect("a question").lines;
     assert!(
-        lines[2].starts_with("Your credit goes from 6 to 2 of 10."),
+        lines[2].starts_with("Your credit goes from 10 to 1 of 10."),
         "{lines:?}"
     );
     assert_eq!(lettered(&mut window, Control::Bank(BankPage::Company)), 0);
@@ -220,8 +222,11 @@ fn eastern_canada_is_clear_to_a_new_player() {
     shot(&mut window, "04-station");
     click(&mut window, Control::Tool(Tool::Train));
     click(&mut window, Control::Buy);
+    // The route goes to the station that stood at Montreal, and those on it are offered.
     let stations = window.host.railway().stations;
-    for one in &stations {
+    let joined: Vec<_> = stations.into_iter().filter(|one| one.joined).collect();
+    assert_eq!(joined.len(), 2);
+    for one in &joined {
         click(&mut window, Control::AddStop(one.id));
     }
     click(&mut window, Control::Cargo);
@@ -239,6 +244,8 @@ fn eastern_canada_is_clear_to_a_new_player() {
     click(&mut window, Control::Focus(0));
     shot(&mut window, "07-montreal");
     window.host.advance(60);
+    // The board stops the dividend that the map's company paid.
+    settle(&mut window, 149_000);
     window.read_on(150_000);
     click(&mut window, Control::FocusTrain);
     shot(&mut window, "08-find");

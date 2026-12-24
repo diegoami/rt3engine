@@ -17,8 +17,8 @@
 //! conversion (a NaN coordinate becomes 0), so the integer scene stays far
 //! inside the renderer's arithmetic range whatever the input holds.
 
-pub use engine::bridge::BridgeKind;
-use engine::bridge::{Raised, PIECE, SUSPENSION_SPAN, WOOD_SPAN};
+pub use engine::bridge::{BridgeKind, RailPoint, Raised};
+use engine::bridge::{PIECE, SUSPENSION_SPAN, WOOD_SPAN};
 use engine::track::grade_band;
 pub use engine::track::GradeBand;
 
@@ -179,6 +179,10 @@ pub struct SavedPieceInput {
     pub slot: usize,
     pub corners: [WorldPoint; 4],
 }
+
+/// The first number of the paths that are other companies' track off the ground: its
+/// bridges, ramps and tunnels. What of it lies on the ground is among the saved pieces.
+pub const OTHERS_TRACK: usize = usize::MAX / 2;
 
 /// A path the player laid: the engine's declared model.
 #[derive(Debug, Clone, PartialEq)]
@@ -461,6 +465,7 @@ pub struct Span {
 pub fn spans(kind: BridgeKind, length: f64) -> Vec<Span> {
     let pieces = ((length / PIECE).round() as usize).max(1);
     let parts: Vec<(SpanPart, usize)> = match kind {
+        BridgeKind::Tunnel => vec![(SpanPart::Section, pieces)],
         BridgeKind::Suspension if pieces >= 2 * SUSPENSION_SPAN => {
             let middle = pieces / SUSPENSION_SPAN - 2;
             let last = pieces % SUSPENSION_SPAN;

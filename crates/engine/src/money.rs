@@ -29,6 +29,9 @@ pub struct Opening {
     /// The company the map has them run and their shares of it, or `None` where they
     /// found one.
     pub company: Option<(Finance, i64)>,
+    /// The company keeps the railway it has on the map ([`crate::standing`]), and so its
+    /// books. Without it is taken over with its money alone, as in games made before.
+    pub railway: bool,
     pub bars: Bars,
 }
 
@@ -37,6 +40,7 @@ impl From<rt3_kit::money::Start> for Opening {
         Opening {
             cash: start.cash,
             company: start.company,
+            railway: false,
             bars: start.bars,
         }
     }
@@ -48,7 +52,11 @@ impl Opening {
         match &self.company {
             Some((company, held)) => {
                 let purse = Purse::of(self.cash, *held);
-                (company.taken_over(year, minutes), purse)
+                let company = match self.railway {
+                    true => company.taken_over_running(year, minutes),
+                    false => company.taken_over(year, minutes),
+                };
+                (company, purse)
             }
             None => {
                 let founding = Founding::of(self.cash);
@@ -86,6 +94,23 @@ impl Opening {
                 company.cash().to_bits()
             )
             .unwrap();
+            if self.railway {
+                let (books, _) = self.begin(u16::MAX, i32::MAX);
+                let books = format!(
+                    "{} {} {} {} {:08x}\n{}",
+                    books.founded_year,
+                    books.chairman_salary,
+                    books.yearly_overhead,
+                    books.performance,
+                    books.trade_pressure.to_bits(),
+                    books.canonical_ledger()
+                );
+                let books = rt3_kit::save::sha256(books.as_bytes());
+                out.push_str(" railway ");
+                for byte in books {
+                    write!(out, "{byte:02x}").unwrap();
+                }
+            }
         }
         out
     }

@@ -4,8 +4,8 @@
 to 10b-4 of the [capability matrix](../scenario-capability-matrix.md). Implemented as
 `rt3play::player`; the command is the example `play_scenarios`.
 
-**Current: [*The present version*](#the-present-version-pull-slopes-breakdowns-and-fuel)**, where locomotives differ in pull and trains cost what the original's do
-(#413). Everything else is history, kept as it was written: *Speeds, miles of track and joined territories* is the version before it (#411), *Bonds, shares and the player's own money* the one before that (#403), *Passengers, mail and
+**Current: [*The present version*](#the-present-version-the-railway-a-map-starts-with)** for the six maps that start with a railway (#420), and
+[*Pull, slopes, breakdowns and fuel*](#pull-slopes-breakdowns-and-fuel) for all others (#413). Everything else is history, kept as it was written: *Speeds, miles of track and joined territories* is the version before it (#411), *Bonds, shares and the player's own money* the one before that (#403), *Passengers, mail and
 troops* the one before that (#399), *News, choices and what events do* the one before that
 (#397), *Industry and the original's prices* the one before that (#393 and #394 together), *With the original's prices* and *With
 industry* have each change alone, and the rest is of the version before both (#387).
@@ -15,9 +15,53 @@ game was run. They show that a medal *can* be reached in this version, not that 
 hard as in the original. All money is that of a game with costs, on the engine's one level
 ([costs-v1.md](costs-v1.md)).
 
-## The present version: pull, slopes, breakdowns and fuel
+## The present version: the railway a map starts with
 
-2026-12-23 · [#413](https://github.com/diegoami/rt3engine/issues/413). **This is the current section**: the games the launcher starts now, with
+2026-12-23 · [#420](https://github.com/diegoami/rt3engine/issues/420). **This is the current section for the six maps
+below, where something stands as the game begins**: the games the launcher starts now, with `boot.standing` 1. What stands and how it is taken over is in
+[standing-railways-v1.md](standing-railways-v1.md). For all other scenarios the section below is still the present state: five played again with
+seed 7 (*Italy*, *Ireland*, *Texas Tea*, *Germantown*, *Britain*) came out the same in every figure of every year.
+
+**The player** takes over the stations and trains and treats them by the rules it had: it keeps the trains that earn, sends elsewhere or gives up those that do not, renews old
+locomotives and builds on. It buys electric locomotives only for lines with a wire. These rules were written before the plays, and nothing was changed after them.
+
+| Scenario | Seed | Before | **Now** | Book value | Miles of track | Trains at the end |
+| --- | ---: | --- | --- | ---: | ---: | ---: |
+| *Japan Trembles* | 7 | bronze, 1985, -$5.0M | **bronze**, 1985 | $9.4M | 1,291 | 30 |
+| | 8 | lost, 1986, -$10.0M | **silver**, 1985 | $25.0M | 1,542 | 74 |
+| | 9 | lost, 1986, $1.0M | **bronze**, 1985 | $17.1M | 1,229 | 41 |
+| *Poland* | 7 | lost, 2019, -$1.5M | **lost**, 2019 | -$13.5M | 1,141 | 0 |
+| | 8 | lost, 2019, -$1.6M | **lost**, 2019 | -$16.0M | 1,135 | 0 |
+| | 9 | lost, 2019, -$3.5M | **lost**, 2019 | -$12.5M | 1,061 | 0 |
+| *Eastern Canada* | 7 | gold, 1898, $34.5M | **gold**, 1896 | $22.6M | 2,655 | 62 |
+| | 8 | gold, 1896, $20.6M | **gold**, 1896 | $21.1M | 2,102 | 60 |
+| | 9 | gold, 1896, $16.5M | **gold**, 1896 | $16.9M | 2,097 | 62 |
+| *Rhodes Unfinished* | 7 | gold, 1927, $34.9M | **bronze**, 1932 | $17.6M | 2,667 | 11 |
+| | 8 | lost, 1933, $1.2M | **lost**, 1933 | $4.6M | 264 | 1 |
+| | 9 | lost, 1933, $12.9M | **lost**, 1933 | $13.1M | 2,178 | 10 |
+| *East Coast, USA* | 7 | gold, 1840, $63.3M | **gold**, 1839 | $62.5M | 1,567 | 60 |
+| | 8 | gold, 1839, $65.9M | **gold**, 1840 | $65.9M | 1,599 | 60 |
+| | 9 | gold, 1839, $65.6M | **gold**, 1839 | $63.7M | 1,704 | 60 |
+| *Dutchlantis* | 7 | silver, 2050, $8.4M | **bronze**, 2050 | $3.6M | 584 | 0 |
+| | 8 | bronze, 2050, $1.5M | **bronze**, 2050 | $0.2M | 754 | 0 |
+| | 9 | bronze, 2050, -$3.6M | **bronze**, 2050 | -$3.6M | 416 | 0 |
+
+- ***Japan Trembles* wins a medal with all three seeds**, one of them silver, where it won one of three. Two of the three towns to join are joined on the first day. The goal's railway across the mountains can be paid now.
+- ***Poland* is still lost, and by more.** Its railway loses money from the start: left alone, it brings $0.33M in the first year and costs $0.94M. The player gives up one train after another that loses money, until none is left in 2000, and then
+  pays for track that nothing in this version can give up. The medal asks for $20M of the player's own.
+- ***Rhodes Unfinished* is worse with seed 7**: other choices in the first year, and then the slow decline that the section below describes. With seeds 8 and 9 it was lost before too. So what looked like a sure gold was not one.
+- *Dutchlantis* and *East Coast, USA* have only other companies' track in the way. The lines go elsewhere and all that follows differs.
+
+*War Effort* is not offered: [what it still lacks](standing-railways-v1.md#what-war-effort-still-lacks). All years are in [scenario-plays-standing-v1.csv](scenario-plays-standing-v1.csv).
+
+```sh
+cargo run --release -p rt3play --example play_scenarios -- "Japan Trembles" Poland "Eastern Canada" "Rhodes Unfinished" "East Coast, USA" Dutchlantis \
+  --seed 7,8,9 --csv
+```
+
+## Pull, slopes, breakdowns and fuel
+
+2026-12-23 · [#413](https://github.com/diegoami/rt3engine/issues/413). **This is the current section for every map where nothing stands at the start**: games with
 `boot.pull` 1. How trains move and what they cost is in [train-movement-v1.md](train-movement-v1.md). Goods, prices and the maps' rules are as they were in the section below.
 
 **The railways are quicker and dearer.** Mean speeds since the founding are 10 to 42 mph where they were 9 to 17, by the year and the ground, and up to twice as much is hauled in a year. A train

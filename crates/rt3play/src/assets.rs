@@ -29,7 +29,7 @@ use std::rc::Rc;
 use client_core::scene::{to_fixed, Model, Texture, FIXED_PER_UNIT, TEXTURE_FIXED_PER_UNIT};
 use rt3_kit::dds;
 use rt3_kit::pk4::Pk4Archive;
-use rt3_kit::three_dp::{self, Mesh};
+use rt3_kit::three_dp::{self, Face, Mesh};
 use rt3_kit::typed::{scan_family, BuildingType, CarType};
 use rt3_kit::vehicle::{self, LOCOMOTIVE_KIND, TENDER_KIND};
 
@@ -412,6 +412,21 @@ impl Assets {
     }
 }
 
+/// The mesh with every face a second time, turned over.
+fn from_both_sides(mut mesh: Mesh) -> Mesh {
+    let turned = |face: &Face| {
+        let mut face = *face;
+        face.corners.swap(1, 2);
+        face.uv.swap(1, 2);
+        face.normals.swap(1, 2);
+        face.normals = face.normals.map(|normal| normal.map(|value| -value));
+        face
+    };
+    let back: Vec<Face> = mesh.faces.iter().map(turned).collect();
+    mesh.faces.extend(back);
+    mesh
+}
+
 /// The bridges' models; one that is missing is left out, and the view draws its
 /// own shape there.
 fn bridge_models(root: &Path, archives: &Archives) -> BridgeModels {
@@ -422,14 +437,22 @@ fn bridge_models(root: &Path, archives: &Archives) -> BridgeModels {
         return models;
     };
     let index = by_name(&archive);
-    let read = |name: &str| {
+    let mesh_of = |name: &str| {
         let entry = &archive.entries()[*index.get(&format!("{name}.3dp").to_ascii_lowercase())?];
         let model = three_dp::read(&archive.read(entry).ok()?).ok()?;
         let mesh = model.meshes().next()?.clone();
-        merged(&[mesh], Rc::clone(&texture)).map(Rc::new)
+        Some(mesh)
     };
+    let one_sided = |mesh: Mesh| merged(&[mesh], Rc::clone(&texture)).map(Rc::new);
+    let read = |name: &str| mesh_of(name).and_then(one_sided);
     models.wood = read("BridgeSTWood_Section");
     models.abutment = read("BallastCapST_Cap");
+    // Its trusses have faces to the outside alone, and the far one is seen from inside.
+    // Declared: every face is drawn from both sides.
+    models.steel = mesh_of("BridgeSTSteel_Section")
+        .map(from_both_sides)
+        .and_then(one_sided);
+    models.stone = read("BridgeSTStone_Section");
     models.suspension = read("BridgeSTSuspension_Section");
     models.first_end = read("BridgeSTSuspension_CapR10");
     models.last_ends = (10..=18)

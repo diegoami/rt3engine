@@ -143,7 +143,7 @@ elsewhere. Which of the two it is was not shown. Nothing was changed for it.
 
 ## Declared
 
-- **Every station does a tower's and a shed's work.** There are neither here. A train low on anything stops at the next station of the company's on its way, for the original's times; at its own stops it is filled while it
+- **Every station does a tower's and a shed's work.** The player builds neither; those a map starts with do their own since #420. A train low on anything stops at the next station of the company's on its way, for the original's times; at its own stops it is filled while it
   stands. That costs nothing, where the original's cost money.
 - 28 units of line for the locomotive with its tender and for each car. The tender stands with it.
 - Unloading takes the mean time. The schedule's own time at a stop is the least.

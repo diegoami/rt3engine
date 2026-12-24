@@ -322,7 +322,7 @@ impl Session {
 
     /// Writes an industry into the company's books. What it earns from this
     /// tick on is the company's.
-    fn take_over(&mut self, works: usize, paid: f64) {
+    pub(super) fn take_over(&mut self, works: usize, paid: f64) {
         let (Some(industry), Some(carriage)) = (&mut self.industry, &self.carriage) else {
             return;
         };

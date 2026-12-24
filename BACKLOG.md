@@ -138,17 +138,16 @@ the medals; it has none of the others. The steps are those of the
 | --- | --- | --- |
 | 10b-1 rules, connections, variables | medals judged by the maps' own events, every version-9701 map starts (#372, #374); news shown, choices asked and answered, and effects applied where the engine has what they change (#397) | effects on what is not built yet ([list](docs/evidence/scenario-effects-v1.md#not-applied-and-why)) |
 | 10b-2 company accounts | book value, revenue and profit (#375); yearly lines and bonds ([money-and-shares-v1.md](docs/evidence/money-and-shares-v1.md), #403); fuel and upkeep by age (#413) | nothing known |
-| 10b-3 freight and loads | the map's freight (#379), cargo on trains (#381), several trains (#383), passengers, mail and troops with a train's choice of cargo (#399); average speed (#411); pull by locomotive, slopes, bends, water, breakdowns and the time at stations ([train-movement-v1.md](docs/evidence/train-movement-v1.md), #413) | hotels and post offices; double track; service towers and sheds, whose work every station does (declared); dining cars and cabooses; weather |
+| 10b-3 freight and loads | the map's freight (#379), cargo on trains (#381), several trains (#383), passengers, mail and troops with a train's choice of cargo (#399); average speed (#411); pull by locomotive, slopes, bends, water, breakdowns and the time at stations ([train-movement-v1.md](docs/evidence/train-movement-v1.md), #413) | hotels and post offices; building double track, service towers and sheds, whose work every station does (declared); dining cars and cabooses; weather |
 | 10b-4 territories | rights to build and run, loads by territory (#385); miles of track, pieces by territory, territories joined (#411) | other companies' rights |
 | 10b-5 industry | bought, built and sold, its profit paid, counted and judged ([industry-ownership-v1.md](docs/evidence/industry-ownership-v1.md), #393) | upgrades for money; hotels and post offices; towns that grow and shrink; *War Effort*'s own mode, below |
 | 10b-6 personal money and shares | bonds, shares, dividends, overhead and the player's own money, in the window and judged ([money-and-shares-v1.md](docs/evidence/money-and-shares-v1.md), #403) | a bad company's end, other companies' shares and mergers (with the rivals); *highest of all players* |
-| 10b-7 rivals | nothing | all of it, and the companies and railways that maps start with: *State of Germany*, *Japan Trembles* and *Poland* are made for a player who takes one over |
-| beside the steps | bridges over water (#377); the original's price of track and the locomotives of the date, by the owner's decision of 2026-12-23 ([record](docs/evidence/locomotives-on-sale-v1.md), #394); a scripted player plays every offered scenario to its end ([what it reached](docs/evidence/scenario-plays-v1.md), #387) | tunnels, stone and steel bridges, overpasses, electric track |
+| 10b-7 rivals | the railway a map has for its player is taken over; other companies' are drawn and in the way ([standing-railways-v1.md](docs/evidence/standing-railways-v1.md), #420) | all else: rivals that run and build, a choice of company (*State of Germany*), buying the track of a company that was wound up |
+| beside the steps | bridges over water (#377); the original's price of track and the locomotives of the date, by the owner's decision of 2026-12-23 ([record](docs/evidence/locomotives-on-sale-v1.md), #394); a scripted player plays every offered scenario to its end ([what it reached](docs/evidence/scenario-plays-v1.md), #387) | building tunnels, stone and steel bridges, overpasses and electric track, which stand where a map has them (#420); giving up track |
 
 ***War Effort* is another kind of game** (found with #393): the map forbids building stations,
-track, trains and industry and turns money off. Its own railway stands on the map, and each
-building gives a fixed number of loads once. To play it as it is meant takes the map's own
-track, stations and trains, those loads, and trains that take what a stop asks for whatever it
+track, trains and industry and turns money off. Its own railway stands and is taken over (#420), and each
+building gives a fixed number of loads once. To play it as it is meant takes those loads, and trains that take what a stop asks for whatever it
 is worth. Until then the launcher does not offer it. See [scenario-plays-v1.md](docs/evidence/scenario-plays-v1.md#with-industry-393).
 
 ## Story contract

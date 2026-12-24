@@ -9,7 +9,7 @@ use super::{Freight, FreightError, MAX_PRICE, PRICE_UNIT, QUARTERS_A_MONTH};
 /// How far from its centre the cells of a small, a medium and a large station
 /// may be, in cells (`0x0047f320`).
 const REACH: [f64; 3] = [1.25, 2.0, 3.0];
-/// The one size there is yet.
+/// The one size that is built.
 const SMALL: usize = 0;
 /// Loads a station must have of a cargo before a train looks at it.
 pub const LEAST_LOADS: f32 = 0.5;
@@ -59,6 +59,8 @@ pub(super) struct Stop {
     pub x: f64,
     pub z: f64,
     pub cell: usize,
+    /// 0 small, 1 medium, 2 large.
+    pub size: usize,
     /// The cells it sells from, nearest first by the way goods take there.
     pub cells: Vec<(usize, f32)>,
     /// By cargo.
@@ -73,6 +75,7 @@ impl Stop {
             x,
             z,
             cell: ground.cell_at(x, z)?,
+            size,
             cells: reach(ground, x, z, size),
             memory: vec![Memory::default(); cargoes],
         })
@@ -223,8 +226,8 @@ impl Freight {
         self.open_stop_of(id, [x, z], SMALL)
     }
 
-    /// [`Freight::open_stop`] of a size: 0 small, 1 medium, 2 large. No game builds
-    /// the larger ones yet; the original's saves have them.
+    /// [`Freight::open_stop`] of a size: 0 small, 1 medium, 2 large. Nobody builds
+    /// the larger ones yet; some maps start with them.
     pub fn open_stop_of(
         &mut self,
         id: usize,
@@ -503,6 +506,7 @@ mod tests {
             x: 0.0,
             z: 0.0,
             cell: id,
+            size: SMALL,
             cells: Vec::new(),
             memory: vec![memory],
         };
@@ -571,6 +575,7 @@ mod tests {
             x: 0.0,
             z: 0.0,
             cell: 0,
+            size: SMALL,
             cells: Vec::new(),
             memory: vec![ore],
         };

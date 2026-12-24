@@ -49,7 +49,8 @@ line of rails (`0x0048a620`, `0x0048a660`).
 
 This is the same head-on and from behind, so a faster train overtakes a slower one that
 carries no more. A setting of the original (`+0x1b3`) turns all of it off. Double track,
-where both run on, and crossings are read but not used: the engine has single track only.
+where both run on, stands on some maps since #420 and is used so
+([standing-railways-v1.md](standing-railways-v1.md)); the player lays single track only. Crossings are read but not used.
 
 **In the engine** the stretch of line under a train stands for its pieces: 28 units for
 the locomotive and for each car. A tick is watched in 16 steps, so a train stops within
@@ -177,7 +178,7 @@ measures the table and writes pictures. They show the original's art: keep them 
 
 ## Missing
 
-- Double track, priorities, and replacing a
+- Laying double track, priorities, and replacing a
   train's locomotive.
 - What the original does with trains that cross or meet at a junction. Here trains on two
   branches do not see each other before they are on the same line.

@@ -82,6 +82,7 @@ fn show(name: &str, bytes: &[u8]) -> Option<()> {
             },
             &trees,
         )),
+        others: &[],
     };
     let next = |from: u32, seen: &BTreeSet<u32>| {
         let near = pieces[&from].neighbors.into_iter().flatten();

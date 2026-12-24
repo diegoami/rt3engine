@@ -15,6 +15,10 @@
 //! - what an industry earned and costs, and what can be built (#393,
 //!   `player/works.rs`).
 //!
+//! Where the map gives its company a railway (#420) it takes that over: its stations are
+//! the stations of their towns, its trains are judged, sent elsewhere and renewed by the
+//! same rules as those it bought, and what is laid is laid on.
+//!
 //! It buys what the window sells: in a game with the locomotives of the date the
 //! one that should bring most on the line it is for, in an older one the one kind
 //! ([`first_train`]). A [`Style`] with another asks what that would come to.
@@ -249,6 +253,9 @@ struct Player {
     /// them.
     lies: RefCell<BTreeMap<[usize; 2], Lie>>,
     runs: RefCell<HashMap<Trip, (f64, f64)>>,
+    /// Between which towns an electric locomotive can run, as the track was when it was
+    /// looked at.
+    wires: RefCell<BTreeMap<[usize; 2], bool>>,
 }
 
 /// Plays a scenario of the installation from its first day.
@@ -391,13 +398,49 @@ impl Player {
         for (name, at) in regions(&session) {
             towns.push(town(&name, at));
         }
+        // The railway the company starts with: the first station of each town, and the
+        // trains, each as if it ran between the two of its stops that lie furthest apart.
+        for station in session.built_stations() {
+            let served = towns
+                .iter_mut()
+                .find(|town| station.serves.first() == Some(&town.name));
+            if let Some(town) = served {
+                town.station.get_or_insert(station.id);
+            }
+        }
+        let services = session.trains().into_iter().filter_map(|train| {
+            let stops = &train.route?.1.stops;
+            let called: BTreeSet<usize> = (stops.iter())
+                .filter_map(|stop| {
+                    let mut all = towns.iter();
+                    all.position(|town| town.station == Some(stop.station.slot))
+                })
+                .collect();
+            let pairs = called
+                .iter()
+                .flat_map(|a| called.iter().map(move |b| [*a, *b]));
+            let away = |[a, b]: &[usize; 2]| distance(towns[*a].at, towns[*b].at);
+            let ends = pairs
+                .filter(|[a, b]| a < b)
+                .max_by(|a, b| away(a).total_cmp(&away(b)))?;
+            Some(Service {
+                train: train.id,
+                ends,
+                since: 0,
+                earned: Vec::new(),
+                moved: false,
+                hoped: 0.0,
+                asked: None,
+            })
+        });
+        let services: Vec<Service> = services.collect();
         Player {
             offers: Vec::new(),
             laid: [0.0; 2],
             session,
             style,
             towns,
-            services: Vec::new(),
+            services,
             apart: BTreeSet::new(),
             lands: Vec::new(),
             held: Vec::new(),
@@ -414,6 +457,7 @@ impl Player {
             kept: BTreeMap::new(),
             lies: RefCell::default(),
             runs: RefCell::default(),
+            wires: RefCell::default(),
         }
     }
 
@@ -909,6 +953,7 @@ impl Player {
             let (there, loads_there) = way(ends[0], ends[1], cars);
             let (back, loads_back) = way(ends[1], ends[0], cars);
             let offers = self.offers.iter().enumerate();
+            let offers = offers.filter(|(_, offer)| self.can_run(offer, ends));
             offers.map(move |(engine, offer)| {
                 let (trips, costs) = self.trips(ends, length, offer, cars);
                 let brings = (there + back) * EASY * trips * lasting * true_part - costs;
@@ -922,7 +967,8 @@ impl Player {
             let first = |one: &(usize, usize, f64, f64)| (one.1, one.0);
             kept(a).total_cmp(&kept(b)).then(first(b).cmp(&first(a)))
         });
-        let (engine, cars, brings, loads) = best.expect("something is on sale");
+        // Where nothing on sale can run there is no plan worth anything.
+        let (engine, cars, brings, loads) = best.unwrap_or((0, 0, f64::NEG_INFINITY, 0.0));
         let price = self.offers[engine].price;
         let (_, costs) = self.trips(ends, length, &self.offers[engine], cars);
         Plan {
@@ -936,6 +982,21 @@ impl Player {
             cars,
             price,
         }
+    }
+
+    /// Whether a locomotive can run between two towns: an electric one needs a wire.
+    fn can_run(&self, offer: &Offer, ends: [usize; 2]) -> bool {
+        if offer.power != rt3_kit::typed::Power::Electric {
+            return true;
+        }
+        let [Some(a), Some(b)] = ends.map(|town| self.towns[town].station) else {
+            return false;
+        };
+        // What stood keeps its wire, and nothing else has one.
+        let mut known = self.wires.borrow_mut();
+        *known
+            .entry(ends)
+            .or_insert_with(|| self.session.is_wired([a, b]))
     }
 
     /// The part of what was hoped of its trains that they did bring, of those that had a
@@ -1849,6 +1910,7 @@ impl Player {
             };
             let offers = self.offers.iter().enumerate();
             let best = offers
+                .filter(|(_, offer)| self.can_run(offer, service.ends))
                 .map(|(engine, offer)| (engine, saves(offer)))
                 .max_by(|a, b| a.1.total_cmp(&b.1).then(b.0.cmp(&a.0)));
             let Some((engine, _)) = best.filter(|(_, saves)| *saves > 0.0) else {

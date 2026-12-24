@@ -50,6 +50,12 @@ pub(crate) fn station(refusal: &StationRefusal) -> Words {
         StationRefusal::OverlapsTrack { .. } => {
             ("Track is in the way", "Choose a site clear of the track.")
         }
+        StationRefusal::OverlapsOthersTrack { owner } => {
+            return (
+                format!("The track of {owner} is in the way"),
+                "Choose a site clear of it.".to_string(),
+            )
+        }
         StationRefusal::NotOnTrack => ("No track there", "Point at your track."),
         StationRefusal::TrackRaised => (
             "The track is off the ground there",
@@ -94,6 +100,12 @@ pub(crate) fn track(refusal: &TrackRefusal) -> Words {
             "There is track there already",
             "Lead the new track away from it.",
         ),
+        TrackRefusal::OthersTrack { owner, .. } => {
+            return (
+                format!("That is the track of {owner}"),
+                "You can cross it, but not join it or lie along it.".to_string(),
+            )
+        }
         TrackRefusal::JoinMismatch { .. } => ("The join does not fit", AGAIN),
         TrackRefusal::TooExpensive(_) => ("You cannot pay for it", EARN),
     })
@@ -167,6 +179,10 @@ pub(crate) fn dispatch(refusal: &DispatchRefusal) -> Words {
         DispatchRefusal::RepeatedStop { .. } => {
             ("A stop is listed twice", "Remove the repeated stop.")
         }
+        DispatchRefusal::NoElectricTrack => (
+            "A part of the way has no wire",
+            "An electric locomotive needs one. Choose other stops, or a steam or diesel one.",
+        ),
     })
 }
 

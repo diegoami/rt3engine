@@ -51,12 +51,15 @@ mod fleet;
 mod industry;
 mod money;
 mod pull;
+mod standing;
 
 pub use events::{Asked, ChoiceRefusal, Said, Voice};
 pub use fleet::{CargoRefusal, TrainStatus, TRAINS_VERSION, VEHICLE_SPACE};
 pub use industry::{BuiltIndustry, IndustryView, Trade};
 pub use pull::{Mishap, Pace};
+pub use standing::{others_track, OthersTrack};
 
+use crate::standing::Railways;
 use events::{Happenings, Moment};
 use fleet::{Fleet, Rails};
 use industry::Industry;
@@ -388,6 +391,13 @@ pub struct Session {
     /// draws between the ticks. Not in the digest.
     moved: [f64; 2],
     ended: Option<Train>,
+    /// What stood on the map as the game began, in a game that takes it over: a boot
+    /// input. `None` where nothing did, and in every game made before.
+    standing: Option<Arc<Railways>>,
+    /// Its trains that no way joins to their stops, and industry of its company's that is
+    /// not among the map's. A view.
+    without_way: usize,
+    without_works: usize,
 }
 
 /// The map's territories, and the company's rights by their ids.
@@ -431,6 +441,8 @@ pub struct BuiltStation {
     /// The places served: those within [`STATION_CATCHMENT`] of the centre,
     /// nearest first.
     pub serves: Vec<String>,
+    /// 0 small, as all that are built, 1 medium, 2 large. A larger one reaches further.
+    pub size: usize,
 }
 
 /// A medal (milestone 10, claim C7).
@@ -609,8 +621,9 @@ fn measured(measure: Measure, version: u32) -> bool {
 /// The first version that judges speeds, track and joined territories.
 const SPEEDS_SINCE: u32 = 9;
 
-/// Whether the track of this engine tells a part of a company's track: it is single and
-/// without wire, and has no tunnel or overpass.
+/// Whether the track of this engine tells a part of a company's track. What is built is
+/// single and without wire, tunnel or overpass; the railway a map starts with is counted
+/// as the map has it.
 fn of_our_track(part: TrackPart) -> bool {
     !matches!(part, TrackPart::Bridge | TrackPart::Ordinary)
 }
@@ -746,12 +759,19 @@ impl Facts for At<'_> {
                         Some(question.subject.territory?)
                     }
                 };
-                match part {
-                    TrackPart::All | TrackPart::Single | TrackPart::NonElectric => {
-                        self.session.track_pieces(land) as i64
-                    }
+                let stood = self.session.standing_count(land);
+                let all = self.session.track_pieces(land) - stood.double;
+                (match part {
+                    TrackPart::All => all,
+                    TrackPart::Single => all - stood.double - stood.transition,
+                    TrackPart::NonElectric => all - stood.electric,
+                    TrackPart::Double => stood.double,
+                    TrackPart::Transition => stood.transition,
+                    TrackPart::Electric => stood.electric,
+                    TrackPart::Tunnel => stood.tunnel,
+                    TrackPart::Overpass => stood.overpass,
                     _ => 0,
-                }
+                }) as i64
             }
             Measure::CompanyHasAccess => {
                 i64::from(self.session.has_access(question.subject.territory?)?)
@@ -1303,6 +1323,8 @@ pub enum DispatchRefusal {
     RepeatedStop { index: usize },
     /// The way runs through a territory the company has no rights in.
     NoRights(NoRights),
+    /// The locomotive is electric, and a part of the way has no wire.
+    NoElectricTrack,
 }
 
 impl DispatchRefusal {
@@ -1315,6 +1337,7 @@ impl DispatchRefusal {
             DispatchRefusal::StopsOnDifferentChains { .. } => "StopsOnDifferentChains",
             DispatchRefusal::RepeatedStop { .. } => "RepeatedStop",
             DispatchRefusal::NoRights(_) => "TrainNoRights",
+            DispatchRefusal::NoElectricTrack => "TrainNoElectricTrack",
         }
     }
 }
@@ -1442,6 +1465,9 @@ impl Session {
             pulling: None,
             moved: [0.0; 2],
             ended: None,
+            standing: None,
+            without_way: 0,
+            without_works: 0,
         })
     }
 
@@ -1513,6 +1539,9 @@ impl Session {
             pulling: None,
             moved: [0.0; 2],
             ended: None,
+            standing: None,
+            without_way: 0,
+            without_works: 0,
         })
     }
 
@@ -1694,6 +1723,7 @@ impl Session {
         }
         self.restart_events();
         self.restart_money();
+        self.stand_railway();
         let date = self.date();
         let triggers = [Trigger::ScenarioStart, Trigger::CompanyStarted];
         self.go_through(triggers.map(|trigger| Moment::Judge {
@@ -1887,7 +1917,7 @@ impl Session {
     /// Checks a `RemoveLastBuild` as [`Session::apply`] would, without
     /// applying it: `NothingToRemove`, then `TrainOnTrack`.
     pub fn check_undo(&self) -> Result<(), UndoRefusal> {
-        if self.network.paths().is_empty() {
+        if !self.network.has_builds() {
             return Err(UndoRefusal::NothingToRemove);
         }
         if self.fleet.is_some() {
@@ -2143,6 +2173,7 @@ impl Session {
                 .zip(self.date())
                 .map(|(open, date)| (open, date.year)),
             rights: self.rights(),
+            others: self.standing.as_ref().map_or(&[], |all| &all.others),
             pieces: self
                 .track_factors()
                 .zip(self.trade.as_ref().map(|trade| &trade.market.trees)),
@@ -2175,7 +2206,10 @@ impl Session {
     /// pays.
     pub fn on_sale(&self) -> Option<Vec<Offer>> {
         let (trade, date) = (self.trade.as_ref()?, self.date()?);
-        let mut offers = trade.market.on_sale(date.year, date.month, &trade.effects);
+        let when = (date.year, date.month);
+        let mut offers = trade
+            .market
+            .on_sale_to(self.has_wire(), when, &trade.effects);
         if self.has_events() {
             for offer in &mut offers {
                 offer.upkeep *= self.dearness_of("maintenance", &offer.name);
@@ -2350,18 +2384,23 @@ impl Session {
             .map_or(BUILT_STATION_BASE, |station| station.id + 1)
     }
 
-    /// Records a station the order was checked for, with its footprint, and
-    /// returns its id.
-    fn build_station(&mut self, at: WorldPoint, heading: f64) -> usize {
-        let id = self.next_station_id();
+    /// The places within `reach` of a point, the nearest first.
+    fn served_from(&self, at: WorldPoint, reach: f64) -> Vec<String> {
         let mut near: Vec<(f64, &Place)> = self
             .places
             .iter()
             .map(|place| (crate::track::distance(at, place.at), place))
-            .filter(|(distance, _)| *distance <= STATION_CATCHMENT)
+            .filter(|(distance, _)| *distance <= reach)
             .collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.name.cmp(&b.1.name)));
-        let serves: Vec<String> = near.iter().map(|(_, place)| place.name.clone()).collect();
+        near.iter().map(|(_, place)| place.name.clone()).collect()
+    }
+
+    /// Records a station the order was checked for, with its footprint, and
+    /// returns its id.
+    fn build_station(&mut self, at: WorldPoint, heading: f64) -> usize {
+        let id = self.next_station_id();
+        let serves = self.served_from(at, STATION_CATCHMENT);
         let base = match serves.first() {
             Some(name) => format!("{name} Station"),
             None => format!("Station {}", self.stations.len() + 1),
@@ -2390,10 +2429,11 @@ impl Session {
             heading,
             label,
             serves,
+            size: 0,
         });
         let year = self.date().map_or(0, |date| date.year as i32);
         if let Some(carriage) = &mut self.carriage {
-            carriage.open_station(self.tick, id, at, year);
+            carriage.open_station(self.tick, (id, 0), at, year);
         }
         id
     }
@@ -2429,20 +2469,21 @@ impl Session {
         kept.speed(class, period == Period::YearToDate)
     }
 
-    /// The pieces of track of the company, some 33 units each: all, or those whose
-    /// middle lies in a territory (`0x00426c20`).
+    /// The pieces of track of the company, some 33 units each and a double one twice: all,
+    /// or those whose middle lies in a territory (`0x00426c20`, `0x0042a250`).
     pub fn track_pieces(&self, territory: Option<i32>) -> usize {
-        let paths = self.network.paths().iter();
+        let stood = self.standing_count(territory);
+        let stood = stood.pieces + stood.double;
+        let paths = self.built_paths().iter();
         let Some(territory) = territory else {
-            return paths.map(|path| pieces_of(path)).sum();
+            return stood + paths.map(|path| pieces_of(path)).sum::<usize>();
         };
         let Some(map) = self.territories() else {
             return 0;
         };
         let middles = paths.flat_map(|path| crate::territory::piece_middles(path));
-        middles
-            .filter(|at| map.counted_at(*at) == Some(territory))
-            .count()
+        let built = middles.filter(|at| map.counted_at(*at) == Some(territory));
+        stood + built.count()
     }
 
     /// How many territories the company has a station in that hangs together by track
@@ -2728,8 +2769,11 @@ impl Session {
                     && self.network.stand_of(station.id).is_none()
             })
             .count();
+        let stood = self.own_standing();
+        let stood = stood.map_or(0.0, |own| own.track_value + own.station_value);
         let built: f64 = self.cleared.iter().map(|build| build.paid).sum::<f64>()
-            + apart as f64 * prices.station;
+            + apart as f64 * prices.station
+            + stood;
         if self.has_events() {
             let assets = self.assets();
             let kept = assets.track * self.dearness("track-maintenance")
@@ -2790,7 +2834,11 @@ impl Session {
         let Some(prices) = &self.prices else {
             return assets;
         };
-        for station in &self.stations {
+        if let Some(own) = self.own_standing() {
+            assets.track += own.track_value;
+            assets.stations += own.station_value;
+        }
+        for station in self.stations.iter().filter(|one| !self.stood(one.id)) {
             let paid = self.station_paid(station.id, prices.station);
             assets.stations += paid;
             // A station with its own track or on track is among the builds; an
@@ -3511,7 +3559,11 @@ impl Session {
         let Some(carriage) = self.carriage.as_ref().filter(|_| self.has_express()) else {
             return;
         };
-        let count = self.track_pieces(None);
+        // The original counts all that is on the map, a double piece once (`0x004101e0`).
+        let stood = self.standing.as_ref();
+        let others = stood.map_or(0, |standing| standing.pieces_of_others());
+        let double = self.standing_count(None).double;
+        let count = self.track_pieces(None) - double + others;
         carriage.freight(self.tick).count_track(count);
     }
 
@@ -3996,6 +4048,11 @@ impl Session {
             }
             if let Some(stock) = self.stock() {
                 out.push_str(&stock.canonical());
+            }
+            if let Some(standing) = &self.standing {
+                let version = crate::standing::STANDING_VERSION;
+                let all = rt3_kit::save::sha256(standing.canonical().as_bytes());
+                writeln!(out, "standing {version} {}", digest_hex(&all)).unwrap();
             }
             writeln!(out, "footprints {}", self.site.footprints.len()).unwrap();
             for footprint in &self.site.footprints {

@@ -281,6 +281,9 @@ pub(super) struct Fleet {
     /// The rules the game was started with.
     version: u32,
     trains: Vec<Owned>,
+    /// Where there is double track. It follows from the railway the map starts with, for
+    /// nobody builds any yet.
+    double: Double,
 }
 
 /// A train as a client shows it.
@@ -326,10 +329,16 @@ struct Span {
     ends: [Key; 2],
     from: f64,
     to: f64,
+    /// On double track, whether it is the line of rails for trains that go from the first
+    /// end to the second: each way has its own (`0x0048a620`).
+    rails: Option<bool>,
 }
 
+/// The stretches of double track, each with its ends in their order.
+type Double = HashSet<[Key; 2]>;
+
 /// The stretches of `path` between two distances along it.
-fn spans(path: &Path, from: f64, to: f64) -> Vec<Span> {
+fn spans(path: &Path, from: f64, to: f64, double: &Double) -> Vec<Span> {
     let (from, to) = (from.max(0.0), to.min(path.length()));
     let along = &path.cumulative;
     let first = along.partition_point(|at| *at <= from).saturating_sub(1);
@@ -344,11 +353,13 @@ fn spans(path: &Path, from: f64, to: f64) -> Vec<Span> {
             continue;
         }
         let ends = [key(&path.points[leg]), key(&path.points[leg + 1])];
-        found.push(if ends[0] <= ends[1] {
+        let onward = ends[0] <= ends[1];
+        let mut span = if onward {
             Span {
                 ends,
                 from: low,
                 to: high,
+                rails: None,
             }
         } else {
             let length = end - start;
@@ -356,8 +367,11 @@ fn spans(path: &Path, from: f64, to: f64) -> Vec<Span> {
                 ends: [ends[1], ends[0]],
                 from: length - high,
                 to: length - low,
+                rails: None,
             }
-        });
+        };
+        span.rails = double.contains(&span.ends).then_some(onward);
+        found.push(span);
     }
     found
 }
@@ -365,7 +379,7 @@ fn spans(path: &Path, from: f64, to: f64) -> Vec<Span> {
 fn touch(a: &[Span], b: &[Span]) -> bool {
     a.iter().any(|a| {
         b.iter()
-            .any(|b| a.ends == b.ends && a.from < b.to && b.from < a.to)
+            .any(|b| a.ends == b.ends && a.rails == b.rails && a.from < b.to && b.from < a.to)
     })
 }
 
@@ -427,10 +441,10 @@ impl Owned {
 
     /// The line under the train with its head at `head`, and as far ahead of it
     /// and behind it as given.
-    fn under(&self, behind: f64, head: f64, ahead: f64) -> Vec<Span> {
+    fn under(&self, behind: f64, head: f64, ahead: f64, double: &Double) -> Vec<Span> {
         let back = head - room(&self.consist) - behind;
         self.trip.as_ref().map_or_else(Vec::new, |trip| {
-            spans(&trip.movement.path, back, head + ahead)
+            spans(&trip.movement.path, back, head + ahead, double)
         })
     }
 
@@ -447,6 +461,7 @@ impl Fleet {
         Fleet {
             version,
             trains: Vec::new(),
+            double: Double::new(),
         }
     }
 
@@ -510,11 +525,11 @@ impl Fleet {
                 State::Running
             } else {
                 // It takes the line under it when no other train has it.
-                let own = train.under(0.0, train.head(), 1.0);
+                let own = train.under(0.0, train.head(), 1.0, &self.double);
                 let held = self.trains.iter().enumerate().any(|(other, train)| {
                     other != index
                         && train.state == State::Running
-                        && touch(&own, &train.under(0.0, train.head(), 0.0))
+                        && touch(&own, &train.under(0.0, train.head(), 0.0, &self.double))
                 });
                 if held {
                     State::Waiting
@@ -580,7 +595,9 @@ impl Fleet {
             .iter()
             .zip(&ways)
             .map(|(train, way)| {
-                way.map_or_else(Vec::new, |(from, to)| train.under(0.0, from, to - from))
+                way.map_or_else(Vec::new, |(from, to)| {
+                    train.under(0.0, from, to - from, &self.double)
+                })
             })
             .collect();
         let near = |a: usize| (0..reach.len()).any(|b| a != b && touch(&reach[a], &reach[b]));
@@ -602,9 +619,10 @@ impl Fleet {
                     }
                     let own = &self.trains[train];
                     let trip = own.trip.as_ref().expect("a running train");
-                    let step = spans(&trip.movement.path, at(train, slice - 1), at(train, slice));
+                    let (from, to) = (at(train, slice - 1), at(train, slice));
+                    let step = spans(&trip.movement.path, from, to, &self.double);
                     let stands = at(other, if other < train { slice } else { slice - 1 });
-                    let held = self.trains[other].under(0.0, stands, 0.0);
+                    let held = self.trains[other].under(0.0, stands, 0.0, &self.double);
                     if !touch(&step, &held) {
                         continue;
                     }
@@ -918,6 +936,44 @@ fn begin_again(ended: &Train, moved: f64, route: &Route) -> Option<Train> {
     Some(next.set_back(schedule, path, start))
 }
 
+/// The cars of a train that was taken over, as the window's own purchase names them.
+const STANDING_CAR: &str = "Boxcar";
+/// The ticks it is told to stand at a stop, as the window's own orders say.
+const STANDING_DWELL: u64 = DEFAULT_DWELL_TICKS;
+
+/// The trip of a train that stands on the map, at rest where it is: on the leg to the stop
+/// it is bound for. `None` where it is not on that leg, within a cell.
+fn on_its_way(consist: &Consist, route: &Route, train: &crate::standing::Train) -> Option<Train> {
+    let (at, next) = (train.at?, train.next?);
+    let (path, schedule) = &route.way;
+    // The ring's last stop is the first one again.
+    let next = if next == 0 {
+        route.offsets.len() - 1
+    } else {
+        next
+    };
+    let legs = route.offsets[next - 1]..route.offsets[next];
+    let place = |leg: usize| {
+        let ([ax, az, _], [bx, bz, _]) = (path.points[leg], path.points[leg + 1]);
+        let near = crate::track::nearest_on_segment(at, [ax, az], [bx, bz]);
+        let along = path.cumulative[leg] + crate::track::distance([ax, az], near);
+        (crate::track::distance(at, near), along)
+    };
+    let (gap, along) = legs.map(place).min_by(|a, b| a.0.total_cmp(&b.0))?;
+    if gap > WORLD_UNITS_PER_CELL {
+        return None;
+    }
+    // One that has hardly left stands at the stop.
+    let left = path.cumulative[route.offsets[next - 1]];
+    let along = if along - left < VEHICLE_SPACE {
+        left
+    } else {
+        along
+    };
+    let along = along.min(path.cumulative[route.offsets[next]] - 1.0);
+    Train::starting_at(consist.clone(), schedule.clone(), path.clone(), along)
+}
+
 /// Stops in a ring: a train goes back to its first stop from its last, as the
 /// original's do.
 fn ring(stops: &[usize]) -> Vec<usize> {
@@ -1090,6 +1146,9 @@ impl Session {
             Some(_) => self.rails().route(&ring(stops), dwell_ticks),
             None => self.rails().route(stops, dwell_ticks),
         }?;
+        if !self.is_fed(train, &route.way.0) {
+            return Err(DispatchRefusal::NoElectricTrack);
+        }
         // The original's finder of ways takes no track in a territory the train's
         // company may not run in (`0x004a5280`).
         if let Some(rights) = self.rights().filter(|rights| !rights.everywhere()) {
@@ -1114,6 +1173,43 @@ impl Session {
         Ok(route)
     }
 
+    /// Whether there is a wire over all of the way between two stations, there and back.
+    pub fn is_wired(&self, stops: [usize; 2]) -> bool {
+        // Nobody lays any yet.
+        if !stops.iter().all(|stop| self.stood(*stop)) || !self.has_wire() {
+            return false;
+        }
+        let route = self.rails().route(&ring(&stops), DEFAULT_DWELL_TICKS);
+        route.is_ok_and(|route| self.wire_over(&route.way.0))
+    }
+
+    /// Whether a train can run over a way: an electric one needs a wire over all of it.
+    fn is_fed(&self, train: usize, way: &Path) -> bool {
+        let consist = match &self.fleet {
+            Some(fleet) => fleet.get(train).map(|train| &train.consist),
+            None => self.player_consist.as_ref(),
+        };
+        let electric = consist.is_some_and(|consist| {
+            let market = self.market();
+            market.is_some_and(|market| market.is_electric(&consist.locomotive))
+        });
+        !electric || self.standing.is_none() || self.wire_over(way)
+    }
+
+    fn wire_over(&self, way: &Path) -> bool {
+        let mut wired: HashSet<[Key; 2]> = HashSet::new();
+        for path in 0..self.network.standing_lines().map_or(0, |lines| lines.len()) {
+            let pieces = self.network.standing_pieces(path).unwrap_or_default();
+            let points = &self.network.paths()[path];
+            for (pair, _) in points.windows(2).zip(pieces).filter(|(_, p)| p.electric) {
+                let [a, b] = [pair[0], pair[1]].map(|[x, z]| key(&[x, z, 0.0]));
+                wired.extend([[a, b], [b, a]]);
+            }
+        }
+        let mut legs = way.points.windows(2);
+        legs.all(|pair| wired.contains(&[key(&pair[0]), key(&pair[1])]))
+    }
+
     pub(super) fn add_train(&mut self, consist: Consist, paid: f64) {
         let id = self.player_train_id;
         let pulled = self.new_pulled();
@@ -1133,6 +1229,86 @@ impl Session {
                 last: None,
             });
         }
+    }
+
+    /// Puts the trains of a railway that stands as the game begins on its track: each with
+    /// its stops, what it has left of water, sand and oil, and where it is on its way.
+    /// `stops` are the ids of the railway's buildings. How many have stops that no way of
+    /// theirs joins comes back: they wait for others.
+    pub(super) fn put_trains(
+        &mut self,
+        trains: &[crate::standing::Train],
+        stops: &[Option<usize>],
+    ) -> usize {
+        let mut lost = 0;
+        self.follow_double();
+        let ground = Ground::of(&self.rails());
+        for train in trains {
+            self.player_train_id += 1;
+            let consist = Consist {
+                locomotive: train.locomotive.clone(),
+                cars: vec![STANDING_CAR.to_string(); train.cars],
+            };
+            self.add_train(consist, train.paid);
+            let id = self.player_train_id;
+            let Some(mut fleet) = self.fleet.take() else {
+                return lost;
+            };
+            let owned = fleet.trains.last_mut().expect("just bought");
+            if let Some(pulled) = &mut owned.pulled {
+                let haul = &mut pulled.haul;
+                (haul.bought, haul.water) = (train.bought, train.water);
+                (haul.sand, haul.oil) = (train.sand, train.oil);
+            }
+            let ids: Option<Vec<usize>> = train.stops.iter().map(|stop| stops[*stop]).collect();
+            let ids = ids.filter(|ids| !ids.is_empty());
+            self.fleet = Some(fleet);
+            let Some(ids) = ids else {
+                continue;
+            };
+            let Ok(route) = self.way_of(id, &ids, STANDING_DWELL) else {
+                lost += 1;
+                continue;
+            };
+            let Some(mut fleet) = self.fleet.take() else {
+                return lost;
+            };
+            let owned = fleet.trains.last_mut().expect("just bought");
+            for (stop, cargo) in ids.iter().zip(&train.cargo) {
+                use crate::standing::Cargo;
+                let choice = match cargo {
+                    Cargo::Any => continue,
+                    Cargo::Goods => CargoChoice::Goods,
+                    Cargo::Express => CargoChoice::Express,
+                    Cargo::Named(name) => CargoChoice::Named(vec![name.clone()]),
+                };
+                let carriage = self.carriage.as_ref().filter(|_| self.has_express());
+                let known = carriage.and_then(|one| one.know_choice(self.tick, &choice).ok());
+                if let Some(choice) = known {
+                    owned.choices.at.insert(*stop, choice);
+                }
+            }
+            owned.trip = on_its_way(&owned.consist, &route, train)
+                .or_else(|| self.first_trip(&owned.consist, &route));
+            if let (Some(trip), Some(cruise)) =
+                (&mut owned.trip, self.speed_of(&owned.consist.locomotive))
+            {
+                trip.movement.cruise = cruise;
+            }
+            owned.stops = Some((ids.clone(), STANDING_DWELL));
+            owned.route = Some(route);
+            if let Some(carriage) = &self.carriage {
+                carriage.announce(self.tick, &ids, &owned.choices);
+            }
+            self.load_first(owned, 0.0);
+            if owned.trip.as_ref().is_some_and(|trip| !trip.dwelling()) {
+                self.leave_a_stop(owned);
+                owned.state = State::Waiting;
+            }
+            self.fleet = Some(fleet);
+        }
+        self.follow_ways(None, ground.stations());
+        lost
     }
 
     pub(super) fn retire_train(&mut self, id: usize) {
@@ -1353,7 +1529,32 @@ impl Session {
                 (train.route, train.trip) = (Some(route), Some(trip));
             }
         }
+        self.follow_double();
         self.follow_ways(None, stations);
+    }
+
+    /// Notes where double track lies: a station or a branch cuts a stretch of it in two.
+    pub(super) fn follow_double(&mut self) {
+        let Some(lines) = self.network.standing_lines() else {
+            return;
+        };
+        let mut double = Double::new();
+        for path in 0..lines.len() {
+            let pieces = self.network.standing_pieces(path).unwrap_or_default();
+            if !pieces.iter().any(|piece| piece.double) {
+                continue;
+            }
+            let points = &self.network.paths()[path];
+            for (pair, piece) in points.windows(2).zip(pieces) {
+                if piece.double {
+                    let [a, b] = [pair[0], pair[1]].map(|[x, z]| key(&[x, z, 0.0]));
+                    double.insert(if a <= b { [a, b] } else { [b, a] });
+                }
+            }
+        }
+        if let Some(fleet) = &mut self.fleet {
+            fleet.double = double;
+        }
     }
 
     /// Finds the trains' ways again after something was built. Nothing a train

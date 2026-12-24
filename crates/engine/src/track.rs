@@ -8,12 +8,15 @@
 //! drafts paths against the same rules, and the session re-validates every
 //! [`BuildTrackPath`] it applies, so a replayed log is checked again.
 
+use std::sync::Arc;
+
 use rt3_kit::terrain::HeightGrid;
 use rt3_kit::trees::Trees;
 
 use crate::orders::{BUILD_STEP_UNITS, MAX_TRACK_LENGTH, MIN_TRACK_LENGTH};
 use crate::pieces::Factors;
 use crate::prices::{afford, Funds, Shortfall};
+use crate::standing::{Carrier, Line as StandingLine, Piece, Railway};
 use crate::territory::{piece_middles, NoRights, Rights};
 
 /// A point in world units on the ground plane: `[x, z]`.
@@ -56,6 +59,10 @@ pub const EASY_GRADE: f64 = 0.02;
 /// Declared: a branch, or a path that closes a loop, may lie on track that is
 /// there for this many world units in all, near where it leaves it.
 pub const MOST_ON_TRACK: f64 = 100.0;
+
+/// Declared: a path that ends within this of another company's track ends on it: a bed's
+/// width.
+pub const BESIDE_OTHERS: f64 = 12.0;
 
 /// Where a provenance label comes from (design, *Provenance labels*).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -164,6 +171,8 @@ pub enum StationRefusal {
     OverlapsStation { slot: usize },
     /// A trackside station's building or track lies across built track.
     OverlapsTrack { path: usize },
+    /// The station's building or track lies across another company's track.
+    OverlapsOthersTrack { owner: String },
     /// A station on track names no point of a path, or one at its very end.
     /// The client core never drafts one; a log can hold one.
     NotOnTrack,
@@ -185,6 +194,7 @@ impl StationRefusal {
             StationRefusal::OverlapsBuilding { .. } => "StationOverlapsBuilding",
             StationRefusal::OverlapsStation { .. } => "StationOverlapsStation",
             StationRefusal::OverlapsTrack { .. } => "StationOverlapsTrack",
+            StationRefusal::OverlapsOthersTrack { .. } => "StationOverlapsOthersTrack",
             StationRefusal::NotOnTrack => "StationNotOnTrack",
             StationRefusal::TrackRaised => "StationTrackRaised",
             StationRefusal::NoRights(_) => "StationNoRights",
@@ -240,11 +250,7 @@ pub fn check_trackside_station(
     let across = |a: WorldPoint, b: WorldPoint| {
         segment_crosses_polygon(a, b, &polygon) || segments_intersect(a, b, track[0], track[2])
     };
-    match network
-        .paths()
-        .iter()
-        .position(|path| path.windows(2).any(|pair| across(pair[0], pair[1])))
-    {
+    match network.crossed_on_the_surface(across) {
         Some(path) => Err(StationRefusal::OverlapsTrack { path }),
         None => pay_station(world),
     }
@@ -306,7 +312,31 @@ fn check_site(
             });
         }
     }
-    Ok(())
+    let across = |a: WorldPoint, b: WorldPoint| {
+        let mut own = track.windows(2);
+        segment_crosses_polygon(a, b, &polygon)
+            || own.any(|pair| segments_intersect(a, b, pair[0], pair[1]))
+    };
+    match crossed_owner(world, across) {
+        Some(owner) => Err(StationRefusal::OverlapsOthersTrack { owner }),
+        None => Ok(()),
+    }
+}
+
+/// The other company whose track something lies across, by its stretches.
+pub(crate) fn crossed_owner(
+    world: &dyn TrackWorld,
+    across: impl Fn(WorldPoint, WorldPoint) -> bool,
+) -> Option<String> {
+    let crossed = |one: &&Railway| {
+        let mut legs = one.lines.iter().flat_map(StandingLine::surface);
+        legs.any(|[a, b]| across(a, b))
+    };
+    world
+        .others()
+        .iter()
+        .find(crossed)
+        .map(|one| one.name.clone())
 }
 
 /// A point a path end can snap to.
@@ -369,6 +399,10 @@ pub trait TrackWorld {
     /// Whether the company lacks the rights in some territory of the map.
     fn has_borders(&self) -> bool {
         false
+    }
+    /// The railways of other companies that stand on the map ([`crate::standing`]).
+    fn others(&self) -> &[Railway] {
+        &[]
     }
 }
 
@@ -448,6 +482,11 @@ pub enum Refusal {
     JoinMismatch {
         end: u8,
     },
+    /// The path ends on another company's track, or lies along it for `length` units.
+    OthersTrack {
+        owner: String,
+        length: f64,
+    },
     /// The company has no rights in a territory the path runs through.
     NoRights(NoRights),
     /// The company cannot pay for the path. Only in a game with costs.
@@ -470,6 +509,7 @@ impl Refusal {
             Refusal::LoopUnsupported => "LoopUnsupported",
             Refusal::OverTrack { .. } => "OverTrack",
             Refusal::OpenWater { .. } => "OpenWater",
+            Refusal::OthersTrack { .. } => "OthersTrack",
             Refusal::NoRights(_) => "NoRights",
             Refusal::JoinMismatch { .. } => "JoinMismatch",
             Refusal::TooExpensive(_) => "TooExpensive",
@@ -549,6 +589,16 @@ pub struct Network {
     /// Everything built, oldest first: what an undo builds again without the
     /// last.
     builds: Vec<Build>,
+    /// The railway that stood on the map as the game began: the first paths are its
+    /// lines. Nothing takes it away.
+    stood: Option<Arc<Stood>>,
+}
+
+/// A railway that stood as the game began, and the network it makes by itself.
+#[derive(Debug, PartialEq)]
+struct Stood {
+    lines: Arc<Vec<StandingLine>>,
+    alone: Network,
 }
 
 /// One thing built on the network.
@@ -617,22 +667,28 @@ pub fn check_station_on_track(
     at: WorldPoint,
     flipped: bool,
 ) -> Result<(WorldPoint, f64), StationRefusal> {
+    // Of a line that stood on the map the places off the ground are left out of those a
+    // station is offered.
+    let on_line = |points: &Vec<WorldPoint>| nearest_segment(points, at).1 <= CONTACT_TOLERANCE;
+    if network.standing_line(path).is_some()
+        && network.paths().get(path).is_some_and(on_line)
+        && network.is_raised(path, at, world)
+    {
+        return Err(StationRefusal::TrackRaised);
+    }
     let spot = network
         .spot_on(path, at)
         .filter(|spot| distance(spot.at, at) <= CONTACT_TOLERANCE)
         .ok_or(StationRefusal::NotOnTrack)?;
-    if crate::bridge::is_raised(&network.paths()[path], at, world) {
+    if network.is_raised(path, at, world) {
         return Err(StationRefusal::TrackRaised);
     }
     // The point as the order names it, whatever finding it again made of it.
     let (centre, heading) = station_on_track(&TrackSpot { at, ..spot }, flipped);
     check_site(world, centre, heading, &[at], &[])?;
     let polygon = station_polygon(centre, heading);
-    let crossed = network.paths().iter().position(|line| {
-        line.windows(2)
-            .any(|pair| segment_crosses_polygon(pair[0], pair[1], &polygon))
-    });
-    if let Some(path) = crossed {
+    let across = |a: WorldPoint, b: WorldPoint| segment_crosses_polygon(a, b, &polygon);
+    if let Some(path) = network.crossed_on_the_surface(across) {
         return Err(StationRefusal::OverlapsTrack { path });
     }
     pay_station(world)?;
@@ -640,12 +696,130 @@ pub fn check_station_on_track(
 }
 
 impl Network {
+    /// The network of a railway that stands as a game begins: a path for each line, and
+    /// the stations that stand on them, each with its line and its place there. Its lines
+    /// join where they meet, and the player's track can join their free ends and branch
+    /// off them. It is among no builds, so no undo reaches it.
+    pub fn standing(lines: Vec<StandingLine>, stations: &[(usize, usize, WorldPoint)]) -> Network {
+        let mut alone = Network {
+            commits: lines.len(),
+            ..Network::default()
+        };
+        for (path, line) in lines.iter().enumerate() {
+            let points = line.points().to_vec();
+            let last = points[points.len() - 1];
+            let closed = points[0] == last;
+            for (end, at) in [points[0], last].into_iter().enumerate() {
+                if line.onto[end].is_none() && !closed {
+                    alone.live_ends.push((at, path, end as u8));
+                }
+            }
+            let join = |onto: Option<usize>| onto.map(|path| Join::Branch { path });
+            alone.joins.push(line.onto.map(join));
+            alone.paths.push(points);
+        }
+        for &(station, path, at) in stations {
+            alone.give_point(path, at);
+            alone.stands.push(Stand { station, path, at });
+        }
+        let mut network = alone.clone();
+        network.stood = Some(Arc::new(Stood {
+            lines: Arc::new(lines),
+            alone,
+        }));
+        network
+    }
+
+    /// The network before anything was built on it.
+    fn as_it_stood(&self) -> Network {
+        match &self.stood {
+            Some(stood) => Network {
+                stood: Some(Arc::clone(stood)),
+                ..stood.alone.clone()
+            },
+            None => Network::default(),
+        }
+    }
+
+    /// The lines that stood as the game began: the first paths.
+    pub fn standing_lines(&self) -> Option<&Arc<Vec<StandingLine>>> {
+        self.stood.as_ref().map(|stood| &stood.lines)
+    }
+
+    /// The line a path is, if it stood as the game began.
+    pub fn standing_line(&self, path: usize) -> Option<&StandingLine> {
+        self.standing_lines()?.get(path)
+    }
+
+    /// Whether anything was built that an undo could take back.
+    pub fn has_builds(&self) -> bool {
+        !self.builds.is_empty()
+    }
+
+    /// What lies between each two points of a path that stood as the game began. A
+    /// station or a branch may have given it more points than it had.
+    pub fn standing_pieces(&self, path: usize) -> Option<Vec<Piece>> {
+        let line = self.standing_line(path)?;
+        let ends = crate::bridge::vertex_distances(&self.paths[path]);
+        let middles = ends.windows(2).map(|pair| (pair[0] + pair[1]) / 2.0);
+        Some(middles.map(|along| *line.piece_at(along)).collect())
+    }
+
+    /// Whether the track of a path is off the ground at `at`, a point of its line: on a
+    /// bridge, on a ramp or in a tunnel.
+    pub fn is_raised(&self, path: usize, at: WorldPoint, world: &dyn TrackWorld) -> bool {
+        match self.standing_line(path) {
+            Some(line) => !line.is_on_ground(self.along(path, at)),
+            None => crate::bridge::is_raised(&self.paths[path], at, world),
+        }
+    }
+
+    /// The stretches of a path off the ground, in its order.
+    pub fn raised(&self, path: usize, world: &dyn TrackWorld) -> Vec<crate::bridge::Raised> {
+        match self.standing_line(path) {
+            Some(line) => line.raised(),
+            None => crate::bridge::raised(&self.paths[path], world),
+        }
+    }
+
+    /// The first path that something lies across, by its stretches. One over a tunnel
+    /// does not.
+    pub(crate) fn crossed_on_the_surface(
+        &self,
+        across: impl Fn(WorldPoint, WorldPoint) -> bool,
+    ) -> Option<usize> {
+        let mut paths = 0..self.paths.len();
+        paths.find(|path| match self.standing_line(*path) {
+            Some(line) => line.surface().any(|[a, b]| across(a, b)),
+            None => {
+                let mut legs = self.paths[*path].windows(2);
+                legs.any(|leg| across(leg[0], leg[1]))
+            }
+        })
+    }
+
+    /// How far along a path the point of its line nearest to `at` is.
+    fn along(&self, path: usize, at: WorldPoint) -> f64 {
+        let points = &self.paths[path];
+        let (segment, _) = nearest_segment(points, at);
+        let on = nearest_on_segment(at, points[segment], points[segment + 1]);
+        path_length(&points[..=segment]) + distance(points[segment], on)
+    }
+
+    /// Which segments of a path lie on the ground, for one that stood as the game began;
+    /// `None` where every one may do.
+    fn on_the_ground(&self, path: usize) -> Option<Vec<bool>> {
+        let pieces = self.standing_pieces(path)?;
+        let ground = |piece: &Piece| piece.carrier == Carrier::Ground;
+        Some(pieces.iter().map(ground).collect())
+    }
+
     /// The network without the last thing built, equal to the network before
     /// it: everything else is recorded again in order. `None` without a
     /// build.
     pub fn without_last(&self) -> Option<Network> {
         let (_, kept) = self.builds.split_last()?;
-        let mut network = Network::default();
+        let mut network = self.as_it_stood();
         for build in kept {
             match build {
                 Build::Path(path) => network.record(path),
@@ -736,11 +910,21 @@ impl Network {
         near: WorldPoint,
     ) -> Option<(WorldPoint, Join)> {
         let (at, path, segment) = paths
-            .map(|path| {
+            .filter_map(|path| {
                 let points = &self.paths[path];
-                let (segment, _) = nearest_segment(points, near);
+                let segment = match self.on_the_ground(path) {
+                    None => nearest_segment(points, near).0,
+                    Some(ground) => {
+                        let far = |segment: &usize| {
+                            let (a, b) = (points[*segment], points[segment + 1]);
+                            distance(near, nearest_on_segment(near, a, b))
+                        };
+                        let able = (0..ground.len()).filter(|segment| ground[*segment]);
+                        able.min_by(|a, b| far(a).total_cmp(&far(b)))?
+                    }
+                };
                 let at = nearest_on_segment(near, points[segment], points[segment + 1]);
-                (at, path, segment)
+                Some((at, path, segment))
             })
             .min_by(|a, b| distance(a.0, near).total_cmp(&distance(b.0, near)))?;
         self.branch_at(Contact::Path { path, segment }, at)
@@ -796,16 +980,18 @@ impl Network {
         if self.station_of(path).is_some() || length < 2.0 * STAND_FROM_END {
             return None;
         }
+        let ground = self.on_the_ground(path);
         let mut walked = 0.0;
         let mut nearest: Option<(f64, TrackSpot)> = None;
-        for pair in points.windows(2) {
+        for (segment, pair) in points.windows(2).enumerate() {
             let (a, b) = (pair[0], pair[1]);
             let span = distance(a, b);
             // What of this segment is clear of the path's ends.
             let low = (STAND_FROM_END - walked).max(0.0);
             let high = (length - STAND_FROM_END - walked).min(span);
             walked += span;
-            if span == 0.0 || low > high {
+            let raised = ground.as_ref().is_some_and(|ground| !ground[segment]);
+            if span == 0.0 || low > high || raised {
                 continue;
             }
             let along = [(b[0] - a[0]) / span, (b[1] - a[1]) / span];
@@ -1151,6 +1337,7 @@ impl Network {
             crate::bridge::check(points, world)?;
         }
         geometry?;
+        self.check_others(points, ends, world)?;
         self.check_leads(points, ends)?;
         let joined = |end: End| matches!(end, End::Join(_));
         // The first track of a railway has nothing to join.
@@ -1164,7 +1351,7 @@ impl Network {
             }
             // A branch leaves the line on the ground, not from a ramp.
             if let End::Join(Join::Branch { path }) = end {
-                if crate::bridge::is_raised(&self.paths[path], at, world) {
+                if self.is_raised(path, at, world) {
                     let (segment, _) = nearest_segment(&self.paths[path], at);
                     let contact = Contact::Path { path, segment };
                     return Err(Refusal::JunctionUnsupported { contact });
@@ -1190,6 +1377,54 @@ impl Network {
                 .map_err(Refusal::TooExpensive)?;
         }
         Ok(())
+    }
+
+    /// Another company's track is not joined and not built over: a path may cross it, as it
+    /// may cross the company's own, and neither end on it nor lie along it.
+    fn check_others(
+        &self,
+        points: &[WorldPoint],
+        ends: [End; 2],
+        world: &dyn TrackWorld,
+    ) -> Result<(), Refusal> {
+        use crate::session::others_track;
+        if world.others().is_empty() {
+            return Ok(());
+        }
+        let last = points[points.len() - 1];
+        for (end, at) in ends.into_iter().zip([points[0], last]) {
+            if matches!(end, End::Join(_)) {
+                continue;
+            }
+            if let Some(found) = others_track(world.others(), at, BESIDE_OTHERS) {
+                let owner = found.owner.name.clone();
+                return Err(Refusal::OthersTrack { owner, length: 0.0 });
+            }
+        }
+        let mut along: Vec<(&str, f64)> = Vec::new();
+        for pair in points.windows(2) {
+            let [a, b] = [pair[0], pair[1]];
+            let middle = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+            let on = [a, middle, b].map(|at| others_track(world.others(), at, 1.0));
+            if let [Some(one), Some(_), Some(_)] = on {
+                let name = one.owner.name.as_str();
+                let length = distance(a, b);
+                match along.iter_mut().find(|(owner, _)| *owner == name) {
+                    Some((_, sum)) => *sum += length,
+                    None => along.push((name, length)),
+                }
+            }
+        }
+        match along
+            .into_iter()
+            .find(|(_, length)| *length > MOST_ON_TRACK)
+        {
+            Some((owner, length)) => Err(Refusal::OthersTrack {
+                owner: owner.to_string(),
+                length,
+            }),
+            None => Ok(()),
+        }
     }
 
     /// Whether a path with these ends joins two places that hang together
@@ -1755,6 +1990,8 @@ pub struct SessionTrackWorld<'a> {
     /// The original's prices of track and the map's trees; `None` where track has
     /// one price a unit.
     pub pieces: Option<(Factors, &'a Trees)>,
+    /// The railways of other companies.
+    pub others: &'a [Railway],
 }
 
 /// Which cells of a map hold open water, by the original's own table
@@ -1908,6 +2145,9 @@ impl TrackWorld for SessionTrackWorld<'_> {
 
     fn has_borders(&self) -> bool {
         self.rights.is_some_and(|rights| !rights.everywhere())
+    }
+    fn others(&self) -> &[Railway] {
+        self.others
     }
 }
 
@@ -2104,6 +2344,7 @@ mod tests {
             funds: None,
             bridges: None,
             rights: None,
+            others: &[],
             pieces: None,
             terrain: &terrain,
             chain: &[],
@@ -2135,6 +2376,7 @@ mod tests {
                 funds: None,
                 bridges: None,
                 rights: None,
+                others: &[],
                 pieces: None,
                 terrain: &terrain,
                 chain: &[],

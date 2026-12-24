@@ -26,6 +26,7 @@ mod cargo;
 mod news;
 mod next;
 mod signs;
+mod standing;
 mod works;
 
 use std::cell::RefCell;
@@ -2152,10 +2153,19 @@ impl SessionHost {
             .unwrap_or_default();
         Railway {
             stations,
+            // Each line by itself: one that branches off begins at the branch.
             track: chains
                 .iter()
-                .map(|chain| chain.points.iter().map(|(_, at)| *at).collect())
+                .flat_map(|chain| {
+                    let place = |index: &usize| chain.points[*index].1;
+                    let lines = chain.lines.iter();
+                    lines.map(move |line| line.points.iter().map(place).collect())
+                })
                 .collect(),
+            others: session.railways().map_or_else(Vec::new, |all| {
+                let lines = all.others.iter().flat_map(|one| &one.lines);
+                lines.map(|line| line.points().to_vec()).collect()
+            }),
             several,
             trains: self.train_views(),
             owned: self.player_train(),
@@ -2935,7 +2945,7 @@ impl SessionHost {
     fn activity(&self) -> Activity {
         match self.core.tool() {
             Tool::Select => Activity {
-                note: self.industry_note(),
+                note: self.note_at_pointer(),
                 ..Activity::default()
             },
             Tool::Train => {

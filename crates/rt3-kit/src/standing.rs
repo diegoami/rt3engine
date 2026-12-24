@@ -1,0 +1,407 @@
+//! The railways that stand on a map as a game begins (`docs/evidence/standing-railways-v1.md`,
+//! #420): track, stations, trains and industry with the company that owns each.
+//!
+//! The merger of two companies names the word each kind of record keeps its owner in
+//! (`0x00427e20`): `+0x22e` of a piece of track, `+0x276` of a building, `+0x51` of a train.
+//! A station's owner is its building's.
+
+use crate::buildings;
+use crate::companies::{self, Finance};
+use crate::rail::{self, TrackState, TrainDestination};
+
+/// What a building's record keeps of who owns it, what was paid for it and the year it was
+/// put up.
+const OWNER_AT: usize = 0x276;
+const PAID_AT: usize = 0x27a;
+const BUILT_AT: usize = 0x3d5;
+/// The same of a train: its company, the year it was bought, and what it has left of
+/// oil, water and sand.
+const TRAIN_OWNER_AT: usize = 0x51;
+const BOUGHT_AT: usize = 0xd4;
+const OIL_AT: usize = 0xdc;
+const WATER_AT: usize = 0xe0;
+const SAND_AT: usize = 0xe4;
+
+/// Everything that stands on a map and belongs to somebody.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Standing {
+    /// The company the map has its player run. `None` where they found one.
+    pub player: Option<u32>,
+    pub companies: Vec<Owner>,
+    pub pieces: Vec<Piece>,
+    pub stations: Vec<Station>,
+    pub trains: Vec<Train>,
+    pub works: Vec<Works>,
+}
+
+/// A company of the map.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Owner {
+    pub id: u32,
+    pub name: String,
+    /// False once it was wound up. What it built still stands.
+    pub active: bool,
+}
+
+/// A piece of track.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Piece {
+    pub slot: u32,
+    /// The middles of its two edges in world `(x, z)`: of corners 0 and 1, and of 2 and 3.
+    pub ends: [[f64; 2]; 2],
+    /// The rails' height at each.
+    pub heights: [f64; 2],
+    pub state: TrackState,
+}
+
+/// A station, a service tower or a maintenance shed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Station {
+    pub slot: u32,
+    /// The slot of its building.
+    pub building: u32,
+    pub owner: u32,
+    pub name: String,
+    /// The type of its building.
+    pub kind: String,
+    pub at: [f64; 2],
+    /// The building's rotation about the vertical, in radians.
+    pub rotation: f64,
+    /// The piece of track its trains stop at.
+    pub piece: Option<u32>,
+    pub paid: f64,
+    pub built: i32,
+}
+
+/// A train.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Train {
+    pub owner: u32,
+    /// The catalogue ids of its vehicles, the locomotive first.
+    pub vehicles: Vec<String>,
+    pub stops: Vec<Stop>,
+    /// The stop it is bound for.
+    pub next: Option<usize>,
+    pub bought: i32,
+    /// What it has left, from 0 to 1.
+    pub water: f64,
+    pub sand: f64,
+    pub oil: f64,
+    /// Where its first vehicle is, in terrain cells.
+    pub at: Option<[f64; 2]>,
+}
+
+/// A stop of a train, and what it is told to take on there.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Stop {
+    /// `None` for a point of the track without a station.
+    pub station: Option<u32>,
+    pub most_cars: u8,
+    pub cargo: Choice,
+}
+
+/// The cargo a train takes on at a stop (`0x0041e260`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Choice {
+    Any,
+    Freight,
+    Express,
+    /// One cargo by its place in the catalogue, from 1.
+    One(i32),
+    /// A choice for each of the eight cars.
+    ByCar,
+}
+
+/// A building that belongs to a company and is no station.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Works {
+    pub owner: u32,
+    pub kind: String,
+    pub at: [f64; 2],
+    pub paid: f64,
+}
+
+fn word(data: &[u8], at: usize) -> Option<i32> {
+    Some(i32::from_le_bytes(data.get(at..at + 4)?.try_into().ok()?))
+}
+
+fn float(data: &[u8], at: usize) -> Option<f64> {
+    let value = f32::from_le_bytes(data.get(at..at + 4)?.try_into().ok()?);
+    value.is_finite().then_some(f64::from(value))
+}
+
+fn text(bytes: &[u8]) -> String {
+    let used = bytes.split(|byte| *byte == 0).next().unwrap_or_default();
+    String::from_utf8_lossy(used).into_owned()
+}
+
+/// Reads what stands on a map. `None` where a part of it does not read: a railway is taken
+/// whole or not at all.
+pub fn read(bytes: &[u8]) -> Option<Standing> {
+    let companies = companies::read(bytes)?
+        .records
+        .iter()
+        .map(|record| {
+            let finance = Finance::read(record)?;
+            Some(Owner {
+                id: finance.id,
+                name: companies::name(record).unwrap_or_default().to_string(),
+                active: finance.active,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let player = crate::money::read(bytes)
+        .and_then(|start| start.company)
+        .map(|(finance, _)| finance.id);
+    let track = rail::track(bytes)?;
+    let pieces = track.records.iter().map(piece).collect::<Option<_>>()?;
+
+    let standing = buildings::read(bytes)?;
+    let markers = buildings::read_markers(bytes, &standing)?;
+    let mut is_station = vec![false; standing.records.len()];
+    let mut stations = Vec::new();
+    for record in &rail::stations(bytes)?.records {
+        let links = rail::station_links(record)?;
+        let index = markers
+            .iter()
+            .position(|marker| marker.slot == links.building_slot as usize)?;
+        is_station[index] = true;
+        let (building, marker) = (&standing.records[index].data, &markers[index]);
+        stations.push(Station {
+            slot: links.station_slot,
+            building: links.building_slot,
+            owner: u32::try_from(word(building, OWNER_AT)?).unwrap_or(0),
+            name: rail::station_name(record).map_or_else(String::new, |n| text(n.name_bytes)),
+            kind: text(marker.fields[0]),
+            at: [marker.position[0], marker.position[2]].map(f64::from),
+            rotation: f64::from(marker.rotation[1]),
+            piece: links.track_slot,
+            paid: float(building, PAID_AT)?,
+            built: word(building, BUILT_AT)?,
+        });
+    }
+    let mut works = Vec::new();
+    for (index, (record, marker)) in standing.records.iter().zip(&markers).enumerate() {
+        let owner = u32::try_from(word(&record.data, OWNER_AT)?).unwrap_or(0);
+        if owner == 0 || is_station[index] {
+            continue;
+        }
+        works.push(Works {
+            owner,
+            kind: text(marker.fields[0]),
+            at: [marker.position[0], marker.position[2]].map(f64::from),
+            paid: float(&record.data, PAID_AT)?,
+        });
+    }
+    Some(Standing {
+        player,
+        companies,
+        pieces,
+        stations,
+        trains: trains(bytes)?,
+        works,
+    })
+}
+
+fn piece(record: &crate::sparse::SparseBlobRecord) -> Option<Piece> {
+    let print = rail::track_footprint(record)?;
+    let state = rail::track_state(record)?;
+    let corners = print.corners.map(|corner| corner.map(f64::from));
+    let middle = |a: usize, b: usize| {
+        [
+            (corners[a][0] + corners[b][0]) / 2.0,
+            (corners[a][2] + corners[b][2]) / 2.0,
+        ]
+    };
+    Some(Piece {
+        slot: u32::try_from(record.slot).ok()?,
+        ends: [middle(0, 1), middle(2, 3)],
+        heights: state.rail_height.map(f64::from),
+        state,
+    })
+}
+
+fn trains(bytes: &[u8]) -> Option<Vec<Train>> {
+    let collection = rail::trains(bytes)?;
+    let cars = rail::cars(bytes)?;
+    let routes = rail::train_routes(&collection)?;
+    let settings = rail::train_stop_settings(&collection)?;
+    let consists = rail::train_consists(&collection, &cars)?;
+    let mut trains = Vec::new();
+    for (index, record) in collection.records.iter().enumerate() {
+        let data = record.data.as_slice();
+        let stops = routes[index].destinations.iter().zip(&settings[index]);
+        trains.push(Train {
+            owner: u32::try_from(word(data, TRAIN_OWNER_AT)?).unwrap_or(0),
+            vehicles: consists[index]
+                .iter()
+                .map(|vehicle| text(vehicle.type_id))
+                .collect(),
+            stops: stops
+                .map(|(stop, (most, cargo))| Stop {
+                    station: match stop {
+                        TrainDestination::Station(slot) => Some(u32::from(*slot)),
+                        TrainDestination::Track(_) => None,
+                    },
+                    most_cars: *most,
+                    cargo: *cargo,
+                })
+                .collect(),
+            next: routes[index].current_destination,
+            bought: word(data, BOUGHT_AT)?,
+            water: float(data, WATER_AT)?,
+            sand: float(data, SAND_AT)?,
+            oil: float(data, OIL_AT)?,
+            at: rail::lead_car_position(record, &cars).map(|at| at.map(f64::from)),
+        });
+    }
+    Some(trains)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rail::{TrackLayout, TrackStructure};
+    use std::collections::BTreeMap;
+
+    /// What stands on the shipped maps, by map: the player's company, and for each company
+    /// its pieces, stations with towers and sheds, and trains.
+    #[test]
+    fn the_shipped_maps_say_what_stands_on_them() {
+        let Ok(home) = std::env::var("RT3_HOME") else {
+            eprintln!("RT3_HOME unset; skipping the railways of the maps");
+            return;
+        };
+        type Row = (u32, usize, usize, usize);
+        let known: BTreeMap<&str, (Option<u32>, Vec<Row>)> = BTreeMap::from([
+            ("Dutchlantis", (None, vec![(2, 22, 0, 0), (3, 28, 0, 0)])),
+            (
+                "East Coast, USA",
+                (None, vec![(1, 312, 4, 2), (2, 243, 4, 2)]),
+            ),
+            ("Eastern Canada", (Some(1), vec![(1, 36, 1, 0)])),
+            ("Greenland Growing", (Some(1), vec![(1, 5_626, 54, 1)])),
+            (
+                "Japan Trembles",
+                (Some(2), vec![(1, 237, 6, 2), (2, 1_296, 17, 2)]),
+            ),
+            ("Poland", (Some(1), vec![(1, 1_666, 14, 3)])),
+            ("Rhodes Unfinished", (Some(1), vec![(1, 75, 1, 0)])),
+            (
+                "Southern Pacific",
+                (
+                    Some(1),
+                    vec![
+                        (1, 5, 1, 0),
+                        (2, 640, 11, 0),
+                        (3, 431, 7, 0),
+                        (4, 223, 6, 0),
+                        (5, 411, 7, 0),
+                        (6, 345, 6, 0),
+                    ],
+                ),
+            ),
+            (
+                "War Effort",
+                (Some(3), vec![(3, 6_269, 63, 2), (4, 0, 0, 3)]),
+            ),
+        ]);
+        let mut seen = 0;
+        for entry in std::fs::read_dir(std::path::Path::new(&home).join("maps")).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().and_then(|e| e.to_str()) != Some("gmp") {
+                continue;
+            }
+            let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+            let standing = read(&std::fs::read(&path).unwrap()).expect("it reads");
+            assert!(standing.works.is_empty(), "{name}: nobody owns industry");
+            let rows: Vec<Row> = standing
+                .companies
+                .iter()
+                .map(|one| {
+                    let own = |owner: u32| owner == one.id;
+                    let pieces = standing.pieces.iter();
+                    (
+                        one.id,
+                        pieces.filter(|p| own(p.state.owner.into())).count(),
+                        standing.stations.iter().filter(|s| own(s.owner)).count(),
+                        standing.trains.iter().filter(|t| own(t.owner)).count(),
+                    )
+                })
+                .filter(|row| (row.1, row.2, row.3) != (0, 0, 0))
+                .collect();
+            match known.get(name.as_str()) {
+                Some((player, expected)) => {
+                    assert_eq!((&standing.player, &rows), (player, expected), "{name}");
+                    seen += 1;
+                }
+                None => assert!(rows.is_empty(), "{name}: {rows:?}"),
+            }
+        }
+        assert_eq!(seen, known.len());
+    }
+
+    /// Every link of every piece leads to one that shares its edge, within half a unit.
+    #[test]
+    fn linked_pieces_share_an_edge() {
+        let Ok(home) = std::env::var("RT3_HOME") else {
+            eprintln!("RT3_HOME unset; skipping the joints of the maps' track");
+            return;
+        };
+        for map in [
+            "Japan Trembles",
+            "Poland",
+            "War Effort",
+            "Greenland Growing",
+        ] {
+            let path = std::path::Path::new(&home).join(format!("maps/{map}.gmp"));
+            let standing = read(&std::fs::read(path).unwrap()).unwrap();
+            let by_slot: BTreeMap<u32, &Piece> =
+                standing.pieces.iter().map(|p| (p.slot, p)).collect();
+            let mut worst: f64 = 0.0;
+            for piece in &standing.pieces {
+                let links = piece.state.neighbors.iter().chain([&piece.state.branch]);
+                for other in links.flatten() {
+                    let other = by_slot[other];
+                    let apart = piece.ends.iter().flat_map(|a| {
+                        let far = |b: &[f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
+                        other.ends.iter().map(far).collect::<Vec<_>>()
+                    });
+                    worst = worst.max(apart.fold(f64::INFINITY, f64::min));
+                }
+            }
+            assert!(worst < 0.5, "{map}: {worst}");
+        }
+    }
+
+    #[test]
+    fn japans_player_takes_over_a_railway_of_every_kind() {
+        let Ok(home) = std::env::var("RT3_HOME") else {
+            eprintln!("RT3_HOME unset; skipping Japan's railway");
+            return;
+        };
+        let path = std::path::Path::new(&home).join("maps/Japan Trembles.gmp");
+        let standing = read(&std::fs::read(path).unwrap()).unwrap();
+        let own: Vec<&Piece> = standing
+            .pieces
+            .iter()
+            .filter(|piece| piece.state.owner == 2)
+            .collect();
+        assert!(own.iter().all(|piece| piece.state.electric));
+        let double = |piece: &&&Piece| piece.state.layout == TrackLayout::Double;
+        assert_eq!(own.iter().filter(double).count(), 138);
+        let tunnels = own
+            .iter()
+            .filter(|piece| matches!(piece.state.structure, TrackStructure::Tunnel { .. }));
+        assert_eq!(tunnels.count(), 155);
+        let trains: Vec<&Train> = standing.trains.iter().filter(|t| t.owner == 2).collect();
+        assert_eq!(trains[0].vehicles, ["EF66L"]);
+        let stops: Vec<Option<u32>> = trains[0].stops.iter().map(|stop| stop.station).collect();
+        assert_eq!(stops, [Some(8), Some(11)]);
+        assert_eq!(trains[0].stops[0].most_cars, 4);
+        assert_eq!(trains[0].stops[0].cargo, Choice::Any);
+        let tokyo = standing.stations.iter().find(|one| one.slot == 8).unwrap();
+        assert_eq!((tokyo.name.as_str(), tokyo.paid), ("Tokyo", 200_000.0));
+        assert_eq!(tokyo.kind, "KyotoStationLrg");
+    }
+}

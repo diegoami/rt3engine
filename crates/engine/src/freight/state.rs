@@ -104,9 +104,14 @@ impl Freight {
         }
         self.write_outside(&mut out);
         for stop in &self.stops.list {
+            // A larger one than all that are built says so.
+            let size = match stop.size {
+                0 => String::new(),
+                size => format!("-{size}"),
+            };
             let _ = write!(
                 out,
-                "station {} {:016x} {:016x}",
+                "station{size} {} {:016x} {:016x}",
                 stop.id,
                 stop.x.to_bits(),
                 stop.z.to_bits()
@@ -279,10 +284,15 @@ impl Freight {
                     let works = works.ok_or_else(|| parts.wrong("another building"))?;
                     (works.owned, works.books) = (owned, books);
                 }
-                "station" => {
+                what @ ("station" | "station-1" | "station-2") => {
+                    let size = match what {
+                        "station-2" => 2,
+                        "station-1" => 1,
+                        _ => 0,
+                    };
                     let id = parts.number()?;
                     let (x, z) = (f64::from_bits(parts.bits()?), f64::from_bits(parts.bits()?));
-                    freight.open_stop(id, x, z)?;
+                    freight.open_stop_of(id, [x, z], size)?;
                     let stop = freight.stops.list.last_mut().expect("just opened");
                     for entry in parts.fields.by_ref() {
                         let mut parts = Parts {

@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use engine::session::{Said, SessionOrder};
 
+use super::standing::takeover;
 use super::{ActionError, SessionHost};
 use crate::news::{self, Card, News};
 
@@ -29,7 +30,8 @@ impl SessionHost {
         let asks = usize::from(session.asked().is_some());
         self.written.read = match fresh {
             true => 0,
-            false => session.news().len() - asks,
+            // What was said as the game began is one more.
+            false => session.news().len() + usize::from(session.railways().is_some()) - asks,
         };
     }
 
@@ -40,13 +42,19 @@ impl SessionHost {
             return News::default();
         }
         let skin = self.skin.as_deref();
+        // The railway the game begins with is told before what the map says.
+        let first = usize::from(session.railways().is_some());
+        if first > self.written.cards.borrow().len() {
+            let mut cards = self.written.cards.borrow_mut();
+            Rc::make_mut(&mut cards).extend(takeover(session));
+        }
         let (now, mut before) = (session.news(), self.written.said.borrow_mut());
         if now != before.as_slice() {
             let same = now.iter().zip(before.iter());
             let same = same.take_while(|(now, before)| now == before).count();
             let mut cards = self.written.cards.borrow_mut();
             let all = Rc::make_mut(&mut cards);
-            all.truncate(same);
+            all.truncate(first + same);
             all.extend(
                 now[same..]
                     .iter()

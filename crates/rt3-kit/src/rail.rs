@@ -197,6 +197,37 @@ pub fn train_routes(collection: &FixedBlobCollection) -> Option<Vec<TrainRoute>>
     trailer.is_empty().then_some(routes)
 }
 
+/// What a train is told to take on at each of its stops, in the order of [`train_routes`]:
+/// the most cars, and which cargo. An entry holds eight choices for single cars at `+0x01`,
+/// used where bit 6 of `+0x28` is set, the least and the most cars at `+0x22` and `+0x23`,
+/// and the one choice for all of them at `+0x24` (`0x004ac6d0`).
+pub fn train_stop_settings(
+    collection: &FixedBlobCollection,
+) -> Option<Vec<Vec<(u8, crate::standing::Choice)>>> {
+    use crate::standing::Choice;
+    let mut trailer = collection.trailer.as_slice();
+    let mut trains = Vec::with_capacity(collection.records.len());
+    for record in &collection.records {
+        let count = usize::try_from(slot_word(&record.data, 4)?).ok()?;
+        let bytes = count.checked_mul(TRAIN_DESTINATION_BYTES)?;
+        let entries = trailer.get(4..4 + bytes)?;
+        trailer = trailer.get(8 + bytes..)?;
+        let stops = entries.as_chunks::<TRAIN_DESTINATION_BYTES>().0;
+        let stop = |entry: &[u8; TRAIN_DESTINATION_BYTES]| {
+            let cargo = match slot_word(entry, 0x24)? as i32 {
+                _ if entry[0x28] & 0x40 != 0 => Choice::ByCar,
+                900 => Choice::Any,
+                0x385 => Choice::Freight,
+                0x386 => Choice::Express,
+                one => Choice::One(one),
+            };
+            Some((entry[0x23], cargo))
+        };
+        trains.push(stops.iter().map(stop).collect::<Option<_>>()?);
+    }
+    Some(trains)
+}
+
 /// Run state recorded in the train record.
 ///
 /// The anchor and speed-limit position are in terrain cells. The current

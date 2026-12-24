@@ -24,6 +24,7 @@ fn game(bars: Bars) -> Session {
         upkeep: 6_000.0,
     };
     let opening = Opening {
+        railway: false,
         cash: 100_000,
         company: None,
         bars,

@@ -555,3 +555,109 @@ fn the_fraction_applies_to_the_head_leg_only() {
     });
     assert_eq!(head, fixed_point([55.0, 100.0]));
 }
+
+/// Another company's railway (#420): what lies on the ground is among the saved pieces,
+/// each sharing an edge with the next to the bit, and what does not is a path numbered
+/// apart from the player's.
+#[test]
+fn anothers_railway_is_told_from_the_players() {
+    use engine::bridge::BridgeKind;
+    use engine::freight::{Cargo, Freight, FreightMap, Ground, Land};
+    use engine::standing::{Carrier, Layout, Line, Piece, Railway, Railways};
+    let world = World {
+        map_name: "standing".to_string(),
+        terrain: HeightGrid {
+            offset: 0,
+            rows: 20,
+            cols: 20,
+            heights: vec![10.0; 400],
+            nan_cells: 0,
+            zero_cells: 0,
+        },
+        city_records: 0,
+        building_records: 0,
+        cargo: Vec::new(),
+    };
+    let line = |z: f64| {
+        let tunnel = Piece::of(Carrier::Built(BridgeKind::Tunnel), Layout::Double, false);
+        let pieces = vec![
+            Piece::plain(),
+            Piece::plain(),
+            tunnel,
+            tunnel,
+            Piece::plain(),
+        ];
+        let points = (0..=5).map(|index| [300.0 + 40.0 * f64::from(index), z]);
+        Line::new(points.collect(), vec![14.5; 6], pieces, [None, None]).expect("a line")
+    };
+    let railway = |company, z| Railway {
+        company,
+        name: format!("Company {company}"),
+        lines: vec![line(z)],
+        ..Railway::default()
+    };
+    let rules = SessionRules {
+        ticks_per_month: 28,
+        months: 12,
+        seed: 0,
+        company: CompanyRules::default(),
+        policy: CompetitorPolicy::default(),
+    };
+    let land = Land {
+        cols: 20,
+        rows: 20,
+        heights: vec![10.0; 400],
+        classes: vec![0; 400],
+    };
+    let mail = Cargo {
+        name: "Mail".to_string(),
+        price: 80_000.0,
+        factor: 0.1,
+        from_year: 1800,
+        offered: true,
+        express: true,
+    };
+    let map = FreightMap {
+        ground: Ground::new(&land).expect("ground"),
+        cargo: vec![mail],
+        kinds: Vec::new(),
+        buildings: Vec::new(),
+        start_year: 1900,
+        economy: 2,
+        opening: Vec::new(),
+    };
+    let cells = map.ground.cells();
+    let opening = engine::carriage::Opening {
+        freight: Freight::new(map, 1, 1).expect("freight"),
+        owners: vec![1; cells],
+        regions: Default::default(),
+        speeds: Default::default(),
+        looks: Default::default(),
+        names: Default::default(),
+    };
+    let session = Session::from_map(world, 1900, rules)
+        .and_then(|session| session.with_freight(opening))
+        .and_then(|session| session.with_trains())
+        .and_then(|session| {
+            session.with_railways(Railways {
+                own: Some(railway(1, 400.0)),
+                others: vec![railway(2, 700.0)],
+                ..Railways::default()
+            })
+        })
+        .expect("two railways");
+    let input = scene_input(&session, &SavedTrack::new(Vec::new()));
+    assert_eq!(input.saved_track.len(), 3);
+    let [first, second] = [&input.saved_track[0], &input.saved_track[1]];
+    assert_eq!(
+        [first.corners[3], first.corners[2]],
+        [second.corners[0], second.corners[1]]
+    );
+    let (others, own): (Vec<_>, Vec<_>) =
+        (input.player_track.iter()).partition(|path| path.path >= scene::OTHERS_TRACK);
+    assert_eq!((others.len(), own.len()), (1, 1));
+    assert_eq!(others[0].points[0], [380.0, 700.0]);
+    assert_eq!(others[0].raised[0].bridge, Some(BridgeKind::Tunnel));
+    assert_eq!(own[0].points, line(400.0).points());
+    assert_eq!(own[0].raised[0].bridge, Some(BridgeKind::Tunnel));
+}

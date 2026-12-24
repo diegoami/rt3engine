@@ -297,11 +297,21 @@ impl Market {
     }
 
     /// What is for sale at a date, the newest first, as the original lists it.
-    /// Electric ones are left out: there is no electric track yet.
+    /// Electric ones are left out, for a company without electric track.
     pub fn on_sale(&self, year: u32, month: u8, effects: &Effects) -> Vec<Offer> {
+        self.on_sale_to(false, (year, month), effects)
+    }
+
+    /// The same to a company whose track is `wired` somewhere, or not.
+    pub fn on_sale_to(
+        &self,
+        wired: bool,
+        (year, month): (u32, u8),
+        effects: &Effects,
+    ) -> Vec<Offer> {
         let models = self.models.iter();
         let mut found: Vec<&Model> = models
-            .filter(|model| model.power != Power::Electric)
+            .filter(|model| wired || model.power != Power::Electric)
             .filter(|model| self.sells(model, year, month, effects))
             .collect();
         if found.is_empty() {
@@ -321,7 +331,7 @@ impl Market {
         named.map(|model| kind(model.power))
     }
 
-    /// Whether a type is electric, which no track here can feed.
+    /// Whether a type is electric: it runs on electric track alone.
     pub fn is_electric(&self, name: &str) -> bool {
         let named = self.models.iter().find(|model| model.name == name);
         named.is_some_and(|model| model.power == Power::Electric)
