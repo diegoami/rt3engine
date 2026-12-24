@@ -6,10 +6,16 @@ prior conversation: read [`artifacts.md`](artifacts.md) and
 toolchain. Nothing here contains original-game bytes, credentials or
 machine-specific private paths.
 
-**Main at handover:** `1b65c22b174efcd621bbc651ec64ce34fca21004` (PR #473
-merged, closing #451). This infrastructure PR adds the missing private
-artifacts and the cloud restore selectors described below; it changes no
-gameplay, rendering, simulation or format behavior.
+**Main at handover:** `8a4e3846b4f93b1a0fd3b9fe6fa2e211164aacaa` (PR #475).
+Work now runs as parallel cloud sessions: the rules, the briefs and who does
+what are in [`tracks/`](tracks/README.md).
+
+**Checked in a cloud container on 2026-12-24**, from an empty cache: the
+three installations, the saves, the research parts and the OpenRT3 pin
+restored and identified; `make fmt`, `make clippy`, `make evidence-check`
+(no check skipped) and every test of the workspace with all fixtures set:
+1,386 passed, 0 failed, 3 ignored, in 134 test programs built with
+`opt-level` 2, debug assertions and overflow checks on.
 
 ## Recently completed work
 
@@ -88,8 +94,11 @@ gameplay, rendering, simulation or format behavior.
   cannot pass until the 1.06 fixture gaps are filled.
 - **#437–#445 (F2–F6)** — require original-game execution and/or private
   matches (British Isles quiet start, populated save, rival-enabled start,
-  ledgers). They run on the owner's reference Windows/WSL host under the
-  capture lock, not in a headless cloud container with no graphics/Wine.
+  ledgers). They follow each other as the issues say; #437 is first. They no
+  longer need the owner's host for want of Wine: in a cloud container the
+  original has been started and has saved a game
+  ([`environment.md`](environment.md), *The original in a cloud container*,
+  which says how the run must be called).
 - **#135, #137, #139–#143, #145** (RE gaps) — static/Ghidra parts can
   continue; experiments needing the running original need the owner's host
   or a supplied fixture.
@@ -158,9 +167,10 @@ bash tools/cloud-setup.sh evidence            # large; or a subpath e.g. evidenc
 # Everything in artifacts.json plus the pinned OpenRT3 reference (large)
 bash tools/cloud-setup.sh all
 
-. .cache/env.sh                               # in a plain shell; cloud sessions load it automatically
+. .cache/env.sh                               # in every command of a tool's shell: without it the install-backed checks skip
 python3 tools/artifacts.py verify             # markers, required files and profiles
 python3 tools/artifacts.py verify-profiles    # content fingerprints + RT3.exe digests
+python3 tools/artifacts.py verify-drive       # cached folders and Drive's archives, by checksum
 ```
 
 Rclone must have the `rt3drive` remote, or the `RCLONE_CONFIG_RT3DRIVE_*`
@@ -179,21 +189,23 @@ make evidence-check          # regenerates/compares every install-backed and res
 make baseline-check          # optional, minutes long; frozen 1.05 profile baseline
 ```
 
-`make test` runs `cargo test --workspace`, which builds the workspace; budget
-a few minutes on a fresh cloud checkout. Tests needing a GUI, Wine, capture
+`make test` runs `cargo test --workspace`. With the fixtures set, the
+play-throughs take very long in a debug build; the same tests, assertions
+and overflow checks included, finish in minutes with
+`CARGO_PROFILE_DEV_OPT_LEVEL=2 CARGO_PROFILE_TEST_OPT_LEVEL=2` (the build
+itself took under six minutes on four cores, and its folder 19 GB). Tests needing a GUI, Wine, capture
 lock or native Windows are not claimed by the headless run.
 
 ## Known environment limitations
 
-- A cloud container usually has **no display, GPU, Wine, Xvfb, xdotool, xwd or
-  ImageMagick**. Restoring `wine-rt3.tar.gz` restores the prefix's files only;
-  it does not prove that the original game boots or renders there. Packages
-  and requirements are in `docs/environment.md`; never claim a boot from
-  files alone.
+- A cloud container starts **without Wine, xdotool or xwd** and has no GPU.
+  Restoring `wine-rt3.tar.gz` restores the prefix's files only and proves no
+  boot. The packages to add, and what was measured with them, are in
+  [`environment.md`](environment.md), *The original in a cloud container*.
 - The oracle uses the capture lock (`tools/oracle/capture_lock.py`) and needs
   a host with Wine 9/10, Xvfb/GLX and a software or hardware Vulkan/GL stack.
   The owner's WSL host boots all three profiles with Wine's built-in D3D8 on
-  llvmpipe and no DLL override; that is host-specific, not a cloud guarantee.
+  llvmpipe and no DLL override.
 - Ghidra 12.2 needs JDK 25 (`openjdk-25-jdk-headless`); the project copies
   are read-only and `tools/ghidra/headless.sh` accounts for the leading-dot
   path and project owner quirks.
@@ -204,22 +216,9 @@ lock or native Windows are not claimed by the headless run.
 - OpenRT3 has no licence file; use only as a read-only lead source as
   `docs/evidence/executable-identity-v1.md` states.
 
-## Recommended parallel workstreams
+## Parallel workstreams
 
-1. **Compatibility data and CLI** — #453 (CP2 catalogues) then #456/#457
-   (CP5 identity, CP6 CLI) against the restored three roots; this is the
-   critical path to #459.
-2. **Native play profile plumbing** — #458 (CP7) using synthetic and restored
-   roots, keeping saves/preferences isolated per profile; coordinate with
-   #306/#349 owners.
-3. **Fidelity scoreboard and inventory decision** — #436 (F1) plus #463,
-   reading the committed register/cases; no original run needed.
-4. **Owner-fixture dependent** — #454/#455/#459 and the #449 bounded play
-   comparison: the 1.06 controlled starts exist since 2026-12-24 (the owner
-   authorized making them through the research launcher), so #454 can begin
-   on them. The further fixtures — played, rival-enabled, >100-locomotive —
-   still need original runs on the owner's host: use the capture lock and
-   keep them private under `saves/`.
-5. **Original-machine fidelity runs** — #437–#445 and native Windows work
-   stay on the owner's reference host; keep one session at a time on shared
-   simulation rules (#450 direction).
+The division of work, the order across tracks and the state of each session
+are in [`tracks/STATUS.md`](tracks/STATUS.md). #459 and the further fixtures —
+played 1.06 saves, rival-enabled, >100-locomotive — are in no track yet.
+#349 needs native Windows.

@@ -93,6 +93,8 @@
   "required": {
     "saves": [
       "saves/rt3engine-bi-18290101-202.json",
+      "saves/rt3c-bi-1829-106.gms",
+      "saves/rt3c-bi-1829-106-full.gms",
       "saves/acceptance/m9-c6-2026-12-15-01/session.json",
       "saves/acceptance/m10-c9-automated-2026-12-23-02/SHA256SUMS.txt"
     ],
@@ -115,7 +117,8 @@
       "research/analysis-2026-12-24/functions-105.txt",
       "research/analysis-2026-12-24/patch.starts.fn",
       "research/analysis-2026-12-24/patch.ends.fn",
-      "research/research-runs-2026-12-24/SHA256SUMS"
+      "research/research-runs-2026-12-24/SHA256SUMS",
+      "research/start-saves-2026-12-24/SHA256SUMS"
     ],
     "wine-rt3.tar.gz": [
       "wine-rt3/system.reg"

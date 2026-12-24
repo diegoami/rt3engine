@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """Synthetic tests for tools/artifacts.py and artifacts.json (cloud restore).
 
-No rclone, Drive, game file or installation is touched. Checks the manifest's
+No Drive, game file or installation is touched (rclone is a stand-in). Checks the manifest's
 internal consistency, selector expansion/dedupe, marker invalidation when the
 manifest changes, required-file validation, archive corruption diagnostics,
 env filtering and profile identity verification (including the wrong-profile
 message) on made-up roots.
 """
+import contextlib
 import hashlib
 import importlib.util
+import io
 import json
+import os
 import subprocess
 import sys
 import tarfile
@@ -169,6 +172,77 @@ def corrupt_archive_checks():
             check([m.name for m in tar.getmembers()] == ["payload.txt"], "test tar is readable")
 
 
+STAND_IN_RCLONE = """#!/usr/bin/env bash
+# A stand-in for rclone over a local folder: `copy --immutable`, `check` and `hashsum`.
+case "$1" in
+  copy)
+    src="${@: -2:1}"; dst="${@: -1}"
+    (cd "$src" && find . -type f) | while read -r f; do
+      if [ -e "$dst/$f" ]; then cmp -s "$src/$f" "$dst/$f" || echo "$f" >> "$dst.differs"
+      else mkdir -p "$(dirname "$dst/$f")"; cp "$src/$f" "$dst/$f"; fi
+    done
+    if [ -e "$dst.differs" ]; then rm "$dst.differs"; echo "ERROR : immutable file modified" >&2; exit 1; fi ;;
+  check)
+    src="${@: -2:1}"; dst="${@: -1}"
+    (cd "$src" && find . -type f) | while read -r f; do cmp -s "$src/$f" "$dst/$f" || echo x; done | grep -q x &&
+      { echo "ERROR : needed.gms: sizes differ" >&2; exit 1; }
+    exit 0 ;;
+  hashsum) sha256sum "${@: -1}" ;;
+  listremotes) exit 0 ;;
+  version) echo "rclone v0"; sleep 0.3; echo "- os/version"; echo "- os/kernel" ;;
+esac
+"""
+
+
+def folder_part_checks():
+    """A folder part is compared with Drive although its marker is valid."""
+    with tempfile.TemporaryDirectory() as where:
+        exe = Path(where) / "rclone"
+        exe.write_text(STAND_IN_RCLONE)
+        exe.chmod(0o755)
+        drive, local = Path(where) / "drive", Path(where) / "cache"
+        (drive / "saves").mkdir(parents=True)
+        (drive / "saves" / "needed.gms").write_bytes(b"save")
+        (drive / "one.tar.gz").write_bytes(b"archive")
+        cfg = {
+            "localDir": local, "remote": str(drive), "layout": {"saves": "", "one.tar.gz": ""},
+            "archives": {"one.tar.gz": {"target": "one", "sha256": sha256(drive / "one.tar.gz")}},
+            "profiles": {}, "reference": None, "env": {}, "required": {"saves": ["saves/needed.gms"]},
+        }
+        kept = local / "saves" / "needed.gms"
+        with contextlib.redirect_stdout(io.StringIO()):
+            artifacts.pull_path(cfg, str(exe), "saves")
+            check(artifacts.marker_valid(cfg, "saves"), "a pulled folder part has its marker")
+            (drive / "saves" / "later.gms").write_bytes(b"added on Drive")
+            artifacts.pull_path(cfg, str(exe), "saves")
+            check((local / "saves" / "later.gms").exists(), "a file added on Drive arrives with the next pull")
+        check("same checksum" in artifacts.verify_drive(cfg, str(exe), "saves"), "an equal folder part verifies")
+        kept.write_bytes(b"sa")
+        check(artifacts.marker_valid(cfg, "saves"), "the marker alone does not see a file cut short")
+        raises(lambda: artifacts.verify_drive(cfg, str(exe), "saves"), "differs from Drive")
+        with contextlib.redirect_stdout(io.StringIO()):
+            raises(lambda: artifacts.pull_path(cfg, str(exe), "saves"), "move it out of .cache/saves")
+        check(kept.read_bytes() == b"sa", "a cached file that differs is reported, not replaced")
+        check("recorded SHA-256" in artifacts.verify_drive(cfg, str(exe), "one.tar.gz"), "an archive on Drive verifies")
+        (drive / "one.tar.gz").write_bytes(b"another")
+        raises(lambda: artifacts.verify_drive(cfg, str(exe), "one.tar.gz"), "the archive on Drive has")
+
+
+def setup_script_checks():
+    """The setup without a remote says so and succeeds, also when rclone writes
+    its version slowly (a reader that left early ended the script with 141)."""
+    with tempfile.TemporaryDirectory() as where:
+        exe = Path(where) / ".local" / "bin" / "rclone"
+        exe.parent.mkdir(parents=True)
+        exe.write_text(STAND_IN_RCLONE)
+        exe.chmod(0o755)
+        env = {k: v for k, v in os.environ.items() if not k.startswith("RCLONE_CONFIG_")}
+        env["HOME"] = where
+        done = subprocess.run(["bash", str(ROOT / "tools" / "cloud-setup.sh")], env=env, capture_output=True, text=True)
+        check(done.returncode == 0, f"the setup without a remote exits 0, not {done.returncode}: {done.stderr}")
+        check("nothing pulled" in done.stdout, "the setup without a remote says that nothing was pulled")
+
+
 def env_filtering_checks():
     block = json.loads((ROOT / "artifacts.json").read_text())
     reset = subprocess.run(
@@ -249,12 +323,14 @@ def main():
     expansion_checks()
     marker_checks()
     corrupt_archive_checks()
+    folder_part_checks()
+    setup_script_checks()
     env_filtering_checks()
     profile_checks()
     if FAILED:
         print(f"artifacts-test: {FAILED} failure(s)", file=sys.stderr)
         return 1
-    print("artifacts-test passed: manifest, selectors, markers, archives, env and profiles")
+    print("artifacts-test passed: manifest, selectors, markers, archives, folder parts, setup, env and profiles")
     return 0
 
 

@@ -17,12 +17,15 @@
 # Safe to run again: a part is skipped only after its completion marker,
 # checksum/manifest identity and restored files (and profile fingerprint, for
 # an installation) validate. A stale marker from an older manifest or a
-# damaged installation is pulled again. Without the RCLONE_CONFIG_RT3DRIVE_*
+# damaged installation is pulled again; a folder part (saves, evidence, ...) is
+# compared with Drive on every run, and gets what is missing or new there.
+# Without the RCLONE_CONFIG_RT3DRIVE_*
 # secrets or an rt3drive remote it says so and stops with success, and the
 # install-backed checks then self-skip. Never substitutes vanilla-105 for an
 # explicitly requested community profile. In a cloud session
 # (CLAUDE_CODE_REMOTE=true) or with SETUP_PROFILE=1 it also makes every new
-# shell load .cache/env.sh, so later commands need no eval.
+# interactive shell load .cache/env.sh. A tool's shell (Claude's Bash) is not
+# one: there each command that needs the files begins with `. .cache/env.sh`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 repo="$PWD"
@@ -50,13 +53,26 @@ if ! command -v rclone >/dev/null; then
   mkdir -p "$bin"
   install -m 755 "$tmp"/rclone-*/rclone "$bin/rclone"
 fi
-rclone version | head -1
+# sed reads to the end: `head -1` closes the pipe early, and under pipefail
+# rclone's SIGPIPE then ended the whole setup (exit 141) on a busy machine.
+rclone version | sed -n 1p
 
-if [ -z "${RCLONE_CONFIG_RT3DRIVE_TOKEN:-}" ] && ! rclone listremotes 2>/dev/null | grep -qx 'rt3drive:'; then
+if [ -z "${RCLONE_CONFIG_RT3DRIVE_TOKEN:-}" ] && ! grep -qx 'rt3drive:' <<< "$(rclone listremotes 2>/dev/null)"; then
   echo "cloud-setup: the remote rt3drive is not configured; set the RCLONE_CONFIG_RT3DRIVE_* variables (docs/artifacts.md)."
   echo "cloud-setup: nothing pulled; the install-backed checks will self-skip."
   exit 0
 fi
+
+# A cloud checkout is shallow, and the address survey reads this repository's
+# evidence at an older revision (tools/evidence.sh): fetch the history then.
+case " ${parts[*]} " in
+  *" reference "*)
+    if [ "$(git rev-parse --is-shallow-repository 2>/dev/null)" = true ]; then
+      echo "cloud-setup: fetching the full history (the address survey reads an older revision)"
+      git fetch --quiet --unshallow origin ||
+        echo "cloud-setup: could not fetch the full history; address-survey-check may fail" >&2
+    fi ;;
+esac
 
 mkdir -p .cache
 for part in "${parts[@]}"; do
@@ -102,7 +118,7 @@ if [ "${CLAUDE_CODE_REMOTE:-}" = true ] || [ "${SETUP_PROFILE:-}" = 1 ]; then
   if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
     cat .cache/env.sh >> "$CLAUDE_ENV_FILE"
   fi
-  echo "cloud-setup: new shells load .cache/env.sh"
+  echo "cloud-setup: interactive shells load .cache/env.sh; a tool's shell does not: begin each command with '. .cache/env.sh', or the install-backed checks skip themselves"
 else
   echo "cloud-setup: run '. .cache/env.sh' (or eval \"\$(python3 tools/artifacts.py env)\") before make test"
 fi
