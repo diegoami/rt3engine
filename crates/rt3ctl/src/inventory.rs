@@ -1,8 +1,15 @@
 //! Metadata-only inventory of an original installation.
 //!
-//! Walks the installation root and aggregates file counts and byte sizes per
-//! top-level entry and per file extension. It never reads file contents and
-//! never emits timestamps, so the same tree always produces the same JSON.
+//! Walks the installation root and aggregates, for the files the game ships,
+//! file counts and byte sizes per top-level entry and per file extension. It
+//! never reads file contents and never emits timestamps, so the same tree
+//! always produces the same JSON.
+//!
+//! What the installation is, is decided by `rt3_kit::install`: a user's
+//! saves, screenshots and logs, and this project's own programs beside the
+//! game are not the installation. They are left out of every total, so that
+//! the evidence describes the game and not the machine it lies on, and they
+//! are listed on request (`--excluded`): a diagnostic, never an artifact.
 //! Only aggregate metadata is committed as evidence (`docs/evidence/`), never
 //! original bytes or full file listings.
 
@@ -10,6 +17,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+
+use rt3_kit::install::{classify, Class};
 
 /// Aggregated counts for one bucket (top-level entry or extension).
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -25,12 +34,16 @@ impl Bucket {
     }
 }
 
-/// The full inventory report.
+/// The full inventory report: the installation, and nothing beside it.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Report {
     pub root_label: String,
     pub total: Bucket,
-    /// Recursive aggregates per top-level entry, sorted by name.
+    /// Aggregates per top-level entry, sorted by name. An entry is listed
+    /// when it holds a counted file and only then: an empty folder, and a
+    /// folder that holds only what was set aside, is not part of the
+    /// installation, and a fresh installation measures the same as one that
+    /// was played in.
     pub top_level: BTreeMap<String, Bucket>,
     /// Aggregates per lowercase file extension (`""` for none), sorted.
     pub extensions: BTreeMap<String, Bucket>,
@@ -54,8 +67,9 @@ impl Report {
         out
     }
 
-    /// Renders the default human-readable table.
-    pub fn print(&self, out: &mut impl Write) {
+    /// Renders the human-readable tables of the installation, then says what
+    /// was set aside.
+    pub fn print(&self, out: &mut impl Write, left_out: &[LeftOut]) {
         let _ = writeln!(out, "RT3 installation inventory: {}", self.root_label);
         let _ = writeln!(
             out,
@@ -81,7 +95,62 @@ impl Report {
                 bucket.files, bucket.bytes
             );
         }
+        let _ = writeln!(out, "\nnot counted: {}", summarize(left_out));
     }
+}
+
+/// A file the inventory set aside: where it is, what it is, how big.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeftOut {
+    pub path: String,
+    pub class: Class,
+    pub bytes: u64,
+}
+
+/// One walk of an installation: its report, and what was set aside (sorted
+/// by path).
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Scan {
+    pub report: Report,
+    pub left_out: Vec<LeftOut>,
+}
+
+impl Scan {
+    /// Lists what was set aside, one line each. Nothing here is an artifact:
+    /// the paths are this machine's.
+    pub fn print_left_out(&self, out: &mut impl Write) {
+        if self.left_out.is_empty() {
+            let _ = writeln!(out, "nothing was set aside");
+            return;
+        }
+        let _ = writeln!(out, "\nset aside (not the installation):");
+        for file in &self.left_out {
+            let _ = writeln!(
+                out,
+                "  {:<16} {:>13} bytes  {}",
+                file.class.name(),
+                file.bytes,
+                file.path
+            );
+        }
+    }
+}
+
+fn summarize(left_out: &[LeftOut]) -> String {
+    let mut own = Bucket::default();
+    let mut user = Bucket::default();
+    for file in left_out {
+        match file.class {
+            Class::ProjectTooling => own.add_file(file.bytes),
+            Class::UserGenerated => user.add_file(file.bytes),
+            _ => {}
+        }
+    }
+    format!(
+        "{} files of the user's (saves, screenshots, logs), {} of this project's own programs; \
+         `rt3ctl inventory --excluded` lists them",
+        user.files, own.files
+    )
 }
 
 fn write_map(out: &mut String, map: &BTreeMap<String, Bucket>, indent: usize) {
@@ -122,77 +191,101 @@ fn json_string(value: &str) -> String {
     out
 }
 
-fn extension_of(path: &Path) -> String {
-    path.extension()
+fn extension_of(path: &str) -> String {
+    Path::new(path)
+        .extension()
         .map(|e| e.to_string_lossy().to_lowercase())
         .unwrap_or_default()
 }
 
-/// Walks `root` and builds the aggregate report. Fails if `root` is not a
-/// readable directory.
-pub fn inventory(root: &Path) -> Result<Report, String> {
+/// Walks `root` and builds the aggregate report of the installation, with
+/// the files that are not the installation set aside. Fails if `root` is not
+/// a readable directory.
+pub fn inventory(root: &Path) -> Result<Scan, String> {
     if !root.is_dir() {
         return Err(format!("not a directory: {}", root.display()));
     }
-    let mut report = Report {
-        root_label: root
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| root.display().to_string()),
-        ..Report::default()
+    let mut scan = Scan {
+        report: Report {
+            root_label: root
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| root.display().to_string()),
+            ..Report::default()
+        },
+        left_out: Vec::new(),
     };
-    let mut entries: Vec<PathBuf> = fs::read_dir(root)
+    let mut top: Vec<PathBuf> = fs::read_dir(root)
         .map_err(|e| format!("read_dir {}: {e}", root.display()))?
         .filter_map(|entry| entry.ok().map(|e| e.path()))
         .collect();
-    entries.sort();
-    for entry in &entries {
-        let name = entry
+    top.sort();
+    for path in top {
+        let name = path
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let mut bucket = Bucket::default();
-        if entry.is_dir() {
-            walk_dir(entry, &mut |bytes| {
-                bucket.add_file(bytes);
-                report.total.add_file(bytes);
-            })?;
+        let directory = path.is_dir();
+        let mut visit = |relative: &str, bytes: u64| {
+            let class = classify(relative);
+            if class.is_counted() {
+                let top = relative
+                    .split_once('/')
+                    .map_or(relative, |(first, _)| first);
+                scan.report
+                    .top_level
+                    .entry(top.to_owned())
+                    .or_default()
+                    .add_file(bytes);
+                scan.report.total.add_file(bytes);
+                scan.report
+                    .extensions
+                    .entry(extension_of(relative))
+                    .or_default()
+                    .add_file(bytes);
+            } else {
+                scan.left_out.push(LeftOut {
+                    path: relative.to_owned(),
+                    class,
+                    bytes,
+                });
+            }
+        };
+        if directory {
+            // The path is taken from the root, so that it names the entry it
+            // lies under and meets the rules as the audit writes them.
+            walk(&path, &name, &mut visit)?;
         } else {
-            let bytes = file_size(entry)?;
-            bucket.add_file(bytes);
-            report.total.add_file(bytes);
+            visit(&name, file_size(&path)?);
         }
-        report.top_level.insert(name, bucket);
     }
-    // Extension aggregates need a second pass with per-file extension context.
-    walk_paths(root, &mut |path, bytes| {
-        let bucket = report.extensions.entry(extension_of(path)).or_default();
-        bucket.add_file(bytes);
-    })
-    .map_err(|e| format!("extension pass over {}: {e}", root.display()))?;
-    Ok(report)
+    scan.left_out.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(scan)
 }
 
-/// Recursively walks `dir`, calling `sink` with each file's size.
-fn walk_dir(dir: &Path, sink: &mut dyn FnMut(u64)) -> Result<(), String> {
-    walk_paths(dir, &mut |path, bytes| {
-        let _ = path;
-        sink(bytes);
-    })
-}
-
-/// Recursively walks `dir`, calling `sink` with each file path and size.
-fn walk_paths(dir: &Path, sink: &mut dyn FnMut(&Path, u64)) -> Result<(), String> {
+/// Recursively walks `dir`, calling `visit` with each file's size and its
+/// path from the installation root (`above`, then the names under `dir`,
+/// `/`-separated), in sorted order.
+fn walk(dir: &Path, above: &str, visit: &mut dyn FnMut(&str, u64)) -> Result<(), String> {
     let mut children: Vec<PathBuf> = fs::read_dir(dir)
         .map_err(|e| format!("read_dir {}: {e}", dir.display()))?
         .filter_map(|entry| entry.ok().map(|e| e.path()))
         .collect();
     children.sort();
-    for child in &children {
-        if child.is_dir() {
-            walk_paths(child, sink)?;
+    for child in children {
+        let name = child
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let relative = if above.is_empty() {
+            name
         } else {
-            sink(child, file_size(child)?);
+            format!("{above}/{name}")
+        };
+        if child.is_dir() {
+            walk(&child, &relative, visit)?;
+        } else {
+            visit(&relative, file_size(&child)?);
         }
     }
     Ok(())
@@ -235,7 +328,7 @@ mod tests {
     fn aggregates_files_bytes_and_extensions() {
         let root = temp_root("aggregate");
         fixture_tree(&root);
-        let report = inventory(&root).unwrap();
+        let report = inventory(&root).unwrap().report;
         assert_eq!(report.total.files, 5);
         assert_eq!(report.total.bytes, 200);
         let data = &report.top_level["Data"];
@@ -279,8 +372,8 @@ mod tests {
     fn json_is_deterministic_and_sorted() {
         let root = temp_root("json");
         fixture_tree(&root);
-        let first = inventory(&root).unwrap().to_json();
-        let second = inventory(&root).unwrap().to_json();
+        let first = inventory(&root).unwrap().report.to_json();
+        let second = inventory(&root).unwrap().report.to_json();
         assert_eq!(first, second);
         assert!(first.starts_with("{\n  \"root\": \""));
         // Top-level map stays name-sorted (byte order: uppercase first):

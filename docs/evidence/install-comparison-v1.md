@@ -33,10 +33,13 @@ roots are read, never written. `RT3_HOME` names the vanilla root.
 
 Each root also holds six files of this project's own (`rt3ctl.exe`,
 `rt3play.exe`, `play.cmd` at its root and once more in a download folder):
-they are classed `project-tooling` and are not game data. The vanilla root is
-the installation [install-inventory-v1.json](install-inventory-v1.json)
-describes (1,177 files), less one save that is no longer there, plus those six
-files.
+they are classed `project-tooling` and are not game data, as is the vendor's
+log `goglog.ini`, classed `user-generated`. The inventory
+[install-inventory-v1.json](install-inventory-v1.json) leaves both kinds out
+and counts the same 1,175 files of the vanilla root as this audit does
+([#460](https://github.com/diegoami/rt3engine/issues/460)); its two
+installer files, the shortcut and `unins000.dat`, encode where the game was
+installed, so they differ from an installation at another path.
 
 The string fields of the version resource (`FileVersion` `1`,
 `ProductVersion` `0, 2, 0, 1`) are the same in all three and say nothing; the

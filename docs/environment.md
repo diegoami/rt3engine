@@ -31,7 +31,9 @@ or a new machine restores them into `.cache/` as
   `CargoTypes`, `EngineTypes`, `TreeTypes`), `Configuration/*.cfg` (binary),
   `Language/RT3.lng` (INI-like text), `GrayscaleMaps/*.TGA`, `maps/*.gmp`,
   mp3 music/voice, no user saves yet. Aggregate inventory:
-  [evidence v1](evidence/install-inventory-v1.json) — 1,177 files, ~2.03 GB.
+  [evidence v1](evidence/install-inventory-v1.json) — 1,175 files, ~2.02 GB
+  (counted anew on 2026-12-24: what the game ships, with saves, logs and this
+  project's own programs beside it left out, #460).
 - Executable identity and patch level (2026-11-25): `RT3.exe` is PE32,
   2,330,624 bytes, SHA-256
   `accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2`;
@@ -69,8 +71,9 @@ Both patched roots keep the vanilla image beside the patched one, as
 stamp included: it is known by its digest alone. What each root holds and how
 they differ is in
 [install-comparison-v1.md](evidence/install-comparison-v1.md); none of the
-three holds a save. With `RT3_HOME` naming the vanilla root as it is now,
-`make evidence-check` reports one drift, that of the installation inventory
+three holds a save. The inventory of `RT3_HOME` does not move with what is
+put beside the game: `rt3ctl inventory` leaves a user's files and this
+project's programs out and lists them with `--excluded`
 ([#460](https://github.com/diegoami/rt3engine/issues/460)).
 
 ## Toolchain

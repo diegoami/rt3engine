@@ -1,0 +1,83 @@
+# What a file of an installation is, by its path from the installation root.
+# One example per line: class, a tab, the path. Both classifications are held
+# to this list — `rt3-kit::install::classify` (Rust) and
+# `tools/install-audit.py` (Python) — so they cannot drift apart. The first
+# rule that matches wins, as in the audit: a program of this project inside
+# the download folder is project tooling, not installer support.
+project-tooling	rt3ctl.exe
+project-tooling	rt3play.exe
+project-tooling	play.cmd
+project-tooling	drive-download-20261222T164132Z-1-001/rt3ctl.exe
+project-tooling	drive-download-20261222T164132Z-1-001/rt3play.exe
+project-tooling	drive-download-20261222T164132Z-1-001/play.cmd
+project-tooling	somewhere/deep/rt3play.exe
+patch-artefact	Patches/patch106.exe
+patch-artefact	Patches/src/ai.asm
+patch-artefact	Patches/1.06 Patch Readme.pdf
+patch-artefact	backup/RT3.lng
+patch-artefact	backup/Bldg/House.bca
+patch-artefact	RT3.exe.105
+patch-artefact	uninst106.exe
+installer-support	drive-download-20261222T164132Z-1-001/readme.txt
+installer-support	drive-download-x/a/b/c.dat
+installer-support	drive-download-/readme.txt
+installer-support	__redist/DirectX/dxsetup.exe
+installer-support	__support/1445251062/app/a.dll
+installer-support	Support/a.txt
+installer-support	_Extras/MapBuilder/MapBuilder.exe
+installer-support	_Extras/MiniGame/rt3.exe
+installer-support	unins000.exe
+installer-support	unins000.dat
+installer-support	unins000.msg
+installer-support	Support.ico
+installer-support	x.lnk
+installer-support	Launch Railroad Tycoon 3.lnk
+installer-support	Data/Manual/directx.lnk
+installer-support	webcache.zip
+installer-support	goggame-1445251062.ico
+installer-support	goggame-galaxyFileList.ini
+installer-support	manual.pdf
+installer-support	Readme.rtf
+installer-support	History.rtf
+user-generated	Saved Games/a.gms
+user-generated	Saved Games/deep/b.gmc
+user-generated	Screenshots/a.png
+user-generated	Data/Saved Games/c.gms
+user-generated	Data/Screenshots/d.png
+user-generated	rt3.log
+user-generated	Data/Log/e.rtf.log
+user-generated	goglog.ini
+executable	RT3.exe
+executable	d8tx.dll
+executable	binkw32.dll
+executable	Mss32.dll
+executable	goggame-1445251062.dll
+executable	goggame-1445251062x.dll
+executable	CPUInfo.exe
+executable	GameuxInstallHelper.dll
+configuration	Data/Configuration/engine.cfg
+configuration	Data/Language/RT3.lng
+configuration	Data/Shaders/x.fx
+configuration	HotKeys/hotkeys.txt
+map	maps/British Isles.gmp
+map	maps/1.06 Maps/Extra.gmp
+resource	Data/EngineTypes/GP7.lco
+resource	Data/BuildingTypes/House.bca
+resource	Data/PopTopExtraContent/EventEffects.win
+resource	Data/CargoTypes/~4465Ceramics.cty
+resource	Data/Other/unknown.dat
+resource	Data/Log/logo.bmp
+resource	UserSkinningTools/CompanyLogo/a.bmp
+resource	Movies/a.bik
+resource	Data/2D/x.pk4
+unclassified	something.odd
+unclassified	New Folder/x.txt
+unclassified	drive-download-x
+# Edges of the rules, as they are written: the download folder without a
+# file under it is no installer support (the rule needs the slash), with a
+# file under it it is, even with nothing after the prefix; an
+# uninstaller without a digit in its name is no patch artefact; and whatever
+# sits in a folder whose name starts like the kept copy of an executable is
+# a patch artefact.
+unclassified	uninst.exe
+patch-artefact	RT3.exe.old/RT3.exe

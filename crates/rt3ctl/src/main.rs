@@ -12,7 +12,7 @@ use std::process::ExitCode;
 const USAGE: &str = "rt3ctl — RT3Engine command line
 
 Usage:
-  rt3ctl inventory [--path <install-root>] [--json]
+  rt3ctl inventory [--path <install-root>] [--json | --excluded]
   rt3ctl pk4 list [--path <install-root>] [--archive <file>]... [--json]
   rt3ctl models corpus [--path <install-root>] [--json]
   rt3ctl typed list [--path <install-root>] [--json]
@@ -53,7 +53,13 @@ Environment:
 ";
 
 enum Command {
-    Inventory { path: Option<PathBuf>, json: bool },
+    /// `--json` prints the artifact (the installation, nothing beside it);
+    /// `--excluded` adds the list of what was set aside.
+    Inventory {
+        path: Option<PathBuf>,
+        json: bool,
+        excluded: bool,
+    },
     Pk4List(pk4_cmd::Pk4List),
     ModelsCorpus(models_cmd::ModelsCorpus),
     TypedList(typed_cmd::TypedList),
@@ -91,10 +97,12 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
         "inventory" => {
             let mut path = None;
             let mut json = false;
+            let mut excluded = false;
             let mut rest = it;
             while let Some(arg) = rest.next() {
                 match arg.as_str() {
                     "--json" => json = true,
+                    "--excluded" => excluded = true,
                     "--path" => {
                         let value = rest
                             .next()
@@ -104,7 +112,14 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
                     other => return Err(format!("unknown argument for inventory: {other}")),
                 }
             }
-            Ok(Command::Inventory { path, json })
+            if json && excluded {
+                return Err("inventory: give --json or --excluded, not both: the JSON is the evidence and names no file".to_string());
+            }
+            Ok(Command::Inventory {
+                path,
+                json,
+                excluded,
+            })
         }
         "pk4" => match it.next().map(String::as_str) {
             Some("list") => Ok(Command::Pk4List(pk4_cmd::parse(it))),
@@ -345,17 +360,24 @@ fn main() -> ExitCode {
             print!("{USAGE}");
             ExitCode::SUCCESS
         }
-        Command::Inventory { path, json } => {
+        Command::Inventory {
+            path,
+            json,
+            excluded,
+        } => {
             let Some(root) = install_root(path) else {
                 eprintln!("rt3ctl: no installation root: pass --path or set RT3_HOME\n\n{USAGE}");
                 return ExitCode::from(2);
             };
             match inventory::inventory(&root) {
-                Ok(report) => {
+                Ok(scan) => {
                     if json {
-                        println!("{}", report.to_json());
+                        println!("{}", scan.report.to_json());
                     } else {
-                        report.print(&mut std::io::stdout());
+                        scan.report.print(&mut std::io::stdout(), &scan.left_out);
+                        if excluded {
+                            scan.print_left_out(&mut std::io::stdout());
+                        }
                     }
                     ExitCode::SUCCESS
                 }
