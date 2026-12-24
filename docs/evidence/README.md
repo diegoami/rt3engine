@@ -219,7 +219,11 @@ behavioural questions and a validation procedure, is in
 [version-differences-v1.md](version-differences-v1.md) (#447). The seven
 reported differences are tested with controlled static/data checks and recorded
 local procedures for missing original runs in
-[version-cases-v1.md](version-cases-v1.md) (#448).
+[version-cases-v1.md](version-cases-v1.md) (#448). How a research run selects
+one installation through the resolver, stages a copy of its own and logs its
+identity, and the first boots of the three installations to their menus, are in
+[research-runs-v1.md](research-runs-v1.md) (#449): reproducibility at boot, no
+play.
 
 What a scripted player came to in every offered scenario with costs, the money by year, why
 medals were missed, and what the declared numbers do to it:

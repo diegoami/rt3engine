@@ -31,9 +31,9 @@ evidence-skip-test:
 journey-proof-test:
 	python3 tools/journey-proof-test.py
 
-# The research tools (#446, #449): the installation audit, the executable
-# diff and the address survey, on synthetic inputs. No game file, no
-# installation and no external reference is read.
+# The research tools (#446, #449, #450, #447, #448), on synthetic inputs: no
+# game file, no installation and no external reference is read, and nothing
+# boots. (The last builds one small example of the workspace.)
 research-tools-test:
 	python3 tools/install-audit-test.py
 	python3 tools/exe-diff-test.py
@@ -41,6 +41,7 @@ research-tools-test:
 	python3 tools/profile-baseline-test.py
 	python3 tools/version-register-test.py
 	python3 tools/version-cases-test.py
+	python3 tools/oracle-profiles-test.py
 
 # The frozen 1.05 behaviour every profile change is held against (#450):
 # minutes long, so not part of `test`. Skips itself without RT3_HOME.
