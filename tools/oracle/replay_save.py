@@ -44,6 +44,8 @@ import save_state
 SCHEMA = "original-replay/v1"
 QUICKSAVE = "Saved Games/Quicksave.gms"
 FAST, SLOW = 3, 1
+# What a run takes on the disk, measured: 1.9 GB of game and 1.3 GB of prefix, and some to spare.
+ROOM = 5 << 30
 
 
 def day(minutes):
@@ -120,6 +122,9 @@ def main(argv=None):
             raise save_state.Unreadable("no month boundary was asked for")
         if work.exists() and any(work.iterdir()):
             raise save_state.Unreadable("the working directory is not new: a run shares nothing with another")
+        near = next(folder for folder in (work, *work.parents) if folder.exists())
+        if shutil.disk_usage(near).free < ROOM:
+            raise save_state.Unreadable("too little room on the disk: a run stages a copy of the game and a Wine prefix of its own")
         opened = save_state.inspect(args.save)
         start = opened["calendar"]["minutes"]
     except (save_state.Unreadable, OSError) as exc:

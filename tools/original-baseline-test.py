@@ -146,6 +146,10 @@ class Stages(unittest.TestCase):
                 with mock.patch.object(save_state, "inspect", **inspect), contextlib.redirect_stderr(said):
                     self.assertEqual(replay_save.main([str(save), "--work", str(work)]), 2)
                 self.assertIn(why, said.getvalue())
+            said = io.StringIO()
+            with mock.patch.object(replay_save, "ROOM", 1 << 60), contextlib.redirect_stderr(said):
+                self.assertEqual(replay_save.main([str(save), "--work", str(Path(tmp, "new"))]), 2)
+            self.assertIn("too little room", said.getvalue())
             ran.assert_not_called()
 
 
