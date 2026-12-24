@@ -57,7 +57,13 @@ pub(crate) fn double(refusal: &DoubleRefusal) -> Words {
             ("It has two tracks already", "Choose single track.")
         }
         DoubleRefusal::NoTrackLeft { needed, left } => return no_track_left(*needed, *left),
-        DoubleRefusal::TooExpensive(_) => ("You cannot pay for it", EARN),
+        DoubleRefusal::TooExpensive(short) => {
+            let [cost, cash] = [short.cost, short.cash].map(|sum| crate::host::money(sum as f64));
+            return (
+                format!("It costs {cost}, and you have {cash}"),
+                "Drag along a part of the line for less.".to_string(),
+            );
+        }
     })
 }
 
@@ -500,4 +506,20 @@ pub(crate) fn industry(refusal: &IndustryRefusal) -> Words {
             )
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_second_track_that_is_too_dear_says_the_price() {
+        let short = engine::prices::Shortfall {
+            cost: 612_000,
+            cash: 468_000,
+        };
+        let (reason, remedy) = double(&DoubleRefusal::TooExpensive(short));
+        assert_eq!(reason, "It costs $612K, and you have $468K");
+        assert_eq!(remedy, "Drag along a part of the line for less.");
+    }
 }

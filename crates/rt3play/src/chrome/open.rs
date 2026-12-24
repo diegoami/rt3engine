@@ -62,7 +62,12 @@ impl Chrome {
                 },
             );
         }
-        add(self.take_rect().is_some(), "question to take down");
+        let second = self.railway.take.as_ref().is_some_and(|card| card.second);
+        let asks = match second {
+            true => "question of a second track",
+            false => "question to take down",
+        };
+        add(self.take_rect().is_some(), asks);
         add(self.train_rect().is_some(), "train window");
         open
     }

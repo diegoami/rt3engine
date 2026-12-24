@@ -87,4 +87,5 @@ and 37 have a higher book value and 40 a lower. The figures are in [scenario-pla
 `crates/client-core/tests/bridge_draft.rs` and `crates/raster3d/tests/track.rs` (a train on its own track, and four rails), `crates/rt3play/tests/window_structures.rs` (by mouse at 800 × 600),
 `crates/rt3ctl/tests/playthrough_eastern_canada.rs` (*Central Pacific* saved and resumed with a double line, and two games of the version before with their digests).
 
-**Nothing was replayed in the real program**: the window was driven in process, over the same input path, and its pictures were looked at. No journey has a step for these buttons, and nothing ran on Windows.
+**In the real program** on Linux (Xvfb, 800 × 600, 2026-12-24) a second track along a part of a line of *Poland* and a new double line were laid with pointer events alone, by a script that is not kept; both orders were
+in the log. Tunnels, overpasses and bridges were tried in process alone, over the same input path. No journey of `tools/x11-journey.py` has a step for these buttons, and nothing ran on Windows.
