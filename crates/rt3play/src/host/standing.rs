@@ -165,11 +165,17 @@ pub(crate) fn takeover(session: &Session) -> Option<Card> {
             format!("{} has {} on this map{too}.", one.name, row(has))
         };
         let mut others: Vec<String> = railways.others.iter().map(has).collect();
-        others.push(
-            "In this version nobody runs them, and no train of theirs moves. You can lay track \
-             across theirs, but not join it or build a station on it."
-                .to_string(),
-        );
+        let run = match session.has_rivals() {
+            true => {
+                "Their trains run beside yours, and goods go to whoever comes first. The button \
+                 with the people lists every company. In this version they lay no track, and \
+                 nobody can buy their shares."
+            }
+            false => "In this version nobody runs them, and no train of theirs moves.",
+        };
+        others.push(format!(
+            "{run} You can lay track across theirs, but not join it or build a station on it."
+        ));
         words.push(others.join(" "));
     }
     Some(Card {
@@ -223,14 +229,16 @@ impl SessionHost {
         let railways = self.session.railways()?;
         let at = self.pointer?;
         let reach = (NEAR.0 * self.core.view().world_per_px()).max(NEAR.1);
-        const IDLE: &str = "Nobody runs it in this version";
-        for one in &railways.others {
+        if let Some(note) = self.rivals_train_note(at) {
+            return Some(note);
+        }
+        for one in self.session.others() {
             let near = |other: &&engine::standing::Building| distance(other.at, at) < AT_STATION;
             if let Some(building) = one.buildings.iter().find(near) {
                 return Some(vec![
                     building.name.clone(),
                     format!("Owned by {}", one.name),
-                    IDLE.to_string(),
+                    self.whose_words(one.company),
                 ]);
             }
         }
@@ -254,7 +262,7 @@ impl SessionHost {
             return Some(vec![
                 format!("The track of {}", found.owner.name),
                 piece(line.piece_at(along)),
-                IDLE.to_string(),
+                self.whose_words(found.owner.company),
             ]);
         }
         let network = self.session.network();

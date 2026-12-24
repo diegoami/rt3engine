@@ -68,6 +68,38 @@ fn key(action: Action, name: Option<&[u8]>) -> Option<(String, bool)> {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Standing {
     sums: BTreeMap<(String, Place), i32>,
+    whose: Whose,
+}
+
+/// The company whose affairs are looked at, and its chairman: the sums of others do not
+/// concern it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Whose {
+    pub company: i32,
+    /// 0 for a company nobody runs.
+    pub player: i32,
+}
+
+impl Default for Whose {
+    /// The player and their company, where there is no other.
+    fn default() -> Whose {
+        Whose {
+            company: 1,
+            player: 1,
+        }
+    }
+}
+
+impl Whose {
+    /// Whether a sum is the game's, the company's or its chairman's.
+    fn has(self, place: Place) -> bool {
+        match place.0 {
+            0 => true,
+            1 => place.1 == self.company,
+            2 => place.1 == self.player,
+            _ => false,
+        }
+    }
 }
 
 /// Whom something concerns beside the game: the company and its chairman, and a
@@ -90,6 +122,28 @@ impl Concerns {
 }
 
 impl Standing {
+    /// Looks at another company's affairs from now on. Whose they were.
+    pub(crate) fn look_at(&mut self, whose: Whose) -> Whose {
+        std::mem::replace(&mut self.whose, whose)
+    }
+
+    /// The sums as another company's affairs hang on them.
+    pub(crate) fn seen_by(&self, whose: Option<Whose>) -> std::borrow::Cow<'_, Standing> {
+        use std::borrow::Cow;
+        match whose.filter(|whose| *whose != self.whose && !self.is_empty()) {
+            None => Cow::Borrowed(self),
+            Some(whose) => Cow::Owned(Standing {
+                sums: self.sums.clone(),
+                whose,
+            }),
+        }
+    }
+
+    /// Whether anything stands at all.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.sums.is_empty()
+    }
+
     /// Keeps a change with whom it is for. `false` for one that is no sum.
     pub fn take(&mut self, change: &Change, place: Place) -> bool {
         let Some((key, sells)) = key(change.action, change.name.as_deref()) else {
@@ -112,7 +166,7 @@ impl Standing {
     pub fn factor(&self, key: &str, concerns: Concerns) -> f64 {
         let own = |place: &Place| match place.0 {
             0 => true,
-            1 | 2 => concerns.company,
+            1 | 2 => concerns.company && self.whose.has(*place),
             _ => concerns.territory == Some(place.1),
         };
         self.sums
@@ -126,7 +180,7 @@ impl Standing {
     /// What is added where a thing is not multiplied (`0x00436710`): the sums of the game
     /// and the player, and the company's where it `concerns` it.
     pub fn sum(&self, key: &str, company: bool) -> i32 {
-        let own = |place: &Place| matches!(place.0, 0 | 2) || (company && place.0 == 1);
+        let own = |place: &Place| self.whose.has(*place) && (company || place.0 != 1);
         let sums = self
             .sums
             .iter()
@@ -138,6 +192,11 @@ impl Standing {
     pub(crate) fn sums(&self) -> impl Iterator<Item = (&str, Place, i32)> {
         let all = self.sums.iter();
         all.map(|((key, place), sum)| (key.as_str(), *place, *sum))
+    }
+
+    /// Those of them that concern the company looked at.
+    pub(crate) fn own_sums(&self) -> impl Iterator<Item = (&str, Place, i32)> {
+        self.sums().filter(|(_, place, _)| self.whose.has(*place))
     }
 
     /// The territories that have a sum of their own of a name that `wanted` holds

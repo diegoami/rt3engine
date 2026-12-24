@@ -351,6 +351,15 @@ pub struct Carriage {
     speeds: Option<Speeds>,
 }
 
+/// What is counted of one company's hauls.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Counts {
+    loads: Vec<Count>,
+    takings: BTreeMap<i32, BTreeMap<usize, (f64, f64)>>,
+    abroad: Hauls,
+    speeds: Option<Speeds>,
+}
+
 /// What is counted by territory.
 #[derive(Debug, Clone)]
 struct Abroad {
@@ -400,6 +409,65 @@ impl Carriage {
         self.speeds = Some(Speeds::default());
     }
 
+    /// The counts of a company that has hauled nothing yet.
+    pub(crate) fn no_counts(&self) -> Counts {
+        Counts {
+            loads: vec![Count::default(); self.counts.len()],
+            speeds: self.speeds.map(|_| Speeds::default()),
+            ..Counts::default()
+        }
+    }
+
+    /// Counts for another company from now on, and gives back what was counted for the
+    /// last: the goods and the stations are the same for all.
+    pub(crate) fn count_for(&mut self, other: &mut Counts) {
+        std::mem::swap(&mut self.counts, &mut other.loads);
+        std::mem::swap(&mut self.takings, &mut other.takings);
+        std::mem::swap(&mut self.speeds, &mut other.speeds);
+        if let Some(abroad) = &mut self.abroad {
+            std::mem::swap(&mut abroad.hauls, &mut other.abroad);
+        }
+    }
+
+    /// Loads another company has hauled, as [`Carriage::hauled`] and
+    /// [`Carriage::hauled_by`] count them.
+    pub(crate) fn hauled_of(
+        &self,
+        counts: &Counts,
+        place: Option<(i32, Way)>,
+        cargo: Option<&[u8]>,
+        this_year: bool,
+    ) -> Option<f64> {
+        let cargo = match cargo {
+            Some(name) => Some(self.carried(name)?),
+            None => None,
+        };
+        if let Some((territory, way)) = place {
+            self.abroad.as_ref()?;
+            return Some(counts.abroad.loads(territory, way, cargo, this_year));
+        }
+        let of = |count: &Count| {
+            let before = if this_year { 0.0 } else { count.before };
+            f64::from(count.year + before)
+        };
+        Some(match cargo {
+            Some(cargo) => of(&counts.loads[cargo]),
+            None => counts.loads.iter().map(of).sum(),
+        })
+    }
+
+    /// What a town pays more or less follows its first station, whoever has it
+    /// (`0x00420350`): one that stood before those known now takes their place.
+    pub(crate) fn stood_since(&mut self, id: usize, at: [f64; 2], year: i32) {
+        let [x, z] = at.map(|at| at / CELL_UNITS);
+        let town = self.opening.freight.map().ground.cell_at(x, z);
+        let town = town.and_then(|cell| self.opening.owners.get(cell).copied());
+        let known = town.and_then(|town| self.served.get_mut(&town));
+        if let Some(first) = known.filter(|first| year < first.0) {
+            *first = (year, id);
+        }
+    }
+
     /// A train has run so many units in a tick. As a week ends its speed, in units a
     /// tick, joins the mean of the leg (`0x004aead0`).
     pub fn move_on(&self, aboard: &mut Aboard, tick: u64, moved: f64, week_ends: Option<f64>) {
@@ -425,17 +493,7 @@ impl Carriage {
     /// two kinds: of this year, or since the founding, which is that of the finished
     /// years alone (`0x0042a5d0`). `None` in a game that does not keep it.
     pub fn speed(&self, class: TrainClass, this_year: bool) -> Option<f64> {
-        let speeds = self.speeds.as_ref()?;
-        let kind = match class {
-            TrainClass::All => 0,
-            TrainClass::Express => 1,
-            TrainClass::Freight => 2,
-        };
-        Some(if this_year {
-            speeds.year[kind].speed()
-        } else {
-            speeds.before[kind]
-        })
+        self.speeds.as_ref().map(|one| one.of(class, this_year))
     }
 
     /// Counts loads by the map's territories from now on.
@@ -1099,25 +1157,14 @@ impl Carriage {
     /// The state's text up to the hash of [`Carriage::unhashed`].
     pub fn state_line(&self) -> String {
         let mut out = self.aboard.canonical();
-        for (cargo, count) in self.counts.iter().enumerate() {
-            if *count != Count::default() {
-                let [year, before] = [count.year, count.before].map(f32::to_bits);
-                write!(out, " hauled {cargo} {year:x} {before:x}").unwrap();
-            }
-        }
+        write_loads(&mut out, &self.counts);
         for (town, (year, id)) in &self.served {
             write!(out, " served {town} {year} {id}").unwrap();
         }
         if let Some(abroad) = &self.abroad {
             out.push_str(&abroad.hauls.canonical());
         }
-        if let Some(speeds) = &self.speeds {
-            out.push_str(" speeds");
-            for (miles, before) in speeds.year.iter().zip(speeds.before) {
-                let [loads, sped] = [miles.loads, miles.sped].map(f32::to_bits);
-                write!(out, " {loads:x} {sped:x} {:x}", before.to_bits()).unwrap();
-            }
-        }
+        write_speeds(&mut out, self.speeds.as_ref());
         out.push_str(" model ");
         out
     }
@@ -1125,6 +1172,58 @@ impl Carriage {
     /// The model's state after `tick` ticks, whose hash ends the line.
     pub fn unhashed(&self, tick: u64) -> Unhashed {
         self.freight(tick).unhashed()
+    }
+}
+
+fn write_loads(out: &mut String, counts: &[Count]) {
+    for (cargo, count) in counts.iter().enumerate() {
+        if *count != Count::default() {
+            let [year, before] = [count.year, count.before].map(f32::to_bits);
+            write!(out, " hauled {cargo} {year:x} {before:x}").unwrap();
+        }
+    }
+}
+
+fn write_speeds(out: &mut String, speeds: Option<&Speeds>) {
+    let Some(speeds) = speeds else {
+        return;
+    };
+    out.push_str(" speeds");
+    for (miles, before) in speeds.year.iter().zip(speeds.before) {
+        let [loads, sped] = [miles.loads, miles.sped].map(f32::to_bits);
+        write!(out, " {loads:x} {sped:x} {:x}", before.to_bits()).unwrap();
+    }
+}
+
+impl Counts {
+    /// A company's mean speed, as [`Carriage::speed`] has it.
+    pub(crate) fn speed(&self, class: TrainClass, this_year: bool) -> Option<f64> {
+        self.speeds.as_ref().map(|one| one.of(class, this_year))
+    }
+
+    /// The counts in a line, for the session's digest.
+    pub(crate) fn canonical(&self) -> String {
+        let mut out = String::from("counts");
+        write_loads(&mut out, &self.loads);
+        out.push_str(&self.abroad.canonical());
+        write_speeds(&mut out, self.speeds.as_ref());
+        out.push('\n');
+        out
+    }
+}
+
+impl Speeds {
+    fn of(&self, class: TrainClass, this_year: bool) -> f64 {
+        let kind = match class {
+            TrainClass::All => 0,
+            TrainClass::Express => 1,
+            TrainClass::Freight => 2,
+        };
+        if this_year {
+            self.year[kind].speed()
+        } else {
+            self.before[kind]
+        }
     }
 }
 

@@ -13,6 +13,9 @@
 use crate::fixed::{FixedBlobCollection, FixedBlobRecord, HeaderWord, Spec};
 
 mod deals;
+mod rival;
+
+pub use rival::{Deeds, Holders, YEARS_OF_LOSS};
 
 pub use deals::{
     earned_on_cash, Dividend, Founding, BOND, BOND_FEE, BOND_YEARS, BUY_BACK_FEE, FOUNDERS_SALARY,

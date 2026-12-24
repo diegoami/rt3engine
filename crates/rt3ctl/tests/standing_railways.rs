@@ -407,3 +407,15 @@ fn what_was_taken_down_stays_down_in_the_pair() {
     let resumed = pair.run(&["resume", "--json"]);
     assert_eq!(resumed["state_sha256"], digest);
 }
+
+/// The map's first event names the player's company by its number, which is 2: it gives
+/// 300 pieces of track that may be laid, where a company begins with 50 (#429).
+#[test]
+fn an_event_for_the_players_company_by_its_number_reaches_it() {
+    let Some(home) = home() else { return };
+    let mut session = game(&home, "Japan Trembles");
+    while session.month() < 1 {
+        session.step();
+    }
+    assert_eq!(session.track_left(), Some(300));
+}

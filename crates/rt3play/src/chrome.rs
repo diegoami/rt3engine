@@ -142,6 +142,8 @@ pub enum List {
     /// The industries for sale: a list of this client's own (declared: the original
     /// shows what can be bought at the building alone, as far as it is known here).
     Industry,
+    /// The companies on the map, in a game where they have money.
+    Companies,
 }
 
 /// A move of the train window's route map.
@@ -169,6 +171,8 @@ enum Pane {
     Industries,
     /// The industries that can be bought.
     Market,
+    /// The companies on the map.
+    Companies,
     Track,
     /// The train window is open over the world.
     Draft,
@@ -179,7 +183,7 @@ impl Pane {
     fn is_list(self) -> bool {
         matches!(
             self,
-            Pane::Stations | Pane::Trains | Pane::Industries | Pane::Market
+            Pane::Stations | Pane::Trains | Pane::Industries | Pane::Market | Pane::Companies
         )
     }
 }
@@ -327,6 +331,10 @@ pub enum Control {
     CargoScroll(i32),
     /// Scrolls the table of cargo over the pane.
     TableScroll(i32),
+    /// Shows what a company of the list has: another's by its number, or the player's own.
+    Firm(Option<u32>),
+    /// Goes to the railway of another company.
+    FindCompany(u32),
     /// Opens the company's money or the player's, from the strip; turns to another page of
     /// it, closes it, and scrolls its buttons.
     Bank(BankPage),
@@ -406,6 +414,15 @@ impl Control {
                 chrome.open_bank(Some(page));
             }
             Control::CloseBank => chrome.open_bank(None),
+            Control::Firm(company) => {
+                let page = company.map_or(BankPage::Company, BankPage::Other);
+                chrome.open_cargo(None);
+                chrome.open_bank(Some(page));
+            }
+            Control::FindCompany(company) => {
+                chrome.open_bank(None);
+                host.find_company(company);
+            }
             Control::BankScroll(by) => chrome.scroll_bank(by),
             Control::AskDeal(deal) => chrome.ask_deal(Some(deal)),
             Control::LeaveAsking => chrome.ask_deal(None),
@@ -790,6 +807,8 @@ pub struct ChromeState {
     pub places: Vec<WorldPoint>,
     pub stations: Vec<WorldPoint>,
     pub trains: Vec<WorldPoint>,
+    /// And those of other companies.
+    pub rivals: Vec<WorldPoint>,
     pub works: Vec<WorldPoint>,
     /// Which way the Station tool's station faces on the screen: across
     /// and down, for the pane's dial.
@@ -824,6 +843,7 @@ impl Default for ChromeState {
             places: Vec::new(),
             stations: Vec::new(),
             trains: Vec::new(),
+            rivals: Vec::new(),
             works: Vec::new(),
             needle: None,
             activity: Activity::default(),
@@ -1279,6 +1299,9 @@ impl Chrome {
     fn strip(&self) -> Vec<Placed> {
         let strip = places::STRIP.map(|control| match control {
             Control::Closed(Closed::Ledger) if self.railway.express => Control::Ledger,
+            Control::Closed(Closed::Companies) if self.railway.money => {
+                Control::List(List::Companies)
+            }
             Control::Closed(Closed::CompanyDetail) if self.railway.money => {
                 Control::Bank(BankPage::Company)
             }
@@ -1460,6 +1483,7 @@ impl Chrome {
             (Tool::Train, _) => Pane::Draft,
             (Tool::Select, Some(List::Stations)) => Pane::Stations,
             (Tool::Select, Some(List::Industry)) => Pane::Market,
+            (Tool::Select, Some(List::Companies)) => Pane::Companies,
             (Tool::Select, Some(List::Trains)) if self.railway.several && !self.one_train => {
                 Pane::Trains
             }
@@ -1491,6 +1515,7 @@ impl Chrome {
             Pane::Trains => self.railway.trains.len(),
             Pane::Industries => self.railway.industries.len(),
             Pane::Market => self.railway.for_sale.len(),
+            Pane::Companies => self.railway.companies.len(),
             _ => self.railway.stations.len(),
         }
     }
@@ -2128,7 +2153,11 @@ impl Chrome {
                 .chain(self.goal_controls())
                 .collect()
             }
-            list @ (Pane::Stations | Pane::Trains | Pane::Industries | Pane::Market) => {
+            list @ (Pane::Stations
+            | Pane::Trains
+            | Pane::Industries
+            | Pane::Market
+            | Pane::Companies) => {
                 let mut placed =
                     bound(&[Control::Tool(Tool::Select), Control::Expand(!self.expanded)]);
                 let rows = self.list_rows();
@@ -2138,6 +2167,7 @@ impl Chrome {
                         Pane::Trains => Control::Train(self.railway.trains[*index].id),
                         Pane::Industries => Control::PickIndustry(*index),
                         Pane::Market => Control::Works(self.railway.for_sale[*index].works),
+                        Pane::Companies => Control::Firm(self.railway.companies[*index].id),
                         _ => Control::Station(self.railway.stations[*index].id),
                     },
                     rect: *rect,

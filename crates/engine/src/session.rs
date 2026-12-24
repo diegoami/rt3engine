@@ -52,6 +52,7 @@ mod fleet;
 mod industry;
 mod money;
 mod pull;
+mod rivals;
 mod standing;
 mod takedown;
 
@@ -60,6 +61,7 @@ pub use events::{Asked, ChoiceRefusal, Said, Voice};
 pub use fleet::{CargoRefusal, TrainStatus, TRAINS_VERSION, VEHICLE_SPACE};
 pub use industry::{BuiltIndustry, IndustryView, Trade};
 pub use pull::{Mishap, Pace};
+pub use rivals::{CompanyNews, RivalView};
 pub use standing::{others_track, OthersTrack};
 pub use takedown::{Fate, TakeDown, TakeDownRefusal, TakenDown, Worth, A_BUILDING, A_PIECE};
 
@@ -409,6 +411,13 @@ pub struct Session {
     /// What everything stood at in the books when something was taken down last. `None`
     /// where nothing was.
     kept: Option<Box<takedown::Kept>>,
+    /// The other companies, in a game where they do business: a boot input and the state
+    /// that follows. `None` where there is none, and in every game made before.
+    rivals: Option<Box<rivals::Rivals>>,
+    /// The company in whose place the session works just now, which is another's than the
+    /// player's: its trains, track and books are then where the player's are else. Never
+    /// outside a step.
+    guest: Option<Box<rivals::Guest>>,
 }
 
 /// The map's territories, and the company's rights by their ids.
@@ -653,8 +662,7 @@ fn of_money(measure: Measure) -> bool {
 }
 
 /// The end of a haul that a measure by territory counts at; `None` for one of
-/// the whole game or company. The company is the only one, so what it hauled is
-/// what anybody did.
+/// the whole game or company.
 fn way(haul: Haul) -> Option<Way> {
     match haul {
         Haul::Game | Haul::Company => None,
@@ -689,15 +697,19 @@ impl Facts for At<'_> {
     }
 
     fn companies(&self) -> Vec<Party> {
-        vec![PLAYER]
+        self.session.parties()
     }
 
     fn players(&self) -> Vec<Party> {
-        vec![PLAYER]
+        self.session.player_parties()
     }
 
     fn chairman(&self, company: i32) -> Option<Party> {
-        (company == PLAYER.id).then_some(PLAYER)
+        self.session.chairman_of(company)
+    }
+
+    fn knows_everybody(&self) -> bool {
+        self.session.knows_everybody()
     }
 
     fn territories(&self) -> Vec<i32> {
@@ -705,6 +717,12 @@ impl Facts for At<'_> {
     }
 
     fn value(&self, question: &Question) -> Option<i64> {
+        if let Some(of_another) = self.session.of_a_rival(question) {
+            return of_another;
+        }
+        if question.measure == Measure::Companies && self.session.knows_everybody() {
+            return Some(self.session.parties().len() as i64);
+        }
         if question.measure == Measure::CompanyTrackPiecesBuildable {
             return Some(self.session.track_left? as i64);
         }
@@ -712,9 +730,11 @@ impl Facts for At<'_> {
             return None;
         }
         Some(match question.measure {
-            Measure::CityToCity { .. } => {
+            Measure::CityToCity { by_company } => {
                 let [from, to] = question.places.map(|id| self.cities.get(&id));
-                i64::from(self.session.cities_joined(from?, to?))
+                let (from, to) = (from?, to?);
+                let others = || !by_company && self.session.joined_by_others(from, to);
+                i64::from(self.session.cities_joined(from, to) || others())
             }
             Measure::CompanyCitiesConnected => self.session.cities_connected() as i64,
             Measure::CompanyCash => self.session.player.cash as i64,
@@ -744,7 +764,6 @@ impl Facts for At<'_> {
             Measure::CompanyProfit(_) => {
                 (self.session.player.revenue - self.session.player.costs) as i64
             }
-            // The player's company is the only one, so the game's are its own.
             Measure::Loads(haul, period) => self.loads(question, haul, None, period)?,
             Measure::CargoLoads(haul, period, _) => {
                 self.loads(question, haul, Some(question.cargo?), period)?
@@ -773,7 +792,7 @@ impl Facts for At<'_> {
                         Some(question.subject.territory?)
                     }
                 };
-                let stood = self.session.track_count(land);
+                let stood = self.session.pieces_counted(owner, land);
                 let all = stood.pieces;
                 (match part {
                     TrackPart::All => all,
@@ -827,14 +846,20 @@ impl At<'_> {
         cargo: Option<&[u8]>,
         period: Period,
     ) -> Option<i64> {
-        let loads = match way(haul) {
-            None => self.session.hauled(cargo, period)?,
+        let (place, loads) = match way(haul) {
+            None => (None, self.session.hauled(cargo, period)?),
             Some(way) => {
                 let territory = question.subject.territory?;
-                self.session.hauled_by(territory, way, cargo, period)?
+                let loads = self.session.hauled_by(territory, way, cargo, period)?;
+                (Some((territory, way)), loads)
             }
         };
-        Some(loads as i64)
+        let everybodys = matches!(haul, Haul::Game | Haul::ToTerritory | Haul::FromTerritory);
+        let others = match everybodys {
+            true => self.session.hauled_by_others(place, cargo, period),
+            false => 0.0,
+        };
+        Some((loads + others) as i64)
     }
 }
 
@@ -1534,6 +1559,8 @@ impl Session {
             without_way: 0,
             without_works: 0,
             kept: None,
+            rivals: None,
+            guest: None,
         })
     }
 
@@ -1610,6 +1637,8 @@ impl Session {
             without_way: 0,
             without_works: 0,
             kept: None,
+            rivals: None,
+            guest: None,
         })
     }
 
@@ -1698,11 +1727,21 @@ impl Session {
                     }
             };
             if self.has_events() {
-                scenario.rules.answerable_by_choices(verdict, known)
+                let everybody = self.knows_everybody();
+                let known = |measure, cargo: Option<&[u8]>| {
+                    known(measure, cargo) || (measure == Measure::Companies && everybody)
+                };
+                (scenario.rules).answerable_among(verdict, known, everybody)
             } else {
                 scenario.rules.answerable(verdict, known)
             }
         })
+    }
+
+    /// The name of a city by the number the rules have for it.
+    fn city(&self, id: i32) -> Option<&str> {
+        let name = self.scenario.as_ref()?.cities.get(&id)?;
+        Some(name.as_str())
     }
 
     /// How each condition of a verdict of the rules stands now.
@@ -1740,21 +1779,7 @@ impl Session {
         from: impl Fn(&BuiltStation) -> bool,
         to: impl Fn(&BuiltStation) -> bool,
     ) -> bool {
-        let places = self.station_places();
-        let chains = |of: &dyn Fn(&BuiltStation) -> bool| -> Vec<(usize, usize)> {
-            self.stations
-                .iter()
-                .filter(|station| of(station))
-                .filter_map(|station| {
-                    let place = places.iter().find(|place| place.station == station.id)?;
-                    Some((station.id, place.chain))
-                })
-                .collect()
-        };
-        let to = chains(&to);
-        chains(&from)
-            .iter()
-            .any(|(a, chain)| to.iter().any(|(b, other)| a != b && chain == other))
+        self.rails().joined(from, to)
     }
 
     /// How many cities have a station that hangs together by track with one
@@ -1765,25 +1790,7 @@ impl Session {
 
     /// Their names, in the map's order.
     pub fn connected_cities(&self) -> Vec<String> {
-        let places = self.station_places();
-        let on_track: Vec<(usize, &BuiltStation)> = self
-            .stations
-            .iter()
-            .filter_map(|station| {
-                let place = places.iter().find(|place| place.station == station.id)?;
-                (!station.serves.is_empty()).then_some((place.chain, station))
-            })
-            .collect();
-        let joined = |city: &String| {
-            on_track.iter().any(|(chain, station)| {
-                station.serves.contains(city)
-                    && on_track
-                        .iter()
-                        .any(|(other, far)| chain == other && !far.serves.contains(city))
-            })
-        };
-        let cities = self.places.iter().map(|place| &place.name);
-        cities.filter(|city| joined(city)).cloned().collect()
+        self.rails().connected(&self.places)
     }
 
     fn start_rules(&mut self) {
@@ -1798,6 +1805,7 @@ impl Session {
         self.restart_money();
         self.restart_track_limit();
         self.stand_railway();
+        self.restart_rivals();
         let date = self.date();
         let triggers = [Trigger::ScenarioStart, Trigger::CompanyStarted];
         self.go_through(triggers.map(|trigger| Moment::Judge {
@@ -2251,7 +2259,7 @@ impl Session {
                 .zip(self.date())
                 .map(|(open, date)| (open, date.year)),
             rights: self.rights(),
-            others: self.standing.as_ref().map_or(&[], |all| &all.others),
+            others: self.others(),
             laying: Laying::default(),
             network: Some(&self.network),
             track_left: self.track_left,
@@ -2461,7 +2469,7 @@ impl Session {
     /// undo gives a station's id back.
     pub fn next_station_id(&self) -> usize {
         let last = self.stations.last();
-        let next = last.map_or(BUILT_STATION_BASE, |station| station.id + 1);
+        let next = last.map_or(self.first_station(), |station| station.id + 1);
         // One that was taken down keeps its id for good.
         self.kept
             .as_ref()
@@ -3658,12 +3666,13 @@ impl Session {
     /// Tells passengers, mail and troops how much track there is, by which more or
     /// fewer of them travel: in the original's pieces.
     fn count_track(&mut self) {
-        let Some(carriage) = self.carriage.as_ref().filter(|_| self.has_express()) else {
+        // A rival's track is counted with the player's.
+        let own = self.guest.is_none() && self.has_express();
+        let Some(carriage) = self.carriage.as_ref().filter(|_| own) else {
             return;
         };
         // The original counts all that is on the map, a double piece once (`0x004101e0`).
-        let stood = self.standing.as_ref();
-        let others = stood.map_or(0, |standing| standing.pieces_of_others());
+        let others: usize = self.others().iter().map(|one| one.count().pieces).sum();
         let count = self.track_count(None).pieces + others;
         carriage.freight(self.tick).count_track(count);
     }
@@ -3729,6 +3738,7 @@ impl Session {
         self.step_company(false);
         self.step_fleet();
         self.take_profits();
+        self.step_rivals();
         // Four weeks to a month, as the original's. A period's end is judged
         // by the date that ends, its beginning by the next one.
         let of_month = self.tick % u64::from(self.rules.ticks_per_month);
@@ -4158,6 +4168,9 @@ impl Session {
                 let all = rt3_kit::save::sha256(standing.canonical().as_bytes());
                 writeln!(out, "standing {version} {}", digest_hex(&all)).unwrap();
             }
+            if let Some(line) = self.rivals_boot_line() {
+                writeln!(out, "{line}").unwrap();
+            }
             writeln!(out, "footprints {}", self.site.footprints.len()).unwrap();
             for footprint in &self.site.footprints {
                 let provenance = match footprint.provenance {
@@ -4278,6 +4291,7 @@ impl Session {
         }
         self.write_events(&mut out);
         self.write_money(&mut out);
+        self.write_rivals(&mut out);
         if let Some(left) = self.track_left {
             writeln!(out, "track-left {left}").unwrap();
         }

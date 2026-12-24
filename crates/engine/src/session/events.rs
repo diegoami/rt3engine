@@ -13,7 +13,7 @@ use std::fmt::Write;
 use rt3_kit::events::kind::{Action, Measure};
 use rt3_kit::events::scenario::{Operation, ScenarioEvent, Site, Trigger};
 
-use super::{At, Outcome, ScenarioDate, Session, Verdict, PLAYER};
+use super::{At, CompanyNews, Outcome, ScenarioDate, Session, Verdict, PLAYER};
 use crate::effects::{has, Concerns, Economy, LeftOut, Place, Standing};
 use crate::freight::CELL_UNITS;
 use crate::industry::check_site;
@@ -79,6 +79,8 @@ pub enum Voice {
     Economy { from: usize, to: usize },
     /// The board, the bank or the broker did something.
     Money(MoneyNews),
+    /// Something happened to another company.
+    Company(CompanyNews),
 }
 
 /// Something the player was told or asked.
@@ -367,11 +369,24 @@ impl Session {
             });
             match next {
                 None => return,
-                Some(Moment::EndYear) => self.end_year(),
+                Some(Moment::EndYear) => {
+                    self.end_year();
+                    self.each_rival(Session::end_year);
+                }
                 Some(Moment::Economy { date }) => self.draw_economy(date),
-                Some(Moment::Review { date }) => self.review_year(date),
-                Some(Moment::Charges { date }) => self.charge_month(date),
-                Some(Moment::Margin) => self.check_margin(),
+                Some(Moment::Review { date }) => {
+                    self.review_year(date);
+                    self.review_rivals(date);
+                }
+                Some(Moment::Charges { date }) => {
+                    self.charge_month(date);
+                    self.charge_rivals(date);
+                }
+                Some(Moment::Margin) => {
+                    self.check_margin();
+                    self.each_rival(Session::check_margin);
+                    self.rivals_turn();
+                }
                 Some(Moment::Judge { date: None, .. }) => {}
                 Some(Moment::Judge {
                     trigger,
@@ -402,11 +417,22 @@ impl Session {
 
     /// Tells what happened to the money by itself.
     pub(super) fn tell_money(&mut self, news: MoneyNews) {
+        // Not of another company's board and broker.
+        if self.guest.is_none() {
+            self.tell(Voice::Money(news));
+        }
+    }
+
+    pub(super) fn tell_company(&mut self, news: CompanyNews) {
+        self.tell(Voice::Company(news));
+    }
+
+    fn tell(&mut self, voice: Voice) {
         let (Some(date), Some(events)) = (self.date(), &mut self.events) else {
             return;
         };
         events.said.push(Said {
-            voice: Voice::Money(news),
+            voice,
             date,
             values: Vec::new(),
             subject: Subject::default(),
@@ -549,6 +575,9 @@ impl Session {
         let mut stands = false;
         let mut sites = self.sites_of(&held).into_iter().cycle();
         for (change, place) in held.changes {
+            if self.change_rival(&change) {
+                continue;
+            }
             let name = change.name.as_deref();
             if !self.can_apply(change.action, name) {
                 let subject = change.subject;
@@ -650,6 +679,7 @@ impl Session {
 
     /// Applies one change. Whether a standing one is another now.
     fn take_change(&mut self, change: &Change, place: Option<Place>) -> bool {
+        let own = self.own_party();
         let Some(events) = &mut self.events else {
             return false;
         };
@@ -662,7 +692,7 @@ impl Session {
             }
             return false;
         }
-        let company = change.subject.company.filter(|party| *party == PLAYER);
+        let company = change.subject.company.filter(|party| *party == own);
         match (change.action, company, change.subject.territory) {
             // It is no revenue and no cost: the ledger's cash alone (`0x0042a040`).
             (Action::CompanyCash, Some(_), _) => {
@@ -703,6 +733,7 @@ impl Session {
             carriage.set_outside(self.tick, events.economy.state, &events.standing);
         }
         self.set_speeds();
+        self.each_rival(Session::set_speeds);
     }
 
     /// The buildings that stand changed, or their owners: the freight learns which

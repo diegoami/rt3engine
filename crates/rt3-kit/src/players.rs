@@ -47,6 +47,14 @@ pub fn read(bytes: &[u8]) -> Option<PlayerCollection> {
     )
 }
 
+/// Which of the original's characters a player is: the byte that chooses their traits
+/// (`0x004073a0`, `0x00401c50`).
+const CHARACTER_AT: usize = 0x291;
+
+pub fn character(record: &PlayerRecord) -> Option<u8> {
+    record.data.get(CHARACTER_AT).copied()
+}
+
 /// Companies a chairman can hold shares of, indexed by company id.
 pub const HOLDING_SLOTS: usize = 32;
 /// Yearly rows of the personal history.

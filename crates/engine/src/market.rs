@@ -134,10 +134,10 @@ impl Effects {
                 || key.starts_with("available ")
                 || key.starts_with("cost ")
         };
-        let sums = standing.sums();
+        let sums = standing.own_sums();
         Effects {
             sums: sums
-                .filter(|(key, place, _)| place.0 < 3 && ours(key))
+                .filter(|(key, ..)| ours(key))
                 .map(|(key, place, sum)| ((key.to_string(), place.0), sum))
                 .collect(),
         }

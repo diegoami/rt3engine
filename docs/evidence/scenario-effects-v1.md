@@ -208,9 +208,9 @@ that was said, and *How the game stands*, the map's own status page. A game open
 
 | Effect | What is missing |
 | --- | --- |
-| mergers, company or player deactivated, human control | rivals. The player's cash, the price of shares, credit and the prime rate are applied since #403 |
+| mergers, human control | shares of other companies, and a choice of company. Other companies and players are ended, and their track, stations and trains destroyed, since #429 ([rivals-v1.md](rivals-v1.md)). The player's cash, the price of shares, credit and the prime rate are applied since #403 |
 | electric track | not built |
-| track, stations and trains destroyed or confiscated; earthquakes | a build cannot be damaged or taken yet |
+| the player's track, stations and trains destroyed; anything confiscated; earthquakes | a build cannot be damaged or taken yet |
 | hotels, taverns and restaurants | not sold |
 | kind 29 | what it does is **unknown** |
 

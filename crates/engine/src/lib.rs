@@ -40,6 +40,7 @@ pub mod orders;
 pub mod pieces;
 pub mod prices;
 pub mod pull;
+pub mod rivals;
 mod rng;
 pub mod route;
 pub mod rules;

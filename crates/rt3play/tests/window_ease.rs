@@ -184,8 +184,8 @@ fn eastern_canada_is_clear_to_a_new_player() {
     };
     let hammers = [Tool::Track, Tool::Station, Tool::Train].map(Control::Tool);
     let books = [BankPage::Company, BankPage::Exchange].map(Control::Bank);
-    let closed = [Closed::Companies, Closed::Overview].map(Control::Closed);
-    let lists = [List::Stations, List::Trains].map(Control::List);
+    let closed = [Control::Closed(Closed::Overview)];
+    let lists = [List::Companies, List::Stations, List::Trains].map(Control::List);
     let nine = hammers.into_iter().chain(books).chain(closed).chain(lists);
     for control in nine {
         assert!(lettered(&mut window, control) > 8, "{control:?}");

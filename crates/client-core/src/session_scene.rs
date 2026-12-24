@@ -39,6 +39,23 @@ use rt3_kit::sparse::SparseBlobCollection;
 /// train ids (declared).
 pub const COMPETITOR_TRAIN_ID: usize = usize::MAX;
 
+/// The ids the trains of other companies are drawn with begin here, a stretch of them for
+/// each company (declared).
+const RIVALS_TRAINS: usize = 1 << 30;
+const FOR_EACH: usize = 1 << 20;
+
+/// The id a train of another company is drawn with.
+pub fn rivals_train_id(company: u32, train: usize) -> usize {
+    RIVALS_TRAINS + company as usize * FOR_EACH + train
+}
+
+/// The company and the number of the train that is drawn with an id, if it is another's.
+pub fn rivals_train(id: usize) -> Option<(u32, usize)> {
+    let own = id.checked_sub(RIVALS_TRAINS)?;
+    let company = u32::try_from(own / FOR_EACH).ok()?;
+    (id != COMPETITOR_TRAIN_ID).then_some((company, own % FOR_EACH))
+}
+
 /// One saved piece's measured geometry: its record's slot, its anchor (world
 /// centre) and its four corners in world `(x, z)`, in stored order.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -353,6 +370,20 @@ pub fn drawn_trains(session: &Session, between: f64) -> Vec<DrawnTrain<'_>> {
             })
         })
         .collect();
+    let rivals = session.rivals_trains().into_iter();
+    drawn.extend(rivals.filter_map(|(company, status)| {
+        let train = status.drawn?;
+        let distance = place(train, status.moved);
+        let [behind, ahead] = ABOUT;
+        let way = &train.movement.path;
+        Some(DrawnTrain {
+            id: rivals_train_id(company, status.id),
+            train,
+            double: session.two_tracks_of(company, way, distance - behind, distance + ahead),
+            distance,
+            aside: (status.waiting || train.dwelling()) && status.moved == 0.0,
+        })
+    }));
     drawn.extend(session.competitor_train().as_ref().map(|train| DrawnTrain {
         id: COMPETITOR_TRAIN_ID,
         train,
@@ -612,8 +643,7 @@ fn others(session: &Session) -> (Vec<SavedPieceInput>, Vec<PlayerPathInput>) {
     use engine::standing::Carrier;
     let mut pieces = Vec::new();
     let mut paths = Vec::new();
-    let railways = session.railways().map_or(&[][..], |all| &all.others);
-    for line in railways.iter().flat_map(|one| &one.lines) {
+    for line in session.others().iter().flat_map(|one| &one.lines) {
         for raised in line.raised() {
             let points: Vec<WorldPoint> = raised.points.iter().map(|point| point.at).collect();
             let start = raised.from();

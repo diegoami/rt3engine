@@ -72,7 +72,7 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 25] = [
+const BOOT_FIELDS: [&str; 26] = [
     "save",
     "save_sha256",
     "map",
@@ -91,6 +91,7 @@ const BOOT_FIELDS: [&str; 25] = [
     "pull",
     "standing",
     "track_limit",
+    "rivals",
     "months",
     "seed",
     "stations",
@@ -642,7 +643,8 @@ enum BootSource {
     /// take on. With `money` the company has bonds and shares and the player a purse.
     /// With `pull` locomotives differ in what they pull, and slopes slow a train. With
     /// `standing` the railways the map starts with stand, and the player runs their own.
-    /// With `track_limit` the company lays no more track than the map's events let it.
+    /// With `track_limit` the company lays no more track than the map's events let it. With
+    /// `rivals` the other companies of the map do business.
     Map {
         name: String,
         sha256: String,
@@ -660,6 +662,7 @@ enum BootSource {
         pull: bool,
         standing: bool,
         track_limit: bool,
+        rivals: bool,
     },
 }
 
@@ -748,6 +751,7 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
             pull,
             standing,
             track_limit,
+            rivals,
         } => {
             value["boot"]["map"] = json!(name);
             value["boot"]["map_sha256"] = json!(sha256);
@@ -805,6 +809,10 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8]) -> Vec<u8> {
             // Absent where the map does not limit track, and where it was not heeded.
             if *track_limit {
                 value["boot"]["track_limit"] = json!(engine::session::TRACK_LIMIT_VERSION);
+            }
+            // Absent where the map has no other company, and where they stood idle.
+            if *rivals {
+                value["boot"]["rivals"] = json!(engine::rivals::RIVALS_VERSION);
             }
         }
     }
@@ -994,12 +1002,13 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 "pull",
                 "standing",
                 "track_limit",
+                "rivals",
             ];
             if map_only.iter().any(|field| boot.contains_key(*field)) {
                 return Err(corrupt(format!(
                     "{what} has a map digest, costs, rules, bridges, freight, trains, \
                      territories, industry, a market, events, express, money, pull, \
-                     standing railways or a limit to track and no map"
+                     standing railways, a limit to track or rivals and no map"
                 )));
             }
             BootSource::Save {
@@ -1066,6 +1075,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                     u64::from(engine::session::TRACK_LIMIT_VERSION),
                 )?
                 .is_some(),
+                rivals: versioned("rivals", u64::from(engine::rivals::RIVALS_VERSION))?.is_some(),
             }
         }
         _ => {
@@ -2105,6 +2115,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
             pull,
             standing,
             track_limit,
+            rivals,
         } => {
             let bytes = read_map(&root, name)?;
             let digest = digest_hex(&bytes);
@@ -2135,6 +2146,7 @@ fn boot(recorded: &Recorded, explicit_root: Option<PathBuf>) -> Result<Session, 
                     pull: *pull,
                     standing: *standing,
                     track_limit: *track_limit,
+                    rivals: *rivals,
                 },
             )
             .map_err(|failure| match failure {
@@ -2216,8 +2228,28 @@ fn summary(session: &Session) -> Value {
     if let Some(left) = session.track_left() {
         value["track_left"] = json!(left);
     }
-    // What stood on the map as the game began: the player's own, and the others' that do
-    // nothing yet; and what of the player's was left out or taken otherwise.
+    // The other companies, in a game where they do business.
+    if session.has_rivals() {
+        let rival = |one: engine::session::RivalView| {
+            json!({
+                "company": one.name,
+                "chairman": one.chairman,
+                "wound_up": one.ended.map(|date| date.to_string()),
+                "trains": one.trains.len(),
+                "stations": one.stations.len(),
+                "miles": one.miles,
+                "cash": one.books.cash() as i64,
+                "debt": one.books.debt() as i64,
+                "book_value": one.books.book_value(0).map(|value| value as i64),
+                "revenue": one.books.revenue(0).map(|value| value as i64),
+                "share_price": one.share_price,
+                "loads": one.loads as i64,
+            })
+        };
+        value["rivals"] = json!(session.rivals().into_iter().map(rival).collect::<Vec<_>>());
+    }
+    // What stood on the map as the game began: the player's own, and the others'; and what
+    // of the player's was left out or taken otherwise.
     if let Some(railways) = session.railways() {
         let railway = |one: &engine::standing::Railway| {
             let count = one.count();
@@ -2439,6 +2471,8 @@ fn new_map_game(
             standing: whole,
             // As the map's bans on deals, in a game with money alone.
             track_limit: whole && costs && limits_track(&bytes) == Some(true),
+            // A sandbox has no companies with money.
+            rivals: whole && costs && rt3_kit::rivals::are_there(&bytes),
         },
         inputs: BootInputs {
             months,

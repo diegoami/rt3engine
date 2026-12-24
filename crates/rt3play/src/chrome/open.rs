@@ -44,6 +44,7 @@ impl Chrome {
                 BankPage::Shares => "shares",
                 BankPage::Dividend => "dividend",
                 BankPage::Exchange => "stock market",
+                BankPage::Other(_) => "another company",
             };
             add(true, words);
             add(deal.is_some(), "question of money");

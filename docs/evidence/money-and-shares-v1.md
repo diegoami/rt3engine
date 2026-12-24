@@ -129,10 +129,10 @@ They were not charged. In *Tutorial 2*'s larger company of 1878, on revenue of $
 
 ## Not built
 
-- Other companies and players: their shares, taking a company over, merging (`0x004ec640`), selling short.
+- Other companies' shares, taking a company over, merging (`0x004ec640`), selling short. Since #429 other companies have money of their own ([rivals-v1.md](rivals-v1.md)).
 - **The end of a bad company.** The original warns after two bad years, and creditors wind the company up after three; shareholders
-  can dismiss a player who has not the most votes (`0x00428ad0`, inferred). Here a company in debt goes on.
-- *Highest of all players* as a condition; it is left unanswered, and with it the gold of *Third Republic*.
+  can dismiss a player who has not the most votes (`0x00428ad0`, inferred). Here the player's company goes on in debt; another's ends since #429.
+- *Highest of all players* is answered since #429 where no player could still found a company. In *Third Republic* they could, so its gold is not judged.
 
 ## Checks
 

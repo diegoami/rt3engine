@@ -549,7 +549,8 @@ pub(crate) fn start_session(
 /// the map's territories, with industry the company can own, with the
 /// original's market, with the map's news, choices and effects, with passengers, mail and
 /// troops, with bonds, shares and the player's own money, with locomotives that differ in
-/// pull, with the railways that stand on the map, and with a limit to the track that is laid.
+/// pull, with the railways that stand on the map, with a limit to the track that is laid, and
+/// with other companies that do business.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct MapGame {
     pub costs: bool,
@@ -567,6 +568,7 @@ pub(crate) struct MapGame {
     pub pull: bool,
     pub standing: bool,
     pub track_limit: bool,
+    pub rivals: bool,
 }
 
 /// Starts a session from a shipped map with no save (milestone 10, claim
@@ -595,6 +597,7 @@ pub(crate) fn start_map_session(
         pull,
         standing,
         track_limit,
+        rivals,
     }: MapGame,
 ) -> Result<Session, StartFailure> {
     let file = FsPath::new(name).with_extension("gmp");
@@ -664,6 +667,15 @@ pub(crate) fn start_map_session(
         })
         .transpose()
         .map_err(|error| StartFailure::Other(format!("{name}: {error}")))?;
+    let rivals = rivals
+        .then(|| {
+            let read = rt3_kit::rivals::read(bytes);
+            read.ok_or_else(|| {
+                StartFailure::Other(format!("{name}: the map's other companies do not read"))
+            })
+        })
+        .transpose()?
+        .and_then(engine::rivals::Rivals::new);
     let runs = railways.as_ref().is_some_and(|all| all.own.is_some());
     // In place of the cash every company was given: what this map's player has.
     let money = money
@@ -737,6 +749,10 @@ pub(crate) fn start_map_session(
             let session = session.with_places(places)?;
             let session = match railways {
                 Some(railways) => session.with_railways(railways)?,
+                None => session,
+            };
+            let session = match rivals {
+                Some(rivals) => session.with_rivals(rivals)?,
                 None => session,
             };
             match (scenario, objective) {
