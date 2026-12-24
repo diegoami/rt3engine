@@ -1,14 +1,26 @@
 #!/usr/bin/env bash
 # Prepare a cloud session (or a new machine) for install-backed work
-# (docs/artifacts.md): install rclone if it is missing, pull the private files
-# from Drive into .cache/, and point the tests at them.
+# (docs/artifacts.md, docs/cloud-continuation.md): install rclone if it is
+# missing, pull the private files from Drive into .cache/ with checksum and
+# profile verification, and point the tests at what was actually restored.
 #
-#   bash tools/cloud-setup.sh        the installation and the saves (what make test needs)
-#   bash tools/cloud-setup.sh all    every part, the Wine prefix and the Ghidra project included
+#   bash tools/cloud-setup.sh                 vanilla installation and saves (what make test needs)
+#   bash tools/cloud-setup.sh profiles        all three installation roots and saves
+#   bash tools/cloud-setup.sh research         private research outputs and the pinned OpenRT3 reference
+#   bash tools/cloud-setup.sh ghidra           Ghidra 12.2 and the 1.05/1.06 projects
+#   bash tools/cloud-setup.sh wine             the oracle's Wine prefix archive
+#   bash tools/cloud-setup.sh ui               original interface captures and guides
+#   bash tools/cloud-setup.sh evidence         private native UI evidence runs (large)
+#   bash tools/cloud-setup.sh all              every part above (large)
+#   bash tools/cloud-setup.sh profiles ghidra  several selectors may be given
 #
-# Safe to run again: a part already pulled is skipped. Without the
-# RCLONE_CONFIG_RT3DRIVE_* secrets it says so and stops with success, and the
-# install-backed checks then self-skip. In a cloud session
+# Safe to run again: a part is skipped only after its completion marker,
+# checksum/manifest identity and restored files (and profile fingerprint, for
+# an installation) validate. A stale marker from an older manifest or a
+# damaged installation is pulled again. Without the RCLONE_CONFIG_RT3DRIVE_*
+# secrets or an rt3drive remote it says so and stops with success, and the
+# install-backed checks then self-skip. Never substitutes vanilla-105 for an
+# explicitly requested community profile. In a cloud session
 # (CLAUDE_CODE_REMOTE=true) or with SETUP_PROFILE=1 it also makes every new
 # shell load .cache/env.sh, so later commands need no eval.
 set -euo pipefail
@@ -16,6 +28,13 @@ cd "$(dirname "$0")/.."
 repo="$PWD"
 bin="$HOME/.local/bin"
 export PATH="$bin:$PATH"
+
+if [ "$#" -eq 0 ]; then
+  set -- base
+fi
+# Validate selectors before doing anything; groups expand through artifacts.json.
+parts_text="$(python3 tools/artifacts.py parts "$@")"
+mapfile -t parts <<< "$parts_text"
 
 if ! command -v rclone >/dev/null; then
   case "$(uname -m)" in
@@ -39,28 +58,43 @@ if [ -z "${RCLONE_CONFIG_RT3DRIVE_TOKEN:-}" ] && ! rclone listremotes 2>/dev/nul
   exit 0
 fi
 
-parts=(RT3.tar.gz saves)
-if [ "${1:-}" = all ]; then
-  parts+=(ghidra/rt3engine oracle/ui-reference wine-rt3.tar.gz)
-fi
 mkdir -p .cache
 for part in "${parts[@]}"; do
-  done_mark=".cache/.pulled-${part//\//_}"
-  if [ -e "$done_mark" ]; then
-    echo "cloud-setup: $part already pulled"
-    continue
+  echo "cloud-setup: part $part"
+  if ! python3 tools/artifacts.py pull "$part"; then
+    echo "cloud-setup: failed to restore $part (see the message above; docs/artifacts.md has diagnostics)." >&2
+    exit 1
   fi
-  python3 tools/artifacts.py pull "$part"
-  # An archive is unpacked by the pull; the archive itself is no longer needed.
-  case "$part" in *.tar.gz) rm -f ".cache/$part" ;; esac
-  touch "$done_mark"
 done
+
+if ! python3 tools/artifacts.py verify "${parts[@]}"; then
+  echo "cloud-setup: restored artifacts failed verification." >&2
+  exit 1
+fi
 
 {
   echo "# Written by tools/cloud-setup.sh: rclone on PATH, the tests pointed at .cache/."
   echo "export PATH=\"\$HOME/.local/bin:\$PATH\""
-  python3 tools/artifacts.py env
+  python3 tools/artifacts.py env --reset
 } > .cache/env.sh
+
+# Make the restored oracle layout usable when the prefix and the vanilla
+# installation are both present; the host still needs Wine, Xvfb and the
+# display tools (docs/environment.md). Never claim a boot from files alone.
+if [ -d .cache/wine-rt3 ]; then
+  mkdir -p "$HOME/tools"
+  if [ ! -e "$HOME/tools/wine-rt3" ] && [ ! -L "$HOME/tools/wine-rt3" ]; then
+    ln -s "$repo/.cache/wine-rt3" "$HOME/tools/wine-rt3"
+    echo "cloud-setup: linked ~/tools/wine-rt3 -> .cache/wine-rt3"
+  fi
+  if [ -d .cache/profiles/vanilla-105 ] && [ ! -e .cache/wine-rt3/drive_c/RT3 ] && [ ! -L .cache/wine-rt3/drive_c/RT3 ]; then
+    echo "cloud-setup: copying the vanilla installation into the Wine prefix (docs step 4)"
+    cp -a .cache/profiles/vanilla-105 .cache/wine-rt3/drive_c/RT3
+  elif [ -d .cache/RT3 ] && [ ! -e .cache/wine-rt3/drive_c/RT3 ] && [ ! -L .cache/wine-rt3/drive_c/RT3 ]; then
+    echo "cloud-setup: copying the legacy vanilla installation into the Wine prefix (docs step 4)"
+    cp -a .cache/RT3 .cache/wine-rt3/drive_c/RT3
+  fi
+fi
 
 if [ "${CLAUDE_CODE_REMOTE:-}" = true ] || [ "${SETUP_PROFILE:-}" = 1 ]; then
   line="[ -f '$repo/.cache/env.sh' ] && . '$repo/.cache/env.sh'"
@@ -72,4 +106,4 @@ if [ "${CLAUDE_CODE_REMOTE:-}" = true ] || [ "${SETUP_PROFILE:-}" = 1 ]; then
 else
   echo "cloud-setup: run '. .cache/env.sh' (or eval \"\$(python3 tools/artifacts.py env)\") before make test"
 fi
-echo "cloud-setup: done"
+echo "cloud-setup: done (restored: ${parts[*]})"

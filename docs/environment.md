@@ -8,7 +8,9 @@ installation reachable through the Windows mount.
 Files that are not in git (the installation, the save fixtures, the Ghidra
 project, the oracle's Wine prefix) are on the owner's Drive; a cloud session
 or a new machine restores them into `.cache/` as
-[artifacts.md](artifacts.md) says.
+[artifacts.md](artifacts.md) says (`bash tools/cloud-setup.sh` for the
+vanilla root and saves; `bash tools/cloud-setup.sh profiles` for all three
+roots; `all` for every part).
 
 - `RT3_HOME` names the Railroad Tycoon 3 root. Default on this machine:
   the GOG install at `/mnt/c/Program Files/GOG Galaxy/Games/Railroad Tycoon 3`
@@ -79,6 +81,9 @@ project's programs out and lists them with `--excluded`
 How the product chooses between the three, and what each profile is, is in
 [compatibility-profiles.md](compatibility-profiles.md) (#451). It reads
 `RT3_HOME` for vanilla; `RT3_HOME_105` is the research tools' alone.
+`bash tools/cloud-setup.sh profiles` restores all three from Drive into
+`.cache/profiles/<profile>/` and exports their variables;
+[`cloud-continuation.md`](cloud-continuation.md) is the current handover.
 
 ## Toolchain
 
@@ -87,9 +92,9 @@ How the product chooses between the three, and what each profile is, is in
 | Rust | 1.99.1 (`cargo`/`rustc` on PATH); workspace gates: `make test fmt clippy` |
 | GNU make | 4.4.1 at `~/tools/bin/make` (extracted Ubuntu package; no system make on this box). Put `~/tools/bin` on `PATH` |
 | Ghidra | 12.2 at `~/tools/ghidra_12.2_PUBLIC`; run headless via the wrapper `~/tools/bin/ghidra-headless` (sets `JAVA_HOME`) |
-| Ghidra, cloud session | the zip is on Drive (`ghidra_12.2_PUBLIC_20261016.zip`, sha256 `2c2cd776…`); unpack into `.cache/`, `python3 tools/artifacts.py pull ghidra/rt3engine`, JDK 25 from apt (`openjdk-25-jdk-headless`); then `sh tools/ghidra/headless.sh Decomp.java <address>` prints the decompiled function (works on a copy of the project; see the script for two quirks) |
+| Ghidra, cloud session | the zip is on Drive (`ghidra_12.2_PUBLIC_20261016.zip`, sha256 recorded in `artifacts.json`); `bash tools/cloud-setup.sh ghidra` pulls/unpacks it and the projects, or unpack into `.cache/` and `python3 tools/artifacts.py pull ghidra/rt3engine`; JDK 25 from apt (`openjdk-25-jdk-headless`); then `sh tools/ghidra/headless.sh Decomp.java <address>` prints the decompiled function (works on a copy of the project; see the script for two quirks). Community image project: `.cache/ghidra/rt3-106c` (`RT3-106c.exe`) |
 | JDK | Ghidra 12.2 requires JDK **25**: `~/tools/jdk-25.0.5.1+2` (wrapper sets it; JDK 21 at `~/tools/jdk-21.0.13.1+2` is spare) |
-| Wine | 9.0 (`wine-9.0`, Ubuntu package). The oracle runs on a copy of the installation at `C:\RT3` in the prefix `~/tools/wine-rt3`; the GOG install stays untouched. Launcher `tools/oracle/launch.sh` (DXVK x32 d3d8/d3d9 on lavapipe, binkw32 disabled, Wine virtual desktop, GLX-capable Xvfb under a renamed binary). Take the capture lock below before any oracle boot |
+| Wine | 9.0 (`wine-9.0`, Ubuntu package). The oracle runs on a copy of the installation at `C:\RT3` in the prefix `~/tools/wine-rt3`; the GOG install stays untouched. Launcher `tools/oracle/launch.sh` (DXVK x32 d3d8/d3d9 on lavapipe, binkw32 disabled, Wine virtual desktop, GLX-capable Xvfb under a renamed binary). Take the capture lock below before any oracle boot. On the WSL host (2026-12-24) Wine 10 in WoW64 mode boots all three roots with no DLL override (`RT3_DLL_OVERRIDES=`) on Wine's own D3D8 over llvmpipe; each profile is staged with its own prefix by `tools/oracle/profiles.py`. Cloud restore: `bash tools/cloud-setup.sh wine` restores the prefix files; Wine/Xvfb/display packages remain host dependencies and a headless cloud container is not claimed to boot the game |
 | Python | 3.12.3 (helper scripts only; stdlib) |
 
 Installations live in `~/tools` (user-space; `sudo apt` requires the owner).
@@ -107,11 +112,13 @@ The owner's other machine ([0004](decisions/0004-windows-companion.md),
 and two things do not work as above:
 
 - In its WSL2 (Ubuntu), Ghidra 12.2 is `~/tools/ghidra_12.2_PUBLIC` and JDK
-  25 is `~/tools/jdk-25.0.5.1+2`; there is no `~/tools/bin`, and `make` is
-  `/usr/bin/make`. Its rclone has no `rt3drive` remote: the Drive is reached
-  with the Windows rclone (`%LOCALAPPDATA%\Programs\rclone`), which has it —
-  `rclone copy rt3drive:rt3engine/ghidra/rt3engine .cache\ghidra\rt3engine`
-  pulls the Ghidra project.
+  25 is `~/tools/jdk-25.0.5.1+2` (or the system JDK 25); there is no
+  `~/tools/bin`, and `make` is `/usr/bin/make`. If WSL's rclone has no
+  `rt3drive` remote, the Drive is reached with the Windows rclone
+  (`%LOCALAPPDATA%\Programs\rclone`), which has it — otherwise
+  `bash tools/cloud-setup.sh` restores the parts directly. Each installation
+  root can be restored from Drive (`profiles` selector) instead of relying on
+  a host folder.
 - That checkout has `core.autocrlf=true`, so every shell script in the
   working tree has CRLF line endings and `tools/ghidra/headless.sh` fails
   under WSL (`set: Illegal option -`). Run what it does by hand there: copy
@@ -128,14 +135,41 @@ and two things do not work as above:
   `cp -r .cache/ghidra/rt3engine ~/ghidra-rt3-project` from the checkout.
   A Linux checkout, as in a cloud session, runs the script as it is.
 - Measured on that host (2026-12-24): Ghidra 12.2 runs on the system JDK 25, so
-   no JDK under `~/tools` is needed; Wine 10.0's packages are installed without
-   the `wine` loader and there is no Wine prefix of the owner's. The game does
-   run there: all three installations booted to the main menu under Wine's own
-   Direct3D 8 with no DLL override, each from a prefix of its own
-   ([research-runs-v1.md](evidence/research-runs-v1.md)); the save fixtures are
-   not on that host, so every save-backed check skips
-   itself. A Ghidra project is made there by importing a copy of the executable
-   into a folder of the session's working area, never the installation itself.
+   no JDK under `~/tools` is needed; Wine 10.0's packages are present in WoW64
+   mode (no `wine` loader) and the game runs there: all three installations
+   booted to the main menu under Wine's own Direct3D 8 with no DLL override,
+   each from a prefix of its own
+   ([research-runs-v1.md](evidence/research-runs-v1.md)). Save fixtures and
+   the three roots are restored from Drive with `bash tools/cloud-setup.sh
+   profiles`; without a restore the save-backed checks self-skip. A Ghidra
+   project is made there by importing a copy of the executable into a folder
+   of the session's working area, never the installation itself.
+
+## Cloud sessions
+
+A cloud session clones this repository and runs:
+
+```sh
+bash tools/cloud-setup.sh            # vanilla root + saves
+bash tools/cloud-setup.sh profiles   # all three roots + saves
+bash tools/cloud-setup.sh all        # every part in artifacts.json + pinned OpenRT3
+. .cache/env.sh                      # automatic in a cloud session after setup
+python3 tools/artifacts.py verify
+make test
+```
+
+Selectors and the full layout are in [artifacts.md](artifacts.md); the
+current state and open work are in
+[cloud-continuation.md](cloud-continuation.md). `env.sh` exports only what
+is present: `RT3_HOME`, `RT3_HOME_105`, `RT3_HOME_106`,
+`RT3_HOME_106_FULL`, the save variables (including `RT3_MISMATCH_SAVE`),
+`OPENRT3_REFERENCE` when the research selector restored them. The script
+never falls back from an explicitly requested community profile to vanilla:
+a missing/corrupt/wrong archive is an error. A headless cloud container has
+no Wine, Xvfb or GPU guarantee; restoring the prefix archive (`wine`) puts
+its files in place, but booting the original game or claiming native
+play/graphics requires the host packages and is verified on the owner's
+WSL/Windows hosts, not by files alone.
 
 ## Conventions
 

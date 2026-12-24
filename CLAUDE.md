@@ -30,11 +30,18 @@ This file records the Claude-specific process and the project slot.
 - **In a cloud session**, work in the session's own checkout and branch,
   with no worktrees (as goal2's rule 2). The private files come from Drive
   ([`docs/artifacts.md`](docs/artifacts.md)): first run
-  `bash tools/cloud-setup.sh`. It installs rclone, pulls the installation
-  and the saves into `.cache/`, and makes new shells point the tests at
-  them. It is safe to run again. If it reports that the remote is not
-  configured, the install-backed checks self-skip; say so in the change's
-  evidence rather than claim them.
+  `bash tools/cloud-setup.sh` (vanilla root and saves), or
+  `bash tools/cloud-setup.sh profiles` for all three installation roots,
+  `research`, `ghidra`, `wine`, `ui`, `evidence`, or `all`. It installs
+  rclone, pulls and verifies the private parts into `.cache/`, unpacks each
+  archive into its own directory, checks profile identities and writes
+  `.cache/env.sh` with the variables for what was actually restored. It is
+  safe to run again; a stale marker or corrupt archive is repaired, and an
+  explicitly requested community profile never falls back to vanilla. If it
+  reports that the remote is not configured, the install-backed checks
+  self-skip; say so in the change's evidence rather than claim them. The
+  handover state, open work and known host limits are in
+  [`docs/cloud-continuation.md`](docs/cloud-continuation.md).
 
 `PRINCIPLES.md` applies wherever decision 0006 does not override it.
 

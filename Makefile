@@ -41,6 +41,7 @@ research-tools-test:
 	python3 tools/profile-baseline-test.py
 	python3 tools/version-register-test.py
 	python3 tools/version-cases-test.py
+	python3 tools/artifacts-test.py
 	python3 tools/oracle-profiles-test.py
 
 # The frozen 1.05 behaviour every profile change is held against (#450):

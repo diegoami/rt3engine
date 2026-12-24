@@ -38,9 +38,10 @@ This file adds the OpenCode-specific process and nothing else.
   [`docs/ui/README.md`](docs/ui/README.md) and
   [`docs/evidence/original-ui-reference.md`](docs/evidence/original-ui-reference.md),
   as the project slot describes.
-- **Cloud sessions:** run `bash tools/cloud-setup.sh` first, as `CLAUDE.md`
-  says (*In a cloud session*); the private files come from Drive
-  (`docs/artifacts.md`).
+- **Cloud sessions:** run `bash tools/cloud-setup.sh` (or `profiles`, `all`,
+  etc.) first, as `CLAUDE.md` says (*In a cloud session*); the private files
+  come from Drive (`docs/artifacts.md`) and the current handover is
+  [`docs/cloud-continuation.md`](docs/cloud-continuation.md).
 - **Milestones:** `PRINCIPLES.md` (*Milestones*), with decision 0006.
 
 ## Posting
