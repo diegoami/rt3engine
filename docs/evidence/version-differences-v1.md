@@ -152,12 +152,28 @@ entry, check that (a) both builds are observed for any sensitivity claim,
 (c) 1.06-only features are not labelled 1.05 regressions, and (d) the address
 partition still totals 76 with no duplicate.
 
+## Recorded #448 cases
+
+Each controlled case is recorded against an entry above and in
+[version-cases-v1.md](version-cases-v1.md). No case promotes an unverified
+finding.
+
+| #448 case | Register entry | Fixture / control status | Current outcome |
+|---|---|---|---|
+| `F0c-industry-timing` | `industry-timing-rival-purchase` | matched 1.05 save pair before and in November/December, cooldown/cash/stations fixed; fixture missing | static rule delta complete; original run open |
+| `F0c-empty-trains` | `empty-train-dispatch` | rival train route with/without station cargo, $1,500 threshold fixed; fixture missing | static branch delta complete; original run open |
+| `F0c-save-map-framing` | `save-map-version-markers` | fixed-name matched/unmatched save pair; 9801/9901 parser refusal already checked in #451 | fixed-name and load behavior open |
+| `F0c-locomotive-effects` | `locomotive-effect-limit-and-lookup` | actual 1.05 66/145 records checked; >100 effect fixture and component save reuse missing | static/data checks complete; run open |
+| `F0c-hidden-recipes` | `hidden-production-recipes` | actual 1.05 0/99 rules checked; full 25/159 (`~4493Machinery` demand-only); controlled building/UI run missing | static/data checks complete; meaning open |
+| `F0c-track-removal` | `track-removal-crash-fixes` | disposable populated track save with junction/bridge/tunnel/station/trains; fixture missing | static guards complete; connectivity/cleanup open |
+| `F0c-scenario-extensions` | `scenario-extensions-news-status-player` | authored player/news/status/effect fixtures; fixtures and original runs missing | static ranges/maps complete; execution/presentation open |
+
 ## Limits and hand-off
 
 - No original game was run. Save/map compatibility, rival behaviour, cargo
   trade, track removal and scenario extensions remain unconfirmed
-  behaviourally; controlled local procedures and acceptance gaps are tracked
-  in #448.
+  behaviourally; controlled local procedures and acceptance gaps are in
+  [version-cases-v1.md](version-cases-v1.md) (#448).
 - No profile selection, parser relaxation, engine gameplay change or launcher
   change is made here; #450–#458 own profile architecture.
 - The external reference remains a read-only lead with no licence file; its
