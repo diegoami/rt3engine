@@ -83,14 +83,19 @@ impl Extents {
 
     /// The extents of the loaded building types. A record is known by the
     /// third name in its header, the one markers carry (`Coalmine` for
-    /// `Coal Mine.bty`); a name two records share is dropped, so an
-    /// ambiguous type falls back to the table.
+    /// `Coal Mine.bty`). Types that share a name, as they share a model,
+    /// have its extent where all of their grids agree on it; otherwise the
+    /// name is dropped and falls back to the table.
     pub fn from_building_types(records: &[(String, BuildingType)]) -> Extents {
         let mut half: HashMap<String, Option<[f64; 2]>> = HashMap::new();
         for (_, record) in records {
             let extent = record.grid.as_ref().and_then(grid_half_extent);
             half.entry(record.names[2].clone())
-                .and_modify(|known| *known = None)
+                .and_modify(|known| {
+                    if *known != extent {
+                        *known = None;
+                    }
+                })
                 .or_insert(extent);
         }
         Extents {
@@ -324,8 +329,8 @@ mod tests {
         )
     }
 
-    /// A type with a grid takes its grid's extent, one without (or a name two
-    /// records share) takes the declared family table.
+    /// A type with a grid takes its grid's extent, one without takes the
+    /// declared family table. Types of one name have to agree.
     #[test]
     fn a_footprint_takes_its_types_grid_extent_or_the_family_table() {
         let small = grid(4, 6, &[(2, 3, 1)]);
@@ -334,14 +339,25 @@ mod tests {
             record("Coalmine", None),
             record("Twin", Some(grid(4, 6, &[(2, 3, 1)]))),
             record("Twin", Some(grid(4, 6, &[(2, 3, 1)]))),
+            record("Odd", Some(grid(4, 6, &[(2, 3, 1)]))),
+            record("Odd", Some(grid(4, 6, &[(3, 3, 1)]))),
+            record("Odd", Some(grid(4, 6, &[(3, 3, 1)]))),
+            record("Half", Some(grid(4, 6, &[(2, 3, 1)]))),
+            record("Half", None),
+            record("Bare", None),
+            record("Bare", Some(grid(4, 6, &[(2, 3, 1)]))),
         ]);
-        assert_eq!(extents.len(), 1);
+        assert_eq!(extents.len(), 2);
         assert_eq!(
             extents.half_extent("TudorHouse02"),
             [SAMPLE_UNITS, SAMPLE_UNITS]
         );
         assert_eq!(extents.half_extent("Coalmine"), WORKS_HALF);
-        assert_eq!(extents.half_extent("Twin"), WORKS_HALF);
+        assert_eq!(extents.half_extent("Twin"), [SAMPLE_UNITS, SAMPLE_UNITS]);
+        // They differ, whichever comes last, or one has no grid, either way round.
+        for name in ["Odd", "Half", "Bare"] {
+            assert_eq!(extents.half_extent(name), WORKS_HALF, "{name}");
+        }
         assert_eq!(extents.half_extent("TudorHouse99"), HOUSE_HALF);
         let house = footprint(
             &marker(b"TudorHouse02\0", [920.0, 5.0, 1840.0], 0.0),
@@ -353,6 +369,44 @@ mod tests {
             [920.0 - SAMPLE_UNITS, 1840.0 - SAMPLE_UNITS]
         ));
         assert_eq!(house.provenance, Provenance::Declared);
+    }
+
+    /// No two types of the vanilla installation share a name, so what is done
+    /// with a shared one moves nothing there. The full community patch has two
+    /// such names, and vanilla's footprints for both.
+    #[test]
+    fn only_the_full_patch_has_types_that_share_a_name() {
+        let shared = |variable: &str| {
+            let Some(home) = std::env::var_os(variable).map(std::path::PathBuf::from) else {
+                eprintln!("{variable} unset; skipping its shared names");
+                return None;
+            };
+            let types = rt3_kit::catalogue::buildings(&home).expect("types");
+            let mut names: Vec<String> = (types.iter())
+                .map(|(_, one)| one.names[2].to_ascii_lowercase())
+                .collect();
+            names.sort();
+            let mut twice: Vec<String> = (names.windows(2))
+                .filter(|two| two[0] == two[1])
+                .map(|two| two[0].clone())
+                .collect();
+            twice.dedup();
+            Some((twice, Extents::load(&home)))
+        };
+        let vanilla = shared("RT3_HOME");
+        if let Some((names, _)) = &vanilla {
+            assert_eq!(names, &Vec::<String>::new());
+        }
+        let Some((names, full)) = shared("RT3_HOME_106_FULL") else {
+            return;
+        };
+        assert_eq!(names, ["farmcotton", "warehouse"]);
+        if let Some((_, vanilla)) = vanilla {
+            for name in ["FarmCotton", "Warehouse"] {
+                assert!(vanilla.half.contains_key(name), "{name}");
+                assert_eq!(full.half.get(name), vanilla.half.get(name), "{name}");
+            }
+        }
     }
 
     /// Against the installation: the grids give every house a smaller extent

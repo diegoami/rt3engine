@@ -11,6 +11,7 @@
 //! | `vehicle` | the models a vehicle type's `.car` record names, as the executable names them | milestone 10 |
 //! | `typed` | `CargoTypes/*.cty`, `BuildingTypes/*.bty`+`.bca`, `EngineTypes/*.car`+`.lco`, `TreeTypes.txt`, `AirplaneTypes.txt` | milestone 2 |
 //! | `config` | `Data/Configuration/*.cfg` | milestone 2 |
+//! | `catalogue` | the typed records of one installation, read together and checked against each other | #453 |
 //! | `language` | `Data/Language/RT3.lng` | milestone 2 |
 //! | `map` | `maps/*.gmp`, `Data/GrayscaleMaps/*.TGA` | milestone 3 |
 //! | `cities` | city collections and raw labels in `maps/*.gmp` | milestone 3b |
@@ -42,6 +43,7 @@
 
 pub mod buildings;
 pub mod calendar;
+pub mod catalogue;
 pub mod cellstate;
 pub mod cities;
 pub mod companies;

@@ -8,8 +8,12 @@ CP1 to CP8 build against. **Where a section describes code, that code exists
 only once the issue named beside it has landed.** CP1
 ([#452](https://github.com/diegoami/rt3engine/issues/452)) has: the resolver
 is `rt3_kit::profile`, recorded in
-[profile-resolver-v1.md](evidence/profile-resolver-v1.md). No command uses it
-yet.
+[profile-resolver-v1.md](evidence/profile-resolver-v1.md). CP2
+([#453](https://github.com/diegoami/rt3engine/issues/453)) has:
+`rt3_kit::catalogue` reads a resolved installation's typed data once, and the
+engine makes its world from it, recorded in
+[profile-catalogues-v1.md](evidence/profile-catalogues-v1.md). No command uses
+either by a profile's name yet.
 
 ## Four things kept apart
 
@@ -159,11 +163,14 @@ Left out, and why:
 | `Data/2D`, `3D`, `Sound`, `Music`, `Movies`, … | what is drawn and heard; hundreds of megabytes, equal in all three roots |
 | `RT3.exe` | recorded beside the fingerprint, as evidence for the rules |
 
-**Open, for [#453](https://github.com/diegoami/rt3engine/issues/453):** in
-which order the original reads `PopTopExtraContent` against the archives and
-loose files, and whether it reads `Data/UserExtraContent` (empty in all three
-roots, read by nothing here). If either matters to the simulation the scheme
-becomes `v2`; `v1` is not redefined.
+**The extra folders do not reach the simulation**, so the scheme stays `v1`
+(settled by [#453](https://github.com/diegoami/rt3engine/issues/453)). The
+original reads `PopTopExtraContent` and then `UserExtraContent` after its own
+folders: a loose file there is used in place of any other of its name, an
+archive's entry only where no earlier archive has it. Typed records come from
+their own three folders alone. `UserExtraContent` is empty in all three roots,
+read by nothing here and not in the fingerprint; a file put there could change
+what is seen and heard, not what is played.
 
 The class of a file in the installation inventory is another question, owned
 by `rt3_kit::install` ([#460](https://github.com/diegoami/rt3engine/issues/460))
@@ -174,6 +181,9 @@ takes nothing from those classes.
 
 Resolving gives one immutable value: the profile, its rules revision, the
 fingerprint, whether the content is `recorded` or `altered`, and the root.
+`Catalogue::of` reads the typed data of that value. A program that keeps a
+catalogue keeps it by the portable identity, never by a folder's name; none does
+yet.
 
 - **Resolved once, before anything is created.** A session, its assets and
   its catalogue all take the same value. Nothing resolves a second time.
@@ -182,6 +192,21 @@ fingerprint, whether the content is `recorded` or `altered`, and the root.
 - **The root is local.** Only the portable part (profile, rules, fingerprint)
   goes into files, observer output and reports. Two roots with equal content
   have equal identities.
+
+## The catalogue
+
+- **A record is known by its name.** Its place holds within one catalogue
+  only: the full patch puts ten industries between the old ones. Nothing that
+  outlives a run may keep a place.
+- **Data that does not fit together** (a recipe's unknown cargo, a building
+  without its behaviour, a cargo without a car, a locomotive without its
+  descriptor or body, two records of one name) refuses a community profile
+  before any world is made, naming every fault. An altered vanilla root goes
+  on as it does today and can be asked for its faults.
+- **At most 52 cargoes**, in any profile: a map's cells have no room for more.
+  The full patch has 51. The original's other limits (110 building types with
+  the ports and warehouses, 129 locomotives for events) are not ours.
+- **What a map does not list it does not offer**, though the root has it.
 
 ## Errors
 
@@ -197,8 +222,9 @@ usable on a root the resolver refuses, since they are how one finds out why.
 
 | Where | Today | Changes in |
 | --- | --- | --- |
-| `rt3-kit` | no notion of a root's identity | CP1: the resolver. CP3: version guards in `map`, `save`, `calendar`, `trade`, `locomotives` |
-| `engine::world`, `freight::load`, `industry`, `pull`, `carriage`, `site` | each reads typed folders from a root it is handed | CP2: from the resolved installation; no fixed 1.05 counts |
+| `rt3-kit` | no notion of a root's identity | CP1: the resolver. CP2: the catalogue, both done. CP3: version guards in `map`, `save`, `calendar`, `trade`, `locomotives` |
+| `engine::world`, `freight::load`, `industry`, `carriage` | each reads typed folders from a root it is handed | CP2, done: the same from a catalogue (`cargo_of`, `load_with`, `read_with`); no fixed 1.05 counts |
+| `engine::pull`, `site`, and `rt3ctl::boot_cmd` (`load_prices`, `load_market`, `RailwayCatalogue`) | the same | with CP6, when `boot` holds a resolved installation. They read any of the three roots as they are |
 | `engine::session` | no rules revision | CP4: versioned rules, 1.05 unchanged |
 | `rt3ctl::install_root`, and `typed`, `map` (twice), `pk4`, which read `RT3_HOME` themselves | `--path`, else `RT3_HOME` | CP6: the resolver, at every entry |
 | `rt3ctl` `sim run`, `freight`, `compare`, `inspect`, `boot`, `company`, `session`, `observe`, `models` | use `install_root` | CP6 |
@@ -244,7 +270,8 @@ usable on a root the resolver refuses, since they are how one finds out why.
 | Wrong, partial, mixed, unreadable, ambiguous root | synthetic | synthetic | synthetic | #452 |
 | Launches alternating between profiles | synthetic | synthetic | synthetic | #452 |
 | Recognised on the owner's root | real root | real root | real root | #452 |
-| Catalogue counts | baseline | real root | real root | #453 |
+| Catalogue counts; a chain made and carried; what is not there | baseline, real root | real root | real root | #453 |
+| Broken and reordered data | synthetic | synthetic | synthetic | #453 |
 | Map read | baseline | real root | real root | #454 |
 | Save read | baseline, with the private save | **no fixture** | **no fixture** | #454 |
 | Orders, month ends, resume, replay | baseline | to do | to do | #455, #456 |

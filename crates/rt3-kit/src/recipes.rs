@@ -71,6 +71,10 @@ pub struct Rule {
     pub upgraded_only: bool,
     /// The rule stops at the building's upgrade. False in every shipped rule.
     pub before_upgrade_only: bool,
+    /// The rule runs like any other and the building's window does not show it:
+    /// the community patch's mark, 2 in the word at `+0x28`
+    /// (`docs/evidence/profile-catalogues-v1.md`). False in all of 1.05's.
+    pub hidden: bool,
 }
 
 impl Rule {
@@ -118,12 +122,16 @@ impl Rule {
             kind => return Err(format!("unknown rule kind {kind}")),
         };
         let years = u32_at(d, 0x20);
+        // 1.05 takes any number here for "until the upgrade" and has only 0.
+        let word = u32_at(d, 0x28);
+        let hidden = word & 2 != 0;
         Ok(Rule {
             output,
             inputs,
             years: (years as u16 as i16, (years >> 16) as u16 as i16),
             upgraded_only: u32_at(d, 0x24) != 0,
-            before_upgrade_only: u32_at(d, 0x28) != 0,
+            before_upgrade_only: word != 0 && !hidden,
+            hidden,
         })
     }
 }
@@ -382,7 +390,12 @@ mod tests {
         put(&mut r, 0x24, &1u32.to_le_bytes());
         let mut s = rule(Some(("A", 1.0)), &[], (1800, 9999));
         put(&mut s, 0x28, &1u32.to_le_bytes());
-        let w = parse(&record(1, 0.0, 2, &[r, s])).unwrap();
+        let mut t = rule(None, &[("B", 0.1)], (1800, 9999));
+        put(&mut t, 0x28, &2u32.to_le_bytes());
+        let w = parse(&record(1, 0.0, 2, &[r, s, t])).unwrap();
+        // A hidden rule runs before the upgrade and after it.
+        assert_eq!([0, 1, 2].map(|i| w.rules[i].hidden), [false, false, true]);
+        assert!(w.rules[2].applies(1850, false) && w.rules[2].applies(1850, true));
         assert!(w.rules[0].applies(1850, true) && !w.rules[0].applies(1850, false));
         assert!(w.rules[1].applies(1850, false) && !w.rules[1].applies(1850, true));
     }
@@ -449,7 +462,7 @@ mod tests {
         assert_eq!(rules.iter().filter(|r| r.output.is_none()).count(), 35);
         for r in &rules {
             assert!(r.output.iter().chain(&r.inputs).all(|q| known(&q.cargo)));
-            assert!(!r.upgraded_only && !r.before_upgrade_only);
+            assert!(!r.upgraded_only && !r.before_upgrade_only && !r.hidden);
             assert!(r.output.is_some() || r.inputs.len() == 1);
             assert!(r.years.0 <= r.years.1);
         }
