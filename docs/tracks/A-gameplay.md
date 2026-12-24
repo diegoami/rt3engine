@@ -37,7 +37,7 @@ itself, on one thread ([open-time-v1.md](../evidence/open-time-v1.md)).
 ## Second slice: the train roster is filtered and sorted
 
 - **Issue:** [#485](https://github.com/diegoami/rt3engine/issues/485).
-  Branch `claude/track-a-485`, from `main` after #482.
+  Branch `claude/track-a-gameplay` again, from `main` after #482.
 - **Owns:** `crates/rt3play/src/chrome.rs`, `chrome/`, `host.rs`, `host/`,
   `skin.rs` and `words.rs`, a list model in `crates/client-core/`, their
   tests, a new `docs/evidence/ui-roster-v1.md`. A figure the session has and
