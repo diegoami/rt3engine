@@ -2,9 +2,9 @@
 
 - **Objective:** the engine builds its world from each profile's own
   cargoes, buildings, recipes and vehicles, and vanilla's results do not move.
-- **Issue:** [#453](https://github.com/diegoami/rt3engine/issues/453) (CP2).
-  Next in line: #454 (CP3, the 9901 start saves are on Drive), then #456 (CP5)
-  once Track A has landed.
+- **Issue:** [#453](https://github.com/diegoami/rt3engine/issues/453) (CP2),
+  done with #480. Second slice: #454, below. Then #456 (CP5) once Track A has
+  landed.
 - **Depends on:** #451 and #452, both on `main`. Contract:
   [`compatibility-profiles.md`](../compatibility-profiles.md), decision 0008;
   the resolver is `rt3_kit::profile`.
@@ -31,3 +31,27 @@
   data, original names or bytes beyond derived metadata.
 - **Deliver:** one or two pull requests (audit and loading; then lookups),
   the last closing #453.
+
+## Second slice: 1.06 maps and saves are read by verified format
+
+- **Issue:** [#454](https://github.com/diegoami/rt3engine/issues/454) (CP3).
+  Branch `claude/track-b-454`, from `main` after #480.
+- **Fixtures:** `RT3_CONTROL_SAVE_105` (9701) and, under `.cache/saves/`,
+  `rt3c-bi-1829-106.gms` and `rt3c-bi-1829-106-full.gms` (9901), one fresh
+  British Isles start each. No populated 1.06 save exists: what #454 asks of
+  one stays open and is said so. `.cache/ghidra/rt3-106c` is the community
+  program.
+- **Owns, beside the first slice's `rt3-kit` files:** the version checks in
+  `crates/rt3ctl/src/save_cmd.rs`, `save_diff.rs`, `map_cmd.rs` and
+  `inventory.rs`, their tests, a new `docs/evidence/save-formats-v1.md`.
+  `rt3_kit::save::sha256` and `Cargo.lock` are Track A's until #391 lands;
+  `boot_cmd.rs` and the session store are not in this slice: list what they
+  need.
+- **Done when:** the four lines of #454 as far as the fixtures go. Audit
+  first; 9701, 9801 and 9901 separately for maps and for saves; a guard is
+  widened only where offsets, lengths, references and meaning were checked.
+- **Required tests:** every present refusal stays as it is where support is
+  unproven; truncated, malformed and wrong-profile inputs; the 9701 results
+  byte for byte the same.
+- **Excluded:** writing original formats, 1.06 rules (#455), checkpoint
+  identity (#456), starting a game from a 9901 save.

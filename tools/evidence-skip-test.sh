@@ -47,6 +47,7 @@ for line in \
     'RT3_HOME_105, RT3_HOME_106 or RT3_HOME_106_FULL unset; skipping version-cases-check' \
     'RT3_HOME_105 or RT3_HOME_106 unset; skipping community-106-exe-diff-check' \
     'RT3_CONTROL_SAVE_105 unset; skipping optional controlled-save-inventory-105-check' \
+    'RT3_HOME_106 or RT3_HOME_106_FULL unset; skipping profile-catalogues-check' \
     'RT3_CONTROL_SAVE_105 or RT3_BASELINE_RUNS unset; skipping original-baseline-check' \
     'OPENRT3_REFERENCE unset; skipping address-survey-check'; do
     if ! printf '%s\n' "$output" | grep -Fxq "$line"; then
