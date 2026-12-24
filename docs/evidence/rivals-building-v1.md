@@ -70,8 +70,8 @@ does anything. Two games of the version before, of *East Coast, USA* (`1`) and *
 - **No order is written.** All of it follows from the seed and the player's orders, so a replay has the same lines to the bit. A rival's stations, trains and paths have numbers of their own: what the player's orders name stays what it was.
 - **A railway a rival built is as one that stood on the map** for everybody else: drawn, crossed, refused as an end, counted, destroyed by events, idle after its company's end.
 - **One look for a line in a tick.** Each company and each chairman has a tick of the month for it. A search has bounds.
-- **The same on Linux and Windows.** What a rival lays is worked out anew on each. Lengths were taken with the system's `hypot`, in which the two differ in one of eight; the engine now has glibc's own steps for it (`engine::exact`), so no
-  older game changes on Linux. The bends' points lie on a grid of a thirty-second of a unit, since sines differ too. Five maps played for ten years gave the same digest in each year on Linux and under Wine 9. With each system's own `hypot` two years of twenty did not.
+- **The same on Linux and Windows.** What a rival lays is worked out anew on each. Lengths were taken with the system's `hypot`, in which the two differ in one of eight; the engine now has the steps of
+  glibc 2.39 for it (`engine::exact`), so no older game made there changes. Newer releases of glibc round some lengths otherwise too, as the project's own checks on Ubuntu 26.04 showed. The bends' points lie on a grid of a thirty-second of a unit, since sines differ too. Five maps played for ten years gave the same digest in each year on Linux and under Wine 9. With each system's own `hypot` two years of twenty did not.
 
 **In the window** a paper says who founds a company and where its first line runs, and the clock waits. A line that is opened later is said in the corner and kept in the news. All else is as for the companies a map starts with: the list, the page, *Go there*, the words by the pointer.
 

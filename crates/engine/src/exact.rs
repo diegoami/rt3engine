@@ -2,9 +2,10 @@
 //! roots do; what a system's library makes of the rest may differ in the last place, and
 //! with that a game that is saved on one system would be another on the next.
 
-/// The length of a vector, to the bit as glibc has it since 2.35 (C. F. Borges, *An improved
-/// algorithm for hypot(a, b)*), which every game made on Linux was measured with. The
-/// library that programs for Windows are linked with differs from it in one length of eight.
+/// The length of a vector, to the bit as glibc 2.35 to 2.39 have it (C. F. Borges, *An improved
+/// algorithm for hypot(a, b)*), which older games made on Linux were measured with. The
+/// library that programs for Windows are linked with differs from it in one length of eight,
+/// and glibc itself in some from one release to another.
 /// The parts are far from the largest and the least numbers there are.
 pub(crate) fn hypot(x: f64, y: f64) -> f64 {
     /// Two to the power of -54.
@@ -37,8 +38,9 @@ mod tests {
     use super::*;
     use crate::rng::SplitMix64;
 
-    /// Bits that Linux and Windows both come to (measured under Wine as well), and on Linux
-    /// the library's own.
+    /// Bits that every machine comes to: measured on Linux and under Wine, and equal to
+    /// glibc 2.39 in all of these. Later ones round some lengths otherwise, so that the
+    /// library is looked at here for being near alone.
     #[test]
     fn a_length_is_the_same_on_every_machine() {
         let mut draws = SplitMix64::new(77);
@@ -48,8 +50,7 @@ mod tests {
             let x = (draws.unit() - 0.5) * scale;
             let y = (draws.unit() - 0.5) * 20_000.0 / (1.0 + (turn % 7) as f64 * 50.0);
             let own = hypot(x, y);
-            #[cfg(all(target_os = "linux", target_env = "gnu"))]
-            assert_eq!(own.to_bits(), x.hypot(y).to_bits(), "{x} {y}");
+            assert!(own.to_bits().abs_diff(x.hypot(y).to_bits()) <= 1, "{x} {y}");
             sum = (sum ^ own.to_bits()).wrapping_mul(0x100_0000_01b3);
         }
         assert_eq!(sum, 8_287_566_615_851_230_519);

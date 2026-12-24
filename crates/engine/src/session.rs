@@ -3187,7 +3187,12 @@ impl Session {
             .points
             .iter()
             .enumerate()
-            .map(|(index, point)| (index, (point[0] - target[0]).hypot(point[1] - target[1])))
+            .map(|(index, point)| {
+                (
+                    index,
+                    crate::exact::hypot(point[0] - target[0], point[1] - target[1]),
+                )
+            })
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .ok_or_else(|| "the path has no points".to_string())?;
         self.place_saved_train(SavedPlacement {
@@ -3229,7 +3234,7 @@ impl Session {
                 (
                     index,
                     fraction,
-                    (tx - fraction * dx).hypot(tz - fraction * dz),
+                    crate::exact::hypot(tx - fraction * dx, tz - fraction * dz),
                 )
             })
             .min_by(|a, b| a.2.total_cmp(&b.2))
