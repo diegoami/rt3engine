@@ -368,6 +368,14 @@ else
     echo "RT3_CONTROL_SAVE_105 or RT3_BASELINE_RUNS unset; skipping original-baseline-$mode"
     echo "RT3_CONTROL_SAVE_105 or RT3_BASELINE_RUNS unset; skipping fidelity-first-difference-$mode"
 fi
+# When the original does what, watched in four runs, and the engine beside it
+# (#439); about a minute.
+if [ -n "$RT3_CONTROL_SAVE_105" ] && [ -n "$RT3_TRACK_SAVE" ] && [ -n "${RT3_ORDER_RUNS:-}" ]; then
+    produce docs/evidence/clock-and-order-105-v1.json python3 tools/clock-compare.py --runs "$RT3_ORDER_RUNS" \
+        --quiet "$RT3_CONTROL_SAVE_105" --track "$RT3_TRACK_SAVE" || status=$?
+else
+    echo "RT3_CONTROL_SAVE_105, RT3_TRACK_SAVE or RT3_ORDER_RUNS unset; skipping clock-and-order-$mode"
+fi
 if [ -n "${OPENRT3_REFERENCE:-}" ]; then
     produce docs/evidence/address-survey-v1.json python3 tools/address-survey.py \
         --revision 076f56a5 --reference "$OPENRT3_REFERENCE" \
