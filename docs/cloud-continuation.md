@@ -126,6 +126,7 @@ the default.
 | `research/analysis-2026-12-24/` | Added 2026-12-24 | `.cache/research/...` | function lists, patch ranges, anchor/decomp/caller/callee and survey inputs for #446–#448 |
 | `research/research-runs-2026-12-24/` | Added 2026-12-24 | `.cache/research/...` | private menu captures, logs and run records of the three profile boots (#449/#472) |
 | `research/start-saves-2026-12-24/` | Added 2026-12-24 | `.cache/research/...` | private captures, logs and run records of the controlled start saved through each profile's own program (#449) |
+| `research/original-baseline-2026-12-24/` | Added 2026-12-24 | `.cache/research/...` | three runs of the original 1.05 from one save, with saves at the start and two month boundaries (`RT3_BASELINE_RUNS`, #437, #438) |
 | `wine-rt3.tar.gz` | Present | `.cache/wine-rt3` (+ `~/tools/wine-rt3` link) | oracle Wine prefix without the game copy |
 | `ghidra_12.2_PUBLIC_20261016.zip` | Present | `.cache/ghidra_12.2_PUBLIC` | public Ghidra 12.2 distribution |
 | `evidence/<run-id>/` | Present (large) | `.cache/evidence/<run-id>` | private native UI run captures/plans/Windows programs |
