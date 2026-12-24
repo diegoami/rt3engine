@@ -167,7 +167,7 @@ bash tools/cloud-setup.sh evidence            # large; or a subpath e.g. evidenc
 # Everything in artifacts.json plus the pinned OpenRT3 reference (large)
 bash tools/cloud-setup.sh all
 
-. .cache/env.sh                               # in a plain shell; cloud sessions load it automatically
+. .cache/env.sh                               # in every command of a tool's shell: without it the install-backed checks skip
 python3 tools/artifacts.py verify             # markers, required files and profiles
 python3 tools/artifacts.py verify-profiles    # content fingerprints + RT3.exe digests
 python3 tools/artifacts.py verify-drive       # cached folders and Drive's archives, by checksum

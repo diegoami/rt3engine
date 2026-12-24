@@ -24,7 +24,8 @@
 # install-backed checks then self-skip. Never substitutes vanilla-105 for an
 # explicitly requested community profile. In a cloud session
 # (CLAUDE_CODE_REMOTE=true) or with SETUP_PROFILE=1 it also makes every new
-# shell load .cache/env.sh, so later commands need no eval.
+# interactive shell load .cache/env.sh. A tool's shell (Claude's Bash) is not
+# one: there each command that needs the files begins with `. .cache/env.sh`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 repo="$PWD"
@@ -117,7 +118,7 @@ if [ "${CLAUDE_CODE_REMOTE:-}" = true ] || [ "${SETUP_PROFILE:-}" = 1 ]; then
   if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
     cat .cache/env.sh >> "$CLAUDE_ENV_FILE"
   fi
-  echo "cloud-setup: new shells load .cache/env.sh"
+  echo "cloud-setup: interactive shells load .cache/env.sh; a tool's shell does not: begin each command with '. .cache/env.sh', or the install-backed checks skip themselves"
 else
   echo "cloud-setup: run '. .cache/env.sh' (or eval \"\$(python3 tools/artifacts.py env)\") before make test"
 fi

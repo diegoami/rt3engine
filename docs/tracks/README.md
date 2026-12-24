@@ -19,7 +19,10 @@ stays in the issues, [`BACKLOG.md`](../../BACKLOG.md) and
 1. Read `CLAUDE.md`, `PRINCIPLES.md`, your brief and its issues, with their
    comments. The brief wins over the "Claude merges itself" of `CLAUDE.md`.
 2. Run `bash tools/cloud-setup.sh <selectors of the brief>` first, then
-   `. .cache/env.sh`. Its exit code must be 0.
+   `. .cache/env.sh`. Its exit code must be 0. **Begin every command that
+   builds or tests with `. .cache/env.sh`**: a tool's shell does not keep the
+   variables, and without them the install-backed checks skip themselves and
+   the run still ends green.
 3. Change only the files your brief owns. **Reserved for the orchestrator:**
    `BACKLOG.md`, `CLAUDE.md`, `AGENTS.md`, `PRINCIPLES.md`, `Makefile`,
    `Cargo.toml` of the workspace, `Cargo.lock`, `artifacts.json`,

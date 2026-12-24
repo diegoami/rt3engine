@@ -153,7 +153,7 @@ A cloud session clones this repository and runs:
 bash tools/cloud-setup.sh            # vanilla root + saves
 bash tools/cloud-setup.sh profiles   # all three roots + saves
 bash tools/cloud-setup.sh all        # every part in artifacts.json + pinned OpenRT3
-. .cache/env.sh                      # automatic in a cloud session after setup
+. .cache/env.sh                      # in every command of a tool's shell
 python3 tools/artifacts.py verify
 make test
 ```
