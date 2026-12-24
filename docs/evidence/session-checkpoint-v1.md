@@ -1,5 +1,9 @@
 # Session checkpoint and timed log, version 1
 
+This page describes version 1, which names no installation profile. A game
+begun under a named profile is of version 2:
+[session-identity-v1.md](session-identity-v1.md) (#456).
+
 `rt3ctl sim session` (`crates/rt3ctl/src/session_cmd.rs`, milestone 9 claim
 C3, [#160](https://github.com/diegoami/rt3engine/issues/160)) keeps one
 session from an original save as a **joined checkpoint** and a **timed order

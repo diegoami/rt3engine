@@ -75,3 +75,18 @@
   the fields, the version numbers, what enters the digest and what does not.
 - **Excluded:** a `--profile` option (#457), the launcher's choice (#458), a
   run that begins as its save (#488).
+
+## Fourth slice: `--profile` in `rt3ctl`
+
+- **Issue:** [#457](https://github.com/diegoami/rt3engine/issues/457) (CP6).
+  Branch `claude/track-b-457`, from `main` after #499.
+- **Owns:** `crates/rt3ctl/src/main.rs` and the command files, `observer.html`,
+  their tests, a new `docs/evidence/profile-commands-v1.md`; `engine::pull`
+  and `boot_cmd.rs` where they read the folder themselves (left by #453).
+- **Done when:** the four lines of #457, one resolver for every entry point,
+  the profile in reports and observer, the names of new cargoes as words.
+- **Waits for the owner's word:** that a new game which names no profile is
+  written as version 2 of `vanilla-105`. It would move one entry of the frozen
+  1.05 baseline, the checkpoint's version of new games, and no digest. Until
+  then such a game is of version 1, and that step is a commit of its own.
+- **Excluded:** the window's choice (#458), 1.06's rules (#455).
