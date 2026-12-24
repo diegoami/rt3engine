@@ -6,6 +6,7 @@
 //! division may round either way (docs/evidence/raster2d-v1.md).
 
 use client_core::scene::{self, SceneInput, TerrainInput};
+use engine::laying::Laying;
 use engine::track::{SessionTrackWorld, TrackSite, TrackWorld};
 use raster2d::{palette, render, Camera};
 use rt3_kit::terrain::HeightGrid;
@@ -42,6 +43,9 @@ fn terrain_pixels_follow_the_engine_at_any_pan() {
         chain: &[],
         site: &site,
         others: &[],
+        laying: Laying::default(),
+        network: None,
+        track_left: None,
     };
     let scene = scene::build(&SceneInput {
         terrain: Some(TerrainInput {

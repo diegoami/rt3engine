@@ -62,7 +62,7 @@ fn it_lays_the_line_that_pays_and_plays_the_same_twice() {
 /// from its orders alone; *East Coast, USA*, whose gold industry earns; *War Effort*, whose map forbids industry and whose
 /// ammunition only the original's own mode gives, to its loss.
 #[test]
-fn three_scenarios_end_as_the_record_says() {
+fn scenarios_end_as_the_record_says() {
     let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
         eprintln!("RT3_HOME unset; skipping the scripted player's scenarios");
         return;
@@ -80,7 +80,7 @@ fn three_scenarios_end_as_the_record_says() {
     };
     assert!(gold(canada.outcome), "{}", canada.outcome.describe());
     println!("{} {:?}", canada.outcome.describe(), canada.years.last());
-    assert_eq!(canada.outcome.describe(), "gold in January 1897");
+    assert_eq!(canada.outcome.describe(), "gold in February 1897");
     // The map asks once on the way, and is answered (#397).
     let answers = canada.orders().iter();
     let answers = answers.filter(|one| matches!(one.order, SessionOrder::AnswerChoice { .. }));
@@ -97,8 +97,12 @@ fn three_scenarios_end_as_the_record_says() {
     let gone = canada.orders().iter();
     let gone = gone.filter(|one| matches!(one.order, SessionOrder::TakeDownTrack { .. }));
     assert_eq!(gone.count(), 2);
+    // It laid second tracks where its trains had waited (#427).
+    let second = canada.orders().iter();
+    let second = second.filter(|one| matches!(one.order, SessionOrder::DoubleTrack { .. }));
+    assert_eq!(second.count(), 9);
     // It wins as its fourth year ends, and has bought works by then.
-    assert_eq!(canada.session.industries_owned(), 7);
+    assert_eq!(canada.session.industries_owned(), 2);
     assert!(canada.session.industry_profit(false) > Some(0.0));
     // It borrowed for its lines and put its own money into the company (#403).
     let deals = |wanted: fn(&Deal) -> bool| {
@@ -121,9 +125,17 @@ fn three_scenarios_end_as_the_record_says() {
 
     // Its gold asks for $5M that industry earned.
     let coast = play(&home, "East Coast, USA", 7, &window).expect("a play");
-    assert_eq!(coast.outcome.describe(), "gold in October 1839");
+    assert_eq!(coast.outcome.describe(), "gold in November 1838");
     assert!(coast.session.industries_owned() > 10);
     assert!(coast.session.industry_profit(false) > Some(1_000_000.0));
+
+    // Its map limits how much track is laid (#427): no more, and none beside another.
+    let central = play(&home, "Central Pacific", 7, &window).expect("a play");
+    assert_eq!(central.outcome.describe(), "gold in March 1875");
+    assert!(central.session.track_left().is_some());
+    let second =
+        |one: &engine::session::TimedOrder| matches!(one.order, SessionOrder::DoubleTrack { .. });
+    assert!(!central.orders().iter().any(second));
 
     let war = play(&home, "War Effort", 7, &window).expect("a play");
     assert_eq!(war.outcome.describe(), "lost in January 1949");

@@ -128,3 +128,105 @@ fn a_bridge_is_divided_as_the_original_divides_it() {
     let wood = spans(BridgeKind::Wood, 4.0 * 33.3);
     assert_eq!(wood.len(), 2);
 }
+
+/// Track laid in a way of its own (#427): the tool's order says so, the draft has the shape
+/// of what is built, and the tool's network and the session's are one.
+#[test]
+fn a_double_draft_is_what_the_session_lays() {
+    use engine::laying::{BridgeChoice, Laying, Tunnels};
+    let mut session = session(1900);
+    let laying = Laying {
+        double: true,
+        bridge: BridgeChoice::Steel,
+        tunnels: Tunnels::Average,
+        overpasses: true,
+    };
+    let mut tool = TrackTool::default();
+    let points = [[1000.0, 1500.0], [1800.0, 1500.0]];
+    let laid = {
+        let world = session.track_world_for(laying);
+        tool.gesture(click(points[0]), &world, 1.0);
+        tool.gesture(click(points[1]), &world, 1.0);
+        tool.gesture(Gesture::Commit, &world, 1.0)
+    };
+    let Some(Outcome::Laid(path, used)) = laid else {
+        panic!("{laid:?}");
+    };
+    // On dry, level ground nothing but the second track is made use of.
+    let double = Laying {
+        double: true,
+        ..Laying::default()
+    };
+    assert_eq!(used, double);
+    let draft = draft_input(0, path.points.clone(), &session.track_world_for(laying));
+    let long = 800.0;
+    assert_eq!(draft.double, [[0.0, long]]);
+    let order = SessionOrder::LayTrack { path, laying: used };
+    session.apply(order).unwrap();
+    assert_eq!(tool.network(), session.network());
+    let built = scene_input(&session, &SavedTrack::default());
+    assert_eq!(built.player_track[0].double, draft.double);
+    let scene = scene::build(&built);
+    let Item::PlayerTrack { double, .. } = &scene.items[0] else {
+        panic!("a path");
+    };
+    assert_eq!(double, &[((0, 0), (0, 800 * 16))]);
+}
+
+/// A train on two tracks is drawn on the right one, and gets there and back within a piece.
+#[test]
+fn a_train_keeps_to_its_own_of_two_tracks() {
+    use client_core::scene::LANE;
+    use client_core::session_scene::{train_input, DrawnTrain};
+    use engine::movement::Path;
+    use engine::schedule::{Consist, Schedule, Station, Stop, Train};
+    use engine::session::BUILT_PIECE_BASE;
+    let base = BUILT_PIECE_BASE;
+    let path = |way: [f64; 2]| {
+        let points = way.map(|x| [x, 500.0, 0.0]).to_vec();
+        Path::from_points(vec![base, base + 1], points).expect("a way")
+    };
+    let head = |way: [f64; 2], distance: f64| {
+        let path = path(way);
+        let stop = |slot: usize, distance: f64| Stop {
+            station: Station {
+                slot,
+                label: String::new(),
+            },
+            distance,
+            dwell_ticks: 0,
+        };
+        let long = path.length();
+        let schedule = Schedule::new(vec![stop(0, 0.0), stop(1, long)], long).expect("two stops");
+        let consist = Consist {
+            locomotive: "Quick".to_string(),
+            cars: Vec::new(),
+        };
+        let train = Train::new(consist, schedule, path).expect("a trip");
+        let drawn = DrawnTrain {
+            id: 1,
+            train: &train,
+            distance,
+            aside: false,
+            double: vec![[200.0, 600.0]],
+        };
+        let input = train_input(&drawn, &SavedTrack::default()).expect("it is placed");
+        let scene = scene::build(&SceneInput {
+            trains: vec![input],
+            ..SceneInput::default()
+        });
+        let Item::Train { head, .. } = &scene.items[0] else {
+            panic!("a train");
+        };
+        head.map(|part| part as f64 / 16.0)
+    };
+    // Eastward the right side is south; westward it is north.
+    let [x, z] = head([1_000.0, 2_000.0], 400.0);
+    assert!((x - 1_400.0).abs() < 1.0 && (z - 500.0 - LANE).abs() < 0.1);
+    let [x, z] = head([2_000.0, 1_000.0], 400.0);
+    assert!((x - 1_600.0).abs() < 1.0 && (z - 500.0 + LANE).abs() < 0.1);
+    // Before it, on the line; and half way over in the middle of the first piece.
+    assert_eq!(head([1_000.0, 2_000.0], 150.0), [1_150.0, 500.0]);
+    let [_, z] = head([1_000.0, 2_000.0], 200.0 + 33.3 / 2.0);
+    assert!((z - 500.0 - LANE / 2.0).abs() < 0.1, "{z}");
+}

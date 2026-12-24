@@ -430,11 +430,10 @@ fn from_both_sides(mut mesh: Mesh) -> Mesh {
 /// The bridges' models; one that is missing is left out, and the view draws its
 /// own shape there.
 fn bridge_models(root: &Path, archives: &Archives) -> BridgeModels {
-    let mut models = BridgeModels::default();
     let opened = Pk4Archive::open(&root.join(WORLD_MODELS)).ok();
     let texture = archives.texture(BRIDGE_TEXTURE).map(Rc::new);
     let (Some(archive), Some(texture)) = (opened, texture) else {
-        return models;
+        return BridgeModels::default();
     };
     let index = by_name(&archive);
     let mesh_of = |name: &str| {
@@ -445,27 +444,35 @@ fn bridge_models(root: &Path, archives: &Archives) -> BridgeModels {
     };
     let one_sided = |mesh: Mesh| merged(&[mesh], Rc::clone(&texture)).map(Rc::new);
     let read = |name: &str| mesh_of(name).and_then(one_sided);
-    models.wood = read("BridgeSTWood_Section");
-    models.abutment = read("BallastCapST_Cap");
-    // Its trusses have faces to the outside alone, and the far one is seen from inside.
-    // Declared: every face is drawn from both sides.
-    models.steel = mesh_of("BridgeSTSteel_Section")
-        .map(from_both_sides)
-        .and_then(one_sided);
-    models.stone = read("BridgeSTStone_Section");
-    models.suspension = read("BridgeSTSuspension_Section");
-    models.first_end = read("BridgeSTSuspension_CapR10");
-    models.last_ends = (10..=18)
-        .step_by(2)
-        .filter_map(|pieces| {
-            let name = match pieces {
-                10 => "BridgeSTSuspension_CapL10".to_string(),
-                _ => format!("BridgeSTSuspension_Cap{pieces}"),
-            };
-            Some((pieces, read(&name)?))
-        })
-        .collect();
-    models
+    let of = |tracks: &str| {
+        let steel = mesh_of(&format!("Bridge{tracks}Steel_Section"));
+        let named = |name: &str| read(&format!("Bridge{tracks}{name}"));
+        BridgeModels {
+            // Its trusses have faces to the outside alone, and the far one is seen from
+            // inside. Declared: every face is drawn from both sides.
+            steel: steel.map(from_both_sides).and_then(one_sided),
+            stone: named("Stone_Section"),
+            suspension: named("Suspension_Section"),
+            first_end: named("Suspension_CapR10"),
+            last_ends: (10..=18)
+                .step_by(2)
+                .filter_map(|pieces| {
+                    let model = match pieces {
+                        10 => named("Suspension_CapL10"),
+                        _ => named(&format!("Suspension_Cap{pieces}")),
+                    };
+                    Some((pieces, model?))
+                })
+                .collect(),
+            ..BridgeModels::default()
+        }
+    };
+    BridgeModels {
+        two: Some(Rc::new(of("DT"))),
+        wood: read("BridgeSTWood_Section"),
+        abutment: read("BallastCapST_Cap"),
+        ..of("ST")
+    }
 }
 
 #[cfg(test)]

@@ -6,13 +6,14 @@
 //! (gaps G4 and G8). The thresholds are declared constants.
 
 use engine::curve::{bend, round};
-use engine::track::TrackSpot;
+use engine::laying::Laying;
 pub use engine::track::{
     grade_band, inside_polygon, nearest_on_segment, segment_crosses_polygon, segments_intersect,
     steepest_grade, turn_degrees, BuildTrackPath, Contact, End, Footprint, GradeBand, Join,
     Network, Provenance, Refusal, SnapTarget, TargetKind, TrackWorld, EASY_GRADE, MAX_TURN_DEGREES,
     RED_GRADE,
 };
+use engine::track::{Laid, TrackSpot};
 
 use engine::track::{path_length, validate_prefix};
 
@@ -26,6 +27,8 @@ pub const SNAP_RADIUS_PX: f64 = 16.0;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Outcome {
     Order(BuildTrackPath),
+    /// The same of track laid in a way of its own.
+    Laid(BuildTrackPath, Laying),
     Refused(Refusal),
     /// The Station tool placed a station (milestone 10, claim C5).
     Station {
@@ -345,7 +348,9 @@ impl TrackTool {
             points: points.clone(),
             joins: [join(start), join(end)],
         };
-        self.network.record(&path);
+        let laid = Laid::used(&points, world);
+        let laying = laid.laying;
+        self.network.record_laid(&path, laid);
         // The end becomes the next start (design, tool state machine). A
         // free end or a station point is still a chain end, so the next path
         // continues the chain. An end that joined the company's own track is
@@ -372,7 +377,10 @@ impl TrackTool {
             points: vec![*points.last().unwrap()],
             start,
         });
-        Some(Outcome::Order(path))
+        Some(match laying == Laying::default() {
+            true => Outcome::Order(path),
+            false => Outcome::Laid(path, laying),
+        })
     }
 
     /// Snaps a click: the nearest legal target within the snap radius;

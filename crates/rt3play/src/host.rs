@@ -23,6 +23,7 @@
 
 mod bank;
 mod cargo;
+mod laying;
 mod news;
 mod next;
 mod signs;
@@ -33,7 +34,7 @@ mod works;
 use std::cell::RefCell;
 
 use client_core::input::{ClickRecogniser, InputEvent, Key, Mods};
-use client_core::scene::{self, BridgeKind, ModelInput, PlayerPathInput, Scene, SceneInput};
+use client_core::scene::{self, ModelInput, PlayerPathInput, Scene, SceneInput};
 use client_core::session_scene::{
     draft_input, drawn_trains, ground_input, scene_input, segment_grades, train_input, DrawnTrain,
     SavedTrack,
@@ -287,6 +288,8 @@ pub struct SessionHost {
     works_clicks: ClickRecogniser,
     /// What the player takes down, while the Track tool does that.
     taking: takedown::Taking,
+    /// How the Track tool lays: what its pane's buttons chose.
+    laid_as: engine::laying::Laying,
     /// The locomotive the player chose for the next purchase, by its catalogue
     /// name, and those that were on sale in the month they were looked at last.
     engine: Option<String>,
@@ -328,13 +331,13 @@ struct Grab {
     /// The pixel and the ground pressed.
     at: (f32, f32),
     world: WorldPoint,
-    state: Laying,
+    state: Press,
     /// When it was last seen.
     t_ms: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Laying {
+enum Press {
     /// Not moved yet: a click, if it is let go now.
     Pressed,
     Drag,
@@ -581,6 +584,7 @@ impl SessionHost {
             dealing: works::Dealing::default(),
             works_clicks: ClickRecogniser::default(),
             taking: takedown::Taking::default(),
+            laid_as: laying::first(),
             engine: None,
             cars: None,
             mishap: None,
@@ -1014,13 +1018,13 @@ impl SessionHost {
                 let world = self.under(at)?;
                 let mut trial = self.core.clone();
                 trial
-                    .lay_from(world, &self.session.track_world())
+                    .lay_from(world, &self.world_to_lay())
                     .then_some((at, world))
             });
             self.grab = end.map(|(at, world)| Grab {
                 at,
                 world,
-                state: Laying::Pressed,
+                state: Press::Pressed,
                 t_ms: poll.t_ms,
             });
         }
@@ -1031,7 +1035,7 @@ impl SessionHost {
         let given_up = now.secondary || poll.keys.contains(&HostKey::Escape);
         match (grab.state, now.primary) {
             // Given up: the rest of the gesture is nothing.
-            (Laying::Dropped, held) => {
+            (Press::Dropped, held) => {
                 poll.pointer.secondary = false;
                 if !held && !now.secondary {
                     self.grab = None;
@@ -1040,25 +1044,33 @@ impl SessionHost {
             _ if given_up || self.core.tool() != Tool::Track => {
                 poll.pointer.secondary = false;
                 self.core.cancel_draft();
-                self.set_grab(Laying::Dropped, poll.t_ms);
+                self.taking.second = None;
+                self.set_grab(Press::Dropped, poll.t_ms);
             }
-            (Laying::Pressed, true) => {
+            (Press::Pressed, true) => {
                 let far = now.position.is_none_or(|(x, y)| {
                     f64::from((x - grab.at.0).hypot(y - grab.at.1)) > LAY_SLOP_PX
                 });
                 if far {
                     self.route_notice = None;
-                    self.core.lay_from(grab.world, &self.session.track_world());
-                    self.set_grab(Laying::Drag, poll.t_ms);
+                    self.leave_chosen();
+                    let world = self.session.track_world_for(self.laid_as);
+                    self.core.lay_from(grab.world, &world);
+                    self.set_grab(Press::Drag, poll.t_ms);
                 }
             }
             // Let go over a control or off the frame: no click.
-            (Laying::Pressed, false) if now.position.is_none_or(|at| !self.in_frame(at)) => {
+            (Press::Pressed, false) if now.position.is_none_or(|at| !self.in_frame(at)) => {
                 self.grab = None;
             }
             // It never moved: a click, which the core is still to see.
-            (Laying::Pressed, false) => {
+            (Press::Pressed, false) => {
                 self.grab = None;
+                if let Some(line) = self.second_at(grab.world) {
+                    self.choose(line);
+                    self.clear_the_middle(grab.at);
+                    return;
+                }
                 let mut press = Poll {
                     t_ms: grab.t_ms,
                     ..Poll::default()
@@ -1068,15 +1080,25 @@ impl SessionHost {
                 self.poll_core(&press);
                 poll.pointer.position = Some(grab.at);
             }
-            (Laying::Drag, true) => {
+            (Press::Drag, true) => {
                 self.scroll_at_edge(now.position, poll.t_ms.saturating_sub(grab.t_ms));
-                self.set_grab(Laying::Drag, poll.t_ms);
+                let to = now.position.and_then(|at| self.under(at));
+                self.taking.second = to.and_then(|to| self.second_to(grab.world, to));
+                self.set_grab(Press::Drag, poll.t_ms);
             }
-            (Laying::Drag, false) => {
+            (Press::Drag, false) => {
                 self.grab = None;
+                self.taking.second = None;
+                let to = now.position.and_then(|at| self.under(at));
+                if let Some(line) = to.and_then(|to| self.second_to(grab.world, to)) {
+                    self.core.cancel_draft();
+                    self.choose(line);
+                    return;
+                }
                 match now.position.and_then(|at| self.under(at)) {
                     Some(at) => {
-                        self.core.lay_to(at, &self.session.track_world());
+                        let world = self.session.track_world_for(self.laid_as);
+                        self.core.lay_to(at, &world);
                         let _ = self.flush();
                     }
                     None => self.core.cancel_draft(),
@@ -1085,7 +1107,7 @@ impl SessionHost {
         }
     }
 
-    fn set_grab(&mut self, state: Laying, t_ms: u64) {
+    fn set_grab(&mut self, state: Press, t_ms: u64) {
         if let Some(grab) = self.grab.as_mut() {
             (grab.state, grab.t_ms) = (state, t_ms);
         }
@@ -1095,7 +1117,7 @@ impl SessionHost {
     pub fn laying(&self) -> bool {
         self.grab
             .as_ref()
-            .is_some_and(|grab| grab.state == Laying::Drag)
+            .is_some_and(|grab| grab.state == Press::Drag)
     }
 
     /// Moves the view on while track is dragged to the frame's edge, so that
@@ -1209,7 +1231,8 @@ impl SessionHost {
         if self.deal(&event) || self.keeps_from_core(&event) {
             return;
         }
-        self.core.input(event, &self.session.track_world());
+        let world = self.session.track_world_for(self.laid_as);
+        self.core.input(event, &world);
         let _ = self.flush();
     }
 
@@ -1307,7 +1330,14 @@ impl SessionHost {
     }
 
     fn lay_route(&mut self, from: usize, to: usize) {
-        match rt3ctl::session_cmd::route_order(&self.session, from, to) {
+        // The shortcut's way keeps to the ground: what it finds would be no cheaper through
+        // a hill or over a line.
+        let laying = engine::laying::Laying {
+            tunnels: engine::laying::Tunnels::Never,
+            overpasses: false,
+            ..self.laid_as
+        };
+        match rt3ctl::session_cmd::route_order_for(&self.session, from, to, laying) {
             Ok(order) => match self.apply(order) {
                 Ok(()) => {
                     self.core.adopt_session(&self.session);
@@ -2013,12 +2043,13 @@ impl SessionHost {
     /// it now: what is drawn, measured, priced and laid.
     fn drawn_draft(&self) -> Option<Vec<WorldPoint>> {
         let track = self.core.track();
-        let draft = track.draft()?;
+        // A drag along track lays none of its own.
+        let draft = track.draft().filter(|_| self.taking.second.is_none())?;
         let Some(pointer) = self.pointer else {
             return Some(draft.points.clone());
         };
         let per_px = self.core.view().world_per_px();
-        let world = self.session.track_world();
+        let world = self.world_to_lay();
         let (at, end) = track.snap_at(pointer, &world, per_px);
         Some(track.laid(at, end, &world))
     }
@@ -2026,13 +2057,18 @@ impl SessionHost {
     /// What the draft up to the pointer comes to, for the note beside it.
     fn draft_hint(&self) -> Option<String> {
         self.core.track().draft()?;
+        if let Some(second) = &self.taking.second {
+            return Some(self.second_hint(second));
+        }
         let grade = self
             .draft_grade()
             .map(|(percent, band)| format!("grade {percent:.1}%, {}", steepness(band)));
         let bridges = self.draft_bridges();
+        let double = self.laid_as.double.then(|| "double track".to_string());
         let parts: Vec<String> = self
             .draft_cost()
             .into_iter()
+            .chain(double)
             .chain(bridges)
             .chain(grade)
             .collect();
@@ -2044,7 +2080,7 @@ impl SessionHost {
     fn draft_cost(&self) -> Option<String> {
         self.session.prices()?;
         let points = self.drawn_draft()?;
-        Some(money(self.session.track_cost(&points)))
+        Some(money(self.session.track_cost_for(&points, self.laid_as)))
     }
 
     /// What the steepest part of the Track tool's draft means for a train the player would
@@ -2066,24 +2102,11 @@ impl SessionHost {
         ))
     }
 
-    /// The bridges of the Track tool's draft up to the pointer, in words.
+    /// The bridges of the Track tool's draft up to the pointer, and its tunnels and
+    /// overpasses, in words.
     fn draft_bridges(&self) -> Option<String> {
-        let points = self.drawn_draft()?;
-        let found = engine::bridge::bridges(&points, &self.session.track_world());
-        let count = |kind: BridgeKind| found.iter().filter(|bridge| bridge.kind == kind).count();
-        let kinds = [
-            (count(BridgeKind::Wood), "wooden bridge"),
-            (count(BridgeKind::Suspension), "suspension bridge"),
-        ];
-        let words: Vec<String> = kinds
-            .into_iter()
-            .filter(|(count, _)| *count > 0)
-            .map(|(count, name)| match count {
-                1 => name.to_string(),
-                _ => format!("{count} {name}s"),
-            })
-            .collect();
-        (!words.is_empty()).then(|| words.join(" and "))
+        let words = self.draft_structures();
+        (!words.is_empty()).then(|| standing::row(words))
     }
 
     /// The railway as the window's lists and its route map show it.
@@ -2226,7 +2249,8 @@ impl SessionHost {
             works: self.industry_card(),
             site: self.industry_question(),
             taking: self.taking_down(),
-            take: self.take_card(),
+            take: self.take_card().or_else(|| self.second_card()),
+            laying: self.laying_view(),
         }
     }
 
@@ -2646,8 +2670,11 @@ impl SessionHost {
         if self.core.tool() != Tool::Track || self.taking_down() {
             return None;
         }
+        if self.taking.second.is_some() {
+            return None;
+        }
         let pointer = self.pointer?;
-        let world = self.session.track_world();
+        let world = self.world_to_lay();
         let per_px = self.core.view().world_per_px();
         let (at, end) = self.core.track().snap_at(pointer, &world, per_px);
         Some(TrackPreview {
@@ -2919,7 +2946,10 @@ impl SessionHost {
             SessionOrder::BuildStation { .. }
             | SessionOrder::BuildTracksideStation { .. }
             | SessionOrder::BuildStationOnTrack { .. } => "built a station".to_string(),
-            SessionOrder::BuildTrackPath(_) => "laid track".to_string(),
+            SessionOrder::BuildTrackPath(_) | SessionOrder::LayTrack { .. } => {
+                "laid track".to_string()
+            }
+            SessionOrder::DoubleTrack { .. } => "laid a second track".to_string(),
             SessionOrder::BuyTrain { .. } => {
                 format!("bought train {}", self.session.player_train_id())
             }
@@ -3086,6 +3116,12 @@ impl SessionHost {
                     }
                     None => "Drag from your track or a station".to_string(),
                 }];
+                if self.doubling() && self.core.track().draft().is_none() {
+                    lines.push("Click a line of yours to give it a second track".to_string());
+                }
+                if let Some(left) = self.session.track_left() {
+                    lines.push(format!("This map lets you lay {left} more pieces of track"));
+                }
                 let (notice, next) = match self.track_preview() {
                     // What the Route button just said, until something else
                     // is done: its own help hides the message bar.
@@ -3103,13 +3139,16 @@ impl SessionHost {
                             lines.push(format!("Grade {percent:.1}%, {}", steepness(band)));
                         }
                         if let Some(bridges) = self.draft_bridges() {
-                            lines.push(format!("Over water: {bridges}"));
+                            lines.push(format!("Takes: {bridges}"));
                         }
                         lines.extend(self.draft_pull());
                         spoken(preview.refusal.as_ref().map(words::track))
                     }
                     None => {
-                        lines.push("Pointer off the map".to_string());
+                        // A drag along track says beside the pointer what it does.
+                        if self.taking.second.is_none() {
+                            lines.push("Pointer off the map".to_string());
+                        }
                         (None, None)
                     }
                 };
@@ -3308,7 +3347,7 @@ impl SessionHost {
                 input.draft_track.push(draft_input(
                     self.session.network().paths().len(),
                     points,
-                    &self.session.track_world(),
+                    &self.world_to_lay(),
                 ));
             }
         }
@@ -3442,7 +3481,7 @@ impl SessionHost {
     /// channel that is not colour.
     pub fn draft_grade(&self) -> Option<(f64, GradeBand)> {
         let points = self.drawn_draft()?;
-        let steepest = segment_grades(&points, &self.session.track_world())
+        let steepest = segment_grades(&points, &self.world_to_lay())
             .into_iter()
             .fold(None, |most: Option<f64>, grade| {
                 Some(most.map_or(grade, |m| m.max(grade)))

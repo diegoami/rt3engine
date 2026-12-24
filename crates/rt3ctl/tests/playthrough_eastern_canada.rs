@@ -6,10 +6,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use engine::laying::{BridgeChoice, Laying};
 use engine::rules::Verdict;
 use engine::session::Session;
 use rt3_kit::events::kind::Medal;
-use rt3ctl::session_cmd::SessionStore;
+use rt3ctl::session_cmd::{route_order_for, SessionStore};
 use serde_json::{json, Value};
 
 struct Pair {
@@ -246,6 +247,10 @@ fn a_medal_that_cannot_be_judged_is_named_and_an_older_game_has_no_rules() {
         assert_eq!(boot.remove("money").is_some(), costs);
         assert_eq!(boot.remove("pull"), Some(json!(1)));
         assert_eq!(boot.remove("standing"), Some(json!(1)));
+        assert_eq!(
+            boot.remove("track_limit").is_some(),
+            costs && map == "Italy"
+        );
         match rules {
             Some(version) => boot.insert("rules".to_string(), json!(version)),
             None => boot.remove("rules"),
@@ -276,6 +281,7 @@ fn before_freight(pair: &Pair, digest: &str) {
     boot.remove("money");
     boot.remove("pull");
     boot.remove("standing");
+    boot.remove("track_limit");
     boot.insert("rules".to_string(), json!(2));
     old["state_sha256"] = json!(digest);
     let mut text = serde_json::to_string_pretty(&old).expect("JSON");
@@ -335,6 +341,7 @@ fn before_trains(pair: &Pair, digest: &str) {
     boot.remove("money");
     boot.remove("pull");
     boot.remove("standing");
+    boot.remove("track_limit");
     boot.insert("rules".to_string(), json!(3));
     old["state_sha256"] = json!(digest);
     let mut text = serde_json::to_string_pretty(&old).expect("JSON");
@@ -467,6 +474,7 @@ fn before_territories(pair: &Pair, digest: &str) {
     boot.remove("money");
     boot.remove("pull");
     boot.remove("standing");
+    boot.remove("track_limit");
     boot.insert("trains".to_string(), json!(1));
     boot.insert("rules".to_string(), json!(3));
     old["state_sha256"] = json!(digest);
@@ -552,6 +560,7 @@ fn a_game_made_with_the_first_several_trains_keeps_its_digests() {
     boot.remove("money");
     boot.remove("pull");
     boot.remove("standing");
+    boot.remove("track_limit");
     old["state_sha256"] = json!("797ebcc4f821b1f87e644202b120932a7f26eaeb991e22bc9abfa84446929f6d");
     let mut text = serde_json::to_string_pretty(&old).expect("JSON");
     text.push('\n');
@@ -594,6 +603,7 @@ fn before_industry(pair: &Pair, digest: &str) {
     boot.remove("money");
     boot.remove("pull");
     boot.remove("standing");
+    boot.remove("track_limit");
     boot.insert("rules".to_string(), json!(4));
     old["state_sha256"] = json!(digest);
     let mut text = serde_json::to_string_pretty(&old).expect("JSON");
@@ -774,6 +784,7 @@ fn before_the_market(pair: &Pair, digest: &str) {
     boot.remove("money");
     boot.remove("pull");
     boot.remove("standing");
+    boot.remove("track_limit");
     assert_eq!(boot.get("industry"), Some(&json!(1)));
     boot.insert("rules".to_string(), json!(5));
     old["state_sha256"] = json!(digest);
@@ -848,6 +859,7 @@ fn before_events(pair: &Pair, digest: &str) {
     boot.remove("money");
     boot.remove("pull");
     boot.remove("standing");
+    boot.remove("track_limit");
     boot.insert("rules".to_string(), json!(5));
     assert_eq!(boot.get("market"), Some(&json!(1)));
     old["state_sha256"] = json!(digest);
@@ -986,6 +998,7 @@ fn before_express(pair: &Pair, digest: &str) {
     boot.remove("money");
     boot.remove("pull");
     boot.remove("standing");
+    boot.remove("track_limit");
     boot.insert("rules".to_string(), json!(6));
     assert_eq!(boot.get("events"), Some(&json!(1)));
     old["state_sha256"] = json!(digest);
@@ -1063,6 +1076,7 @@ fn before_money(pair: &Pair, digest: &str) {
     boot.remove("money");
     boot.remove("pull");
     boot.remove("standing");
+    boot.remove("track_limit");
     boot.insert("rules".to_string(), json!(7));
     assert_eq!(boot.get("express"), Some(&json!(1)));
     old["state_sha256"] = json!(digest);
@@ -1199,6 +1213,7 @@ fn before_speeds(pair: &Pair, digest: &str) {
     let boot = old["boot"].as_object_mut().expect("boot");
     boot.remove("pull");
     boot.remove("standing");
+    boot.remove("track_limit");
     boot.insert("rules".to_string(), json!(8));
     assert_eq!(boot.get("express"), Some(&json!(1)));
     old["state_sha256"] = json!(digest);
@@ -1275,6 +1290,7 @@ fn before_pull(pair: &Pair, digest: &str) {
     let boot = old["boot"].as_object_mut().expect("boot");
     boot.remove("pull");
     boot.remove("standing");
+    boot.remove("track_limit");
     assert_eq!(old["boot"]["rules"], json!(9));
     old["state_sha256"] = json!(digest);
     let mut text = serde_json::to_string_pretty(&old).expect("JSON");
@@ -1351,6 +1367,7 @@ fn before_standing(pair: &Pair, digest: &str) {
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
     boot.remove("standing");
+    boot.remove("track_limit");
     assert_eq!(boot.get("pull"), Some(&json!(1)));
     old["state_sha256"] = json!(digest);
     let mut text = serde_json::to_string_pretty(&old).expect("JSON");
@@ -1466,4 +1483,132 @@ fn a_game_with_a_standing_railway_keeps_its_digests() {
         let resumed = pair.run(&["resume", "--json"]);
         assert_eq!(resumed["state_sha256"], end, "{map}");
     }
+}
+
+/// Two games of maps that limit track, as the version before that was heeded (#427) played
+/// them, over a year's end: *Italy* and *Central Pacific* with costs, where a line is laid
+/// and a train runs. The digests are that version's own.
+#[test]
+fn a_game_made_before_the_limit_to_track_lays_what_it_likes_and_keeps_its_digests() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the games made before the limit to track");
+        return;
+    };
+    let games = [
+        (
+            "Italy",
+            ["Rome", "Naples"],
+            "b9c5b0e7c5de28c6b36cae26a34420ed012e723735af8c995521dea467c5351c",
+            "b0ba0a5e07b3856226812e92fc6ede1313a4c2080432f8b01b1bea164ccbec57",
+        ),
+        (
+            "Central Pacific",
+            ["Sacramento", "Yuba City"],
+            "97a2f90b68675b069eecc7ef63fcd673e30523b3a80805c421511a20f5ffc754",
+            "5e6c8d9666644809cba1141b9a2f367e66d167dde872e4639536811b41185e05",
+        ),
+    ];
+    for (map, cities, start, end) in games {
+        let tag = map.replace(' ', "-");
+        let pair = Pair::new(&home, &format!("before-track-limit-{tag}"));
+        let args = ["init", "--map", map, "--months", "500", "--seed", "7"];
+        let started = pair.run(&[&args[..], &["--costs"]].concat());
+        assert!(started["track_left"].as_u64().is_some_and(|left| left > 0));
+        let path = &pair.files()[0];
+        let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
+        let boot = old["boot"].as_object_mut().expect("boot");
+        assert_eq!(boot.remove("track_limit"), Some(json!(1)));
+        old["state_sha256"] = json!(start);
+        let mut text = serde_json::to_string_pretty(&old).expect("JSON");
+        text.push('\n');
+        fs::write(path, text).expect("write");
+        let begun = pair.run(&["resume", "--json"]);
+        assert_eq!(begun["state_sha256"], start, "{map}");
+        assert_eq!(begun.get("track_left"), None);
+        pair.settle();
+        let order = |order: Value| pair.run(&["order", "--order", &order.to_string()]);
+        for city in cities {
+            let at = site(&pair.open(), city);
+            order(json!({"build-trackside-station": {"at": at, "heading": 0.0}}));
+        }
+        pair.run(&["route", "--from", "1", "--to", "2"]);
+        let session = pair.open();
+        let ids: Vec<usize> = session.built_stations().iter().map(|s| s.id).collect();
+        let offers = session.on_sale().expect("a market");
+        let cars = vec!["Boxcar".to_string(); 2];
+        let mut able = offers.iter().map(|offer| &offer.name);
+        let engine = able.find(|name| session.check_buy(name, &cars).is_ok());
+        order(json!({"buy-train": {"locomotive": engine.expect("one on sale"), "cars": cars}}));
+        order(json!({"assign-schedule": {"train": 1, "stops": ids, "dwell_ticks": 5}}));
+        pair.step(400);
+        let resumed = pair.run(&["resume", "--json"]);
+        assert_eq!(resumed["state_sha256"], end, "{map}");
+    }
+}
+
+/// Double track and bridges of the player's choice are ordered, saved and taken up again
+/// (#427): each order counts against the map's limit, and what it is told back is what a
+/// resumed game says.
+#[test]
+fn double_track_and_bridges_are_saved_and_resumed() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the saved double track");
+        return;
+    };
+    let pair = Pair::new(&home, "saved-structures");
+    let args = [
+        "init",
+        "--map",
+        "Central Pacific",
+        "--months",
+        "500",
+        "--seed",
+        "7",
+    ];
+    let begun = pair.run(&[&args[..], &["--costs"]].concat());
+    pair.settle();
+    let left = |report: &Value| report["track_left"].as_u64().expect("a limit");
+    let order = |order: Value| pair.run(&["order", "--order", &order.to_string()]);
+    for city in ["Sacramento", "Yuba City"] {
+        let at = site(&pair.open(), city);
+        order(json!({"build-trackside-station": {"at": at, "heading": 0.0}}));
+    }
+    let before = pair.run(&["resume", "--json"]);
+    assert!(left(&before) < left(&begun), "a station brings track along");
+    // A line of single track, taken back, and one of two in its place.
+    let single = pair.run(&["route", "--from", "1", "--to", "2"]);
+    let pieces = left(&before) - left(&single);
+    order(json!({"remove-last-build": {}}));
+    let laying = Laying {
+        double: true,
+        bridge: BridgeChoice::Stone,
+        ..Laying::default()
+    };
+    let [checkpoint, log] = pair.files();
+    let mut opened = SessionStore::open(checkpoint, log, Some(home.clone()))
+        .map_err(|refusal| refusal.to_string())
+        .expect("the pair opens");
+    // The way is another where the prices are: as many again, more or less.
+    let line = route_order_for(&opened.session, 1, 2, laying).expect("a way");
+    let cash = opened.session.player().cash;
+    opened.session.apply(line.clone()).expect("it is laid");
+    assert!(opened.session.player().cash < cash);
+    opened.store.commit(&opened.session, &line).expect("saved");
+    drop(opened);
+    let double = pair.run(&["resume", "--json"]);
+    let of_two = left(&before) - left(&double);
+    assert!(
+        of_two.is_multiple_of(2) && of_two * 2 > pieces * 3,
+        "{of_two} for {pieces}"
+    );
+    // The first station's own track gets a second one too.
+    let doubled = order(json!({"double-track": {"stretches": [[0, 0, 0]]}}));
+    assert!(left(&doubled) < left(&double));
+    pair.step(60);
+    let stood = pair.run(&["resume", "--json"]);
+    assert_eq!(left(&stood), left(&doubled));
+    // All of it comes back, one after the other.
+    order(json!({"remove-last-build": {}}));
+    let undone = order(json!({"remove-last-build": {}}));
+    assert_eq!(left(&undone), left(&before));
 }

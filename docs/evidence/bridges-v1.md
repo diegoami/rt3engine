@@ -48,12 +48,12 @@ water and costs what track costs, as it did. Both kinds of digest are pinned.
 | a narrow bridge is built and has a deck of at least four pieces | refuses a far bank less than four pieces away |
 | the deck may be lower, so that a ramp of 8.75 a piece still reaches the ground before the path ends | refuses, or tries the steeper ramps |
 | the deck's height is measured from the water | from the ground at the start |
-| the player chooses no kind; no stone, steel or double track | the track pane offers wood, stone, and steel from 1865 |
+| ~~the player chooses no kind; no stone, steel or double track~~ Since #427 as in the original ([building-structures-v1.md](building-structures-v1.md)) | the track pane offers wood, stone, and steel from 1865 |
 | a bridge may bend; a span that bends more than 4 units from a model is drawn as the declared shape | straight, piece by piece |
 | trains keep their speed | wood 0.5, suspension 0.9 of it |
 
-No station stands on a deck or a ramp and no branch leaves one. The player builds no tunnels, no
-overpasses and no bridges over dry valleys; those that stand on a map are taken over since #420 ([standing-railways-v1.md](standing-railways-v1.md)). A ramp counts as very steep in the engine's
+No station stands on a deck or a ramp and no branch leaves one. The player builds no
+bridges over dry valleys; tunnels and overpasses since #427 ([building-structures-v1.md](building-structures-v1.md)). Those that stand on a map are taken over since #420 ([standing-railways-v1.md](standing-railways-v1.md)). A ramp counts as very steep in the engine's
 own grade bands, which are true slopes.
 
 ## The route search

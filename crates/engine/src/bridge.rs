@@ -46,8 +46,8 @@ pub const STEEPEST_RAMP: f64 = 8.75 / PIECE;
 /// How far apart the heights of a ramp are taken, at most.
 const RAMP_STEP: f64 = 15.0;
 
-/// What carries track off the ground. The player builds the first two; the others stand
-/// on some maps as a game begins ([`crate::standing`]).
+/// What carries track off the ground. Which of them the player builds is in
+/// [`crate::laying`]; all stand on some map as a game begins ([`crate::standing`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum BridgeKind {
     Wood,
@@ -196,6 +196,7 @@ pub fn bridges(points: &[WorldPoint], world: &dyn TrackWorld) -> Vec<Bridge> {
     if world.bridge_year().is_none() {
         return Vec::new();
     }
+    let chosen = world.laying().bridge.kind();
     let mut found = Vec::new();
     // The wet stretch so far: its near bank, and whether open water is in it.
     let mut wet: Option<(f64, WorldPoint, bool)> = None;
@@ -212,7 +213,7 @@ pub fn bridges(points: &[WorldPoint], world: &dyn TrackWorld) -> Vec<Bridge> {
             kind: if open && length > WIDEST_WOOD {
                 BridgeKind::Suspension
             } else {
-                BridgeKind::Wood
+                chosen
             },
             from,
             to,
@@ -247,12 +248,17 @@ pub fn check(points: &[WorldPoint], world: &dyn TrackWorld) -> Result<(), Refusa
     let Some(year) = world.bridge_year().filter(|year| *year < SUSPENSION_YEAR) else {
         return Ok(());
     };
-    match bridges(points, world).iter().find(|bridge| bridge.open) {
-        Some(bridge) => Err(Refusal::OpenWater {
+    let found = bridges(points, world);
+    if let Some(bridge) = found.iter().find(|bridge| bridge.open) {
+        return Err(Refusal::OpenWater {
             length: bridge.length(),
             year,
-        }),
-        None => Ok(()),
+        });
+    }
+    let early = world.laying().bridge.since().filter(|since| year < *since);
+    match early {
+        Some(since) if !found.is_empty() => Err(Refusal::BridgeNotYet { since }),
+        _ => Ok(()),
     }
 }
 
@@ -264,9 +270,21 @@ pub fn cost(points: &[WorldPoint], funds: &Funds, world: &dyn TrackWorld) -> f64
         return crate::pieces::cost(points, &factors, world);
     }
     let ground = funds.track_per_unit * path_length(points);
-    bridges(points, world).iter().fold(ground, |sum, bridge| {
+    let single = bridges(points, world).iter().fold(ground, |sum, bridge| {
         sum + (bridge.kind.per_unit() - funds.track_per_unit) * bridge.length()
-    })
+    });
+    let single = world.decks(points).iter().fold(single, |sum, deck| {
+        sum + (deck.kind.per_unit() - funds.track_per_unit) * (deck.to - deck.from)
+    });
+    if !world.laying().double {
+        return single;
+    }
+    let bridges = bridges(points, world).into_iter();
+    let wood: f64 = bridges
+        .filter(|bridge| bridge.kind == BridgeKind::Wood)
+        .map(|bridge| bridge.kind.per_unit() * bridge.length())
+        .sum();
+    (single - wood) * f64::from(crate::pieces::DOUBLE) + wood
 }
 
 /// The point `along` a path, and on which of its segments.
@@ -294,7 +312,7 @@ pub(crate) fn vertex_distances(points: &[WorldPoint]) -> Vec<f64> {
 
 /// The places from `from` to `to` at most `step` apart, with the path's own
 /// vertices among them.
-fn places(ends: &[f64], from: f64, to: f64, step: f64) -> Vec<f64> {
+pub(crate) fn places(ends: &[f64], from: f64, to: f64, step: f64) -> Vec<f64> {
     let mut stops = vec![from];
     stops.extend(ends.iter().copied().filter(|end| *end > from && *end < to));
     stops.push(to);
@@ -317,10 +335,22 @@ struct Deck {
     falls: [f64; 2],
 }
 
-/// The stretches of a path that do not lie on the ground, in its order: the
-/// decks, and the ramps from the ground to them. A deck is a whole number of
-/// the bridge's models long, so it reaches a little over both banks.
+/// The stretches of a path that do not lie on the ground, in its order: bridges with
+/// their ramps, tunnels and overpasses.
 pub fn raised(points: &[WorldPoint], world: &dyn TrackWorld) -> Vec<Raised> {
+    let mut found = over_water(points, world);
+    let decks = world.decks(points);
+    if !decks.is_empty() {
+        found.extend(crate::laying::raised(points, &decks, world));
+        found.sort_by(|a, b| a.from().total_cmp(&b.from()));
+    }
+    found
+}
+
+/// Those of its bridges over water: the decks, and the ramps from the ground to them. A
+/// deck is a whole number of the bridge's models long, so it reaches a little over both
+/// banks.
+pub(crate) fn over_water(points: &[WorldPoint], world: &dyn TrackWorld) -> Vec<Raised> {
     let bridges = bridges(points, world);
     if bridges.is_empty() {
         return Vec::new();
@@ -477,15 +507,18 @@ pub fn grades(points: &[WorldPoint], raised: &[Raised], world: &dyn TrackWorld) 
         .collect()
 }
 
-/// Whether the track of a path is off the ground at `at`, a point of its line.
+/// Whether the track of a path is off the ground at `at`, a point of its line: over it or
+/// under it.
 pub fn is_raised(points: &[WorldPoint], at: WorldPoint, world: &dyn TrackWorld) -> bool {
     raised(points, world).iter().any(|one| {
+        let under = one.bridge == Some(BridgeKind::Tunnel);
         one.points.windows(2).any(|pair| {
             let near = crate::track::nearest_on_segment(at, pair[0].at, pair[1].at);
             distance(near, at) < 1e-3
-                && one
-                    .height(pair[0].along + distance(pair[0].at, near))
-                    .is_some_and(|height| height > world.height(at) + 0.5)
+                && (under
+                    || one
+                        .height(pair[0].along + distance(pair[0].at, near))
+                        .is_some_and(|height| height > world.height(at) + 0.5))
         })
     })
 }

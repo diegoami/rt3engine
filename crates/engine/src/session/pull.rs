@@ -9,6 +9,7 @@ use super::fleet::{key, Key};
 use super::*;
 use crate::bridge::{point_at, BridgeKind};
 use crate::effects::Concerns;
+use crate::laying::Laying;
 use crate::market::{USUAL_LINE, YEARS_KEPT};
 use crate::pieces::Rails as Laid;
 use crate::pull::{
@@ -80,7 +81,7 @@ impl Rails {
             });
             let laid = match network.standing_lines().filter(|lines| index < lines.len()) {
                 Some(lines) => Laid::standing(points, lines, index),
-                None => Laid::over(points, joined, world),
+                None => network.rails(index, joined, world),
             };
             for (key, along) in keys.iter().zip(&laid.ends) {
                 let height = laid.height(*along);
@@ -474,8 +475,13 @@ impl Session {
     /// The slopes and bends a line would have that is not laid yet, and its length. `None`
     /// in a game where locomotives do not differ.
     pub fn slopes_over(&self, line: &[WorldPoint]) -> Option<(Slopes, f64)> {
+        self.slopes_laid(line, Laying::default())
+    }
+
+    /// The same of one laid in a way of its own.
+    pub fn slopes_laid(&self, line: &[WorldPoint], laying: Laying) -> Option<(Slopes, f64)> {
         self.pulling.as_ref()?;
-        let laid = Laid::over(line, [None; 2], &self.track_world());
+        let laid = Laid::over(line, [None; 2], &self.track_world_for(laying));
         let length = laid.ends.last().copied()?;
         let slopes = Slopes::of(length, |along| {
             let place = point_at(line, &laid.ends, along);

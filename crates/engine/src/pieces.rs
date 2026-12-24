@@ -26,6 +26,14 @@ const FREE_FILL: f64 = 3.0;
 const GRADE_PER_RISE: f64 = 0.509_28;
 /// For a tree of the cell under a piece.
 const TREE: f32 = 250.0;
+/// What two tracks cost in prices of one, on whatever carries them.
+pub const DOUBLE: f32 = 1.666;
+/// What is paid of the difference where the second is laid beside one that is there.
+const LATER: f64 = 1.5;
+/// So a second track costs this part of the first where that has one price a unit.
+pub(crate) const SECOND: f64 = (1.666 - 1.0) * LATER;
+/// What a wire adds to a piece of one track and of two.
+const WIRE: [f32; 2] = [600.0, 999.6];
 
 /// Rails start this far over the ground, and never lie nearer than this.
 const LAID_AT: f64 = 4.5;
@@ -45,8 +53,10 @@ pub struct Factors {
     pub overall: f64,
     /// Of what height and grade add.
     pub graded: f64,
-    /// Of what a bridge adds.
+    /// Of what a bridge or an overpass adds.
     pub bridge: f64,
+    /// Of what a tunnel adds.
+    pub tunnel: f64,
     /// Of all of it, by the difficulty (`0x005f3cf8`).
     pub level: f64,
 }
@@ -61,6 +71,7 @@ impl Default for Factors {
             overall: 1.0,
             graded: 1.0,
             bridge: 1.0,
+            tunnel: 1.0,
             level: EASY,
         }
     }
@@ -88,10 +99,53 @@ impl Factors {
     }
 
     fn on_a_bridge(&self, kind: BridgeKind) -> f32 {
+        let [track, structure] = self.carried(kind);
+        track + structure
+    }
+
+    /// The same as the track and what carries it.
+    fn carried(&self, kind: BridgeKind) -> [f32; 2] {
         // The table's multiple of the track's price, the track in it.
         let times = kind.times_track();
-        PLAIN + ((times - 1.0) * PLAIN * self.bridge as f32).trunc()
+        let effect = match kind {
+            BridgeKind::Tunnel => self.tunnel,
+            _ => self.bridge,
+        };
+        [PLAIN, ((times - 1.0) * PLAIN * effect as f32).trunc()]
     }
+
+    /// What a piece costs without its trees: on the ground, `over` it and with a displayed
+    /// grade, or on what carries it.
+    fn piece(&self, lies: Lies, double: bool) -> f32 {
+        let parts = match lies {
+            Lies::Ground { over, grade } => [self.on_the_ground(over, grade, EXACT), 0.0],
+            Lies::Built(kind) => self.carried(kind),
+        };
+        match double {
+            true => parts.map(|part| (part * DOUBLE).trunc()).iter().sum(),
+            false => parts.iter().sum(),
+        }
+    }
+
+    /// What it costs to lay a second track beside one that is there.
+    fn second(&self, lies: Lies, electric: bool) -> f64 {
+        let price = |double: bool| {
+            let wire = if electric {
+                WIRE[usize::from(double)]
+            } else {
+                0.0
+            };
+            self.whole((self.piece(lies, double) + wire).trunc())
+        };
+        ((price(true) - price(false)) * LATER).trunc()
+    }
+}
+
+/// How a piece lies.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Lies {
+    Ground { over: f64, grade: f64 },
+    Built(BridgeKind),
 }
 
 /// `base` to the power of `exponent`, which is between 1 and 2. Square roots
@@ -242,6 +296,24 @@ pub(crate) fn roughly_over(
     })
 }
 
+/// Lays the rails of a path over what takes it off the ground. In a tunnel its floor is
+/// the ground.
+fn lay_over(
+    points: &[WorldPoint],
+    ends: &[f64],
+    carried: Vec<Raised>,
+    joined: [Option<f64>; 2],
+    world: &dyn TrackWorld,
+) -> Laid {
+    let tunnel = |one: &Raised| one.bridge == Some(BridgeKind::Tunnel);
+    let (under, over): (Vec<Raised>, Vec<Raised>) = carried.into_iter().partition(tunnel);
+    let across = |along: f64| {
+        let floor = under.iter().find_map(|one| one.height(along));
+        floor.unwrap_or_else(|| asked_along(points, ends, along, world))
+    };
+    lay(ends[ends.len() - 1], &across, &over, joined)
+}
+
 /// What the ground asks of the rails at a distance along a path.
 fn asked_along(points: &[WorldPoint], ends: &[f64], along: f64, world: &dyn TrackWorld) -> f64 {
     let at = point_at(points, ends, along);
@@ -292,12 +364,11 @@ impl Rails {
             };
         }
         let carried = raised(points, world);
-        let across = |along: f64| asked_along(points, &ends, along, world);
         let decks = carried.iter();
         let decks = decks.filter_map(|one| Some((one.from(), one.to(), one.bridge?)));
         Rails {
-            laid: lay(length, &across, &carried, joined),
             decks: decks.collect(),
+            laid: lay_over(points, &ends, carried, joined, world),
             ends,
             stood: None,
         }
@@ -328,36 +399,89 @@ impl Rails {
     }
 }
 
-/// What a path costs, in whole dollars.
-pub fn cost(points: &[WorldPoint], factors: &Factors, world: &dyn TrackWorld) -> f64 {
+/// How each piece of a path lies, with its middle along it. None for a path of no length.
+fn pieces(points: &[WorldPoint], world: &dyn TrackWorld) -> Vec<(f64, Lies)> {
     let ends = vertex_distances(points);
     let length = ends[ends.len() - 1];
     if points.len() < 2 || length.is_nan() || length <= 0.0 {
-        return 0.0;
+        return Vec::new();
     }
     let ground = |along: f64| height_at(point_at(points, &ends, along), world);
-    let across = |along: f64| asked_along(points, &ends, along, world);
     let carried = raised(points, world);
-    let Laid { piece, rails } = lay(length, &across, &carried, [None; 2]);
-    let pieces = rails.windows(2).enumerate().map(|(index, pair)| {
+    let laid = lay_over(points, &ends, carried.clone(), [None; 2], world);
+    let Laid { piece, rails } = laid;
+    let lies = |(index, pair): (usize, &[f64])| {
         let middle = (index as f64 + 0.5) * piece;
         let deck = carried
             .iter()
             .filter(|one| one.from() <= middle && middle <= one.to())
             .find_map(|one| one.bridge);
-        let price = match deck {
-            Some(kind) => factors.on_a_bridge(kind),
+        let lies = match deck {
+            Some(kind) => Lies::Built(kind),
             None => {
                 let over = (pair[0] + pair[1]) / 2.0 - ground(middle);
                 // As steep over a whole piece.
                 let rise = (pair[1] - pair[0]).abs() * PIECE / piece;
-                factors.on_the_ground(over, rise * GRADE_PER_RISE, EXACT)
+                Lies::Ground {
+                    over,
+                    grade: rise * GRADE_PER_RISE,
+                }
             }
         };
+        (middle, lies)
+    };
+    rails.windows(2).enumerate().map(lies).collect()
+}
+
+/// What a path costs, in whole dollars, laid as the world says.
+pub fn cost(points: &[WorldPoint], factors: &Factors, world: &dyn TrackWorld) -> f64 {
+    let laying = world.laying();
+    let ends = vertex_distances(points);
+    let pieces = pieces(points, world).into_iter();
+    let prices = pieces.map(|(middle, lies)| {
+        let double = laying.doubles(match lies {
+            Lies::Built(kind) => Some(kind),
+            Lies::Ground { .. } => None,
+        });
         let trees = f32::from(world.trees(point_at(points, &ends, middle)));
-        factors.whole(price + trees * TREE)
+        factors.whole(factors.piece(lies, double) + trees * TREE)
     });
-    pieces.sum()
+    prices.sum()
+}
+
+/// What a second track beside each piece of a path costs that is there. The trees are gone
+/// already.
+pub(crate) fn seconds(
+    points: &[WorldPoint],
+    factors: &Factors,
+    world: &dyn TrackWorld,
+) -> Vec<f64> {
+    let pieces = pieces(points, world).into_iter();
+    pieces
+        .map(|(_, lies)| factors.second(lies, false))
+        .collect()
+}
+
+/// The same for the whole pieces of a line that stood on the map.
+pub(crate) fn seconds_standing(line: &Line, factors: &Factors, world: &dyn TrackWorld) -> Vec<f64> {
+    let ends = line.piece_ends();
+    let whole = line.whole_pieces().zip(ends.windows(2));
+    let price = |((piece, middle), ends): ((&crate::standing::Piece, WorldPoint), &[f64])| {
+        let lies = match piece.carrier {
+            Carrier::Built(kind) => Lies::Built(kind),
+            _ => {
+                let [from, to] = [ends[0], ends[1]].map(|along| line.height_at(along));
+                let over = (from + to) / 2.0 - height_at(middle, world);
+                let rise = (to - from).abs() * PIECE / (ends[1] - ends[0]).max(1.0);
+                Lies::Ground {
+                    over,
+                    grade: rise * GRADE_PER_RISE,
+                }
+            }
+        };
+        factors.second(lies, piece.electric)
+    };
+    whole.map(price).collect()
 }
 
 #[cfg(test)]

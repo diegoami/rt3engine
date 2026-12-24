@@ -4,9 +4,7 @@
 to 10b-4 of the [capability matrix](../scenario-capability-matrix.md). Implemented as
 `rt3play::player`; the command is the example `play_scenarios`.
 
-**Current: [*The present version*](#the-present-version-idle-track-is-given-up)** for the four maps whose railway the player takes over (#425),
-[*The railway a map starts with*](#the-railway-a-map-starts-with) for *East Coast, USA* and *Dutchlantis* (#420), and
-[*Pull, slopes, breakdowns and fuel*](#pull-slopes-breakdowns-and-fuel) for all others (#413). Everything else is history, kept as it was written: *Speeds, miles of track and joined territories* is the version before it (#411), *Bonds, shares and the player's own money* the one before that (#403), *Passengers, mail and
+**Current: [*The present version*](#the-present-version-second-tracks-and-a-maps-limit-to-track)** for all scenarios (#427). Everything else is history, kept as it was written: *Idle track is given up* is the version before it (#425), *The railway a map starts with* the one before that (#420), *Pull, slopes, breakdowns and fuel* the one before that (#413), *Speeds, miles of track and joined territories* the one before that (#411), *Bonds, shares and the player's own money* the one before that (#403), *Passengers, mail and
 troops* the one before that (#399), *News, choices and what events do* the one before that
 (#397), *Industry and the original's prices* the one before that (#393 and #394 together), *With the original's prices* and *With
 industry* have each change alone, and the rest is of the version before both (#387).
@@ -16,9 +14,79 @@ game was run. They show that a medal *can* be reached in this version, not that 
 hard as in the original. All money is that of a game with costs, on the engine's one level
 ([costs-v1.md](costs-v1.md)).
 
-## The present version: idle track is given up
+## The present version: second tracks, and a map's limit to track
 
-2026-12-24 · [#425](https://github.com/diegoami/rt3engine/issues/425). **This is the current section for the four maps below.** Track and stations can be taken down
+2026-12-24 · [#427](https://github.com/diegoami/rt3engine/issues/427). **This is the current section for every scenario.** Two things changed
+([building-structures-v1.md](building-structures-v1.md)): three maps limit how much track may be laid, and the game now keeps to it; and the player lays second tracks. All 32 scenarios
+that are offered were played with seeds 7, 8 and 9, by this version and by the one before.
+
+**The rules**, the same for all maps:
+
+- **A second track** (`player/double.rs`): each month it notes where trains wait for another. Twice a year it adds up the last twelve months for each line between two junctions, at what a train brings on the mean. The line that
+  gains most for its price gets a second track, where that is at least 12 % of the price a year after its upkeep, as a new line should bring, and twice the price in the years that are left.
+- **Where the map limits track** it lays no second one, and tries no line that there is too little left for. When too little is left for the next stretch of the line the goal asks for, it keeps what comes until there is enough for all of it.
+
+**What was tried.** On the three limited maps four versions were played. One kept track for the goal's line only once there was money for it too, with no second tracks: *Italy* won gold twice, and the rest came out as below. The same with second tracks, played with seed 7 alone: *Italy* won gold,
+*Central Pacific* was lost. One kept track for that line from the first day: *Italy* won one gold, all three plays of *Central Pacific* were lost, and two of *Japan Trembles* won. The rule above is not the best of them; it was not chosen by its results. The rule for second tracks was written once and not changed. The player builds on wood alone, and no tunnel and no overpass.
+
+### The three maps with a limit
+
+First the version before, then this one, and the book value of each. **Seven of nine plays end worse, and none better.** Before, the player laid more track than these maps allow, so the older results were too good.
+
+| Scenario | Seed 7 | Seed 8 | Seed 9 |
+| --- | --- | --- | --- |
+| *Italy* | silver 1970<br>$28.8M to $19.5M | gold 1967, now **silver 1970**<br>$29.8M to $28.9M | gold 1970, now **silver 1970**<br>$30.0M to $24.7M |
+| *Central Pacific* | gold 1865, now **gold 1875**<br>$25.5M to $47.7M | gold 1866, now **silver 1875**<br>$19.5M to $39.4M | gold 1866, now **silver 1875**<br>$29.1M to $57.3M |
+| *Japan Trembles* | gold 1984, now **lost 1986**<br>$28.6M to $22.9M | silver 1985, now **lost 1986**<br>$17.8M to $13.4M | silver 1985, now **lost 1986**<br>$19.4M to $17.9M |
+
+### All others
+
+| Scenario | Seed 7 | Seed 8 | Seed 9 |
+| --- | --- | --- | --- |
+| *Eastern Canada* | gold 1897<br>$24.2M to $22.0M | gold 1896, now **gold 1897**<br>$23.6M to $24.4M | gold 1896<br>$22.3M to $19.7M |
+| *Rhodes Unfinished* | gold 1924, now **gold 1922**<br>$34.8M to $35.2M | silver 1928<br>$28.3M to $24.4M | lost 1933<br>$9.7M to $10.6M |
+| *Louisiana* | gold 1892<br>$95.0M to $90.3M | gold 1891, now **gold 1892**<br>$94.6M to $95.3M | gold 1892, now **gold 1891**<br>$92.1M to $83.0M |
+| *Crossing the Alps* | gold 1908, now **gold 1909**<br>$115.7M to $107.0M | silver 1910<br>$103.1M to $86.1M | silver 1910<br>$45.8M to $51.5M |
+| *Eastern China* | gold 1978, now **gold 1976**<br>$7.2M to $47.7M | bronze 1983<br>-$389.0M to -$179.6M | gold 1980, now **gold 1976**<br>-$137.6M to -$39.3M |
+| *Ireland* | gold 1890<br>$125.4M to $121.9M | gold 1890<br>$146.7M to $184.8M | gold 1890<br>$139.9M to $139.4M |
+| *Argentina Opens Up* | gold 1895, now **gold 1898**<br>$69.0M to $66.8M | gold 1899<br>$61.9M to $62.5M | gold 1898, now **gold 1902**<br>$61.0M to $51.0M |
+| *Spanish Mainline* | gold 1893<br>$28.2M to $40.2M | gold 1892, now **gold 1893**<br>$33.4M to $42.2M | lost 1902<br>$8.5M to $4.5M |
+| *Dutchlantis* | bronze 2050<br>$3.6M to $2.6M | bronze 2050<br>$0.2M | bronze 2050<br>-$3.6M |
+| *Coast to Coast* | gold 1905, now **gold 1904**<br>$70.6M to $59.7M | gold 1903<br>$58.6M to $56.6M | gold 1903, now **gold 1904**<br>$55.9M to $61.6M |
+| *Chicago to New York* | silver 1930<br>$141.2M to $162.2M | gold 1921, now **gold 1924**<br>$75.2M to $100.4M | gold 1927, now **gold 1926**<br>$123.6M to $99.4M |
+| *East Coast, USA* | gold 1839, now **gold 1838**<br>$62.5M to $59.7M | gold 1840, now **gold 1839**<br>$65.9M to $63.7M | gold 1839, now **gold 1838**<br>$63.7M to $62.4M |
+| *Pacific NW* | lost 1956<br>$12.4M to $8.5M | lost 1956<br>$8.0M to $20.1M | lost 1956<br>$29.8M to $9.9M |
+| *South East USA* | gold 1843<br>$49.7M to $48.8M | gold 1841, now **gold 1842**<br>$36.8M to $39.5M | gold 1844, now **gold 1842**<br>$54.1M to $40.4M |
+| *Russia* | gold 1877, now **gold 1873**<br>$120.5M to $132.9M | gold 1873, now **gold 1875**<br>$129.4M to $145.8M | gold 1876<br>$144.8M to $122.4M |
+| *Germany* | silver 1902, now **gold 1900**<br>$740.4M to $375.8M | silver 1902, now **gold 1886**<br>$668.0M to $65.9M | gold 1886, now **gold 1900**<br>$60.8M to $476.7M |
+| *East of Mississippi* | silver 2015<br>$121.8M to $101.7M | silver 2015<br>$147.6M to $153.8M | lost 2016, now **silver 2015**<br>$3.9M to $87.9M |
+| *Orient Express* | lost 1914<br>$2.1M to $1.8M | lost 1914<br>$19.0M to $18.6M | bronze 1913, now **lost 1914**<br>$35.1M to $26.7M |
+| *Tex-Mex* | bronze 2018<br>$21.9M to $24.0M | bronze 2018<br>$46.5M to $51.5M | bronze 2018<br>$25.8M to $20.4M |
+| *Germantown* | silver 1880<br>$142.1M to $152.0M | silver 1880<br>$168.3M to $157.6M | silver 1880<br>$218.9M to $202.1M |
+| *South East Australia* | lost 1976<br>$1.2M | lost 1976<br>$3.8M | bronze 1975<br>$5.0M to $5.0M |
+| *Texas Tea* | lost 1919<br>$41.5M to $35.5M | gold 1918, now **gold 1916**<br>$56.3M to $61.3M | lost 1919<br>$34.2M to $29.4M |
+| *Third Republic* | silver 1896<br>$158.7M to $166.5M | silver 1896<br>$176.9M to $197.4M | silver 1896<br>$169.1M to $203.3M |
+| *Britain* | silver 1865<br>$166.1M to $170.4M | silver 1865<br>$162.8M to $217.3M | silver 1865<br>$175.1M to $201.0M |
+| *British Isles* | gold 1844, now **gold 1845**<br>$52.2M to $52.3M | gold 1843<br>$51.8M to $63.8M | gold 1845, now **gold 1844**<br>$54.8M to $48.2M |
+| *Mississippi Valley* | gold 1915, now **gold 1916**<br>$39.3M to $34.9M | gold 1914, now **gold 1915**<br>$57.8M to $59.0M | gold 1915, now **gold 1916**<br>$50.1M to $49.8M |
+| *California Island* | lost 2081<br>-$12.1M | lost 2081<br>-$10.1M | lost 2081<br>-$23.4M |
+| *New Beginnings* | lost 2022<br>$3.6M to $4.7M | lost 2022<br>$3.3M to $5.7M | lost 2022<br>$11.1M to $2.2M |
+| *Poland* | lost 2019<br>-$10.0M | lost 2019<br>-$13.2M | lost 2019<br>-$10.0M |
+
+- **Second tracks are no clear gain.** Of these 87 plays three win a better medal (*Germany* twice, *East of Mississippi*) and one a worse (*Orient Express*). Of those that win gold both times 16 win it sooner and 19 later; 37 end with a higher book value and 40 with a lower.
+  Ten are the same in every figure.
+- What a waiting train loses is guessed at what a train brings on the mean, and the money is then not there for a line to a new town or for industry: in *Eastern Canada*, seed 7, nine second tracks are laid, and two works are owned at the end where there were seven.
+- Medals with seed 7: 16 gold, 6 silver and 2 bronze of 32, and 8 lost. Before: 16 gold, 7 silver, 2 bronze and 7 lost.
+
+All years are in [scenario-plays-structures-v1.csv](scenario-plays-structures-v1.csv).
+
+```sh
+cargo run --release -p rt3play --example play_scenarios -- --seed 7,8,9 --csv
+```
+
+## Idle track is given up
+
+2026-12-24 · [#425](https://github.com/diegoami/rt3engine/issues/425). **This was the current section for the four maps below until #427.** Track and stations can be taken down
 ([taking-down-v1.md](taking-down-v1.md)), and the player gives up what it took over and does not use. With seed 7 the other 28 scenarios that are offered came out as before in every figure of every year, and *East Coast, USA* and *Dutchlantis* with seeds 8 and 9 too.
 
 **The rule**, one for all maps (`player/idle.rs`): what no train uses now, nor used at a quarter's end three to six months ago, goes where the upkeep it saves is at least 12 % of its price a year, as a new line should bring, and twice

@@ -442,7 +442,11 @@ impl Session {
     pub fn worth_by_piece(&self, pieces: &Pieces) -> Worth {
         let kept = self.settle_books();
         let track = kept.track.iter().enumerate();
-        let track = track.flat_map(|(path, whole)| self.paid_by_piece(pieces, path, *whole));
+        let track = track.flat_map(|(path, whole)| {
+            let first = self.paid_by_piece(pieces, path, *whole).into_iter();
+            let seconds = self.network.paid_for_seconds(path, pieces);
+            first.zip(seconds).map(|(first, second)| first + second)
+        });
         let part = self
             .prices
             .as_ref()
@@ -470,6 +474,8 @@ impl Session {
             match track {
                 // A station's price is the station's, with the track it brings along.
                 BuildKind::Path => kept.track.push(paid),
+                // The network has it piece by piece.
+                BuildKind::Second => {}
                 BuildKind::OwnTrack => kept.track.push(0.0),
                 BuildKind::Stand => {}
             }
@@ -523,7 +529,8 @@ impl Session {
         if let Some(kept) = &self.kept {
             let services: f64 = kept.services.values().sum();
             let stations: f64 = kept.stations.values().sum();
-            return [kept.track.iter().sum(), stations + services];
+            let track = kept.track.iter().sum::<f64>() + self.network.settled_seconds();
+            return [track, stations + services];
         }
         let own = self.own_standing();
         own.map_or([0.0; 2], |own| [own.track_value, own.station_value])

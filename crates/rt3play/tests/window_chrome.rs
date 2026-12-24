@@ -398,7 +398,7 @@ fn closed_controls_and_only_choices_change_nothing() {
         (
             Some(Tool::Track),
             vec![
-                Control::Closed(Closed::DoubleTrack),
+                Control::Closed(Closed::StoneBridge),
                 Control::Closed(Closed::WoodenBridge),
                 Control::Only(Only::SingleTrack),
             ],

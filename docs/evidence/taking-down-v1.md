@@ -43,6 +43,7 @@ no version of their own**: a game whose log has none keeps its digests, and any 
 - **Pieces.** A line that stood on the map has the map's own. One the player laid is cut in equal pieces of the original's length or a little less, as its price and its miles count it.
 - **The price, the loss and what refuses** are the original's, as above. In a sandbox it is free. `Session::check_take_down` says all that would follow: price, loss, upkeep and
   miles before and after, each train that does not just run on, towns that are no longer joined to another, and territories.
+- **Double track** goes with its piece, both tracks at one price; tunnels, overpasses and bridges the player built go as a whole (#427, [building-structures-v1.md](building-structures-v1.md)).
 - **What is left** of a line is a line on either side of the gap, with a free end that can be laid on again. A branch hangs on what is left of the line it left, or has a free end.
 - **A train** whose stops still hang together runs on, if it can from where it is. If it would have to turn round, or one of its stops is gone, it loses its cargo and starts again at its first
   stop. With no way, or fewer than two stops, it loses its cargo and **waits for new stops**: it is in the list as *Has no stops yet*, and is never gone.
@@ -79,7 +80,7 @@ What it gives up of the railway it took over follows one rule for all maps (`rt3
 new line should bring, and twice the price in the years that are left; never what a train needs or the goal counts; and with a quarter's upkeep left in hand.
 
 ***Poland* is still lost** with seeds 7, 8 and 9, by $2.5M to $3.5M less in book value; the medal asks for $20M of the player's own. *Japan Trembles* and *Rhodes Unfinished* do better with two seeds of three each, and one of theirs
-is worse; *Eastern Canada* keeps its gold. The figures are in [scenario-plays-v1.md](scenario-plays-v1.md#the-present-version-idle-track-is-given-up).
+is worse; *Eastern Canada* keeps its gold. The figures are in [scenario-plays-v1.md](scenario-plays-v1.md#idle-track-is-given-up).
 
 ## Times
 

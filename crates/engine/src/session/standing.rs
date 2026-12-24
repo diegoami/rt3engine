@@ -8,7 +8,7 @@ use std::sync::Arc;
 use super::fleet::Fleet;
 use super::{BuiltStation, Session, BUILT_STATION_BASE};
 use crate::freight::CELL_UNITS;
-use crate::standing::{Count, LeftOut, Line, Railway, Railways, Service};
+use crate::standing::{Count, LeftOut, Line, Piece, Railway, Railways, Service};
 use crate::track::{distance, WorldPoint, STATION_CATCHMENT};
 
 /// Declared: how much further than a small station a medium and a large one reach for the
@@ -96,13 +96,8 @@ impl Session {
         (BUILT_STATION_BASE..BUILT_STATION_BASE + count).contains(&station)
     }
 
-    /// The paths that were built, without those that stood as the game began.
-    pub(super) fn built_paths(&self) -> &[Vec<WorldPoint>] {
-        let stood = self.network.standing_lines().map_or(0, |lines| lines.len());
-        &self.network.paths()[stood..]
-    }
-
-    /// The pieces of the railway the company started with, by kind: all, or those whose
+    /// The pieces of the railway the company started with, by kind, with the second tracks
+    /// laid beside them since: all, or those whose
     /// middle lies in a territory.
     pub fn standing_count(&self, territory: Option<i32>) -> Count {
         let mut count = Count::default();
@@ -111,12 +106,16 @@ impl Session {
             return count;
         };
         let map = self.territories();
-        for (piece, middle) in lines.iter().flat_map(Line::whole_pieces) {
+        let pieces = lines.iter().enumerate().flat_map(|(path, line)| {
+            let layouts = self.network.layouts(path);
+            line.whole_pieces().zip(layouts)
+        });
+        for ((piece, middle), layout) in pieces {
             let within = territory.is_none_or(|territory| {
                 map.and_then(|map| map.counted_at(middle)) == Some(territory)
             });
             if within {
-                count.take(piece);
+                count.take(&Piece { layout, ..*piece });
             }
         }
         count

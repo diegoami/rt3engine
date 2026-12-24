@@ -5,7 +5,7 @@ use engine::industry::IndustryRefusal;
 use engine::money::MoneyRefusal;
 use engine::schedule::Train;
 use engine::session::{
-    BuyRefusal, CargoRefusal, ChoiceRefusal, DispatchRefusal, Mishap, Pace, Refusal,
+    BuyRefusal, CargoRefusal, ChoiceRefusal, DispatchRefusal, DoubleRefusal, Mishap, Pace, Refusal,
     TakeDownRefusal, TrainStatus, UndoRefusal,
 };
 use engine::territory::{AccessRefusal, NoRights};
@@ -32,6 +32,33 @@ fn rights(none: &NoRights) -> Words {
         None => "They are not for sale. Build elsewhere.".to_string(),
     };
     (format!("You have no rights in {}", none.name), remedy)
+}
+
+/// The map limits how much track is laid.
+fn no_track_left(needed: usize, left: usize) -> Words {
+    (
+        format!("This map lets you lay {left} more pieces of track, and this takes {needed}"),
+        "Lay less. Taking track down gives its pieces back, and the map gives more.".to_string(),
+    )
+}
+
+/// Why no second track is laid, and what to do about it.
+pub(crate) fn double(refusal: &DoubleRefusal) -> Words {
+    said(match refusal {
+        DoubleRefusal::NoRights(none) => return rights(none),
+        DoubleRefusal::NothingNamed | DoubleRefusal::UnknownTrack => {
+            ("There is no track of yours", "Point at a line of yours.")
+        }
+        DoubleRefusal::NothingSingle { wood: true } => (
+            "A wooden bridge carries one track",
+            "Take it down and build one of stone or steel.",
+        ),
+        DoubleRefusal::NothingSingle { wood: false } => {
+            ("It has two tracks already", "Choose single track.")
+        }
+        DoubleRefusal::NoTrackLeft { needed, left } => return no_track_left(*needed, *left),
+        DoubleRefusal::TooExpensive(_) => ("You cannot pay for it", EARN),
+    })
 }
 
 pub(crate) fn station(refusal: &StationRefusal) -> Words {
@@ -61,6 +88,7 @@ pub(crate) fn station(refusal: &StationRefusal) -> Words {
             "The track is off the ground there",
             "Point at track away from the bridge.",
         ),
+        StationRefusal::NoTrackLeft { needed, left } => return no_track_left(*needed, *left),
         StationRefusal::TooExpensive(_) => ("You cannot pay for it", EARN),
     })
 }
@@ -79,6 +107,13 @@ pub(crate) fn track(refusal: &TrackRefusal) -> Words {
             "No bridge crosses open water yet",
             "Go round by land or over a river, or wait for the bridges of 1895.",
         ),
+        TrackRefusal::BridgeNotYet { since } => {
+            return (
+                format!("Steel bridges come in {since}"),
+                "Choose Wood or Stone.".to_string(),
+            )
+        }
+        TrackRefusal::NoTrackLeft { needed, left } => return no_track_left(*needed, *left),
         TrackRefusal::CrossesFootprint { .. } => (
             "A building or station is in the way",
             "Go round it, or cancel.",
@@ -215,6 +250,7 @@ pub(crate) fn refusal(refusal: &Refusal) -> Words {
         ),
         Refusal::Choice(_) => ("Nothing is asked now", ""),
         Refusal::TakeDown(reason) => return take_down(reason),
+        Refusal::Double(reason) => return double(reason),
         Refusal::Retire(_) => ("There is no such train to retire", ""),
         Refusal::Cargo(reason) => return cargo(reason),
         Refusal::HorizonNotRaised { .. } => ("The horizon cannot be lowered", ""),

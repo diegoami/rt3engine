@@ -254,6 +254,8 @@ impl Chrome {
             Control::Train(id) => self.railway.owned == Some(id),
             Control::OtherBuildings => self.railway.siting,
             Control::TakeDown => self.railway.taking,
+            Control::LayDouble => self.railway.laying.double && !self.railway.taking,
+            Control::Bridge(kind) => self.railway.laying.bridge == kind,
             Control::TakeAny
             | Control::TakeGoods
             | Control::TakeExpress
@@ -286,11 +288,12 @@ impl Chrome {
                     | Control::PlaceStations
                     | Control::LayTrack
                     | Control::TakeDown
+                    | Control::LayDouble
+                    | Control::Bridge(_)
                     | Control::Closed(
                         Closed::FlexibleHeading
                             | Closed::WoodenBridge
                             | Closed::StoneBridge
-                            | Closed::DoubleTrack
                             | Closed::MediumStation
                             | Closed::LargeStation
                             | Closed::ServiceTower
@@ -442,7 +445,14 @@ impl Chrome {
         if placed.control.is_closed() {
             wash(frame, r, WOOD_EDGE, 120);
         } else if matches!(placed.control, Control::Only(_))
-            || look.active && matches!(placed.control, Control::OtherBuildings | Control::TakeDown)
+            || look.active
+                && matches!(
+                    placed.control,
+                    Control::OtherBuildings
+                        | Control::TakeDown
+                        | Control::LayDouble
+                        | Control::Bridge(_)
+                )
         {
             wash(frame, r, CHOSEN_EDGE, 60);
             edge(frame, r, CHOSEN_EDGE);
@@ -581,14 +591,11 @@ impl Chrome {
                 self.draw_dial(frame, state);
             }
             Pane::Track => {
-                // The body with its two bridge kinds.
+                // The body with its kinds of bridge.
                 self.skin
                     .image(frame, &self.board, ("tracklay.imb", 0), corner, None);
-                for (index, at) in [
-                    (6, [0.5375, 0.7425]),
-                    (7, [0.5375, 0.8558]),
-                    (5, [0.5362, 0.8183]),
-                ] {
+                for (index, at) in places::bridge_pictures(self.railway.laying.steel) {
+                    let index = *index;
                     let at = self.board.place([at[0], at[1], 0.0, 0.0]);
                     self.skin.image(
                         frame,
@@ -597,6 +604,22 @@ impl Chrome {
                         (at[0], at[1]),
                         None,
                     );
+                }
+                // The settings' names, over their buttons.
+                let settings = self.how_buttons().into_iter();
+                let there = self.railway.laying.bridges && !self.railway.taking;
+                for placed in settings.filter(|_| there) {
+                    let name = match placed.control {
+                        Control::Tunnels => "Tunnels",
+                        _ => "Overpasses",
+                    };
+                    let line = self.skin.line(&self.board, Face::Small);
+                    let over = Rect {
+                        y: placed.rect.y - line,
+                        h: line,
+                        ..placed.rect
+                    };
+                    self.centred(frame, Face::Small, name, over, INK);
                 }
             }
         }
@@ -1160,6 +1183,10 @@ impl Chrome {
             Tool::Track if self.railway.taking => line(
                 "Bulldoze",
                 "Click what is to go, or drag along track. You are asked before anything goes.",
+            ),
+            Tool::Track if self.railway.laying.double => line(
+                "Lay double track",
+                "Drag for a new line. Click a line of yours, or drag along it, for a second track.",
             ),
             Tool::Track => line("Lay track", "Drag from your track or a station, and let go to lay it. Esc gives up."),
             Tool::Train => line("Your train", "Buy it, choose two stops, then Dispatch."),

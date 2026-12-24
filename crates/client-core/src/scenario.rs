@@ -377,6 +377,7 @@ pub fn parse(text: &str) -> Result<Scenario, ScenarioError> {
                 line.count(line.values.len() >= 5 && line.values.len() % 2 == 1)?;
                 let path = unique(&mut seen, &line, line.id(0, "path")?)?;
                 input.player_track.push(PlayerPathInput {
+                    double: Vec::new(),
                     path,
                     points: line.points(1, "point")?,
                     grades: Vec::new(),

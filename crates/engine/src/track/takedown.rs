@@ -316,6 +316,8 @@ struct Kept {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum BuildKind {
     Path,
+    /// A second track beside some that was there.
+    Second,
     /// A station with its own track, which is a path too.
     OwnTrack,
     /// A station on track that was there.
@@ -331,7 +333,7 @@ pub(crate) struct Cut {
 
 impl Network {
     /// Where the pieces of a path begin and end along it.
-    fn piece_ends(&self, path: usize) -> Vec<f64> {
+    pub(super) fn piece_ends(&self, path: usize) -> Vec<f64> {
         if let Some(line) = self.standing_line(path) {
             return line.piece_ends();
         }
@@ -467,13 +469,18 @@ impl Network {
     ) -> Vec<f64> {
         let raised = self.raised(path, world);
         let ends = &pieces.ends[path];
+        let laying = self.laid(path).laying;
         let of = |piece: usize| {
             let middle = (ends[piece] + ends[piece + 1]) / 2.0;
             let on = raised
                 .iter()
                 .find(|one| one.bridge.is_some() && one.from() <= middle && middle <= one.to());
-            on.and_then(|one| one.bridge)
-                .map_or(1.0, |kind| f64::from(kind.times_track()))
+            let kind = on.and_then(|one| one.bridge);
+            let times = kind.map_or(1.0, |kind| f64::from(kind.times_track()));
+            match laying.doubles(kind) {
+                true => times * f64::from(crate::pieces::DOUBLE),
+                false => times,
+            }
         };
         (0..pieces.on(path)).map(of).collect()
     }
@@ -512,6 +519,14 @@ impl Network {
                 part(&self.paths[one.path], ends[one.from], ends[one.to + 1])
             })
             .collect();
+        let laid = kept.iter().map(|one| {
+            let ends = &pieces.ends[one.path];
+            if one.from == 0 && one.to + 1 == pieces.on(one.path) {
+                return self.laid[one.path].clone();
+            }
+            self.laid[one.path].part(ends[one.from], ends[one.to + 1])
+        });
+        let laid: Vec<Laid> = laid.collect();
         // The new path that has an end of an old one, or a point of it.
         let with_end = |path: usize, end: u8| {
             let last = pieces.on(path) - 1;
@@ -609,7 +624,7 @@ impl Network {
                 });
             }
         }
-        (network.paths, network.joins) = (paths, joins);
+        (network.paths, network.joins, network.laid) = (paths, joins, laid);
         let lines: Vec<StandingLine> = kept
             .iter()
             .filter_map(|one| {
@@ -650,7 +665,8 @@ impl Network {
     /// What an undo could take back, oldest first.
     pub(crate) fn build_kinds(&self) -> Vec<BuildKind> {
         let kind = |build: &Build| match build {
-            Build::Path(_) => BuildKind::Path,
+            Build::Path(..) => BuildKind::Path,
+            Build::Second(_) => BuildKind::Second,
             Build::Station { .. } => BuildKind::OwnTrack,
             Build::Stand { .. } => BuildKind::Stand,
         };

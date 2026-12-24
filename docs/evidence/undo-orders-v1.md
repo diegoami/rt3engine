@@ -16,6 +16,10 @@ under a train (423); everything below is the engine's **declared** model.
 > taken down. No undo takes that back, nor reaches anything built before it: `NothingToRemove`
 > until something is built again ([taking-down-v1.md](taking-down-v1.md)).
 
+> Since 2026-12-24 ([#427](https://github.com/diegoami/rt3engine/issues/427)) an undo also takes back a line
+> laid double, on another bridge, through a hill or over a line, and a second track laid beside one that was there:
+> that alone goes, and its price comes back ([building-structures-v1.md](building-structures-v1.md)).
+
 ## `SessionOrder::RemoveLastBuild`
 
 It removes the most recent committed path still in the session's network.

@@ -197,7 +197,14 @@ pub struct PlayerPathInput {
     /// The stretches of it off the ground, in its order: bridges and the ramps
     /// to them ([`engine::bridge::raised`]).
     pub raised: Vec<Raised>,
+    /// Where it has two tracks, from where to where along it, in its order. Each lies
+    /// [`LANE`] to its side of the line.
+    pub double: Vec<[f64; 2]>,
 }
+
+/// How far either of two tracks lies from the line they are one path of: the original's
+/// models for two are some 12.5 units wider than those for one.
+pub const LANE: f64 = 6.25;
 
 /// A building footprint: a rectangle of half extents `half_extent` along
 /// its local X and Z axes, turned by `heading`.
@@ -435,6 +442,8 @@ pub struct RaisedTrack {
     pub to: OnLine,
     /// Its line as `[x, height, z]`: the height stands in for the ground's.
     pub points: Vec<[i64; 3]>,
+    /// Whether it carries two tracks.
+    pub double: bool,
 }
 
 /// The part of a bridge one model stands for.
@@ -512,6 +521,8 @@ pub enum Item {
         draft: bool,
         /// Its stretches off the ground, in its order.
         raised: Vec<RaisedTrack>,
+        /// Where it has two tracks, from where to where on its line.
+        double: Vec<(OnLine, OnLine)>,
     },
     /// A footprint's corners, in order around it, starting at the corner on
     /// local `(+X, +Z)`; its centre; and the notch on its front (local +X,
@@ -884,7 +895,7 @@ pub fn vehicles_of(input: &TrainInput) -> Vec<Vehicle> {
 /// The height of raised track at a point of its line: the highest, where
 /// lines cross. `None` where the track there is on the ground.
 pub fn raised_height(tracks: &[PlayerPathInput], at: WorldPoint) -> Option<f64> {
-    let near = |a: WorldPoint, b: WorldPoint| -> Option<f64> {
+    let near = |a: WorldPoint, b: WorldPoint, aside: f64| -> Option<f64> {
         let step = sub(b, a);
         let squared = step[0] * step[0] + step[1] * step[1];
         let from = sub(at, a);
@@ -893,14 +904,20 @@ pub fn raised_height(tracks: &[PlayerPathInput], at: WorldPoint) -> Option<f64> 
         } else {
             0.0
         };
-        (length(sub(at, add(a, scale(step, part)))) <= 1.0).then_some(part)
+        let away = length(sub(at, add(a, scale(step, part))));
+        (away <= 1.0 + aside).then_some(part)
     };
     tracks
         .iter()
-        .flat_map(|track| &track.raised)
-        .flat_map(|raised| raised.points.windows(2))
-        .filter_map(|pair| {
-            let part = near(pair[0].at, pair[1].at)?;
+        .flat_map(|track| {
+            // A train on one of two tracks runs beside the line.
+            let aside = if track.double.is_empty() { 0.0 } else { LANE };
+            let raised = track.raised.iter();
+            raised.map(move |raised| (raised, aside))
+        })
+        .flat_map(|(raised, aside)| raised.points.windows(2).map(move |pair| (pair, aside)))
+        .filter_map(|(pair, aside)| {
+            let part = near(pair[0].at, pair[1].at, aside)?;
             Some(pair[0].height + (pair[1].height - pair[0].height) * part)
         })
         .fold(None, |most: Option<f64>, height| {
@@ -908,10 +925,13 @@ pub fn raised_height(tracks: &[PlayerPathInput], at: WorldPoint) -> Option<f64> 
         })
 }
 
-/// A path's raised stretches on its line of `points`.
-fn raised_track(path: &PlayerPathInput, points: &[WorldPoint]) -> Vec<RaisedTrack> {
-    if path.raised.is_empty() || points.len() < 2 {
-        return Vec::new();
+/// A path's raised stretches on its line of `points`, and where it has two tracks.
+fn raised_track(
+    path: &PlayerPathInput,
+    points: &[WorldPoint],
+) -> (Vec<RaisedTrack>, Vec<(OnLine, OnLine)>) {
+    if (path.raised.is_empty() && path.double.is_empty()) || points.len() < 2 {
+        return (Vec::new(), Vec::new());
     }
     let walked = cumulative_lengths(points);
     let place = |along: f64| -> OnLine {
@@ -922,9 +942,15 @@ fn raised_track(path: &PlayerPathInput, points: &[WorldPoint]) -> Vec<RaisedTrac
         let far = walked[leg + 1] - walked[leg];
         (leg, to_fixed((along - walked[leg]).clamp(0.0, far)))
     };
-    path.raised
-        .iter()
+    let doubled = |raised: &Raised| {
+        let middle = (raised.from() + raised.to()) / 2.0;
+        let mut double = path.double.iter();
+        double.any(|[from, to]| (*from..=*to).contains(&middle))
+    };
+    let raised = path.raised.iter();
+    let raised = raised
         .map(|raised| RaisedTrack {
+            double: doubled(raised),
             bridge: raised.bridge,
             from: place(raised.from()),
             to: place(raised.to()),
@@ -937,7 +963,12 @@ fn raised_track(path: &PlayerPathInput, points: &[WorldPoint]) -> Vec<RaisedTrac
                 })
                 .collect(),
         })
-        .collect()
+        .collect();
+    let double = path.double.iter();
+    let double = double
+        .map(|[from, to]| (place(*from), place(*to)))
+        .collect();
+    (raised, double)
 }
 
 fn train(input: &TrainInput, tracks: &[PlayerPathInput]) -> Item {
@@ -1090,13 +1121,15 @@ pub fn build(input: &SceneInput) -> Scene {
                 }
             }
         }
+        let (raised, double) = raised_track(path, &points);
         items.push(Item::PlayerTrack {
             path: path.path,
             centre: points.iter().copied().map(fixed_point).collect(),
             band: quads,
             grades,
             draft,
-            raised: raised_track(path, &points),
+            raised,
+            double,
         });
     }
     items.extend(input.footprints.iter().map(footprint));
@@ -1220,6 +1253,7 @@ mod tests {
                 fallback: None,
             }],
             player_track: vec![PlayerPathInput {
+                double: Vec::new(),
                 path: 0,
                 points: vec![[0.0, 0.0], [100.0, 0.0]],
                 grades: Vec::new(),

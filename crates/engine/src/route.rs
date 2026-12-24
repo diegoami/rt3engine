@@ -31,6 +31,7 @@ use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
 
 use crate::bridge::{self, bridges};
+use crate::laying::{Crossing, Deck, Laying};
 use crate::pieces::{self, Factors};
 use crate::prices::{Funds, TRACK_PER_UNIT};
 use crate::track::{
@@ -300,6 +301,15 @@ impl TrackWorld for Open<'_> {
     }
     fn trees(&self, at: WorldPoint) -> u8 {
         self.0.trees(at)
+    }
+    fn laying(&self) -> Laying {
+        self.0.laying()
+    }
+    fn decks(&self, points: &[WorldPoint]) -> Vec<Deck> {
+        self.0.decks(points)
+    }
+    fn crossings(&self, points: &[WorldPoint]) -> Vec<Crossing> {
+        self.0.crossings(points)
     }
 }
 

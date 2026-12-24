@@ -549,7 +549,7 @@ pub(crate) fn start_session(
 /// the map's territories, with industry the company can own, with the
 /// original's market, with the map's news, choices and effects, with passengers, mail and
 /// troops, with bonds, shares and the player's own money, with locomotives that differ in
-/// pull, and with the railways that stand on the map.
+/// pull, with the railways that stand on the map, and with a limit to the track that is laid.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct MapGame {
     pub costs: bool,
@@ -566,6 +566,7 @@ pub(crate) struct MapGame {
     pub money: bool,
     pub pull: bool,
     pub standing: bool,
+    pub track_limit: bool,
 }
 
 /// Starts a session from a shipped map with no save (milestone 10, claim
@@ -593,6 +594,7 @@ pub(crate) fn start_map_session(
         money,
         pull,
         standing,
+        track_limit,
     }: MapGame,
 ) -> Result<Session, StartFailure> {
     let file = FsPath::new(name).with_extension("gmp");
@@ -719,6 +721,10 @@ pub(crate) fn start_map_session(
         })
         .and_then(|session| match events {
             true => session.with_events(),
+            false => Some(session),
+        })
+        .and_then(|session| match track_limit {
+            true => session.with_track_limit(),
             false => Some(session),
         })
         .and_then(|session| match money {

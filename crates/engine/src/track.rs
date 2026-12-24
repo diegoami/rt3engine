@@ -13,14 +13,18 @@ use std::sync::Arc;
 use rt3_kit::terrain::HeightGrid;
 use rt3_kit::trees::Trees;
 
+use crate::laying::{self, As, Crossing, Deck, Laying};
 use crate::orders::{BUILD_STEP_UNITS, MAX_TRACK_LENGTH, MIN_TRACK_LENGTH};
 use crate::pieces::Factors;
 use crate::prices::{afford, Funds, Shortfall};
 use crate::standing::{Carrier, Line as StandingLine, Piece, Railway};
 use crate::territory::{piece_middles, NoRights, Rights};
 
+mod double;
 mod takedown;
 
+pub use double::Laid;
+pub(crate) use double::Second;
 pub(crate) use takedown::BuildKind;
 pub use takedown::{Pieces, Stretch};
 
@@ -185,6 +189,8 @@ pub enum StationRefusal {
     TrackRaised,
     /// The company has no rights in the territory there.
     NoRights(NoRights),
+    /// The scenario lets the company lay fewer pieces than the station's own track takes.
+    NoTrackLeft { needed: usize, left: usize },
     /// The company cannot pay for it. Only in a game with costs.
     TooExpensive(Shortfall),
 }
@@ -203,6 +209,7 @@ impl StationRefusal {
             StationRefusal::NotOnTrack => "StationNotOnTrack",
             StationRefusal::TrackRaised => "StationTrackRaised",
             StationRefusal::NoRights(_) => "StationNoRights",
+            StationRefusal::NoTrackLeft { .. } => "StationNoTrackLeft",
             StationRefusal::TooExpensive(_) => "StationTooExpensive",
         }
     }
@@ -255,10 +262,19 @@ pub fn check_trackside_station(
     let across = |a: WorldPoint, b: WorldPoint| {
         segment_crosses_polygon(a, b, &polygon) || segments_intersect(a, b, track[0], track[2])
     };
-    match network.crossed_on_the_surface(across) {
-        Some(path) => Err(StationRefusal::OverlapsTrack { path }),
-        None => pay_station(world),
+    if let Some(path) = network.crossed_on_the_surface(across) {
+        return Err(StationRefusal::OverlapsTrack { path });
     }
+    let needed = pieces_of(&track);
+    if let Some(left) = world.track_left().filter(|left| *left < needed) {
+        return Err(StationRefusal::NoTrackLeft { needed, left });
+    }
+    pay_station(world)
+}
+
+/// The original's pieces of track that make up a line.
+pub(crate) fn pieces_of(line: &[WorldPoint]) -> usize {
+    (path_length(line) / crate::bridge::PIECE).ceil() as usize
 }
 
 /// The rules both kinds of station share: `points` are probed for the map
@@ -409,6 +425,23 @@ pub trait TrackWorld {
     fn others(&self) -> &[Railway] {
         &[]
     }
+    /// How a path is laid in this world ([`crate::laying`]).
+    fn laying(&self) -> Laying {
+        Laying::default()
+    }
+    /// Where a path would cross track that is there.
+    fn crossings(&self, _points: &[WorldPoint]) -> Vec<Crossing> {
+        Vec::new()
+    }
+    /// The tunnels and overpasses of a path laid so.
+    fn decks(&self, _points: &[WorldPoint]) -> Vec<Deck> {
+        Vec::new()
+    }
+    /// How many pieces of track the company may still lay, a double one twice; `None` where
+    /// the scenario does not limit it.
+    fn track_left(&self) -> Option<usize> {
+        None
+    }
 }
 
 /// How an end of a committed path joins the existing network.
@@ -481,6 +514,15 @@ pub enum Refusal {
         length: f64,
         year: u32,
     },
+    /// The path has a bridge of a kind that comes only in a later year.
+    BridgeNotYet {
+        since: u32,
+    },
+    /// The scenario lets the company lay fewer pieces than the path takes.
+    NoTrackLeft {
+        needed: usize,
+        left: usize,
+    },
     /// An order's join at end `end` (0 start, 1 end) is not one the network
     /// offers now, or the path's end point is not at it. The client core
     /// never drafts one; a log can hold one.
@@ -514,6 +556,8 @@ impl Refusal {
             Refusal::LoopUnsupported => "LoopUnsupported",
             Refusal::OverTrack { .. } => "OverTrack",
             Refusal::OpenWater { .. } => "OpenWater",
+            Refusal::BridgeNotYet { .. } => "BridgeNotYet",
+            Refusal::NoTrackLeft { .. } => "NoTrackLeft",
             Refusal::OthersTrack { .. } => "OthersTrack",
             Refusal::NoRights(_) => "NoRights",
             Refusal::JoinMismatch { .. } => "JoinMismatch",
@@ -586,6 +630,8 @@ pub struct Network {
     paths: Vec<Vec<WorldPoint>>,
     /// The joins of each committed path, by commit index.
     joins: Vec<[Option<Join>; 2]>,
+    /// How each of them is laid, by commit index.
+    laid: Vec<Laid>,
     /// The paths that are a station's own track, with the station's id.
     station_tracks: Vec<(usize, usize)>,
     /// The stations that stand on track that was there, in build order.
@@ -610,7 +656,9 @@ struct Stood {
 /// One thing built on the network.
 #[derive(Debug, Clone, PartialEq)]
 enum Build {
-    Path(BuildTrackPath),
+    Path(BuildTrackPath, Laid),
+    /// A second track beside pieces that were there.
+    Second(Vec<(usize, Second)>),
     /// A station with its own track.
     Station {
         station: usize,
@@ -723,6 +771,7 @@ impl Network {
             let join = |onto: Option<usize>| onto.map(|path| Join::Branch { path });
             alone.joins.push(line.onto.map(join));
             alone.paths.push(points);
+            alone.laid.push(Laid::default());
         }
         for &(station, path, at) in stations {
             alone.give_point(path, at);
@@ -776,7 +825,7 @@ impl Network {
     pub fn is_raised(&self, path: usize, at: WorldPoint, world: &dyn TrackWorld) -> bool {
         match self.standing_line(path) {
             Some(line) => !line.is_on_ground(self.along(path, at)),
-            None => crate::bridge::is_raised(&self.paths[path], at, world),
+            None => crate::bridge::is_raised(&self.paths[path], at, &self.as_built(path, world)),
         }
     }
 
@@ -784,7 +833,7 @@ impl Network {
     pub fn raised(&self, path: usize, world: &dyn TrackWorld) -> Vec<crate::bridge::Raised> {
         match self.standing_line(path) {
             Some(line) => line.raised(),
-            None => crate::bridge::raised(&self.paths[path], world),
+            None => crate::bridge::raised(&self.paths[path], &self.as_built(path, world)),
         }
     }
 
@@ -798,8 +847,8 @@ impl Network {
         paths.find(|path| match self.standing_line(*path) {
             Some(line) => line.surface().any(|[a, b]| across(a, b)),
             None => {
-                let mut legs = self.paths[*path].windows(2);
-                legs.any(|leg| across(leg[0], leg[1]))
+                let mut legs = self.legs_on_the_surface(*path).into_iter();
+                legs.any(|[a, b]| across(a, b))
             }
         })
     }
@@ -828,7 +877,8 @@ impl Network {
         let mut network = self.as_it_stood();
         for build in kept {
             match build {
-                Build::Path(path) => network.record(path),
+                Build::Path(path, laid) => network.record_laid(path, laid.clone()),
+                Build::Second(pieces) => network.record_second(pieces.clone()),
                 Build::Station {
                     station,
                     at,
@@ -843,7 +893,7 @@ impl Network {
     /// The station that is the last thing built, on track or with its own.
     pub fn last_station(&self) -> Option<usize> {
         match self.builds.last()? {
-            Build::Path(_) => None,
+            Build::Path(..) | Build::Second(_) => None,
             Build::Station { station, .. } | Build::Stand { station, .. } => Some(*station),
         }
     }
@@ -1028,10 +1078,11 @@ impl Network {
     /// with two free ends. It needs no join, unlike a path the player lays.
     pub fn record_station(&mut self, station: usize, at: WorldPoint, heading: f64) {
         self.station_tracks.push((self.commits, station));
-        self.add_path(&BuildTrackPath {
+        let track = BuildTrackPath {
             points: station_track(at, heading).to_vec(),
             joins: [None, None],
-        });
+        };
+        self.add_path(&track, Laid::default());
         self.builds.push(Build::Station {
             station,
             at,
@@ -1378,6 +1429,14 @@ impl Network {
                 return Err(Refusal::OverTrack { length });
             }
         }
+        let left = world.track_left();
+        if let Some(left) = left {
+            let laid = Laid::of(points, world);
+            let needed = pieces_of(points) + laid.double_pieces(points);
+            if needed > left {
+                return Err(Refusal::NoTrackLeft { needed, left });
+            }
+        }
         if let Some(funds) = world.funds() {
             afford(crate::bridge::cost(points, &funds, world), funds.cash)
                 .map_err(Refusal::TooExpensive)?;
@@ -1490,15 +1549,21 @@ impl Network {
     /// Records a committed path: its ends become free ends unless they join
     /// something, and a line it branches off gets the point of the branch.
     pub fn record(&mut self, path: &BuildTrackPath) {
-        self.add_path(path);
-        self.builds.push(Build::Path(path.clone()));
+        self.record_laid(path, Laid::default());
     }
 
-    fn add_path(&mut self, path: &BuildTrackPath) {
+    /// The same of one that is laid in a way of its own.
+    pub fn record_laid(&mut self, path: &BuildTrackPath, laid: Laid) {
+        self.add_path(path, laid.clone());
+        self.builds.push(Build::Path(path.clone(), laid));
+    }
+
+    fn add_path(&mut self, path: &BuildTrackPath, laid: Laid) {
         let index = self.commits;
         self.commits += 1;
         self.paths.push(path.points.clone());
         self.joins.push(path.joins);
+        self.laid.push(laid);
         let last = path.points.len() - 1;
         for (end, join) in path.joins.iter().enumerate() {
             let at = path.points[if end == 0 { 0 } else { last }];
@@ -1998,6 +2063,13 @@ pub struct SessionTrackWorld<'a> {
     pub pieces: Option<(Factors, &'a Trees)>,
     /// The railways of other companies.
     pub others: &'a [Railway],
+    /// How track is laid.
+    pub laying: Laying,
+    /// The company's own track, for what a path crosses. `None` for a world that is asked
+    /// for no overpass.
+    pub network: Option<&'a Network>,
+    /// The pieces the scenario still lets the company lay.
+    pub track_left: Option<usize>,
 }
 
 /// Which cells of a map hold open water, by the original's own table
@@ -2154,6 +2226,23 @@ impl TrackWorld for SessionTrackWorld<'_> {
     }
     fn others(&self) -> &[Railway] {
         self.others
+    }
+
+    fn laying(&self) -> Laying {
+        self.laying
+    }
+
+    fn crossings(&self, points: &[WorldPoint]) -> Vec<Crossing> {
+        let network = self.network;
+        network.map_or_else(Vec::new, |network| network.crossings(points, self))
+    }
+
+    fn decks(&self, points: &[WorldPoint]) -> Vec<Deck> {
+        laying::decks(points, self)
+    }
+
+    fn track_left(&self) -> Option<usize> {
+        self.track_left
     }
 }
 
@@ -2355,6 +2444,9 @@ mod tests {
             terrain: &terrain,
             chain: &[],
             site: &site,
+            laying: Laying::default(),
+            network: None,
+            track_left: None,
         };
         check(&world)
     }
@@ -2387,6 +2479,9 @@ mod tests {
                 terrain: &terrain,
                 chain: &[],
                 site: &site,
+                laying: Laying::default(),
+                network: None,
+                track_left: None,
             };
             assert!(nan.is_water(at(0.6, 0.2)));
             assert!(!nan.is_water(at(0.2, 0.6)));

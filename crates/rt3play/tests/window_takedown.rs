@@ -271,11 +271,9 @@ fn a_drag_on_free_ground_moves_the_map_and_lays_nothing() {
     let inside = |(x, y): &(i64, i64)| bulldozer.contains(*x as f64, *y as f64);
     let change = changed(&lit, &window.frame());
     assert!(change.iter().any(inside));
-    // What it cannot do yet beside it is still closed.
-    assert!(window
-        .chrome
-        .rect_of(Control::Closed(Closed::DoubleTrack))
-        .is_some());
+    // The bridges of a railway begun before there were any are closed beside it.
+    let wood = Control::Closed(Closed::WoodenBridge);
+    assert!(window.chrome.rect_of(wood).is_some());
 }
 
 #[test]

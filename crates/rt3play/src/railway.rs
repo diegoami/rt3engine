@@ -4,6 +4,7 @@
 
 use client_core::WorldPoint;
 use engine::carriage::CargoChoice;
+use engine::laying::{BridgeChoice, Tunnels};
 use engine::money::Deal;
 
 /// A station the player can list, inspect and send a train to.
@@ -109,6 +110,20 @@ pub struct TakeCard {
     /// Whether it stands at the left of the view, and not at the right: what it is about is
     /// on the other side.
     pub left: bool,
+    /// Whether it is about a second track beside one that is there, and takes nothing down.
+    pub second: bool,
+}
+
+/// What the track pane's buttons chose, and which of them there are.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LayingView {
+    pub double: bool,
+    /// Whether track over water is a bridge in this game, and whether steel has come.
+    pub bridges: bool,
+    pub steel: bool,
+    pub bridge: BridgeChoice,
+    pub tunnels: Tunnels,
+    pub overpasses: bool,
 }
 
 /// A locomotive on sale.
@@ -276,6 +291,8 @@ pub struct Railway {
     /// does.
     pub taking: bool,
     pub take: Option<TakeCard>,
+    /// How it lays.
+    pub laying: LayingView,
 }
 
 impl Railway {

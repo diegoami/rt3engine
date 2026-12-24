@@ -23,7 +23,7 @@ const APART: f64 = 1.0 / 32.0;
 /// A joint whose two pieces lie further apart is none.
 const MOST_GAP: f64 = 1.0;
 /// The original's rails lie so far over the ground.
-const RAILS_AT: f64 = 4.5;
+pub(crate) const RAILS_AT: f64 = 4.5;
 
 /// What a piece of track lies on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

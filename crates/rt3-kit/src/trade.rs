@@ -21,6 +21,9 @@ const DENSITY_AT: usize = 0xbe2;
 /// `0x00509d80` and `0x004b6fe0`).
 const BARS_BUILDING_AT: usize = 0x4abf;
 const BARS_BUYING_AT: usize = 0x4ac3;
+/// Another: companies lay only as many pieces of track as its events let them
+/// (`RT3.lng` 2576, read at `0x004240a0`).
+const LIMITS_TRACK_AT: usize = 0x4aaf;
 const TRADE_LABEL_AT: usize = 0xfe7;
 const TRADE_COUNT_AT: usize = 0x1024;
 const TRADE_CAPACITY_AT: usize = 0x13d4;
@@ -79,6 +82,14 @@ fn u32_at(bytes: &[u8], at: usize) -> Option<u32> {
 fn text(field: &[u8]) -> Option<String> {
     let end = field.iter().position(|&b| b == 0)?;
     Some(field[..end].iter().map(|&b| char::from(b)).collect())
+}
+
+/// Whether the scenario limits how much track a company lays. `None` for a map or a save
+/// of another version.
+pub fn limits_track(bytes: &[u8]) -> Option<bool> {
+    scenario_payload(bytes)?;
+    let object = &bytes[SCENARIO_FRAME_AT..];
+    Some(u32_at(object, LIMITS_TRACK_AT)? != 0)
 }
 
 /// Reads the scenario's trade from a map or a save of version 9701, or `None`

@@ -20,6 +20,9 @@
 //! same rules as those it bought, and what is laid is laid on. What of that railway no train
 //! uses it takes down where that saves more than it costs (#425, `player/idle.rs`).
 //!
+//! Where its trains wait for each other it lays a second track (#427, `player/double.rs`), and
+//! where the map limits how much track is laid it lays none such and keeps to the limit.
+//!
 //! It buys what the window sells: in a game with the locomotives of the date the
 //! one that should bring most on the line it is for, in an older one the one kind
 //! ([`first_train`]). A [`Style`] with another asks what that would come to.
@@ -35,6 +38,7 @@
 //! and a line could not pay for itself in time.
 
 mod bank;
+mod double;
 mod idle;
 mod works;
 
@@ -51,7 +55,9 @@ use engine::pull::{mean_age, older, Slopes};
 use engine::rules::{Standing, Verdict};
 use engine::session::{Outcome, Refusal, Session, SessionOrder, TimedOrder};
 use engine::territory::Way;
-use engine::track::{distance, TrackWorld, STATION_CATCHMENT, TERRAIN_CELL_UNITS};
+use engine::track::{
+    distance, TrackWorld, STATION_CATCHMENT, STATION_TRACK_HALF_LENGTH, TERRAIN_CELL_UNITS,
+};
 use rt3_kit::events::kind::{Action, Measure, Period, TrainClass};
 use rt3_kit::events::scenario::{Comparison, EffectList, Operand};
 use rt3ctl::session_cmd::{new_map_session, route_order};
@@ -228,6 +234,14 @@ struct Player {
     services: Vec<Service>,
     /// Pairs of towns that no line was found for.
     apart: BTreeSet<[usize; 2]>,
+    /// Pairs a line was not laid between for want of track the map lets it lay, and how much
+    /// there was then.
+    short: BTreeMap<[usize; 2], usize>,
+    /// How many pieces of track it keeps for a line the goal asks for.
+    kept_back: usize,
+    /// Where trains waited for another in the last year, one for each month's look, and in
+    /// which month.
+    waits: Vec<(u32, [f64; 2])>,
     /// The land each town lies on, as the map shows it.
     lands: Vec<usize>,
     /// The rights it had when it last looked round.
@@ -447,6 +461,9 @@ impl Player {
             towns,
             services,
             apart: BTreeSet::new(),
+            short: BTreeMap::new(),
+            kept_back: 0,
+            waits: Vec::new(),
             lands: Vec::new(),
             held: Vec::new(),
             hurries: false,
@@ -1167,12 +1184,40 @@ impl Player {
                     continue;
                 }
                 let plan = self.plan([a, b], &chains, asked);
+                // What a line the goal asks for takes comes first.
+                let left = self.session.track_left();
+                let wants = self.pieces_for([a, b]) + self.kept_back;
+                let short = left.is_some_and(|left| wants > left);
+                if !plan.joined && (short || self.lacks_track([a, b])) {
+                    continue;
+                }
                 if plan.cost <= most {
                     plans.push(plan);
                 }
             }
         }
         plans
+    }
+
+    /// Whether the map lets the player lay less track than a line between two towns should
+    /// take, or than it took when it was last tried.
+    fn lacks_track(&self, ends: [usize; 2]) -> bool {
+        let Some(left) = self.session.track_left() else {
+            return false;
+        };
+        let key = [ends[0].min(ends[1]), ends[0].max(ends[1])];
+        let tried = self.short.get(&key).copied().unwrap_or(0);
+        self.pieces_for(ends).max(tried + 1) > left
+    }
+
+    /// How many pieces of track a line between two towns should take, with what new
+    /// stations bring along.
+    fn pieces_for(&self, ends: [usize; 2]) -> usize {
+        let stations = ends
+            .iter()
+            .filter(|town| self.towns[**town].station.is_none());
+        let own = stations.count() as f64 * 2.0 * STATION_TRACK_HALF_LENGTH;
+        ((self.away(ends) * 1.15 + own) / PIECE).ceil() as usize
     }
 
     // ---- acting ----------------------------------------------------------
@@ -1191,6 +1236,8 @@ impl Player {
         let away = self.away(ends);
         let mut built = 0;
         let mut good = true;
+        // Whether it was the map's limit to track that refused it.
+        let mut wanting = false;
         for town in ends {
             let had = self.towns[town].station.is_some();
             good = good && self.build_station(town);
@@ -1208,7 +1255,12 @@ impl Player {
             let [from, to] = ends.map(|town| number(town).expect("it was built"));
             if let Ok(order) = route_order(&self.session, from, to) {
                 let asked = self.stands_for();
-                if self.order(order).is_ok() {
+                let laid = self.order(order);
+                wanting = matches!(
+                    laid,
+                    Err(Refusal::Track(engine::track::Refusal::NoTrackLeft { .. }))
+                );
+                if laid.is_ok() {
                     let now = self.stands_for();
                     // A line that is taken back taught what track costs too.
                     self.laid[0] += now - asked;
@@ -1225,8 +1277,16 @@ impl Player {
                 break;
             }
         }
-        self.apart
-            .insert([ends[0].min(ends[1]), ends[0].max(ends[1])]);
+        let key = [ends[0].min(ends[1]), ends[0].max(ends[1])];
+        match self.session.track_left().filter(|_| wanting) {
+            // It is tried again when there is more.
+            Some(left) => {
+                self.short.insert(key, left);
+            }
+            None => {
+                self.apart.insert(key);
+            }
+        }
         None
     }
 
@@ -1378,6 +1438,7 @@ impl Player {
     /// One month's decisions.
     fn manage(&mut self) {
         self.look_at_engines();
+        self.note_who_waits();
         self.look_at_stations();
         // The news said that a country is open now, or closed.
         if self.access() != self.held {
@@ -1388,6 +1449,7 @@ impl Player {
         let goal = goal(&self.session).unwrap_or_default();
         let left = self.years_left(&goal);
         self.buy_rights(&goal, left);
+        self.kept_back = 0;
         let saving = self.work_for_the_goal(&goal, left);
         self.feed_the_works();
         if self.session.month().is_multiple_of(3) {
@@ -1405,6 +1467,7 @@ impl Player {
             }
             grew = true;
         }
+        self.lay_second_tracks(left, saving);
         let idle = !grew && self.session.month() > 12;
         self.buy_industry(&goal, left, saving, idle);
         self.look_after_the_money(&goal, left, saving, idle);
@@ -1652,6 +1715,12 @@ impl Player {
             let Some(hop) = hops.first() else {
                 return 0.0;
             };
+            // What is left of the track the map lets it lay is kept for the line first.
+            let wants = hops.iter().map(|hop| self.pieces_for(*hop)).sum::<usize>();
+            if self.lacks_track(*hop) {
+                self.kept_back += wants;
+                return 0.0;
+            }
             if self.spare() < rest * if near { 1.1 } else { 3.0 } {
                 return if near { rest * 1.2 } else { 0.0 };
             }
@@ -1693,6 +1762,7 @@ impl Player {
                 .flat_map(|a| (a + 1..all).map(move |b| [a, b]))
                 .filter(|pair| self.allowed(*pair))
                 .filter(|pair| self.open(*pair) && pair.iter().any(|town| chains[*town].is_none()))
+                .filter(|pair| !self.lacks_track(*pair))
                 .map(|pair| {
                     let new = pair.iter().filter(|town| chains[**town].is_none()).count();
                     (self.hop_cost(pair, &chains) / new as f64, pair)
@@ -1740,6 +1810,7 @@ impl Player {
                 .flat_map(|a| (a + 1..all).map(move |b| [a, b]))
                 .filter(|pair| self.allowed(*pair) && self.open(*pair))
                 .filter(|pair| pair.iter().any(|town| chains[*town].is_none()))
+                .filter(|pair| !self.lacks_track(*pair))
                 .map(|pair| (self.hop_cost(pair, &chains) / self.away(pair), pair))
                 .min_by(|a, b| a.0.total_cmp(&b.0));
             let each = match hop {
