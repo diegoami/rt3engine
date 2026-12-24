@@ -18,6 +18,17 @@ pub enum Status {
     NoStops,
 }
 
+/// What drives a locomotive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Power {
+    Steam,
+    Diesel,
+    Electric,
+}
+
+/// How many numbers go together where a train is looked for by its number.
+pub const NUMBERS: usize = 10;
+
 /// What is known of a train.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Train {
@@ -33,6 +44,7 @@ pub struct Train {
     /// What its last trip was paid.
     pub paid: Option<f64>,
     pub locomotive: String,
+    pub power: Option<Power>,
     /// The year it was bought, in a game that keeps it.
     pub bought: Option<i32>,
 }
@@ -50,6 +62,13 @@ impl Train {
     fn full(&self) -> f64 {
         self.loads / self.cars.max(1) as f64
     }
+
+    /// Its stations by number, whatever the order it calls at them.
+    fn line(&self) -> Vec<usize> {
+        let mut line: Vec<usize> = self.stops.iter().map(|(id, _)| *id).collect();
+        line.sort_unstable();
+        line
+    }
 }
 
 /// What the list can be narrowed by, and its order.
@@ -58,18 +77,24 @@ pub enum Field {
     Status,
     Cargo,
     Station,
+    Line,
     Trip,
     Locomotive,
+    Cars,
+    Number,
     Sort,
 }
 
 impl Field {
-    pub const ALL: [Field; 6] = [
+    pub const ALL: [Field; 9] = [
         Field::Status,
         Field::Cargo,
         Field::Station,
+        Field::Line,
         Field::Trip,
         Field::Locomotive,
+        Field::Cars,
+        Field::Number,
         Field::Sort,
     ];
 }
@@ -98,11 +123,17 @@ pub enum Value {
     Empty,
     Cargo(String),
     Station(usize, String),
+    /// It stops at all of these stations and no other. The names are for the reader.
+    Line(Vec<usize>, Vec<String>),
     /// The last trip was paid for, or brought nothing, or there was none.
     Paid,
     Unpaid,
     NoTrip,
+    Power(Power),
     Locomotive(String),
+    Cars(usize),
+    /// Its number is this one or one of the next, [`NUMBERS`] in all.
+    From(usize),
     By(Sort),
 }
 
@@ -200,12 +231,47 @@ impl Filter {
                 let station = |(id, name): &(usize, String)| Value::Station(*id, name.clone());
                 stops.into_iter().map(station).collect()
             }
+            Field::Line => {
+                // Those that more than one train serves, the busiest first.
+                let mut lines: Vec<(usize, Vec<usize>, Vec<String>)> = Vec::new();
+                for train in trains.iter().filter(|train| !train.stops.is_empty()) {
+                    let line = train.line();
+                    match lines.iter_mut().find(|(_, other, _)| *other == line) {
+                        Some((count, ..)) => *count += 1,
+                        None => {
+                            let names = train.stops.iter().map(|(_, name)| name.clone());
+                            lines.push((1, line, names.collect()));
+                        }
+                    }
+                }
+                lines.retain(|(count, ..)| *count > 1);
+                lines.sort_by(|a, b| (b.0, &a.2).cmp(&(a.0, &b.2)));
+                let line = |(_, line, names)| Value::Line(line, names);
+                lines.into_iter().map(line).collect()
+            }
+            Field::Cars => {
+                let mut cars: Vec<usize> = trains.iter().map(|train| train.cars).collect();
+                cars.sort_unstable();
+                cars.dedup();
+                cars.into_iter().map(Value::Cars).collect()
+            }
+            Field::Number => {
+                let first = |train: &&Train| train.id / NUMBERS * NUMBERS;
+                let mut firsts: Vec<usize> = trains.iter().map(first).collect();
+                firsts.sort_unstable();
+                firsts.dedup();
+                firsts.into_iter().map(Value::From).collect()
+            }
             Field::Trip => vec![Value::Paid, Value::Unpaid, Value::NoTrip],
             Field::Locomotive => {
                 let mut names: Vec<&String> = trains.iter().map(|t| &t.locomotive).collect();
                 names.sort();
                 names.dedup();
-                names.into_iter().cloned().map(Value::Locomotive).collect()
+                let mut powers: Vec<Power> = trains.iter().filter_map(|t| t.power).collect();
+                powers.sort_unstable();
+                powers.dedup();
+                let names = names.into_iter().cloned().map(Value::Locomotive);
+                powers.into_iter().map(Value::Power).chain(names).collect()
             }
             Field::Sort => {
                 let mut sorts = vec![Sort::BestPaid, Sort::WorstPaid];
@@ -234,6 +300,10 @@ fn fits(value: &Value, train: &Train, year: Option<i32>) -> bool {
         Value::Empty => train.loads <= 0.0,
         Value::Cargo(name) => train.cargo.iter().any(|one| one.name == *name),
         Value::Station(id, _) => train.stops.iter().any(|(stop, _)| stop == id),
+        Value::Line(line, _) => !train.stops.is_empty() && train.line() == *line,
+        Value::Power(power) => train.power == Some(*power),
+        Value::Cars(cars) => train.cars == *cars,
+        Value::From(first) => (*first..first + NUMBERS).contains(&train.id),
         Value::Paid => train.paid.is_some_and(|paid| paid > 0.0),
         Value::Unpaid => train.paid.is_some_and(|paid| paid <= 0.0),
         Value::NoTrip => train.paid.is_none(),
@@ -284,6 +354,7 @@ mod tests {
                 cars: 4,
                 paid: Some(9_000.0),
                 locomotive: "Planet".to_string(),
+                power: Some(Power::Steam),
                 bought: Some(1850),
             },
             Train {
@@ -294,7 +365,8 @@ mod tests {
                 loads: 0.0,
                 cars: 4,
                 paid: Some(0.0),
-                locomotive: "Firefly".to_string(),
+                locomotive: "GP7".to_string(),
+                power: Some(Power::Diesel),
                 bought: Some(1848),
             },
             Train {
@@ -305,14 +377,15 @@ mod tests {
                 ..Train::default()
             },
             Train {
-                id: 5,
+                id: 15,
                 status: Status::Waiting,
-                stops: vec![west, east],
+                stops: vec![east, west],
                 cargo: vec![carried("Passengers", true)],
                 loads: 2.0,
                 cars: 2,
                 paid: Some(12_000.0),
                 locomotive: "Planet".to_string(),
+                power: None,
                 bought: Some(1850),
             },
         ]
@@ -337,7 +410,7 @@ mod tests {
     #[test]
     fn nothing_chosen_is_every_train_as_it_comes() {
         assert!(Filter::default().is_empty());
-        assert_eq!(ids(&Filter::default()), [1, 2, 4, 5]);
+        assert_eq!(ids(&Filter::default()), [1, 2, 4, 15]);
         assert!(Filter::default().pick(&[], None).is_empty());
     }
 
@@ -348,19 +421,32 @@ mod tests {
         for (field, value, expected) in [
             (Field::Status, Value::Is(Status::Running), vec![1]),
             (Field::Status, Value::Is(Status::AtStop), vec![2]),
-            (Field::Status, Value::Is(Status::Waiting), vec![5]),
+            (Field::Status, Value::Is(Status::Waiting), vec![15]),
             (Field::Status, Value::Is(Status::BrokenDown), vec![]),
             (Field::Status, Value::Is(Status::NoStops), vec![4]),
             (Field::Status, Value::New, vec![4]),
-            (Field::Cargo, Value::Express, vec![2, 5]),
+            (Field::Cargo, Value::Express, vec![2, 15]),
             (Field::Cargo, Value::Goods, vec![1, 2]),
             (Field::Cargo, Value::Empty, vec![2, 4]),
             (Field::Cargo, Value::Cargo("Coal".to_string()), vec![1, 2]),
-            (Field::Station, station, vec![2, 5]),
-            (Field::Trip, Value::Paid, vec![1, 5]),
+            (Field::Station, station, vec![2, 15]),
+            (Field::Trip, Value::Paid, vec![1, 15]),
             (Field::Trip, Value::Unpaid, vec![2]),
             (Field::Trip, Value::NoTrip, vec![4]),
-            (Field::Locomotive, planet, vec![1, 4, 5]),
+            (Field::Locomotive, planet, vec![1, 4, 15]),
+            (Field::Locomotive, Value::Power(Power::Steam), vec![1]),
+            (Field::Locomotive, Value::Power(Power::Electric), vec![]),
+            // The same stations, whichever is called at first; none is no line.
+            (
+                Field::Line,
+                Value::Line(vec![7, 8], Vec::new()),
+                vec![2, 15],
+            ),
+            (Field::Line, Value::Line(vec![8], Vec::new()), vec![]),
+            (Field::Line, Value::Line(Vec::new(), Vec::new()), vec![]),
+            (Field::Cars, Value::Cars(2), vec![4, 15]),
+            (Field::Number, Value::From(0), vec![1, 2, 4]),
+            (Field::Number, Value::From(10), vec![15]),
         ] {
             assert_eq!(ids(&with(field, value.clone())), expected, "{value:?}");
         }
@@ -369,13 +455,13 @@ mod tests {
     #[test]
     fn each_order_puts_a_train_without_the_figure_last() {
         for (sort, expected) in [
-            (Sort::BestPaid, [5, 1, 2, 4]),
-            (Sort::WorstPaid, [2, 1, 5, 4]),
+            (Sort::BestPaid, [15, 1, 2, 4]),
+            (Sort::WorstPaid, [2, 1, 15, 4]),
             // Two of one year stay as they came.
-            (Sort::Oldest, [2, 1, 5, 4]),
-            (Sort::Newest, [4, 1, 5, 2]),
-            (Sort::Fullest, [5, 1, 2, 4]),
-            (Sort::Emptiest, [2, 4, 1, 5]),
+            (Sort::Oldest, [2, 1, 15, 4]),
+            (Sort::Newest, [4, 1, 15, 2]),
+            (Sort::Fullest, [15, 1, 2, 4]),
+            (Sort::Emptiest, [2, 4, 1, 15]),
         ] {
             assert_eq!(ids(&with(Field::Sort, Value::By(sort))), expected);
         }
@@ -390,7 +476,7 @@ mod tests {
         let mut filter = with(Field::Station, Value::Station(8, "East".to_string()));
         filter.choose(Field::Trip, Some(Value::Paid));
         filter.choose(Field::Sort, Some(Value::By(Sort::BestPaid)));
-        assert_eq!(ids(&filter), [5, 1]);
+        assert_eq!(ids(&filter), [15, 1]);
         // Another choice in a field takes the place of the first.
         filter.choose(Field::Trip, Some(Value::Unpaid));
         assert_eq!(ids(&filter), [2]);
@@ -431,7 +517,16 @@ mod tests {
                 station(7, "West")
             ]
         );
-        assert_eq!(values(&filter, Field::Locomotive).len(), 3);
+        let names = ["West", "East"].map(str::to_string).to_vec();
+        let line = Some(Value::Line(vec![7, 8], names));
+        assert_eq!(values(&filter, Field::Line), [None, line]);
+        let powers = [Power::Steam, Power::Diesel].map(|power| Some(Value::Power(power)));
+        assert_eq!(values(&filter, Field::Locomotive)[1..3], powers);
+        assert_eq!(values(&filter, Field::Locomotive).len(), 5);
+        let cars = [None, Some(Value::Cars(2)), Some(Value::Cars(4))];
+        assert_eq!(values(&filter, Field::Cars), cars);
+        let numbers = [None, Some(Value::From(0)), Some(Value::From(10))];
+        assert_eq!(values(&filter, Field::Number), numbers);
         // Taken down since: it is still there to be seen, and to be left.
         let gone = Value::Station(3, "Gone".to_string());
         filter.choose(Field::Station, Some(gone.clone()));
