@@ -140,7 +140,7 @@ class Rules(unittest.TestCase):
         return {name: (rule["tried"], rule["refuted"]) for name, rule in order.judge(run).items()}
 
     def test_a_watch_that_keeps_them(self):
-        self.assertEqual(self.judged(), {"quarters": (2, 0), "reseed": (1, 0), "turn": (1, 0), "still": (1, 0), "turns": (1, 0), "cells": (1, 0)})
+        self.assertEqual(self.judged(), {"quarters": (2, 0), "reseed": (1, 0), "turn": (1, 0), "still": (1, 0), "turns": (1, 0), "cells": (1, 0), "undue": (1, 0)})
         seen = order.read_watch(self.watched)
         self.assertEqual(seen["draws"], {"1829-01-28 18:00": 3, "1829-02-01 00:00": 5}, "a draw seen with the old minute is the next quarter's")
         self.assertEqual(seen["money"][0]["changed"], ["overhead", "cash"])
@@ -202,9 +202,10 @@ class Rules(unittest.TestCase):
             self.assertGreater(quarter["not_due"], 0, by)
             self.assertGreater(quarter["due_and_unchanged"], 0, by)
         due = sorted(watch.due(FEB // 360, 1024, table))
-        for changed in (due[1:], sorted({*due, 0, 3})):
+        for changed, undue in ((due[1:], 0), (sorted({*due, 0, 3}), 1)):
             seen = order.read_cells({"cells": 1024, "turns": table, "quarters": [[FEB // 360, changed]]})
-            self.assertEqual(order.judge({"watches": {}, "grids": {"g": seen}})["cells"], {"tried": 1, "refuted": 1})
+            judged = order.judge({"watches": {}, "grids": {"g": seen}})
+            self.assertEqual((judged["cells"], judged["undue"]), ({"tried": 1, "refuted": 1}, {"tried": 1, "refuted": undue}))
         self.assertFalse(order.read_cells({"cells": 4, "turns": table[::-1], "quarters": []})["turns_fit"])
 
 
@@ -237,7 +238,7 @@ class WholeRun(unittest.TestCase):
         for change, why in ((lambda: self.record.update(driver_status=3), "did not end well"),
                             (lambda: self.record["run"].update(failed="watch: too late"), "watch: too late"),
                             (lambda: self.record["run"].update(installation_unchanged=False), "did not end well"),
-                            (lambda: self.files["cells"].update(quarters=[]), "nothing to try cells on"),
+                            (lambda: self.files["cells"].update(quarters=[]), "nothing to try cells, undue on"),
                             (lambda: self.record["boundaries"].append({}), "no watch-month-2.json")):
             with self.subTest(why=why):
                 self.setUp()

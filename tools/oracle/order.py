@@ -19,7 +19,9 @@ earlier watch that is not among them:
   boundary and before any other run was opened: the money was seen to change in two samples;
 - **turns**: the table of 256 draws is the one from the seed 0x61;
 - **cells**: what changed between the middles of two quarters is exactly what was
-  due in the quarter that ended, by its own day.
+  due in the quarter that ended, by its own day;
+- **undue**: no cell changed that was not due. *Read off the runs* after `y` had refuted
+  **cells**, where a few due cells kept their prices: a count, and no test foretold.
 
 Each rule comes with what was tried and what refuted it. Exits 0 when the runs were
 measured, whatever they say; 1 when one is not complete.
@@ -35,7 +37,7 @@ import watch
 
 SCHEMA = "original-order/v1"
 DAY, QUARTER = save_state.DAY, save_state.QUARTER_DAY
-RULES = ("quarters", "reseed", "turn", "still", "turns", "cells")
+RULES = ("quarters", "reseed", "turn", "still", "turns", "cells", "undue")
 
 
 def midnight(before, after):
@@ -157,6 +159,7 @@ def judge(run):
         "still": (len(turns), sum(not turn["changes"] or turn["states"] != 1 for turn in turns)),
         "turns": (len(grids), sum(not grid["turns_fit"] for grid in grids)),
         "cells": (len(quarters), sum(bool(quarter["not_due"] or quarter["due_and_unchanged"]) for quarter in quarters)),
+        "undue": (len(quarters), sum(bool(quarter["not_due"]) for quarter in quarters)),
     }
     return {name: {"tried": count, "refuted": against} for name, (count, against) in tried.items()}
 

@@ -8,10 +8,10 @@ outside, **static** where only its code says so, **compared** where the engine w
 
 - **The original works a quarter of a day through at its end.** Its random state moves only then, and the cells of the freight grid that
   act are those of the quarter that is ending, by its own day.
-- **The engine does the same, cell for cell**: in all CELLS quarters compared the same cells changed, and none of a quarter beside.
+- **The engine does the same, cell for cell**: in 60 comparisons over 30 different quarters the same cells changed, and none of a quarter beside.
 - **At a month's turn** come the last draws of the old month, then the date and the month's charges, then the new month's draws, and then what
-  trains cost by the week. As the day begins the generator gets a new seed, by a rule read in the code that held RESEEDS times of RESEEDS.
-- **Two rules of ours were refuted** and stand here as such: the money does not move all at once with the date.
+  trains cost by the week. As the day begins the generator gets a new seed, by a rule read in the code that held 9 times of 9, a quarter's and a year's beginning among them.
+- **Three rules of ours were refuted** and stand here as such: two on the money, which does not move all at once with the date, and one that said *exactly* of the grid.
 - **What the engine has not**: the towns' monthly step, in which buildings come and go.
 
 ## The runs
@@ -22,7 +22,7 @@ The original on the cloud host, loaded from a save and left alone, as in [origin
 | --- | --- | --- |
 | `q` | `RT3_CONTROL_SAVE_105`, quiet | over 1 February and 1 March 1829; the grid for four days after each |
 | `t1`, `t2` | `RT3_TRACK_SAVE`, one train, from 13 February 03:00 | over 1 March; the grid for four days after |
-| `y` | the quiet one | over 1 January 1830; the grid for four days after |
+| `y` | the quiet one | over 1 January 1830, until the game opens its yearly ledger and stands; the grid for four days after |
 
 At the slowest speed the driver reads the clock, the money of the company and of the player, and the random state from the running program's memory, some
 hundred thousand times a second, and keeps every change. It never writes. The grid is copied once in each quarter, away from its ends.
@@ -37,7 +37,15 @@ hundred thousand times a second, and keeps every change. It never writes. The gr
 
 Declared and committed before the runs were read (`5d521c2`, `63e7537`), from the code and one earlier watch, which is not counted.
 
-RULES
+| Rule | | Tried | Refuted |
+| --- | --- | ---: | ---: |
+| **quarters** | the random state moves only in the step that ends a quarter of a day | 36 | 0 |
+| **reseed** | as a day begins the state becomes itself + that midnight's minutes + 0x25 × the day of the month, with no draw between | 9 | 0 |
+| **turn** | the money changes once, as the date does | 5 | 4 |
+| **still** | all of the money and the date change between the same two draws | 5 | 2 |
+| **turns** | the table of 256 draws comes from the seed 0x61 | 5 | 0 |
+| **cells** | the cells that changed are exactly those due in the quarter that ended | 78 | 9 |
+| **undue** | no cell changed that was not due | 78 | 0 (read off afterwards) |
 
 **turn** said: the money changes once, as the date does, and with no draw. In `q` at 1 February it changed in two passes 10 µs apart, the first with the old
 minute. **still** was put in its place after that, before any other run's files existed: all of the money and the date between the same two draws. The saves with a train
@@ -45,6 +53,11 @@ refuted it: fuel and the trains' maintenance move after some of the new month's 
 work is done. The month's own charges did fall into one state each time. **That last sentence was read off these runs and is no rule that they tested.**
 
 The first check of **turn** had left the refuting boundary out of its count without a word. It was found by reading the run itself, and is a test now.
+
+**cells** held in all 60 tries of 1829, over 30 different quarters. In `y`, 9 of 18 quarters had one or two due cells whose stored prices did not change, 10 in all of some 3,500. Prices are kept in steps of $16, so a cell can presumably act and stay in its step; that was not
+looked at. No cell changed out of turn, in any of the 78.
+
+`y` was made three times. The first stopped for want of disk before the game began. The second stood before the ledger that the game opens as a year begins, and its watch was lost.
 
 ## The clock
 
@@ -87,7 +100,7 @@ is its entry's (`0x00450030`). The engine makes the table by the same steps (`tu
 | Ends of the range | 0 and 13, both reached |
 | Number of draws | 256, once |
 | The program's table in memory | equal to the computed one, all 256, in every run (observed) |
-| What it decides | the cells that changed in each quarter are the same in both, CELLS of CELLS (compared) |
+| What it decides | the cells that changed in each quarter are the same in both, 60 of 60 comparisons, over 30 different quarters (`y` was not set beside the engine) |
 
 What could have refuted it: a quarter earlier or later is another set of cells and shares none with it; so is a day. **It is a weak test of chance**, since the seed is a constant: it shows the arithmetic, the range and the boundary, and nothing of the game's own stream.
 
@@ -99,9 +112,18 @@ within a minute of the boundary. How each town decides was not traced. **The eng
 
 ## How many draws
 
-DRAWS
+In the step at the end of each quarter, the last day of a month and the first of the next:
 
-So most quarters take the same number each time, from different states. The first quarters of a month's days differ between the runs, and most of the month's turn.
+| | 06:00 | 12:00 | 18:00 | 24:00 | 06:00 | 12:00 | 18:00 | 24:00 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `q`, 1829-02-01 | 158 | 224 | 361 | 11083 | 99 | 128 | 268 | 260 |
+| `q`, 1829-03-01 | 158 | 223 | 358 | 803 | 99 | 128 | 268 | 260 |
+| `t1`, 1829-03-01 | 169 | 210 | 314 | 807 | 89 | 123 | 262 | 240 |
+| `t2`, 1829-03-01 | 169 | 210 | 314 | 1063 | 89 | 123 | 263 | 241 |
+| `y`, 1830-01-01 | 157 | 224 | 359 | 764 | not watched | not watched | not watched | not watched |
+
+So a quarter within a day takes nearly the same number each time, from quite different states: the quiet save and the one with a train differ, the two runs of one save hardly do.
+The month's turn is what varies: 11,083 at 1 February and 764 to 1,063 at the others. What drew ten thousand times then was not found.
 
 ## The engine again from a checkpoint
 
@@ -132,7 +154,7 @@ In the original the money of the two runs was the same to the last bit at 1 Marc
 
 ## Limits
 
-- One host, the slowest speed, four runs. That a faster game takes the same steps is not shown.
+- One host, the slowest speed, four runs. **It is known of one year's beginning only that far:** the watch ends at the ledger, before the new day's first quarter. That a faster game takes the same steps is not shown.
 - Of the money only the company's running ledger and the player's cash were watched, and of the grid only prices.
 - The order of draws among routines, and the towns' decision, are not traced.
 
