@@ -329,7 +329,7 @@ def prepare(argv, env=None):
     if args.stage is None and not args.plan_only:
         print(f"refused: a run needs its stage file; usage: {USAGE}", file=sys.stderr)
         raise SystemExit(2)
-    work = Path(args.work)
+    work = Path(os.path.abspath(args.work))      # Wine takes no prefix by a relative path
     env = dict(os.environ if env is None else env)
     resolver = env.get("RT3_PROFILE_RESOLVER") or RESOLVER
     try:
@@ -359,17 +359,18 @@ def prepare(argv, env=None):
     }
 
 
-def finish(plan, exit_code, stopped_by_driver=False, failed=None):
+def finish(plan, exit_code, stopped_by_driver=False, failed=None, observations=()):
     """After the run: is the installation as it was, and the log written.
     The log says too whether the driver stopped the game — at `end`, or
     after a condition that did not come true, which `failed` names — as
-    against the game ending by itself."""
+    against the game ending by itself, and what `observe` saw on the way."""
     selection, place = plan["_selection"], plan["_place"]
     same = unchanged(selection, plan["_env"], plan["_resolver"])
     record = {key: value for key, value in plan.items() if not key.startswith("_")}
     record.pop("plan_only", None)
     record.update({"exit_code": exit_code, "installation_unchanged": same,
                    "stopped_by_driver": stopped_by_driver, "failed": failed,
+                   "observations": list(observations),
                    "finished": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")})
     path = write_run_log(place, record)
     print(f"run log: {path}  installation unchanged: {same}")

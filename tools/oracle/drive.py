@@ -17,11 +17,18 @@ The stage file lists one action per line:
   waitfile <seconds> <path>
                          (until the file under the game's folder exists, holds something
                          and has stopped changing: a save)
+  keep <path> <tag>      (the file under the game's folder is moved to the run's saves as <tag>)
+  speed <n>              (the game's speed, 0 paused to 5, set with its own keys and read back)
+  waitdate <YYYY-MM-DD> [seconds]
+                         (until the game's own clock has reached that day)
+  observe <tag>          (the game's date, speed and random state, into the run log)
   shot <tag>             (screenshot to /tmp/opencode/shot-<tag>.xwd)
   dump <tag>             (memory dump to /tmp/opencode/mem-<tag>/)
   end                    (the game this run launched is stopped; the run is over)
 
-`settle`, `waitfor` and `waitfile` wait for a condition and never for a clock.
+`settle`, `waitfor`, `waitfile` and `waitdate` wait for a condition and never
+for this machine's clock; `waitdate`, `speed` and `observe` read the game's
+memory and never write to it.
 One that does not come true within its limit is said and ends a stage file's
 run (the driver exits with 3 and keeps the screen as shot-failed.xwd); in a
 remote file the rest of that file is not run, and the run is held on.
@@ -32,11 +39,12 @@ selected, validated and staged first (tools/oracle/profiles.py): that only
 reads and copies, so it takes no lock; the boot below takes it as before.
 --plan-only stops after the staging and prints the plan.
 """
-import collections, json, os, shutil, signal, struct, subprocess, sys, time
+import collections, hashlib, json, os, shutil, signal, struct, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import capture_lock
 import profiles
+import save_state
 
 GAME = os.path.expanduser("~/tools/wine-rt3/drive_c/RT3")
 PREFIX = os.path.expanduser("~/tools/wine-rt3")
@@ -56,23 +64,53 @@ def tool(variable, default, name):
 
 
 XD = tool("XDOTOOL", os.path.expanduser("~/tools/xdotool/bin/xdotool"), "xdotool")
+# The prefix's server as a program of its own, where this machine has one.
+WINESERVER = tool("WINESERVER", os.path.expanduser("~/tools/bin/wineserver"), "wineserver")
 XWD = tool("XWD", os.path.expanduser("~/tools/xwd-pkg/usr/bin/xwd"), "xwd")
 OUT = "/tmp/opencode"
+# Where `keep` puts a save: a profile's own folder, else beside the captures.
+SAVES = None
 os.makedirs(OUT, exist_ok=True)
 
-# Ubuntu's Wine 9.0 aborts at its start wherever TMPDIR is set, whatever its
-# value (measured in a cloud container, which sets it, 2026-12-24).
-os.environ.pop("TMPDIR", None)
+# Variables of a cloud session that keep the game from starting, whatever
+# their value (each measured in a cloud container, 2026-12-24; found by
+# bisecting the session's 200 variables). Wine hands Unix variables on to
+# Windows, whose names have no case.
+UNFIT = {
+    # Ubuntu's Wine 9.0 aborts at its start.
+    "tmpdir",
+    # Windows then leaves the working directory out where it looks for a
+    # program named without a path — and `RT3.exe` is launched so: the desktop
+    # comes up, and no game.
+    "nodefaultcurrentdirectoryinexepath",
+}
+
+
+def make_fit(env):
+    """Takes the unfit variables out of an environment, and returns their names."""
+    names = sorted(name for name in env if name.lower() in UNFIT)
+    for name in names:
+        del env[name]
+    return names
+
+
+make_fit(os.environ)
+
+def dll_overrides(own_prefix, env=os.environ):
+    """Wine's override list: `RT3_DLL_OVERRIDES` where it is set, empty
+    included. Else, in the owner's prefix, DXVK's d3d8 and d3d9 in place of
+    Wine's, which passes the game's D3D8.1 check, and the film library left
+    out; a prefix that a profile's run made has no DXVK, and there that list
+    keeps the game from loading: none."""
+    return env.get("RT3_DLL_OVERRIDES", "" if own_prefix else "d3d8=n,d3d9=n,binkw32=")
+
 
 ENV = dict(
     os.environ,
     WINEPREFIX=PREFIX,
     # errors only; `RT3_WINEDEBUG` raises it for a traced run (+file, +snoop…)
     WINEDEBUG=os.environ.get("RT3_WINEDEBUG", "err+all"),
-    # DXVK's d3d8 and d3d9 in place of Wine's, which passes the game's D3D8.1
-    # check, and the intro film disabled. A host without DXVK names its own
-    # list in RT3_DLL_OVERRIDES, for instance "binkw32=".
-    WINEDLLOVERRIDES=os.environ.get("RT3_DLL_OVERRIDES", "d3d8=n,d3d9=n,binkw32="),
+    WINEDLLOVERRIDES=dll_overrides(own_prefix=False),
     DISPLAY=":99",
 )
 
@@ -105,6 +143,108 @@ def game_pids():
         if state != b"Z":
             pids.append(int(entry))
     return sorted(pids)
+
+
+# Where the original keeps its running scenario, by the executable's digest:
+# the address of the pointer to it, and that of the random state. Read off the
+# image (docs/evidence/original-baseline-v1.md). The offsets in the scenario
+# are the calendar's (gmp-format-v1.md, *Scenario calendar*) and the speed's.
+CLOCKS = {
+    "accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2": (0x6cec78, 0x62431c),
+}
+MINUTES_AT, SPEED_AT = 0x15, 0x19
+# What `observe` saw, in order: the run log's `observations`.
+OBSERVED = []
+
+
+def clock_addresses(folder):
+    """The addresses for the program in a game folder, or None when none are
+    recorded for it: nothing is read at an address meant for another build."""
+    try:
+        with open(os.path.join(folder, "RT3.exe"), "rb") as f:
+            return CLOCKS.get(hashlib.sha256(f.read()).hexdigest())
+    except OSError:
+        return None
+
+
+def game_state(pid, addresses):
+    """The running game's minute counter, speed and random state, read from
+    its memory; None when it cannot be read, as while no scenario runs: the
+    pointer is null then, and nothing is mapped there."""
+    scenario, random = addresses
+    try:
+        with open(f"/proc/{pid}/mem", "rb", buffering=0) as memory:
+            def word(address):
+                memory.seek(address)
+                return struct.unpack("<I", memory.read(4))[0]
+            base = word(scenario)
+            return {"minutes": word(base + MINUTES_AT), "speed": word(base + SPEED_AT),
+                    "random": word(random)}
+    except (OSError, struct.error, ValueError):
+        return None
+
+
+def running_state(must=True):
+    """The state of the one game this run launched; raises `Failed` when it
+    cannot be had, so that nothing goes on without it. With `must` false a
+    game without a scenario is None: one is still being loaded."""
+    addresses = clock_addresses(GAME)
+    if addresses is None:
+        raise Failed("the clock of this executable is not recorded: its memory is not read")
+    pids = game_pids()
+    if len(pids) != 1:
+        raise Failed(f"{len(pids)} games are running, not one")
+    state = game_state(pids[0], addresses)
+    if state is None and must:
+        raise Failed("the game's clock could not be read: no scenario runs")
+    return state
+
+
+def keep(name, tag):
+    """Moves a file the game wrote from the game's folder to the run's saves,
+    as `<tag>` with its ending, so that the next of that name is a new one.
+    Never over a file that is there."""
+    source = os.path.join(GAME, name)
+    target = os.path.join(SAVES or OUT, tag + os.path.splitext(name)[1])
+    if os.path.exists(target):
+        raise Failed(f"keep: {os.path.basename(target)} is already there")
+    try:
+        shutil.move(source, target)
+    except OSError as exc:
+        raise Failed(f"keep: {name} could not be moved ({exc.strerror})") from exc
+    return target
+
+
+def waitdate(date, limit, gap=0.02):
+    """Waits until the game's clock has reached a date; until a scenario is
+    there it has none. Returns the state that showed it, None at the limit."""
+    target = save_state.minutes_of(*(int(part) for part in date.split("-")))
+    start = time.time()
+    while True:
+        state = running_state(must=False)
+        if state is not None and state["minutes"] >= target:
+            return state
+        if time.time() - start >= limit:
+            return None
+        time.sleep(gap)
+
+
+def set_speed(speed, limit=15):
+    """Brings the game to a speed with its own keys — Pause, + and - — one
+    press at a time, each waited for. The + is pressed as the plain key it is
+    on (`=`): sent with its Shift the game does not take it. Returns the
+    state, None at the limit."""
+    start = time.time()
+    while True:
+        state = running_state()
+        now = state["speed"]
+        if now == speed:
+            return state
+        if time.time() - start >= limit:
+            return None
+        key = "Pause" if speed == 0 or now == 0 else "equal" if now < speed else "minus"
+        subprocess.run([XD, "key", "--clearmodifiers", key], env=ENV)
+        wait_until(lambda: running_state()["speed"] != now, 2, 0.02)
 
 
 def become_subreaper():
@@ -150,13 +290,13 @@ def main():
     # boot (tools/oracle/profiles.py); it refuses, with the reason, what it
     # cannot select, and never falls back to another profile. Without one the
     # run is the unqualified 1.05 route, as it was.
-    global GAME, PREFIX, OUT
+    global GAME, PREFIX, OUT, SAVES
     plan = profiles.prepare(sys.argv[1:])
     wine = "wine"
     stage_file = sys.argv[1]
     if plan is not None:
-        GAME, PREFIX, OUT = (plan["_work"][name] for name in ("game", "prefix", "out"))
-        ENV["WINEPREFIX"] = PREFIX
+        GAME, PREFIX, OUT, SAVES = (plan["_work"][name] for name in ("game", "prefix", "out", "saves"))
+        ENV.update(WINEPREFIX=PREFIX, WINEDLLOVERRIDES=dll_overrides(own_prefix=True))
         wine = plan["wine"] or wine
         stage_file = plan["_stage"]
         if plan["plan_only"]:
@@ -205,7 +345,7 @@ def conduct(lines, plan, child, wine, lock=None):
         stopped = True
     finally:
         if plan is not None:
-            profiles.finish(plan, child.poll(), stopped, failed)
+            profiles.finish(plan, child.poll(), stopped, failed, OBSERVED)
     return 3 if failed is not None else 0
 
 
@@ -253,8 +393,12 @@ def stop_game(grace=10):
                 pass                        # gone meanwhile
         if wait_until(lambda: not mine(), grace):
             break
+    # Ubuntu's Wine 9.0 takes `wine wineserver` for a Windows program and finds
+    # none; the owner's WSL host has no `wineserver` on its path, and there it
+    # works (both measured 2026-12-24).
+    server = [WINESERVER] if WINESERVER else [wine, "wineserver"]
     try:
-        subprocess.run([wine, "wineserver", "-k"], env=ENV, capture_output=True, timeout=30)
+        subprocess.run([*server, "-k"], env=ENV, capture_output=True, timeout=30)
     except (OSError, subprocess.TimeoutExpired) as exc:
         print(f"the prefix's server could not be told to end ({exc})", flush=True)
     try:
@@ -475,6 +619,27 @@ def run_actions(lines):
                 if size is None:
                     raise Failed(f"waitfile: {name} was not written and still within {args[0]}s")
                 print(f"{name}: {size} bytes, and still", flush=True)
+            elif cmd == "speed":
+                state = set_speed(int(args[0]))
+                if state is None:
+                    raise Failed(f"speed: the game did not go to speed {args[0]}")
+                print(f"speed {args[0]} at {save_state.date_of(state['minutes'])}", flush=True)
+            elif cmd == "waitdate":
+                limit = float(args[1]) if len(args) > 1 else 120
+                state = waitdate(args[0], limit)
+                if state is None:
+                    now = running_state(must=False)
+                    raise Failed(f"waitdate: the game did not reach {args[0]} within {limit:g}s; "
+                                 + (f"it is {save_state.date_of(now['minutes'])}" if now else "no scenario runs"))
+                print(f"{args[0]} reached: {save_state.date_of(state['minutes'])}", flush=True)
+            elif cmd == "keep":
+                tag = args[-1]
+                keep(" ".join(args[:-1]), tag)
+                print(f"kept {tag}", flush=True)
+            elif cmd == "observe":
+                state = {"tag": args[0], **running_state()}
+                OBSERVED.append({**state, "date": save_state.date_of(state["minutes"])})
+                print(f"observed {OBSERVED[-1]}", flush=True)
             elif cmd == "shot":
                 take_shot(f"{OUT}/shot-{args[0]}.xwd")
                 print(f"shot {args[0]}", flush=True)

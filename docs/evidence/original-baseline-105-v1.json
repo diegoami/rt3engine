@@ -1,0 +1,847 @@
+{
+ "build": {
+  "executable_sha256": "accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2",
+  "fingerprint": "77cbf4f10b80278002890dcf5ee83c34457b08f7832fd36db58a621750925bc6",
+  "profile": "vanilla-105"
+ },
+ "buildings": {
+  "month-1": {
+   "a": 530,
+   "b": 531,
+   "came": {
+    "a": {},
+    "b": {
+     "TudorHouse01": 1,
+     "VictorianHouse08": 1
+    },
+    "both": 0
+   },
+   "unit": "buildings, alike in type and place",
+   "went": {
+    "a": {},
+    "b": {
+     "VictorianHouse10": 1
+    },
+    "both": 0
+   }
+  },
+  "month-2": {
+   "a": 532,
+   "b": 532,
+   "came": {
+    "a": {
+     "RetailSml": 1,
+     "TudorHouse06": 1
+    },
+    "b": {
+     "TudorHouse01": 1,
+     "VictorianHouse04": 1,
+     "VictorianHouse08": 1
+    },
+    "both": 0
+   },
+   "unit": "buildings, alike in type and place",
+   "went": {
+    "a": {},
+    "b": {
+     "VictorianHouse10": 1
+    },
+    "both": 0
+   }
+  },
+  "start": {
+   "a": 530,
+   "b": 530,
+   "came": {
+    "a": {},
+    "b": {},
+    "both": 0
+   },
+   "unit": "buildings, alike in type and place",
+   "went": {
+    "a": {},
+    "b": {},
+    "both": 0
+   }
+  }
+ },
+ "claim": "oracle reproducibility",
+ "declared": [
+  {
+   "fields": "minutes",
+   "reason": "the game is paused by a key, some minutes after the boundary; its clock runs the world in quarters of a day",
+   "tolerance": "the same quarter of a day",
+   "unit": "game minutes"
+  },
+  {
+   "fields": "date",
+   "reason": "the minutes as a date",
+   "tolerance": "not compared",
+   "unit": "date"
+  },
+  {
+   "fields": "source_map",
+   "reason": "identity",
+   "tolerance": 0,
+   "unit": "name"
+  },
+  {
+   "fields": "*.name",
+   "reason": "identity",
+   "tolerance": 0,
+   "unit": "name"
+  },
+  {
+   "fields": "*.id",
+   "reason": "identity",
+   "tolerance": 0,
+   "unit": "id"
+  },
+  {
+   "fields": "*.active",
+   "reason": "identity",
+   "tolerance": 0,
+   "unit": "yes or no"
+  },
+  {
+   "fields": "*.in_use",
+   "reason": "identity",
+   "tolerance": 0,
+   "unit": "yes or no"
+  },
+  {
+   "fields": "*.chairman",
+   "reason": "identity",
+   "tolerance": 0,
+   "unit": "player id"
+  },
+  {
+   "fields": "*.company",
+   "reason": "identity",
+   "tolerance": 0,
+   "unit": "company id"
+  },
+  {
+   "fields": "count.*",
+   "reason": "a whole number",
+   "tolerance": 0,
+   "unit": "records"
+  },
+  {
+   "fields": "*.bond_count",
+   "reason": "a whole number",
+   "tolerance": 0,
+   "unit": "bonds"
+  },
+  {
+   "fields": "*.shares",
+   "reason": "a whole number",
+   "tolerance": 0,
+   "unit": "shares"
+  },
+  {
+   "fields": "*.holdings",
+   "reason": "whole numbers",
+   "tolerance": 0,
+   "unit": "shares by company id"
+  },
+  {
+   "fields": "*.trade_pressure",
+   "reason": "read as stored",
+   "tolerance": 0,
+   "unit": "shares"
+  },
+  {
+   "fields": "*.share_price",
+   "reason": "read as stored",
+   "tolerance": 0,
+   "unit": "dollars a share"
+  },
+  {
+   "fields": "*.dividend_rate",
+   "reason": "read as stored",
+   "tolerance": 0,
+   "unit": "dollars a share and year"
+  },
+  {
+   "fields": "*.bankruptcy_year",
+   "reason": "a whole number",
+   "tolerance": 0,
+   "unit": "year"
+  },
+  {
+   "fields": "*.loads_this_year",
+   "reason": "read as stored",
+   "tolerance": 0,
+   "unit": "loads"
+  },
+  {
+   "fields": "economic_state",
+   "reason": "a whole number",
+   "tolerance": 0,
+   "unit": "state 0 to 4"
+  },
+  {
+   "fields": "prime_rate",
+   "reason": "read as stored",
+   "tolerance": 0,
+   "unit": "a year"
+  },
+  {
+   "fields": "grid.price.total",
+   "reason": "sum of what is stored",
+   "tolerance": 0,
+   "unit": "dollars, summed over cells and cargoes"
+  },
+  {
+   "fields": "grid.*.total",
+   "reason": "sum of what is stored",
+   "tolerance": 0,
+   "unit": "loads, summed over cells and cargoes"
+  },
+  {
+   "fields": "companies*",
+   "reason": "read as stored",
+   "tolerance": 0,
+   "unit": "dollars"
+  },
+  {
+   "fields": "players*",
+   "reason": "read as stored",
+   "tolerance": 0,
+   "unit": "dollars"
+  }
+ ],
+ "excluded": {
+  "cities, events, terrain, cell arrays and the rest of a building's, company's or player's record": "no reader of this repository names what they hold; their bytes are counted by section",
+  "file bytes": "a save holds addresses of the running program and a packed part; two saves of one paused game differ in them. They are counted by section, not judged",
+  "the random state": "read from the running game's memory at each observation; the save does not name it",
+  "weather": "no reader names it"
+ },
+ "fields": {
+  "moved_alike": {
+   "companies[2].book_value": {
+    "unit": "dollars",
+    "values": [
+     1100000.0,
+     1101415.375,
+     1100334.25
+    ]
+   },
+   "companies[2].cash": {
+    "unit": "dollars",
+    "values": [
+     1100000.0,
+     1101415.375,
+     1100334.25
+    ]
+   },
+   "companies[2].interest": {
+    "unit": "dollars",
+    "values": [
+     0.0,
+     2748.75,
+     5501.0380859375
+    ]
+   },
+   "companies[2].overhead": {
+    "unit": "dollars",
+    "values": [
+     0.0,
+     -500.0,
+     -1000.0
+    ]
+   },
+   "companies[2].salaries": {
+    "unit": "dollars",
+    "values": [
+     0.0,
+     -833.3333129882812,
+     -1666.6666259765625
+    ]
+   },
+   "players[0].cash": {
+    "unit": "dollars",
+    "values": [
+     -10000.0,
+     -9220.0,
+     -8184.0
+    ]
+   },
+   "players[1].cash": {
+    "unit": "dollars",
+    "values": [
+     150000.0,
+     150375.0,
+     150750.0
+    ]
+   }
+  },
+  "never_moved": [
+   "companies[0].active",
+   "companies[0].bankruptcy_year",
+   "companies[0].bond_count",
+   "companies[0].bond_principal",
+   "companies[0].bonds",
+   "companies[0].book_value",
+   "companies[0].cash",
+   "companies[0].chairman",
+   "companies[0].dividend_rate",
+   "companies[0].express_revenue",
+   "companies[0].freight_revenue",
+   "companies[0].fuel",
+   "companies[0].id",
+   "companies[0].industry_buildings",
+   "companies[0].industry_profits",
+   "companies[0].interest",
+   "companies[0].loads_this_year",
+   "companies[0].misc_costs",
+   "companies[0].misc_revenue",
+   "companies[0].name",
+   "companies[0].overhead",
+   "companies[0].salaries",
+   "companies[0].salary",
+   "companies[0].share_price",
+   "companies[0].shares",
+   "companies[0].station_maintenance",
+   "companies[0].stations",
+   "companies[0].track",
+   "companies[0].track_maintenance",
+   "companies[0].trade_pressure",
+   "companies[0].train_maintenance",
+   "companies[0].trains",
+   "companies[0].yearly_overhead",
+   "companies[1].active",
+   "companies[1].bankruptcy_year",
+   "companies[1].bond_count",
+   "companies[1].bond_principal",
+   "companies[1].bonds",
+   "companies[1].book_value",
+   "companies[1].cash",
+   "companies[1].chairman",
+   "companies[1].dividend_rate",
+   "companies[1].express_revenue",
+   "companies[1].freight_revenue",
+   "companies[1].fuel",
+   "companies[1].id",
+   "companies[1].industry_buildings",
+   "companies[1].industry_profits",
+   "companies[1].interest",
+   "companies[1].loads_this_year",
+   "companies[1].misc_costs",
+   "companies[1].misc_revenue",
+   "companies[1].name",
+   "companies[1].overhead",
+   "companies[1].salaries",
+   "companies[1].salary",
+   "companies[1].share_price",
+   "companies[1].shares",
+   "companies[1].station_maintenance",
+   "companies[1].stations",
+   "companies[1].track",
+   "companies[1].track_maintenance",
+   "companies[1].trade_pressure",
+   "companies[1].train_maintenance",
+   "companies[1].trains",
+   "companies[1].yearly_overhead",
+   "companies[2].active",
+   "companies[2].bankruptcy_year",
+   "companies[2].bond_count",
+   "companies[2].bond_principal",
+   "companies[2].bonds",
+   "companies[2].chairman",
+   "companies[2].dividend_rate",
+   "companies[2].express_revenue",
+   "companies[2].freight_revenue",
+   "companies[2].fuel",
+   "companies[2].id",
+   "companies[2].industry_buildings",
+   "companies[2].industry_profits",
+   "companies[2].loads_this_year",
+   "companies[2].misc_costs",
+   "companies[2].misc_revenue",
+   "companies[2].name",
+   "companies[2].salary",
+   "companies[2].share_price",
+   "companies[2].shares",
+   "companies[2].station_maintenance",
+   "companies[2].stations",
+   "companies[2].track",
+   "companies[2].track_maintenance",
+   "companies[2].trade_pressure",
+   "companies[2].train_maintenance",
+   "companies[2].trains",
+   "companies[2].yearly_overhead",
+   "count.cars",
+   "count.cities",
+   "count.companies",
+   "count.events",
+   "count.players",
+   "count.stations",
+   "count.track",
+   "count.track_lines",
+   "count.trains",
+   "economic_state",
+   "players[0].company",
+   "players[0].holdings",
+   "players[0].id",
+   "players[0].in_use",
+   "players[0].name",
+   "players[1].company",
+   "players[1].holdings",
+   "players[1].id",
+   "players[1].in_use",
+   "players[1].name",
+   "players[2].cash",
+   "players[2].company",
+   "players[2].holdings",
+   "players[2].id",
+   "players[2].in_use",
+   "players[2].name",
+   "prime_rate",
+   "source_map"
+  ],
+  "unstable": {
+   "count.buildings": {
+    "a": [
+     530,
+     530,
+     532
+    ],
+    "b": [
+     530,
+     531,
+     532
+    ],
+    "first": "month-1",
+    "spread": 1,
+    "unit": "records"
+   },
+   "grid.demand.total": {
+    "a": [
+     264.1337890625,
+     264.923828125,
+     265.70703125
+    ],
+    "b": [
+     264.1337890625,
+     264.984375,
+     265.8896484375
+    ],
+    "first": "month-1",
+    "spread": 0.1826171875,
+    "unit": "loads, summed over cells and cargoes"
+   },
+   "grid.price.total": {
+    "a": [
+     20514418016.0,
+     20498425824.0,
+     20480914512.0
+    ],
+    "b": [
+     20514418016.0,
+     20498531120.0,
+     20481054672.0
+    ],
+    "first": "month-1",
+    "spread": 140160.0,
+    "unit": "dollars, summed over cells and cargoes"
+   },
+   "grid.stock.total": {
+    "a": [
+     371.1200119523606,
+     379.2708246029688,
+     387.39216944544205
+    ],
+    "b": [
+     371.1200119523606,
+     379.2691742206698,
+     387.3873669623881
+    ],
+    "first": "month-1",
+    "spread": 0.004802483053936157,
+    "unit": "loads, summed over cells and cargoes"
+   }
+  }
+ },
+ "grid": {
+  "month-1": {
+   "demand": {
+    "cargoes": 10,
+    "differ": 1198,
+    "held": 2579,
+    "largest": 0.00390625,
+    "unit": "loads",
+    "values": 542720
+   },
+   "price": {
+    "cargoes": 16,
+    "differ": 1667,
+    "held": 184253,
+    "largest": 9968,
+    "unit": "dollars",
+    "values": 542720
+   },
+   "stock": {
+    "cargoes": 12,
+    "differ": 200,
+    "held": 4327,
+    "largest": 0.09804362058639526,
+    "unit": "loads",
+    "values": 542720
+   }
+  },
+  "month-2": {
+   "demand": {
+    "cargoes": 11,
+    "differ": 1496,
+    "held": 2576,
+    "largest": 0.0341796875,
+    "unit": "loads",
+    "values": 542720
+   },
+   "price": {
+    "cargoes": 16,
+    "differ": 4262,
+    "held": 184253,
+    "largest": 7312,
+    "unit": "dollars",
+    "values": 542720
+   },
+   "stock": {
+    "cargoes": 15,
+    "differ": 745,
+    "held": 4351,
+    "largest": 0.2031811773777008,
+    "unit": "loads",
+    "values": 542720
+   }
+  },
+  "start": {
+   "demand": {
+    "cargoes": 0,
+    "differ": 0,
+    "held": 2580,
+    "largest": 0,
+    "unit": "loads",
+    "values": 542720
+   },
+   "price": {
+    "cargoes": 0,
+    "differ": 0,
+    "held": 184253,
+    "largest": 0,
+    "unit": "dollars",
+    "values": 542720
+   },
+   "stock": {
+    "cargoes": 0,
+    "differ": 0,
+    "held": 4213,
+    "largest": 0,
+    "unit": "loads",
+    "values": 542720
+   }
+  }
+ },
+ "input": {
+  "bytes": 10295491,
+  "date": "1829-01-01 00:00",
+  "decoded_by": "rt3ctl save inspect; tools/oracle/save_state.py",
+  "sha256": "e714873c94e00f62f08391213e0c4fe5c2a9fbcd9e38321ad60915e1dbf67470",
+  "source_map": "British Isles.gmp"
+ },
+ "layout": {
+  "month-1": {
+   "before buildings": {
+    "a": 120492,
+    "b": 120616
+   },
+   "before cities": {
+    "a": 5607,
+    "b": 5607,
+    "beyond_layout": 0,
+    "differ": 141
+   },
+   "before events": {
+    "a": 112784,
+    "b": 112784,
+    "beyond_layout": 0,
+    "differ": 49
+   },
+   "before stations": {
+    "a": 94325,
+    "b": 94310
+   },
+   "before tiles": {
+    "a": 3573194,
+    "b": 3573194,
+    "beyond_layout": 54,
+    "differ": 7375
+   },
+   "buildings": {
+    "a": 530683,
+    "b": 531684
+   },
+   "cities": {
+    "a": 62177,
+    "b": 62177,
+    "beyond_layout": 7,
+    "differ": 1490
+   },
+   "events": {
+    "a": 86456,
+    "b": 86456,
+    "beyond_layout": 0,
+    "differ": 225
+   },
+   "tiles": {
+    "a": 1401146,
+    "b": 1401152
+   }
+  },
+  "month-2": {
+   "before buildings": {
+    "a": 120842,
+    "b": 120752
+   },
+   "before cities": {
+    "a": 5607,
+    "b": 5607,
+    "beyond_layout": 0,
+    "differ": 141
+   },
+   "before events": {
+    "a": 112784,
+    "b": 112784,
+    "beyond_layout": 0,
+    "differ": 49
+   },
+   "before stations": {
+    "a": 94560,
+    "b": 94486
+   },
+   "before tiles": {
+    "a": 3573194,
+    "b": 3573194,
+    "beyond_layout": 112,
+    "differ": 7433
+   },
+   "buildings": {
+    "a": 532685,
+    "b": 532685,
+    "beyond_layout": 2142,
+    "differ": 17546
+   },
+   "cities": {
+    "a": 62177,
+    "b": 62177,
+    "beyond_layout": 56,
+    "differ": 1539
+   },
+   "events": {
+    "a": 86456,
+    "b": 86456,
+    "beyond_layout": 0,
+    "differ": 225
+   },
+   "rest": {
+    "a": 4206642,
+    "b": 4206642,
+    "differ": 20
+   },
+   "tiles": {
+    "a": 1401196,
+    "b": 1401210
+   }
+  },
+  "start": {
+   "before cities": {
+    "a": 5607,
+    "b": 5607,
+    "beyond_layout": 0,
+    "differ": 141
+   },
+   "before events": {
+    "a": 112784,
+    "b": 112784,
+    "beyond_layout": 0,
+    "differ": 49
+   },
+   "before stations": {
+    "a": 94525,
+    "b": 94525,
+    "beyond_layout": 0,
+    "differ": 1092
+   },
+   "before tiles": {
+    "a": 3573194,
+    "b": 3573194,
+    "beyond_layout": 0,
+    "differ": 7320
+   },
+   "buildings": {
+    "a": 530683,
+    "b": 530683,
+    "beyond_layout": 0,
+    "differ": 15308
+   },
+   "cities": {
+    "a": 62177,
+    "b": 62177,
+    "beyond_layout": 0,
+    "differ": 1483
+   },
+   "events": {
+    "a": 86456,
+    "b": 86456,
+    "beyond_layout": 0,
+    "differ": 225
+   }
+  }
+ },
+ "points": [
+  "start",
+  "month-1",
+  "month-2"
+ ],
+ "procedure": {
+  "orders": "none",
+  "settings_sha256": {
+   "default_engine.cfg": "ff0aa6464d35e167c0824812b9fc14f0545a894edde049bdcb53afe0689bfac7",
+   "engine.cfg": "ff0aa6464d35e167c0824812b9fc14f0545a894edde049bdcb53afe0689bfac7",
+   "game.cfg": "aeefc88c994667df3f2af2545b66828c248036934433a7aed34b73b9a5c0e5b6"
+  },
+  "stages": [
+   "# The main menu, still; Single Player; Load Scenario; Start",
+   "settle 240",
+   "click 400 238",
+   "settle 30",
+   "click 400 356",
+   "settle 30",
+   "shot list",
+   "click 470 452",
+   "waitdate 1829-01-01 90",
+   "# The file button: the game's own panel is up",
+   "waitfor 197 552 cdb567 90",
+   "speed 0",
+   "observe start",
+   "key shift+F7",
+   "waitfile 60 Saved Games/Quicksave.gms",
+   "keep Saved Games/Quicksave.gms start",
+   "shot start",
+   "# Month boundary 1",
+   "speed 3",
+   "waitdate 1829-01-28 180",
+   "speed 1",
+   "waitdate 1829-02-01 60",
+   "speed 0",
+   "observe month-1",
+   "key shift+F7",
+   "waitfile 60 Saved Games/Quicksave.gms",
+   "keep Saved Games/Quicksave.gms month-1",
+   "shot month-1",
+   "# Month boundary 2",
+   "speed 3",
+   "waitdate 1829-02-28 180",
+   "speed 1",
+   "waitdate 1829-03-01 60",
+   "speed 0",
+   "observe month-2",
+   "key shift+F7",
+   "waitfile 60 Saved Games/Quicksave.gms",
+   "keep Saved Games/Quicksave.gms month-2",
+   "shot month-2",
+   "end"
+  ]
+ },
+ "reasons": [],
+ "runs": {
+  "a": {
+   "driver_status": 0,
+   "failed": null,
+   "installation_unchanged": true,
+   "observations": [
+    {
+     "date": "1829-01-01 00:00",
+     "minutes": 884943360,
+     "random": 2481351099,
+     "speed": 0,
+     "tag": "start"
+    },
+    {
+     "date": "1829-02-01 00:09",
+     "minutes": 884983689,
+     "random": 2616460241,
+     "speed": 0,
+     "tag": "month-1"
+    },
+    {
+     "date": "1829-03-01 00:08",
+     "minutes": 885024008,
+     "random": 648523005,
+     "speed": 0,
+     "tag": "month-2"
+    }
+   ],
+   "saves": {
+    "month-1": {
+     "bytes": 10295703,
+     "sha256": "de9ee6d928942464d0b4d12ea7aa4d6b163da263e673656ae45dde863f6d4d9e"
+    },
+    "month-2": {
+     "bytes": 10298340,
+     "sha256": "6a34048cdb24366f5645c24ce4968ab2fa39c64759c8b27fdfd0fe5846a98f91"
+    },
+    "start": {
+     "bytes": 10295483,
+     "sha256": "de2fcaa10c70c941b4a88d9c4b621b2852a822baa365f489d163e8ff3177e4cd"
+    }
+   }
+  },
+  "b": {
+   "driver_status": 0,
+   "failed": null,
+   "installation_unchanged": true,
+   "observations": [
+    {
+     "date": "1829-01-01 00:00",
+     "minutes": 884943360,
+     "random": 217040796,
+     "speed": 0,
+     "tag": "start"
+    },
+    {
+     "date": "1829-02-01 00:01",
+     "minutes": 884983681,
+     "random": 4191156102,
+     "speed": 0,
+     "tag": "month-1"
+    },
+    {
+     "date": "1829-03-01 00:00",
+     "minutes": 885024000,
+     "random": 3778650298,
+     "speed": 0,
+     "tag": "month-2"
+    }
+   ],
+   "saves": {
+    "month-1": {
+     "bytes": 10296819,
+     "sha256": "aa7dbe3a6f427de06456c822db304ed90adc18f0462abd98f670af10c02938fc"
+    },
+    "month-2": {
+     "bytes": 10298190,
+     "sha256": "1f5eb7b371017554299892fd16adb09e9a28f65900d16d15be24c07d348988a5"
+    },
+    "start": {
+     "bytes": 10295483,
+     "sha256": "bd77937a6826527e5c3f32ec225cf3cbb6580736a4af98d1b79f35ac156e1caa"
+    }
+   }
+  }
+ },
+ "schema": "original-baseline/v1",
+ "status": "measured"
+}
