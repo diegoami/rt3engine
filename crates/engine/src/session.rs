@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, OnceLock};
 
 use rt3_kit::companies::Line;
 use rt3_kit::events::kind::{Action, Haul, Measure, Period, TrackOwner, TrackPart, TrainClass};
@@ -26,7 +26,7 @@ use crate::carriage::{
 };
 use crate::company::{Company, CompanyRules, CompetitorPolicy};
 use crate::economy::{CargoState, Economy, ModelRules};
-use crate::freight::{Freight, Unhashed};
+use crate::freight::Unhashed;
 use crate::industry::IndustryRefusal;
 use crate::market::{Dealings, Effects, Market, Offer};
 use crate::money::{Deal, Loss, MoneyRefusal};
@@ -343,9 +343,6 @@ pub struct Session {
     /// Boot inputs are immutable during play. Hash the terrain and site once
     /// per boot configuration, rather than at every snapshot.
     boot_digest: OnceLock<[u8; 32]>,
-    /// The freight of the last states that were hashed, so that one that has not changed
-    /// since is not hashed again. Not in the digest, and in no file.
-    hashed: LastHashed,
     /// The player's train's path and schedule: the boot ones, none after a
     /// build, a chain's after an `AssignSchedule`.
     player_route: Option<(Path, Schedule)>,
@@ -1565,7 +1562,6 @@ impl Session {
             network: Network::default(),
             attachments: Vec::new(),
             boot_digest: OnceLock::new(),
-            hashed: LastHashed::default(),
             player_route,
             player_stops: None,
             cleared: Vec::new(),
@@ -1646,7 +1642,6 @@ impl Session {
             network: Network::default(),
             attachments: Vec::new(),
             boot_digest: OnceLock::new(),
-            hashed: LastHashed::default(),
             player_route: None,
             player_stops: None,
             cleared: Vec::new(),
@@ -4338,7 +4333,7 @@ impl Session {
         self.economy.write_session_state(&mut out);
         if let Some(carriage) = &self.carriage {
             write!(out, "freight {}", carriage.state_line()).unwrap();
-            goods = Some(self.hashed.or_new(&carriage.freight(self.tick)));
+            goods = Some(carriage.unhashed(self.tick));
             head = std::mem::take(&mut out);
             out.push('\n');
         }
@@ -4382,27 +4377,6 @@ impl Session {
     pub fn unhashed_state(&self) -> UnhashedState {
         let (head, goods, tail) = self.state_parts();
         UnhashedState { head, goods, tail }
-    }
-}
-
-/// The freight's states that were last asked for ([`Freight::unhashed_like`]).
-#[derive(Debug, Default)]
-struct LastHashed(Mutex<Vec<Unhashed>>);
-
-impl Clone for LastHashed {
-    fn clone(&self) -> LastHashed {
-        LastHashed(Mutex::new(self.last().clone()))
-    }
-}
-
-impl LastHashed {
-    fn last(&self) -> MutexGuard<'_, Vec<Unhashed>> {
-        // Whatever is in the list is compared before it is used.
-        self.0.lock().unwrap_or_else(|broken| broken.into_inner())
-    }
-
-    fn or_new(&self, freight: &Freight) -> Unhashed {
-        freight.unhashed_like(&mut self.last())
     }
 }
 

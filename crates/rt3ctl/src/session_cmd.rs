@@ -1873,9 +1873,7 @@ fn replay_lines(
     refusal: fn(String) -> Refusal,
 ) -> Result<(), Refusal> {
     let cores = std::thread::available_parallelism().map_or(1, |cores| cores.get());
-    // More than there are cores: the session waits for the oldest, and those that share
-    // their freight's hash wait for one another.
-    let most = (cores * 3).clamp(1, 24);
+    let most = cores.clamp(1, 8);
     std::thread::scope(|scope| {
         let mut open = VecDeque::new();
         for (_, line) in lines {
