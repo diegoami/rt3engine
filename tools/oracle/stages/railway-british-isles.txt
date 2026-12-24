@@ -30,8 +30,8 @@ hold 510 202
 hold 513 186
 shot {name}-route
 hold 350 507
-# Its window is gone and the train's own pane is up.
-waitfor 610 290 376e1c
+# Its window is gone and the pane of the train is up: the eye among its buttons.
+waitfor 612 249 7c7861
 shot {name}-train
 speed 3
 waitdate 1829-02-15 180
