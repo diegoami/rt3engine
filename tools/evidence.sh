@@ -352,6 +352,11 @@ if [ -n "${RT3_HOME_105:-}" ] && [ -n "${RT3_HOME_106:-}" ]; then
 else
     echo "RT3_HOME_105 or RT3_HOME_106 unset; skipping community-106-exe-diff-$mode"
 fi
+if [ -n "${RT3_HOME_106:-}" ] && [ -n "${RT3_HOME_106_FULL:-}" ]; then
+    produce docs/evidence/profile-catalogues-v1.json "$CARGO" run -q --release -p rt3-kit --example profile_catalogues || status=$?
+else
+    echo "RT3_HOME_106 or RT3_HOME_106_FULL unset; skipping profile-catalogues-$mode"
+fi
 # How far the original agrees with itself (#437), from two runs' private saves.
 if [ -n "$RT3_CONTROL_SAVE_105" ] && [ -n "${RT3_BASELINE_RUNS:-}" ]; then
     produce docs/evidence/original-baseline-105-v1.json python3 tools/oracle/baseline.py \
