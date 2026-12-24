@@ -32,7 +32,8 @@ cannot judge.
 
 - Up to version 5 a choice is reported and none of its answers is applied. Since version 6 it is asked
   and answered ([scenario-effects-v1.md](scenario-effects-v1.md), #397).
-- `highest` and `lowest` are not handled. No medal of the three scenarios below uses them. A variable that is
+- `highest` and `lowest` were not handled at first. **Since #429** they are (`extreme` in `engine::rules`): a company is compared with
+  every company, a player with every player. They stay unanswered about a territory, and in a game whose facts do not know everybody. No medal of the three scenarios below uses them. A variable that is
   set for a time is taken back since version 6.
 - A comparison with a present value is unanswered. No shipped map has one.
 

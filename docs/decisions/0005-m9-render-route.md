@@ -27,6 +27,7 @@ Decided:
 5. **Dependencies** follow decision 0001 (item 5): each new crate (window,
    graphics) is justified in its change, with the transitive tree reported;
    `engine` and `rt3-kit` stay dependency-free.
+   (Since 2026-12-24 `rt3-kit` has one, `sha2`: [decision 0009](0009-sha2-in-rt3-kit.md).)
 6. Browser play remains a non-gating stretch (decision 0001, item 3).
 
 After this is recorded, a change to `docs/milestones.md` adds the numbered
