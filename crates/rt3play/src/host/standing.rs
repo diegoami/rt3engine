@@ -19,7 +19,7 @@ const NEAR: (f64, f64) = (6.0, 10.0);
 const AT_STATION: f64 = 50.0;
 
 /// So many of a thing: `1 train`, `2 trains`.
-fn of(count: usize, one: &str) -> String {
+pub(super) fn of(count: usize, one: &str) -> String {
     match count {
         1 => format!("1 {one}"),
         _ => format!("{count} {one}s"),
@@ -27,7 +27,7 @@ fn of(count: usize, one: &str) -> String {
 }
 
 /// Words in a row: `a, b and c`.
-fn row(words: Vec<String>) -> String {
+pub(super) fn row(words: Vec<String>) -> String {
     match words.split_last() {
         None => String::new(),
         Some((one, [])) => one.clone(),
@@ -143,8 +143,8 @@ pub(crate) fn takeover(session: &Session) -> Option<Card> {
             ));
         }
         words.push(
-            "Build on from it, and send its trains where you like. Undo never takes back what \
-             stood here before you."
+            "Build on from it. Undo never reaches what stood here before you, and the bulldozer \
+             in the track pane does."
                 .to_string(),
         );
         let left = left_out(&left);
@@ -235,10 +235,9 @@ impl SessionHost {
             }
         }
         if let Some(own) = &railways.own {
-            let serves = |one: &&engine::standing::Building| {
-                !matches!(one.service, Service::Station(_)) && distance(one.at, at) < AT_STATION
-            };
-            if let Some(building) = own.buildings.iter().find(serves) {
+            let there = |index: &usize| distance(own.buildings[*index].at, at) < AT_STATION;
+            let serves = self.session.services().into_iter().find(there);
+            if let Some(building) = serves.map(|index| &own.buildings[index]) {
                 let what = match building.service {
                     Service::Tower => "Your trains take on water and sand here",
                     _ => "Your trains take on oil here",

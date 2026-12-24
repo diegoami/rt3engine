@@ -252,7 +252,7 @@ numbers":** the price is adopted in new games beside *Go West!* (#394); the rest
 - The case in which the low far bank may be 60 high instead of 40.
 - How the peak and bend passes of the grading order their terms; the
   smoothing is described, not reproduced number for number.
-- The refund for bulldozed track. The tutorial states that *Undo* returns the money.
+- ~~The refund for bulldozed track.~~ There is none ([taking-down-v1.md](taking-down-v1.md), #425). The tutorial states that *Undo* returns the money.
 - Doubling a stone or steel bridge and lengthening one were not traced.
 - A check in the original of the thresholds, the 0.8 rad stop first.
 

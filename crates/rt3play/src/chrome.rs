@@ -282,6 +282,15 @@ pub enum Control {
     Deal,
     DealNow,
     LeaveDeal,
+    /// Turns the track pane to taking down (the original's bulldozer), and back to
+    /// laying.
+    TakeDown,
+    LayTrack,
+    /// Chooses the whole line of the track that is asked about; takes down what is asked
+    /// about; or leaves it.
+    TakeWhole,
+    TakeNow,
+    LeaveTake,
     /// Chooses the nth locomotive on sale for the next purchase, and shows more of
     /// them.
     Engine(usize),
@@ -455,6 +464,15 @@ impl Control {
                     host.leave_site();
                 } else if !asks {
                     host.look_at_industry(None);
+                }
+            }
+            Control::TakeDown => host.start_taking_down(),
+            Control::LayTrack => host.stop_taking_down(),
+            Control::TakeWhole => host.choose_whole_line(),
+            Control::LeaveTake => host.leave_chosen(),
+            Control::TakeNow => {
+                if host.take_it_down().is_ok() {
+                    chrome.announce("It is taken down", now_ms);
                 }
             }
             Control::Tool(tool) => {
@@ -1227,6 +1245,7 @@ impl Chrome {
         placed.extend(self.retire_buttons());
         placed.extend(self.rights_buttons());
         placed.extend(self.industry_buttons());
+        placed.extend(self.take_buttons());
         placed.extend(self.wanted_button());
         placed.extend(self.train_controls());
         placed.extend(self.bar());
@@ -1311,6 +1330,12 @@ impl Chrome {
             Some(own.map(|placed| placed.control).collect())
         } else if self.industry_rect().is_some_and(|rect| rect.contains(x, y)) {
             Some(vec![Control::Deal, Control::DealNow, Control::LeaveDeal])
+        } else if self.take_rect().is_some_and(|rect| rect.contains(x, y)) {
+            Some(vec![
+                Control::TakeNow,
+                Control::TakeWhole,
+                Control::LeaveTake,
+            ])
         } else if self.train_rect().is_some_and(|rect| rect.contains(x, y)) {
             Some(
                 self.train_controls()
@@ -1791,6 +1816,57 @@ impl Chrome {
         vec![act, leave]
     }
 
+    /// The question before something is taken down, over the half of the world that does
+    /// not show it, as high as its words take (declared: the original asks nothing).
+    pub fn take_rect(&self) -> Option<Rect> {
+        let card = self.railway.take.as_ref()?;
+        if self.showing() != Pane::Track {
+            return None;
+        }
+        let words = paint::take_words(card);
+        let mut sheet = self.sheet(40.0);
+        let short = -self.spare(self.sheet_page(sheet), &words);
+        sheet.h = (sheet.h + short.max(0) + self.art(8.0)).min(self.viewport.h - self.art(12.0));
+        let edge = self.art(6.0);
+        sheet.x = match card.left {
+            true => self.viewport.x + edge,
+            false => self.viewport.right() - edge - sheet.w,
+        };
+        Some(sheet)
+    }
+
+    /// How many pixels are left on that sheet's page: less than none when a line of it is
+    /// not shown.
+    pub fn take_spare(&self) -> i64 {
+        let (Some(sheet), Some(card)) = (self.take_rect(), &self.railway.take) else {
+            return 0;
+        };
+        self.spare(self.sheet_page(sheet), &paint::take_words(card))
+    }
+
+    fn take_buttons(&self) -> Vec<Placed> {
+        let (Some(sheet), Some(card)) = (self.take_rect(), &self.railway.take) else {
+            return Vec::new();
+        };
+        let controls: Vec<Control> = [
+            (card.sure, Control::TakeNow),
+            (card.line, Control::TakeWhole),
+            (true, Control::LeaveTake),
+        ]
+        .into_iter()
+        .filter_map(|(there, control)| there.then_some(control))
+        .collect();
+        let middle = (controls.len() as f64 - 1.0) / 2.0;
+        let controls = controls.into_iter().enumerate();
+        controls
+            .map(|(place, control)| {
+                let mut placed = self.sheet_button(sheet, control);
+                placed.rect.x += self.art((place as f64 - middle) * 184.0);
+                placed
+            })
+            .collect()
+    }
+
     /// The territory the chosen tool was refused in for want of rights that are
     /// for sale.
     fn wanted(&self) -> Option<&RightsView> {
@@ -2085,7 +2161,14 @@ impl Chrome {
                 placed
             }
             Pane::Track => {
-                let mut placed = bound(&places::TRACK);
+                let taking = self.railway.taking;
+                let mut placed = bound(&places::TRACK.map(|control| match control {
+                    Control::Only(Only::SingleTrack) if taking => Control::LayTrack,
+                    other => other,
+                }));
+                if taking {
+                    return placed;
+                }
                 let words = self.words_rect();
                 placed.extend(self.row(
                     Rect {

@@ -246,3 +246,164 @@ fn a_game_on_one_is_kept_rerouted_and_never_undone_past_its_start() {
         .collect();
     assert_eq!(resumed["state_sha256"], digest);
 }
+
+/// What was paid for each piece of the maps' own railways adds up to what their ledgers
+/// have of track, and of stations likewise: what is taken down leaves with its own price.
+#[test]
+fn the_pieces_were_paid_what_the_ledger_has() {
+    let Some(home) = home() else { return };
+    for (map, track, stations) in [
+        ("Poland", 4_909_187, 1_100_000),
+        ("Japan Trembles", 11_035_386, 1_980_000),
+    ] {
+        let bytes = fs::read(home.join("maps").join(format!("{map}.gmp"))).expect("the map");
+        let stands = rt3_kit::standing::read(&bytes).expect("it reads");
+        let own = |owner: u32| Some(owner) == stands.player;
+        let pieces = stands.pieces.iter();
+        let pieces = pieces.filter(|one| own(one.state.owner.into()));
+        assert_eq!(pieces.map(|one| one.state.paid).sum::<i32>(), track);
+        let buildings = stands.stations.iter().filter(|one| own(one.owner));
+        assert_eq!(buildings.map(|one| one.paid).sum::<f64>() as i32, stations);
+        let assets = game(&home, map).assets();
+        assert_eq!(
+            (assets.track as i32, assets.stations as i32),
+            (track, stations)
+        );
+    }
+}
+
+/// The maps' railways are taken down line by line and station by station, in an order drawn
+/// at random, while the trains run: what is left hangs together, the books follow, and the
+/// orders replay to the same.
+#[test]
+fn a_railway_goes_line_by_line_until_nothing_is_left() {
+    use engine::session::{SessionOrder, TakeDown};
+    let Some(home) = home() else { return };
+    for (map, rounds) in [
+        ("Poland", 40),
+        ("Japan Trembles", 30),
+        ("Greenland Growing", 12),
+    ] {
+        let boot = game(&home, map);
+        let mut session = boot.clone();
+        let mut last: u64 = 425;
+        let mut draw = |count: usize| {
+            last = last.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            (last >> 33) as usize % count
+        };
+        let trains = session.trains().len();
+        let mut taken = 0;
+        for _ in 0..rounds {
+            while let Some(event) = session.asked().map(|asked| asked.event.id) {
+                let answer = SessionOrder::AnswerChoice { event, answer: 1 };
+                session.apply(answer).expect("an answer");
+            }
+            session.step_ticks(3);
+            let pieces = session.pieces();
+            let held = session.pieces_held(&pieces);
+            let what = if draw(4) == 0 || pieces.count() == 0 {
+                let services = session.services().into_iter().map(TakeDown::Service);
+                let stations = session.built_stations().iter();
+                let all: Vec<TakeDown> = stations
+                    .map(|one| TakeDown::Station(one.id))
+                    .chain(services)
+                    .collect();
+                if all.is_empty() {
+                    break;
+                }
+                all[draw(all.len())].clone()
+            } else {
+                let first = draw(pieces.count());
+                let line = pieces.line_through(first, |piece| held.contains_key(&piece));
+                TakeDown::Track(pieces.stretches(&line))
+            };
+            let before = (session.assets(), session.standing_count(None).pieces);
+            let Ok(said) = session.check_take_down(&what) else {
+                continue;
+            };
+            session.apply(what.order()).expect("as it was checked");
+            taken += said.pieces;
+            let after = session.assets();
+            assert_eq!(session.standing_count(None).pieces, before.1 - said.pieces);
+            assert_eq!(session.pieces().count(), before.1 - said.pieces);
+            let gone = before.0.track + before.0.stations - after.track - after.stations;
+            assert!((gone - said.written_off).abs() < 0.01, "{map}");
+            assert!(gone > 0.0 && after.track >= 0.0 && after.stations > -1e-6);
+            assert_eq!(session.trains().len(), trains, "{map}: no train is lost");
+            // Every free end is an end of one line, and nothing is without a line.
+            let ends = session.network().all_free_ends();
+            assert!(!ends.is_empty() || session.pieces().count() == 0);
+            for train in session.trains() {
+                assert_eq!(train.trip.is_some(), train.route.is_some());
+            }
+        }
+        assert!(taken > 300, "{map}: {taken} pieces");
+        let again = Session::replay(boot, session.orders(), session.tick()).expect("it replays");
+        assert_eq!(again.state_digest(), session.state_digest(), "{map}");
+        assert_eq!(again.network(), session.network());
+    }
+}
+
+/// One map of all forbids the bulldozer (`+0x4adf` of its scenario record).
+#[test]
+fn war_effort_alone_forbids_to_take_anything_down() {
+    use engine::session::{TakeDown, TakeDownRefusal};
+    let Some(home) = home() else { return };
+    let maps = fs::read_dir(home.join("maps")).expect("the maps");
+    let maps = maps.map(|entry| entry.expect("an entry").path());
+    let maps = maps.filter(|path| path.extension().is_some_and(|end| end == "gmp"));
+    let barred: Vec<String> = maps
+        .filter(|path| {
+            let start = rt3_kit::money::read(&fs::read(path).expect("a map"));
+            start.is_some_and(|start| start.bars.bulldozer)
+        })
+        .map(|path| {
+            path.file_stem()
+                .expect("a name")
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    assert_eq!(barred, ["War Effort"]);
+    let session = game(&home, "War Effort");
+    let station = TakeDown::Station(session.built_stations()[0].id);
+    let refused = session.check_take_down(&station);
+    assert_eq!(refused, Err(TakeDownRefusal::Barred));
+}
+
+/// A pair with orders that take something down is kept and opened again, and what the
+/// command refuses it names.
+#[test]
+fn what_was_taken_down_stays_down_in_the_pair() {
+    let Some(home) = home() else { return };
+    let dir = std::env::temp_dir().join(format!("rt3ctl-takedown-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).expect("temp dir");
+    let pair = Pair { home, dir };
+    let began = [
+        "init", "--map", "Poland", "--months", "500", "--seed", "7", "--costs",
+    ];
+    pair.run(&began);
+    pair.run(&["step", "--ticks", "20"]);
+    let order = |order: Value| pair.output(&["order", "--order", &order.to_string()]);
+    // The end of a line that no train needs.
+    pair.order(json!({"take-down-track": {"stretches": [[0, 0, 11]]}}));
+    pair.order(json!({"take-down-service": {"building": pair.open().services()[0]}}));
+    let far = order(json!({"take-down-track": {"stretches": [[0, 0, 100_000]]}}));
+    let said = String::from_utf8_lossy(&far.stderr).into_owned();
+    assert!(
+        !far.status.success() && said.contains("TakeDownRefused"),
+        "{said}"
+    );
+    let undo = order(json!({"remove-last-build": {}}));
+    assert!(!undo.status.success());
+    pair.run(&["step", "--ticks", "400"]);
+    let session = pair.open();
+    assert_eq!(session.standing_count(None).pieces, 1_666 - 12);
+    assert_eq!(session.services().len(), 7);
+    let digest: String = (session.state_digest().iter())
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let resumed = pair.run(&["resume", "--json"]);
+    assert_eq!(resumed["state_sha256"], digest);
+}

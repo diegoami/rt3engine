@@ -97,6 +97,20 @@ pub struct IndustryCard {
     pub question: Vec<String>,
 }
 
+/// The question before something is taken down, or why it stays.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TakeCard {
+    pub title: String,
+    pub lines: Vec<String>,
+    /// Whether it can be done now.
+    pub sure: bool,
+    /// Whether it is about track, and the line it is of goes on.
+    pub line: bool,
+    /// Whether it stands at the left of the view, and not at the right: what it is about is
+    /// on the other side.
+    pub left: bool,
+}
+
 /// A locomotive on sale.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EngineView {
@@ -258,6 +272,10 @@ pub struct Railway {
     pub no_industries: Option<String>,
     pub works: Option<IndustryCard>,
     pub site: Option<IndustryCard>,
+    /// Whether the track pane takes down instead of laying, and what is asked before it
+    /// does.
+    pub taking: bool,
+    pub take: Option<TakeCard>,
 }
 
 impl Railway {

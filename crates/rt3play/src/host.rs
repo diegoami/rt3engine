@@ -27,6 +27,7 @@ mod news;
 mod next;
 mod signs;
 mod standing;
+mod takedown;
 mod works;
 
 use std::cell::RefCell;
@@ -284,6 +285,8 @@ pub struct SessionHost {
     /// What the player does with industry, and the clicks that are for it.
     dealing: works::Dealing,
     works_clicks: ClickRecogniser,
+    /// What the player takes down, while the Track tool does that.
+    taking: takedown::Taking,
     /// The locomotive the player chose for the next purchase, by its catalogue
     /// name, and those that were on sale in the month they were looked at last.
     engine: Option<String>,
@@ -577,6 +580,7 @@ impl SessionHost {
             borders,
             dealing: works::Dealing::default(),
             works_clicks: ClickRecogniser::default(),
+            taking: takedown::Taking::default(),
             engine: None,
             cars: None,
             mishap: None,
@@ -840,6 +844,7 @@ impl SessionHost {
     /// ends, and the core sees neither the press nor a pan.
     pub fn poll(&mut self, poll: &Poll) {
         let mut rest = poll.clone();
+        self.take(&mut rest);
         self.lay(&mut rest);
         let before = self.session.orders().len();
         self.poll_core(&rest);
@@ -1003,7 +1008,8 @@ impl SessionHost {
     fn lay(&mut self, poll: &mut Poll) {
         let now = poll.pointer;
         let began = now.primary && !self.pressed && !now.middle && !now.secondary;
-        if began && self.grab.is_none() && self.core.tool() == Tool::Track {
+        let lays = self.core.tool() == Tool::Track && !self.taking_down();
+        if began && self.grab.is_none() && lays {
             let end = now.position.and_then(|at| {
                 let world = self.under(at)?;
                 let mut trial = self.core.clone();
@@ -1200,7 +1206,7 @@ impl SessionHost {
         ) {
             self.route_notice = None;
         }
-        if self.deal(&event) {
+        if self.deal(&event) || self.keeps_from_core(&event) {
             return;
         }
         self.core.input(event, &self.session.track_world());
@@ -1211,6 +1217,7 @@ impl SessionHost {
         self.route_notice = None;
         self.wanted = None;
         self.leave_siting();
+        self.stop_taking_down();
         self.look_at_industry(None);
         self.works_clicks = ClickRecogniser::default();
         self.core.select_tool(tool);
@@ -1242,7 +1249,7 @@ impl SessionHost {
     /// CLI. This host commits its order using the sink that already holds
     /// the pair's locks. What it says is in the message area.
     pub fn route_objective(&mut self) {
-        if self.core.tool() != Tool::Track {
+        if self.core.tool() != Tool::Track || self.taking_down() {
             return;
         }
         let Some(goal) = self.goal() else {
@@ -2218,6 +2225,8 @@ impl SessionHost {
             no_industries: self.no_industries(),
             works: self.industry_card(),
             site: self.industry_question(),
+            taking: self.taking_down(),
+            take: self.take_card(),
         }
     }
 
@@ -2634,7 +2643,7 @@ impl SessionHost {
     /// draft's steepest grade up to the pointer. `None` in another tool,
     /// or with the pointer over no world.
     pub fn track_preview(&self) -> Option<TrackPreview> {
-        if self.core.tool() != Tool::Track {
+        if self.core.tool() != Tool::Track || self.taking_down() {
             return None;
         }
         let pointer = self.pointer?;
@@ -2691,6 +2700,7 @@ impl SessionHost {
     /// would snap to.
     fn draw_previews(&self, frame: &mut Frame) {
         self.draw_industry(frame);
+        self.draw_taking(frame);
         let inspected = self
             .inspected
             .filter(|_| self.core.tool() == Tool::Select)
@@ -2917,6 +2927,9 @@ impl SessionHost {
                 format!("dispatched train {train} ({} stops)", stops.len())
             }
             SessionOrder::RetireTrain { train } => format!("retired train {train}"),
+            SessionOrder::TakeDownTrack { .. } => "took down track".to_string(),
+            SessionOrder::TakeDownStation { .. } => "took down a station".to_string(),
+            SessionOrder::TakeDownService { .. } => "took down a building".to_string(),
             SessionOrder::ChooseCargo { train, .. } => format!("chose train {train}'s cargo"),
             SessionOrder::BuyAccess { .. } => "bought rights".to_string(),
             SessionOrder::BuyIndustry { .. } => "bought an industry".to_string(),
@@ -3060,6 +3073,7 @@ impl SessionHost {
                     note: Vec::new(),
                 }
             }
+            Tool::Track if self.taking_down() => self.taking_panel(),
             Tool::Track => {
                 let mut lines = vec![match self.core.track().draft() {
                     Some(_) if self.laying() => "Let go to lay it, Esc to give up".to_string(),

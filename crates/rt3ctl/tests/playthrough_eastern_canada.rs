@@ -1414,3 +1414,56 @@ fn a_game_made_before_standing_railways_has_none_and_keeps_its_digests() {
         assert_eq!(resumed["state_sha256"], end, "{map}");
     }
 }
+
+/// Two games with the railway their map starts with, as the version before anything could be
+/// taken down played them (#425), over a year's end: *Poland* with costs, where a train is
+/// given up and a line is built on and taken back, and *Eastern Canada* as a sandbox, where
+/// a line is laid. An order those logs do not have changes nothing in them. The digests are
+/// that version's own.
+#[test]
+fn a_game_with_a_standing_railway_keeps_its_digests() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the games with a standing railway");
+        return;
+    };
+    let games = [
+        (
+            "Poland",
+            true,
+            "6f00a686241ac1c04a59328fc6b3aa63907de63c376dc72575d2ba02c43d6bce",
+            "9bc1d446f871456f618ac8c0c16c5181ec217fa190a3df14b9207c1b280ee1ad",
+        ),
+        (
+            "Eastern Canada",
+            false,
+            "731857be7b0b131d0e9a7944d6810d31fdbec3c08d6e54854d527959af6de3ea",
+            "50b8c209ad4b20a69ce596541ee0ba82f01e75418a5ba1a2d765b41a0c8c91b1",
+        ),
+    ];
+    for (map, costs, start, end) in games {
+        let pair = Pair::new(&home, &format!("standing-{costs}"));
+        let mut args = vec!["init", "--map", map, "--months", "500", "--seed", "7"];
+        if costs {
+            args.push("--costs");
+        }
+        pair.run(&args);
+        let begun = pair.run(&["resume", "--json"]);
+        assert_eq!(begun["state_sha256"], start, "{map}");
+        let order = |order: Value| pair.run(&["order", "--order", &order.to_string()]);
+        pair.step(100);
+        let session = pair.open();
+        let own = session.built_stations().len();
+        let city = if costs { "Lodz" } else { "Toronto" };
+        order(json!({"build-trackside-station": {"at": site(&session, city), "heading": 0.0}}));
+        if costs {
+            order(json!({"remove-last-build": {}}));
+            order(json!({"retire-train": {"train": 1}}));
+        } else {
+            let to = (own + 1).to_string();
+            pair.run(&["route", "--from", "1", "--to", &to]);
+        }
+        pair.step(400);
+        let resumed = pair.run(&["resume", "--json"]);
+        assert_eq!(resumed["state_sha256"], end, "{map}");
+    }
+}

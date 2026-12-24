@@ -25,7 +25,6 @@ pub enum Closed {
     Settings,
     Resign,
     DoubleTrack,
-    Bulldoze,
     WoodenBridge,
     StoneBridge,
     MediumStation,
@@ -92,7 +91,7 @@ pub(super) const STATION: [Control; 9] = [
 pub(super) const TRACK: [Control; 7] = [
     Control::Only(Only::SingleTrack),
     Control::Closed(Closed::DoubleTrack),
-    Control::Closed(Closed::Bulldoze),
+    Control::TakeDown,
     Control::Closed(Closed::WoodenBridge),
     Control::Closed(Closed::StoneBridge),
     Control::Undo,
@@ -293,15 +292,13 @@ pub(super) fn original(control: Control) -> Option<Place> {
             place("StationPlace", 27013, [0.8588, 0.91, 0.1325, 0.03])
         }
         Control::Undo => place("tracklay", 39000, [0.9125, 0.7133, 0.0856, 0.0608]),
-        Control::Only(Only::SingleTrack) => {
+        Control::Only(Only::SingleTrack) | Control::LayTrack => {
             place("tracklay", 39006, [0.4144, 0.7125, 0.1069, 0.0608])
         }
         Control::Closed(Closed::DoubleTrack) => {
             place("tracklay", 39007, [0.4144, 0.7883, 0.1069, 0.0625])
         }
-        Control::Closed(Closed::Bulldoze) => {
-            place("tracklay", 39008, [0.4144, 0.8633, 0.1069, 0.0717])
-        }
+        Control::TakeDown => place("tracklay", 39008, [0.4144, 0.8633, 0.1069, 0.0717]),
         Control::Closed(Closed::WoodenBridge) => {
             place("tracklay", 39009, [0.5375, 0.7142, 0.0787, 0.1058])
         }
@@ -351,7 +348,6 @@ pub(super) fn label(control: Control) -> &'static str {
             Closed::Settings => "Settings",
             Closed::Resign => "Resign",
             Closed::DoubleTrack => "Double",
-            Closed::Bulldoze => "Bulldoze",
             Closed::WoodenBridge => "Wood",
             Closed::StoneBridge => "Stone",
             Closed::MediumStation => "Medium",
@@ -362,7 +358,8 @@ pub(super) fn label(control: Control) -> &'static str {
             Closed::FlexibleHeading => "Flexible",
             Closed::Cargo => "Cargo",
         },
-        Control::Only(Only::SingleTrack) => "Single",
+        Control::Only(Only::SingleTrack) | Control::LayTrack => "Single",
+        Control::TakeDown => "Bulldoze",
         Control::Only(Only::SmallStation) => "Small",
         Control::Only(Only::LockedHeading) => "Locked",
         Control::Clock { paused: true } => "||",
@@ -416,7 +413,9 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::KeepTrain => "Keep it",
         Control::Rights => "Rights",
         Control::BuyRights => "Buy",
-        Control::LeaveRights | Control::LeaveDeal => "Not now",
+        Control::LeaveRights | Control::LeaveDeal | Control::LeaveTake => "Not now",
+        Control::TakeWhole => "Whole line",
+        Control::TakeNow => "Take down",
         Control::OtherBuildings => "Other",
         Control::PlaceStations => "Small",
         Control::AllTrains => "All trains",
@@ -529,9 +528,9 @@ pub(super) fn caption(control: Control) -> Option<&'static str> {
         Control::Closed(Closed::ServiceTower) => "Water",
         Control::Closed(Closed::Maintenance) => "Repairs",
         Control::Closed(Closed::OtherBuilding) | Control::OtherBuildings => "Factory",
-        Control::Only(Only::SingleTrack) => "Single",
+        Control::Only(Only::SingleTrack) | Control::LayTrack => "Single",
         Control::Closed(Closed::DoubleTrack) => "Double",
-        Control::Closed(Closed::Bulldoze) => "Remove",
+        Control::TakeDown => "Remove",
         Control::Closed(Closed::WoodenBridge) => "Wood",
         Control::Closed(Closed::StoneBridge) => "Stone",
         Control::Undo => "Undo",
@@ -570,7 +569,6 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
                 Closed::Settings => "Settings",
                 Closed::Resign => "Resign",
                 Closed::DoubleTrack => "Lay double track",
-                Closed::Bulldoze => "Bulldoze",
                 Closed::WoodenBridge => "Wooden bridges",
                 Closed::StoneBridge => "Stone bridges",
                 Closed::MediumStation => "Medium station",
@@ -583,7 +581,6 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             },
             match closed {
                 Closed::DoubleTrack => "Not in this version: track is single.",
-                Closed::Bulldoze => "Not in this version: Undo takes back the last build.",
                 Closed::WoodenBridge | Closed::StoneBridge => {
                     "Not in this version: track keeps to dry ground."
                 }
@@ -600,6 +597,17 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::Only(Only::SingleTrack) => {
             ("Lay single track", "The one kind of track in this version.")
         }
+        Control::LayTrack => ("Lay single track", "Lay track again, and take nothing down."),
+        Control::TakeDown => (
+            "Bulldoze",
+            "Take down your track, stations and service buildings. You are asked before anything goes.",
+        ),
+        Control::TakeWhole => (
+            "Whole line",
+            "Choose all of this line, on to the next junction or station either way.",
+        ),
+        Control::TakeNow => ("Take down", "Do what is asked. No undo brings it back."),
+        Control::LeaveTake => ("Not now", "Take nothing down."),
         Control::Only(Only::SmallStation) => (
             "Place a small station",
             "The one size in this version. It serves towns inside the ring.",

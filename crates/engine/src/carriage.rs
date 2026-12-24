@@ -724,6 +724,14 @@ impl Carriage {
         }
     }
 
+    /// Closes a station that is taken down. Its town is as old to the company as before.
+    pub fn shut_station(&mut self, tick: u64, id: usize) {
+        for (_, first) in self.served.values_mut().filter(|(_, first)| *first == id) {
+            *first = usize::MAX;
+        }
+        self.close_station(tick, id);
+    }
+
     /// What a station pays more or less for its town's age (`0x00420350`):
     /// new ones pay up to 15 % more, those of 20 years 10 % less, and in open
     /// country it is half as much.

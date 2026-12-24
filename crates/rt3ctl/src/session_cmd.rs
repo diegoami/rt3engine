@@ -29,7 +29,7 @@ use engine::session::{
     Refusal as OrderRefusal, SavedPositionBasis, Session, SessionOrder, SESSION_VERSION,
 };
 use engine::site::{station_marks, Extents, StationMark};
-use engine::track::{BuildTrackPath, Join};
+use engine::track::{BuildTrackPath, Join, Stretch};
 use rt3_kit::save::{self, sha256};
 use rt3_kit::sparse::SparseBlobCollection;
 use serde_json::{json, Map, Value};
@@ -196,6 +196,8 @@ pub enum Refusal {
     UndoRefused(String),
     /// The engine refused a `RetireTrain`.
     RetireRefused(String),
+    /// The engine refused an order that takes something down.
+    TakeDownRefused(String),
     /// The engine refused a `ChooseCargo`.
     CargoRefused(String),
     /// The engine refused a `BuyAccess`.
@@ -228,6 +230,7 @@ impl fmt::Display for Refusal {
             Refusal::BuyRefused(detail) => ("BuyRefused", detail),
             Refusal::UndoRefused(detail) => ("UndoRefused", detail),
             Refusal::RetireRefused(detail) => ("RetireRefused", detail),
+            Refusal::TakeDownRefused(detail) => ("TakeDownRefused", detail),
             Refusal::CargoRefused(detail) => ("CargoRefused", detail),
             Refusal::AccessRefused(detail) => ("AccessRefused", detail),
             Refusal::IndustryRefused(detail) => ("IndustryRefused", detail),
@@ -1169,6 +1172,18 @@ fn order_json(order: &SessionOrder) -> Value {
         }
         SessionOrder::RemoveLastBuild => json!({"remove-last-build": {}}),
         SessionOrder::RetireTrain { train } => json!({"retire-train": {"train": train}}),
+        SessionOrder::TakeDownTrack { stretches } => {
+            let stretches = stretches
+                .iter()
+                .map(|one| json!([one.path, one.from, one.to]));
+            json!({"take-down-track": {"stretches": stretches.collect::<Vec<_>>()}})
+        }
+        SessionOrder::TakeDownStation { station } => {
+            json!({"take-down-station": {"station": station}})
+        }
+        SessionOrder::TakeDownService { building } => {
+            json!({"take-down-service": {"building": building}})
+        }
         SessionOrder::ChooseCargo {
             train,
             station,
@@ -1435,6 +1450,41 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                     .ok_or_else(|| format!("bad locomotive {locomotive}"))?
                     .to_string(),
                 cars: strings(cars, "car")?,
+            })
+        }
+        "take-down-track" => {
+            let [stretches] = members(fields, &["stretches"], name)?[..] else {
+                unreachable!("one member")
+            };
+            let stretches = stretches
+                .as_array()
+                .ok_or_else(|| format!("take-down-track stretches is not an array: {stretches}"))?
+                .iter()
+                .map(|one| match one.as_array().map(Vec::as_slice) {
+                    Some([path, from, to]) => Ok(Stretch {
+                        path: whole(path, "path")?,
+                        from: whole(from, "piece")?,
+                        to: whole(to, "piece")?,
+                    }),
+                    _ => Err(format!("bad stretch {one} (a path and two of its pieces)")),
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            Ok(SessionOrder::TakeDownTrack { stretches })
+        }
+        "take-down-station" => {
+            let [station] = members(fields, &["station"], name)?[..] else {
+                unreachable!("one member")
+            };
+            Ok(SessionOrder::TakeDownStation {
+                station: whole(station, "station")?,
+            })
+        }
+        "take-down-service" => {
+            let [building] = members(fields, &["building"], name)?[..] else {
+                unreachable!("one member")
+            };
+            Ok(SessionOrder::TakeDownService {
+                building: whole(building, "building")?,
             })
         }
         "retire-train" => {
@@ -2429,6 +2479,7 @@ fn order_refusal(refusal: OrderRefusal) -> Refusal {
         OrderRefusal::Buy(refusal) => Refusal::BuyRefused(format!("{refusal:?}")),
         OrderRefusal::Undo(refusal) => Refusal::UndoRefused(format!("{refusal:?}")),
         OrderRefusal::Retire(refusal) => Refusal::RetireRefused(format!("{refusal:?}")),
+        OrderRefusal::TakeDown(refusal) => Refusal::TakeDownRefused(format!("{refusal:?}")),
         OrderRefusal::Cargo(refusal) => Refusal::CargoRefused(format!("{refusal:?}")),
         OrderRefusal::Industry(refusal) => {
             Refusal::IndustryRefused(format!("{}: {refusal:?}", refusal.name()))
@@ -3300,6 +3351,22 @@ mod tests {
             },
             SessionOrder::RemoveLastBuild,
             SessionOrder::RetireTrain { train: 3 },
+            SessionOrder::TakeDownTrack {
+                stretches: vec![
+                    Stretch {
+                        path: 2,
+                        from: 0,
+                        to: 17,
+                    },
+                    Stretch {
+                        path: 5,
+                        from: 3,
+                        to: 3,
+                    },
+                ],
+            },
+            SessionOrder::TakeDownStation { station: 1_000_004 },
+            SessionOrder::TakeDownService { building: 6 },
             SessionOrder::ChooseCargo {
                 train: 3,
                 station: Some(1_000_001),
@@ -3505,6 +3572,24 @@ mod tests {
                 r#"{"buy-train":{"cars":["Flatbed","Boxcar"],"locomotive":"PlanetL"}}"#,
             ),
             (SessionOrder::RemoveLastBuild, r#"{"remove-last-build":{}}"#),
+            (
+                SessionOrder::TakeDownTrack {
+                    stretches: vec![Stretch {
+                        path: 2,
+                        from: 4,
+                        to: 9,
+                    }],
+                },
+                r#"{"take-down-track":{"stretches":[[2,4,9]]}}"#,
+            ),
+            (
+                SessionOrder::TakeDownStation { station: 7 },
+                r#"{"take-down-station":{"station":7}}"#,
+            ),
+            (
+                SessionOrder::TakeDownService { building: 3 },
+                r#"{"take-down-service":{"building":3}}"#,
+            ),
             (
                 SessionOrder::RetireTrain { train: 2 },
                 r#"{"retire-train":{"train":2}}"#,

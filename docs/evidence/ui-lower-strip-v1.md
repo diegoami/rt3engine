@@ -42,8 +42,9 @@ the rest to the world above and leaves the strip's right end plain.
   coin on each industry for sale. The original's captures name towns alone; one recorded
   frame has a mark over a station that is looked at.
 - **Industry** beside *News* in the objective's pane: the list of what is for sale.
+- **Bulldoze** in the track pane works since #425 ([taking-down-v1.md](taking-down-v1.md)).
 - **Resign** and **Settings** are dimmed. So are double track, bridges,
-  bulldoze, the other station sizes, service buildings, the flexible heading,
+  the other station sizes, service buildings, the flexible heading,
   and the cargo editor (E8) and the ledger. Both work since #399 in games with
   passengers and mail, at their own places ([express-v1.md](express-v1.md)).
 

@@ -54,7 +54,7 @@ open.
 | Industry ownership and profit | 12 | P L S K O G | upgrades for money, hotels and post offices, towns that grow and shrink. Industry is bought, built and sold, and earns and is judged ([industry-ownership-v1.md](evidence/industry-ownership-v1.md)) | `engine::industry`, `engine::session`, `engine::freight`, `rt3_kit::recipes`, `trade` | 10b-5 |
 | Personal net worth and shares | 12 | P L S K O G | *highest of all players*, other companies' shares, short selling, mergers, the end of a bad company. The rest works in new games with costs beside *Go West!* ([money-and-shares-v1.md](evidence/money-and-shares-v1.md)) | `engine::money`, `rt3_kit::companies`, `rt3_kit::money` | 10b-6 |
 | Other companies and control | 4 | P *S* | rivals that build, own and can disappear. Their railways on the map are read, drawn and in the way since #420, and do nothing | `engine::company` (idle competitor) | 10b-7 |
-| Bridges and tunnels | not a medal test | P L S K O G | bridges over water are built, priced and drawn ([bridges-v1.md](evidence/bridges-v1.md)). Stone, steel, double track, tunnels and overpasses stand where a map has them (#420) and are not built; nor is anything over rivers above sea level and dry valleys ([rules](evidence/track-laying-rules-v1.md), [structures](evidence/track-structures-v1.md)) | `engine::bridge`, `rt3_kit::rail` | done for water (#377); the rest is the owner's choice |
+| Bridges and tunnels | not a medal test | P L S K O G | bridges over water are built, priced and drawn ([bridges-v1.md](evidence/bridges-v1.md)). Stone, steel, double track, tunnels and overpasses stand where a map has them (#420) and are not built, but can be taken down like all track (#425, [taking-down-v1.md](evidence/taking-down-v1.md)); nor is anything built over rivers above sea level and dry valleys ([rules](evidence/track-laying-rules-v1.md), [structures](evidence/track-structures-v1.md)) | `engine::bridge`, `rt3_kit::rail` | done for water (#377); the rest is the owner's choice |
 
 "Needed by" 14 is any of book value, cash, revenue, profit, debt or track miles;
 12 for territories is any test that names one.
@@ -105,7 +105,10 @@ end with a medal, eighteen with gold: *South East USA* is won with gold, *Japan 
 
 **Since #420** the player takes over the railway a map has for them. *Japan Trembles* wins a medal with seeds 7, 8 and 9, silver with one, where it won one of three. *Poland* is still lost,
 *Rhodes Unfinished* has bronze with seed 7 in place of gold, and *Dutchlantis* bronze in place of silver
-([the present version](evidence/scenario-plays-v1.md#the-present-version-the-railway-a-map-starts-with)).
+([that version](evidence/scenario-plays-v1.md#the-railway-a-map-starts-with)).
+
+**Since #425** track and stations can be taken down, and the scripted player gives up what it took over and does not use. *Poland* is still lost with three seeds, by less. With seed 7 *Japan Trembles* and
+*Rhodes Unfinished* are won with gold ([the present version](evidence/scenario-plays-v1.md#the-present-version-idle-track-is-given-up)).
 
 What would open most now:
 

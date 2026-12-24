@@ -72,6 +72,22 @@ pub(crate) fn faint(frame: &mut Frame, from: (f64, f64), to: (f64, f64), colour:
     }
 }
 
+/// A line three pixels wide with a dark edge: over track, it is seen on any ground.
+pub(crate) fn band(frame: &mut Frame, from: (f64, f64), to: (f64, f64), colour: Rgb) {
+    // Of a line far longer than the frame only what can be seen is walked.
+    let far = 4.0 * f64::from(frame.width.max(frame.height));
+    if [from.0, from.1, to.0, to.1].iter().any(|at| at.abs() > far) {
+        return;
+    }
+    let shifted = |(x, y): (f64, f64), by: (f64, f64)| (x + by.0, y + by.1);
+    for by in [(-2.0, 0.0), (2.0, 0.0), (0.0, -2.0), (0.0, 2.0)] {
+        line(frame, shifted(from, by), shifted(to, by), EDGE);
+    }
+    for by in [(0.0, 0.0), (-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
+        line(frame, shifted(from, by), shifted(to, by), colour);
+    }
+}
+
 /// A closed outline through the points, as far as the frame holds it.
 pub(crate) fn outline(frame: &mut Frame, points: &[(f64, f64)], colour: Rgb) {
     let (Some(first), Some(last)) = (points.first(), points.last()) else {

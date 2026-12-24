@@ -7,7 +7,7 @@ use super::places::{self, Closed, Only};
 use super::{Camera, Chrome, ChromeState, Control, Overview, Pane, Placed, Rect, Region};
 use super::{BRIEFING_NEXT, SHEET_BOTTOM, SHEET_TOP};
 use crate::clock::Speed;
-use crate::railway::CargoSheet;
+use crate::railway::{CargoSheet, TakeCard};
 use crate::skin::Face;
 use crate::text;
 use client_core::Tool;
@@ -95,6 +95,14 @@ pub(super) fn edge(frame: &mut Frame, r: Rect, colour: Rgb) {
     text::rect(frame, r.x, r.bottom() - 1, r.w, 1, colour);
     text::rect(frame, r.x, r.y, 1, r.h, colour);
     text::rect(frame, r.right() - 1, r.y, 1, r.h, colour);
+}
+
+/// What the question before something is taken down says.
+pub(super) fn take_words(card: &TakeCard) -> Vec<(String, Rgb)> {
+    let lines = card.lines.iter().map(|line| (line.clone(), INK));
+    std::iter::once((card.title.clone(), NOTE))
+        .chain(lines)
+        .collect()
 }
 
 impl Chrome {
@@ -245,6 +253,7 @@ impl Chrome {
             }
             Control::Train(id) => self.railway.owned == Some(id),
             Control::OtherBuildings => self.railway.siting,
+            Control::TakeDown => self.railway.taking,
             Control::TakeAny
             | Control::TakeGoods
             | Control::TakeExpress
@@ -275,12 +284,13 @@ impl Chrome {
                 Control::Only(_)
                     | Control::OtherBuildings
                     | Control::PlaceStations
+                    | Control::LayTrack
+                    | Control::TakeDown
                     | Control::Closed(
                         Closed::FlexibleHeading
                             | Closed::WoodenBridge
                             | Closed::StoneBridge
                             | Closed::DoubleTrack
-                            | Closed::Bulldoze
                             | Closed::MediumStation
                             | Closed::LargeStation
                             | Closed::ServiceTower
@@ -432,7 +442,7 @@ impl Chrome {
         if placed.control.is_closed() {
             wash(frame, r, WOOD_EDGE, 120);
         } else if matches!(placed.control, Control::Only(_))
-            || look.active && placed.control == Control::OtherBuildings
+            || look.active && matches!(placed.control, Control::OtherBuildings | Control::TakeDown)
         {
             wash(frame, r, CHOSEN_EDGE, 60);
             edge(frame, r, CHOSEN_EDGE);
@@ -1147,6 +1157,10 @@ impl Chrome {
                 "Click where it is to stand. You are asked before you pay. The dial turns it.",
             ),
             Tool::Station => line("Build station", "Click to build here, or beside your track. Click the dial to turn the station."),
+            Tool::Track if self.railway.taking => line(
+                "Bulldoze",
+                "Click what is to go, or drag along track. You are asked before anything goes.",
+            ),
             Tool::Track => line("Lay track", "Drag from your track or a station, and let go to lay it. Esc gives up."),
             Tool::Train => line("Your train", "Buy it, choose two stops, then Dispatch."),
         }
@@ -1317,7 +1331,12 @@ impl Chrome {
             self.draw_frame(frame, sheet);
             self.page(frame, self.sheet_page(sheet), &self.industry_words());
         }
+        if let (Some(sheet), Some(card)) = (self.take_rect(), &self.railway.take) {
+            self.draw_frame(frame, sheet);
+            self.page(frame, self.sheet_page(sheet), &take_words(card));
+        }
         let sheets = self.start().into_iter().chain(self.go_on());
+        let sheets = sheets.chain(self.take_buttons());
         let sheets = sheets.chain(self.retire_buttons());
         let sheets = sheets.chain(self.industry_buttons());
         for placed in sheets.chain(self.rights_buttons()) {
