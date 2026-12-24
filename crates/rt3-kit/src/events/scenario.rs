@@ -471,6 +471,7 @@ fn order(bytes: &[u8], collection: &EventCollection) -> Option<Vec<usize>> {
 /// Reads the events with their conditions and effects. `None` when the section
 /// is missing or any byte of it does not fit the layout.
 pub fn read_scenario(bytes: &[u8]) -> Option<Scenario> {
+    crate::formats::meaning(bytes)?;
     let collection = super::read(bytes)?;
     let mut r = Reader {
         bytes,

@@ -651,6 +651,7 @@ impl Finance {
 impl Market {
     /// Reads the date, the economy and the prime rate from a map or save.
     pub fn read(bytes: &[u8]) -> Option<Self> {
+        crate::formats::meaning(bytes)?;
         let calendar = crate::calendar::read(bytes)?;
         let payload = crate::map::scenario_payload(bytes)?;
         // Payload offsets are four less than the scenario object's.

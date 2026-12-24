@@ -65,6 +65,7 @@ pub struct Start {
 /// Reads how a new game of a map starts. `None` for another version or a record that
 /// does not read.
 pub fn read(bytes: &[u8]) -> Option<Start> {
+    crate::formats::meaning(bytes)?;
     scenario_payload(bytes)?;
     let object = &bytes[SCENARIO_FRAME_AT..];
     let word = |bytes: &[u8], at: usize| {

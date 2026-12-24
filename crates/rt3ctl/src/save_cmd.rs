@@ -9,7 +9,7 @@ use rt3_kit::calendar::{self, Calendar};
 use rt3_kit::rail::{
     self, ResolvedTrainDestination, ResolvedTrainRoute, SavedVehicle, StationName,
 };
-use rt3_kit::save::{self, SaveGame};
+use rt3_kit::save::{self, Inventory, NotListed, SaveGame};
 
 pub struct SaveInspect {
     pub path: PathBuf,
@@ -28,12 +28,12 @@ pub fn run(command: SaveInspect) -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    let Some(save) = save::from_bytes(&bytes) else {
-        eprintln!(
-            "rt3ctl: {}: not a supported version-9701 save with all proven sections",
-            command.path.display()
-        );
-        return ExitCode::from(1);
+    let Inventory { version, save } = match save::inventory(&bytes) {
+        Ok(inventory) => inventory,
+        Err(why) => {
+            eprintln!("rt3ctl: {}: {}", command.path.display(), refusal(why));
+            return ExitCode::from(1);
+        }
     };
     let calendar = if command.calendar {
         let Some(calendar) = calendar::read(&bytes) else {
@@ -156,6 +156,7 @@ pub fn run(command: SaveInspect) -> ExitCode {
         .unwrap_or("save.gmc");
     match render_json(
         &save,
+        version,
         name,
         calendar,
         consists.as_deref(),
@@ -173,8 +174,22 @@ pub fn run(command: SaveInspect) -> ExitCode {
     }
 }
 
+/// Why a save is not listed, as both commands say it.
+pub fn refusal(why: NotListed) -> String {
+    match why {
+        NotListed::Unsupported => {
+            "not a supported version-9701 save with all proven sections".to_string()
+        }
+        NotListed::RailwayUnchecked(section) => format!(
+            "a version-9901 save with records in its section of {section}, which no save at hand \
+             has proven for that version: only one without a railway is listed"
+        ),
+    }
+}
+
 fn render_json(
     save: &SaveGame,
+    version: u32,
     name: &str,
     calendar: Option<Calendar>,
     consists: Option<&[Vec<SavedVehicle<'_>>]>,
@@ -205,7 +220,7 @@ fn render_json(
     let mut out = String::new();
     writeln!(out, "{{").unwrap();
     writeln!(out, "  \"file\": {},", crate::map_cmd::json_escape(name)).unwrap();
-    writeln!(out, "  \"version\": 9701,").unwrap();
+    writeln!(out, "  \"version\": {version},").unwrap();
     writeln!(
         out,
         "  \"source_map\": {},",
@@ -460,7 +475,7 @@ mod tests {
         };
         let bytes = fs::read(path).unwrap();
         let save = save::from_bytes(&bytes).unwrap();
-        let json = render_json(&save, "control.gms", None, None, None, None).unwrap();
+        let json = render_json(&save, 9701, "control.gms", None, None, None, None).unwrap();
         assert!(json.contains("Great Republic"));
         assert!(json.contains("George Hudson"));
         assert!(json.contains("\"stations\""));
@@ -481,7 +496,7 @@ mod tests {
         let mut save = save::from_bytes(&bytes).unwrap();
         save.companies.records[2].data[4] = 0xff;
         assert_eq!(
-            render_json(&save, "control.gms", None, None, None, None),
+            render_json(&save, 9701, "control.gms", None, None, None, None),
             Err("invalid company/player name field")
         );
     }

@@ -138,6 +138,7 @@ fn text(bytes: &[u8]) -> String {
 /// Reads what stands on a map. `None` where a part of it does not read: a railway is taken
 /// whole or not at all.
 pub fn read(bytes: &[u8]) -> Option<Standing> {
+    crate::formats::meaning(bytes)?;
     let companies = companies::read(bytes)?
         .records
         .iter()

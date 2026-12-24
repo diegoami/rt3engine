@@ -35,10 +35,12 @@ mod news;
 mod open;
 mod paint;
 mod places;
+mod roster;
 mod routes;
 
 use std::rc::Rc;
 
+use client_core::roster::Field;
 use client_core::scene::{TerrainLayer, CELL_UNITS};
 use client_core::{Tool, WorldPoint};
 use engine::laying::{BridgeChoice, Tunnels};
@@ -264,6 +266,14 @@ pub enum Control {
     /// list.
     Train(usize),
     AllTrains,
+    /// Opens the page of what the trains' list can be narrowed and sorted by, or goes back to
+    /// the trains; opens what there is to choose in a field of it; and chooses the nth.
+    SortTrains(bool),
+    SortBy(Field),
+    SortValue(usize),
+    /// Goes from the page back to the trains chosen, and lists every train again, by number.
+    ShowTrains,
+    EveryTrain,
     /// Asks whether to retire the train the pane is about, does it, or not.
     Retire,
     RetireNow,
@@ -532,6 +542,7 @@ impl Control {
                 chrome.set_tool(Tool::Select);
                 chrome.list = Some(list);
                 chrome.one_train = false;
+                chrome.roster.close();
                 (chrome.expanded, chrome.scrolled) = (false, 0);
             }
             Control::Station(id) => {
@@ -542,6 +553,11 @@ impl Control {
                 chrome.one_train = host.choose_train(id);
             }
             Control::AllTrains => chrome.one_train = false,
+            Control::SortTrains(open) => chrome.sort_trains(open),
+            Control::ShowTrains => chrome.sort_trains(false),
+            Control::SortBy(field) => chrome.sort_by(field),
+            Control::SortValue(index) => chrome.sort_value(index),
+            Control::EveryTrain => chrome.every_train(),
             Control::Retire => chrome.retiring = host.player_train().is_some(),
             Control::RetireNow => {
                 if let Some(train) = host.player_train() {
@@ -907,6 +923,7 @@ pub struct Shown {
     tool: Tool,
     list: (Option<List>, bool, usize),
     train: [bool; 2],
+    roster: roster::Roster,
     rights: (bool, Option<i32>),
     industry: [bool; 2],
     offers: Vec<(usize, String)>,
@@ -988,6 +1005,8 @@ pub struct Chrome {
     /// and whether it asks if that one is to be retired.
     one_train: bool,
     retiring: bool,
+    /// Which trains the list shows, and in which order.
+    roster: roster::Roster,
     /// Whether the rights for sale are listed, and the territory whose rights
     /// the window asks about.
     rights: bool,
@@ -1065,6 +1084,7 @@ impl Chrome {
             scrolled: 0,
             one_train: false,
             retiring: false,
+            roster: roster::Roster::default(),
             rights: false,
             asking: None,
             types: false,
@@ -1512,7 +1532,7 @@ impl Chrome {
     /// How many rows the list in the pane has.
     fn listed(&self) -> usize {
         match self.showing() {
-            Pane::Trains => self.railway.trains.len(),
+            Pane::Trains => self.trains_listed(),
             Pane::Industries => self.railway.industries.len(),
             Pane::Market => self.railway.for_sale.len(),
             Pane::Companies => self.railway.companies.len(),
@@ -1609,6 +1629,7 @@ impl Chrome {
             tool: self.tool,
             list: (self.list, self.expanded, self.scrolled),
             train: [self.one_train, self.retiring],
+            roster: self.roster.clone(),
             rights: (self.rights, self.asking),
             industry: [self.types, self.dealing],
             offers: self.offers.clone(),
@@ -2162,10 +2183,14 @@ impl Chrome {
                 let mut placed =
                     bound(&[Control::Tool(Tool::Select), Control::Expand(!self.expanded)]);
                 let rows = self.list_rows();
+                let trains = match list {
+                    Pane::Trains => self.train_row_controls(),
+                    _ => Vec::new(),
+                };
                 let (first, last) = (rows.first().copied(), rows.last().copied());
                 placed.extend(rows.iter().map(|(index, rect)| Placed {
                     control: match list {
-                        Pane::Trains => Control::Train(self.railway.trains[*index].id),
+                        Pane::Trains => trains[*index],
                         Pane::Industries => Control::PickIndustry(*index),
                         Pane::Market => Control::Works(self.railway.for_sale[*index].works),
                         Pane::Companies => Control::Firm(self.railway.companies[*index].id),
@@ -2188,6 +2213,7 @@ impl Chrome {
                         }
                     }
                 }
+                placed.extend(self.sort_button());
                 placed
             }
             Pane::Station => {

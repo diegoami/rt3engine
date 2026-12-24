@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use crate::formats::{V9701, V9901};
 use crate::map::{scenario_payload, GmpMap};
 
 /// A date in the game's 28-day-month calendar.
@@ -73,7 +74,10 @@ fn decode_date(bytes: &[u8]) -> Option<Date> {
 /// Reads the calendar from a supported tagged map or save image.
 /// The frame, packed dates and stored counter must agree.
 pub fn read(bytes: &[u8]) -> Option<Calendar> {
-    if !matches!(GmpMap::peek_version(bytes), Some(9609 | 9610 | 9701)) {
+    if !matches!(
+        GmpMap::peek_version(bytes),
+        Some(9609 | 9610 | V9701 | V9901)
+    ) {
         return None;
     }
     let payload = scenario_payload(bytes)?;

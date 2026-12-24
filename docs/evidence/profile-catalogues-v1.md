@@ -96,11 +96,19 @@ root and is not read.
 ## What a map offers
 
 - **An industry** is offered if the scenario's list has it (`0x00434ea0`,
-  asked for each type at `0x00412c10`); a building that is none, always. Both
-  executables agree. **No shipped map lists one of the added industries**, so on those maps
-  the full patch changes what the old works take, and towns may build the two
-  added municipal types, *Construction Firm* and *Hospital*. *Texas Tea* offers
-  32 industries under every profile.
+  asked for each type at `0x00412c10`). **No shipped map lists one of the added
+  industries**, so on those maps the full patch changes what the old works
+  take, and towns may build the two added municipal types, *Construction Firm*
+  and *Hospital*. *Texas Tea* offers 32 industries under every profile.
+- **Correction (2026-12-24, #454).** This page said that a building that is no
+  industry is offered always, and that both executables agree. That holds for
+  1.05 alone. At `0x00412c10` 1.05 asks the list only for an industry that is no
+  port or warehouse; 1.06 asks it for every type, and fills the list for older
+  files (`0x00437737`). Where a new game draws its towns both ask it for
+  industries only (`0x00423b66`), so nothing this engine does changes. What the
+  other entries permit is
+  [#455](https://github.com/diegoami/rt3engine/issues/455)'s; the patch's
+  changelog speaks of ports, warehouses and other buildings a player may build.
 - **A locomotive** is offered if the map's list has its title, or if the map
   allows its whole region (`0x00461e00`). So added ones do appear: *Germantown*
   allows 32 types under vanilla and 42 with the full patch, *Ireland* 38 and

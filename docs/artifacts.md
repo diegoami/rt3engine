@@ -49,9 +49,9 @@ program by `tools/oracle/save_start.sh`
 `<name>.json` holding its digest and how it was made:
 `saves/rt3c-bi-1829-105.gms` (`RT3_CONTROL_SAVE_105`, vanilla-105),
 `saves/rt3c-bi-1829-106.gms` (community-106) and
-`saves/rt3c-bi-1829-106-full.gms` (community-106-full). The reader takes a
-9701 save only, so the two community starts have no variable until
-something reads them. `saves/rt3c-bi-1829-03.gms` is a hand-driven
+`saves/rt3c-bi-1829-106-full.gms` (community-106-full). `rt3ctl save inspect` lists the
+two community starts (`RT3_CONTROL_SAVE_106`, `RT3_CONTROL_SAVE_106_FULL`,
+version 9901, #454); no game is started from them. `saves/rt3c-bi-1829-03.gms` is a hand-driven
 vanilla-105 start of the same day, kept for comparison only.
 
 The pinned public reference is `https://github.com/diegoami/OpenRT3.git` at

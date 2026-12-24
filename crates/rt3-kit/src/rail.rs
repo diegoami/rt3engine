@@ -357,6 +357,13 @@ pub struct SavedVehicle<'a> {
     pub stored_type_slot: u32,
 }
 
+/// The key of the type a car, a tender or a locomotive is of, up to its NUL.
+pub fn vehicle_id(car: &SparseBlobRecord) -> Option<&[u8]> {
+    let key = car.data.get(0x36a..0x388)?;
+    let nul = key.iter().position(|&byte| byte == 0)?;
+    (nul != 0).then(|| &key[..nul])
+}
+
 /// Reads the vehicle chain for each train in active record order.
 ///
 /// Checks the endpoints and both links of each referenced vehicle. Missing
