@@ -258,8 +258,8 @@ usable on a root the resolver refuses, since they are how one finds out why.
 
 | Format | Now | Plan |
 | --- | --- | --- |
-| Session checkpoint (`rt3ctl-session-checkpoint`) | 1 | **2** when it carries an identity. A 1 is a legacy vanilla game and stays readable. An older program then says the version is unknown, not that the file is damaged |
-| Session log (`rt3ctl-session-log`) | 1 | **2** with the identity in its header; 1 only beside a checkpoint 1 |
+| Session checkpoint (`rt3ctl-session-checkpoint`) | 1, and 2 | **2** when it carries an identity (done, #456). A 1 is a legacy vanilla game and stays readable. An older program then says the version is unknown, not that the file is damaged |
+| Session log (`rt3ctl-session-log`) | 1, and 2 | **2** with the identity in its header; 1 only beside a checkpoint 1 |
 | Session state (`SESSION_VERSION`) | 5 | unchanged: the identity stands beside the digest, not in it, so no 1.05 digest moves |
 | A game's facts (`rules`, `freight`, … in `boot`) | per feature | unchanged for 1.05; the rules revision is separate from them |
 | Order pair (`ORDER_STATE_VERSION`) | 1 | unchanged unless CP5 finds it depends on content |
@@ -269,8 +269,14 @@ usable on a root the resolver refuses, since they are how one finds out why.
 
 ### Migration
 
+Built by [#456](https://github.com/diegoami/rt3engine/issues/456), as
+[session-identity-v1.md](evidence/session-identity-v1.md) records. **Until
+[#457](https://github.com/diegoami/rt3engine/issues/457) a run that names no
+profile writes version 1**, and no command can name one.
+
 - **A checkpoint with no identity is a vanilla game.** It is read under the
-  1.05 contract with its present checks, and never offered to a 1.06 run.
+  1.05 contract with its present checks, and never offered to a 1.06 run. It
+  does not prove what installation it was made on.
 - **A checkpoint with an identity** is opened only by a run of its profile,
   rules and fingerprint. A mismatch names both sides and how to open it, and
   changes no file. Another root with equal content is fine.

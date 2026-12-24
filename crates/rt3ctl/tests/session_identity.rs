@@ -172,9 +172,8 @@ fn refused(pair: &Pair, home: &Path, choice: &Choice, action: &[&str]) -> String
     for entry in fs::read_dir(dir).expect("a folder") {
         let name = entry.expect("a file").file_name();
         let name = name.to_string_lossy();
-        let known = ["session.json", "orders.jsonl"];
-        assert!(known.iter().any(|file| name.contains(file)), "{name}");
-        assert!(!name.ends_with(".tmp"), "{name}");
+        let pair = ["session.json", "orders.jsonl"].contains(&&*name);
+        assert!(pair || name.ends_with(".lock"), "{name}");
     }
     let message = refusal.to_string();
     if message.starts_with("ProfileMismatch") {
@@ -324,6 +323,47 @@ fn every_command_keeps_the_version_and_the_profile() {
     }
     if let (Some(named), Some(core)) = (of(Some(VANILLA)), of(Some(CORE))) {
         assert_eq!(named, core);
+    }
+}
+
+/// A map with the freight of its installation, where the full patch's data
+/// makes another game: kept, opened and played on, it is the one played on
+/// without a stop.
+#[test]
+fn a_game_with_freight_resumes_on_each_installation() {
+    let mut ends = Vec::new();
+    for (profile, home) in owned() {
+        let choice = Choice::of(profile);
+        let temp = Temp::new();
+        let pair = Pair::at(&temp.0);
+        let start = ["init", "--map", "Germantown", "--months", "3", "--costs"];
+        done(&pair, &home, &choice, &start);
+        let open = || {
+            let (checkpoint, log) = (pair.checkpoint.clone(), pair.log.clone());
+            SessionStore::open_as(checkpoint, log, Some(home.clone()), choice.clone())
+                .unwrap_or_else(|refusal| panic!("{refusal}"))
+        };
+        let mut whole = open().session;
+        whole.step_ticks(45);
+        done(&pair, &home, &choice, &["step", "--ticks", "20"]);
+        done(&pair, &home, &choice, &["step", "--ticks", "25"]);
+        assert_eq!(
+            open().session.state_digest(),
+            whole.state_digest(),
+            "{profile}"
+        );
+        ends.push((profile, whole.state_digest()));
+    }
+    let of = |profile| {
+        ends.iter()
+            .find(|(one, _)| *one == profile)
+            .map(|(_, end)| end)
+    };
+    if let (Some(vanilla), Some(core)) = (of(VANILLA), of(CORE)) {
+        assert_eq!(vanilla, core);
+    }
+    if let (Some(core), Some(full)) = (of(CORE), of(FULL)) {
+        assert_ne!(core, full);
     }
 }
 
