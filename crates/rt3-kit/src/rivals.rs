@@ -14,6 +14,16 @@ const RETIRING_AT: usize = 0x4a9b;
 const TRAINS_AT: usize = 0x4aa3;
 const WINDING_UP_AT: usize = 0x4ac7;
 const FOUNDING_AT: usize = 0x4ad3;
+/// What keeps a rival from laying track: no more trains (above), no track, no stations
+/// (`0x004019e0`). What says that a player founds one company and no second
+/// (`0x004073a0`), and what keeps a rival from buying industry (`0x004019e0`, `0x004014b0`).
+const TRACK_AT: usize = 0x4aa7;
+const STATIONS_AT: usize = 0x4ab3;
+const ONE_COMPANY_AT: usize = 0x4ad7;
+const BUILDING_WORKS_AT: usize = 0x4abf;
+const BUYING_WORKS_AT: usize = 0x4ac3;
+/// How far rivals extend their railways: 0 furthest, 2 least (`0x00406050`).
+const REACH_AT: usize = 0x4c78;
 
 /// What a map bars rivals from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -25,6 +35,19 @@ pub struct Bars {
     pub winding_up: bool,
     /// Nobody but the player founds a company.
     pub founding: bool,
+}
+
+/// What a map says of the companies rivals found and of what they build.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Building {
+    /// They lay no track.
+    pub barred: bool,
+    /// Whoever founded a company founds no second one.
+    pub one_company: bool,
+    /// They buy no industry.
+    pub works_barred: bool,
+    /// How far they extend their railways: 0 furthest, 2 least.
+    pub reach: u8,
 }
 
 /// A company that is not the player's.
@@ -59,6 +82,7 @@ pub struct Rivals {
     pub companies: Vec<Company>,
     pub players: Vec<Rival>,
     pub bars: Bars,
+    pub building: Building,
 }
 
 /// Reads who else is on a map. `None` for another version or records that do not read.
@@ -120,12 +144,18 @@ pub fn read(bytes: &[u8]) -> Option<Rivals> {
             winding_up: barred(WINDING_UP_AT)?,
             founding: barred(FOUNDING_AT)?,
         },
+        building: Building {
+            barred: barred(TRAINS_AT)? || barred(TRACK_AT)? || barred(STATIONS_AT)?,
+            one_company: barred(ONE_COMPANY_AT)?,
+            works_barred: barred(BUILDING_WORKS_AT)? || barred(BUYING_WORKS_AT)?,
+            reach: *object.get(REACH_AT)?,
+        },
     })
 }
 
-/// Whether a new game of a map has other companies.
+/// Whether a new game of a map has other companies, or players who could found one.
 pub fn are_there(bytes: &[u8]) -> bool {
-    read(bytes).is_some_and(|rivals| !rivals.companies.is_empty())
+    read(bytes).is_some_and(|rivals| !rivals.companies.is_empty() || !rivals.players.is_empty())
 }
 
 #[cfg(test)]
@@ -171,5 +201,15 @@ mod tests {
         assert!(!coast.bars.winding_up && !coast.bars.founding);
         // Only one map keeps rivals from buying trains and can be begun at all.
         assert!(read("War Effort.gmp").bars.trains);
+        // What it says of building: *Britain* lets each chairman found one company, and none
+        // of the first three keeps anybody from laying track.
+        let building = |name: &str| read(name).building;
+        let britain = building("Britain.gmp");
+        assert!(britain.one_company && !britain.barred && !britain.works_barred);
+        assert_eq!(britain.reach, 1);
+        assert!(!building("Third Republic.gmp").barred);
+        assert_eq!(building("Germany.gmp").reach, 2);
+        assert!(building("War Effort.gmp").barred);
+        assert_eq!(read("Britain.gmp").players.len(), 2);
     }
 }

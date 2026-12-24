@@ -14,7 +14,7 @@ use crate::track::{Pieces, Stretch, TrackWorld};
 /// The version of the rule that limits track a new game of a map that has it starts with.
 pub const TRACK_LIMIT_VERSION: u32 = 1;
 /// What a company may lay when it is founded where track is limited (`0x00428420`).
-const AT_THE_FOUNDING: usize = 50;
+pub(super) const AT_THE_FOUNDING: usize = 50;
 
 /// A piece that gets a second track, with the path it is on.
 type OnPath = (usize, crate::track::Second);
@@ -69,6 +69,18 @@ pub struct Doubled {
     pub miles: [usize; 2],
 }
 
+/// Sets or raises the pieces a company may still lay, where that is limited.
+pub(super) fn change_left(left: &mut Option<usize>, value: i32, operation: Operation) {
+    if let Some(left) = left {
+        let before = match operation {
+            Operation::Add => i64::try_from(*left).unwrap_or(i64::MAX),
+            _ => 0,
+        };
+        let sum = before.saturating_add(i64::from(value)).max(0);
+        *left = usize::try_from(sum).unwrap_or(usize::MAX);
+    }
+}
+
 impl Session {
     /// Lets a scenario limit how much track is laid, a boot input: on a map start, before
     /// any order, or `None`. What is left follows from its events.
@@ -99,14 +111,7 @@ impl Session {
 
     /// An event sets or raises what is left (`0x00431b20`, effect 16).
     pub(super) fn change_track_left(&mut self, value: i32, operation: Operation) {
-        if let Some(left) = &mut self.track_left {
-            let before = match operation {
-                Operation::Add => i64::try_from(*left).unwrap_or(i64::MAX),
-                _ => 0,
-            };
-            let sum = before.saturating_add(i64::from(value)).max(0);
-            *left = usize::try_from(sum).unwrap_or(usize::MAX);
-        }
+        change_left(&mut self.track_left, value, operation);
     }
 
     /// Takes what an order laid from what is left, and gives back what it took away

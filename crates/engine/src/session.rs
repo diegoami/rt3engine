@@ -46,6 +46,7 @@ use crate::track::{
 };
 use crate::world::World;
 
+mod builders;
 mod double;
 mod events;
 mod fleet;
@@ -55,6 +56,7 @@ mod pull;
 mod rivals;
 mod standing;
 mod takedown;
+mod ways;
 
 pub use double::{DoubleRefusal, Doubled, TRACK_LIMIT_VERSION};
 pub use events::{Asked, ChoiceRefusal, Said, Voice};
@@ -64,6 +66,7 @@ pub use pull::{Mishap, Pace};
 pub use rivals::{CompanyNews, RivalView};
 pub use standing::{others_track, OthersTrack};
 pub use takedown::{Fate, TakeDown, TakeDownRefusal, TakenDown, Worth, A_BUILDING, A_PIECE};
+pub use ways::NoWay;
 
 use crate::laying::Laying;
 use crate::standing::Railways;
@@ -3184,7 +3187,12 @@ impl Session {
             .points
             .iter()
             .enumerate()
-            .map(|(index, point)| (index, (point[0] - target[0]).hypot(point[1] - target[1])))
+            .map(|(index, point)| {
+                (
+                    index,
+                    crate::exact::hypot(point[0] - target[0], point[1] - target[1]),
+                )
+            })
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .ok_or_else(|| "the path has no points".to_string())?;
         self.place_saved_train(SavedPlacement {
@@ -3226,7 +3234,7 @@ impl Session {
                 (
                     index,
                     fraction,
-                    (tx - fraction * dx).hypot(tz - fraction * dz),
+                    crate::exact::hypot(tx - fraction * dx, tz - fraction * dz),
                 )
             })
             .min_by(|a, b| a.2.total_cmp(&b.2))
@@ -3429,26 +3437,7 @@ impl Session {
                     SessionOrder::LayTrack { laying, .. } => laying,
                     _ => Laying::default(),
                 };
-                let world = self.track_world_for(laying);
-                let checked = self.network.check_order(path, &world);
-                checked.map_err(Refusal::Track)?;
-                let how = Laid::of(&path.points, &world);
-                let paid = self.track_cost_for(&path.points, laying);
-                self.network.record_laid(path, how);
-                self.player.cash -= paid;
-                self.trains_run_on();
-                // Building clears the schedule (orders-v1.md): the current
-                // trip ends and no other starts until one is assigned. The
-                // build keeps what it cleared, for `RemoveLastBuild`. The
-                // trains of a game with several run on instead.
-                let aboard = self.set_goods_aside();
-                self.cleared.push(ClearedRoute {
-                    paid,
-                    route: self.player_route.take(),
-                    train: self.player_train.take(),
-                    stops: self.player_stops.take(),
-                    aboard,
-                });
+                self.lay_path(path, laying).map_err(Refusal::Track)?;
             }
             SessionOrder::AssignSchedule {
                 train,
@@ -3546,11 +3535,8 @@ impl Session {
                 self.pay_for_station(id);
             }
             SessionOrder::BuildTracksideStation { at, heading } => {
-                self.check_trackside_station(at, heading)
+                self.build_trackside(at, heading)
                     .map_err(Refusal::Station)?;
-                let id = self.build_station(at, heading);
-                self.network.record_station(id, at, heading);
-                self.pay_for_station(id);
             }
             SessionOrder::BuyAccess { territory } => {
                 // Cash alone pays for it: it is no asset, and no cost of the
@@ -3641,6 +3627,39 @@ impl Session {
         }
         self.count_what_is_laid(laid);
         self.log(order, places);
+        Ok(())
+    }
+
+    /// Lays a path that the rules of track allow, and pays for it.
+    fn lay_path(&mut self, path: &BuildTrackPath, laying: Laying) -> Result<(), TrackRefusal> {
+        let world = self.track_world_for(laying);
+        self.network.check_order(path, &world)?;
+        let how = Laid::of(&path.points, &world);
+        let paid = self.track_cost_for(&path.points, laying);
+        self.network.record_laid(path, how);
+        self.player.cash -= paid;
+        self.trains_run_on();
+        // Building clears the schedule (orders-v1.md): the current
+        // trip ends and no other starts until one is assigned. The
+        // build keeps what it cleared, for `RemoveLastBuild`. The
+        // trains of a game with several run on instead.
+        let aboard = self.set_goods_aside();
+        self.cleared.push(ClearedRoute {
+            paid,
+            route: self.player_route.take(),
+            train: self.player_train.take(),
+            stops: self.player_stops.take(),
+            aboard,
+        });
+        Ok(())
+    }
+
+    /// Builds a station with its own track where one may stand, and pays for it.
+    fn build_trackside(&mut self, at: WorldPoint, heading: f64) -> Result<(), StationRefusal> {
+        self.check_trackside_station(at, heading)?;
+        let id = self.build_station(at, heading);
+        self.network.record_station(id, at, heading);
+        self.pay_for_station(id);
         Ok(())
     }
 
@@ -3739,6 +3758,7 @@ impl Session {
         self.step_fleet();
         self.take_profits();
         self.step_rivals();
+        self.step_builders();
         // Four weeks to a month, as the original's. A period's end is judged
         // by the date that ends, its beginning by the next one.
         let of_month = self.tick % u64::from(self.rules.ticks_per_month);

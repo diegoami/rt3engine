@@ -4,7 +4,7 @@
 to 10b-4 of the [capability matrix](../scenario-capability-matrix.md). Implemented as
 `rt3play::player`; the command is the example `play_scenarios`.
 
-**Current: [*The present version*](#the-present-version-other-companies-do-business)** (#429), which changes two scenarios; for all others [*Second tracks, and a map's limit to track*](#second-tracks-and-a-maps-limit-to-track) (#427) still holds. Everything else is history, kept as it was written: *Idle track is given up* is the version before it (#425), *The railway a map starts with* the one before that (#420), *Pull, slopes, breakdowns and fuel* the one before that (#413), *Speeds, miles of track and joined territories* the one before that (#411), *Bonds, shares and the player's own money* the one before that (#403), *Passengers, mail and
+**Current: [*The present version*](#the-present-version-rivals-build)** (#431), which changes 20 scenarios; the other 12 come out as in [*Second tracks, and a map's limit to track*](#second-tracks-and-a-maps-limit-to-track) (#427), and *Japan Trembles* as in [*Other companies do business*](#other-companies-do-business) (#429). Everything else is history, kept as it was written: *Other companies do business* is the version before it, *Idle track is given up* is the version before it (#425), *The railway a map starts with* the one before that (#420), *Pull, slopes, breakdowns and fuel* the one before that (#413), *Speeds, miles of track and joined territories* the one before that (#411), *Bonds, shares and the player's own money* the one before that (#403), *Passengers, mail and
 troops* the one before that (#399), *News, choices and what events do* the one before that
 (#397), *Industry and the original's prices* the one before that (#393 and #394 together), *With the original's prices* and *With
 industry* have each change alone, and the rest is of the version before both (#387).
@@ -14,9 +14,54 @@ game was run. They show that a medal *can* be reached in this version, not that 
 hard as in the original. All money is that of a game with costs, on the engine's one level
 ([costs-v1.md](costs-v1.md)).
 
-## The present version: other companies do business
+## The present version: rivals build
 
-2026-12-24 · [#429](https://github.com/diegoami/rt3engine/issues/429). The companies a map starts with run their trains and take goods from the places they serve
+2026-12-24 · [#431](https://github.com/diegoami/rt3engine/issues/431). Chairmen found companies, and all companies lay lines ([rivals-building-v1.md](rivals-building-v1.md)). They take goods, passengers and mail from the towns the player would
+serve, and their track is in the way. **The player's rules are as they were**: it knows nothing of the others but whose track it may not join, and it was not changed after a play.
+
+All 32 offered scenarios were played with seeds 7, 8 and 9. **Twelve came out to the dollar as before**: nobody else comes on eleven of them, and the other company of *Japan Trembles* builds nothing. The other 20:
+
+| Scenario | Seed 7 | Seed 8 | Seed 9 |
+| --- | --- | --- | --- |
+| *Britain* | silver 1865<br>$170.4M to $165.3M | silver 1865<br>$217.3M to $162.7M | silver 1865<br>$201.0M to $183.4M |
+| *British Isles* | gold 1845, now gold 1846<br>$52.3M to $53.1M | gold 1843<br>$63.8M to $49.9M | gold 1844<br>$48.2M to $48.7M |
+| *Chicago to New York* | silver 1930, now **gold 1930**<br>$162.2M to $111.7M | gold 1924, now **silver 1930**<br>$100.4M to $90.6M | gold 1926, now **silver 1930**<br>$99.4M to $131.2M |
+| *Coast to Coast* | gold 1904<br>$59.7M to $50.3M | gold 1903<br>$56.6M to $54.5M | gold 1904, now gold 1903<br>$61.6M to $54.5M |
+| *East Coast, USA* | gold 1839<br>$57.8M to $56.6M | gold 1839<br>$65.2M to $64.0M | gold 1839<br>$59.6M to $59.6M |
+| *East of Mississippi* | silver 2015, now **bronze 2015**<br>$101.7M to $6.0M | silver 2015<br>$153.8M to $61.6M | silver 2015<br>$87.9M to $140.4M |
+| *Eastern China* | gold 1976, now **lost 1984**<br>$47.7M to -$272.2M | bronze 1983, now **lost 1984**<br>-$179.6M to -$366.5M | gold 1976, now gold 1978<br>-$39.3M to -$17.6M |
+| *Germantown* | silver 1880<br>$152.0M to $158.5M | silver 1880<br>$157.6M to $138.6M | silver 1880<br>$202.1M to $184.9M |
+| *Germany* | gold 1900, now gold 1899<br>$375.8M to $315.4M | gold 1886, now **silver 1902**<br>$65.9M to $542.1M | gold 1900, now **silver 1902**<br>$476.7M to $541.8M |
+| *Ireland* | gold 1890<br>$121.9M to $159.5M | gold 1890<br>$184.8M to $123.9M | gold 1890<br>$139.4M to $125.4M |
+| *Louisiana* | gold 1892, now gold 1894<br>$90.3M to $83.4M | gold 1892, now gold 1894<br>$95.3M to $90.2M | gold 1891, now gold 1900<br>$83.0M to $63.6M |
+| *Mississippi Valley* | gold 1916, now **lost 1926**<br>$34.9M to $3.8M | gold 1915, now gold 1914<br>$59.0M to $49.0M | gold 1916, now **bronze 1925**<br>$49.8M to $23.0M |
+| *New Beginnings* | lost 2022<br>$4.7M to $1.8M | lost 2022<br>$5.7M to $3.1M | lost 2022<br>$2.2M to $5.1M |
+| *Orient Express* | lost 1914<br>$1.8M to $3.2M | lost 1914<br>$18.6M to $6.4M | lost 1914<br>$26.7M to $18.4M |
+| *Poland* | lost 2019<br>-$10.0M to -$8.2M | lost 2019<br>-$13.2M to -$12.1M | lost 2019<br>-$10.0M to -$10.9M |
+| *Russia* | gold 1873, now gold 1874<br>$132.9M to $97.7M | gold 1875<br>$145.8M to $124.9M | gold 1876, now gold 1874<br>$122.4M to $100.2M |
+| *South East USA* | gold 1843, now gold 1842<br>$48.8M to $45.5M | gold 1842, now gold 1844<br>$39.5M to $47.9M | gold 1842<br>$40.4M to $42.8M |
+| *Tex-Mex* | bronze 2018<br>$24.0M to $35.6M | bronze 2018<br>$51.5M to $35.9M | bronze 2018<br>$20.4M to $20.2M |
+| *Texas Tea* | lost 1919<br>$35.5M to $28.6M | gold 1916, now **lost 1919**<br>$61.3M to $49.8M | lost 1919<br>$29.4M to $36.3M |
+| *Third Republic* | silver 1896, now **gold 1882**<br>$166.5M to $50.3M | silver 1896, now **gold 1879**<br>$197.4M to $45.8M | silver 1896, now **gold 1881**<br>$203.3M to $50.1M |
+
+- **Four of the 60 plays win a better medal and ten a worse.** Better: *Third Republic* with all three seeds, and *Chicago to New York* with seed 7.
+- ***Third Republic* wins the gold that could not be judged before**, with all three seeds: it asks for the highest fortune of all players, which the player's is as soon as the company is worth $25M.
+- ***Britain* and *Germantown* stay at silver.** Their gold asks for no other company left, and nobody can buy one.
+- **Why the rest is mostly worse:** the goods are shared. *Mississippi Valley* has room for seven others. With seed 7 the player had borrowed $9.5M by 1907 for 24 stations whose trains then brought $3.4M a year where they had brought $4.3M; interest and upkeep took it all until the company sank. In
+  *Eastern China* it lives through the slump of 1960 with 80 stations and half the loads it had before, and never recovers: the same slow decline into debt that [seed 8 had before](#second-tracks-and-a-maps-limit-to-track). *Texas Tea* with seed 8 ends 1918 with $11.7M of the $15M in cash it needs, as with the other seeds.
+- A railway of others is no loss for every play: *Chicago to New York* wins gold with seed 7 where it won silver, and silver with the other two where it won gold. Why was not traced, nor for *Germany* and *East of Mississippi*.
+- Medals with seed 7: 16 gold, 3 silver and 3 bronze of 32, and 10 lost. Before: 16 gold, 6 silver, 2 bronze and 8 lost.
+
+A play took 5 to 117 s, four at a time.
+All years are in [scenario-plays-rivals-building-v1.csv](scenario-plays-rivals-building-v1.csv).
+
+```sh
+cargo run --release -p rt3play --example play_scenarios -- --seed 7,8,9 --csv
+```
+
+## Other companies do business
+
+**This was the current section until #431.** 2026-12-24 · [#429](https://github.com/diegoami/rt3engine/issues/429). The companies a map starts with run their trains and take goods from the places they serve
 ([rivals-v1.md](rivals-v1.md)). The player's rules are as they were: it knows nothing of the others.
 
 All 32 offered scenarios were played with seed 7. **Thirty came out to the dollar as before.** The two where another company has a railway moved, and were played with seeds 8 and 9 too.

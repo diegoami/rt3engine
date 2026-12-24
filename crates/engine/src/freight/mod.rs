@@ -511,6 +511,45 @@ impl Freight {
         self.flow[cargo].used += (-change).max(0.0);
     }
 
+    /// What the buildings within `reach` terrain cells of each place make and use in a year,
+    /// roughly: a factory at the rate it keeps to at least, and an eighth of a load for the
+    /// size of each building (`0x00420d40`, which counts what a town made and used).
+    pub fn loads_about(&self, places: &[[f64; 2]], reach: f64) -> Vec<f64> {
+        const FOR_ITS_SIZE: f64 = 0.12;
+        const AT_LEAST: f64 = 0.35;
+        let mut sums = vec![0.0; places.len()];
+        for (works, placed) in self.works.iter().zip(&self.map.buildings) {
+            let mut near = places.iter().enumerate().filter(|(_, at)| {
+                let [x, z] = [at[0] - placed.x, at[1] - placed.z];
+                x * x + z * z <= reach * reach
+            });
+            let Some(first) = near.next().map(|(index, _)| index) else {
+                continue;
+            };
+            let kind = &self.map.kinds[works.kind];
+            let mut loads = 0.0;
+            let mut runs_on_goods = false;
+            for recipe in kind.recipes.iter().filter(|recipe| self.applies(recipe)) {
+                let used: f64 = recipe.inputs.iter().map(|(_, loads)| *loads).sum();
+                match recipe.output {
+                    Some((_, made)) if recipe.inputs.is_empty() => loads += made,
+                    Some(_) => runs_on_goods = true,
+                    None => loads += used,
+                }
+            }
+            if runs_on_goods {
+                loads += kind.capacity * AT_LEAST;
+            }
+            let size = f64::from(works.size);
+            let worth = size * (FOR_ITS_SIZE + loads * if works.upgraded { 2.0 } else { 1.0 });
+            sums[first] += worth;
+            for (index, _) in near {
+                sums[index] += worth;
+            }
+        }
+        sums
+    }
+
     pub fn flow(&self, cargo: usize) -> Flow {
         let (plane, lane) = self.place[cargo];
         Flow {

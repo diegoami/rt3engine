@@ -90,6 +90,17 @@ pub struct Line {
     /// What was paid for each of `pieces`, as far as the map says; nothing for the second
     /// half of one.
     paid: Vec<f64>,
+    /// Two corners of the box round its points.
+    corners: [WorldPoint; 2],
+}
+
+/// Two corners of the box round some points.
+fn corners(points: &[WorldPoint]) -> [WorldPoint; 2] {
+    let axis = |axis: usize| points.iter().map(move |at| at[axis]);
+    [
+        [0, 1].map(|side| axis(side).fold(f64::INFINITY, f64::min)),
+        [0, 1].map(|side| axis(side).fold(f64::NEG_INFINITY, f64::max)),
+    ]
 }
 
 impl Line {
@@ -112,7 +123,8 @@ impl Line {
         let grows = along.windows(2).all(|pair| pair[1] > pair[0]);
         let whole = pieces.iter().map(|piece| f64::from(u8::from(piece.begins)));
         let paid = whole.collect();
-        (finite && fits && grows).then_some(Line {
+        (finite && fits && grows).then(|| Line {
+            corners: corners(&points),
             paid,
             points,
             heights,
@@ -133,6 +145,12 @@ impl Line {
 
     pub fn points(&self) -> &[WorldPoint] {
         &self.points
+    }
+
+    /// Whether it lies clearly further than `reach` from all of some points and from what
+    /// is between them.
+    pub(crate) fn is_far_from(&self, points: &[WorldPoint], reach: f64) -> bool {
+        crate::track::far_apart(&self.corners, points, reach)
     }
 
     /// Where its whole pieces begin along the line, in turn.
@@ -164,6 +182,7 @@ impl Line {
         let points = self.points[first..=last].to_vec();
         Line {
             along: crate::bridge::vertex_distances(&points),
+            corners: corners(&points),
             points,
             heights: self.heights[first..=last].to_vec(),
             pieces: self.pieces[first..last].to_vec(),

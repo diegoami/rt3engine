@@ -307,7 +307,7 @@ pub(crate) fn check_site(
     if network.crossed_on_the_surface(across).is_some() {
         return Err(in_the_way("track"));
     }
-    if let Some(owner) = crate::track::crossed_owner(world, across) {
+    if let Some(owner) = crate::track::crossed_owner(world, &polygon, across) {
         return Err(in_the_way(&format!("the track of {owner}")));
     }
     Ok(())

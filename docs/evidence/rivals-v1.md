@@ -1,5 +1,8 @@
 # The companies a map starts with do business (v1)
 
+**A later step:** since [#431](https://github.com/diegoami/rt3engine/issues/431) chairmen found companies and all of them lay lines, in games with `boot.rivals: 2`: [rivals-building-v1.md](rivals-building-v1.md). What this record says of
+a company's month, its trains, its money and its end holds for those too. Its engine is that of `boot.rivals: 1`, whose games play on as they were; what changed since is marked *(#431)*.
+
 2026-12-24 · [#429](https://github.com/diegoami/rt3engine/issues/429). Implemented as `rt3_kit::rivals` (what the map says of
 them), `rt3_kit::companies` (`rival.rs`: what they do with their money), `engine::rivals` (what they decide about trains) and
 `engine::session` (`rivals.rs`: how they run beside the player).
@@ -24,7 +27,7 @@ owns on the map ([standing-railways-v1.md](standing-railways-v1.md)); dates: inf
 | *War Effort*, not offered | USRA Depot Yards, 3 trains and no track | nothing |
 
 *Dutchlantis*, *Germany*, *South East USA* and *War Effort* also list companies that were wound up before the start. **On most other maps a
-rival is only a chairman without a company**, who founds one later. No version of this engine founds one yet.
+rival is only a chairman without a company**, who founds one later, as they do here since #431.
 
 ## What the original does
 
@@ -75,8 +78,8 @@ this year and the last, and the price of a share, and a button that goes to its 
 | What is asked | Now |
 | --- | --- |
 | Number of companies; *highest of all companies* | judged where every company is known: where no chairman without one could still found one. That is *Southern Pacific*, whose medals all ask for the highest book value |
-| Number of companies: *Britain* and *Germantown*, gold | **still not judged.** Chairmen there have over $80,000 and would found companies, which waits for the next step |
-| Highest net worth of all players: *Third Republic*, gold | **still not judged**, for the same reason |
+| Number of companies: *Britain* and *Germantown*, gold | **not judged** in this step: chairmen there have over $80,000 and would found companies. Judged since *(#431)* |
+| Highest net worth of all players: *Third Republic*, gold | the same |
 | Loads, connections and track that count all companies | count the rivals' too |
 
 *Southern Pacific* can be judged and is still not offered: its silver and gold need track that is joined to other companies', which takes a merger.
@@ -87,7 +90,7 @@ this year and the last, and the price of a share, and a button that goes to its 
 - Rivals run on their own track and use their own stations alone.
 - Rivals are paid as the player is, without the factor of the easy level.
 - The running year begins with no income and no cost, as the player's does.
-- A chairman without a company keeps what they have, and nobody but its chairman holds a company's shares in name.
+- A chairman without a company keeps what they have (with interest, *(#431)*), and nobody but its chairman holds a company's shares in name.
 - A town's age counts from the first station of anyone.
 - What is left of a company that ended serves nobody.
 - A sandbox has no rivals: the maps' other companies stand idle there, as in all older games.
@@ -95,7 +98,7 @@ this year and the last, and the price of a share, and a button that goes to its 
 
 ## Not built
 
-- **New lines** by rivals and lines extended, **companies founded** on the way, a second track, and industry bought by a rival.
+- **A second track and industry** bought by a rival. New lines and companies founded on the way came with #431.
 - **Buying other companies' shares, and merging.** It takes a player's purse with shares of several companies; orders and a page for each company's shares; the vote of the
   holders (over half) and a wait of 12 months after a refusal; and joining two railways in one, where the engine holds that what stood at the start comes first in the network. Then the track of a
   company that ended can be bought too.
@@ -117,7 +120,7 @@ With a player that does nothing (`rivals_alone`, seed 7). It shows that they liv
 **Times**, release build. A month of an idle player's game, before and now, by 80 months stepped from the command line: *East Coast, USA* about 2.5 and 3.8 ms, *Southern Pacific* with its five companies
 about 11 and 19 ms. The slowest single tick there was 18 ms, in the first year. Opening a game takes 0.02 s more, 0.13 s in *Southern Pacific*.
 
-What the scripted player reached beside them is in [scenario-plays-v1.md](scenario-plays-v1.md#the-present-version-other-companies-do-business).
+What the scripted player reached beside them is in [scenario-plays-v1.md](scenario-plays-v1.md#other-companies-do-business).
 
 ## In the real program
 

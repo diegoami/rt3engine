@@ -91,13 +91,13 @@ pub const OFFERS: [Offer; 33] = [
     offer("Rhodes Unfinished", "", WON_GOLD),
     offer("Louisiana", "", WON_GOLD),
     offer("Crossing the Alps", "", WON_GOLD),
-    offer("Eastern China", "", WON_GOLD),
+    offer("Eastern China", "", None),
     offer("Ireland", "", WON_GOLD),
     offer("Argentina Opens Up", "", WON_GOLD),
     offer("Spanish Mainline", "", WON_GOLD),
     offer("Dutchlantis", "", WON_BRONZE),
     offer("Coast to Coast", "", WON_GOLD),
-    offer("Chicago to New York", "", WON_SILVER),
+    offer("Chicago to New York", "", WON_GOLD),
     offer("East Coast, USA", "", WON_GOLD),
     offer("Japan Trembles", "", None),
     offer("Pacific NW", "", None),
@@ -105,16 +105,16 @@ pub const OFFERS: [Offer; 33] = [
     offer("South East USA", "", WON_GOLD),
     offer("Russia", "", WON_GOLD),
     offer("Germany", "", WON_GOLD),
-    offer("East of Mississippi", "", WON_SILVER),
+    offer("East of Mississippi", "", WON_BRONZE),
     asks_for_own_money("Orient Express", GOLD, None),
     asks_for_own_money("Tex-Mex", GOLD, WON_BRONZE),
-    offer("Germantown", GOLD, WON_SILVER),
+    asks_for_others("Germantown", GOLD, WON_SILVER),
     asks_for_own_money("South East Australia", GOLD, None),
     asks_for_own_money("Texas Tea", GOLD, None),
-    offer("Third Republic", GOLD, WON_SILVER),
-    offer("Britain", GOLD, WON_SILVER),
+    asks_for_others("Third Republic", GOLD, WON_GOLD),
+    asks_for_others("Britain", GOLD, WON_SILVER),
     asks_for_own_money("British Isles", GOLD_AND_SILVER, WON_GOLD),
-    asks_for_own_money("Mississippi Valley", GOLD_AND_SILVER, WON_GOLD),
+    asks_for_own_money("Mississippi Valley", GOLD_AND_SILVER, None),
     asks_for_own_money("California Island", EVERY, None),
     asks_for_own_money("New Beginnings", EVERY, None),
     asks_for_own_money("Poland", GOLD, None),
@@ -142,6 +142,16 @@ const fn asks_for_own_money(
         in_a_sandbox,
         reached,
     }
+}
+
+/// The same of one whose best medal asks about other companies or players: a sandbox has
+/// none of those either.
+const fn asks_for_others(
+    map: &'static str,
+    in_a_sandbox: &'static str,
+    reached: Option<Medal>,
+) -> Offer {
+    asks_for_own_money(map, in_a_sandbox, reached)
 }
 
 const WON_GOLD: Option<Medal> = Some(Medal::Gold);

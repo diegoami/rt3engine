@@ -88,7 +88,7 @@ not joined; the pane lists each line with a lamp; the briefing says what each me
 takes and which cannot be won.
 
 **What still differs from the original in these scenarios:** other
-companies run what they start with since #429, lay no lines and found no company ([rivals-v1.md](rivals-v1.md)); some effects of events have nothing to act on
+companies found others and lay lines since #431 by the engine's own search for a way ([rivals-building-v1.md](rivals-building-v1.md)), and nobody can buy one; some effects of events have nothing to act on
 ([which](scenario-effects-v1.md#not-applied-and-why)).
 
 ## What can be judged

@@ -13,7 +13,7 @@ use common::*;
 use engine::money::{Bars, Opening};
 use engine::prices::{LocomotivePrice, Prices};
 use engine::rivals::Rivals;
-use engine::session::Session;
+use engine::session::{CompanyNews, Session, SessionOrder, Voice};
 use engine::standing::{Building, Cargo, Line, Piece, Railway, Railways, Service, Train};
 use rt3_kit::companies::{Finance, Founding, Line as Ledger, MONTH_MINUTES};
 use rt3_kit::rivals::{self as kit, Company, Rival};
@@ -94,6 +94,7 @@ fn game(chairman: bool, cash: f64) -> Session {
             character: 0,
         }],
         bars: kit::Bars::default(),
+        building: kit::Building::default(),
     };
     let engine = LocomotivePrice {
         name: "Planet Loco".to_string(),
@@ -390,5 +391,179 @@ fn the_companies_of_a_map_are_shown_with_its_art() {
     drop(window);
     let again = Installed::resume(&dir, WIDTH, HEIGHT).expect("it opens");
     assert_eq!(trains(&again), before);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// *Britain*, where two chairmen found companies in the first year: the paper that tells of
+/// it, the line on the map, the list of companies, the page of the new one, and
+/// what the pointer says of its track and station; and a line that is opened later is told in
+/// the corner. Saved and opened again, all of it stands.
+#[test]
+fn a_company_that_is_founded_is_told_of_and_shown() {
+    let dir = std::env::temp_dir().join(format!("rt3play-founded-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let Some(window) = Installed::open_map(&dir, "Britain", (WIDTH, HEIGHT), true) else {
+        eprintln!("RT3_HOME unset; skipping the founding of a company");
+        return;
+    };
+    // When the first is founded, and when a line is opened after that.
+    let mut ahead = window.host.session().clone();
+    let told = |session: &Session, wanted: fn(&CompanyNews) -> bool| {
+        let news = session.news().iter();
+        news.filter(|said| matches!(&said.voice, Voice::Company(news) if wanted(news)))
+            .count()
+    };
+    let founded = |news: &CompanyNews| matches!(news, CompanyNews::Founded { .. });
+    let opened = |news: &CompanyNews| matches!(news, CompanyNews::Opened { .. });
+    let until = |ahead: &mut Session, wanted: fn(&CompanyNews) -> bool| {
+        while told(ahead, wanted) == 0 {
+            if let Some(event) = ahead.asked().map(|asked| asked.event.id) {
+                let answer = SessionOrder::AnswerChoice { event, answer: 1 };
+                ahead.apply(answer).expect("an answer");
+            }
+            ahead.step();
+            assert!(ahead.tick() < 1_000, "nobody does");
+        }
+        ahead.tick()
+    };
+    let first = until(&mut ahead, founded);
+    let later = until(&mut ahead, opened);
+    drop(window);
+    let step = |ticks: u64| {
+        let made = rt3ctl::session_cmd::run(rt3ctl::session_cmd::SessionCommand {
+            checkpoint: dir.join("session.json"),
+            log: dir.join("orders.jsonl"),
+            path: std::env::var_os("RT3_HOME").map(PathBuf::from),
+            json: false,
+            action: rt3ctl::session_cmd::Action::Step { ticks },
+        });
+        let good = std::process::ExitCode::SUCCESS;
+        assert_eq!(format!("{made:?}"), format!("{good:?}"));
+    };
+    let run = |window: &mut Window, tick: u64, from_ms: u64| {
+        let mut t_ms = from_ms;
+        window.click_control(Control::Clock { paused: false }, t_ms);
+        while window.host.session().tick() < tick {
+            t_ms += 100;
+            window.poll(&pointer(None, false, 0.0, t_ms));
+            assert!(t_ms < from_ms + 60_000, "the clock stands");
+        }
+        t_ms
+    };
+    step(first - 2);
+    let mut window = Installed::resume(&dir, WIDTH, HEIGHT).expect("it opens");
+    settle(&mut window, 100);
+    assert!(window.host.session().others().is_empty());
+    let t_ms = run(&mut window, first, 200);
+    settle(&mut window, t_ms + 60);
+    dump(&mut window, "f1-founded");
+    let cards = window.host.news(false).cards;
+    let card = cards.last().expect("it is told");
+    let title = card.title.clone().expect("a headline");
+    assert!(title.ends_with(" founds a company"), "{title}");
+    let one = window.host.session().rivals()[0].name.to_string();
+    assert!(card.words.contains(&one), "{}", card.words);
+    assert!(window.chrome.news_sheet().is_some(), "it is shown at once");
+    window.read_on(t_ms + 200);
+    let mut t_ms = t_ms + 1_000;
+    window.click_control(Control::Clock { paused: true }, t_ms);
+    t_ms += 200;
+    window.click_control(LIST, t_ms);
+    settle(&mut window, t_ms + 60);
+    dump(&mut window, "f2-list");
+    let id = window.host.railway().companies[1].id.expect("another's");
+    t_ms += 200;
+    window.click_control(Control::Firm(Some(id)), t_ms);
+    settle(&mut window, t_ms + 60);
+    tidy(&window);
+    dump(&mut window, "f3-page");
+    t_ms += 200;
+    window.click_control(Control::FindCompany(id), t_ms);
+    settle(&mut window, t_ms + 60);
+    dump(&mut window, "f4-there");
+    // Its track is on the map of the routes, and the pointer knows it and its station.
+    assert!(!window.host.railway().others.is_empty());
+    let (station, name) = {
+        let session = window.host.session();
+        // The second one: over the first the pointer is on an industry too, which comes first.
+        let building = &session.others()[0].buildings[1];
+        (building.at, building.name.clone())
+    };
+    window.host.look_at(station);
+    settle(&mut window, t_ms + 100);
+    let note = said_at(&mut window, station, t_ms + 200);
+    assert_eq!(note[..2], [name, format!("Owned by {one}")]);
+    let middle = {
+        let lines = window.host.session().others()[0].lines.iter();
+        let line = lines
+            .max_by_key(|line| line.points().len())
+            .expect("a line");
+        line.points()[line.points().len() / 2]
+    };
+    window.host.look_at(middle);
+    settle(&mut window, t_ms + 400);
+    let note = said_at(&mut window, middle, t_ms + 500);
+    assert_eq!(note[0], format!("The track of {one}"), "{note:?}");
+    dump(&mut window, "f5-track");
+    // The next line is told in the corner, and the clock runs on.
+    window.host.save().expect("saved");
+    drop(window);
+    step(later - first - 2 - 40);
+    let mut window = Installed::resume(&dir, WIDTH, HEIGHT).expect("it opens");
+    let count = window.host.session().others().len();
+    let ticks = window.host.session().tick();
+    drop(window);
+    step((later - 2).saturating_sub(ticks));
+    window = Installed::resume(&dir, WIDTH, HEIGHT).expect("it opens");
+    settle(&mut window, 100);
+    let t_ms = run(&mut window, later, 200);
+    settle(&mut window, t_ms + 60);
+    dump(&mut window, "f6-opened");
+    assert!(window.host.session().others().len() >= count);
+    let cards = window.host.news(false).cards;
+    let said = &cards.last().expect("it is told").words;
+    assert!(said.contains(" opens a line from "), "{said}");
+    assert!(window.chrome.news_sheet().is_none(), "it stops nothing");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The medals that compare the player with everybody else are judged where rivals found
+/// companies (#431), and what they ask is said before the game: whole, in the briefing.
+#[test]
+fn medals_that_ask_about_the_others_are_judged_and_said() {
+    let dir = std::env::temp_dir().join(format!("rt3play-others-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    for (map, asked, hint) in [
+        ("Britain", "no other company", true),
+        ("Germantown", "no other company", true),
+        (
+            "Third Republic",
+            "the highest fortune of all players",
+            false,
+        ),
+    ] {
+        let Some(mut window) = Installed::open_map(&dir, map, (WIDTH, HEIGHT), true) else {
+            eprintln!("RT3_HOME unset; skipping the medals about others");
+            return;
+        };
+        let goal = window.host.goal().expect("a goal");
+        assert_eq!(goal.medals.len(), 3, "{map}: {goal:?}");
+        assert!(goal.medals[0].contains(asked), "{map}: {:?}", goal.medals);
+        assert_eq!(goal.unjudged.is_some(), hint, "{map}: {goal:?}");
+        assert!(window.chrome.briefing_open());
+        settle(&mut window, 60);
+        dump(&mut window, &format!("m-{map}"));
+        let state = window.host.chrome_state(true);
+        assert!(
+            window.chrome.briefing_spare(&state) >= 0,
+            "{map}: a line is cut"
+        );
+        window.click_control(Control::Start, 100);
+        window.read_on(200);
+        settle(&mut window, 300);
+        dump(&mut window, &format!("n-{map}"));
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }

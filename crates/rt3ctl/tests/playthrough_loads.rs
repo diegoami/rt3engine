@@ -373,8 +373,23 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
         let one = one.expect("coffee is asked for");
         (one.value.expect("known"), one.holds)
     };
+    let mut next = 4;
     while thirty(&game).1 != Some(true) {
         game.step(MONTH);
+        // Trains crash sooner or later: another goes to Monterrey for the last of them.
+        if game.session().trains().iter().all(|train| train.id == 3) {
+            let offers = game.session().on_sale().expect("a market");
+            game.order(SessionOrder::BuyTrain {
+                locomotive: offers[0].name.clone(),
+                cars: vec!["Boxcar".to_string(); 8],
+            });
+            game.order(SessionOrder::AssignSchedule {
+                train: next,
+                stops: vec![ids[0], ids[1]],
+                dwell_ticks: 5,
+            });
+            next += 1;
+        }
         assert!(
             game.session().month() < 30 * 12,
             "{:?}",

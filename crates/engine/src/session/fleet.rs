@@ -919,7 +919,7 @@ impl Ground {
         let mut way = vec![first];
         let mut walked = 0.0;
         for pair in line.windows(2) {
-            walked += (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]);
+            walked += crate::exact::hypot(pair[1][0] - pair[0][0], pair[1][1] - pair[0][1]);
             let Some((_, to)) = self.find(&pair[1]).filter(|found| found.0 == chain) else {
                 continue;
             };

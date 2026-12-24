@@ -157,7 +157,7 @@ orders as `NoIndustry`, and replay to their digests.
 
 - The **upgrade** for money. An owned industry therefore stays as large as it was bought.
 - Hotels, taverns, post offices and customs houses, which the same list has in the original.
-- Towns that grow and shrink, so no industry closes and none comes; rivals that buy ([rivals-v1.md](rivals-v1.md)).
+- Towns that grow and shrink, so no industry closes and none comes; rivals that buy ([what the original's do](rivals-building-v1.md#a-second-track-and-industry)).
 - Events that destroy or confiscate industries. Those that build them or change their prices came with #397.
 - The original's list of the company's industries (`RT3.lng` 1199).
 

@@ -191,7 +191,8 @@ findings, each with its producer command and method note (Ghidra address,
 oracle session, or both).
 
 What the companies do that a map starts with, which maps have them, and which of the original's rules they go by (#429):
-[rivals-v1.md](rivals-v1.md).
+[rivals-v1.md](rivals-v1.md). When a chairman founds a company and with what, where its lines run, what it can
+afford, and how the engine's rivals build beside the player (#431): [rivals-building-v1.md](rivals-building-v1.md).
 
 What a scripted player came to in every offered scenario with costs, the money by year, why
 medals were missed, and what the declared numbers do to it:

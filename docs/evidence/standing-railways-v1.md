@@ -74,11 +74,11 @@ every map where nothing stands keep their digests.
 - **Undo** never reaches it: `RemoveLastBuild` ends at the first thing built in the game. Since #425 it can be [taken down](taking-down-v1.md). All else is as with what the player builds: join, branch,
   build a station on it, send trains elsewhere, retire them.
 - **Counting:** miles, pieces by kind and territory, joined towns and joined territories include it.
-- **Other companies' railways** are kept and drawn. Since #429 their companies run them in new games with costs ([rivals-v1.md](rivals-v1.md)); in older games and sandboxes they do nothing. The player's track may cross one, and neither join it nor run along it
+- **Other companies' railways** are kept and drawn. Since #429 their companies run them in new games with costs ([rivals-v1.md](rivals-v1.md)), and since #431 they extend them ([rivals-building-v1.md](rivals-building-v1.md)); in older games and sandboxes they do nothing. The player's track may cross one, and neither join it nor run along it
   within 12 units (`OthersTrack`); no station goes on it (`OverlapsOthersTrack`). Nothing of theirs is counted.
 
 **In the window** the first card says what is taken over and what stands beside it. The pointer on track says what it is and
-whose. Others' track is brown, on the map in the corner too. Bridges of steel and stone have the original's
+whose. Others' track is brown, on the map of the routes too. Bridges of steel and stone have the original's
 models. A tunnel is two plain portals, with dashes over the hill between them.
 
 ## What is not taken over

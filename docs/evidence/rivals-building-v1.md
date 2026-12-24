@@ -1,0 +1,159 @@
+# Rivals found companies and lay lines (v1)
+
+2026-12-24 · [#431](https://github.com/diegoami/rt3engine/issues/431). The step after [rivals-v1.md](rivals-v1.md), which has the companies that a map starts with, a company's
+month and its trains. Implemented as `engine::builders` (what they decide), `engine::session` (`builders.rs`: how they build beside the player; `ways.rs`: the way between two stations),
+`engine::track` (`lines.rs`: what is built as others see it), `rt3_kit::rivals` (what a map says of it) and `rt3_kit::companies` (`Founding::of_a_rival`).
+
+Claim levels: **corroborated** where two independent records agree, **inferred** where the code reads so and nothing contradicts it, **unknown** where neither helps. Addresses are of the
+executable, base `0x00400000`. **No original game was run**, so how many lines rivals really lay, and where, was not compared. What the engine does instead is under [*Declared*](#declared).
+
+## What the original does
+
+A month has 28 days here and a year 336. All **inferred** unless it says otherwise.
+
+### A chairman founds a company (`0x004073a0`)
+
+| What | Where |
+| --- | --- |
+| Once a month, a player whom no person plays, with **more than $80,000**, who runs no company, while there are fewer than 29 companies | `0x004073a0` |
+| **Not in the first 45 to 270 days**, drawn for each. **Corroborated:** the four saves of *British Isles* and the maps *Britain* and *Germantown* keep that number for 16 players in all, from 69 to 269 days, and in the saves, all of the first two months, a chairman with $150,000 has no company yet | `0x00476140`, `+0x1e5` |
+| **Where there is room:** companies on the map, the player's too, over (cells / 65,000 + 2), times 200 less how readily they found one in percent, times 80 to 120 % by chance, may be 1 at most. The room shrinks to half in the first 30 years. Else they wait a year. Where a map bars trade in shares they found one at any rate | `0x004073a0` |
+| **Where a first line can be laid**, else they wait five years | `0x004013f0`, `0x00404ce0` |
+| **With what:** all their cash, of what is over $3,000,000 a half; others add what is missing to $1,500,000, up to nine times as much. So $100,000 makes a company of $1,000,000, and the chairman has one share in ten | `0x004073a0`, `0x00428420` |
+| **Bars of a map:** no founding; one company for each and no second | `+0x4ad3`, `+0x4ad7` |
+| Their cash earns interest while they wait. **Corroborated** by a save: $375 of $150,000 in a month | `0x00476560` |
+
+### The first line (`0x00404ce0`)
+
+- **What a town is worth:** the loads its buildings made and used this year and an eighth of a load for each size of them, over 30, times $400,000 (`0x00420d40`, `0x004010f0`). Less where it has stations: by 1.5 / (1.5 + stations), and times 1.6 where one of them is
+  another company's that no person runs. Nothing in a country the company has no rights in.
+- **Which two:** those without any joined station, with the largest product of both over the square of the way, each by 70 to 130 % by chance, up to a quarter more in the middle of the map. The two are 19 to 99 cells apart, and 120 at most along the axes. A way under 37 cells counts as 26 to 31.
+- **Up to 20 pairs** are tried until three can be laid. The one with most of that for its price is built. After each try one of its two towns is left out.
+- **How:** one track, wood for bridges, tunnels and bridges over valleys on *Average*, overpasses on. A station with its own track at either end, a straight line between them bent at the flattest place near its middle, and service towers and sheds along it (`0x00402cb0`).
+
+### The next line (`0x004019e0`, `0x00406050`)
+
+| What | Where |
+| --- | --- |
+| **When:** 180 to 360 days after the last look, times (300 less how readily they extend, in percent) / 200, or twice that for a company nobody runs. 90 days later where none was found | `0x004019e0` |
+| **How large:** no more with 25, 21 or 16 joined stations. The map has one of the three (`+0x4c78`) | `0x00406050` |
+| **What it can spend:** its cash, times (200 plus how readily they spend) / 300. With fewer than four stations also what the bank would give: $400,000 to $2,000,000 by its rating with $1,000,000 more. $400,000 is the least | `0x00406050` |
+| **And overdraw:** $150,000; $350,000 for one that earned over $80,000 in each of two years, $500,000 with fewer than four stations; 1.7 times that over $250,000 a year; 1.35, 1 or 0.8 times by the map's setting. $100,000 less than it has where the bank gives nothing | `0x00406050` |
+| **Which town:** what it is worth to the company, by 80 to 120 % by chance, times 30 / (way to its nearest station + 13); less from 50 cells on and nothing from 121. Nothing for a town it serves | `0x00406050` |
+| **What a line may cost:** that number times 17, more with much cash and with few stations, less with many. A town for which that is under $500,000 is left out | `0x00406050` |
+| **Up to ten towns** are tried until two can be reached; the one worth most for its price is built. Those that failed are passed over the next time | `0x00406050`, `0x004046a0` |
+| It leaves its railway where that is nearest to the town | `0x004046a0` |
+| **It pays first and borrows after:** a bond in the next month where that leaves it too far below nothing ([rivals-v1.md](rivals-v1.md)) | `0x00401c50` |
+| Only a company that found nothing to build, or has over $1,000,000 left, buys back shares and repays bonds under 10 % | `+0xd18` |
+| **Bars of a map:** no trains, no track, no stations: each keeps it from building at all | `+0x4aa3`, `+0x4aa7`, `+0x4ab3` |
+
+### A second track and industry
+
+| What | Where |
+| --- | --- |
+| **In November**, with $100,000: a second track beside every piece that more than 300 trains a year pass, and the pieces by the stations there | `0x004059e0` |
+| **In November and December**, once in 168 days, with $300,000 and two stations: the industry on the map that earns most for its price, by the last five years with the latest counting most. It has to stand for three years and earn $5,000, and to bring more than 9 % (6 to 9 % by how readily they buy) and 1 % more than its dearest bond. One by its own track counts for 1.1, any other for 0.85 | `0x004014b0` |
+
+### What weighs in
+
+- **Character:** of the seven numbers of each of the 41 characters four are used here, from 20 to 200 % each: how readily they found (the first), spend (the fifth), extend (the sixth) and buy industry (the seventh). Table `0x005f2d2b`, 39 bytes each.
+- **Difficulty** plays no part in founding, or in where and when a line is laid. It is in the price of a computer's track and in what its trains are paid (`0x005f3d08`, `+0xd31`).
+- **Unknown:** what sets the map's three steps apart in the editor's own words, and whether a computer ever buys the right to a country.
+
+## In the engine
+
+A new game with costs of a map with other companies, or with chairmen who could found one, has `boot.rivals: 2`. With `1` the companies a map starts with run their trains and nobody builds, as before; without it nobody
+does anything. Two games of the version before, of *East Coast, USA* (`1`) and *Louisiana* (none), are pinned with their digests. Every sandbox, *Go West!* and all maps with nobody else keep theirs.
+
+- **By the player's laws.** A rival is seated in the place of the player's company and builds by the same steps as an order: the same checks of ground, water, buildings, rights, year and the map's limit to track, and the same
+  price. It sees the player's track and stations and those of all others as in its way. It ends on none, runs along none for more than 100 units, and crosses them.
+- **No order is written.** All of it follows from the seed and the player's orders, so a replay has the same lines to the bit. A rival's stations, trains and paths have numbers of their own: what the player's orders name stays what it was.
+- **A railway a rival built is as one that stood on the map** for everybody else: drawn, crossed, refused as an end, counted, destroyed by events, idle after its company's end.
+- **One look for a line in a tick.** Each company and each chairman has a tick of the month for it. A search has bounds.
+- **The same on Linux and Windows.** What a rival lays is worked out anew on each. Lengths were taken with the system's `hypot`, in which the two differ in one of eight; the engine now has the steps of
+  glibc 2.39 for it (`engine::exact`), so no older game made there changes. Newer releases of glibc round some lengths otherwise too, as the project's own checks on Ubuntu 26.04 showed. The bends' points lie on a grid of a thirty-second of a unit, since sines differ too. Five maps played for ten years gave the same digest in each year on Linux and under Wine 9. With each system's own `hypot` two years of twenty did not.
+
+**In the window** a paper says who founds a company and where its first line runs, and the clock waits. A line that is opened later is said in the corner and kept in the news. All else is as for the companies a map starts with: the list, the page, *Go there*, the words by the pointer.
+
+## Medals
+
+| What is asked | Now |
+| --- | --- |
+| Highest net worth of all players: *Third Republic*, gold | **judged**, by cash and shares of their own companies. The scripted player wins it |
+| Number of companies is one: *Britain* and *Germantown*, gold | **judged, and hardly to be won:** it takes that no other company is left. In the original the player buys them up. Here the others have to fail by themselves: in the play of *Britain* with seed 7 both still ran at its end. The briefing says so |
+
+What is still missing for the second is **merging**.
+
+## Declared
+
+- **A town is worth** the loads the buildings within four cells of it make and use in a year by their types, not what they did make: that is what a station there reaches.
+- **The way** is looked for by the engine's own search, as the *Route* button does, not laid straight. It costs what the ground costs, keeps off other lines and may cost up to half more than the cheapest: that takes much less time. No tunnel and no overpass is planned, and other lines are crossed on the level.
+- **Fewer tries:** five pairs for a first line, four towns for the next one.
+- A first line costs no more than the company has.
+- The name of a company: the two towns of its first line. The original has a list of names.
+- It pays the player's price of track, without the computer's factor.
+- No towers and no sheds: every station does their work.
+- It buys its first trains as it opens the line.
+- The right to a country is never bought.
+- What a map says for the moment track is laid is not asked for a rival's line; its months, weeks and years are.
+- A chairman's dealings in other companies' shares are not there, so their worth is their cash and their own company's shares.
+
+## Not built
+
+- **A second track** by rivals: the engine does not count the trains that pass a piece.
+- **Industry bought by rivals:** an industry here has no owner but the player.
+- **Shares of other companies and mergers**, the next step, with the end of the player's own bad company ([rivals-v1.md](rivals-v1.md#not-built)).
+
+## How they fare
+
+With a player that does nothing (`rivals_alone`, seed 7, release build). It shows that they build and live, not that they do as in the original.
+
+| Map | After | Founded | Lines opened later | What there is |
+| --- | --- | ---: | ---: | --- |
+| *Britain* | 25 years | 2 | 31 | 17 and 18 stations, some 1,100 miles and 20 trains each |
+| *Third Republic* | 25 | 3 | 54 | 19 to 21 stations each, 18 to 21 trains |
+| *Germantown* | 25 | 4 | 17 | 5 to 7 stations each |
+| *Mississippi Valley* | 25 | 7 | 84 | 4 to 22 stations, 3 to 37 trains |
+| *Coast to Coast* | 20 | 3 | 65 | 23 or 24 stations, 83 to 100 trains |
+| *East Coast, USA* | 20 | none | 18 | the two of the map have 14 and 10 stations, from 3 each |
+| *Eastern China* | 25 | 3 | 46 | two with 25 stations; one with two stations owes $10M, and the map lets nobody be wound up |
+| *Tex-Mex*, *East of Mississippi* | 25, 20 | 3 each | 19 each | one company each was wound up |
+| *Japan Trembles* | 20 | none | none | the map limits track, and its other company has too little for a line |
+
+**On 11 of the 32 offered maps nobody else ever comes:** *Argentina Opens Up*, *California Island*, *Central Pacific*, *Crossing the Alps*, *Dutchlantis*, *Eastern Canada*, *Italy*, *Pacific NW*, *Rhodes Unfinished*, *South East Australia* and *Spanish Mainline*.
+
+**Times**, one game alone on a cloud machine of four cores, 20 years:
+
+| Map | A month in the first year | The slowest year's month | The longest tick |
+| --- | ---: | ---: | ---: |
+| *Mississippi Valley*, seven companies | 20 ms | 103 ms | **215 ms** |
+| *Coast to Coast*, three with up to 100 trains | 26 | 127 | 131 |
+| *Russia*, 641 × 641 cells | 15 | 81 | 77 |
+| *Chicago to New York* | 14 | 48 | 136 |
+| *East Coast, USA* | 4 | 23 | 115 |
+
+A month has 30 ticks, so one takes 4 ms at most on the mean. The longest are those in which a company looks for a line, for each company two or three times a year at most. A first version took up to 1.3 s: each look at whether a way runs along
+another's track went through all of it. That is quicker now for the player's track too. **Opening a saved game replays it**, rivals and all: the script's *Britain* of 25 years opens in 16 s. *Mississippi Valley* after ten years without a player's railway opens in 5.5 s in the development build.
+
+What the scripted player reached beside them is in [scenario-plays-v1.md](scenario-plays-v1.md#the-present-version-rivals-build).
+
+## In the real program
+
+The Linux program was run on *Britain* at 800 × 600 with pointer events alone, 2026-12-24, by a script that is not kept: the clock ran into September 1840, the paper told of the first company and held the clock, and the list, the page and *Go there* led to its
+station and its line. The pictures were looked at by eye. There was no journey with checks. On Windows only the engine ran, under Wine, for the digests above.
+
+**Older saves open.** 32 pairs that the versions of 2026-12-23 and 2026-12-24 made in the real program, 15 of them by the Windows build under Wine 9, were opened with this version on Linux and under Wine: each came to one and the
+same digest on both, and those of the [automated proof](m10-play-acceptance.md#automated-proof-2026-12-23) to the ones recorded there. They are *Go West!* and *Eastern Canada*, without rivals.
+
+The journeys that have a plan were replayed too, and every check passed: *Eastern Canada* 69 of 69 on Linux and under Wine, *Go West!* 53 of 53 with costs on Linux and 43 of 43 as a sandbox under Wine.
+Private: `rt3drive:rt3engine/evidence/ui-rivals-building-2026-12-24-01/`.
+
+## Checks and commands
+
+`crates/engine/src/builders.rs` (each rule and its numbers), `crates/engine/tests/rivals_building.rs` (an authored country: founding with money and price, the next line, bars, foreign land, water, the player's track, the limit, destruction, replay),
+`crates/engine/src/exact.rs`, `crates/rt3-kit/src/rivals.rs` and `companies/rival.rs`, `crates/rt3play/tests/window_rivals.rs` (by mouse at 800 × 600, *Britain* with its own art, and the three medals),
+`crates/rt3ctl/tests/playthrough_eastern_canada.rs` (a pair saved and resumed; two games of the version before with their digests).
+
+```sh
+cargo run --release -p rt3ctl --example rivals_alone -- "$RT3_HOME" 25 7 Britain
+```

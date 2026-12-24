@@ -21,6 +21,7 @@ use crate::standing::{Carrier, Line as StandingLine, Piece, Railway};
 use crate::territory::{piece_middles, NoRights, Rights};
 
 mod double;
+mod lines;
 mod takedown;
 
 pub use double::Laid;
@@ -44,7 +45,7 @@ pub const CONTACT_TOLERANCE: f64 = 1e-6;
 
 /// Distance between two world points.
 pub fn distance(a: WorldPoint, b: WorldPoint) -> f64 {
-    (a[0] - b[0]).hypot(a[1] - b[1])
+    crate::exact::hypot(a[0] - b[0], a[1] - b[1])
 }
 
 /// The length of a polyline, in world units.
@@ -338,19 +339,24 @@ fn check_site(
         segment_crosses_polygon(a, b, &polygon)
             || own.any(|pair| segments_intersect(a, b, pair[0], pair[1]))
     };
-    match crossed_owner(world, across) {
+    let whole: Vec<WorldPoint> = polygon.iter().chain(track).copied().collect();
+    match crossed_owner(world, &whole, across) {
         Some(owner) => Err(StationRefusal::OverlapsOthersTrack { owner }),
         None => Ok(()),
     }
 }
 
-/// The other company whose track something lies across, by its stretches.
+/// The other company whose track something with these corners lies across, by its
+/// stretches.
 pub(crate) fn crossed_owner(
     world: &dyn TrackWorld,
+    corners: &[WorldPoint],
     across: impl Fn(WorldPoint, WorldPoint) -> bool,
 ) -> Option<String> {
     let crossed = |one: &&Railway| {
-        let mut legs = one.lines.iter().flat_map(StandingLine::surface);
+        let near = one.lines.iter();
+        let near = near.filter(|line| !line.is_far_from(corners, 0.0));
+        let mut legs = near.flat_map(StandingLine::surface);
         legs.any(|[a, b]| across(a, b))
     };
     world
@@ -1533,8 +1539,8 @@ impl Network {
             .chain(world.saved_legs().iter().map(|leg| leg.map(|end| end.at)))
             .collect();
         let on = |at: WorldPoint| {
-            legs.iter()
-                .any(|[a, b]| distance(nearest_on_segment(at, *a, *b), at) <= 1.0)
+            let mut near = legs.iter().filter(|leg| !far_apart(&leg[..], &[at], 1.0));
+            near.any(|[a, b]| distance(nearest_on_segment(at, *a, *b), at) <= 1.0)
         };
         points
             .windows(2)
@@ -2355,6 +2361,9 @@ fn on_segment(a: WorldPoint, b: WorldPoint, p: WorldPoint) -> bool {
 
 /// Whether two closed segments share a point (touching counts).
 pub fn segments_intersect(a: WorldPoint, b: WorldPoint, c: WorldPoint, d: WorldPoint) -> bool {
+    if far_apart(&[a, b], &[c, d], 0.0) {
+        return false;
+    }
     let (o1, o2) = (orientation(a, b, c), orientation(a, b, d));
     let (o3, o4) = (orientation(c, d, a), orientation(c, d, b));
     if ((o1 > 0.0 && o2 < 0.0) || (o1 < 0.0 && o2 > 0.0))
@@ -2405,9 +2414,28 @@ pub fn inside_polygon(p: WorldPoint, polygon: &[WorldPoint]) -> bool {
     inside
 }
 
+/// Whether the boxes round two sets of points lie clearly apart, by more than `reach` and a
+/// unit: most of what a long railway asks of two things is answered by that.
+pub(crate) fn far_apart(a: &[WorldPoint], b: &[WorldPoint], reach: f64) -> bool {
+    let sides = |points: &[WorldPoint], axis: usize| {
+        points
+            .iter()
+            .fold([f64::INFINITY, f64::NEG_INFINITY], |[low, high], at| {
+                [low.min(at[axis]), high.max(at[axis])]
+            })
+    };
+    (0..2).any(|axis| {
+        let ([a0, a1], [b0, b1]) = (sides(a, axis), sides(b, axis));
+        a0 > b1 + reach + 1.0 || b0 > a1 + reach + 1.0
+    })
+}
+
 /// Whether a segment touches a polygon: crosses or touches an edge, or lies
 /// inside it.
 pub fn segment_crosses_polygon(a: WorldPoint, b: WorldPoint, polygon: &[WorldPoint]) -> bool {
+    if far_apart(&[a, b], polygon, 0.0) {
+        return false;
+    }
     let n = polygon.len();
     (0..n).any(|i| segments_intersect(a, b, polygon[i], polygon[(i + 1) % n]))
         || inside_polygon(a, polygon)
