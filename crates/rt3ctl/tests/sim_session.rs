@@ -1187,7 +1187,7 @@ fn malformed_pairs_are_refused_before_booting() {
     // CheckpointVersion: another format version or session version, named
     // before any other field is read.
     let mut value = good.clone();
-    value["version"] = json!(2);
+    value["version"] = json!(3);
     value["future"] = json!("field");
     write(&value);
     pair.refused("step", &["--ticks", "1"], "CheckpointVersion");
