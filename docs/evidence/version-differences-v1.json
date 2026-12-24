@@ -1,0 +1,4758 @@
+{
+ "additional_evidence_addresses": [
+  "0x4a7c10",
+  "0x48abf0"
+ ],
+ "address_backlog": {
+  "cited_total": 76,
+  "grouped": 76,
+  "groups": [
+   {
+    "address_count": 2,
+    "addresses": [
+     {
+      "catalogue_name": "AI_CompanyTurn",
+      "catalogue_subsystem": "src/game/AI.cpp",
+      "cited_in": [
+       "rivals-building-v1.md",
+       "rivals-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x4019e0",
+      "function_in_changed_set": true,
+      "va": "0x4019e0"
+     },
+     {
+      "catalogue_name": "Company_PickTrainOrder",
+      "catalogue_subsystem": "src/game/AI.cpp",
+      "cited_in": [
+       "rivals-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x408380",
+      "function_in_changed_set": true,
+      "va": "0x408380"
+     }
+    ],
+    "evidence_files": [
+     "rivals-building-v1.md",
+     "rivals-v1.md"
+    ],
+    "function_count": 2,
+    "id": "rival-timing-dispatch",
+    "priority": 1,
+    "question": "Do the November/cooldown gates and the cargo-wait branch change rival purchasing and empty dispatch?",
+    "register_entry": "industry-timing-rival-purchase"
+   },
+   {
+    "address_count": 13,
+    "addresses": [
+     {
+      "catalogue_name": "World_LoadGame",
+      "catalogue_subsystem": "src/game/Commands.cpp",
+      "cited_in": [
+       "gmp-cities-v1.md",
+       "gmp-collections-v1.md",
+       "gmp-format-v1.md",
+       "locomotives-on-sale-v1.md",
+       "scenario-events-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x443a50",
+      "function_in_changed_set": true,
+      "va": "0x443a50"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "gmp-format-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x443a50",
+      "function_in_changed_set": true,
+      "va": "0x443dc9"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "gmp-format-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x443a50",
+      "function_in_changed_set": true,
+      "va": "0x443de3"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "gmp-collections-v1.md",
+       "rail-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x443a50",
+      "function_in_changed_set": true,
+      "va": "0x444467"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "rail-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x443a50",
+      "function_in_changed_set": true,
+      "va": "0x444522"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "rail-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x443a50",
+      "function_in_changed_set": true,
+      "va": "0x44452b"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "rail-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x443a50",
+      "function_in_changed_set": true,
+      "va": "0x444623"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "gmp-cities-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x443a50",
+      "function_in_changed_set": true,
+      "va": "0x44483d"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "gmp-cities-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x443a50",
+      "function_in_changed_set": true,
+      "va": "0x444887"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "gmp-collections-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x443a50",
+      "function_in_changed_set": true,
+      "va": "0x444959"
+     },
+     {
+      "catalogue_name": "World_SaveGame",
+      "catalogue_subsystem": "src/game/SaveGame.cpp",
+      "cited_in": [
+       "gmp-format-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x444dd0",
+      "function_in_changed_set": true,
+      "va": "0x444dd0"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "gmp-format-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x444dd0",
+      "function_in_changed_set": true,
+      "va": "0x444f83"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "gmp-format-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x444dd0",
+      "function_in_changed_set": true,
+      "va": "0x444fa0"
+     }
+    ],
+    "evidence_files": [
+     "gmp-cities-v1.md",
+     "gmp-collections-v1.md",
+     "gmp-format-v1.md",
+     "locomotives-on-sale-v1.md",
+     "rail-v1.md",
+     "scenario-events-v1.md"
+    ],
+    "function_count": 2,
+    "id": "save-map-framing",
+    "priority": 1,
+    "question": "How do saves and maps identify 9701/9801/9901, and does the fixed-name scan alter the written format word?",
+    "register_entry": "save-map-version-markers"
+   },
+   {
+    "address_count": 14,
+    "addresses": [
+     {
+      "catalogue_name": "Industries_RebuildPortsWarehouses",
+      "catalogue_subsystem": "src/game/Buildings.cpp",
+      "cited_in": [
+       "gmp-cities-v1.md",
+       "industry-recipes-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x412d70",
+      "function_in_changed_set": true,
+      "va": "0x412d70"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "gmp-cities-v1.md"
+      ],
+      "differs_itself": true,
+      "function": "0x412d70",
+      "function_in_changed_set": true,
+      "va": "0x412f3b"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "gmp-cities-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x412d70",
+      "function_in_changed_set": true,
+      "va": "0x412f59"
+     },
+     {
+      "catalogue_name": "BuildingTypes_LoadAll",
+      "catalogue_subsystem": "src/game/Buildings.cpp",
+      "cited_in": [
+       "gmp-cities-v1.md",
+       "typed-formats-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x412fb0",
+      "function_in_changed_set": true,
+      "va": "0x412fb0"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "gmp-cities-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x412fb0",
+      "function_in_changed_set": true,
+      "va": "0x41305f"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "gmp-cities-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x412fb0",
+      "function_in_changed_set": true,
+      "va": "0x413068"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "gmp-cities-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x412fb0",
+      "function_in_changed_set": true,
+      "va": "0x413074"
+     },
+     {
+      "catalogue_name": "City_Grow",
+      "catalogue_subsystem": "src/game/Cities.cpp",
+      "cited_in": [
+       "freight-model-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x4235c0",
+      "function_in_changed_set": true,
+      "va": "0x4235c0"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "gmp-cities-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x4235c0",
+      "function_in_changed_set": true,
+      "va": "0x423aeb"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "gmp-cities-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x4235c0",
+      "function_in_changed_set": true,
+      "va": "0x423af0"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "gmp-cities-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x4235c0",
+      "function_in_changed_set": true,
+      "va": "0x423afe"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "gmp-cities-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x4235c0",
+      "function_in_changed_set": true,
+      "va": "0x423b13"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "gmp-cities-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x4235c0",
+      "function_in_changed_set": true,
+      "va": "0x423b35"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "gmp-cities-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x4235c0",
+      "function_in_changed_set": true,
+      "va": "0x423b40"
+     }
+    ],
+    "evidence_files": [
+     "freight-model-v1.md",
+     "gmp-cities-v1.md",
+     "industry-recipes-v1.md",
+     "typed-formats-v1.md"
+    ],
+    "function_count": 3,
+    "id": "building-city-catalogue",
+    "priority": 2,
+    "question": "Does the 1.06 catalogue/production predicate change city growth, building loading or port/warehouse rules?",
+    "register_entry": "hidden-production-recipes"
+   },
+   {
+    "address_count": 7,
+    "addresses": [
+     {
+      "catalogue_name": "Car_LoadAt",
+      "catalogue_subsystem": "src/game/Cars.cpp",
+      "cited_in": [
+       "express-v1.md",
+       "train-cargo-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x41bb40",
+      "function_in_changed_set": true,
+      "va": "0x41bb40"
+     },
+     {
+      "catalogue_name": "Load_PayOut",
+      "catalogue_subsystem": "src/game/Cars.cpp",
+      "cited_in": [
+       "company-finance-v1.md",
+       "freight-movement-v1.md",
+       "speeds-and-lines-v1.md",
+       "train-cargo-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x41cbc0",
+      "function_in_changed_set": true,
+      "va": "0x41cbc0"
+     },
+     {
+      "catalogue_name": "CargoTypes_MarkAvailable",
+      "catalogue_subsystem": "src/game/Cargo.cpp",
+      "cited_in": [
+       "freight-model-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x41eac0",
+      "function_in_changed_set": true,
+      "va": "0x41eac0"
+     },
+     {
+      "catalogue_name": "Station_CapStocks",
+      "catalogue_subsystem": "src/game/Records.cpp",
+      "cited_in": [
+       "freight-movement-v1.md",
+       "train-cargo-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x42cb30",
+      "function_in_changed_set": true,
+      "va": "0x42cb30"
+     },
+     {
+      "catalogue_name": "Effects_CargoMultiplier",
+      "catalogue_subsystem": "src/game/World.cpp",
+      "cited_in": [
+       "express-v1.md",
+       "scenario-effects-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x437d20",
+      "function_in_changed_set": true,
+      "va": "0x437d20"
+     },
+     {
+      "catalogue_name": "Station_PickCargo",
+      "catalogue_subsystem": "src/game/Stations.cpp",
+      "cited_in": [
+       "express-v1.md",
+       "train-cargo-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x47f910",
+      "function_in_changed_set": true,
+      "va": "0x47f910"
+     },
+     {
+      "catalogue_name": "Train_ShareRevenue",
+      "catalogue_subsystem": "src/game/Train.cpp",
+      "cited_in": [
+       "company-finance-v1.md",
+       "territories-v1.md",
+       "territory-rules-v1.md",
+       "train-cargo-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x4abf00",
+      "function_in_changed_set": true,
+      "va": "0x4abf00"
+     }
+    ],
+    "evidence_files": [
+     "company-finance-v1.md",
+     "express-v1.md",
+     "freight-model-v1.md",
+     "freight-movement-v1.md",
+     "scenario-effects-v1.md",
+     "speeds-and-lines-v1.md",
+     "territories-v1.md",
+     "territory-rules-v1.md",
+     "train-cargo-v1.md"
+    ],
+    "function_count": 7,
+    "id": "freight-cargo-market",
+    "priority": 2,
+    "question": "Do cargo availability, station stocks, selection at $1,500 and loss-making shipment branches change trade?",
+    "register_entry": "control-cargo-selection"
+   },
+   {
+    "address_count": 3,
+    "addresses": [
+     {
+      "catalogue_name": "CarType_Available",
+      "catalogue_subsystem": "src/game/Cars.cpp",
+      "cited_in": [
+       "locomotives-on-sale-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x41d550",
+      "function_in_changed_set": true,
+      "va": "0x41d550"
+     },
+     {
+      "catalogue_name": "Obj_EffectScale",
+      "catalogue_subsystem": "src/game/Hotkeys.cpp",
+      "cited_in": [
+       "locomotives-on-sale-v1.md",
+       "scenario-effects-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x4619c0",
+      "function_in_changed_set": true,
+      "va": "0x4619c0"
+     },
+     {
+      "catalogue_name": "EngineTypes_Load",
+      "catalogue_subsystem": "src/game/Hotkeys.cpp",
+      "cited_in": [
+       "train-movement-v1.md",
+       "typed-formats-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x461f10",
+      "function_in_changed_set": true,
+      "va": "0x461f10"
+     }
+    ],
+    "evidence_files": [
+     "locomotives-on-sale-v1.md",
+     "scenario-effects-v1.md",
+     "train-movement-v1.md",
+     "typed-formats-v1.md"
+    ],
+    "function_count": 3,
+    "id": "locomotive-catalogue-effects",
+    "priority": 2,
+    "question": "Does the 100-to-129 effect limit, effect lookup or locomotive catalogue alter what can run or be bought?",
+    "register_entry": "locomotive-effect-limit-and-lookup"
+   },
+   {
+    "address_count": 10,
+    "addresses": [
+     {
+      "catalogue_name": "Industry_Produce",
+      "catalogue_subsystem": "src/game/Buildings.cpp",
+      "cited_in": [
+       "express-v1.md",
+       "freight-movement-v1.md",
+       "industry-ownership-v1.md",
+       "industry-recipes-v1.md",
+       "scenario-effects-v1.md",
+       "scenario-plays-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x4101e0",
+      "function_in_changed_set": true,
+      "va": "0x4101e0"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "freight-movement-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x4101e0",
+      "function_in_changed_set": true,
+      "va": "0x410fdd"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "freight-movement-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x4101e0",
+      "function_in_changed_set": true,
+      "va": "0x411007"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "freight-movement-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x4101e0",
+      "function_in_changed_set": true,
+      "va": "0x41130d"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "freight-movement-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x4101e0",
+      "function_in_changed_set": true,
+      "va": "0x41164a"
+     },
+     {
+      "catalogue_name": "Vehicle_Available",
+      "catalogue_subsystem": "src/game/Buildings.cpp",
+      "cited_in": [
+       "industry-recipes-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x412560",
+      "function_in_changed_set": true,
+      "va": "0x412560"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "gmp-format-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x412560",
+      "function_in_changed_set": true,
+      "va": "0x412585"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "gmp-format-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x412560",
+      "function_in_changed_set": true,
+      "va": "0x412597"
+     },
+     {
+      "catalogue_name": "City_ProduceCargo",
+      "catalogue_subsystem": "src/game/Records.cpp",
+      "cited_in": [
+       "scenario-effects-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x42cab0",
+      "function_in_changed_set": true,
+      "va": "0x42cab0"
+     },
+     {
+      "catalogue_name": "BuildingDialog_Construct",
+      "catalogue_subsystem": "src/game/StationWindow.cpp",
+      "cited_in": [
+       "industry-ownership-v1.md",
+       "industry-recipes-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x509d80",
+      "function_in_changed_set": true,
+      "va": "0x509d80"
+     }
+    ],
+    "evidence_files": [
+     "express-v1.md",
+     "freight-movement-v1.md",
+     "gmp-format-v1.md",
+     "industry-ownership-v1.md",
+     "industry-recipes-v1.md",
+     "scenario-effects-v1.md",
+     "scenario-plays-v1.md"
+    ],
+    "function_count": 4,
+    "id": "production-recipes-timing",
+    "priority": 2,
+    "question": "Do hidden production flags, recipe eligibility and monthly production change what buildings make?",
+    "register_entry": "hidden-production-recipes"
+   },
+   {
+    "address_count": 6,
+    "addresses": [
+     {
+      "catalogue_name": "Company_CountTrack",
+      "catalogue_subsystem": "src/game/Company.cpp",
+      "cited_in": [
+       "company-finance-v1.md",
+       "speeds-and-lines-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x426c20",
+      "function_in_changed_set": true,
+      "va": "0x426c20"
+     },
+     {
+      "catalogue_name": "World_CountTrack",
+      "catalogue_subsystem": "src/game/StationTypes.cpp",
+      "cited_in": [
+       "territories-v1.md",
+       "track-structures-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x487960",
+      "function_in_changed_set": true,
+      "va": "0x487960"
+     },
+     {
+      "catalogue_name": "Track_SmoothHeights",
+      "catalogue_subsystem": "src/game/TrackNet.cpp",
+      "cited_in": [
+       "locomotives-on-sale-v1.md",
+       "track-laying-rules-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x496070",
+      "function_in_changed_set": true,
+      "va": "0x496070"
+     },
+     {
+      "catalogue_name": "Route_Find",
+      "catalogue_subsystem": "src/game/TrackNet.cpp",
+      "cited_in": [
+       "territory-rules-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x4a5280",
+      "function_in_changed_set": true,
+      "va": "0x4a5280"
+     },
+     {
+      "catalogue_name": "Train_ProcessStop",
+      "catalogue_subsystem": "src/game/Train.cpp",
+      "cited_in": [
+       "train-movement-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x4ae250",
+      "function_in_changed_set": true,
+      "va": "0x4ae250"
+     },
+     {
+      "catalogue_name": "Trains_ResolveClash",
+      "catalogue_subsystem": "src/game/Trains.cpp",
+      "cited_in": [
+       "several-trains-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x4b2580",
+      "function_in_changed_set": true,
+      "va": "0x4b2580"
+     }
+    ],
+    "evidence_files": [
+     "company-finance-v1.md",
+     "locomotives-on-sale-v1.md",
+     "several-trains-v1.md",
+     "speeds-and-lines-v1.md",
+     "territories-v1.md",
+     "territory-rules-v1.md",
+     "track-laying-rules-v1.md",
+     "track-structures-v1.md",
+     "train-movement-v1.md"
+    ],
+    "function_count": 6,
+    "id": "track-removal-connectivity",
+    "priority": 2,
+    "question": "Do the added track-graph and train cleanup guards change what remains after track removal?",
+    "register_entry": "track-removal-crash-fixes"
+   },
+   {
+    "address_count": 3,
+    "addresses": [
+     {
+      "catalogue_name": "Company_Init",
+      "catalogue_subsystem": "src/game/Company.cpp",
+      "cited_in": [
+       "building-structures-v1.md",
+       "company-finance-v1.md",
+       "money-and-shares-v1.md",
+       "rivals-building-v1.md",
+       "territories-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x428420",
+      "function_in_changed_set": true,
+      "va": "0x428420"
+     },
+     {
+      "catalogue_name": "World_SetupPlayers",
+      "catalogue_subsystem": "src/game/World.cpp",
+      "cited_in": [
+       "standing-railways-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x437220",
+      "function_in_changed_set": true,
+      "va": "0x437220"
+     },
+     {
+      "catalogue_name": "Player_Init",
+      "catalogue_subsystem": "src/game/Players.cpp",
+      "cited_in": [
+       "company-finance-v1.md",
+       "rivals-building-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x476140",
+      "function_in_changed_set": true,
+      "va": "0x476140"
+     }
+    ],
+    "evidence_files": [
+     "building-structures-v1.md",
+     "company-finance-v1.md",
+     "money-and-shares-v1.md",
+     "rivals-building-v1.md",
+     "standing-railways-v1.md",
+     "territories-v1.md"
+    ],
+    "function_count": 3,
+    "id": "company-rivals-territories",
+    "priority": 3,
+    "question": "Does company setup, player metadata or territory/track counting change company and rival rules?",
+    "register_entry": "scenario-extensions-news-status-player"
+   },
+   {
+    "address_count": 16,
+    "addresses": [
+     {
+      "catalogue_name": "EventRules_Load",
+      "catalogue_subsystem": "src/game/Records.cpp",
+      "cited_in": [
+       "scenario-events-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x42db20",
+      "function_in_changed_set": true,
+      "va": "0x42db20"
+     },
+     {
+      "catalogue_name": "RuleVar_Get",
+      "catalogue_subsystem": "src/game/Records.cpp",
+      "cited_in": [
+       "company-finance-v1.md",
+       "industry-ownership-v1.md",
+       "scenario-events-v1.md",
+       "scenario-rules-v1.md",
+       "speeds-and-lines-v1.md",
+       "territories-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x42e580",
+      "function_in_changed_set": true,
+      "va": "0x42e580"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "company-finance-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x42e580",
+      "function_in_changed_set": true,
+      "va": "0x42ea2f"
+     },
+     {
+      "catalogue_name": "Event_BuildIndustries",
+      "catalogue_subsystem": "src/game/Events.cpp",
+      "cited_in": [
+       "scenario-effects-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x430270",
+      "function_in_changed_set": true,
+      "va": "0x430270"
+     },
+     {
+      "catalogue_name": "Events_AddTimed",
+      "catalogue_subsystem": "src/game/Events.cpp",
+      "cited_in": [
+       "scenario-effects-v1.md",
+       "scenario-events-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x430b50",
+      "function_in_changed_set": true,
+      "va": "0x430b50"
+     },
+     {
+      "catalogue_name": "EventRules_Save",
+      "catalogue_subsystem": "src/game/Events.cpp",
+      "cited_in": [
+       "scenario-events-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x430d70",
+      "function_in_changed_set": true,
+      "va": "0x430d70"
+     },
+     {
+      "catalogue_name": "Effects_Apply",
+      "catalogue_subsystem": "src/game/Events.cpp",
+      "cited_in": [
+       "locomotives-on-sale-v1.md",
+       "scenario-effects-v1.md",
+       "scenario-events-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x4315d0",
+      "function_in_changed_set": true,
+      "va": "0x4315d0"
+     },
+     {
+      "catalogue_name": "Event_ShowText",
+      "catalogue_subsystem": "src/game/Events.cpp",
+      "cited_in": [
+       "scenario-effects-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x4317c0",
+      "function_in_changed_set": true,
+      "va": "0x4317c0"
+     },
+     {
+      "catalogue_name": "Effects_Dispatch",
+      "catalogue_subsystem": "src/game/Events.cpp",
+      "cited_in": [
+       "building-structures-v1.md",
+       "scenario-effects-v1.md",
+       "scenario-events-v1.md",
+       "territories-v1.md",
+       "territory-rules-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x431b20",
+      "function_in_changed_set": true,
+      "va": "0x431b20"
+     },
+     {
+      "catalogue_name": "Effects_RunTrigger",
+      "catalogue_subsystem": "src/game/World.cpp",
+      "cited_in": [
+       "scenario-effects-v1.md",
+       "scenario-events-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x432130",
+      "function_in_changed_set": true,
+      "va": "0x432130"
+     },
+     {
+      "catalogue_name": "Event_Check",
+      "catalogue_subsystem": "src/game/World.cpp",
+      "cited_in": [
+       "rivals-v1.md",
+       "scenario-effects-v1.md",
+       "scenario-events-v1.md",
+       "scenario-rules-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x4323a0",
+      "function_in_changed_set": true,
+      "va": "0x4323a0"
+     },
+     {
+      "catalogue_name": "World_EconomyTick",
+      "catalogue_subsystem": "src/game/World.cpp",
+      "cited_in": [
+       "scenario-effects-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x434aa0",
+      "function_in_changed_set": true,
+      "va": "0x434aa0"
+     },
+     {
+      "catalogue_name": "Dialog_RunMessage",
+      "catalogue_subsystem": "src/game/CompanyList.cpp",
+      "cited_in": [
+       "scenario-effects-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x4c98a0",
+      "function_in_changed_set": true,
+      "va": "0x4c98a0"
+     },
+     {
+      "catalogue_name": "RulesDialog_Store",
+      "catalogue_subsystem": "src/game/RulesDialog.cpp",
+      "cited_in": [
+       "scenario-events-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x4d8d50",
+      "function_in_changed_set": true,
+      "va": "0x4d8d50"
+     },
+     {
+      "catalogue_name": "RulesDialog_StoreRule",
+      "catalogue_subsystem": "src/game/RulesDialog.cpp",
+      "cited_in": [
+       "scenario-events-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x4d8ea0",
+      "function_in_changed_set": true,
+      "va": "0x4d8ea0"
+     },
+     {
+      "catalogue_name": "EventPanel_Draw",
+      "catalogue_subsystem": "src/game/Reports.cpp",
+      "cited_in": [
+       "scenario-events-v1.md"
+      ],
+      "differs_itself": true,
+      "function": "0x4e51f0",
+      "function_in_changed_set": true,
+      "va": "0x4e51f0"
+     }
+    ],
+    "evidence_files": [
+     "building-structures-v1.md",
+     "company-finance-v1.md",
+     "industry-ownership-v1.md",
+     "locomotives-on-sale-v1.md",
+     "rivals-v1.md",
+     "scenario-effects-v1.md",
+     "scenario-events-v1.md",
+     "scenario-rules-v1.md",
+     "speeds-and-lines-v1.md",
+     "territories-v1.md",
+     "territory-rules-v1.md"
+    ],
+    "function_count": 15,
+    "id": "events-rules-effects",
+    "priority": 3,
+    "question": "Do event storage, effect dispatch, variable lookup, dialogs and report pages change scenario execution?",
+    "register_entry": "scenario-extensions-news-status-player"
+   },
+   {
+    "address_count": 2,
+    "addresses": [
+     {
+      "catalogue_name": "World_Frame",
+      "catalogue_subsystem": "src/game/Camera.cpp",
+      "cited_in": [
+       "scenario-effects-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x439140",
+      "function_in_changed_set": true,
+      "va": "0x439140"
+     },
+     {
+      "catalogue_name": null,
+      "catalogue_subsystem": null,
+      "cited_in": [
+       "standing-railways-v1.md"
+      ],
+      "differs_itself": false,
+      "function": "0x464410",
+      "function_in_changed_set": true,
+      "va": "0x466b34"
+     }
+    ],
+    "evidence_files": [
+     "scenario-effects-v1.md",
+     "standing-railways-v1.md"
+    ],
+    "function_count": 2,
+    "id": "engine-frame-misc",
+    "priority": 4,
+    "question": "Does the main frame or another changed helper affect the simulation or only presentation/development tools?",
+    "register_entry": "scenario-extensions-news-status-player"
+   }
+  ],
+  "unassigned": []
+ },
+ "baseline": {
+  "reference_identity": "unverified; H1 supported not established (executable-identity-v1.md)",
+  "reference_revision": "2c8e817eb387c53b06eb85f1c861c19238fc8385",
+  "repository_revision": "076f56a52339a8432fe09bbcb7994ff5340d20ba",
+  "version_policy": "GOG 1.05 is the fidelity target; a 1.06-only feature or difference is never a 1.05 regression"
+ },
+ "data_differences": {
+  "families": {
+   "building_behavior_bca": {
+    "changed_files_with_new_rules": [
+     {
+      "added_rules": 1,
+      "file": "AluminumMill.bca",
+      "hidden_added": 1
+     },
+     {
+      "added_rules": 2,
+      "file": "AutoPlant.bca",
+      "hidden_added": 1
+     },
+     {
+      "added_rules": 1,
+      "file": "Brewery.bca",
+      "hidden_added": 0
+     },
+     {
+      "added_rules": 1,
+      "file": "Cinema.bca",
+      "hidden_added": 0
+     },
+     {
+      "added_rules": 1,
+      "file": "DairyProcessor.bca",
+      "hidden_added": 1
+     },
+     {
+      "added_rules": 1,
+      "file": "Distillery.bca",
+      "hidden_added": 0
+     },
+     {
+      "added_rules": 1,
+      "file": "Electric Plant.bca",
+      "hidden_added": 1
+     },
+     {
+      "added_rules": 1,
+      "file": "Fertilizer Factory.bca",
+      "hidden_added": 1
+     },
+     {
+      "added_rules": 2,
+      "file": "Furniture Factory.bca",
+      "hidden_added": 1
+     },
+     {
+      "added_rules": 3,
+      "file": "House.bca",
+      "hidden_added": 0
+     },
+     {
+      "added_rules": 1,
+      "file": "Lumber Mill.bca",
+      "hidden_added": 1
+     },
+     {
+      "added_rules": 1,
+      "file": "Meat Packing Plant.bca",
+      "hidden_added": 1
+     },
+     {
+      "added_rules": 1,
+      "file": "Military Depot.bca",
+      "hidden_added": 0
+     },
+     {
+      "added_rules": 1,
+      "file": "Munitions Factory.bca",
+      "hidden_added": 1
+     },
+     {
+      "added_rules": 1,
+      "file": "Nuclear Power Plant.bca",
+      "hidden_added": 1
+     },
+     {
+      "added_rules": 1,
+      "file": "Oil Refinery.bca",
+      "hidden_added": 1
+     },
+     {
+      "added_rules": 1,
+      "file": "PaperMill.bca",
+      "hidden_added": 1
+     },
+     {
+      "added_rules": 2,
+      "file": "Plastics Factory.bca",
+      "hidden_added": 1
+     },
+     {
+      "added_rules": 1,
+      "file": "RadioStation.bca",
+      "hidden_added": 0
+     },
+     {
+      "added_rules": 1,
+      "file": "Recycling Plant.bca",
+      "hidden_added": 1
+     },
+     {
+      "added_rules": 1,
+      "file": "Retail.bca",
+      "hidden_added": 0
+     },
+     {
+      "added_rules": 1,
+      "file": "Stadium.bca",
+      "hidden_added": 0
+     },
+     {
+      "added_rules": 1,
+      "file": "Steel Mill.bca",
+      "hidden_added": 1
+     },
+     {
+      "added_rules": 3,
+      "file": "Textile Mill.bca",
+      "hidden_added": 1
+     },
+     {
+      "added_rules": 1,
+      "file": "Tire Factory.bca",
+      "hidden_added": 1
+     },
+     {
+      "added_rules": 1,
+      "file": "Tool And Die.bca",
+      "hidden_added": 1
+     },
+     {
+      "added_rules": 1,
+      "file": "Toy Factory.bca",
+      "hidden_added": 1
+     },
+     {
+      "added_rules": 2,
+      "file": "Weapons Factory.bca",
+      "hidden_added": 1
+     },
+     {
+      "added_rules": 1,
+      "file": "Windmill.bca",
+      "hidden_added": 1
+     }
+    ],
+    "files": {
+     "community-106": 67,
+     "community-106-full": 77,
+     "vanilla-105": 67
+    },
+    "full_added_files": [
+     "ConcretePlant.bca",
+     "ConstructionFirm.bca",
+     "ElectronicsPlant.bca",
+     "FarmDye.bca",
+     "Furnace.bca",
+     "Hospital.bca",
+     "MachineShop.bca",
+     "OreMine.bca",
+     "PharmaceuticalPlant.bca",
+     "Quarry.bca"
+    ],
+    "full_changed_files": [
+     "AluminumMill.bca",
+     "AutoPlant.bca",
+     "Brewery.bca",
+     "Cinema.bca",
+     "DairyProcessor.bca",
+     "DepartmentStore.bca",
+     "Distillery.bca",
+     "Electric Plant.bca",
+     "Fertilizer Factory.bca",
+     "Furniture Factory.bca",
+     "House.bca",
+     "Lumber Mill.bca",
+     "Meat Packing Plant.bca",
+     "Military Depot.bca",
+     "Munitions Factory.bca",
+     "Nuclear Power Plant.bca",
+     "Oil Refinery.bca",
+     "PaperMill.bca",
+     "Plastics Factory.bca",
+     "RadioStation.bca",
+     "Recycling Plant.bca",
+     "Retail.bca",
+     "Stadium.bca",
+     "Steel Mill.bca",
+     "Textile Mill.bca",
+     "Tire Factory.bca",
+     "Tool And Die.bca",
+     "Toy Factory.bca",
+     "Weapons Factory.bca",
+     "Windmill.bca"
+    ],
+    "full_removed_files": [],
+    "hidden_rule_summary": {
+     "all_value_2": true,
+     "count": 25,
+     "files": [
+      "AluminumMill.bca",
+      "AutoPlant.bca",
+      "ConcretePlant.bca",
+      "DairyProcessor.bca",
+      "Electric Plant.bca",
+      "ElectronicsPlant.bca",
+      "Fertilizer Factory.bca",
+      "Furnace.bca",
+      "Furniture Factory.bca",
+      "Lumber Mill.bca",
+      "Meat Packing Plant.bca",
+      "Munitions Factory.bca",
+      "Nuclear Power Plant.bca",
+      "Oil Refinery.bca",
+      "PaperMill.bca",
+      "PharmaceuticalPlant.bca",
+      "Plastics Factory.bca",
+      "Recycling Plant.bca",
+      "Steel Mill.bca",
+      "Textile Mill.bca",
+      "Tire Factory.bca",
+      "Tool And Die.bca",
+      "Toy Factory.bca",
+      "Weapons Factory.bca",
+      "Windmill.bca"
+     ],
+     "input_names": [
+      "~4493Machinery"
+     ],
+     "outputs": [
+      "{Demand Only}"
+     ],
+     "present_in_105_or_minimal_106": false
+    },
+    "minimal_105_106_equal": true,
+    "rule_flags": {
+     "community-106": {
+      "rules_with_offset_40_value_2": 0,
+      "rules_with_other_offset_40_value": 0,
+      "rules_with_upgraded_only_nonzero": 0
+     },
+     "community-106-full": {
+      "rules_with_offset_40_value_2": 25,
+      "rules_with_other_offset_40_value": 0,
+      "rules_with_upgraded_only_nonzero": 0
+     },
+     "vanilla-105": {
+      "rules_with_offset_40_value_2": 0,
+      "rules_with_other_offset_40_value": 0,
+      "rules_with_upgraded_only_nonzero": 0
+     }
+    },
+    "rules": {
+     "community-106": 99,
+     "community-106-full": 159,
+     "vanilla-105": 99
+    }
+   },
+   "building_types_bty": {
+    "all_files_added_106_to_full": [
+     "ConcretePlant.bca",
+     "ConcretePlant.bty",
+     "ConstructionFirm.bca",
+     "ConstructionFirm.bty",
+     "ElectronicsPlant.bca",
+     "ElectronicsPlant.bty",
+     "FarmDye.bca",
+     "FarmDye.bty",
+     "Furnace.bca",
+     "Furnace.bty",
+     "Hospital.bca",
+     "Hospital.bty",
+     "MachineShop.bca",
+     "MachineShop.bty",
+     "OreMine.bca",
+     "OreMine.bty",
+     "PharmaceuticalPlant.bca",
+     "PharmaceuticalPlant.bty",
+     "Quarry.bca",
+     "Quarry.bty"
+    ],
+    "all_files_changed_106_to_full": [],
+    "all_files_removed_106_to_full": [],
+    "files": {
+     "community-106": 190,
+     "community-106-full": 200,
+     "vanilla-105": 190
+    },
+    "note": "file names compared; byte hashes of the two roots are in #449 install-comparison-v1.json"
+   },
+   "cargo_types": {
+    "files": {
+     "community-106": 41,
+     "community-106-full": 51,
+     "vanilla-105": 41
+    },
+    "full_added": [
+     "~4465Ceramics.cty",
+     "~4467Concrete.cty",
+     "~4469Crystals.cty",
+     "~4475Dye.cty",
+     "~4476Electronics.cty",
+     "~4488Ingots.cty",
+     "~4493Machinery.cty",
+     "~4494Medicine.cty",
+     "~4505Ore.cty",
+     "~4513Rock.cty"
+    ],
+    "full_added_names": [
+     "~4465Ceramics",
+     "~4467Concrete",
+     "~4469Crystals",
+     "~4475Dye",
+     "~4476Electronics",
+     "~4488Ingots",
+     "~4493Machinery",
+     "~4494Medicine",
+     "~4505Ore",
+     "~4513Rock"
+    ],
+    "full_changed_existing": 0,
+    "full_removed": [],
+    "minimal_105_106_equal": true
+   },
+   "configuration": {
+    "equal_all_roots": true,
+    "files": {
+     "community-106": 3,
+     "community-106-full": 3,
+     "vanilla-105": 3
+    }
+   },
+   "engine_types": {
+    "all_files": {
+     "community-106": 259,
+     "community-106-full": 311,
+     "vanilla-105": 259
+    },
+    "all_files_added_106_to_full": [
+     "262tl.car",
+     "262tl.lco",
+     "amd103.car",
+     "amd103.lco",
+     "atlantic class 4-4-2 loco.car",
+     "atlantic class 4-4-2 loco.lco",
+     "big boy.car",
+     "big boy.lco",
+     "black5l.car",
+     "black5l.lco",
+     "black5t.car",
+     "br39l.car",
+     "br39l.lco",
+     "br39t.car",
+     "challenger loco.car",
+     "challenger loco.lco",
+     "class ef 66.car",
+     "class ef 66.lco",
+     "class_460.car",
+     "class_460.lco",
+     "class_a1l.car",
+     "class_a1l.lco",
+     "class_g1l.car",
+     "class_g1l.lco",
+     "class_g1t.car",
+     "class_p8l.car",
+     "class_p8l.lco",
+     "classsl.car",
+     "classsl.lco",
+     "classst.car",
+     "consolidation loco.car",
+     "consolidation loco.lco",
+     "daylight484l.car",
+     "daylight484l.lco",
+     "daylight484t.car",
+     "e 18.car",
+     "e 18.lco",
+     "e 428l.car",
+     "e 428l.lco",
+     "e111l.car",
+     "e111l.lco",
+     "eurostarl.car",
+     "eurostarl.lco",
+     "f3 loco.car",
+     "f3 loco.lco",
+     "fairlie loco.car",
+     "fairlie loco.lco",
+     "g4 loco.car",
+     "g4 loco.lco",
+     "g4 tender.car",
+     "goodsl.car",
+     "goodsl.lco",
+     "goodst.car",
+     "gp40-2l.car",
+     "gp40-2l.lco",
+     "gp7.car",
+     "gp7.lco",
+     "gp7dl.car",
+     "gp7dl.lco",
+     "gp7dt.car",
+     "icel.car",
+     "icel.lco",
+     "mogull.car",
+     "mogull.lco",
+     "mogult.car",
+     "northern 4-8-4 loco.car",
+     "northern 4-8-4 loco.lco",
+     "p-2l.car",
+     "p-2l.lco",
+     "p-2t.car",
+     "pacific 4-6-2 loco.car",
+     "pacific 4-6-2 loco.lco",
+     "sd90mac loco.car",
+     "sd90mac loco.lco",
+     "shinkansen series.car",
+     "shinkansen series.lco",
+     "sm2l.car",
+     "sm2l.lco",
+     "sm2t.car",
+     "tenwheelers loco.car",
+     "tenwheelers loco.lco",
+     "tenwheelers tender.car",
+     "v2classl.car",
+     "v2classl.lco",
+     "v2classt.car",
+     "vittoriol.car",
+     "vittoriol.lco",
+     "vittoriot.car",
+     "zephyrl.car",
+     "zephyrl.lco"
+    ],
+    "all_files_changed_106_to_full": [],
+    "all_files_removed_106_to_full": [
+     "AMD103.car",
+     "AMD103.lco",
+     "Atlantic Class 4-4-2 Loco.car",
+     "Atlantic Class 4-4-2 Loco.lco",
+     "Big Boy.car",
+     "Big Boy.lco",
+     "Challenger Loco.car",
+     "Challenger Loco.lco",
+     "Class EF 66.car",
+     "Class EF 66.lco",
+     "Class_460.car",
+     "Class_460.lco",
+     "Class_A1L.car",
+     "Class_A1L.lco",
+     "Class_P8L.car",
+     "Class_P8L.lco",
+     "Consolidation Loco.car",
+     "Consolidation Loco.lco",
+     "E 18.car",
+     "E 18.lco",
+     "E 428L.car",
+     "E 428L.lco",
+     "F3 Loco.car",
+     "F3 Loco.lco",
+     "Fairlie Loco.car",
+     "Fairlie Loco.lco",
+     "GP7.car",
+     "GP7.lco",
+     "Northern 4-8-4 Loco.car",
+     "Northern 4-8-4 Loco.lco",
+     "Pacific 4-6-2 Loco.car",
+     "Pacific 4-6-2 Loco.lco",
+     "SD90Mac Loco.car",
+     "SD90Mac Loco.lco",
+     "Shinkansen Series.car",
+     "Shinkansen Series.lco",
+     "ZephyrL.car",
+     "ZephyrL.lco"
+    ],
+    "car_files": {
+     "community-106": 145,
+     "community-106-full": 178,
+     "vanilla-105": 145
+    },
+    "car_minimal_105_106_equal": true,
+    "full_car_added": [
+     "262tl.car",
+     "amd103.car",
+     "atlantic class 4-4-2 loco.car",
+     "big boy.car",
+     "black5l.car",
+     "black5t.car",
+     "br39l.car",
+     "br39t.car",
+     "challenger loco.car",
+     "class ef 66.car",
+     "class_460.car",
+     "class_a1l.car",
+     "class_g1l.car",
+     "class_g1t.car",
+     "class_p8l.car",
+     "classsl.car",
+     "classst.car",
+     "consolidation loco.car",
+     "daylight484l.car",
+     "daylight484t.car",
+     "e 18.car",
+     "e 428l.car",
+     "e111l.car",
+     "eurostarl.car",
+     "f3 loco.car",
+     "fairlie loco.car",
+     "g4 loco.car",
+     "g4 tender.car",
+     "goodsl.car",
+     "goodst.car",
+     "gp40-2l.car",
+     "gp7.car",
+     "gp7dl.car",
+     "gp7dt.car",
+     "icel.car",
+     "mogull.car",
+     "mogult.car",
+     "northern 4-8-4 loco.car",
+     "p-2l.car",
+     "p-2t.car",
+     "pacific 4-6-2 loco.car",
+     "sd90mac loco.car",
+     "shinkansen series.car",
+     "sm2l.car",
+     "sm2t.car",
+     "tenwheelers loco.car",
+     "tenwheelers tender.car",
+     "v2classl.car",
+     "v2classt.car",
+     "vittoriol.car",
+     "vittoriot.car",
+     "zephyrl.car"
+    ],
+    "full_car_removed": [
+     "AMD103.car",
+     "Atlantic Class 4-4-2 Loco.car",
+     "Big Boy.car",
+     "Challenger Loco.car",
+     "Class EF 66.car",
+     "Class_460.car",
+     "Class_A1L.car",
+     "Class_P8L.car",
+     "Consolidation Loco.car",
+     "E 18.car",
+     "E 428L.car",
+     "F3 Loco.car",
+     "Fairlie Loco.car",
+     "GP7.car",
+     "Northern 4-8-4 Loco.car",
+     "Pacific 4-6-2 Loco.car",
+     "SD90Mac Loco.car",
+     "Shinkansen Series.car",
+     "ZephyrL.car"
+    ],
+    "full_lco_added": [
+     "262tl.lco",
+     "amd103.lco",
+     "atlantic class 4-4-2 loco.lco",
+     "big boy.lco",
+     "black5l.lco",
+     "br39l.lco",
+     "challenger loco.lco",
+     "class ef 66.lco",
+     "class_460.lco",
+     "class_a1l.lco",
+     "class_g1l.lco",
+     "class_p8l.lco",
+     "classsl.lco",
+     "consolidation loco.lco",
+     "daylight484l.lco",
+     "e 18.lco",
+     "e 428l.lco",
+     "e111l.lco",
+     "eurostarl.lco",
+     "f3 loco.lco",
+     "fairlie loco.lco",
+     "g4 loco.lco",
+     "goodsl.lco",
+     "gp40-2l.lco",
+     "gp7.lco",
+     "gp7dl.lco",
+     "icel.lco",
+     "mogull.lco",
+     "northern 4-8-4 loco.lco",
+     "p-2l.lco",
+     "pacific 4-6-2 loco.lco",
+     "sd90mac loco.lco",
+     "shinkansen series.lco",
+     "sm2l.lco",
+     "tenwheelers loco.lco",
+     "v2classl.lco",
+     "vittoriol.lco",
+     "zephyrl.lco"
+    ],
+    "full_lco_removed": [
+     "AMD103.lco",
+     "Atlantic Class 4-4-2 Loco.lco",
+     "Big Boy.lco",
+     "Challenger Loco.lco",
+     "Class EF 66.lco",
+     "Class_460.lco",
+     "Class_A1L.lco",
+     "Class_P8L.lco",
+     "Consolidation Loco.lco",
+     "E 18.lco",
+     "E 428L.lco",
+     "F3 Loco.lco",
+     "Fairlie Loco.lco",
+     "GP7.lco",
+     "Northern 4-8-4 Loco.lco",
+     "Pacific 4-6-2 Loco.lco",
+     "SD90Mac Loco.lco",
+     "Shinkansen Series.lco",
+     "ZephyrL.lco"
+    ],
+    "full_lco_replaced": [
+     {
+      "new": "amd103.lco",
+      "old": "AMD103.lco",
+      "same_record": true
+     },
+     {
+      "new": "atlantic class 4-4-2 loco.lco",
+      "old": "Atlantic Class 4-4-2 Loco.lco",
+      "same_record": false
+     },
+     {
+      "new": "big boy.lco",
+      "old": "Big Boy.lco",
+      "same_record": false
+     },
+     {
+      "new": "challenger loco.lco",
+      "old": "Challenger Loco.lco",
+      "same_record": false
+     },
+     {
+      "new": "class ef 66.lco",
+      "old": "Class EF 66.lco",
+      "same_record": false
+     },
+     {
+      "new": "class_460.lco",
+      "old": "Class_460.lco",
+      "same_record": false
+     },
+     {
+      "new": "class_a1l.lco",
+      "old": "Class_A1L.lco",
+      "same_record": false
+     },
+     {
+      "new": "class_p8l.lco",
+      "old": "Class_P8L.lco",
+      "same_record": true
+     },
+     {
+      "new": "consolidation loco.lco",
+      "old": "Consolidation Loco.lco",
+      "same_record": false
+     },
+     {
+      "new": "e 18.lco",
+      "old": "E 18.lco",
+      "same_record": false
+     },
+     {
+      "new": "e 428l.lco",
+      "old": "E 428L.lco",
+      "same_record": false
+     },
+     {
+      "new": "f3 loco.lco",
+      "old": "F3 Loco.lco",
+      "same_record": false
+     },
+     {
+      "new": "fairlie loco.lco",
+      "old": "Fairlie Loco.lco",
+      "same_record": false
+     },
+     {
+      "new": "gp7.lco",
+      "old": "GP7.lco",
+      "same_record": false
+     },
+     {
+      "new": "northern 4-8-4 loco.lco",
+      "old": "Northern 4-8-4 Loco.lco",
+      "same_record": false
+     },
+     {
+      "new": "pacific 4-6-2 loco.lco",
+      "old": "Pacific 4-6-2 Loco.lco",
+      "same_record": false
+     },
+     {
+      "new": "sd90mac loco.lco",
+      "old": "SD90Mac Loco.lco",
+      "same_record": true
+     },
+     {
+      "new": "shinkansen series.lco",
+      "old": "Shinkansen Series.lco",
+      "same_record": true
+     },
+     {
+      "new": "zephyrl.lco",
+      "old": "ZephyrL.lco",
+      "same_record": false
+     }
+    ],
+    "full_lco_replaced_count": 19,
+    "lco_files": {
+     "community-106": 66,
+     "community-106-full": 85,
+     "vanilla-105": 66
+    },
+    "lco_minimal_105_106_equal": true
+   },
+   "language": {
+    "full_added_ids": [
+     4426,
+     4427,
+     4428,
+     4429,
+     4431,
+     4433,
+     4435,
+     4437,
+     4438,
+     4439,
+     4459,
+     4464,
+     4465,
+     4466,
+     4467,
+     4468,
+     4469,
+     4471,
+     4472,
+     4475,
+     4476,
+     4477,
+     4478,
+     4479,
+     4481,
+     4482,
+     4488,
+     4493,
+     4494,
+     4495,
+     4497,
+     4505,
+     4507,
+     4508,
+     4509,
+     4510,
+     4511,
+     4513,
+     4515,
+     4516,
+     4518,
+     4520,
+     4523,
+     4525,
+     4529,
+     4530,
+     4538,
+     4541,
+     4542
+    ],
+    "full_changed_existing": 0,
+    "full_changed_ids": [],
+    "full_removed_ids": [],
+    "minimal_105_106_equal": true,
+    "strings": {
+     "community-106": 3868,
+     "community-106-full": 3917,
+     "vanilla-105": 3868
+    }
+   },
+   "maps": {
+    "all_three_roots_same_shape": true,
+    "full_byte_equality_source": "#449 install-comparison-v1.json",
+    "minimal_105_106_equal": true,
+    "total": 43,
+    "version_9801_count": 0,
+    "version_9901_count": 0,
+    "versions": {
+     "9609": 2,
+     "9610": 1,
+     "9701": 40
+    }
+   },
+   "resources": {
+    "core_added": [
+     "Data/PopTopExtraContent/DefaultDialog.win",
+     "Data/PopTopExtraContent/EventEffects.win",
+     "Data/PopTopExtraContent/editorDetail.win",
+     "Data/PopTopExtraContent/rt3_whistle_twotone.wav"
+    ],
+    "full_added_count": 23,
+    "pop_extra_files": {
+     "community-106": [
+      "Data/PopTopExtraContent/DefaultDialog.win",
+      "Data/PopTopExtraContent/EventEffects.win",
+      "Data/PopTopExtraContent/editorDetail.win",
+      "Data/PopTopExtraContent/rt3_whistle_twotone.wav"
+     ],
+     "community-106-full": [
+      "Data/PopTopExtraContent/264t.pk4",
+      "Data/PopTopExtraContent/Building106.pk4",
+      "Data/PopTopExtraContent/Cargo106.PK4",
+      "Data/PopTopExtraContent/DefaultDialog.win",
+      "Data/PopTopExtraContent/EventEffects.win",
+      "Data/PopTopExtraContent/GP7D.PK4",
+      "Data/PopTopExtraContent/black5.pk4",
+      "Data/PopTopExtraContent/br39.pk4",
+      "Data/PopTopExtraContent/classs.pk4",
+      "Data/PopTopExtraContent/daylight484.pk4",
+      "Data/PopTopExtraContent/dxgoods.pk4",
+      "Data/PopTopExtraContent/e111.pk4",
+      "Data/PopTopExtraContent/editorDetail.win",
+      "Data/PopTopExtraContent/eurostar_profile.imb",
+      "Data/PopTopExtraContent/eurostar_profile_a.dds",
+      "Data/PopTopExtraContent/g10.pk4",
+      "Data/PopTopExtraContent/g4.pk4",
+      "Data/PopTopExtraContent/gp40-2.pk4",
+      "Data/PopTopExtraContent/ice_profile.imb",
+      "Data/PopTopExtraContent/ice_profile_a.dds",
+      "Data/PopTopExtraContent/mogul.pk4",
+      "Data/PopTopExtraContent/p-2.pk4",
+      "Data/PopTopExtraContent/rt3_whistle_twotone.wav",
+      "Data/PopTopExtraContent/sm2.pk4",
+      "Data/PopTopExtraContent/ten.pk4",
+      "Data/PopTopExtraContent/v2class.pk4",
+      "Data/PopTopExtraContent/vittorio.pk4"
+     ],
+     "vanilla-105": []
+    }
+   }
+  }
+ },
+ "definitions": {
+  "behavioural_delta_rule": "behavioural_delta_confirmed is true only with controlled run observations on both builds; a changed function or matching address is not sufficient",
+  "cause_classes": [
+   "executable",
+   "data",
+   "save_map_format",
+   "configuration",
+   "unknown"
+  ],
+  "claim_classes": [
+   "confirmed_observation",
+   "published_claim",
+   "external_reference_interpretation",
+   "existing_engine_implementation",
+   "unresolved_difference"
+  ],
+  "separation": "observed GOG 1.05, published 1.06 claims, external-reference interpretations, existing Rust implementation and unresolved differences are recorded in separate records; sensitivity is independent of cause",
+  "version_sensitivity": {
+   "different": "both builds' static rules/data differ; behaviour not run",
+   "likely_shared": "relevant static rules/data agree in both builds; no behavioural run",
+   "shared": "both builds observed behaviourally to agree (requires controlled observations of both; none claimed here)",
+   "unresolved": "changed or insufficient evidence to conclude even the static rule"
+  }
+ },
+ "entries": [
+  {
+   "affected_addresses": [
+    "0x443a50",
+    "0x443dc9",
+    "0x443de3",
+    "0x444467",
+    "0x444522",
+    "0x44452b",
+    "0x444623",
+    "0x44483d",
+    "0x444887",
+    "0x444959",
+    "0x444dd0",
+    "0x444f83",
+    "0x444fa0"
+   ],
+   "affected_functions": [
+    "0x443a50",
+    "0x444dd0"
+   ],
+   "behavioural_delta_confirmed": false,
+   "both_build_observations": [
+    {
+     "basis": "static_image",
+     "profile": "vanilla-105",
+     "result": "save writer 0x444dd0 calls 0x442a40 and selects 9701 or 9801; 41 current + 2 tutorial 9701 maps"
+    },
+    {
+     "basis": "static_image",
+     "profile": "community-106",
+     "result": "save writer writes constant 9901 (9901) and does not call 0x442a40; no map file changed"
+    },
+    {
+     "basis": "data_pack",
+     "profile": "community-106-full",
+     "result": "same executable and maps; no 9801/9901 map or save fixture present"
+    }
+   ],
+   "cases": [
+    "F0c-save-map-framing"
+   ],
+   "cause": [
+    "save_map_format",
+    "executable"
+   ],
+   "components": {
+    "community-106": "core patch",
+    "community-106-full": "core patch + full components",
+    "vanilla-105": "vanilla"
+   },
+   "confidence": "high for static bytes; low for run-level save/load compatibility",
+   "executable_identity": {
+    "community-106": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+    "community-106-full": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+    "vanilla-105": "accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2"
+   },
+   "id": "save-map-version-markers",
+   "input": "installed executable/data files, read statically; no original execution",
+   "links": [
+    "#448",
+    "#446",
+    "#435",
+    "#8",
+    "#62",
+    "docs/evidence/gmc-save-v1.md",
+    "docs/evidence/gmp-format-v1.md"
+   ],
+   "next_tests": [
+    "Generate a 1.05 save on each side of the 0x442a40 fixed-name condition (same map/state; one active train matching a fixed name, one not) and record the first 4 save bytes and load result.",
+    "Confirm 9801 on 1.05 and 9901 on 1.06; confirm our parser rejects each.",
+    "Keep the check out of passing counts until both builds are observed."
+   ],
+   "observed_community_106": "0x444dd0 writes 9901 unconditionally; 0x442a40 is repurposed as an effect helper.",
+   "observed_gog_105": "0x444dd0 writes 9701/9801 using 0x442a40; 0x442a40 scans fixed names (push-count 8).",
+   "observed_result": "0x444dd0 writes 9701/9801 using 0x442a40; 0x442a40 scans fixed names (push-count 8). | 0x444dd0 writes 9901 unconditionally; 0x442a40 is repurposed as an effect helper.",
+   "open_questions": [
+    "Does 1.06 load an existing 9701/9801 save, and does 9801 reach the 9901 writer?",
+    "Is the 0x442a40 fixed-name condition train name, route or city reference in 1.05?"
+   ],
+   "published_106_claim": "Release notes say 1.06 saves use the new markers; explicit fixed-name rule is not stated in the public patch notes.",
+   "question": "Which version word does 1.05/1.06 write, what selects 9801, and which formats do our readers reject?",
+   "records": [
+    {
+     "basis": "both executable images, one known address each",
+     "class": "confirmed_observation",
+     "confidence": "high",
+     "source": "static bytes of both RT3.exe images; community-106-exe-diff-v1.json",
+     "statement": "Vanilla 0x444dd0 calls 0x442a40 at 0x444de5 and writes version word 9701 or 9801 (0x25e5 or +0x64); community-106 replaces the call with NOPs and writes constant 9901 (0x26ad)."
+    },
+    {
+     "basis": "fixed-name count is a static pattern count; names not transcribed",
+     "class": "confirmed_observation",
+     "confidence": "high",
+     "source": "static bytes of both executables; community-106-exe-functions-v1.json",
+     "statement": "The 1.05 helper at 0x442a40 scans a collection and compares names against 8 fixed-name strings near 0x5ca300; in 1.06 that address region is a different effect-id helper and is listed among the 118 changed functions (True)."
+    },
+    {
+     "basis": "data corpus hashes",
+     "class": "confirmed_observation",
+     "confidence": "high",
+     "source": "read-only installation roots; maps manifest",
+     "statement": "All shipped maps are byte-identical across the three roots: 43 maps, versions {'9609': 2, '9610': 1, '9701': 40}; version 9801 count 0, version 9901 count 0."
+    },
+    {
+     "class": "published_claim",
+     "confidence": "published claim, not independently observed in play",
+     "source": "private installer release notes/changelog (paraphrase; not committed)",
+     "statement": "The community release notes say maps/saves with the new content may carry the new version markers, and installing locomotive components can disrupt existing saves (engines change type / list order)."
+    },
+    {
+     "class": "external_reference_interpretation",
+     "confidence": "lead only",
+     "source": "OpenRT3 docs/progress.md labels via committed #446 artifacts",
+     "statement": "The reference names 0x444dd0 World_SaveGame, 0x442a40 AnyHasFixedName and describes 0x2649 when a fixed name is in use; its image identity is unverified (H1 supported, not established)."
+    },
+    {
+     "class": "existing_engine_implementation",
+     "confidence": "declared parser contract",
+     "source": "crates/rt3-kit/src/save.rs, crates/rt3-kit/src/map.rs, docs/evidence/gmc-save-v1.md, docs/evidence/gmp-format-v1.md",
+     "statement": "rt3-kit::save and rt3-kit::map accept only the documented formats (maps 9609/9610/9701; saves version 9701 with all proven sections); unsupported 9801/9901 inputs are refused. A header is never promoted to an executable identity."
+    },
+    {
+     "class": "unresolved_difference",
+     "confidence": "unresolved",
+     "source": "missing private fixtures / original execution",
+     "statement": "No 1.05 save with a fixed name (9801 path) and no 9801/9901 save or map from either build is available here; the fixed-name trigger, save write/read outcome and whether 1.06 reads 9801/9901 saves are not executed."
+    }
+   ],
+   "revision": "076f56a52339a8432fe09bbcb7994ff5340d20ba",
+   "rust_paths": [
+    "crates/rt3-kit/src/save.rs",
+    "crates/rt3-kit/src/map.rs",
+    "crates/rt3ctl/src/save_cmd.rs",
+    "crates/rt3ctl/src/sim_cmd.rs"
+   ],
+   "title": "Save and map framing markers",
+   "version_sensitivity": "different"
+  },
+  {
+   "affected_addresses": [
+    "0x4019e0"
+   ],
+   "affected_functions": [
+    "0x4019e0"
+   ],
+   "behavioural_delta_confirmed": false,
+   "both_build_observations": [
+    {
+     "basis": "static_image",
+     "profile": "vanilla-105",
+     "result": "AI_CompanyTurn 0x4019e0 gates 0x4014b0 with month branch displacement 0x2d and cooldown 241920 (0x3b100)"
+    },
+    {
+     "basis": "static_image",
+     "profile": "community-106",
+     "result": "branch displacement 0x00 falls through; cooldown immediate 0"
+    },
+    {
+     "basis": "static_image",
+     "profile": "community-106-full",
+     "result": "same executable"
+    }
+   ],
+   "cases": [
+    "F0c-industry-timing"
+   ],
+   "cause": [
+    "executable"
+   ],
+   "components": {
+    "community-106": "core patch",
+    "community-106-full": "core patch + full components",
+    "vanilla-105": "vanilla"
+   },
+   "confidence": "high static rule delta; unverified in play",
+   "executable_identity": {
+    "community-106": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+    "community-106-full": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+    "vanilla-105": "accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2"
+   },
+   "id": "industry-timing-rival-purchase",
+   "input": "installed executable/data files, read statically; no original execution",
+   "links": [
+    "#448",
+    "#443",
+    "#444",
+    "docs/evidence/rivals-v1.md",
+    "docs/evidence/rivals-building-v1.md",
+    "docs/evidence/industry-ownership-v1.md"
+   ],
+   "next_tests": [
+    "On an isolated 1.05 copy, start a rival-enabled scenario (e.g. Eastern Canada) with an eligible rival, cash >$300k, two stations, no recent purchase; save before November and mid-November with all other inputs equal; compare whether 0x4014b0 / industry ownership changes.",
+    "Repeat on community-106 with the same input save; compare purchase month and resulting industry ownership.",
+    "Record the first differing month, the selected industry and the ledger entries; do not attribute a difference to timing until cooldown and candidate set match."
+   ],
+   "observed_community_106": "Month branch displacement 0x00 and cooldown addition 0; call site unchanged.",
+   "observed_gog_105": "At 0x4019e0 the month branch at 0x401bdf has displacement 0x2d and the 0x401bef addition is 0x3b100; only 0x401bf9 calls 0x4014b0.",
+   "observed_result": "At 0x4019e0 the month branch at 0x401bdf has displacement 0x2d and the 0x401bef addition is 0x3b100; only 0x401bf9 calls 0x4014b0. | Month branch displacement 0x00 and cooldown addition 0; call site unchanged.",
+   "open_questions": [
+    "What does 0x3b100 clock units equal in game months/days?",
+    "Are there other AI purchase paths outside 0x4019e0 (events, scenario setup)?",
+    "Does the November gate apply to industry only or also to the second-track branch?"
+   ],
+   "published_106_claim": "AI may purchase industry at any time (release notes).",
+   "question": "Does removing the November gate and cooldown let an eligible rival buy industry outside Nov–Dec?",
+   "records": [
+    {
+     "basis": "same call site and byte differences in both images",
+     "class": "confirmed_observation",
+     "confidence": "high",
+     "source": "static disassembly of both RT3.exe images",
+     "statement": "Both images have one call site to 0x4014b0 at ['0x401bf9']; vanilla guards it with a month branch at 0x401bdf (disp 0x2d) and a 241920-unit (0x3b100) clock addition at 0x401bef."
+    },
+    {
+     "basis": "both images",
+     "class": "confirmed_observation",
+     "confidence": "high",
+     "source": "community-106-exe-functions-v1.json ranges 0x401bdf and 0x401bf0..0x401bf1; static disassembly",
+     "statement": "Community 1.06 changes only those guard bytes in 0x4019e0: the month branch displacement becomes 0 (falls through) and the cooldown addition becomes 0; the purchase call and the clock-save field remain."
+    },
+    {
+     "class": "published_claim",
+     "confidence": "published claim",
+     "source": "private installer release notes (paraphrase)",
+     "statement": "Community release notes: the AI may now purchase industry at any time (not only November/December)."
+    },
+    {
+     "class": "external_reference_interpretation",
+     "confidence": "lead only",
+     "source": "OpenRT3 docs/progress.md via committed #446 artifacts",
+     "statement": "Reference catalogue names 0x4019e0 AI_CompanyTurn and 0x4014b0 an industry purchase path; treated as navigation labels only."
+    },
+    {
+     "class": "existing_engine_implementation",
+     "confidence": "declared repository gap",
+     "source": "crates/engine/src/rivals.rs, crates/engine/src/session/rivals.rs, docs/evidence/rivals-v1.md",
+     "statement": "Engine rivals currently buy industry only through the player-style rules and do not implement the rival industry purchase decision (state in rivals-v1.md / rivals-building-v1.md Not built)."
+    },
+    {
+     "class": "unresolved_difference",
+     "confidence": "unresolved",
+     "source": "missing private save fixtures / original execution",
+     "statement": "No rival-enabled save or original execution is present to compare a June/July vs November month with cash, stations and cooldown held constant; alternate purchase paths callers were checked statically (only 0x401bf9 calls 0x4014b0 in both images), not in play."
+    }
+   ],
+   "revision": "076f56a52339a8432fe09bbcb7994ff5340d20ba",
+   "rust_paths": [
+    "crates/engine/src/rivals.rs",
+    "crates/engine/src/session/rivals.rs",
+    "crates/rt3-kit/src/companies/rival.rs",
+    "crates/engine/src/industry.rs"
+   ],
+   "title": "Rival industry purchase timing",
+   "version_sensitivity": "different"
+  },
+  {
+   "affected_addresses": [
+    "0x408380"
+   ],
+   "affected_functions": [
+    "0x408380"
+   ],
+   "behavioural_delta_confirmed": false,
+   "both_build_observations": [
+    {
+     "basis": "static_image",
+     "profile": "vanilla-105",
+     "result": "0x408380 changed-range count 4; one zero store pattern c6422200 in range (1)"
+    },
+    {
+     "basis": "static_image",
+     "profile": "community-106",
+     "result": "same ranges; setcc stores to +0x22 count 2"
+    },
+    {
+     "basis": "static_image",
+     "profile": "community-106-full",
+     "result": "same executable"
+    }
+   ],
+   "cases": [
+    "F0c-empty-trains"
+   ],
+   "cause": [
+    "executable",
+    "unknown"
+   ],
+   "components": {
+    "community-106": "core patch",
+    "community-106-full": "core patch + full components",
+    "vanilla-105": "vanilla"
+   },
+   "confidence": "medium static difference; behavioural effect unverified",
+   "executable_identity": {
+    "community-106": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+    "community-106-full": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+    "vanilla-105": "accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2"
+   },
+   "id": "empty-train-dispatch",
+   "input": "installed executable/data files, read statically; no original execution",
+   "links": [
+    "#448",
+    "#443",
+    "#442",
+    "docs/evidence/rivals-v1.md",
+    "docs/evidence/rivals-building-v1.md",
+    "docs/evidence/train-cargo-v1.md"
+   ],
+   "next_tests": [
+    "Trace one rival train-order decision in 1.05 with eligible cargo and in 1.06 with the same save/seed; record the selected route, cars, and whether an empty departure occurs.",
+    "Separate empty dispatch from ordinary cargo threshold (keep the $1,500 cargo threshold control fixed) and route selection.",
+    "Check alternate AI purchase/wait paths and the caller argument bit before attributing empty dispatch to one condition."
+   ],
+   "observed_community_106": "Conditional setcc stores to +0x22 (2); same year table and call structure.",
+   "observed_gog_105": "One zero store to +0x22 at 0x408d4f; branch differences in 0x408380; year table present in both.",
+   "observed_result": "One zero store to +0x22 at 0x408d4f; branch differences in 0x408380; year table present in both. | Conditional setcc stores to +0x22 (2); same year table and call structure.",
+   "open_questions": [
+    "What are the meanings of order fields +0x22 and +0x23 in 1.05?",
+    "Does the changed branch apply to human companies or only AI?",
+    "Does the same save state on both builds dispatch the same train when cargo exists?"
+   ],
+   "published_106_claim": "AI trains do not run empty as often; some wait for cargo.",
+   "question": "Does the changed order-builder branch make some AI trains wait for cargo or reduce empty dispatch?",
+   "records": [
+    {
+     "class": "confirmed_observation",
+     "confidence": "high for ranges; medium for field meaning",
+     "source": "community-106-exe-functions-v1.json; static disassembly both images",
+     "statement": "Community changes 0x408380 Company_PickTrainOrder over 4 ranges: [['0x4084ff', '0x408510'], ['0x408d04', '0x408d04'], ['0x408d3f', '0x408dcd'], ['0x408de4', '0x408deb']]; both images keep the year-constant table and route selection around it."
+    },
+    {
+     "class": "confirmed_observation",
+     "confidence": "medium (field named by static offset, semantics inferred)",
+     "source": "static disassembly both images",
+     "statement": "Within 0x408380 the vanilla image stores 0 to order field +0x22 (1 matching pattern(s)); the community image contains 2 conditional setcc store(s) to +0x22 instead, plus a branch on a caller/argument flag."
+    },
+    {
+     "class": "published_claim",
+     "confidence": "published claim",
+     "source": "private installer release/change notes (paraphrase)",
+     "statement": "Community release notes: the AI will not run empty trains as often; the patch source comments say some AI trains wait for cargo."
+    },
+    {
+     "class": "external_reference_interpretation",
+     "confidence": "lead only",
+     "source": "OpenRT3 docs/progress.md via #446",
+     "statement": "Reference names 0x408380 Company_PickTrainOrder and 0x408f70 etc. as AI train selection; labels only."
+    },
+    {
+     "class": "existing_engine_implementation",
+     "confidence": "declared repository implementation",
+     "source": "crates/engine/src/rivals.rs, crates/engine/src/carriage.rs, docs/evidence/train-cargo-v1.md",
+     "statement": "Engine rivals choose trains and routes in engine::rivals / builders and do not implement a minimum-load wait branch; cargo loading threshold lives in carriage.rs."
+    },
+    {
+     "class": "unresolved_difference",
+     "confidence": "unresolved",
+     "source": "needs controlled 1.05/1.06 rival runs",
+     "statement": "The static branch difference is confirmed, but whether and when it prevents an empty dispatch is not; the meaning of the source flag and +0x22 field is not fully established, and no original run is available."
+    }
+   ],
+   "revision": "076f56a52339a8432fe09bbcb7994ff5340d20ba",
+   "rust_paths": [
+    "crates/engine/src/rivals.rs",
+    "crates/engine/src/builders.rs",
+    "crates/engine/src/carriage.rs",
+    "crates/engine/src/session/builders.rs"
+   ],
+   "title": "Rival empty-train dispatch and cargo waiting",
+   "version_sensitivity": "unresolved"
+  },
+  {
+   "affected_addresses": [
+    "0x41d550",
+    "0x4619c0",
+    "0x461f10"
+   ],
+   "affected_functions": [
+    "0x41d550",
+    "0x4619c0",
+    "0x461f10"
+   ],
+   "behavioural_delta_confirmed": false,
+   "both_build_observations": [
+    {
+     "basis": "static_image",
+     "profile": "vanilla-105",
+     "result": "0x4623f5 compares against 100 (16-bit immediate compare); 66 loco records; 0x442a40 is fixed-name scan"
+    },
+    {
+     "basis": "static_image",
+     "profile": "community-106",
+     "result": "compare against 129 (32-bit immediate compare); same 66 loco records; 0x442a40 repurposed"
+    },
+    {
+     "basis": "data_pack",
+     "profile": "community-106-full",
+     "result": "85 .lco records (19 removed, 38 added; 19 replaced names)"
+    }
+   ],
+   "cases": [
+    "F0c-locomotive-effects"
+   ],
+   "cause": [
+    "executable",
+    "data"
+   ],
+   "components": {
+    "community-106": "core patch",
+    "community-106-full": "core patch + full components",
+    "vanilla-105": "vanilla"
+   },
+   "confidence": "high for static constants and data counts; medium for catalogue lookup",
+   "executable_identity": {
+    "community-106": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+    "community-106-full": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+    "vanilla-105": "accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2"
+   },
+   "id": "locomotive-effect-limit-and-lookup",
+   "input": "installed executable/data files, read statically; no original execution",
+   "links": [
+    "#448",
+    "#440",
+    "#442",
+    "#444",
+    "docs/evidence/locomotives-on-sale-v1.md",
+    "docs/evidence/train-movement-v1.md",
+    "docs/evidence/typed-formats-v1.md"
+   ],
+   "next_tests": [
+    "Compare the 1.05 66-loco table and the 1.06 full 85-loco table on the same save-free map start: on-sale set, lookup order by filename vs display name, effect 241..351 mapping, and first rejected type.",
+    "Install >100 loco effect records synthetically/privately in a disposable 1.06 environment to test the 129 limit; never write into RT3_HOME.",
+    "Trace a save created with 1.05 full 66-loco set then opened after the full component install; record type changes/random list."
+   ],
+   "observed_community_106": "Limit compare 129 at 0x4623f5; 0x442a40 effect helper; full has 85 .lco/178 .car with 19 old records removed and 38 added.",
+   "observed_gog_105": "Limit compare 100 at 0x4623f5; 66 .lco/145 .car; 0x442a40 is the fixed-name save scan.",
+   "observed_result": "Limit compare 100 at 0x4623f5; 66 .lco/145 .car; 0x442a40 is the fixed-name save scan. | Limit compare 129 at 0x4623f5; 0x442a40 effect helper; full has 85 .lco/178 .car with 19 old records removed and 38 added.",
+   "open_questions": [
+    "Which lookup key (filename, internal ID, display name) decides order in 1.05 vs 1.06?",
+    "Do the 19 replacement records change stats or only filename/case?",
+    "What is the exact boundary under the 129 limit?"
+   ],
+   "published_106_claim": "Effect limit 100 -> 129; Coast-to-Coast ordering mixed; component install can disrupt saves.",
+   "question": "Does the 100-to-129 limit or new effect lookup change which locomotives can be used/sold, separately from component data?",
+   "records": [
+    {
+     "basis": "both executable images",
+     "class": "confirmed_observation",
+     "confidence": "high",
+     "source": "static disassembly both images; community-106-exe-functions-v1.json",
+     "statement": "The limit compare at 0x4623f5 is against 100 (0x64) in vanilla and 129 (0x81) in community; the changed range is 0x4623f5..0x4623fd."
+    },
+    {
+     "class": "confirmed_observation",
+     "confidence": "high for constants, medium for mapping to effect slots",
+     "source": "static disassembly both images; changed range 0x442a40..0x442b9a",
+     "statement": "Community adds effect-id conversion helpers at 0x442a40 with range bounds 0xf1, 0x160, 0x1c9, 0x1db, where vanilla had the fixed-name save scan."
+    },
+    {
+     "class": "confirmed_observation",
+     "confidence": "high for file counts and equality; replacement semantics open",
+     "source": "Data/EngineTypes manifests and parsed records",
+     "statement": "Typed data: 1.05 and minimal 1.06 hold the same 66 .lco and 145 .car files byte for byte (True, True); full adds 19 replacement locomotive sets and new records, 38 .lco added/19 removed, 52 .car added/19 removed. 1.05 records themselves do not use 1.06's hidden recipe flags."
+    },
+    {
+     "class": "published_claim",
+     "confidence": "published claim; save disruption unverified",
+     "source": "private installer release notes/changelog (paraphrase)",
+     "statement": "Community release notes/source changes: eventable locomotive limit raised from 100 to 129; special Coast-to-Coast ordering removed; installing/uninstalling locomotive components can disrupt existing saves (engines change type, list partly/randomly changes)."
+    },
+    {
+     "class": "external_reference_interpretation",
+     "confidence": "lead only",
+     "source": "OpenRT3 docs/progress.md via #446",
+     "statement": "Reference names 0x4619c0 Obj_EffectScale, 0x461f10 EngineTypes_Load, 0x41d550 CarType_Available; labels only and its build identity is unverified."
+    },
+    {
+     "class": "existing_engine_implementation",
+     "confidence": "declared implementation; no profile switch",
+     "source": "crates/rt3-kit/src/typed.rs, crates/rt3-kit/src/locomotives.rs, crates/engine/src/market.rs, crates/engine/src/pull.rs",
+     "statement": "rt3-kit::typed parses Locomotive/CarType and rules; engine::market applies sale years and prices; engine::pull uses engine attributes. Event variable/effect slots are not the same list as the 1.05/1.06 100/129 table and no merge/install profile is selected by engine code."
+    },
+    {
+     "class": "unresolved_difference",
+     "confidence": "unresolved",
+     "source": "needs isolated full-component run and a save with >100 slots / 19 replaced types",
+     "statement": "The 101st..129th locomotive effect-slot behaviour, lookup order and save disruption were not exercised; the 1.05 records remain the reference and the 1.06 full replacements are component data, not a new 1.05 rule."
+    }
+   ],
+   "revision": "076f56a52339a8432fe09bbcb7994ff5340d20ba",
+   "rust_paths": [
+    "crates/rt3-kit/src/typed.rs",
+    "crates/rt3-kit/src/locomotives.rs",
+    "crates/engine/src/market.rs",
+    "crates/engine/src/pull.rs"
+   ],
+   "title": "Locomotive effect slots, lookup and catalogue changes",
+   "version_sensitivity": "different"
+  },
+  {
+   "affected_addresses": [
+    "0x4101e0",
+    "0x410fdd",
+    "0x411007",
+    "0x41130d",
+    "0x41164a",
+    "0x412560",
+    "0x412585",
+    "0x412597",
+    "0x42cab0",
+    "0x509d80",
+    "0x412d70",
+    "0x412f3b",
+    "0x412f59",
+    "0x412fb0",
+    "0x41305f",
+    "0x413068",
+    "0x413074",
+    "0x4235c0",
+    "0x423aeb",
+    "0x423af0",
+    "0x423afe",
+    "0x423b13",
+    "0x423b35",
+    "0x423b40"
+   ],
+   "affected_functions": [
+    "0x4101e0",
+    "0x412560",
+    "0x412d70",
+    "0x412fb0",
+    "0x4235c0",
+    "0x42cab0",
+    "0x509d80"
+   ],
+   "behavioural_delta_confirmed": false,
+   "both_build_observations": [
+    {
+     "basis": "data_pack",
+     "profile": "vanilla-105",
+     "result": "67 .bca / 99 rules; offset-40 value 2 count 0; offset-40 nonzero count 0"
+    },
+    {
+     "basis": "data_pack",
+     "profile": "community-106",
+     "result": "same 67 .bca / 99 rules as vanilla (byte-for-byte); offset-40 value 2 count 0"
+    },
+    {
+     "basis": "data_pack_and_static_image",
+     "profile": "community-106-full",
+     "result": "77 .bca / 159 rules; 25 rules carry offset-40 value 2; predicate bytes +0x24/+0x25 checked"
+    }
+   ],
+   "cases": [
+    "F0c-hidden-recipes"
+   ],
+   "cause": [
+    "data",
+    "executable"
+   ],
+   "components": {
+    "community-106": "core patch",
+    "community-106-full": "core patch + full components",
+    "vanilla-105": "vanilla"
+   },
+   "confidence": "high data/code difference; behavioural meaning unresolved",
+   "executable_identity": {
+    "community-106": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+    "community-106-full": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+    "vanilla-105": "accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2"
+   },
+   "id": "hidden-production-recipes",
+   "input": "installed executable/data files, read statically; no original execution",
+   "links": [
+    "#448",
+    "#440",
+    "#393",
+    "docs/evidence/industry-recipes-v1.md",
+    "docs/evidence/industry-ownership-v1.md",
+    "docs/evidence/freight-movement-v1.md"
+   ],
+   "next_tests": [
+    "On 1.05 with vanilla 67 .bca files, confirm the 99-rule production table and that no rule has offset +0x28=2; on full 1.06 identify hidden recipes by comparing menu/status and production for one factory (e.g. a mill with a hidden machinery demand).",
+    "Hold year, stock, inputs and building size fixed; compare demand/output with and without offset 40=2 in a synthetic fixture.",
+    "Keep component-dependent .bca changes separate from executable rule changes."
+   ],
+   "observed_community_106": "159 rules across 77 .bca; 25 rules offset 40=2; predicate uses bytes +0x24/+0x25 and active check tests +0x28.",
+   "observed_gog_105": "99 rules across 67 .bca; flags +0x24/+0x28 all zero; predicate reads 32-bit +0x24/+0x28.",
+   "observed_result": "99 rules across 67 .bca; flags +0x24/+0x28 all zero; predicate reads 32-bit +0x24/+0x28. | 159 rules across 77 .bca; 25 rules offset 40=2; predicate uses bytes +0x24/+0x25 and active check tests +0x28.",
+   "open_questions": [
+    "What exactly does offset 40=2 mean in the original 1.06 UI vs simulation?",
+    "Do the +0x24/+0x25 byte checks in 1.06 alter upgrade-only semantics for vanilla rules?",
+    "Which 1.05 building files are changed vs added in full, and do any existing 1.05 recipes change?"
+   ],
+   "published_106_claim": "Hidden buildings' production chains by setting offset 40 in a production record to 2; several buildings modified for new cargoes.",
+   "question": "Does the 1.06 hidden-production flag (offset 40 = 2) change factory production, and is it a data extension or a 1.05 rule?",
+   "records": [
+    {
+     "basis": "data corpus all three roots",
+     "class": "confirmed_observation",
+     "confidence": "high",
+     "source": "Data/BuildingTypes manifests and parsed .bca records",
+     "statement": "1.05 and minimal 1.06 .bca data are identical: 67 files, 99 rules, no nonzero rule flag at +0x24 or +0x28. Full adds 10 .bca files and changes 30, reaching 159 rules."
+    },
+    {
+     "basis": "both builds' data",
+     "class": "confirmed_observation",
+     "confidence": "high",
+     "source": "parsed .bca records; no original bytes emitted",
+     "statement": "25 rules in full 1.06 carry value 2 at rule offset 40 (file +0x28) and no other nonzero value; all are demand-only inputs named ~4493Machinery (0.1/year) in 25 files; none exist in 1.05 or minimal 1.06."
+    },
+    {
+     "class": "confirmed_observation",
+     "confidence": "high for offsets/booleans; medium for the word hidden",
+     "source": "static disassembly both images; community-106-exe-functions-v1.json",
+     "statement": "In vanilla 0x412560 reads 32-bit flags +0x24 and +0x28; community changes the predicate window at 0x412599..0x4125ae to byte checks at +0x24/+0x25, and changes the active-record check at 0x40fb70 to test offset +0x28 (changed range ['0x40fb92', '0x40fb9f'])."
+    },
+    {
+     "class": "published_claim",
+     "confidence": "published claim",
+     "source": "private installer release notes/changelog (paraphrase)",
+     "statement": "Community release notes: buildings can now have hidden production chains by setting offset 40 in a production record to 2; several existing buildings gain new cargo recipes; some new building chains are placeholders."
+    },
+    {
+     "class": "external_reference_interpretation",
+     "confidence": "lead only",
+     "source": "OpenRT3 docs/progress.md via #446",
+     "statement": "Reference calls 0x4101e0 Industry_Produce and 0x412560 Vehicle_Available (a label our evidence already treats cautiously); labels only."
+    },
+    {
+     "class": "existing_engine_implementation",
+     "confidence": "declared implementation",
+     "source": "crates/rt3-kit/src/recipes.rs, crates/engine/src/freight/works.rs, crates/rt3-kit/src/industry.rs, docs/evidence/industry-recipes-v1.md",
+     "statement": "rt3-kit::recipes parses .bca rules (kind, loads, inputs, years, activities); engine::freight runs production/demand. Existing docs record the two upgrade-only flags as 0 in all 99 vanilla rules; hidden offset-40 rule is not modelled and no 1.06 profile is selected."
+    },
+    {
+     "class": "unresolved_difference",
+     "confidence": "unresolved",
+     "source": "needs controlled 1.05/1.06 production run and original editor observation",
+     "statement": "Whether offset-40=2 hides a recipe from menus, skips it in production, marks it hidden only visually, or changes upgrade eligibility is not established at runtime; the 1.05 result is defined by 1.05 data/executable and must not use full 1.06 recipes."
+    }
+   ],
+   "revision": "076f56a52339a8432fe09bbcb7994ff5340d20ba",
+   "rust_paths": [
+    "crates/rt3-kit/src/recipes.rs",
+    "crates/rt3-kit/src/typed.rs",
+    "crates/engine/src/freight/works.rs",
+    "crates/engine/src/industry.rs"
+   ],
+   "title": "Hidden production flags and recipe records",
+   "version_sensitivity": "different"
+  },
+  {
+   "affected_addresses": [
+    "0x426c20",
+    "0x487960",
+    "0x496070",
+    "0x4a5280",
+    "0x4ae250",
+    "0x4b2580"
+   ],
+   "affected_functions": [
+    "0x426c20",
+    "0x487960",
+    "0x496070",
+    "0x4a5280",
+    "0x4ae250",
+    "0x4b2580"
+   ],
+   "behavioural_delta_confirmed": false,
+   "both_build_observations": [
+    {
+     "basis": "static_image",
+     "profile": "vanilla-105",
+     "result": "12 of 12 track-removal-related functions changed; 1.05 lacks null check at 0x48e140 start"
+    },
+    {
+     "basis": "static_image",
+     "profile": "community-106",
+     "result": "adds null tests/helper calls in 0x48e140/0x48e160/0x48e180/0x494fb0/0x4950f0/0x4a52... and train stop text branch"
+    },
+    {
+     "basis": "static_image",
+     "profile": "community-106-full",
+     "result": "same executable; maps identical"
+    }
+   ],
+   "cases": [
+    "F0c-track-removal"
+   ],
+   "cause": [
+    "executable",
+    "unknown"
+   ],
+   "components": {
+    "community-106": "core patch",
+    "community-106-full": "core patch + full components",
+    "vanilla-105": "vanilla"
+   },
+   "confidence": "high static guards; low behavioural attribution",
+   "executable_identity": {
+    "community-106": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+    "community-106-full": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+    "vanilla-105": "accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2"
+   },
+   "id": "track-removal-crash-fixes",
+   "input": "installed executable/data files, read statically; no original execution",
+   "links": [
+    "#448",
+    "#442",
+    "#425",
+    "#142",
+    "#353",
+    "docs/evidence/taking-down-v1.md",
+    "docs/evidence/track-laying-rules-v1.md",
+    "docs/evidence/track-structures-v1.md"
+   ],
+   "next_tests": [
+    "Create disposable copies of one 1.05 save with a junction/bridge/tunnel and one train each way; bulldoze a piece and a whole line with the same coordinates in 1.05 and 1.06.",
+    "Record remaining track graph components, station links, train stops/state, goods and ledger; compare with the Rust take-down check on the same fixture.",
+    "Repeat with a route-recomputation edge case (bridge ramp / station-adjacent piece) and with a track-limit map to probe crash paths; never write to RT3_HOME."
+   ],
+   "observed_community_106": "Null tests at 0x48e140/60/80 and helper calls at 0x494fb0/0x4950f0; 12 related changed functions.",
+   "observed_gog_105": "0x48e140 begins with a direct field read (no input test) in 1.05; 0x4ae95b/track graph functions differ; no run.",
+   "observed_result": "0x48e140 begins with a direct field read (no input test) in 1.05; 0x4ae95b/track graph functions differ; no run. | Null tests at 0x48e140/60/80 and helper calls at 0x494fb0/0x4950f0; 12 related changed functions.",
+   "open_questions": [
+    "Which changed guard, if any, is reachable from ordinary bulldozing vs only crash recovery?",
+    "Does a train with no remaining stop keep its stops in 1.05 and lose them in 1.06?",
+    "Does removal alter connectivity/refund/ledger accounting or only crash survival?"
+   ],
+   "published_106_claim": "Several track-destruction/bulldoze crash fixes; 1.05 still has some crashes.",
+   "question": "Do the community track-graph and train cleanup changes alter what remains after track removal, or only guard crashes?",
+   "records": [
+    {
+     "class": "confirmed_observation",
+     "confidence": "high for function/range list",
+     "source": "community-106-exe-functions-v1.json; static disassembly both images",
+     "statement": "12 of 12 selected track/route/train-removal functions are among the 118 changed functions with ranges {'0x48e140': [['0x48e140', '0x48e14a']], '0x48e160': [['0x48e160', '0x48e16a']], '0x48e180': [['0x48e180', '0x48e18a']], '0x48e1a0': [['0x48e19c', '0x48e1a1']], '0x494fb0': [['0x494fcb', '0x494fd5']], '0x4950f0': [['0x4950f9', '0x495103']], '0x4a45f0': [['0x4a47a4', '0x4a47af']], '0x4a4ce0': [['0x4a4d3e', '0x4a4d49']], '0x4a5280': [['0x4a5293', '0x4a52bf']], '0x4a5fc0': [['0x4a61b1', '0x4a61c2'], ['0x4a629d', '0x4a629d']], '0x4ae250': [['0x4ae95b', '0x4ae97a']], '0x4b2580': [['0x4b25eb', '0x4b2614']]}."
+    },
+    {
+     "class": "confirmed_observation",
+     "confidence": "high for booleans; medium for purpose",
+     "source": "static disassembly both images",
+     "statement": "At 0x48e140 vanilla lacks a leading input test and directly reads field 0x206 (True); community begins with a test that can return early (True). Similar guards appear in 0x48e160/0x48e180; at 0x494fcb community calls a helper where vanilla does not (True); Trains_ResolveClash 0x4b2580 and Train_ProcessStop 0x4ae250 also differ."
+    },
+    {
+     "class": "published_claim",
+     "confidence": "published claim",
+     "source": "private installer release notes/changelog (paraphrase)",
+     "statement": "Community release notes/changelog say several crashes when bulldozing/destroying track were fixed (including 'destroy track' coredump and crash when handling limited track amounts)."
+    },
+    {
+     "class": "external_reference_interpretation",
+     "confidence": "lead only",
+     "source": "OpenRT3 docs/progress.md via #446",
+     "statement": "Reference names 0x4b2580 Trains_ResolveClash, 0x4ae250 Train_ProcessStop, 0x4a5280 Route_Find and track node helpers; labels only."
+    },
+    {
+     "class": "existing_engine_implementation",
+     "confidence": "declared implementation",
+     "source": "crates/engine/src/track/takedown.rs, crates/engine/src/session/takedown.rs, crates/engine/src/session/ways.rs, docs/evidence/taking-down-v1.md",
+     "statement": "Engine implements take-down orders, connectivity/branch recomputation and train waiting in track/takedown.rs and session/takedown.rs; existing taking-down-v1.md declares the original keeps trains standing when no route remains and no event is judged on removal."
+    },
+    {
+     "class": "unresolved_difference",
+     "confidence": "unresolved",
+     "source": "needs disposable fixtures and original execution",
+     "statement": "No disposable 1.05/1.06 save or original run is available here; whether the guards change connectivity/cleanup outcome or only avoid crashes, and whether the 1.05 crash path is reachable in normal play, is not established."
+    }
+   ],
+   "revision": "076f56a52339a8432fe09bbcb7994ff5340d20ba",
+   "rust_paths": [
+    "crates/engine/src/track/takedown.rs",
+    "crates/engine/src/session/takedown.rs",
+    "crates/engine/src/session/ways.rs",
+    "crates/engine/src/track.rs",
+    "crates/rt3ctl/examples/taking_down.rs"
+   ],
+   "title": "Track removal guards and resulting connectivity",
+   "version_sensitivity": "unresolved"
+  },
+  {
+   "affected_addresses": [
+    "0x42db20",
+    "0x42e580",
+    "0x42ea2f",
+    "0x430270",
+    "0x430b50",
+    "0x430d70",
+    "0x4315d0",
+    "0x4317c0",
+    "0x431b20",
+    "0x432130",
+    "0x4323a0",
+    "0x434aa0",
+    "0x4c98a0",
+    "0x4d8d50",
+    "0x4d8ea0",
+    "0x4e51f0",
+    "0x428420",
+    "0x437220",
+    "0x476140",
+    "0x439140",
+    "0x466b34"
+   ],
+   "affected_functions": [
+    "0x428420",
+    "0x42db20",
+    "0x42e580",
+    "0x430270",
+    "0x430b50",
+    "0x430d70",
+    "0x4315d0",
+    "0x4317c0",
+    "0x431b20",
+    "0x432130",
+    "0x4323a0",
+    "0x434aa0",
+    "0x437220",
+    "0x439140",
+    "0x464410",
+    "0x476140",
+    "0x4c98a0",
+    "0x4d8d50",
+    "0x4d8ea0",
+    "0x4e51f0"
+   ],
+   "behavioural_delta_confirmed": false,
+   "both_build_observations": [
+    {
+     "basis": "static_image_and_data",
+     "profile": "vanilla-105",
+     "result": "0x4e51f0 EventPanel_Draw cited address lies inside a changed range; maps all 9701 byte-identical; no 9901 scenario map"
+    },
+    {
+     "basis": "static_image",
+     "profile": "community-106",
+     "result": "changed player setup 0x437220/0x476140, news 0x473ce0, report/dialog 0x4e51f0/0x4c98a0/0x4d8d50/0x4d8ea0/0x4f2ea0; map corpus unchanged"
+    },
+    {
+     "basis": "data_pack",
+     "profile": "community-106-full",
+     "result": "maps and configuration still unchanged; language adds 49 ids; no map uses 9901"
+    }
+   ],
+   "cases": [
+    "F0c-scenario-extensions"
+   ],
+   "cause": [
+    "executable",
+    "configuration",
+    "unknown"
+   ],
+   "components": {
+    "community-106": "core patch",
+    "community-106-full": "core patch + full components",
+    "vanilla-105": "vanilla"
+   },
+   "confidence": "medium static ranges; low for scenario semantics",
+   "executable_identity": {
+    "community-106": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+    "community-106-full": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+    "vanilla-105": "accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2"
+   },
+   "id": "scenario-extensions-news-status-player",
+   "input": "installed executable/data files, read statically; no original execution",
+   "links": [
+    "#448",
+    "#445",
+    "#397",
+    "#362",
+    "docs/evidence/scenario-effects-v1.md",
+    "docs/evidence/scenario-events-v1.md",
+    "docs/evidence/scenario-rules-v1.md"
+   ],
+   "next_tests": [
+    "Author a disposable event fixture exercising a newspaper override, a six-page status report and a player description/name edit; run on 1.05 and 1.06 with identical scenario/date and record displayed fields, saved fields and side effects.",
+    "Separate event execution (conditions/effects) from presentation (reports/news/dialogs/player metadata); compare ledger/objective/game state and save round trip.",
+    "Repeat on a shipped 9701 scenario to confirm no unintended behavior change from 1.05."
+   ],
+   "observed_community_106": "8 selected extension functions changed; 0x4e51f0 address itself in changed range; maps/config unchanged; language +49 ids in full.",
+   "observed_gog_105": "All 43 maps 9701/legacy identical; no 9901 map; changed ranges in reports/news/player/rules functions.",
+   "observed_result": "All 43 maps 9701/legacy identical; no 9901 map; changed ranges in reports/news/player/rules functions. | 8 selected extension functions changed; 0x4e51f0 address itself in changed range; maps/config unchanged; language +49 ids in full.",
+   "open_questions": [
+    "Which extended fields are actually stored in the event/newspaper/player objects in 1.05 vs 1.06?",
+    "Do any shipped maps have nonempty choice fields that become overrides in 1.06?",
+    "Does the 1.06 status-page extension affect simulation or only ledger drawing?"
+   ],
+   "published_106_claim": "Newspaper overrides, six status pages, player metadata, upcoming/extended effects and weather/economy controls.",
+   "question": "Do 1.06's extended event/report fields and player metadata change scenario execution or only editor/UI presentation?",
+   "records": [
+    {
+     "basis": "both builds' data and bytes",
+     "class": "confirmed_observation",
+     "confidence": "high",
+     "source": "map manifest; community-106-exe-functions-v1.json",
+     "statement": "All 43 shipped maps are byte-identical across roots and only versions {'9609': 2, '9610': 1, '9701': 40} exist; no 9801/9901 scenario map exists. Of the selected extension functions, changed ranges are {'0x437220': [['0x4375f7', '0x4375f9']], '0x473ce0': [['0x473d0c', '0x473d44']], '0x476140': [['0x47619d', '0x4761a2']], '0x4c98a0': [['0x4c9a2f', '0x4c9a2f'], ['0x4c9b74', '0x4c9b74']], '0x4d8d50': [['0x4d8d8c', '0x4d8d8c']], '0x4d8ea0': [['0x4d8edd', '0x4d8ee3'], ['0x4d8f07', '0x4d8f0a'], ['0x4d8f1e', '0x4d8f26'], ['0x4d8fdd', '0x4d8fe0'], ['0x4d8ff4', '0x4d8ffa'], ['0x4d9043', '0x4d9044'], ['0x4d9059', '0x4d905a'], ['0x4d9085', '0x4d9086'], ['0x4d926e', '0x4d9297']], '0x4e51f0': [['0x4e51ea', '0x4e51fb']], '0x4f2ea0': [['0x4f2ecd', '0x4f2ed2'], ['0x4f2f03', '0x4f2f0e'], ['0x4f2fb8', '0x4f2fcc'], ['0x4f3278', '0x4f327c']]}."
+    },
+    {
+     "class": "confirmed_observation",
+     "confidence": "high for ranges; medium for UI vs simulation separation",
+     "source": "static diff and cited-patch join",
+     "statement": "The cited 0x4e51f0 address lies inside a changed byte range (True); 0x4e51f0 EventPanel_Draw, 0x4f2ea0 Newspaper_Fill, 0x473ce0 News_Init, 0x4d8d50/0x4d8ea0 RulesDialog_Store/Rule, 0x4c98a0 Dialog_RunMessage and player setup 0x437220/0x476140 are changed functions."
+    },
+    {
+     "class": "published_claim",
+     "confidence": "published claims; not all independently attributed per address",
+     "source": "private installer release/changelog notes (paraphrase)",
+     "statement": "Community release notes: override a newspaper's tertiary headline, title/name, price and/or date via event choice fields; extend status report to six pages; alter player names/portraits/descriptions; scenario-accessible version value; extended effects/operators/variables, temporary durations, economy/weather controls and lightning magnitude."
+    },
+    {
+     "class": "external_reference_interpretation",
+     "confidence": "lead only",
+     "source": "OpenRT3 docs/progress.md via #446",
+     "statement": "Reference labels 0x4e51f0 EventPanel_Draw, 0x473ce0 News_Init, 0x4c98a0 Dialog_RunMessage, 0x4f2ea0 Newspaper_Fill, 0x4d8d50/0x4d8ea0 RulesDialog_Store/Rule, 0x437220 World_SetupPlayers, 0x476140 Player_Init; labels only."
+    },
+    {
+     "class": "existing_engine_implementation",
+     "confidence": "declared implementation",
+     "source": "crates/engine/src/effects.rs, crates/engine/src/rules.rs, crates/engine/src/session/events.rs, crates/rt3-kit/src/events/, crates/rt3-kit/src/players.rs, docs/evidence/scenario-effects-v1.md",
+     "statement": "Engine implements scenario event conditions/effects and rules (engine::effects, engine::rules, rt3-kit::events, rt3-kit::players); scenario-effects-v1.md lists effects not yet applied and declares new games judged by own rules; no 1.06 scenario extension/profile is enabled."
+    },
+    {
+     "class": "unresolved_difference",
+     "confidence": "unresolved",
+     "source": "needs 1.05 vs 1.06 scenario run with authored event fixtures",
+     "statement": "No shipped map exercises 1.06-only newspaper/status fields at 9901 and no controlled 1.05/1.06 scenario run is available; scenario extension semantics, save persistence and effect timing beyond the static changed ranges remain open."
+    }
+   ],
+   "revision": "076f56a52339a8432fe09bbcb7994ff5340d20ba",
+   "rust_paths": [
+    "crates/engine/src/effects.rs",
+    "crates/engine/src/rules.rs",
+    "crates/engine/src/session/events.rs",
+    "crates/rt3-kit/src/events/",
+    "crates/rt3-kit/src/players.rs",
+    "crates/rt3play/src/news.rs"
+   ],
+   "title": "Scenario extensions: player metadata, report pages and newspaper overrides",
+   "version_sensitivity": "unresolved"
+  },
+  {
+   "affected_addresses": [
+    "0x4a7c10"
+   ],
+   "affected_functions": [],
+   "behavioural_delta_confirmed": false,
+   "both_build_observations": [
+    {
+     "basis": "static_image",
+     "profile": "vanilla-105",
+     "result": "0x4a7c10 not in cited changed functions; entry 16 bytes identical=True; existing evidence reads speed formula"
+    },
+    {
+     "basis": "static_image",
+     "profile": "community-106",
+     "result": "same entry bytes; changed callees 0x4ae250/0x518140 noted by #446, so caller context not identical"
+    }
+   ],
+   "cases": [],
+   "cause": [
+    "executable"
+   ],
+   "components": {
+    "community-106": "core patch",
+    "community-106-full": "core patch + full components",
+    "vanilla-105": "vanilla"
+   },
+   "confidence": "high static control; medium for whole-route equivalence",
+   "executable_identity": {
+    "community-106": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+    "community-106-full": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+    "vanilla-105": "accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2"
+   },
+   "id": "control-train-speed",
+   "input": "installed executable/data files, read statically; no original execution",
+   "links": [
+    "#448",
+    "#442",
+    "#446",
+    "docs/evidence/train-movement-v1.md",
+    "docs/evidence/executable-identity-v1.md"
+   ],
+   "next_tests": [
+    "On 1.05 and 1.06, run the same single-train fixture over a level straight, a grade and a bend; compare speed at declared times/positions.",
+    "Hold locomotive record, consist, age, load and water fixed; separate formula agreement from changed stop/collection callees.",
+    "Record the label mismatch as external-reference interpretation, not a 1.06 behavior change."
+   ],
+   "observed_community_106": "Entry bytes match; #446 finds changed stop and bit-test callees; label in reference contradicted.",
+   "observed_gog_105": "0x4a7c10 is a speed formula; not in changed functions; entry bytes match; existing evidence reads top*0.98^(over/50).",
+   "observed_result": "0x4a7c10 is a speed formula; not in changed functions; entry bytes match; existing evidence reads top*0.98^(over/50). | Entry bytes match; #446 finds changed stop and bit-test callees; label in reference contradicted.",
+   "open_questions": [
+    "Do changed callees 0x4ae250/0x518140 alter speed observed on a route?",
+    "Is the 0.98 exponent/age term identical in 1.05 and 1.06?"
+   ],
+   "published_106_claim": "No specific 1.06 train-speed claim in the tested release notes beyond component locomotive changes.",
+   "question": "Is the speed formula at 0x4a7c10 shared between builds, and what is its external label?",
+   "records": [
+    {
+     "class": "confirmed_observation",
+     "confidence": "high for the checked scope",
+     "source": "community-106-cited-patch-v1.json; static bytes both images",
+     "statement": "0x4a7c10 is not in the 76 cited addresses inside changed functions (False); its first 16 bytes match across the two images (True). Matching bytes/address do not prove whole-function equivalence when callees/data differ."
+    },
+    {
+     "class": "confirmed_observation",
+     "confidence": "high static reading",
+     "source": "docs/evidence/train-movement-v1.md; docs/evidence/executable-identity-v1.md",
+     "statement": "Existing 1.05 evidence reads 0x4a7c10 as speed = top * 0.98^(over/50) with age term and doubling flag, used by 0x4b0310 as a speed. #446 records changed callees 0x4ae250 (train stop) and 0x518140 (bit test flags only) on 0x4b0310."
+    },
+    {
+     "class": "external_reference_interpretation",
+     "confidence": "lead only; rejected as a rule label",
+     "source": "OpenRT3 docs/progress.md via #446",
+     "statement": "The reference labels 0x4a7c10 a cargo delivery payment and calls it in a speed calculation; the label contradicts 1.05 speed evidence and is wrong for the 1.05 code. Its image identity remains unverified."
+    },
+    {
+     "class": "existing_engine_implementation",
+     "confidence": "declared implementation",
+     "source": "crates/engine/src/pull.rs, crates/engine/src/session/pull.rs, crates/engine/src/exact.rs, docs/evidence/train-movement-v1.md",
+     "statement": "Engine pull/speed implementation lives in engine::pull and session/pull.rs, using locomotive fields from rt3-kit and exact arithmetic; train-movement-v1.md is the rule specification."
+    },
+    {
+     "class": "unresolved_difference",
+     "confidence": "unresolved",
+     "source": "needs original run on straight/grade/bend fixtures",
+     "statement": "No controlled train-speed run on both builds is available; callee/data differences could change inputs or outputs even where the formula bytes match."
+    }
+   ],
+   "revision": "076f56a52339a8432fe09bbcb7994ff5340d20ba",
+   "rust_paths": [
+    "crates/engine/src/pull.rs",
+    "crates/engine/src/session/pull.rs",
+    "crates/rt3-kit/src/locomotives.rs",
+    "crates/engine/src/exact.rs"
+   ],
+   "title": "Control: train speed and 0x4a7c10",
+   "version_sensitivity": "likely_shared"
+  },
+  {
+   "affected_addresses": [
+    "0x48abf0"
+   ],
+   "affected_functions": [],
+   "behavioural_delta_confirmed": false,
+   "both_build_observations": [
+    {
+     "basis": "static_image",
+     "profile": "vanilla-105",
+     "result": "0x48abf0 not in cited changed functions; entry 16 bytes identical=True; maps/trees identical"
+    },
+    {
+     "basis": "static_image",
+     "profile": "community-106",
+     "result": "same entry bytes; callee 0x518140 changed flags only per #446; maps/config unchanged"
+    }
+   ],
+   "cases": [],
+   "cause": [
+    "executable",
+    "data"
+   ],
+   "components": {
+    "community-106": "core patch",
+    "community-106-full": "core patch + full components",
+    "vanilla-105": "vanilla"
+   },
+   "confidence": "high static control; medium for whole-function equivalence",
+   "executable_identity": {
+    "community-106": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+    "community-106-full": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+    "vanilla-105": "accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2"
+   },
+   "id": "control-track-price",
+   "input": "installed executable/data files, read statically; no original execution",
+   "links": [
+    "#448",
+    "#441",
+    "#446",
+    "docs/evidence/track-laying-rules-v1.md",
+    "docs/evidence/locomotives-on-sale-v1.md"
+   ],
+   "next_tests": [
+    "On 1.05 and 1.06 quote the same empty, wooded and occupied site with grade/structure/year/difficulty held constant; compare preview and debit.",
+    "Keep the $2,000 building-grid branch unresolved unless reachable.",
+    "Do not treat matching address/bytes as proof of whole-price equivalence."
+   ],
+   "observed_community_106": "Entry bytes match; callee 0x518140 changes flags only per #446; data roots differ only in full components.",
+   "observed_gog_105": "0x48abf0 not in changed functions; entry bytes match; maps/trees/config identical; existing price formula documented.",
+   "observed_result": "0x48abf0 not in changed functions; entry bytes match; maps/trees/config identical; existing price formula documented. | Entry bytes match; callee 0x518140 changes flags only per #446; data roots differ only in full components.",
+   "open_questions": [
+    "Does the changed bit-test callee affect any branch in the price formula?",
+    "Do full-component building footprints influence track quotes in 1.06?"
+   ],
+   "published_106_claim": "No 1.06 track-price rule claim in the tested release notes.",
+   "question": "Is the track-price formula at 0x48abf0 shared between builds, and does the changed bit-test callee alter a price?",
+   "records": [
+    {
+     "class": "confirmed_observation",
+     "confidence": "high for checked scope",
+     "source": "cited-patch join; static bytes; map/config manifests",
+     "statement": "0x48abf0 is not in the 76 cited addresses inside changed functions (False); first 16 bytes match (True); all shipped maps and configuration are byte-identical across roots."
+    },
+    {
+     "class": "confirmed_observation",
+     "confidence": "high static reading",
+     "source": "docs/evidence/track-laying-rules-v1.md; docs/evidence/executable-identity-v1.md",
+     "statement": "Existing evidence reads 0x48abf0 as the only price of track (base, fill, grade, structures, double track, trees, electric, effects/economy/company/difficulty) and #446 records one changed callee 0x518140 whose return value is unchanged while flags differ."
+    },
+    {
+     "class": "existing_engine_implementation",
+     "confidence": "declared implementation",
+     "source": "crates/engine/src/pieces.rs, crates/engine/src/laying.rs, crates/engine/src/prices.rs, crates/rt3-kit/src/trees.rs",
+     "statement": "Engine track pricing is implemented in engine::pieces, laying.rs and prices.rs, with trees in rt3-kit::trees; track-laying-rules-v1.md and locomotives-on-sale-v1.md are the rule specs."
+    },
+    {
+     "class": "external_reference_interpretation",
+     "confidence": "lead only",
+     "source": "OpenRT3 docs/progress.md via #446",
+     "statement": "Reference labels 0x48abf0 Track_BuildCost; consistent with 1.05 evidence, still a lead label only."
+    },
+    {
+     "class": "unresolved_difference",
+     "confidence": "unresolved",
+     "source": "needs original preview/debit fixture on same map/site",
+     "statement": "No controlled quote/actual-debit comparison on both builds is available; changed callees or 1.06 component data could affect other parts of a line quote."
+    }
+   ],
+   "revision": "076f56a52339a8432fe09bbcb7994ff5340d20ba",
+   "rust_paths": [
+    "crates/engine/src/pieces.rs",
+    "crates/engine/src/laying.rs",
+    "crates/engine/src/prices.rs",
+    "crates/rt3-kit/src/trees.rs"
+   ],
+   "title": "Control: track price and 0x48abf0",
+   "version_sensitivity": "likely_shared"
+  },
+  {
+   "affected_addresses": [
+    "0x47f910"
+   ],
+   "affected_functions": [
+    "0x47f910"
+   ],
+   "behavioural_delta_confirmed": false,
+   "both_build_observations": [
+    {
+     "basis": "static_image",
+     "profile": "vanilla-105",
+     "result": "0x47f910 in cited changed functions; threshold constant ref at 0x47fa54 same; selection tail differs=True"
+    },
+    {
+     "basis": "static_image",
+     "profile": "community-106",
+     "result": "changed range [['0x47fce9', '0x47fd0c']]; selection branch differs; adds flag test after comparison=True"
+    }
+   ],
+   "cases": [],
+   "cause": [
+    "executable"
+   ],
+   "components": {
+    "community-106": "core patch",
+    "community-106-full": "core patch + full components",
+    "vanilla-105": "vanilla"
+   },
+   "confidence": "high static branch delta; behavioural scope unverified",
+   "executable_identity": {
+    "community-106": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+    "community-106-full": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+    "vanilla-105": "accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2"
+   },
+   "id": "control-cargo-selection",
+   "input": "installed executable/data files, read statically; no original execution",
+   "links": [
+    "#448",
+    "#440",
+    "#442",
+    "#446",
+    "docs/evidence/train-cargo-v1.md",
+    "docs/evidence/express-v1.md"
+   ],
+   "next_tests": [
+    "On both builds, put the same loss-making cargo and a normal cargo at one station with fixed custom-consist setting; compare whether a car is selected at the $1,500 threshold boundary.",
+    "Vary the custom-consist bit and station price transmission separately.",
+    "Record the selected cargo, car count and pay; do not infer from the changed address alone."
+   ],
+   "observed_community_106": "Selection tail differs=True; adds flag test=True at changed range [['0x47fce9', '0x47fd0c']].",
+   "observed_gog_105": "0x47f910 is changed in its tail; $1,500 constant ref at 0x47fa54 identical; selection tail differs=True.",
+   "observed_result": "0x47f910 is changed in its tail; $1,500 constant ref at 0x47fa54 identical; selection tail differs=True. | Selection tail differs=True; adds flag test=True at changed range [['0x47fce9', '0x47fd0c']].",
+   "open_questions": [
+    "Exactly which consists set the tested flag at [ebp+9]?",
+    "Does station price transmission change prices in 1.06 or only selection?",
+    "Does the default player consist see any difference at all?"
+   ],
+   "published_106_claim": "Ship-at-a-loss permitted for custom consists only; station price transmission disabled.",
+   "question": "Does the changed cargo-selection branch alter the $1,500 station pick, and under what condition?",
+   "records": [
+    {
+     "class": "confirmed_observation",
+     "confidence": "high for bytes; medium for semantic rule",
+     "source": "static disassembly both images; community-106-exe-functions-v1.json",
+     "statement": "0x47f910 Station_PickCargo is among the 76 cited addresses in changed functions (True); the changed range is [['0x47fce9', '0x47fd0c']], after the threshold comparison at 0x47fa54 where the constant reference 0x5c8628 is identical (True)."
+    },
+    {
+     "class": "confirmed_observation",
+     "confidence": "high for branch difference; the custom-consist meaning is inferred/published",
+     "source": "static disassembly both images",
+     "statement": "The selection tail differs (True); 1.06 adds a test of flag bits after the comparison (True), in the changed range [['0x47fce9', '0x47fd0c']]."
+    },
+    {
+     "class": "published_claim",
+     "confidence": "published claim",
+     "source": "private patch change notes (paraphrase)",
+     "statement": "Community source comments describe permitting ship-at-a-loss for custom consists only and disabling station price transmission; release notes mention AI/trains changes and the optional new cargoes/components."
+    },
+    {
+     "class": "external_reference_interpretation",
+     "confidence": "lead only",
+     "source": "OpenRT3 docs/progress.md via #446",
+     "statement": "Reference labels 0x47f910 Station_PickCargo; label only, image identity unverified."
+    },
+    {
+     "class": "existing_engine_implementation",
+     "confidence": "declared implementation",
+     "source": "crates/engine/src/carriage.rs, crates/engine/src/freight/load.rs, crates/engine/src/session/fleet.rs, docs/evidence/train-cargo-v1.md",
+     "statement": "Engine cargo loading and selection is in engine::carriage / freight/load.rs and session/fleet.rs; train-cargo-v1.md documents the $1,500 threshold and station/car rules from 1.05."
+    },
+    {
+     "class": "unresolved_difference",
+     "confidence": "unresolved",
+     "source": "needs controlled 1.05/1.06 stop with loss-making cargo and custom consist flag",
+     "statement": "The default non-loss path may stay the same, but the condition and observed outcome for a loss-making/custom consist at 1.06 were not run; no save fixture at a loss-making stop is present."
+    }
+   ],
+   "revision": "076f56a52339a8432fe09bbcb7994ff5340d20ba",
+   "rust_paths": [
+    "crates/engine/src/carriage.rs",
+    "crates/engine/src/freight/load.rs",
+    "crates/engine/src/session/fleet.rs",
+    "crates/rt3-kit/src/express.rs"
+   ],
+   "title": "Control: cargo selection, $1,500 threshold and ship-at-loss branch",
+   "version_sensitivity": "different"
+  },
+  {
+   "affected_addresses": [],
+   "affected_functions": [],
+   "behavioural_delta_confirmed": false,
+   "both_build_observations": [
+    {
+     "basis": "data_pack",
+     "profile": "vanilla-105",
+     "result": "41 cargo, 67 .bca, 66 .lco, 3868 language strings"
+    },
+    {
+     "basis": "data_pack",
+     "profile": "community-106",
+     "result": "typed data, map and language files byte-identical to vanilla; only executable and 4 core PopTopExtraContent files added"
+    },
+    {
+     "basis": "data_pack",
+     "profile": "community-106-full",
+     "result": "51 cargo, 77 .bca, 85 .lco, 3917 language strings"
+    }
+   ],
+   "cases": [
+    "F0c-locomotive-effects",
+    "F0c-hidden-recipes"
+   ],
+   "cause": [
+    "data",
+    "configuration"
+   ],
+   "components": {
+    "community-106": "core patch",
+    "community-106-full": "core patch + full components",
+    "vanilla-105": "vanilla"
+   },
+   "confidence": "high for file/data facts; low for playable effect",
+   "executable_identity": {
+    "community-106": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+    "community-106-full": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+    "vanilla-105": "accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2"
+   },
+   "id": "component-data-packs",
+   "input": "installed executable/data files, read statically; no original execution",
+   "links": [
+    "#448",
+    "#440",
+    "#443",
+    "#444",
+    "#445",
+    "#449",
+    "#451",
+    "docs/evidence/install-comparison-v1.md",
+    "docs/evidence/typed-formats-v1.md"
+   ],
+   "next_tests": [
+    "Adopt one component manifest per profile; regression-check that vanilla 1.05 file hashes and loader counts stay fixed.",
+    "For each added/changed typed family, exercise one representative record on full 1.06 in a disposable copy.",
+    "Keep optional data out of the 1.05 baseline and never infer a 1.06-only feature as a 1.05 regression."
+   ],
+   "observed_community_106": "Minimal 106 data identical to 105; full: 51 cargo, 77 .bca, 85 .lco, 3917 strings; components are data-scoped, not 1.05 rules.",
+   "observed_gog_105": "Vanilla typed/maps/config baseline: 41 cargo, 67 .bca, 66 .lco, 3868 language strings.",
+   "observed_result": "Vanilla typed/maps/config baseline: 41 cargo, 67 .bca, 66 .lco, 3868 language strings. | Minimal 106 data identical to 105; full: 51 cargo, 77 .bca, 85 .lco, 3917 strings; components are data-scoped, not 1.05 rules.",
+   "open_questions": [
+    "Which changed .bca records alter 1.05 building behaviour vs add new 1.06 content?",
+    "Does the 1.06 full catalogue resolve every new model/texture reference?",
+    "Which components belong to Coast-to-Costa/other names in the installer?"
+   ],
+   "published_106_claim": "Installer adds optional cargos, buildings, locomotives, resources; release notes warn of save disruption.",
+   "question": "Which changes belong to installed 1.06 components rather than executable rules, and what does the 1.05 baseline keep?",
+   "records": [
+    {
+     "basis": "data hashes both builds",
+     "class": "confirmed_observation",
+     "confidence": "high",
+     "source": "read-only installation manifests of all three roots",
+     "statement": "Minimal community-106 typed data equals vanilla 1.05 byte for byte: cargo=True, .bca=True, .lco=True, maps=True, configuration=True."
+    },
+    {
+     "class": "confirmed_observation",
+     "confidence": "high for counts and hashes; medium for gameplay effect",
+     "source": "typed manifests and parsers; install file manifests",
+     "statement": "Full adds 10 cargo files (10 names), changes 30 and adds 10 .bca, changes 29 files with new rules, adds 38 .lco / 52 .car (removing 19 / 19), adds 49 language ids, and adds 4 core + 23 extra PopTopExtraContent files."
+    },
+    {
+     "class": "published_claim",
+     "confidence": "published claim",
+     "source": "private installer script/release notes (paraphrase)",
+     "statement": "Installer components: core patch plus new cargo types, new buildings and existing-building cargo chains, new locomotives and locomotive patches, added documentation/resources; release notes warn locomotive changes can disrupt saves and that new content is optional."
+    },
+    {
+     "class": "existing_engine_implementation",
+     "confidence": "declared implementation boundary",
+     "source": "crates/rt3-kit/src/typed.rs, crates/rt3-kit/src/recipes.rs, crates/rt3ctl/src/boot_cmd.rs, docs/evidence/install-comparison-v1.md",
+     "statement": "rt3-kit typed readers load CargoTypes/BuildingTypes/EngineTypes from one selected RT3_HOME; engine knows vanilla maps and rules; no profile selection or component-specific data isolation is implemented here. #450/#451 own profile architecture, not this research change."
+    },
+    {
+     "class": "unresolved_difference",
+     "confidence": "unresolved",
+     "source": "needs per-category 1.06 run and profile contract (#451/#453/#455)",
+     "statement": "Whether each added/changed typed record is reachable, referenced and behaviourally active under the 1.06 executable is not executed; the presence of files is not a behaviour claim, and no 1.05 rule may be inferred from 1.06-only component data."
+    }
+   ],
+   "revision": "076f56a52339a8432fe09bbcb7994ff5340d20ba",
+   "rust_paths": [
+    "crates/rt3-kit/src/typed.rs",
+    "crates/rt3-kit/src/recipes.rs",
+    "crates/rt3-kit/src/locomotives.rs",
+    "crates/rt3ctl/src/boot_cmd.rs"
+   ],
+   "title": "Component and data-pack differences (cargoes, buildings, locomotives, language, resources)",
+   "version_sensitivity": "different"
+  }
+ ],
+ "executable_differences": {
+  "address_survey_status": "measured",
+  "by_section": {
+   ".data": {
+    "ranges": 595,
+    "span_bytes": 2200
+   },
+   ".rdata": {
+    "ranges": 7,
+    "span_bytes": 1209
+   },
+   ".rsrc": {
+    "ranges": 1,
+    "span_bytes": 1
+   },
+   ".text": {
+    "ranges": 263,
+    "span_bytes": 7014
+   }
+  },
+  "cited_addresses_total": 478,
+  "cited_differing_itself": 2,
+  "cited_in_changed_functions": 76,
+  "cited_patched_functions": 47,
+  "cited_rows": [
+   {
+    "catalogue": {
+     "name": "AI_CompanyTurn",
+     "subsystem": "src/game/AI.cpp"
+    },
+    "cited_in": [
+     31,
+     32
+    ],
+    "differs_itself": false,
+    "function": "0x4019e0",
+    "va": "0x4019e0"
+   },
+   {
+    "catalogue": {
+     "name": "Company_PickTrainOrder",
+     "subsystem": "src/game/AI.cpp"
+    },
+    "cited_in": [
+     32
+    ],
+    "differs_itself": false,
+    "function": "0x408380",
+    "va": "0x408380"
+   },
+   {
+    "catalogue": {
+     "name": "Industry_Produce",
+     "subsystem": "src/game/Buildings.cpp"
+    },
+    "cited_in": [
+     11,
+     13,
+     19,
+     20,
+     35,
+     37
+    ],
+    "differs_itself": false,
+    "function": "0x4101e0",
+    "va": "0x4101e0"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     13
+    ],
+    "differs_itself": false,
+    "function": "0x4101e0",
+    "va": "0x410fdd"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     13
+    ],
+    "differs_itself": false,
+    "function": "0x4101e0",
+    "va": "0x411007"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     13
+    ],
+    "differs_itself": false,
+    "function": "0x4101e0",
+    "va": "0x41130d"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     13
+    ],
+    "differs_itself": false,
+    "function": "0x4101e0",
+    "va": "0x41164a"
+   },
+   {
+    "catalogue": {
+     "name": "Vehicle_Available",
+     "subsystem": "src/game/Buildings.cpp"
+    },
+    "cited_in": [
+     20
+    ],
+    "differs_itself": false,
+    "function": "0x412560",
+    "va": "0x412560"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     18
+    ],
+    "differs_itself": false,
+    "function": "0x412560",
+    "va": "0x412585"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     18
+    ],
+    "differs_itself": false,
+    "function": "0x412560",
+    "va": "0x412597"
+   },
+   {
+    "catalogue": {
+     "name": "Industries_RebuildPortsWarehouses",
+     "subsystem": "src/game/Buildings.cpp"
+    },
+    "cited_in": [
+     16,
+     20
+    ],
+    "differs_itself": false,
+    "function": "0x412d70",
+    "va": "0x412d70"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     16
+    ],
+    "differs_itself": true,
+    "function": "0x412d70",
+    "va": "0x412f3b"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     16
+    ],
+    "differs_itself": false,
+    "function": "0x412d70",
+    "va": "0x412f59"
+   },
+   {
+    "catalogue": {
+     "name": "BuildingTypes_LoadAll",
+     "subsystem": "src/game/Buildings.cpp"
+    },
+    "cited_in": [
+     16,
+     58
+    ],
+    "differs_itself": false,
+    "function": "0x412fb0",
+    "va": "0x412fb0"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     16
+    ],
+    "differs_itself": false,
+    "function": "0x412fb0",
+    "va": "0x41305f"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     16
+    ],
+    "differs_itself": false,
+    "function": "0x412fb0",
+    "va": "0x413068"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     16
+    ],
+    "differs_itself": false,
+    "function": "0x412fb0",
+    "va": "0x413074"
+   },
+   {
+    "catalogue": {
+     "name": "Car_LoadAt",
+     "subsystem": "src/game/Cars.cpp"
+    },
+    "cited_in": [
+     11,
+     56
+    ],
+    "differs_itself": false,
+    "function": "0x41bb40",
+    "va": "0x41bb40"
+   },
+   {
+    "catalogue": {
+     "name": "Load_PayOut",
+     "subsystem": "src/game/Cars.cpp"
+    },
+    "cited_in": [
+     7,
+     13,
+     43,
+     56
+    ],
+    "differs_itself": false,
+    "function": "0x41cbc0",
+    "va": "0x41cbc0"
+   },
+   {
+    "catalogue": {
+     "name": "CarType_Available",
+     "subsystem": "src/game/Cars.cpp"
+    },
+    "cited_in": [
+     21
+    ],
+    "differs_itself": false,
+    "function": "0x41d550",
+    "va": "0x41d550"
+   },
+   {
+    "catalogue": {
+     "name": "CargoTypes_MarkAvailable",
+     "subsystem": "src/game/Cargo.cpp"
+    },
+    "cited_in": [
+     12
+    ],
+    "differs_itself": false,
+    "function": "0x41eac0",
+    "va": "0x41eac0"
+   },
+   {
+    "catalogue": {
+     "name": "City_Grow",
+     "subsystem": "src/game/Cities.cpp"
+    },
+    "cited_in": [
+     12
+    ],
+    "differs_itself": false,
+    "function": "0x4235c0",
+    "va": "0x4235c0"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     16
+    ],
+    "differs_itself": false,
+    "function": "0x4235c0",
+    "va": "0x423aeb"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     16
+    ],
+    "differs_itself": false,
+    "function": "0x4235c0",
+    "va": "0x423af0"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     16
+    ],
+    "differs_itself": false,
+    "function": "0x4235c0",
+    "va": "0x423afe"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     16
+    ],
+    "differs_itself": false,
+    "function": "0x4235c0",
+    "va": "0x423b13"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     16
+    ],
+    "differs_itself": false,
+    "function": "0x4235c0",
+    "va": "0x423b35"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     16
+    ],
+    "differs_itself": false,
+    "function": "0x4235c0",
+    "va": "0x423b40"
+   },
+   {
+    "catalogue": {
+     "name": "Company_CountTrack",
+     "subsystem": "src/game/Company.cpp"
+    },
+    "cited_in": [
+     7,
+     43
+    ],
+    "differs_itself": false,
+    "function": "0x426c20",
+    "va": "0x426c20"
+   },
+   {
+    "catalogue": {
+     "name": "Company_Init",
+     "subsystem": "src/game/Company.cpp"
+    },
+    "cited_in": [
+     3,
+     7,
+     22,
+     31,
+     47
+    ],
+    "differs_itself": false,
+    "function": "0x428420",
+    "va": "0x428420"
+   },
+   {
+    "catalogue": {
+     "name": "City_ProduceCargo",
+     "subsystem": "src/game/Records.cpp"
+    },
+    "cited_in": [
+     35
+    ],
+    "differs_itself": false,
+    "function": "0x42cab0",
+    "va": "0x42cab0"
+   },
+   {
+    "catalogue": {
+     "name": "Station_CapStocks",
+     "subsystem": "src/game/Records.cpp"
+    },
+    "cited_in": [
+     13,
+     56
+    ],
+    "differs_itself": false,
+    "function": "0x42cb30",
+    "va": "0x42cb30"
+   },
+   {
+    "catalogue": {
+     "name": "EventRules_Load",
+     "subsystem": "src/game/Records.cpp"
+    },
+    "cited_in": [
+     36
+    ],
+    "differs_itself": false,
+    "function": "0x42db20",
+    "va": "0x42db20"
+   },
+   {
+    "catalogue": {
+     "name": "RuleVar_Get",
+     "subsystem": "src/game/Records.cpp"
+    },
+    "cited_in": [
+     7,
+     19,
+     36,
+     38,
+     43,
+     47
+    ],
+    "differs_itself": false,
+    "function": "0x42e580",
+    "va": "0x42e580"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     7
+    ],
+    "differs_itself": false,
+    "function": "0x42e580",
+    "va": "0x42ea2f"
+   },
+   {
+    "catalogue": {
+     "name": "Event_BuildIndustries",
+     "subsystem": "src/game/Events.cpp"
+    },
+    "cited_in": [
+     35
+    ],
+    "differs_itself": false,
+    "function": "0x430270",
+    "va": "0x430270"
+   },
+   {
+    "catalogue": {
+     "name": "Events_AddTimed",
+     "subsystem": "src/game/Events.cpp"
+    },
+    "cited_in": [
+     35,
+     36
+    ],
+    "differs_itself": false,
+    "function": "0x430b50",
+    "va": "0x430b50"
+   },
+   {
+    "catalogue": {
+     "name": "EventRules_Save",
+     "subsystem": "src/game/Events.cpp"
+    },
+    "cited_in": [
+     36
+    ],
+    "differs_itself": false,
+    "function": "0x430d70",
+    "va": "0x430d70"
+   },
+   {
+    "catalogue": {
+     "name": "Effects_Apply",
+     "subsystem": "src/game/Events.cpp"
+    },
+    "cited_in": [
+     21,
+     35,
+     36
+    ],
+    "differs_itself": false,
+    "function": "0x4315d0",
+    "va": "0x4315d0"
+   },
+   {
+    "catalogue": {
+     "name": "Event_ShowText",
+     "subsystem": "src/game/Events.cpp"
+    },
+    "cited_in": [
+     35
+    ],
+    "differs_itself": false,
+    "function": "0x4317c0",
+    "va": "0x4317c0"
+   },
+   {
+    "catalogue": {
+     "name": "Effects_Dispatch",
+     "subsystem": "src/game/Events.cpp"
+    },
+    "cited_in": [
+     3,
+     35,
+     36,
+     47,
+     48
+    ],
+    "differs_itself": false,
+    "function": "0x431b20",
+    "va": "0x431b20"
+   },
+   {
+    "catalogue": {
+     "name": "Effects_RunTrigger",
+     "subsystem": "src/game/World.cpp"
+    },
+    "cited_in": [
+     35,
+     36
+    ],
+    "differs_itself": false,
+    "function": "0x432130",
+    "va": "0x432130"
+   },
+   {
+    "catalogue": {
+     "name": "Event_Check",
+     "subsystem": "src/game/World.cpp"
+    },
+    "cited_in": [
+     32,
+     35,
+     36,
+     38
+    ],
+    "differs_itself": false,
+    "function": "0x4323a0",
+    "va": "0x4323a0"
+   },
+   {
+    "catalogue": {
+     "name": "World_EconomyTick",
+     "subsystem": "src/game/World.cpp"
+    },
+    "cited_in": [
+     35
+    ],
+    "differs_itself": false,
+    "function": "0x434aa0",
+    "va": "0x434aa0"
+   },
+   {
+    "catalogue": {
+     "name": "World_SetupPlayers",
+     "subsystem": "src/game/World.cpp"
+    },
+    "cited_in": [
+     44
+    ],
+    "differs_itself": false,
+    "function": "0x437220",
+    "va": "0x437220"
+   },
+   {
+    "catalogue": {
+     "name": "Effects_CargoMultiplier",
+     "subsystem": "src/game/World.cpp"
+    },
+    "cited_in": [
+     11,
+     35
+    ],
+    "differs_itself": false,
+    "function": "0x437d20",
+    "va": "0x437d20"
+   },
+   {
+    "catalogue": {
+     "name": "World_Frame",
+     "subsystem": "src/game/Camera.cpp"
+    },
+    "cited_in": [
+     35
+    ],
+    "differs_itself": false,
+    "function": "0x439140",
+    "va": "0x439140"
+   },
+   {
+    "catalogue": {
+     "name": "World_LoadGame",
+     "subsystem": "src/game/Commands.cpp"
+    },
+    "cited_in": [
+     16,
+     17,
+     18,
+     21,
+     36
+    ],
+    "differs_itself": false,
+    "function": "0x443a50",
+    "va": "0x443a50"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     18
+    ],
+    "differs_itself": false,
+    "function": "0x443a50",
+    "va": "0x443dc9"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     18
+    ],
+    "differs_itself": false,
+    "function": "0x443a50",
+    "va": "0x443de3"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     17,
+     28
+    ],
+    "differs_itself": false,
+    "function": "0x443a50",
+    "va": "0x444467"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     28
+    ],
+    "differs_itself": false,
+    "function": "0x443a50",
+    "va": "0x444522"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     28
+    ],
+    "differs_itself": false,
+    "function": "0x443a50",
+    "va": "0x44452b"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     28
+    ],
+    "differs_itself": false,
+    "function": "0x443a50",
+    "va": "0x444623"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     16
+    ],
+    "differs_itself": false,
+    "function": "0x443a50",
+    "va": "0x44483d"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     16
+    ],
+    "differs_itself": false,
+    "function": "0x443a50",
+    "va": "0x444887"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     17
+    ],
+    "differs_itself": false,
+    "function": "0x443a50",
+    "va": "0x444959"
+   },
+   {
+    "catalogue": {
+     "name": "World_SaveGame",
+     "subsystem": "src/game/SaveGame.cpp"
+    },
+    "cited_in": [
+     18
+    ],
+    "differs_itself": false,
+    "function": "0x444dd0",
+    "va": "0x444dd0"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     18
+    ],
+    "differs_itself": false,
+    "function": "0x444dd0",
+    "va": "0x444f83"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     18
+    ],
+    "differs_itself": false,
+    "function": "0x444dd0",
+    "va": "0x444fa0"
+   },
+   {
+    "catalogue": {
+     "name": "Obj_EffectScale",
+     "subsystem": "src/game/Hotkeys.cpp"
+    },
+    "cited_in": [
+     21,
+     35
+    ],
+    "differs_itself": false,
+    "function": "0x4619c0",
+    "va": "0x4619c0"
+   },
+   {
+    "catalogue": {
+     "name": "EngineTypes_Load",
+     "subsystem": "src/game/Hotkeys.cpp"
+    },
+    "cited_in": [
+     57,
+     58
+    ],
+    "differs_itself": false,
+    "function": "0x461f10",
+    "va": "0x461f10"
+   },
+   {
+    "catalogue": null,
+    "cited_in": [
+     44
+    ],
+    "differs_itself": false,
+    "function": "0x464410",
+    "va": "0x466b34"
+   },
+   {
+    "catalogue": {
+     "name": "Player_Init",
+     "subsystem": "src/game/Players.cpp"
+    },
+    "cited_in": [
+     7,
+     31
+    ],
+    "differs_itself": false,
+    "function": "0x476140",
+    "va": "0x476140"
+   },
+   {
+    "catalogue": {
+     "name": "Station_PickCargo",
+     "subsystem": "src/game/Stations.cpp"
+    },
+    "cited_in": [
+     11,
+     56
+    ],
+    "differs_itself": false,
+    "function": "0x47f910",
+    "va": "0x47f910"
+   },
+   {
+    "catalogue": {
+     "name": "World_CountTrack",
+     "subsystem": "src/game/StationTypes.cpp"
+    },
+    "cited_in": [
+     47,
+     55
+    ],
+    "differs_itself": false,
+    "function": "0x487960",
+    "va": "0x487960"
+   },
+   {
+    "catalogue": {
+     "name": "Track_SmoothHeights",
+     "subsystem": "src/game/TrackNet.cpp"
+    },
+    "cited_in": [
+     21,
+     51
+    ],
+    "differs_itself": false,
+    "function": "0x496070",
+    "va": "0x496070"
+   },
+   {
+    "catalogue": {
+     "name": "Route_Find",
+     "subsystem": "src/game/TrackNet.cpp"
+    },
+    "cited_in": [
+     48
+    ],
+    "differs_itself": false,
+    "function": "0x4a5280",
+    "va": "0x4a5280"
+   },
+   {
+    "catalogue": {
+     "name": "Train_ShareRevenue",
+     "subsystem": "src/game/Train.cpp"
+    },
+    "cited_in": [
+     7,
+     47,
+     48,
+     56
+    ],
+    "differs_itself": false,
+    "function": "0x4abf00",
+    "va": "0x4abf00"
+   },
+   {
+    "catalogue": {
+     "name": "Train_ProcessStop",
+     "subsystem": "src/game/Train.cpp"
+    },
+    "cited_in": [
+     57
+    ],
+    "differs_itself": false,
+    "function": "0x4ae250",
+    "va": "0x4ae250"
+   },
+   {
+    "catalogue": {
+     "name": "Trains_ResolveClash",
+     "subsystem": "src/game/Trains.cpp"
+    },
+    "cited_in": [
+     42
+    ],
+    "differs_itself": false,
+    "function": "0x4b2580",
+    "va": "0x4b2580"
+   },
+   {
+    "catalogue": {
+     "name": "Dialog_RunMessage",
+     "subsystem": "src/game/CompanyList.cpp"
+    },
+    "cited_in": [
+     35
+    ],
+    "differs_itself": false,
+    "function": "0x4c98a0",
+    "va": "0x4c98a0"
+   },
+   {
+    "catalogue": {
+     "name": "RulesDialog_Store",
+     "subsystem": "src/game/RulesDialog.cpp"
+    },
+    "cited_in": [
+     36
+    ],
+    "differs_itself": false,
+    "function": "0x4d8d50",
+    "va": "0x4d8d50"
+   },
+   {
+    "catalogue": {
+     "name": "RulesDialog_StoreRule",
+     "subsystem": "src/game/RulesDialog.cpp"
+    },
+    "cited_in": [
+     36
+    ],
+    "differs_itself": false,
+    "function": "0x4d8ea0",
+    "va": "0x4d8ea0"
+   },
+   {
+    "catalogue": {
+     "name": "EventPanel_Draw",
+     "subsystem": "src/game/Reports.cpp"
+    },
+    "cited_in": [
+     36
+    ],
+    "differs_itself": true,
+    "function": "0x4e51f0",
+    "va": "0x4e51f0"
+   },
+   {
+    "catalogue": {
+     "name": "BuildingDialog_Construct",
+     "subsystem": "src/game/StationWindow.cpp"
+    },
+    "cited_in": [
+     19,
+     20
+    ],
+    "differs_itself": false,
+    "function": "0x509d80",
+    "va": "0x509d80"
+   }
+  ],
+  "community_106_full_sha256": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+  "community_106_sha256": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+  "differing_bytes": 8689,
+  "evidence_files": [
+   "bridges-v1.md",
+   "bty-loader-v1.md",
+   "building-extent-bound-v1.md",
+   "building-structures-v1.md",
+   "buy-orders-v1.md",
+   "client-core-v1.md",
+   "company-accounts-v1.md",
+   "company-finance-v1.md",
+   "controlled-save-diff-v1.md",
+   "costs-v1.md",
+   "dispatch-orders-v1.md",
+   "express-v1.md",
+   "freight-model-v1.md",
+   "freight-movement-v1.md",
+   "gmc-save-v1.md",
+   "gmp-actors-v1.md",
+   "gmp-cities-v1.md",
+   "gmp-collections-v1.md",
+   "gmp-format-v1.md",
+   "industry-ownership-v1.md",
+   "industry-recipes-v1.md",
+   "locomotives-on-sale-v1.md",
+   "money-and-shares-v1.md",
+   "movement-v1.md",
+   "observer-v1.md",
+   "orders-v1.md",
+   "pk4-format-v1.md",
+   "rail-economy-v1.md",
+   "rail-v1.md",
+   "raster2d-v1.md",
+   "raster3d-v1.md",
+   "rivals-building-v1.md",
+   "rivals-v1.md",
+   "rt3-exe-assets-v1.md",
+   "save-entry-v1.md",
+   "scenario-effects-v1.md",
+   "scenario-events-v1.md",
+   "scenario-plays-v1.md",
+   "scenario-rules-v1.md",
+   "schedule-v1.md",
+   "session-checkpoint-v1.md",
+   "session-digest-v1.md",
+   "several-trains-v1.md",
+   "speeds-and-lines-v1.md",
+   "standing-railways-v1.md",
+   "taking-down-v1.md",
+   "terrain-cell-state-v1.md",
+   "territories-v1.md",
+   "territory-rules-v1.md",
+   "three-dp-v1.md",
+   "track-branches-v1.md",
+   "track-laying-rules-v1.md",
+   "track-limits-corpus-v1.md",
+   "track-orders-v1.md",
+   "track-refusals-v1.md",
+   "track-structures-v1.md",
+   "train-cargo-v1.md",
+   "train-movement-v1.md",
+   "typed-formats-v1.md",
+   "undo-orders-v1.md"
+  ],
+  "header_equal": true,
+  "merged_ranges_gap_12": 866,
+  "patched_function_count": 118,
+  "reference": {
+   "catalogue_rows": 4407,
+   "checked_out_revision": "2c8e817eb387c53b06eb85f1c861c19238fc8385",
+   "matches_requested": true,
+   "path": "docs/progress.md of the external reference",
+   "requested_revision": "2c8e817eb387c53b06eb85f1c861c19238fc8385"
+  },
+  "text_ranges_without_function": 28,
+  "vanilla_105_sha256": "accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2"
+ },
+ "producer": "tools/version-register.py",
+ "profiles": [
+  {
+   "build": "vanilla-105",
+   "bytes": 2330624,
+   "components": [
+    "vanilla 1.05 installation"
+   ],
+   "executable": "RT3.exe",
+   "id": "vanilla-105",
+   "markers": {
+    "Data/PopTopExtraContent": true,
+    "Patches/rt3patch.nsi": false,
+    "Patches/src": false,
+    "RT3.exe.105": false,
+    "backup/RT3.lng": false
+   },
+   "pe": {
+    "characteristics": 271,
+    "checksum": 0,
+    "dll_characteristics": 0,
+    "entry_point": 1716539,
+    "file_alignment": 4096,
+    "image_base": 4194304,
+    "linker_version": "7.0",
+    "machine": 332,
+    "optional_magic": 267,
+    "section_alignment": 4096,
+    "sections": 5,
+    "size_of_headers": 4096,
+    "size_of_image": 10260480,
+    "subsystem": 2,
+    "time_date_stamp": 1094653622
+   },
+   "role": "fidelity target (owner-confirmed GOG 1.05; version inferred from bundled markers, digest recorded)",
+   "sha256": "accb099b0d8ebac8b50c539a5cc91a863bc9ae399ae70da382ff1c22301e38a2",
+   "version_resource": {
+    "file_flags": 0,
+    "file_os": 262148,
+    "file_type": 1,
+    "file_version": "1.0.0.1",
+    "product_version": "0.5.0.1"
+   }
+  },
+  {
+   "build": "community-106",
+   "bytes": 2330624,
+   "components": [
+    "core patch executable",
+    "Data/PopTopExtraContent core files",
+    "installer leftovers; typed data/maps unchanged from vanilla"
+   ],
+   "executable": "RT3.exe",
+   "id": "community-106",
+   "markers": {
+    "Data/PopTopExtraContent": true,
+    "Patches/rt3patch.nsi": true,
+    "Patches/src": false,
+    "RT3.exe.105": true,
+    "backup/RT3.lng": true
+   },
+   "pe": {
+    "characteristics": 271,
+    "checksum": 0,
+    "dll_characteristics": 0,
+    "entry_point": 1716539,
+    "file_alignment": 4096,
+    "image_base": 4194304,
+    "linker_version": "7.0",
+    "machine": 332,
+    "optional_magic": 267,
+    "section_alignment": 4096,
+    "sections": 5,
+    "size_of_headers": 4096,
+    "size_of_image": 10260480,
+    "subsystem": 2,
+    "time_date_stamp": 1094653622
+   },
+   "role": "comparison (community 1.06 core patch only)",
+   "sha256": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+   "version_resource": {
+    "file_flags": 0,
+    "file_os": 262148,
+    "file_type": 1,
+    "file_version": "1.0.0.1",
+    "product_version": "0.6.0.1"
+   }
+  },
+  {
+   "build": "community-106",
+   "bytes": 2330624,
+   "components": [
+    "same executable/core as community-106",
+    "10 new cargo types, 30 changed + 10 added building files",
+    "changed locomotive catalogue and language file",
+    "added extra content resources"
+   ],
+   "executable": "RT3.exe",
+   "id": "community-106-full",
+   "markers": {
+    "Data/PopTopExtraContent": true,
+    "Patches/rt3patch.nsi": true,
+    "Patches/src": true,
+    "RT3.exe.105": true,
+    "backup/RT3.lng": true
+   },
+   "pe": {
+    "characteristics": 271,
+    "checksum": 0,
+    "dll_characteristics": 0,
+    "entry_point": 1716539,
+    "file_alignment": 4096,
+    "image_base": 4194304,
+    "linker_version": "7.0",
+    "machine": 332,
+    "optional_magic": 267,
+    "section_alignment": 4096,
+    "sections": 5,
+    "size_of_headers": 4096,
+    "size_of_image": 10260480,
+    "subsystem": 2,
+    "time_date_stamp": 1094653622
+   },
+   "role": "comparison (community 1.06 full components)",
+   "sha256": "1993c46deaac37f568535214ed4016bb9372d050fdee95a2f8a87164b8a7f1b6",
+   "version_resource": {
+    "file_flags": 0,
+    "file_os": 262148,
+    "file_type": 1,
+    "file_version": "1.0.0.1",
+    "product_version": "0.6.0.1"
+   }
+  }
+ ],
+ "schema": "version-register/v1",
+ "static_facts": {
+  "controls": {
+   "cargo_selection": {
+    "changed_range": [
+     [
+      "0x47fce9",
+      "0x47fd0c"
+     ]
+    ],
+    "community_adds_flag_test_after_comparison": true,
+    "in_cited_changed_functions": true,
+    "selection_branch_differs": true,
+    "threshold_const_addr": "0x5c8628",
+    "threshold_const_ref_same": true,
+    "va": "0x47f910"
+   },
+   "track_price": {
+    "identical_entry_16_bytes": true,
+    "in_cited_changed_functions": false,
+    "va": "0x48abf0"
+   },
+   "train_speed": {
+    "identical_entry_16_bytes": true,
+    "in_cited_changed_functions": false,
+    "reference_label": "Cargo_DeliveryPayment (lead only; contradicted by 1.05 speed use)",
+    "va": "0x4a7c10"
+   }
+  },
+  "empty_dispatch": {
+   "community_set_order_flag_stores": 2,
+   "function": "0x408380",
+   "ranges": [
+    [
+     "0x4084ff",
+     "0x408510"
+    ],
+    [
+     "0x408d04",
+     "0x408d04"
+    ],
+    [
+     "0x408d3f",
+     "0x408dcd"
+    ],
+    [
+     "0x408de4",
+     "0x408deb"
+    ]
+   ],
+   "vanilla_zero_order_flag_store": 1
+  },
+  "hidden_recipes": {
+   "active_record_function_va": "0x40fb70",
+   "changed_ranges": [
+    [
+     "0x40fb92",
+     "0x40fb9f"
+    ]
+   ],
+   "community_active_function_tests_offset_28": true,
+   "community_predicate_uses_bytes_24_25": true,
+   "rule_predicate_va": "0x412560",
+   "vanilla_active_function_returns_directly": true,
+   "vanilla_predicate_reads_32bit_flags_24_28": true
+  },
+  "industry_timing": {
+   "community_callers_of_purchase": [
+    "0x401bf9"
+   ],
+   "community_cooldown_clock_units": 0,
+   "community_month_branch_disp": 0,
+   "cooldown_immediate_va": "0x401bef",
+   "function": "0x4019e0",
+   "month_branch_va": "0x401bdf",
+   "purchase_callee": "0x4014b0",
+   "vanilla_callers_of_purchase": [
+    "0x401bf9"
+   ],
+   "vanilla_cooldown_clock_units": 241920,
+   "vanilla_month_branch_disp": 45
+  },
+  "locomotive_effects": {
+   "community_effect_range_bounds": [
+    "0xf1",
+    "0x160",
+    "0x1c9",
+    "0x1db"
+   ],
+   "community_helper_at_442a40_ranges": [
+    [
+     "0x442a40",
+     "0x442b9a"
+    ]
+   ],
+   "community_limit": 129,
+   "community_limit_compare_width": "32-bit immediate compare",
+   "limit_compare_va": "0x4623f5",
+   "vanilla_helper_at_442a40": "fixed-name save scan",
+   "vanilla_limit": 100,
+   "vanilla_limit_compare_width": "16-bit immediate compare"
+  },
+  "save_writer": {
+   "call_fixed_name_at": "0x444de5",
+   "community_calls_fixed_name": false,
+   "community_immediate": 9901,
+   "community_immediate_va": "0x444df2",
+   "community_word": 9901,
+   "fixed_name_scan_same_bytes": false,
+   "fixed_name_scan_va": "0x442a40",
+   "fixed_name_scan_vanilla_pushes": 8,
+   "patched_functions_include_0x442a40": true,
+   "va": "0x444dd0",
+   "vanilla_branch_delta_byte": 100,
+   "vanilla_calls_fixed_name": true,
+   "vanilla_immediate": 9701,
+   "vanilla_immediate_va": "0x444df2",
+   "vanilla_words": [
+    9701,
+    9801
+   ]
+  },
+  "scenario_extensions": {
+   "changed_functions": [
+    "0x437220",
+    "0x473ce0",
+    "0x476140",
+    "0x4c98a0",
+    "0x4d8d50",
+    "0x4d8ea0",
+    "0x4e51f0",
+    "0x4f2ea0"
+   ],
+   "ranges": {
+    "0x437220": [
+     [
+      "0x4375f7",
+      "0x4375f9"
+     ]
+    ],
+    "0x473ce0": [
+     [
+      "0x473d0c",
+      "0x473d44"
+     ]
+    ],
+    "0x476140": [
+     [
+      "0x47619d",
+      "0x4761a2"
+     ]
+    ],
+    "0x4c98a0": [
+     [
+      "0x4c9a2f",
+      "0x4c9a2f"
+     ],
+     [
+      "0x4c9b74",
+      "0x4c9b74"
+     ]
+    ],
+    "0x4d8d50": [
+     [
+      "0x4d8d8c",
+      "0x4d8d8c"
+     ]
+    ],
+    "0x4d8ea0": [
+     [
+      "0x4d8edd",
+      "0x4d8ee3"
+     ],
+     [
+      "0x4d8f07",
+      "0x4d8f0a"
+     ],
+     [
+      "0x4d8f1e",
+      "0x4d8f26"
+     ],
+     [
+      "0x4d8fdd",
+      "0x4d8fe0"
+     ],
+     [
+      "0x4d8ff4",
+      "0x4d8ffa"
+     ],
+     [
+      "0x4d9043",
+      "0x4d9044"
+     ],
+     [
+      "0x4d9059",
+      "0x4d905a"
+     ],
+     [
+      "0x4d9085",
+      "0x4d9086"
+     ],
+     [
+      "0x4d926e",
+      "0x4d9297"
+     ]
+    ],
+    "0x4e51f0": [
+     [
+      "0x4e51ea",
+      "0x4e51fb"
+     ]
+    ],
+    "0x4f2ea0": [
+     [
+      "0x4f2ecd",
+      "0x4f2ed2"
+     ],
+     [
+      "0x4f2f03",
+      "0x4f2f0e"
+     ],
+     [
+      "0x4f2fb8",
+      "0x4f2fcc"
+     ],
+     [
+      "0x4f3278",
+      "0x4f327c"
+     ]
+    ]
+   },
+   "report_cited_address_in_changed_range": true
+  },
+  "track_removal": {
+   "changed_functions": [
+    "0x48e140",
+    "0x48e160",
+    "0x48e180",
+    "0x48e1a0",
+    "0x494fb0",
+    "0x4950f0",
+    "0x4a45f0",
+    "0x4a4ce0",
+    "0x4a5280",
+    "0x4a5fc0",
+    "0x4ae250",
+    "0x4b2580"
+   ],
+   "community_48e140_begins_with_test": true,
+   "community_494fb0_adds_helper_call": true,
+   "ranges": {
+    "0x48e140": [
+     [
+      "0x48e140",
+      "0x48e14a"
+     ]
+    ],
+    "0x48e160": [
+     [
+      "0x48e160",
+      "0x48e16a"
+     ]
+    ],
+    "0x48e180": [
+     [
+      "0x48e180",
+      "0x48e18a"
+     ]
+    ],
+    "0x48e1a0": [
+     [
+      "0x48e19c",
+      "0x48e1a1"
+     ]
+    ],
+    "0x494fb0": [
+     [
+      "0x494fcb",
+      "0x494fd5"
+     ]
+    ],
+    "0x4950f0": [
+     [
+      "0x4950f9",
+      "0x495103"
+     ]
+    ],
+    "0x4a45f0": [
+     [
+      "0x4a47a4",
+      "0x4a47af"
+     ]
+    ],
+    "0x4a4ce0": [
+     [
+      "0x4a4d3e",
+      "0x4a4d49"
+     ]
+    ],
+    "0x4a5280": [
+     [
+      "0x4a5293",
+      "0x4a52bf"
+     ]
+    ],
+    "0x4a5fc0": [
+     [
+      "0x4a61b1",
+      "0x4a61c2"
+     ],
+     [
+      "0x4a629d",
+      "0x4a629d"
+     ]
+    ],
+    "0x4ae250": [
+     [
+      "0x4ae95b",
+      "0x4ae97a"
+     ]
+    ],
+    "0x4b2580": [
+     [
+      "0x4b25eb",
+      "0x4b2614"
+     ]
+    ]
+   },
+   "resolve_clash_differs": true,
+   "train_stop_text_branch_differs": true,
+   "vanilla_48e140_begins_with_test": false,
+   "vanilla_48e140_reads_field_206": true
+  }
+ }
+}

@@ -323,8 +323,12 @@ if [ -n "${RT3_HOME_105:-}" ] && [ -n "${RT3_HOME_106:-}" ] && [ -n "${RT3_HOME_
     produce docs/evidence/install-comparison-v1.json python3 tools/install-audit.py \
         --root "vanilla-105=$RT3_HOME_105" --root "community-106=$RT3_HOME_106" \
         --root "community-106-full=$RT3_HOME_106_FULL" || status=$?
+    produce docs/evidence/version-differences-v1.json python3 tools/version-register.py \
+        --root "vanilla-105=$RT3_HOME_105" --root "community-106=$RT3_HOME_106" \
+        --root "community-106-full=$RT3_HOME_106_FULL" || status=$?
 else
     echo "RT3_HOME_105, RT3_HOME_106 or RT3_HOME_106_FULL unset; skipping install-comparison-$mode"
+    echo "RT3_HOME_105, RT3_HOME_106 or RT3_HOME_106_FULL unset; skipping version-differences-$mode"
 fi
 if [ -n "${RT3_HOME_105:-}" ] && [ -n "${RT3_HOME_106:-}" ]; then
     produce docs/evidence/community-106-exe-diff-v1.json python3 tools/exe-diff.py \
