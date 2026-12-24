@@ -193,6 +193,28 @@ yet.
   goes into files, observer output and reports. Two roots with equal content
   have equal identities.
 
+## Which files a profile reads
+
+`rt3_kit::formats` holds the table; the evidence is
+[save-formats-v1.md](evidence/save-formats-v1.md)
+([#454](https://github.com/diegoami/rt3engine/issues/454)).
+
+| The file's version | `vanilla-105` | Both community profiles |
+| --- | --- | --- |
+| 9701, map or save | a world | a world |
+| 9801, map or save | refused, none checked | refused, none checked |
+| 9901, save | refused, as the original does | **listed only**, and only without a railway |
+| 9901, map | refused, as the original does | refused, none checked |
+| 9609 and 9610, map | listed only, as before | listed only, as before |
+
+- **The version is the file's, never the profile's.** A 9701 save is not known
+  to be a vanilla game, nor is a 9901 one known to be of the minimal or the full
+  patch. `formats::unknown_to` tells what a save names that a catalogue has
+  not; an empty answer proves nothing.
+- **No command asks for a profile yet.** `save inspect` and `save diff` name a
+  file and list both versions. Whatever makes a world takes 9701 alone.
+- **Nothing is converted or written back.**
+
 ## The catalogue
 
 - **A record is known by its name.** Its place holds within one catalogue
@@ -222,7 +244,7 @@ usable on a root the resolver refuses, since they are how one finds out why.
 
 | Where | Today | Changes in |
 | --- | --- | --- |
-| `rt3-kit` | no notion of a root's identity | CP1: the resolver. CP2: the catalogue, both done. CP3: version guards in `map`, `save`, `calendar`, `trade`, `locomotives` |
+| `rt3-kit` | no notion of a root's identity | CP1: the resolver. CP2: the catalogue, both done. CP3, in part: `formats`, and version guards in `map`, `save`, `calendar`, `trade`, `locomotives` |
 | `engine::world`, `freight::load`, `industry`, `carriage` | each reads typed folders from a root it is handed | CP2, done: the same from a catalogue (`cargo_of`, `load_with`, `read_with`); no fixed 1.05 counts |
 | `engine::pull`, `site`, and `rt3ctl::boot_cmd` (`load_prices`, `load_market`, `RailwayCatalogue`) | the same | with CP6, when `boot` holds a resolved installation. They read any of the three roots as they are |
 | `engine::session` | no rules revision | CP4: versioned rules, 1.05 unchanged |
@@ -273,7 +295,7 @@ usable on a root the resolver refuses, since they are how one finds out why.
 | Catalogue counts; a chain made and carried; what is not there | baseline, real root | real root | real root | #453 |
 | Broken and reordered data | synthetic | synthetic | synthetic | #453 |
 | Map read | baseline | real root | real root | #454 |
-| Save read | baseline, with the private save | **no fixture** | **no fixture** | #454 |
+| Save read | baseline, with the private save | a start, listed; **no populated save** | a start, listed; **no populated save** | #454 |
 | Orders, month ends, resume, replay | baseline | to do | to do | #455, #456 |
 | A legacy checkpoint | baseline | must be refused | must be refused | #456 |
 | Every pair of different profiles, checkpoint against run | synthetic | synthetic | synthetic | #456 |

@@ -90,6 +90,7 @@ pub struct Rivals {
 
 /// Reads who else is on a map. `None` for another version or records that do not read.
 pub fn read(bytes: &[u8]) -> Option<Rivals> {
+    crate::formats::meaning(bytes)?;
     scenario_payload(bytes)?;
     let object = &bytes[SCENARIO_FRAME_AT..];
     let barred = |at: usize| {

@@ -4,6 +4,7 @@ use crate::buildings::BuildingCollection;
 use crate::cities::CityCollection;
 use crate::companies::CompanyCollection;
 use crate::events::EventCollection;
+use crate::formats::{V9701, V9901};
 use crate::map::GmpMap;
 use crate::players::PlayerCollection;
 use crate::rail;
@@ -38,11 +39,25 @@ impl SaveGame {
     }
 }
 
-/// Reads the save-populated source-map basename at the fixed offset observed
-/// in both independent version-9701 fixtures. The 51-byte region ends where
-/// the following display-label field begins in the controlled save.
-fn source_map_name(bytes: &[u8]) -> Option<String> {
-    let field = bytes.get(SOURCE_MAP_OFFSET..SOURCE_MAP_OFFSET + SOURCE_MAP_REGION_LEN)?;
+/// Where a save of version 9901 has the source map's name: in the block of
+/// 264 bytes behind the tag that follows the scenario's list of building types
+/// (`0x00443f1a`). The list is longer there than 1.05's, and grows with the
+/// catalogue. In every save of version 9701 at hand the place is
+/// [`SOURCE_MAP_OFFSET`].
+fn source_map_offset(bytes: &[u8]) -> Option<usize> {
+    const SETTINGS: u32 = 0x3714;
+    const NAME_IN_SETTINGS: usize = 17;
+    let (_, end) = crate::trade::industry_list(bytes)?;
+    // The list's own end tag, which `industry_list` has checked, is before it.
+    let tag = bytes.get(end + 4..end + 8)?;
+    (tag == SETTINGS.to_le_bytes()).then_some(end + 8 + NAME_IN_SETTINGS)
+}
+
+/// Reads the save-populated source-map basename at an offset. The 51-byte
+/// region ends where the following display-label field begins in the
+/// controlled save.
+fn source_map_name(bytes: &[u8], offset: usize) -> Option<String> {
+    let field = bytes.get(offset..offset + SOURCE_MAP_REGION_LEN)?;
     let end = field.iter().position(|&byte| byte == 0)?;
     let name = std::str::from_utf8(&field[..end]).ok()?;
     if name.is_empty()
@@ -57,12 +72,58 @@ fn source_map_name(bytes: &[u8]) -> Option<String> {
 }
 
 /// Parses the version-9701 save container and all currently proven
-/// structural collections. Any missing proven section rejects the save.
+/// structural collections. Any missing proven section rejects the save, and so
+/// does any other version: a world can be made of what this returns.
 pub fn from_bytes(bytes: &[u8]) -> Option<SaveGame> {
-    if GmpMap::peek_version(bytes) != Some(9701) {
+    if GmpMap::peek_version(bytes) != Some(V9701) {
         return None;
     }
-    let source_map = source_map_name(bytes)?;
+    sections(bytes, SOURCE_MAP_OFFSET)
+}
+
+/// A save read to list what is in it, of a version that need not make a world
+/// ([`crate::formats::reading`]).
+pub struct Inventory {
+    pub version: u32,
+    pub save: SaveGame,
+}
+
+/// Why a save is not listed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotListed {
+    /// Another version, or a proven section is missing.
+    Unsupported,
+    /// A version-9901 save with records in this section of its railway. The two
+    /// that were checked have none (`docs/evidence/save-formats-v1.md`).
+    RailwayUnchecked(&'static str),
+}
+
+/// Reads a save of version 9701 or 9901 to list what is in it.
+pub fn inventory(bytes: &[u8]) -> Result<Inventory, NotListed> {
+    let version = GmpMap::peek_version(bytes).ok_or(NotListed::Unsupported)?;
+    let save = match version {
+        V9701 => from_bytes(bytes),
+        V9901 => source_map_offset(bytes).and_then(|offset| sections(bytes, offset)),
+        _ => None,
+    };
+    let save = save.ok_or(NotListed::Unsupported)?;
+    let railway = [
+        ("stations", save.stations.records.len()),
+        ("cars", save.cars.records.len()),
+        ("trains", save.trains.records.len()),
+        ("track", save.track.records.len()),
+        ("track lines", save.track_lines.records.len()),
+    ];
+    if version == V9901 {
+        if let Some((section, _)) = railway.into_iter().find(|(_, records)| *records != 0) {
+            return Err(NotListed::RailwayUnchecked(section));
+        }
+    }
+    Ok(Inventory { version, save })
+}
+
+fn sections(bytes: &[u8], source_map: usize) -> Option<SaveGame> {
+    let source_map = source_map_name(bytes, source_map)?;
     let terrain = read_framed(bytes)?;
     let tiles = crate::tiles::read(bytes, &terrain)?;
     let cities = crate::cities::read(bytes)?;
@@ -228,6 +289,28 @@ mod tests {
     }
 
     #[test]
+    fn the_maps_name_of_9901_follows_the_list_of_building_types() {
+        for entries in [0usize, 3, 90] {
+            let mut bytes = vec![7u8; 100];
+            let words = [0x332eu32, 1, 34, 2, 2, entries as u32, entries as u32];
+            bytes.extend(words.iter().flat_map(|word| word.to_le_bytes()));
+            bytes.extend(vec![0; 4 + 76 - 28 + (entries + 8) / 8 + entries * 34]);
+            bytes.extend([0x32dcu32, 0x3714].iter().flat_map(|tag| tag.to_le_bytes()));
+            let settings = bytes.len();
+            bytes.extend([0; 264]);
+            bytes[settings + 17..settings + 23].copy_from_slice(b"My.gmp");
+            let offset = source_map_offset(&bytes).expect("a place");
+            assert_eq!(offset, settings + 17, "{entries}");
+            assert_eq!(source_map_name(&bytes, offset).as_deref(), Some("My.gmp"));
+            for tag in [settings - 8, settings - 4] {
+                let mut broken = bytes.clone();
+                broken[tag] ^= 1;
+                assert_eq!(source_map_offset(&broken), None);
+            }
+        }
+    }
+
+    #[test]
     fn sha256_known_vector() {
         let hash = sha256(b"abc");
         assert_eq!(
@@ -300,18 +383,18 @@ mod tests {
         let mut bytes = vec![0u8; SOURCE_MAP_OFFSET + SOURCE_MAP_REGION_LEN];
         bytes[SOURCE_MAP_OFFSET..SOURCE_MAP_OFFSET + 17].copy_from_slice(b"British Isles.gmp");
         assert_eq!(
-            source_map_name(&bytes).as_deref(),
+            source_map_name(&bytes, SOURCE_MAP_OFFSET).as_deref(),
             Some("British Isles.gmp")
         );
 
         bytes[SOURCE_MAP_OFFSET..SOURCE_MAP_OFFSET + 17].copy_from_slice(b"not-a-map.txt\0\0\0\0");
-        assert_eq!(source_map_name(&bytes), None);
+        assert_eq!(source_map_name(&bytes, SOURCE_MAP_OFFSET), None);
 
         bytes[SOURCE_MAP_OFFSET..SOURCE_MAP_OFFSET + 17].copy_from_slice(b"../ Isles.gmp\0\0\0\0");
-        assert_eq!(source_map_name(&bytes), None);
+        assert_eq!(source_map_name(&bytes, SOURCE_MAP_OFFSET), None);
 
         bytes.fill(0x20);
-        assert_eq!(source_map_name(&bytes), None);
+        assert_eq!(source_map_name(&bytes, SOURCE_MAP_OFFSET), None);
     }
 
     #[test]
