@@ -96,16 +96,16 @@ root and is not read.
 ## What a map offers
 
 - **An industry** is offered if the scenario's list has it (`0x00434ea0`,
-  asked for each type at `0x00412c10`); a building that is none, always. Both executables
-  agree. **No shipped map lists one of the added industries**, so on those maps
+  asked for each type at `0x00412c10`); a building that is none, always. Both
+  executables agree. **No shipped map lists one of the added industries**, so on those maps
   the full patch changes what the old works take, and towns may build the two
   added municipal types, *Construction Firm* and *Hospital*. *Texas Tea* offers
   32 industries under every profile.
 - **A locomotive** is offered if the map's list has its title, or if the map
   allows its whole region (`0x00461e00`). So added ones do appear: *Germantown*
   allows 32 types under vanilla and 42 with the full patch, *Ireland* 38 and
-  53. A map that lists *USA 103* by name no longer finds it: *Tex-Mex* goes
-  from 30 to 28.
+  53. The two with a new title are lost where only the map's list has them:
+  *Tex-Mex*, which names both, goes from 30 to 28.
 
 The artifact has the two counts for all 40 maps. What events then change is
 not in them.
