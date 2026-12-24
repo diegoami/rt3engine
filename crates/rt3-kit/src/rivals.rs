@@ -1,7 +1,7 @@
 //! The companies a map starts with beside the player's, who runs them, and what the
 //! scenario keeps them from (`docs/evidence/rivals-v1.md`, #429).
 
-use crate::companies::{self, Finance};
+use crate::companies::{self, Finance, Line};
 use crate::map::{scenario_payload, SCENARIO_FRAME_AT};
 use crate::money;
 use crate::players::{self, Chairman};
@@ -80,6 +80,9 @@ pub struct Rivals {
     pub player_company: u32,
     /// Those that are not wound up.
     pub companies: Vec<Company>,
+    /// Those that were wound up before the start and whose track or stations still stand,
+    /// by their books.
+    pub gone: Vec<Company>,
     pub players: Vec<Rival>,
     pub bars: Bars,
     pub building: Building,
@@ -124,17 +127,25 @@ pub fn read(bytes: &[u8]) -> Option<Rivals> {
         let id = u32::try_from(company.chairman).ok().filter(|id| *id > 0)?;
         players.iter().any(|one| one.id == id).then_some(id)
     };
+    let left = |books: &Finance| {
+        let value = |line| books.line(line, 0).unwrap_or(0.0);
+        value(Line::Track) + value(Line::Stations) > 0.0
+    };
+    let (active, gone): (Vec<_>, Vec<_>) = (all.into_iter())
+        .filter(|(_, one)| one.id != player_company)
+        .partition(|(_, one)| one.active);
+    let company = |(name, books): (String, Finance)| Company {
+        id: books.id,
+        name,
+        chairman: runs(&books).filter(|_| books.active),
+        books,
+    };
     Some(Rivals {
         player_company,
-        companies: all
-            .into_iter()
-            .filter(|(_, one)| one.active && one.id != player_company)
-            .map(|(name, books)| Company {
-                id: books.id,
-                name,
-                chairman: runs(&books),
-                books,
-            })
+        companies: active.into_iter().map(company).collect(),
+        gone: (gone.into_iter())
+            .filter(|(_, books)| left(books))
+            .map(company)
             .collect(),
         players,
         bars: Bars {
@@ -153,9 +164,13 @@ pub fn read(bytes: &[u8]) -> Option<Rivals> {
     })
 }
 
-/// Whether a new game of a map has other companies, or players who could found one.
+/// Whether a new game of a map has other companies, what is left of some, or players who
+/// could found one.
 pub fn are_there(bytes: &[u8]) -> bool {
-    read(bytes).is_some_and(|rivals| !rivals.companies.is_empty() || !rivals.players.is_empty())
+    read(bytes).is_some_and(|rivals| {
+        let none = rivals.companies.is_empty() && rivals.gone.is_empty();
+        !none || !rivals.players.is_empty()
+    })
 }
 
 #[cfg(test)]
@@ -211,5 +226,13 @@ mod tests {
         assert_eq!(building("Germany.gmp").reach, 2);
         assert!(building("War Effort.gmp").barred);
         assert_eq!(read("Britain.gmp").players.len(), 2);
+        // What stands of companies that were wound up before the start can be bought (#433);
+        // most of them left nothing.
+        let gone = |name: &str| {
+            let gone = read(name).gone.into_iter();
+            gone.map(|one| one.id).collect::<Vec<_>>()
+        };
+        assert_eq!(gone("Dutchlantis.gmp"), [2, 3]);
+        assert!(gone("Germany.gmp").is_empty() && gone("War Effort.gmp").is_empty());
     }
 }

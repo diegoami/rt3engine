@@ -927,7 +927,7 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             ),
             BankPage::Exchange => (
                 "Stock market",
-                "Your own money: buy and sell shares of your company for yourself.",
+                "Your own money: buy and sell shares for yourself.",
             ),
             BankPage::Bonds => ("Bonds", "Borrow for the company, or pay a loan back early."),
             BankPage::Shares => (
@@ -938,6 +938,18 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             BankPage::Other(_) => (
                 "Look at this company",
                 "What it has, owes and earns, and what became of it.",
+            ),
+            BankPage::Others => (
+                "Shares of others",
+                "Every other company, what its shares cost and how many you have.",
+            ),
+            BankPage::Stock(_) => (
+                "Shares of this company",
+                "Buy and sell them for yourself, with your own money.",
+            ),
+            BankPage::Offer(..) => (
+                "An offer to merge",
+                "Your company offers a price for all shares. Those who have them vote on it.",
             ),
         },
         Control::CloseBank => (

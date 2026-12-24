@@ -173,8 +173,11 @@ pub(crate) fn takeover(session: &Session) -> Option<Card> {
                 };
                 &format!(
                     "Their trains run beside yours, and goods go to whoever comes first. {more} \
-                     The button with the people lists every company. In this version nobody can \
-                     buy their shares."
+                     The button with the people lists every company.{}",
+                    match session.deals_in_others() {
+                        true => " You can buy their shares there, and your company can buy them.",
+                        false => " In this version nobody can buy their shares.",
+                    }
                 )
             }
             false => "In this version nobody runs them, and no train of theirs moves.",
@@ -247,8 +250,7 @@ impl SessionHost {
                 ]);
             }
         }
-        let railways = self.session.railways();
-        if let Some(own) = railways.and_then(|all| all.own.as_ref()) {
+        if let Some(own) = self.session.own_standing() {
             let there = |index: &usize| distance(own.buildings[*index].at, at) < AT_STATION;
             let serves = self.session.services().into_iter().find(there);
             if let Some(building) = serves.map(|index| &own.buildings[index]) {
@@ -277,8 +279,12 @@ impl SessionHost {
         let ((away, along), path) = near.min_by(|a, b| a.0 .0.total_cmp(&b.0 .0))?;
         (away <= reach).then(|| {
             let line = network.standing_line(path).expect("one that stood");
+            let bought = self.session.rivals().iter().any(|one| one.bought);
             vec![
-                "Your track, from before you took over".to_string(),
+                match bought {
+                    true => "Your track, from before it was yours".to_string(),
+                    false => "Your track, from before you took over".to_string(),
+                },
                 piece(line.piece_at(along)),
             ]
         })

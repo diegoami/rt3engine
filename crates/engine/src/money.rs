@@ -11,8 +11,9 @@ pub use rt3_kit::money::Bars;
 
 use crate::prices::Shortfall;
 
-/// The version of these rules a new game is started with.
-pub const MONEY_VERSION: u32 = 1;
+/// The version of these rules a new game is started with. Before the second the player's own
+/// company went on however badly it did.
+pub const MONEY_VERSION: u32 = 2;
 
 /// A player buys and sells shares by the thousand.
 pub const LOT: i64 = 1_000;
@@ -71,6 +72,16 @@ impl Opening {
         self.begin(1, 0).0.cash() as i64
     }
 
+    /// The opening as text for a digest, by the rules of a version.
+    pub fn canonical_of(&self, version: u32) -> String {
+        let mut out = self.canonical();
+        if version >= 2 {
+            let bars = [self.bars.merging, self.bars.dismissal].map(u8::from);
+            write!(out, " later {}{}", bars[0], bars[1]).unwrap();
+        }
+        out
+    }
+
     /// The opening as text for a digest.
     pub fn canonical(&self) -> String {
         let bars = self.bars;
@@ -116,6 +127,12 @@ impl Opening {
     }
 }
 
+/// How many shares change hands at once at most for somebody who holds so many of them.
+pub(crate) fn lot(held: i64) -> i64 {
+    let lot = (held as f64 * 0.04 + 1_000.0) as i64 / LOT * LOT;
+    (lot - LOT).max(LOT)
+}
+
 /// The player's own money.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Purse {
@@ -157,8 +174,7 @@ impl Purse {
     /// How many shares at most change hands at once: a thousand, and one more for
     /// each 25,000 held from the second on (`0x00476e50`).
     pub fn lot(&self) -> i64 {
-        let lot = (self.shares as f64 * 0.04 + 1_000.0) as i64 / LOT * LOT;
-        (lot - LOT).max(LOT)
+        lot(self.shares)
     }
 
     /// A month's interest on the cash (`0x00476560`): four points under prime, or prime
@@ -200,6 +216,24 @@ pub enum Deal {
     /// So many shares for the player.
     BuyShares(i64),
     SellShares(i64),
+    /// So many shares of another company for the player, by the company's number.
+    BuySharesOf {
+        company: u32,
+        shares: i64,
+    },
+    SellSharesOf {
+        company: u32,
+        shares: i64,
+    },
+    /// The company offers so much a share for all of another, whose shareholders vote on it.
+    OfferMerger {
+        company: u32,
+        price: i64,
+    },
+    /// The company buys what stands of one that was wound up.
+    BuyRailway {
+        company: u32,
+    },
 }
 
 /// What a deal comes to before it is made.
@@ -265,6 +299,19 @@ pub enum MoneyRefusal {
     PlayerShort(Shortfall),
     /// It takes borrowed money, which the scenario bars.
     MarginBarred(Shortfall),
+    /// There is no company with this number any more, or nothing of it stands.
+    NoSuchCompany,
+    /// An offer was voted down less than a year ago; another can be made in so many months.
+    CoolingOff {
+        months: u32,
+    },
+    /// An offer has to be from the price of a share to twice as much.
+    OfferOutOfRange {
+        least: i64,
+        most: i64,
+    },
+    /// The player runs no company any more.
+    NoCompany,
 }
 
 impl MoneyRefusal {
@@ -288,6 +335,10 @@ impl MoneyRefusal {
             MoneyRefusal::NoneHeld => "NoneHeld",
             MoneyRefusal::PlayerShort(_) => "PlayerShort",
             MoneyRefusal::MarginBarred(_) => "MarginBarred",
+            MoneyRefusal::NoSuchCompany => "NoSuchCompany",
+            MoneyRefusal::CoolingOff { .. } => "CoolingOff",
+            MoneyRefusal::OfferOutOfRange { .. } => "OfferOutOfRange",
+            MoneyRefusal::NoCompany => "NoCompany",
         }
     }
 }
@@ -321,6 +372,26 @@ pub enum MoneyNews {
     SoldByBroker {
         shares: i64,
     },
+    /// The same of another company's.
+    SoldOthersByBroker {
+        company: u32,
+        shares: i64,
+    },
+    /// The shareholders give the player a year to do better.
+    ShareholdersWarn,
+    /// Creditors would wind the company up after another year like the last two.
+    CreditorsWarn,
+    /// The player's company is wound up, or its shareholders dismissed the player.
+    CompanyLost(Loss),
+}
+
+/// How the player lost their company.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Loss {
+    /// Its creditors wound it up: its trains are sold, its shares are worth nothing.
+    WoundUp,
+    /// Its shareholders dismissed the player. It runs on without them.
+    Dismissed,
 }
 
 #[cfg(test)]

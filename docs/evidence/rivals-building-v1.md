@@ -80,9 +80,9 @@ does anything. Two games of the version before, of *East Coast, USA* (`1`) and *
 | What is asked | Now |
 | --- | --- |
 | Highest net worth of all players: *Third Republic*, gold | **judged**, by cash and shares of their own companies. The scripted player wins it |
-| Number of companies is one: *Britain* and *Germantown*, gold | **judged, and hardly to be won:** it takes that no other company is left. In the original the player buys them up. Here the others have to fail by themselves: in the play of *Britain* with seed 7 both still ran at its end. The briefing says so |
+| Number of companies is one: *Britain* and *Germantown*, gold | **judged, and hardly to be won** before #433, by which the player buys them up ([mergers-v1.md](mergers-v1.md)): it takes that no other company is left. In this version the others have to fail by themselves: in the play of *Britain* with seed 7 both still ran at its end. The briefing says so |
 
-What is still missing for the second is **merging**.
+What was missing for the second was **merging**.
 
 ## Declared
 
@@ -96,13 +96,13 @@ What is still missing for the second is **merging**.
 - It buys its first trains as it opens the line.
 - The right to a country is never bought.
 - What a map says for the moment track is laid is not asked for a rival's line; its months, weeks and years are.
-- A chairman's dealings in other companies' shares are not there, so their worth is their cash and their own company's shares.
+- A chairman's dealings in other companies' shares are not there, so their worth is their cash and their own company's shares. They are there since #433 ([mergers-v1.md](mergers-v1.md)).
 
 ## Not built
 
 - **A second track** by rivals: the engine does not count the trains that pass a piece.
 - **Industry bought by rivals:** an industry here has no owner but the player.
-- **Shares of other companies and mergers**, the next step, with the end of the player's own bad company ([rivals-v1.md](rivals-v1.md#not-built)).
+- *(Built since #433: [mergers-v1.md](mergers-v1.md))* **Shares of other companies and mergers**, the next step, with the end of the player's own bad company ([rivals-v1.md](rivals-v1.md#not-built)).
 
 ## How they fare
 
@@ -135,7 +135,7 @@ With a player that does nothing (`rivals_alone`, seed 7, release build). It show
 A month has 30 ticks, so one takes 4 ms at most on the mean. The longest are those in which a company looks for a line, for each company two or three times a year at most. A first version took up to 1.3 s: each look at whether a way runs along
 another's track went through all of it. That is quicker now for the player's track too. **Opening a saved game replays it**, rivals and all: the script's *Britain* of 25 years opens in 16 s. *Mississippi Valley* after ten years without a player's railway opens in 5.5 s in the development build.
 
-What the scripted player reached beside them is in [scenario-plays-v1.md](scenario-plays-v1.md#the-present-version-rivals-build).
+What the scripted player reached beside them is in [scenario-plays-v1.md](scenario-plays-v1.md#rivals-build).
 
 ## In the real program
 

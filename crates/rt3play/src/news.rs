@@ -6,8 +6,8 @@
 use std::rc::Rc;
 
 use engine::effects::LeftOut;
-use engine::money::MoneyNews;
-use engine::session::{CompanyNews, Said, Session, Voice};
+use engine::money::{Loss, MoneyNews};
+use engine::session::{CompanyNews, Said, Session, Voice, Vote};
 use rt3_kit::events::kind::{Action, Belongings, Measure, Owner};
 use rt3_kit::events::scenario::{Display, ScenarioEvent};
 use rt3_kit::events::text::{self, Form, Part};
@@ -270,7 +270,7 @@ pub fn card(said: &Said, session: &Session, skin: Option<&Skin>) -> Card {
     let event = match said.voice {
         Voice::Event(id) => session.event(id),
         Voice::Economy { from, to } => return economy(date, from, to, skin),
-        Voice::Money(news) => return of_money(date, news),
+        Voice::Money(news) => return of_money(date, news, session),
         Voice::Company(news) => return of_company(date, news, session),
     };
     let Some(event) = event else {
@@ -326,7 +326,7 @@ fn economy(date: String, from: usize, to: usize, skin: Option<&Skin>) -> Card {
 
 /// What the board, the bank or the broker did (declared wording; the original has a
 /// dialog for each of these).
-fn of_money(date: String, news: MoneyNews) -> Card {
+fn of_money(date: String, news: MoneyNews, session: &Session) -> Card {
     let sum = |sum: i64| crate::host::money(sum as f64);
     let (kind, words) = match news {
         MoneyNews::DividendCut { cents } => (
@@ -387,6 +387,61 @@ fn of_money(date: String, news: MoneyNews) -> Card {
                 shares / 1_000
             ),
         ),
+        MoneyNews::SoldOthersByBroker { company, shares } => {
+            let rivals = session.rivals();
+            let of = rivals.iter().find(|one| one.id == company);
+            (
+                Kind::Dialog,
+                format!(
+                    "Your broker sold {} thousand of your shares of {} to get the borrowed money \
+                     back.",
+                    shares / 1_000,
+                    of.map_or("another company", |one| one.name)
+                ),
+            )
+        }
+        MoneyNews::ShareholdersWarn => (
+            Kind::Dialog,
+            "Your shareholders are angry: two bad years, one after the other. They give you one \
+             year to do better, or they dismiss you, and the scenario is lost.\n\nThey look at \
+             the profit and at the price of a share. Give up trains and track that lose money, \
+             and pay a dividend if you can. Nobody can dismiss you while you have half of all \
+             shares yourself."
+                .to_string(),
+        ),
+        MoneyNews::CreditorsWarn => (
+            Kind::Dialog,
+            "Those you owe money lose patience: for two years your company had less than nothing, \
+             in cash and in all, and lost more. After one more year like that they wind it up, \
+             and the scenario is lost.\n\nEarn, sell what costs more than it brings, or go \
+             bankrupt while a judge allows it: that takes away half of the debt."
+                .to_string(),
+        ),
+        MoneyNews::CompanyLost(loss) => {
+            let (title, words) = match loss {
+                Loss::WoundUp => (
+                    "Your company is wound up",
+                    "Those it owed money sold its trains. Its track and stations stand idle, and \
+                     its shares are worth nothing.",
+                ),
+                Loss::Dismissed => (
+                    "Your shareholders dismiss you",
+                    "After another bad year they voted you out. The company runs on without you, \
+                     and you keep your shares of it.",
+                ),
+            };
+            return Card {
+                kind: Kind::Newspaper,
+                date,
+                title: Some(title.to_string()),
+                words: format!(
+                    "{words}\n\nWithout a company you cannot build or run trains. In this version \
+                     you cannot found another, so a scenario that was not decided before is lost. \
+                     You can watch how the others go on, open an earlier save, or begin again."
+                ),
+                ..Card::default()
+            };
+        }
     };
     Card {
         kind,
@@ -421,8 +476,15 @@ fn of_company(date: String, news: CompanyNews, session: &Session) -> Card {
             let track = of(company).is_some_and(|one| one.miles > 0);
             let left = match track {
                 true => {
-                    "Its trains are gone. What is left of its track and stations stands idle on \
-                     the map: you can lay track across it, and in this version nobody can buy it."
+                    if session.deals_in_others() {
+                        "Its trains are gone. What is left of its track and stations stands idle \
+                         on the map, and your company can buy it: the button with the people \
+                         lists every company."
+                    } else {
+                        "Its trains are gone. What is left of its track and stations stands idle \
+                         on the map: you can lay track across it, and in this version nobody can \
+                         buy it."
+                    }
                 }
                 false => "Nothing of its railway is left.",
             };
@@ -444,6 +506,18 @@ fn of_company(date: String, news: CompanyNews, session: &Session) -> Card {
                 ),
             )
         }
+        CompanyNews::Voted { vote, .. } => {
+            let vote = session.votes().get(vote);
+            vote.map_or_else(Default::default, of_a_vote)
+        }
+        CompanyNews::Salvaged { company, price } => (
+            format!("You buy the railway of {}", named(company)),
+            format!(
+                "For {} its track and stations are yours. It has no trains any more: buy some, \
+                 and send them where they are needed.",
+                crate::host::money(price as f64)
+            ),
+        ),
         // Said in the corner: it stops nothing, and the list keeps it.
         CompanyNews::Opened { company, towns } => {
             let [from, to] = towns.map(town);
@@ -462,6 +536,46 @@ fn of_company(date: String, news: CompanyNews, session: &Session) -> Card {
         words,
         ..Card::default()
     }
+}
+
+/// How the shareholders of a company voted on the player's offer, and what follows.
+fn of_a_vote(vote: &Vote) -> (String, String) {
+    let shares = |count: i64| grouped(count);
+    let mut lines = vec![format!(
+        "You offered ${} for each of its {} shares. {} were for it, and it takes more than half.",
+        vote.price,
+        shares(vote.shares),
+        shares(vote.votes)
+    )];
+    let [public, yes] = vote.public;
+    if public > 0 {
+        lines.push(format!(
+            "Of the public's {}: {}.",
+            shares(public),
+            shares(yes)
+        ));
+    }
+    for (name, held, agrees) in &vote.players {
+        let how = if *agrees { "for it" } else { "against it" };
+        lines.push(format!("{name}, {} shares: {how}.", shares(*held)));
+    }
+    let follows = match vote.carried {
+        true => {
+            "Its track, stations, trains, cash and debts are yours now. Its trains keep their \
+             stops: look through them, and join its lines to yours. Undo does not reach it."
+        }
+        false => {
+            "Nothing was paid. Your bankers let you ask again in a year. A higher price brings \
+             more of the public, and so do good years of your own company."
+        }
+    };
+    lines.push(String::new());
+    lines.push(follows.to_string());
+    let title = match vote.carried {
+        true => format!("{} is yours", vote.name),
+        false => format!("{} is not for sale", vote.name),
+    };
+    (title, lines.join("\n"))
 }
 
 /// The map's status lines as they are now, a paragraph for each.

@@ -171,6 +171,10 @@ impl Game {
         });
     }
 
+    fn trains(&self) -> Vec<usize> {
+        self.session().trains().iter().map(|one| one.id).collect()
+    }
+
     fn hauled(&self, cargo: &str) -> f64 {
         let hauled = self
             .session()
@@ -212,6 +216,15 @@ fn ireland_is_won_by_hauling_clothing() {
     // receipt.
     assert!(paid <= revenue && trips.len() > 10, "{paid} of {revenue}");
 
+    // The old locomotive soon brings nothing more, and the shareholders would dismiss the
+    // player for that in 1883 (#433): new ones take its place.
+    for train in [2, 3] {
+        for old in game.trains() {
+            game.order(SessionOrder::RetireTrain { train: old });
+        }
+        game.train(train, "Duke Class 4-4-0 Loco");
+        game.step(6 * YEAR);
+    }
     game.step(26 * YEAR - game.session().tick() - 1);
     assert_eq!(game.session().outcome().describe(), "pending");
     assert!(
@@ -250,8 +263,7 @@ fn louisiana_is_won_with_what_a_train_earns() {
     // Halfway new locomotives take the place of the old ones, whose keep has more than
     // doubled by then (#413), if they have not crashed before.
     game.step(15 * YEAR);
-    let old: Vec<usize> = game.session().trains().iter().map(|one| one.id).collect();
-    for train in old {
+    for train in game.trains() {
         game.order(SessionOrder::RetireTrain { train });
     }
     for train in [3, 4] {

@@ -352,7 +352,9 @@ impl Session {
         for moment in moments {
             match moment {
                 Moment::Judge { trigger, date, .. } => self.judge(trigger, date),
-                Moment::EndYear => self.end_year(),
+                Moment::EndYear => {
+                    self.end_year();
+                }
                 Moment::Economy { .. }
                 | Moment::Review { .. }
                 | Moment::Charges { .. }
@@ -370,21 +372,27 @@ impl Session {
             match next {
                 None => return,
                 Some(Moment::EndYear) => {
-                    self.end_year();
-                    self.each_rival(Session::end_year);
+                    let into = self.end_year();
+                    self.split_stakes(self.own_party().id as u32, into);
+                    self.end_rivals_year();
                 }
                 Some(Moment::Economy { date }) => self.draw_economy(date),
                 Some(Moment::Review { date }) => {
                     self.review_year(date);
+                    self.judge_the_player(date);
                     self.review_rivals(date);
                 }
                 Some(Moment::Charges { date }) => {
-                    self.charge_month(date);
+                    let share = self.charge_month(date);
+                    self.pay_holders(self.own_party().id as u32, share);
                     self.charge_rivals(date);
                 }
                 Some(Moment::Margin) => {
                     self.check_margin();
-                    self.each_rival(Session::check_margin);
+                    // Where everybody deals in shares the broker sells before they do.
+                    if !self.deals_in_others() {
+                        self.each_rival(Session::check_margin);
+                    }
                     self.rivals_turn();
                 }
                 Some(Moment::Judge { date: None, .. }) => {}
@@ -404,7 +412,8 @@ impl Session {
         }
     }
 
-    fn end_year(&mut self) {
+    /// How many shares of the company there are for one now.
+    pub(super) fn end_year(&mut self) -> i64 {
         // The year that begins is the date's now.
         let years = self.date().zip(self.start);
         let years = years.map_or(0, |(date, start)| date.year as i32 - 1 - start.year as i32);
@@ -412,7 +421,7 @@ impl Session {
             carriage.end_year(years);
         }
         self.end_industry_year();
-        self.close_money_year();
+        self.close_money_year()
     }
 
     /// Tells what happened to the money by itself.
@@ -562,6 +571,7 @@ impl Session {
                 | Action::Modifier(
                     "stock-price" | "credit-rating" | "prime-rate" | "company-overhead",
                 ) => self.has_money(),
+                Action::Modifier("merger-premium") => self.deals_in_others(),
                 Action::Modifier(what) if crate::effects::of_pull(what) => self.has_pull(),
                 _ => true,
             }

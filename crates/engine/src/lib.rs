@@ -29,6 +29,7 @@ mod builders;
 pub mod carriage;
 pub mod company;
 pub mod curve;
+mod dealing;
 pub mod economy;
 pub mod effects;
 mod exact;

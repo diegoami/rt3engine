@@ -1719,9 +1719,10 @@ impl Chrome {
         self.result_rect().is_some()
     }
 
-    /// The outcome's sheet, while it is shown.
+    /// The outcome's sheet, while it is shown: after the news that came with it are read.
     pub fn result_rect(&self) -> Option<Rect> {
-        (self.result && self.outcome_title.is_some()).then(|| self.sheet(90.0))
+        let shown = self.result && self.outcome_title.is_some() && self.news_sheet().is_none();
+        shown.then(|| self.sheet(90.0))
     }
 
     /// The outcome sheet's Continue button, while the sheet is shown.

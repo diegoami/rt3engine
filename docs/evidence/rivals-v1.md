@@ -48,7 +48,7 @@ All **inferred** unless it says otherwise.
 | **Shares:** buys back 1,000 while it has over $800,000 and 1.2 times their price, both times its chairman's patience (0.8 to 1.25); sells two lots to repay dear bonds, once a year | `0x00401c50` |
 | **Dividend:** in December, from the second year: a sixth of the last three years' profit a share, averaged with the old one | `0x00401c50` |
 | **Bankruptcy** by its own choice, when debt is far above what it ever earned, or cash below -$300,000 after three bad years: half its debt goes, and it runs on | `0x00401c50` |
-| **The end:** after three bad years without a chairman and four with one: share below $5, worth less than nothing, a loss over $10,000, cash below nothing. Its trains are sold off, its industry has no owner, its shares are worth nothing. **Its track and stations stay** and can be bought for half | `0x00428ad0`, `0x00426d60`, `0x004ec640` |
+| **The end:** after three bad years without a chairman and four with one: share below $5, worth less than nothing, a loss over $10,000, cash below nothing. Its trains are sold off, its industry has no owner, its shares are worth nothing. **Its track and stations stay** and can be bought, for two thirds of what they stand at (this said half before #433) | `0x00428ad0`, `0x00426d60`, `0x004ec640` |
 | **What a chairman's character decides:** seven numbers for each of 41 characters: how readily they found a company, buy on margin, sell short, deal in others' shares, extend lines and buy industry; the meaning of one is **unknown** | table `0x005f2d2b` |
 | **Paid more on the easy level:** 1.37 times as much at first, 1.12 later, and other factors | the record's `+0xd31` |
 | **Bars of a map:** no replacing, no trains given up, no buying of trains, no winding up, no founding, no second founding | scenario `+0x4a97` to `+0x4ad7` |
@@ -82,7 +82,7 @@ this year and the last, and the price of a share, and a button that goes to its 
 | Highest net worth of all players: *Third Republic*, gold | the same |
 | Loads, connections and track that count all companies | count the rivals' too |
 
-*Southern Pacific* can be judged and is still not offered: its silver and gold need track that is joined to other companies', which takes a merger.
+*Southern Pacific* can be judged and is still not offered: no play has won it, with mergers either ([mergers-v1.md](mergers-v1.md#not-built)).
 
 ## Declared
 
@@ -99,10 +99,10 @@ this year and the last, and the price of a share, and a button that goes to its 
 ## Not built
 
 - **A second track and industry** bought by a rival. New lines and companies founded on the way came with #431.
-- **Buying other companies' shares, and merging.** It takes a player's purse with shares of several companies; orders and a page for each company's shares; the vote of the
+- *(Built since #433: [mergers-v1.md](mergers-v1.md))* **Buying other companies' shares, and merging.** It takes a player's purse with shares of several companies; orders and a page for each company's shares; the vote of the
   holders (over half) and a wait of 12 months after a refusal; and joining two railways in one, where the engine holds that what stood at the start comes first in the network. Then the track of a
   company that ended can be bought too.
-- **The end of the player's own bad company.** The rule is known (three years); it needs a card that warns, and an outcome for it.
+- *(The same)* **The end of the player's own bad company.** The rule is known (three years); it needs a card that warns, and an outcome for it.
 - *State of Germany*'s choice of a company to play.
 - Other companies' rights shown to the player, and rivals on each other's track.
 

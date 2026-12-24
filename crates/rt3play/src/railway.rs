@@ -197,6 +197,12 @@ pub enum BankPage {
     Exchange,
     /// What another company has, by its number.
     Other(u32),
+    /// The shares of other companies, which the player can deal in too.
+    Others,
+    /// Those of one of them.
+    Stock(u32),
+    /// An offer to buy all of one, at so many dollars a share.
+    Offer(u32, u32),
 }
 
 /// What a button of such a page leads to.

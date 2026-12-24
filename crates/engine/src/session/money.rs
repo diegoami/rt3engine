@@ -17,8 +17,8 @@ use super::events::Moment;
 use super::{Assets, ScenarioDate, Session};
 use crate::effects::{Concerns, Whose};
 use crate::money::{
-    Bars, Deal, MoneyNews, MoneyRefusal, Opening, Purse, Quote, BETWEEN_BANKRUPTCIES, COMMISSION,
-    LOT,
+    Bars, Deal, Loss, MoneyNews, MoneyRefusal, Opening, Purse, Quote, BETWEEN_BANKRUPTCIES,
+    COMMISSION, LOT,
 };
 use crate::prices::Shortfall;
 use crate::rng::SplitMix64;
@@ -31,25 +31,32 @@ const YEARS_KEPT: usize = 10;
 /// The money of a game: the boot input and the state that follows from it.
 #[derive(Debug, Clone)]
 pub(super) struct Money {
+    /// The rules the game was started with.
+    version: u32,
     opening: Opening,
     books: Finance,
     purse: Purse,
     draws: SplitMix64,
+    /// The year in which the shareholders warned the player last.
+    warned: u32,
 }
 
 impl Money {
-    /// A company's money as a game begins. The numbers it draws are its own.
-    pub fn begin(opening: Opening, year: u16, seed: u64) -> Money {
+    /// A company's money as a game begins, by the rules of a version. The numbers it draws
+    /// are its own.
+    pub fn begin(version: u32, opening: Opening, year: u16, seed: u64) -> Money {
         let first = ScenarioDate {
             year: u32::from(year),
             month: 1,
         };
         let (books, purse) = opening.begin(year, minutes(first, 1));
         Money {
+            version,
             opening,
             books,
             purse,
             draws: SplitMix64::new(seed ^ DRAWS),
+            warned: 0,
         }
     }
 
@@ -66,6 +73,23 @@ impl Money {
     pub fn books(&self) -> &Finance {
         &self.books
     }
+
+    pub fn books_mut(&mut self) -> &mut Finance {
+        &mut self.books
+    }
+
+    pub fn version(&self) -> u32 {
+        self.version
+    }
+
+    /// Notes that the shareholders warn the player in a year. The year they did before.
+    pub fn warn(&mut self, year: u32) -> u32 {
+        std::mem::replace(&mut self.warned, year)
+    }
+
+    pub fn warned(&self) -> u32 {
+        self.warned
+    }
 }
 
 fn minutes(date: ScenarioDate, day: u32) -> i32 {
@@ -77,7 +101,12 @@ impl Session {
     /// Gives the game bonds, shares and a purse for its player, a boot input: on a map
     /// start with costs and the map's events, before any order, or `None`. The company
     /// starts with the cash it is founded with.
-    pub fn with_money(mut self, opening: Opening) -> Option<Session> {
+    pub fn with_money(self, opening: Opening) -> Option<Session> {
+        self.with_money_of(opening, crate::money::MONEY_VERSION)
+    }
+
+    /// The same by the rules of a version.
+    pub fn with_money_of(mut self, opening: Opening, version: u32) -> Option<Session> {
         self.start?;
         if !self.orders.is_empty()
             || self.tick != 0
@@ -88,7 +117,7 @@ impl Session {
             return None;
         }
         self.rules.company.initial_cash = opening.company_cash() as f64;
-        self.money = Some(Box::new(self.fresh_money(opening)));
+        self.money = Some(Box::new(self.fresh_money(version, opening)));
         self.boot_digest.take();
         for company in [&mut self.player, &mut self.competitor] {
             company.cash = self.rules.company.initial_cash;
@@ -100,15 +129,15 @@ impl Session {
         Some(self)
     }
 
-    fn fresh_money(&self, opening: Opening) -> Money {
+    fn fresh_money(&self, version: u32, opening: Opening) -> Money {
         let year = self.start.map_or(0, |start| start.year);
-        Money::begin(opening, year as u16, self.rules.seed)
+        Money::begin(version, opening, year as u16, self.rules.seed)
     }
 
     /// The money before the first event.
     pub(super) fn restart_money(&mut self) {
         if let Some(money) = self.money.take() {
-            self.money = Some(Box::new(self.fresh_money(money.opening)));
+            self.money = Some(Box::new(self.fresh_money(money.version, money.opening)));
             self.player.cash = self.rules.company.initial_cash;
         }
     }
@@ -259,6 +288,19 @@ impl Session {
     pub fn quote(&self, deal: Deal) -> Result<Quote, MoneyRefusal> {
         let nothing = MoneyRefusal::NotInThisGame;
         let money = self.money.as_deref().ok_or(nothing.clone())?;
+        let others = matches!(
+            deal,
+            Deal::BuySharesOf { .. }
+                | Deal::SellSharesOf { .. }
+                | Deal::OfferMerger { .. }
+                | Deal::BuyRailway { .. }
+        );
+        if others {
+            return self.quote_with_others(deal);
+        }
+        if self.company_lost().is_some() && !matches!(deal, Deal::SellShares(_)) {
+            return Err(MoneyRefusal::NoCompany);
+        }
         let books = self.books().ok_or(nothing.clone())?;
         let market = self.money_market().ok_or(nothing)?;
         let (bars, purse) = (money.opening.bars, &money.purse);
@@ -267,13 +309,14 @@ impl Session {
             Deal::IssueShares | Deal::BuyBackShares => bars.stock,
             Deal::SetDividend(_) => bars.dividend,
             Deal::Bankruptcy => bars.bankruptcy,
-            Deal::BuyShares(_) | Deal::SellShares(_) => bars.trading,
+            // Those of other companies were gone through above.
+            _ => bars.trading,
         };
         if barred {
             return Err(MoneyRefusal::Barred);
         }
         let cash = books.cash();
-        let public = i64::from(books.shares) - purse.shares;
+        let public = i64::from(books.shares) - purse.shares - self.held_by_others();
         let mut quote = Quote {
             deal,
             shares: 0,
@@ -382,7 +425,8 @@ impl Session {
                 }
                 // What it costs is judged by the price before it moves.
                 let now = books.price_after(&market, 0);
-                let (asked, power) = (now * shares, purse.power(now));
+                let power = purse.power(now) + self.stakes_worth(super::PLAYER.id) / 2;
+                let asked = now * shares;
                 let short = Shortfall {
                     cost: asked,
                     cash: power,
@@ -417,6 +461,10 @@ impl Session {
                 quote.fee = quote.sum - part(quote.sum, 1.0 - COMMISSION);
                 quote.left = purse.cash + quote.sum - quote.fee;
             }
+            Deal::BuySharesOf { .. }
+            | Deal::SellSharesOf { .. }
+            | Deal::OfferMerger { .. }
+            | Deal::BuyRailway { .. } => {}
         }
         Ok(quote)
     }
@@ -433,6 +481,9 @@ impl Session {
     /// Makes a deal.
     pub(super) fn deal(&mut self, deal: Deal) -> Result<(), MoneyRefusal> {
         let quote = self.quote(deal)?;
+        if self.deal_with_others(deal, &quote) {
+            return Ok(());
+        }
         let market = self.money_market().ok_or(MoneyRefusal::NotInThisGame)?;
         self.with_books(|books, purse, _| match deal {
             Deal::IssueBond => books.issue_bond(&market, BOND, BOND_YEARS),
@@ -449,6 +500,7 @@ impl Session {
                 books.trade(&market, -shares);
                 (purse.shares, purse.cash) = (purse.shares - shares, quote.left);
             }
+            _ => {}
         });
         self.check_margin();
         Ok(())
@@ -487,7 +539,15 @@ impl Session {
 
     /// The charges and the payments of a month, as it begins (`0x004276d0`,
     /// `0x00476560`).
-    pub(super) fn charge_month(&mut self, date: ScenarioDate) {
+    ///
+    /// What was paid a share, if a dividend was due.
+    pub(super) fn charge_month(&mut self, date: ScenarioDate) -> f64 {
+        let own = self.guest.is_none();
+        let lost = self.company_lost().filter(|_| own);
+        if lost == Some(Loss::WoundUp) {
+            self.charge_a_purse(date);
+            return 0.0;
+        }
         let market = self.market_on(date, 1);
         let upkeep = self.upkeep_by_kind().map(|yearly| yearly / 12.0);
         let overhead = self.dearness("company-overhead");
@@ -517,7 +577,9 @@ impl Session {
             }
             let salary = f64::from(books.chairman_salary) / 12.0;
             books.pay(Line::Salaries, -salary);
-            purse.cash += salary as i64;
+            if lost.is_none() {
+                purse.cash += salary as i64;
+            }
             books.trade_pressure = (f64::from(books.trade_pressure) * 0.9) as f32;
             books.refresh_price(&market);
             purse.cash += purse.interest(prime);
@@ -531,10 +593,25 @@ impl Session {
             }
             _ => {}
         }
+        match dividend {
+            Some(Dividend::Paid { share, .. } | Dividend::Cut { share, .. }) => share,
+            _ => 0.0,
+        }
+    }
+
+    /// A month's interest on the player's own cash, for one who has no company.
+    fn charge_a_purse(&mut self, date: ScenarioDate) {
+        let prime = f64::from(self.market_on(date, 1).prime_rate);
+        if let Some(money) = &mut self.money {
+            money.purse.cash += money.purse.interest(prime);
+        }
     }
 
     /// The shareholders judge the year that ends.
     pub(super) fn review_year(&mut self, date: ScenarioDate) {
+        if self.guest.is_none() && self.company_lost().is_some() {
+            return;
+        }
         let market = self.market_on(date, 28);
         let bonus = self.with_books(|books, purse, draws| {
             let bonus = books.review(&market, |low, high| draws.between(low, high));
@@ -546,10 +623,11 @@ impl Session {
         }
     }
 
-    /// The books of the year are closed, and the player's worth is noted.
-    pub(super) fn close_money_year(&mut self) {
+    /// The books of the year are closed, and the player's worth is noted. How many shares
+    /// there are for one now.
+    pub(super) fn close_money_year(&mut self) -> i64 {
         let Some(date) = self.date() else {
-            return;
+            return 1;
         };
         let market = self.market_on(date, 1);
         let turned = self.with_books(|books, purse, _| {
@@ -562,7 +640,7 @@ impl Session {
             (count, (owed - books.debt()) as i64, into)
         });
         let Some((count, sum, into)) = turned else {
-            return;
+            return 1;
         };
         if count > 0 {
             self.tell_money(MoneyNews::BondsDue { count, sum });
@@ -570,11 +648,16 @@ impl Session {
         if into > 1 {
             self.tell_money(MoneyNews::Split { into });
         }
+        i64::from(into)
     }
 
     /// The broker looks whether the player's shares still secure what was borrowed
     /// (`0x004771e0`): asks for it by the end of the next month, and then sells.
     pub(super) fn check_margin(&mut self) {
+        if self.deals_in_others() {
+            self.check_the_players_margin();
+            return;
+        }
         let (Some(price), Some(purse)) = (self.share_price(), self.purse()) else {
             return;
         };
@@ -612,7 +695,7 @@ impl Session {
         }
     }
 
-    fn set_called(&mut self, called: Option<u32>) {
+    pub(super) fn set_called(&mut self, called: Option<u32>) {
         if let Some(money) = &mut self.money {
             money.purse.called = called;
         }
@@ -629,8 +712,9 @@ impl Session {
     /// The boot input's line of the digest.
     pub(super) fn money_boot_line(&self) -> Option<String> {
         let money = self.money.as_deref()?;
-        let version = crate::money::MONEY_VERSION;
-        Some(format!("money {version} {}", money.opening.canonical()))
+        let version = money.version;
+        let opening = money.opening.canonical_of(version);
+        Some(format!("money {version} {opening}"))
     }
 
     /// The money's part of the session's digest.
@@ -639,6 +723,9 @@ impl Session {
             return;
         };
         write_state(out, money, &books);
+        if money.version >= 2 {
+            writeln!(out, "warned {}", money.warned).unwrap();
+        }
     }
 }
 

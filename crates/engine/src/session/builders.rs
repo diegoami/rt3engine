@@ -58,6 +58,9 @@ pub(super) struct Plans {
     /// How many they founded in this game.
     founded: u32,
     draws: SplitMix64,
+    /// They would have founded one and could not, for want of room or of a line. Until then
+    /// they keep their money for it, and deal in no shares (`+0x29e`).
+    pub gave_up: bool,
 }
 
 impl Plans {
@@ -68,6 +71,7 @@ impl Plans {
             from: from as u32,
             founded: 0,
             draws,
+            gave_up: false,
         }
     }
 
@@ -200,6 +204,7 @@ impl Session {
         // Where a map bars trade in shares they found one whatever others there are.
         if trades && !has_room(companies, cells, years, traits, draw) {
             plans.from += ENOUGH_FOR_NOW;
+            plans.gave_up = true;
             return;
         }
         let (cash, founded) = (one.cash, plans.founded + 1);
@@ -238,6 +243,7 @@ impl Session {
             // No order was given and nothing was built: the company never was.
             if let Some(one) = rivals.lone.iter_mut().find(|one| one.id == player) {
                 one.plans.from += NOWHERE;
+                one.plans.gave_up = true;
             }
             return;
         };

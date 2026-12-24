@@ -80,5 +80,20 @@ fn show(session: &Session) {
             one.loads,
             one.ended.map_or(String::new(), |date| format!(" | wound up in {date}")),
         );
+        let (holders, public) = session.holders_of(one.id);
+        if one.ended.is_none() && session.deals_in_others() {
+            println!(
+                "       {} shares: {holders:?}, the public {public}",
+                one.books.shares
+            );
+        }
+    }
+    if let (Some(books), Some(worth)) = (session.books(), session.net_worth()) {
+        println!(
+            "       the player's: share {:?}, performance {}, worth {worth}, {:?}",
+            session.share_price(),
+            books.performance,
+            session.company_lost()
+        );
     }
 }

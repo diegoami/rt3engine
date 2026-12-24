@@ -17,8 +17,9 @@ use crate::builders::FOUNDERS_CASH;
 use crate::freight::Offer;
 
 /// The version of these rules a new game is started with. In a game of the first only the
-/// companies that a map starts with do business, and nobody lays a line.
-pub const RIVALS_VERSION: u32 = 2;
+/// companies that a map starts with do business, and nobody lays a line. Before the third
+/// nobody deals in the shares of others, and no company buys another.
+pub const RIVALS_VERSION: u32 = 3;
 
 /// A load has to gain more than this to count, in dollars (`0x005c88e0`).
 const LEAST_GAIN: f64 = 2_000.0;
@@ -45,6 +46,12 @@ const DEALS: [u16; 41] = [
 pub(crate) fn patience(character: Option<u8>) -> f64 {
     let deals = character.and_then(|one| DEALS.get(usize::from(one)));
     deals.map_or(1.0, |percent| f64::from(percent + 300) / 400.0)
+}
+
+/// How much a player of a character likes to deal in shares: 1 for the usual one.
+pub(crate) fn deals(character: u8) -> f64 {
+    let percent = DEALS.get(usize::from(character)).copied();
+    f64::from(percent.unwrap_or(100)) / 100.0
 }
 
 /// A number by the year: the one of the last step begun.
@@ -380,13 +387,20 @@ impl Rivals {
     /// The same by the rules of a version. By those of the first a player without a company
     /// is nobody.
     pub fn of_version(map: kit::Rivals, version: u32) -> Option<Rivals> {
-        let nobody = map.companies.is_empty() && (version < 2 || map.players.is_empty());
+        let nobody = map.companies.is_empty()
+            && (version < 2 || map.players.is_empty())
+            && (version < 3 || map.gone.is_empty());
         (!nobody).then_some(Rivals { map, version })
     }
 
     /// Whether they found companies and lay lines.
     pub(crate) fn build(&self) -> bool {
         self.version >= 2
+    }
+
+    /// Whether everybody deals in everybody's shares, and companies can be bought.
+    pub(crate) fn deal(&self) -> bool {
+        self.version >= 3
     }
 
     /// Whether a player without a company would found one in the original and does not here.
@@ -408,7 +422,9 @@ impl Rivals {
     pub(crate) fn canonical(&self) -> String {
         let rivals = &self.map;
         let mut out = format!("{} {:?}\n", rivals.player_company, rivals.bars);
-        for one in &rivals.companies {
+        // What stands of companies that are no more counts since it can be bought.
+        let gone = rivals.gone.iter().filter(|_| self.deal());
+        for one in rivals.companies.iter().chain(gone) {
             let books = &one.books;
             writeln!(
                 out,

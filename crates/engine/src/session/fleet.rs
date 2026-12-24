@@ -1436,6 +1436,28 @@ impl Session {
         lost
     }
 
+    /// Takes over the trains of a company whose railway is the player's now, under the next
+    /// numbers. They stand where they stood and run on over their stops, and so do the
+    /// player's own, whose track has other numbers since.
+    pub(super) fn take_trains(&mut self, theirs: Option<Fleet>) {
+        for mut train in theirs.into_iter().flat_map(|fleet| fleet.trains) {
+            self.player_train_id += 1;
+            train.id = self.player_train_id;
+            train.last = None;
+            if let Some(fleet) = &mut self.fleet {
+                fleet.trains.push(train);
+            }
+        }
+        let ways = self.laid_on(&self.rails());
+        match ways {
+            Ok(ways) => self.lay_on(ways),
+            Err(_) => {
+                self.trains_go_on(None);
+            }
+        }
+        self.set_speeds();
+    }
+
     pub(super) fn retire_train(&mut self, id: usize) {
         if let Some(fleet) = &mut self.fleet {
             fleet.trains.retain(|train| train.id != id);

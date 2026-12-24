@@ -460,7 +460,7 @@ fn the_scenario_bars_its_deals_one_by_one() {
         bonds: true,
         bankruptcy: true,
         dividend: true,
-        bulldozer: false,
+        ..Bars::default()
     };
     let every = [
         Deal::IssueBond,

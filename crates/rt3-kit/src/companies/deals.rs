@@ -34,8 +34,8 @@ pub(super) const LINE_SHARE_PRICE: usize = 28;
 /// How long a bankruptcy keeps another away, in years.
 pub(super) const BETWEEN_BANKRUPTCIES: i32 = 5;
 const LINE_CREDIT_RATING: usize = 34;
-const LINE_DIVIDENDS_PAID: usize = 35;
-const LINE_PERFORMANCE: usize = 41;
+pub(super) const LINE_DIVIDENDS_PAID: usize = 35;
+pub(super) const LINE_PERFORMANCE: usize = 41;
 const LINE_SALARY: usize = 42;
 
 /// What a new company is founded with (`0x0047bea0`, `0x00428420`, `0x0047d080`).

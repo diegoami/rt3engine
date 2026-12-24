@@ -29,7 +29,7 @@ use crate::economy::{CargoState, Economy, ModelRules};
 use crate::freight::Unhashed;
 use crate::industry::IndustryRefusal;
 use crate::market::{Dealings, Effects, Market, Offer};
-use crate::money::{Deal, MoneyRefusal};
+use crate::money::{Deal, Loss, MoneyRefusal};
 use crate::movement::Path;
 use crate::orders::clean_name;
 use crate::prices::{afford, Funds, Prices, Shortfall};
@@ -48,6 +48,7 @@ use crate::world::World;
 
 mod builders;
 mod double;
+mod ending;
 mod events;
 mod fleet;
 mod industry;
@@ -63,7 +64,7 @@ pub use events::{Asked, ChoiceRefusal, Said, Voice};
 pub use fleet::{CargoRefusal, TrainStatus, TRAINS_VERSION, VEHICLE_SPACE};
 pub use industry::{BuiltIndustry, IndustryView, Trade};
 pub use pull::{Mishap, Pace};
-pub use rivals::{CompanyNews, RivalView};
+pub use rivals::{CompanyNews, Outlook, RivalView, Vote};
 pub use standing::{others_track, OthersTrack};
 pub use takedown::{Fate, TakeDown, TakeDownRefusal, TakenDown, Worth, A_BUILDING, A_PIECE};
 pub use ways::NoWay;
@@ -404,6 +405,9 @@ pub struct Session {
     /// What stood on the map as the game began, in a game that takes it over: a boot
     /// input. `None` where nothing did, and in every game made before.
     standing: Option<Arc<Railways>>,
+    /// The railway the company began with and the buildings of those it bought since; `None`
+    /// before it bought any.
+    grown: Option<Arc<crate::standing::Railway>>,
     /// Its trains that no way joins to their stops, and industry of its company's that is
     /// not among the map's. A view.
     without_way: usize,
@@ -421,6 +425,8 @@ pub struct Session {
     /// player's: its trains, track and books are then where the player's are else. Never
     /// outside a step.
     guest: Option<Box<rivals::Guest>>,
+    /// How and when the player lost their company, in a game where that can happen.
+    lost: Option<(ScenarioDate, Loss)>,
 }
 
 /// The map's territories, and the company's rights by their ids.
@@ -757,11 +763,13 @@ impl Facts for At<'_> {
             Measure::PlayerCash => self.session.purse()?.cash,
             Measure::PlayerStockValue => {
                 let price = self.session.share_price_on(self.date)?;
-                self.session.purse()?.stock(price)
+                let others = self.session.stakes_worth(PLAYER.id);
+                self.session.purse()?.stock(price) + others
             }
             Measure::PlayerNetWorth => {
                 let price = self.session.share_price_on(self.date)?;
-                self.session.purse()?.net_worth(price)
+                let others = self.session.stakes_worth(PLAYER.id);
+                self.session.purse()?.net_worth(price) + others
             }
             Measure::CompanyRevenue(_) => self.session.player.revenue as i64,
             Measure::CompanyProfit(_) => {
@@ -834,6 +842,9 @@ impl Facts for At<'_> {
                     |station| session.stands_in(station, territory),
                     |station| station.serves.contains(city),
                 ))
+            }
+            Measure::PlayerControlsAnyCompany | Measure::PlayerControlsThisCompany => {
+                i64::from(self.session.company_lost().is_none())
             }
             _ => 1,
         })
@@ -1097,6 +1108,14 @@ impl SessionOrder {
                 Deal::Bankruptcy => "declare-bankruptcy".to_string(),
                 Deal::BuyShares(shares) => format!("buy-shares {shares}"),
                 Deal::SellShares(shares) => format!("sell-shares {shares}"),
+                Deal::BuySharesOf { company, shares } => {
+                    format!("buy-shares-of {company} {shares}")
+                }
+                Deal::SellSharesOf { company, shares } => {
+                    format!("sell-shares-of {company} {shares}")
+                }
+                Deal::OfferMerger { company, price } => format!("offer-merger {company} {price}"),
+                Deal::BuyRailway { company } => format!("buy-railway {company}"),
             },
             SessionOrder::BuyIndustry { works } => format!("buy-industry {works}"),
             SessionOrder::SellIndustry { works } => format!("sell-industry {works}"),
@@ -1287,6 +1306,8 @@ pub enum Refusal {
     Choice(ChoiceRefusal),
     /// A deal with bonds or shares was refused, for the named reason.
     Money(MoneyRefusal),
+    /// The player runs no company any more, and nobody takes their orders for one.
+    NoCompany,
 }
 
 impl Refusal {
@@ -1295,6 +1316,7 @@ impl Refusal {
     pub fn name(&self) -> &'static str {
         match self {
             Refusal::HorizonNotRaised { .. } => "HorizonNotRaised",
+            Refusal::NoCompany => "NoCompany",
             Refusal::Track(reason) => reason.name(),
             Refusal::Dispatch(reason) => reason.name(),
             Refusal::Undo(reason) => reason.name(),
@@ -1564,6 +1586,8 @@ impl Session {
             kept: None,
             rivals: None,
             guest: None,
+            grown: None,
+            lost: None,
         })
     }
 
@@ -1642,6 +1666,8 @@ impl Session {
             kept: None,
             rivals: None,
             guest: None,
+            grown: None,
+            lost: None,
         })
     }
 
@@ -1798,6 +1824,7 @@ impl Session {
 
     fn start_rules(&mut self) {
         self.rules_state = rules::State::default();
+        (self.grown, self.lost) = (None, None);
         if let Some(land) = &mut self.land {
             land.access = land.map.at_the_founding();
         }
@@ -2471,7 +2498,10 @@ impl Session {
     /// The id the next station gets: one more than the last station's. An
     /// undo gives a station's id back.
     pub fn next_station_id(&self) -> usize {
-        let last = self.stations.last();
+        // Those of a company it bought keep the numbers they had, far from its own.
+        let first = self.first_station();
+        let own = first..first + rivals::STATION_IDS;
+        let last = self.stations.iter().rfind(|one| own.contains(&one.id));
         let next = last.map_or(self.first_station(), |station| station.id + 1);
         // One that was taken down keeps its id for good.
         self.kept
@@ -3407,6 +3437,9 @@ impl Session {
             let event = asked.event.id;
             return Err(Refusal::Choice(ChoiceRefusal::Open { event }));
         }
+        if self.lost.is_some() && !self.is_open_to_anybody(&order) {
+            return Err(Refusal::NoCompany);
+        }
         self.ended = None;
         let laid = self.track_left.map(|_| self.track_pieces(None));
         match order {
@@ -3570,6 +3603,13 @@ impl Session {
                     .check_cargo(train, station, cargo)
                     .map_err(Refusal::Cargo)?;
                 self.choose_cargo(train, station, choice);
+            }
+            SessionOrder::Deal(deal @ (Deal::OfferMerger { .. } | Deal::BuyRailway { .. })) => {
+                let before = self.changes_by_others();
+                self.deal(deal).map_err(Refusal::Money)?;
+                // No track was laid, and the map's rules look at a railway that grew.
+                self.log(order, self.changes_by_others() != before);
+                return Ok(());
             }
             SessionOrder::Deal(deal) => {
                 self.deal(deal).map_err(Refusal::Money)?;
@@ -4314,6 +4354,9 @@ impl Session {
         self.write_rivals(&mut out);
         if let Some(left) = self.track_left {
             writeln!(out, "track-left {left}").unwrap();
+        }
+        if let Some((date, loss)) = &self.lost {
+            writeln!(out, "lost {} {} {loss:?}", date.year, date.month).unwrap();
         }
         out.push_str(&format!("orders {}\n", self.orders.len()));
         out.push_str(&self.orders_text);
