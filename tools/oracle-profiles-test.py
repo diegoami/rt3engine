@@ -6,7 +6,12 @@ tested against a stand-in resolver, so it needs no build. Its dealings with
 the real resolver (`rt3_kit::profile` through its example) are tested on
 made-up installations, and on the owner's roots where the variables name
 them. Nothing boots: one test runs the driver with nothing findable to boot
-with and proves it did not try."""
+with and proves it did not try.
+
+The driver's own ways are tried with made-up captures and with processes
+named as the game is, never a game: how it waits for a still picture, for a
+colour at a point and for a file; what the lines of a stage file do; how it
+tells a running game from an ended process; and how it ends a run."""
 
 import contextlib
 import hashlib
@@ -14,6 +19,8 @@ import io
 import json
 import os
 import shutil
+import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -163,15 +170,20 @@ class Base(unittest.TestCase):
         return plan, err.getvalue()
 
 
+def stand_in(tmp):
+    """The stand-in resolver as a command to give the launcher."""
+    path = os.path.join(tmp, "stand-in.py")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("VARIABLE = " + repr(VARIABLE) + "\n" + STAND_IN)
+    return f"{sys.executable} {path}"
+
+
 class WithTheStandIn(Base):
     """The launcher's own logic, with the resolver's answers supplied."""
 
     def setUp(self):
         super().setUp()
-        stand_in = os.path.join(self.tmp, "stand-in.py")
-        with open(stand_in, "w", encoding="utf-8") as f:
-            f.write("VARIABLE = " + repr(VARIABLE) + "\n" + STAND_IN)
-        self.stand_in = f"{sys.executable} {stand_in}"
+        self.stand_in = stand_in(self.tmp)
         self.env["RT3_PROFILE_RESOLVER"] = self.stand_in     # how prepare() finds it
 
     def resolve(self, profile, env=None, **kwargs):
@@ -318,6 +330,8 @@ class WithTheStandIn(Base):
         for key, value in plan["_selection"].identity().items():
             self.assertEqual(record[key], value, key)
         self.assertEqual((record["installation_unchanged"], record["exit_code"]), (True, 0))
+        self.assertEqual((record["stopped_by_driver"], record["failed"]), (False, None),
+                         "a game that ended by itself was written up as one the driver stopped")
         self.assertEqual(os.path.basename(os.path.dirname(log)), "runs")
         self.assertTrue(str(log).endswith(".json"))
         self.assertIn("installation unchanged: True", said.getvalue())
@@ -332,6 +346,13 @@ class WithTheStandIn(Base):
         self.assertIn("installation unchanged: False", said.getvalue())
         self.assertEqual(after["fingerprint"], record["fingerprint"],
                          "the log tells what was selected, not what the installation became")
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            third = profiles.finish(plan, -15, True, "settle: the picture did not stand still within 240s")
+        with open(third, encoding="utf-8") as f:
+            ended = json.load(f)
+        self.assertEqual((ended["exit_code"], ended["stopped_by_driver"], ended["failed"]),
+                         (-15, True, "settle: the picture did not stand still within 240s"),
+                         "a run the driver stopped does not say so, nor why")
 
     def test_the_executable_is_read_again_apart_from_the_content(self):
         # The content fingerprint leaves RT3.exe out by design; the launcher
@@ -463,20 +484,349 @@ class WithTheResolver(Base):
         self.assertTrue(os.path.isfile(os.path.join(profiles.REPO, "crates", "rt3-kit", "examples", "resolve_profile.rs")))
 
 
+class Sound(unittest.TestCase):
+    def test_a_research_run_is_silent_unless_asked_otherwise(self):
+        self.assertFalse(profiles.sound_on({}))
+        self.assertFalse(profiles.sound_on({"RT3_AUDIO": "off"}))
+        self.assertTrue(profiles.sound_on({"RT3_AUDIO": "on"}))
+        self.assertTrue(profiles.sound_on({"RT3_AUDIO": "ON"}))
+        self.assertEqual(profiles.silence("/nowhere", None), "no wine found: nothing to silence")
+        with tempfile.TemporaryDirectory() as tmp:
+            log = os.path.join(tmp, "wine.log")
+            stub = os.path.join(tmp, "wine")
+            with open(stub, "w", encoding="utf-8") as f:
+                f.write("#!/bin/sh\nfor a in \"$@\"; do echo \"$a\" >> %s; done\necho \"$WINEPREFIX\" >> %s\n" % (log, log))
+            os.chmod(stub, 0o755)
+            self.assertEqual(profiles.silence(tmp, stub, env={"PATH": ""}), "silent")
+            with open(log, encoding="utf-8") as f:
+                asked = f.read().split("\n")
+            self.assertEqual(asked[:1], ["reg"])
+            self.assertIn("HKCU\\Software\\Wine\\Drivers", asked)
+            self.assertEqual(asked[asked.index("/v") + 1:asked.index("/v") + 3], ["Audio", "/d"])
+            self.assertEqual(asked[-2], tmp, "not written in the prefix given")
+            with open(stub, "w", encoding="utf-8") as f:
+                f.write("#!/bin/sh\necho refused >&2\nexit 1\n")
+            with self.assertRaises(profiles.Refused) as held:
+                profiles.silence(tmp, stub, env={"PATH": ""})
+            self.assertIn("audio could not be turned off: refused", str(held.exception))
+
+def xwd(width, height, pixel, name=b"Railroad Tycoon 3\x00", colours=0):
+    """A capture in the X window-dump form the driver reads, laid out as the
+    driver's own are (read off a real one: length 118, 256 entries): the
+    length word counts the fixed header and the window's name; a colour map
+    of 12-byte entries follows it; then rows of `width` pixels of 4 bytes
+    as `pixel(x, y)` gives them."""
+    header = bytearray(100)
+    struct.pack_into(">I", header, 0, 100 + len(name))
+    struct.pack_into(">II", header, 16, width, height)
+    struct.pack_into(">I", header, 44, 32)
+    struct.pack_into(">I", header, 48, width * 4)
+    struct.pack_into(">I", header, 76, colours)
+    rows = b"".join(b"".join(pixel(x, y) for x in range(width)) for y in range(height))
+    return bytes(header) + name + b"\x00\x00\x00\x01" * (colours * 3) + rows
+
+
+FIRST_PIXEL = 100 + len(b"Railroad Tycoon 3\x00")      # where the pixels of a capture without a colour map start
+BLACK = b"\x00\x00\x00\xff"                            # a black pixel keeps its pad byte
+GOLD, DARK = b"\x63\xc0\xdb\xff", b"\x0b\x07\x02\xff"  # stored blue, green, red, pad
+
+
+def speckled(capture, count):
+    """A black capture with its first `count` pixels of another colour, each where a pixel lies."""
+    marked = bytearray(capture)
+    for index in range(count):
+        marked[FIRST_PIXEL + 4 * index:FIRST_PIXEL + 4 * index + 4] = b"\x01\x02\x03\xff"
+    return bytes(marked)
+
+
+def mean_of(pixel, x, y, size=7):
+    """What the mean colour of a picture's pixels around a point is, worked
+    out from the pixel function itself: red, green, blue."""
+    corner = x - size // 2, y - size // 2
+    pixels = [pixel(px, py) for py in range(corner[1], corner[1] + size)
+              for px in range(corner[0], corner[0] + size)]
+    return tuple(sum(p[2 - channel] for p in pixels) / len(pixels) for channel in range(3))
+
+
+class Clock:
+    """Time as a test needs it: `sleep` moves the clock on and nothing waits.
+    `on_sleep` hears the time after each sleep, for a test that changes
+    something while the driver waits."""
+
+    def __init__(self, on_sleep=None):
+        self.now, self.on_sleep = 0.0, on_sleep
+
+    def time(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+        if self.on_sleep is not None:
+            self.on_sleep(self.now)
+
+
+@contextlib.contextmanager
+def patched(module, **changes):
+    """Attributes of a module as a test needs them for the block, then as
+    they were — put back, not deleted: a deleted one takes the module's own
+    with it."""
+    saved = {name: getattr(module, name) for name in changes}
+    for name, value in changes.items():
+        setattr(module, name, value)
+    try:
+        yield
+    finally:
+        for name, value in saved.items():
+            setattr(module, name, value)
+
+
+def waiting(shown, clock):
+    """Patches for a wait: the frames of `shown` in turn (the last one
+    repeats) and a clock that does not wait."""
+    import drive
+    return patched(drive, frame=lambda: shown.pop(0) if len(shown) > 1 else shown[0], time=clock)
+
+
+class Settling(unittest.TestCase):
+    """How the driver waits for a still picture (#449). A black screen was
+    taken for a settled menu once: it made every following click miss."""
+
+    def test_a_black_frame_is_blank_and_a_menu_is_not(self):
+        import drive
+        black = xwd(640, 480, lambda x, y: BLACK)
+        self.assertEqual(drive.raster(black)[4], FIRST_PIXEL, "the case is not made: the pixels are not where the test puts them")
+        self.assertTrue(drive.blank(black))
+        self.assertTrue(drive.blank(b""), "nothing to see")
+        menu = xwd(800, 600, lambda x, y: b"\x10\x20\x30\xff" if x % 3 else b"\x40\x50\x60\xff")
+        self.assertFalse(drive.blank(menu))
+        # as the driver's own captures come: a name after the fixed header
+        # and a colour map of 256 entries after it
+        self.assertFalse(drive.blank(xwd(64, 48, lambda x, y: b"\x10\x20\x30\xff" if x % 2 else b"\x40\x50\x60\xff", colours=256)))
+        self.assertTrue(drive.blank(xwd(64, 48, lambda x, y: BLACK, colours=256)))
+        # all but a 999th of one colour is still a blank screen; less is something on it
+        self.assertTrue(drive.blank(speckled(black, 300)), "300 pixels in 640x480 is still a blank screen")
+        self.assertFalse(drive.blank(speckled(black, 320)), "320 pixels in 640x480 is something on the screen")
+        self.assertTrue(drive.blank(black[:-12]), "a capture too short for its pixels shows nothing that can be read")
+
+    def test_settle_waits_for_two_equal_frames_that_show_something(self):
+        import drive
+        black = xwd(64, 48, lambda x, y: BLACK)
+        first = xwd(64, 48, lambda x, y: b"\x01\x02\x03\xff" if x % 2 else b"\x04\x05\x06\xff")
+        second = bytes(bytearray(first)[:104] + b"\x99" + bytearray(first)[105:])
+        shown, clock = [], Clock()
+        with waiting(shown, clock):
+            shown[:] = [black, black, black]                 # a film that shows nothing
+            self.assertFalse(drive.settle(5, gap=1))
+            self.assertEqual(clock.now, 5, "gave up before its limit")
+            shown[:] = [black, first, first]                 # the menu came up and stood still
+            self.assertTrue(drive.settle(30, gap=1))
+            self.assertEqual(clock.now, 7, "one frame of film, then the menu twice")
+            shown[:] = [first, second, second, second]       # still moving, then still
+            self.assertTrue(drive.settle(30, gap=1))
+            self.assertEqual(clock.now, 9, "one frame that differs, one that repeats")
+            shown[:] = [None, None]
+            self.assertFalse(drive.settle(3, gap=1), "no window counted as a still picture")
+            self.assertEqual(clock.now, 12)
+        self.assertEqual((drive.frame.__name__, drive.time.sleep.__name__), ("frame", "sleep"), "not put back as they were")
+
+
+class ColourAtAPoint(unittest.TestCase):
+    """`waitfor`: how the driver knows that what it is about to click is on
+    the screen (#449). Over the map no whole picture stands still — measured
+    on the original: 3 to 4 % of it changes every second with nothing built
+    — so the evidence is the colour around one point of the window."""
+
+    def test_the_colour_is_the_mean_of_the_pixels_around_the_point_red_first(self):
+        import drive
+        def gold_block(x, y):
+            return GOLD if 5 <= x <= 11 and 5 <= y <= 11 else DARK
+        checker = lambda x, y: GOLD if (x + y) % 2 else DARK
+        for colours in (0, 256):
+            self.assertEqual(drive.mean_colour(xwd(16, 16, gold_block, colours=colours), 8, 8), (219.0, 192.0, 99.0),
+                             "gold, as red, green, blue — a capture stores a pixel blue first")
+        for picture, point in ((gold_block, (11, 8)), (gold_block, (8, 10)), (checker, (8, 8)), (checker, (12, 3))):
+            with self.subTest(point=point):
+                self.assertEqual(drive.mean_colour(xwd(16, 16, picture, colours=256), *point), mean_of(picture, *point))
+
+    def test_without_a_frame_or_with_the_point_off_the_picture_there_is_no_colour(self):
+        import drive
+        tiny = xwd(8, 8, lambda x, y: BLACK)
+        self.assertIsNone(drive.mean_colour(None, 5, 5))
+        self.assertIsNone(drive.mean_colour(b"", 5, 5))
+        self.assertIsNone(drive.mean_colour(tiny, 5, 5), "the 7x7 would run off an 8x8 picture")
+        self.assertIsNone(drive.mean_colour(tiny, 0, 0))
+        self.assertIsNone(drive.mean_colour(tiny[:-12], 4, 4), "a capture too short for its pixels: no colour can be read of it")
+        self.assertEqual(drive.mean_colour(tiny, 4, 4), (0.0, 0.0, 0.0))
+
+    def test_waitfor_holds_until_the_colour_comes_and_gives_up_at_its_limit(self):
+        import drive
+        before = xwd(16, 16, lambda x, y: DARK)
+        briefing = xwd(16, 16, lambda x, y: GOLD if 5 <= x <= 11 and 5 <= y <= 11 else DARK)
+        shown, clock = [], Clock()
+        with waiting(shown, clock):
+            shown[:] = [before, before, briefing, briefing]
+            self.assertTrue(drive.waitfor(8, 8, bytes.fromhex("dbc063"), 30, gap=1))
+            self.assertEqual(clock.now, 2, "two looks before the colour came")
+            shown[:] = [before]
+            self.assertFalse(drive.waitfor(8, 8, bytes.fromhex("dbc063"), 4, gap=1))
+            self.assertEqual(clock.now, 6, "gave up before its limit")
+            shown[:] = [None]
+            self.assertFalse(drive.waitfor(8, 8, bytes.fromhex("dbc063"), 1, gap=1), "no window counted as the colour")
+            shown[:] = [briefing]
+            self.assertTrue(drive.waitfor(8, 8, bytes([219 + 16, 192 - 16, 99]), 1, gap=1), "16 off in a channel is the same colour")
+            self.assertFalse(drive.waitfor(8, 8, bytes([219 + 17, 192, 99]), 1, gap=1), "17 off in a channel is another colour")
+            self.assertFalse(drive.waitfor(8, 8, bytes.fromhex("63c0db"), 1, gap=1), "the colour is asked for red first, as stored last")
+
+
+class TheSaveFile(unittest.TestCase):
+    """`waitfile`: a save is written in one go — measured on the original:
+    empty one moment, whole a quarter of a second later — but when is not
+    this tool's to time."""
+
+    def wait_for_save(self, writings, limit, still=3, gap=0.5):
+        """`waitfile` on a save that is written as `writings` says while the
+        driver waits: (the moment, what is written), by the clock. Returns
+        what it returned and the clock's time then. The clock itself objects
+        to a wait that outlasts the limit."""
+        import drive
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "Saved Games", "start.gms")
+            os.makedirs(os.path.dirname(path))
+            pending = list(writings)
+
+            def on_sleep(now):
+                if now > limit + 1:
+                    raise AssertionError(f"still waiting at {now:g}s: the limit of {limit:g}s was not kept")
+                for moment in [w for w in pending if w[0] <= now]:
+                    pending.remove(moment)
+                    with open(path, "wb") as f:
+                        f.write(moment[1])
+            clock = Clock(on_sleep)
+            with patched(drive, time=clock):
+                return drive.waitfile(path, limit, still=still, gap=gap), clock.now
+
+    def test_a_file_counts_once_it_exists_holds_something_and_has_stood_still(self):
+        size, now = self.wait_for_save([(0.5, b""), (1.0, b"abc"), (2.0, b"abcdef")], 10)
+        self.assertEqual((size, now), (6, 5), "whole at 2 s, and still for 3 s: at 5 s")
+
+    def test_one_rewritten_at_the_same_length_is_still_being_written(self):
+        size, now = self.wait_for_save([(0.5, b"abc"), (2.0, b"abd")], 10)
+        self.assertEqual((size, now), (3, 5), "written again at 2 s though no longer: it counts from then")
+
+    def test_what_never_comes_or_never_stands_still_does_not_count(self):
+        self.assertEqual(self.wait_for_save([], 2), (None, 2), "never written")
+        self.assertEqual(self.wait_for_save([(0.5, b"")], 6), (None, 6), "written empty and left so: no save")
+        self.assertEqual(self.wait_for_save([(0.5, b"a"), (1.5, b"ab"), (2.5, b"abc"), (3.5, b"abcd")], 4), (None, 4), "still growing at the limit")
+        self.assertEqual(self.wait_for_save([(0.5, b"a"), (1.5, b"ab"), (2.5, b"abc"), (3.5, b"abcd")], 8), (4, 6.5), "whole at 3.5 s, and still for 3 s")
+
+
+class StageLines(unittest.TestCase):
+    """What the lines of a stage file do (#449). A condition that does not
+    come true fails where it stands: nothing after it runs, and the screen
+    is kept for whoever reads the run."""
+
+    def setUp(self):
+        import drive
+        self.drive = drive
+        self.tmp = tempfile.mkdtemp(prefix="rt3-stages-")
+        self.clock = Clock()
+        self.black = xwd(16, 16, lambda x, y: BLACK)
+        self.gold = xwd(16, 16, lambda x, y: GOLD if 5 <= x <= 11 and 5 <= y <= 11 else DARK)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_a_condition_that_does_not_come_true_fails_its_line(self):
+        drive = self.drive
+        with waiting([self.black], self.clock), patched(drive, GAME=self.tmp):
+            for line, why in (("settle 0.5", "settle: the picture did not stand still within 0.5s"),
+                              ("waitfor 5 5 dbc063 2", "waitfor: (5, 5) did not show #dbc063 within 2s"),
+                              ("waitfile 1 Saved Games/none.gms", "waitfile: Saved Games/none.gms was not written and still within 1s"),
+                              ("wait later", "not understood"), ("click 400", "not understood"),
+                              ("waitfor 5 5 gold", "not understood"), ("waitfor 5 5 dbc06x", "not understood"),
+                              ("settle soon", "not understood")):
+                with self.subTest(line=line), self.assertRaises(drive.Failed) as held:
+                    drive.run_actions([line])
+                self.assertIn(why, str(held.exception))
+
+    def test_the_conditions_that_come_true_say_so_and_the_file_goes_on(self):
+        drive = self.drive
+        write(os.path.join(self.tmp, "Saved Games", "a.gms"), b"save")
+        said = io.StringIO()
+        with waiting([self.gold], self.clock), patched(drive, GAME=self.tmp), contextlib.redirect_stdout(said):
+            self.assertFalse(drive.run_actions(["# a comment", "", "waitfor 8 8 dbc063", "waitfile 10 Saved Games/a.gms",
+                                                "frobnicate 1", "settle 1"]))
+        for words in ("(8, 8) shows #dbc063", "Saved Games/a.gms: 4 bytes, and still", "settled after 1s",
+                      "unknown stage action: frobnicate 1"):
+            self.assertIn(words, said.getvalue())
+
+    def test_end_stops_the_game_and_nothing_after_it_runs(self):
+        drive = self.drive
+        stopped = []
+        said = io.StringIO()
+        with patched(drive, stop_game=lambda: stopped.append(1) or "the launcher exited with 0"), \
+                contextlib.redirect_stdout(said):
+            self.assertTrue(drive.run_actions(["end", "settle 0.5"]))
+        self.assertEqual(stopped, [1])
+        self.assertIn("end: the launcher exited with 0", said.getvalue())
+        self.assertNotIn("failed", said.getvalue(), "the line after `end` ran")
+
+    def test_in_a_remote_file_the_rest_of_the_file_is_not_run_and_the_run_is_held_on(self):
+        drive = self.drive
+        out = os.path.join(self.tmp, "out")
+        os.makedirs(os.path.join(out, "rt3-rc"))
+        stopped = []
+        said = io.StringIO()
+        with waiting([self.black], self.clock), patched(drive, OUT=out, stop_game=lambda: stopped.append(1) or "stopped"), \
+                contextlib.redirect_stdout(said):
+            write(os.path.join(out, "rt3-rc", "0000000000001-first"), b"settle 0.5\nend\n")
+            self.assertFalse(drive.rc_hold(None, lambda: []))
+            self.assertEqual(stopped, [], "`end`, after a line that failed, ran")
+            self.assertIn("failed: settle: the picture did not stand still within 0.5s; the rest of 0000000000001-first is not run\n",
+                          said.getvalue())
+            self.assertTrue(os.path.isdir(os.path.join(out, "rt3-rc")), "the folder remote control watches was removed")
+            write(os.path.join(out, "rt3-rc", "0000000000002-second"), b"end\n")
+            self.assertTrue(drive.rc_hold(None, lambda: []))
+            self.assertEqual(stopped, [1], "a remote `end` did not end the run")
+
+
+NAMED = ("import ctypes, sys, time\n"
+         "ctypes.CDLL(None).prctl(15, sys.argv[1].encode())\n"
+         "time.sleep(float(sys.argv[2]))\n")
+# The same, deaf to a request to stop: only being made to ends it.
+STUBBORN = ("import ctypes, signal, sys, time\n"
+            "ctypes.CDLL(None).prctl(15, sys.argv[1].encode())\n"
+            "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+            "time.sleep(float(sys.argv[2]))\n")
+# A process named as the game that starts one more of its own: a grandchild.
+NESTED = ("import subprocess, sys, time\n"
+          "subprocess.Popen([sys.executable, '-c', sys.argv[1], 'RT3.exe', '30'])\n"
+          "time.sleep(30)\n")
+# A process named as the game that belongs to no run: its parent gives it up
+# at once, and it keeps nothing of the parent's output to hold it open.
+BESIDE = ("import ctypes, os, time\n"
+          "pid = os.fork()\n"
+          "if pid == 0:\n"
+          "    os.setsid()\n"
+          "    devnull = os.open(os.devnull, os.O_WRONLY)\n"
+          "    os.dup2(devnull, 1)\n"
+          "    os.dup2(devnull, 2)\n"
+          "    ctypes.CDLL(None).prctl(15, b'RT3.exe')\n"
+          "    time.sleep(30)\n"
+          "    os._exit(0)\n"
+          "print(pid, flush=True)\n")
+
+
 class GameProcesses(unittest.TestCase):
     """How the driver tells whether the game is still running (#449). A
     process is named with the game's name through `prctl`, as Wine names it;
     nothing boots."""
 
-    NAMED = ("import ctypes, sys, time\n"
-             "ctypes.CDLL(None).prctl(15, sys.argv[1].encode())\n"
-             "time.sleep(float(sys.argv[2]))\n")
-
     def test_a_running_process_of_the_game_s_name_is_the_game_and_an_ended_one_is_not(self):
         import drive
-        running = subprocess.Popen([sys.executable, "-c", self.NAMED, "RT3.exe", "30"])
-        mentions = subprocess.Popen([sys.executable, "-c", self.NAMED, "other", "30", "RT3.exe"])
-        ended = subprocess.Popen([sys.executable, "-c", self.NAMED, "RT3.exe", "0"])
+        running = subprocess.Popen([sys.executable, "-c", NAMED, "RT3.exe", "30"])
+        mentions = subprocess.Popen([sys.executable, "-c", NAMED, "other", "30", "RT3.exe"])
+        ended = subprocess.Popen([sys.executable, "-c", NAMED, "RT3.exe", "0"])
         try:
             time.sleep(1.0)
             self.assertEqual(state(ended.pid), b"Z", "the ended process was reaped: the case is not made")
@@ -490,6 +840,162 @@ class GameProcesses(unittest.TestCase):
             for process in (running, mentions, ended):
                 process.kill()
                 process.wait()
+
+
+class EndingTheRun(Base):
+    """How the driver ends a run (#449). A run was ended by whoever waited
+    on it, and a wait timed by the clock once stopped the game with its
+    stages half done. Now a run ends by its own word — `end`, or a condition
+    that did not come true — and stops the game it launched and no other.
+    Nothing boots: a process is named with the game's name."""
+
+    def setUp(self):
+        super().setUp()
+        self.env["RT3_PROFILE_RESOLVER"] = stand_in(self.tmp)
+        self.work = os.path.join(self.tmp, "work")
+        # A Wine that ends the run when its server is asked to, as the desktop is.
+        self.asked, self.ended = os.path.join(self.tmp, "asked"), os.path.join(self.tmp, "ended")
+        self.wine = os.path.join(self.tmp, "wine")
+        with open(self.wine, "w", encoding="utf-8") as f:
+            f.write(f'#!/bin/sh\necho "$@" >> {self.asked}\ntouch {self.ended}\n')
+        os.chmod(self.wine, 0o755)
+        self.started = []
+
+    def tearDown(self):
+        for thing in self.started:
+            if isinstance(thing, subprocess.Popen):
+                thing.kill()
+                thing.wait()
+            else:
+                try:
+                    os.kill(thing, signal.SIGKILL)      # started by a process of its own: not ours to wait for
+                except OSError:
+                    pass                                # gone already
+        super().tearDown()
+
+    def start(self, code, *args):
+        process = subprocess.Popen([sys.executable, "-c", code, *args])
+        self.started.append(process)
+        return process
+
+    def launcher(self):
+        """What the driver launched: it ends when the prefix's server is told to, as the desktop does."""
+        return self.start("import os, sys, time\n"
+                          "while not os.path.exists(sys.argv[1]):\n"
+                          "    time.sleep(0.02)\n", self.ended)
+
+    def named_in_time(self, pid):
+        """Waits until a process has taken the game's name, as Wine gives it."""
+        import drive
+        deadline = time.time() + 10
+        while pid not in drive.game_pids() and time.time() < deadline:
+            time.sleep(0.05)
+        return pid in drive.game_pids()
+
+    def plan_of(self):
+        plan, err = self.plan("stage.txt", "--profile", "vanilla-105", "--work", self.work, "--plan-only")
+        self.assertEqual(err, "")
+        return plan
+
+    def logs(self):
+        folder = os.path.join(self.work, "vanilla-105", "runs")
+        records = [json.load(open(os.path.join(folder, name), encoding="utf-8")) for name in os.listdir(folder)]
+        self.assertEqual(len(records), 1, "one run, one log")
+        return records[0]
+
+    def games_started(self, before, count):
+        """Waits until `count` more processes have taken the game's name, as
+        Wine gives it; returns those that have."""
+        import drive
+        deadline = time.time() + 10
+        while time.time() < deadline:
+            new = set(drive.game_pids()) - before
+            if len(new) >= count:
+                return new
+            time.sleep(0.05)
+        return set(drive.game_pids()) - before
+
+    def test_the_game_of_the_run_is_asked_to_stop_and_made_to_and_no_other_is_touched(self):
+        import drive
+        before = set(drive.game_pids())
+        launcher = self.launcher()
+        nested = self.start(NESTED, NAMED)               # a game two levels down, as Wine's is
+        stubborn = self.start(STUBBORN, "RT3.exe", "30")
+        beside = int(subprocess.check_output([sys.executable, "-c", BESIDE], text=True))
+        self.started.append(beside)
+        new = self.games_started(before, 3)
+        others = [pid for pid in new if pid not in (stubborn.pid, beside)]
+        self.assertEqual((len(others), stubborn.pid in new, beside in new), (1, True, True), f"the case is not made: {sorted(new)}")
+        grandchild = others[0]
+        self.started.append(grandchild)
+        of_the_run = [pid for pid in (grandchild, stubborn.pid, beside) if drive.descended_from(pid, os.getpid())]
+        self.assertEqual(sorted(of_the_run), sorted([grandchild, stubborn.pid]),
+                         "a game beside the run was taken for the run's, or one of the run's for another's")
+        with patched(drive, LAUNCHED=(launcher, self.wine)):
+            said = drive.stop_game(grace=0.5)
+        self.assertEqual(said, "the launcher exited with 0")
+        self.assertEqual((launcher.poll(), nested.poll()), (0, None),
+                         "the launcher was not waited for; or a process of the tree that is not the game was stopped")
+        left = drive.game_pids()
+        self.assertNotIn(grandchild, left, "the game of the run was left running")
+        self.assertNotIn(stubborn.pid, left, "one that ignored the request to stop was left running")
+        self.assertIn(beside, left, "a game beside the run was stopped")
+        with open(self.asked, encoding="utf-8") as f:
+            self.assertEqual(f.read().split(), ["wineserver", "-k"], "the prefix's server was not asked to end")
+
+    def test_a_condition_that_does_not_come_true_ends_the_run_with_the_game_stopped_and_the_screen_kept(self):
+        import drive
+        plan = self.plan_of()
+        before = set(drive.game_pids())
+        launcher, game = self.launcher(), self.start(NAMED, "RT3.exe", "30")
+        self.assertIn(game.pid, self.games_started(before, 1), "the case is not made")
+        kept, said = [], io.StringIO()
+        with patched(drive, settle=lambda limit: False, take_shot=kept.append), contextlib.redirect_stdout(said):
+            status = drive.conduct(["settle 240", "click 400 238"], plan, launcher, self.wine)
+        self.assertEqual(status, 3, "a failed run's status")
+        self.assertEqual(kept, [os.path.join(drive.OUT, "shot-failed.xwd")], "the screen was not kept where a run's captures go")
+        self.assertIn("failed: settle: the picture did not stand still within 240s\n", said.getvalue())
+        self.assertIn("the screen as it was: shot-failed.xwd; the launcher exited with 0\n", said.getvalue())
+        self.assertNotIn("click", said.getvalue(), "a stage after the failed one ran")
+        self.assertIn("run log:", said.getvalue())
+        self.assertNotIn(game.pid, drive.game_pids(), "a failed run left the game running")
+        self.assertEqual(launcher.poll(), 0)
+        record = self.logs()
+        self.assertEqual((record["exit_code"], record["stopped_by_driver"], record["failed"], record["installation_unchanged"]),
+                         (0, True, "settle: the picture did not stand still within 240s", True))
+
+    def test_end_ends_the_run_well(self):
+        import drive
+        plan = self.plan_of()
+        before = set(drive.game_pids())
+        launcher, game = self.launcher(), self.start(NAMED, "RT3.exe", "30")
+        self.assertIn(game.pid, self.games_started(before, 1), "the case is not made")
+        kept, said = [], io.StringIO()
+        with patched(drive, take_shot=kept.append), contextlib.redirect_stdout(said):
+            status = drive.conduct(["end"], plan, launcher, self.wine)
+        self.assertEqual(status, 0)
+        self.assertEqual(kept, [], "a screen was kept as if something had failed")
+        self.assertIn("end: the launcher exited with 0\n", said.getvalue())
+        self.assertNotIn("failed", said.getvalue())
+        self.assertNotIn(game.pid, drive.game_pids(), "`end` left the game running")
+        record = self.logs()
+        self.assertEqual((record["exit_code"], record["stopped_by_driver"], record["failed"]), (0, True, None),
+                         "the log does not say that the driver stopped the game")
+
+    def test_a_stage_file_without_end_holds_until_the_game_is_gone(self):
+        import drive
+        plan = self.plan_of()
+        launcher = self.launcher()
+        said = io.StringIO()
+        with patched(drive, game_pids=lambda: []), contextlib.redirect_stdout(said):
+            status = drive.conduct(["# nothing to do"], plan, launcher, self.wine)
+        self.assertEqual(status, 0)
+        self.assertIn("stages complete; holding capture", said.getvalue())
+        self.assertIn("game exited; capture complete", said.getvalue())
+        self.assertIsNone(launcher.poll(), "the launcher was stopped though nothing said to")
+        record = self.logs()
+        self.assertEqual((record["stopped_by_driver"], record["failed"]), (False, None),
+                         "a game that was not stopped by the driver is written up as one that was")
 
 
 def state(pid):

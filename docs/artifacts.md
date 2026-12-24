@@ -23,13 +23,13 @@ beside downloaded archives).
 | Earlier vanilla archive of 2026-12-06 | `RT3.tar.gz` | 1.30 GB archive | `.cache/RT3` if pulled explicitly; kept usable, not used by default (its installer records and mutable configuration predate the frozen evidence) |
 | Minimal community 1.06 installation | `profiles/community-106.tar.gz` | 1.30 GB archive, ~2.0 GB unpacked | `.cache/profiles/community-106`; `RT3_HOME_106` |
 | Full community 1.06 installation | `profiles/community-106-full.tar.gz` | 1.33 GB archive, ~2.0 GB unpacked | `.cache/profiles/community-106-full`; `RT3_HOME_106_FULL` |
-| Save fixtures and acceptance sessions | `saves/` | ~666 MB | `.cache/saves`; `RT3_SAVE`, `RT3_CONTROL_SAVE`, `RT3_CONTROL_SAVE_2`, `RT3_TRACK_SAVE`, `RT3_MISMATCH_SAVE`, `RT3_C1_SAVES` |
+| Save fixtures and acceptance sessions | `saves/` | ~666 MB | `.cache/saves`; `RT3_SAVE`, `RT3_CONTROL_SAVE`, `RT3_CONTROL_SAVE_2`, `RT3_CONTROL_SAVE_105`, `RT3_TRACK_SAVE`, `RT3_MISMATCH_SAVE`, `RT3_C1_SAVES` |
 | Native UI evidence runs (private captures, plans, Windows programs) | `evidence/<run-id>/` | ~6.3 GB | `.cache/evidence/<run-id>` |
 | Original interface captures of game 1.05: 37 screenshots, `index.html`, `SHA256SUMS.txt` | `oracle/ui-reference/rt3-1.05-2026-12-18/` | 18.5 MB | `.cache/oracle/ui-reference/`; the native play interface's reference |
 | Private illustrated gameplay guides | `guides/<date>/` | 35 MB | `.cache/guides/` |
 | Vanilla 1.05 Ghidra project | `ghidra/rt3engine/` | 38.5 MB | `.cache/ghidra/rt3engine/` |
 | Research Ghidra projects (1.05 and community 1.06 images) | `ghidra/rt3-105/`, `ghidra/rt3-106c/` | ~37 MB each | `.cache/ghidra/rt3-105/`, `.cache/ghidra/rt3-106c/` |
-| Private research analysis inputs and run records | `research/analysis-2026-12-24/`, `research/research-runs-2026-12-24/`, `research/rea-267-2026-12-16/` | 3 MB + 1.6 MB + 1 MB | `.cache/research/` |
+| Private research analysis inputs and run records | `research/analysis-2026-12-24/`, `research/research-runs-2026-12-24/`, `research/start-saves-2026-12-24/`, `research/rea-267-2026-12-16/` | 3 MB + 1.6 MB + 7 MB + 1 MB | `.cache/research/` |
 | Oracle Wine prefix, without its copy of the game | `wine-rt3.tar.gz` | 204 MB archive, ~0.6 GB unpacked | `.cache/wine-rt3/`; linked at `~/tools/wine-rt3` by the setup |
 | Public Ghidra 12.2 distribution | `ghidra_12.2_PUBLIC_20261016.zip` | 570 MB | `.cache/ghidra_12.2_PUBLIC/` |
 
@@ -43,6 +43,16 @@ declared one), `RT3_C1_SAVES` = `saves/c1` (editor-session files). Native
 play checkpoints and order logs live under `saves/acceptance/<run-id>/`.
 The British Isles controlled-start fixtures are
 `saves/rt3engine-bi-18290101-202.gms` and `saves/rt3c-bi-1829-02.gms`.
+With them, since 2026-12-24, is one start made through each profile's own
+program by `tools/oracle/save_start.sh`
+([research-runs-v1.md](evidence/research-runs-v1.md)), each with a sidecar
+`<name>.json` holding its digest and how it was made:
+`saves/rt3c-bi-1829-105.gms` (`RT3_CONTROL_SAVE_105`, vanilla-105),
+`saves/rt3c-bi-1829-106.gms` (community-106) and
+`saves/rt3c-bi-1829-106-full.gms` (community-106-full). The reader takes a
+9701 save only, so the two community starts have no variable until
+something reads them. `saves/rt3c-bi-1829-03.gms` is a hand-driven
+vanilla-105 start of the same day, kept for comparison only.
 
 The pinned public reference is `https://github.com/diegoami/OpenRT3.git` at
 `2c8e817eb387c53b06eb85f1c861c19238fc8385`, restored into `.cache/OpenRT3`

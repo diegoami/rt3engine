@@ -17,6 +17,7 @@ RT3_SAVE="${RT3_SAVE:-}"
 RT3_CONTROL_SAVE="${RT3_CONTROL_SAVE:-}"
 RT3_CONTROL_SAVE_2="${RT3_CONTROL_SAVE_2:-}"
 RT3_TRACK_SAVE="${RT3_TRACK_SAVE:-}"
+RT3_CONTROL_SAVE_105="${RT3_CONTROL_SAVE_105:-}"
 CARGO="${CARGO:-cargo}"
 
 if [ "$mode" != "check" ] && [ "$mode" != "regen" ]; then
@@ -313,6 +314,16 @@ if [ -n "$RT3_CONTROL_SAVE" ] && [ -n "$RT3_CONTROL_SAVE_2" ]; then
     process --release docs/evidence/controlled-save-diff-v1.json save diff --path-a "$RT3_CONTROL_SAVE" --path-b "$RT3_CONTROL_SAVE_2" --json || status=$?
 else
     echo "RT3_CONTROL_SAVE_2 unset; skipping optional controlled-save-diff-$mode"
+fi
+
+# A start through the original, made by one procedure for all three profiles
+# (tools/oracle/save_start.sh, #449): the inventory of the vanilla-105 one
+# where it is named. The reader takes a 9701 save only, so the community
+# starts (9901) have no inventory here until it does.
+if [ -n "$RT3_CONTROL_SAVE_105" ]; then
+    process --release docs/evidence/controlled-save-inventory-105-v1.json save inspect --path "$RT3_CONTROL_SAVE_105" --json || status=$?
+else
+    echo "RT3_CONTROL_SAVE_105 unset; skipping optional controlled-save-inventory-105-$mode"
 fi
 
 # The research comparisons (#446, #449): derived metadata of installations

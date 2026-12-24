@@ -1,0 +1,19 @@
+{
+  "file": "rt3c-bi-1829-105.gms",
+  "version": 9701,
+  "source_map": "British Isles.gmp",
+  "file_bytes": 10295491,
+  "sha256": "e714873c94e00f62f08391213e0c4fe5c2a9fbcd9e38321ad60915e1dbf67470",
+  "terrain": {"grid_offset": 33069, "rows": 513, "cols": 321, "min_height_m": 0.0, "max_height_m": 760.5},
+  "tiles": {"section_offset": 3573194, "records": 10240, "dynamic_entries": 0, "end_offset": 4973920},
+  "cities": {"section_offset": 5827424, "capacity": 70, "records": 68, "end_offset": 5889601},
+  "buildings": {"section_offset": 5094412, "capacity": 550, "records": 530, "end_offset": 5625095},
+  "companies": {"section_offset": 5720507, "capacity": 5, "records": 3, "end_offset": 5811672, "founded_years": [1830, 1830, 1829], "names": ["Edinburgh Express (Liquidated)", "London Rails (Liquidated)", "Great Republic"]},
+  "players": {"section_offset": 5812003, "capacity": 4, "records": 3, "end_offset": 5821817, "names": ["George Hudson", "Isambard Kingdom Brunel", "Sir John Forrest"]},
+  "stations": {"section_offset": 5719620, "capacity": 10, "records": 0, "end_offset": 5719706, "trailer_bytes": 0},
+  "cars": {"section_offset": 5719714, "capacity": 10, "records": 0, "end_offset": 5719800, "trailer_bytes": 0},
+  "trains": {"section_offset": 5719808, "capacity": 50, "records": 0, "end_offset": 5720499, "trailer_bytes": 0},
+  "track": {"section_offset": 5811680, "capacity": 1000, "records": 0, "end_offset": 5811890, "trailer_bytes": 4},
+  "track_lines": {"section_offset": 5811902, "capacity": 100, "records": 0, "end_offset": 5811999, "trailer_bytes": 0},
+  "events": {"section_offset": 6002385, "capacity": 50, "records": 39, "end_offset": 6088841}
+}

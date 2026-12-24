@@ -31,6 +31,7 @@ chmod +x "$fake"
 status=0
 output=$(
     unset RT3_SAVE RT3_CONTROL_SAVE RT3_CONTROL_SAVE_2 RT3_TRACK_SAVE
+    unset RT3_CONTROL_SAVE_105
     unset RT3_HOME_105 RT3_HOME_106 RT3_HOME_106_FULL OPENRT3_REFERENCE
     RT3_HOME="$work" CARGO="$fake" sh "$repo_root/tools/evidence.sh" check 2>&1
 ) || status=$?
@@ -45,6 +46,7 @@ for line in \
     'RT3_HOME_105, RT3_HOME_106 or RT3_HOME_106_FULL unset; skipping version-differences-check' \
     'RT3_HOME_105, RT3_HOME_106 or RT3_HOME_106_FULL unset; skipping version-cases-check' \
     'RT3_HOME_105 or RT3_HOME_106 unset; skipping community-106-exe-diff-check' \
+    'RT3_CONTROL_SAVE_105 unset; skipping optional controlled-save-inventory-105-check' \
     'OPENRT3_REFERENCE unset; skipping address-survey-check'; do
     if ! printf '%s\n' "$output" | grep -Fxq "$line"; then
         printf 'expected the research check to skip, missing: %s\n%s\n' "$line" "$output" >&2
