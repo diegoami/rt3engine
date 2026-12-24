@@ -31,23 +31,25 @@ gameplay, rendering, simulation or format behavior.
   [`executable-identity-v1.md`](evidence/executable-identity-v1.md).
 - All merged implementation branches from the sessions before this handover.
   Two documentation pull requests remain open: **#355** (GermanTown/Texas Tea
-  guide) and draft **#271** (REA comparison plan). During this handover a
-  parallel session started a local branch `opencode/449-original-saves` at
-  `1b65c22` (changes to `tools/oracle/drive.py`,
-  `tools/oracle/profiles.py`, `tools/oracle/launch.sh`,
-  `tools/oracle-profiles-test.py` and a new `tools/oracle/save_start.sh`,
-  not yet committed or pushed; it also added
-  `saves/rt3c-bi-1829-03.gms` on Drive during the handover, which the
-  `saves` part restores automatically). Do not assume it is finished. The
-  compatibility plan (#450) and fidelity plan (#434) remain the active
-  epics.
+  guide) and draft **#271** (REA comparison plan).
+- **One start saved through each profile's own program** (#449), landed
+  after this handover: `tools/oracle/save_start.sh` makes a British Isles
+  controlled start with each profile's own program, the driver waits on
+  conditions instead of the clock and ends its own runs
+  ([`research-runs-v1.md`](evidence/research-runs-v1.md)). The saves are on
+  Drive under `saves/` with sidecars — `rt3c-bi-1829-105.gms`
+  (`RT3_CONTROL_SAVE_105`), `rt3c-bi-1829-106.gms`,
+  `rt3c-bi-1829-106-full.gms`; the hand-driven `rt3c-bi-1829-03.gms` is kept
+  for comparison only — and their run records under
+  `research/start-saves-2026-12-24/`. The compatibility plan (#450) and
+  fidelity plan (#434) remain the active epics.
 
 ## Active epics and open issues
 
 | Epic / issue | State | Next step |
 |---|---|---|
 | [#450](https://github.com/diegoami/rt3engine/issues/450) compatibility plan (CP0–CP8) | Open; CP0 contracts and baseline (#451, closed by #464/#473) and CP1 resolver (#452) landed; CP2–CP8 open | Follow the issued order below |
-| [#449](https://github.com/diegoami/rt3engine/issues/449) isolated research installations | Open; PRs #461 and #472 landed; menu boot of all three profiles passed on the owner's WSL host | Remaining open item: bounded comparison of play (needs 1.06 save fixtures) |
+| [#449](https://github.com/diegoami/rt3engine/issues/449) isolated research installations | Open; PRs #461 and #472 landed; menu boot of all three profiles passed on the owner's WSL host, and one controlled start is saved through each profile's own program | Bounded comparison of play: the 1.06 start saves exist, but the reader takes a 9701 save only (CP3, #454) |
 | [#434](https://github.com/diegoami/rt3engine/issues/434) fidelity plan F0–F6 | Open; F0 lead qualification landed (#446/#447/#448) | Read the register and cases before starting F1+ |
 | Milestone 10b / native play window | Scope open on owner decision; BACKLOG steps and UI tasks continue | Keep one session at a time on simulation rules (#450 owner comment) |
 
@@ -75,8 +77,10 @@ gameplay, rendering, simulation or format behavior.
 ### Blocked or limited, with reasons
 
 - **#454 (CP3)** — needs original 1.06-format maps/saves produced by each
-  profile (none on Drive); can start with the British Isles 9701 control and
-  add version guards, but the 1.06 save cases stay `not-run`.
+  community profile: one controlled start of each is on Drive since
+  2026-12-24 (`rt3c-bi-1829-106.gms`, `rt3c-bi-1829-106-full.gms`; version
+  word 9901, which `rt3ctl save inspect` refuses today). No played 1.06 save
+  exists, so the 1.06 cases beyond the start stay `not-run`.
 - **#455 (CP4)** — depends on #453/#454 and needs matched 1.05/1.06 fixtures
   for rival-enabled, >100-locomotive, fixed-name save and authored-event
   cases (see `version-cases-v1.md` missing-fixture list).
@@ -106,13 +110,14 @@ the default.
 | `RT3.tar.gz` | Present, legacy 2026-12-06 archive, checksum verified | `.cache/RT3` only if pulled explicitly | kept usable for compatibility; superseded by `profiles/vanilla-105.tar.gz` |
 | `profiles/community-106.tar.gz` | Added 2026-12-24, checksum verified | `.cache/profiles/community-106` | `RT3_HOME_106` (minimal 1.06) |
 | `profiles/community-106-full.tar.gz` | Added 2026-12-24, checksum verified | `.cache/profiles/community-106-full` | `RT3_HOME_106_FULL` (full 1.06) |
-| `saves/` | Present | `.cache/saves` | `RT3_SAVE`, `RT3_CONTROL_SAVE`, `RT3_CONTROL_SAVE_2`, `RT3_TRACK_SAVE`, `RT3_MISMATCH_SAVE` (`saves/1.gms`), `RT3_C1_SAVES`; acceptance runs under `saves/acceptance/` |
+| `saves/` | Present | `.cache/saves` | `RT3_SAVE`, `RT3_CONTROL_SAVE`, `RT3_CONTROL_SAVE_2`, `RT3_CONTROL_SAVE_105`, `RT3_TRACK_SAVE`, `RT3_MISMATCH_SAVE` (`saves/1.gms`), `RT3_C1_SAVES`; the community-106 and community-106-full controlled starts (no reader yet); a sidecar JSON per controlled start; acceptance runs under `saves/acceptance/` |
 | `oracle/ui-reference/` | Present | `.cache/oracle/ui-reference` | original 1.05 interface reference (39 files) |
 | `guides/` | Present | `.cache/guides` | private illustrated gameplay guides |
 | `ghidra/rt3engine/` | Present | `.cache/ghidra/rt3engine` | vanilla 1.05 Ghidra project (`rt3.gpr`/`RT3.exe`) |
 | `ghidra/rt3-105/`, `ghidra/rt3-106c/` | Added 2026-12-24 | `.cache/ghidra/...` | private analysis projects for the vanilla and community images (`RT3-105.exe`, `RT3-106c.exe`) |
 | `research/analysis-2026-12-24/` | Added 2026-12-24 | `.cache/research/...` | function lists, patch ranges, anchor/decomp/caller/callee and survey inputs for #446–#448 |
 | `research/research-runs-2026-12-24/` | Added 2026-12-24 | `.cache/research/...` | private menu captures, logs and run records of the three profile boots (#449/#472) |
+| `research/start-saves-2026-12-24/` | Added 2026-12-24 | `.cache/research/...` | private captures, logs and run records of the controlled start saved through each profile's own program (#449) |
 | `wine-rt3.tar.gz` | Present | `.cache/wine-rt3` (+ `~/tools/wine-rt3` link) | oracle Wine prefix without the game copy |
 | `ghidra_12.2_PUBLIC_20261016.zip` | Present | `.cache/ghidra_12.2_PUBLIC` | public Ghidra 12.2 distribution |
 | `evidence/<run-id>/` | Present (large) | `.cache/evidence/<run-id>` | private native UI run captures/plans/Windows programs |
@@ -124,15 +129,15 @@ research` (or `pull reference`) fetches
 `OPENRT3_REFERENCE`. It has no licence file and is a read-only research
 reference, never vendored.
 
-**Still missing (owner action):** original 1.06-format save fixtures produced
-by each community profile; matched rival-enabled 1.05 saves before/in
-November; a save with >100 locomotive-effect slots or synthetic
+**Still missing (owner action):** matched rival-enabled 1.05 saves
+before/in November; a save with >100 locomotive-effect slots or synthetic
 full-catalogue fixture; matched empty-dispatch cargo saves; an authored
 scenario/event fixture for #448/#455; and a digest of the reference image
 needed to settle `executable-identity-v1` (the fork publishes none). These
 limit the acceptance criteria of #454/#455/#459 and the remaining #449 play
-comparison. British Isles controlled starts and the existing acceptance
-sessions are present.
+comparison. British Isles controlled starts are present for all three
+profiles — one each, a fresh start and nothing more — and the existing
+acceptance sessions are present.
 
 ## Cloud setup and verification
 
@@ -210,8 +215,10 @@ lock or native Windows are not claimed by the headless run.
 3. **Fidelity scoreboard and inventory decision** — #436 (F1) plus #463,
    reading the committed register/cases; no original run needed.
 4. **Owner-fixture dependent** — #454/#455/#459 and the #449 bounded play
-   comparison wait on 1.06 save fixtures; if the owner authorizes generating
-   them through the now-working research launcher, use the capture lock and
+   comparison: the 1.06 controlled starts exist since 2026-12-24 (the owner
+   authorized making them through the research launcher), so #454 can begin
+   on them. The further fixtures — played, rival-enabled, >100-locomotive —
+   still need original runs on the owner's host: use the capture lock and
    keep them private under `saves/`.
 5. **Original-machine fidelity runs** — #437–#445 and native Windows work
    stay on the owner's reference host; keep one session at a time on shared

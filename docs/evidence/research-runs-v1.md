@@ -1,9 +1,11 @@
 # Research runs by profile v1 (#449)
 
 How a research run picks one installation, where it works, and what it
-leaves behind. **Claim level: oracle reproducibility at boot.** Each of the
-owner's three installations was booted once, to its main menu, under one
-condition; nothing was played, saved or ordered.
+leaves behind. **Claim level: oracle reproducibility at boot, and one
+controlled start saved by each profile's own program.** Each of the owner's
+three installations was booted to its main menu under one condition; beyond
+that, each started the British Isles scenario once and saved it at once.
+Nothing was built, bought or ordered, and no save was loaded back.
 
 ## Selecting
 
@@ -87,7 +89,8 @@ lock is taken; the boot takes it as before. `--plan-only` takes no lock.
 Condition, the same for all three: Wine 10.0 in its WoW64 mode; the game's
 own libraries and Wine's built-in Direct3D 8 on llvmpipe under Xvfb; **no
 DLL override**; a fresh prefix of the profile's own; the stage `wait 100`,
-`shot boot`; no key, no click. Each run took about 110 s. The three logs
+`shot boot`; no key, no click; **the sound on** (the driver is silent since
+the section below). Each run took about 110 s. The three logs
 above are transcribed from `runs/` in the work directory, which is private.
 
 **A bounded comparison of the frames.** The three captures are 800×600.
@@ -102,6 +105,99 @@ game composes it when it runs.
 
 The captures show the original's art and are not committed.
 
+## One start saved through each profile's own program
+
+`sh tools/oracle/save_start.sh <profile> <save-name>` makes one save of a
+fresh British Isles start through the original: a new scenario on the default
+map at the default difficulty, the briefing dismissed, the default company
+Great Republic started with its $100K (and $1,000K from outside investors),
+and the game saved at once — the status bar still reading January 1829 and
+$1,100K. It is the driver on one stage file, so the three profiles get the
+same clicks, under the same capture lock, staging and run log. The save is
+written into the staged copy's `Saved Games`, never into the installation.
+The script refuses to run over a save of the same name: an old file would
+end the wait for the new one while the game asked whether to overwrite it.
+
+**Nothing in it waits for the clock.** Each click waits for evidence that
+what it clicks is on the screen:
+
+| Waiting for | The evidence | Unlike the screen before by |
+| --- | --- | --- |
+| the main menu | `settle 240`: a picture that shows something and stands still | — |
+| the briefing's OK | `waitfor 387 466 dbc063` | 178 |
+| the *Start New Company* row | `waitfor 400 441 1e4d30` | 174 |
+| the company dialog's OK | `waitfor 347 444 d5b85a` | 183 |
+| the company started | `waitfor 415 452 285831` | 149 |
+| the file menu's Save | `waitfor 433 147 d5bc5a` | 81 |
+| the save dialog's name field | `waitfor 300 347 1f5634` | 79 |
+
+`waitfor` compares the mean colour of the 7 × 7 pixels around a point of the
+window (within 16 in a channel) with the colour named. The last column is
+how far that colour is from the same point on every frame of the screen
+before it. A condition that does not come true ends the run: the driver
+stops the game, exits with 3 and keeps the screen as `shot-failed.xwd`; the
+run log says `stopped_by_driver` and, under `failed`, which condition.
+
+What was measured on the original to choose those ways, on this host on
+2026-12-24 (51 frames of one run):
+
+- A menu changes by **0 pixels** between frames once it is up.
+- Over the map **15,000–21,000 pixels (3.2–4.4 %) change every second** in
+  every state, with nothing built: no whole picture ever stands still there.
+- The briefing was on screen 3 s after *Start*; each later dialog was whole
+  1.5 s after its click; the save file was created empty at one moment and
+  whole a quarter of a second later.
+- One frame in twelve was garbled (font glyphs scattered over the screen)
+  and the next was whole again: a capture can catch such a frame, and a
+  click is not misdirected by one.
+
+| | `vanilla-105` | `community-106` | `community-106-full` |
+| --- | --- | --- | --- |
+| Menu still after | 172 s | 172 s | 172 s |
+| Save | `rt3c-bi-1829-105.gms` | `rt3c-bi-1829-106.gms` | `rt3c-bi-1829-106-full.gms` |
+| Bytes | 10,295,491 | 10,296,767 | 10,289,074 |
+| SHA-256 | `e714873c94e00f62…` | `ab10d19b2a05a20a…` | `8db86cf47a502920…` |
+| Version word (the first four bytes) | 9701 | 9901 | 9901 |
+| `rt3ctl save inspect` | [inventory](controlled-save-inventory-105-v1.json) | refused: `not a supported version-9701 save with all proven sections` | the same refusal |
+| Exit, stopped by the driver, failed, installation after | 0, yes, nothing, unchanged | 0, yes, nothing, unchanged | 0, yes, nothing, unchanged |
+
+Condition, the same for all three: as the boots above, but **silent**. In a
+silent run the opening film shows nothing, and the menu stood still after
+172 s each time; with the sound on it was up by 100 s. Every condition was
+met, and the six frames of each run show the same screens: the briefing, the
+company list, the *Start New Company* dialog (Great Republic, $100K and
+$1,000K), the company started, the save dialog, and the map after saving.
+The six colours were read off vanilla-105 and served the community profiles
+unchanged. The saves and the frames hold the original's bytes and art and
+are not committed.
+
+**Two starts of one profile are not the same bytes.** Two more vanilla-105
+starts were made the same day by hand through the driver's remote control:
+10,283,152 and 10,288,382 bytes with 520 and 519 building records, against
+10,295,491 and 530 for the scripted one; the December control save
+(`rt3engine-bi-18290101-202.gms`) has 520. The company logo was a different
+design on each of the three vanilla-105 company dialogs captured that day.
+`rt3ctl save diff` of the
+scripted start against the first hand-made one finds the source map, the
+terrain and the counts of tiles, cities, companies, players and events
+equal; the two liquidated companies' records byte-identical; the player's
+company record different; and two of the three player records different in
+three bytes each. So a controlled start is a sample: a comparison against a
+control is made with the same file, never with "an equivalent start". Why
+the building count varies — the game's own chance at scenario set-up, or
+how much game time passes before the save — these files do not say.
+
+**Where they are.** On Drive, private: the saves under `saves/`, each with a
+sidecar `<name>.json` (its digest, how it was made, the installation's
+identity), as the earlier controlled starts; the run records, logs and
+frames under `research/start-saves-2026-12-24/`, read back and checked
+against local SHA-256 sums. `RT3_CONTROL_SAVE_105` names the vanilla start,
+and its inventory is checked by the evidence gate where that variable is
+set. The reader takes a 9701 save only: nothing reads the community starts
+(9901) yet, so they have no variable; they are the 1.06-format save fixtures
+that #454 waited for. The hand-made `rt3c-bi-1829-03.gms` is there too, with
+a sidecar saying it is kept for comparison only.
+
 ## What this host needed
 
 - **No override.** The documented list, `d3d8=n,d3d9=n,binkw32=`, is for the
@@ -114,24 +210,46 @@ The captures show the original's art and are not committed.
 - **WoW64, not a 32-bit prefix.** This Wine refuses `WINEARCH=win32`; a
   prefix made without it boots the 32-bit game. The loader is `wine64` here;
   the driver finds it when `wine` is not there.
-- **Ending a run.** The stage grammar has no *quit*: the operator ends the
-  game. End the prefix, `WINEPREFIX=<prefix> wine64 wineserver -k`, and the
-  driver writes its log and exits. There is no `wineserver` on this host's
-  path, and a `pkill -f` pattern can match the shell that runs it.
+- **Ending a run.** A stage file ends with `end`: the driver stops the game
+  it launched — the processes named as the game whose line of parents leads
+  back to it (Wine's are adopted by it, as it is a subreaper), asked to stop
+  and made to if they are not within 10 s, then the prefix's server, which
+  takes the desktop with it — and writes its log. A run held for remote
+  control is ended the same way by a remote file holding `end`. The driver
+  never touches a game started beside the run. By hand it remains: end the
+  prefix, `WINEPREFIX=<prefix> wine64 wineserver -k`; there is no
+  `wineserver` on this host's path, and a `pkill -f` pattern can match the
+  shell that runs it.
 - **A fix in the driver.** It used to decide that the game was still running
   by finding a process whose command line named the game. Now it looks for a
   process *named* `RT3.exe` that is running: a Wine process takes its
   program's name, a command line can mention it, and a process that has ended
   keeps its name until it is reaped — this driver, a subreaper, may inherit
   such a one, and a run held for it never ended.
+- **A second fix in the driver.** It had one way to wait, a number of
+  seconds, and a run was ended by whoever waited on it, by the clock. Both
+  went wrong together: in a silent run the menu stood still only after
+  172 s, so a click timed for 100 s met *Multi Player* on its way into
+  place, and a wait of 300 s stopped the game with its stages half done.
+  The grammar now has `settle`, `waitfor`, `waitfile` and `end`, and a
+  condition that does not come true ends the run and says which.
 
 ## Limits
 
-- One boot of each. The opening film had ended by 100 s in all three; that it
-  always does is not claimed, and nothing beyond the menu is.
-- No save was made or loaded, and nothing was ordered. The cases of
-  [version-cases-v1.md](version-cases-v1.md) that wait for an original run
-  still wait.
+- One boot of each, with the sound on: the opening film had ended by 100 s.
+  That it always does is not claimed.
+- One start of each, on one host, through one procedure. That the menu
+  always stands still at 172 s, or that a condition always comes true at
+  its first look, is not claimed; a run that misses says so instead.
+- A start says how a profile begins, not how it plays: nothing was built,
+  bought or ordered, and no save was loaded back by the original. The cases
+  of [version-cases-v1.md](version-cases-v1.md) that wait for an original
+  run still wait.
+- The reader takes a 9701 save only, so the community starts are dated and
+  digested here but not inventoried.
+- The six colours were read off this host's rendering; that they hold on
+  the owner's reference machine is not measured. One that does not hold
+  fails its run and says which.
 - The owner's reference machine, with DXVK and Wine 9, was not used; what
   differs there is not measured.
 - The three roots were selected by the resolver as recorded content; that a
@@ -146,3 +264,10 @@ on made-up roots, and the owner's roots where the variables name them; and
 the driver planning with nothing findable to boot with, and how it tells a
 running game from an ended process. Sixteen changes made on purpose to the
 launcher and one to that detection, each against the tests: all caught.
+
+The driver's waiting and ending are tried in the same file with made-up
+captures and with processes named as the game is, never a game: how it
+waits for a still picture, for a colour at a point and for a file; what the
+lines of a stage file do; and how a run is ended. Twenty-eight changes made
+on purpose there, each against the tests: all caught. `tools/evidence-skip-test.sh`
+covers the vanilla start's inventory skipping when it is not named.

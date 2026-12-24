@@ -18,10 +18,15 @@ research run needs beside that:
   with a Wine prefix, a configuration folder, a saves folder and an output
   folder beside it. The installation itself is only read.
 - Every run writes a log: the profile, the rules revision, the content
-  fingerprint, the executable's digest, where the root came from, and whether
-  the installation still read the same after the run.
+  fingerprint, the executable's digest, where the root came from, whether
+  the installation still read the same after the run, and whether the driver
+  stopped the game or the game ended by itself.
 
     python3 tools/oracle/profiles.py --profile community-106-full stage.txt
+
+A research run is silent: the prefix's audio drivers are turned off before
+the boot, unless `RT3_AUDIO` is `on`. `RT3_WINEDEBUG` raises Wine's debug
+level for a traced run.
 
 A refusal never falls back to another profile or variable. The resolver finds
 the first root that is named and stops there, empty variables counting as
@@ -262,6 +267,25 @@ def write_run_log(place, record):
     return path
 
 
+def sound_on(env=None):
+    """Whether a research run makes sound. It does not, unless `RT3_AUDIO` is
+    `on`: the game's music and films have no part in a measurement."""
+    return (os.environ if env is None else env).get("RT3_AUDIO", "off").lower() == "on"
+
+
+def silence(prefix, wine, env=None):
+    """Turns the prefix's audio drivers off, so nothing a run plays leaves
+    the machine. Writes only in the prefix, which is the profile's own."""
+    if wine is None:
+        return "no wine found: nothing to silence"
+    run = subprocess.run([wine, "reg", "add", "HKCU\\Software\\Wine\\Drivers", "/v", "Audio", "/d", "", "/f"],
+                         env=dict(os.environ if env is None else env, WINEPREFIX=str(prefix), WINEDEBUG="-all"),
+                         capture_output=True, text=True)
+    if run.returncode:
+        raise Refused(f"the prefix's audio could not be turned off: {run.stderr.strip()[-200:]}")
+    return "silent"
+
+
 def wine_binary(env=None):
     """The Wine loader: `WINE` if set, else the first of the usual names."""
     env = os.environ if env is None else env
@@ -335,13 +359,17 @@ def prepare(argv, env=None):
     }
 
 
-def finish(plan, exit_code):
-    """After the run: is the installation as it was, and the log written."""
+def finish(plan, exit_code, stopped_by_driver=False, failed=None):
+    """After the run: is the installation as it was, and the log written.
+    The log says too whether the driver stopped the game — at `end`, or
+    after a condition that did not come true, which `failed` names — as
+    against the game ending by itself."""
     selection, place = plan["_selection"], plan["_place"]
     same = unchanged(selection, plan["_env"], plan["_resolver"])
     record = {key: value for key, value in plan.items() if not key.startswith("_")}
     record.pop("plan_only", None)
     record.update({"exit_code": exit_code, "installation_unchanged": same,
+                   "stopped_by_driver": stopped_by_driver, "failed": failed,
                    "finished": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")})
     path = write_run_log(place, record)
     print(f"run log: {path}  installation unchanged: {same}")

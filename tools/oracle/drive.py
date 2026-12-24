@@ -6,10 +6,25 @@ Usage: python3 tools/oracle/drive.py <stage-file> [--profile PROFILE [--root ROO
 The stage file lists one action per line:
   wait <seconds>
   click <x> <y>          (virtual-desktop coordinates)
+  dblclick <x> <y>        (a list entry opens only so)
+  press <x> <y>           (a click held for a moment: Save needs one)
+  settle [seconds]       (until the picture shows something and stands still: a menu)
+  waitfor <x> <y> <rrggbb> [seconds]
+                         (until that point of the window shows that colour: what is
+                         about to be clicked is on the screen)
   key <keysym>           (xdotool key name, e.g. Return, Escape, Down)
   type <text>
+  waitfile <seconds> <path>
+                         (until the file under the game's folder exists, holds something
+                         and has stopped changing: a save)
   shot <tag>             (screenshot to /tmp/opencode/shot-<tag>.xwd)
   dump <tag>             (memory dump to /tmp/opencode/mem-<tag>/)
+  end                    (the game this run launched is stopped; the run is over)
+
+`settle`, `waitfor` and `waitfile` wait for a condition and never for a clock.
+One that does not come true within its limit is said and ends a stage file's
+run (the driver exits with 3 and keeps the screen as shot-failed.xwd); in a
+remote file the rest of that file is not run, and the run is held on.
 
 Without --profile a run is what it always was: the game copy at C:/RT3 in the
 owner's prefix, unqualified 1.05. With --profile the installation is
@@ -17,7 +32,7 @@ selected, validated and staged first (tools/oracle/profiles.py): that only
 reads and copies, so it takes no lock; the boot below takes it as before.
 --plan-only stops after the staging and prints the plan.
 """
-import json, os, shutil, subprocess, sys, time
+import collections, json, os, shutil, signal, struct, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import capture_lock
@@ -25,6 +40,9 @@ import profiles
 
 GAME = os.path.expanduser("~/tools/wine-rt3/drive_c/RT3")
 PREFIX = os.path.expanduser("~/tools/wine-rt3")
+# What a run launched — its launcher process, and the Wine it was launched
+# with — once it has: what `end` stops.
+LAUNCHED = None
 
 
 def tool(variable, default, name):
@@ -44,7 +62,8 @@ OUT = "/tmp/opencode"
 ENV = dict(
     os.environ,
     WINEPREFIX=PREFIX,
-    WINEDEBUG="err+all",
+    # errors only; `RT3_WINEDEBUG` raises it for a traced run (+file, +snoop…)
+    WINEDEBUG=os.environ.get("RT3_WINEDEBUG", "err+all"),
     # DXVK's d3d8 and d3d9 in place of Wine's, which passes the game's D3D8.1
     # check, and the intro film disabled. A host without DXVK names its own
     # list in RT3_DLL_OVERRIDES, for instance "binkw32=".
@@ -141,6 +160,9 @@ def main():
             # Where the copy lies is this machine's business: said apart from the plan.
             print(f"work directory: {plan['_work_base']}", file=sys.stderr)
             return
+        if not profiles.sound_on():
+            # A research run is silent: the music and the films are not measured.
+            print(f"audio: {profiles.silence(PREFIX, wine)}", flush=True)
     # Coordination protocol: hold the capture lock for the whole run, from
     # display boot until the game exits (see capture_lock.py).
     lock = capture_lock.acquire()
@@ -152,11 +174,221 @@ def main():
         stdout=open(f"{OUT}/rt3-oracle.log", "wb"), stderr=subprocess.STDOUT,
     )
     print(f"launched ancestor pid {child.pid}", flush=True)
+    raise SystemExit(conduct(open(stage_file).read().splitlines(), plan, child, wine, lock))
+
+
+def conduct(lines, plan, child, wine, lock=None):
+    """What happens after the launch: the stages, then the hold for remote
+    control — or `end`, which stops the game. A condition that does not come
+    true ends the run, with the game stopped and the screen kept. Returns
+    the driver's exit status; the run log is written where there is a plan.
+    The capture lock is held for as long as the game is up."""
+    global LAUNCHED
+    LAUNCHED = (child, wine)
+    stopped, failed = False, None
     try:
-        run_actions(open(stage_file).read().splitlines(), lock=lock)
+        if run_actions(lines):
+            stopped = True                  # `end`: the game is stopped already
+        else:
+            print("stages complete; holding capture; remote control in", f"{OUT}/rt3-rc/", flush=True)
+            stopped = rc_hold(lock, game_pids)
+    except Failed as not_met:
+        failed = str(not_met)
+        print(f"failed: {failed}", flush=True)
+        take_shot(f"{OUT}/shot-failed.xwd")
+        print(f"the screen as it was: shot-failed.xwd; {stop_game()}", flush=True)
+        stopped = True
     finally:
         if plan is not None:
-            profiles.finish(plan, child.poll())
+            profiles.finish(plan, child.poll(), stopped, failed)
+    return 3 if failed is not None else 0
+
+
+def wait_until(condition, limit, gap=0.2):
+    """True as soon as `condition()` holds; false when it still does not
+    when the limit is reached."""
+    start = time.time()
+    while not condition():
+        if time.time() - start >= limit:
+            return False
+        time.sleep(gap)
+    return True
+
+
+def descended_from(pid, ancestor):
+    """Whether a process is of a run's tree: whether its line of parents
+    leads to the driver that launched it. The driver is a subreaper, so a
+    process orphaned on the way is adopted by it and still counts."""
+    while pid > 1:
+        try:
+            with open(f"/proc/{pid}/stat", "rb") as f:
+                # after the name in parentheses: the state, then the parent
+                parent = int(f.read().rsplit(b")", 1)[1].split()[1])
+        except (OSError, ValueError, IndexError):
+            return False             # gone meanwhile
+        if parent == ancestor:
+            return True
+        pid = parent
+    return False
+
+
+def stop_game(grace=10):
+    """Ends the game this run launched, and says what became of it. The
+    game's processes are asked to stop and, should they not within `grace`
+    seconds, made to; then the prefix's server is told to end, which takes
+    the desktop with it. Only the processes of this run's own tree are
+    touched: a game started by hand beside the run is not this run's."""
+    child, wine = LAUNCHED
+    mine = lambda: [pid for pid in game_pids() if descended_from(pid, os.getpid())]
+    for number in (signal.SIGTERM, signal.SIGKILL):
+        for pid in mine():
+            try:
+                os.kill(pid, number)
+            except OSError:
+                pass                        # gone meanwhile
+        if wait_until(lambda: not mine(), grace):
+            break
+    try:
+        subprocess.run([wine, "wineserver", "-k"], env=ENV, capture_output=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"the prefix's server could not be told to end ({exc})", flush=True)
+    try:
+        child.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        child.kill()
+        child.wait()
+    left = mine()
+    if left:
+        print(f"still running after all that: {left}", flush=True)
+    return f"the launcher exited with {child.returncode}"
+
+
+def frame():
+    """The game window's pixels as they are now, or None when they cannot be had."""
+    try:
+        wid = subprocess.run([XD, "search", "--name", "Railroad"],
+                             env=ENV, capture_output=True, text=True).stdout.split()[0]
+        path = f"{OUT}/.settle.xwd"
+        subprocess.run([XWD, "-silent", "-id", wid, "-out", path], env=ENV, capture_output=True, check=True)
+        with open(path, "rb") as f:
+            return f.read()
+    except Exception:
+        return None
+
+
+def raster(capture):
+    """Where an XWD capture's pixels are — its width, height, bytes a pixel,
+    bytes a line and the offset of the first pixel — or None if it is not
+    one that can be read. The first word is the length of the fixed header
+    and the window's name together; a colour map of so many entries of 12
+    bytes follows it, as its words say; the pixels start after it."""
+    try:
+        header = struct.unpack_from(">I", capture, 0)[0]
+        width, height = struct.unpack_from(">II", capture, 16)
+        bypp = struct.unpack_from(">I", capture, 44)[0] // 8
+        stride = struct.unpack_from(">I", capture, 48)[0]
+        colours = struct.unpack_from(">I", capture, 76)[0]
+    except (struct.error, IndexError, TypeError):
+        return None
+    if width == 0 or height == 0 or bypp == 0 or stride < width * bypp:
+        return None
+    start = header + colours * 12
+    if len(capture) < start + (height - 1) * stride + width * bypp:
+        return None
+    return width, height, bypp, stride, start
+
+
+def blank(capture):
+    """Whether a frame holds next to nothing: one colour over 99.9 % of it.
+    A black screen is not all zero bytes — each pixel keeps its pad byte —
+    so the pixels are counted, not the bytes."""
+    where = raster(capture)
+    if where is None:
+        return True
+    width, height, bypp, stride, start = where
+    common = collections.Counter(
+        capture[start + y * stride + x * bypp: start + y * stride + (x + 1) * bypp]
+        for y in range(height) for x in range(width)).most_common(1)
+    return common[0][1] >= 0.999 * width * height
+
+
+def mean_colour(capture, x, y, size=7):
+    """The mean colour of the size × size pixels around a point of the
+    window, as red, green and blue from 0 to 255; None without a frame.
+    An XWD capture stores a pixel as blue, green, red and a pad byte."""
+    where = raster(capture)
+    if where is None:
+        return None
+    width, height, bypp, stride, start = where
+    corner = x - size // 2, y - size // 2
+    if min(corner) < 0 or corner[0] + size > width or corner[1] + size > height:
+        return None
+    total = [0, 0, 0]
+    for row in range(corner[1], corner[1] + size):
+        first = start + row * stride + corner[0] * bypp
+        line = capture[first:first + size * bypp]
+        for channel in range(3):            # stored blue first: red is asked first
+            total[channel] += sum(line[2 - channel::bypp])
+    return tuple(amount / (size * size) for amount in total)
+
+
+def settle(limit, gap=1.0):
+    """Waits until a picture that shows something stops moving. A menu or a
+    dialog still animating in takes a click elsewhere than where it will
+    settle, and how long it takes depends on the machine: a number of seconds
+    cannot be waited. A still menu does not change at all between two frames;
+    a map always does. A black frame — a film that shows nothing, a window
+    not yet drawn — never counts however still it is. True when a picture
+    stood still, false at the limit."""
+    start = time.time()
+    previous = frame()
+    while time.time() - start < limit:
+        time.sleep(gap)
+        current = frame()
+        if (current is not None and current == previous and not blank(current)
+                and not blank(previous)):
+            return True
+        previous = current
+    return False
+
+
+def waitfor(x, y, colour, limit, tolerance=16, gap=1.0):
+    """Waits until the pixels around a point of the window show a colour:
+    the evidence that what is about to be clicked is on the screen. The
+    colour is a mean over a few pixels, not one pixel: the game's panels are
+    textured, and a point a pixel or two off is the same place. Over the map
+    no whole picture ever stands still, so this is how a dialog there is
+    waited for. True when the colour came, false at the limit."""
+    start = time.time()
+    while True:
+        seen = mean_colour(frame(), x, y)
+        if seen is not None and all(abs(have - want) <= tolerance for have, want in zip(seen, colour)):
+            return True
+        if time.time() - start >= limit:
+            return False
+        time.sleep(gap)
+
+
+def waitfile(path, limit, still=3.0, gap=0.5):
+    """Waits until a file exists, holds something and has stopped changing
+    — a save, which the game writes in one go, but not at a moment that can
+    be timed from here. Returns its size once it stands still, None at the
+    limit."""
+    start = time.time()
+    previous, changed = None, start
+    while True:
+        try:
+            status = os.stat(path)
+            now = (status.st_size, status.st_mtime_ns) if status.st_size else None
+        except OSError:
+            now = None
+        if now != previous:
+            previous, changed = now, time.time()
+        if now is not None and time.time() - changed >= still:
+            return now[0]
+        if time.time() - start >= limit:
+            return None
+        time.sleep(gap)
 
 
 def take_shot(path):
@@ -176,43 +408,88 @@ def take_shot(path):
     subprocess.run([XWD, "-root", "-out", path], env=ENV)
 
 
-def run_actions(lines, lock=None):
+class Failed(Exception):
+    """A condition that did not come true within its limit, or a line that
+    could not be understood; the message says which. In a stage file it ends
+    the run; in a remote file, the rest of that file."""
+
+
+def run_actions(lines):
+    """Runs the lines of a stage file or of a remote file. True when `end`
+    was among them: the game is stopped and the run is over. Raises `Failed`
+    for a condition that did not come true."""
     for line in lines:
         line = line.strip()
         if not line or line.startswith("#"):
             continue
         cmd, *args = line.split()
-        if cmd == "wait":
-            time.sleep(float(args[0]))
-            print(f"waited {args[0]}s; pids={game_pids()}", flush=True)
-        elif cmd == "click":
-            subprocess.run([XD, "mousemove", args[0], args[1], "click", "1"], env=ENV)
-            print(f"click {args}", flush=True)
-            time.sleep(1.5)
-        elif cmd == "key":
-            subprocess.run([XD, "key", "--clearmodifiers", args[0]], env=ENV)
-            print(f"key {args}", flush=True)
-            time.sleep(1.5)
-        elif cmd == "type":
-            subprocess.run([XD, "type", "--", " ".join(args)], env=ENV)
-            time.sleep(1.0)
-        elif cmd == "shot":
-            take_shot(f"{OUT}/shot-{args[0]}.xwd")
-            print(f"shot {args[0]}", flush=True)
-        elif cmd == "dump":
-            dump(args[0])
-        else:
-            print(f"unknown stage action: {line}", flush=True)
-    print("stages complete; holding capture; remote control in", f"{OUT}/rt3-rc/", flush=True)
-    if lock is not None:
-        rc_hold(lock, game_pids)
+        try:
+            if cmd == "wait":
+                time.sleep(float(args[0]))
+                print(f"waited {args[0]}s; pids={game_pids()}", flush=True)
+            elif cmd == "click":
+                subprocess.run([XD, "mousemove", args[0], args[1], "click", "1"], env=ENV)
+                print(f"click {args}", flush=True)
+                time.sleep(1.5)
+            elif cmd == "settle":
+                limit = float(args[0]) if args else 30
+                started = time.time()
+                if not settle(limit):
+                    raise Failed(f"settle: the picture did not stand still within {limit:g}s")
+                print(f"settled after {time.time() - started:.0f}s", flush=True)
+            elif cmd == "waitfor":
+                x, y = int(args[0]), int(args[1])
+                colour = bytes.fromhex(args[2])
+                limit = float(args[3]) if len(args) > 3 else 30
+                if not waitfor(x, y, colour, limit):
+                    raise Failed(f"waitfor: ({x}, {y}) did not show #{args[2].lower()} "
+                                 f"within {limit:g}s")
+                print(f"({x}, {y}) shows #{args[2].lower()}", flush=True)
+            elif cmd == "dblclick":
+                subprocess.run([XD, "mousemove", args[0], args[1], "click", "--repeat", "2",
+                                "--delay", "120", "1"], env=ENV)
+                print(f"double click {args}", flush=True)
+                time.sleep(1.5)
+            elif cmd == "press":
+                # Held for a few frames: an instant click leaves some buttons cold.
+                subprocess.run([XD, "mousemove", args[0], args[1], "mousedown", "1"], env=ENV)
+                time.sleep(0.6)
+                subprocess.run([XD, "mouseup", "1"], env=ENV)
+                print(f"press {args}", flush=True)
+                time.sleep(1.5)
+            elif cmd == "key":
+                subprocess.run([XD, "key", "--clearmodifiers", args[0]], env=ENV)
+                print(f"key {args}", flush=True)
+                time.sleep(1.5)
+            elif cmd == "type":
+                subprocess.run([XD, "type", "--", " ".join(args)], env=ENV)
+                time.sleep(1.0)
+            elif cmd == "waitfile":
+                name = " ".join(args[1:])
+                size = waitfile(os.path.join(GAME, name), float(args[0]))
+                if size is None:
+                    raise Failed(f"waitfile: {name} was not written and still within {args[0]}s")
+                print(f"{name}: {size} bytes, and still", flush=True)
+            elif cmd == "shot":
+                take_shot(f"{OUT}/shot-{args[0]}.xwd")
+                print(f"shot {args[0]}", flush=True)
+            elif cmd == "dump":
+                dump(args[0])
+            elif cmd == "end":
+                print(f"end: {stop_game()}", flush=True)
+                return True
+            else:
+                print(f"unknown stage action: {line}", flush=True)
+        except (ValueError, IndexError) as exc:
+            raise Failed(f"{line}: not understood ({exc})") from exc
+    return False
 
 
 def rc_hold(lock, pids_of, poll_seconds=2):
     """Holds the capture (and lock) until the game exits, executing remote
     control command files placed in /tmp/opencode/rt3-rc/ (stage grammar;
-    this process is the memory-dump-capable ancestor of the game)."""
-    import time as _t
+    this process is the memory-dump-capable ancestor of the game). True
+    when a remote file said `end`: the game is stopped and the run is over."""
     rc_dir = f"{OUT}/rt3-rc"
     os.makedirs(rc_dir, exist_ok=True)
     while True:
@@ -224,11 +501,15 @@ def rc_hold(lock, pids_of, poll_seconds=2):
                 continue
             os.unlink(path)
             print(f"rc {name}: {lines}", flush=True)
-            run_actions(lines)
+            try:
+                if run_actions(lines):
+                    return True
+            except Failed as not_met:
+                print(f"failed: {not_met}; the rest of {name} is not run", flush=True)
         if not pids_of():
             print("game exited; capture complete", flush=True)
-            return
-        _t.sleep(poll_seconds)
+            return False
+        time.sleep(poll_seconds)
 
 if __name__ == "__main__":
     main()

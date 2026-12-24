@@ -9,8 +9,14 @@
 #
 # Usage:
 #   sh tools/oracle/launch.sh [stage-file]     (default: menu screenshot)
-# The stage file lists actions for tools/oracle/drive.py:
-#   wait <s> | click <x> <y> | key <k> | type <t> | shot <tag> | dump <tag>
+# The stage file lists actions for tools/oracle/drive.py, which says what
+# each does:
+#   wait <s> | settle [s] | click <x> <y> | dblclick <x> <y> | press <x> <y>
+#   | waitfor <x> <y> <rrggbb> [s] | key <k> | type <t> | waitfile <s> <path>
+#   | shot <tag> | dump <tag> | end
+# A condition that does not come true (`settle`, `waitfor`, `waitfile`) ends
+# the run; without `end` the run is held for remote control until the game
+# exits. tools/oracle/save_start.sh is a stage file that ends with `end`.
 # Anything after the stage file goes to the driver: for a run on one named
 # installation, `sh tools/oracle/launch.sh stage.txt --profile community-106`
 # (docs/evidence/research-runs-v1.md).
