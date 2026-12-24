@@ -61,7 +61,7 @@
   },
   "439": {
    "state": "open",
-   "disposition": "rows calendar, update-order, random-draws, economic-state"
+   "disposition": "the clock, the order at a month's turn and one bounded draw: rows freight-turns, update-order, random-draws, calendar, town-change"
   },
   "440": {
    "state": "open",
@@ -107,7 +107,8 @@
    "evidence": "observed",
    "refs": [
     "docs/evidence/gmp-format-v1.md#scenario-calendar",
-    "docs/evidence/save-entry-v1.md#optional-report-dates"
+    "docs/evidence/save-entry-v1.md#optional-report-dates",
+    "docs/evidence/clock-and-order-v1.md#the-save-with-a-train"
    ],
    "build": "vanilla-105",
    "fixture": [
@@ -122,7 +123,7 @@
     438,
     439
    ],
-   "next_test": "#438: align the start and the boundaries by the saved minute, not by the month"
+   "next_test": "#488: a run that begins at the saved minute"
   },
   {
    "id": "update-order",
@@ -133,14 +134,18 @@
     "crates/engine/src/session.rs::step_ticks",
     "crates/engine/src/freight/mod.rs::advance_quarters"
    ],
-   "gap": "ticks of the engine's own for trains and builds; the freight model keeps the original's quarters. The order between them is not compared",
-   "evidence": "static",
+   "gap": "30 ticks a month beside the original's 112 quarters, of which only every fifteenth tick ends one; trains are charged with their run and not after the month; the towns' monthly step is missing",
+   "evidence": "observed",
    "refs": [
     "docs/evidence/freight-movement-v1.md#when-it-runs",
-    "docs/evidence/scenario-events-v1.md#how-an-event-is-evaluated"
+    "docs/evidence/scenario-events-v1.md#how-an-event-is-evaluated",
+    "docs/evidence/clock-and-order-v1.md#the-order-at-a-months-turn"
    ],
    "build": "vanilla-105",
-   "fixture": null,
+   "fixture": [
+    "control-start-105",
+    "track-save"
+   ],
    "comparison": null,
    "result": "unmeasured",
    "first_mismatch": null,
@@ -148,7 +153,7 @@
    "issues": [
     439
    ],
-   "next_test": "#439: one month boundary, traced on both sides"
+   "next_test": "the order of the steps between two draws, which no watch from outside can tell"
   },
   {
    "id": "random-draws",
@@ -163,7 +168,8 @@
    "refs": [
     "docs/evidence/freight-model-v1.md#declared",
     "docs/evidence/rivals-building-v1.md#in-the-engine",
-    "docs/evidence/original-baseline-v1.md#the-runs"
+    "docs/evidence/original-baseline-v1.md#the-runs",
+    "docs/evidence/clock-and-order-v1.md#one-bounded-draw-on-both-sides"
    ],
    "build": "vanilla-105",
    "fixture": null,
@@ -174,7 +180,50 @@
    "issues": [
     439
    ],
-   "next_test": "#439: one bounded draw; the original's random state can be read as it runs"
+   "next_test": "outcomes by their spread, over many runs of the original"
+  },
+  {
+   "id": "freight-turns",
+   "area": "clock-rng",
+   "mechanic": "Which cells of the freight grid act in which quarter of a day, by a table of 256 draws from a constant seed",
+   "implementation": "implemented",
+   "entry_points": [
+    "crates/engine/src/freight/mod.rs::turns",
+    "crates/engine/src/freight/sweep.rs::visits"
+   ],
+   "gap": null,
+   "evidence": "differentially-tested",
+   "refs": [
+    "docs/evidence/clock-and-order-v1.md#one-bounded-draw-on-both-sides"
+   ],
+   "build": "vanilla-105",
+   "fixture": [
+    "control-start-105",
+    "track-save"
+   ],
+   "comparison": {
+    "rule": "the same cells change in the same quarter",
+    "observation": "60 comparisons over 30 quarters of a day in February and March 1829",
+    "fields": [
+     "the set of cells whose prices changed"
+    ],
+    "units": "cells",
+    "tolerance": 0,
+    "reason": "a set; a quarter or a day off is another one",
+    "artifact": "docs/evidence/clock-and-order-105-v1.json",
+    "states": [
+     "rows",
+     "freight-turns",
+     "result"
+    ]
+   },
+   "result": "pass",
+   "first_mismatch": null,
+   "shows": "first-day",
+   "issues": [
+    439
+   ],
+   "next_test": "none needed for the turns; what a cell does with its draws is by spread"
   },
   {
    "id": "freight-prices",
@@ -367,12 +416,13 @@
    "mechanic": "Buildings that come and go after the opening: towns that grow and shrink",
    "implementation": "missing",
    "entry_points": [],
-   "gap": "the buildings of the opening stay as they are; only events and the player change them",
+   "gap": "the buildings of the opening stay as they are; the original goes through every town once as a month begins, which the engine does not",
    "evidence": "static",
    "refs": [
     "docs/evidence/freight-model-v1.md#declared",
     "docs/evidence/industry-ownership-v1.md#not-here-yet",
-    "docs/evidence/original-baseline-v1.md#unstable"
+    "docs/evidence/original-baseline-v1.md#unstable",
+    "docs/evidence/clock-and-order-v1.md#one-bounded-draw-on-both-sides"
    ],
    "build": "vanilla-105",
    "fixture": null,
@@ -381,7 +431,8 @@
    "first_mismatch": null,
    "shows": "first-month",
    "issues": [
-    141
+    141,
+    439
    ],
    "next_test": "how often each kind comes and goes over a year of the original, several times"
   },
