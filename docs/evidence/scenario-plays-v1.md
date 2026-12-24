@@ -4,7 +4,8 @@
 to 10b-4 of the [capability matrix](../scenario-capability-matrix.md). Implemented as
 `rt3play::player`; the command is the example `play_scenarios`.
 
-**Current: [*The present version*](#the-present-version-the-railway-a-map-starts-with)** for the six maps that start with a railway (#420), and
+**Current: [*The present version*](#the-present-version-idle-track-is-given-up)** for the four maps whose railway the player takes over (#425),
+[*The railway a map starts with*](#the-railway-a-map-starts-with) for *East Coast, USA* and *Dutchlantis* (#420), and
 [*Pull, slopes, breakdowns and fuel*](#pull-slopes-breakdowns-and-fuel) for all others (#413). Everything else is history, kept as it was written: *Speeds, miles of track and joined territories* is the version before it (#411), *Bonds, shares and the player's own money* the one before that (#403), *Passengers, mail and
 troops* the one before that (#399), *News, choices and what events do* the one before that
 (#397), *Industry and the original's prices* the one before that (#393 and #394 together), *With the original's prices* and *With
@@ -15,10 +16,46 @@ game was run. They show that a medal *can* be reached in this version, not that 
 hard as in the original. All money is that of a game with costs, on the engine's one level
 ([costs-v1.md](costs-v1.md)).
 
-## The present version: the railway a map starts with
+## The present version: idle track is given up
 
-2026-12-23 · [#420](https://github.com/diegoami/rt3engine/issues/420). **This is the current section for the six maps
-below, where something stands as the game begins**: the games the launcher starts now, with `boot.standing` 1. What stands and how it is taken over is in
+2026-12-24 · [#425](https://github.com/diegoami/rt3engine/issues/425). **This is the current section for the four maps below.** Track and stations can be taken down
+([taking-down-v1.md](taking-down-v1.md)), and the player gives up what it took over and does not use. With seed 7 the other 28 scenarios that are offered came out as before in every figure of every year, and *East Coast, USA* and *Dutchlantis* with seeds 8 and 9 too.
+
+**The rule**, one for all maps (`player/idle.rs`): what no train uses now, nor used at a quarter's end three to six months ago, goes where the upkeep it saves is at least 12 % of its price a year, as a new line should bring, and twice
+the price in the years that are left; not what a train needs or what the goal counts; and a quarter's upkeep stays in hand. What the player built itself it keeps.
+**It was changed twice after plays of *Poland* alone:** it looked once a quarter at first, and then asked for twice the price in ten years. *Poland* was lost each time. The other maps were played with the rule as it is, once.
+
+| Scenario | Seed | Before (#420) | **Now** | Book value | Miles of track | Trains at the end |
+| --- | ---: | --- | --- | ---: | ---: | ---: |
+| *Japan Trembles* | 7 | bronze, 1985 | **gold**, 1984 | $9.4M, now $28.6M | 1,291, now 1,419 | 30, now 74 |
+| | 8 | silver, 1985 | **silver**, 1985 | $25.0M, now $17.8M | 1,542, now 1,224 | 74, now 62 |
+| | 9 | bronze, 1985 | **silver**, 1985 | $17.1M, now $19.4M | 1,229, now 1,223 | 41, now 45 |
+| *Poland* | 7 | lost, 2019 | **lost**, 2019 | -$13.5M, now -$10.0M | 1,141, now 772 | 0 |
+| | 8 | lost, 2019 | **lost**, 2019 | -$16.0M, now -$13.2M | 1,135, now 835 | 0 |
+| | 9 | lost, 2019 | **lost**, 2019 | -$12.5M, now -$10.0M | 1,061, now 892 | 0 |
+| *Eastern Canada* | 7 | gold, October 1896 | **gold**, January 1897 | $22.6M, now $24.2M | 2,655, now 2,435 | 62, now 61 |
+| | 8 | gold, December 1896 | **gold**, December 1896 | $21.1M, now $23.6M | 2,102, now 2,195 | 60, now 61 |
+| | 9 | gold, April 1896 | **gold**, September 1896 | $16.9M, now $22.3M | 2,097, now 2,579 | 62 |
+| *Rhodes Unfinished* | 7 | bronze, 1932 | **gold**, 1924 | $17.6M, now $34.8M | 2,667, now 3,673 | 11, now 60 |
+| | 8 | lost, 1933 | **silver**, 1928 | $4.6M, now $28.3M | 264, now 3,447 | 1, now 57 |
+| | 9 | lost, 1933 | **lost**, 1933 | $13.1M, now $9.7M | 2,178, now 2,017 | 10, now 9 |
+
+- ***Poland* is still lost with every seed.** In the first year the player takes down 552 pieces, 276 of the 833 miles, for $276K, which saves $82K a year. That slows the fall and does not stop it: the railway still costs more than its few
+  trains bring, the company is overdrawn by 1995 or 1996, and from then on there is no cash to take anything down with. The medal asks for $20M of the player's own.
+- ***Japan Trembles* and *Rhodes Unfinished* do better on the whole, and not by what is saved alone.** The first year's choices differ, and all that follows does. A medal that comes or goes with a seed is
+  no promise either way: with seed 9 *Rhodes Unfinished* is lost with less than before.
+- *Eastern Canada* loses three and five months with two seeds. Its railway is 18 miles.
+
+All years are in [scenario-plays-takedown-v1.csv](scenario-plays-takedown-v1.csv).
+
+```sh
+cargo run --release -p rt3play --example play_scenarios -- "Japan Trembles" Poland "Eastern Canada" "Rhodes Unfinished" "East Coast, USA" Dutchlantis \
+  --seed 7,8,9 --csv
+```
+
+## The railway a map starts with
+
+2026-12-23 · [#420](https://github.com/diegoami/rt3engine/issues/420). **This was the current section until #425**, and still is for *East Coast, USA* and *Dutchlantis*: the games the launcher starts now, with `boot.standing` 1. What stands and how it is taken over is in
 [standing-railways-v1.md](standing-railways-v1.md). For all other scenarios the section below is still the present state: five played again with
 seed 7 (*Italy*, *Ireland*, *Texas Tea*, *Germantown*, *Britain*) came out the same in every figure of every year.
 

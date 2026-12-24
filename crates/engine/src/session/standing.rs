@@ -89,7 +89,8 @@ impl Session {
         left
     }
 
-    /// Whether a station stood as the game began. No undo takes one away.
+    /// Whether a station stood as the game began. No undo takes one away, and no other gets
+    /// its id.
     pub fn stood(&self, station: usize) -> bool {
         let count = self.own_standing().map_or(0, |own| own.stations().count());
         (BUILT_STATION_BASE..BUILT_STATION_BASE + count).contains(&station)
@@ -105,11 +106,12 @@ impl Session {
     /// middle lies in a territory.
     pub fn standing_count(&self, territory: Option<i32>) -> Count {
         let mut count = Count::default();
-        let Some(own) = self.own_standing() else {
+        // As far as it still stands.
+        let Some(lines) = self.network.standing_lines() else {
             return count;
         };
         let map = self.territories();
-        for (piece, middle) in own.lines.iter().flat_map(Line::whole_pieces) {
+        for (piece, middle) in lines.iter().flat_map(Line::whole_pieces) {
             let within = territory.is_none_or(|territory| {
                 map.and_then(|map| map.counted_at(middle)) == Some(territory)
             });
@@ -138,9 +140,10 @@ impl Session {
     /// that is low stops at them as at a station.
     pub(super) fn service_places(&self) -> Vec<WorldPoint> {
         let buildings = self.own_standing().map_or(&[][..], |own| &own.buildings);
-        let serve = |service| matches!(service, Service::Tower | Service::Shed);
-        let places = buildings.iter().filter(|one| serve(one.service));
-        places.filter_map(|one| Some(one.on?.1)).collect()
+        let places = self.services().into_iter();
+        places
+            .filter_map(|index| Some(buildings[index].on?.1))
+            .collect()
     }
 
     /// Puts the company's railway where it stood before the first order. The events of the
@@ -151,6 +154,7 @@ impl Session {
         };
         self.live_site = self.site.clone();
         self.stations.clear();
+        self.kept = None;
         self.player_train_id = 0;
         self.fleet = self.fleet.take().map(|fleet| Fleet::of(fleet.version()));
         if let Some(own) = &standing.own {

@@ -316,7 +316,7 @@ release gate.
   ([ui-assets-v1](evidence/ui-assets-v1.md)): undo, electrify, single or double
   track, bulldoze, toggles for electric track, overpass usage, tunnel and
   bridge frequency, and a bridge material choice. The features are known to
-  exist from the string table;
+  exist from the string table (the bulldozer works since #425, [taking-down-v1](evidence/taking-down-v1.md));
   no rule is recovered. M9 promises the declared model. The original's own
   track contradicts the declared 5 % grade (it follows slopes steeper than
   that) and not the 45° turn:

@@ -17,7 +17,8 @@
 //!
 //! Where the map gives its company a railway (#420) it takes that over: its stations are
 //! the stations of their towns, its trains are judged, sent elsewhere and renewed by the
-//! same rules as those it bought, and what is laid is laid on.
+//! same rules as those it bought, and what is laid is laid on. What of that railway no train
+//! uses it takes down where that saves more than it costs (#425, `player/idle.rs`).
 //!
 //! It buys what the window sells: in a game with the locomotives of the date the
 //! one that should bring most on the line it is for, in an older one the one kind
@@ -34,6 +35,7 @@
 //! and a line could not pay for itself in time.
 
 mod bank;
+mod idle;
 mod works;
 
 use std::cell::RefCell;
@@ -256,6 +258,9 @@ struct Player {
     /// Between which towns an electric locomotive can run, as the track was when it was
     /// looked at.
     wires: RefCell<BTreeMap<[usize; 2], bool>>,
+    /// What of the railway the map had no train used at the last two quarters' ends, the
+    /// older one first.
+    idle: [BTreeSet<idle::Thing>; 2],
 }
 
 /// Plays a scenario of the installation from its first day.
@@ -458,6 +463,7 @@ impl Player {
             lies: RefCell::default(),
             runs: RefCell::default(),
             wires: RefCell::default(),
+            idle: Default::default(),
         }
     }
 
@@ -1390,6 +1396,7 @@ impl Player {
         if self.session.month() % 12 == 6 && self.session.has_pull() {
             self.renew(left);
         }
+        self.give_up_what_is_idle(&goal, left);
         self.borrow(left);
         let mut grew = false;
         for _ in 0..4 {

@@ -1581,6 +1581,88 @@ impl Session {
         }
     }
 
+    /// Finds the trains' ways again after something was taken down, `gone` a station
+    /// among it: what becomes of those that do not just run on. The ways of the others
+    /// hold.
+    pub(super) fn trains_go_on(&mut self, gone: Option<usize>) -> Vec<(usize, Fate)> {
+        if self.fleet.is_none() {
+            return self.one_train_goes_on(gone);
+        }
+        let trains = self.trains().into_iter().map(|train| train.id);
+        let trains: Vec<usize> = trains.collect();
+        let mut fates = Vec::new();
+        for id in trains {
+            let fate = self.goes_on(id, gone);
+            if fate != Fate::RunsOn {
+                fates.push((id, fate));
+            }
+        }
+        self.follow_double();
+        let stations = Ground::of(&self.rails()).stations();
+        self.follow_ways(None, stations);
+        fates
+    }
+
+    fn goes_on(&mut self, id: usize, gone: Option<usize>) -> Fate {
+        let owned = self.fleet.as_ref().and_then(|fleet| fleet.get(id));
+        let Some((mut stops, dwell)) = owned.and_then(|train| train.stops.clone()) else {
+            return Fate::RunsOn;
+        };
+        let all = stops.len();
+        stops.retain(|stop| Some(*stop) != gone);
+        // Two calls in a row at one station are one.
+        stops.dedup();
+        let whole = stops.len() == all;
+        let route = self.way_of(id, &stops, dwell);
+        let Some(mut fleet) = self.fleet.take() else {
+            return Fate::RunsOn;
+        };
+        let slack = fleet.slack();
+        let index = fleet.position(id).expect("a train of the company");
+        let train = &mut fleet.trains[index];
+        let Ok(route) = route else {
+            (train.stops, train.route, train.trip) = (None, None, None);
+            (train.state, train.moved) = (State::Standing, 0.0);
+            train.aboard = Aboard::default();
+            train.choices.at.clear();
+            self.fleet = Some(fleet);
+            return Fate::Waits;
+        };
+        let on = train.trip.as_ref().filter(|_| whole).and_then(|trip| {
+            let ground = Ground::of(&self.rails());
+            run_on(&ground, trip, train.moved, &route, false, slack)
+        });
+        if let Some(trip) = on {
+            (train.route, train.trip) = (Some(route), Some(trip));
+            self.fleet = Some(fleet);
+            return Fate::RunsOn;
+        }
+        self.fleet = Some(fleet);
+        self.send_train(id, &stops, dwell, route);
+        Fate::StartsAgain
+    }
+
+    /// The same of the one train of an older game. Its way comes back with no undo.
+    fn one_train_goes_on(&mut self, gone: Option<usize>) -> Vec<(usize, Fate)> {
+        let Some(stops) = self.player_stops.clone() else {
+            return Vec::new();
+        };
+        let (id, dwell) = (self.player_train_id, 0);
+        let holds = !stops.iter().any(|stop| Some(*stop) == gone)
+            && self.dispatch(id, &stops, dwell).is_ok_and(|(fresh, _)| {
+                let same = |(path, _): &(Path, Schedule)| path.points == fresh.points;
+                self.player_route.as_ref().is_some_and(same)
+            });
+        if holds {
+            self.relabel_kept_route();
+            return Vec::new();
+        }
+        (self.player_route, self.player_train) = (None, None);
+        self.player_stops = None;
+        self.set_goods_aside();
+        vec![(id, Fate::Waits)]
+    }
+
     /// The trains' ways without the last thing built, or the train that needs it.
     pub(super) fn ways_without_last(&self) -> Result<Ways, UndoRefusal> {
         let network = self.network.without_last();

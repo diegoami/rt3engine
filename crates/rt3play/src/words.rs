@@ -5,8 +5,8 @@ use engine::industry::IndustryRefusal;
 use engine::money::MoneyRefusal;
 use engine::schedule::Train;
 use engine::session::{
-    BuyRefusal, CargoRefusal, ChoiceRefusal, DispatchRefusal, Mishap, Pace, Refusal, TrainStatus,
-    UndoRefusal,
+    BuyRefusal, CargoRefusal, ChoiceRefusal, DispatchRefusal, Mishap, Pace, Refusal,
+    TakeDownRefusal, TrainStatus, UndoRefusal,
 };
 use engine::territory::{AccessRefusal, NoRights};
 use engine::track::{Refusal as TrackRefusal, StationRefusal};
@@ -214,9 +214,56 @@ pub(crate) fn refusal(refusal: &Refusal) -> Words {
             "Answer it first: the clock waits for you.",
         ),
         Refusal::Choice(_) => ("Nothing is asked now", ""),
+        Refusal::TakeDown(reason) => return take_down(reason),
         Refusal::Retire(_) => ("There is no such train to retire", ""),
         Refusal::Cargo(reason) => return cargo(reason),
         Refusal::HorizonNotRaised { .. } => ("The horizon cannot be lowered", ""),
+    })
+}
+
+/// Why something is not taken down, and what to do about it.
+pub(crate) fn take_down(refusal: &TakeDownRefusal) -> Words {
+    let name = |label: &str| label.strip_suffix(" Station").unwrap_or(label).to_string();
+    said(match refusal {
+        TakeDownRefusal::Barred => (
+            "This scenario does not allow the bulldozer",
+            "What stands stays.",
+        ),
+        TakeDownRefusal::NothingNamed | TakeDownRefusal::UnknownTrack => {
+            ("There is no track of yours", "Point at a line of yours.")
+        }
+        TakeDownRefusal::UnknownStation { .. } | TakeDownRefusal::UnknownService { .. } => {
+            ("Nothing of yours stands there", "")
+        }
+        TakeDownRefusal::StationThere { label, .. } => {
+            return (
+                format!("The station {} stands at that track", name(label)),
+                "Take down the station first, if its track is to go too.".to_string(),
+            )
+        }
+        TakeDownRefusal::ServiceThere { name, .. } => {
+            return (
+                format!("{name} stands at that track"),
+                "Take it down first, if the track is to go too.".to_string(),
+            )
+        }
+        TakeDownRefusal::TrainOnTrack { train } => {
+            return (
+                format!("Train {train} is on that track or close to it"),
+                "Let the clock run until it has gone by.".to_string(),
+            )
+        }
+        TakeDownRefusal::TooExpensive(short) => {
+            let sum = |sum: i64| crate::host::money(sum as f64);
+            return (
+                format!(
+                    "It costs {} to take down, and you have {}",
+                    sum(short.cost),
+                    sum(short.cash)
+                ),
+                "Choose less, or let a train earn first.".to_string(),
+            );
+        }
     })
 }
 

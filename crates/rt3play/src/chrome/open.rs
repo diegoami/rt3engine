@@ -62,6 +62,7 @@ impl Chrome {
                 },
             );
         }
+        add(self.take_rect().is_some(), "question to take down");
         add(self.train_rect().is_some(), "train window");
         open
     }

@@ -5,6 +5,8 @@
 
 #![allow(dead_code)]
 
+pub mod old_line;
+
 use client_core::session_scene::SavedTrack;
 use client_core::view::ViewState;
 use client_core::Tool;
@@ -36,6 +38,11 @@ pub const WORLD: (f32, f32) = (300.0, 300.0);
 /// One cell is water and one house stands away from the towns, so the
 /// tools have something to refuse.
 pub fn session() -> Session {
+    session_with(CompanyRules::default().initial_cash)
+}
+
+/// The same with so much cash, for a game with costs.
+pub fn session_with(cash: f64) -> Session {
     let size = 40;
     let mut heights = vec![10.0; size * size];
     heights[20 * size + 14] = 0.0;
@@ -60,7 +67,10 @@ pub fn session() -> Session {
             ticks_per_month: 50,
             months: 24,
             seed: 1,
-            company: CompanyRules::default(),
+            company: CompanyRules {
+                initial_cash: cash,
+                ..CompanyRules::default()
+            },
             policy: CompetitorPolicy::default(),
         },
     )

@@ -71,7 +71,7 @@ every map where nothing stands keep their digests.
 - **Stations** have their size, serve towns, and hold goods from the first day. Towers and sheds fill up trains that pass.
 - **Trains** stand where they stood, with their age and what is left of water, sand and oil, their stops and what each is told to take on.
 - **Books:** cash, shares, balances, finished years, salary and overhead are the map's. Track, stations and trains are worth what the map says, and cost upkeep.
-- **Undo** never reaches it: `RemoveLastBuild` ends at the first thing built in the game. All else is as with what the player builds: join, branch,
+- **Undo** never reaches it: `RemoveLastBuild` ends at the first thing built in the game. Since #425 it can be [taken down](taking-down-v1.md). All else is as with what the player builds: join, branch,
   build a station on it, send trains elsewhere, retire them.
 - **Counting:** miles, pieces by kind and territory, joined towns and joined territories include it.
 - **Other companies' railways** are kept and drawn, and do nothing. The player's track may cross one, and neither join it nor run along it
@@ -108,7 +108,7 @@ offered or played maps above with a railway for the player have none.
 - Portals, dashes, overpasses and the ends of steel and stone bridges are the engine's own simple shapes. The steel bridge's faces are drawn
   from both sides, since its model has them on the outside alone.
 - Mean speeds since the founding count from the start of the game.
-- Nothing is bulldozed: neither the player's old track nor another's.
+- The player's railway can be taken down since #425 ([taking-down-v1.md](taking-down-v1.md)); another's cannot.
 - The effects *destroy track*, *earthquake* and *track pieces that may be built* are still not applied.
 
 ## What *War Effort* still lacks
@@ -117,7 +117,7 @@ It is **not offered**. Its railway now stands, with 21 towns joined. To play it 
 
 - its goods: each building gives a fixed number of loads once, a mode of its own;
 - trains that take what a stop asks for, whatever it is worth. Its medals ask for ammunition, weapons, diesel, meat, clothing and cheese at one port;
-- its bars, all at once: no building of track, stations, trains or industry, and no money;
+- its bars, all at once: no building of track, stations, trains or industry, and no money (the bulldozer is barred since #425);
 - a way for the player to use its two trains, which have no stops, and to get more, if the original gives any (unknown);
 - the depots' company, with three trains and no track.
 

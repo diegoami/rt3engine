@@ -22,8 +22,10 @@ const STOCK_AT: usize = 0x4a87;
 const BONDS_AT: usize = 0x4a8b;
 const BANKRUPTCY_AT: usize = 0x4a8f;
 const DIVIDEND_AT: usize = 0x4a93;
+/// The same of the bulldozer, which its button asks (`0x0050e5c0`).
+const BULLDOZER_AT: usize = 0x4adf;
 
-/// The deals a map bars.
+/// The deals a map bars, and the bulldozer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Bars {
     /// Players may buy and sell no stock.
@@ -37,6 +39,8 @@ pub struct Bars {
     pub bankruptcy: bool,
     /// Companies may not change their dividend.
     pub dividend: bool,
+    /// Nothing may be taken down.
+    pub bulldozer: bool,
 }
 
 /// How the player of a new game starts.
@@ -71,6 +75,7 @@ pub fn read(bytes: &[u8]) -> Option<Start> {
             bonds: barred(BONDS_AT)?,
             bankruptcy: barred(BANKRUPTCY_AT)?,
             dividend: barred(DIVIDEND_AT)?,
+            bulldozer: barred(BULLDOZER_AT)?,
         },
     })
 }

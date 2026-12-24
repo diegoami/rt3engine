@@ -76,7 +76,8 @@ and who may enter them in [territories-v1.md](territories-v1.md); how the engine
 them for rights and for counting loads is in
 [territory-rules-v1.md](territory-rules-v1.md). The railways that maps start with, and how the
 player takes one over, are in
-[standing-railways-v1.md](standing-railways-v1.md). What an industry earns and costs, and how a
+[standing-railways-v1.md](standing-railways-v1.md), and how track and stations are taken down,
+those and the player's own, in [taking-down-v1.md](taking-down-v1.md). What an industry earns and costs, and how a
 company buys, builds and sells one, is in
 [industry-ownership-v1.md](industry-ownership-v1.md).
 Original save inventory findings are in

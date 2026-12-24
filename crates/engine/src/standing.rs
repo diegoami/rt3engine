@@ -87,6 +87,9 @@ pub struct Line {
     /// The line each of its ends branches off, by its place in the railway; `None` for a
     /// free end. A line that closes on itself names itself at its last.
     pub onto: [Option<usize>; 2],
+    /// What was paid for each of `pieces`, as far as the map says; nothing for the second
+    /// half of one.
+    paid: Vec<f64>,
 }
 
 impl Line {
@@ -107,7 +110,10 @@ impl Line {
             points.len() >= 2 && heights.len() == points.len() && pieces.len() + 1 == points.len();
         let along = crate::bridge::vertex_distances(&points);
         let grows = along.windows(2).all(|pair| pair[1] > pair[0]);
+        let whole = pieces.iter().map(|piece| f64::from(u8::from(piece.begins)));
+        let paid = whole.collect();
         (finite && fits && grows).then_some(Line {
+            paid,
             points,
             heights,
             along,
@@ -116,8 +122,54 @@ impl Line {
         })
     }
 
+    /// The same line with what was paid for each of its pieces. One the map has no price of
+    /// counts as much as any other.
+    fn with_paid(mut self, paid: Vec<f64>) -> Line {
+        if paid.iter().sum::<f64>() > 0.0 {
+            self.paid = paid;
+        }
+        self
+    }
+
     pub fn points(&self) -> &[WorldPoint] {
         &self.points
+    }
+
+    /// Where its whole pieces begin along the line, in turn.
+    fn starts(&self) -> Vec<usize> {
+        let legs = 0..self.pieces.len();
+        legs.filter(|leg| self.pieces[*leg].begins).collect()
+    }
+
+    /// Where its whole pieces begin and end along the line.
+    pub(crate) fn piece_ends(&self) -> Vec<f64> {
+        let starts = self.starts().into_iter().map(|leg| self.along[leg]);
+        starts.chain([self.length()]).collect()
+    }
+
+    /// What was paid for each of its whole pieces, to be compared with each other.
+    pub(crate) fn paid(&self) -> Vec<f64> {
+        self.starts()
+            .into_iter()
+            .map(|leg| self.paid[leg])
+            .collect()
+    }
+
+    /// The part of the line from one of its whole pieces to another. It names no line that
+    /// it branches off: the network knows.
+    pub(crate) fn part(&self, from: usize, to: usize) -> Line {
+        let starts = self.starts();
+        let first = starts[from];
+        let last = starts.get(to + 1).copied().unwrap_or(self.pieces.len());
+        let points = self.points[first..=last].to_vec();
+        Line {
+            along: crate::bridge::vertex_distances(&points),
+            points,
+            heights: self.heights[first..=last].to_vec(),
+            pieces: self.pieces[first..last].to_vec(),
+            onto: [None; 2],
+            paid: self.paid[first..last].to_vec(),
+        }
     }
 
     pub fn pieces(&self) -> &[Piece] {
@@ -313,6 +365,8 @@ pub struct Railway {
     pub station_value: f64,
     /// The industry it owns: where, and what was paid for it.
     pub works: Vec<(WorldPoint, f64)>,
+    /// What was paid for each of `buildings`, as far as the map says.
+    pub building_paid: Vec<f64>,
 }
 
 /// How many of each kind of piece a railway has, a double one once.
@@ -608,6 +662,7 @@ fn railway(
         works: (map.works.iter().filter(|one| own(one.owner)))
             .map(|one| (one.at, one.paid))
             .collect(),
+        building_paid: stations.iter().map(|one| one.paid).collect(),
     }
 }
 
@@ -815,6 +870,7 @@ fn lines(
         let mut points = vec![place[&start]];
         let mut heights = vec![pieces[first].heights[first_end]];
         let mut kinds = Vec::new();
+        let mut paid = Vec::new();
         let mut at_end = start;
         for &(piece, end) in walk {
             let one = pieces[piece];
@@ -832,8 +888,10 @@ fn lines(
                     begins: false,
                     ..kind
                 });
+                paid.extend([f64::from(one.state.paid), 0.0]);
             } else {
                 kinds.push(kind);
+                paid.push(f64::from(one.state.paid));
             }
             points.push(to);
             heights.push(height);
@@ -843,7 +901,8 @@ fn lines(
         } else {
             [start, at_end].map(|node| through.get(&node).copied())
         };
-        found.push(Line::new(points, heights, kinds, onto).expect("pieces have a length"));
+        let line = Line::new(points, heights, kinds, onto).expect("pieces have a length");
+        found.push(line.with_paid(paid));
     }
     (found, places)
 }

@@ -19,6 +19,11 @@ use crate::prices::{afford, Funds, Shortfall};
 use crate::standing::{Carrier, Line as StandingLine, Piece, Railway};
 use crate::territory::{piece_middles, NoRights, Rights};
 
+mod takedown;
+
+pub(crate) use takedown::BuildKind;
+pub use takedown::{Pieces, Stretch};
+
 /// A point in world units on the ground plane: `[x, z]`.
 pub type WorldPoint = [f64; 2];
 
@@ -589,12 +594,13 @@ pub struct Network {
     /// Everything built, oldest first: what an undo builds again without the
     /// last.
     builds: Vec<Build>,
-    /// The railway that stood on the map as the game began: the first paths are its
-    /// lines. Nothing takes it away.
+    /// What no undo takes away: the railway that stood on the map as the game began, whose
+    /// lines are the first paths, and all that was there when something was taken down last.
     stood: Option<Arc<Stood>>,
 }
 
-/// A railway that stood as the game began, and the network it makes by itself.
+/// The lines of a railway that stood as the game began, as far as they still do, and the
+/// network that no undo takes away.
 #[derive(Debug, PartialEq)]
 struct Stood {
     lines: Arc<Vec<StandingLine>>,
@@ -730,7 +736,7 @@ impl Network {
         network
     }
 
-    /// The network before anything was built on it.
+    /// The network before anything was built that an undo could take back.
     fn as_it_stood(&self) -> Network {
         match &self.stood {
             Some(stood) => Network {

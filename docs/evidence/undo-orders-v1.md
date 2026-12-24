@@ -12,6 +12,10 @@ under a train (423); everything below is the engine's **declared** model.
 > back, and is refused if any of them needs what was built last.
 > See [several-trains-v1.md](several-trains-v1.md). *Go West!* and older games do as below.
 
+> Since 2026-12-24 ([#425](https://github.com/diegoami/rt3engine/issues/425)) track and stations can be
+> taken down. No undo takes that back, nor reaches anything built before it: `NothingToRemove`
+> until something is built again ([taking-down-v1.md](taking-down-v1.md)).
+
 ## `SessionOrder::RemoveLastBuild`
 
 It removes the most recent committed path still in the session's network.

@@ -80,7 +80,7 @@ fn three_scenarios_end_as_the_record_says() {
     };
     assert!(gold(canada.outcome), "{}", canada.outcome.describe());
     println!("{} {:?}", canada.outcome.describe(), canada.years.last());
-    assert_eq!(canada.outcome.describe(), "gold in October 1896");
+    assert_eq!(canada.outcome.describe(), "gold in January 1897");
     // The map asks once on the way, and is answered (#397).
     let answers = canada.orders().iter();
     let answers = answers.filter(|one| matches!(one.order, SessionOrder::AnswerChoice { .. }));
@@ -93,7 +93,11 @@ fn three_scenarios_end_as_the_record_says() {
             assert!([4, 6, 8].contains(&cars.len()));
         }
     }
-    // It wins in its fourth year, and has bought works by then.
+    // Of the railway it took over it gave up what no train used (#425).
+    let gone = canada.orders().iter();
+    let gone = gone.filter(|one| matches!(one.order, SessionOrder::TakeDownTrack { .. }));
+    assert_eq!(gone.count(), 2);
+    // It wins as its fourth year ends, and has bought works by then.
     assert_eq!(canada.session.industries_owned(), 7);
     assert!(canada.session.industry_profit(false) > Some(0.0));
     // It borrowed for its lines and put its own money into the company (#403).

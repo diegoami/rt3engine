@@ -41,8 +41,8 @@ use crate::territory::{
 use crate::track::{
     check_station, check_station_on_track, check_trackside_station, station_points,
     station_polygon, BuildTrackPath, Chain, ChainPoint, Footprint, Join, Network, OpenWater,
-    Provenance, Refusal as TrackRefusal, SessionTrackWorld, SnapTarget, StationRefusal, TargetKind,
-    TrackSite, WorldPoint, STATION_CATCHMENT, STATION_TYPE,
+    Provenance, Refusal as TrackRefusal, SessionTrackWorld, SnapTarget, StationRefusal, Stretch,
+    TargetKind, TrackSite, WorldPoint, STATION_CATCHMENT, STATION_TYPE,
 };
 use crate::world::World;
 
@@ -52,12 +52,14 @@ mod industry;
 mod money;
 mod pull;
 mod standing;
+mod takedown;
 
 pub use events::{Asked, ChoiceRefusal, Said, Voice};
 pub use fleet::{CargoRefusal, TrainStatus, TRAINS_VERSION, VEHICLE_SPACE};
 pub use industry::{BuiltIndustry, IndustryView, Trade};
 pub use pull::{Mishap, Pace};
 pub use standing::{others_track, OthersTrack};
+pub use takedown::{Fate, TakeDown, TakeDownRefusal, TakenDown, Worth, A_BUILDING, A_PIECE};
 
 use crate::standing::Railways;
 use events::{Happenings, Moment};
@@ -398,6 +400,9 @@ pub struct Session {
     /// not among the map's. A view.
     without_way: usize,
     without_works: usize,
+    /// What everything stood at in the books when something was taken down last. `None`
+    /// where nothing was.
+    kept: Option<Box<takedown::Kept>>,
 }
 
 /// The map's territories, and the company's rights by their ids.
@@ -960,6 +965,16 @@ pub enum SessionOrder {
     /// Borrows, repays, issues or buys back stock, sets the dividend, goes bankrupt, or
     /// buys or sells shares for the player ([`crate::money`]).
     Deal(Deal),
+    /// Takes down track of the company's, whoever laid it: the pieces of some stretches of
+    /// the network as it is now, and the whole of every bridge and tunnel they are on. It
+    /// costs money and nothing is paid back. No undo takes it back, nor anything built
+    /// before it.
+    TakeDownTrack { stretches: Vec<Stretch> },
+    /// Takes down a station, whoever built it. Its track stays.
+    TakeDownStation { station: usize },
+    /// Takes down a service tower or a maintenance shed of the railway the game began
+    /// with, by its place among that railway's buildings.
+    TakeDownService { building: usize },
     /// Removes the last path still in the network (design section 4,
     /// *Laying track*, item 5): an order, not a truncation of the log. If
     /// the player has no route, the route and trip the build cleared come
@@ -995,6 +1010,17 @@ impl SessionOrder {
             }
             SessionOrder::RemoveLastBuild => "remove-last-build".to_string(),
             SessionOrder::RetireTrain { train } => format!("retire-train {train}"),
+            SessionOrder::TakeDownTrack { stretches } => {
+                let mut text = format!("take-down-track {}", stretches.len());
+                for Stretch { path, from, to } in stretches {
+                    text.push_str(&format!(" {path}:{from}:{to}"));
+                }
+                text
+            }
+            SessionOrder::TakeDownStation { station } => format!("take-down-station {station}"),
+            SessionOrder::TakeDownService { building } => {
+                format!("take-down-service {building}")
+            }
             SessionOrder::ChooseCargo {
                 train,
                 station,
@@ -1187,6 +1213,8 @@ pub enum Refusal {
     Station(StationRefusal),
     /// `RetireTrain` was refused, for the named reason.
     Retire(RetireRefusal),
+    /// Something was not taken down, for the named reason.
+    TakeDown(TakeDownRefusal),
     /// `ChooseCargo` was refused, for the named reason.
     Cargo(CargoRefusal),
     /// `BuyAccess` was refused, for the named reason.
@@ -1211,6 +1239,7 @@ impl Refusal {
             Refusal::Buy(reason) => reason.name(),
             Refusal::Station(reason) => reason.name(),
             Refusal::Retire(reason) => reason.name(),
+            Refusal::TakeDown(reason) => reason.name(),
             Refusal::Cargo(reason) => reason.name(),
             Refusal::Access(reason) => reason.name(),
             Refusal::Industry(reason) => reason.name(),
@@ -1468,6 +1497,7 @@ impl Session {
             standing: None,
             without_way: 0,
             without_works: 0,
+            kept: None,
         })
     }
 
@@ -1542,6 +1572,7 @@ impl Session {
             standing: None,
             without_way: 0,
             without_works: 0,
+            kept: None,
         })
     }
 
@@ -1692,6 +1723,11 @@ impl Session {
     /// How many cities have a station that hangs together by track with one
     /// that serves another city and not this one (`0x00422850`).
     pub fn cities_connected(&self) -> usize {
+        self.connected_cities().len()
+    }
+
+    /// Their names, in the map's order.
+    pub fn connected_cities(&self) -> Vec<String> {
         let places = self.station_places();
         let on_track: Vec<(usize, &BuiltStation)> = self
             .stations
@@ -1710,7 +1746,7 @@ impl Session {
             })
         };
         let cities = self.places.iter().map(|place| &place.name);
-        cities.filter(|city| joined(city)).count()
+        cities.filter(|city| joined(city)).cloned().collect()
     }
 
     fn start_rules(&mut self) {
@@ -2379,9 +2415,12 @@ impl Session {
     /// The id the next station gets: one more than the last station's. An
     /// undo gives a station's id back.
     pub fn next_station_id(&self) -> usize {
-        self.stations
-            .last()
-            .map_or(BUILT_STATION_BASE, |station| station.id + 1)
+        let last = self.stations.last();
+        let next = last.map_or(BUILT_STATION_BASE, |station| station.id + 1);
+        // One that was taken down keeps its id for good.
+        self.kept
+            .as_ref()
+            .map_or(next, |kept| next.max(kept.next_station()))
     }
 
     /// The places within `reach` of a point, the nearest first.
@@ -2767,10 +2806,10 @@ impl Session {
             .filter(|station| {
                 self.network.track_of(station.id).is_none()
                     && self.network.stand_of(station.id).is_none()
+                    && !self.is_settled(station.id)
             })
             .count();
-        let stood = self.own_standing();
-        let stood = stood.map_or(0.0, |own| own.track_value + own.station_value);
+        let stood: f64 = self.settled().iter().sum();
         let built: f64 = self.cleared.iter().map(|build| build.paid).sum::<f64>()
             + apart as f64 * prices.station
             + stood;
@@ -2834,11 +2873,11 @@ impl Session {
         let Some(prices) = &self.prices else {
             return assets;
         };
-        if let Some(own) = self.own_standing() {
-            assets.track += own.track_value;
-            assets.stations += own.station_value;
-        }
-        for station in self.stations.iter().filter(|one| !self.stood(one.id)) {
+        let [track, stations] = self.settled();
+        assets.track += track;
+        assets.stations += stations;
+        let since = |one: &&BuiltStation| !self.is_settled(one.id);
+        for station in self.stations.iter().filter(since) {
             let paid = self.station_paid(station.id, prices.station);
             assets.stations += paid;
             // A station with its own track or on track is among the builds; an
@@ -3037,6 +3076,7 @@ impl Session {
         self.orders.clear();
         self.orders_text.clear();
         self.network = Network::default();
+        self.kept = None;
         self.live_site = self.site.clone();
         self.stations.clear();
         self.outcome = Outcome::Pending;
@@ -3490,6 +3530,18 @@ impl Session {
             }
             SessionOrder::Deal(deal) => {
                 self.deal(deal).map_err(Refusal::Money)?;
+            }
+            SessionOrder::TakeDownTrack { ref stretches } => {
+                self.take_down(&TakeDown::Track(stretches.clone()))
+                    .map_err(Refusal::TakeDown)?;
+            }
+            SessionOrder::TakeDownStation { station } => {
+                self.take_down(&TakeDown::Station(station))
+                    .map_err(Refusal::TakeDown)?;
+            }
+            SessionOrder::TakeDownService { building } => {
+                self.take_down(&TakeDown::Service(building))
+                    .map_err(Refusal::TakeDown)?;
             }
             SessionOrder::RetireTrain { train } => {
                 self.check_retire(train).map_err(Refusal::Retire)?;
