@@ -53,13 +53,21 @@ pub struct Offer {
     pub unjudged: &'static str,
     /// The same of a sandbox, which has no money and so no worth of the player's own.
     pub in_a_sandbox: &'static str,
-    /// The medal the scripted player came to in the very game with costs that the
-    /// launcher starts (`docs/evidence/scenario-plays-v1.md`); `None` where it lost,
-    /// or did not play.
+    /// The scripted player's earlier seed-7 result (`docs/evidence/scenario-plays-v1.md`).
+    /// `None` where it lost or did not play.
     pub reached: Option<Medal>,
+    /// The best medal in a more recent sample, how often it was won, and the sample size.
+    sample: Option<(Medal, u8, u8)>,
 }
 
 impl Offer {
+    const fn sampled(self, medal: Medal, wins: u8, runs: u8) -> Self {
+        Self {
+            sample: Some((medal, wins, runs)),
+            ..self
+        }
+    }
+
     /// What the player is told of the scenario before a new game with costs. No
     /// person has played most of them.
     fn words(&self, profile: Profile) -> String {
@@ -69,6 +77,9 @@ impl Offer {
                 "" => "No test has played it with 1.06".to_string(),
                 unjudged => unjudged.to_string(),
             };
+        }
+        if let Some((medal, wins, runs)) = self.sample {
+            return format!("Best test: {} in {wins}/{runs} runs", medal.name());
         }
         let Some(medal) = self.reached else {
             return match self.unjudged {
@@ -101,13 +112,13 @@ pub const OFFERS: [Offer; 33] = [
     offer("Rhodes Unfinished", "", WON_GOLD),
     offer("Louisiana", "", WON_GOLD),
     offer("Crossing the Alps", "", WON_GOLD),
-    offer("Eastern China", "", None),
+    offer("Eastern China", "", None).sampled(Medal::Silver, 1, 6),
     offer("Ireland", "", WON_GOLD),
     offer("Argentina Opens Up", "", WON_GOLD),
     offer("Spanish Mainline", "", WON_GOLD),
-    offer("Dutchlantis", "", None),
+    offer("Dutchlantis", "", None).sampled(Medal::Silver, 1, 6),
     offer("Coast to Coast", "", WON_GOLD),
-    offer("Chicago to New York", "", WON_GOLD),
+    offer("Chicago to New York", "", WON_GOLD).sampled(Medal::Gold, 4, 6),
     offer("East Coast, USA", "", WON_GOLD),
     offer("Japan Trembles", "", None),
     offer("Pacific NW", "", None),
@@ -136,6 +147,7 @@ const fn offer(map: &'static str, unjudged: &'static str, reached: Option<Medal>
         unjudged,
         in_a_sandbox: unjudged,
         reached,
+        sample: None,
     }
 }
 
@@ -147,10 +159,8 @@ const fn asks_for_own_money(
     reached: Option<Medal>,
 ) -> Offer {
     Offer {
-        map,
-        unjudged: "",
         in_a_sandbox,
-        reached,
+        ..offer(map, "", reached)
     }
 }
 
