@@ -4,9 +4,14 @@
 
 **Codex** reads this file too. It works by the same process and rules: the project
 slot and the gates table in [`CLAUDE.md`](CLAUDE.md), and
-[`PRINCIPLES.md`](PRINCIPLES.md). Where the work stands and what is next:
-[`docs/handoff-2026-12-25.md`](docs/handoff-2026-12-25.md). The model named below is
-OpenCode's.
+[`PRINCIPLES.md`](PRINCIPLES.md). The model named below is OpenCode's. The owner
+wants it to **work without being watched**:
+
+- The queue is [`docs/codex-goal.md`](docs/codex-goal.md). Unless the owner says otherwise,
+  take its next item, merge what is finished, and go on to the one after it.
+- Do not end a turn to report progress, to ask whether to go on, or to offer
+  choices. Its *When something is in the way* says what to do instead.
+- Set-up and state: [`docs/handoff-2026-12-25.md`](docs/handoff-2026-12-25.md).
 
 # The OpenCode mode
 
