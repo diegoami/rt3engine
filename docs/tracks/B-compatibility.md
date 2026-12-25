@@ -133,3 +133,15 @@ to carry several named cargoes takes one at a loss.
   installations' hashes; the player's guide for the three roots, which says
   that 1.06 is played by 1.05's rules today.
 - **Leaves open:** what needs the rest of #454 or the rules of #455.
+
+**Done with #516 and #520:** the part of #459 without rules, and rules A and B
+of 1.06 as `community` 1.
+
+## Eighth slice: rules C and G, as `community` 2
+
+- **Issue:** [#455](https://github.com/diegoami/rt3engine/issues/455).
+- **Tests:** the rows that Track C saw in both programs
+  (`docs/evidence/event-case-v1.md`), both columns.
+- **Kept:** games without the member and games with `community` 1, one of each
+  as a fixture.
+- **Then** the place for a rule change goes to Track A.
