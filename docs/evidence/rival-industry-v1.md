@@ -97,15 +97,84 @@ A company with two joined stations and one industry in reach, unless it says oth
 - A company with $300,000 and two stations whose `+0xd29` is set and that bought nothing shows
   nothing by itself: there may have been nothing worth it.
 
-## What building it needs here
+## Design: rivals that buy industry
 
-- **An owner for an industry that is not the player's.** The books of one, its profit to the company
-  each month, and its worth among the company's assets are there for the player alone.
-- **When a company ends** its industry has no owner any more; when it is bought it goes to the buyer
-  ([rivals-v1.md](rivals-v1.md), [mergers-v1.md](mergers-v1.md)).
-- The player may no longer buy one that a rival has.
-- New games only, for both versions: a number of its own in `boot` for 1.05's rule, and E as the
-  next `community`.
+A proposal, 2026-12-25. **Nothing is built, and no code changes with this page.**
+
+### What is there already
+
+- Each company has a seat with all that the player's has, and it is swapped in while that company is worked on
+  (`change_seats`). **Industry is one of those things**, but a rival's is always `None`.
+- With a seat of its own, these work without a change: the value among the assets, the year's end, lines 3 and 17
+  of the books, the price and its events.
+- The freight knows only *owned or not* (`Works::owned`) and has **one** sum of profits (`Freight::profits`).
+- No shipped map gives a rival an industry; the only owned one is the player's own, in *Tutorial 2*. A
+  map that did would have it dropped, and counted under `unknown-industry`.
+
+### State
+
+| What | Where | Written as |
+| --- | --- | --- |
+| **Whose a building is** instead of whether: nobody, the player's company, a rival by its number | `freight::Works` | 0 and 1 as today, 2 and more for a rival: no digest of a game without the rule moves |
+| **What it earned, by owner** | `Freight::profits` | the player's sum as today, the others' only where there are any |
+| A rival's industry: what it owns and paid, its profits of the year and before | `Seat::industry`, the type that is there | the line that is there, for each company that has one |
+| **The last look** of a company, as a day of the game; none before the first | `Guest` | only where there was one |
+
+Nothing is drawn by chance, so no stream of numbers is added.
+
+### Places in the code
+
+| Place | Change |
+| --- | --- |
+| `freight/books.rs`, `works.rs`, `state.rs`, `change.rs`, `outside.rs` | the owner; profits by owner; a town does not take down what anybody owns. What events do to the output of *the company's* industry follows its owner |
+| `rivals.rs` (the rule) | `least_yield(character, dearest bond)` and `best_industry(candidates, cash, least)`, both without a session, so that every boundary of the table above is a short test |
+| `session/rivals.rs` | in `guests_turn`, after the trains and before the money: may it look, does it look, what does it buy. Profits each week, as the player's are |
+| `session/industry.rs` | the player cannot buy what a rival has: `OwnedByAnother` with its name. `IndustryView` tells the owner |
+| `session/rivals/mergers.rs` | **bought:** its industry goes to the player's company, at what it stood at. **Wound up**, by creditors or an event: nobody has it, and it can be bought |
+| `session/rivals.rs`, rules | `CompanyIndustryProfit` of a rival is no longer 0. A medal or a news event that compares companies by it can come out otherwise |
+| `rt3ctl` | the report counts each company's industry |
+
+### The version
+
+**`rivals: 4`** in `boot`, the member that has the rivals' rules by number, not a new one: 1 no lines, 2 founding,
+3 shares, 4 industry. A kept game keeps its number. **E is then `community: 5`**: the month and the wait, nothing more.
+
+**New games of vanilla change with it**, wherever a company may do business. So the frozen 1.05 baseline moves in *British
+Isles* (`games[1]`), as it did with `towns`. That is a decision of the orchestrator's, with `--begun-by` as the proof for kept
+games. How fast it moves: the first purchase can come in the first November.
+
+### What a player sees
+
+1. **The sheet of an industry** says whose it is, *Owned by the Cardiff & Newton Railway*, in place of the Buy
+   button.
+2. **The news** tells a purchase: who, what, where and for how much. The original tells it too (message 17, `0x004554e0`).
+3. **The list of companies** shows how many industries each has, if there is room.
+4. After a merger they are in the player's list; after a company's end they can be bought again.
+
+### Steps, each a pull request
+
+1. **The owner.** Freight, books and view know whose a building is. No game plays otherwise: the baseline and every
+   kept game must be equal, to the byte.
+2. **The rule, whole**, as `rivals: 4`: the look, the choice, the profits, mergers, the end of a company and the refusal to
+   the player. In one piece, since a released number must not change its meaning. With the frozen baseline.
+3. **What the player sees.**
+4. **E**, as `community: 5`, with its own fixture.
+5. **What it does to the medals:** the test player on every scenario again, before and after step 2, as `scenario-plays-*` do.
+
+Step 1 can go in at any time. Step 2 needs the place for a rule change, and should not wait for step 5 to be written but be
+judged by it before a release.
+
+### Open, for a decision or a run
+
+- **May step 2 go in before Track C has seen a purchase?** The rule is static. I would build it and hold it until *East
+  Coast, USA* has shown `+0xd29` and one purchase: a wrong choice would be in a released number.
+- **What happens to an owned industry in a town that shrinks** and **whether a rival ever upgrades or sells one** was not
+  read. The functions read here do neither. Proposed: neither, declared, until it is read.
+- **An event that destroys or takes a company's buildings** (`Belongings::Buildings`) reaches stations and services today. Whether the
+  original counts industry among them is not read. Proposed: no, declared.
+- **The mean of the earnings** takes this year as it stands. In November that is most of a year, so the slip hardly shows in
+  1.05; in 1.06, with a look in every month, it does: in January it weighs a year of nothing five times. It is the original's,
+  and is to be kept.
 
 ## Corrections to what was written
 
