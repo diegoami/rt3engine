@@ -101,10 +101,14 @@ A new *British Isles* of the engine is **another start**: its towns are drawn an
 | Player's cash, original | −10,000 | −9,220 | −8,184 |
 | engine | −10,000 | −9,220 | −8,184 |
 | Companies, trains, stations: original | 3, 0, 0 | 3, 0, 0 | 3, 0, 0 |
-| engine | 1, 0, 0 | 2, 2, 2 | 2, 2, 2 |
+| engine | 1, 0, 0 | 1, 0, 0 | 1, 0, 0 |
 
-One thing in it is worth a look in [#443](https://github.com/diegoami/rt3engine/issues/443): with every seed a rival has founded a company, with two stations and two trains, by 1 February. In none of the
-original's three runs had anyone by 1 March. Those runs began from a save and not from a new game, so this is a lead and no mismatch.
+Before [#523](https://github.com/diegoami/rt3engine/issues/523), a rival founded a company
+with two stations and two trains by 1 February under all three seeds. In the repeated new-game
+comparison, the chairman keeps his wait and the train and station counts agree at both month
+ends. The engine's company count still omits the two wound-up companies, which the original
+counts. The 1 March building count for seed 8 moved from 528 to 527. The same-save comparison
+and its row outcomes reproduce the previous record.
 
 ## What this says and does not
 
