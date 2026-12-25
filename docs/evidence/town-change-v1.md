@@ -55,6 +55,37 @@ before it opens (`0x00437b20`), and its years end there too. **That was seen aft
 **What this is worth.** Ten buildings are few. The checks of **came** and **went** could have failed on each of them, and would have for a building of another town's list, a
 style that is not the town's, or one a company owns. **gone** and **new** are weak: they would have passed for rates half or twice as large. How often each class comes is not tested at all.
 
+## Declared before the long runs were read
+
+2026-12-25. Track C runs the original for longer, left alone: seven years from `RT3_CONTROL_SAVE_105`, five at speed 3 and two at speed 1, with a save at each of 12 month's
+beginnings, and if time allows a 13th, two years from `RT3_TRACK_SAVE`, and one long run. Known when this was written: that these runs were under way, how many and from which
+save. Not known: anything of what they hold. Track C declared figures of its own (`fe52778` on its branch); they were not read either.
+
+What comes and goes is found by comparing each save with the one before it. A building that comes and goes within a month is not seen.
+
+**The reading, held against the original**
+
+| Rule | Says | Refuted by |
+| --- | --- | --- |
+| **came**, **went**, **record** | as above, with the year of the save | one building |
+| **clear** | in the runs with track, the middle of no building that came is within a terrain cell (92 units) of a point of the track | one that is |
+| **gone, by class** | the number that went, over all runs of the quiet save together, for each of industry, municipal and houses, lies in the middle 99 % of a Poisson number whose mean is the sum of what the rules give for each month from the save before it | one class outside |
+| **new, by class** | the same for the number that came, above alone: not over the 99.5 % point | one class over |
+| **size** | no town's size changes but as a year begins. Then no town or region without an industry has shrunk, and none has changed by more than the limits: +7 % and −4.9 % for a town, +5 % and −3.5 % for a region | one that did |
+| **density** | the scenario's density changes as a year begins and at no other time, and then to itself × (1 + the rate of the decade since the first year), within 1 part in 100,000 | one save |
+
+**The engine, held against the original**
+
+The engine's step starts from the buildings, the towns' sizes and the density of the quiet runs' own `start` save and runs as many months, with 400 seeds. For each of the three classes, and for
+those that come and those that go, the original's number over all of its quiet runs is held against the engine's: 10,000 times as many seeds as there are runs are drawn and added up.
+**The engine is refuted in a class and direction if the original's number is outside the middle 99 % of those sums.** Six comparisons at 99 % each: with an engine that is right, one or more fails by
+chance in some 6 % of cases. A failure is not explained away by that. It is looked into, and if a rate is wrong the rate is changed, not this rule.
+
+The runs at speed 1 are added to the others. If the two of them together lie outside what the engine gives for two runs, by the same rule, that is said on its own.
+
+**What these can tell.** The rules give some 28 that go and at most 85 that come in seven runs of a year. Over all classes a rate that is half or double of the true one would be seen. For municipal buildings
+that go, some 2 or 3, it would not.
+
 ## The month (static)
 
 ### When
