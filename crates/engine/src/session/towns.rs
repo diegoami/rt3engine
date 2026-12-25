@@ -17,10 +17,10 @@ impl Session {
     /// input: in a game with the map's freight, before any order, or `None`.
     pub fn with_towns_of(mut self, version: u32) -> Option<Session> {
         self.start?;
-        if version != TOWNS_VERSION || !self.orders.is_empty() || self.tick != 0 {
+        if !(1..=TOWNS_VERSION).contains(&version) || !self.orders.is_empty() || self.tick != 0 {
             return None;
         }
-        if !self.carriage.as_mut()?.let_towns_change() {
+        if !self.carriage.as_mut()?.let_towns_change(version) {
             return None;
         }
         self.boot_digest.take();
@@ -30,7 +30,7 @@ impl Session {
     /// Whether towns gain and lose buildings in this game.
     pub fn towns_change(&self) -> bool {
         let carriage = self.carriage.as_ref();
-        carriage.is_some_and(|carriage| carriage.towns_change())
+        carriage.is_some_and(|carriage| carriage.towns_version().is_some())
     }
 
     /// The year that begins is the date's now.
@@ -40,7 +40,8 @@ impl Session {
         };
         if let Some(carriage) = &self.carriage {
             let years = date.year as i32 - start.year as i32;
-            carriage.freight(self.tick).towns_year(years);
+            let paid = self.prices.is_some();
+            carriage.freight(self.tick).towns_year(years, paid);
         }
     }
 

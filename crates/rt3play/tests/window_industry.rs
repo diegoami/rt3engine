@@ -99,6 +99,7 @@ fn wants_nothing(seed: u64) -> Plan {
         sizes: vec![100.0],
         growth: [0.0; 5],
         slow: false,
+        moneyless: false,
         fixed: 0,
         seed,
     }

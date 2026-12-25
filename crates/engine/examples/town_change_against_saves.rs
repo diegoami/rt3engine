@@ -424,7 +424,7 @@ fn play(start: &Save, seed: u64, months: usize) -> Vec<[[usize; 2]; 3]> {
         freight.advance_month();
     }
     freight.plan_towns(plan);
-    assert!(freight.let_towns_change());
+    assert!(freight.let_towns_change(1));
     let record = |building: usize| start.order.get(building).map(|id| &start.buildings[id]);
     let by_company = |building| record(building).is_some_and(|one| one.by_company != 0);
     let owned = |building| record(building).is_some_and(|one| one.owner != 0 || one.in_editor);
@@ -436,7 +436,7 @@ fn play(start: &Save, seed: u64, months: usize) -> Vec<[[usize; 2]; 3]> {
         month += 1;
         if month > 12 {
             (year, month) = (year + 1, 1);
-            freight.towns_year((year - start.first) as i32);
+            freight.towns_year((year - start.first) as i32, true);
         }
         let changed = freight.change_towns(&Wider {
             by_company: &by_company,

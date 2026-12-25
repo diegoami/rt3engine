@@ -25,6 +25,8 @@ use crate::world::WorldError;
 const SCENARIO: usize = 974;
 const GROWTH_AT: usize = 0xbe6;
 const SLOW_DATE_AT: usize = 0x4aeb;
+/// The scenario disables money.
+const MONEYLESS_AT: usize = 0x4aef;
 
 /// A named place, in terrain cells.
 #[derive(Debug, Clone, PartialEq)]
@@ -46,6 +48,8 @@ pub struct Loaded {
     /// ([`Plan`]).
     pub growth: [f32; 5],
     pub slow: bool,
+    /// Whether it has no money.
+    pub moneyless: bool,
     pub towns: Vec<Site>,
     /// What each kind of building is to passengers, mail and troops.
     pub draws: Vec<Draw>,
@@ -92,6 +96,7 @@ impl Loaded {
             sizes: towns.map(|town| town.size).collect(),
             growth: self.growth,
             slow: self.slow,
+            moneyless: self.moneyless,
             fixed: 0,
             seed: 0,
         }
@@ -356,6 +361,7 @@ fn read(
     Ok(Loaded {
         growth,
         slow: word(SLOW_DATE_AT).is_some_and(|word| word != 0),
+        moneyless: word(MONEYLESS_AT).is_some_and(|word| word != 0),
         settlement: Settlement {
             towns,
             owners,

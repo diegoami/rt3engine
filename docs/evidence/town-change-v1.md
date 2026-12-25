@@ -376,7 +376,10 @@ Read on 2026-12-25 in `0x004abf00`, the one place in a game that adds to the fou
 - **The town** is the one the station's building belongs to (`+0x26e`), a town or a region; the first of all where it has none.
 
 **Declared before any save was asked:** the scenario adds the same loads and dollars up for the year (`+0xbce`, `+0xbd6`). So in a save, over all towns and regions, each sum of loads must be the scenario's loads and each sum of dollars its dollars, to one in a thousand for single precision. The side *taken from* may fall short by what
-was paid to a train without a stop before. **A sum over the scenario's, or an arrival side that falls short, refutes the reading.** `town_turn_against_saves` asks it of every month as *counted to* and *counted from*. None of the saves at hand here has a load that was paid for, so it was tried on nothing yet; the two runs with a train can answer it.
+was paid to a train without a stop before. **A sum over the scenario's, or an arrival side that falls short, refutes the reading.** `town_turn_against_saves` asks it of every month as *counted to* and *counted from*.
+
+**What came of it,** 2026-12-25, by Track C with the tool unchanged at `cf45753`: tried 22 times each, refuted never. The three sums of loads are one number in every save, digit for digit, and so are those of dollars. Twenty of the saves have deliveries to *Bath* from *Bath* alone, up to three a run. In the other two, of
+[cargo-trip-v1.md](cargo-trip-v1.md), a load of clothing went from *Bath* to *Gloucester*. Which town got which is not in the tool's output, only that the whole was counted at both ends. Loads carried on from a stop on the way, and pay shared with the owners of others' track, were not tried.
 
 ## Design of the sizes
 

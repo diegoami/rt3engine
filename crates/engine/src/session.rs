@@ -4221,9 +4221,9 @@ impl Session {
             }
             if let Some(carriage) = &self.carriage {
                 writeln!(out, "{}", carriage.boot_line()).unwrap();
-                if self.towns_change() {
+                if let Some(version) = carriage.towns_version() {
                     // The plan follows from the map and the seed, as the freight does.
-                    writeln!(out, "towns {}", crate::freight::TOWNS_VERSION).unwrap();
+                    writeln!(out, "towns {version}").unwrap();
                 }
                 if let Some(version) = carriage.community() {
                     writeln!(out, "community {version}").unwrap();
