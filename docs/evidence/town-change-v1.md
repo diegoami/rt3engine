@@ -1,9 +1,21 @@
 # How towns gain and lose buildings in the original (v1)
 
-2026-12-25 · [#494](https://github.com/diegoami/rt3engine/issues/494), step 1. Nothing in the engine was changed. 1.05 alone.
+2026-12-24 · [#494](https://github.com/diegoami/rt3engine/issues/494), step 1. Nothing in the engine was changed. 1.05 alone.
 
 **Claim levels.** *Static*: read in the original program (`RT3.exe` `accb099b…`), by address, image base `0x00400000`. *Observed*: found in saves
 that the original wrote as it ran. Every statement below is static unless it says otherwise.
+
+## In short
+
+- As each month begins, every town and every region looks at three classes of building in turn: **industry, municipal, houses**. For each it works out how many
+  it **wants** and how many it **has**, both counted by the size of the building, takes some down and puts some up.
+- **It is slow.** A month closes a hundred-and-eighth of what is lacking, and besides replaces 0.7 % of a town a year. *British Isles*, with 68 towns and regions
+  and some 530 buildings, comes to 0.3 that go and at most 1.0 that come in a month.
+- **What a town wants grows by itself:** the scenario has a rate for each decade, 1.5 % a year in most maps and up to 6 %, and as a year ends a town's own size
+  changes by up to 7 % with what its industry earned and what trains brought and took.
+- **Which industry goes** hangs on its last three years: one that loses money is the likelier to go. What a company owns never goes.
+- Six month's beginnings of the original were held against this. **Every building that came or went was allowed by the rules, and their number fits.** One declared rule was refuted, and the
+  reading was wrong there: the three years before a game opens raise the want too.
 
 ## Declared before the saves were compared
 
@@ -23,3 +35,140 @@ out from the save **before** the boundary.
 | **size** | no town's size and not the scenario's density change over the two months | a change |
 | **density** | in every save at hand that is years into its game, the density now is the map's at its start, times 1 + the growth of its decade once for each new year | one that is off by more than single precision leaves |
 
+## What came of them
+
+`town_change_against_saves` over the three runs:
+
+| Rule | Tried | Found |
+| --- | --- | --- |
+| **came** | 9 buildings | none refuted: a church, a shop, a brewery, a dairy farm in a region, five houses |
+| **went** | 1 | not refuted: a house built in 1826 |
+| **record** | 9 | none refuted |
+| **gone** | 1, where the rules give 2.02 | not refuted; as few or fewer in 40 % of cases |
+| **new** | 9, where the rules give 6.08 at the most | not refuted; as many or more in 16 % |
+| **size** | 6 boundaries, 68 towns and regions | no change |
+| **density** | 7 different saves of 1.05, of *British Isles* and *Go West!*, all in their first year | **refuted in every one** |
+
+**density** as declared says the map's 0.9 and 1; the saves hold 0.93833 and 1.04568. That is 0.9 × 1.014³ and 1.015³, the maps' own rates for three years: the game runs three years alone
+before it opens (`0x00437b20`), and its years end there too. **That was seen after the refutation and is no rule that these saves tested.** None at hand is years into its game, so the growth *in* a game is static alone.
+
+**What this is worth.** Ten buildings are few. The checks of **came** and **went** could have failed on each of them, and would have for a building of another town's list, a
+style that is not the town's, or one a company owns. **gone** and **new** are weak: they would have passed for rates half or twice as large. How often each class comes is not tested at all.
+
+## The month (static)
+
+### When
+
+`0x0040a590` works off a month. After the date has moved, the month's charges and the events of its beginning, it calls `0x00421c20` with a twelfth of a year (`0x0040a7f8`). That
+goes through the towns and regions in the order of their list and calls `0x004235c0` for each. It does nothing
+
+- while the game runs alone before it opens (scenario `+0x46c38`): the buildings of the opening are drawn once, three years before it, and stay;
+- in the editor (`[0x006cec74] + 0x68`);
+- where the scenario has *Use Slow Date* (`+0x4aeb`, `RT3.lng` 2562). Two of 41 shipped maps have it: *Greenland Growing* and *War Effort*;
+- for a region without a cell of land.
+
+### How much a town wants
+
+`0x004234e0`. `size` is the town's (`+0x25e`), `d` the scenario's density **now** (`+0xbde`, not the map's `+0xbe2`), `E` the factor of the economic state, all as
+in [freight-model-v1.md](freight-model-v1.md#where-the-buildings-come-from), which has the tables. The opening and the month use the one function.
+
+It has what `0x00422900` counts: the sizes of the buildings of its class in its chain, **but none that a company built** (`+0x29e`). One that a company bought counts.
+
+### How many go, and how many come
+
+`W` wanted, `H` had, `m` = 1/12:
+
+| | |
+| --- | --- |
+| goes, on average | `H × (m / 9 × over + m × 0.007)`, with `over` = `1 − W / H` where it has too many, else 0 |
+| comes, on average | `m / 9 × (W − H)` where it lacks, × 0.65; and `W × m × 0.007` |
+| within 2.1 of what it wants | `over` × 0.2. The 0.65 holds here alone; above 2.5 it would be 0.5 and above 4 0.2, which no month reaches so near |
+
+The whole part is certain and the rest is a chance: a draw of 0 to 30,000 for those that go, of 0 to 10,000 for those that come. First go those that go, and `H` is less by their sizes. Then come the others, and
+each takes its own size off the number that is to come, and at least 1, also where no place was found for it.
+
+At the opening the same function is called with a whole year and a flag, and then takes and gives all at once (`m / 9` is 1, no share for renewal).
+
+**A town without an industry that can be built now** passes over that class: none comes and none goes.
+
+### Which one goes
+
+`0x00422be0` gives each building of the class a number, and the highest goes. **Left out are those a company owns (`+0x276`) and those that were put there in the editor (`+0x390`).**
+
+| | Its number |
+| --- | --- |
+| a house, a municipal building | 1 to 1,000, drawn |
+| an industry in its first two years | 1 to 20, drawn |
+| an industry since | `(1.01 − margin) × ` 300 to 1,000, drawn; under 1 it is 1 to 5, drawn. `margin` is what it earned over what it took in, the last three years weighed 4, 3, 2 (the last first), and at least −3 |
+| an industry none of whose recipes makes a cargo | with a chance of one in the number of the town's industries and one more, nearly the highest number there is; else 1 to 4, drawn |
+
+The number of a recipe-less one is drawn after the other, whose draw is thrown away.
+
+### Which one comes
+
+- **An industry** is drawn from the town's own list, each as likely, and then kept with its own chance if more than one can be built (`0x0041fac0`).
+- **A municipal one** by its weight for the town's size (`0x00412ca0`). **A house** is a house.
+- It is drawn again, up to 250 times, if its first year has not come, the scenario does not have it, the town has the most of it, or, in the first 50 draws of an industry and 4 of a municipal one, the town has one of it at all.
+  A region asks neither of the last two.
+- The first of its type in the game is told in the news (`0x00423c43`), but for ports and warehouses.
+
+### Where
+
+`0x00422ee0`: ten draws of a look (fifteen at the opening) of the town's style and near the size that fits the town; for each, 35 draws of a place (350 for a port, 700 at the opening), nearer to the middle at first. The place must
+be the town's own cell (`0x0044a800`), and `0x004197e0` must allow it: inside the map, not over another building's own ground, dry, and **no track in the cells it covers or one cell around them** (`0x00494240`). In the month a **tunnel** under it is
+no hindrance; for a company it is. One more table by cells (`0x0062b300`) also refuses, and what it holds was not found.
+
+### What a building is as it comes, and what goes with it
+
+- **It comes** with empty books, the year, no owner, and the capacities of its type (`0x0040f6d0`). It is first in its town's chain (observed, 9 of 9) and joins the stations that reach it (`0x0040db30`). Nothing is put in the cell.
+- **It goes** out of its town's chain and the stations' lists (`0x00413550`, `0x0040e080`). **It holds no goods:** what it made lies in the cell, which nothing here touches, and it stays there.
+- **Nothing is special about a town's last house.** The town then lacks all it wants, and houses come at the ordinary rate.
+
+## The year (static)
+
+As a year ends, `0x0040a160` calls `0x00422320` and then raises the density.
+
+**The density** (`0x0040a350`): × `1 + rate`, with the rate of the decade since the game's first year, the fifth for all later ones (`+0xbe6`, five of them). In the 41 shipped maps of version 9701:
+
+| Rates, % a year | Maps |
+| --- | --- |
+| 1.5, 1.5, 1.5, 1.5, 0.5 | 29 |
+| 1.4, 1.4, 1.4, 1.4, 0.4 | *British Isles* |
+| 3, 2.5, 2, 2, 0.5 | *Germantown*, *Mississippi Valley* |
+| 5, 2.6, 1.8, 1.1, 0.9 | *Tex-Mex*, *Texas Tea* |
+| 6, 3, 2.5, 1.5, 0 | *Louisiana* |
+| others | *Dutchlantis*, *Eastern Canada*, *Italy*, *New Beginnings*, *Pacific NW*, *Southern Pacific* |
+
+**A town's size** (`0x00422320`), but in the three years alone and where the scenario has *Completely Disable Money-Related Things* (`+0x4aef`, 2563). Towns are held against towns and regions against regions:
+
+1. `A` and `P` are what its industries took in and earned in the year (only those with a recipe that makes a cargo), `T` = `3.5 × (6,000 × loads + 0.5 × dollars)` of what trains took from it and brought to it.
+2. `r` = `(k × T + P) / (T + A)`, at least −1, with `k` the same margin of all of them together, `P / A + 0.5`, at least 0.7.
+3. Its growth is `2.5 × (r − r of all)`, held between −0.7 and 1, × 7 % for a town and 5 % for a region.
+4. A town over 100 grows by 0.3 of that and 0.7 of it over its size in hundreds; one under 100 shrinks by 0.3 and 0.7 × its size in hundreds.
+5. Without an industry it does not shrink; with one alone it is × 0.7 if it grows and × 0.5 if it shrinks.
+
+So a town's size moves by its share of the business and not by business as such: half of the towns, roughly, get smaller.
+
+## What the engine has of it
+
+The engine draws the opening by the same numbers and draws ([freight-model-v1.md](freight-model-v1.md#where-the-buildings-come-from)), and `Freight::build` puts up a building in a running game. It has no way to take one down, no step in the month,
+no growth of the density, and no year's change of a town's size. It opens a game with the map's density where the original has three years more.
+
+## Not known
+
+- **How often each class comes and goes over a year.** Six month's beginnings do not say. It needs longer runs of the original.
+- Whether a year's end does as read: the density in a game, and the towns' sizes. The same runs would show it.
+- What the table at `0x0062b300` refuses, and how often no place is found.
+- Two settings of the program beside the scenario (`[0x006cec74] + 0x168`, which makes a month close all of what is lacking, and `+0x90`, which stops the step). Neither was named.
+- A game over a network takes the step otherwise (`0x00434050`); that was left out.
+
+## Repeat
+
+```sh
+. .cache/env.sh
+cargo run --release -p engine --example town_change_against_saves -- "$RT3_HOME" "$RT3_BASELINE_RUNS"/{a,b,c}/vanilla-105/saves \
+    --density "$RT3_CONTROL_SAVE_105" ".cache/saves/Central west Pacific 1.gmc"      # reads saves alone; the density is refuted
+sh tools/ghidra/headless.sh Decomp.java 0x004235c0 0x00422be0 0x00422ee0 0x00422320 0x0040a160
+```
+
+The saves are private. The decompiler leaves out what is passed in registers, the ends of the draws among it; those were read in the instructions.
