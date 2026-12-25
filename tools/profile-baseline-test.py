@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import stat
 import sys
 import tempfile
@@ -23,7 +24,7 @@ import hashlib, json, os, sys
 a = sys.argv[1:]
 fault = open(os.path.join(os.path.dirname(sys.argv[0]), "fault")).read()
 if any(k.startswith("RT3_") and k != "RT3_HOME" for k in os.environ): sys.exit("an RT3_ variable leaked")
-def digest(s): return hashlib.sha256(json.dumps([s["tick"], s["orders"]]).encode()).hexdigest()
+def digest(s): return hashlib.sha256(json.dumps([s["tick"], s["orders"]] + s["boot"].get("rules", [])).encode()).hexdigest()
 def opt(name): return a[a.index(name) + 1]
 if a[:2] == ["typed", "list"]: print(json.dumps({"cargo_types": {"files": 40 if fault == "count" else 41}}))
 elif a[:2] == ["map", "list"]: print(json.dumps({"maps": [{"version": 9701, "status": "current"}], "total": {"maps": 1}}))
@@ -34,7 +35,8 @@ elif a[:2] in (["sim", "run"], ["sim", "freight"]): print("{}")
 elif a[:2] == ["sim", "session"]:
     path = opt("--checkpoint"); verb = a[2]
     if verb == "init":
-        s = {"tick": 0, "orders": 0, "format": "f", "version": 1, "session_version": 5, "boot": {}}
+        s = {"tick": 0, "orders": 0, "format": "f", "version": 1, "session_version": 5,
+             "boot": {"rules": [2]} if fault == "new-rules" else {}}
         open(opt("--log"), "w").close()
     else: s = json.load(open(path))
     if verb in ("order", "route"): s["orders"] += 1
@@ -60,7 +62,7 @@ class Baseline(unittest.TestCase):
         # The kept v0.11.0 game, as the stub would have kept it.
         legacy = os.path.join(self.dir, "legacy")
         os.makedirs(legacy)
-        kept = {"tick": 60, "orders": 5}
+        kept = {"tick": 60, "orders": 5, "boot": {}}
         kept["state_sha256"] = baseline.sha256(json.dumps([60, 5]).encode())
         with open(os.path.join(legacy, "session.json"), "w") as f:
             json.dump(kept, f)
@@ -107,6 +109,25 @@ class Baseline(unittest.TestCase):
                 code, _, err = self.main("--out", self.report)
                 self.assertEqual(code, 2)
                 self.assertIn(words, err)
+
+    def test_games_an_older_program_began_go_on_by_their_own_rules(self):
+        self.main("--out", self.report)
+        older = os.path.join(self.dir, "older")
+        os.makedirs(older)
+        older = shutil.copy(self.stub, older)
+        with open(os.path.join(os.path.dirname(older), "fault"), "w"):
+            pass
+        self.fault("new-rules")
+        code, _, err = self.main("--check", self.report)
+        self.assertEqual(code, 1)
+        self.assertIn("games[0]", err)
+        self.assertNotIn("legacy", err)
+        code, out, _ = self.main("--begun-by", older, "--check", self.report)
+        self.assertEqual(code, 0)
+        self.assertIn(f"holds for games begun by {older}", out)
+        # Only their beginning is the older program's.
+        self.fault("steps")
+        self.assertEqual(self.main("--begun-by", older, "--check", self.report)[0], 2)
 
     def test_no_installation_is_a_skip_that_says_so(self):
         out = io.StringIO()

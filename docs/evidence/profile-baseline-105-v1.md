@@ -63,7 +63,7 @@ Why each of the nine: the state of such a game says how dense the map is and whe
 - **The other cases** did not move: `--check` against the file as it was named `games[1]` and nothing else. *Go West!* has no freight and gets no such towns.
 - **Games kept before** have their old digests:
   - **The frozen game itself.** The whole report was made again with `sim session init` run by the program of `main` (`c16ef92`), so that the games are those it kept, and every other command by this change's.
-    It is the frozen file, byte for byte. That was one run of a script that is not kept.
+    It is the frozen file, byte for byte. Since then the tool does it: `tools/profile-baseline.py --begun-by <main's rt3ctl> --check <main's report>`. The next change of rules needs the same proof.
   - **Every older set of versions**, back to a game without freight and *Go West!*: the tests of `playthrough_eastern_canada` that set `boot` back drop `towns` with the rest, and none of their digests was touched. New is
     `a_game_made_before_towns_changed_keeps_its_buildings_and_its_digests`: *East Coast, USA*, *Britain* and *Pacific NW*, with the digests that `main`'s own program gave.
   - **The game kept by v0.11.0** is the `legacy` case of this report and did not move.
