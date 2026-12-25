@@ -36,7 +36,7 @@ cargo test -p rt3ctl --test session_identity    # by hand in CI; the real roots 
   only the profile tells the two apart. The log's own digest covers its header.
 - **`--profile` names one** since
   [#457](https://github.com/diegoami/rt3engine/issues/457)
-  ([profile-option-v1.md](profile-option-v1.md)). **#456's first line is not
+  ([profile-commands-v1.md](profile-commands-v1.md)). **#456's first line is not
   complete:** a new game of a run that names none is of version 1.
 - **1.06's rules, when they come,** are to be numbers of their own in `boot`, as
   `freight` and `pull` are, absent in every game made before them.

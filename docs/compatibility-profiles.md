@@ -140,7 +140,7 @@ Required folders: `Data/CargoTypes`, `Data/BuildingTypes`,
 ## Which commands take `--profile`
 
 `rt3ctl` takes the option anywhere in the line, once.
-[profile-option-v1.md](evidence/profile-option-v1.md) has the tests.
+[profile-commands-v1.md](evidence/profile-commands-v1.md) has the tests.
 
 | Commands | With a profile named | With none |
 | --- | --- | --- |
