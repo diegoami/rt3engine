@@ -176,8 +176,7 @@ In all seven the chairman's wait stands at 62 days until 1 March, and from 1 Apr
 
 1. **Its first company, on the sixth day, is a fault.** The map winds up two companies as the game begins, and the engine lets the chairman of a wound-up one found another at once: it sets his wait to nothing. He should keep it.
 2. **Its second, in September, is another.** Its chairman sits in an optional seat and should not be there. The engine takes everybody the map has in use, with the cash of their records.
-3. **Open: why the original finds no line** where the engine finds *Cardiff* to *Newton* and *Dublin* to *Wexford*. With both faults mended the engine's one chairman would still found a company after his wait. The program lays a trial line from the edge of one town to the other
-   (`0x00404c60`, `0x00402cb0`, `0x004a01a0`), and that was not read to its end.
+3. **Open: why the original finds no line** where the engine finds *Cardiff* to *Newton* and *Dublin* to *Wexford*. With both faults mended the engine's one chairman would still found a company after his wait. Two reasons were declared and refuted: the towns' sums and the place of the station, both below.
 
 `crates/rt3ctl/tests/rivals_start.rs` has a test for each of the two faults. Both fail and are left out of the ordinary run until [#523](https://github.com/diegoami/rt3engine/issues/523). The engine also does not know the map's word that lifts the rights. None of this touches *Germantown*, whose four seats are not optional and which has no territories: whether 104 trains or 65 are right there is as open as before.
 
@@ -226,6 +225,14 @@ much. **It was run on no save before this was committed.** What was known: that 
 
 1. **In the control save of *British Isles* a look finds a free pair in under 1 of 10 cases.** That is the start the seven years come from. If it finds one in over half, the places are not why no line is found. Between the two nothing is said.
 2. Of Track C's five new games: one whose own start has no pair that is free at both ends founds no company in its first year. **One that does refutes this.** A game with free pairs says nothing by founding none, as the way between was not tried.
+
+**What came of it, the same day: the places are not the reason.** In the control save of 1.05 a look finds a free pair in 10,000 of 10,000 cases, where under 1,000 was declared and over 5,000 refutes. 7 of the 13 pairs are free at both ends, and 129 of all 176 places. Two other saves of a start give 7,234 and 7,722. What bars a place
+is water (36) and height (10), and only twice a building.
+
+**So why the original finds no line is still open.** Looked at afterwards, which tests nothing: *Dublin* to *Dundalk* is 23 cells of dry land between the ends of the two towns' tracks, with no slope over 15 % along four cells, and both places are free. *Dublin* to *Wexford* is 47 dry cells. A reason that holds for these is hardly one of
+the ground. How the program lays the pieces of a trial line (`0x0049d380`) was read in part: a founder's rights are not asked for along it.
+
+It was not seen yet that the original founds a company in the first year of any map. **The next thing to ask is that:** a quiet year of *Germantown*, which has four chairmen and no territories. If none founds there either, the reason is general and not in this map.
 
 #### What it can tell
 
