@@ -3,6 +3,34 @@
 For [#455](https://github.com/diegoami/rt3engine/issues/455): the third of the runs that [rules-106-v1.md](rules-106-v1.md) asks for, on its rules
 **F** (a car that names a cargo takes it at any price in 1.06) and **B** (1.06 books a loss as it is).
 
+## Result
+
+2026-12-25. Four runs, none failed or made again, both installations unchanged after each. Figures: [named-car-105-106-v1.json](named-car-105-106-v1.json). **Both rules hold, twice in each program.**
+
+| | 1.05, `105-1` and `105-2` | 1.06, `106-1` | `106-2` |
+|---|---|---|---|
+| Clothing, told by name, at Gloucester | left there: the train goes back empty | one load taken | one load taken |
+| Price here and at Bath | | $186,832 and $182,768 | the same |
+| The car's value | | **−$6,073.34** | the same |
+| At Bath, freight revenue | | **−$5,953.23** by 17 March 00:00 | **−$5,951.28** by 18 March 00:02 |
+| By the rule, value × part kept | | −5,953.225 | −5,951.276 |
+| Cash | | −5,953.25 | −5,951.25 |
+
+- **F.** The same orders to the same train, from one save: 1.06 takes a named cargo that loses $4,064 a load, 1.05 does not.
+- **B.** The loss is kept in the car, falls with the days as a gain does, and is taken from the company's money as it is. (Cash moves in steps of the record's own; the two differ by 2 cents and the revenue is the exact one.)
+- The price that follows from the value, $182,768.0, is a step of $16 and is the price that Bath had on those days in the trips of [cargo-trip-v1.md](cargo-trip-v1.md). There 1.05 wrote the save.
+
+What a car that names no cargo does under 1.06 was not played, as declared.
+
+## Do it again
+
+```sh
+python3 tools/named-car.py author TRIP/a/a-bought.gms car.gms
+python3 tools/named-car.py stage > car.txt
+python3 tools/oracle/play_stage.py vanilla-105 car.gms car.txt 105-1        # community-106-full for 106-1
+python3 tools/named-car.py read RUNS/105-1 RUNS/105-2 RUNS/106-1 RUNS/106-2 --check docs/evidence/named-car-105-106-v1.json
+```
+
 ## Declared before the runs
 
 **The save.** Run `a` of [cargo-trip-v1.md](cargo-trip-v1.md) at its save `bought`: 1.05, version 9701, *British Isles*, 1 January 1829, one train at Bath with a load of clothing for Gloucester. `tools/named-car.py author`

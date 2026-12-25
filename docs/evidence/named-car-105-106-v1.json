@@ -1,0 +1,67 @@
+{
+ "schema": "named-car/v1",
+ "runs": {
+  "105-1": {
+   "first_load_in": "1829-02-06 18:01",
+   "loaded_back": null,
+   "taken": false,
+   "loss": "not-seen",
+   "price": "not-seen",
+   "paid": "not-seen",
+   "choice": "holds"
+  },
+  "105-2": {
+   "first_load_in": "1829-02-06 18:06",
+   "loaded_back": null,
+   "taken": false,
+   "loss": "not-seen",
+   "price": "not-seen",
+   "paid": "not-seen",
+   "choice": "holds"
+  },
+  "106-1": {
+   "first_load_in": "1829-02-06 18:02",
+   "loaded_back": "1829-02-11 06:08",
+   "taken": true,
+   "loss": "holds",
+   "price": "holds",
+   "paid": "holds",
+   "choice": "holds",
+   "car": {
+    "cargo": 8,
+    "loads": 1.0,
+    "value": -6073.3433,
+    "kept": 1.0,
+    "cost": 186832.0
+   },
+   "price_here": 186832.0,
+   "price_there": 182768.0,
+   "came_back": "1829-03-17 00:00",
+   "got": -5953.225,
+   "cash": -5953.25,
+   "figured": [-5953.225, -5949.327]
+  },
+  "106-2": {
+   "first_load_in": "1829-02-06 18:07",
+   "loaded_back": "1829-02-11 18:05",
+   "taken": true,
+   "loss": "holds",
+   "price": "holds",
+   "paid": "holds",
+   "choice": "holds",
+   "car": {
+    "cargo": 8,
+    "loads": 1.0,
+    "value": -6073.3433,
+    "kept": 1.0,
+    "cost": 186832.0
+   },
+   "price_here": 186832.0,
+   "price_there": 182768.0,
+   "came_back": "1829-03-18 00:02",
+   "got": -5951.276,
+   "cash": -5951.25,
+   "figured": [-5951.276, -5947.38]
+  }
+ }
+}
