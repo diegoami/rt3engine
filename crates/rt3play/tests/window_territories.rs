@@ -277,6 +277,7 @@ fn texas_tea_sells_the_rights_in_mexico() {
             months: 600,
             seed: 7,
             costs: true,
+            computer_players: 0,
         },
     });
     let mut window = Installed::resume(&dir, WIDTH, HEIGHT).expect("the installation");

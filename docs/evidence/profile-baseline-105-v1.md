@@ -26,7 +26,7 @@ says that this is no pass. The tool's own tests run in
 | | |
 | --- | --- |
 | Engine | `main` at `ec48b70`, no Rust file changed since; release build, rustc 1.98.1 |
-| Changed since | the *British Isles* game, by [#433](https://github.com/diegoami/rt3engine/issues/433) and [#494](https://github.com/diegoami/rt3engine/issues/494); see *What moved* |
+| Changed since | the *British Isles* game, by [#433](https://github.com/diegoami/rt3engine/issues/433), [#494](https://github.com/diegoami/rt3engine/issues/494) and [#523](https://github.com/diegoami/rt3engine/issues/523); see *What moved* |
 | Installation | the vanilla root, `RT3.exe` `accb099b…` |
 | Formats | checkpoint 1, session 5, log 1, order state 1 |
 | Profile | none named: the unqualified run is what is frozen |
@@ -40,7 +40,7 @@ says that this is no pass. The tool's own tests run in
 | Catalogue | 41 cargoes, 190 building types, 67 behaviours, 66 locomotives, 145 car types; the whole listing's digest |
 | Economy | `sim run` (3 months) and `sim freight` (2 months) on *British Isles* |
 | *Go West!* | a sandbox: two stations, the found route, a train, its schedule; the state after each order and at three month ends |
-| *British Isles* | the same with costs, the map's freight and a rival company; money and the rival's books at each month end |
+| *British Isles* | the same with costs and the map's freight, with money and the list of rival companies at each month end |
 | Resume | a moved copy of each pair resumes to the played state |
 | Replay | the same orders give the same states again, and one step of 90 ticks the state of three of 30; the older order pair replays to its digest |
 | A legacy game | kept by release v0.11.0 (`f032621`): resumes to its digest, and two months on to `556b1785…`, which is what v0.11.0 itself makes of them |
@@ -53,6 +53,17 @@ maps are held by the tests `playthrough_eastern_canada` and
 `playthrough_go_west`, which need `RT3_HOME`.
 
 ## What moved
+
+**2026-12-25, rival seating and the chairman's wait ([#523](https://github.com/diegoami/rt3engine/issues/523)).**
+Only `games[1]`, a new *British Isles* game, changes. Its `boot.rivals` goes from 3 to 4, its six
+order digests and three month-end digests move, and its rival company list is empty at each of
+the three month ends. The company that appeared in the old run began before the chairman's
+wait expired.
+
+`tools/profile-baseline.py --begun-by <rt3ctl at 730caff> --check <the previous report>` reproduced
+the previous report with the new program handling every command after initialization. The
+version-3 checkpoint and log in `tools/fixtures/session-rivals-3` also replay to their original
+digest.
 
 **2026-12-25, towns that gain and lose buildings ([#494](https://github.com/diegoami/rt3engine/issues/494), [town-change-v1.md](town-change-v1.md#what-the-engine-has-of-it)).** Only the
 *British Isles* game again, `games[1]`: a new game of a map with freight now has `boot.towns` 1, and had no such field. Its nine state digests moved with it, of six order states and three

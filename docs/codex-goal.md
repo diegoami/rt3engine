@@ -44,7 +44,7 @@ a simulation rule while one is unmerged.
 
 | # | Item | State | Result |
 | --- | --- | --- | --- |
-| 1 | Finish and merge [#548](https://github.com/diegoami/rt3engine/pull/548), the seats (#523) | in work | |
+| 1 | Finish and merge [#548](https://github.com/diegoami/rt3engine/pull/548), the seats (#523) | done | Optional seats preserve kept games and leave the launcher logo clear. The original *Third Republic* capture is tracked in [#551](https://github.com/diegoami/rt3engine/issues/551). |
 | 2 | [#538](https://github.com/diegoami/rt3engine/issues/538): other companies grow as slowly as the original's | open | |
 | 3 | Rivals buy industry by 1.05's rule | open | |
 | 4 | Rule E of 1.06 ([#455](https://github.com/diegoami/rt3engine/issues/455)) | open | |

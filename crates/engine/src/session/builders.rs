@@ -75,9 +75,11 @@ impl Plans {
         }
     }
 
-    /// Of one whose company ended: they waited long enough.
-    pub fn go_on_from(&mut self, lines: Option<&Lines>) {
-        self.from = 0;
+    /// Of one whose company ended: in older games they may found another at once.
+    pub fn go_on_from(&mut self, lines: Option<&Lines>, keep_wait: bool) {
+        if !keep_wait {
+            self.from = 0;
+        }
         self.founded = lines.map_or(0, |lines| lines.founded);
     }
 
@@ -232,7 +234,9 @@ impl Session {
                     plans.founded = founded;
                 }
             }
-            let line = session.lay_a_first_line()?;
+            let line = session.lay_a_founders_line(
+                start.seat_players() && start.map.ignore_territories_at_start,
+            )?;
             session.set_next_turn(days);
             Some(line)
         });
@@ -551,6 +555,24 @@ impl Session {
         }
         let (_, towns, line) = best?;
         self.build_planned(&line, most).then_some(towns)
+    }
+
+    /// The map can lift a founder's territory checks for its first line only.
+    fn lay_a_founders_line(&mut self, ignore_territories: bool) -> Option<[usize; 2]> {
+        let access = self
+            .land
+            .as_mut()
+            .filter(|_| ignore_territories)
+            .map(|land| {
+                let original = land.access.clone();
+                land.access.fill(true);
+                original
+            });
+        let line = self.lay_a_first_line();
+        if let Some((land, access)) = self.land.as_mut().zip(access) {
+            land.access = access;
+        }
+        line
     }
 
     /// Extends a railway to another town (`0x00406050`): of two it can reach the one that is

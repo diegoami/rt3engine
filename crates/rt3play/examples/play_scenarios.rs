@@ -264,6 +264,7 @@ fn keep(play: &Play, root: &Path, dir: &Path) -> Result<(), String> {
             months: 1_200,
             seed: play.seed,
             costs: true,
+            computer_players: 0,
         },
     });
     let opened = SessionStore::open(checkpoint, log, Some(root.to_path_buf()));

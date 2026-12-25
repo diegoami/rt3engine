@@ -119,6 +119,7 @@ fn a_map_pair_opens_draws_takes_an_order_and_resumes_in_both_views() {
             months: 24,
             seed: 7,
             costs: false,
+            computer_players: 0,
         },
     ));
     let view = ViewState::at([17_710.0, 11_822.0], 1).expect("overview zoom");
@@ -239,6 +240,7 @@ fn go_west_3d_playthrough_builds_dispatches_and_resumes() {
             months: 324,
             seed: 7,
             costs: false,
+            computer_players: 0,
         },
     ));
     let view = ViewState::new([0.0, 0.0], 1);
@@ -529,6 +531,7 @@ fn go_west_journey_through_the_visible_controls_is_saved_closed_and_reopened() {
             months: 324,
             seed: 7,
             costs: false,
+            computer_players: 0,
         },
     ));
     let log = temp.0.join("orders.jsonl");

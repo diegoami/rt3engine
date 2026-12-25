@@ -590,6 +590,7 @@ pub(crate) struct MapGame {
     pub track_limit: bool,
     /// By the rules of a version.
     pub rivals: Option<u32>,
+    pub computer_players: u8,
     /// By the rules of a version.
     pub towns: Option<u32>,
     /// By this version of 1.06's own rules, else by those of 1.05.
@@ -623,6 +624,7 @@ pub(crate) fn start_map_session(
         standing,
         track_limit,
         rivals,
+        computer_players,
         towns,
         community,
     }: MapGame,
@@ -705,7 +707,11 @@ pub(crate) fn start_map_session(
         .map_err(|error| StartFailure::Other(format!("{name}: {error}")))?;
     let rivals = rivals
         .map(|version| {
-            let read = rt3_kit::rivals::read(bytes);
+            let read = if version >= engine::rivals::SEATING_VERSION {
+                rt3_kit::rivals::read_start(bytes, computer_players)
+            } else {
+                rt3_kit::rivals::read(bytes)
+            };
             let read = read.ok_or_else(|| {
                 StartFailure::Other(format!("{name}: the map's other companies do not read"))
             })?;

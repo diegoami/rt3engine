@@ -71,6 +71,7 @@ fn a_condition_of_the_goal_leads_to_its_places() {
                 months: 600,
                 seed: 7,
                 costs: true,
+                computer_players: 0,
             },
         });
         let mut window = Installed::resume(&dir, WIDTH, HEIGHT).expect("the installation");

@@ -128,6 +128,7 @@ fn main() {
             months: 600,
             seed: 7,
             costs: true,
+            computer_players: 0,
         },
     });
     let open = |checkpoint: &Path, log: &Path| {

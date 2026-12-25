@@ -519,6 +519,36 @@ fn it_keeps_out_of_land_it_has_no_rights_in() {
     assert!(points.all(|[x, _]| x < 60.0 * 92.0));
 }
 
+#[test]
+fn the_map_can_lift_territory_checks_for_the_first_line() {
+    let restricted = Country {
+        closed: Some(0),
+        ..Country::default()
+    };
+    let mut rivals = jay();
+    rivals.ignore_territories_at_start = true;
+    let mut old = begun(
+        rivals.clone(),
+        Country {
+            version: Some(3),
+            ..restricted.clone()
+        },
+    );
+    old.step_ticks(YEAR);
+    assert!(old.rivals().is_empty());
+
+    let mut new = begun(rivals, restricted);
+    founded(&mut new);
+    assert_eq!(only(&new).stations.len(), 2);
+    assert_eq!(new.has_access(2), Some(false));
+    new.step_ticks(2 * YEAR);
+    assert_eq!(
+        only(&new).stations.len(),
+        2,
+        "the right did not carry over to extensions"
+    );
+}
+
 /// What stands is in its way: it ends on nobody's track and runs along none, and builds on
 /// nothing.
 #[test]

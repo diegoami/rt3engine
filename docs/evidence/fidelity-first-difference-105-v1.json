@@ -243,8 +243,8 @@
  },
  "new_game": {
   "counts": {
-   "equal": 75,
-   "mismatch": 8,
+   "equal": 79,
+   "mismatch": 4,
    "outside-noise": 2,
    "within-noise": 2
   },
@@ -308,9 +308,9 @@
    },
    {
     "actual": [
-     2,
-     2,
-     2
+     1,
+     1,
+     1
     ],
     "entity": "count",
     "expected": [
@@ -323,44 +323,6 @@
     "time": "month-1",
     "tolerance": 0,
     "unit": "records, those wound up included",
-    "varies_by_seed": false
-   },
-   {
-    "actual": [
-     2,
-     2,
-     2
-    ],
-    "entity": "count",
-    "expected": [
-     0,
-     0,
-     0
-    ],
-    "field": "count.trains",
-    "result": "mismatch",
-    "time": "month-1",
-    "tolerance": 0,
-    "unit": "records",
-    "varies_by_seed": false
-   },
-   {
-    "actual": [
-     2,
-     2,
-     2
-    ],
-    "entity": "count",
-    "expected": [
-     0,
-     0,
-     0
-    ],
-    "field": "count.stations",
-    "result": "mismatch",
-    "time": "month-1",
-    "tolerance": 0,
-    "unit": "records",
     "varies_by_seed": false
    },
    {
@@ -403,9 +365,9 @@
    },
    {
     "actual": [
-     2,
-     2,
-     2
+     1,
+     1,
+     1
     ],
     "entity": "count",
     "expected": [
@@ -422,46 +384,8 @@
    },
    {
     "actual": [
-     2,
-     2,
-     2
-    ],
-    "entity": "count",
-    "expected": [
-     0,
-     0,
-     0
-    ],
-    "field": "count.trains",
-    "result": "mismatch",
-    "time": "month-2",
-    "tolerance": 0,
-    "unit": "records",
-    "varies_by_seed": false
-   },
-   {
-    "actual": [
-     2,
-     2,
-     2
-    ],
-    "entity": "count",
-    "expected": [
-     0,
-     0,
-     0
-    ],
-    "field": "count.stations",
-    "result": "mismatch",
-    "time": "month-2",
-    "tolerance": 0,
-    "unit": "records",
-    "varies_by_seed": false
-   },
-   {
-    "actual": [
      514,
-     528,
+     527,
      510
     ],
     "entity": "count",

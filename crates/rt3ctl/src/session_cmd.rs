@@ -82,7 +82,7 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 28] = [
+const BOOT_FIELDS: [&str; 29] = [
     "save",
     "save_sha256",
     "map",
@@ -102,6 +102,7 @@ const BOOT_FIELDS: [&str; 28] = [
     "standing",
     "track_limit",
     "rivals",
+    COMPUTER_PLAYERS,
     "towns",
     "community",
     "months",
@@ -127,9 +128,12 @@ const COSTS_VERSION: u64 = 1;
 const LOG_VERSION: u64 = 1;
 /// The version of a log beside a checkpoint that carries its profile.
 const PROFILE_LOG_VERSION: u64 = 2;
+/// A log header that also keeps the optional computer players chosen at setup.
+const SEATING_LOG_VERSION: u64 = 3;
+const COMPUTER_PLAYERS: &str = "computer_players";
 
 /// The fields of the log's header line.
-const HEADER_FIELDS: [&str; 3] = ["format", "session_id", "version"];
+const HEADER_FIELDS: [&str; 5] = ["format", "session_id", "version", PROFILE, COMPUTER_PLAYERS];
 
 /// The member both files of a pair carry their profile in, and its members.
 const PROFILE: &str = "profile";
@@ -168,6 +172,8 @@ pub enum Action {
         seed: u64,
         /// A game with costs; otherwise a sandbox, where building is free.
         costs: bool,
+        /// How many optional computer seats the player chose to fill.
+        computer_players: u8,
     },
     Step {
         ticks: u64,
@@ -458,6 +464,7 @@ where
     let mut ticks = None;
     let mut months = None;
     let mut costs = false;
+    let mut computer_players = None;
     let mut order = None;
     let mut route_from: Option<usize> = None;
     let mut route_to: Option<usize> = None;
@@ -531,6 +538,12 @@ where
                 boot_args.push(value(&mut args, arg)?);
             }
             "--costs" if name == "init" => costs = true,
+            "--computer-players" if name == "init" => {
+                let text = value(&mut args, "--computer-players")?;
+                computer_players = Some(text.parse::<u8>().ok().filter(|count| *count <= 15).ok_or_else(|| {
+                    format!("{command}: --computer-players needs a whole number from 0 to 15, got {text}")
+                })?);
+            }
             "--saved-consist" | "--saved-route" | "--saved-position" if name == "init" => {
                 boot_args.push(arg)
             }
@@ -589,7 +602,13 @@ where
                 months: months.ok_or_else(|| format!("{command} needs --months <n>"))?,
                 seed,
                 costs,
+                computer_players: computer_players.unwrap_or(0),
             }
+        }
+        "init" if computer_players.is_some() => {
+            return Err(format!(
+                "{command}: --computer-players goes with --map alone"
+            ));
         }
         "init" if costs => {
             return Err(format!("{command}: --costs goes with --map alone"));
@@ -669,7 +688,8 @@ pub fn run_as(command: SessionCommand, choice: Choice) -> Result<(), Refusal> {
             months,
             seed,
             costs,
-        } => init_map(&command, map, *months, *seed, *costs),
+            computer_players,
+        } => init_map(&command, map, *months, *seed, *costs, *computer_players),
         Action::Step { ticks } => step(&command, *ticks),
         Action::SetHorizon { months } => {
             commit_order(&command, SessionOrder::SetHorizon { months: *months })
@@ -846,12 +866,22 @@ enum BootSource {
         standing: bool,
         track_limit: bool,
         rivals: Option<u32>,
+        computer_players: u8,
         towns: Option<u32>,
         community: Option<u32>,
     },
 }
 
 impl Recorded {
+    fn computer_players(&self) -> u8 {
+        match self.source {
+            BootSource::Map {
+                computer_players, ..
+            } => computer_players,
+            BootSource::Save { .. } => 0,
+        }
+    }
+
     /// Makes a new game one of a named profile. One of 1.06 is played by the newest
     /// version of its own rules, where the game has freight for them to act on: *Go
     /// West!* has its own fares, and stays with the rules of 1.05.
@@ -962,6 +992,7 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             standing,
             track_limit,
             rivals,
+            computer_players,
             towns,
             community,
         } => {
@@ -1025,6 +1056,9 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             // Absent where the map has nobody else, and where they stood idle.
             if let Some(version) = rivals {
                 value["boot"]["rivals"] = json!(version);
+            }
+            if *computer_players > 0 {
+                value["boot"][COMPUTER_PLAYERS] = json!(computer_players);
             }
             // Absent where the towns keep the buildings they open with.
             if let Some(version) = towns {
@@ -1235,6 +1269,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 "standing",
                 "track_limit",
                 "rivals",
+                COMPUTER_PLAYERS,
                 "towns",
                 "community",
             ];
@@ -1288,6 +1323,27 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 )));
             }
             let rules = versioned("rules", u64::from(engine::session::RULES_VERSION))?;
+            let rivals = versioned("rivals", u64::from(engine::rivals::RIVALS_VERSION))?;
+            let computer_players = match boot.get(COMPUTER_PLAYERS) {
+                None => 0,
+                Some(count)
+                    if costs && rivals.is_some_and(|v| v >= engine::rivals::SEATING_VERSION) =>
+                {
+                    count
+                        .as_u64()
+                        .filter(|n| (1..=15).contains(n))
+                        .ok_or_else(|| {
+                            corrupt(format!(
+                                "{what} has an invalid computer player count: {count}"
+                            ))
+                        })? as u8
+                }
+                Some(_) => {
+                    return Err(corrupt(format!(
+                        "{what} has computer players but no seating rules"
+                    )))
+                }
+            };
             BootSource::Map {
                 name: name.to_string(),
                 sha256: digest_field(boot, "map_sha256", what)?,
@@ -1318,7 +1374,8 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                     u64::from(engine::session::TRACK_LIMIT_VERSION),
                 )?
                 .is_some(),
-                rivals: versioned("rivals", u64::from(engine::rivals::RIVALS_VERSION))?,
+                rivals,
+                computer_players,
                 towns: versioned("towns", u64::from(engine::freight::TOWNS_VERSION))?,
                 community,
             }
@@ -1399,15 +1456,25 @@ fn read_log(path: &Path) -> Result<Vec<u8>, Refusal> {
 
 /// The header line that opens the log of a session. It carries the profile
 /// its checkpoint carries, so neither is taken for a part of another pair.
-fn log_header(session_id: &str, profile: Option<&KeptProfile>) -> Vec<u8> {
+fn log_version(profile: Option<&KeptProfile>, computer_players: u8) -> u64 {
+    match (profile, computer_players) {
+        (_, 1..) => SEATING_LOG_VERSION,
+        (Some(_), 0) => PROFILE_LOG_VERSION,
+        (None, 0) => LOG_VERSION,
+    }
+}
+
+fn log_header(session_id: &str, profile: Option<&KeptProfile>, computer_players: u8) -> Vec<u8> {
     let mut value = json!({
         "format": LOG_FORMAT,
         "session_id": session_id,
-        "version": LOG_VERSION,
+        "version": log_version(profile, computer_players),
     });
     if let Some(profile) = profile {
-        value["version"] = json!(PROFILE_LOG_VERSION);
         value[PROFILE] = profile.json();
+    }
+    if computer_players > 0 {
+        value[COMPUTER_PLAYERS] = json!(computer_players);
     }
     let mut text = serde_json::to_string(&value).expect("header JSON");
     text.push('\n');
@@ -2031,6 +2098,7 @@ fn parse_log<'l>(
     log: &'l [u8],
     session_id: &str,
     profile: Option<&KeptProfile>,
+    computer_players: u8,
 ) -> Result<ParsedLog<'l>, Refusal> {
     if !log.ends_with(b"\n") {
         return Err(Refusal::LogMismatch(
@@ -2039,14 +2107,14 @@ fn parse_log<'l>(
     }
     let mut raw_lines = log.split_inclusive(|&byte| byte == b'\n');
     let header = raw_lines.next().expect("a non-empty log has a line");
-    if header != log_header(session_id, profile).as_slice() {
+    if header != log_header(session_id, profile, computer_players).as_slice() {
         let named = serde_json::from_slice::<Value>(header)
             .ok()
             .filter(|value| {
                 value.as_object().is_some_and(|object| {
                     object
                         .keys()
-                        .all(|key| HEADER_FIELDS.contains(&key.as_str()) || key.as_str() == PROFILE)
+                        .all(|key| HEADER_FIELDS.contains(&key.as_str()))
                         && object.get("format").and_then(Value::as_str) == Some(LOG_FORMAT)
                 })
             })
@@ -2058,7 +2126,7 @@ fn parse_log<'l>(
             _ => format!(
                 "the log does not open with this session's header line (format {LOG_FORMAT:?}, \
                  version {}, session {session_id}{})",
-                profile.map_or(LOG_VERSION, |_| PROFILE_LOG_VERSION),
+                log_version(profile, computer_players),
                 profile.map_or(String::new(), |kept| format!(
                     ", profile {} with {}",
                     kept.profile, kept.content
@@ -2242,7 +2310,12 @@ struct Resumed {
 /// replays any lines the log holds after it.
 fn replay(command: &Job, checkpoint: &Checkpoint, log: &[u8]) -> Result<Resumed, Refusal> {
     let kept = checkpoint.boot.profile.as_ref();
-    let (header, lines) = parse_log(log, &checkpoint.boot.session_id, kept)?;
+    let (header, lines) = parse_log(
+        log,
+        &checkpoint.boot.session_id,
+        kept,
+        checkpoint.boot.computer_players(),
+    )?;
     let covered = usize::try_from(checkpoint.orders)
         .ok()
         .filter(|covered| *covered <= lines.len())
@@ -2408,6 +2481,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
             standing,
             track_limit,
             rivals,
+            computer_players,
             towns,
             community,
         } => start_map_session(
@@ -2432,6 +2506,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
                 standing: *standing,
                 track_limit: *track_limit,
                 rivals: *rivals,
+                computer_players: *computer_players,
                 towns: *towns,
                 community: *community,
             },
@@ -2755,7 +2830,14 @@ fn begin(command: &Job) -> Result<Option<Source>, Refusal> {
 }
 
 /// `init --map`: a session from a map of the installation, with no save.
-fn init_map(command: &Job, map: &str, months: u32, seed: u64, costs: bool) -> Result<(), Refusal> {
+fn init_map(
+    command: &Job,
+    map: &str,
+    months: u32,
+    seed: u64,
+    costs: bool,
+    computer_players: u8,
+) -> Result<(), Refusal> {
     if same_file_path(&command.checkpoint, &command.log) {
         return Err("init: the checkpoint and the log must be different files"
             .to_string()
@@ -2784,7 +2866,15 @@ fn init_map(command: &Job, map: &str, months: u32, seed: u64, costs: bool) -> Re
     };
     let id = new_session_id(&command.checkpoint);
     let log = log_relative_to_checkpoint(command)?;
-    let mut recorded = new_map_game(source.root(), map, months, seed, costs, (id, log))?;
+    let mut recorded = new_map_game(
+        source.root(),
+        map,
+        months,
+        seed,
+        costs,
+        computer_players,
+        (id, log),
+    )?;
     if let Some(kept) = kept {
         recorded.play_as(kept);
         source.announce(recorded.community());
@@ -2799,12 +2889,43 @@ fn new_map_game(
     months: u32,
     seed: u64,
     costs: bool,
+    computer_players: u8,
     (session_id, log): (String, String),
 ) -> Result<Recorded, Refusal> {
     let bytes = read_map(root, map)?;
     let own_rules = has_own_rules(&bytes);
     // *Go West!* keeps its fares and its one train.
     let whole = own_rules && !is_first_scenario(&bytes);
+    if computer_players > 0 && !costs {
+        return Err("init: computer players require a game with costs"
+            .to_string()
+            .into());
+    }
+    let limit = if whole {
+        rt3_kit::rivals::computer_player_limit(&bytes).unwrap_or(0)
+    } else {
+        0
+    };
+    if computer_players > limit {
+        return Err(format!(
+            "init: {map} allows at most {limit} optional computer players, got {computer_players}"
+        )
+        .into());
+    }
+    let rivals = if whole && costs {
+        let version = engine::rivals::RIVALS_VERSION;
+        let start = rt3_kit::rivals::read_start(&bytes, computer_players);
+        if computer_players > 0 && start.is_none() {
+            return Err(Refusal::BootFailed(format!(
+                "{map}: the computer player seats do not read"
+            )));
+        }
+        start
+            .and_then(|start| engine::rivals::Rivals::of_version(start, version))
+            .map(|_| version)
+    } else {
+        None
+    };
     Ok(Recorded {
         session_id,
         log,
@@ -2833,8 +2954,8 @@ fn new_map_game(
             // As the map's bans on deals, in a game with money alone.
             track_limit: whole && costs && limits_track(&bytes) == Some(true),
             // A sandbox has no companies with money.
-            rivals: (whole && costs && rt3_kit::rivals::are_there(&bytes))
-                .then_some(engine::rivals::RIVALS_VERSION),
+            rivals,
+            computer_players,
             towns: whole.then_some(engine::freight::TOWNS_VERSION),
             community: None,
         },
@@ -2850,6 +2971,17 @@ fn new_map_game(
     })
 }
 
+/// The number of optional computer players offered by a scenario's setup.
+pub fn map_computer_player_limit(root: &Path, map: &str) -> Result<u8, Refusal> {
+    let name = map_name(map).map_err(Refusal::Failed)?;
+    let bytes = read_map(root, &name)?;
+    Ok(if has_own_rules(&bytes) && !is_first_scenario(&bytes) {
+        rt3_kit::rivals::computer_player_limit(&bytes).unwrap_or(0)
+    } else {
+        0
+    })
+}
+
 /// The game [`Action::InitMap`] starts, without its files.
 pub fn new_map_session(
     root: &Path,
@@ -2859,7 +2991,7 @@ pub fn new_map_session(
     costs: bool,
 ) -> Result<Session, String> {
     let no_files = (String::new(), String::new());
-    new_map_game(root, map, months, seed, costs, no_files)
+    new_map_game(root, map, months, seed, costs, 0, no_files)
         .and_then(|recorded| boot(&recorded, Some(Source::plain(root.to_path_buf()))))
         .map_err(|refusal| refusal.to_string())
 }
@@ -2871,7 +3003,11 @@ fn publish_init(command: &Job, recorded: Recorded, source: Option<Source>) -> Re
     // never published without the log it belongs to. A log left without a
     // checkpoint belongs to nothing and is removed by hand.
     let recover = recover_command(command);
-    let log = log_header(&recorded.session_id, recorded.profile.as_ref());
+    let log = log_header(
+        &recorded.session_id,
+        recorded.profile.as_ref(),
+        recorded.computer_players(),
+    );
     publish_new(&command.log, &log).map_err(|failure| match failure {
         WriteFailure::NotReplaced(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
             format!(
@@ -3691,17 +3827,17 @@ mod tests {
             "{{\"at_tick\":3,\"checkpoint_sha256\":\"{a}\",\"order\":{{\"set-horizon\":{{\"months\":4}}}},\"seq\":1,\"state_sha256\":\"{b}\"}}\n"
         );
         let id = "c".repeat(64);
-        let header = String::from_utf8(log_header(&id, None)).unwrap();
+        let header = String::from_utf8(log_header(&id, None, 0)).unwrap();
         let with_header = |line: &str| format!("{header}{line}");
         assert_eq!(
-            parse_log(with_header(&good).as_bytes(), &id, None)
+            parse_log(with_header(&good).as_bytes(), &id, None, 0)
                 .expect("good")
                 .1
                 .len(),
             1
         );
         assert_eq!(
-            parse_log(header.as_bytes(), &id, None)
+            parse_log(header.as_bytes(), &id, None, 0)
                 .expect("header only")
                 .1
                 .len(),
@@ -3717,7 +3853,7 @@ mod tests {
         ] {
             assert!(
                 matches!(
-                    parse_log(log.as_bytes(), &id, None),
+                    parse_log(log.as_bytes(), &id, None, 0),
                     Err(Refusal::LogMismatch(_))
                 ),
                 "{log}"
@@ -3740,7 +3876,7 @@ mod tests {
         for line in bad {
             assert!(
                 matches!(
-                    parse_log(with_header(&line).as_bytes(), &id, None),
+                    parse_log(with_header(&line).as_bytes(), &id, None, 0),
                     Err(Refusal::LogMismatch(_))
                 ),
                 "{line}"

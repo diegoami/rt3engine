@@ -73,8 +73,8 @@ in both versions:** in *Eastern China* the company ends with cash of -$42M to -$
 
 ### The launcher notes and *Eastern China*'s cash
 
-For these three scenarios, the vanilla 1.05 launcher reports the best medal in the six-run
-`towns` 2 sample and how often the script reached it. The earlier seed-7 record still supplies
+Before [#523](https://github.com/diegoami/rt3engine/issues/523), these three vanilla 1.05
+launcher notes used the six-run `towns` 2 sample above. The earlier seed-7 record supplies
 the notes for the other scenarios.
 
 *Eastern China* sets both the bankruptcy bar and the bar on dismissal and creditor winding-up.
@@ -96,6 +96,28 @@ the three-year creditor test and were still operating when they earned bronze in
 Seed 7 with `towns` 1 finished with $21.18M in cash. The bars explain why the overdrawn companies
 keep operating. The size of the overdraft remains unverified against an original-game
 *Eastern China* ledger.
+
+### Rival seating and the seeded regression plays
+
+After [#523](https://github.com/diegoami/rt3engine/issues/523), 18 fresh plays used vanilla
+1.05, `towns` 2, the new rival seating and seeds 7 to 12 with the default setup. The launcher
+uses the best medal and its frequency from this sample.
+
+| Scenario | Results |
+| --- | --- |
+| *Eastern China* | 2 golds, 1 silver, 3 bronzes |
+| *Dutchlantis* | 1 silver, 2 bronzes, 3 losses |
+| *Chicago to New York* | 5 golds, 1 silver |
+
+Both *East Coast, USA* chairmen start with $300,000 from the seat table. At seed 7 the scripted player's gold comes in
+February 1838, with $23.60M in cash and $11.88M in industry profit toward its $5M objective.
+The earlier April 1839 result used `rivals` 3. Seed 7 also reached gold in *Central Pacific*
+in September 1873 and lost *War Effort* in January 1949.
+
+A separate seed-7 *East Coast, USA* replay reached October 1832 at tick 1011. Its two starting
+railroads were still running. Daniel Drew and James Fisk had founded two more, both carrying
+loads. The replay check follows the starting railroads and checks that resume reports every
+company and reproduces the saved digest.
 
 ### *Central Pacific*: the script, not the rule
 

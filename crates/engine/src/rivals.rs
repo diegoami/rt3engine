@@ -19,7 +19,9 @@ use crate::freight::Offer;
 /// The version of these rules a new game is started with. In a game of the first only the
 /// companies that a map starts with do business, and nobody lays a line. Before the third
 /// nobody deals in the shares of others, and no company buys another.
-pub const RIVALS_VERSION: u32 = 3;
+/// Seats and their starting cash come from the map's setup table.
+pub const SEATING_VERSION: u32 = 4;
+pub const RIVALS_VERSION: u32 = SEATING_VERSION;
 
 /// A load has to gain more than this to count, in dollars (`0x005c88e0`).
 const LEAST_GAIN: f64 = 2_000.0;
@@ -403,6 +405,10 @@ impl Rivals {
         self.version >= 3
     }
 
+    pub(crate) fn seat_players(&self) -> bool {
+        self.version >= SEATING_VERSION
+    }
+
     /// Whether a player without a company would found one in the original and does not here.
     /// What is compared with all companies or players is not known then.
     pub(crate) fn others_would_found(&self) -> bool {
@@ -450,6 +456,14 @@ impl Rivals {
         }
         if self.build() {
             writeln!(out, "{:?}", rivals.building).unwrap();
+        }
+        if self.seat_players() {
+            writeln!(
+                out,
+                "ignore territories at startup {}",
+                rivals.ignore_territories_at_start
+            )
+            .unwrap();
         }
         out
     }
