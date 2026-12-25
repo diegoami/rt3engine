@@ -57,6 +57,20 @@ One play with seed 7 by each version of the towns' step, in the same program and
 - **Three end better** (*California Island*, *East of Mississippi*, *Italy*) **and three worse** (*Chicago to New York*, *Dutchlantis*, *Eastern China*). One seed says little: a play can differ as much between two seeds. Why *Eastern China* ends with less than nothing was not looked at.
 - **Not played:** *New Beginnings*, *Southern Pacific*, *Spanish Mainline*, *State of Germany*, *Tex-Mex*, *Texas Tea*, *Third Republic*, *War Effort*.
 
+### The three that ended worse, with six seeds
+
+2026-12-25, before #536 was merged. Seeds 7 to 12, both versions in the program of `f6cbf02`:
+
+| Scenario | `towns` 1 | `towns` 2 |
+| --- | --- | --- |
+| *Chicago to New York* | 5 golds, 1 silver | 4 golds, 2 silvers |
+| *Dutchlantis* | 2 golds, 4 lost | 1 silver, 2 bronzes, 3 lost |
+| *Eastern China* | 2 golds, 2 bronzes, 2 lost | 1 silver, 4 bronzes, 1 lost |
+
+So the script was no sure winner of the last two before either: it has fewer golds now, none of twelve for four, and fewer losses, four for
+six. That is too few plays to say more, and why was not looked at. The rule itself was held against the original. **Another thing to look at,
+in both versions:** in *Eastern China* the company ends with cash of -$42M to -$648M in eleven of twelve plays, and goes on.
+
 ### *Central Pacific*: the script, not the rule
 
 With seeds 7 to 12 its six golds became two golds, two silvers and two losses. In the two lost games that were followed the company had $24.9M and $9.4M to spend. It lacked **track**: the map lets it lay 800 pieces and 100 more each year. The next stretch of the line from Sacramento to Salt Lake City wanted 386, and 280 were left; in the other game
