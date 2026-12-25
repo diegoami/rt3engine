@@ -31,6 +31,8 @@ use engine::session::{
 };
 use engine::site::{station_marks, Extents, StationMark};
 use engine::track::{BuildTrackPath, Join, Stretch};
+use rt3_kit::catalogue::Catalogue;
+use rt3_kit::profile::{Installation, Problem, Profile, Request, Resolver, SCHEME};
 use rt3_kit::save::{self, sha256};
 use rt3_kit::sparse::SparseBlobCollection;
 use rt3_kit::trade::limits_track;
@@ -52,7 +54,14 @@ use crate::sim_cmd::file_label;
 const FORMAT: &str = "rt3ctl-session-checkpoint";
 
 /// The checkpoint format version.
+///
+/// Version 1 names no profile: a game of the vanilla installation, as every
+/// one was. A game begun under a named profile is of the next version and
+/// carries it (`docs/evidence/session-identity-v1.md`). Neither turns into the
+/// other.
 pub const CHECKPOINT_VERSION: u64 = 1;
+/// The version of a checkpoint that carries its profile.
+pub const PROFILE_CHECKPOINT_VERSION: u64 = 2;
 
 /// The fields a checkpoint holds, in the order written.
 const CHECKPOINT_FIELDS: [&str; 13] = [
@@ -113,9 +122,15 @@ const LOG_FORMAT: &str = "rt3ctl-session-log";
 const COSTS_VERSION: u64 = 1;
 /// The log format version.
 const LOG_VERSION: u64 = 1;
+/// The version of a log beside a checkpoint that carries its profile.
+const PROFILE_LOG_VERSION: u64 = 2;
 
 /// The fields of the log's header line.
 const HEADER_FIELDS: [&str; 3] = ["format", "session_id", "version"];
+
+/// The member both files of a pair carry their profile in, and its members.
+const PROFILE: &str = "profile";
+const PROFILE_FIELDS: [&str; 3] = ["content", "id", "rules"];
 
 /// The fields of a log line.
 const LINE_FIELDS: [&str; 5] = [
@@ -171,6 +186,178 @@ pub enum Action {
     Recover,
 }
 
+/// Which profile a run plays, and what tells installations apart. The default
+/// names none: a run of vanilla 1.05 (decision 0008).
+#[derive(Debug, Clone, Default)]
+pub struct Choice {
+    pub profile: Option<Profile>,
+    pub resolver: Resolver,
+}
+
+impl Choice {
+    pub fn of(profile: Profile) -> Choice {
+        Choice {
+            profile: Some(profile),
+            ..Choice::default()
+        }
+    }
+}
+
+/// A command and the profile it runs under.
+struct Job {
+    command: SessionCommand,
+    choice: Choice,
+}
+
+impl std::ops::Deref for Job {
+    type Target = SessionCommand;
+
+    fn deref(&self) -> &SessionCommand {
+        &self.command
+    }
+}
+
+impl Job {
+    /// The run's profile, named or not.
+    fn profile(&self) -> Profile {
+        self.choice.profile.unwrap_or_default()
+    }
+
+    /// The folder the run would read, unlooked at.
+    fn named_root(&self) -> Option<PathBuf> {
+        match self.choice.profile {
+            None => crate::install_root(self.path.clone()),
+            Some(profile) => self.path.clone().or_else(|| {
+                std::env::var_os(profile.root_variable())
+                    .filter(|root| !root.is_empty())
+                    .map(PathBuf::from)
+            }),
+        }
+    }
+
+    /// The run's installation, read and compared with its profile.
+    fn installation(&self) -> Result<Installation, Refusal> {
+        let request = Request {
+            profile: Some(self.profile()),
+            path: self.path.clone(),
+            remembered: None,
+        };
+        let found = (self.choice.resolver).resolve(&request, |name| std::env::var_os(name));
+        found.map_err(|refusal| {
+            let message = refusal.to_string();
+            match refusal.problem {
+                Problem::OtherProfile { .. }
+                | Problem::Mixed { .. }
+                | Problem::Unrecorded { .. } => Refusal::ProfileMismatch(message),
+                _ => Refusal::InstallMissing(message),
+            }
+        })
+    }
+
+    /// Refuses a kept game of another profile than the run's. Nothing of an
+    /// installation is read for it.
+    fn check_profile(&self, kept: Option<&KeptProfile>) -> Result<(), Refusal> {
+        let run = self.profile();
+        let how = match self.choice.profile {
+            Some(_) => format!("this run is {run}"),
+            None => format!("this run names no profile and so is {run}"),
+        };
+        match kept {
+            None if run != Profile::Vanilla105 => Err(Refusal::ProfileMismatch(format!(
+                "this game was kept without a profile, as a game of {}, and {how}. Open it as \
+                 {0}, or with no profile named; it is not converted",
+                Profile::Vanilla105
+            ))),
+            Some(kept) if kept.profile != run => Err(Refusal::ProfileMismatch(format!(
+                "this game was kept as {}, and {how}. Open it as {0}, with an installation of {0}",
+                kept.profile
+            ))),
+            _ => Ok(()),
+        }
+    }
+
+    /// The root a kept game is played from. One that carries its profile needs
+    /// the very content it was begun with, wherever that lies now; one that
+    /// does not is read from the folder of the run, as it always was.
+    fn root_of(&self, kept: Option<&KeptProfile>) -> Result<Option<PathBuf>, Refusal> {
+        let Some(kept) = kept else {
+            return Ok(self.path.clone());
+        };
+        let installation = self.installation()?;
+        let found = KeptProfile::of(&installation);
+        if found.content != kept.content {
+            return Err(Refusal::ProfileMismatch(format!(
+                "the installation's data is not what this {} game was begun with: it was {}, and \
+                 is {}. Name an installation with the earlier data, or undo the change",
+                kept.profile, kept.content, found.content
+            )));
+        }
+        Ok(Some(installation.root().to_path_buf()))
+    }
+}
+
+/// The profile a pair carries: what is the same wherever the installation
+/// lies. The rules follow from the profile.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct KeptProfile {
+    profile: Profile,
+    /// The fingerprint of the content, with its scheme before it.
+    content: String,
+}
+
+impl KeptProfile {
+    fn of(installation: &Installation) -> KeptProfile {
+        let identity = installation.identity();
+        KeptProfile {
+            profile: identity.profile(),
+            content: format!("{SCHEME}:{}", identity.fingerprint()),
+        }
+    }
+
+    fn json(&self) -> Value {
+        json!({
+            "content": self.content,
+            "id": self.profile.id(),
+            "rules": self.profile.rules().id(),
+        })
+    }
+
+    /// Reads the member of a checkpoint. A name or a scheme that is not known
+    /// is a later program's; rules that are not the profile's are damage.
+    fn from_checkpoint(object: &Map<String, Value>) -> Result<KeptProfile, Refusal> {
+        let what = "the checkpoint's profile";
+        let kept = object
+            .get(PROFILE)
+            .and_then(Value::as_object)
+            .ok_or_else(|| corrupt("the checkpoint has no profile object"))?;
+        only_fields(kept, &PROFILE_FIELDS, what)?;
+        let profile: Profile = str_field(kept, "id", what)?
+            .parse()
+            .map_err(|unknown| Refusal::CheckpointVersion(format!("{what}: {unknown}")))?;
+        let rules = str_field(kept, "rules", what)?;
+        if rules != profile.rules().id() {
+            return Err(corrupt(format!(
+                "{what} has the rules {rules:?}, and those of {profile} are {:?}",
+                profile.rules().id()
+            )));
+        }
+        let content = str_field(kept, "content", what)?;
+        match content.rsplit_once(':') {
+            Some((SCHEME, digest)) if is_digest(digest) => {}
+            Some((scheme, digest)) if is_digest(digest) => {
+                return Err(Refusal::CheckpointVersion(format!(
+                    "{what} has content of the scheme {scheme:?}; this rt3ctl reads {SCHEME:?}"
+                )))
+            }
+            _ => return Err(corrupt(format!("{what} has no content fingerprint"))),
+        }
+        Ok(KeptProfile {
+            profile,
+            content: content.to_string(),
+        })
+    }
+}
+
 /// A named refusal. A refused command writes nothing.
 #[derive(Debug)]
 pub enum Refusal {
@@ -184,6 +371,9 @@ pub enum Refusal {
     LogMismatch(String),
     /// The save the checkpoint was booted from is gone or differs.
     MapMismatch(String),
+    /// The game belongs to another profile than the run, or the installation
+    /// is not of the run's profile, or not the one the game was begun with.
+    ProfileMismatch(String),
     /// No installation root, or the save's source map is not in it.
     InstallMissing(String),
     /// The recorded inputs no longer start a session.
@@ -226,6 +416,7 @@ impl fmt::Display for Refusal {
             Refusal::CheckpointVersion(detail) => ("CheckpointVersion", detail),
             Refusal::LogMismatch(detail) => ("LogMismatch", detail),
             Refusal::MapMismatch(detail) => ("MapMismatch", detail),
+            Refusal::ProfileMismatch(detail) => ("ProfileMismatch", detail),
             Refusal::InstallMissing(detail) => ("InstallMissing", detail),
             Refusal::BootFailed(detail) => ("BootFailed", detail),
             Refusal::HorizonNotRaised(detail) => ("HorizonNotRaised", detail),
@@ -467,19 +658,29 @@ where
 /// The refusals every command makes before it locks, reads or writes
 /// anything: a pair inside the installation (#163), a link for either file,
 /// and a log directory that is missing or is not the checkpoint's (#162).
-fn guard(command: &SessionCommand) -> Result<(), Refusal> {
-    refuse_inside_installation(
-        crate::install_root(command.path.clone()),
-        &[&command.checkpoint, &command.log],
-    )
-    .map_err(Refusal::Failed)
-    .and_then(|()| refuse_links(command))
-    .and_then(|()| require_log_directory(command))
+fn guard(command: &Job) -> Result<(), Refusal> {
+    refuse_inside_installation(command.named_root(), &[&command.checkpoint, &command.log])
+        .map_err(Refusal::Failed)
+        .and_then(|()| refuse_links(command))
+        .and_then(|()| require_log_directory(command))
 }
 
-/// Runs `rt3ctl sim session`.
+/// Runs `rt3ctl sim session`, under no named profile.
 pub fn run(command: SessionCommand) -> ExitCode {
-    let result = guard(&command).and_then(|()| match &command.action {
+    match run_as(command, Choice::default()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(refusal) => {
+            eprintln!("rt3ctl: {refusal}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+/// Runs a command under a profile.
+pub fn run_as(command: SessionCommand, choice: Choice) -> Result<(), Refusal> {
+    let command = Job { command, choice };
+    guard(&command)?;
+    match &command.action {
         Action::Init { save, inputs } => init(&command, save, inputs),
         Action::InitMap {
             map,
@@ -495,13 +696,6 @@ pub fn run(command: SessionCommand) -> ExitCode {
         Action::Route { from, to } => route(&command, *from, *to),
         Action::Resume => resume(&command),
         Action::Recover => recover(&command),
-    });
-    match result {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(refusal) => {
-            eprintln!("rt3ctl: {refusal}");
-            ExitCode::from(1)
-        }
     }
 }
 
@@ -509,7 +703,7 @@ pub fn run(command: SessionCommand) -> ExitCode {
 /// anything is locked, read or written: a link would let the file read, its
 /// lock, the directory synced and the entry replaced disagree. Directories
 /// on the way may be links; the file's own name may not.
-fn refuse_links(command: &SessionCommand) -> Result<(), Refusal> {
+fn refuse_links(command: &Job) -> Result<(), Refusal> {
     for path in [&command.checkpoint, &command.log] {
         if fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
             return Err(format!(
@@ -553,7 +747,7 @@ fn relative_path(from: &Path, to: &Path, name: &std::ffi::OsStr) -> Option<Strin
 
 /// The log's path relative to the checkpoint's directory, as a checkpoint
 /// records it. Both directories must exist.
-fn log_relative_to_checkpoint(command: &SessionCommand) -> Result<String, Refusal> {
+fn log_relative_to_checkpoint(command: &Job) -> Result<String, Refusal> {
     let directory = |path: &Path| {
         fs::canonicalize(parent_directory(path))
             .map_err(|error| Refusal::Failed(format!("{}: {error}", path.display())))
@@ -579,7 +773,7 @@ fn log_relative_to_checkpoint(command: &SessionCommand) -> Result<String, Refusa
 /// Refuses a log whose directory is not there (#162). Such a log is not the
 /// checkpoint's: a mismatch to name, not the plain error that resolving or
 /// locking it would give. `init` has no checkpoint yet and is not asked.
-fn require_log_directory(command: &SessionCommand) -> Result<(), Refusal> {
+fn require_log_directory(command: &Job) -> Result<(), Refusal> {
     if matches!(command.action, Action::Init { .. } | Action::InitMap { .. }) {
         return Ok(());
     }
@@ -596,7 +790,7 @@ fn require_log_directory(command: &SessionCommand) -> Result<(), Refusal> {
 /// Refuses a log other than the one the checkpoint records: a copy of the
 /// log elsewhere matches its header and prefix, and an order committed to
 /// it would strand one committed to the real log.
-fn check_log_binding(command: &SessionCommand, checkpoint: &Checkpoint) -> Result<(), Refusal> {
+fn check_log_binding(command: &Job, checkpoint: &Checkpoint) -> Result<(), Refusal> {
     let given = log_relative_to_checkpoint(command)?;
     if given != checkpoint.boot.log {
         return Err(Refusal::LogMismatch(format!(
@@ -620,6 +814,9 @@ struct Recorded {
     /// The log's path relative to the checkpoint's directory, `/`-separated:
     /// the one log this checkpoint is resumed with.
     log: String,
+    /// The profile it was begun under and keeps, or none for a game that
+    /// names none (version 1).
+    profile: Option<KeptProfile>,
     source: BootSource,
     inputs: BootInputs,
     saved_position_basis: SavedPositionBasis,
@@ -826,6 +1023,10 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             value["boot"]["saved_position_basis"] = json!("lead_car");
         }
     }
+    if let Some(profile) = &boot.profile {
+        value["version"] = json!(PROFILE_CHECKPOINT_VERSION);
+        value[PROFILE] = profile.json();
+    }
     canonical_checkpoint(&value)
 }
 
@@ -923,9 +1124,10 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
     // The versions are read before the other fields, so a checkpoint from
     // another version is named as such rather than as corrupt.
     let version = u64_field(object, "version", "the checkpoint")?;
-    if version != CHECKPOINT_VERSION {
+    if ![CHECKPOINT_VERSION, PROFILE_CHECKPOINT_VERSION].contains(&version) {
         return Err(Refusal::CheckpointVersion(format!(
-            "checkpoint format version {version}; this rt3ctl reads version {CHECKPOINT_VERSION}"
+            "checkpoint format version {version}; this rt3ctl reads versions \
+             {CHECKPOINT_VERSION} and {PROFILE_CHECKPOINT_VERSION}"
         )));
     }
     let session_version = u64_field(object, "session_version", "the checkpoint")?;
@@ -935,7 +1137,14 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
              whose digests differ"
         )));
     }
-    only_fields(object, &CHECKPOINT_FIELDS, "the checkpoint")?;
+    let profile = if version == CHECKPOINT_VERSION {
+        only_fields(object, &CHECKPOINT_FIELDS, "the checkpoint")?;
+        None
+    } else {
+        let fields: Vec<&str> = CHECKPOINT_FIELDS.into_iter().chain([PROFILE]).collect();
+        only_fields(object, &fields, "the checkpoint")?;
+        Some(KeptProfile::from_checkpoint(object)?)
+    };
     let boot = object
         .get("boot")
         .and_then(Value::as_object)
@@ -1115,6 +1324,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
     let recorded = Recorded {
         session_id: digest_field(object, "session_id", "the checkpoint")?,
         log: log.to_string(),
+        profile,
         source,
         inputs: BootInputs {
             months,
@@ -1154,13 +1364,18 @@ fn read_log(path: &Path) -> Result<Vec<u8>, Refusal> {
     })
 }
 
-/// The header line that opens the log of session `session_id`.
-fn log_header(session_id: &str) -> Vec<u8> {
-    let value = json!({
+/// The header line that opens the log of a session. It carries the profile
+/// its checkpoint carries, so neither is taken for a part of another pair.
+fn log_header(session_id: &str, profile: Option<&KeptProfile>) -> Vec<u8> {
+    let mut value = json!({
         "format": LOG_FORMAT,
         "session_id": session_id,
         "version": LOG_VERSION,
     });
+    if let Some(profile) = profile {
+        value["version"] = json!(PROFILE_LOG_VERSION);
+        value[PROFILE] = profile.json();
+    }
     let mut text = serde_json::to_string(&value).expect("header JSON");
     text.push('\n');
     text.into_bytes()
@@ -1779,7 +1994,11 @@ type ParsedLog<'l> = (&'l [u8], Vec<(&'l [u8], Line)>);
 /// must end with `\n` and be exactly the canonical JSON an order command writes,
 /// with its fields and well-formed digests. Order lines are numbered from 1
 /// after the header, as their `seq`.
-fn parse_log<'l>(log: &'l [u8], session_id: &str) -> Result<ParsedLog<'l>, Refusal> {
+fn parse_log<'l>(
+    log: &'l [u8],
+    session_id: &str,
+    profile: Option<&KeptProfile>,
+) -> Result<ParsedLog<'l>, Refusal> {
     if !log.ends_with(b"\n") {
         return Err(Refusal::LogMismatch(
             "the log is empty or does not end with a complete line".into(),
@@ -1787,12 +2006,14 @@ fn parse_log<'l>(log: &'l [u8], session_id: &str) -> Result<ParsedLog<'l>, Refus
     }
     let mut raw_lines = log.split_inclusive(|&byte| byte == b'\n');
     let header = raw_lines.next().expect("a non-empty log has a line");
-    if header != log_header(session_id).as_slice() {
+    if header != log_header(session_id, profile).as_slice() {
         let named = serde_json::from_slice::<Value>(header)
             .ok()
             .filter(|value| {
                 value.as_object().is_some_and(|object| {
-                    object.len() == HEADER_FIELDS.len()
+                    object
+                        .keys()
+                        .all(|key| HEADER_FIELDS.contains(&key.as_str()) || key.as_str() == PROFILE)
                         && object.get("format").and_then(Value::as_str) == Some(LOG_FORMAT)
                 })
             })
@@ -1803,7 +2024,12 @@ fn parse_log<'l>(log: &'l [u8], session_id: &str) -> Result<ParsedLog<'l>, Refus
             ),
             _ => format!(
                 "the log does not open with this session's header line (format {LOG_FORMAT:?}, \
-                 version {LOG_VERSION}, session {session_id})"
+                 version {}, session {session_id}{})",
+                profile.map_or(LOG_VERSION, |_| PROFILE_LOG_VERSION),
+                profile.map_or(String::new(), |kept| format!(
+                    ", profile {} with {}",
+                    kept.profile, kept.content
+                ))
             ),
         }));
     }
@@ -1974,17 +2200,16 @@ struct Resumed {
     ahead: Option<Session>,
     /// How many log lines follow the checkpoint.
     ahead_lines: usize,
+    /// The folder it was booted from, else `RT3_HOME`.
+    root: Option<PathBuf>,
 }
 
 /// Boots the session the checkpoint records, replays the log's lines it
 /// covers, steps to its tick and checks its digest and summary fields; then
 /// replays any lines the log holds after it.
-fn replay(
-    checkpoint: &Checkpoint,
-    log: &[u8],
-    explicit_root: Option<PathBuf>,
-) -> Result<Resumed, Refusal> {
-    let (header, lines) = parse_log(log, &checkpoint.boot.session_id)?;
+fn replay(command: &Job, checkpoint: &Checkpoint, log: &[u8]) -> Result<Resumed, Refusal> {
+    let kept = checkpoint.boot.profile.as_ref();
+    let (header, lines) = parse_log(log, &checkpoint.boot.session_id, kept)?;
     let covered = usize::try_from(checkpoint.orders)
         .ok()
         .filter(|covered| *covered <= lines.len())
@@ -2006,7 +2231,10 @@ fn replay(
         )));
     }
 
-    let mut session = boot(&checkpoint.boot, explicit_root)?;
+    // The files are sound, so the installation is looked at: once, and what is
+    // booted is read from the folder that was.
+    let root = command.root_of(kept)?;
+    let mut session = boot(&checkpoint.boot, root.clone())?;
     replay_lines(&mut session, &lines[..covered], |detail| {
         corrupt(format!(
             "its boot inputs do not reproduce the log it covers: {detail}"
@@ -2089,6 +2317,7 @@ fn replay(
         session,
         ahead,
         ahead_lines,
+        root,
     })
 }
 
@@ -2331,7 +2560,7 @@ fn summary(session: &Session) -> Value {
 
 /// The recovery command for the pair, with the installation root when it
 /// was given explicitly, so the advice works as printed.
-fn recover_command(command: &SessionCommand) -> String {
+fn recover_command(command: &Job) -> String {
     let mut text = pair_command("sim session recover", &command.checkpoint, &command.log);
     if let Some(root) = &command.path {
         text.push_str(" --path ");
@@ -2342,11 +2571,12 @@ fn recover_command(command: &SessionCommand) -> String {
 
 /// Loads the pair and resumes it; refuses when the log holds committed lines
 /// past the checkpoint, which only `recover` rolls forward.
-fn resume_current(command: &SessionCommand) -> Result<(Session, Vec<u8>, Checkpoint), Refusal> {
+fn resume_current(command: &Job) -> Result<(Resumed, Vec<u8>, Checkpoint), Refusal> {
     let checkpoint = load_checkpoint(&command.checkpoint)?;
+    command.check_profile(checkpoint.boot.profile.as_ref())?;
     check_log_binding(command, &checkpoint)?;
     let log = read_log(&command.log)?;
-    let resumed = replay(&checkpoint, &log, command.path.clone())?;
+    let resumed = replay(command, &checkpoint, &log)?;
     if resumed.ahead_lines > 0 {
         return Err(Refusal::LogMismatch(format!(
             "the log holds {} committed order(s) after the checkpoint (log seq {} to {}), from \
@@ -2358,13 +2588,13 @@ fn resume_current(command: &SessionCommand) -> Result<(Session, Vec<u8>, Checkpo
             recover_command(command)
         )));
     }
-    Ok((resumed.session, log, checkpoint))
+    Ok((resumed, log, checkpoint))
 }
 
 /// Takes the pair's locks, after refusing a checkpoint or log path that is
 /// one of the lock files' own paths: opening that lock would create or touch
 /// the data file before anything is read.
-fn lock_session(command: &SessionCommand) -> Result<Vec<Lock>, Refusal> {
+fn lock_session(command: &Job) -> Result<Vec<Lock>, Refusal> {
     let locks = [lock_path(&command.checkpoint), lock_path(&command.log)];
     for data in [&command.checkpoint, &command.log] {
         if locks.iter().any(|lock| same_file_path(data, lock)) {
@@ -2403,7 +2633,7 @@ fn new_session_id(checkpoint: &Path) -> String {
     digest_hex(&seed)
 }
 
-fn init(command: &SessionCommand, save_path: &Path, inputs: &BootInputs) -> Result<(), Refusal> {
+fn init(command: &Job, save_path: &Path, inputs: &BootInputs) -> Result<(), Refusal> {
     if same_file_path(&command.checkpoint, &command.log) {
         return Err("init: the checkpoint and the log must be different files"
             .to_string()
@@ -2433,7 +2663,23 @@ fn init(command: &SessionCommand, save_path: &Path, inputs: &BootInputs) -> Resu
     }
     let label = file_label(&save);
     let bytes = fs::read(&save).map_err(|error| format!("cannot read {label}: {error}"))?;
+    let begun = begin(command)?;
+    if let Some((catalogue, kept, _)) = &begun {
+        let unknown = save::from_bytes(&bytes)
+            .map(|save| rt3_kit::formats::unknown_to(catalogue, &save, &bytes))
+            .unwrap_or_default();
+        if !unknown.is_empty() {
+            let names: Vec<String> = unknown.iter().map(ToString::to_string).collect();
+            return Err(Refusal::ProfileMismatch(format!(
+                "{label} names what the {} installation does not have: {}. It is a save of \
+                 another installation",
+                kept.profile,
+                names.join(", ")
+            )));
+        }
+    }
     let recorded = Recorded {
+        profile: begun.as_ref().map(|(_, kept, _)| kept.clone()),
         session_id: new_session_id(&command.checkpoint),
         log: log_relative_to_checkpoint(command)?,
         source: BootSource::Save {
@@ -2443,17 +2689,38 @@ fn init(command: &SessionCommand, save_path: &Path, inputs: &BootInputs) -> Resu
         inputs: inputs.clone(),
         saved_position_basis: SavedPositionBasis::LeadCar,
     };
-    publish_init(command, recorded)
+    let root = begun.map_or(command.path.clone(), |(_, _, root)| Some(root));
+    publish_init(command, recorded, root)
+}
+
+/// What a new game under a named profile begins with: the installation's data,
+/// which has to fit together, the profile it will carry, and the folder, all
+/// of one look at it. None for a run that names no profile, whose games carry
+/// none (#457 decides when they do).
+fn begin(command: &Job) -> Result<Option<(Catalogue, KeptProfile, PathBuf)>, Refusal> {
+    if command.choice.profile.is_none() {
+        return Ok(None);
+    }
+    let installation = command.installation()?;
+    let catalogue =
+        Catalogue::of(&installation).map_err(|refused| Refusal::BootFailed(refused.to_string()))?;
+    if !installation.altered().is_empty() {
+        let folders: Vec<&str> = (installation.altered().iter())
+            .map(|part| part.folder())
+            .collect();
+        eprintln!(
+            "note: this {} installation is not as recorded in {}; the game keeps the data it \
+             has now, and opens with nothing else",
+            installation.profile(),
+            folders.join(", ")
+        );
+    }
+    let kept = KeptProfile::of(&installation);
+    Ok(Some((catalogue, kept, installation.root().to_path_buf())))
 }
 
 /// `init --map`: a session from a map of the installation, with no save.
-fn init_map(
-    command: &SessionCommand,
-    map: &str,
-    months: u32,
-    seed: u64,
-    costs: bool,
-) -> Result<(), Refusal> {
+fn init_map(command: &Job, map: &str, months: u32, seed: u64, costs: bool) -> Result<(), Refusal> {
     if same_file_path(&command.checkpoint, &command.log) {
         return Err("init: the checkpoint and the log must be different files"
             .to_string()
@@ -2469,13 +2736,19 @@ fn init_map(
             .into());
         }
     }
-    let root = crate::install_root(command.path.clone()).ok_or_else(|| {
-        Refusal::InstallMissing("no installation root: pass --path or set RT3_HOME".into())
-    })?;
+    let begun = begin(command)?;
+    let kept = begun.as_ref().map(|(_, kept, _)| kept.clone());
+    let root = match begun {
+        Some((_, _, root)) => root,
+        None => crate::install_root(command.path.clone()).ok_or_else(|| {
+            Refusal::InstallMissing("no installation root: pass --path or set RT3_HOME".into())
+        })?,
+    };
     let id = new_session_id(&command.checkpoint);
     let log = log_relative_to_checkpoint(command)?;
-    let recorded = new_map_game(&root, map, months, seed, costs, (id, log))?;
-    publish_init(command, recorded)
+    let mut recorded = new_map_game(&root, map, months, seed, costs, (id, log))?;
+    recorded.profile = kept;
+    publish_init(command, recorded, Some(root))
 }
 
 /// What a new game of a map records of its boot, with its id and its log's name.
@@ -2494,6 +2767,7 @@ fn new_map_game(
     Ok(Recorded {
         session_id,
         log,
+        profile: None,
         source: BootSource::Map {
             name: map.to_string(),
             sha256: digest_hex(&bytes),
@@ -2548,13 +2822,13 @@ pub fn new_map_session(
 }
 
 /// Boots `recorded` and publishes its log and then its checkpoint.
-fn publish_init(command: &SessionCommand, recorded: Recorded) -> Result<(), Refusal> {
-    let session = boot(&recorded, command.path.clone())?;
+fn publish_init(command: &Job, recorded: Recorded, root: Option<PathBuf>) -> Result<(), Refusal> {
+    let session = boot(&recorded, root)?;
     // The log first: it opens with the session's header, and a checkpoint is
     // never published without the log it belongs to. A log left without a
     // checkpoint belongs to nothing and is removed by hand.
     let recover = recover_command(command);
-    let log = log_header(&recorded.session_id);
+    let log = log_header(&recorded.session_id, recorded.profile.as_ref());
     publish_new(&command.log, &log).map_err(|failure| match failure {
         WriteFailure::NotReplaced(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
             format!(
@@ -2594,9 +2868,10 @@ fn publish_init(command: &SessionCommand, recorded: Recorded) -> Result<(), Refu
     Ok(())
 }
 
-fn step(command: &SessionCommand, ticks: u64) -> Result<(), Refusal> {
+fn step(command: &Job, ticks: u64) -> Result<(), Refusal> {
     let _locks = lock_session(command)?;
-    let (mut session, log, checkpoint) = resume_current(command)?;
+    let (resumed, log, checkpoint) = resume_current(command)?;
+    let mut session = resumed.session;
     let wanted = session.tick().saturating_add(ticks);
     session.step_ticks(ticks);
     write_checkpoint(command, &checkpoint.boot, &session, &log)?;
@@ -2618,7 +2893,7 @@ fn step(command: &SessionCommand, ticks: u64) -> Result<(), Refusal> {
 /// record through its tick), returning the new file's SHA-256, which a later
 /// log line is appended against.
 fn write_checkpoint(
-    command: &SessionCommand,
+    command: &Job,
     boot: &Recorded,
     session: &Session,
     log: &[u8],
@@ -2683,9 +2958,10 @@ fn order_refusal(refusal: OrderRefusal) -> Refusal {
 
 /// `set-horizon` and `order`: resumes, applies `order` at the current tick
 /// and commits it, the log line first and then the checkpoint (#112).
-fn commit_order(command: &SessionCommand, order: SessionOrder) -> Result<(), Refusal> {
+fn commit_order(command: &Job, order: SessionOrder) -> Result<(), Refusal> {
     let _locks = lock_session(command)?;
-    let (mut session, log, checkpoint) = resume_current(command)?;
+    let (resumed, log, checkpoint) = resume_current(command)?;
+    let mut session = resumed.session;
     session.apply(order.clone()).map_err(order_refusal)?;
     write_order(
         command,
@@ -2703,9 +2979,10 @@ fn commit_order(command: &SessionCommand, order: SessionOrder) -> Result<(), Ref
 /// declared route search from the nearest pair of their free connection
 /// points, and commits it as a `BuildTrackPath` order at the current tick.
 /// Nothing is written when there is no route or the session refuses it.
-fn route(command: &SessionCommand, from: usize, to: usize) -> Result<(), Refusal> {
+fn route(command: &Job, from: usize, to: usize) -> Result<(), Refusal> {
     let _locks = lock_session(command)?;
-    let (mut session, log, checkpoint) = resume_current(command)?;
+    let (resumed, log, checkpoint) = resume_current(command)?;
+    let mut session = resumed.session;
     let order = route_order(&session, from, to).map_err(Refusal::Failed)?;
     session.apply(order.clone()).map_err(order_refusal)?;
     write_order(
@@ -2785,7 +3062,7 @@ pub fn route_order_for(
 /// the checkpoint (#112). `log` is the log as it is; returns the new log and
 /// the new checkpoint file's SHA-256.
 fn write_order(
-    command: &SessionCommand,
+    command: &Job,
     boot: &Recorded,
     file_sha256: &str,
     log: Vec<u8>,
@@ -2850,8 +3127,8 @@ fn write_order(
     Ok((new_log, digest_hex(&checkpoint_file)))
 }
 
-fn resume(command: &SessionCommand) -> Result<(), Refusal> {
-    let (session, _, _) = resume_current(command)?;
+fn resume(command: &Job) -> Result<(), Refusal> {
+    let session = resume_current(command)?.0.session;
     if command.json {
         println!("{}", summary(&session));
     } else {
@@ -2875,12 +3152,13 @@ fn resume(command: &SessionCommand) -> Result<(), Refusal> {
 /// Rolls the checkpoint forward over orders the log committed after it. The
 /// log is made durable first; with nothing to roll forward the checkpoint is
 /// made durable, so a retry completes an interrupted recovery.
-fn recover(command: &SessionCommand) -> Result<(), Refusal> {
+fn recover(command: &Job) -> Result<(), Refusal> {
     let _locks = lock_session(command)?;
     let checkpoint = load_checkpoint(&command.checkpoint)?;
+    command.check_profile(checkpoint.boot.profile.as_ref())?;
     check_log_binding(command, &checkpoint)?;
     let log = read_log(&command.log)?;
-    let resumed = replay(&checkpoint, &log, command.path.clone())?;
+    let resumed = replay(command, &checkpoint, &log)?;
     // The log always exists here (it was just read), so failing to make it
     // durable, for whatever reason, leaves the checkpoint as it is.
     sync_existing(&command.log).map_err(|error| {
@@ -2931,7 +3209,7 @@ fn recover(command: &SessionCommand) -> Result<(), Refusal> {
 /// again. The writes are the CLI's: [`write_order`] and [`write_checkpoint`],
 /// the log line first (the commit point), then the checkpoint (#112).
 pub struct SessionStore {
-    command: SessionCommand,
+    command: Job,
     boot: Recorded,
     /// SHA-256 of the checkpoint file as last written: a log line is
     /// appended against it.
@@ -2972,6 +3250,18 @@ impl SessionStore {
         log: PathBuf,
         path: Option<PathBuf>,
     ) -> Result<Opened, Refusal> {
+        SessionStore::open_as(checkpoint, log, path, Choice::default())
+    }
+
+    /// [`SessionStore::open`] under a profile, which the store keeps for
+    /// [`SessionStore::reopen`]. Without `path` the root is that of the
+    /// profile's own variable.
+    pub fn open_as(
+        checkpoint: PathBuf,
+        log: PathBuf,
+        path: Option<PathBuf>,
+        choice: Choice,
+    ) -> Result<Opened, Refusal> {
         let command = SessionCommand {
             checkpoint,
             log,
@@ -2979,10 +3269,12 @@ impl SessionStore {
             json: false,
             action: Action::Resume,
         };
+        let command = Job { command, choice };
         guard(&command)?;
         let locks = lock_session(&command)?;
-        let (session, log, checkpoint) = resume_current(&command)?;
-        let (track, stations) = saved_track(&checkpoint.boot, &command.path)?;
+        let (resumed, log, checkpoint) = resume_current(&command)?;
+        let session = resumed.session;
+        let (track, stations) = saved_track(&checkpoint.boot, &resumed.root)?;
         Ok(Opened {
             store: SessionStore {
                 boot: checkpoint.boot,
@@ -3005,15 +3297,21 @@ impl SessionStore {
         &self.command
     }
 
+    /// The profile the game carries; none for one kept without.
+    pub fn profile(&self) -> Option<Profile> {
+        self.boot.profile.as_ref().map(|kept| kept.profile)
+    }
+
     /// Opens the same pair again, as [`SessionStore::open`] does and with
     /// the same refusals, for a session that is reopened in place (the
     /// window's Reopen). The store that is returned holds the locks;
     /// release this one's with [`SessionStore::release_locks`] first.
     pub fn reopen(&self) -> Result<Opened, Refusal> {
-        SessionStore::open(
+        SessionStore::open_as(
             self.command.checkpoint.clone(),
             self.command.log.clone(),
             self.command.path.clone(),
+            self.command.choice.clone(),
         )
     }
 
@@ -3343,17 +3641,17 @@ mod tests {
             "{{\"at_tick\":3,\"checkpoint_sha256\":\"{a}\",\"order\":{{\"set-horizon\":{{\"months\":4}}}},\"seq\":1,\"state_sha256\":\"{b}\"}}\n"
         );
         let id = "c".repeat(64);
-        let header = String::from_utf8(log_header(&id)).unwrap();
+        let header = String::from_utf8(log_header(&id, None)).unwrap();
         let with_header = |line: &str| format!("{header}{line}");
         assert_eq!(
-            parse_log(with_header(&good).as_bytes(), &id)
+            parse_log(with_header(&good).as_bytes(), &id, None)
                 .expect("good")
                 .1
                 .len(),
             1
         );
         assert_eq!(
-            parse_log(header.as_bytes(), &id)
+            parse_log(header.as_bytes(), &id, None)
                 .expect("header only")
                 .1
                 .len(),
@@ -3368,7 +3666,10 @@ mod tests {
             with_header(&good).replace("rt3ctl-session-log", "rt3ctl-order-log"),
         ] {
             assert!(
-                matches!(parse_log(log.as_bytes(), &id), Err(Refusal::LogMismatch(_))),
+                matches!(
+                    parse_log(log.as_bytes(), &id, None),
+                    Err(Refusal::LogMismatch(_))
+                ),
                 "{log}"
             );
         }
@@ -3389,7 +3690,7 @@ mod tests {
         for line in bad {
             assert!(
                 matches!(
-                    parse_log(with_header(&line).as_bytes(), &id),
+                    parse_log(with_header(&line).as_bytes(), &id, None),
                     Err(Refusal::LogMismatch(_))
                 ),
                 "{line}"
