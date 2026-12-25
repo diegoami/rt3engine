@@ -1,0 +1,337 @@
+{
+ "schema": "rivals-count/v1",
+ "runs": {
+  "g1": [
+   {
+    "date": "1851-01-03 19:04",
+    "trains": 8,
+    "stations": 17,
+    "track": 630,
+    "buildings": 1050,
+    "companies": [
+     {
+      "id": 2,
+      "cash": 496277,
+      "industry": 0,
+      "looked": "1850-11-01 00:00"
+     },
+     {
+      "id": 3,
+      "cash": 246832,
+      "industry": 0,
+      "looked": "1850-11-01 00:00"
+     },
+     {
+      "id": 4,
+      "cash": 303447,
+      "industry": 0,
+      "looked": "1850-11-01 00:00"
+     },
+     {
+      "id": 5,
+      "cash": 476773,
+      "industry": 0,
+      "looked": "1850-11-01 00:00"
+     }
+    ]
+   },
+   {
+    "date": "1852-01-02 20:11",
+    "trains": 8,
+    "stations": 17,
+    "track": 630,
+    "buildings": 1085,
+    "companies": [
+     {
+      "id": 2,
+      "cash": 419961,
+      "industry": 0,
+      "looked": "1851-11-01 00:00"
+     },
+     {
+      "id": 3,
+      "cash": 239443,
+      "industry": 0,
+      "looked": "1851-11-01 00:00"
+     },
+     {
+      "id": 4,
+      "cash": 175581,
+      "industry": 0,
+      "looked": "1851-11-01 00:00"
+     },
+     {
+      "id": 5,
+      "cash": -31300,
+      "industry": 0,
+      "looked": "1851-11-01 00:00"
+     }
+    ]
+   },
+   {
+    "date": "1853-01-02 06:03",
+    "trains": 8,
+    "stations": 17,
+    "track": 630,
+    "buildings": 1125,
+    "companies": [
+     {
+      "id": 2,
+      "cash": 403500,
+      "industry": 0,
+      "looked": "1852-11-01 00:00"
+     },
+     {
+      "id": 3,
+      "cash": 332793,
+      "industry": 0,
+      "looked": "1852-11-01 00:00"
+     },
+     {
+      "id": 4,
+      "cash": 133084,
+      "industry": 0,
+      "looked": "1852-11-01 00:00"
+     },
+     {
+      "id": 5,
+      "cash": -46057,
+      "industry": 0,
+      "looked": "1852-11-01 00:00"
+     }
+    ]
+   },
+   {
+    "date": "1854-01-02 20:09",
+    "trains": 8,
+    "stations": 17,
+    "track": 630,
+    "buildings": 1173,
+    "companies": [
+     {
+      "id": 2,
+      "cash": 49384,
+      "industry": 320000,
+      "looked": "1853-11-01 00:00"
+     },
+     {
+      "id": 3,
+      "cash": 392307,
+      "industry": 0,
+      "looked": "1853-11-01 00:00"
+     },
+     {
+      "id": 4,
+      "cash": 29957,
+      "industry": 0,
+      "looked": "1853-11-01 00:00"
+     },
+     {
+      "id": 5,
+      "cash": -88358,
+      "industry": 0,
+      "looked": "1853-11-01 00:00"
+     }
+    ]
+   },
+   {
+    "date": "1855-01-02 18:27",
+    "trains": 8,
+    "stations": 17,
+    "track": 630,
+    "buildings": 1203,
+    "companies": [
+     {
+      "id": 2,
+      "cash": 59202,
+      "industry": 320000,
+      "looked": "1854-11-01 00:00"
+     },
+     {
+      "id": 3,
+      "cash": 266061,
+      "industry": 0,
+      "looked": "1854-11-01 00:00"
+     },
+     {
+      "id": 4,
+      "cash": -39391,
+      "industry": 0,
+      "looked": "1854-11-01 00:00"
+     },
+     {
+      "id": 5,
+      "cash": -184499,
+      "industry": 0,
+      "looked": "1854-11-01 00:00"
+     }
+    ]
+   },
+   {
+    "date": "1856-01-02 21:08",
+    "trains": 9,
+    "stations": 17,
+    "track": 630,
+    "buildings": 1235,
+    "companies": [
+     {
+      "id": 2,
+      "cash": 84482,
+      "industry": 320000,
+      "looked": "1855-11-01 00:00"
+     },
+     {
+      "id": 3,
+      "cash": 172590,
+      "industry": 0,
+      "looked": "1855-11-01 00:00"
+     },
+     {
+      "id": 4,
+      "cash": -71391,
+      "industry": 0,
+      "looked": "1855-11-01 00:00"
+     },
+     {
+      "id": 5,
+      "cash": 221944,
+      "industry": 0,
+      "looked": "1855-11-01 00:00"
+     }
+    ]
+   },
+   {
+    "date": "1857-01-02 18:06",
+    "trains": 9,
+    "stations": 17,
+    "track": 630,
+    "buildings": 1263,
+    "companies": [
+     {
+      "id": 2,
+      "cash": 185350,
+      "industry": 320000,
+      "looked": "1856-11-01 00:00"
+     },
+     {
+      "id": 3,
+      "cash": 222754,
+      "industry": 0,
+      "looked": "1856-11-01 00:00"
+     },
+     {
+      "id": 4,
+      "cash": 49806,
+      "industry": 0,
+      "looked": "1856-11-01 00:00"
+     },
+     {
+      "id": 5,
+      "cash": -9976,
+      "industry": 0,
+      "looked": "1856-11-01 00:00"
+     }
+    ]
+   },
+   {
+    "date": "1858-01-02 21:41",
+    "trains": 9,
+    "stations": 17,
+    "track": 630,
+    "buildings": 1311,
+    "companies": [
+     {
+      "id": 2,
+      "cash": 217487,
+      "industry": 500000,
+      "looked": "1857-11-01 00:00"
+     },
+     {
+      "id": 3,
+      "cash": 218613,
+      "industry": 0,
+      "looked": "1857-11-01 00:00"
+     },
+     {
+      "id": 4,
+      "cash": 81930,
+      "industry": 0,
+      "looked": "1857-11-01 00:00"
+     },
+     {
+      "id": 5,
+      "cash": -14881,
+      "industry": 0,
+      "looked": "1857-11-01 00:00"
+     }
+    ]
+   },
+   {
+    "date": "1859-01-02 20:03",
+    "trains": 11,
+    "stations": 17,
+    "track": 630,
+    "buildings": 1364,
+    "companies": [
+     {
+      "id": 2,
+      "cash": 131046,
+      "industry": 770000,
+      "looked": "1858-11-01 00:00"
+     },
+     {
+      "id": 3,
+      "cash": 353749,
+      "industry": 0,
+      "looked": "1858-11-01 00:00"
+     },
+     {
+      "id": 4,
+      "cash": 87299,
+      "industry": 0,
+      "looked": "1858-11-01 00:00"
+     },
+     {
+      "id": 5,
+      "cash": 130696,
+      "industry": 0,
+      "looked": "1858-11-01 00:00"
+     }
+    ]
+   },
+   {
+    "date": "1860-01-02 21:36",
+    "trains": 13,
+    "stations": 20,
+    "track": 772,
+    "buildings": 1398,
+    "companies": [
+     {
+      "id": 2,
+      "cash": 55620,
+      "industry": 1060000,
+      "looked": "1859-11-01 00:00"
+     },
+     {
+      "id": 3,
+      "cash": 722549,
+      "industry": 0,
+      "looked": "1859-11-01 00:00"
+     },
+     {
+      "id": 4,
+      "cash": 106356,
+      "industry": 0,
+      "looked": "1859-11-01 00:00"
+     },
+     {
+      "id": 5,
+      "cash": 62973,
+      "industry": 0,
+      "looked": "1859-11-01 00:00"
+     }
+    ]
+   }
+  ]
+ }
+}

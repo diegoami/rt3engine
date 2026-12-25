@@ -1,0 +1,19 @@
+{
+ "schema": "rival-trains/v1",
+ "program": "105",
+ "months": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+ "leaving": {
+  "trains_under_way": 16,
+  "without_a_load": [
+   [8, 1],
+   [8, 6]
+  ],
+  "result": "not-asked"
+ },
+ "price": {
+  "ways": 24,
+  "tried": 81,
+  "above_in_two_saves": [],
+  "result": "holds"
+ }
+}

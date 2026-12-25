@@ -1,0 +1,31 @@
+{
+ "schema": "rival-trains/v1",
+ "program": "106",
+ "months": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+ "leaving": {
+  "trains_under_way": 14,
+  "without_a_load": [],
+  "result": "holds"
+ },
+ "price": {
+  "ways": 18,
+  "tried": 39,
+  "above_in_two_saves": [
+   {
+    "cargo": 16,
+    "from": 2,
+    "to": 1,
+    "months": [9, 10],
+    "above": [6144, 8496]
+   },
+   {
+    "cargo": 24,
+    "from": 6,
+    "to": 5,
+    "months": [8, 9],
+    "above": [1856, 2240]
+   }
+  ],
+  "result": "holds"
+ }
+}
