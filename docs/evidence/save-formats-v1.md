@@ -112,8 +112,16 @@ This reader has one for each section, so that a damaged count is refused.
   (2,450 slots in all 43). A new game has more: 2,830 and 2,510 on *Alternate USA*, 2,770 on *Coast to
   Coast*, 1,230 on *Mississippi Valley* ([#526](https://github.com/diegoami/rt3engine/issues/526)). Those saves were refused, and are read now.
 - A count within the limit still has to fit what follows it: the mask, each record and the closing tag.
-- **The other sections still have guesses**: 70 slots of stations, 64 of trains, 128 of track
-  lines, 6,500 of track, 1,024 of events and cities. A save with a larger railway would be refused, by name.
+- **Stations: 65,536 slots, by the format.** A cell has the number of its first in 16 bits (`+0xd4`,
+  `0x0042bc24`), and an order of a train that of its stop (`+0x29`, `0x00408db4`).
+- **Trains, cars, track and track lines: as many as the file has room for.** No reference to a car or a piece
+  of track that was read is narrower than 32 bits. The limits were 64, 1,024, 6,500 and 128 slots until
+  2026-12-25 ([#533](https://github.com/diegoami/rt3engine/issues/533)).
+- **What follows a section's records** is looked for up to its closing tag, over 64 KiB and 1 KiB more for each
+  record. The fixed 64 KiB of before would have ended at about 210 cars or 170 stations: behind a car
+  up to 312 bytes were seen, behind a station 389, behind a piece of track 25. The guard is **declared**.
+- **Guesses still**: 1,024 slots of events and of cities, 64 of companies and of players. The
+  player's railway does not make them grow.
 
 ## What a save names
 

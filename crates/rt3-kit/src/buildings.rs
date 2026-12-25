@@ -16,7 +16,7 @@ pub const BUILDING_BLOB_BYTES: usize = 993;
 const MOST_SLOTS: usize = 1 << 16;
 
 pub fn read(bytes: &[u8]) -> Option<BuildingCollection> {
-    crate::sparse::read_with_limits(
+    crate::sparse::read_with_limit(
         bytes,
         Spec {
             outer: 0x3315,
@@ -29,7 +29,6 @@ pub fn read(bytes: &[u8]) -> Option<BuildingCollection> {
             header3: Some(20),
         },
         MOST_SLOTS,
-        crate::sparse::TRAILER_SCAN_BYTES,
     )
 }
 

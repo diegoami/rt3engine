@@ -6,7 +6,16 @@ pub const LABEL_BYTES: usize = 48;
 /// comes near. A section whose limit is known has its own.
 const MAX_SLOTS: usize = 1024;
 
-pub(crate) const TRAILER_SCAN_BYTES: usize = 64 * 1024;
+/// For a section whose records are numbered in 32 bits: no count is too large by itself,
+/// but its mask and its records have to be in the file.
+pub(crate) const AS_THE_FILE_HAS_ROOM: usize = usize::MAX;
+
+/// How far behind so many records the closing tag of what follows them is looked for. It
+/// grows with them: the most seen is 389 bytes a record, of stations (#533). The guard
+/// keeps a lost tag from being found in another section.
+pub(crate) fn trailer_scan(records: usize) -> usize {
+    (64 * 1024usize).saturating_add(records.saturating_mul(1024))
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SparseBlobRecord {
@@ -66,7 +75,6 @@ fn parse_candidate(
     section: usize,
     spec: Spec,
     max_capacity: usize,
-    trailer_scan_bytes: usize,
 ) -> Option<SparseBlobCollection> {
     let inner = section.checked_add(4)?;
     let mut header = inner.checked_add(4)?;
@@ -152,7 +160,7 @@ fn parse_candidate(
     if let Some(end_tag) = spec.trailer_end {
         let start = off.checked_add(4)?;
         let window = bytes.get(start..)?;
-        let limit = window.len().min(trailer_scan_bytes);
+        let limit = window.len().min(trailer_scan(active));
         let tag = end_tag.to_le_bytes();
         let pos = window[..limit].windows(4).position(|w| w == tag)?;
         trailer.extend_from_slice(&window[..pos]);
@@ -167,23 +175,19 @@ fn parse_candidate(
 }
 
 pub(crate) fn read(bytes: &[u8], spec: Spec) -> Option<SparseBlobCollection> {
-    read_with_limits(bytes, spec, MAX_SLOTS, TRAILER_SCAN_BYTES)
+    read_with_limit(bytes, spec, MAX_SLOTS)
 }
 
-/// Reads the first collection matching `spec` with section-specific limits.
-/// The trailer search budget includes the four-byte ending tag.
-pub(crate) fn read_with_limits(
+/// Reads the first collection matching `spec`, of a section with so many slots at most.
+pub(crate) fn read_with_limit(
     bytes: &[u8],
     spec: Spec,
     max_capacity: usize,
-    trailer_scan_bytes: usize,
 ) -> Option<SparseBlobCollection> {
     let mut off = 0x3000usize.min(bytes.len());
     while off <= bytes.len().saturating_sub(4) {
         if u32_at(bytes, off) == Some(spec.outer) {
-            if let Some(collection) =
-                parse_candidate(bytes, off, spec, max_capacity, trailer_scan_bytes)
-            {
+            if let Some(collection) = parse_candidate(bytes, off, spec, max_capacity) {
                 return Some(collection);
             }
         }
