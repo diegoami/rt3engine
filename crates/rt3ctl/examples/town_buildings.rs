@@ -12,6 +12,9 @@ use std::process::ExitCode;
 use rt3_kit::{buildings, save};
 use serde_json::{json, Value};
 
+/// Where a save's scenario record begins, and the density of the towns in it.
+const DENSITY: usize = 974 + 0xbde;
+
 fn main() -> ExitCode {
     let paths: Vec<String> = std::env::args().skip(1).collect();
     if paths.is_empty() {
@@ -57,5 +60,7 @@ fn listed(path: &str) -> Result<Value, String> {
             "name": record.label_bytes().map(text).unwrap_or_default(),
         }));
     }
-    Ok(json!({ "towns": towns, "buildings": placed }))
+    let density = bytes.get(DENSITY..).and_then(|rest| rest.first_chunk());
+    let density = f32::from_le_bytes(*density.ok_or("the scenario is cut short")?);
+    Ok(json!({ "towns": towns, "buildings": placed, "density": density }))
 }

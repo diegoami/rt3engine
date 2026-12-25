@@ -21,7 +21,7 @@ CHURCH, HOUSE, FARM = ["Church", 2, 1.0, 1.0], ["VictorianHouse03", 2, 2.0, 2.0]
 
 
 def save(*buildings):
-    return {"towns": TOWNS, "buildings": list(buildings)}
+    return {"towns": TOWNS, "buildings": list(buildings), "density": 0.5 + len(buildings)}
 
 
 class Counting(unittest.TestCase):
@@ -43,6 +43,7 @@ class Counting(unittest.TestCase):
         self.assertEqual((run["came"], run["went"], run["standing"], run["swapped"]), ([2, 0, 1], [0, 1, 1], [1, 3, 2, 2], [0, 0, 0]))
         self.assertEqual(run["kinds"], {"came": {"House": 2, "FarmDairy": 1}, "went": {"House": 1, "Church": 1}})
         self.assertEqual((run["towns"]["came"], run["in_regions"]), ({"Bath": 2, "Wold": 1}, {"came": 1, "went": 0}))
+        self.assertEqual((run["density"], run["sizes"]), ([1.5, 3.5, 2.5, 2.5], [60] * 4), "a region has no size to add")
         self.assertEqual(run["list"][-1], [3, "went", "Church", "Bath", 1.0, 1.0])
 
     def test_a_spread_keeps_every_run(self):
@@ -83,8 +84,8 @@ class Reading(unittest.TestCase):
         for at in range(5):
             self.run_of(f"r{at}")
 
-    def run_of(self, name, status=0, sha="s", date="1829-02-01", unchanged=True):
-        base = self.tmp / "runs" / name / "vanilla-105"
+    def run_of(self, name, status=0, sha="s", date="1829-02-01", unchanged=True, under="runs"):
+        base = self.tmp / under / name / "vanilla-105"
         (base / "saves").mkdir(parents=True, exist_ok=True)
         (base / "saves" / "start.gms").write_text(json.dumps(save(CHURCH)))
         (base / "saves" / "month-1.gms").write_text(json.dumps(save(CHURCH, HOUSE)))
@@ -92,16 +93,32 @@ class Reading(unittest.TestCase):
             "driver_status": status, "input": {"sha256": sha}, "boundaries": [{"date": "1829-02-01 00:00"}],
             "run": {"installation_unchanged": unchanged, "observations": [{"tag": "month-1", "date": date + " 00:12"}]}}))
 
-    def read(self):
-        return tc.read(self.tmp / "runs", [sys.executable, str(self.reader)])
+    def read(self, *also):
+        return tc.read(self.tmp / "runs", [self.tmp / one for one in also], [sys.executable, str(self.reader)])
 
     def test_the_runs_are_read(self):
         self.run_of("slow1")
         found = self.read()
         self.assertEqual((found["sample"], found["slow"], found["year"]["came"]["runs"]), ([f"r{at}" for at in range(5)], ["slow1"], [1] * 5))
 
+    def test_further_runs_are_told_by_themselves(self):
+        self.run_of("t1", sha="other", under="more")
+        found = self.read("more")
+        self.assertEqual((len(found["sample"]), found["year"]["came"]["runs"]), (5, [1] * 5))
+        self.assertEqual((found["further"]["t1"]["input_sha256"], found["further"]["t1"]["came"]), ("other", [1]))
+        self.assertEqual(found["density"]["r0"], [1.5, 2.5])
+        with self.assertRaises(tc.Unfit):
+            self.read("none")
+        self.run_of("r1", under="more")
+        with self.assertRaises(tc.Unfit):
+            self.read("more")
+        os.remove(self.tmp / "more" / "r1" / "vanilla-105" / "replay.json")
+        self.run_of("t1", status=3, under="more")
+        with self.assertRaises(tc.Unfit):
+            self.read("more")
+
     def test_the_check_tells_another_artifact_from_the_same(self):
-        given, tc.read.__defaults__ = tc.read.__defaults__, ([sys.executable, str(self.reader)],)
+        given, tc.read.__defaults__ = tc.read.__defaults__, ((), [sys.executable, str(self.reader)])
         self.addCleanup(setattr, tc.read, "__defaults__", given)
         out = self.tmp / "told.json"
         runs = str(self.tmp / "runs")

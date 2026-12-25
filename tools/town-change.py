@@ -2,7 +2,7 @@
 """How often buildings come and go in the towns of the original, from saves made
 at every month's beginning (#494).
 
-    python3 tools/town-change.py DIR [--check FILE | --out FILE]
+    python3 tools/town-change.py DIR [--also DIR]... [--check FILE | --out FILE]
 
 DIR holds runs of tools/oracle/replay_save.py from one save, `<run>/vanilla-105/`.
 A run whose name begins with `slow` was played at the slowest speed throughout; the
@@ -18,6 +18,8 @@ runs were made (docs/evidence/town-change-observed-v1.md):
   and the sample's standard deviation. No figure is pooled over the runs alone.
 - The speed: each slow run's came and went of the year have to lie in the 95 %
   prediction interval of the sample, mean +- t * sd * sqrt(1 + 1/n).
+- `--also` holds further runs, from any saves and of any length: each is told by
+  itself, and none enters the sample.
 """
 import argparse
 import json
@@ -66,7 +68,9 @@ def one_run(saves):
     regions = {town["slot"] for town in saves[0]["towns"] if town["region"]}
     out = {"standing": [len(save["buildings"]) for save in saves], "came": [], "went": [], "swapped": [],
            "kinds": {"came": Counter(), "went": Counter()}, "towns": {"came": Counter(), "went": Counter()},
-           "in_regions": {"came": 0, "went": 0}, "list": []}
+           "in_regions": {"came": 0, "went": 0}, "list": [],
+           "density": [round(save["density"], 6) for save in saves],
+           "sizes": [round(sum(town["size"] for town in save["towns"] if not town["region"]), 2) for save in saves]}
     for month, (before, after) in enumerate(zip(saves, saves[1:]), 1):
         came, went, swapped = change(before["buildings"], after["buildings"])
         out["swapped"].append(swapped)
@@ -105,6 +109,7 @@ def told(runs, slow):
     return {
         "schema": SCHEMA, "sample": names, "slow": list(slow), "months": months.pop(),
         "standing": {name: run["standing"] for name, run in [*runs.items(), *slow.items()]},
+        **{what: {name: run[what] for name, run in [*runs.items(), *slow.items()]} for what in ("density", "sizes")},
         "year": year,
         "by_month": {way: [spread([run[way][at] for run in sample]) for at in range(len(sample[0][way]))] for way in ("came", "went")},
         "in_regions": {way: spread([run["in_regions"][way] for run in sample]) for way in ("came", "went")},
@@ -120,14 +125,12 @@ def by(sample, what):
             for key in seen}
 
 
-def read(folder, reader=READER):
-    """Counts every run under a folder; refuses one that failed or began elsewhere."""
-    runs, slow, inputs = {}, {}, set()
+def counted(folder, reader):
+    """Every run under a folder, counted, with the save it began from; refuses one that failed."""
     for path in sorted(folder.glob("*/vanilla-105/replay.json")):
         name, record = path.parts[-3], json.loads(path.read_text(encoding="utf-8"))
         if record["driver_status"] or not record["run"]["installation_unchanged"]:
             raise Unfit(f"{name}: the run failed or changed the installation")
-        inputs.add(record["input"]["sha256"])
         tags = ["start", *(f"month-{n}" for n in range(1, len(record["boundaries"]) + 1))]
         dates = {seen["tag"]: seen["date"][:10] for seen in record["run"]["observations"]}
         for tag, end in zip(tags[1:], record["boundaries"]):
@@ -137,20 +140,34 @@ def read(folder, reader=READER):
                              cwd=REPO, capture_output=True, text=True)
         if ran.returncode:
             raise Unfit(f"{name}: {ran.stderr.strip()}")
-        (slow if name.startswith("slow") else runs)[name] = one_run([json.loads(line) for line in ran.stdout.splitlines()])
+        yield name, record["input"]["sha256"], one_run([json.loads(line) for line in ran.stdout.splitlines()])
+
+
+def read(folder, also=(), reader=READER):
+    """The artifact: the sample and the slow runs of a folder, and the further runs."""
+    runs, slow, inputs, further = {}, {}, set(), {}
+    for name, sha, run in counted(folder, reader):
+        inputs.add(sha)
+        (slow if name.startswith("slow") else runs)[name] = run
     if len(inputs) != 1:
         raise Unfit(f"{len(inputs)} different saves were loaded: one is the start of all")
-    return {"input_sha256": inputs.pop(), **told(runs, slow)}
+    for more in also:
+        found = [(name, {"input_sha256": sha, **run}) for name, sha, run in counted(more, reader)]
+        if not found or {name for name, _ in found} & {*runs, *slow, *further}:
+            raise Unfit(f"{more.name}: no runs, or one named like another")
+        further.update(found)
+    return {"input_sha256": inputs.pop(), **told(runs, slow), "further": further}
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("runs", type=Path)
+    ap.add_argument("--also", type=Path, action="append", default=[])
     ap.add_argument("--check", type=Path)
     ap.add_argument("--out", type=Path)
     args = ap.parse_args(argv)
     try:
-        found = read(args.runs)
+        found = read(args.runs, args.also)
     except (Unfit, OSError, KeyError, ValueError) as exc:
         print(f"town-change: refused: {exc}", file=sys.stderr)
         return 2

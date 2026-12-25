@@ -17,3 +17,13 @@ several runs. How the towns decide is traced elsewhere; this counts what the run
   mean ± t · sd · √(1 + 1/n). If one does not, the speed counts and the sample is given as speed 3's alone.
 - **A run counts** if the driver met every condition, the installation is unchanged and every save has its month's date. One that fails
   is named here and made again under another name. No run is left out for its figures.
+
+### Further runs, declared before their counts were read
+
+- `r1a` and `r2a`: one month more from the saves that `r1` and `r2` ended with, after the ledger. A loaded save draws other random
+  numbers than the run that made it would have, so they are a month after a year's turn, not the thirteenth month of `r1` and `r2`.
+- `t1` and `t2`: `RT3_TRACK_SAVE`, a company with a railway in February 1829, thirteen months, saved as each month begins. The year turns
+  within them.
+- They are too few for a spread: each run's counts are given by themselves, none is averaged, and none enters the sample.
+- For these and for the runs above, each save's **density** (the scenario's `+0xbde`) and the **sum of the towns' sizes** (`+0x25e`, without
+  the regions) are given. For `r1` to `slow2` these two had been read before this was written; for `t1` and `t2` they had not.
