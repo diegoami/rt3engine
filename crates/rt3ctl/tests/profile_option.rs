@@ -569,3 +569,45 @@ fn no_run_leaves_a_profile_to_the_next() {
     assert_eq!(second.stderr, first.stderr);
     assert_eq!(temp.files(), 0, "no run leaves a file");
 }
+
+/// A save that names what the installation lacks is refused by every command
+/// that takes one, where the profile is named. Without it nobody looks.
+#[test]
+fn a_save_of_another_installation_makes_no_world() {
+    let Some(vanilla) = home(VANILLA) else { return };
+    let temp = Temp::new();
+    for folder in [
+        "Data/CargoTypes",
+        "Data/BuildingTypes",
+        "Data/EngineTypes",
+        "maps",
+    ] {
+        fs::create_dir_all(temp.0.join(folder)).expect("a folder");
+        for entry in fs::read_dir(vanilla.join(folder)).expect("a folder") {
+            let name = entry.expect("a file").file_name();
+            let map = folder == "maps" && name != "British Isles.gmp";
+            if map || name == "Church.bty" {
+                continue;
+            }
+            let file = Path::new(folder).join(name);
+            fs::copy(vanilla.join(&file), temp.0.join(&file)).expect("copied");
+        }
+    }
+    for args in [
+        "sim|boot|--save|@track|--months|2",
+        "sim|compare|British Isles|--save|@save",
+        "sim|company|--track-save|@track",
+        "observe|British Isles|--port|0|--track-save|@track",
+    ] {
+        let Some(args) = filled(args) else { continue };
+        let named = ["--path", text(&temp.0), "--profile", "vanilla-105"];
+        let ran = run(&with(&args, &named));
+        assert_eq!(ran.code, Some(1), "{args:?}: {}", ran.err);
+        assert!(ran.out.is_empty(), "{args:?}");
+        assert!(ran.err.contains("building Church"), "{}", ran.err);
+        if args[0] == "sim" {
+            let ran = run(&with(&args, &["--path", text(&temp.0)]));
+            assert_eq!(ran.code, Some(0), "{args:?}: {}", ran.err);
+        }
+    }
+}

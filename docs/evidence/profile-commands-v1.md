@@ -47,6 +47,8 @@ core patch, and not on the full one, whose data differs; so it was before.
 - A missing value, an unknown name, the option twice, no root for the profile
   and an option that does not apply are usage errors, exit code 2. A root of
   another profile is exit code 1, and no other root is tried.
+- A save that names a building the root lacks is refused by `boot`, `compare`,
+  `company` and `observe`. Without the option it is taken, as before.
 - A session is begun, stepped, given a horizon, recovered and opened under its
   profile. Under another it is refused with the option to use, and neither file
   changes. The advice to run `recover` carries the option.
