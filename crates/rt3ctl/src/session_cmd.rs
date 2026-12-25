@@ -2788,7 +2788,7 @@ fn new_map_game(
             // A sandbox has no companies with money.
             rivals: (whole && costs && rt3_kit::rivals::are_there(&bytes))
                 .then_some(engine::rivals::RIVALS_VERSION),
-            towns: None,
+            towns: whole.then_some(engine::freight::TOWNS_VERSION),
         },
         inputs: BootInputs {
             months,

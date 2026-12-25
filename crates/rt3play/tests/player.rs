@@ -80,7 +80,7 @@ fn scenarios_end_as_the_record_says() {
     };
     assert!(gold(canada.outcome), "{}", canada.outcome.describe());
     println!("{} {:?}", canada.outcome.describe(), canada.years.last());
-    assert_eq!(canada.outcome.describe(), "gold in February 1897");
+    assert_eq!(canada.outcome.describe(), "gold in January 1897");
     // The map asks once on the way, and is answered (#397).
     let answers = canada.orders().iter();
     let answers = answers.filter(|one| matches!(one.order, SessionOrder::AnswerChoice { .. }));
@@ -100,9 +100,9 @@ fn scenarios_end_as_the_record_says() {
     // It laid second tracks where its trains had waited (#427).
     let second = canada.orders().iter();
     let second = second.filter(|one| matches!(one.order, SessionOrder::DoubleTrack { .. }));
-    assert_eq!(second.count(), 9);
+    assert_eq!(second.count(), 15);
     // It wins as its fourth year ends, and has bought works by then.
-    assert_eq!(canada.session.industries_owned(), 2);
+    assert_eq!(canada.session.industries_owned(), 9);
     assert!(canada.session.industry_profit(false) > Some(0.0));
     // It borrowed for its lines and put its own money into the company (#403).
     let deals = |wanted: fn(&Deal) -> bool| {
@@ -127,7 +127,7 @@ fn scenarios_end_as_the_record_says() {
     let coast = play(&home, "East Coast, USA", 7, &window).expect("a play");
     // Two other companies haul there too (#429), and lay lines (#431);
     // the player buys one of them (#433).
-    assert_eq!(coast.outcome.describe(), "gold in October 1838");
+    assert_eq!(coast.outcome.describe(), "gold in August 1839");
     assert!(coast.session.industries_owned() > 10);
     assert!(coast.session.industry_profit(false) > Some(1_000_000.0));
 
@@ -156,7 +156,7 @@ fn britain_is_won_in_gold_by_buying_the_others() {
         return;
     };
     let britain = play(&home, "Britain", 7, &Style::default()).expect("a play");
-    assert_eq!(britain.outcome.describe(), "gold in May 1841");
+    assert_eq!(britain.outcome.describe(), "gold in June 1841");
     let offers = britain.orders().iter();
     let offers =
         offers.filter(|one| matches!(one.order, SessionOrder::Deal(Deal::OfferMerger { .. })));
@@ -185,7 +185,7 @@ fn britain_is_won_in_gold_by_buying_the_others() {
     let Deal::OfferMerger { company, .. } = deal_of(&britain.orders()[first].order) else {
         panic!("an offer");
     };
-    let places = |session: &Session| -> Vec<[u64; 2]> {
+    let places = |session: &Session| -> Vec<[f64; 2]> {
         let own = session.trains().into_iter().map(|one| one.drawn);
         let others = session.rivals_trains().into_iter();
         let others = others
@@ -193,7 +193,7 @@ fn britain_is_won_in_gold_by_buying_the_others() {
             .map(|one| one.1.drawn);
         let at = |trip: &engine::schedule::Train| {
             let [x, z, _] = trip.movement.position().1;
-            [x.to_bits(), z.to_bits()]
+            [x, z]
         };
         own.chain(others).flatten().map(at).collect()
     };
@@ -202,7 +202,14 @@ fn britain_is_won_in_gold_by_buying_the_others() {
     let theirs = theirs.expect("it is there").stations.len();
     let bought = britain.orders()[first].order.clone();
     session.apply(bought).expect("an offer");
-    assert_eq!(places(&session), stood, "no train moved");
+    // Their way is measured from another end now, which can round the last bit otherwise.
+    let stand = places(&session);
+    assert_eq!(stand.len(), stood.len());
+    let moved = stand.iter().zip(&stood).map(|(now, then)| {
+        let [x, z] = [now[0] - then[0], now[1] - then[1]];
+        x.abs().max(z.abs())
+    });
+    assert!(moved.fold(0.0, f64::max) < 1e-9, "no train moved");
     assert_eq!(session.built_stations().len(), stations + theirs);
     assert!(session.apply(SessionOrder::RemoveLastBuild).is_err());
     // A station of theirs goes, and its trains with nowhere to go wait for stops.
