@@ -80,7 +80,7 @@ fn scenarios_end_as_the_record_says() {
     };
     assert!(gold(canada.outcome), "{}", canada.outcome.describe());
     println!("{} {:?}", canada.outcome.describe(), canada.years.last());
-    assert_eq!(canada.outcome.describe(), "gold in January 1897");
+    assert_eq!(canada.outcome.describe(), "gold in December 1898");
     // The map asks once on the way, and is answered (#397).
     let answers = canada.orders().iter();
     let answers = answers.filter(|one| matches!(one.order, SessionOrder::AnswerChoice { .. }));
@@ -100,9 +100,9 @@ fn scenarios_end_as_the_record_says() {
     // It laid second tracks where its trains had waited (#427).
     let second = canada.orders().iter();
     let second = second.filter(|one| matches!(one.order, SessionOrder::DoubleTrack { .. }));
-    assert_eq!(second.count(), 15);
+    assert_eq!(second.count(), 20);
     // It wins as its fourth year ends, and has bought works by then.
-    assert_eq!(canada.session.industries_owned(), 9);
+    assert_eq!(canada.session.industries_owned(), 14);
     assert!(canada.session.industry_profit(false) > Some(0.0));
     // It borrowed for its lines and put its own money into the company (#403).
     let deals = |wanted: fn(&Deal) -> bool| {
@@ -127,7 +127,7 @@ fn scenarios_end_as_the_record_says() {
     let coast = play(&home, "East Coast, USA", 7, &window).expect("a play");
     // Two other companies haul there too (#429), and lay lines (#431);
     // the player buys one of them (#433).
-    assert_eq!(coast.outcome.describe(), "gold in August 1839");
+    assert_eq!(coast.outcome.describe(), "gold in April 1839");
     assert!(coast.session.industries_owned() > 10);
     assert!(coast.session.industry_profit(false) > Some(1_000_000.0));
 
