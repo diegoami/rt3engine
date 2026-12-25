@@ -207,18 +207,20 @@ fn main() {
     for save in saves {
         density(Path::new(save), Path::new(home), &mut refuted);
     }
+    if runs.is_empty() {
+        println!("{} saves; refuted: {refuted:?}", saves.len());
+        return;
+    }
     let mut tally = Tally::default();
     let mut seen = Vec::new();
     for run in runs {
-        println!(
-            "== {}",
-            Path::new(run).file_name().unwrap_or_default().display()
-        );
+        println!("== {run}");
         let path = |name: String| Path::new(run).join(format!("{name}.gms"));
         let mut before = read(&path("start".to_string()), Path::new(home));
         let of_run = tally.counts;
+        let last = months_of(Path::new(run));
         let mut months = 0;
-        while path(format!("month-{}", months + 1)).exists() {
+        while months < last {
             months += 1;
             let after = read(&path(format!("month-{months}")), Path::new(home));
             step(&before, &after, &mut refuted, &mut tally);
@@ -255,12 +257,55 @@ fn main() {
     if by_engine {
         against_the_engine(Path::new(home), &seen, &mut refuted);
     }
+    for (rule, tried) in &tally.tried {
+        let one = |refuted: &&String| refuted.starts_with(&format!("{rule}:"));
+        let failed = refuted.iter().filter(one).count();
+        println!("{rule}: tried {tried} times, refuted {failed} times");
+    }
     println!("refuted: {refuted:?}");
+}
+
+/// Stops the program: what it was given cannot be compared.
+fn stop(why: &str) -> ! {
+    eprintln!("NOT COMPARED: {why}");
+    std::process::exit(1);
+}
+
+/// The last month a run has a save of. All before it must be there.
+fn months_of(run: &Path) -> usize {
+    let entries = match std::fs::read_dir(run) {
+        Ok(entries) => entries,
+        Err(error) => stop(&format!("{}: {error}", run.display())),
+    };
+    let names = entries.map(|entry| entry.expect("an entry").file_name());
+    let names: Vec<String> = names.filter_map(|name| name.into_string().ok()).collect();
+    let month = |name: &String| {
+        name.strip_prefix("month-")?
+            .strip_suffix(".gms")?
+            .parse()
+            .ok()
+    };
+    let last: usize = names.iter().filter_map(month).max().unwrap_or(0);
+    if last == 0 {
+        stop(&format!("{}: no month-1.gms", run.display()));
+    }
+    let wanted = (1..=last).map(|month| format!("month-{month}.gms"));
+    for name in wanted.chain(["start.gms".to_string()]) {
+        if !names.contains(&name) {
+            stop(&format!(
+                "{}: no {name}, and a month-{last}.gms",
+                run.display()
+            ));
+        }
+    }
+    last
 }
 
 /// What the rules give and what the saves had, by class: gone, and come.
 #[derive(Default)]
 struct Tally {
+    /// How often each rule was tried.
+    tried: BTreeMap<&'static str, usize>,
     means: [[f64; 2]; 3],
     counts: [[usize; 2]; 3],
 }
@@ -279,6 +324,18 @@ fn against_the_engine(
         return;
     };
     let start = read(&Path::new(first).join("start.gms"), home);
+    let of = |save: &Save| -> Vec<(u32, usize, [f64; 2])> {
+        let all = save.buildings.iter();
+        all.map(|(id, one)| (*id, one.kind, one.place)).collect()
+    };
+    for (run, ..) in &runs[1..] {
+        let other = read(&Path::new(run).join("start.gms"), home);
+        if of(&other) != of(&start) || other.density.to_bits() != start.density.to_bits() {
+            stop(&format!(
+                "--engine: {run} starts from another game than {first}"
+            ));
+        }
+    }
     let most = runs.iter().map(|(_, months, _)| *months).max().unwrap_or(0);
     let threads = std::thread::available_parallelism().map_or(1, |count| count.get() as u64);
     // By seed, and in it by the months gone by.
@@ -400,15 +457,14 @@ fn near_track(save: &Save, at: [f64; 2], cells: f64) -> bool {
 /// begins (`0x0040a350`).
 fn density(path: &Path, home: &Path, refuted: &mut Vec<String>) {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let bytes = std::fs::read(path).expect("a save");
+    let bytes =
+        std::fs::read(path).unwrap_or_else(|error| stop(&format!("{}: {error}", path.display())));
     let Some(save) = rt3_kit::save::from_bytes(&bytes) else {
-        println!("{name}: not read");
-        return;
+        stop(&format!("{}: not a save that reads", path.display()));
     };
     let map = home.join("maps").join(&save.source_map);
     let Ok(map) = std::fs::read(map.with_extension("gmp")) else {
-        println!("{name}: its map {} is not there", save.source_map);
-        return;
+        stop(&format!("{name}: its map {} is not there", save.source_map));
     };
     let float = |bytes: &[u8], at: usize| f32::from_bits(word(&bytes[SCENARIO..], at));
     let year = |bytes: &[u8], at: usize| u32::from(half(&bytes[SCENARIO..], at));
@@ -441,6 +497,9 @@ fn step(before: &Save, after: &Save, refuted: &mut Vec<String>, tally: &mut Tall
     );
     assert_eq!(to, from + 1, "a month apart");
     let new_year = after.year > before.year;
+    let mut tried = |rule, times| *tally.tried.entry(rule).or_default() += times;
+    tried("size", before.towns.len());
+    tried("density", 1);
     let rules = &before.loaded.settlement;
     let class = |kind: usize| rules.traits[kind].class;
     let name = |kind: usize| before.loaded.map.kinds[kind].name.as_str();
@@ -513,6 +572,10 @@ fn step(before: &Save, after: &Save, refuted: &mut Vec<String>, tally: &mut Tall
         .iter()
         .filter(|(id, b)| !before.buildings.get(id).is_some_and(|other| same(b, other)));
     let (gone, come): (Vec<_>, Vec<_>) = (gone.collect(), come.collect());
+    tried("went", gone.len());
+    for rule in ["came", "record", "clear"] {
+        tried(rule, come.len());
+    }
     for (way, all) in [&gone, &come].into_iter().enumerate() {
         for (_, one) in all {
             let place = CLASSES.iter().position(|other| *other == class(one.kind));
@@ -591,7 +654,7 @@ fn step(before: &Save, after: &Save, refuted: &mut Vec<String>, tally: &mut Tall
             wrong.push("its cell");
         }
         if near_track(before, b.place, 1.0) {
-            wrong.push("track by it");
+            refuted.push(format!("clear: {}", name(b.kind)));
         }
         if !wrong.is_empty() {
             refuted.push(format!("came: {}: {}", name(b.kind), wrong.join(", ")));
