@@ -69,3 +69,15 @@ the fuel counted by train in the session.
   (Track B, #457), `tools/oracle/` (Track C, who runs the original for it).
 - **Required:** games kept before it keep their digests; the change comes
   under a new version in `boot`.
+
+**Done with #512:** the monthly step, under `boot.towns` 1.
+
+## Fourth slice: the window follows the towns, then the yearly change is read
+
+- **First:** an industry that goes leaves the picture and the words at once
+  (`crates/rt3play/src/host/works.rs`, lent for it).
+- **Then, static only:** by what rule a town's size moves as a year begins
+  (`0x00422320`), declared and held against Track C's nine year's turns; and
+  what the table at `0x0062b300` refuses.
+- **Not now:** either in the engine. The place for a rule change is Track B's
+  for A and B of #455.

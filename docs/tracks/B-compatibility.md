@@ -121,7 +121,7 @@ to try is listed in [play-profiles-v1.md](../evidence/play-profiles-v1.md).
 
 **Done with #510 and #511.** Accepted: the order of building (A and B; C and G;
 D; F; E) and one member `community` in `boot`, whose absence means 1.05's rules.
-A and B start when #494 is merged. F waits for the owner: whether a train told
+A and B are in work since #512. F waits for the owner: whether a train told
 to carry several named cargoes takes one at a loss.
 
 ## Seventh slice: the part of #459 that needs no rule
