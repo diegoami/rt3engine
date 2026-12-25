@@ -122,6 +122,10 @@ fn each_choice_lists_its_trains_and_every_train_comes_back() {
         (Field::Cargo, 2, vec![2, 4, 5]),
         (Field::Cargo, 3, vec![1, 3]),
         (Field::Station, 1, vec![1, 2, 3, 4]),
+        // The four go between the same two stations, whichever they began at.
+        (Field::Line, 1, vec![1, 2, 3, 4]),
+        (Field::Cars, 1, vec![1, 2, 3, 4, 5]),
+        (Field::Number, 1, vec![1, 2, 3, 4, 5]),
         (Field::Trip, 1, vec![]),
         (Field::Trip, 3, vec![1, 2, 3, 4, 5]),
         (Field::Locomotive, 1, vec![1, 2, 3, 4, 5]),
