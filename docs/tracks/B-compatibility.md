@@ -118,3 +118,18 @@ to try is listed in [play-profiles-v1.md](../evidence/play-profiles-v1.md).
   versioned members of `boot` they need.
 - **Beside it, small:** the briefing of *Mississippi Valley* with costs is 31
   pixels too long at 800 x 600, in 1.05 too.
+
+**Done with #510 and #511.** Accepted: the order of building (A and B; C and G;
+D; F; E) and one member `community` in `boot`, whose absence means 1.05's rules.
+A and B start when #494 is merged. F waits for the owner: whether a train told
+to carry several named cargoes takes one at a loss.
+
+## Seventh slice: the part of #459 that needs no rule
+
+- **Issue:** [#459](https://github.com/diegoami/rt3engine/issues/459) (CP8).
+- **To do:** the asset-free matrix of its first line, each cell mapped to the
+  test that holds it and the missing ones written; 1.05 unnamed held against
+  the baseline before and after a run of each 1.06 profile, with the
+  installations' hashes; the player's guide for the three roots, which says
+  that 1.06 is played by 1.05's rules today.
+- **Leaves open:** what needs the rest of #454 or the rules of #455.
