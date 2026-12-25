@@ -248,9 +248,9 @@ No page here records that the original founded a company in the first year of an
 | Set back by 1,680 days on day | 196 | 224 | 224 | 84 | 168 |
 
 - **The wait holds:** each looks at the first turn of a month past it and not before, once, and no company comes sooner.
-- **He looks and finds nothing, five times of five,** and once more in the start the seven quiet years share. So it is no chance of one start. *Declared:* a game whose own start has no pair of towns free at both ends founds none. Nobody founded, so nothing here could refute it. How many of the five starts have a free pair was not counted
-  yet.
-- **In all of them he has $111,715 after twelve months,** whenever he gave up. The engine's rule for those who gave up is that they deal each month from then on (`0x00406d00`), and it would have to give one purchase, at one price, at the same time in all. That was not worked out: it needs the books and the price of the company whose shares he bought.
+- **He looks and finds nothing, five times of five,** and once more in the start the seven quiet years share. So it is no chance of one start.
+- **The places for stations cannot be why.** Track C ran `--founder`, unchanged at `8c87372`: every start has pairs of towns free at both ends, 7 of 13 in two and 4 of 13 in three, and a look finds one in 10,000 and about 7,300 of 10,000 cases. No start is without one, so the declared rule was not tried by any.
+- **In all of them he has $111,715 after twelve months,** whenever he gave up. The engine's rule for those who gave up is that they deal each month from then on (`0x00406d00`), and it would have to give one purchase, at one price, at the same time in all. That was not worked out: it needs the books and the price of the company whose shares he bought, month by month.
 
 #### What it can tell
 
