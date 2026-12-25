@@ -141,6 +141,21 @@ alone left: in seven saves of two maps, 467 towns and regions, every step held b
 
 If trains ran at all, the runs with a railway must have towns whose sums of trains are not nothing; the tool names them. If it names none there, the trains' half is still untried, and that is to be said.
 
+## Declared before the ground was held against the long runs
+
+2026-12-25. For the eleven long runs, with `building_ground_against_saves`. **Known:** the numbers by class and kind, and the towns, of all that came in them. So nothing here can confirm why few industries came. **Not looked at:** the place and the heading of any of them. The six months of the three first
+runs were tried as the tool was made: 9 buildings, none refuted; their tries were not looked at.
+
+| Rule | Says | Refuted by |
+| --- | --- | --- |
+| **apart** | what came lies on no other building | more than 3 of the 101. The two openings give 0.5 %, and buildings moved aside 10 % |
+| **streets** | nor on a street of any town | more than 3 |
+| **level** | in a town, the corners under it differ by at most 100 | more than 3. In *British Isles* this sees little: moved aside, 1.6 % would fail |
+| **tries of houses** | the mean of their tries in towns is 6.11, within the middle 99 % for so many (2.576 × 2.71 / √n) | one outside |
+| **tries of municipal ones** | the same with 7.20 and 3.10 | one outside |
+
+The two means are those of the engine's copy with bodies, streets and level. Without streets they would be 2.77 and 2.93, so the streets stand or fall by them. The long runs overlap in their starts, and `slow1` and `slow2` are among the seven: each run is given once.
+
 ## The month (static)
 
 ### When
@@ -216,7 +231,31 @@ and cattle have none (`+0x123` of the type).
 
 **It does not explain why fewer industries came** in the long runs than in the engine. Looked at after the figures were known, so this tests nothing: in open country the original had 8 new industries, and 400 games of the engine give 8.4 for as many years. In towns it had 10
 where the engine gives 18.4: one bakery for 4.4, and no textile mill, paper mill or meat packing plant, for 2.4, 1.4 and 1.2. Those are large works. The engine lets two buildings stand half a cell apart, whatever they are, and the original keeps each off the other's own ground and wants
-level ground under it. **That is the likelier reason, and it was not tried.**
+level ground under it. That looked like the reason. **It is not:** see [below](#the-ground-of-a-building).
+
+### The ground of a building
+
+Read on 2026-12-25 in `0x004197e0`, `0x00415020` and `0x0041fb00`, on top of [bty-loader-v1.md](bty-loader-v1.md). Ground is kept in quarters of a terrain cell. A building takes the quarters that its type's body (the 1s of its `.bty` grid) covers, turned as it stands:
+
+- **The turn** goes by the try: a quarter from none to three to begin with, and one more for each try. From the 26th try on it is any angle. The saved heading is not wrapped, so **it says how many tries a building took** in the look that found its place.
+- **No quarter** may be another building's, off the map or water; a port stands by its own rule.
+- **In the month, none may be a street.** A town has a cross of four arms from its marker, 10½ cells long and three or four quarters wide, with a wider square at each end and two strips beside the middle. At the opening a town's buildings may stand on it.
+- **In a town, in the month,** the corners of all cells of its rectangle may differ by at most 100 in height, and those that another building has levelled by at most 4 from their mean. In a region the first does not hold and the second is 40. Whether the first holds at the opening was not settled:
+  the word that switches it off (`+0x4fd` of `[0x006cec74]`) is written as a map is loaded.
+
+**It does not make fewer buildings.** A copy of the engine was given all of this but the levelled corners and the fields of farms, and run as in [the comparison](#what-came-of-the-long-runs), 400 games from the same start. For seven years:
+
+| | Original | Engine as it is | With bodies apart | And streets | And level |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Industry in towns | 10 | 18.4 | 17.7 | 17.3 | 17.4 |
+| Industry in regions | 8 | 8.4 | 7.8 | 8.5 | 8.7 |
+| Municipal | 13 | 16.3 | 16.7 | 17.1 | 17.0 |
+| Houses | 44 | 43.4 | 43.4 | 44.1 | 43.9 |
+
+Ten looks of 35 tries nearly always find a place. Ground decides where a building stands, and hardly whether it comes. **So why the original had 10 in towns is open, and it may be nothing:** as few or fewer come in 2.5 % of cases if 18.4 are right. But that number was picked out after it was seen, among several, so the 2.5 % says less than it seems.
+Over all industry the declared rule was not refuted.
+
+**Held against two openings of the original** (`building_ground_against_saves --opening`), which were in hand as the tool was made: of 940 buildings in *British Isles* and *Go West!*, 5 lie on another by this reading. Moved two cells aside, 364 of 3,760 do. So the bodies and the turn are read right, but for something at the edges.
 
 ### What a building is as it comes, and what goes with it
 
@@ -320,6 +359,7 @@ have their digests and take what they took.
 
 ```sh
 . .cache/env.sh
+cargo run --release -p engine --example building_ground_against_saves -- "$RT3_HOME" <run>...      # what came, on its ground
 cargo run --release -p engine --example town_turn_against_saves -- "$RT3_HOME" <run>...            # runs over a year's beginning
 cargo run --release -p engine --example town_turn_against_saves -- "$RT3_HOME" --opening "$RT3_CONTROL_SAVE_105"
 cargo run --release -p engine --example town_change_against_saves -- "$RT3_HOME" --engine "$RT3_BASELINE_RUNS"/{a,b,c}/vanilla-105/saves \
