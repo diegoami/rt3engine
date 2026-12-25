@@ -403,8 +403,7 @@ was paid to a train without a stop before. **A sum over the scenario's, or an ar
 
 **Time:** the rule takes 0.2 to 1.2 ms at a year's end on these maps and *Mississippi Valley*, with up to 146 towns and regions and 2,547 buildings.
 
-**The scripted player** (seeds 7 to 12, [scenario-plays-v1.md](scenario-plays-v1.md)) wins *Britain*, *East Coast, USA* and *Eastern Canada* in gold as before, each within two years of its old date. ***Central Pacific* it won in gold with all six seeds, and now two in gold, two in silver and two not at all.** With `towns: 1` this same program gives the old results, so the
-sizes are the cause. In the lost game of seed 7 the company earned about as much and had $26M left; the line between Sacramento and Salt Lake City was never laid. That looks like the script's choice of lines and not like a map that cannot be won; it was not shown.
+**The scripted player** lost *Central Pacific* by it at first. That was the script's fault and is mended; three other scenarios end worse with one seed and were not looked into ([scenario-plays-v1.md](scenario-plays-v1.md#towns-whose-sizes-change)).
 
 ## Not known
 

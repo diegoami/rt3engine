@@ -242,6 +242,9 @@ struct Player {
     short: BTreeMap<[usize; 2], usize>,
     /// How many pieces of track it keeps for a line the goal asks for.
     kept_back: usize,
+    /// What track the map still let it lay as its last month's work was done, and how much
+    /// more it was given since the start.
+    let_lay: (Option<usize>, usize),
     /// Where trains waited for another in the last year, one for each month's look, and in
     /// which month.
     waits: Vec<(u32, [f64; 2])>,
@@ -324,6 +327,20 @@ pub fn play_on(session: Session, map: &str, seed: u64, style: &Style) -> Result<
         diary: player.diary,
         session: player.session,
     })
+}
+
+/// How much longer than it should be a line can come out, for the track kept for it.
+const LONGER: f64 = 1.15;
+/// So many years before the date a line that the map's limit holds up should stand: the trains
+/// that the goal asks for beside it take their time.
+const READY: f64 = 3.0;
+
+/// What has to be kept of the track the map lets the player lay for a line of so many pieces,
+/// `left` years before it is wanted, where the map gives `a_year` more: what will not come in
+/// time.
+fn held_for(pieces: usize, a_year: f64, left: f64) -> usize {
+    let comes = a_year * (left - READY).max(0.0);
+    (pieces as f64 * LONGER - comes).max(0.0).round() as usize
 }
 
 /// The largest region that is taken for one place, in cells of the map.
@@ -475,6 +492,7 @@ impl Player {
             apart: BTreeSet::new(),
             short: BTreeMap::new(),
             kept_back: 0,
+            let_lay: (None, 0),
             waits: Vec::new(),
             lands: Vec::new(),
             held: Vec::new(),
@@ -1226,6 +1244,24 @@ impl Player {
         plans
     }
 
+    /// Counts what the map gave it to lay since its last month's work.
+    fn note_what_it_may_lay(&mut self) {
+        if let (Some(before), Some(now)) = (self.let_lay.0, self.session.track_left()) {
+            self.let_lay.1 += now.saturating_sub(before);
+        }
+    }
+
+    /// How much of the track it may lay now it has to keep for a line of so many pieces
+    /// that is wanted `left` years from now ([`held_for`]), going by what the map gave it so
+    /// far.
+    fn to_keep(&self, pieces: usize, left: f64) -> usize {
+        let years = f64::from(self.session.month()) / 12.0;
+        if self.session.track_left().is_none() || years < 1.0 {
+            return 0;
+        }
+        held_for(pieces, self.let_lay.1 as f64 / years, left)
+    }
+
     /// Whether the map lets the player lay less track than a line between two towns should
     /// take, or than it took when it was last tried.
     fn lacks_track(&self, ends: [usize; 2]) -> bool {
@@ -1477,6 +1513,7 @@ impl Player {
         let left = self.years_left(&goal);
         self.buy_rights(&goal, left);
         self.kept_back = 0;
+        self.note_what_it_may_lay();
         let saving = self.work_for_the_goal(&goal, left);
         self.feed_the_works();
         if self.session.month().is_multiple_of(3) {
@@ -1501,6 +1538,7 @@ impl Player {
         self.buy_votes(&goal);
         self.look_after_the_money(&goal, left, saving, idle);
         self.sell_bad_industry(&goal);
+        self.let_lay.0 = self.session.track_left();
     }
 
     /// The years to the date the medal is given on, or could be given last.
@@ -1730,7 +1768,9 @@ impl Player {
             // What was too dear is looked at again.
             self.apart.clear();
         }
+        let kept = self.kept_back;
         for _ in 0..12 {
+            self.kept_back = kept;
             let Some(way) = self.way(ends[0], ends[1]) else {
                 return 0.0;
             };
@@ -1750,6 +1790,7 @@ impl Player {
                 self.kept_back += wants;
                 return 0.0;
             }
+            self.kept_back += self.to_keep(wants, left);
             if self.spare() < rest * if near { 1.1 } else { 3.0 } {
                 return if near { rest * 1.2 } else { 0.0 };
             }
@@ -2164,5 +2205,21 @@ impl Player {
                 None => {}
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::held_for;
+
+    #[test]
+    fn track_is_kept_for_a_line_only_where_the_map_gives_too_little_in_time() {
+        // 900 pieces, and 100 more come each year: there is time until it is short.
+        assert_eq!(held_for(900, 100.0, 20.0), 0);
+        assert_eq!(held_for(900, 100.0, 9.0), 435);
+        assert_eq!(held_for(900, 100.0, 3.0), 1_035);
+        assert_eq!(held_for(900, 100.0, 0.5), 1_035);
+        assert_eq!(held_for(0, 100.0, 1.0), 0);
+        assert_eq!(held_for(100, 0.0, 30.0), 115);
     }
 }

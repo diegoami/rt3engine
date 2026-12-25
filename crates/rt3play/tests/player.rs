@@ -133,11 +133,15 @@ fn scenarios_end_as_the_record_says() {
 
     // Its map limits how much track is laid (#427): no more, and none beside another.
     let central = play(&home, "Central Pacific", 7, &window).expect("a play");
-    assert_eq!(central.outcome.describe(), "gold in March 1875");
+    assert_eq!(central.outcome.describe(), "gold in September 1873");
     assert!(central.session.track_left().is_some());
     let second =
         |one: &engine::session::TimedOrder| matches!(one.order, SessionOrder::DoubleTrack { .. });
     assert!(!central.orders().iter().any(second));
+    // It keeps back what the goal's line takes and the map will not give in time. This one
+    // was lost with $11M in hand and too little track left for the last stretch.
+    let other = play(&home, "Central Pacific", 8, &window).expect("a play");
+    assert!(gold(other.outcome), "{}", other.outcome.describe());
 
     let war = play(&home, "War Effort", 7, &window).expect("a play");
     assert_eq!(war.outcome.describe(), "lost in January 1949");
