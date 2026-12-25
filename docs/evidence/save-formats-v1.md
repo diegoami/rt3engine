@@ -7,7 +7,9 @@ profile reads*; `rt3_kit::formats` holds it.
 
 **Claim level: structure, and the fields named here.** The layout is **read
 from both executables** and **checked on two starts** the patched program
-wrote. No populated save of version 9901 exists, and no map of 9801 or 9901.
+wrote. When this was read, no populated save of version 9901 and no map of 9801 or
+9901 was at hand. Since then the original has written a 9901 save with a railway, a 9801
+save and a 9901 map ([original-railway-files-v1.md](original-railway-files-v1.md)); they are not read here yet.
 **No original game was run for this page.** Nothing here starts a game from a
 9901 file.
 
@@ -102,7 +104,7 @@ under 1.06 is observed. A 9701 *save* under 1.06 is read from the code alone.
 last, buildings, listed building types and vehicles that are not there. Each
 start has none against its own installation. The full patch's has three against
 the other two. **It is a one-way test:** the minimal start fits the full
-catalogue as well. No command calls it yet.
+catalogue as well. A command that names its profile refuses such a save ([#457](https://github.com/diegoami/rt3engine/issues/457)).
 
 ## What #454 asks, and what is met
 
@@ -111,7 +113,7 @@ catalogue as well. No command calls it yet.
 | Audit of version assumptions | met |
 | 9701, 9801 and 9901 apart, for maps and saves | met for saves of 9701 and 9901; **open** for 9801 and for 9901 maps, for want of a file |
 | A supported map and a populated save per profile | **open** for 1.06: no populated save. 9701 maps read on all three roots |
-| Missing locomotive, invalid cargo number, malformed, truncated, wrong profile | met on the saves at hand, as library checks; **open** as a refused load, since no command has a profile (#457) |
+| Missing locomotive, invalid cargo number, malformed, truncated, wrong profile | met on the saves at hand, as library checks, and as refused loads where a profile is named (#457) |
 | A directional table, no silent downgrade, no writing back | met |
 
 To close the rest: a 1.06 save with stations, track, a train and cars; a map

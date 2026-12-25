@@ -7,6 +7,7 @@ use super::places::{self, Closed, Only};
 use super::{Camera, Chrome, ChromeState, Control, Overview, Pane, Placed, Rect, Region};
 use super::{BRIEFING_NEXT, SHEET_BOTTOM, SHEET_TOP};
 use crate::clock::Speed;
+use crate::edition;
 use crate::railway::{CargoSheet, TakeCard};
 use crate::skin::Face;
 use crate::text;
@@ -1155,10 +1156,14 @@ impl Chrome {
             } else {
                 REFUSED
             };
-            let words = state
-                .message
-                .clone()
-                .unwrap_or_else(|| format!("This railway is kept in {}.", files.kept_in));
+            let words = state.message.clone().unwrap_or_else(|| {
+                let edition = edition::name(files.profile);
+                let by = match edition::caution(files.profile) {
+                    Some(_) => ", by the rules of 1.05",
+                    None => "",
+                };
+                format!("{edition}{by}. This railway is kept in {}.", files.kept_in)
+            });
             return ((status, ink), (words, HELP_INK));
         }
         if let Some(message) = &state.message {
@@ -1534,6 +1539,9 @@ impl Chrome {
             "The clock is running."
         };
         let name = state.scenario.clone();
+        let cash = state.cash.clone().unwrap_or_default();
+        let files = state.files.as_ref();
+        let caution = files.and_then(|files| edition::caution(files.profile));
         vec![
             (name.unwrap_or_else(|| "Briefing".to_string()), NOTE),
             (
@@ -1543,15 +1551,20 @@ impl Chrome {
             (state.medals.join("\n"), INK),
             (state.unjudged.clone().unwrap_or_default(), MUTED),
             (
-                if state.costs {
-                    format!(
-                        "You have {}. Join two near towns first, and let a train earn the rest.",
-                        state.cash.clone().unwrap_or_default()
-                    )
-                } else {
-                    "Building costs nothing in this game.".to_string()
-                },
-                MUTED,
+                match (state.costs, caution) {
+                    // In the place of the advice: the page has no line to spare.
+                    (true, Some(caution)) => format!("You have {cash}. {caution}"),
+                    (true, None) => format!(
+                        "You have {cash}. Join two near towns first, and let a train earn the rest."
+                    ),
+                    (false, _) => {
+                        let free = "Building costs nothing in this game.";
+                        format!("{free} {}", caution.unwrap_or_default())
+                    }
+                }
+                .trim_end()
+                .to_string(),
+                if caution.is_some() { NOTE } else { MUTED },
             ),
             (
                 format!(

@@ -68,10 +68,10 @@ sixteen at a time (4.4 s one by one).
   even a sound one, is refused until its content is recorded.
 - What the content *does* is not looked at: whether every reference of the full
   catalogue resolves is [#453](https://github.com/diegoami/rt3engine/issues/453).
-- No command calls the resolver yet:
-  [#457](https://github.com/diegoami/rt3engine/issues/457) and
-  [#458](https://github.com/diegoami/rt3engine/issues/458) do that. Until then
-  an unqualified run on a 1.06 root still goes unnoticed.
+- `rt3ctl` calls the resolver since
+  [#457](https://github.com/diegoami/rt3engine/issues/457)
+  ([profile-commands-v1.md](profile-commands-v1.md)). The play window
+  does since [#458](https://github.com/diegoami/rt3engine/issues/458).
 - The content is read when it is resolved. A file changed between that and its
   loading is not noticed; binding a session to its fingerprint is
   [#456](https://github.com/diegoami/rt3engine/issues/456).

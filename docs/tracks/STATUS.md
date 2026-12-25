@@ -5,12 +5,12 @@ Kept by the orchestrator. One row per child session; the rules are in
 
 | Track | Issues | Session | Branch | Status | Merged as |
 | --- | --- | --- | --- | --- | --- |
-| [A gameplay](A-gameplay.md) | #391, #485 | session_01DzM9LMw4pNVUHMkAarZPRw (Opus) | `claude/track-a-gameplay` | #391 and #485 merged in part and open: a busy machine, and profit by train; the session goes on with what else of #485 the window can show | #482, #497 |
-| [B compatibility](B-compatibility.md) | #453, #454, #456 | session_01DzM9LNS4qNvjeBF7nEJshn (Opus) | `claude/track-b-compatibility` | #453 merged; #454 merged as far as the files at hand go and open; the session goes on with #456 on `claude/track-b-456` | #480, #491 |
-| [C fidelity](C-fidelity.md) | #437, #436, #438, #439 | session_01DzM9LM7iVPVreBiEpnv3wg (Opus) | `claude/track-c-fidelity` | #437, #436, #438 and #439 merged; the session makes the original files #454 lacks, then #440 | #478, #479, #484, #493 |
+| [A gameplay](A-gameplay.md) | #391, #485, #494 | session_01DzM9LMw4pNVUHMkAarZPRw (Opus) | `claude/track-a-gameplay` | #391 and #485 merged in part and open: a busy machine, and profit by train; the session goes on with #494 (towns change), the one change of a simulation rule in progress: how the original does it is recorded, the engine part waits for the long runs of the original | #482, #497, #501, #506 |
+| [B compatibility](B-compatibility.md) | #453, #454, #456, #457, #458, #455 | session_01DzM9LNS4qNvjeBF7nEJshn (Opus) | `claude/track-b-compatibility` | #453 merged; #454 and #456 merged in part and open (files of the original, and a line of #456 on games that name no profile); #457 and #458 merged; the session goes on with the first step of #455, what differs in 1.06, with no rule changed | #480, #491, #499, #503, #508 |
+| [C fidelity](C-fidelity.md) | #437, #436, #438, #439 | session_01DzM9LM7iVPVreBiEpnv3wg (Opus) | `claude/track-c-fidelity` | #437, #436, #438 and #439 merged; the original files #454 lacked are made; the session measures a year of the towns for #494, then the original's side of #440 | #478, #479, #484, #493, #504 |
 | wave-0 smoke | - | session_01DzM9LPpUzZfvRAqrZQXvG7 (Sonnet) | - | done: `profiles research` restored in 305 s, the three profiles identified, `rt3-kit`'s profile test 17 of 17 on the real roots | - |
 
 **Order across tracks:** #456 may start (#482 is in); #453 before #454's
-full content and #455; #456 before #488 (a run that begins as its save) and #494 (towns change). Changes to simulation
+full content and #455; #494 (towns change) before #488 (a run that begins as its save), one at a time. Changes to simulation
 rules, the checkpoint format or the frozen 1.05 baseline: one session at a
 time (#450).

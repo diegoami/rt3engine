@@ -12,7 +12,9 @@ use std::fs;
 use std::path::{Path as FsPath, PathBuf};
 use std::process::ExitCode;
 
+use engine::carriage::Opening;
 use engine::company::{CompanyRules, CompetitorPolicy};
+use engine::industry::IndustryRules;
 use engine::movement::Path;
 use engine::schedule::Consist;
 use engine::session::{
@@ -21,11 +23,13 @@ use engine::session::{
 };
 use engine::world;
 use rt3_kit::calendar::{self, Calendar};
+use rt3_kit::profile::Identity;
 use rt3_kit::rail::{self, TrackGraph};
 use rt3_kit::save;
 use serde_json::{json, Value};
 
 use crate::company_cmd::{catalogue_consist, load_consist_catalogue};
+use crate::profile::{Choice, Source};
 use crate::sim_cmd::file_label;
 
 /// Declared ticks per simulated month, as in the M5–M7 runs.
@@ -166,10 +170,13 @@ where
 }
 
 /// Runs `rt3ctl sim boot`.
-pub fn run(boot: Boot) -> ExitCode {
-    let Some(root) = crate::install_root(boot.path.clone()) else {
-        eprintln!("rt3ctl: no installation root: pass --path or set RT3_HOME");
-        return ExitCode::from(2);
+pub fn run(boot: Boot, choice: &Choice) -> ExitCode {
+    let source = match choice.open(boot.path.clone()) {
+        Ok(source) => source,
+        Err(none) => {
+            eprintln!("rt3ctl: {}", none.message);
+            return ExitCode::from(none.exit_code());
+        }
     };
     let label = file_label(&boot.save);
     let bytes = match fs::read(&boot.save) {
@@ -183,6 +190,10 @@ pub fn run(boot: Boot) -> ExitCode {
         eprintln!("rt3ctl: {label}: not a supported version-9701 save with all proven sections");
         return ExitCode::from(1);
     };
+    if let Err(strange) = source.refuse_strange(&save, &bytes, &label) {
+        eprintln!("rt3ctl: {strange}");
+        return ExitCode::from(1);
+    }
     let calendar = if boot.calendar {
         let Some(calendar) = calendar::read(&bytes) else {
             eprintln!("rt3ctl: {label}: invalid scenario calendar");
@@ -213,7 +224,7 @@ pub fn run(boot: Boot) -> ExitCode {
         saved,
         placement,
     } = match start_session(
-        &root,
+        &source,
         &label,
         &save,
         &bytes,
@@ -251,6 +262,9 @@ pub fn run(boot: Boot) -> ExitCode {
         add_saved_route(&mut report, &start, &session);
         if let Some(placement) = &placement {
             add_saved_position(&mut report, placement);
+        }
+        if let Some(profile) = source.report() {
+            report["profile"] = profile;
         }
         match serde_json::to_string_pretty(&report) {
             Ok(text) => println!("{text}"),
@@ -419,14 +433,14 @@ impl StartFailure {
 /// the cargo table and the consist catalogue from the installation at
 /// `root`. `label` names the save in messages.
 pub(crate) fn start_session(
-    root: &FsPath,
+    source: &Source,
     label: &str,
     save: &save::SaveGame,
     bytes: &[u8],
     inputs: &BootInputs,
     saved_position_basis: SavedPositionBasis,
 ) -> Result<Started, StartFailure> {
-    let map = root.join("maps").join(&save.source_map);
+    let map = source.root().join("maps").join(&save.source_map);
     if !map.is_file() {
         return Err(StartFailure::MapNotInstalled(format!(
             "{label}: source map {} is not in the installation",
@@ -455,16 +469,18 @@ pub(crate) fn start_session(
                 .map_err(|detail| StartFailure::Other(format!("{label}: {detail}")))?,
         )
     };
-    let cargo = world::load_cargo(root).map_err(|error| StartFailure::Other(error.to_string()))?;
+    let cargo = source
+        .cargo()
+        .map_err(|error| StartFailure::Other(error.to_string()))?;
     let composition = if inputs.saved_consist {
-        load_saved_consist(root, save).map(|(consist, saved)| (consist, Some(saved)))
+        load_saved_consist(source, save).map(|(consist, saved)| (consist, Some(saved)))
     } else {
-        catalogue_consist(root).map(|consist| (consist, None))
+        catalogue_consist(source).map(|consist| (consist, None))
     };
     let (mut consist, mut saved) = composition.map_err(StartFailure::Other)?;
     if saved.is_none() && !save_matches_consist(save, &consist) {
         // The declared consist does not describe this save: run the save's own.
-        match load_saved_consist(root, save) {
+        match load_saved_consist(source, save) {
             Ok((own, composition)) => {
                 consist = own;
                 saved = Some(composition);
@@ -486,9 +502,9 @@ pub(crate) fn start_session(
         company: CompanyRules::default(),
         policy: CompetitorPolicy::default(),
     };
-    let site = engine::site::site_from_save(bytes, &engine::site::Extents::load(root)).ok_or_else(
-        || StartFailure::Other(format!("{label}: the save's building markers do not read")),
-    )?;
+    let site = engine::site::site_from_save(bytes, &source.extents()).ok_or_else(|| {
+        StartFailure::Other(format!("{label}: the save's building markers do not read"))
+    })?;
     let started = match (stops, &saved) {
         (Some(stops), Some(saved)) => Session::from_save_with_resolved_consist(
             save,
@@ -579,7 +595,7 @@ pub(crate) struct MapGame {
 /// and no track, station or train. `bytes` are the map's bytes, read from
 /// `maps/<name>.gmp` of the installation.
 pub(crate) fn start_map_session(
-    root: &FsPath,
+    source: &Source,
     name: &str,
     bytes: &[u8],
     months: u32,
@@ -605,8 +621,7 @@ pub(crate) fn start_map_session(
     let file = FsPath::new(name).with_extension("gmp");
     let mut world = world::load_map_bytes(&file, bytes)
         .map_err(|error| StartFailure::Other(format!("{name}: {}", error.detail())))?;
-    world.cargo =
-        world::load_cargo(root).map_err(|error| StartFailure::Other(error.to_string()))?;
+    world.cargo = (source.cargo()).map_err(|error| StartFailure::Other(error.to_string()))?;
     let map = rt3_kit::map::GmpMap::from_bytes(&file, bytes)
         .map_err(|error| StartFailure::Other(format!("{name}: {}", error.detail())))?;
     let scenario = match rules {
@@ -629,9 +644,9 @@ pub(crate) fn start_map_session(
         },
         policy: CompetitorPolicy::default(),
     };
-    let site = engine::site::site_from_save(bytes, &engine::site::Extents::load(root)).ok_or_else(
-        || StartFailure::Other(format!("{name}: the map's building markers do not read")),
-    )?;
+    let site = engine::site::site_from_save(bytes, &source.extents()).ok_or_else(|| {
+        StartFailure::Other(format!("{name}: the map's building markers do not read"))
+    })?;
     let places = map_places(bytes).ok_or_else(|| {
         StartFailure::Other(format!("{name}: the map's city markers do not read"))
     })?;
@@ -640,7 +655,14 @@ pub(crate) fn start_map_session(
         cells.unwrap_or_else(engine::track::OpenWater::everywhere)
     });
     let freight = freight
-        .then(|| opened_freight(root, &root.join("maps").join(&file), seed, express))
+        .then(|| {
+            opened_freight(
+                source,
+                &source.root().join("maps").join(&file),
+                seed,
+                express,
+            )
+        })
         .transpose()
         .map_err(|error| StartFailure::Other(format!("{name}: {}", error.detail())))?;
     let territories = territories
@@ -652,18 +674,21 @@ pub(crate) fn start_map_session(
         .transpose()?;
     let industry = industry
         .then(|| {
-            let map = root.join("maps").join(&file);
-            engine::industry::IndustryRules::read(&map, root)
+            let map = source.root().join("maps").join(&file);
+            match source.catalogue() {
+                None => IndustryRules::read(&map, source.root()),
+                Some(catalogue) => IndustryRules::read_with(&map, catalogue),
+            }
         })
         .transpose()
         .map_err(|error| StartFailure::Other(format!("{name}: {}", error.detail())))?;
     let market = market
-        .then(|| load_market(root, bytes, &world.terrain))
+        .then(|| load_market(source, bytes, &world.terrain))
         .transpose()
         .map_err(|error| StartFailure::Other(format!("{name}: {error}")))?;
     let railways = standing
         .then(|| {
-            let catalogue = RailwayCatalogue::read(root, &world.cargo)?;
+            let catalogue = RailwayCatalogue::read(source, &world.cargo)?;
             let read = engine::standing::read(bytes, &catalogue);
             read.ok_or("the railways that stand on it do not read".to_string())
         })
@@ -695,11 +720,14 @@ pub(crate) fn start_map_session(
         })
         .transpose()?;
     let stock = pull
-        .then(|| engine::pull::Stock::read(root))
+        .then(|| match source.catalogue() {
+            None => engine::pull::Stock::read(source.root()),
+            Some(catalogue) => Ok(engine::pull::Stock::read_with(catalogue)),
+        })
         .transpose()
         .map_err(|error| StartFailure::Other(format!("{name}: {}", error.detail())))?;
     let prices = costs
-        .then(|| load_prices(root))
+        .then(|| load_prices(source))
         .transpose()
         .map_err(StartFailure::Other)?;
     Session::from_map(world, map.start_year(), rules)
@@ -769,21 +797,27 @@ pub(crate) fn start_map_session(
 }
 
 /// A map's freight at the opening of a game. The last one is kept: a new game
-/// is made and then opened, and loading a save begins at the same place.
+/// is made and then opened, and loading a save begins at the same place. In a
+/// run that names its profile it is kept under the content's identity too, so
+/// that no other content in the same folder is served with it.
 fn opened_freight(
-    root: &FsPath,
+    source: &Source,
     map: &FsPath,
     seed: u64,
     express: bool,
-) -> Result<engine::carriage::Opening, world::WorldError> {
-    type Kept = Option<((PathBuf, u64, bool), engine::carriage::Opening)>;
+) -> Result<Opening, world::WorldError> {
+    type Key = (PathBuf, u64, bool, Option<Identity>);
+    type Kept = Option<(Key, Opening)>;
     static KEPT: std::sync::Mutex<Kept> = std::sync::Mutex::new(None);
     let mut kept = KEPT.lock().unwrap_or_else(|broken| broken.into_inner());
-    let key = (map.to_path_buf(), seed, express);
+    let key = (map.to_path_buf(), seed, express, source.identity());
     if let Some((_, opening)) = kept.as_ref().filter(|(at, _)| *at == key) {
         return Ok(opening.clone());
     }
-    let opening = engine::carriage::Opening::read_as(map, root, seed, express)?;
+    let opening = match source.catalogue() {
+        None => Opening::read_as(map, source.root(), seed, express)?,
+        Some(catalogue) => Opening::read_with(map, catalogue, seed, express)?,
+    };
     *kept = Some((key, opening.clone()));
     Ok(opening)
 }
@@ -807,8 +841,25 @@ fn open_water(
 /// The prices of a game with costs: the small station's and every
 /// locomotive's as the installation has them, the other rates declared
 /// (`docs/evidence/costs-v1.md`).
-fn load_prices(root: &FsPath) -> Result<engine::prices::Prices, String> {
+fn load_prices(source: &Source) -> Result<engine::prices::Prices, String> {
     use rt3_kit::typed::{BuildingBehavior, Locomotive};
+    if let Some(catalogue) = source.catalogue() {
+        let mut stations = catalogue.industries.iter();
+        let station = stations.find(|(file, _)| file.eq_ignore_ascii_case("Small Station.bca"));
+        let (_, station) = station.ok_or("Small Station.bca: not in the installation")?;
+        let priced = |(file, engine): &(String, Locomotive)| engine::prices::LocomotivePrice {
+            name: file[..file.len() - 4].to_string(),
+            price: f64::from(engine.price()),
+            upkeep: f64::from(engine.yearly_upkeep()),
+        };
+        let mut locomotives: Vec<_> = catalogue.locomotives.iter().map(priced).collect();
+        locomotives.sort_by(|a, b| a.name.cmp(&b.name));
+        return Ok(engine::prices::Prices::new(
+            f64::from(station.cost),
+            locomotives,
+        ));
+    }
+    let root = source.root();
     let path = root.join("Data/BuildingTypes/Small Station.bca");
     let bytes = std::fs::read(&path).map_err(|error| format!("Small Station.bca: {error}"))?;
     let station = BuildingBehavior::parse(&path, &bytes)
@@ -861,17 +912,14 @@ const READ_LAST: [&str; 8] = [
 /// The locomotives of the installation as a map sells them, and the map's trees
 /// (`docs/evidence/locomotives-on-sale-v1.md`).
 fn load_market(
-    root: &FsPath,
+    source: &Source,
     bytes: &[u8],
     grid: &rt3_kit::terrain::HeightGrid,
 ) -> Result<engine::market::Market, String> {
-    use rt3_kit::typed::{scan_family, CarType, Locomotive};
     let allowed = rt3_kit::locomotives::read(bytes);
     let allowed = allowed.ok_or("the map's list of locomotives does not read")?;
     let trees = rt3_kit::trees::read(bytes, grid).ok_or("the map's trees do not read")?;
-    let dir = root.join("Data/EngineTypes");
-    let engines = scan_family(&dir, "lco", Locomotive::parse);
-    let cars = scan_family(&dir, "car", CarType::parse);
+    let (engines, cars) = (source.locomotives(), source.cars());
     let failed = engines.failures.iter().chain(&cars.failures).next();
     if let Some(failure) = failed {
         return Err(format!("Data/EngineTypes: {}", failure.detail()));
@@ -919,11 +967,8 @@ struct RailwayCatalogue {
 }
 
 impl RailwayCatalogue {
-    fn read(root: &FsPath, cargo: &[rt3_kit::typed::CargoType]) -> Result<Self, String> {
-        use rt3_kit::typed::{scan_family, CarType, Locomotive};
-        let dir = root.join("Data/EngineTypes");
-        let engines = scan_family(&dir, "lco", Locomotive::parse);
-        let cars = scan_family(&dir, "car", CarType::parse);
+    fn read(source: &Source, cargo: &[rt3_kit::typed::CargoType]) -> Result<Self, String> {
+        let (engines, cars) = (source.locomotives(), source.cars());
         let failed = engines.failures.iter().chain(&cars.failures).next();
         if let Some(failure) = failed {
             return Err(format!("Data/EngineTypes: {}", failure.detail()));
@@ -1124,7 +1169,7 @@ struct SavedComposition {
 }
 
 fn load_saved_consist(
-    root: &FsPath,
+    source: &Source,
     save: &save::SaveGame,
 ) -> Result<(Consist, SavedComposition), String> {
     let chains =
@@ -1136,7 +1181,7 @@ fn load_saved_consist(
         return Err("saved consist boot requires every vehicle to belong to the train".to_string());
     }
 
-    let catalogue = load_consist_catalogue(root)?;
+    let catalogue = load_consist_catalogue(source)?;
     let types = chain
         .iter()
         .map(|vehicle| {

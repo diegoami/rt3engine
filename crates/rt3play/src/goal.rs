@@ -9,6 +9,7 @@ use engine::territory::{NoRights, Way};
 use engine::track::{distance, WorldPoint};
 use rt3_kit::events::kind::{Action, Haul, Measure, Medal, Period, TrainClass};
 use rt3_kit::events::scenario::{Comparison, Operand, Operation};
+use rt3_kit::typed::plain_name;
 
 /// A scenario's goal as it stands.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -141,7 +142,7 @@ pub fn places(session: &Session, what: &What) -> Vec<(WorldPoint, String)> {
             let within = |at: WorldPoint| {
                 from.is_none_or(|id| map.and_then(|map| map.counted_at(at)) == Some(id))
             };
-            let named = cargo.to_lowercase();
+            let named = plain_name(cargo).to_lowercase();
             let sources = session.richest(cargo, MOST_SOURCES, within).into_iter();
             found.extend(sources.filter_map(|at| {
                 let goods = session.goods_at(at, cargo)?;
@@ -607,7 +608,7 @@ fn sum(one: &Standing, session: &Session, counts: bool) -> Option<Sum> {
             };
             let named = one.condition.cargo.as_deref();
             let named = named.map(|name| String::from_utf8_lossy(name).into_owned());
-            let cargo = named.as_ref().map(|name| name.to_lowercase());
+            let cargo = named.as_ref().map(|name| plain_name(name).to_lowercase());
             let of = cargo.as_ref();
             let of = of.map_or(String::new(), |cargo| format!(" of {cargo}"));
             Sum {

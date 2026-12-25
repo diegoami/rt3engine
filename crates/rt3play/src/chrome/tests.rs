@@ -1223,6 +1223,7 @@ fn the_file_menu_says_where_the_railway_is_kept_and_what_a_save_did() {
     let strip = chrome.of_place(&places::HELP);
     let files = |status: Option<&str>, ok: bool| ChromeState {
         files: Some(Files {
+            profile: Default::default(),
             kept_in: "session.json + orders.jsonl".to_string(),
             status: status.map(str::to_string),
             ok,
@@ -1438,4 +1439,133 @@ fn words_wrap_at_the_spaces_and_a_long_word_stands_alone() {
     assert_eq!(wrap("GOLD BY 1856", 30), ["GOLD", "BY", "1856"]);
     assert_eq!(wrap("UNBREAKABLE", 30), ["UNBREAKABLE"]);
     assert!(wrap("   ", 30).is_empty());
+}
+
+/// A railway with forty of everything that is listed, and trains that have something to
+/// choose by in every field.
+fn long_lists() -> Railway {
+    use client_core::roster::{Carried, Power, Train};
+    let train = |id: usize| crate::railway::TrainView {
+        id,
+        facts: Train {
+            id,
+            stops: vec![(id % 5, format!("Stop {}", id % 5))],
+            cargo: vec![Carried {
+                name: "Coal".to_string(),
+                express: false,
+            }],
+            cars: id % 8,
+            locomotive: "Planet".to_string(),
+            power: Some(Power::Steam),
+            bought: Some(1850),
+            ..Train::default()
+        },
+        ..Default::default()
+    };
+    Railway {
+        several: true,
+        year: Some(1850),
+        trains: (1..=40).map(train).collect(),
+        stations: (0..40)
+            .map(|id| crate::railway::StationView {
+                id,
+                ..Default::default()
+            })
+            .collect(),
+        companies: (0..40)
+            .map(|id| crate::railway::CompanyRow {
+                id: Some(id),
+                ..Default::default()
+            })
+            .collect(),
+        for_sale: (0..40)
+            .map(|works| crate::railway::WorksRow {
+                works,
+                ..Default::default()
+            })
+            .collect(),
+        industries: vec![Default::default(); 40],
+        ..Railway::default()
+    }
+}
+
+/// No button and no tab of a list lies on a row of it, at either height, with the
+/// installation's layout too where there is one; and the page of the trains' choices has room for all of
+/// its rows.
+#[test]
+fn nothing_lies_on_the_rows_of_a_list() {
+    let mut skins = vec![Rc::new(Skin::plain())];
+    match std::env::var_os("RT3_HOME") {
+        Some(home) => {
+            let skin = Skin::load(std::path::Path::new(&home)).expect("the installation's art");
+            skins.push(Rc::new(skin));
+        }
+        None => eprintln!("RT3_HOME unset; the installation's lists are not checked"),
+    }
+    let apart = |a: Rect, b: Rect| {
+        a.right() <= b.x || b.right() <= a.x || a.bottom() <= b.y || b.bottom() <= a.y
+    };
+    for (skin, (width, height)) in skins.iter().flat_map(|skin| SIZES.map(|size| (skin, size))) {
+        for (list, page) in [
+            (Some(List::Stations), false),
+            (Some(List::Industry), false),
+            (Some(List::Companies), false),
+            (Some(List::Trains), false),
+            (Some(List::Trains), true),
+            (None, false),
+        ] {
+            for tall in [false, true] {
+                let mut chrome = Chrome::new(width, height).with_skin(Rc::clone(skin));
+                chrome.set_railway(long_lists(), None);
+                chrome.list = list;
+                if list.is_none() {
+                    // The industries that can be built, of the station tool.
+                    chrome.set_tool(Tool::Station);
+                    chrome.types = true;
+                }
+                if page {
+                    // With a choice, so that the row that takes it back is there.
+                    chrome.sort_by(Field::Cars);
+                    chrome.sort_value(1);
+                }
+                chrome.expanded = tall;
+                let name = format!("{width} x {height}, {list:?}, page {page}, tall {tall}");
+                assert!(chrome.showing().is_list(), "{name}");
+                let rows: Vec<Rect> = chrome.list_rows().iter().map(|(_, rect)| *rect).collect();
+                assert!(
+                    rows.len() >= if tall { 9 } else { 3 },
+                    "{name}: {}",
+                    rows.len()
+                );
+                if page && tall {
+                    assert_eq!(rows.len(), chrome.listed(), "{name}: it scrolls");
+                    assert_eq!(
+                        rows.len(),
+                        2 + Field::ALL.len(),
+                        "{name}: a field is missing"
+                    );
+                }
+                let tabs = [chrome.close_tab(), chrome.expand_tab()];
+                let tabs = tabs
+                    .into_iter()
+                    .flatten()
+                    .map(|tab| ("a tab".to_string(), tab));
+                let others = chrome.controls().into_iter();
+                let others = others.filter(|(_, rect)| !rows.contains(rect));
+                let others = others.map(|(control, rect)| (format!("{control:?}"), rect));
+                for (other, rect) in others.chain(tabs) {
+                    for row in &rows {
+                        assert!(apart(*row, rect), "{name}: {other} {rect:?} on {row:?}");
+                    }
+                }
+                for pair in rows.windows(2) {
+                    assert!(pair[0].bottom() <= pair[1].y, "{name}");
+                }
+                assert!(
+                    rows.iter().all(|row| row.bottom() <= i64::from(height)),
+                    "{name}"
+                );
+            }
+        }
+    }
 }

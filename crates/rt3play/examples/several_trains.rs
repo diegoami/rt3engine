@@ -184,6 +184,7 @@ fn main() {
             height,
             projection: Projection::ThreeD,
             boxes: false,
+            profile: Default::default(),
         };
         let (chrome, host) = prepare(
             checkpoint.clone(),

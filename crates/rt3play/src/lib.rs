@@ -32,6 +32,7 @@ use raster2d::{Camera, CameraError, Frame};
 pub mod assets;
 pub mod chrome;
 pub mod clock;
+pub mod edition;
 pub mod goal;
 pub mod host;
 mod landmarks;

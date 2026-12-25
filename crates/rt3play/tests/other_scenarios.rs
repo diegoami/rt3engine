@@ -36,6 +36,7 @@ fn start(launcher: &mut Launcher, target: Target) -> Window {
         height: HEIGHT,
         projection: Projection::ThreeD,
         boxes: false,
+        profile: Default::default(),
     };
     let Started { chrome, host, .. } = launcher
         .open(play)
@@ -127,8 +128,12 @@ fn every_offered_scenario_starts_and_says_what_it_cannot_judge() {
         for costs in [false, true] {
             let mut state = window.host.chrome_state(true);
             state.costs = costs;
-            let spare = window.chrome.briefing_spare(&state);
-            assert!(spare >= 0, "{}: a line of the briefing is cut", offer.map);
+            // The community patch's has one sentence more.
+            for profile in rt3_kit::profile::Profile::ALL {
+                state.files.as_mut().expect("kept").profile = profile;
+                let spare = window.chrome.briefing_spare(&state);
+                assert!(spare >= 0, "{}: a line of the briefing is cut", offer.map);
+            }
         }
         drop(window);
         press(&mut launcher, Target::Another);

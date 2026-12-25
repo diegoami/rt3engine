@@ -6,6 +6,9 @@ use rt3ctl::{
     typed_cmd,
 };
 
+use rt3_kit::profile::Profile;
+use rt3ctl::profile::Choice;
+
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -48,8 +51,17 @@ Usage:
   rt3ctl save diff --path-a <first-save> --path-b <second-save> [--json]
   rt3ctl --help
 
+Profile:
+  --profile <id>   which game a command plays, with any command that reads an
+                   installation: vanilla-105 (without the option),
+                   community-106 or community-106-full. The installation has to
+                   be that one, and nothing else ever chooses it.
+  Example: rt3ctl sim inspect \"British Isles\" --profile community-106
+
 Environment:
-  RT3_HOME   default installation root (see docs/environment.md)
+  RT3_HOME            default installation root (see docs/environment.md)
+  RT3_HOME_106        the same for --profile community-106
+  RT3_HOME_106_FULL   the same for --profile community-106-full
 ";
 
 enum Command {
@@ -346,15 +358,99 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
     }
 }
 
+/// `sim session`. A new game that names no profile is not begun on a folder
+/// known to be another's; a kept one is opened as it always was, with a note.
+fn run_session(command: session_cmd::SessionCommand, choice: Choice) -> ExitCode {
+    let begins = matches!(
+        command.action,
+        session_cmd::Action::Init { .. } | session_cmd::Action::InitMap { .. }
+    );
+    if choice.profile.is_none() {
+        if let Err(other) = choice.refuse_another(command.path.as_deref()) {
+            if begins {
+                eprintln!("rt3ctl: ProfileMismatch: {}", other.message);
+                return ExitCode::from(1);
+            }
+            eprintln!("rt3ctl: note: no profile is named. {}", other.message);
+        }
+    }
+    match session_cmd::run_as(command, choice) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(refusal) => {
+            eprintln!("rt3ctl: {refusal}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+impl Command {
+    /// The folder of a command that only lists an installation's files.
+    fn listed(&mut self) -> Option<&mut Option<PathBuf>> {
+        match self {
+            Command::Inventory { path, .. } => Some(path),
+            Command::Pk4List(list) => Some(&mut list.path),
+            Command::ModelsCorpus(corpus) => Some(&mut corpus.path),
+            Command::TypedList(list) => Some(&mut list.path),
+            Command::MapList(list) => Some(&mut list.path),
+            Command::MapTerrain(terrain) => Some(&mut terrain.path),
+            _ => None,
+        }
+    }
+
+    /// Why a profile means nothing to the command, or cannot be honoured by it.
+    /// It is refused then, not passed over.
+    fn no_profile(&self, profile: Profile) -> Option<&'static str> {
+        match self {
+            Command::SaveInspect(_)
+            | Command::SaveDiff(_)
+            | Command::MapMarkers(_)
+            | Command::MapBuildings(_)
+            | Command::HeadingFit(_)
+            | Command::HeadingDraft(_) => {
+                Some("the command reads the files it is given and no installation")
+            }
+            Command::Render(_) => Some("the command draws a scenario file or the built-in one"),
+            Command::SimInit(_)
+            | Command::SimOrder(_)
+            | Command::SimReplay(_)
+            | Command::SimRecover(_) => {
+                Some("the declared order pair plays no installation; sim session does")
+            }
+            Command::Pk4List(list) if !list.archives.is_empty() => {
+                Some("--archive names the files to read, and no installation is")
+            }
+            Command::ModelsCorpus(_) if profile == Profile::Community106Full => Some(
+                "the corpus is of three archives of the original, and this profile has models in \
+                 others",
+            ),
+            _ => None,
+        }
+    }
+}
+
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let command = match parse_args(&args) {
-        Ok(command) => command,
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let parsed = Choice::take(&mut args).and_then(|choice| Ok((choice, parse_args(&args)?)));
+    let (choice, mut command) = match parsed {
+        Ok(parsed) => parsed,
         Err(message) => {
             eprintln!("rt3ctl: {message}\n\n{USAGE}");
             return ExitCode::from(2);
         }
     };
+    if let Some(why) = (choice.profile).and_then(|profile| command.no_profile(profile)) {
+        eprintln!("rt3ctl: --profile does not apply here: {why}");
+        return ExitCode::from(2);
+    }
+    if let Some(path) = command.listed() {
+        match choice.listed(path.take()) {
+            Ok(root) => *path = root,
+            Err(none) => {
+                eprintln!("rt3ctl: {}", none.message);
+                return ExitCode::from(none.exit_code());
+            }
+        }
+    }
     match command {
         Command::Help => {
             print!("{USAGE}");
@@ -396,18 +492,18 @@ fn main() -> ExitCode {
         Command::MapBuildings(m) => map_cmd::run_buildings(m),
         Command::HeadingFit(f) => heading_cmd::run_fit(f),
         Command::HeadingDraft(d) => heading_cmd::run_draft(d),
-        Command::SimInspect(i) => sim_cmd::run(i),
-        Command::SimRun(r) => sim_cmd::run_simulation(r),
-        Command::SimCompare(c) => sim_cmd::run_compare(c),
-        Command::SimFreight(f) => freight_cmd::run(f),
+        Command::SimInspect(i) => sim_cmd::run(i, &choice),
+        Command::SimRun(r) => sim_cmd::run_simulation(r, &choice),
+        Command::SimCompare(c) => sim_cmd::run_compare(c, &choice),
+        Command::SimFreight(f) => freight_cmd::run(f, &choice),
         Command::SimInit(i) => orders_cmd::run_init(i),
         Command::SimOrder(o) => orders_cmd::run_order(o),
         Command::SimReplay(r) => orders_cmd::run_replay(r),
         Command::SimRecover(r) => orders_cmd::run_recover(r),
-        Command::SimBoot(b) => boot_cmd::run(b),
-        Command::SimCompany(c) => company_cmd::run(c),
-        Command::SimSession(s) => session_cmd::run(s),
-        Command::Observe(o) => observe_cmd::run(o),
+        Command::SimBoot(b) => boot_cmd::run(b, &choice),
+        Command::SimCompany(c) => company_cmd::run(c, &choice),
+        Command::SimSession(s) => run_session(s, choice),
+        Command::Observe(o) => observe_cmd::run(o, &choice),
         Command::Render(r) => render_cmd::run(r),
         Command::SaveInspect(s) => save_cmd::run(s),
         Command::SaveDiff(s) => save_diff::run(s),

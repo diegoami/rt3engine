@@ -7,6 +7,7 @@ use client_core::WorldPoint;
 use engine::money::Deal;
 use engine::session::RivalView;
 use engine::track::{distance, nearest_on_segment};
+use rt3_kit::typed::plain_name;
 
 use super::standing::of;
 use super::{capital, money, train_state, SessionHost};
@@ -216,7 +217,7 @@ impl SessionHost {
                 } else {
                     ""
                 };
-                let cargo = most.cargo.to_lowercase();
+                let cargo = plain_name(&most.cargo).to_lowercase();
                 format!("It carries {loads:.0} loads: {cargo}{more}")
             }
         };

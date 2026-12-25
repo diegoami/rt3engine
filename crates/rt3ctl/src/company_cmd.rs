@@ -15,8 +15,11 @@ use engine::company::{CompanyRules, CompetitorPolicy, JointRun};
 use engine::movement::Path;
 use engine::schedule::{Consist, Schedule, Station, Stop};
 use rt3_kit::rail::{self, TrackGraph};
-use rt3_kit::typed::{scan_family, CarType, FamilyScan, Locomotive};
+use rt3_kit::typed::{CarType, FamilyScan, Locomotive};
+
 use serde_json::json;
+
+use crate::profile::{Choice, Source};
 
 /// Arguments of `rt3ctl sim company`.
 pub struct CompanyRun {
@@ -102,8 +105,8 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 /// Runs `rt3ctl sim company`.
-pub fn run(run: CompanyRun) -> ExitCode {
-    match run_company(run) {
+pub fn run(run: CompanyRun, choice: &Choice) -> ExitCode {
+    match run_company(run, choice) {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
             eprintln!("rt3ctl: {message}");
@@ -112,12 +115,20 @@ pub fn run(run: CompanyRun) -> ExitCode {
     }
 }
 
-fn run_company(run: CompanyRun) -> Result<(), String> {
-    let Some(root) = crate::install_root(run.path.clone()) else {
-        return Err("no installation root: pass --path or set RT3_HOME".into());
-    };
+fn run_company(run: CompanyRun, choice: &Choice) -> Result<(), String> {
+    let source = choice.open(run.path.clone()).map_err(|none| none.message)?;
     let bytes = fs::read(&run.track_save)
         .map_err(|error| format!("{}: {error}", run.track_save.display()))?;
+    // The sections would read from a later version too, which is not proven.
+    let version = rt3_kit::map::GmpMap::peek_version(&bytes);
+    if version != Some(rt3_kit::formats::V9701) {
+        return Err("the track save is not a supported version-9701 save".into());
+    }
+    if source.identity().is_some() {
+        let save = rt3_kit::save::from_bytes(&bytes)
+            .ok_or("the track save is not a supported version-9701 save")?;
+        source.refuse_strange(&save, &bytes, "the track save")?;
+    }
     let track = rail::track(&bytes).ok_or_else(|| "no track collection in the save".to_string())?;
     let graph = TrackGraph::from_collection(&track)
         .ok_or_else(|| "the track collection has no declared graph".to_string())?;
@@ -148,7 +159,7 @@ fn run_company(run: CompanyRun) -> Result<(), String> {
     )
     .ok_or_else(|| "the declared schedule was rejected".to_string())?;
 
-    let consist = catalogue_consist(&root)?;
+    let consist = catalogue_consist(&source)?;
     let rules = CompanyRules::default();
     let policy = CompetitorPolicy {
         start_tick: run.competitor_start,
@@ -159,31 +170,32 @@ fn run_company(run: CompanyRun) -> Result<(), String> {
     let digest = hex(&joint.state_digest());
 
     if run.json {
-        println!(
-            "{}",
-            json!({
-                "player": company_json(&joint.player),
-                "competitor": company_json(&joint.competitor),
-                "consist": {
-                    "locomotive": &consist.locomotive,
-                    "cars": &consist.cars,
-                },
-                "rules": {
-                    "fare_per_car_trip": joint.rules.fare_per_car_trip,
-                    "cost_per_tick": joint.rules.cost_per_tick,
-                    "cost_per_unit": joint.rules.cost_per_unit,
-                    "initial_cash": joint.rules.initial_cash,
-                },
-                "policy": {
-                    "start_tick": joint.policy.start_tick,
-                    "interval_ticks": joint.policy.interval_ticks,
-                },
-                "trips_per_company": joint.trips_per_company,
-                "horizon_ticks": joint.horizon_ticks,
-                "player_positive": joint.player.cash > 0.0,
-                "state_sha256": digest,
-            })
-        );
+        let mut report = json!({
+            "player": company_json(&joint.player),
+            "competitor": company_json(&joint.competitor),
+            "consist": {
+                "locomotive": &consist.locomotive,
+                "cars": &consist.cars,
+            },
+            "rules": {
+                "fare_per_car_trip": joint.rules.fare_per_car_trip,
+                "cost_per_tick": joint.rules.cost_per_tick,
+                "cost_per_unit": joint.rules.cost_per_unit,
+                "initial_cash": joint.rules.initial_cash,
+            },
+            "policy": {
+                "start_tick": joint.policy.start_tick,
+                "interval_ticks": joint.policy.interval_ticks,
+            },
+            "trips_per_company": joint.trips_per_company,
+            "horizon_ticks": joint.horizon_ticks,
+            "player_positive": joint.player.cash > 0.0,
+            "state_sha256": digest,
+        });
+        if let Some(profile) = source.report() {
+            report["profile"] = profile;
+        }
+        println!("{report}");
     } else {
         println!(
             "consist {} ({} cars)",
@@ -221,18 +233,16 @@ pub(crate) struct ConsistCatalogue {
     pub cars: FamilyScan<CarType>,
 }
 
-pub(crate) fn load_consist_catalogue(root: &std::path::Path) -> Result<ConsistCatalogue, String> {
-    let data = root.join("Data/EngineTypes");
-    let locomotives = scan_family(&data, "lco", Locomotive::parse);
-    let cars = scan_family(&data, "car", CarType::parse);
+pub(crate) fn load_consist_catalogue(source: &Source) -> Result<ConsistCatalogue, String> {
+    let (locomotives, cars) = (source.locomotives(), source.cars());
     if !locomotives.failures.is_empty() || !cars.failures.is_empty() {
         return Err("the typed EngineTypes catalogue did not parse".into());
     }
     Ok(ConsistCatalogue { locomotives, cars })
 }
 
-pub(crate) fn catalogue_consist(root: &std::path::Path) -> Result<Consist, String> {
-    let ConsistCatalogue { locomotives, cars } = load_consist_catalogue(root)?;
+pub(crate) fn catalogue_consist(source: &Source) -> Result<Consist, String> {
+    let ConsistCatalogue { locomotives, cars } = load_consist_catalogue(source)?;
     let (_, planet) = locomotives
         .records
         .iter()

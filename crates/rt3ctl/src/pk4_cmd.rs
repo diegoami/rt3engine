@@ -89,7 +89,14 @@ fn json_string(value: &str) -> String {
 
 fn shipped_archives(root: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
-    for dir in ["Data/2D", "Data/3D", "Data/Sound"] {
+    for dir in [
+        "Data/2D",
+        "Data/3D",
+        "Data/Sound",
+        // What patches add; empty in 1.05.
+        "Data/PopTopExtraContent",
+        "Data/UserExtraContent",
+    ] {
         let dir = root.join(dir);
         if let Ok(read_dir) = fs::read_dir(&dir) {
             for entry in read_dir.filter_map(|e| e.ok()) {
