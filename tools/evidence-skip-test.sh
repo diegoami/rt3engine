@@ -33,7 +33,7 @@ output=$(
     unset RT3_SAVE RT3_CONTROL_SAVE RT3_CONTROL_SAVE_2 RT3_TRACK_SAVE
     unset RT3_CONTROL_SAVE_105 RT3_CONTROL_SAVE_106 RT3_CONTROL_SAVE_106_FULL
     unset RT3_HOME_105 RT3_HOME_106 RT3_HOME_106_FULL OPENRT3_REFERENCE RT3_BASELINE_RUNS RT3_ORDER_RUNS \
-        RT3_TOWN_RUNS RT3_TRIP_RUNS RT3_EVENT_RUNS
+        RT3_TOWN_RUNS RT3_TRIP_RUNS RT3_EVENT_RUNS RT3_RULES_RUNS RT3_RIVALS_RUNS
     RT3_HOME="$work" CARGO="$fake" sh "$repo_root/tools/evidence.sh" check 2>&1
 ) || status=$?
 if [ "$status" -ne 0 ] ||
@@ -57,6 +57,8 @@ for line in \
     'RT3_TOWN_RUNS unset; skipping town-change-observed-check' \
     'RT3_TRIP_RUNS unset; skipping cargo-trip-check' \
     'RT3_EVENT_RUNS unset; skipping event-case-check' \
+    'RT3_RULES_RUNS unset; skipping named-car and rival-industry-played-check' \
+    'RT3_RIVALS_RUNS unset; skipping rivals-observed-check' \
     'OPENRT3_REFERENCE unset; skipping address-survey-check'; do
     if ! printf '%s\n' "$output" | grep -Fxq "$line"; then
         printf 'expected the research check to skip, missing: %s\n%s\n' "$line" "$output" >&2
