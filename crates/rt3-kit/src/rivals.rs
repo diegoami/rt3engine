@@ -141,7 +141,7 @@ pub fn read_start(bytes: &[u8], computer_players: u8) -> Option<Rivals> {
 
 /// The first seat is the player's. The others have the same one-based IDs as
 /// the player records, and the table marks which can be seated as computers.
-fn computer_seats(bytes: &[u8]) -> Option<impl Iterator<Item = (u32, &[u8])>> {
+fn computer_seats(bytes: &[u8]) -> Option<impl Iterator<Item = (u32, &[u8; SEAT_BYTES])>> {
     if !matches!(GmpMap::peek_version(bytes), Some(V9701 | V9901)) {
         return None;
     }
@@ -149,7 +149,9 @@ fn computer_seats(bytes: &[u8]) -> Option<impl Iterator<Item = (u32, &[u8])>> {
     let table = bytes.get(money::player_place(0)..money::player_place(SEATS))?;
     Some(
         table
-            .chunks_exact(SEAT_BYTES)
+            .as_chunks::<SEAT_BYTES>()
+            .0
+            .iter()
             .enumerate()
             .skip(1)
             .filter(|(_, seat)| seat[COMPUTER] != 0)
