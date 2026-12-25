@@ -243,6 +243,9 @@ fn a_game_opens_nowhere_else() {
                 for action in [&["resume"][..], &["step", "--ticks", "1"], &["recover"]] {
                     let why = pair.refused(&lab.root(held), &lab.run(named), action);
                     assert!(why.starts_with("ProfileMismatch"), "{kept} {held}: {why}");
+                    // The game's own word comes before the installation is read.
+                    let first = why.contains(&format!("kept as {kept},"));
+                    assert_eq!(first, named.unwrap_or_default() != kept, "{why}");
                 }
             }
         }

@@ -79,7 +79,8 @@ project's programs out and lists them with `--excluded`
 ([#460](https://github.com/diegoami/rt3engine/issues/460)).
 
 How the product chooses between the three, and what each profile is, is in
-[compatibility-profiles.md](compatibility-profiles.md) (#451). It reads
+[compatibility-profiles.md](compatibility-profiles.md) (#451); how a player names
+them is in [playing-1.06.md](playing-1.06.md). It reads
 `RT3_HOME` for vanilla; `RT3_HOME_105` is the research tools' alone.
 `bash tools/cloud-setup.sh profiles` restores all three from Drive into
 `.cache/profiles/<profile>/` and exports their variables;

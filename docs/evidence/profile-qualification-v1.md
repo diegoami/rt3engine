@@ -1,0 +1,102 @@
+# The three profiles together, version 1 (#459)
+
+What is tested of vanilla 1.05, community 1.06 and its full patch side by side, by which
+test, and what is not. The contract is
+[compatibility-profiles.md](../compatibility-profiles.md), the player's guide
+[playing-1.06.md](../playing-1.06.md).
+
+**Claim level: this program's own behaviour, 1.06's data by 1.05's rules.** Nothing here
+compares a game with the original's.
+
+```sh
+python3 tools/profile-matrix.py               # the cells without a game file
+python3 tools/profile-matrix.py --installed   # and those of the real installations
+python3 tools/profile-isolation.py --out docs/evidence/profile-isolation-v1.json
+```
+
+## State, by kind of claim
+
+| | 1.05 | 1.06 | 1.06 full |
+| --- | --- | --- | --- |
+| Reading its data | yes | yes | yes |
+| Loading its maps | yes | the shipped ones | the shipped ones |
+| Loading saves | with one plain line | 9901: listed only | 9901: listed only |
+| Simulation | as the 1.05 baseline | runs, resumes, replays; **by 1.05's rules** | the same |
+| Observer | yes | yes | yes |
+| Native play | by a program's mouse | by a program's mouse | by a program's mouse |
+| By a person's hands | the owner's | **not done** | **not done** |
+| Like the original | see each evidence page | **not claimed** | **not claimed** |
+
+## Without a game file, in CI
+
+The installations are made up: valid data and a small map of our own
+(`crates/rt3-kit/tests/made_up`). Until now CI resolved such roots but played nothing on
+them. **`crates/rt3ctl/tests/profile_matrix.rs` is new and never skips.**
+
+| Cell | Test |
+| --- | --- |
+| Selectors: the root taken, for the default and each name | `rt3-kit` `profile` (five tests) |
+| Selectors: a railway built, run, kept, resumed, recovered, replayed | **new** `a_game_is_played_and_resumed_under_every_selector` |
+| Selectors: the program itself, with the option, without it and with a missing root | **new** `the_program_takes_the_default_and_the_explicit_selector` |
+| Selectors: the play window | `rt3play` `profiles` (two tests; parts need the installations) |
+| Three valid roots: data, catalogue, a moved copy | `rt3-kit` `catalogue`, `profile` |
+| Wrong profile: a root that is another's, partial, mixed, unreadable, ambiguous | `rt3-kit` `profile` (six tests) |
+| Wrong profile: a game of each, against four selectors and three roots | **new** `a_game_opens_nowhere_else` |
+| Stale content: another fingerprint | `rt3-kit` `profile` |
+| Stale content: a game refused, and taken again once the recipe is back | **new** `a_game_waits_for_the_data_it_was_begun_with` |
+| Legacy resume | **new** `a_legacy_game_is_vanillas_alone` |
+| Unsupported formats: maps and saves of 9801 and 9901 | **new** `an_unproven_version_is_refused_under_every_selector` |
+| Isolation: games in turn, no file or installation changed | **new** `the_profiles_keep_out_of_each_others_way` |
+
+The made-up map has no towns, buildings or events. So these games have **no freight,
+money, rivals or medal**; those are tried on the real installations alone.
+
+**Made to fail.** Three changes to the program each turned one test red: opening another
+profile's game (`a_game_opens_nowhere_else`), opening a legacy game as 1.06
+(`a_legacy_game_is_vanillas_alone`), not comparing the content
+(`a_game_waits_for_…`). The first went unseen at first, since the check of the content
+refuses such a game too. The test now asks for the reason.
+
+## On the installations
+
+`tools/profile-matrix.py` runs each cell by itself and says *passed*, *FAILED* or
+*skipped* with what was missing. **A test that skipped any part of itself counts as
+skipped.** On 2026-12-25, with all three installations and the private saves: 25 passed,
+0 failed, 0 skipped. Without `RT3_HOME_106`: 0 failed, 9 skipped.
+
+## 1.05 before and after 1.06
+
+`tools/profile-isolation.py`, with all three roots named at once:
+
+- **The 1.05 baseline with no profile named is the frozen one** before, between and after
+  games of `community-106` and `community-106-full`.
+- **No installation changed**: every one of its files was hashed before and after, 1,175,
+  1,191 and 1,383.
+- **No game changed another's file**, names another's profile or holds a path. Nothing was
+  written in the home folder.
+
+The same orders were given to all three, on *Go West!* and on *British Isles* with costs,
+for three months:
+
+| | Against 1.05 |
+| --- | --- |
+| 1.06 | **the same state throughout** |
+| 1.06 full | another state from the start, since its lists are longer; the player's money and medal the same |
+
+**The first difference that can be seen** is under the full patch at the end of the first
+month of *British Isles*. A rival founds the *Dublin & Belfast Railway*, where with 1.05's
+data it founds the *Cardiff & Newton Railway*. **Disposition: data, not a fault.** On
+altered copies of 1.05 the new cargoes alone, the changed recipes alone and the new buildings
+with their cargoes each leave Cardiff; changed recipes and new buildings together give Dublin.
+That fits how a rival chooses: by what the towns make and use (**inferred**).
+
+## Open
+
+- **1.06's own rules** ([#455](https://github.com/diegoami/rt3engine/issues/455)): every
+  1.06 cell is to be run again with them.
+- **A populated 9901 save, and maps of 9801 and 9901**
+  ([#454](https://github.com/diegoami/rt3engine/issues/454)): no game starts from one.
+- An expanded economy of the full patch has run on an altered map only; no shipped map has one.
+- Windows: no command of the guide was run there.
+- Hands-on play of 1.06, and the release, are the owner's.
+- Any other choice of the patch's components is refused, not tested.

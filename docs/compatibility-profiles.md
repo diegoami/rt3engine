@@ -333,5 +333,8 @@ there.
 | CLI and observer | baseline, real root | real root | real root | #457 |
 | Native play | real root; **by hand to do** | the same | the same, with a locomotive of its own | #458 |
 
+[profile-qualification-v1.md](evidence/profile-qualification-v1.md) names the test of each
+cell; `tools/profile-matrix.py` runs them (#459).
+
 A case that did not run is reported as not run. Reading an installation's
 files never makes its profile playable.
