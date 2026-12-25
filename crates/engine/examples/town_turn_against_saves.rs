@@ -28,6 +28,10 @@ const LEFT: usize = 0x2e2;
 const SIZE: usize = 0x25e;
 const REGION: usize = 0x23e;
 const YEAR: usize = 974 + 0xd;
+/// This year's of what trains did: loads and dollars brought and taken by turns.
+const TRAINS: usize = 0x2ba;
+/// The loads and dollars of the year the scenario has for all trains.
+const HAULED: [usize; 2] = [974 + 0xbce, 974 + 0xbd6];
 
 /// How much the heights under a field may differ in a month's step.
 const LEVEL: f32 = 150.0;
@@ -69,6 +73,10 @@ struct Save {
     loaded: Loaded,
     year: u16,
     towns: BTreeMap<usize, Town>,
+    /// This year's loads brought and taken and dollars brought and taken, over all towns, and
+    /// the loads and dollars of the scenario.
+    trains: [f64; 4],
+    hauled: [f64; 2],
     buildings: BTreeMap<u32, Building>,
 }
 
@@ -113,6 +121,10 @@ fn read(path: &Path, home: &Path) -> Save {
     });
     let buildings = buildings.collect();
     let records = cities::read(&bytes).expect("towns").records;
+    let trains = std::array::from_fn(|place| {
+        let of = |record: &cities::CityRecord| f64::from(float(&record.data, TRAINS + 4 * place));
+        records.iter().map(of).sum()
+    });
     let towns = records.iter().zip(&loaded.settlement.towns);
     let towns = towns.map(|(record, town)| {
         let data = &record.data;
@@ -127,6 +139,8 @@ fn read(path: &Path, home: &Path) -> Save {
     });
     Save {
         year: half(&bytes, YEAR),
+        trains,
+        hauled: HAULED.map(|at| f64::from(float(&bytes, at))),
         towns: towns.collect(),
         buildings,
         loaded,
@@ -273,6 +287,31 @@ fn turn(before: Option<&Save>, after: &Save, gone: &[usize], tally: &mut Tally) 
     println!("  a year begins; trains took from or brought to {some:?}");
 }
 
+/// Whether the towns have of the year's loads and dollars what all trains were paid for
+/// (`0x004abf00`): each is counted for the town it came to and for the one it came from. A save
+/// without a load tries nothing.
+fn counted(save: &Save, tally: &mut Tally) {
+    let [loads, dollars] = save.hauled;
+    if loads <= 0.0 {
+        return;
+    }
+    let [to, from, paid_to, paid_from] = save.trains;
+    let near = |held: f64, all: f64| (held - all).abs() <= f64::max(1e-3 * all, 1e-2);
+    let what = || format!("{:?}, all trains {:?}", save.trains, save.hauled);
+    tally.hold(
+        "counted to",
+        near(to, loads) && near(paid_to, dollars),
+        what,
+    );
+    let within = |held: f64, all: f64| held <= all || near(held, all);
+    tally.hold(
+        "counted from",
+        within(from, loads) && within(paid_from, dollars),
+        what,
+    );
+    println!("  counted: {:?} of {:?}", save.trains, save.hauled);
+}
+
 /// Whether a field of any shape fits at a cell: on land, and level.
 fn field_fits(save: &Save, col: i64, row: i64) -> bool {
     let land = &save.loaded.land;
@@ -377,6 +416,7 @@ fn main() {
         for month in 1..=months {
             let after = read(&run.join(format!("month-{month}.gms")), home);
             farms(&before, &after, &mut tally);
+            counted(&after, &mut tally);
             for (id, one) in &before.buildings {
                 let there = after.buildings.get(id);
                 let stays = there.is_some_and(|other| other.kind == one.kind && other.at == one.at);

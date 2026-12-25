@@ -376,7 +376,7 @@ Read on 2026-12-25 in `0x004abf00`, the one place in a game that adds to the fou
 - **The town** is the one the station's building belongs to (`+0x26e`), a town or a region; the first of all where it has none.
 
 **Declared before any save was asked:** the scenario adds the same loads and dollars up for the year (`+0xbce`, `+0xbd6`). So in a save, over all towns and regions, each sum of loads must be the scenario's loads and each sum of dollars its dollars, to one in a thousand for single precision. The side *taken from* may fall short by what
-was paid to a train without a stop before. **A sum over the scenario's, or an arrival side that falls short, refutes the reading.**
+was paid to a train without a stop before. **A sum over the scenario's, or an arrival side that falls short, refutes the reading.** `town_turn_against_saves` asks it of every month as *counted to* and *counted from*. None of the saves at hand here has a load that was paid for, so it was tried on nothing yet; the two runs with a train can answer it.
 
 ## Design of the sizes
 

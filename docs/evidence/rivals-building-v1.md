@@ -239,6 +239,19 @@ the ground. How the program lays the pieces of a trial line (`0x0049d380`) was r
 
 No page here records that the original founded a company in the first year of any map. **The next thing to ask is that:** a quiet year of *Germantown*, which has four chairmen and no territories. If none founds there either, the reason is general and not in this map.
 
+#### What came of five new games
+
+2026-12-25, played by Track C: new games of *British Isles* on *Normal*, a year each, quiet. No other company, train or station in any month of any.
+
+| The chairman's wait, days | 195 | 213 | 210 | 77 | 141 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Set back by 1,680 days on day | 196 | 224 | 224 | 84 | 168 |
+
+- **The wait holds:** each looks at the first turn of a month past it and not before, once, and no company comes sooner.
+- **He looks and finds nothing, five times of five,** and once more in the start the seven quiet years share. So it is no chance of one start. *Declared:* a game whose own start has no pair of towns free at both ends founds none. Nobody founded, so nothing here could refute it. How many of the five starts have a free pair was not counted
+  yet.
+- **In all of them he has $111,715 after twelve months,** whenever he gave up. The engine's rule for those who gave up is that they deal each month from then on (`0x00406d00`), and it would have to give one purchase, at one price, at the same time in all. That was not worked out: it needs the books and the price of the company whose shares he bought.
+
 #### What it can tell
 
 Before the fifth year the towns make no difference: a refutation there is about when companies are founded and lay lines, whatever towns do. After ten years the two versions of the engine are some 39 trains apart, and the mean of five games scatters by some 10. Runs of
