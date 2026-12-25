@@ -237,7 +237,7 @@ is water (36) and height (10), and only twice a building.
 **So why the original finds no line is still open.** Looked at afterwards, which tests nothing: *Dublin* to *Dundalk* is 23 cells of dry land between the ends of the two towns' tracks, with no slope over 15 % along four cells, and both places are free. *Dublin* to *Wexford* is 47 dry cells. A reason that holds for these is hardly one of
 the ground. How the program lays the pieces of a trial line (`0x0049d380`) was read in part: a founder's rights are not asked for along it.
 
-No page here records that the original founded a company in the first year of any map. **The next thing to ask is that:** a quiet year of *Germantown*, which has four chairmen and no territories. If none founds there either, the reason is general and not in this map.
+No page here records that the original founded a company in the first year of any map. **The next thing to ask is that:** a quiet year of *Germantown*, which has four chairmen and no territories. If none founds there either, the reason is general and not in this map. **It does found there** (Track C, 2026-12-25): four of four, each at the first turn of a month past the wait. So the search works, and the reason lies in *British Isles*.
 
 #### What came of five new games
 
@@ -250,7 +250,8 @@ No page here records that the original founded a company in the first year of an
 - **The wait holds:** each looks at the first turn of a month past it and not before, once, and no company comes sooner.
 - **He looks and finds nothing, five times of five,** and once more in the start the seven quiet years share. So it is no chance of one start.
 - **The places for stations cannot be why.** Track C ran `--founder`, unchanged at `8c87372`: every start has pairs of towns free at both ends, 7 of 13 in two and 4 of 13 in three, and a look finds one in 10,000 and about 7,300 of 10,000 cases. No start is without one, so the declared rule was not tried by any.
-- **In all of them he has $111,715 after twelve months,** whenever he gave up. The engine's rule for those who gave up is that they deal each month from then on (`0x00406d00`), and it would have to give one purchase, at one price, at the same time in all. That was not worked out: it needs the books and the price of the company whose shares he bought, month by month.
+- **In all of them he has $111,715 after twelve months,** whenever he gave up, and 1,000 shares of the player's company. The rules give that number. A month before he has $154,170 and no share. A month's interest at 3 % is $385, and 1,000 shares at $42 with the broker's 2 % are $42,840: **$111,715** are left. Looked at with
+  the number in hand, so it tests the money and not the choice. The price was $55 a month before and $42 after. That he bought at the turn of the year, when the price had fallen, and never at $55 fits a rule that asks for a share worth more than it costs (`0x00406d00`); what a share was worth to him was not worked out.
 
 #### What it can tell
 

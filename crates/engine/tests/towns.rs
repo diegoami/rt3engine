@@ -8,8 +8,8 @@ use std::collections::BTreeMap;
 
 use engine::carriage::Opening;
 use engine::freight::{
-    settle, sizes, Changed, Class, Draw, Freight, FreightMap, Ground, Land, Model, Placed, Plan,
-    Recipe, Settlement, Town, Trait, Wider, TOWNS_VERSION,
+    growth, settle, sizes, Changed, Class, Draw, Freight, FreightMap, Ground, Grower, Land, Model,
+    Placed, Plan, Recipe, Settlement, Town, Trait, Wider, Year, TOWNS_VERSION,
 };
 use engine::industry::{IndustryRefusal, IndustryRules, IndustryType};
 use engine::prices::{LocomotivePrice, Prices};
@@ -85,6 +85,7 @@ fn plan(density: f64, seed: u64) -> Plan {
         rules,
         growth: [0.0; 5],
         slow: false,
+        moneyless: false,
         fixed: 0,
         seed,
     }
@@ -122,7 +123,7 @@ fn standing(buildings: Vec<Placed>) -> Freight {
 
 /// Months go by, in no time, until one building went and the others stayed.
 fn let_go(freight: &mut Freight, building: usize) {
-    assert!(freight.let_towns_change());
+    assert!(freight.let_towns_change(1));
     let owned = |other: usize| other != building;
     for _ in 0..100_000 {
         freight.change_towns(&Wider {
@@ -310,7 +311,7 @@ fn a_town_goes_a_ninth_of_the_way_to_what_it_wants_in_a_year() {
     // It wants 0.92 × 5 × density of industry and 20 × density of houses.
     let mut freight = standing(Vec::new());
     freight.plan_towns(plan(10.0, 5));
-    assert!(freight.let_towns_change());
+    assert!(freight.let_towns_change(1));
     let first = years(&mut freight, 1).come.len();
     // 246 are lacking: a twelfth of a ninth each month, and 0.7 % of 246 a year.
     assert!((22..=32).contains(&first), "{first}");
@@ -324,7 +325,7 @@ fn a_town_goes_a_ninth_of_the_way_to_what_it_wants_in_a_year() {
     assert!((40..=48).contains(&of(SMITHY)), "{}", of(SMITHY));
     // Where nothing is wanted all goes in time, and nothing comes.
     let mut freight = standing(smithies(40));
-    freight.let_towns_change();
+    freight.let_towns_change(1);
     let changed = years(&mut freight, 9);
     assert!(changed.come.is_empty());
     assert!((18..=32).contains(&changed.gone.len()), "{changed:?}");
@@ -337,7 +338,7 @@ fn the_maps_own_buildings_and_owned_ones_stay_and_a_company_built_one_does_not_c
         fixed: 10,
         ..plan(0.0, 5)
     });
-    freight.let_towns_change();
+    freight.let_towns_change(1);
     for _ in 0..12 * 200 {
         freight.change_towns(&Wider {
             by_company: &|_| false,
@@ -355,7 +356,7 @@ fn the_maps_own_buildings_and_owned_ones_stay_and_a_company_built_one_does_not_c
     let come = |by_company: bool| {
         let mut freight = standing(smithies(40));
         freight.plan_towns(plan(5.0, 5));
-        freight.let_towns_change();
+        freight.let_towns_change(1);
         let mut come = 0;
         for _ in 0..12 * 20 {
             let changed = freight.change_towns(&Wider {
@@ -375,7 +376,7 @@ fn the_maps_own_buildings_and_owned_ones_stay_and_a_company_built_one_does_not_c
 fn a_newcomer_keeps_its_distance_and_stands_where_it_may() {
     let mut freight = standing(smithies(20));
     freight.plan_towns(plan(3.0, 5));
-    freight.let_towns_change();
+    freight.let_towns_change(1);
     let clear = |_: usize, at: [f64; 2]| at[0] > 30.0;
     for _ in 0..12 * 30 {
         freight.change_towns(&Wider {
@@ -403,7 +404,7 @@ fn a_scenario_with_slow_dates_keeps_its_buildings() {
         ..plan(10.0, 5)
     };
     freight.plan_towns(slow);
-    freight.let_towns_change();
+    freight.let_towns_change(1);
     let before = freight.state();
     assert_eq!(years(&mut freight, 20), Changed::default());
     assert_eq!(freight.state(), before);
@@ -419,12 +420,12 @@ fn the_map_gets_denser_by_the_decade_of_the_game() {
     });
     freight.warm_up();
     assert_eq!(freight.density(), None);
-    freight.let_towns_change();
+    freight.let_towns_change(1);
     let mut density = 1.01_f32 * 1.01 * 1.01;
     assert!((freight.density().unwrap() - density).abs() < 1e-6);
     // The tenth new year is the first of the second decade.
     for (year, decade) in [(1, 0), (9, 0), (10, 1), (19, 1), (39, 3), (40, 4), (99, 4)] {
-        freight.towns_year(year);
+        freight.towns_year(year, true);
         density *= 1.0 + growth[decade];
         assert!(
             (freight.density().unwrap() - density).abs() < 1e-5,
@@ -443,7 +444,7 @@ fn a_state_with_changed_towns_goes_on_to_the_bit() {
     // It loses some and gains others.
     freight.plan_towns(plan(2.0, 5));
     let plain = freight.state();
-    freight.let_towns_change();
+    freight.let_towns_change(1);
     assert_ne!(freight.state(), plain, "it is another game");
     freight.advance_month();
     let changed = years(&mut freight, 6);
@@ -790,4 +791,210 @@ fn nothing_new_stands_on_the_line_of_another_company() {
     let nearest = new.iter().filter(beside).map(away);
     let nearest = nearest.fold(f64::INFINITY, f64::min);
     assert!((138.0..300.0).contains(&nearest), "{nearest}");
+}
+
+// Sizes by the year.
+
+/// The two halves of the map: the mine's is a region, the other a town.
+fn halves() -> Plan {
+    let plain = plan(0.0, 5);
+    let town = &plain.rules.towns[0];
+    let west = Town {
+        id: 7,
+        name: "West".to_string(),
+        region: true,
+        x: 10.0,
+        ..town.clone()
+    };
+    let rules = Settlement {
+        towns: vec![town.clone(), west],
+        owners: (0..150)
+            .map(|cell| if cell % 15 < 5 { 7 } else { 0 })
+            .collect(),
+        ..plain.rules.clone()
+    };
+    Plan {
+        rules,
+        sizes: vec![100.0, 80.0],
+        slow: true,
+        ..plain
+    }
+}
+
+fn sizes_of(session: &Session) -> Vec<f64> {
+    let freight = session.freight().expect("freight");
+    freight.town_sizes().expect("they change").to_vec()
+}
+
+/// A line from the mine to the market with a train on it, by a version of the step.
+fn served(plan: Plan, version: u32) -> Session {
+    let opening = opening_of(map(24.0).buildings, plan);
+    let session = before(opening).with_towns_of(version);
+    let mut session = session.expect("its towns change");
+    railway(&mut session);
+    train(&mut session, 2, &[MINE, TOWN]);
+    session
+}
+
+#[test]
+fn a_load_counts_in_full_for_the_town_it_comes_from_and_the_one_it_comes_to() {
+    let mut session = served(halves(), TOWNS_VERSION);
+    let hauls = |session: &Session| {
+        let freight = session.freight().expect("freight");
+        let hauled = freight.town_hauls().expect("counted");
+        [hauled[0], hauled[1]]
+    };
+    let mut paid = 0.0;
+    while paid == 0.0 {
+        assert!(session.tick() < 11 * TPM, "a load is paid for in the year");
+        assert_eq!(hauls(&session).map(|one| one.loads), [0.0, 0.0]);
+        session.step();
+        paid = session.player().revenue;
+    }
+    session.step_ticks(11 * TPM - session.tick());
+    let [market, west] = hauls(&session);
+    assert_eq!(market, west);
+    assert!(market.loads > 0.0);
+    assert!((market.dollars - session.player().revenue).abs() < 1.0);
+    session.step_ticks(TPM + 1);
+    let [market, _] = hauls(&session);
+    assert!(
+        market.dollars < session.player().revenue / 2.0,
+        "a new year"
+    );
+}
+
+#[test]
+fn a_year_changes_the_sizes_by_its_own_books() {
+    let mut session = served(halves(), TOWNS_VERSION);
+    session.step_ticks(12 * TPM - 1);
+    assert_eq!(sizes_of(&session), [100.0, 80.0]);
+    let hauled = {
+        let freight = session.freight().unwrap();
+        freight.town_hauls().unwrap().to_vec()
+    };
+    session.step_ticks(2);
+    // The mine alone makes something, and stands in the town by its own record.
+    let books = {
+        let freight = session.freight().unwrap();
+        *freight.books(0).expect("the mine's")
+    };
+    let of = |took: f64, earned: f64, hauled, size, industries| Grower {
+        size,
+        year: Year {
+            took,
+            earned,
+            hauled,
+        },
+        industries,
+    };
+    let revenue = f64::from(books.revenue[1]);
+    let town = of(revenue, books.profit(1), hauled[0], 100.0, 1);
+    let west = of(0.0, 0.0, hauled[1], 80.0, 0);
+    let grown = [growth(&[town], false)[0], growth(&[west], true)[0]];
+    let expected = [100.0 * (1.0 + grown[0]), 80.0 * (1.0 + grown[1])];
+    assert_eq!(sizes_of(&session), expected);
+    session.step_ticks(30 * TPM);
+    replays(&begun(opening_of(map(24.0).buildings, halves())), &session);
+}
+
+#[test]
+fn a_town_whose_industry_does_better_grows_and_one_without_never_shrinks() {
+    // Smithies without ore lose money; the mine earns.
+    let mut plan = halves();
+    plan.rules.towns.push(Town {
+        id: 9,
+        name: "Idle".to_string(),
+        ..plan.rules.towns[0].clone()
+    });
+    plan.sizes.push(100.0);
+    let mut buildings = map(24.0).buildings;
+    for index in 0..3 {
+        buildings.push(Placed {
+            town: 9,
+            ..placed(SMITHY, 40.0 + 4.0 * f64::from(index), 30.0)
+        });
+    }
+    let session = before(opening_of(buildings, plan)).with_towns_of(TOWNS_VERSION);
+    let mut session = session.expect("its towns change");
+    let mut last = sizes_of(&session);
+    for _ in 0..5 {
+        years_of(&mut session, 1);
+        session.step();
+        let now = sizes_of(&session);
+        assert!(now[1] >= last[1], "no industry");
+        assert!(now[0] >= last[0] && now[2] <= last[2], "{last:?} {now:?}");
+        last = now;
+    }
+    assert!(last[0] > 100.0 && last[2] < 100.0, "{last:?}");
+}
+
+#[test]
+fn sizes_stay_without_money_and_by_the_older_rules() {
+    let still = Plan {
+        moneyless: true,
+        ..halves()
+    };
+    let mut moneyless = served(still, TOWNS_VERSION);
+    years_of(&mut moneyless, 3);
+    assert_eq!(sizes_of(&moneyless), [100.0, 80.0]);
+
+    let opening = opening_of(map(24.0).buildings, halves());
+    let sandbox = plain().with_freight(opening);
+    let sandbox = sandbox.and_then(|session| session.with_industry(kinds()));
+    let sandbox = sandbox.and_then(|session| session.with_towns_of(TOWNS_VERSION));
+    let mut sandbox = sandbox.expect("a sandbox");
+    years_of(&mut sandbox, 3);
+    assert_eq!(sizes_of(&sandbox), [100.0, 80.0]);
+
+    let mut older = served(halves(), 1);
+    let newer = served(halves(), TOWNS_VERSION);
+    assert_ne!(older.state_digest(), newer.state_digest());
+    years_of(&mut older, 3);
+    let freight = older.freight().unwrap();
+    assert!(freight.town_sizes().is_none() && freight.town_hauls().is_none());
+    let state = freight.state();
+    assert!(!state.contains("\nsizes ") && state.contains("\ntowns "));
+}
+
+#[test]
+fn a_larger_town_builds_more_and_a_state_cut_in_a_year_goes_on() {
+    let mut freight = standing(smithies(40));
+    freight.plan_towns(plan(2.0, 5));
+    freight.let_towns_change(TOWNS_VERSION);
+    freight.count_haul(Some(0), None, 3.0, 50_000.0);
+    freight.advance_month();
+    let state = freight.state();
+    let read = |state: &str| {
+        let map = freight.map().clone();
+        Freight::resume_changing(map, None, Some(plan(2.0, 5)), state)
+    };
+    let mut again = read(&state).expect("resumes");
+    assert!(again.state() == state);
+    assert_eq!(again.town_hauls().unwrap()[0].dollars, 50_000.0);
+    let line = state
+        .lines()
+        .find(|line| line.starts_with("sizes "))
+        .unwrap();
+    assert!(read(&state.replace(line, &format!("{line} 0"))).is_err());
+    let mut on = freight.clone();
+    for one in [&mut on, &mut again] {
+        for _ in 0..12 {
+            one.advance_month();
+        }
+        one.towns_year(1, true);
+    }
+    assert!(on.state() == again.state());
+    assert_eq!(on.town_hauls().unwrap()[0].loads, 0.0);
+
+    // The size of the state is what the step builds by, not that of the plan.
+    let built = |size: f64| {
+        let bits = |value: f64| format!("{:016x}", value.to_bits());
+        let line_of = |size| format!("sizes {} {} {}", bits(size), bits(0.0), bits(0.0));
+        let mut one = read(&state.replace(line, &line_of(size))).expect("resumes");
+        years(&mut one, 30);
+        let houses = one.standing().filter(|(_, placed)| placed.kind == HOUSE);
+        houses.count()
+    };
+    assert!(built(300.0) > built(100.0) + 5);
 }

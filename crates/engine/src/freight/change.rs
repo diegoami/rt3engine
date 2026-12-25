@@ -7,12 +7,14 @@
 
 use std::sync::Arc;
 
+use super::grow::{Growing, GROWING};
 use super::settle::{target, Builder, Class, Settlement, Town};
 use super::{Freight, Land, Placed, Works};
 use crate::rng::SplitMix64;
 
 /// The step as it is now, for a game's boot record.
-pub const TOWNS_VERSION: u32 = 1;
+/// From 2 on the towns' sizes change by the year (`grow.rs`).
+pub const TOWNS_VERSION: u32 = 2;
 
 const MONTH: f64 = 1.0 / 12.0;
 /// The part of what is lacking that a month closes, and of a town that a year replaces.
@@ -35,12 +37,14 @@ pub struct Plan {
     pub land: Land,
     /// `year` and `density` are the opening's.
     pub rules: Settlement,
-    /// The towns' sizes, by their place among the towns.
+    /// The towns' sizes at the opening, by their place among the towns.
     pub sizes: Vec<f64>,
     /// How much denser the map gets in a year of each decade; the last holds on.
     pub growth: [f32; 5],
     /// The scenario's *Use Slow Date*: no building comes or goes.
     pub slow: bool,
+    /// The scenario has no money: no town's size changes.
+    pub moneyless: bool,
     /// The buildings that stood on the map before the game, which no town takes down: so
     /// many, the first.
     pub fixed: usize,
@@ -50,11 +54,13 @@ pub struct Plan {
 /// The step's state.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Change {
-    plan: Arc<Plan>,
+    pub(super) plan: Arc<Plan>,
     /// The open cells of each town, by its place.
     cells: Arc<Vec<Vec<usize>>>,
     pub(super) draws: SplitMix64,
     pub(super) density: f32,
+    /// The sizes as they are now, in a game where they change.
+    pub(super) growing: Option<Growing>,
 }
 
 /// What a month did: the buildings that went and those that came, by their places.
@@ -81,9 +87,9 @@ impl Freight {
         self.plan = Some(Arc::new(plan));
     }
 
-    /// Lets the towns change from now on, as part of the state. Whether it has a plan
-    /// for them. An industry's books decide whether it goes, so they are of the state then.
-    pub fn let_towns_change(&mut self) -> bool {
+    /// Lets the towns change from now on by the rules of a version, as part of the state.
+    /// Whether it has a plan for them. An industry's books decide whether it goes, so they are of the state then.
+    pub fn let_towns_change(&mut self, version: u32) -> bool {
         let Some(plan) = self.plan.clone() else {
             return false;
         };
@@ -104,6 +110,7 @@ impl Freight {
             cells: Arc::new(cells.collect()),
             draws: SplitMix64::new(plan.seed ^ STREAM),
             density,
+            growing: (version >= GROWING).then(|| Growing::new(&plan)),
             plan,
         }));
         true
@@ -131,11 +138,14 @@ impl Freight {
         all.filter(|(index, _)| !self.is_gone(*index))
     }
 
-    /// A new year has begun, so many after the first (`0x0040a350`).
-    pub fn towns_year(&mut self, years: i32) {
-        if let Some(change) = &mut self.change {
+    /// A new year has begun, so many after the first (`0x0040a160`, `0x0040a350`), in a game
+    /// with money or without.
+    pub fn towns_year(&mut self, years: i32, paid: bool) {
+        if let Some(mut change) = self.change.take() {
+            self.grow_towns(&mut change, paid);
             let decade = usize::try_from(years / 10).unwrap_or(0).min(4);
             change.density *= 1.0 + change.plan.growth[decade];
+            self.change = Some(change);
         }
     }
 
@@ -174,7 +184,7 @@ impl Freight {
         wider: &Wider,
         changed: &mut Changed,
     ) {
-        let (town, size) = (&plan.rules.towns[place], plan.sizes[place]);
+        let (town, size) = (&plan.rules.towns[place], change.size(place));
         let cells = &change.cells[place];
         if cells.is_empty() || (class == Class::Industry && !self.can_build_any(plan, town)) {
             return;
@@ -251,7 +261,7 @@ impl Freight {
     }
 
     /// The buildings of a class that stand in a town, by their places.
-    fn of_town<'a>(
+    pub(super) fn of_town<'a>(
         &'a self,
         plan: &'a Plan,
         town: &'a Town,

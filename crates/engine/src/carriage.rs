@@ -323,6 +323,8 @@ pub struct Aboard {
     day: u64,
     /// The territory it last stopped in, in a game that counts by territory.
     from: Option<i32>,
+    /// The place of the town it last stopped in, in a game where towns' sizes change.
+    town: Option<usize>,
     paid: BTreeMap<usize, (f64, f64)>,
     /// How the leg goes, in a game that judges speeds.
     gait: Option<Gait>,
@@ -339,6 +341,9 @@ impl Aboard {
         let mut out = format!("day {}", self.day);
         if let Some(from) = self.from {
             write!(out, " from {from}").unwrap();
+        }
+        if let Some(town) = self.town {
+            write!(out, " town {town}").unwrap();
         }
         for car in &self.cars {
             let [loads, value, kept] = [car.loads, car.value, car.kept].map(f32::to_bits);
@@ -381,8 +386,8 @@ pub struct Carriage {
     takings: BTreeMap<i32, BTreeMap<usize, (f64, f64)>>,
     /// How fast the company hauls, in a game that judges it.
     speeds: Option<Speeds>,
-    /// Whether the map's towns gain and lose buildings, from the start on.
-    towns: bool,
+    /// The version of the rules by which the map's towns change, from the start on.
+    towns: Option<u32>,
     /// The version of 1.06's own rules it is played by, from the start on.
     community: Option<u32>,
 }
@@ -417,7 +422,7 @@ impl Carriage {
             takings: BTreeMap::new(),
             abroad: None,
             speeds: None,
-            towns: false,
+            towns: None,
             community: None,
             opening,
         }
@@ -426,8 +431,8 @@ impl Carriage {
     /// The same game before its first tick.
     pub fn restarted(&self) -> Carriage {
         let mut freight = self.opening.freight.clone();
-        if self.towns {
-            freight.let_towns_change();
+        if let Some(version) = self.towns {
+            freight.let_towns_change(version);
         }
         if self.community.is_some() {
             freight.play_community();
@@ -453,13 +458,14 @@ impl Carriage {
 
     /// Lets the map's towns change, before the first tick. Whether the freight has what
     /// they build by ([`Freight::let_towns_change`]).
-    pub fn let_towns_change(&mut self) -> bool {
-        self.towns = self.freight.get().let_towns_change();
-        self.towns
+    pub fn let_towns_change(&mut self, version: u32) -> bool {
+        let changes = self.freight.get().let_towns_change(version);
+        self.towns = changes.then_some(version);
+        changes
     }
 
-    /// Whether the map's towns gain and lose buildings.
-    pub fn towns_change(&self) -> bool {
+    /// The version of the rules by which the map's towns change; `None` where they do not.
+    pub fn towns_version(&self) -> Option<u32> {
         self.towns
     }
 
@@ -927,6 +933,8 @@ impl Carriage {
         self.freight(tick).reckon(leg.from, leg.to, cars, admits);
         self.aboard.day = self.day(tick);
         self.aboard.from = self.territory(leg.from);
+        let town = self.freight(tick).town_of_stop(leg.from);
+        self.aboard.town = town;
         self.depart(tick, leg);
         self.fill(tick, year, leg);
     }
@@ -1052,6 +1060,7 @@ impl Carriage {
         }
         let cars = std::mem::take(&mut self.aboard.cars);
         let (from, to) = (self.aboard.from.take(), self.territory(at));
+        let towns = [self.aboard.town.take(), self.freight(tick).town_of_stop(at)];
         let year = self.opening.freight.map().start_year + (self.day(tick) / 336) as i32;
         let (mut total, mut fares) = (0.0, 0.0);
         for car in cars.iter().filter(|car| car.loads > 0.0) {
@@ -1079,6 +1088,8 @@ impl Carriage {
                     speeds.year[kind].sped += miles * gait.mean;
                 }
             }
+            let (loads, [out_of, into]) = (f64::from(car.loads), towns);
+            self.freight(tick).count_haul(out_of, into, loads, paid);
             if let Some(abroad) = &mut self.abroad {
                 let paid = paid as f32;
                 abroad.hauls.count(from, to, car.cargo, car.loads, paid);

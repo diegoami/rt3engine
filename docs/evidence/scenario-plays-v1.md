@@ -14,6 +14,69 @@ game was run. They show that a medal *can* be reached in this version, not that 
 hard as in the original. All money is that of a game with costs, on the engine's one level
 ([costs-v1.md](costs-v1.md)).
 
+## Towns whose sizes change
+
+2026-12-25 · [#494](https://github.com/diegoami/rt3engine/issues/494), `boot.towns` 2 ([town-change-v1.md](town-change-v1.md#the-sizes-in-the-engine)). **Not all scenarios were played, and those that end otherwise were not looked into but for one.** The tables below are of versions before towns changed at all.
+
+One play with seed 7 by each version of the towns' step, in the same program and with the same script, its mend included:
+
+| Scenario | `towns` 1 | `towns` 2 |
+| --- | --- | --- |
+| *Alternate USA* | pending, $865.65M | pending, $1546.12M |
+| *Argentina Opens Up* | gold 1894, $80.06M | gold 1894, $69.12M |
+| *Britain* | gold 1841, $6.68M | gold 1841, $6.75M |
+| *British Isles* | gold 1842, $63.61M | gold 1841, $54.89M |
+| *California Island* | lost 2065, $1.90M | bronze 2080, $3.88M |
+| *Central Pacific* | gold 1875, $77.27M | gold 1873, $77.21M |
+| *Chicago to New York* | gold 1929, $171.32M | silver 1930, $200.76M |
+| *Coast to Coast* | gold 1903, $63.01M | gold 1904, $54.48M |
+| *Crossing the Alps* | silver 1910, $177.34M | silver 1910, $143.40M |
+| *Dutchlantis* | gold 2042, $48.42M | bronze 2050, $1.77M |
+| *East Coast, USA* | gold 1839, $61.82M | gold 1839, $64.20M |
+| *East of Mississippi* | bronze 2015, $12.75M | silver 2015, $165.80M |
+| *Eastern Canada* | gold 1897, $26.13M | gold 1898, $39.99M |
+| *Eastern China* | gold 1972, $58.25M | bronze 1983, -$40.36M |
+| *France* | lost 1975, $5.01M | lost 1975, $9.34M |
+| *Germantown* | gold 1861, $69.82M | gold 1861, $68.40M |
+| *Germany* | silver 1902, $634.00M | silver 1902, $1852.68M |
+| *Greenland Growing* | lost 2053, $169.44M | lost 2053, $169.44M |
+| *Ireland* | gold 1890, $162.54M | gold 1890, $194.82M |
+| *Italy* | silver 1970, $44.87M | gold 1968, $30.32M |
+| *Japan Trembles* | silver 1985, $44.09M | silver 1985, $35.96M |
+| *Louisiana* | gold 1892, $183.30M | gold 1893, $153.44M |
+| *Mexico* | gold 1887, $66.19M | gold 1888, $64.73M |
+| *Mississippi Valley* | lost 1926, $8.02M | lost 1926, $22.31M |
+| *Orient Express* | lost 1914, $5.78M | lost 1914, $17.19M |
+| *Pacific NW* | lost 1956, $4.43M | lost 1951, $27.91M |
+| *Poland* | lost 1998, $2.18M | lost 1998, $2.01M |
+| *Rhodes Unfinished* | gold 1919, $39.15M | gold 1920, $36.01M |
+| *Russia* | gold 1874, $175.30M | gold 1873, $141.62M |
+| *South East Australia* | lost 1971, $3.58M | lost 1976, $2.78M |
+| *South East USA* | gold 1844, $59.88M | gold 1844, $53.09M |
+
+- **Three end better** (*California Island*, *East of Mississippi*, *Italy*) **and three worse** (*Chicago to New York*, *Dutchlantis*, *Eastern China*). One seed says little: a play can differ as much between two seeds. Why *Eastern China* ends with less than nothing was not looked at.
+- **Not played:** *New Beginnings*, *Southern Pacific*, *Spanish Mainline*, *State of Germany*, *Tex-Mex*, *Texas Tea*, *Third Republic*, *War Effort*.
+
+### *Central Pacific*: the script, not the rule
+
+With seeds 7 to 12 its six golds became two golds, two silvers and two losses. In the two lost games that were followed the company had $24.9M and $9.4M to spend. It lacked **track**: the map lets it lay 800 pieces and 100 more each year. The next stretch of the line from Sacramento to Salt Lake City wanted 386, and 280 were left; in the other game
+182 and 127. The script had laid the rest for lines that earn. With `towns` 1 it came through by little: 314 left for 280, two years before the end.
+
+- **By hand the lost games are won.** The script's own orders were replayed up to a January, and after it one line alone was laid, as soon as the map allowed: silver from January 1867, 1869 and 1870 with seed 7, and from 1867 and 1870 with seed 8. From 1871 and 1873 on it is too late. No troops were tried, which gold asks for.
+- **The rule does what it should.** In the lost game of seed 7 the growth of 53 towns and regions in five years was worked out again apart from the engine: the same to the last digits. Those that shrink most are regions whose works lose money, the *Mining* region and the *Great Salt Lake Desert*, by 2.5 to 3.5 % a year.
+- **No other company** is on this map.
+- **The mend** (`held_for` in `player.rs`): while a line that the goal asks for is not laid, the script keeps back the track that the map will not give in time, going by what it gave so far, 15 % more than the line should take, and three years before the date. Three was chosen among one to four by seeds 7 to 12. **On seeds 13 to 24, not looked at before, it wins 11 golds and a silver;**
+  without it, 9 golds, two silvers and a loss. With `towns` 1 and no mend seed 24 is lost too.
+- **It moves no other scenario:** only five maps limit track, and *Greenland Growing*, *Italy*, *Japan Trembles* and *Southern Pacific* came out the same with seeds 7 to 9.
+
+```sh
+. .cache/env.sh
+cargo run --release -p rt3play --example play_scenarios -- "Central Pacific" --seed 7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24
+cargo run --release -p rt3play --example play_scenarios -- "Eastern China" Dutchlantis "Chicago to New York" --seed 7,8,9 --years --diary
+```
+
+To play by `towns` 1, set `towns: whole.then_some(1)` in `crates/rt3ctl/src/session_cmd.rs`; no option does it.
+
 ## The present version: shares and mergers
 
 2026-12-24 · [#433](https://github.com/diegoami/rt3engine/issues/433). Everybody deals in the shares of all companies, the player can buy a company, and the player's own can end ([mergers-v1.md](mergers-v1.md)).

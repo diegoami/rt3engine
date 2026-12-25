@@ -16,7 +16,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use engine::freight::{load, Class, Loaded};
+use engine::freight::{growth as engines, load, Class, Grower, Hauled, Loaded, Year};
 use rt3_kit::{buildings, cities};
 
 /// What a town's record has of a year (`0x00420c30`): what its industries took in and
@@ -240,6 +240,33 @@ impl Tally {
     }
 }
 
+/// The growth the engine gives for the same sums, against what the save has.
+fn by_the_engine(after: &Save, before: &Save, region: bool, tally: &mut Tally) {
+    let alike = || after.towns.iter().filter(|(_, town)| town.region == region);
+    let growers = alike().map(|(slot, town)| {
+        let [took, earned, to, from, paid_to, paid_from] = town.last_year.map(f64::from);
+        Grower {
+            size: f64::from(before.towns[slot].size),
+            year: Year {
+                took,
+                earned,
+                hauled: Hauled {
+                    loads: to + from,
+                    dollars: paid_to + paid_from,
+                },
+            },
+            industries: before.industries(*slot).count(),
+        }
+    });
+    let growers: Vec<Grower> = growers.collect();
+    for ((_, town), own) in alike().zip(engines(&growers, region)) {
+        let held = f64::from(town.left[3]);
+        tally.hold("engine", (held - own).abs() <= 1e-5, || {
+            format!("{} holds {held}, by the engine {own}", town.name)
+        });
+    }
+}
+
 /// The sizes about the beginning of a year. `gone` are the towns that lost an industry
 /// since the run began, whose books are gone with it. Without a save from before it is the
 /// year that ended as the game opened, which left the sizes alone.
@@ -247,6 +274,7 @@ fn turn(before: Option<&Save>, after: &Save, gone: &[usize], tally: &mut Tally) 
     let grown = before.is_some();
     let before = before.unwrap_or(after);
     for region in [false, true] {
+        by_the_engine(after, before, region, tally);
         for (slot, reckoned) in growth(after, before, region) {
             let (was, town) = (&before.towns[&slot], &after.towns[&slot]);
             for (place, rule) in ["result", "off", "bound", "growth"].into_iter().enumerate() {

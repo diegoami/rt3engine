@@ -5,6 +5,7 @@
 use std::fmt::Write;
 
 use super::cells::{Lanes, Plane, LANES};
+use super::grow::Growing;
 use super::stops::Memory;
 use super::{Books, Draw, Flow, Freight, FreightError, FreightMap, Plan, Works, MAX_PRICE};
 use crate::rng::SplitMix64;
@@ -114,6 +115,14 @@ impl Freight {
                 let _ = write!(out, " {index}");
             }
             out.push('\n');
+            if let Some(growing) = &change.growing {
+                out.push_str("sizes");
+                for (size, hauled) in growing.sizes.iter().zip(&growing.hauled) {
+                    let sums = [*size, hauled.loads, hauled.dollars].map(f64::to_bits);
+                    let _ = write!(out, " {:016x} {:016x} {:016x}", sums[0], sums[1], sums[2]);
+                }
+                out.push('\n');
+            }
         }
         self.write_outside(&mut out);
         for stop in &self.stops.list {
@@ -226,7 +235,8 @@ impl Freight {
         }
         if let Some(plan) = plan {
             freight.plan_towns(plan);
-            freight.let_towns_change();
+            // The state says whether their sizes change too.
+            freight.let_towns_change(1);
         }
         let cells = freight.map.ground.cells();
         let cargoes = freight.map.cargo.len();
@@ -306,6 +316,21 @@ impl Freight {
                         let works = gone.and_then(|gone: usize| freight.works.get_mut(gone));
                         works.ok_or_else(|| parts.wrong("another building"))?.gone = true;
                     }
+                }
+                "sizes" => {
+                    let Some(change) = &mut freight.change else {
+                        return Err(parts.wrong("sizes that change, and no plan"));
+                    };
+                    let mut growing = Growing::new(&change.plan);
+                    for (size, hauled) in growing.sizes.iter_mut().zip(&mut growing.hauled) {
+                        *size = f64::from_bits(parts.bits()?);
+                        hauled.loads = f64::from_bits(parts.bits()?);
+                        hauled.dollars = f64::from_bits(parts.bits()?);
+                    }
+                    if parts.fields.next().is_some() {
+                        return Err(parts.wrong("another number of towns"));
+                    }
+                    change.growing = Some(growing);
                 }
                 "profits" => {
                     freight.keep_books();

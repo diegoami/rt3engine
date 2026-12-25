@@ -1914,7 +1914,10 @@ fn a_game_made_before_towns_changed_keeps_its_buildings_and_its_digests() {
         let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
         assert_ne!(old["state_sha256"], start, "a new game is another");
         let boot = old["boot"].as_object_mut().expect("boot");
-        assert_eq!(boot.remove("towns"), Some(json!(1)));
+        assert_eq!(
+            boot.remove("towns"),
+            Some(json!(engine::freight::TOWNS_VERSION))
+        );
         old["state_sha256"] = json!(start);
         let mut text = serde_json::to_string_pretty(&old).expect("JSON");
         text.push('\n');
@@ -1933,6 +1936,56 @@ fn a_game_made_before_towns_changed_keeps_its_buildings_and_its_digests() {
         assert!(!session.towns_change());
         let freight = session.freight().expect("freight");
         assert_eq!(freight.standing().count(), buildings, "{map}");
+    }
+}
+
+/// The same three games as the version before towns' sizes changed (#494) began and played
+/// them, whose towns gain and lose buildings by the first version of the rules. The digests
+/// are that version's own.
+#[test]
+fn a_game_made_before_sizes_changed_keeps_them_and_its_digests() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the games made before sizes changed");
+        return;
+    };
+    let games = [
+        (
+            "East Coast, USA",
+            ["Richmond", "Petersburg"],
+            "737bc787bc166356064d2af678b59cc247777d77b1f74c7a595d730598d75d9f",
+            "c5ff49f0212f3e24c13906e11abc5d3a59d395c8f066785257f860f0d661b85e",
+        ),
+        (
+            "Britain",
+            ["London", "Brighton"],
+            "8cf4e180ede5340db76e041da2262bcb8d07595b91ac3536c629d079a308c34e",
+            "fb0a460d2ebe642a6476db4a1cf8edb78585006170f3f1d4509b924b481f830f",
+        ),
+        (
+            "Pacific NW",
+            ["Seattle", "Tacoma"],
+            "8910a54ada2b9922fb474302e47a6a859315c1ac7e96c1ba1bf57c488799ac80",
+            "f422ae903d78ddda6b04f189af92114e5413dac08256b96c406855cfc1059ce7",
+        ),
+    ];
+    for (map, cities, start, end) in games {
+        let pair = Pair::new(&home, &format!("before-sizes-{}", cities[0]));
+        let args = ["init", "--map", map, "--months", "500", "--seed", "7"];
+        pair.run(&[&args[..], &["--costs"]].concat());
+        let path = &pair.files()[0];
+        let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
+        assert_ne!(old["state_sha256"], start, "a new game is another");
+        old["boot"]["towns"] = json!(1);
+        old["state_sha256"] = json!(start);
+        let mut text = serde_json::to_string_pretty(&old).expect("JSON");
+        text.push('\n');
+        fs::write(path, text).expect("write");
+        over_three_years(&pair, &cities);
+        let resumed = pair.run(&["resume", "--json"]);
+        assert_eq!(resumed["state_sha256"], end, "{map}");
+        let session = pair.open();
+        let freight = session.freight().expect("freight");
+        assert!(freight.towns_change() && freight.town_sizes().is_none());
     }
 }
 
