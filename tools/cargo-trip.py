@@ -35,8 +35,8 @@ QUICKSAVE = "Saved Games/Quicksave.gms"
 DAY, QUARTER = save_state.DAY, save_state.QUARTER_DAY
 OPENED = save_state.minutes_of(1829, 1, 1)
 # Days after the opening: (from, to, saves a day). The first trip is known to end
-# about the 38th.
-PLAN = ((0, 9, 4), (9, 27, 1), (27, 30, 4), (30, 34, 1), (34, 54, 4), (54, 55, 1), (55, 58, 4))
+# about the 38th. Run `a` was played with single days to the 34th, and ended its trip on the 33rd.
+PLAN = ((0, 9, 4), (9, 27, 1), (27, 30, 4), (30, 32, 1), (32, 54, 4), (54, 55, 1), (55, 58, 4))
 WATCHED = (33, 58)
 
 LEVELS = (1.37, 1.13, 1.03, 0.93)       # 0x005f3c98
@@ -190,8 +190,9 @@ def judge(run):
     carried = last["cars"][0]
     got = now["books"]["freight_revenue"] - last["books"]["freight_revenue"]
     days = now["minutes"] // DAY - last["minutes"] // DAY
-    could = [carried["value"] * carried["kept"] * keeps(FACTOR[cargo], half) ** days for half in (False, True)] if cargo in FACTOR else []
-    out["pay"] = says("holds" if any(abs(got - one) <= 0.02 for one in could) else "refuted", got=round(got, 3), figured=[round(one, 3) for one in sorted(set(could))])
+    # The train came in after any number of the days' turns between the two saves.
+    could = [carried["value"] * carried["kept"] * keeps(FACTOR[cargo], False) ** turns for turns in range(days + 1)] if cargo in FACTOR else []
+    out["pay"] = says("holds" if any(abs(got - one) <= 0.02 for one in could) else "refuted", got=round(got, 3), figured=[round(one, 3) for one in could])
     more = now["books"]["loads_this_year"] - last["books"]["loads_this_year"]
     out["loads"] = says("holds" if abs(more - carried["loads"]) <= 1e-4 else "refuted", counted=round(more, 5), aboard=round(carried["loads"], 5))
     came = ends(now)[1]["home"][cargo] - ends(last)[1]["home"][cargo]

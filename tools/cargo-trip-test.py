@@ -120,6 +120,17 @@ class Judging(unittest.TestCase):
         run[0]["stations"][0]["stock"][CARGO] = 0.49
         self.assertEqual(results(run)["choice"], "refuted", "less than half a load is not there")
 
+    def test_the_pay_is_that_of_the_day_of_the_arrival(self):
+        run = trip()
+        before = run[PAID]["cars"][0]
+        for one in run[1 + PAID:]:
+            one["books"]["freight_revenue"] = before["value"] * before["kept"]
+        found = ct.judge(run)[1]["pay"]
+        self.assertEqual((found["result"], len(found["figured"])), ("holds", 2), "it came in before the day's turn")
+        for one in run[1 + PAID:]:
+            one["books"]["freight_revenue"] = before["value"] * before["kept"] * STANDING
+        self.assertEqual(results(run)["pay"], "refuted", "it did not stand before it came in")
+
     def test_part_of_a_load_gains_its_part(self):
         run = trip()
         run[0]["stations"][0]["stock"][CARGO] = 0.6
@@ -223,7 +234,7 @@ class Staging(unittest.TestCase):
         lines = ct.stage("trip", self.KEPT)
         tags = [line.split()[-1] for line in lines if line.startswith("keep")]
         self.assertEqual(tags[:4], ["{name}-opened", "{name}-built", "{name}-bought", "{name}-0101-06"])
-        self.assertEqual((tags[-1], len(tags), len(set(tags))), ("{name}-0303-00", 166, 166))
+        self.assertEqual((tags[-1], len(tags), len(set(tags))), ("{name}-0303-00", 172, 172))
         self.assertNotIn("speed 3", lines)
         self.assertLess(lines.index("click 1 1"), lines.index("keep Saved Games/Quicksave.gms {name}-built"))
         self.assertLess(lines.index("keep Saved Games/Quicksave.gms {name}-built"), lines.index("hold 2 2"))

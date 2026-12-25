@@ -48,3 +48,14 @@ a load comes near it: the artifact lists the best three below. The other three l
 one end that a train's memory has moved. The share of other companies' track. Other weights, slopes and engines.
 
 **The engine.** No comparison is made here. What one would need is listed with the result.
+
+### Changed after run `a` was read, before `b` and `w` were played
+
+`a` came in between two saves a day apart. The tool took it that the day had turned before the arrival and gave `pay` as refuted: $12,211.141 paid, $12,207.143
+figured. The rule as declared goes by the day of arrival, and $12,211.141 is value × the part kept in the save before. The two saves cannot
+tell on which side of midnight it came in. Therefore:
+
+- `pay` is now held against each number of turns of the day that lie between the two saves, on the way, none included. For `a` that is a judgement made
+  after its figure was known, and no test. `b` and `w` test it.
+- `b` is saved each quarter of a day from 5 February on, so that at most one turn lies between two saves, and in three of four cases none.
+  `w` gives the minute.
