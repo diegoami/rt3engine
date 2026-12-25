@@ -62,7 +62,55 @@ took: tried 606 times, refuted 0 times
 
 The digests of all saves read are at the end of [town-change-long-runs-105-v1.txt](town-change-long-runs-105-v1.txt).
 
-## New games
+## New games of *British Isles*
+
+### Result
+
+Five games, none failed or made again, the installation unchanged after each: [rivals-new-games-105-v1.json](rivals-new-games-105-v1.json). Level *Normal*; three chairmen: the player, one in use with $150,000, one not in use; two companies wound up at the start.
+**No company of another, no train, no station in any month of any game.** The one chairman in use:
+
+| | His wait | First month's turn not before it | What followed there |
+|---|---:|---|---|
+| `n1` | 195 days | the 7th, day 196 | set back five years |
+| `n2` | 213 days | the 8th, day 224 | set back five years |
+| `n3` | 210 days | the 8th, day 224 | set back five years |
+| `n4` | 77 days | the 3rd, day 84 | set back five years |
+| `n5` | 141 days | the 6th, day 168 | set back five years |
+
+Every one drew his own wait, looked at the first turn past it and at no other time, and was set back by exactly 1,680 days. With the seven quiet years that is **twelve games of twelve, by six different waits**, and none set back by one year. So he looks when the program says he does,
+and on *British Isles* he finds no first line. **Why is not explained**: Track A declared two reasons and refuted both ([rivals-building-v1.md](rivals-building-v1.md)).
+
+The engine by `rivals_spread` (`a0fd4ff`) with 0 trains in each of the five:
+
+```text
+== British Isles, 32 games
+after 1 months: trains 2 to 2, the middle 2, the mean 2.0; companies 1 to 1
+  5 games of the original: the mean 0.0, the engine's middle 99 % 2.0 to 2.0: REFUTED
+after 6 months: trains 2 to 4, the middle 4, the mean 3.1; companies 1 to 2
+  5 games of the original: the mean 0.0, the engine's middle 99 % 2.0 to 4.0: REFUTED
+after 12 months: trains 4 to 4, the middle 4, the mean 4.0; companies 2 to 2
+  5 games of the original: the mean 0.0, the engine's middle 99 % 4.0 to 4.0: REFUTED
+```
+
+Track A's `building_ground_against_saves --founder` (`8c87372`, unchanged) on the five starts, asked for after its rule for them was committed (`5736d0b`). Its second rule is about a start with no free pair. None is one, so **the five do not try it**:
+
+| | Places free, of 176 | Pairs free at both ends, of 13 | A look finds one, of 10,000 |
+|---|---:|---:|---:|
+| `n1` | 130 | 4 | 7,297 |
+| `n2` | 129 | 7 | 10,000 |
+| `n3` | 130 | 4 | 7,297 |
+| `n4` | 129 | 7 | 10,000 |
+| `n5` | 130 | 4 | 7,307 |
+
+The pairs of saves about each wait's end, private, for whoever reads the search for a line:
+
+| | Before | SHA-256 | After | SHA-256 |
+|---|---|---|---|---|
+| `n1` | `month-6` | `0ef1330f859fe36813a153b36fb19642c440de4b43d5a5d0f850c8520732754e` | `month-7` | `b6da25c7574d61286fe6673d3bfd5f8a904919cb7111cd58a84ea5e61e55144c` |
+| `n2` | `month-7` | `2178d2dc563494aa899e847775c099305a866185c87a527f8418c3e09a7fb169` | `month-8` | `922fb683591d9fa6b31616a82c7276e2cdff0f5b6dd4af534eaa0cd4cd72fa61` |
+| `n3` | `month-7` | `1fcc4549719b8cd31a5603f15f070090e2b631787f77a4349f60cb130bf03274` | `month-8` | `f7fc71c70a8af19dd0be00fc1a95e2b193116ac0ccb4b8f93eb890eadcfa3d40` |
+| `n4` | `month-2` | `033244006c06b4e76e172c599ea9bfb61e3084932b285e7f8ef8371d6d6e22ed` | `month-3` | `a2f2ff690e0650b5215b48c1b4a08da8aeab6d957b3288ea4c17d06a87b3e6ec` |
+| `n5` | `month-5` | `a92340b84b9874f21548db7def5a9ffa8b52869ace91c83595421755259a2398` | `month-6` | `033bcb2893fc1113bfee039804a8f4f0967c5506e7371c847e64e76843e5f072` |
 
 ### Declared before they were played
 
@@ -75,3 +123,34 @@ The digests of all saves read are at the end of [town-change-long-runs-105-v1.tx
 - **What is expected** from the seven years: set back by five years in most games or all. If in some game a company is founded, the seven years were one draw among several.
 - **The rule** for the engine is Track A's: after 1, 6 and 12 months the mean of the trains against `rivals_spread`. The five are given to it by themselves, not added to the seven.
 - **What it cannot tell:** why no line can be laid, and other maps. A chairman marked as not in use is not one who failed.
+
+## Who sits at the table as a game begins
+
+Track A declared, from the program, who is in use in new games of six maps and with what money ([rivals-building-v1.md](rivals-building-v1.md)). Each was begun by *New Scenario* with the setup screen as it opens, 1.05, level *Normal*, and saved right after the briefing; nothing was played.
+
+| Map | The setup screen says | In use beside the person | Cash | Wait in days (on the map) |
+|---|---|---|---|---|
+| *Louisiana* | 1 computer | player 2 | $100,000 | 161 (226) |
+| *Mississippi Valley* | 2 | 2 and 3, of 7 others that the map has in use | $100,000 each | 259 (92), 66 (114) |
+| *East Coast, USA* | 2 | 2 and 3 | $300,000 each; on the map $31,700 and $8,240 | 45 (117), 142 (241) |
+| *Coast to Coast* | 0 | nobody, of 3 | | |
+| *France* | 0 | nobody, of 4 | | |
+
+**All five are as declared.** Every wait is of whole days from 45 to 270 and none is the map's. Who is not in use keeps the map's wait and cash. *Third Republic* is a campaign map and is not offered; it follows as a single scenario ([campaign-flag-v1.md](campaign-flag-v1.md)).
+
+The project's reader refuses the saves of *Coast to Coast* and *Mississippi Valley* ([#526](https://github.com/diegoami/rt3engine/issues/526)). There the players were found by their layout, which gives the reader's own records on the three that it reads.
+
+## *Germantown* as a single scenario
+
+### Declared before it was played
+
+2026-12-25. Whether the original ever finds a first line, on a map where four chairmen sit by the map's word.
+
+- **The runs.** `g1`, `g2`, `g3`, and more if time allows: new games in 1.05 of a staged copy of the map with byte `0x28`, the campaign flag, cleared, and nothing else changed. Begun by *New Scenario* at the level the screen has; so it is not the campaign's game, and [what differs](campaign-flag-v1.md#what-reads-it) is said there.
+  The briefing's OK, the default company with what the game proposes, the first answer to what it asks, and nothing after that. Twelve months from January 1850, a save at the start and as each month begins.
+- **Counted** as above: companies beside the player's that are not wound up, their trains and stations, each month; each chairman's cash, whether he is in use, his wait, the first turn of a month not before it, and what follows: **founded**, **set back one year**, **set back five years**.
+- **What it decides.** If any chairman founds a company, the original's search does find lines, and *British Isles* is a matter of that map. If none of some twelve does, the engine's founding is wrong in general, whatever *British Isles* has of its own.
+- **What was known:** that Track A's engine has four companies there after three years, and that the four seats are not optional. No game of this map was looked at.
+- **By the program's reading** `due-and-nothing` refutes when he looks, as before. The trains go to `rivals_spread` after 12 months with the games of this map by themselves.
+- If a company is founded, one of the games goes on to ten years, by Track A's declaration, saved as each year begins.
+- *Third Republic* is begun the same way and saved at once, for the table above.
