@@ -307,6 +307,31 @@ another's track went through all of it. That is quicker now for the player's tra
 
 What the scripted player reached beside them is in [scenario-plays-v1.md](scenario-plays-v1.md#rivals-build).
 
+## Germantown with annual town loads (#538)
+
+The engine counts each building's production and consumption in its registered town. Both the first-line search and the
+extension search read the previous year's total, including the house-size allowance. The saved original building counters
+reproduced 482 of 483 town totals within 0.01 loads. The engine's recorded loads come from its own game.
+
+The same 32 seeds (100–131) were measured against `main` at `03e7821`, with seating and towns 2. All four rivals survived
+in every game. Figures in parentheses give the engine's declared middle 99% interval for one original observation.
+
+| Months | Original trains | Rivals 4 | Rivals 5 |
+| ---: | ---: | ---: | ---: |
+| 12 | 8 | 8.1 (8–9) | 8.1 (8–9) |
+| 36 | 8 | 12.8 (9–20) | 12.2 (9–20) |
+| 60 | 8 | 26.7 (14–49) | 23.5 (13–35) |
+| 84 | 9 | 51.1 (32–77) | 44.0 (28–73) |
+| 120 | 13 | 106.5 (54–159) | 88.8 (50–145) |
+
+The original is still outside the interval from year three onward. In the archived game the first extension took place
+between months 108 and 120. Three separate probes tested opening track billing, station approaches and operating cash.
+Repeated billing explains 99.2% of the original's difference between the opening piece payments and the track ledger.
+Applying that ordering to the engine's paths closed 14.5% of the year-ten train gap. Changing the approach geometry
+closed 0.9%. Substituting historical cash flows helped isolate the size of the financial difference. The remaining work is
+to account for original first-line affordability and pre-extension cash with rules that use each game's own routes and
+operating results. [Baseline and account comparison](https://github.com/diegoami/rt3engine/issues/538#issuecomment-8078580583)
+
 ## In the real program
 
 The Linux program was run on *Britain* at 800 × 600 with pointer events alone, 2026-12-24, by a script that is not kept: the clock ran into September 1840, the paper told of the first company and held the clock, and the list, the page and *Go there* led to its

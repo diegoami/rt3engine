@@ -45,7 +45,7 @@ a simulation rule while one is unmerged.
 | # | Item | State | Result |
 | --- | --- | --- | --- |
 | 1 | Finish and merge [#548](https://github.com/diegoami/rt3engine/pull/548), the seats (#523) | done | Optional seats preserve kept games and leave the launcher logo clear. The original *Third Republic* capture is tracked in [#551](https://github.com/diegoami/rt3engine/issues/551). |
-| 2 | [#538](https://github.com/diegoami/rt3engine/issues/538): other companies grow as slowly as the original's | in work | The post-seating baseline still refutes the original from year three. Annual town valuation is the first rule under test. |
+| 2 | [#538](https://github.com/diegoami/rt3engine/issues/538): other companies grow as slowly as the original's | parked | [#552](https://github.com/diegoami/rt3engine/pull/552) uses annual town activity and takes the year-ten mean from 106.5 to 88.8. The original had 13. The unresolved opening and operating differences stay in #538. |
 | 3 | Rivals buy industry by 1.05's rule | open | |
 | 4 | Rule E of 1.06 ([#455](https://github.com/diegoami/rt3engine/issues/455)) | open | |
 | 5 | [#488](https://github.com/diegoami/rt3engine/issues/488): a run begins as its save | open | |
