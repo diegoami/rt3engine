@@ -113,6 +113,9 @@ fn reach(ground: &Ground, x: f64, z: f64, size: usize) -> Vec<(usize, f32)> {
 pub(super) struct Stops {
     pub list: Vec<Stop>,
     pub quarter: u64,
+    /// By the rules of 1.06, a boot input: no price is held to where a cargo
+    /// went, and a loss counts (#455).
+    pub community: bool,
 }
 
 impl Stops {
@@ -172,8 +175,11 @@ impl Stops {
     }
 
     /// Holds the cell's prices to those where its cargoes last went
-    /// (`0x0042cb30`, `0x0042c110`).
+    /// (`0x0042cb30`, `0x0042c110`). 1.06 jumps over it (`0x0042cb3c`).
     pub fn hold(&self, plane: &mut Plane, cell: usize) {
+        if self.community {
+            return;
+        }
         for (lane, memory) in self.memories(plane, cell).collect::<Vec<_>>() {
             let Some((id, when)) = memory.sent else {
                 continue;
@@ -221,6 +227,17 @@ pub struct Taken {
 }
 
 impl Freight {
+    /// Plays by what 1.06 changed in the prices and the pay (#455), from the
+    /// opening on: no train has run before it, so nothing was held yet.
+    pub fn play_community(&mut self) {
+        self.stops.community = true;
+    }
+
+    /// Whether goods that lose on the way cost the company what they lose.
+    pub fn pays_losses(&self) -> bool {
+        self.stops.community
+    }
+
     /// Puts up a small station at a place in terrain cells.
     pub fn open_stop(&mut self, id: usize, x: f64, z: f64) -> Result<(), FreightError> {
         self.open_stop_of(id, [x, z], SMALL)
@@ -513,6 +530,7 @@ mod tests {
         let stops = Stops {
             list: vec![stop(0, memory), stop(1, Memory::default())],
             quarter: 100,
+            community: false,
         };
         (stops, plane)
     }
@@ -562,6 +580,27 @@ mod tests {
         );
     }
 
+    /// The boundary of rule A in `docs/evidence/rules-106-v1.md`: $20,000 here, and
+    /// $10,000, $20,000 and $24,000 where the cargo went.
+    #[test]
+    fn by_the_rules_of_1_06_no_price_is_held() {
+        let price = |there: u16, community: bool| {
+            let memory = Memory {
+                sent: Some((1, 100)),
+                ..Memory::default()
+            };
+            let (mut stops, mut plane) = station(1_250, 0.0, memory);
+            stops.community = community;
+            plane.price[1][0] = there;
+            stops.hold(&mut plane, 0);
+            i32::from(plane.price[0][0]) * PRICE_UNIT
+        };
+        assert_eq!((price(625, false), price(625, true)), (10_000, 20_000));
+        for there in [1_250, 1_500] {
+            assert_eq!((price(there, false), price(there, true)), (20_000, 20_000));
+        }
+    }
+
     #[test]
     fn what_a_station_remembers_fades_and_is_forgotten_after_four_years() {
         let ore = Memory {
@@ -582,6 +621,7 @@ mod tests {
         let mut stops = Stops {
             list: vec![stop],
             quarter: QUARTERS_A_MONTH,
+            community: false,
         };
         stops.fade();
         let memory = stops.list[0].memory[0];
