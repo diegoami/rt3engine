@@ -99,3 +99,22 @@
 - **Done when:** the four lines of #458; 1.05 always the default; kept 1.05
   games found where they are; what needs a person's hands listed apart.
 - **Excluded:** 1.06's rules (#455), moving or converting kept games.
+
+**Done with #508:** the choice of profile in the play window. What a person has
+to try is listed in [play-profiles-v1.md](../evidence/play-profiles-v1.md).
+
+## Sixth slice: what 1.06 does differently, before any rule changes
+
+- **Issue:** [#455](https://github.com/diegoami/rt3engine/issues/455) (CP4),
+  step 1. No simulation rule changes in it: #494 (Track A) is the one change in
+  progress, and #455's own changes come after it.
+- **To do:** each difference between the two programs that a player's game can
+  meet, from the version register and the patched functions: read in both,
+  with addresses, and called shared, changed, driven by data, or open. For
+  each changed one: the rule in words, what of the engine it touches, the test
+  at its boundary, and the run of the original that could refute it.
+- **Owns:** a new `docs/evidence/rules-106-v1.md`, `docs/compatibility-profiles.md`.
+- **Ends with:** a proposal of the order in which to build them and of the
+  versioned members of `boot` they need.
+- **Beside it, small:** the briefing of *Mississippi Valley* with costs is 31
+  pixels too long at 800 x 600, in 1.05 too.
