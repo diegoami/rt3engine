@@ -1530,9 +1530,26 @@ impl Chrome {
         self.spare(page, &self.briefing_words(state))
     }
 
+    /// What the briefing says.
+    pub fn briefing_text(&self, state: &ChromeState) -> String {
+        let words = self.briefing_words(state).into_iter();
+        words.map(|(words, _)| words + "\n").collect()
+    }
+
     /// The briefing's paragraphs: the scenario's name, the objective, its
-    /// deadlines, and the state of the clock with what to do next.
+    /// deadlines, and the state of the clock with what to do next. Where the
+    /// page has no room for all, the advice on the first line is left out, and
+    /// then what to do next, which the bar over the world says too.
     pub(super) fn briefing_words(&self, state: &ChromeState) -> Vec<(String, Rgb)> {
+        let page = self.sheet_page(self.briefing_rect());
+        let shorter = [(true, true), (false, true)].into_iter();
+        let mut shorter = shorter.map(|(advice, next)| self.briefing_with(state, advice, next));
+        shorter
+            .find(|words| self.spare(page, words) >= 0)
+            .unwrap_or_else(|| self.briefing_with(state, false, false))
+    }
+
+    fn briefing_with(&self, state: &ChromeState, advice: bool, next: bool) -> Vec<(String, Rgb)> {
         let clock = if state.paused {
             "The clock is paused."
         } else {
@@ -1554,6 +1571,7 @@ impl Chrome {
                 match (state.costs, caution) {
                     // In the place of the advice: the page has no line to spare.
                     (true, Some(caution)) => format!("You have {cash}. {caution}"),
+                    (true, None) if !advice => format!("You have {cash}."),
                     (true, None) => format!(
                         "You have {cash}. Join two near towns first, and let a train earn the rest."
                     ),
@@ -1569,7 +1587,9 @@ impl Chrome {
             (
                 format!(
                     "{clock} {}",
-                    if self.towns.is_empty() {
+                    if !next {
+                        ""
+                    } else if self.towns.is_empty() {
                         "Build stations at two near towns, join them and let a train carry what \
                          one has and the other pays more for."
                     } else {
