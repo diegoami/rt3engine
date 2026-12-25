@@ -1995,9 +1995,8 @@ fn a_game_made_before_sizes_changed_keeps_them_and_its_digests() {
     }
 }
 
-/// *East Coast, USA* with the two companies it starts with, over two year ends: played in
-/// pieces and saved between them, it is what it is in one go, and the report says what each
-/// company has.
+/// *East Coast, USA* over two year ends: the companies it starts with keep running while
+/// chairmen can found their own. The report covers the companies in the resumed session.
 #[test]
 fn a_game_with_other_companies_is_saved_replayed_and_resumed() {
     let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
@@ -2006,9 +2005,11 @@ fn a_game_with_other_companies_is_saved_replayed_and_resumed() {
     };
     let pair = Pair::new(&home, "rivals");
     let map = "East Coast, USA";
-    pair.run(&[
+    let begun = pair.run(&[
         "init", "--map", map, "--months", "500", "--seed", "7", "--costs",
     ]);
+    let original = begun["rivals"].as_array().expect("the starting companies");
+    assert_eq!(original.len(), 2);
     pair.settle();
     let mut whole = pair.open();
     for _ in 0..3 {
@@ -2017,8 +2018,12 @@ fn a_game_with_other_companies_is_saved_replayed_and_resumed() {
     let kept = pair.open();
     let resumed = pair.run(&["resume", "--json"]);
     let rivals = resumed["rivals"].as_array().expect("the companies");
-    assert_eq!(rivals.len(), 2);
-    for one in rivals {
+    assert_eq!(rivals.len(), kept.rivals().len());
+    for company in original {
+        let one = rivals
+            .iter()
+            .find(|one| one["id"] == company["id"])
+            .expect("the starting company is reported");
         assert_eq!(one["wound_up"], Value::Null, "{one}");
         assert!(one["trains"].as_u64().expect("trains") > 0, "{one}");
         assert!(one["loads"].as_f64().expect("loads") > 0.0, "{one}");

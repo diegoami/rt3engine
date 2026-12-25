@@ -114,6 +114,11 @@ February 1838, with $23.60M in cash and $11.88M in industry profit toward its $5
 The earlier April 1839 result used `rivals` 3. Seed 7 also reached gold in *Central Pacific*
 in September 1873 and lost *War Effort* in January 1949.
 
+A separate seed-7 *East Coast, USA* replay reached October 1832 at tick 1011. Its two starting
+railroads were still running. Daniel Drew and James Fisk had founded two more, both carrying
+loads. The replay check follows the starting railroads and checks that resume reports every
+company and reproduces the saved digest.
+
 ### *Central Pacific*: the script, not the rule
 
 With seeds 7 to 12 its six golds became two golds, two silvers and two losses. In the two lost games that were followed the company had $24.9M and $9.4M to spend. It lacked **track**: the map lets it lay 800 pieces and 100 more each year. The next stretch of the line from Sacramento to Salt Lake City wanted 386, and 280 were left; in the other game
