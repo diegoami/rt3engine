@@ -149,7 +149,7 @@ fn no_world_is_made_of_a_save_of_version_9901() {
         // Nor by calling it 9701: the name of its map is elsewhere.
         let renamed = with_version(&bytes, 9701);
         assert!(from_bytes(&renamed).is_none());
-        assert!(matches!(why(&renamed), Some(NotListed::Missing(_))));
+        assert_eq!(why(&renamed), Some(NotListed::Unsupported));
     }
 }
 
@@ -200,13 +200,14 @@ fn a_damaged_save_is_refused() {
         assert_eq!(why(&other), Some(NotListed::Unsupported), "{version}");
     }
     let save = listed(&good).save;
-    // What is missing is the first that is looked for, wherever it lies.
+    // What is missing is the first that is looked for, wherever it lies. A file
+    // without the name of its map is hardly a save, and no section is named.
     let ends = [
         (0, None),
         (3, None),
-        (4, Some("name of its map")),
-        (974, Some("name of its map")),
-        (30_400, Some("name of its map")),
+        (4, None),
+        (974, None),
+        (30_400, None),
         (save.terrain.offset, Some("terrain")),
         (save.tiles.end_offset, Some("tiles")),
         (save.buildings.end_offset, Some("cities")),
@@ -227,16 +228,17 @@ fn a_damaged_save_is_refused() {
         .expect("its start")
         + 1;
     for (at, section) in [
-        (name - 25, "name of its map"),
-        (name - 21, "name of its map"),
-        (name, "name of its map"),
-        (save.buildings.section_offset, "buildings"),
-        (save.companies.section_offset, "companies"),
-        (save.events.section_offset, "events"),
+        (name - 25, None),
+        (name - 21, None),
+        (name, None),
+        (save.buildings.section_offset, Some("buildings")),
+        (save.companies.section_offset, Some("companies")),
+        (save.events.section_offset, Some("events")),
     ] {
         let mut broken = good.clone();
         broken[at] = 0xff;
-        assert_eq!(why(&broken), Some(NotListed::Missing(section)), "byte {at}");
+        let expected = section.map_or(NotListed::Unsupported, NotListed::Missing);
+        assert_eq!(why(&broken), Some(expected), "byte {at}");
     }
 }
 

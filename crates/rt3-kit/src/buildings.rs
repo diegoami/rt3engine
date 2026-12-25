@@ -12,7 +12,7 @@ pub const BUILDING_BLOB_BYTES: usize = 993;
 /// themselves. A town has the number of its first building (`+0x383`) and a building
 /// that of the next one of its town (`+0x270`), read as words at `0x0041f813` and
 /// `0x0041f87e`. The original has no other limit (`0x00518680`, `0x00517f90`). The
-/// largest seen is 2,770, in a new game of *Coast to Coast* (#526).
+/// largest seen is 2,830, in a new game of *Alternate USA* (#526).
 const MOST_SLOTS: usize = 1 << 16;
 
 pub fn read(bytes: &[u8]) -> Option<BuildingCollection> {
