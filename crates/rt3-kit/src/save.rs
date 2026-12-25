@@ -4,7 +4,7 @@ use crate::buildings::BuildingCollection;
 use crate::cities::CityCollection;
 use crate::companies::CompanyCollection;
 use crate::events::EventCollection;
-use crate::formats::{V9701, V9901};
+use crate::formats::{V9701, V9801, V9901};
 use crate::map::GmpMap;
 use crate::players::PlayerCollection;
 use crate::rail;
@@ -100,34 +100,19 @@ pub enum NotListed {
     Unsupported,
     /// This section is the first that does not read.
     Missing(&'static str),
-    /// A version-9901 save with records in this section of its railway. The two
-    /// that were checked have none (`docs/evidence/save-formats-v1.md`).
-    RailwayUnchecked(&'static str),
 }
 
-/// Reads a save of version 9701 or 9901 to list what is in it.
+/// Reads a save of version 9701, 9801 or 9901 to list what is in it.
 pub fn inventory(bytes: &[u8]) -> Result<Inventory, NotListed> {
     let version = GmpMap::peek_version(bytes).ok_or(NotListed::Unsupported)?;
     let save = match version {
-        V9701 => sections(bytes, SOURCE_MAP_OFFSET),
+        V9701 | V9801 => sections(bytes, SOURCE_MAP_OFFSET),
         V9901 => source_map_offset(bytes)
             .ok_or(NotListed::Unsupported)
             .and_then(|offset| sections(bytes, offset)),
         _ => return Err(NotListed::Unsupported),
     };
     let save = save?;
-    let railway = [
-        ("stations", save.stations.records.len()),
-        ("cars", save.cars.records.len()),
-        ("trains", save.trains.records.len()),
-        ("track", save.track.records.len()),
-        ("track lines", save.track_lines.records.len()),
-    ];
-    if version == V9901 {
-        if let Some((section, _)) = railway.into_iter().find(|(_, records)| *records != 0) {
-            return Err(NotListed::RailwayUnchecked(section));
-        }
-    }
     Ok(Inventory { version, save })
 }
 

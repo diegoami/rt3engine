@@ -10,8 +10,10 @@ use rt3_kit::buildings;
 use rt3_kit::cities;
 use rt3_kit::companies;
 use rt3_kit::events;
+use rt3_kit::formats::{V9701, V9901};
 use rt3_kit::map::GmpMap;
 use rt3_kit::players;
+use rt3_kit::profile::Rules;
 use rt3_kit::render;
 use rt3_kit::terrain;
 use rt3_kit::tiles;
@@ -47,7 +49,7 @@ pub fn run_markers(command: MapMarkers) -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    let Some(version @ (9609 | 9610 | 9701)) = GmpMap::peek_version(&bytes) else {
+    let Some(version @ (9609 | 9610 | V9701 | V9901)) = GmpMap::peek_version(&bytes) else {
         eprintln!("rt3ctl: {label}: unsupported map version");
         return ExitCode::from(1);
     };
@@ -122,7 +124,7 @@ pub fn run_buildings(command: MapMarkers) -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    let Some(version @ (9609 | 9610 | 9701)) = GmpMap::peek_version(&bytes) else {
+    let Some(version @ (9609 | 9610 | V9701 | V9901)) = GmpMap::peek_version(&bytes) else {
         eprintln!("rt3ctl: {label}: unsupported map version");
         return ExitCode::from(1);
     };
@@ -310,9 +312,12 @@ pub fn run_terrain(t: MapTerrain) -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    if !matches!(GmpMap::peek_version(&bytes), Some(9609 | 9610 | 9701)) {
+    if !matches!(
+        GmpMap::peek_version(&bytes),
+        Some(9609 | 9610 | V9701 | V9901)
+    ) {
         eprintln!(
-            "rt3ctl: {}: not a supported current/legacy (9701/9609/9610) map",
+            "rt3ctl: {}: not a supported current/legacy (9701/9609/9610) or 1.06 (9901) map",
             path.display()
         );
         return ExitCode::from(1);
@@ -462,7 +467,10 @@ fn run_terrain_all(root: &std::path::Path, json: bool) -> ExitCode {
             });
             continue;
         };
-        if !matches!(GmpMap::peek_version(&bytes), Some(9609 | 9610 | 9701)) {
+        if !matches!(
+            GmpMap::peek_version(&bytes),
+            Some(9609 | 9610 | V9701 | V9901)
+        ) {
             continue; // unsupported format: separate claim
         }
         let dims = terrain::read_dims(&bytes);
@@ -726,6 +734,25 @@ pub fn run(list: MapList) -> ExitCode {
                         file_len: map.file_len,
                     }),
                     Err(e) => failures.push(e.to_string()),
+                },
+                // The community patch's. Which run plays it depends on its profile.
+                Some(V9901) => match GmpMap::from_bytes_by(Rules::Community106, path, &bytes) {
+                    Ok(map) => rows.push(Row {
+                        name,
+                        version: map.version,
+                        status: "1.06",
+                        text_len: map.text_len,
+                        tail_len: map.tail_len,
+                        file_len: map.file_len,
+                    }),
+                    Err(_) => rows.push(Row {
+                        name,
+                        version: V9901,
+                        status: "1.06, not played",
+                        text_len: 0,
+                        tail_len: 0,
+                        file_len: bytes.len() as u64,
+                    }),
                 },
                 other => failures.push(format!("{}: unexpected version {other:?}", path.display())),
             },

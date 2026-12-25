@@ -450,7 +450,7 @@ pub(crate) fn start_session(
             save.source_map
         )));
     }
-    if world::load_map(&map).is_err() {
+    if world::load_map_by(source.rules(), &map).is_err() {
         return Err(StartFailure::Other(format!(
             "{label}: source map {} is not a readable version-9701 map",
             save.source_map
@@ -628,10 +628,10 @@ pub(crate) fn start_map_session(
     }: MapGame,
 ) -> Result<Session, StartFailure> {
     let file = FsPath::new(name).with_extension("gmp");
-    let mut world = world::load_map_bytes(&file, bytes)
+    let mut world = world::load_map_bytes_by(source.rules(), &file, bytes)
         .map_err(|error| StartFailure::Other(format!("{name}: {}", error.detail())))?;
     world.cargo = (source.cargo()).map_err(|error| StartFailure::Other(error.to_string()))?;
-    let map = rt3_kit::map::GmpMap::from_bytes(&file, bytes)
+    let map = rt3_kit::map::GmpMap::from_bytes_by(source.rules(), &file, bytes)
         .map_err(|error| StartFailure::Other(format!("{name}: {}", error.detail())))?;
     let scenario = match rules {
         None => None,

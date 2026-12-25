@@ -20,7 +20,7 @@ python3 tools/profile-isolation.py --out docs/evidence/profile-isolation-v1.json
 | | 1.05 | 1.06 | 1.06 full |
 | --- | --- | --- | --- |
 | Reading its data | yes | yes | yes |
-| Loading its maps | yes | the shipped ones | the shipped ones |
+| Loading its maps | yes | the shipped ones, and 9901 without anything new | the same |
 | Loading saves | with one plain line | 9901: listed only | 9901: listed only |
 | Simulation | as the 1.05 baseline | runs, resumes, replays; **five of its rules, else 1.05's** | the same |
 | Observer | yes | yes | yes |
@@ -96,8 +96,8 @@ That fits how a rival chooses: by what the towns make and use (**inferred**).
 
 - **The rest of 1.06's rules** ([#455](https://github.com/diegoami/rt3engine/issues/455)): every
   1.06 cell is to be run again with them. It was, with the first five.
-- **A populated 9901 save, and maps of 9801 and 9901**
-  ([#454](https://github.com/diegoami/rt3engine/issues/454)): no game starts from one.
+- **A game from a save of 9801 or 9901**
+  ([#454](https://github.com/diegoami/rt3engine/issues/454)): both are listed only.
 - An expanded economy of the full patch has run on an altered map only; no shipped map has one.
 - Windows: no command of the guide was run there.
 - Hands-on play of 1.06, and the release, are the owner's.

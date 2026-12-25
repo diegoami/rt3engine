@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::path::Path;
 
-use crate::profile::{Installation, Profile};
+use crate::profile::{Installation, Profile, Rules};
 use crate::recipes::Industry;
 use crate::tiles::ARRAY_LEN;
 use crate::typed::{
@@ -65,6 +65,8 @@ pub fn locomotives(root: &Path) -> Result<Family<Locomotive>, TypedError> {
 /// The typed data of one installation.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Catalogue {
+    /// The rules its installation is played by, which decide what maps it plays.
+    pub rules: Rules,
     pub cargoes: Family<CargoType>,
     /// What buildings make and use up (`.bca`).
     pub industries: Family<Industry>,
@@ -189,9 +191,10 @@ fn same<'a, T>(records: &'a Family<T>, name: impl Fn(&T) -> &str) -> Vec<Fault> 
 }
 
 impl Catalogue {
-    /// Reads the typed data under an installation's root, unjudged.
+    /// Reads the typed data under an installation's root, unjudged, as 1.05's.
     pub fn read(root: &Path) -> Result<Catalogue, Refused> {
         let catalogue = Catalogue {
+            rules: Rules::V105,
             cargoes: cargoes(root).map_err(Refused::Unreadable)?,
             industries: industries(root).map_err(Refused::Unreadable)?,
             buildings: buildings(root).map_err(Refused::Unreadable)?,
@@ -224,7 +227,8 @@ impl Catalogue {
     /// says: its [`Catalogue::faults`] refuse it only where they are fatal.
     pub fn of(installation: &Installation) -> Result<Catalogue, Refused> {
         let profile = installation.profile();
-        let catalogue = Catalogue::read(installation.root())?;
+        let mut catalogue = Catalogue::read(installation.root())?;
+        catalogue.rules = profile.rules();
         let mut faults = catalogue.faults();
         if profile == Profile::Vanilla105 {
             faults.retain(Fault::is_fatal);

@@ -17,6 +17,7 @@ use rt3_kit::buildings;
 use rt3_kit::catalogue::Catalogue;
 use rt3_kit::cities;
 use rt3_kit::map::GmpMap;
+use rt3_kit::profile::Rules;
 use rt3_kit::terrain::{self, HeightGrid};
 use rt3_kit::typed::CargoType;
 
@@ -68,14 +69,24 @@ pub struct World {
 /// map parser before any section is read, so a malformed header cannot be
 /// reported as a world; only version-9701 maps are accepted.
 pub fn load_map(map: &Path) -> Result<World, WorldError> {
+    load_map_by(Rules::V105, map)
+}
+
+/// [`load_map`] for a run of these rules, which may play maps of its own version too.
+pub fn load_map_by(rules: Rules, map: &Path) -> Result<World, WorldError> {
     let bytes = fs::read(map).map_err(|e| WorldError::new(map, e))?;
-    load_map_bytes(map, &bytes)
+    load_map_bytes_by(rules, map, &bytes)
 }
 
 /// Loads one map's structural world from its bytes, which the caller read
 /// from `map` (only its name is used). The checks are [`load_map`]'s.
 pub fn load_map_bytes(map: &Path, bytes: &[u8]) -> Result<World, WorldError> {
-    GmpMap::from_bytes(map, bytes).map_err(|e| {
+    load_map_bytes_by(Rules::V105, map, bytes)
+}
+
+/// [`load_map_bytes`] for a run of these rules.
+pub fn load_map_bytes_by(rules: Rules, map: &Path, bytes: &[u8]) -> Result<World, WorldError> {
+    GmpMap::from_bytes_by(rules, map, bytes).map_err(|e| {
         WorldError::new(
             map,
             format!("not a supported version-9701 map: {}", e.detail()),

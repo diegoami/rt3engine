@@ -92,10 +92,10 @@ on with the next. Instead of this you can set `RT3_HOME`, `RT3_HOME_106` and
 | --- | --- | --- |
 | The maps that came with the game | played | played |
 | A map from 1.05's editor | `rt3ctl` only; not tried | `rt3ctl` only; not tried |
-| A map from 1.06's editor | no | not yet ([#454](https://github.com/diegoami/rt3engine/issues/454)) |
+| A map from 1.06's editor | no | `rt3ctl`, unless it uses something that only 1.06 has; then it is refused and says what |
 | A save of 1.05 | [`rt3ctl` only, with one plain line](../README.md) | the same |
-| A save of 1.05 with one of the eight locomotives of *Coast to Coast* | no | no |
-| A save of 1.06 | no | not yet; `rt3ctl save inspect` lists one without a railway |
+| A save of 1.05 with one of the eight locomotives of *Coast to Coast* | no; `rt3ctl save inspect` lists it | the same |
+| A save of 1.06 | no | not yet; `rt3ctl save inspect` lists it |
 
 A map belongs in the `maps` folder of the installation that is to play it. rt3engine's own
 games cannot be opened in the original.

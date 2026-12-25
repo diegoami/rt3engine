@@ -308,11 +308,16 @@ impl Source {
         ))
     }
 
+    /// The rules whose maps are played: 1.05's where no profile was named.
+    pub fn rules(&self) -> Rules {
+        self.catalogue().map_or(Rules::V105, |known| known.rules)
+    }
+
     pub fn world(&self, map: &Path) -> Result<World, WorldError> {
         match self.catalogue() {
             None => world::load(map, &self.root),
             Some(catalogue) => {
-                let mut world = world::load_map(map)?;
+                let mut world = world::load_map_by(catalogue.rules, map)?;
                 world.cargo = world::cargo_of(catalogue);
                 Ok(world)
             }
