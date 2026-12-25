@@ -366,6 +366,31 @@ fn the_notes_say_what_was_reached() {
 }
 
 #[test]
+fn the_computer_player_row_keeps_the_logo_clear_at_800_by_600() {
+    let Some(home) = home() else { return };
+    let temp = Temp::new("computer-players-logo");
+    let mut screen = launcher(temp.shelf(), Ok(home));
+    let logo = screen.draw();
+    for _ in OFFERS {
+        if screen.rect_of(Target::MoreComputerPlayers).is_some() {
+            break;
+        }
+        click(&mut screen, Target::Another);
+    }
+    let screen_with_seats = screen.draw();
+    for y in 90..124 {
+        for x in 222..578 {
+            assert_eq!(screen_with_seats.pixel(x, y), logo.pixel(x, y), "logo pixel ({x}, {y})");
+        }
+    }
+    let fewer = screen.rect_of(Target::FewerComputerPlayers).unwrap();
+    let more = screen.rect_of(Target::MoreComputerPlayers).unwrap();
+    let new = screen.rect_of(Target::New).unwrap();
+    assert!(fewer.y >= 124 && more.y >= 124);
+    assert!(fewer.bottom() <= new.y && more.bottom() <= new.y);
+}
+
+#[test]
 fn the_computer_player_choice_follows_the_map_and_is_kept_in_the_game() {
     let Some(home) = home() else { return };
     let temp = Temp::new("computer-players");

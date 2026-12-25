@@ -219,12 +219,13 @@ seats players 2 and 3 with $100,000 each and waits of 259 and 66 days. *East Coa
 players 2 and 3 with $300,000 each and waits of 45 and 142 days. *Coast to Coast* and *France*
 seat only the person. Those five rows hold against the declaration.
 
-**Third Republic remains unverified in the original.** Its installed map seats three mandatory
+**Third Republic is not verified in the original.** Its installed map seats three mandatory
 computer players with $200,000 each. Both archived alternate starts identify *Alternate USA*
 in their saved metadata. A new locked vanilla 1.05 capture opened the staged *Third Republic*
 map with only its campaign flag cleared. Wine 9 under 32-bit emulation reached
 `Loading Color Map...` with both WineD3D and DXVK and stalled before the briefing or a save.
-The installation verified unchanged after both runs.
+The installation verified unchanged after both runs. The capture is tracked in
+[#551](https://github.com/diegoami/rt3engine/issues/551).
 
 Of new games of *British Isles* that are played: no company of another before the chairman's wait is over, in any. If one founds a company at all, both its towns are in Wales or Ireland. *Mexico* restricts every town and lifts the rights: if in three games neither of its two
 chairmen founds a company in the first three years, the reading of `+0x4b07` is refuted.

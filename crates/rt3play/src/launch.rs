@@ -821,15 +821,15 @@ pub struct Launcher {
 const PAGE: usize = 5;
 /// The layout, in pixels of the 800 × 600 window: `[x, y, w, h]`. The
 /// column stands between the two windows of the original's menu.
-const FEWER_COMPUTER_PLAYERS: [i64; 4] = [222, 96, 64, 28];
-const COMPUTER_PLAYERS: [i64; 4] = [290, 96, 220, 28];
-const MORE_COMPUTER_PLAYERS: [i64; 4] = [514, 96, 64, 28];
+const FEWER_COMPUTER_PLAYERS: [i64; 4] = [222, 128, 64, 28];
+const COMPUTER_PLAYERS: [i64; 4] = [290, 128, 220, 28];
+const MORE_COMPUTER_PLAYERS: [i64; 4] = [514, 128, 64, 28];
 const NEW: [i64; 4] = [222, 128, 288, 50];
 const ANOTHER: [i64; 4] = [514, 128, 64, 50];
 const SANDBOX: [i64; 4] = [222, 182, 356, 50];
 const CONTINUE: [i64; 4] = [222, 236, 356, 50];
 const PANEL: [i64; 4] = [222, 292, 356, 244];
-const ROWS_TOP: i64 = 320;
+const ROWS_INSET: i64 = 28;
 const ROW: i64 = 22;
 /// Quit stood alone in the middle before the other came beside it (#458), and
 /// still lies under where its middle was.
@@ -986,6 +986,21 @@ impl Launcher {
         }
     }
 
+    /// Leave room above New for the optional seat selector, below the logo.
+    fn setup_offset(&self) -> i64 {
+        if self.computer_player_limit > 0 {
+            COMPUTER_PLAYERS[3] + 4
+        } else {
+            0
+        }
+    }
+
+    fn saved_panel(&self) -> [i64; 4] {
+        let [x, y, w, h] = PANEL;
+        let offset = self.setup_offset();
+        [x, y + offset, w, h - offset]
+    }
+
     /// Every target that is shown, as it is drawn and hit.
     pub fn targets(&self) -> Vec<Placed> {
         if self.opening.is_some() {
@@ -1000,6 +1015,7 @@ impl Launcher {
             enabled,
         };
         let offer = OFFERS[self.offer];
+        let setup = |[x, y, w, h]| [x, y + self.setup_offset(), w, h];
         let continued = match self.chosen() {
             None => "No saved game yet".to_string(),
             Some(Game {
@@ -1010,28 +1026,28 @@ impl Launcher {
         let mut targets = vec![
             placed(
                 Target::New,
-                NEW,
+                setup(NEW),
                 &format!("New {}", offer.map),
                 offer.words(self.profile),
                 ready,
             ),
             placed(
                 Target::Another,
-                ANOTHER,
+                setup(ANOTHER),
                 "Other",
                 "scenario".to_string(),
                 ready,
             ),
             placed(
                 Target::Sandbox,
-                SANDBOX,
+                setup(SANDBOX),
                 "New sandbox",
                 format!("{} with free building", offer.map),
                 ready,
             ),
             placed(
                 Target::Continue,
-                CONTINUE,
+                setup(CONTINUE),
                 "Continue",
                 continued,
                 ready && self.chosen.is_some(),
@@ -1055,6 +1071,7 @@ impl Launcher {
                 ),
             ]);
         }
+        let [x, y, w, _] = self.saved_panel();
         for (row, index) in (self.first..self.games.len()).take(PAGE).enumerate() {
             let game = &self.games[index];
             let (label, detail) = match &game.about {
@@ -1064,10 +1081,10 @@ impl Launcher {
                 ),
                 Err(_) => (game.pair.name.clone(), "cannot be opened".to_string()),
             };
-            let rect = [PANEL[0] + 4, ROWS_TOP + row as i64 * ROW, PANEL[2] - 8, ROW];
+            let rect = [x + 4, y + ROWS_INSET + row as i64 * ROW, w - 8, ROW];
             targets.push(placed(Target::Game(index), rect, &label, detail, true));
         }
-        let turn = |right: i64| [PANEL[0] + PANEL[2] - right, PANEL[1] + 4, 62, 22];
+        let turn = |right: i64| [x + w - right, y + 4, 62, 22];
         if self.first > 0 {
             targets.push(placed(
                 Target::Newer,
@@ -1277,27 +1294,27 @@ impl Launcher {
             let words = format!("Computer Players  {}", self.computer_players);
             self.centred(&mut frame, Face::Body, &words, line, NOTE);
         }
-        let panel = self.place(PANEL);
-        self.felt(&mut frame, panel);
+        let [x, y, w, h] = self.saved_panel();
+        self.felt(&mut frame, self.place([x, y, w, h]));
         let heading = if self.games.is_empty() {
             "No saved games"
         } else {
             "Saved games, newest first"
         };
         let margin = self.place([0, 0, MARGIN, 0]).w;
-        let mut at = self.place([PANEL[0] + MARGIN, PANEL[1] + 6, PANEL[2] - 2 * MARGIN, ROW]);
+        let mut at = self.place([x + MARGIN, y + 6, w - 2 * MARGIN, ROW]);
         if self.games.len() > PAGE {
             at.w -= self.place([0, 0, 134, 0]).w;
         }
         self.left(&mut frame, Face::Body, heading, at, NOTE);
         let (words, ink) = self.words();
         let rows = (self.games.len() - self.first).min(PAGE) as i64;
-        let top = ROWS_TOP + rows * ROW + MARGIN * rows.min(1);
+        let top = y + ROWS_INSET + rows * ROW + MARGIN * rows.min(1);
         let mut line = self.place([
-            PANEL[0] + MARGIN,
+            x + MARGIN,
             top,
-            PANEL[2] - 2 * MARGIN,
-            PANEL[1] + PANEL[3] - MARGIN / 2 - top,
+            w - 2 * MARGIN,
+            y + h - MARGIN / 2 - top,
         ]);
         let (bottom, step) = (line.bottom(), self.skin.line(&self.board, Face::Body));
         line.h = step;
