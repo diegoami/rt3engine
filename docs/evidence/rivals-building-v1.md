@@ -122,6 +122,33 @@ With a player that does nothing (`rivals_alone`, seed 7, release build). It show
 
 **On 11 of the 32 offered maps nobody else ever comes:** *Argentina Opens Up*, *California Island*, *Central Pacific*, *Crossing the Alps*, *Dutchlantis*, *Eastern Canada*, *Italy*, *Pacific NW*, *Rhodes Unfinished*, *South East Australia* and *Spanish Mainline*.
 
+### Declared for a run of the original
+
+2026-12-25. Since towns gain buildings ([#494](https://github.com/diegoami/rt3engine/issues/494)) other companies grow faster, and nothing says which is right: none of this was ever held against the original. `rivals_spread` gives how many trains all others have together, over 32 new games
+(seeds 100 to 131) in which the player does nothing and every question gets its first answer:
+
+| Map | After | Trains, before #494 | Trains now | Companies now |
+| --- | --- | --- | --- | --- |
+| *Germantown* | 3 years | 9 to 19, mean 13.1 | 8 to 19, mean 12.4 | 4 |
+| | 5 | 14 to 39, 24.2 | 10 to 43, 25.2 | 4 |
+| | 7 | 25 to 66, 38.9 | 19 to 72, 48.7 | 4 |
+| | 10 | 34 to 121, 65.0 | 51 to 140, 104.2 | 4 |
+| *British Isles* | 1 month | not run | 2 in every game | 1 |
+| | 6 | not run | 2 to 4, 3.1 | 1 or 2 |
+| | 12 | not run | 4 in every game | 2 |
+
+**First, what is there already:** the seven quiet years of *British Isles* ([town-change-v1.md](town-change-v1.md)) hold the other companies too. To be counted in the saves of the 1st, 6th and 12th month of each: the companies beside the player's that are not wound up, and their trains.
+What was known when this was written: that in three runs of two months nobody had founded one ([fidelity-first-difference-v1.md](fidelity-first-difference-v1.md#a-new-game-beside-it)). Nothing of the later months was looked at. Those runs start from a save and not from a new game,
+which may matter for who founds when.
+
+**Then, new games:** *Germantown*, 1.05, the player does nothing and gives each question its first answer, at least three games and better five, ten years each, saved as each year begins. To be counted after 3, 5, 7 and 10 years: the same two numbers.
+
+**The rule, for each map and moment:** the engine is refuted if the mean of the original's trains lies outside the middle 99 % of 10,000 means of as many of the engine's 32 games, as `rivals_spread` works it out. No run is left out for its figures. If the original's games were begun at another
+difficulty or with other settings than the engine's, that is said and not repaired.
+
+**What it can tell.** Before the fifth year the towns make no difference: a refutation there is about when companies are founded and lay lines, whatever towns do. After ten years the two versions of the engine are some 39 trains apart, and the mean of five games scatters by some 10. Runs of
+less than seven years cannot decide between them.
+
 **Times**, one game alone on a cloud machine of four cores, 20 years:
 
 | Map | A month in the first year | The slowest year's month | The longest tick |
