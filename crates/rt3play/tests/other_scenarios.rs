@@ -29,13 +29,18 @@ fn press(launcher: &mut Launcher, target: Target) {
 }
 
 fn start(launcher: &mut Launcher, target: Target) -> Window {
+    start_with(launcher, target, false)
+}
+
+/// The same, with declared `boxes` for the models where nobody looks at the world.
+fn start_with(launcher: &mut Launcher, target: Target, boxes: bool) -> Window {
     press(launcher, target);
     picture(&launcher.draw(), "opening");
     let play = Play {
         width: WIDTH,
         height: HEIGHT,
         projection: Projection::ThreeD,
-        boxes: false,
+        boxes,
         profile: Default::default(),
     };
     let Started { chrome, host, .. } = launcher
@@ -49,6 +54,9 @@ fn start(launcher: &mut Launcher, target: Target) -> Window {
 }
 
 fn shot(window: &mut Window, name: &str) {
+    if std::env::var_os("RT3_SCENARIO_SHOTS").is_none() {
+        return;
+    }
     picture(&window.frame(), name);
 }
 
@@ -59,6 +67,53 @@ fn picture(frame: &raster2d::Frame, name: &str) {
         let path = Path::new(&dir).join(format!("{name}.png"));
         std::fs::write(path, raster2d::png(frame)).expect("written");
     }
+}
+
+/// Every line of the briefing is on its page, under each profile: the community
+/// patch's has a sentence of its own.
+fn briefing_fits(window: &mut Window, map: &str) {
+    let mut state = window.host.chrome_state(true);
+    for profile in rt3_kit::profile::Profile::ALL {
+        state.files.as_mut().expect("kept").profile = profile;
+        let spare = window.chrome.briefing_spare(&state);
+        assert!(spare >= 0, "{map}: a line of the briefing is cut");
+        let words = window.chrome.briefing_text(&state);
+        assert!(words.contains("The clock is paused."), "{map}: {words}");
+    }
+}
+
+/// The same of the real games with costs, whose medals ask for more than a
+/// sandbox's.
+#[test]
+fn no_briefing_with_costs_is_cut() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the briefings with costs");
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("rt3play-costly-{}", std::process::id()));
+    let check = |part: usize| {
+        let dir = dir.join(part.to_string());
+        let mut launcher = launcher(&dir, &home);
+        for (nth, offer) in OFFERS.iter().enumerate() {
+            if nth % 3 == part {
+                let mut window = start_with(&mut launcher, Target::New, true);
+                assert!(window.chrome.briefing_open());
+                settle(&mut window, 10);
+                shot(&mut window, &format!("briefing-costs-{}", offer.map));
+                assert!(window.host.chrome_state(true).costs, "{}", offer.map);
+                assert_eq!(window.host.session().world().map_name, offer.map);
+                briefing_fits(&mut window, offer.map);
+            }
+            press(&mut launcher, Target::Another);
+        }
+    };
+    std::thread::scope(|scope| {
+        let check = &check;
+        for part in 0..3 {
+            scope.spawn(move || check(part));
+        }
+    });
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -125,16 +180,7 @@ fn every_offered_scenario_starts_and_says_what_it_cannot_judge() {
         assert!(window.chrome.briefing_open());
         settle(&mut window, 10);
         shot(&mut window, &format!("briefing-{}", offer.map));
-        for costs in [false, true] {
-            let mut state = window.host.chrome_state(true);
-            state.costs = costs;
-            // The community patch's has one sentence more.
-            for profile in rt3_kit::profile::Profile::ALL {
-                state.files.as_mut().expect("kept").profile = profile;
-                let spare = window.chrome.briefing_spare(&state);
-                assert!(spare >= 0, "{}: a line of the briefing is cut", offer.map);
-            }
-        }
+        briefing_fits(&mut window, offer.map);
         drop(window);
         press(&mut launcher, Target::Another);
     }

@@ -21,6 +21,7 @@
 
 mod books;
 mod cells;
+mod change;
 mod express;
 mod ground;
 mod load;
@@ -32,14 +33,17 @@ mod sweep;
 mod works;
 
 pub use books::{Books, YEARS_KEPT};
+pub use change::{Changed, Plan, Wider, TOWNS_VERSION};
 pub use express::{keeps, Draw, Party, Waiting, KINDS};
 pub use ground::{Ground, Land, CELL_SIDE, DIRECTIONS};
 pub use load::{load, load_with, Loaded, Site};
 pub use outside::{Output, Outside};
-pub use settle::{settle, Class, Model, Settlement, Town, Trait};
+pub use settle::{settle, sizes, Class, Model, Settlement, Town, Trait};
 pub use state::Unhashed;
 pub use stops::{Offer, Taken, LEAST_LOADS};
 pub use works::{BuildingKind, Recipe, Special};
+
+use std::sync::Arc;
 
 use crate::rng::SplitMix64;
 use cells::{Plane, Rates, LANES};
@@ -133,6 +137,7 @@ impl FreightMap {
             profit_score: 0.0,
             supply_score: 0.0,
             owned: false,
+            gone: false,
             books: Books::new(year),
         })
     }
@@ -150,6 +155,8 @@ pub(crate) struct Works {
     supply_score: f32,
     /// The company has it.
     owned: bool,
+    /// It went, and only its place in the list is left.
+    gone: bool,
     books: Books,
 }
 
@@ -209,6 +216,9 @@ pub struct Freight {
     outside: Option<Outside>,
     /// The passengers, mail and troops, in a game that has them.
     express: Option<Box<Express>>,
+    /// What the towns build by, and the step of a game whose towns change.
+    plan: Option<Arc<Plan>>,
+    change: Option<Box<change::Change>>,
 }
 
 impl Freight {
@@ -298,6 +308,8 @@ impl Freight {
             economy: map.economy,
             outside: None,
             express: None,
+            plan: None,
+            change: None,
             map,
         };
         freight.survey();
@@ -307,13 +319,18 @@ impl Freight {
     /// Puts up a building during the game. It has its first run at once and
     /// asks for ten months of what it takes in. Its place among the buildings.
     pub fn build(&mut self, placed: &Placed) -> Result<usize, FreightError> {
-        self.works.push(self.map.works(placed, self.year())?);
-        self.map.buildings.push(placed.clone());
+        let index = self.raise(placed)?;
         self.survey();
         self.survey_express();
-        let index = self.works.len() - 1;
         self.work(index, true);
         Ok(index)
+    }
+
+    /// Puts a building on the map and no more: [`Freight::build`] says what is left.
+    fn raise(&mut self, placed: &Placed) -> Result<usize, FreightError> {
+        self.works.push(self.map.works(placed, self.year())?);
+        self.map.buildings.push(placed.clone());
+        Ok(self.works.len() - 1)
     }
 
     /// Runs what is left of the warm-up.
@@ -362,7 +379,9 @@ impl Freight {
             if end.is_multiple_of(QUARTERS_A_WEEK) {
                 let first = (week as usize + 1) % 4;
                 for index in (first..self.works.len()).step_by(4) {
-                    self.work(index, false);
+                    if !self.works[index].gone {
+                        self.work(index, false);
+                    }
                 }
                 self.week_of_express(first, end);
                 if end.is_multiple_of(QUARTERS_A_MONTH) {
@@ -435,6 +454,9 @@ impl Freight {
         let mut port = vec![false; cells];
         for index in 0..self.works.len() {
             let works = &self.works[index];
+            if works.gone {
+                continue;
+            }
             let (cell, kind) = (works.cell, &self.map.kinds[works.kind]);
             port[cell] |= kind.port;
             if !kind.industry {
@@ -518,7 +540,8 @@ impl Freight {
         const FOR_ITS_SIZE: f64 = 0.12;
         const AT_LEAST: f64 = 0.35;
         let mut sums = vec![0.0; places.len()];
-        for (works, placed) in self.works.iter().zip(&self.map.buildings) {
+        for (index, placed) in self.standing() {
+            let works = &self.works[index];
             let mut near = places.iter().enumerate().filter(|(_, at)| {
                 let [x, z] = [at[0] - placed.x, at[1] - placed.z];
                 x * x + z * z <= reach * reach
@@ -560,7 +583,8 @@ impl Freight {
 
     /// How many buildings have upgraded themselves.
     pub fn upgrades(&self) -> usize {
-        self.works.iter().filter(|works| works.upgraded).count()
+        let works = self.works.iter();
+        works.filter(|works| works.upgraded && !works.gone).count()
     }
 }
 

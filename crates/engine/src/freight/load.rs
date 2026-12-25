@@ -15,10 +15,16 @@ use rt3_kit::{buildings, cellstate, cities, terrain, tiles, trade};
 
 use super::settle::{Class, Model, Settlement, Town, Trait};
 use super::{
-    settle, BuildingKind, Cargo, Draw, Freight, FreightError, FreightMap, Ground, Land, Placed,
-    Recipe, Special, CELL_UNITS, WARM_UP_YEARS,
+    settle, sizes, BuildingKind, Cargo, Draw, Freight, FreightError, FreightMap, Ground, Land,
+    Placed, Plan, Recipe, Special, CELL_UNITS, WARM_UP_YEARS,
 };
 use crate::world::WorldError;
+
+/// Where a file has the scenario's frame, and in it the growth of the density for each
+/// decade and the special condition *Use Slow Date* (`docs/evidence/town-change-v1.md`).
+const SCENARIO: usize = 974;
+const GROWTH_AT: usize = 0xbe6;
+const SLOW_DATE_AT: usize = 0x4aeb;
 
 /// A named place, in terrain cells.
 #[derive(Debug, Clone, PartialEq)]
@@ -36,6 +42,10 @@ pub struct Loaded {
     pub map: FreightMap,
     pub land: Land,
     pub settlement: Settlement,
+    /// How the map gets denser by the decade, and whether its towns stand still
+    /// ([`Plan`]).
+    pub growth: [f32; 5],
+    pub slow: bool,
     pub towns: Vec<Site>,
     /// What each kind of building is to passengers, mail and troops.
     pub draws: Vec<Draw>,
@@ -48,6 +58,7 @@ impl Loaded {
     /// run.
     pub fn open(&self, seed: u64) -> Result<Freight, FreightError> {
         let mut freight = Freight::new(self.settled(seed), seed, WARM_UP_YEARS)?;
+        freight.plan_towns(self.plan(seed));
         freight.warm_up();
         Ok(freight)
     }
@@ -56,8 +67,34 @@ impl Loaded {
     pub fn open_with_express(&self, seed: u64) -> Result<Freight, FreightError> {
         let mut freight = Freight::new(self.settled(seed), seed, WARM_UP_YEARS)?;
         freight.let_travel(self.draws.clone(), seed);
+        freight.plan_towns(self.plan(seed));
         freight.warm_up();
         Ok(freight)
+    }
+
+    /// What the towns of a new game build by from its opening on.
+    pub fn plan(&self, seed: u64) -> Plan {
+        Plan {
+            sizes: sizes(&self.land, &self.map.ground, &self.settlement, seed),
+            fixed: self.map.buildings.len(),
+            seed,
+            ..self.plan_as_it_is()
+        }
+    }
+
+    /// [`Loaded::plan`] of a saved game: its towns have the sizes they have, and nothing
+    /// that stands is of the map.
+    pub fn plan_as_it_is(&self) -> Plan {
+        let towns = self.settlement.towns.iter();
+        Plan {
+            land: self.land.clone(),
+            rules: self.settlement.clone(),
+            sizes: towns.map(|town| town.size).collect(),
+            growth: self.growth,
+            slow: self.slow,
+            fixed: 0,
+            seed: 0,
+        }
     }
 
     /// The map with the buildings a new game draws.
@@ -305,7 +342,20 @@ fn read(
         // The original counts cargoes from 1.
         opening.extend((1..=cargo.len()).map(|slot| cell.first_u16[slot]));
     }
+    // The scenario's own words, from its frame on (`gmp-format-v1.md`).
+    let word = |at: usize| {
+        let word = bytes.get(SCENARIO + at..SCENARIO + at + 4)?;
+        Some(u32::from_le_bytes(word.try_into().ok()?))
+    };
+    let mut growth = [0.0; 5];
+    for (decade, rate) in growth.iter_mut().enumerate() {
+        let read = word(GROWTH_AT + 4 * decade).map(f32::from_bits);
+        let read = read.filter(|rate| (-1.0..=1.0).contains(rate));
+        *rate = read.ok_or_else(|| fail("no growth of its towns"))?;
+    }
     Ok(Loaded {
+        growth,
+        slow: word(SLOW_DATE_AT).is_some_and(|word| word != 0),
         settlement: Settlement {
             towns,
             owners,

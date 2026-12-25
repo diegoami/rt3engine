@@ -709,15 +709,26 @@ fn list(names: Vec<String>) -> String {
     }
 }
 
-/// Lines between towns in words: `A to B, C and D` where all start in one town.
+/// Lines between towns in words: `A to B, C and D` where all start in one town, and
+/// `A to B and C; D to E` where some do.
 fn connect(lines: &[Line]) -> String {
+    let mut hubs: Vec<(&String, Vec<String>)> = Vec::new();
+    for ([from, to], _) in lines {
+        match hubs.iter_mut().find(|(hub, _)| *hub == from) {
+            Some((_, ends)) => ends.push(to.clone()),
+            None => hubs.push((from, vec![to.clone()])),
+        }
+    }
     match lines {
         [] => String::new(),
         [([from, to], _)] => format!("{from} and {to}"),
-        [([hub, _], _), ..] if lines.iter().all(|([from, _], _)| from == hub) => format!(
-            "{hub} to {}",
-            list(lines.iter().map(|([_, to], _)| to.clone()).collect())
-        ),
+        _ if hubs.len() < lines.len() => {
+            let hubs = hubs.into_iter();
+            let parts: Vec<String> = hubs
+                .map(|(hub, ends)| format!("{hub} to {}", list(ends)))
+                .collect();
+            parts.join("; ")
+        }
         _ => list(
             lines
                 .iter()

@@ -68,9 +68,9 @@ Denominator: the **50 rows** below, one a mechanic. A row is not a share of the 
 
 | Implementation | Rows | | Evidence | Rows |
 | --- | ---: | --- | --- | ---: |
-| missing | 7 | | unknown | 5 |
-| partial | 22 | | static | 29 |
-| implemented | 17 | | observed | 12 |
+| missing | 6 | | unknown | 5 |
+| partial | 23 | | static | 28 |
+| implemented | 17 | | observed | 13 |
 | intentional-divergence | 4 | | differentially-tested | 4 |
 
 Compared on the same input: **4 of 50**. Of these: 2 pass, 2 mismatch, 0 unstable. Unmeasured: 46 of 50.
@@ -99,7 +99,7 @@ Compared on the same input: **4 of 50**. Of these: 2 pass, 2 mismatch, 0 unstabl
 | Row | Mechanic | Implementation | Evidence | Result | Issues |
 | --- | --- | --- | --- | --- | --- |
 | `industry-production` | What each building makes, uses and earns<br>`engine/src/freight/works.rs::BuildingKind`<br>`engine/src/freight/books.rs::Books` | implemented | observed (control-start, owner-save): [industry-recipes-v1](industry-recipes-v1.md#what-a-rule-means), [freight-model-v1](freight-model-v1.md#against-the-original) | unmeasured | [#141](https://github.com/diegoami/rt3engine/issues/141) [#438](https://github.com/diegoami/rt3engine/issues/438) |
-| `town-change` | Buildings that come and go after the opening: towns that grow and shrink | missing: the buildings of the opening stay as they are; the original goes through every town once as a month begins, which the engine does not | static: [freight-model-v1](freight-model-v1.md#declared), [industry-ownership-v1](industry-ownership-v1.md#not-here-yet), [original-baseline-v1](original-baseline-v1.md#unstable), [clock-and-order-v1](clock-and-order-v1.md#one-bounded-draw-on-both-sides) | unmeasured | [#141](https://github.com/diegoami/rt3engine/issues/141) [#439](https://github.com/diegoami/rt3engine/issues/439) |
+| `town-change` | Buildings that come and go after the opening: towns that grow and shrink<br>`engine/src/freight/change.rs::change_towns`<br>`engine/src/session/towns.rs::with_towns_of` | partial: buildings come and go and the density grows; a town's size does not change with the years | observed (control-start-105, track-save): [town-change-v1](town-change-v1.md#what-came-of-the-long-runs), [town-change-v1](town-change-v1.md#what-the-engine-has-of-it), [original-baseline-v1](original-baseline-v1.md#unstable) | unmeasured | [#141](https://github.com/diegoami/rt3engine/issues/141) [#494](https://github.com/diegoami/rt3engine/issues/494) |
 | `industry-ownership` | Buying, building and selling an industry, and its profit<br>`engine/src/industry.rs::IndustryRules` | partial: the upgrade for money, hotels and post offices are missing | static: [industry-ownership-v1](industry-ownership-v1.md#the-originals), [industry-ownership-v1](industry-ownership-v1.md#not-here-yet) | unmeasured | [#444](https://github.com/diegoami/rt3engine/issues/444) |
 
 ### stations
@@ -201,7 +201,7 @@ Compared on the same input: **4 of 50**. Of these: 2 pass, 2 mismatch, 0 unstabl
 | 10 | first-day | `event-effects` | partial | static | [#445](https://github.com/diegoami/rt3engine/issues/445) | #445: one dated event in each of two scenarios |
 | 11 | first-day | `random-draws` | intentional-divergence | static | [#439](https://github.com/diegoami/rt3engine/issues/439) | outcomes by their spread, over many runs of the original |
 | 12 | first-day | `freight-prices` | implemented | observed | [#440](https://github.com/diegoami/rt3engine/issues/440) | #438: the saved cells of one start beside the engine's at each month boundary |
-| 13 | first-month | `town-change` | missing | static | [#439](https://github.com/diegoami/rt3engine/issues/439) | how often each kind comes and goes over a year of the original, several times |
+| 13 | first-month | `town-change` | partial | observed | **nothing** | the size of each town before and after a year's end, by the rule as read |
 | 14 | first-month | `industry-production` | implemented | observed | [#438](https://github.com/diegoami/rt3engine/issues/438) | #438: the saved books of the industries at two month boundaries |
 | 15 | first-month | `economic-state` | implemented | static | [#439](https://github.com/diegoami/rt3engine/issues/439) | #437: how the state moves over the first months, twice |
 | 16 | first-build | `building-surcharge` | missing | static | [#441](https://github.com/diegoami/rt3engine/issues/441) | #441: an empty, a wooded and a marked cell, or the refusal that keeps it from being reached |
@@ -252,13 +252,14 @@ Compared on the same input: **4 of 50**. Of these: 2 pass, 2 mismatch, 0 unstabl
 | [#353](https://github.com/diegoami/rt3engine/issues/353) | open | the owner's own to judge; what is compared with the original is in rows track-route, track-takedown and station-placement |
 | [#433](https://github.com/diegoami/rt3engine/issues/433) | closed | built by #471 on static reading; no vote of the original was seen: row shares-mergers |
 | [#438](https://github.com/diegoami/rt3engine/issues/438) | open | the first paired run: rows monthly-charges, building-import, cargo-import, and the gaps at the start in company-import and save-entry |
-| [#439](https://github.com/diegoami/rt3engine/issues/439) | open | the clock, the order at a month's turn and one bounded draw: rows freight-turns, update-order, random-draws, calendar, town-change |
+| [#439](https://github.com/diegoami/rt3engine/issues/439) | open | the clock, the order at a month's turn and one bounded draw: rows freight-turns, update-order, random-draws, calendar |
 | [#440](https://github.com/diegoami/rt3engine/issues/440) | open | rows delivery-pay, station-loading, freight-prices, express, train-costs |
 | [#441](https://github.com/diegoami/rt3engine/issues/441) | open | rows building-surcharge, track-price, station-cost, footprints |
 | [#442](https://github.com/diegoami/rt3engine/issues/442) | open | rows weather-threshold, weather-course, train-speed, train-service, locomotive-market |
 | [#443](https://github.com/diegoami/rt3engine/issues/443) | open | the rows of the area rivals |
 | [#444](https://github.com/diegoami/rt3engine/issues/444) | open | rows monthly-charges, bonds-dividends, rival-finance, company-import, industry-ownership |
 | [#445](https://github.com/diegoami/rt3engine/issues/445) | open | rows event-conditions, event-effects, medals, connections, progress-import, checkpoint-resume |
+| [#494](https://github.com/diegoami/rt3engine/issues/494) | open | the towns' month is built and held against long runs; a town's size by the year is not: row town-change |
 
 ### Outside the first simulation run
 
