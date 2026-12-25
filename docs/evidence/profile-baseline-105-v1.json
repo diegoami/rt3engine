@@ -152,7 +152,7 @@
     "money": 2,
     "months": 120,
     "pull": 1,
-    "rivals": 3,
+    "rivals": 4,
     "rules": 9,
     "saved_consist": false,
     "saved_route": false,
@@ -184,26 +184,8 @@
      "month": 1,
      "orders": 5,
      "outcome": "pending",
-     "rivals": [
-      {
-       "book_value": 995895,
-       "bought": false,
-       "cash": 361492,
-       "chairman": "Isambard Kingdom Brunel",
-       "company": "Cardiff & Newton Railway",
-       "debt": 0,
-       "id": 4,
-       "loads": 0,
-       "miles": 109,
-       "revenue": 0,
-       "share_price": 50,
-       "stations": 2,
-       "trains": 2,
-       "wound_up": null,
-       "yours": 0
-      }
-     ],
-     "state_sha256": "48374032955d3ef40ea0d3fbc02c8edd0759685c00cad86226ae55e1da94c839",
+     "rivals": [],
+     "state_sha256": "7141843970dc0517f9c3a784fdb723947094eb86b7c4788f6f72143c8dea8c17",
      "tick": 30
     },
     {
@@ -219,26 +201,8 @@
      "month": 2,
      "orders": 5,
      "outcome": "pending",
-     "rivals": [
-      {
-       "book_value": 988727,
-       "bought": false,
-       "cash": 354324,
-       "chairman": "Isambard Kingdom Brunel",
-       "company": "Cardiff & Newton Railway",
-       "debt": 0,
-       "id": 4,
-       "loads": 0,
-       "miles": 109,
-       "revenue": 0,
-       "share_price": 49,
-       "stations": 2,
-       "trains": 2,
-       "wound_up": null,
-       "yours": 0
-      }
-     ],
-     "state_sha256": "eaf39efbadec7723940c2a6fe3311f8dcc0bb7287925395262351d09e5cb91a3",
+     "rivals": [],
+     "state_sha256": "a53e30835bda17d5fb546a87772afba14da51d328dcfc0a508a52faf36c3e55f",
      "tick": 60
     },
     {
@@ -254,26 +218,8 @@
      "month": 3,
      "orders": 5,
      "outcome": "pending",
-     "rivals": [
-      {
-       "book_value": 983779,
-       "bought": false,
-       "cash": 349376,
-       "chairman": "Isambard Kingdom Brunel",
-       "company": "Cardiff & Newton Railway",
-       "debt": 0,
-       "id": 4,
-       "loads": 0,
-       "miles": 109,
-       "revenue": 0,
-       "share_price": 49,
-       "stations": 2,
-       "trains": 2,
-       "wound_up": null,
-       "yours": 0
-      }
-     ],
-     "state_sha256": "1b66191200f58e943dd1db93a50d3f6380d59ba2adbd1344b0b78ecb171a6f90",
+     "rivals": [],
+     "state_sha256": "9686a9d84bf30d81dd516a383bddffdebc100e20ecdbb6acdc0ead7adbd1aaa7",
      "tick": 90
     }
    ],
@@ -293,7 +239,7 @@
      "orders": 0,
      "outcome": "pending",
      "rivals": [],
-     "state_sha256": "9b3092ec50d5f62bbae9d372d3a913646f87e3f7eb43fe4c926d1b644c1a7561",
+     "state_sha256": "503733371455da386da0489969ba384381848919d4bf3626bf74b903c41f7fbe",
      "tick": 0
     },
     {
@@ -310,7 +256,7 @@
      "orders": 1,
      "outcome": "pending",
      "rivals": [],
-     "state_sha256": "16e8f3f5fc66519a6dbfc1d9b80f036c7ab906c876db7053de14054ae895d2f4",
+     "state_sha256": "78d815598166559ca6b6dbcda84467bb76aa6a6cdb3e155dc16912bd7855dd16",
      "tick": 0
     },
     {
@@ -327,7 +273,7 @@
      "orders": 2,
      "outcome": "pending",
      "rivals": [],
-     "state_sha256": "4dd94766c2122ca0faaebe8c77663fb3a8c30e36a2b9694480f41561d75ac2b3",
+     "state_sha256": "14c671fee6119bf759f09fb671d3e3108343af5972e0590c09b3ed87721654f7",
      "tick": 0
     },
     {
@@ -344,7 +290,7 @@
      "orders": 3,
      "outcome": "pending",
      "rivals": [],
-     "state_sha256": "3cc2bce2a1ae48fa5764bfc0e79a56144177ad83711d2fd440da09921c53d8e7",
+     "state_sha256": "44041fde2b2d4f56217a9a98d9b92fabcd3bee19a1eb7c67c6fc0c333b625fc1",
      "tick": 0
     },
     {
@@ -361,7 +307,7 @@
      "orders": 4,
      "outcome": "pending",
      "rivals": [],
-     "state_sha256": "b868a8622e72fcfdd0589c5b22a609be239f14d68710f9f1c0aee991428ed062",
+     "state_sha256": "f00ef60e818e91df7767ff4c11667d928400771e1add28fc081321d1c18c4091",
      "tick": 0
     },
     {
@@ -378,7 +324,7 @@
      "orders": 5,
      "outcome": "pending",
      "rivals": [],
-     "state_sha256": "a5e9deda296863f5bcce135c47091d8121ecd0472e64cc194b3a8e6d0f64638f",
+     "state_sha256": "83d6a326078973dca11805f476d57df6c52259919c16231cd68d8a4cae5f4c7c",
      "tick": 0
     }
    ],
