@@ -40,9 +40,8 @@ pub fn caution(profile: Profile, community: Option<u32>) -> Option<&'static str>
 /// The same before a game is chosen: new games have the rules, *Go West!* and games
 /// kept earlier have not.
 pub fn outlook(profile: Profile) -> Option<&'static str> {
-    (profile != Profile::Vanilla105).then_some(
-        "New games but Go West! have six of 1.06's rules; the others are those of 1.05.",
-    )
+    (profile != Profile::Vanilla105)
+        .then_some("New games but Go West! have six of 1.06's rules; the others are those of 1.05.")
 }
 
 /// The next one, around.

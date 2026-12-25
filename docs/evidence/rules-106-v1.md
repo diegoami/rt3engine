@@ -254,8 +254,8 @@ them as `community` 2, **D** as `community` 3, and **F** as `community` 4 (2026-
   has $619 under the core patch, where the same game by 1.05's rules has $535. A top-up at a loss is rare: near stations' prices
   even out.
 - **What did not move:** the 1.05 baseline, for games begun by this version and by the one
-  before; and four games of 1.06 kept by earlier versions, two without the member and one each with
-  1 and 2, ten months on.
+  before; and five games of 1.06 kept by earlier versions, two without the member and one each with
+  1, 2 and 3, ten months on.
 
 ## In what order to build
 

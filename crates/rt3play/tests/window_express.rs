@@ -329,6 +329,7 @@ fn a_loss_is_told_before_and_after_it_happens() {
         assert!(words.starts_with("Ore alone loses $"), "{words}");
         assert!(words.ends_with(" a load to Westville."), "{words}");
         assert!(fits, "{words}");
+        shot(&mut window, "loss");
         // Not of two names, which are taken for a gain alone.
         let letters = named(&window, "Mail");
         window.click_control(letters, 2_400);

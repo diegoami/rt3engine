@@ -75,7 +75,7 @@
    {
     "map": "British Isles",
     "costs": true,
-    "rules_of_1_06": 3,
+    "rules_of_1_06": 4,
     "checkpoint_version": 5,
     "resumed_equals_played": true,
     "first_other_state_than_vanilla": {
@@ -110,7 +110,7 @@
    {
     "map": "British Isles",
     "costs": true,
-    "rules_of_1_06": 3,
+    "rules_of_1_06": 4,
     "checkpoint_version": 5,
     "resumed_equals_played": true,
     "first_other_state_than_vanilla": {
