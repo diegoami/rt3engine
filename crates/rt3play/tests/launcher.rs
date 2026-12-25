@@ -345,10 +345,10 @@ fn the_notes_say_what_was_reached() {
     for (map, words) in [
         ("Go West!", "Track, stations and trains cost money"),
         ("Eastern Canada", "Our test player won gold here"),
-        ("Eastern China", "Best test: silver in 1/6 runs"),
+        ("Eastern China", "Best test: gold in 2/6 runs"),
         ("Dutchlantis", "Best test: silver in 1/6 runs"),
         ("Coast to Coast", "Our test player won gold here"),
-        ("Chicago to New York", "Best test: gold in 4/6 runs"),
+        ("Chicago to New York", "Best test: gold in 5/6 runs"),
         ("Pacific NW", "Our test player won no medal here"),
         ("Central Pacific", "Our test player won gold here"),
         ("South East Australia", "Our test player won no medal here"),
