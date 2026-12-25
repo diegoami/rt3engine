@@ -172,9 +172,9 @@ This engine shares only the first, which is the map format's.
   kept. Whoever does ([#456](https://github.com/diegoami/rt3engine/issues/456),
   [#457](https://github.com/diegoami/rt3engine/issues/457)) keys it by the
   installation's `Identity`, which has the content's fingerprint.
-- **By name.** `rt3ctl` and `rt3play` hand over a folder and choose no profile
-  ([#457](https://github.com/diegoami/rt3engine/issues/457),
-  [#458](https://github.com/diegoami/rt3engine/issues/458)). They print a new
+- **By name in the window.** `rt3play` hands over a folder and chooses no profile
+  ([#458](https://github.com/diegoami/rt3engine/issues/458)); `rt3ctl` does since
+  [#457](https://github.com/diegoami/rt3engine/issues/457). The window prints a new
   cargo as `~4467Concrete`; `typed::plain_name` gives its words, and
   `typed::numbered_name` the number of its text in `RT3.lng`.
 - **Rules of 1.06** ([#455](https://github.com/diegoami/rt3engine/issues/455)).

@@ -9,10 +9,12 @@ use std::fmt::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use engine::freight::{load, Flow, Freight, Loaded, MONTHS_A_YEAR};
+use engine::freight::{Flow, Freight, Loaded, MONTHS_A_YEAR};
 use rt3_kit::save::sha256;
+use rt3_kit::typed::plain_name;
 use serde_json::{json, Value};
 
+use crate::profile::Choice;
 use crate::sim_cmd::{file_label, resolve_map};
 
 /// Arguments of `rt3ctl sim freight`.
@@ -170,7 +172,7 @@ fn to_text(moment: &Moment) -> String {
         let _ = writeln!(
             out,
             "{:<12}{:>7.1}{:>7.1}{:>7.1}{:>7.1}{:>7.1}  {:<16}{} / {}",
-            row.cargo,
+            plain_name(&row.cargo),
             row.flow.made,
             row.flow.used,
             row.flow.wasted,
@@ -185,19 +187,22 @@ fn to_text(moment: &Moment) -> String {
 }
 
 /// Runs `rt3ctl sim freight`.
-pub fn run(args: SimFreight) -> ExitCode {
-    let Some(root) = crate::install_root(args.path.clone()) else {
-        eprintln!("rt3ctl: no installation root: pass --path or set RT3_HOME");
-        return ExitCode::from(2);
+pub fn run(args: SimFreight, choice: &Choice) -> ExitCode {
+    let source = match choice.open(args.path.clone()) {
+        Ok(source) => source,
+        Err(none) => {
+            eprintln!("rt3ctl: {}", none.message);
+            return ExitCode::from(none.exit_code());
+        }
     };
-    let map = match resolve_map(&root, &args.name) {
+    let map = match resolve_map(source.root(), &args.name) {
         Ok(path) => path,
         Err(message) => {
             eprintln!("rt3ctl: {message}");
             return ExitCode::from(2);
         }
     };
-    let loaded = match load(&map, &root) {
+    let loaded = match source.freight(&map) {
         Ok(loaded) => loaded,
         Err(error) => {
             eprintln!("rt3ctl: {}: {}", file_label(&map), error.detail());
@@ -222,7 +227,7 @@ pub fn run(args: SimFreight) -> ExitCode {
     let digest = hex(&sha256(freight.state().as_bytes()));
     let buildings = freight.map().buildings.len();
     if args.json {
-        let report = json!({
+        let mut report = json!({
             "map": args.name,
             "seed": args.seed,
             "months": args.months,
@@ -232,6 +237,9 @@ pub fn run(args: SimFreight) -> ExitCode {
             "moments": moments.iter().map(to_json).collect::<Vec<_>>(),
             "state_sha256": digest,
         });
+        if let Some(profile) = source.report() {
+            report["profile"] = profile;
+        }
         println!("{report:#}");
         return ExitCode::SUCCESS;
     }

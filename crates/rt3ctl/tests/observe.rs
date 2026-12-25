@@ -29,6 +29,15 @@ fn spawn(home: &std::path::Path, track_save: &std::path::Path) -> (Child, u16) {
 }
 
 fn spawn_months(home: &std::path::Path, track_save: &std::path::Path, months: u32) -> (Child, u16) {
+    spawn_with(home, track_save, months, &[])
+}
+
+fn spawn_with(
+    home: &std::path::Path,
+    track_save: &std::path::Path,
+    months: u32,
+    more: &[&str],
+) -> (Child, u16) {
     let mut child = Command::new(exe())
         .args(["observe", "British Isles", "--months"])
         .arg(months.to_string())
@@ -37,6 +46,7 @@ fn spawn_months(home: &std::path::Path, track_save: &std::path::Path, months: u3
         .args(["--path"])
         .arg(home)
         .args(["--port", "0"])
+        .args(more)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -516,4 +526,57 @@ fn observer_dispatches_with_a_dwell_and_explains_the_first_trip() {
 
     let _ = child.kill();
     let _ = child.wait();
+}
+
+/// The observer under each profile and under none: what it says of itself, and
+/// what it answers to a page of another run behind the same port.
+#[test]
+fn observer_says_its_profile_and_refuses_another_page() {
+    let Some(track_save) = env_path("RT3_TRACK_SAVE") else {
+        eprintln!("RT3_TRACK_SAVE unset; skipping the observer's profile check");
+        return;
+    };
+    let mut said = Vec::new();
+    for (profile, variable) in [
+        (None, "RT3_HOME"),
+        (Some("vanilla-105"), "RT3_HOME"),
+        (Some("community-106"), "RT3_HOME_106"),
+        (Some("community-106-full"), "RT3_HOME_106_FULL"),
+    ] {
+        let Some(home) = env_path(variable) else {
+            eprintln!("{variable} unset; skipping the observer on it");
+            continue;
+        };
+        let more = profile.map_or(vec![], |id| vec!["--profile", id]);
+        let (mut child, port) = spawn_with(&home, &track_save, 24, &more);
+        let (status, body) = request(port, "GET", "/api/state", "");
+        assert_eq!(status, 200);
+        let text = String::from_utf8(body).expect("text");
+        assert!(!text.contains(home.to_str().expect("UTF-8")), "no path");
+        let first: Value = serde_json::from_str(&text).expect("JSON");
+        assert_eq!(first["profile"]["id"].as_str(), profile);
+        assert_eq!(first.get("profile").is_some(), profile.is_some());
+        // A refresh or a new connection gets the same.
+        assert_eq!(state(port)["profile"], first["profile"]);
+
+        let own = first["profile"].clone();
+        let step = |page: &Value| {
+            let body = serde_json::json!({"action": "step", "ticks": 1, "profile": page});
+            request(port, "POST", "/api/control", &body.to_string())
+        };
+        assert_eq!(step(&own).0, 200);
+        for other in said.iter().filter(|other| **other != own) {
+            let (status, answer) = step(other);
+            assert_eq!(status, 400);
+            let answer = String::from_utf8_lossy(&answer).into_owned();
+            assert!(answer.contains("another profile"), "{answer}");
+        }
+        assert_eq!(state(port)["tick"], 1, "a refused order did nothing");
+        // A client that says nothing of a profile is served as before.
+        control(port, r#"{"action":"step","ticks":1}"#);
+        assert_eq!(state(port)["tick"], 2);
+        said.push(own);
+        let _ = child.kill();
+        let _ = child.wait();
+    }
 }

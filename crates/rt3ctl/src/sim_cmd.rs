@@ -17,6 +17,7 @@ use engine::world;
 use rt3_kit::save::sha256;
 
 use crate::map_cmd::json_escape;
+use crate::profile::{Choice, Source};
 
 /// Arguments of `rt3ctl sim inspect`.
 pub struct SimInspect {
@@ -246,7 +247,7 @@ pub(crate) fn resolve_map(root: &Path, name: &str) -> Result<PathBuf, String> {
     }
 }
 
-fn to_json(world: &world::World) -> String {
+fn to_json(world: &world::World, source: &Source) -> String {
     let (min, max) = world.terrain.height_range().unwrap_or((0.0, 0.0));
     let names: Vec<String> = world
         .cargo
@@ -254,7 +255,7 @@ fn to_json(world: &world::World) -> String {
         .map(|cargo| json_escape(&cargo.name))
         .collect();
     format!(
-        "{{\n  \"map\": {},\n  \"terrain\": {{\"rows\": {}, \"cols\": {}, \"min_height_m\": {:.1}, \"max_height_m\": {:.1}}},\n  \"cities\": {},\n  \"buildings\": {},\n  \"cargo\": {{\"types\": {}, \"names\": [{}]}}\n}}",
+        "{{\n  \"map\": {},\n  \"terrain\": {{\"rows\": {}, \"cols\": {}, \"min_height_m\": {:.1}, \"max_height_m\": {:.1}}},\n  \"cities\": {},\n  \"buildings\": {},\n  \"cargo\": {{\"types\": {}, \"names\": [{}]}}{}\n}}",
         json_escape(&world.map_name),
         world.terrain.rows,
         world.terrain.cols,
@@ -263,7 +264,8 @@ fn to_json(world: &world::World) -> String {
         world.city_records,
         world.building_records,
         world.cargo.len(),
-        names.join(", ")
+        names.join(", "),
+        profile_member(source, ",\n  ", ": ")
     )
 }
 
@@ -271,30 +273,43 @@ fn hex(bytes: &[u8]) -> String {
     sha256(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn summary(run: &SimRun, world: &world::World, dump: &str) -> String {
+/// The `profile` member of a report written by hand, behind its other members;
+/// nothing in a run that names none.
+fn profile_member(source: &Source, before: &str, after: &str) -> String {
+    let report = source.report();
+    report.map_or(String::new(), |profile| {
+        format!("{before}\"profile\"{after}{profile}")
+    })
+}
+
+fn summary(run: &SimRun, world: &world::World, dump: &str, source: &Source) -> String {
     format!(
-        "{{\"map\":{},\"seed\":{},\"months\":{},\"stop_reason\":\"completed\",\"dump_sha256\":{}}}",
+        "{{\"map\":{},\"seed\":{},\"months\":{},\"stop_reason\":\"completed\",\"dump_sha256\":{}{}}}",
         json_escape(&world.map_name),
         run.seed,
         run.months,
-        json_escape(&hex(dump.as_bytes()))
+        json_escape(&hex(dump.as_bytes())),
+        profile_member(source, ",", ":")
     )
 }
 
 /// Runs `rt3ctl sim inspect`.
-pub fn run(inspect: SimInspect) -> ExitCode {
-    let Some(root) = crate::install_root(inspect.path) else {
-        eprintln!("rt3ctl: no installation root: pass --path or set RT3_HOME");
-        return ExitCode::from(2);
+pub fn run(inspect: SimInspect, choice: &Choice) -> ExitCode {
+    let source = match choice.open(inspect.path) {
+        Ok(source) => source,
+        Err(none) => {
+            eprintln!("rt3ctl: {}", none.message);
+            return ExitCode::from(none.exit_code());
+        }
     };
-    let map = match resolve_map(&root, &inspect.name) {
+    let map = match resolve_map(source.root(), &inspect.name) {
         Ok(path) => path,
         Err(message) => {
             eprintln!("rt3ctl: {message}");
             return ExitCode::from(2);
         }
     };
-    let world = match world::load(&map, &root) {
+    let world = match source.world(&map) {
         Ok(world) => world,
         Err(error) => {
             eprintln!("rt3ctl: {}: {}", file_label(&map), error.detail());
@@ -302,7 +317,7 @@ pub fn run(inspect: SimInspect) -> ExitCode {
         }
     };
     if inspect.json {
-        println!("{}", to_json(&world));
+        println!("{}", to_json(&world, &source));
     } else {
         let (min, max) = world.terrain.height_range().unwrap_or((0.0, 0.0));
         println!(
@@ -319,19 +334,22 @@ pub fn run(inspect: SimInspect) -> ExitCode {
 }
 
 /// Runs `rt3ctl sim run`.
-pub fn run_simulation(run: SimRun) -> ExitCode {
-    let Some(root) = crate::install_root(run.path.clone()) else {
-        eprintln!("rt3ctl: no installation root: pass --path or set RT3_HOME");
-        return ExitCode::from(2);
+pub fn run_simulation(run: SimRun, choice: &Choice) -> ExitCode {
+    let source = match choice.open(run.path.clone()) {
+        Ok(source) => source,
+        Err(none) => {
+            eprintln!("rt3ctl: {}", none.message);
+            return ExitCode::from(none.exit_code());
+        }
     };
-    let map = match resolve_map(&root, &run.name) {
+    let map = match resolve_map(source.root(), &run.name) {
         Ok(path) => path,
         Err(message) => {
             eprintln!("rt3ctl: {message}");
             return ExitCode::from(2);
         }
     };
-    let world = match world::load(&map, &root) {
+    let world = match source.world(&map) {
         Ok(world) => world,
         Err(error) => {
             eprintln!("rt3ctl: {}: {}", file_label(&map), error.detail());
@@ -344,7 +362,7 @@ pub fn run_simulation(run: SimRun) -> ExitCode {
     };
     let mut economy = Economy::new(&world, rules, run.seed);
     let dump = economy.run_months(run.months);
-    let stop = summary(&run, &world, &dump);
+    let stop = summary(&run, &world, &dump, &source);
     match &run.dump {
         Some(path) => {
             if let Err(error) = fs::write(path, dump.as_bytes()) {
@@ -362,19 +380,22 @@ pub fn run_simulation(run: SimRun) -> ExitCode {
 }
 
 /// Runs `rt3ctl sim compare`.
-pub fn run_compare(compare: SimCompare) -> ExitCode {
-    let Some(root) = crate::install_root(compare.path.clone()) else {
-        eprintln!("rt3ctl: no installation root: pass --path or set RT3_HOME");
-        return ExitCode::from(2);
+pub fn run_compare(compare: SimCompare, choice: &Choice) -> ExitCode {
+    let source = match choice.open(compare.path.clone()) {
+        Ok(source) => source,
+        Err(none) => {
+            eprintln!("rt3ctl: {}", none.message);
+            return ExitCode::from(none.exit_code());
+        }
     };
-    let map = match resolve_map(&root, &compare.name) {
+    let map = match resolve_map(source.root(), &compare.name) {
         Ok(path) => path,
         Err(message) => {
             eprintln!("rt3ctl: {message}");
             return ExitCode::from(2);
         }
     };
-    let world = match world::load(&map, &root) {
+    let world = match source.world(&map) {
         Ok(world) => world,
         Err(error) => {
             eprintln!("rt3ctl: {}: {}", file_label(&map), error.detail());
@@ -395,6 +416,10 @@ pub fn run_compare(compare: SimCompare) -> ExitCode {
         );
         return ExitCode::from(1);
     };
+    if let Err(strange) = source.refuse_strange(&saved, &bytes, &file_label(&compare.save)) {
+        eprintln!("rt3ctl: {strange}");
+        return ExitCode::from(1);
+    }
 
     let map_cities = world.city_records;
     let save_cities = saved.cities.records.len();
@@ -448,7 +473,7 @@ pub fn run_compare(compare: SimCompare) -> ExitCode {
     if compare.json {
         let quoted: Vec<String> = divergences.iter().map(|d| json_escape(d)).collect();
         println!(
-            "{{\n  \"map\": {},\n  \"save\": {},\n  \"source_map\": {},\n  \"terrain\": {{\"map_rows\": {}, \"map_cols\": {}, \"save_rows\": {}, \"save_cols\": {}}},\n  \"cities\": {{\"map\": {map_cities}, \"save\": {save_cities}}},\n  \"buildings\": {{\"map\": {map_buildings}, \"save\": {save_buildings}}},\n  \"companies\": {{\"kernel\": 0, \"save\": {save_companies}}},\n  \"cargo_types\": {cargo_types},\n  \"divergences\": [{}]\n}}",
+            "{{\n  \"map\": {},\n  \"save\": {},\n  \"source_map\": {},\n  \"terrain\": {{\"map_rows\": {}, \"map_cols\": {}, \"save_rows\": {}, \"save_cols\": {}}},\n  \"cities\": {{\"map\": {map_cities}, \"save\": {save_cities}}},\n  \"buildings\": {{\"map\": {map_buildings}, \"save\": {save_buildings}}},\n  \"companies\": {{\"kernel\": 0, \"save\": {save_companies}}},\n  \"cargo_types\": {cargo_types},\n  \"divergences\": [{}]{}\n}}",
             json_escape(&world.map_name),
             json_escape(save_name),
             json_escape(&saved.source_map),
@@ -456,7 +481,8 @@ pub fn run_compare(compare: SimCompare) -> ExitCode {
             world.terrain.cols,
             saved.terrain.rows,
             saved.terrain.cols,
-            quoted.join(", ")
+            quoted.join(", "),
+            profile_member(&source, ",\n  ", ": ")
         );
     } else {
         println!("{} vs {save_name}", world.map_name);

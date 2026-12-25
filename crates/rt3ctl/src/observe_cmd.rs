@@ -20,6 +20,8 @@ use rt3_kit::rail::{self, TrackGraph};
 use rt3_kit::render;
 use serde_json::{json, Value};
 
+use crate::profile::Choice;
+
 /// The static client, served at `/`.
 const CLIENT_HTML: &str = include_str!("observer.html");
 
@@ -87,6 +89,9 @@ struct Live {
     history: Vec<RunLine>,
     /// True once this run's first trip is in `history`.
     noted: bool,
+    /// The profile the run names and the content it plays, for the page; none
+    /// where it names none. No path is in it.
+    profile: Option<Value>,
 }
 
 impl Live {
@@ -201,8 +206,8 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 /// Runs `rt3ctl observe`.
-pub fn run(observe: Observe) -> ExitCode {
-    match serve(observe) {
+pub fn run(observe: Observe, choice: &Choice) -> ExitCode {
+    match serve(observe, choice) {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
             eprintln!("rt3ctl: {message}");
@@ -211,12 +216,12 @@ pub fn run(observe: Observe) -> ExitCode {
     }
 }
 
-fn serve(observe: Observe) -> Result<(), String> {
-    let Some(root) = crate::install_root(observe.path.clone()) else {
-        return Err("no installation root: pass --path or set RT3_HOME".into());
-    };
-    let map_path = crate::sim_cmd::resolve_map(&root, &observe.name)?;
-    let world = engine::world::load(&map_path, &root).map_err(|error| {
+fn serve(observe: Observe, choice: &Choice) -> Result<(), String> {
+    let source = choice
+        .open(observe.path.clone())
+        .map_err(|none| none.message)?;
+    let map_path = crate::sim_cmd::resolve_map(source.root(), &observe.name)?;
+    let world = source.world(&map_path).map_err(|error| {
         format!(
             "{}: {}",
             crate::sim_cmd::file_label(&map_path),
@@ -234,6 +239,7 @@ fn serve(observe: Observe) -> Result<(), String> {
             saved.source_map, expected
         ));
     }
+    source.refuse_strange(&saved, &bytes, "the track save")?;
     let track = rail::track(&bytes).ok_or_else(|| "no track collection in the save".to_string())?;
     let graph = TrackGraph::from_collection(&track)
         .ok_or_else(|| "the track collection has no declared graph".to_string())?;
@@ -245,7 +251,7 @@ fn serve(observe: Observe) -> Result<(), String> {
         .ok_or_else(|| "missing origin station record".to_string())?;
     let to = Station::from_record(&stations, 1, "Gloucester")
         .ok_or_else(|| "missing destination station record".to_string())?;
-    let consist = crate::company_cmd::catalogue_consist(&root)?;
+    let consist = crate::company_cmd::catalogue_consist(&source)?;
     let rules = SessionRules {
         ticks_per_month: 30,
         months: observe.months,
@@ -282,6 +288,7 @@ fn serve(observe: Observe) -> Result<(), String> {
         boot,
         history: Vec::new(),
         noted: false,
+        profile: source.report(),
     };
     let mut accumulator = 0.0f64;
     let mut last = Instant::now();
@@ -423,7 +430,7 @@ fn state_json(live: &Live) -> Value {
         .map_or(&[][..], |schedule| &schedule.stops);
     let rules = session.rules().company;
     let label = |stop: Option<&Stop>| stop.map(|stop| stop.station.label.clone());
-    json!({
+    let mut state = json!({
         "tick": session.tick(),
         "month": session.month(),
         "months": session.horizon_months(),
@@ -463,7 +470,11 @@ fn state_json(live: &Live) -> Value {
             "price": cargo.price,
         })).collect::<Vec<_>>(),
         "state_sha256": hex(&session.state_digest()),
-    })
+    });
+    if let Some(profile) = &live.profile {
+        state["profile"] = profile.clone();
+    }
+    state
 }
 
 fn receipt_json(receipt: &TripReceipt) -> Value {
@@ -492,6 +503,13 @@ fn control(body: &[u8], live: &mut Live) -> Result<(), String> {
         .get("action")
         .and_then(Value::as_str)
         .ok_or_else(|| "control has no action".to_string())?;
+    // A page of an earlier run behind the same port says whose it is. A client
+    // that says nothing is served.
+    if let Some(page) = value.get("profile") {
+        if *page != live.profile.clone().unwrap_or(Value::Null) {
+            return Err("the observer now plays another profile; load the page again".to_string());
+        }
+    }
     match action {
         "step" => {
             let ticks = value
@@ -588,7 +606,7 @@ fn drain(stream: &mut TcpStream) {
 
 fn respond(stream: &mut TcpStream, status: &str, content_type: &str, body: &[u8]) {
     let head = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
         body.len()
     );
     let _ = stream.write_all(head.as_bytes());

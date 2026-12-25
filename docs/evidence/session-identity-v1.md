@@ -34,10 +34,10 @@ cargo test -p rt3ctl --test session_identity    # by hand in CI; the real roots 
 - **Nothing of it enters a digest of the state**, and `SESSION_VERSION` stays 5.
   So the core patch, whose typed data is vanilla's, comes to vanilla's digests:
   only the profile tells the two apart. The log's own digest covers its header.
-- **No command can name a profile yet**
-  ([#457](https://github.com/diegoami/rt3engine/issues/457)). Version 2 is
-  reached through `session_cmd::run_as` and `SessionStore::open_as`. **So #456's
-  first line is not complete:** a new game of an ordinary run is of version 1.
+- **`--profile` names one** since
+  [#457](https://github.com/diegoami/rt3engine/issues/457)
+  ([profile-commands-v1.md](profile-commands-v1.md)). **#456's first line is not
+  complete:** a new game of a run that names none is of version 1.
 - **1.06's rules, when they come,** are to be numbers of their own in `boot`, as
   `freight` and `pull` are, absent in every game made before them.
 

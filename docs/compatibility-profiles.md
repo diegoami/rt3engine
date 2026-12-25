@@ -12,8 +12,8 @@ is `rt3_kit::profile`, recorded in
 ([#453](https://github.com/diegoami/rt3engine/issues/453)) has:
 `rt3_kit::catalogue` reads a resolved installation's typed data once, and the
 engine makes its world from it, recorded in
-[profile-catalogues-v1.md](evidence/profile-catalogues-v1.md). No command uses
-either by a profile's name yet.
+[profile-catalogues-v1.md](evidence/profile-catalogues-v1.md). `rt3ctl` uses
+both where a profile is named (CP6).
 
 ## Four things kept apart
 
@@ -128,11 +128,34 @@ Required folders: `Data/CargoTypes`, `Data/BuildingTypes`,
 - **Why the executable may be absent.** It is no runtime dependency. Where it
   is present it must agree; where it is not, the content still tells the
   three apart.
-- **A changed outcome, on purpose:** an unqualified run on a 1.06 root works
-  by accident today, and will be refused once
-  [#457](https://github.com/diegoami/rt3engine/issues/457) and
-  [#458](https://github.com/diegoami/rt3engine/issues/458) use the resolver.
-  No valid 1.05 run changes.
+- **A changed outcome, on purpose:** an unqualified run on a 1.06 root worked
+  by accident. `rt3ctl` refuses it now
+  ([#457](https://github.com/diegoami/rt3engine/issues/457)); `rt3play` will
+  with [#458](https://github.com/diegoami/rt3engine/issues/458). No valid 1.05
+  run changes.
+- **An unqualified `rt3ctl` run asks only that.** Any other finding (a partial
+  root, names that differ in case) is left to the command, as before. A run
+  that names `vanilla-105` gets the whole check.
+
+## Which commands take `--profile`
+
+`rt3ctl` takes the option anywhere in the line, once.
+[profile-commands-v1.md](evidence/profile-commands-v1.md) has the tests.
+
+| Commands | With a profile named | With none |
+| --- | --- | --- |
+| `sim inspect`, `run`, `freight`, `compare`, `boot`, `company`, `observe`, and `sim session init` | the checked root; the report gains `profile` | as before; a root of another profile, or of two, is refused |
+| `sim session step`, `order`, `route`, `set-horizon`, `resume`, `recover` | the game's own profile and content | a game with no identity goes on anywhere, with a note on another profile's root |
+| `inventory`, `typed list`, `map list`, `map terrain`, `pk4 list`, `models corpus` | the checked root, named on standard error | any folder, unchecked |
+| `save`, `map markers`, `buildings`, `heading-fit`, `heading-draft`, `render`, the order pair, `pk4 list --archive` | **refused**: they read no installation | as before |
+
+`models corpus` refuses `community-106-full`: that profile has models in
+archives the corpus does not read.
+
+A report's `profile` holds `id`, `rules`, `content` (the scheme and the
+fingerprint) and `rules_applied`, the rules the run really used. That is `1.05`
+until [#455](https://github.com/diegoami/rt3engine/issues/455), and a community
+run says so on standard error.
 
 ## The content fingerprint
 
@@ -211,7 +234,7 @@ yet.
   to be a vanilla game, nor is a 9901 one known to be of the minimal or the full
   patch. `formats::unknown_to` tells what a save names that a catalogue has
   not; an empty answer proves nothing.
-- **No command asks for a profile yet.** `save inspect` and `save diff` name a
+- **No profile chooses a reader.** `save inspect` and `save diff` name a
   file and list both versions. Whatever makes a world takes 9701 alone.
 - **Nothing is converted or written back.**
 
@@ -246,10 +269,10 @@ usable on a root the resolver refuses, since they are how one finds out why.
 | --- | --- | --- |
 | `rt3-kit` | no notion of a root's identity | CP1: the resolver. CP2: the catalogue, both done. CP3, in part: `formats`, and version guards in `map`, `save`, `calendar`, `trade`, `locomotives` |
 | `engine::world`, `freight::load`, `industry`, `carriage` | each reads typed folders from a root it is handed | CP2, done: the same from a catalogue (`cargo_of`, `load_with`, `read_with`); no fixed 1.05 counts |
-| `engine::pull`, `site`, and `rt3ctl::boot_cmd` (`load_prices`, `load_market`, `RailwayCatalogue`) | the same | with CP6, when `boot` holds a resolved installation. They read any of the three roots as they are |
+| `engine::pull`, `site`, and `rt3ctl::boot_cmd` (`load_prices`, `load_market`, `RailwayCatalogue`) | the same | CP6, done: `rt3ctl::profile::Source` hands them the catalogue where a profile is named |
 | `engine::session` | no rules revision | CP4: versioned rules, 1.05 unchanged |
-| `rt3ctl::install_root`, and `typed`, `map` (twice), `pk4`, which read `RT3_HOME` themselves | `--path`, else `RT3_HOME` | CP6: the resolver, at every entry |
-| `rt3ctl` `sim run`, `freight`, `compare`, `inspect`, `boot`, `company`, `session`, `observe`, `models` | use `install_root` | CP6 |
+| `rt3ctl::install_root`, and `typed`, `map` (twice), `pk4`, which read `RT3_HOME` themselves | `--path`, else `RT3_HOME` | CP6, done: the resolver where a profile is named, and to recognise another's root |
+| `rt3ctl` `sim run`, `freight`, `compare`, `inspect`, `boot`, `company`, `session`, `observe`, `models` | use `install_root` | CP6, done: `rt3ctl::profile::Choice` |
 | `rt3ctl` `sim init` … `recover` (the order pair) | the root only guards where files go | CP5 decides whether it carries an identity |
 | `rt3play::launch` (`Shelf::installation`, notes, saves folder), `store`, `assets`, `skin` | one root, one saves folder, one remembered folder | CP7 |
 | `client-core`, `raster2d`, `raster3d` | no root | none; the profile's name may be shown |
@@ -264,15 +287,15 @@ usable on a root the resolver refuses, since they are how one finds out why.
 | A game's facts (`rules`, `freight`, … in `boot`) | per feature | unchanged for 1.05; the rules revision is separate from them |
 | Order pair (`ORDER_STATE_VERSION`) | 1 | unchanged unless CP5 finds it depends on content |
 | `rt3play` note | 2 | 3 if it shows the profile; a note that does not match is already rebuilt |
-| Observer snapshots, `--json` reports | unversioned | CP6 adds members; none is removed or renamed |
+| Observer snapshots, `--json` reports | unversioned | CP6 added `profile` where one is named; none was removed or renamed |
 | Persistent caches | **none exist**: assets and catalogues are read into memory per process | a later one is keyed by scheme and fingerprint, and one of rendered assets also by its archives, which the fingerprint leaves out |
 
 ### Migration
 
 Built by [#456](https://github.com/diegoami/rt3engine/issues/456), as
-[session-identity-v1.md](evidence/session-identity-v1.md) records. **Until
-[#457](https://github.com/diegoami/rt3engine/issues/457) a run that names no
-profile writes version 1**, and no command can name one.
+[session-identity-v1.md](evidence/session-identity-v1.md) records. **A new game
+that names no profile is still written as version 1**; whether it should carry
+`vanilla-105` is with the owner.
 
 - **A checkpoint with no identity is a vanilla game.** It is read under the
   1.05 contract with its present checks, and never offered to a 1.06 run. It
@@ -302,10 +325,10 @@ profile writes version 1**, and no command can name one.
 | Broken and reordered data | synthetic | synthetic | synthetic | #453 |
 | Map read | baseline | real root | real root | #454 |
 | Save read | baseline, with the private save | a start, listed; **no populated save** | a start, listed; **no populated save** | #454 |
-| Orders, month ends, resume, replay | baseline | to do | to do | #455, #456 |
+| Orders, month ends, resume, replay | baseline | real root, by the 1.05 rules | real root, by the 1.05 rules | #455, #456 |
 | A legacy checkpoint | baseline | must be refused | must be refused | #456 |
 | Every pair of different profiles, checkpoint against run | synthetic | synthetic | synthetic | #456 |
-| CLI and observer | to do | to do | to do | #457 |
+| CLI and observer | baseline, real root | real root | real root | #457 |
 | Native play | to do, by hand too | the same | the same | #458 |
 
 A case that did not run is reported as not run. Reading an installation's
