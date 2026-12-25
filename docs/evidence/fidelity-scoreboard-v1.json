@@ -315,13 +315,16 @@
     "crates/engine/src/carriage.rs::Carriage"
    ],
    "gap": "the least and most cars at a stop, and a share of other companies' track, are missing",
-   "evidence": "static",
+   "evidence": "observed",
    "refs": [
     "docs/evidence/train-cargo-v1.md#loading",
-    "docs/evidence/train-cargo-v1.md#missing"
+    "docs/evidence/train-cargo-v1.md#missing",
+    "docs/evidence/cargo-trip-v1.md#result"
    ],
    "build": "vanilla-105",
-   "fixture": null,
+   "fixture": [
+    "control-start-105"
+   ],
    "comparison": null,
    "result": "unmeasured",
    "first_mismatch": null,
@@ -330,7 +333,7 @@
     141,
     440
    ],
-   "next_test": "#440: one trip from the station's stock on"
+   "next_test": "#488, then the engine beside docs/evidence/cargo-trip-v1.md: one trip from the station's stock on"
   },
   {
    "id": "delivery-pay",
@@ -344,10 +347,12 @@
    "evidence": "observed",
    "refs": [
     "docs/evidence/train-cargo-v1.md#what-a-delivery-pays",
-    "docs/evidence/train-cargo-v1.md#checks-against-saves"
+    "docs/evidence/train-cargo-v1.md#checks-against-saves",
+    "docs/evidence/cargo-trip-v1.md#result"
    ],
    "build": "vanilla-105",
    "fixture": [
+    "control-start-105",
     "private-train-saves"
    ],
    "comparison": null,
@@ -357,7 +362,7 @@
    "issues": [
     440
    ],
-   "next_test": "#440: quantity and money of one delivery, in both ledgers"
+   "next_test": "#488, then the engine beside docs/evidence/cargo-trip-v1.md: quantity and money of one delivery"
   },
   {
    "id": "express",
@@ -844,10 +849,12 @@
    "gap": null,
    "evidence": "observed",
    "refs": [
-    "docs/evidence/train-movement-v1.md#what-it-costs"
+    "docs/evidence/train-movement-v1.md#what-it-costs",
+    "docs/evidence/cargo-trip-v1.md#result"
    ],
    "build": "vanilla-105",
    "fixture": [
+    "control-start-105",
     "private-train-saves"
    ],
    "comparison": null,
@@ -858,7 +865,7 @@
     440,
     444
    ],
-   "next_test": "#440: the week's charges in one month with one train"
+   "next_test": "#488, then the engine beside docs/evidence/cargo-trip-v1.md: the week's charges in two months with one train"
   },
   {
    "id": "train-traffic",
