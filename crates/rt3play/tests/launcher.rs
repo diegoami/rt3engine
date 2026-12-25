@@ -363,7 +363,7 @@ fn the_notes_say_what_was_reached() {
     }
 }
 
-/// The notes are those of the record: the last year of each play with seed 7.
+/// The earlier results agree with the last year of each recorded seed-7 play.
 #[test]
 fn the_notes_are_those_of_the_record() {
     let record = include_str!("../../../docs/evidence/scenario-plays-mergers-v1.csv");

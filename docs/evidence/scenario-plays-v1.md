@@ -83,7 +83,19 @@ These are properties of the map in both town-rule versions. The engine reads the
 can carry an overdraft while upkeep and interest continue to be charged each month. The script's
 `cash` column shows the overdraft and `debt` shows bond principal separately. See
 [money and shares](money-and-shares-v1.md) and [loss of a company](mergers-v1.md#control-of-a-company).
-The size of the overdraft remains unverified against an original-game *Eastern China* ledger.
+
+A vanilla 1.05 replay at `248199c` used `new_map_session` with costs, applied `with_towns_of`
+before the first order, then ran `play_on` with the default strategy. Both companies below met
+the three-year creditor test and were still operating when they earned bronze in December 1983.
+
+| Town rules | Seed | Final cash | Final bond principal | Interest charged in the last closed year |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 8 | -$217.90M | $4.50M | $38.20M |
+| 2 | 7 | -$67.57M | $2.50M | $12.15M |
+
+Seed 7 with `towns` 1 finished with $21.18M in cash. The bars explain why the overdrawn companies
+keep operating. The size of the overdraft remains unverified against an original-game
+*Eastern China* ledger.
 
 ### *Central Pacific*: the script, not the rule
 
