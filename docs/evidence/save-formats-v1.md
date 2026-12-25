@@ -7,7 +7,9 @@ profile reads*; `rt3_kit::formats` holds it.
 
 **Claim level: structure, and the fields named here.** The layout is **read
 from both executables** and **checked on two starts** the patched program
-wrote. No populated save of version 9901 exists, and no map of 9801 or 9901.
+wrote. When this was read, no populated save of version 9901 and no map of 9801 or
+9901 was at hand. Since then the original has written a 9901 save with a railway, a 9801
+save and a 9901 map ([original-railway-files-v1.md](original-railway-files-v1.md)); they are not read here yet.
 **No original game was run for this page.** Nothing here starts a game from a
 9901 file.
 
