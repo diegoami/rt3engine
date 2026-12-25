@@ -451,7 +451,7 @@ fn a_game_without_a_profile_is_no_community_game() {
 }
 
 /// Games of 1.06 kept by earlier versions (`tools/fixtures`), before any of its rules and
-/// with the first two: two stations, a line and a train on *British Isles* with costs, two
+/// with the first two and four: two stations, a line and a train on *British Isles* with costs, two
 /// months in. Ten months on they are where those versions brought them, by the rules they
 /// were begun with.
 #[test]
@@ -460,6 +460,7 @@ fn a_kept_game_of_1_06_goes_on_by_the_rules_it_was_begun_with() {
         (CORE, "community-106-v1", None, "a01befc00337a3ef"),
         (FULL, "community-106-full-v1", None, "de6a7d707301f94e"),
         (CORE, "community-106-rules-1", Some(1), "ceb374350b4d2b55"),
+        (CORE, "community-106-rules-2", Some(2), "7044865c4dcb930c"),
     ] {
         let Some(home) = need(profile.root_variable()) else {
             continue;

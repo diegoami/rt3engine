@@ -2,7 +2,7 @@
 
 Every function the community patch changed was read in the 1.05 and in the 1.06
 executable, and each difference that a player's game can meet is called shared,
-changed, driven by data, or open. **A, B, C and G are built** ([below](#what-is-built)); the others are not.
+changed, driven by data, or open. **A, B, C, D and G are built** ([below](#what-is-built)); E and F are not.
 
 **Claim level: static.** Both programs were decompiled and the changed
 instructions read; neither was run for it. What a run has to show stands with
@@ -209,7 +209,7 @@ For Track C, in this order. The first three need no new save format.
 ## What is built
 
 **A and B**, for new games of a community profile, as `community` 1, and **C and G** with
-them as `community` 2 (2026-12-25). A game keeps the number it was begun with.
+them as `community` 2, and **D** as `community` 3 (2026-12-25). A game keeps the number it was begun with.
 
 | | Where | Its boundary is held by |
 | --- | --- | --- |
@@ -217,6 +217,19 @@ them as `community` 2 (2026-12-25). A game keeps the number it was begun with.
 | B | `value` and `fill_car` in `carriage.rs` | `by_the_rules_of_1_06_a_loss_is_taken_from_the_cars_value` (the case above) and `…_a_top_up_can_cost_what_the_car_was_worth` (a trip that ends in a loss, booked once) |
 | C | `carry_out` and `keep` in `rules.rs` | `events_go_as_both_programs_played_them` and, for what was held back, `what_was_held_back_is_not_taken_back_in_1_06` |
 | G | `Economy::set` | the first of these, and `a_depression_comes_to_new_beginnings_in_1_06` on the map itself |
+| D | `wait_for_a_car` in `session/fleet.rs` | `by_the_rules_of_1_06_a_rivals_train_waits_for_a_car`: with 0.4 loads there 1.05 leaves and 1.06 stands; with 0.6 one train has its car and leaves |
+
+- **D is static: no original game has shown it.** It rests on `0x00408daf` to `0x00408dec`, where 1.06
+  marks the order (`+0x22`), on `0x004ac6d0`, which tells whether the cars are at least that
+  many, and on `0x004aee44`, which leaves only then. The last two are the same in both programs.
+  **What would refute it:** a 1.06 save in which a rival has bought a train or a train of its has
+  arrived somewhere, with 0 at `+0x22` of the order in the first place, or a 1.05 save with 1
+  there. A 1.06 save with such a train on the way to its second stop without a car would too.
+- **How D goes here:** a train that has no car when it would leave looks again each tick, and
+  stands for the loading once it has one. The original looks all the while (**declared**). The trains a map
+  starts with wait from their second round on, since the map gave them their first stops.
+- **What D does:** on *British Isles*, by the end of the first year both companies have more cash with it: $354,469 against
+  $342,482 and $948,234 against $946,435. In later years it goes either way.
 
 - **C and G are as both original programs played them** (corroborated): the test has the rows
   of the case that Track C declared, played twice in each program, and gives them all, month by
@@ -230,8 +243,8 @@ them as `community` 2 (2026-12-25). A game keeps the number it was begun with.
   has $619 under the core patch, where the same game by 1.05's rules has $535. A top-up at a loss is rare: near stations' prices
   even out.
 - **What did not move:** the 1.05 baseline, for games begun by this version and by the one
-  before; and three games of 1.06 kept by earlier versions, two without the member and one with
-  1, ten months on.
+  before; and four games of 1.06 kept by earlier versions, two without the member and one each with
+  1 and 2, ten months on.
 
 ## In what order to build
 
