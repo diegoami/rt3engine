@@ -162,7 +162,8 @@ Correction dated 2026-11-30. The track reader accepts up to **6,500 slots**
 and **112,280 trailer bytes**, the largest values measured in the shipped
 maps. War Effort reaches both limits. The trailer search includes the
 four-byte ending tag beyond the trailer payload. Other sparse collections
-used the 1,024-slot limit and 64 KiB search window. Buildings have 65,536 slots since #526.
+used the 1,024-slot limit and 64 KiB search window. Since #526 and #533 these limits are those of the
+format ([save-formats-v1.md](save-formats-v1.md)).
 
 The five previously rejected collections now parse to the measured end
 and trailer tags.

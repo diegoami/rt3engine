@@ -113,6 +113,9 @@ fn parse_candidate(bytes: &[u8], section: usize, spec: Spec) -> Option<FixedBlob
     let mask_bytes = capacity.checked_add(8)? >> 3;
     take(bytes, &mut off, mask_bytes)?;
 
+    if active.checked_mul(record_bytes)? > bytes.len() {
+        return None;
+    }
     let mut records = Vec::new();
     records.try_reserve_exact(active).ok()?;
     for _ in 0..active {
@@ -131,7 +134,7 @@ fn parse_candidate(bytes: &[u8], section: usize, spec: Spec) -> Option<FixedBlob
         if spec.trailer {
             let start = off + 4;
             let window = bytes.get(start..)?;
-            let limit = window.len().min(64 * 1024);
+            let limit = window.len().min(crate::sparse::trailer_scan(active));
             let end_tag = spec.end[1].to_le_bytes();
             let pos = window[..limit].windows(4).position(|w| w == end_tag)?;
             trailer.extend_from_slice(&window[..pos]);
