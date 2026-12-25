@@ -48,6 +48,7 @@ research-tools-test:
 	python3 tools/oracle-order-test.py
 	python3 tools/oracle-stages-test.py
 	python3 tools/clock-compare-test.py
+	python3 tools/town-change-test.py
 	python3 tools/fidelity-scoreboard-test.py
 	python3 tools/fidelity-scoreboard.py --check
 
