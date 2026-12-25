@@ -1,0 +1,105 @@
+{
+ "schema": "event-case/v1",
+ "runs": {
+  "105-1": {
+   "economy": [2, 2, 2, 2, 2, 2, 2, 2],
+   "variables": {
+    "set": {
+     "got": [0, 5, 9, 9, 0, 0, 0, 0],
+     "should": [0, 5, 9, 9, 0, 0, 0, 0],
+     "result": "holds"
+    },
+    "added": {
+     "got": [0, 5, 9, 9, 5, 5, 5, 5],
+     "should": [0, 5, 9, 9, 5, 5, 5, 5],
+     "result": "holds"
+    },
+    "set_again": {
+     "got": [0, 5, 9, 9, 0, 0, 0, 0],
+     "should": [0, 5, 9, 9, 0, 0, 0, 0],
+     "result": "holds"
+    }
+   },
+   "below_nothing": {
+    "before": 2,
+    "after": 2,
+    "result": "holds"
+   }
+  },
+  "105-2": {
+   "economy": [2, 2, 2, 2, 2, 2, 2, 2],
+   "variables": {
+    "set": {
+     "got": [0, 5, 9, 9, 0, 0, 0, 0],
+     "should": [0, 5, 9, 9, 0, 0, 0, 0],
+     "result": "holds"
+    },
+    "added": {
+     "got": [0, 5, 9, 9, 5, 5, 5, 5],
+     "should": [0, 5, 9, 9, 5, 5, 5, 5],
+     "result": "holds"
+    },
+    "set_again": {
+     "got": [0, 5, 9, 9, 0, 0, 0, 0],
+     "should": [0, 5, 9, 9, 0, 0, 0, 0],
+     "result": "holds"
+    }
+   },
+   "below_nothing": {
+    "before": 2,
+    "after": 2,
+    "result": "holds"
+   }
+  },
+  "106-1": {
+   "economy": [2, 2, 2, 0, 0, 0, 0, 0],
+   "variables": {
+    "set": {
+     "got": [0, 5, 9, 9, 5, 5, 5, 5],
+     "should": [0, 5, 9, 9, 5, 5, 5, 5],
+     "result": "holds"
+    },
+    "added": {
+     "got": [0, 5, 9, 9, 5, 5, 5, 5],
+     "should": [0, 5, 9, 9, 5, 5, 5, 5],
+     "result": "holds"
+    },
+    "set_again": {
+     "got": [0, 5, 9, 9, 5, 9, 9, 9],
+     "should": [0, 5, 9, 9, 5, 9, 9, 9],
+     "result": "holds"
+    }
+   },
+   "below_nothing": {
+    "before": 2,
+    "after": 0,
+    "result": "holds"
+   }
+  },
+  "106-2": {
+   "economy": [2, 2, 2, 0, 0, 0, 0, 0],
+   "variables": {
+    "set": {
+     "got": [0, 5, 9, 9, 5, 5, 5, 5],
+     "should": [0, 5, 9, 9, 5, 5, 5, 5],
+     "result": "holds"
+    },
+    "added": {
+     "got": [0, 5, 9, 9, 5, 5, 5, 5],
+     "should": [0, 5, 9, 9, 5, 5, 5, 5],
+     "result": "holds"
+    },
+    "set_again": {
+     "got": [0, 5, 9, 9, 5, 9, 9, 9],
+     "should": [0, 5, 9, 9, 5, 9, 9, 9],
+     "result": "holds"
+    }
+   },
+   "below_nothing": {
+    "before": 2,
+    "after": 0,
+    "result": "holds"
+   }
+  }
+ }
+}
