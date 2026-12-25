@@ -684,7 +684,7 @@ fn the_program_without_arguments_opens_the_launcher() {
         .expect("the program runs");
     let said = String::from_utf8_lossy(&output.stdout);
     assert!(
-        said.contains("launcher: New Go West!, Other, New sandbox, Continue, Quit"),
+        said.contains("launcher: New Go West!, Other, New sandbox, Continue, RT3 1.05, Quit"),
         "the launcher's targets are shown: {said}"
     );
     assert!(output.status.success());

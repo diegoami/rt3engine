@@ -93,4 +93,6 @@ with three names in its lists replaced, as in #453.
 3. Look at the other new locomotives as they come on sale.
 4. On Windows: drop a folder of 1.06 on `tools/play.cmd`, and read what it says.
 
-None of this was done on a real display or on Windows.
+The program itself was started on a virtual display on 2026-12-25: the setup screen
+on each profile, a game of the full patch with `--checkpoint`, and the refusals.
+Nothing was done on a real display or on Windows.
