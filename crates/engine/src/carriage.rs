@@ -363,6 +363,8 @@ pub struct Carriage {
     takings: BTreeMap<i32, BTreeMap<usize, (f64, f64)>>,
     /// How fast the company hauls, in a game that judges it.
     speeds: Option<Speeds>,
+    /// Whether the map's towns gain and lose buildings, from the start on.
+    towns: bool,
 }
 
 /// What is counted of one company's hauls.
@@ -395,14 +397,19 @@ impl Carriage {
             takings: BTreeMap::new(),
             abroad: None,
             speeds: None,
+            towns: false,
             opening,
         }
     }
 
     /// The same game before its first tick.
     pub fn restarted(&self) -> Carriage {
+        let mut freight = self.opening.freight.clone();
+        if self.towns {
+            freight.let_towns_change();
+        }
         Carriage {
-            freight: Live(Mutex::new(self.opening.freight.clone())),
+            freight: Live(Mutex::new(freight)),
             ticks_per_month: self.ticks_per_month,
             aboard: Aboard::default(),
             counts: vec![Count::default(); self.counts.len()],
@@ -414,8 +421,21 @@ impl Carriage {
                 hauls: Hauls::default(),
             }),
             speeds: self.speeds.map(|_| Speeds::default()),
+            towns: self.towns,
             opening: Arc::clone(&self.opening),
         }
+    }
+
+    /// Lets the map's towns change, before the first tick. Whether the freight has what
+    /// they build by ([`Freight::let_towns_change`]).
+    pub fn let_towns_change(&mut self) -> bool {
+        self.towns = self.freight.get().let_towns_change();
+        self.towns
+    }
+
+    /// Whether the map's towns gain and lose buildings.
+    pub fn towns_change(&self) -> bool {
+        self.towns
     }
 
     /// Keeps how fast the company hauls from now on.

@@ -241,6 +241,7 @@ fn a_medal_that_cannot_be_judged_is_named_and_an_older_game_has_no_rules() {
         let path = &pair.files()[0];
         let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
         let boot = old["boot"].as_object_mut().expect("boot");
+        boot.remove("towns");
         // Neither version had bridges, freight, several trains, territories,
         // industry, a market or the map's news.
         assert_eq!(boot.remove("bridges"), Some(json!(1)));
@@ -279,6 +280,7 @@ fn before_freight(pair: &Pair, digest: &str) {
     let path = &pair.files()[0];
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
+    boot.remove("towns");
     boot.remove("freight");
     boot.remove("trains");
     boot.remove("territories");
@@ -341,6 +343,7 @@ fn before_trains(pair: &Pair, digest: &str) {
     let path = &pair.files()[0];
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
+    boot.remove("towns");
     boot.remove("trains");
     boot.remove("territories");
     boot.remove("industry");
@@ -476,6 +479,7 @@ fn before_territories(pair: &Pair, digest: &str) {
     let path = &pair.files()[0];
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
+    boot.remove("towns");
     boot.remove("territories");
     boot.remove("industry");
     boot.remove("market");
@@ -565,6 +569,7 @@ fn a_game_made_with_the_first_several_trains_keeps_its_digests() {
         .expect("boot")
         .remove("industry");
     let boot = old["boot"].as_object_mut().expect("boot");
+    boot.remove("towns");
     boot.remove("market");
     boot.remove("events");
     boot.remove("express");
@@ -608,6 +613,7 @@ fn before_industry(pair: &Pair, digest: &str) {
     let path = &pair.files()[0];
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
+    boot.remove("towns");
     boot.remove("industry");
     boot.remove("market");
     boot.remove("events");
@@ -791,6 +797,7 @@ fn before_the_market(pair: &Pair, digest: &str) {
     let path = &pair.files()[0];
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
+    boot.remove("towns");
     assert_eq!(boot.remove("market"), Some(json!(1)));
     assert_eq!(boot.remove("events"), Some(json!(1)));
     assert_eq!(boot.remove("express"), Some(json!(1)));
@@ -868,6 +875,7 @@ fn before_events(pair: &Pair, digest: &str) {
     let path = &pair.files()[0];
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
+    boot.remove("towns");
     boot.remove("events");
     boot.remove("express");
     boot.remove("money");
@@ -1009,6 +1017,7 @@ fn before_express(pair: &Pair, digest: &str) {
     let path = &pair.files()[0];
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
+    boot.remove("towns");
     boot.remove("express");
     boot.remove("money");
     boot.remove("pull");
@@ -1089,6 +1098,7 @@ fn before_money(pair: &Pair, digest: &str) {
     let path = &pair.files()[0];
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
+    boot.remove("towns");
     boot.remove("money");
     boot.remove("pull");
     boot.remove("standing");
@@ -1228,6 +1238,7 @@ fn before_speeds(pair: &Pair, digest: &str) {
     let path = &pair.files()[0];
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
+    boot.remove("towns");
     with_the_first_money(boot);
     boot.remove("pull");
     boot.remove("standing");
@@ -1307,6 +1318,7 @@ fn before_pull(pair: &Pair, digest: &str) {
     let path = &pair.files()[0];
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
+    boot.remove("towns");
     with_the_first_money(boot);
     boot.remove("pull");
     boot.remove("standing");
@@ -1387,6 +1399,7 @@ fn before_standing(pair: &Pair, digest: &str) {
     let path = &pair.files()[0];
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
+    boot.remove("towns");
     with_the_first_money(boot);
     // Its companies came after their railways did.
     boot.remove("rivals");
@@ -1456,11 +1469,12 @@ fn a_game_made_before_standing_railways_has_none_and_keeps_its_digests() {
     }
 }
 
-/// Makes a new pair one of a version without rivals.
+/// Makes a new pair one of a version without rivals; a sandbox has none in any.
 fn before_rivals(pair: &Pair, digest: &str) {
     let path = &pair.files()[0];
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
+    boot.remove("towns");
     with_the_first_money(boot);
     boot.remove("rivals");
     old["state_sha256"] = json!(digest);
@@ -1501,9 +1515,7 @@ fn a_game_with_a_standing_railway_keeps_its_digests() {
             args.push("--costs");
         }
         pair.run(&args);
-        if costs {
-            before_rivals(&pair, start);
-        }
+        before_rivals(&pair, start);
         let begun = pair.run(&["resume", "--json"]);
         assert_eq!(begun["state_sha256"], start, "{map}");
         let order = |order: Value| pair.run(&["order", "--order", &order.to_string()]);
@@ -1557,6 +1569,7 @@ fn a_game_made_before_the_limit_to_track_lays_what_it_likes_and_keeps_its_digest
         let path = &pair.files()[0];
         let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
         let boot = old["boot"].as_object_mut().expect("boot");
+        boot.remove("towns");
         with_the_first_money(boot);
         assert_eq!(boot.remove("track_limit"), Some(json!(1)));
         old["state_sha256"] = json!(start);
@@ -1684,6 +1697,7 @@ fn a_game_made_before_others_did_business_has_idle_ones_and_keeps_its_digests() 
         let path = &pair.files()[0];
         let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
         let boot = old["boot"].as_object_mut().expect("boot");
+        boot.remove("towns");
         with_the_first_money(boot);
         assert!(boot.remove("rivals").is_some(), "{map}");
         old["state_sha256"] = json!(start);
@@ -1746,6 +1760,7 @@ fn a_game_made_before_rivals_built_keeps_those_it_had_and_its_digests() {
         let path = &pair.files()[0];
         let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
         let boot = old["boot"].as_object_mut().expect("boot");
+        boot.remove("towns");
         with_the_first_money(boot);
         boot.remove("rivals");
         if map != "Louisiana" {
@@ -1778,6 +1793,31 @@ fn a_game_made_before_rivals_built_keeps_those_it_had_and_its_digests() {
         let resumed = pair.run(&["resume", "--json"]);
         assert_eq!(resumed["state_sha256"], end, "{map}");
     }
+}
+
+/// A line between two cities, a train, a bond and shares of the player's own, over three
+/// year ends.
+fn over_three_years(pair: &Pair, cities: &[&str]) {
+    pair.settle();
+    let order = |order: Value| pair.run(&["order", "--order", &order.to_string()]);
+    for city in cities {
+        let at = site(&pair.open(), city);
+        order(json!({"build-trackside-station": {"at": at, "heading": 0.0}}));
+    }
+    let ids: Vec<usize> = (pair.open().built_stations().iter())
+        .map(|station| station.id)
+        .collect();
+    pair.run(&["route", "--from", "1", "--to", "2"]);
+    let session = pair.open();
+    let offers = session.on_sale().expect("a market");
+    let cars = vec!["Boxcar".to_string(); 4];
+    let mut able = offers.iter().map(|offer| &offer.name);
+    let engine = able.find(|name| session.check_buy(name, &cars).is_ok());
+    order(json!({"buy-train": {"locomotive": engine.expect("one on sale"), "cars": cars}}));
+    order(json!({"assign-schedule": {"train": 1, "stops": ids, "dwell_ticks": 5}}));
+    order(json!({"issue-bond": {}}));
+    order(json!({"sell-shares": {"shares": 1000}}));
+    pair.step(1_150);
 }
 
 /// Three games as the version before companies could be bought (#433) played them, over
@@ -1820,6 +1860,7 @@ fn a_game_made_before_mergers_keeps_its_companies_and_its_digests() {
         let path = &pair.files()[0];
         let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
         let boot = old["boot"].as_object_mut().expect("boot");
+        boot.remove("towns");
         assert_eq!(boot.remove("rivals").is_some(), rivals.is_some(), "{map}");
         if let Some(version) = rivals {
             boot.insert("rivals".to_string(), json!(version));
@@ -1831,28 +1872,67 @@ fn a_game_made_before_mergers_keeps_its_companies_and_its_digests() {
         fs::write(path, text).expect("write");
         let begun = pair.run(&["resume", "--json"]);
         assert_eq!(begun["state_sha256"], start, "{map}");
-        pair.settle();
-        let order = |order: Value| pair.run(&["order", "--order", &order.to_string()]);
-        for city in cities {
-            let at = site(&pair.open(), city);
-            order(json!({"build-trackside-station": {"at": at, "heading": 0.0}}));
-        }
-        let ids: Vec<usize> = (pair.open().built_stations().iter())
-            .map(|station| station.id)
-            .collect();
-        pair.run(&["route", "--from", "1", "--to", "2"]);
-        let session = pair.open();
-        let offers = session.on_sale().expect("a market");
-        let cars = vec!["Boxcar".to_string(); 4];
-        let mut able = offers.iter().map(|offer| &offer.name);
-        let engine = able.find(|name| session.check_buy(name, &cars).is_ok());
-        order(json!({"buy-train": {"locomotive": engine.expect("one on sale"), "cars": cars}}));
-        order(json!({"assign-schedule": {"train": 1, "stops": ids, "dwell_ticks": 5}}));
-        order(json!({"issue-bond": {}}));
-        order(json!({"sell-shares": {"shares": 1000}}));
-        pair.step(1_150);
+        over_three_years(&pair, &cities);
         let resumed = pair.run(&["resume", "--json"]);
         assert_eq!(resumed["state_sha256"], end, "{map}");
+    }
+}
+
+/// The same three games as the version before towns gained and lost buildings (#494) played
+/// them: theirs keep what they open with, and their digests are that version's own.
+#[test]
+fn a_game_made_before_towns_changed_keeps_its_buildings_and_its_digests() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the games made before towns changed");
+        return;
+    };
+    let games = [
+        (
+            "East Coast, USA",
+            ["Richmond", "Petersburg"],
+            "2c24bec0c33c78be7a5cd2dffb9f2879e55cb1b7371695b101a0c95a63b34108",
+            "f53101b0735a9080dae32d347f4218c68fdbb74a12996362dda90dfb791b1d92",
+        ),
+        (
+            "Britain",
+            ["London", "Brighton"],
+            "897fe617281a80ddc7576bdd077c9d1043f92d5f0052be4a96a827f53dddef78",
+            "8179ddafdf0714a35864df7dff8cc4692217019c644fda34c32914df31a2f292",
+        ),
+        (
+            "Pacific NW",
+            ["Seattle", "Tacoma"],
+            "a84fd7f4926ea1a0dfcd17b311ded81b4f54f842864946611c7c66e9e4ef8021",
+            "056ebae34c713990bff09792fa9561fb5ebed6981be38e7ce5a2d4971f70c700",
+        ),
+    ];
+    for (map, cities, start, end) in games {
+        let pair = Pair::new(&home, &format!("before-towns-{}", cities[0]));
+        let args = ["init", "--map", map, "--months", "500", "--seed", "7"];
+        pair.run(&[&args[..], &["--costs"]].concat());
+        let path = &pair.files()[0];
+        let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
+        assert_ne!(old["state_sha256"], start, "a new game is another");
+        let boot = old["boot"].as_object_mut().expect("boot");
+        assert_eq!(boot.remove("towns"), Some(json!(1)));
+        old["state_sha256"] = json!(start);
+        let mut text = serde_json::to_string_pretty(&old).expect("JSON");
+        text.push('\n');
+        fs::write(path, text).expect("write");
+        let buildings = pair
+            .open()
+            .freight()
+            .expect("freight")
+            .map()
+            .buildings
+            .len();
+        over_three_years(&pair, &cities);
+        let resumed = pair.run(&["resume", "--json"]);
+        assert_eq!(resumed["state_sha256"], end, "{map}");
+        let session = pair.open();
+        assert!(!session.towns_change());
+        let freight = session.freight().expect("freight");
+        assert_eq!(freight.standing().count(), buildings, "{map}");
     }
 }
 

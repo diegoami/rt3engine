@@ -84,7 +84,11 @@ does: the money, the player's cash and every other count are the same with each 
 | Overhead, salaries | both | −500.00, −833.33 | −1,000.00, −1,666.67 |
 
 The later mismatches are the same fields as at the start. Both boundaries' building counts and places are `outside-noise`: the original
-has 530 to 534 and changes them, the engine keeps what it began with.
+has 530 to 534 and changes them. So does the engine since [#494](https://github.com/diegoami/rt3engine/issues/494): from 563, 563 and 555 it has 563, 565 and 555 on 1 February and 564, 567 and 555 on
+1 March.
+
+**Made again on 2026-12-25,** because the engine's own games changed with #494, and not because anything was measured anew: the original's saves are the same. At the start nothing moved. At the two
+boundaries 40 values did: 8 counts of buildings, 6 of places, and 26 of the prices, demands and stocks (how many cells agree, and the first that does not). **No comparison and no row changed its result.**
 
 ## A new game beside it
 

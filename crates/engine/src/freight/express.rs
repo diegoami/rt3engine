@@ -386,7 +386,7 @@ impl Freight {
             for (cell, _) in &stop.cells {
                 express.near.entry(*cell).or_default().push(index);
             }
-            let post = self.map.buildings.iter().any(|placed| {
+            let post = self.standing().any(|(_, placed)| {
                 let (x, z) = (placed.x - stop.x, placed.z - stop.z);
                 express.draws[placed.kind].post && x * x + z * z <= POST_REACH * POST_REACH
             });
@@ -427,7 +427,9 @@ impl Freight {
             return;
         };
         for index in (first..self.works.len()).step_by(4) {
-            self.send_out(&mut express, index);
+            if !self.works[index].gone {
+                self.send_out(&mut express, index);
+            }
         }
         let mut waiting = std::mem::take(&mut express.parties);
         let week = end / QUARTERS_A_WEEK % 4;
@@ -500,7 +502,7 @@ impl Freight {
             let to = (start + step) % count;
             let place = &buildings[to];
             let invites = express.draws[place.kind].wants[kind];
-            if invites <= 0.0 || to == index {
+            if invites <= 0.0 || to == index || self.works[to].gone {
                 continue;
             }
             let away = ((place.x - from.x).abs() + (place.z - from.z).abs()) as i64;

@@ -26,7 +26,7 @@ says that this is no pass. The tool's own tests run in
 | | |
 | --- | --- |
 | Engine | `main` at `ec48b70`, no Rust file changed since; release build, rustc 1.98.1 |
-| Changed since | the *British Isles* game, by [#433](https://github.com/diegoami/rt3engine/issues/433); see *What moved* |
+| Changed since | the *British Isles* game, by [#433](https://github.com/diegoami/rt3engine/issues/433) and [#494](https://github.com/diegoami/rt3engine/issues/494); see *What moved* |
 | Installation | the vanilla root, `RT3.exe` `accb099b…` |
 | Formats | checkpoint 1, session 5, log 1, order state 1 |
 | Profile | none named: the unqualified run is what is frozen |
@@ -53,6 +53,21 @@ maps are held by the tests `playthrough_eastern_canada` and
 `playthrough_go_west`, which need `RT3_HOME`.
 
 ## What moved
+
+**2026-12-25, towns that gain and lose buildings ([#494](https://github.com/diegoami/rt3engine/issues/494), [town-change-v1.md](town-change-v1.md#what-the-engine-has-of-it)).** Only the
+*British Isles* game again, `games[1]`: a new game of a map with freight now has `boot.towns` 1, and had no such field. Its nine state digests moved with it, of six order states and three
+month ends, and no other figure: its dates, its money, its company's books and the other company's are the same.
+
+Why each of the nine: the state of such a game says how dense the map is and where the towns' random numbers stand, from its first moment on; so the state before any order is another one already.
+
+- **The other cases** did not move: `--check` against the file as it was named `games[1]` and nothing else. *Go West!* has no freight and gets no such towns.
+- **Games kept before** have their old digests:
+  - **The frozen game itself.** The whole report was made again with `sim session init` run by the program of `main` (`c16ef92`), so that the games are those it kept, and every other command by this change's.
+    It is the frozen file, byte for byte. Since then the tool does it: `tools/profile-baseline.py --begun-by <main's rt3ctl> --check <main's report>`. The next change of rules needs the same proof.
+  - **Every older set of versions**, back to a game without freight and *Go West!*: the tests of `playthrough_eastern_canada` that set `boot` back drop `towns` with the rest, and none of their digests was touched. New is
+    `a_game_made_before_towns_changed_keeps_its_buildings_and_its_digests`: *East Coast, USA*, *Britain* and *Pacific NW*, with the digests that `main`'s own program gave.
+  - **The game kept by v0.11.0** is the `legacy` case of this report and did not move.
+  - **Three long games** of *Germantown*, of 1,119, 1,216 and 1,157 orders over 15 and 16 years, kept by earlier programs, open to the digests they were kept with. They are private to the session that made them and not kept here.
 
 **2026-12-24, shares and mergers ([#433](https://github.com/diegoami/rt3engine/issues/433), [mergers-v1.md](mergers-v1.md)).** Only the
 *British Isles* game, because a new game with costs and other companies now begins with

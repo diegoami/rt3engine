@@ -82,7 +82,7 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 26] = [
+const BOOT_FIELDS: [&str; 27] = [
     "save",
     "save_sha256",
     "map",
@@ -102,6 +102,7 @@ const BOOT_FIELDS: [&str; 26] = [
     "standing",
     "track_limit",
     "rivals",
+    "towns",
     "months",
     "seed",
     "stations",
@@ -824,6 +825,7 @@ enum BootSource {
     /// `rivals` the other companies of the map do business, and from version 2 on found
     /// others and lay lines, and from version 3 on everybody deals in their shares and the
     /// player can buy them. From version 2 of `money` on the player's own company can end.
+    /// With `towns` they gain and lose buildings each month.
     Map {
         name: String,
         sha256: String,
@@ -842,6 +844,7 @@ enum BootSource {
         standing: bool,
         track_limit: bool,
         rivals: Option<u32>,
+        towns: Option<u32>,
     },
 }
 
@@ -932,6 +935,7 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             standing,
             track_limit,
             rivals,
+            towns,
         } => {
             value["boot"]["map"] = json!(name);
             value["boot"]["map_sha256"] = json!(sha256);
@@ -993,6 +997,10 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             // Absent where the map has nobody else, and where they stood idle.
             if let Some(version) = rivals {
                 value["boot"]["rivals"] = json!(version);
+            }
+            // Absent where the towns keep the buildings they open with.
+            if let Some(version) = towns {
+                value["boot"]["towns"] = json!(version);
             }
         }
     }
@@ -1195,12 +1203,13 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 "standing",
                 "track_limit",
                 "rivals",
+                "towns",
             ];
             if map_only.iter().any(|field| boot.contains_key(*field)) {
                 return Err(corrupt(format!(
                     "{what} has a map digest, costs, rules, bridges, freight, trains, \
                      territories, industry, a market, events, express, money, pull, \
-                     standing railways, a limit to track or rivals and no map"
+                     standing railways, a limit to track, rivals or towns and no map"
                 )));
             }
             BootSource::Save {
@@ -1268,6 +1277,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 )?
                 .is_some(),
                 rivals: versioned("rivals", u64::from(engine::rivals::RIVALS_VERSION))?,
+                towns: versioned("towns", u64::from(engine::freight::TOWNS_VERSION))?,
             }
         }
         _ => {
@@ -2357,6 +2367,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
             standing,
             track_limit,
             rivals,
+            towns,
         } => start_map_session(
             &source,
             name,
@@ -2379,6 +2390,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
                 standing: *standing,
                 track_limit: *track_limit,
                 rivals: *rivals,
+                towns: *towns,
             },
         )
         .map_err(|failure| match failure {
@@ -2776,6 +2788,7 @@ fn new_map_game(
             // A sandbox has no companies with money.
             rivals: (whole && costs && rt3_kit::rivals::are_there(&bytes))
                 .then_some(engine::rivals::RIVALS_VERSION),
+            towns: whole.then_some(engine::freight::TOWNS_VERSION),
         },
         inputs: BootInputs {
             months,

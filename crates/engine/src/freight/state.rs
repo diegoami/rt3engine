@@ -6,7 +6,7 @@ use std::fmt::Write;
 
 use super::cells::{Lanes, Plane, LANES};
 use super::stops::Memory;
-use super::{Books, Draw, Flow, Freight, FreightError, FreightMap, Works, MAX_PRICE};
+use super::{Books, Draw, Flow, Freight, FreightError, FreightMap, Plan, Works, MAX_PRICE};
 use crate::rng::SplitMix64;
 
 const HEAD: &str = "freight 1";
@@ -102,6 +102,19 @@ impl Freight {
                 out.push('\n');
             }
         }
+        if let Some(change) = &self.change {
+            let (draws, density) = (change.draws.state, change.density.to_bits());
+            let _ = write!(out, "towns {draws:016x} {density:08x}");
+            for (index, _) in self
+                .works
+                .iter()
+                .enumerate()
+                .filter(|(_, works)| works.gone)
+            {
+                let _ = write!(out, " {index}");
+            }
+            out.push('\n');
+        }
         self.write_outside(&mut out);
         for stop in &self.stops.list {
             // A larger one than all that are built says so.
@@ -183,6 +196,17 @@ impl Freight {
         draws: Option<Vec<Draw>>,
         state: &str,
     ) -> Result<Freight, FreightError> {
+        Freight::resume_changing(map, draws, None, state)
+    }
+
+    /// [`Freight::resume_with`] of a model whose towns change by a plan
+    /// ([`Freight::let_towns_change`]).
+    pub fn resume_changing(
+        map: FreightMap,
+        draws: Option<Vec<Draw>>,
+        plan: Option<Plan>,
+        state: &str,
+    ) -> Result<Freight, FreightError> {
         let kinds = map.kinds.len();
         let (buildings, opening) = (map.buildings.clone(), map.opening.clone());
         let mut freight = Freight::new(
@@ -199,6 +223,10 @@ impl Freight {
         }
         if let Some(draws) = draws {
             freight.let_travel(draws, 0);
+        }
+        if let Some(plan) = plan {
+            freight.plan_towns(plan);
+            freight.let_towns_change();
         }
         let cells = freight.map.ground.cells();
         let cargoes = freight.map.cargo.len();
@@ -259,12 +287,25 @@ impl Freight {
                         profit_score: f32::from_bits(parts.bits32()?),
                         supply_score: f32::from_bits(parts.bits32()?),
                         owned: false,
+                        gone: false,
                         books: Books::default(),
                     };
                     if works.kind >= kinds || works.cell >= cells {
                         return Err(parts.wrong("a building the map has no place for"));
                     }
                     freight.works.push(works);
+                }
+                "towns" => {
+                    let (draws, density) = (parts.bits()?, f32::from_bits(parts.bits32()?));
+                    let Some(change) = &mut freight.change else {
+                        return Err(parts.wrong("towns that change, and no plan"));
+                    };
+                    (change.draws, change.density) = (SplitMix64::new(draws), density);
+                    while let Some(gone) = parts.fields.next() {
+                        let gone = gone.parse().ok();
+                        let works = gone.and_then(|gone: usize| freight.works.get_mut(gone));
+                        works.ok_or_else(|| parts.wrong("another building"))?.gone = true;
+                    }
                 }
                 "profits" => {
                     freight.keep_books();

@@ -365,8 +365,8 @@
    },
    {
     "actual": [
-     512,
-     526,
+     511,
+     527,
      509
     ],
     "entity": "count",
@@ -460,9 +460,9 @@
    },
    {
     "actual": [
-     512,
-     526,
-     509
+     514,
+     528,
+     510
     ],
     "entity": "count",
     "expected": [
@@ -1959,7 +1959,7 @@
    {
     "actual": [
      563,
-     563,
+     565,
      555
     ],
     "entity": "count",
@@ -1978,7 +1978,7 @@
    {
     "actual": [
      563,
-     563,
+     565,
      555
     ],
     "entity": "buildings",
@@ -1989,7 +1989,7 @@
     ],
     "extra": [
      33,
-     33,
+     35,
      25
     ],
     "field": "placed",
@@ -2035,8 +2035,8 @@
    },
    {
     "counts": {
-     "engine-varies": 402,
-     "equal": 417355,
+     "engine-varies": 412,
+     "equal": 417345,
      "mismatch": 409,
      "outside-noise": 1479,
      "within-noise": 195
@@ -2045,13 +2045,13 @@
     "field": "grid.demand",
     "first": {
      "actual": [
-      0.0107421875,
-      0.0087890625,
-      0.0107421875
+      0.0,
+      0.017578125,
+      0.0
      ],
-     "cargo": 29,
-     "cell": 419,
-     "expected": 0.0068359375
+     "cargo": 1,
+     "cell": 78,
+     "expected": 0.0
     },
     "largest": 5.55078125,
     "result": "mismatch",
@@ -2623,8 +2623,8 @@
    },
    {
     "actual": [
-     563,
-     563,
+     564,
+     567,
      555
     ],
     "entity": "count",
@@ -2642,8 +2642,8 @@
    },
    {
     "actual": [
-     563,
-     563,
+     564,
+     567,
      555
     ],
     "entity": "buildings",
@@ -2653,8 +2653,8 @@
      534
     ],
     "extra": [
-     33,
-     33,
+     34,
+     37,
      25
     ],
     "field": "placed",
@@ -2672,11 +2672,11 @@
    },
    {
     "counts": {
-     "engine-varies": 35506,
-     "equal": 303394,
-     "mismatch": 74991,
-     "outside-noise": 4140,
-     "within-noise": 1809
+     "engine-varies": 35446,
+     "equal": 303457,
+     "mismatch": 74988,
+     "outside-noise": 4135,
+     "within-noise": 1814
     },
     "entity": "freight grid",
     "field": "grid.price",
@@ -2700,23 +2700,23 @@
    },
    {
     "counts": {
-     "engine-varies": 299,
-     "equal": 417347,
-     "mismatch": 251,
-     "outside-noise": 1656,
-     "within-noise": 287
+     "engine-varies": 320,
+     "equal": 417330,
+     "mismatch": 247,
+     "outside-noise": 1670,
+     "within-noise": 273
     },
     "entity": "freight grid",
     "field": "grid.demand",
     "first": {
      "actual": [
-      0.01171875,
-      0.009765625,
-      0.01171875
+      0.0,
+      0.01953125,
+      0.0
      ],
-     "cargo": 29,
-     "cell": 419,
-     "expected": 0.0078125
+     "cargo": 1,
+     "cell": 78,
+     "expected": 0.0
     },
     "largest": 5.578125,
     "result": "mismatch",
@@ -2731,8 +2731,8 @@
      "engine-varies": 1958,
      "equal": 413511,
      "mismatch": 3431,
-     "outside-noise": 900,
-     "within-noise": 40
+     "outside-noise": 902,
+     "within-noise": 38
     },
     "entity": "freight grid",
     "field": "grid.stock",

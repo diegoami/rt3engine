@@ -258,7 +258,7 @@ impl Session {
             let freight = self.freight().ok_or(IndustryRefusal::NotInThisGame)?;
             let map = freight.map();
             let built = |works: usize| industry.built.iter().any(|one| one.works == works);
-            let standing = map.buildings.iter().enumerate();
+            let standing = freight.standing();
             standing
                 .filter(|(works, placed)| map.kinds[placed.kind].industry && !built(*works))
                 .filter_map(|(_, placed)| {
@@ -463,7 +463,10 @@ fn trade(freight: &Freight, kind: usize) -> Trade {
 
 fn view(industry: &Industry, freight: &Freight, works: usize, dear: f64) -> Option<IndustryView> {
     let map = freight.map();
-    let placed = map.buildings.get(works)?;
+    let placed = map
+        .buildings
+        .get(works)
+        .filter(|_| !freight.is_gone(works))?;
     let kind = map.kinds.get(placed.kind).filter(|kind| kind.industry)?;
     let one = industry.rules.get(&kind.name)?;
     let books = *freight.books(works)?;

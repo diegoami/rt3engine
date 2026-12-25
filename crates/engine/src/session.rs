@@ -58,6 +58,7 @@ mod quick;
 mod rivals;
 mod standing;
 mod takedown;
+mod towns;
 mod ways;
 
 pub use double::{DoubleRefusal, Doubled, TRACK_LIMIT_VERSION};
@@ -3842,10 +3843,9 @@ impl Session {
                     judge(Trigger::YearBeginning, begins, 1),
                 ]);
             }
-            moments.extend([
-                judge(Trigger::MonthBeginning, begins, 1),
-                judge(Trigger::WeekBeginning, begins, 1),
-            ]);
+            moments.push(judge(Trigger::MonthBeginning, begins, 1));
+            moments.extend(self.towns_change().then_some(Moment::Towns));
+            moments.push(judge(Trigger::WeekBeginning, begins, 1));
             self.go_through(self.with_the_months_money(moments, ending, begins));
         }
     }
@@ -4196,6 +4196,10 @@ impl Session {
             }
             if let Some(carriage) = &self.carriage {
                 writeln!(out, "{}", carriage.boot_line()).unwrap();
+                if self.towns_change() {
+                    // The plan follows from the map and the seed, as the freight does.
+                    writeln!(out, "towns {}", crate::freight::TOWNS_VERSION).unwrap();
+                }
             }
             if let Some(fleet) = &self.fleet {
                 writeln!(out, "trains {}", fleet.version()).unwrap();

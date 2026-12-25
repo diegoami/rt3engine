@@ -100,9 +100,15 @@ fn range(size: f64) -> usize {
 
 /// The buildings a town or a region of `cells` coarse cells of land should
 /// have, each counted by its size (`0x004234e0`).
-fn target(town: &Town, size: f64, cells: usize, class: Class, rules: &Settlement) -> f64 {
-    let state = rules.economy;
-    let part = size / 100.0 * rules.density;
+pub(super) fn target(
+    town: &Town,
+    size: f64,
+    cells: usize,
+    class: Class,
+    state: usize,
+    density: f64,
+) -> f64 {
+    let part = size / 100.0 * density;
     let range = range(size);
     if town.region {
         let share = match class {
@@ -122,12 +128,22 @@ fn target(town: &Town, size: f64, cells: usize, class: Class, rules: &Settlement
     }
 }
 
-struct Builder<'a> {
-    land: &'a Land,
-    ground: &'a Ground,
-    rules: &'a Settlement,
-    rng: SplitMix64,
-    placed: Vec<Placed>,
+/// Whether a building of a kind may stand at a place, for what the model does not know of.
+type Clear<'a> = &'a dyn Fn(usize, [f64; 2]) -> bool;
+
+pub(super) struct Builder<'a> {
+    pub land: &'a Land,
+    pub ground: &'a Ground,
+    pub rules: &'a Settlement,
+    pub rng: SplitMix64,
+    pub placed: Vec<Placed>,
+    /// The year it builds in.
+    pub year: i32,
+    /// How many looks are tried for one building, and places for one at a shore.
+    pub looks: usize,
+    pub shore_tries: i32,
+    /// `None` where nothing else is on the map.
+    pub clear: Option<Clear<'a>>,
 }
 
 /// Draws the buildings of a new game and returns `standing` with them added.
@@ -147,23 +163,46 @@ pub fn settle(
         rules,
         rng: SplitMix64::new(seed),
         placed: standing,
+        year: rules.year,
+        looks: 15,
+        shore_tries: 700,
+        clear: None,
     };
-    // Towns vary first, all of them, and then build.
-    let sizes: Vec<f64> = rules
-        .towns
-        .iter()
-        .map(|town| match town.region {
-            true => town.size,
-            false => builder.varied(town.size),
-        })
-        .collect();
+    let sizes = builder.sizes();
     for (town, size) in rules.towns.iter().zip(sizes) {
         builder.build_up(town, size);
     }
     builder.placed
 }
 
+/// The sizes the towns of a new game have, by their places: those [`settle`] builds by.
+pub fn sizes(land: &Land, ground: &Ground, rules: &Settlement, seed: u64) -> Vec<f64> {
+    let mut builder = Builder {
+        land,
+        ground,
+        rules,
+        rng: SplitMix64::new(seed),
+        placed: Vec::new(),
+        year: rules.year,
+        looks: 0,
+        shore_tries: 0,
+        clear: None,
+    };
+    builder.sizes()
+}
+
 impl Builder<'_> {
+    /// Towns vary first, all of them, and then build.
+    fn sizes(&mut self) -> Vec<f64> {
+        let towns = self.rules.towns.iter();
+        towns
+            .map(|town| match town.region {
+                true => town.size,
+                false => self.varied(town.size),
+            })
+            .collect()
+    }
+
     fn varied(&mut self, size: f64) -> f64 {
         // Large towns vary less and small ones more.
         let part = match size {
@@ -180,7 +219,8 @@ impl Builder<'_> {
 
     fn build_up(&mut self, town: &Town, size: f64) {
         let cells: Vec<usize> = (0..self.ground.cells())
-            .filter(|&cell| self.rules.owners.get(cell) == Some(&town.id) && self.is_open(cell))
+            .filter(|&cell| self.rules.owners.get(cell) == Some(&town.id))
+            .filter(|&cell| is_open(self.land, self.ground, cell))
             .collect();
         if cells.is_empty() {
             return;
@@ -192,7 +232,14 @@ impl Builder<'_> {
                 .filter(|b| b.town == town.id && self.rules.traits[b.kind].class == class)
                 .map(|b| b.size)
                 .sum();
-            let wanted = target(town, size, cells.len(), class, self.rules);
+            let wanted = target(
+                town,
+                size,
+                cells.len(),
+                class,
+                self.rules.economy,
+                self.rules.density,
+            );
             let mut left = (wanted - f64::from(standing)).max(0.0) as i64;
             while left > 0 {
                 let Some(kind) = self.choose(town, size, class) else {
@@ -204,19 +251,12 @@ impl Builder<'_> {
         }
     }
 
-    /// Whether the middle of a cell is land, which is what a region's size is
-    /// counted by (`0x00421730`).
-    fn is_open(&self, cell: usize) -> bool {
-        let (x, z) = self.ground.centre(cell);
-        !matches!(self.class_at(x, z), Some(1 | 4) | None)
-    }
-
     /// Draws a kind the town may still have, or gives up after 250 draws.
-    fn choose(&mut self, town: &Town, size: f64, class: Class) -> Option<usize> {
-        let rules = self.rules;
+    pub(super) fn choose(&mut self, town: &Town, size: f64, class: Class) -> Option<usize> {
+        let (rules, year) = (self.rules, self.year);
         let able = |kind: usize| {
             let traits = &rules.traits[kind];
-            traits.class == class && traits.allowed && traits.first_year <= rules.year
+            traits.class == class && traits.allowed && traits.first_year <= year
         };
         let candidates = town
             .industries
@@ -282,8 +322,14 @@ impl Builder<'_> {
 
     /// Puts one of the kind's models down and returns its size, or 0 when no
     /// place was found (`0x00422ee0`).
-    fn place(&mut self, town: &Town, size: f64, kind: usize, house: bool, cells: &[usize]) -> u32 {
-        const DRAWS: usize = 15;
+    pub(super) fn place(
+        &mut self,
+        town: &Town,
+        size: f64,
+        kind: usize,
+        house: bool,
+        cells: &[usize],
+    ) -> u32 {
         let rules = self.rules;
         let models: Vec<&Model> = rules
             .models
@@ -295,11 +341,12 @@ impl Builder<'_> {
         }
         let fitting = FITTING[range(size)][usize::from(house)];
         let at_shore = rules.traits[kind].at_shore;
-        for _ in 0..DRAWS {
+        for _ in 0..self.looks {
             let model = self.fit(&models, fitting, town.region, house);
-            for attempt in 1..=if at_shore { 700 } else { 35 } {
+            for attempt in 1..=if at_shore { self.shore_tries } else { 35 } {
                 let (x, z) = self.spot(town, model, attempt, cells);
-                if self.stands(town, x, z, at_shore) {
+                let clear = |at| self.clear.is_none_or(|clear| clear(kind, at));
+                if self.stands(town, x, z, at_shore) && clear([x, z]) {
                     self.placed.push(Placed {
                         kind,
                         x,
@@ -382,12 +429,7 @@ impl Builder<'_> {
     }
 
     fn class_at(&self, x: f64, z: f64) -> Option<u8> {
-        if !(x >= 0.0 && z >= 0.0) {
-            return None;
-        }
-        let (col, row) = (x as usize, z as usize);
-        (col < self.land.cols && row < self.land.rows)
-            .then(|| self.land.classes[row * self.land.cols + col])
+        class_at(self.land, x, z)
     }
 
     /// Whether a building may stand here: in its own place, on dry land or, for
@@ -411,4 +453,19 @@ impl Builder<'_> {
                 .iter()
                 .all(|b| (b.x - x) * (b.x - x) + (b.z - z) * (b.z - z) >= SPACING * SPACING)
     }
+}
+
+fn class_at(land: &Land, x: f64, z: f64) -> Option<u8> {
+    if !(x >= 0.0 && z >= 0.0) {
+        return None;
+    }
+    let (col, row) = (x as usize, z as usize);
+    (col < land.cols && row < land.rows).then(|| land.classes[row * land.cols + col])
+}
+
+/// Whether the middle of a cell is land, which is what a region's size is
+/// counted by (`0x00421730`).
+pub(super) fn is_open(land: &Land, ground: &Ground, cell: usize) -> bool {
+    let (x, z) = ground.centre(cell);
+    !matches!(class_at(land, x, z), Some(1 | 4) | None)
 }
