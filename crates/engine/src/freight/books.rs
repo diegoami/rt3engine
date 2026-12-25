@@ -5,6 +5,7 @@
 //! material and of overhead. They are part of a game's state only in a game
 //! whose company can own industry ([`Freight::keep_books`]).
 
+use super::IndustryOwner;
 use super::{Freight, Recipe, MONTHS_A_YEAR};
 
 /// Years an industry's books go back, this one with them (`0x004101e0`, object
@@ -126,12 +127,25 @@ impl Freight {
             .map_or(0.0, |kind| kind.capacity)
     }
 
-    /// Gives a building to the company, or takes it from it. What it earns from
-    /// now on is the company's ([`Freight::take_profits`]), and one that is owned
-    /// does not upgrade itself.
+    /// Gives a building to the player's company, or takes it away from it.
     pub fn set_owned(&mut self, building: usize, owned: bool) {
+        let owner = if owned {
+            IndustryOwner::Player
+        } else {
+            IndustryOwner::Unowned
+        };
+        self.set_industry_owner(building, owner);
+    }
+
+    /// The owner of a numbered building.
+    pub fn industry_owner(&self, building: usize) -> Option<IndustryOwner> {
+        self.works.get(building).map(|works| works.owner)
+    }
+
+    /// Records a change of owner without changing what the building earned.
+    pub fn set_industry_owner(&mut self, building: usize, owner: IndustryOwner) {
         if let Some(works) = self.works.get_mut(building) {
-            works.owned = owned;
+            works.owner = owner;
         }
     }
 

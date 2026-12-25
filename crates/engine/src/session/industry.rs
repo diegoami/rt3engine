@@ -9,6 +9,7 @@ use std::sync::Arc;
 use rt3_kit::companies::Line;
 
 use super::Session;
+use crate::freight::IndustryOwner;
 use crate::freight::{Books, Freight, CELL_UNITS};
 use crate::industry::{
     check_site, IndustryRefusal, IndustryRules, IndustryType, BUILT_WORKS_BASE, SOLD_FOR,
@@ -54,6 +55,7 @@ pub struct IndustryView {
     pub trade: Trade,
     pub upgraded: bool,
     pub books: Books,
+    pub owner: IndustryOwner,
     /// Owned by the company, and what it stands at in its books.
     pub owned: Option<f64>,
     /// What buying it costs now; `None` for what nobody can buy.
@@ -478,6 +480,7 @@ fn view(industry: &Industry, freight: &Freight, works: usize, dear: f64) -> Opti
     let cost = (one.base + upgrade) as f64;
     let price = || dearer(books.price(cost, freight.year(), freight.month()), dear);
     Some(IndustryView {
+        owner: freight.industry_owner(works)?,
         works,
         kind: kind.name.clone(),
         label: one.label.clone(),
