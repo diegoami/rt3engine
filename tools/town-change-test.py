@@ -63,6 +63,7 @@ class Telling(unittest.TestCase):
         self.assertTrue(found["speed"]["came"]["holds"])
         self.assertEqual(found["kinds"]["House"]["came"], {"runs": [1, 5, 3, 3, 3], "mean": 3.0})
         self.assertFalse(tc.told(self.sample(1, 5, 3, 3, 3), {"slow1": self.sample(8)["r0"]})["speed"]["came"]["holds"])
+        self.assertFalse(tc.told(self.sample(11, 15, 13, 13, 13), {"slow1": self.sample(8)["r0"]})["speed"]["came"]["holds"], "too few")
         self.assertIsNone(tc.told(self.sample(1, 5, 3, 3, 3), {})["speed"]["came"]["holds"], "no slow run is no pass")
 
     def test_too_few_runs_or_other_months_are_refused(self):
