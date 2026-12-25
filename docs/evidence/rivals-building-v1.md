@@ -73,7 +73,7 @@ A map has a table of 16 seats, of 9 bytes each (`+0x69d8` of the scenario, byte 
 | What | Where |
 | --- | --- |
 | **In November**, with $100,000: a second track beside every piece that more than 300 trains a year pass, and the pieces by the stations there | `0x004059e0` |
-| **In November and December**, once in 168 days, with $300,000 and two stations: the industry on the map that earns most for its price, by the last five years with the latest counting most. It has to stand for three years and earn $5,000, and to bring more than 9 % (6 to 9 % by how readily they buy) and 1 % more than its dearest bond. One by its own track counts for 1.1, any other for 0.85 | `0x004014b0` |
+| **In November or December**, one look a year ([rival-industry-v1.md](rival-industry-v1.md) has all of it), with $300,000 and two stations: the industry on the map that earns most for its price, by the last five years with the latest counting most. It has to stand for three years and earn $5,000, and to bring more than 9 % (6 to 11.4 % by how readily they buy) and 1 % more than its dearest bond. One with a station of the company in its cell counts for 1.1, any other for 0.85 | `0x004014b0` |
 
 ### What weighs in
 

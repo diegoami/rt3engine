@@ -5,7 +5,7 @@ test, and what is not. The contract is
 [compatibility-profiles.md](../compatibility-profiles.md), the player's guide
 [playing-1.06.md](../playing-1.06.md).
 
-**Claim level: this program's own behaviour, 1.06's data by five of its own rules and else 1.05's
+**Claim level: this program's own behaviour, 1.06's data by six of its own rules and else 1.05's
 ([rules-106-v1.md](rules-106-v1.md)).** Nothing here
 compares a game with the original's.
 
@@ -22,7 +22,7 @@ python3 tools/profile-isolation.py --out docs/evidence/profile-isolation-v1.json
 | Reading its data | yes | yes | yes |
 | Loading its maps | yes | the shipped ones | the shipped ones |
 | Loading saves | with one plain line | 9901: listed only | 9901: listed only |
-| Simulation | as the 1.05 baseline | runs, resumes, replays; **five of its rules, else 1.05's** | the same |
+| Simulation | as the 1.05 baseline | runs, resumes, replays; **six of its rules, else 1.05's** | the same |
 | Observer | yes | yes | yes |
 | Native play | by a program's mouse | by a program's mouse | by a program's mouse |
 | By a person's hands | the owner's | **not done** | **not done** |
@@ -95,7 +95,7 @@ That fits how a rival chooses: by what the towns make and use (**inferred**).
 ## Open
 
 - **The rest of 1.06's rules** ([#455](https://github.com/diegoami/rt3engine/issues/455)): every
-  1.06 cell is to be run again with them. It was, with the first five.
+  1.06 cell is to be run again with them. It was, with the first six.
 - **A populated 9901 save, and maps of 9801 and 9901**
   ([#454](https://github.com/diegoami/rt3engine/issues/454)): no game starts from one.
 - An expanded economy of the full patch has run on an altered map only; no shipped map has one.

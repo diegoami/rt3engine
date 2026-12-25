@@ -2,7 +2,7 @@
 
 Every function the community patch changed was read in the 1.05 and in the 1.06
 executable, and each difference that a player's game can meet is called shared,
-changed, driven by data, or open. **A, B, C, D and G are built** ([below](#what-is-built)); E and F are not.
+changed, driven by data, or open. **All but E are built** ([below](#what-is-built)).
 
 **Claim level: static.** Both programs were decompiled and the changed
 instructions read; neither was run for it. What a run has to show stands with
@@ -25,7 +25,7 @@ rules differ:
 | B | Goods that gain nothing are paid | nothing | **what they lost**, taken from the company |
 | C | A temporary "set" of an event's variable ends | at 0 | **at the value before** |
 | D | A rival's train at its first stop | may leave empty | **waits for one car** |
-| E | A rival buys an industry | in November and December, 168 days after the last | **in any month, without a wait** |
+| E | A rival looks for an industry to buy | in November or December, 168 days after its last look | **every month** |
 | G | An event that sets the economy below 0 | is passed over | **brings a depression** |
 
 G is met once: in January 1999 on *New Beginnings*. A seventh, **F**, needs a player's
@@ -106,13 +106,13 @@ switches.
 
 ### E. A rival buys industry the year round
 
-- **1.05** (`0x004019e0`): from month 11, and when the clock is past the last purchase by
-  `0x3b100` minutes, 168 days.
+- **1.05** (`0x004019e0`): from month 11, and when the clock is past its last look (`+0xd29`) by
+  `0x3b100` minutes, 168 days. A look counts whether it bought or not, so there is one a year.
 - **1.06:** the jump at `0x00401bde` leads to the next instruction, and the wait at
   `0x00401bed` is 0. The rest is unchanged: $300,000, two stations, the scenario's bans and
   the choice itself (`0x004014b0`).
 - **Touches:** nothing yet. In this engine a rival does not buy industry under 1.05
-  either ([rivals-building-v1.md](rivals-building-v1.md)). That comes first.
+  either. That comes first, and is read in [rival-industry-v1.md](rival-industry-v1.md).
 - **Boundary:** a rival with $300,001 and two stations on 1 June: 1.05 buys nothing, 1.06 does,
   and again at its next turn.
 - **Run:** one save in June with such a rival, for two months in each.
@@ -124,7 +124,7 @@ switches.
   at `+0x28`), a car that names a cargo takes it whatever it gains. A car
   for any cargo, any freight or any express does not.
 - **Touches:** `CargoChoice::Named`. It stands for several cargoes and has no cars of its own, so
-  what 1.06's rule means for it has to be decided.
+  what 1.06's rule means for it is declared ([below](#what-is-built)).
 - **Boundary:** a load that gains $1,000: left in 1.05, taken in 1.06; one that loses $1,000 too, and
   then B counts the loss.
 - **Run:** a train with one car for a named cargo, sent where it is cheaper.
@@ -209,7 +209,7 @@ For Track C, in this order. The first three need no new save format.
 ## What is built
 
 **A and B**, for new games of a community profile, as `community` 1, and **C and G** with
-them as `community` 2, and **D** as `community` 3 (2026-12-25). A game keeps the number it was begun with.
+them as `community` 2, **D** as `community` 3, and **F** as `community` 4 (2026-12-25). A game keeps the number it was begun with.
 
 | | Where | Its boundary is held by |
 | --- | --- | --- |
@@ -218,7 +218,18 @@ them as `community` 2, and **D** as `community` 3 (2026-12-25). A game keeps the
 | C | `carry_out` and `keep` in `rules.rs` | `events_go_as_both_programs_played_them` and, for what was held back, `what_was_held_back_is_not_taken_back_in_1_06` |
 | G | `Economy::set` | the first of these, and `a_depression_comes_to_new_beginnings_in_1_06` on the map itself |
 | D | `wait_for_a_car` in `session/fleet.rs` | `by_the_rules_of_1_06_a_rivals_train_waits_for_a_car`: with 0.4 loads there 1.05 leaves and 1.06 stands; with 0.6 one train has its car and leaves |
+| F | `choose` in `carriage.rs`, `CargoChoice::only` | `by_the_rules_of_1_06_one_cargo_by_name_is_taken_at_a_loss`: a loss, and a gain under $1,500; and `a_loss_is_told_before_and_after_it_happens` in the window |
 
+- **F for a train, declared:** in the original one *car* names one cargo. Here a train's choice does, and may
+  name several. **It takes a cargo at a loss only where it names exactly one.** With several named the
+  $1,500 stays for all of them, as for any cargo, any freight and any express. So a player who names one
+  cargo can lose money by it, and who adds a second does not. This was put to the owner and goes by the
+  orchestrator's recommendation until they say otherwise.
+- **F and B are as the originals played them** (corroborated, `named-car-v1.md`): the same train goes back
+  empty in 1.05, and in 1.06 takes clothing that is worth $4,064 less at Bath. The car's value of -$6,073.34 is a
+  test here (`a_car_that_loses_is_worth_what_the_patched_programs_save_says`).
+- **What the player sees:** as they choose, what a load will cost and where, by the prices of that moment;
+  while it is aboard, the sum below nothing; and after it, what the last trip was paid.
 - **D is static: no original game has shown it.** It rests on `0x00408daf` to `0x00408dec`, where 1.06
   marks the order (`+0x22`), on `0x004ac6d0`, which tells whether the cars are at least that
   many, and on `0x004aee44`, which leaves only then. The last two are the same in both programs.
@@ -243,8 +254,8 @@ them as `community` 2, and **D** as `community` 3 (2026-12-25). A game keeps the
   has $619 under the core patch, where the same game by 1.05's rules has $535. A top-up at a loss is rare: near stations' prices
   even out.
 - **What did not move:** the 1.05 baseline, for games begun by this version and by the one
-  before; and four games of 1.06 kept by earlier versions, two without the member and one each with
-  1 and 2, ten months on.
+  before; and five games of 1.06 kept by earlier versions, two without the member and one each with
+  1, 2 and 3, ten months on.
 
 ## In what order to build
 

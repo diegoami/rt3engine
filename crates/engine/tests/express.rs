@@ -641,3 +641,101 @@ fn asks_for(loads: i32, version: u32) -> ScenarioRules {
         territories: vec![1],
     }
 }
+
+/// Steps until a trip has ended.
+fn a_trip(session: &mut Session) {
+    let trips = session.player().trips;
+    while session.player().trips == trips {
+        assert!(session.tick() < TPM * 24, "no trip in two years");
+        session.step();
+    }
+}
+
+/// The boundary of rule F in `docs/evidence/rules-106-v1.md`, and the case both original
+/// programs have played (`docs/evidence/named-car-v1.md`): a train is told to take ore by
+/// name to where it is worth less. 1.05 leaves it, 1.06 takes it and pays for it.
+#[test]
+fn by_the_rules_of_1_06_one_cargo_by_name_is_taken_at_a_loss() {
+    let (ore, both) = (|| named(&["Ore"]), || named(&["Ore", "Tools"]));
+    let loaded = |community: Option<u32>, choice: CargoChoice, stops: [usize; 2]| {
+        let mut session = travelling(24.0, 0.0);
+        if let Some(version) = community {
+            session = session.with_community(version).unwrap();
+        }
+        line(&mut session);
+        for station in stops {
+            let mut freight = session.freight().unwrap();
+            let cell = freight.stop_cell(station).unwrap();
+            freight.add_stock(cell, ORE, 5.0);
+        }
+        let buy = SessionOrder::BuyTrain {
+            locomotive: "Quick".to_string(),
+            cars: vec!["Boxcar".to_string()],
+        };
+        order(&mut session, buy);
+        let id = session.player_train_id();
+        order(&mut session, choose(id, None, choice.clone()));
+        let assign = SessionOrder::AssignSchedule {
+            train: id,
+            stops: stops.to_vec(),
+            dwell_ticks: 5,
+        };
+        let lost = session.would_lose(&choice, stops[0], stops[1]);
+        order(&mut session, assign);
+        (session, lost)
+    };
+    let down = [TOWN, MINE];
+    // Without the rule, or with more than one name or none, it stays where it is.
+    for (community, choice) in [
+        (None, ore()),
+        (Some(3), ore()),
+        (Some(4), both()),
+        (Some(4), CargoChoice::Goods),
+        (Some(4), CargoChoice::AsItComes),
+    ] {
+        let (mut session, lost) = loaded(community, choice, down);
+        assert_eq!(
+            (session.aboard(), lost),
+            (Vec::new(), None),
+            "{community:?}"
+        );
+        a_trip(&mut session);
+        assert_eq!(session.player().revenue, 0.0);
+    }
+    let (mut session, lost) = loaded(Some(4), ore(), down);
+    let lost = lost.expect("it is told before");
+    let [line] = &session.aboard()[..] else {
+        panic!("one cargo");
+    };
+    let promised = line.dollars;
+    assert!(
+        (promised + lost * line.loads).abs() < 0.01,
+        "{promised}, {lost}"
+    );
+    // As a gain is, by the easy game and two towns in their first year.
+    let gap = lost / (1.37 * 1.15 * 1.15);
+    assert!((1_000.0..1_500.0).contains(&gap), "{gap}");
+    let cash = session.player().cash;
+    while session.player().revenue == 0.0 {
+        assert!(session.tick() < TPM * 24, "it does not arrive");
+        session.step();
+    }
+    // It keeps as goods do: what is lost is a little less on arrival. The company pays.
+    let paid = session.player().revenue;
+    assert!(
+        paid < promised * 0.95 && paid > promised,
+        "{paid} of {promised}"
+    );
+    assert!(session.player().cash <= cash + paid + 0.01);
+
+    // The other way it gains less than $1,500: left before, taken now, and no loss is
+    // told of.
+    for (community, cars) in [(None, 0), (Some(3), 0), (Some(4), 1)] {
+        let (session, lost) = loaded(community, ore(), [MINE, TOWN]);
+        assert_eq!(
+            (session.aboard().len(), lost),
+            (cars, None),
+            "{community:?}"
+        );
+    }
+}

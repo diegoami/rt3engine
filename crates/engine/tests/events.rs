@@ -1031,6 +1031,7 @@ fn events_go_as_both_programs_played_them() {
         (Some(1), by_1_05),
         (Some(2), by_1_06),
         (Some(3), by_1_06),
+        (Some(4), by_1_06),
     ] {
         let boot = game_by(community, events());
         let mut session = boot.clone();

@@ -186,9 +186,12 @@ pub fn run(boot: Boot, choice: &Choice) -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    let Some(save) = save::from_bytes(&bytes) else {
-        eprintln!("rt3ctl: {label}: not a supported version-9701 save with all proven sections");
-        return ExitCode::from(1);
+    let save = match save::from_bytes_or_why(&bytes) {
+        Ok(save) => save,
+        Err(why) => {
+            eprintln!("rt3ctl: {label}: {}", crate::save_cmd::refusal(why));
+            return ExitCode::from(1);
+        }
     };
     if let Err(strange) = source.refuse_strange(&save, &bytes, &label) {
         eprintln!("rt3ctl: {strange}");

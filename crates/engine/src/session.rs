@@ -621,8 +621,9 @@ pub const RULES_VERSION: u32 = 9;
 /// its cargo last went (A), and goods that lose cost the company what they lose (B).
 /// **2:** those, and what an event sets for a time goes back to what it was (C), and an
 /// economy set below nothing is a depression (G). **3:** those, and a train that another
-/// company gives stops waits for a car at the first of them (D).
-pub const COMMUNITY_VERSION: u32 = 3;
+/// company gives stops waits for a car at the first of them (D). **4:** those, and a train
+/// told to take one cargo alone, by its name, takes it whatever it gains or loses (F).
+pub const COMMUNITY_VERSION: u32 = 4;
 
 /// Whether a game started with a version's facts can give a measure. A rule
 /// that needs another cannot be answered, and says so.
@@ -2849,6 +2850,24 @@ impl Session {
         self.carriage.as_mut()?.play_community(version);
         self.boot_digest.take();
         Some(self)
+    }
+
+    /// What a load of the one cargo a choice names would cost the company from a station
+    /// to another, as prices are now; `None` where it does not lose, where the choice names
+    /// no cargo alone, and in a game whose trains leave such a cargo.
+    pub fn would_lose(&self, choice: &CargoChoice, from: usize, to: usize) -> Option<f64> {
+        let name = choice.only().filter(|_| self.takes_at_a_loss(choice))?;
+        let carriage = self.carriage.as_ref()?;
+        // The year as the loading takes it.
+        let year = self.date().map_or(0, |date| date.year as i32);
+        carriage.would_lose((self.tick, year), name, [from, to])
+    }
+
+    /// Whether a train with such a choice takes on what it loses by (rule F of
+    /// `docs/evidence/rules-106-v1.md`).
+    pub fn takes_at_a_loss(&self, choice: &CargoChoice) -> bool {
+        let carriage = self.carriage.as_ref();
+        carriage.is_some_and(|carriage| carriage.takes_at_a_loss(choice))
     }
 
     /// The version of 1.06's own rules the game is played by; `None` for those of 1.05.
