@@ -22,7 +22,7 @@ pub fn decode(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
     }
     let pixels = bytes.get(HEADER_BYTES..HEADER_BYTES + row * height)?;
     let rgba = (pixels.chunks_exact(row).rev())
-        .flat_map(|row| row.chunks_exact(4))
+        .flat_map(|row| row.as_chunks::<4>().0)
         .flat_map(|pixel| [pixel[2], pixel[1], pixel[0], pixel[3]])
         .collect();
     Some((width as u32, height as u32, rgba))
