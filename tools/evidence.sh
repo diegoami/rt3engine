@@ -387,6 +387,15 @@ if [ -n "$RT3_CONTROL_SAVE_105" ] && [ -n "$RT3_TRACK_SAVE" ] && [ -n "${RT3_ORD
 else
     echo "RT3_CONTROL_SAVE_105, RT3_TRACK_SAVE or RT3_ORDER_RUNS unset; skipping clock-and-order-$mode"
 fi
+
+# How often the original's towns gain and lose buildings (#494), from the kept
+# saves of eleven private runs.
+if [ -n "${RT3_TOWN_RUNS:-}" ]; then
+    produce docs/evidence/town-change-observed-105-v1.json python3 tools/town-change.py "$RT3_TOWN_RUNS/quiet" \
+        --also "$RT3_TOWN_RUNS/after" --also "$RT3_TOWN_RUNS/track" || status=$?
+else
+    echo "RT3_TOWN_RUNS unset; skipping town-change-observed-$mode"
+fi
 if [ -n "${OPENRT3_REFERENCE:-}" ]; then
     produce docs/evidence/address-survey-v1.json python3 tools/address-survey.py \
         --revision 076f56a5 --reference "$OPENRT3_REFERENCE" \

@@ -1,6 +1,8 @@
 //! The towns' monthly step in a game (#494): when it comes, and what the game knows of a
 //! place or a building that the freight's model does not ([`crate::freight::Wider`]).
 
+use std::collections::BTreeSet;
+
 use super::*;
 use crate::freight::{Wider, CELL_UNITS, TOWNS_VERSION};
 use crate::industry::check_site;
@@ -99,9 +101,44 @@ impl Session {
             owned: &owned,
             clear: &clear,
         });
+        let mut reached: BTreeSet<usize> = BTreeSet::new();
+        for station in self.built_stations() {
+            reached.extend(freight.stop_cells(station.id));
+        }
+        let map = freight.map();
+        let closed = changed.gone.iter().copied().filter(|building| {
+            let placed = &map.buildings[*building];
+            let cell = map.ground.cell_at(placed.x, placed.z);
+            map.kinds[placed.kind].industry && cell.is_some_and(|cell| reached.contains(&cell))
+        });
+        let closed: Vec<usize> = closed.collect();
         drop(freight);
         if changed != Default::default() {
             self.buildings_changed();
         }
+        for building in closed {
+            self.tell(Voice::Closed(building));
+        }
+    }
+
+    /// The type and the place of an industry that a town took down, by its number.
+    pub fn closed_industry(
+        &self,
+        works: usize,
+    ) -> Option<(&crate::industry::IndustryType, WorldPoint)> {
+        let freight = self.freight().filter(|freight| freight.is_gone(works))?;
+        let map = freight.map();
+        let placed = &map.buildings[works];
+        let one = self.industry_rules()?.get(&map.kinds[placed.kind].name)?;
+        Some((one, [placed.x * CELL_UNITS, placed.z * CELL_UNITS]))
+    }
+
+    /// How many buildings there ever were, and how many of them went: it is another number
+    /// whenever the industries of the map are others.
+    pub fn buildings_moved(&self) -> usize {
+        self.freight().map_or(0, |freight| {
+            let all = freight.map().buildings.len();
+            2 * all - freight.standing().count()
+        })
     }
 }

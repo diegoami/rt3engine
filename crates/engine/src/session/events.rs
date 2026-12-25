@@ -83,6 +83,8 @@ pub enum Voice {
     Money(MoneyNews),
     /// Something happened to another company.
     Company(CompanyNews),
+    /// A town took down an industry that a station of the company's reaches, by its number.
+    Closed(usize),
 }
 
 /// Something the player was told or asked.
@@ -442,7 +444,7 @@ impl Session {
         self.tell(Voice::Company(news));
     }
 
-    fn tell(&mut self, voice: Voice) {
+    pub(super) fn tell(&mut self, voice: Voice) {
         let (Some(date), Some(events)) = (self.date(), &mut self.events) else {
             return;
         };
