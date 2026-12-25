@@ -92,6 +92,31 @@ class Reading(unittest.TestCase):
             with self.assertRaises(rc.Unfit):
                 read((0, 1, 3))
 
+    def test_the_years_of_a_game(self):
+        records = [bytearray(rc.save_state.COMPANY) for _ in range(3)]
+        for number, (record, active) in enumerate(zip(records, (True, True, False)), 1):
+            struct.pack_into("<i", record, 0, number)
+            struct.pack_into("<i", record, 0x3f, active)
+            struct.pack_into("<d", record, 0xd7f + 13 * 88, 10.0 * number)
+            struct.pack_into("<d", record, 0xd7f + 17 * 88, 7.0)
+        struct.pack_into("<I", records[1], rc.LOOKED, START)
+        person = bytearray(0x200)
+        struct.pack_into("<i", person, rc.PERSON, 1)
+        fields = {"players[0].company": 1, "minutes": START, **{f"count.{name}": 4 for name in ("trains", "stations", "track", "buildings")}}
+        with mock.patch.object(rc.save_state, "tail", lambda data, section, size: records if size == rc.save_state.COMPANY else [person]):
+            found = rc.year({"fields": fields}, b"", {"companies": 0, "players": 0})
+            struct.pack_into("<I", records[1], rc.LOOKED, 0)
+            self.assertIsNone(rc.year({"fields": fields}, b"", {"companies": 0, "players": 0})["companies"][0]["looked"])
+        self.assertEqual(found["companies"], [{"id": 2, "cash": 20, "industry": 7, "looked": "1829-01-01 00:00"}], "not the player's, not one wound up")
+        with tempfile.TemporaryDirectory() as tmp:
+            for tag in ("month-12", "month-13", "month-36"):
+                Path(tmp, f"{tag}.gms").write_bytes(b"")
+            with self.assertRaises(rc.Unfit):
+                rc.years(Path(tmp))
+            Path(tmp, "month-36.gms").rename(Path(tmp, "month-24.gms"))
+            with mock.patch.object(rc.save_state, "read", lambda path: path.stem), mock.patch.object(rc.save_state, "inspect", lambda path: None), mock.patch.object(rc, "year", lambda state, data, held: state):
+                self.assertEqual(rc.years(Path(tmp)), ["month-12", "month-24"])
+
     def test_the_artifact_is_checked(self):
         with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()), mock.patch.object(rc, "read", lambda folder: run()):
             out = Path(tmp, "told.json")

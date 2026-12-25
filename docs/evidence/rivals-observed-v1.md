@@ -157,7 +157,7 @@ The project's reader refuses the saves of *Coast to Coast* and *Mississippi Vall
 
 Companies of others by month, start to 12: 0 0 0 0 1 1 2 2 3 4 4 4 4. Trains: 0 0 0 0 2 2 4 4 6 8 8 8 8. So the original's search does find first lines, and the twelve empty years of *British Isles* are a matter of that map.
 
-**Ten years of the same game**, saved a few days into each year:
+**Ten years of the same game**, saved a few days into each year ([rivals-germantown-years-105-v1.json](rivals-germantown-years-105-v1.json)):
 
 | January of | 1851 | 1852 | 1853 | 1854 | 1855 | 1856 | 1857 | 1858 | 1859 | 1860 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -183,6 +183,21 @@ after 120 months: trains 51 to 140, the middle 110, the mean 104.2; companies 4 
 
 **The look for industry**, from the same ten saves: the mark of the last look (`+0xd29`) of each of the four is 1 November, 00:00, of the year just over, **40 of 40**. Rule E of 1.05 ([rival-industry-played-v1.md](rival-industry-played-v1.md)) has no exception there, as far as saves a year apart can show it. *Saginaw Western*
 alone has industry in its books: $320,000 from 1853, $500,000 from 1857, $770,000 from 1858, $1,060,000 from 1859.
+
+### Not played yet
+
+2026-12-25. `k1`, `g2`, `g3` and the start of *Third Republic* are declared below and **have not been played**. A tool for them, `tools/oracle/play_on.py`, was made from the scripts that played `g1` and `h1` ([rival-orders-v1.md](rival-orders-v1.md)); **in this form it has not run a game yet.** The staged copy's `Saved Games` has to be empty.
+
+```sh
+python3 tools/oracle/play_on.py vanilla-105 k1 --save G1/month-24.gms --from 24 --to 48
+python3 tools/oracle/play_on.py vanilla-105 g2 --map "$RT3_HOME/maps/Germantown.gmp" --from 0 --to 12       # and g3
+python3 tools/oracle/play_on.py vanilla-105 third --map "$RT3_HOME/maps/Third Republic.gmp" --from 0 --to 1   # its start.gms alone is asked for
+python3 tools/rivals-count.py GAMES/g1 GAMES/g2 GAMES/g3        # each a folder of start.gms and month-1.gms to month-12.gms
+python3 tools/rivals-count.py --years GAMES/g1 --check docs/evidence/rivals-germantown-years-105-v1.json
+python3 tools/rival-trains.py 105 GAMES/k1                      # the test of rule A in 1.05
+```
+
+*Third Republic* is saved here after a company was begun, the five maps of the table before. Its chairmen are seated before either.
 
 ### Declared before the second pass, `k1`
 

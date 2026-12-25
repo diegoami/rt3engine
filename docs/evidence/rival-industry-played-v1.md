@@ -3,6 +3,32 @@
 For [#455](https://github.com/diegoami/rt3engine/issues/455): the second of the runs that [rules-106-v1.md](rules-106-v1.md) asks for, on its rule
 **E**: in 1.05 a rival buys industry in November and December, 168 days after the last time at the earliest, in 1.06 in any month and without a wait.
 
+## Result
+
+2026-12-25. Four runs, none failed or made again, both installations unchanged after each. Figures: [rival-industry-played-105-106-v1.json](rival-industry-played-105-106-v1.json). **Rule E holds in all four, for both companies.**
+
+| | 1.05, `105-1` and `105-2` | 1.06, `106-1` and `106-2` |
+|---|---|---|
+| Last look for an industry | **1 November, 00:00, once**; none before, none after | **at every month's turn**, 1 February to 1 December: 11 of 11 |
+| Industry in the books before November | 0 in every save | from 1 February on |
+| Bought in the year, *Atlantic & Southern* | $450,000 and $675,000, both at the turn of 1 November | $2,257,500 and $2,325,000, at five or six turns |
+| *Roanoke Railroad* | $562,500 and $450,000, the same turn | $2,175,000 and $2,137,500, at five turns |
+
+Beside it, from saves made for something else: in ten years of *Germantown* in 1.05 the mark of all four rivals is 1 November of the year just over in every yearly save, 40 of 40 ([rivals-observed-v1.md](rivals-observed-v1.md)).
+
+- **Tested cleanly:** when each program looks, in both pairs. The purchase in 1.05: by `105-2` alone, since the rule for it was mended after `105-1` was read ([below](#changed-after-105-1-and-106-1-were-read-before-105-2-and-106-2-were)).
+- **Not tested:** what is bought. The save of the month before each turn is kept for whoever reckons it by [rival-industry-v1.md](rival-industry-v1.md). Nor the bars of $300,000 and two stations: both companies had far more money than such companies have, given to them.
+- The clock went on without a company of the player, and no window stood in its way.
+
+## Do it again
+
+```sh
+python3 tools/rival-industry.py author EAST-COAST-START.gms industry.gms
+python3 tools/rival-industry.py stage > industry.txt
+python3 tools/oracle/play_stage.py vanilla-105 industry.gms industry.txt 105-1        # community-106-full for 106-1
+python3 tools/rival-industry.py read RUNS/105-1 RUNS/105-2 RUNS/106-1 RUNS/106-2 --check docs/evidence/rival-industry-played-105-106-v1.json
+```
+
 ## Declared before the runs
 
 **The save.** A new game of *East Coast, USA* in 1.05, version 9701, January 1830, saved after the briefing with no company begun by the player. The map starts with two other companies, *Atlantic & Southern* and *Roanoke Railroad*, with eight

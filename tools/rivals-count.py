@@ -2,9 +2,12 @@
 """The other companies and chairmen of the original, month by month (#494, #431).
 
     python3 tools/rivals-count.py RUN... [--check FILE | --out FILE]
+    python3 tools/rivals-count.py --years RUN... [--check FILE | --out FILE]
 
 A RUN is a folder with `start.gms`, `month-1.gms`, `month-2.gms` and so on, a month
-apart. The player gave no order and has no train, so every train is another's.
+apart; with `--years` its `month-12.gms`, `month-24.gms` and so on are read, and for each
+other company its cash, its industry and the minute of its last look for one (`+0xd29`).
+The player gave no order and has no train, so every train is another's.
 
 What is counted, and what a chairman's search is taken for, was declared before the
 new games were played (docs/evidence/rivals-observed-v1.md).
@@ -14,6 +17,7 @@ import json
 import re
 import struct
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -31,6 +35,31 @@ YEAR = 336
 
 class Unfit(Exception):
     """The runs do not hold what is counted here."""
+
+
+LOOKED = 0xd29
+
+
+def year(state, data, held):
+    """What a save at a year's beginning says of the others' companies."""
+    fields, records = state["fields"], save_state.tail(data, held["companies"], save_state.COMPANY)
+    own = {fields[f"players[{n}].company"] for n, record in enumerate(save_state.tail(data, held["players"], save_state.PLAYER)) if struct.unpack_from("<i", record, PERSON)[0]}
+    companies = []
+    for record in records:
+        one, looked = save_state.company(record), struct.unpack_from("<I", record, LOOKED)[0]
+        if one["active"] and one["id"] not in own:
+            companies.append({"id": one["id"], "cash": round(one["cash"]), "industry": round(one["industry_buildings"]), "looked": save_state.date_of(looked) if looked else None})
+    return {"date": save_state.date_of(fields["minutes"]), **{name: fields[f"count.{name}"] for name in ("trains", "stations", "track", "buildings")}, "companies": companies}
+
+
+def years(folder):
+    """A game's saves at each year's beginning."""
+    months = sorted(int(found[1]) for path in folder.glob("month-*.gms") if (found := re.fullmatch(r"month-(\d+)\.gms", path.name)) and int(found[1]) % 12 == 0)
+    if not months or months != list(range(12, 12 * len(months) + 1, 12)):
+        raise Unfit(f"{folder.name}: a year is missing")
+    paths = [folder / f"month-{month}.gms" for month in months]
+    with ThreadPoolExecutor(4) as pool:
+        return list(pool.map(lambda path: year(save_state.read(path), path.read_bytes(), save_state.inspect(path)), paths))
 
 
 def level(data, name):
@@ -104,13 +133,14 @@ def read(folder):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("runs", type=Path, nargs="+")
+    ap.add_argument("--years", action="store_true")
     ap.add_argument("--check", type=Path)
     ap.add_argument("--out", type=Path)
     args = ap.parse_args(argv)
     try:
         # A run's saves lie in a folder of its name, or as replay_save.py leaves them.
         name = lambda folder: folder.parent.parent.name if folder.name == "saves" else folder.name
-        found = told({name(folder): read(folder) for folder in args.runs})
+        found = {"schema": SCHEMA, "runs": {name(folder): years(folder) for folder in args.runs}} if args.years else told({name(folder): read(folder) for folder in args.runs})
         if len(found["runs"]) != len(args.runs):
             raise Unfit("two runs of one name")
     except (Unfit, save_state.Unreadable, OSError, KeyError, struct.error) as exc:
