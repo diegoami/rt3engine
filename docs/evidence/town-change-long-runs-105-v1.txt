@@ -1,0 +1,914 @@
+# The output, unchanged, of Track A's crates/engine/examples/town_change_against_saves.rs at commit
+# 0cece039133c323f704e273d4dacacb90c2a253d, run by Track C on 2026-12-25 from a clone of its own (#494).
+# Read with docs/evidence/town-change-observed-v1.md. The saves are private; their SHA-256 are at the end.
+
+######## --engine, the seven quiet years: r1 to r5, slow1, slow2
+
+== r1/vanilla-105/saves: 12 months found, start.gms bf8fcaad560191e55a8efc8e7a29d378676e08b76c215fa79f99e8b367b48c18
+went 0 (0.34 by the rules), came 0 (1.01 at the most)
+went 0 (0.34 by the rules), came 1 (1.01 at the most)
+  + House in Edinburgh (size 1, region false)
+went 1 (0.34 by the rules), came 1 (1.01 at the most)
+  - House of Birmingham (size 1, built 1826)
+  + Commercial in Middlesbrough (size 2, region false)
+went 1 (0.34 by the rules), came 1 (1.02 at the most)
+  - FarmSheep of Scotland (size 1, built 1826)
+  + House in Leeds (size 1, region false)
+went 0 (0.34 by the rules), came 0 (1.03 at the most)
+went 0 (0.34 by the rules), came 0 (1.03 at the most)
+went 0 (0.34 by the rules), came 0 (1.03 at the most)
+went 0 (0.34 by the rules), came 3 (1.03 at the most)
+  + Tool And Die in Ipswich (size 1, region false)
+  + House in Birmingham (size 1, region false)
+  + House in Thurso (size 1, region false)
+went 1 (0.35 by the rules), came 0 (1.01 at the most)
+  - House of Aberdeen (size 1, built 1826)
+went 0 (0.34 by the rules), came 0 (1.03 at the most)
+went 0 (0.34 by the rules), came 2 (1.03 at the most)
+  + House in Dumfries (size 1, region false)
+  + House in Dundee (size 1, region false)
+  General England: 120 grown by 0.335 %
+  Iron: 138 grown by -2.366 %
+  Wales: 130 grown by -0.429 %
+  Scotland: 105 grown by -1.714 %
+  Ireland: 100 grown by 0.061 %
+  Region 05: 100 grown by -0.899 %
+  Exeter: 46.8 grown by -0.773 %
+  Bath: 45 grown by -0.180 %
+  Brighton: 29.369999 grown by 1.988 %
+  London: 150.8 grown by 2.414 %
+  Oxford: 26.750002 grown by 2.635 %
+  Ipswich: 34.8 grown by -2.664 %
+  Cambridge: 41.579998 grown by -0.728 %
+  Cardiff: 33.95 grown by -1.317 %
+  Northampton: 28 grown by -0.611 %
+  Birmingham: 121 grown by -1.878 %
+  Dublin: 80.1 grown by 4.250 %
+  Belfast: 81.9 grown by -4.279 %
+  Manchester: 89 grown by 2.950 %
+  Preston: 32.2 grown by -1.287 %
+  Leeds: 58.850002 grown by -0.907 %
+  Middlesbrough: 85 grown by -4.386 %
+  Carlisle: 30.8 grown by -1.263 %
+  Newcastle upon Tyne: 36.4 grown by -1.359 %
+  Ayr: 54.000004 grown by -3.322 %
+  Glasgow: 35.55 grown by 1.834 %
+  Edinburgh: 95.7 grown by -4.753 %
+  Dundee: 73.5 grown by -3.991 %
+  Aberdeen: 38.399998 grown by -0.701 %
+  Wexford: 57.199997 grown by -3.432 %
+  Fort William: 27.5 grown by -0.607 %
+  Liverpool: 62.999996 grown by -3.631 %
+  Guildford: 33.3 grown by 2.734 %
+  Portsmouth: 82.65 grown by -4.305 %
+  Newton: 36.86 grown by 1.202 %
+went 1 (0.35 by the rules), came 0 (1.02 at the most)
+  - FarmCattle of General England (size 1, built 1826)
+12 months: went and came, by class [[2, 1], [0, 1], [2, 6]]
+== r2/vanilla-105/saves: 12 months found, start.gms e07cb7660d0ba0d9419e6a13e9d3d423b13f0bd2646edb139691cead2fcee513
+went 3 (0.34 by the rules), came 5 (1.01 at the most)
+  - House of General England (size 1, built 1826)
+  - Iron Mine of Ireland (size 1, built 1826)
+  - House of Kingston upon Hull (size 1, built 1826)
+  + FarmSheep in Scotland (size 1, region true)
+  + House in Exeter (size 1, region false)
+  + Brewery in Liverpool (size 1, region false)
+  + Port02 in Cardiff (size 1, region false)
+  + House in Guildford (size 1, region false)
+went 0 (0.34 by the rules), came 0 (1.02 at the most)
+went 0 (0.34 by the rules), came 1 (1.02 at the most)
+  + FarmGrain in General England (size 1, region true)
+went 1 (0.34 by the rules), came 0 (1.00 at the most)
+  - House of Edinburgh (size 1, built 1826)
+went 0 (0.34 by the rules), came 1 (1.01 at the most)
+  + House in Wexford (size 1, region false)
+went 1 (0.34 by the rules), came 0 (1.00 at the most)
+  - House of Portsmouth (size 1, built 1826)
+went 0 (0.34 by the rules), came 0 (1.01 at the most)
+went 0 (0.34 by the rules), came 1 (1.01 at the most)
+  + Iron Mine in General England (size 1, region true)
+went 0 (0.34 by the rules), came 2 (1.00 at the most)
+  + House in General England (size 1, region true)
+  + Tool And Die in Norwich (size 1, region false)
+went 0 (0.34 by the rules), came 1 (0.99 at the most)
+  + Commercial in Belfast (size 2, region false)
+went 0 (0.35 by the rules), came 0 (0.98 at the most)
+  General England: 120 grown by 0.321 %
+  Iron: 138 grown by -2.402 %
+  Wales: 130 grown by -0.435 %
+  Scotland: 105 grown by -1.581 %
+  Ireland: 100 grown by 0.128 %
+  Region 05: 100 grown by -0.914 %
+  Exeter: 46.8 grown by -0.762 %
+  Bath: 45 grown by -0.165 %
+  Brighton: 29.369999 grown by 1.992 %
+  London: 150.8 grown by 2.429 %
+  Oxford: 26.750002 grown by 2.658 %
+  Norwich: 14.400001 grown by -0.982 %
+  Ipswich: 34.8 grown by -1.332 %
+  Cambridge: 41.579998 grown by -0.718 %
+  Cardiff: 33.95 grown by -2.634 %
+  Northampton: 28 grown by -0.603 %
+  Birmingham: 121 grown by -0.969 %
+  Dublin: 80.1 grown by 4.490 %
+  Belfast: 81.9 grown by -4.279 %
+  Manchester: 89 grown by 2.982 %
+  Preston: 32.2 grown by -1.287 %
+  Leeds: 58.850002 grown by -0.896 %
+  Middlesbrough: 85 grown by -4.386 %
+  Carlisle: 30.8 grown by -1.263 %
+  Newcastle upon Tyne: 36.4 grown by -1.359 %
+  Ayr: 54.000004 grown by -3.322 %
+  Glasgow: 35.55 grown by 1.855 %
+  Edinburgh: 95.7 grown by -4.753 %
+  Dundee: 73.5 grown by -3.991 %
+  Aberdeen: 38.399998 grown by -0.691 %
+  Wexford: 57.199997 grown by -3.432 %
+  Fort William: 27.5 grown by -0.598 %
+  Liverpool: 62.999996 grown by -3.631 %
+  Guildford: 33.3 grown by 2.759 %
+  Portsmouth: 82.65 grown by -4.305 %
+  Newton: 36.86 grown by 1.188 %
+went 0 (0.35 by the rules), came 1 (0.98 at the most)
+  + House in Belfast (size 1, region false)
+12 months: went and came, by class [[1, 6], [0, 1], [4, 5]]
+== r3/vanilla-105/saves: 12 months found, start.gms 2dadcd0f36fa8e73e030185d87ce759b24ff5daa142e2b4e99de843afabbae5c
+went 0 (0.34 by the rules), came 2 (1.01 at the most)
+  + Retail in Gloucester (size 1, region false)
+  + House in Guildford (size 1, region false)
+went 1 (0.34 by the rules), came 0 (1.00 at the most)
+  - House of Birmingham (size 1, built 1826)
+went 0 (0.34 by the rules), came 0 (1.02 at the most)
+went 0 (0.34 by the rules), came 0 (1.02 at the most)
+went 0 (0.34 by the rules), came 3 (1.02 at the most)
+  + House in Holyhead (size 1, region false)
+  + Church in Fort William (size 1, region false)
+  + House in Liverpool (size 1, region false)
+went 0 (0.34 by the rules), came 1 (1.00 at the most)
+  + Warehouse00 in Birmingham (size 1, region false)
+went 0 (0.34 by the rules), came 1 (1.00 at the most)
+  + House in Canterbury (size 1, region false)
+went 1 (0.34 by the rules), came 1 (0.99 at the most)
+  - House of Dublin (size 1, built 1826)
+  + Church in Dublin (size 1, region false)
+went 0 (0.34 by the rules), came 1 (1.00 at the most)
+  + House in Exeter (size 1, region false)
+went 0 (0.34 by the rules), came 1 (1.00 at the most)
+  + House in Fort William (size 1, region false)
+went 0 (0.34 by the rules), came 1 (0.99 at the most)
+  + House in Thurso (size 1, region false)
+  General England: 120 grown by 0.344 %
+  Iron: 138 grown by -2.355 %
+  Wales: 130 grown by -0.426 %
+  Scotland: 105 grown by -1.791 %
+  Ireland: 100 grown by 0.072 %
+  Region 05: 100 grown by -0.894 %
+  Exeter: 46.8 grown by -0.754 %
+  Bath: 45 grown by -0.160 %
+  Brighton: 29.369999 grown by 1.993 %
+  London: 150.8 grown by 2.449 %
+  Oxford: 26.750002 grown by 2.676 %
+  Ipswich: 34.8 grown by -1.332 %
+  Cambridge: 41.579998 grown by -0.711 %
+  Cardiff: 33.95 grown by -1.317 %
+  Northampton: 28 grown by -0.596 %
+  Birmingham: 121 grown by -1.221 %
+  Dublin: 80.1 grown by 4.092 %
+  Belfast: 81.9 grown by -4.279 %
+  Manchester: 89 grown by 3.012 %
+  Preston: 32.2 grown by -1.287 %
+  Leeds: 58.850002 grown by -0.914 %
+  Middlesbrough: 85 grown by -4.386 %
+  Carlisle: 30.8 grown by -1.263 %
+  Newcastle upon Tyne: 36.4 grown by -1.359 %
+  Ayr: 54.000004 grown by -3.322 %
+  Glasgow: 35.55 grown by 1.796 %
+  Edinburgh: 95.7 grown by -4.753 %
+  Dundee: 73.5 grown by -3.991 %
+  Aberdeen: 38.399998 grown by -0.684 %
+  Wexford: 57.199997 grown by -3.432 %
+  Fort William: 27.5 grown by -0.592 %
+  Liverpool: 62.999996 grown by -3.631 %
+  Guildford: 33.3 grown by 2.776 %
+  Portsmouth: 82.65 grown by -4.305 %
+  Newton: 36.86 grown by 1.176 %
+went 0 (0.34 by the rules), came 1 (0.99 at the most)
+  + House in London (size 4, region false)
+12 months: went and came, by class [[0, 1], [0, 3], [2, 8]]
+== r4/vanilla-105/saves: 12 months found, start.gms d65b15bb1042a46521d0571d5fb317da2e8badcfa3ce4ad8c980281e4d00ee38
+went 0 (0.34 by the rules), came 0 (1.01 at the most)
+went 1 (0.34 by the rules), came 2 (1.01 at the most)
+  - House of Belfast (size 1, built 1826)
+  + House in Manchester (size 1, region false)
+  + House in Cardiff (size 1, region false)
+went 0 (0.34 by the rules), came 0 (1.02 at the most)
+went 0 (0.34 by the rules), came 1 (1.02 at the most)
+  + House in Belfast (size 4, region false)
+went 0 (0.34 by the rules), came 1 (1.00 at the most)
+  + House in London (size 1, region false)
+went 1 (0.34 by the rules), came 2 (0.99 at the most)
+  - House of Guildford (size 1, built 1826)
+  + House in Iron (size 1, region true)
+  + House in Dorchester (size 1, region false)
+went 0 (0.35 by the rules), came 2 (1.00 at the most)
+  + Retail in Canterbury (size 1, region false)
+  + Retail in Dumfries (size 1, region false)
+went 0 (0.35 by the rules), came 0 (0.99 at the most)
+went 2 (0.35 by the rules), came 0 (0.99 at the most)
+  - Brewery of Birmingham (size 1, built 1826)
+  - House of Manchester (size 1, built 1826)
+went 0 (0.35 by the rules), came 0 (1.00 at the most)
+went 1 (0.35 by the rules), came 1 (1.00 at the most)
+  - House of Dundee (size 4, built 1826)
+  + House in Ipswich (size 1, region false)
+  General England: 120 grown by 0.344 %
+  Iron: 138 grown by -2.365 %
+  Wales: 130 grown by -0.423 %
+  Scotland: 105 grown by -1.803 %
+  Ireland: 100 grown by 0.076 %
+  Region 05: 100 grown by -0.894 %
+  Exeter: 46.8 grown by -0.767 %
+  Bath: 45 grown by -0.175 %
+  Brighton: 29.369999 grown by 2.007 %
+  London: 150.8 grown by 2.416 %
+  Oxford: 26.750002 grown by 2.645 %
+  Ipswich: 34.8 grown by -1.332 %
+  Cambridge: 41.579998 grown by -0.722 %
+  Cardiff: 33.95 grown by -1.317 %
+  Northampton: 28 grown by -0.606 %
+  Birmingham: 121 grown by -1.273 %
+  Dublin: 80.1 grown by 4.128 %
+  Belfast: 81.9 grown by -4.279 %
+  Manchester: 89 grown by 2.966 %
+  Preston: 32.2 grown by -1.287 %
+  Leeds: 58.850002 grown by -0.716 %
+  Middlesbrough: 85 grown by -4.386 %
+  Carlisle: 30.8 grown by -1.263 %
+  Newcastle upon Tyne: 36.4 grown by -1.359 %
+  Ayr: 54.000004 grown by -3.322 %
+  Glasgow: 35.55 grown by 1.941 %
+  Edinburgh: 95.7 grown by -4.753 %
+  Dundee: 73.5 grown by -3.991 %
+  Aberdeen: 38.399998 grown by -0.695 %
+  Wexford: 57.199997 grown by -3.432 %
+  Fort William: 27.5 grown by -0.602 %
+  Liverpool: 62.999996 grown by -3.631 %
+  Guildford: 33.3 grown by 2.751 %
+  Portsmouth: 82.65 grown by -4.305 %
+  Newton: 36.86 grown by 1.289 %
+went 0 (0.35 by the rules), came 1 (1.04 at the most)
+  + Church in Dublin (size 1, region false)
+12 months: went and came, by class [[1, 0], [0, 3], [4, 7]]
+== r5/vanilla-105/saves: 12 months found, start.gms 645dade13802a7736868b47bc036163036528daf2d36dac1c94fe91f165f991d
+went 0 (0.34 by the rules), came 0 (1.01 at the most)
+went 1 (0.34 by the rules), came 0 (1.01 at the most)
+  - House of Pembroke (size 1, built 1826)
+went 0 (0.34 by the rules), came 0 (1.02 at the most)
+went 1 (0.34 by the rules), came 3 (1.02 at the most)
+  - Iron Mine of Scotland (size 1, built 1826)
+  + Church in Gloucester (size 1, region false)
+  + Iron Mine in Iron (size 1, region true)
+  + House in Scarborough (size 1, region false)
+went 0 (0.34 by the rules), came 3 (1.02 at the most)
+  + Coal Mine in Scotland (size 1, region true)
+  + Retail in Dumfries (size 2, region false)
+  + House in Inverness (size 1, region false)
+went 0 (0.34 by the rules), came 2 (1.00 at the most)
+  + FarmDairy in General England (size 1, region true)
+  + Church in Glasgow (size 1, region false)
+went 1 (0.35 by the rules), came 0 (0.98 at the most)
+  - House of Portsmouth (size 1, built 1826)
+went 1 (0.35 by the rules), came 2 (0.99 at the most)
+  - House of Preston (size 1, built 1826)
+  + House in Preston (size 1, region false)
+  + Bakery in Dundalk (size 1, region false)
+went 0 (0.35 by the rules), came 1 (0.99 at the most)
+  + House in Scotland (size 1, region true)
+went 2 (0.35 by the rules), came 2 (0.98 at the most)
+  - House of Portsmouth (size 1, built 1826)
+  - Retail of Dumfries (size 2, built 1829)
+  + House in Pembroke (size 1, region false)
+  + Brewery in Holyhead (size 1, region false)
+went 0 (0.34 by the rules), came 0 (0.99 at the most)
+  General England: 120 grown by 0.324 %
+  Iron: 138 grown by -1.717 %
+  Wales: 130 grown by -0.451 %
+  Scotland: 105 grown by -1.488 %
+  Ireland: 100 grown by 0.045 %
+  Region 05: 100 grown by -0.907 %
+  Exeter: 46.8 grown by -0.774 %
+  Bath: 45 grown by -0.178 %
+  Brighton: 29.369999 grown by 1.977 %
+  London: 150.8 grown by 2.410 %
+  Oxford: 26.750002 grown by 2.630 %
+  Ipswich: 34.8 grown by -1.332 %
+  Cambridge: 41.579998 grown by -0.729 %
+  Cardiff: 33.95 grown by -1.317 %
+  Northampton: 28 grown by -0.612 %
+  Birmingham: 121 grown by -1.344 %
+  Holyhead: 22.6 grown by -1.123 %
+  Dublin: 80.1 grown by 4.193 %
+  Belfast: 81.9 grown by -4.279 %
+  Manchester: 89 grown by 2.954 %
+  Preston: 32.2 grown by -1.287 %
+  Leeds: 58.850002 grown by -0.918 %
+  Middlesbrough: 85 grown by -4.386 %
+  Carlisle: 30.8 grown by -1.263 %
+  Newcastle upon Tyne: 36.4 grown by -1.359 %
+  Ayr: 54.000004 grown by -3.322 %
+  Glasgow: 35.55 grown by 1.839 %
+  Edinburgh: 95.7 grown by -4.753 %
+  Dundee: 73.5 grown by -3.991 %
+  Aberdeen: 38.399998 grown by -0.702 %
+  Wexford: 57.199997 grown by -3.432 %
+  Dundalk: 16.5 grown by -0.513 %
+  Fort William: 27.5 grown by -0.608 %
+  Liverpool: 62.999996 grown by -3.631 %
+  Guildford: 33.3 grown by 2.732 %
+  Portsmouth: 82.65 grown by -4.305 %
+  Newton: 36.86 grown by 1.249 %
+went 0 (0.34 by the rules), came 0 (0.99 at the most)
+12 months: went and came, by class [[1, 5], [1, 3], [4, 5]]
+== slow1/vanilla-105/saves: 12 months found, start.gms 73ef3f404b1fc496c0ac670080668cbadf3aaa510f1b23f018b649e01848f591
+went 0 (0.34 by the rules), came 1 (1.01 at the most)
+  + Church in Dumfries (size 1, region false)
+went 0 (0.34 by the rules), came 1 (1.01 at the most)
+  + House in Plymouth (size 1, region false)
+went 1 (0.34 by the rules), came 1 (1.01 at the most)
+  - FarmCattle of General England (size 1, built 1826)
+  + House in Belfast (size 1, region false)
+went 0 (0.34 by the rules), came 1 (1.01 at the most)
+  + House in Scarborough (size 1, region false)
+went 0 (0.34 by the rules), came 1 (1.00 at the most)
+  + FarmDairy in Wales (size 1, region true)
+went 0 (0.34 by the rules), came 1 (1.00 at the most)
+  + House in Newton (size 1, region false)
+went 0 (0.34 by the rules), came 0 (0.99 at the most)
+went 0 (0.34 by the rules), came 1 (0.99 at the most)
+  + House in Bath (size 1, region false)
+went 0 (0.34 by the rules), came 2 (0.99 at the most)
+  + House in Brighton (size 1, region false)
+  + House in Dublin (size 1, region false)
+went 0 (0.34 by the rules), came 0 (0.98 at the most)
+went 1 (0.34 by the rules), came 1 (0.98 at the most)
+  - Commercial of Birmingham (size 2, built 1826)
+  + House in Exeter (size 1, region false)
+  General England: 120 grown by 0.336 %
+  Iron: 138 grown by -2.421 %
+  Wales: 130 grown by 0.011 %
+  Scotland: 105 grown by -1.860 %
+  Ireland: 100 grown by 0.011 %
+  Region 05: 100 grown by -0.926 %
+  Exeter: 46.8 grown by -0.792 %
+  Bath: 45 grown by -0.197 %
+  Brighton: 29.369999 grown by 1.949 %
+  London: 150.8 grown by 2.354 %
+  Oxford: 26.750002 grown by 2.591 %
+  Ipswich: 34.8 grown by -1.332 %
+  Cambridge: 41.579998 grown by -0.746 %
+  Cardiff: 33.95 grown by -1.317 %
+  Northampton: 28 grown by -0.626 %
+  Birmingham: 121 grown by -1.428 %
+  Dublin: 80.1 grown by 4.129 %
+  Belfast: 81.9 grown by -4.279 %
+  Manchester: 89 grown by 2.894 %
+  Preston: 32.2 grown by -1.287 %
+  Leeds: 58.850002 grown by -0.816 %
+  Middlesbrough: 85 grown by -4.386 %
+  Carlisle: 30.8 grown by -1.263 %
+  Newcastle upon Tyne: 36.4 grown by -1.359 %
+  Ayr: 54.000004 grown by -3.322 %
+  Glasgow: 35.55 grown by 1.862 %
+  Edinburgh: 95.7 grown by -4.753 %
+  Dundee: 73.5 grown by -3.991 %
+  Aberdeen: 38.399998 grown by -0.718 %
+  Wexford: 57.199997 grown by -3.432 %
+  Fort William: 27.5 grown by -0.622 %
+  Liverpool: 62.999996 grown by -3.631 %
+  Guildford: 33.3 grown by 2.697 %
+  Portsmouth: 82.65 grown by -4.305 %
+  Newton: 36.86 grown by 1.241 %
+went 0 (0.34 by the rules), came 2 (1.00 at the most)
+  + House in Preston (size 1, region false)
+  + House in Aberdeen (size 1, region false)
+12 months: went and came, by class [[1, 1], [1, 1], [0, 10]]
+== slow2/vanilla-105/saves: 12 months found, start.gms 4c7567d564e9a4b39dbed8de72625e08c563f8674fce020255c25c599407272e
+went 0 (0.34 by the rules), came 1 (1.01 at the most)
+  + FarmDairy in Dumfries (size 1, region false)
+went 0 (0.34 by the rules), came 0 (1.01 at the most)
+went 0 (0.34 by the rules), came 1 (1.01 at the most)
+  + Brewery in Truro (size 1, region false)
+went 0 (0.34 by the rules), came 2 (1.01 at the most)
+  + Iron Mine in General England (size 1, region true)
+  + House in Region 05 (size 1, region true)
+went 0 (0.34 by the rules), came 2 (0.99 at the most)
+  + House in Nottingham (size 1, region false)
+  + Retail in Middlesbrough (size 2, region false)
+went 0 (0.34 by the rules), came 0 (0.98 at the most)
+went 0 (0.34 by the rules), came 1 (0.98 at the most)
+  + House in Manchester (size 1, region false)
+went 0 (0.35 by the rules), came 0 (0.97 at the most)
+went 0 (0.35 by the rules), came 1 (0.97 at the most)
+  + Brewery in Manchester (size 1, region false)
+went 1 (0.35 by the rules), came 0 (0.97 at the most)
+  - House of Edinburgh (size 1, built 1826)
+went 1 (0.35 by the rules), came 0 (0.98 at the most)
+  - Church of Birmingham (size 1, built 1826)
+  General England: 120 grown by 0.341 %
+  Iron: 138 grown by -2.352 %
+  Wales: 130 grown by -0.418 %
+  Scotland: 105 grown by -1.800 %
+  Ireland: 100 grown by 0.074 %
+  Region 05: 100 grown by -0.892 %
+  Truro: 10.950001 grown by -0.923 %
+  Exeter: 46.8 grown by -0.768 %
+  Bath: 45 grown by -0.176 %
+  Brighton: 29.369999 grown by 2.002 %
+  London: 150.8 grown by 2.416 %
+  Oxford: 26.750002 grown by 2.643 %
+  Ipswich: 34.8 grown by -1.332 %
+  Cambridge: 41.579998 grown by -0.723 %
+  Cardiff: 33.95 grown by -1.317 %
+  Northampton: 28 grown by -0.607 %
+  Birmingham: 121 grown by -1.910 %
+  Dublin: 80.1 grown by 4.205 %
+  Belfast: 81.9 grown by -4.279 %
+  Manchester: 89 grown by 2.565 %
+  Preston: 32.2 grown by -1.287 %
+  Leeds: 58.850002 grown by -0.758 %
+  Middlesbrough: 85 grown by -4.386 %
+  Carlisle: 30.8 grown by -1.263 %
+  Dumfries: 25 grown by 2.734 %
+  Newcastle upon Tyne: 36.4 grown by -1.359 %
+  Ayr: 54.000004 grown by -3.197 %
+  Glasgow: 35.55 grown by 1.411 %
+  Edinburgh: 95.7 grown by -4.753 %
+  Dundee: 73.5 grown by -3.991 %
+  Aberdeen: 38.399998 grown by -0.696 %
+  Wexford: 57.199997 grown by -3.432 %
+  Fort William: 27.5 grown by -0.603 %
+  Liverpool: 62.999996 grown by -3.631 %
+  Guildford: 33.3 grown by 2.749 %
+  Portsmouth: 82.65 grown by -4.305 %
+  Newton: 36.86 grown by 1.285 %
+went 0 (0.35 by the rules), came 0 (0.98 at the most)
+12 months: went and came, by class [[0, 4], [1, 1], [1, 3]]
+== all, against the rules
+Industry: went 6, the rules give 5.98 (as many or more 0.5506, or fewer 0.6100); came 18, at the most 25.52 (as many or more 0.9505, or fewer 0.0767)
+Municipal: went 3, the rules give 2.61 (as many or more 0.4844, or fewer 0.7336); came 13, at the most 16.47 (as many or more 0.8364, or fewer 0.2377)
+House: went 17, the rules give 20.10 (as many or more 0.7854, or fewer 0.2894); came 44, at the most 42.27 (as many or more 0.4155, or fewer 0.6424)
+== all, against 400 games of the engine from r1/vanilla-105/saves/start.gms bf8fcaad560191e55a8efc8e7a29d378676e08b76c215fa79f99e8b367b48c18
+Industry went 6, the engine 6.3, from 1 to 14
+Industry came 18, the engine 26.8, from 15 to 41
+Municipal went 3, the engine 2.9, from 0 to 9
+Municipal came 13, the engine 16.3, from 7 to 27
+House went 17, the engine 20.2, from 9 to 33
+House came 44, the engine 43.4, from 27 to 61
+came: tried 75 times, refuted 0 times
+clear: tried 75 times, refuted 0 times
+density: tried 84 times, refuted 0 times
+record: tried 75 times, refuted 0 times
+size: tried 5712 times, refuted 0 times
+went: tried 26 times, refuted 0 times
+refuted: []
+
+######## --engine, the two at speed 1 by themselves
+
+== slow1/vanilla-105/saves: 12 months found, start.gms 73ef3f404b1fc496c0ac670080668cbadf3aaa510f1b23f018b649e01848f591
+went 0 (0.34 by the rules), came 1 (1.01 at the most)
+  + Church in Dumfries (size 1, region false)
+went 0 (0.34 by the rules), came 1 (1.01 at the most)
+  + House in Plymouth (size 1, region false)
+went 1 (0.34 by the rules), came 1 (1.01 at the most)
+  - FarmCattle of General England (size 1, built 1826)
+  + House in Belfast (size 1, region false)
+went 0 (0.34 by the rules), came 1 (1.01 at the most)
+  + House in Scarborough (size 1, region false)
+went 0 (0.34 by the rules), came 1 (1.00 at the most)
+  + FarmDairy in Wales (size 1, region true)
+went 0 (0.34 by the rules), came 1 (1.00 at the most)
+  + House in Newton (size 1, region false)
+went 0 (0.34 by the rules), came 0 (0.99 at the most)
+went 0 (0.34 by the rules), came 1 (0.99 at the most)
+  + House in Bath (size 1, region false)
+went 0 (0.34 by the rules), came 2 (0.99 at the most)
+  + House in Brighton (size 1, region false)
+  + House in Dublin (size 1, region false)
+went 0 (0.34 by the rules), came 0 (0.98 at the most)
+went 1 (0.34 by the rules), came 1 (0.98 at the most)
+  - Commercial of Birmingham (size 2, built 1826)
+  + House in Exeter (size 1, region false)
+  General England: 120 grown by 0.336 %
+  Iron: 138 grown by -2.421 %
+  Wales: 130 grown by 0.011 %
+  Scotland: 105 grown by -1.860 %
+  Ireland: 100 grown by 0.011 %
+  Region 05: 100 grown by -0.926 %
+  Exeter: 46.8 grown by -0.792 %
+  Bath: 45 grown by -0.197 %
+  Brighton: 29.369999 grown by 1.949 %
+  London: 150.8 grown by 2.354 %
+  Oxford: 26.750002 grown by 2.591 %
+  Ipswich: 34.8 grown by -1.332 %
+  Cambridge: 41.579998 grown by -0.746 %
+  Cardiff: 33.95 grown by -1.317 %
+  Northampton: 28 grown by -0.626 %
+  Birmingham: 121 grown by -1.428 %
+  Dublin: 80.1 grown by 4.129 %
+  Belfast: 81.9 grown by -4.279 %
+  Manchester: 89 grown by 2.894 %
+  Preston: 32.2 grown by -1.287 %
+  Leeds: 58.850002 grown by -0.816 %
+  Middlesbrough: 85 grown by -4.386 %
+  Carlisle: 30.8 grown by -1.263 %
+  Newcastle upon Tyne: 36.4 grown by -1.359 %
+  Ayr: 54.000004 grown by -3.322 %
+  Glasgow: 35.55 grown by 1.862 %
+  Edinburgh: 95.7 grown by -4.753 %
+  Dundee: 73.5 grown by -3.991 %
+  Aberdeen: 38.399998 grown by -0.718 %
+  Wexford: 57.199997 grown by -3.432 %
+  Fort William: 27.5 grown by -0.622 %
+  Liverpool: 62.999996 grown by -3.631 %
+  Guildford: 33.3 grown by 2.697 %
+  Portsmouth: 82.65 grown by -4.305 %
+  Newton: 36.86 grown by 1.241 %
+went 0 (0.34 by the rules), came 2 (1.00 at the most)
+  + House in Preston (size 1, region false)
+  + House in Aberdeen (size 1, region false)
+12 months: went and came, by class [[1, 1], [1, 1], [0, 10]]
+== slow2/vanilla-105/saves: 12 months found, start.gms 4c7567d564e9a4b39dbed8de72625e08c563f8674fce020255c25c599407272e
+went 0 (0.34 by the rules), came 1 (1.01 at the most)
+  + FarmDairy in Dumfries (size 1, region false)
+went 0 (0.34 by the rules), came 0 (1.01 at the most)
+went 0 (0.34 by the rules), came 1 (1.01 at the most)
+  + Brewery in Truro (size 1, region false)
+went 0 (0.34 by the rules), came 2 (1.01 at the most)
+  + Iron Mine in General England (size 1, region true)
+  + House in Region 05 (size 1, region true)
+went 0 (0.34 by the rules), came 2 (0.99 at the most)
+  + House in Nottingham (size 1, region false)
+  + Retail in Middlesbrough (size 2, region false)
+went 0 (0.34 by the rules), came 0 (0.98 at the most)
+went 0 (0.34 by the rules), came 1 (0.98 at the most)
+  + House in Manchester (size 1, region false)
+went 0 (0.35 by the rules), came 0 (0.97 at the most)
+went 0 (0.35 by the rules), came 1 (0.97 at the most)
+  + Brewery in Manchester (size 1, region false)
+went 1 (0.35 by the rules), came 0 (0.97 at the most)
+  - House of Edinburgh (size 1, built 1826)
+went 1 (0.35 by the rules), came 0 (0.98 at the most)
+  - Church of Birmingham (size 1, built 1826)
+  General England: 120 grown by 0.341 %
+  Iron: 138 grown by -2.352 %
+  Wales: 130 grown by -0.418 %
+  Scotland: 105 grown by -1.800 %
+  Ireland: 100 grown by 0.074 %
+  Region 05: 100 grown by -0.892 %
+  Truro: 10.950001 grown by -0.923 %
+  Exeter: 46.8 grown by -0.768 %
+  Bath: 45 grown by -0.176 %
+  Brighton: 29.369999 grown by 2.002 %
+  London: 150.8 grown by 2.416 %
+  Oxford: 26.750002 grown by 2.643 %
+  Ipswich: 34.8 grown by -1.332 %
+  Cambridge: 41.579998 grown by -0.723 %
+  Cardiff: 33.95 grown by -1.317 %
+  Northampton: 28 grown by -0.607 %
+  Birmingham: 121 grown by -1.910 %
+  Dublin: 80.1 grown by 4.205 %
+  Belfast: 81.9 grown by -4.279 %
+  Manchester: 89 grown by 2.565 %
+  Preston: 32.2 grown by -1.287 %
+  Leeds: 58.850002 grown by -0.758 %
+  Middlesbrough: 85 grown by -4.386 %
+  Carlisle: 30.8 grown by -1.263 %
+  Dumfries: 25 grown by 2.734 %
+  Newcastle upon Tyne: 36.4 grown by -1.359 %
+  Ayr: 54.000004 grown by -3.197 %
+  Glasgow: 35.55 grown by 1.411 %
+  Edinburgh: 95.7 grown by -4.753 %
+  Dundee: 73.5 grown by -3.991 %
+  Aberdeen: 38.399998 grown by -0.696 %
+  Wexford: 57.199997 grown by -3.432 %
+  Fort William: 27.5 grown by -0.603 %
+  Liverpool: 62.999996 grown by -3.631 %
+  Guildford: 33.3 grown by 2.749 %
+  Portsmouth: 82.65 grown by -4.305 %
+  Newton: 36.86 grown by 1.285 %
+went 0 (0.35 by the rules), came 0 (0.98 at the most)
+12 months: went and came, by class [[0, 4], [1, 1], [1, 3]]
+== all, against the rules
+Industry: went 1, the rules give 1.71 (as many or more 0.8190, or fewer 0.4903); came 5, at the most 7.25 (as many or more 0.8483, or fewer 0.2704)
+Municipal: went 2, the rules give 0.74 (as many or more 0.1689, or fewer 0.9612); came 2, at the most 4.74 (as many or more 0.9497, or fewer 0.1486)
+House: went 1, the rules give 5.75 (as many or more 0.9968, or fewer 0.0215); came 13, at the most 11.84 (as many or more 0.4056, or fewer 0.6984)
+== all, against 400 games of the engine from slow1/vanilla-105/saves/start.gms 73ef3f404b1fc496c0ac670080668cbadf3aaa510f1b23f018b649e01848f591
+Industry went 1, the engine 1.8, from 0 to 6
+Industry came 5, the engine 7.7, from 2 to 16
+Municipal went 2, the engine 0.8, from 0 to 4
+Municipal came 2, the engine 4.6, from 0 to 10
+House went 1, the engine 5.8, from 1 to 13
+House came 13, the engine 12.4, from 5 to 22
+came: tried 20 times, refuted 0 times
+clear: tried 20 times, refuted 0 times
+density: tried 24 times, refuted 0 times
+record: tried 20 times, refuted 0 times
+size: tried 1632 times, refuted 0 times
+went: tried 4 times, refuted 0 times
+refuted: []
+
+######## without --engine, the month after the year's turn: r1a, r2a
+
+== r1a/vanilla-105/saves: 1 months found, start.gms 46f58a0185397fd28971afcc2fa76d85149b4d74d32cd50edfb085f612819422
+went 0 (0.35 by the rules), came 3 (1.07 at the most)
+  + Coal Mine in Scotland (size 1, region true)
+  + House in Scotland (size 1, region true)
+  + House in Ayr (size 1, region false)
+1 months: went and came, by class [[0, 1], [0, 0], [0, 2]]
+== r2a/vanilla-105/saves: 1 months found, start.gms 881b24dbd9c487d4b6500e4eeee637bb6fb98c71503ab1e2c5030937683be631
+went 0 (0.35 by the rules), came 2 (1.02 at the most)
+  + House in London (size 1, region false)
+  + Brewery in Scarborough (size 1, region false)
+1 months: went and came, by class [[0, 1], [0, 0], [0, 1]]
+== all, against the rules
+Industry: went 0, the rules give 0.15 (as many or more 1.0000, or fewer 0.8637); came 2, at the most 0.63 (as many or more 0.1315, or fewer 0.9739)
+Municipal: went 0, the rules give 0.06 (as many or more 1.0000, or fewer 0.9372); came 0, at the most 0.39 (as many or more 1.0000, or fewer 0.6751)
+House: went 0, the rules give 0.48 (as many or more 1.0000, or fewer 0.6172); came 3, at the most 1.07 (as many or more 0.0933, or fewer 0.9765)
+came: tried 5 times, refuted 0 times
+clear: tried 5 times, refuted 0 times
+density: tried 2 times, refuted 0 times
+record: tried 5 times, refuted 0 times
+size: tried 136 times, refuted 0 times
+went: tried 0 times, refuted 0 times
+refuted: []
+
+######## without --engine, RT3_TRACK_SAVE for thirteen months: t1, t2
+
+== t1/vanilla-105/saves: 13 months found, start.gms 310b4a818751236ac3c681b4fd5642153cdc1956c745d73ba2f6b620a41e526f
+went 0 (0.36 by the rules), came 0 (1.00 at the most)
+went 0 (0.36 by the rules), came 2 (1.00 at the most)
+  + House in Aberdeen (size 1, region false)
+  + House in Newton (size 1, region false)
+went 0 (0.37 by the rules), came 1 (0.99 at the most)
+  + House in Birmingham (size 1, region false)
+went 0 (0.37 by the rules), came 0 (0.99 at the most)
+went 0 (0.37 by the rules), came 1 (0.99 at the most)
+  + Retail in Leeds (size 1, region false)
+went 0 (0.37 by the rules), came 0 (0.98 at the most)
+went 2 (0.37 by the rules), came 3 (0.98 at the most)
+  - House of Belfast (size 1, built 1826)
+  - House of Newcastle upon Tyne (size 1, built 1826)
+  + Brewery in Newton (size 1, region false)
+  + Retail in Brighton (size 1, region false)
+  + Bakery in Cambridge (size 1, region false)
+went 0 (0.37 by the rules), came 3 (0.98 at the most)
+  + FarmSheep in General England (size 1, region true)
+  + House in Bath (size 1, region false)
+  + House in Dundee (size 4, region false)
+went 0 (0.40 by the rules), came 0 (0.96 at the most)
+went 0 (0.40 by the rules), came 0 (0.96 at the most)
+  General England: 120 grown by 0.205 %
+  Iron: 138 grown by -1.041 %
+  Wales: 130 grown by 0.435 %
+  Scotland: 105 grown by -1.028 %
+  Ireland: 100 grown by 0.017 %
+  Region 05: 100 grown by 0.012 %
+  Plymouth: 37.8 grown by -0.235 %
+  Exeter: 70.2 grown by 4.641 %
+  Bath: 40 grown by 4.900 %
+  Brighton: 34.65 grown by -0.226 %
+  London: 118.3 grown by 1.771 %
+  Ipswich: 36 grown by -1.352 %
+  Cambridge: 30.69 grown by -2.523 %
+  Cardiff: 26.6 grown by -0.202 %
+  Gloucester: 35.1 grown by 3.776 %
+  Birmingham: 84 grown by -4.351 %
+  Dublin: 102.6 grown by 2.177 %
+  Belfast: 91.8 grown by -4.619 %
+  Manchester: 118 grown by -4.900 %
+  Leeds: 62.7 grown by -1.922 %
+  Kingston upon Hull: 54.45 grown by -0.283 %
+  Middlesbrough: 91 grown by -4.591 %
+  Carlisle: 37.45 grown by -1.377 %
+  Newcastle upon Tyne: 46.8 grown by -0.261 %
+  Ayr: 40 grown by -1.421 %
+  Glasgow: 49.05 grown by -1.576 %
+  Edinburgh: 127.6 grown by 0.108 %
+  Dundee: 68.25 grown by -3.811 %
+  Aberdeen: 29.7 grown by -0.211 %
+  Inverness: 43.75 grown by 2.886 %
+  Wexford: 43.45 grown by -1.480 %
+  Liverpool: 78 grown by 3.552 %
+  Portsmouth: 78.85 grown by -0.262 %
+  Newton: 41.42 grown by -2.891 %
+went 0 (0.40 by the rules), came 0 (0.96 at the most)
+went 1 (0.41 by the rules), came 0 (1.01 at the most)
+  - House of Portsmouth (size 1, built 1826)
+went 0 (0.40 by the rules), came 2 (1.01 at the most)
+  + House in Glasgow (size 1, region false)
+  + House in Edinburgh (size 1, region false)
+13 months: went and came, by class [[0, 3], [0, 2], [3, 7]]
+== t2/vanilla-105/saves: 13 months found, start.gms 57ca4ce2492ec7b88950f32342ef4e78e9408e4ec848df0461b612e3fc923474
+went 1 (0.36 by the rules), came 1 (1.00 at the most)
+  - House of Liverpool (size 4, built 1826)
+  + Bakery in Thurso (size 1, region false)
+went 0 (0.36 by the rules), came 0 (1.04 at the most)
+went 0 (0.36 by the rules), came 0 (1.04 at the most)
+went 0 (0.36 by the rules), came 0 (1.04 at the most)
+went 0 (0.36 by the rules), came 1 (1.04 at the most)
+  + House in General England (size 1, region true)
+went 0 (0.36 by the rules), came 1 (1.03 at the most)
+  + House in London (size 4, region false)
+went 0 (0.40 by the rules), came 0 (1.03 at the most)
+went 0 (0.40 by the rules), came 1 (1.03 at the most)
+  + FarmCattle in General England (size 1, region true)
+went 0 (0.40 by the rules), came 3 (1.02 at the most)
+  + FarmCattle in Ireland (size 1, region true)
+  + House in Glasgow (size 1, region false)
+  + House in Inverness (size 1, region false)
+went 1 (0.40 by the rules), came 1 (1.01 at the most)
+  - House of Edinburgh (size 4, built 1826)
+  + FarmSheep in Scotland (size 1, region true)
+  General England: 120 grown by 0.211 %
+  Iron: 138 grown by -1.054 %
+  Wales: 130 grown by 0.444 %
+  Scotland: 105 grown by -1.026 %
+  Ireland: 100 grown by -0.034 %
+  Region 05: 100 grown by 0.017 %
+  Plymouth: 37.8 grown by -0.288 %
+  Exeter: 70.2 grown by 4.453 %
+  Bath: 40 grown by 4.900 %
+  Brighton: 34.65 grown by -0.277 %
+  London: 118.3 grown by 1.596 %
+  Ipswich: 36 grown by -1.352 %
+  Cambridge: 30.69 grown by -1.261 %
+  Cardiff: 26.6 grown by -0.248 %
+  Gloucester: 35.1 grown by 3.595 %
+  Birmingham: 84 grown by -4.351 %
+  Dublin: 102.6 grown by 1.988 %
+  Belfast: 91.8 grown by -4.619 %
+  Manchester: 118 grown by -4.900 %
+  Leeds: 62.7 grown by -1.911 %
+  Kingston upon Hull: 54.45 grown by -0.348 %
+  Middlesbrough: 91 grown by -4.591 %
+  Carlisle: 37.45 grown by -1.377 %
+  Newcastle upon Tyne: 46.8 grown by -0.320 %
+  Ayr: 40 grown by -1.421 %
+  Glasgow: 49.05 grown by -1.576 %
+  Edinburgh: 127.6 grown by -0.081 %
+  Dundee: 68.25 grown by -3.811 %
+  Aberdeen: 29.7 grown by -0.259 %
+  Inverness: 43.75 grown by 2.754 %
+  Thurso: 9.6 grown by -0.187 %
+  Wexford: 43.45 grown by -1.480 %
+  Liverpool: 78 grown by 3.416 %
+  Portsmouth: 78.85 grown by -0.419 %
+  Newton: 41.42 grown by -0.301 %
+went 0 (0.40 by the rules), came 0 (1.04 at the most)
+went 0 (0.40 by the rules), came 0 (1.08 at the most)
+went 0 (0.40 by the rules), came 1 (1.08 at the most)
+  + House in Manchester (size 1, region false)
+13 months: went and came, by class [[0, 4], [0, 0], [2, 5]]
+== all, against the rules
+Industry: went 0, the rules give 1.86 (as many or more 1.0000, or fewer 0.1562); came 7, at the most 8.66 (as many or more 0.7608, or fewer 0.3648)
+Municipal: went 0, the rules give 1.04 (as many or more 1.0000, or fewer 0.3530); came 2, at the most 4.68 (as many or more 0.9474, or fewer 0.1540)
+House: went 5, the rules give 7.01 (as many or more 0.8280, or fewer 0.2993); came 12, at the most 12.91 (as many or more 0.6379, or fewer 0.4728)
+came: tried 21 times, refuted 0 times
+clear: tried 21 times, refuted 0 times
+density: tried 26 times, refuted 0 times
+record: tried 21 times, refuted 0 times
+size: tried 1768 times, refuted 0 times
+went: tried 5 times, refuted 0 times
+refuted: []
+
+######## --density, the last save of r1 and that of r1a
+
+month-12.gms: 1829 to 1830, held 0.95146847, by the rule 0.91260004
+month-1.gms: 1829 to 1830, held 0.95146847, by the rule 0.91260004
+2 saves; refuted: ["density: month-12.gms", "density: month-1.gms"]
+
+######## SHA-256 of every save read
+
+bf8fcaad560191e55a8efc8e7a29d378676e08b76c215fa79f99e8b367b48c18  r1/start.gms
+1999724c289bd64ba4762d94af5a1a00c0d94c7ef2f9b56440d1dd36f5ff9ac5  r1/month-1.gms
+e8155c1eb31daa72af3a411a02a38e6b8bb6c8c4ae4127772b436c7a1fad35f5  r1/month-2.gms
+a92056bc43e972a60613ddf4014a3597994ddf4ca4958c4be28904c14ad0a0e3  r1/month-3.gms
+12d180064673604cdde3e18157f536e711cb7fbd58b72d565ebcc9b37ed2c5ad  r1/month-4.gms
+5c5d44096e07ae24fe8465c1c207e3e2c321665cd6f81af472d643f4cb84acb8  r1/month-5.gms
+3c35be513eace5f6917034e1b3a9e951984fb2dc8d420cef76d9bf2c5c546764  r1/month-6.gms
+c7beb772892686fce4a6fba5e64cec1abc1fd47b3d631f2359f9c03b19626a72  r1/month-7.gms
+03f8391ca0fcffae9ca7d4aeca2bf37a03f7d95bcb9a9ea7b69e2eba9c68de8a  r1/month-8.gms
+d39268687bfa52a34bcdd3ba38cb85004d01c179e5d689da26f5fb4877d6a387  r1/month-9.gms
+1342bb2b6f947a80dff5baaa28113d1a282f2d23537a5fcf83c34d614c4ea655  r1/month-10.gms
+ffb7e37c0bc32d0edcf3a05ea35803b9f0e479edb8558122da57f6791f1f9665  r1/month-11.gms
+b53f303ee033cc23ae44d72ca973aab5f7f9d04633ba6f4b9eb07a1284044953  r1/month-12.gms
+e07cb7660d0ba0d9419e6a13e9d3d423b13f0bd2646edb139691cead2fcee513  r2/start.gms
+a7f12291978f8e478e84c5a765db08ac1474aa4a221c2234e5915139d8e7b967  r2/month-1.gms
+93d43f8b9ae4a6f9db16ef8fd56d7f0b6b20c62aa81e22e16d0f773586e3ae41  r2/month-2.gms
+facb0224f3a0c1e800e09ce37c85e67d53d00d86bcfd37d0b11d79aaa42610e4  r2/month-3.gms
+953d825c1c33838dd3851c766fe5a1329e8c34d0c6b29b1a1a29e1f2fd07726a  r2/month-4.gms
+dead6dc2d79ea80eab8f5d79162aaaf2a8cf1ddc939f9b9c1215d85700aad985  r2/month-5.gms
+21e2955eb346cea68de9a5d80db05608a77a73986d00317f36d1dbd6b6d67cc6  r2/month-6.gms
+6345287534db6f53bb7f0cdea5c5be6b237058d6113b7c84294a854903c791f3  r2/month-7.gms
+931fc94ae857c729fa276adc908e2fe37793f75e394b0b060c9b97e4249d90b3  r2/month-8.gms
+5e12a0be422ae51965b96d5a2f7f884d308239ecdc1edfcc0a169bc4e4342e41  r2/month-9.gms
+12a5043c4432cd8b656744ae252fc07e097ba50d0f72f1a044fb23440d23da1a  r2/month-10.gms
+571f95231abb8eab33c91fe7d9040a73df004263961d48085dc3b3873aa70278  r2/month-11.gms
+2b7f4e67baac858be5bbc9aa9cd2aae37efa19ea012c6864b0480d538d88f3e3  r2/month-12.gms
+2dadcd0f36fa8e73e030185d87ce759b24ff5daa142e2b4e99de843afabbae5c  r3/start.gms
+edd85f57cdf52b2031f5fbe087f80c1b7e917f311d13bcc7699b908919af2b32  r3/month-1.gms
+06c6ff4db75a9f87287a9ba1646d6472cf8a27008d587e7e3b4195e150e0b980  r3/month-2.gms
+0d118a8f6aa676598d17572eec0be9c62a60a70acb14387b2f2cf9bc6ecdf9d2  r3/month-3.gms
+f48a710c63b75be86af68e4b1cd3149ca352e5fc07dbaa5e89ea40b1348a9fbe  r3/month-4.gms
+6ba1af7bf3daf408089f1d70370dcc7f164afcafca7f034e06ef077c6ff9d078  r3/month-5.gms
+ca020d7336b279211111c94771fce79be9921f5a0342049c810d4d7be03446f2  r3/month-6.gms
+8582cab0b4c2fd1aabde8cb640daa7bf30341c60390684531f0fcc0a272ea131  r3/month-7.gms
+167fb4baae994ad8b48d722a7cf05ddf983a6b943312b152beafdd7f31ea64c5  r3/month-8.gms
+97319af02dcf915fdd98299b38642eb5e0a6ceb44ec8b010a41c8c60ef69e236  r3/month-9.gms
+6f5b00b9abb115466ab19ab65cb31b13f6a5bd20d41a08f3fd35e44566a7e2d1  r3/month-10.gms
+e7a5a8245ae0edf5fd1ddf1f84cfbd80978fa82efaad0c9b0acaf73b02371dee  r3/month-11.gms
+31307eedd7bf81b7421477f49567fbe9876764a5fb17fad918da83fd1524af6c  r3/month-12.gms
+d65b15bb1042a46521d0571d5fb317da2e8badcfa3ce4ad8c980281e4d00ee38  r4/start.gms
+702eebd3fd4361db7b612c457add9ae850c19ae010dc9b5ba201c990ea2cebb3  r4/month-1.gms
+3a47ba9e61818cac8fbd1a666375bd9c5917108692f2492585bf770a3853c769  r4/month-2.gms
+9c157c062af3a4b6fbc19963120bc209ee3b762c3f2c76626eea44bcea2866d6  r4/month-3.gms
+772f377ffb88e3f3454ad272b83632c3e8804b570e7c791dcfa2a7f2d373ca02  r4/month-4.gms
+17826fbaab7ca96566702058b5248ccffd9b49a3486031de9117e5b4e4811db5  r4/month-5.gms
+e5ab5b45af01a360d2dbfe653cedc6d06e99b53f0d06f31fb5e5d0a64e2fd7d7  r4/month-6.gms
+c2b92e8857e833fb7e8ffe2e1599caf31edb26fc627b8418f0b3878e7f29679e  r4/month-7.gms
+3a4bfb056216dd9aba7f1eb8796a8a4aaebd5969a06c2c93dab0a198707b8318  r4/month-8.gms
+d4f4a39bce1c4cf32453b6d66222a732a4d10ef84fc943afc9c43581789ab1ea  r4/month-9.gms
+3377ebdabfb030626028b56446d75cd958e44678558c13cafde774bed5850865  r4/month-10.gms
+5d5c43ad0054bf21adc85ce77d575ccc2cd9c73dcffe3501993e5e76b7126ae8  r4/month-11.gms
+1ea4decf1310c9316a0c60e51609fa96063114205d0ccc001af962c9dd55dd12  r4/month-12.gms
+645dade13802a7736868b47bc036163036528daf2d36dac1c94fe91f165f991d  r5/start.gms
+37978108514bf32ca73df75847213f8f6f62c5d38f576c444f201ad97132dab1  r5/month-1.gms
+b075d93260a6f4da9edc01e04306289637275ce00e7de56a932dba082c6d1a03  r5/month-2.gms
+eed49b4b1f8d3e1a44f019a42581792682bfc914f41e74e9ad3dc769d13fa518  r5/month-3.gms
+fb288bcad4a9edabb45bb649c715642d964e0e8afa68fb1baa847e10dc7b2e96  r5/month-4.gms
+d0f7d46d6b986492cad3cb1f4737c3d6846678869a6015b91866e32113cc6ff4  r5/month-5.gms
+236751b2d2fc7cdaae6df6f6831301dc670a9732e0b96db4cce6bbb6ada05a02  r5/month-6.gms
+c1d42190e8f12c2948c3b4728745ac81b42db24a023524e47c1b7ea750b71e15  r5/month-7.gms
+d38da17a864e7d975b455ec66f04a2b2a4da0a2f2626264d7c43702d638a209f  r5/month-8.gms
+422ee9249d90d7b53747eaceba591b316ca312f78144267572ddb7c211ea51c8  r5/month-9.gms
+c44983fd82f19c3e77af7fbdca9ef721c187e6536e0658db45f378f803760dbb  r5/month-10.gms
+426b5e0f528087f6b2587da643e10c606adb4f501af917dc8ecc0abd7dc0509c  r5/month-11.gms
+782c8d3dc9a2642c050e21f356ccaaa2da17137d7061d5c98ec5c225d9215720  r5/month-12.gms
+73ef3f404b1fc496c0ac670080668cbadf3aaa510f1b23f018b649e01848f591  slow1/start.gms
+26fa54523c746b003d31cd10d47ea3ab5a18bc8fb597bf0e1db2867e3e7f82b2  slow1/month-1.gms
+b7b8be70f68b4f700bd6a6259a0091e7fda6d2667f57a0027793c0aa9ebef63b  slow1/month-2.gms
+138a416be7322909b6f3719a3997ba50b19bd142d67ced0b146afbf760c2ff10  slow1/month-3.gms
+07a3889f0801c969a4d6c5294d1ecb4c432df57bf2fa3a8a3bea686fb0871f21  slow1/month-4.gms
+06ffb95c69fb17e32d253656cc0ba9bcac9023b3284bf8851585b387d2f9dca8  slow1/month-5.gms
+58641b53bd3559425b8ad1eeda218fa708066f071ea924089bbb89a0e3bd69c6  slow1/month-6.gms
+14f75ee07b98e2532194d06a7152b0bf2525230a4745c8437eb9a1b858ae617a  slow1/month-7.gms
+2cb143cf1cd16740b14e8e2697c8fdd4c2c1523259bb5d5e946407c68ceac542  slow1/month-8.gms
+bb64cd9d3e3533437fa37da81c7e652a5d8ea08346681b98844eb367e0fdc429  slow1/month-9.gms
+ba384841bce7a4394d6f5dccc5acab9383eea17d504678adca401c8c5cad79b5  slow1/month-10.gms
+063937d10239063fac613db2f4c9fa4bd9062b3522df7b463c3e47200609ac5b  slow1/month-11.gms
+8f7f89851efb1b5f69032deaab5bdbfeaab86f7613daf8d190a1c69a214d71bc  slow1/month-12.gms
+4c7567d564e9a4b39dbed8de72625e08c563f8674fce020255c25c599407272e  slow2/start.gms
+e331689e9dc1d2acf78d9c45212684ae5c741cd2d473cf94113d2d85235dd9d6  slow2/month-1.gms
+8162889cad067e529aa62edf8ce43bd49589f0149e7aedde82c9cdc6f9d2b16f  slow2/month-2.gms
+c53c1fc5d3fb4b8e18a42b97b522daead916fc75cde40b3a2344547251faacfc  slow2/month-3.gms
+f8d6ca10fc2648d4e4a97fe05a0cda9d3a67a6c1b648aebf5ffc666becb30634  slow2/month-4.gms
+c8dfacc53943bbff845f7b451dfd1cc06372fcc808f4d3b015a6fa52849c79fa  slow2/month-5.gms
+74f08e3211dc95d9da9b2e35f44a6714970273b85e39d94705eeff531ee1cae2  slow2/month-6.gms
+9c27804db62e2c27de076982dfe4d273bb43817fda7f36e3097d914d0f067e23  slow2/month-7.gms
+067e104ceb09d799d53ce28b6b296bd944dd07cd5277cf6cbbb8053911ce44e1  slow2/month-8.gms
+650890195e71a3ef1d16338b3b20934d28df7293325e6f5d5952f32f9d7ec1e8  slow2/month-9.gms
+849aa9bf5bcb3680d2b473ea8f96805fc661853f65f81c4777e3c31847cc0656  slow2/month-10.gms
+1ec0e814230bca0e2b7deb49912d436b8d7929fc70248c103ad7b8adda9edb78  slow2/month-11.gms
+939a8bc5d01c783c770ad435533cfecca3cb15f9a32a07979c1b01ce9e66078d  slow2/month-12.gms
+46f58a0185397fd28971afcc2fa76d85149b4d74d32cd50edfb085f612819422  r1a/start.gms
+6370502a3f635d264afbfb8f111920656ca635789dd641ca8cc7c21c761cc3ba  r1a/month-1.gms
+881b24dbd9c487d4b6500e4eeee637bb6fb98c71503ab1e2c5030937683be631  r2a/start.gms
+a436ce6be114c15ef43cc6e5ca556820992befd30c30b32b7917c8ec88c13972  r2a/month-1.gms
+310b4a818751236ac3c681b4fd5642153cdc1956c745d73ba2f6b620a41e526f  t1/start.gms
+10c69eb0874adb5d583c4dce187f0934c0a885d66a9188e76abb3517153bd123  t1/month-1.gms
+f2b318876f14846ebb7c9dab91c857ab6ed21e5e057e7a69586f0c44d5c4d442  t1/month-2.gms
+85485d320a781998ef6eeb9788d5b15814a0a8822d29524f16aa3677b583e601  t1/month-3.gms
+e7f02bc5d0421e259cab62096a61ffca2b62d7f3564ed9c6568af7319c6ed15b  t1/month-4.gms
+decdd7632831813ce42fc9cd0d645c1f1335d39b84775caa30ee84197351a94e  t1/month-5.gms
+9aac23ba084dbd20360168d51f8de2265f691e4f12c21d453d48215c3d4e556b  t1/month-6.gms
+bab96068ac61e7f6c0d05c6c907f67d4001f3dfb7b8d8bca1778003e35de6a8c  t1/month-7.gms
+3c844a35d698aec2116078453eab7969d0defce7067b37929e207f3f926651d8  t1/month-8.gms
+b6691403495ac30de5fc2f484b435ffe5674a43a76e0f9587144d512cc21a413  t1/month-9.gms
+97cef3d90bd45b882d1c6c457e5b66efafba80f1ee10a7954b884f86359012ec  t1/month-10.gms
+46f794bbd1db4000afd15d057f284ec1215082821423c0845e47839a8f8e853d  t1/month-11.gms
+5c1acde8c4f2d0039ca7282fc8d5a0fbaf0bb110c11d08808c7de7d2f5da1849  t1/month-12.gms
+fc1cf503649433da1b28e6e88c04c68e436a633cacddac9231e33ab27e94c57a  t1/month-13.gms
+57ca4ce2492ec7b88950f32342ef4e78e9408e4ec848df0461b612e3fc923474  t2/start.gms
+f0d7273af501aee27d966d1dfa36ef90f731c324d2a667605dd21b2455c773f1  t2/month-1.gms
+9a30eafcf659ddc39cc8e6ce07ccd52e57b36aa4240f37e58d9442d1d91bddc0  t2/month-2.gms
+72a3ebd29500e45db94e360496f113e3c2ff76e67b9cd59991e8e887c496c38a  t2/month-3.gms
+4d11efea46d7b672afe6ce3714a601187cf0a3984e7693fe47f73b6df24056cb  t2/month-4.gms
+b4f16b34680ae0621e26ff18dfb9fa1bbf864adeb32fe692b73258a86415745c  t2/month-5.gms
+50e70b8eca1f5c76daf57dd09818b8c93586255f454e1d4d5d1b1d75e1dbf6c3  t2/month-6.gms
+4f496d88b337ddde17725e215a58378a27241edb1e40b37fd0bed23c303c456d  t2/month-7.gms
+2d5f7c5e10dbb167907ece74e0800512e2ebf6e94faa5c457608c0935f724177  t2/month-8.gms
+542b86a4d14fc54be97acf2c8567549771e961e468e3e5673bb9e18f0bd12432  t2/month-9.gms
+6e2ac5c750e37b47ea4f891d4dc276948ed74625ca3d5e5214e436bbbafebfa2  t2/month-10.gms
+18f5b1e27146c0857aab52fb1a9c7fe6ae51a6f0ef181ab8f50bd9668f2b7f57  t2/month-11.gms
+a0feef434838b7dcae0fffa46830876c8ec198fb6ef2483ea8955c51abcb8170  t2/month-12.gms
+36e5fabb29ca691f8e1828fbc0f2df26af64a8feb74334b3324a1cc9c8578b75  t2/month-13.gms
