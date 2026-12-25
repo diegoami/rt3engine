@@ -256,10 +256,15 @@ impl Source {
             eprintln!(
                 "rt3ctl: note: {}",
                 match community {
-                    Some(_) =>
+                    Some(1) =>
                         "two of the rules that are 1.06's own are applied: a station's price is \
                          not held to where its cargo went, and goods that lose cost the company \
                          money. All others are those of 1.05",
+                    Some(_) =>
+                        "four of the rules that are 1.06's own are applied: a station's price is \
+                         not held to where its cargo went, goods that lose cost the company \
+                         money, what an event sets for a time goes back to what it was, and an \
+                         economy set below nothing is a depression. All others are those of 1.05",
                     None =>
                         "the rules that are 1.06's own are not applied here; this data is played \
                          by those of 1.05",

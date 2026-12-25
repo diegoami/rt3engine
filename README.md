@@ -124,7 +124,7 @@ committed synthetic scenario without an installation, and `rt3play --help`
 lists the rest.
 
 **5. Play 1.06.** The data of the unofficial community patch 1.06 can be played beside
-1.05, from folders of its own; two of its rules are in so far.
+1.05, from folders of its own; four of its rules are in so far.
 [Playing 1.05 and 1.06 side by side](docs/playing-1.06.md) tells how, on Linux, WSL and
 Windows. Every start is 1.05 unless you choose otherwise.
 

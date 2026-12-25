@@ -414,7 +414,10 @@ impl Session {
                         month: i32::from(date.month),
                         day,
                     };
-                    self.run_course(Course::new(trigger, day), date);
+                    self.run_course(
+                        Course::new(trigger, day).by_1_06(self.events_by_1_06()),
+                        date,
+                    );
                 }
             }
         }
@@ -697,9 +700,16 @@ impl Session {
         })
     }
 
+    /// Whether events are carried out as in 1.06 (rules C and G of
+    /// `docs/evidence/rules-106-v1.md`).
+    fn events_by_1_06(&self) -> bool {
+        self.community() >= Some(2)
+    }
+
     /// Applies one change. Whether a standing one is another now.
     fn take_change(&mut self, change: &Change, place: Option<Place>) -> bool {
         let own = self.own_party();
+        let by_1_06 = self.events_by_1_06();
         let Some(events) = &mut self.events else {
             return false;
         };
@@ -735,7 +745,9 @@ impl Session {
             (Action::CompanyTrackPiecesBuildable, Some(_), _) => {
                 self.change_track_left(change.value, change.operation);
             }
-            (Action::EconomyState, ..) => events.economy.set(change.value, change.operation),
+            (Action::EconomyState, ..) => {
+                events.economy.set(change.value, change.operation, by_1_06);
+            }
             _ => {}
         }
         false

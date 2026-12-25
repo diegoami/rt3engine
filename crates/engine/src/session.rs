@@ -619,7 +619,9 @@ pub const RULES_VERSION: u32 = 9;
 /// record (#455, `docs/evidence/rules-106-v1.md`). A game keeps its number; without one
 /// it is played by the rules of 1.05 alone. **1:** a station's price is not held to where
 /// its cargo last went (A), and goods that lose cost the company what they lose (B).
-pub const COMMUNITY_VERSION: u32 = 1;
+/// **2:** those, and what an event sets for a time goes back to what it was (C), and an
+/// economy set below nothing is a depression (G).
+pub const COMMUNITY_VERSION: u32 = 2;
 
 /// Whether a game started with a version's facts can give a measure. A rule
 /// that needs another cannot be answered, and says so.

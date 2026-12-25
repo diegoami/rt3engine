@@ -2,7 +2,7 @@
 
 Every function the community patch changed was read in the 1.05 and in the 1.06
 executable, and each difference that a player's game can meet is called shared,
-changed, driven by data, or open. **A and B are built** ([below](#what-is-built)); the others are not.
+changed, driven by data, or open. **A, B, C and G are built** ([below](#what-is-built)); the others are not.
 
 **Claim level: static.** Both programs were decompiled and the changed
 instructions read; neither was run for it. What a run has to show stands with
@@ -208,12 +208,21 @@ For Track C, in this order. The first three need no new save format.
 
 ## What is built
 
-**A and B**, for new games of a community profile, as `community` 1 (2026-12-25):
+**A and B**, for new games of a community profile, as `community` 1, and **C and G** with
+them as `community` 2 (2026-12-25). A game keeps the number it was begun with.
 
 | | Where | Its boundary is held by |
 | --- | --- | --- |
 | A | `Stops::hold` | `by_the_rules_of_1_06_no_price_is_held`: $20,000 here, and $10,000, $20,000 and $24,000 there |
 | B | `value` and `fill_car` in `carriage.rs` | `by_the_rules_of_1_06_a_loss_is_taken_from_the_cars_value` (the case above) and `…_a_top_up_can_cost_what_the_car_was_worth` (a trip that ends in a loss, booked once) |
+| C | `carry_out` and `keep` in `rules.rs` | `events_go_as_both_programs_played_them` and, for what was held back, `what_was_held_back_is_not_taken_back_in_1_06` |
+| G | `Economy::set` | the first of these, and `a_depression_comes_to_new_beginnings_in_1_06` on the map itself |
+
+- **C and G are as both original programs played them** (corroborated): the test has the rows
+  of the case that Track C declared, played twice in each program, and gives them all, month by
+  month, in both columns. What was held back was not played; it rests on the code.
+- **Declared:** an effect for a time that *sets* anything but a variable goes back as in 1.05. No
+  shipped map has one: all 19 that set, set a variable, and the 184 others add.
 
 - **B's share for others' track is not built**, since no track is shared here yet.
 - **Declared:** a load for a station that has gone meanwhile gives nothing and costs nothing.
@@ -221,7 +230,8 @@ For Track C, in this order. The first three need no new save format.
   has $619 under the core patch, where the same game by 1.05's rules has $535. A top-up at a loss is rare: near stations' prices
   even out.
 - **What did not move:** the 1.05 baseline, for games begun by this version and by the one
-  before; and two games of 1.06 kept by the version before, ten months on, to the byte.
+  before; and three games of 1.06 kept by earlier versions, two without the member and one with
+  1, ten months on.
 
 ## In what order to build
 
