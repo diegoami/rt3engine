@@ -116,6 +116,7 @@ fn by_the_rules_of_1_06_a_rivals_train_waits_for_a_car() {
         (None, false),
         (Some(1), false),
         (Some(2), false),
+        (Some(3), true),
         (Some(COMMUNITY_VERSION), true),
     ] {
         let mut railway = old_railway();

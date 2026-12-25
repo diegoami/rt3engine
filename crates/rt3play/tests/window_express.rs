@@ -10,7 +10,7 @@ use client_core::Tool;
 use common::*;
 use engine::carriage::{CargoChoice, Opening};
 use engine::freight::{Draw, Freight, Placed};
-use engine::session::{Session, SessionOrder};
+use engine::session::{Session, SessionOrder, COMMUNITY_VERSION};
 use rt3play::chrome::{Closed, Control, List, Rect};
 
 /// The shared map's pit and market with a street of houses in each town, whose people
@@ -290,6 +290,71 @@ fn a_train_says_what_it_carries_and_the_ledger_what_each_year_brought() {
         window.host.railway().ledger.is_empty(),
         "read only while open"
     );
+}
+
+/// By the rules of 1.06 a train told to take one cargo alone takes it at a loss: the sheet
+/// says so before, and the pane when it is aboard and when it was paid for.
+#[test]
+fn a_loss_is_told_before_and_after_it_happens() {
+    for community in [None, Some(COMMUNITY_VERSION)] {
+        let mut session = session()
+            .with_freight(towns(0))
+            .and_then(Session::with_trains)
+            .expect("a game");
+        if let Some(version) = community {
+            session = session.with_community(version).expect("before any order");
+        }
+        let mut window = over(session);
+        let [_, east] = dispatched(&mut window);
+        {
+            let mut freight = window.host.session().freight().expect("freight");
+            let cell = freight.stop_cell(east).expect("a cell");
+            freight.add_stock(cell, 0, 5.0);
+        }
+        window.click_control(Control::TakesOn, 2_000);
+        settle(&mut window, 2_050);
+        assert_eq!(window.chrome.loss_told(), None);
+        // At the second stop, from where it is worth less.
+        window.click_control(Control::TurnChoice(1), 2_100);
+        window.click_control(Control::TurnChoice(1), 2_200);
+        let ware = named(&window, "Ore");
+        window.click_control(ware, 2_300);
+        settle(&mut window, 2_350);
+        let told = window.chrome.loss_told();
+        if community.is_none() {
+            assert_eq!(told, None);
+            continue;
+        }
+        let (words, fits) = told.expect("it is told");
+        assert!(words.starts_with("Ore alone loses $"), "{words}");
+        assert!(words.ends_with(" a load to Westville."), "{words}");
+        assert!(fits, "{words}");
+        // Not of two names, which are taken for a gain alone.
+        let letters = named(&window, "Mail");
+        window.click_control(letters, 2_400);
+        settle(&mut window, 2_450);
+        assert_eq!(window.chrome.loss_told(), None);
+        window.click_control(letters, 2_500);
+        window.click_control(Control::LeaveCargo, 2_600);
+
+        let ore = |window: &Window| {
+            let sheet = window.chrome.cargo_sheet().expect("a table").clone();
+            let row = sheet.rows.into_iter().find(|row| row[0] == "Ore");
+            (row.map(|row| row[2].clone()), sheet.foot)
+        };
+        let mut seen = false;
+        for step in 0..2_000 {
+            window.host.advance(1);
+            settle(&mut window, 3_000 + step);
+            let (aboard, foot) = ore(&window);
+            seen |= aboard.is_some_and(|sum| sum.starts_with("-$"));
+            if foot.contains("Ore -$") {
+                assert!(seen, "it was aboard at a loss first");
+                break;
+            }
+            assert!(step < 1_999, "no loss was paid: {foot}");
+        }
+    }
 }
 
 #[test]

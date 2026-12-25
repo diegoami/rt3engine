@@ -265,12 +265,19 @@ impl Source {
                          not held to where its cargo went, goods that lose cost the company \
                          money, what an event sets for a time goes back to what it was, and an \
                          economy set below nothing is a depression. All others are those of 1.05",
-                    Some(_) =>
+                    Some(3) =>
                         "five of the rules that are 1.06's own are applied: a station's price is \
                          not held to where its cargo went, goods that lose cost the company \
                          money, what an event sets for a time goes back to what it was, an \
                          economy set below nothing is a depression, and another company's train \
                          waits for a car at its first stop. All others are those of 1.05",
+                    Some(_) =>
+                        "six of the rules that are 1.06's own are applied: a station's price is \
+                         not held to where its cargo went, goods that lose cost the company \
+                         money, what an event sets for a time goes back to what it was, an \
+                         economy set below nothing is a depression, another company's train \
+                         waits for a car at its first stop, and a train told to take one cargo \
+                         alone takes it at a loss too. All others are those of 1.05",
                     None =>
                         "the rules that are 1.06's own are not applied here; this data is played \
                          by those of 1.05",
