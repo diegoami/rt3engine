@@ -69,6 +69,10 @@ class Authoring(unittest.TestCase):
             ec.author(data[:-9] + b"\0\0\0\0after", events, CASE)
         with self.assertRaises(ec.Unfit):
             ec.author(data, {**events, "end_offset": events["end_offset"] - 1}, CASE)
+        twice = bytearray(data)
+        struct.pack_into("<i", twice, 6 + ec.BLOB + 2 * ec.HEAD + 0x14, 4)
+        with self.assertRaisesRegex(ec.Unfit, "records"):
+            ec.author(twice, events, CASE)
 
     def test_the_case_and_what_it_should_show_are_one(self):
         """The two rules worked through CASE give SHOULD: 1.05 undoes a set with 0, 1.06 with the value before."""
