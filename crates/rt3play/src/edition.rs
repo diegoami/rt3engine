@@ -30,7 +30,8 @@ pub fn about(profile: Profile) -> &'static str {
 pub fn caution(profile: Profile, community: Option<u32>) -> Option<&'static str> {
     (profile != Profile::Vanilla105).then_some(match community {
         Some(1) => "Two of 1.06's rules apply here, else those of 1.05.",
-        Some(_) => "Four of 1.06's rules apply here, else those of 1.05.",
+        Some(2) => "Four of 1.06's rules apply here, else those of 1.05.",
+        Some(_) => "Five of 1.06's rules apply here, else those of 1.05.",
         None => "This game plays the data of 1.06 by the rules of 1.05.",
     })
 }
@@ -39,7 +40,7 @@ pub fn caution(profile: Profile, community: Option<u32>) -> Option<&'static str>
 /// kept earlier have not.
 pub fn outlook(profile: Profile) -> Option<&'static str> {
     (profile != Profile::Vanilla105).then_some(
-        "New games but Go West! have four of 1.06's rules; the others are those of 1.05.",
+        "New games but Go West! have five of 1.06's rules; the others are those of 1.05.",
     )
 }
 
