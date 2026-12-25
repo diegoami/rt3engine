@@ -206,8 +206,13 @@ fn ireland_is_won_by_hauling_clothing() {
         .aboard()
         .iter()
         .any(|l| l.cargo == "Clothing"));
+    // Replace the Firefly before the lean years. With the new rival routes
+    // the board can dismiss a player who waits until year twelve.
+    game.step(5 * YEAR);
+    game.order(SessionOrder::RetireTrain { train: 1 });
+    game.train(2, "Fairlie Loco");
     // Saved with goods aboard and opened again, twelve years on.
-    game.step(12 * YEAR + 40);
+    game.step(7 * YEAR + 40);
     game.save_and_open();
     assert!(game.hauled("Clothing") > 10.0);
     let revenue = game.session().player().revenue;
@@ -217,9 +222,8 @@ fn ireland_is_won_by_hauling_clothing() {
     // receipt.
     assert!(paid <= revenue && trips.len() > 10, "{paid} of {revenue}");
 
-    // The old locomotive soon brings nothing more, and the shareholders would dismiss the
-    // player for that in 1883 (#433): new ones take its place.
-    for train in [2, 3] {
+    // Keep the line working through the medal deadline (#433).
+    for train in [3, 4] {
         for old in game.trains() {
             game.order(SessionOrder::RetireTrain { train: old });
         }

@@ -332,6 +332,11 @@ closed 0.9%. Substituting historical cash flows helped isolate the size of the f
 to account for original first-line affordability and pre-extension cash with rules that use each game's own routes and
 operating results. [Baseline and account comparison](https://github.com/diegoami/rt3engine/issues/538#issuecomment-8078580583)
 
+In the seed-7 *Ireland* clothing playthrough, rivals 5 opened Ballina–Castlebar where rivals 4 opened Belfast–Ballymena.
+Keeping the Firefly on Londonderry–Coleraine for twelve years led to the board dismissing the player in December 1871.
+Replacing it with the Fairlie after five years preserved the original test's requirement of at least 50 loads of Clothing
+and a bronze medal in December 1890, including a save and reopen during play.
+
 ## In the real program
 
 The Linux program was run on *Britain* at 800 × 600 with pointer events alone, 2026-12-24, by a script that is not kept: the clock ran into September 1840, the paper told of the first company and held the clock, and the list, the page and *Go there* led to its
