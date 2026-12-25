@@ -214,11 +214,12 @@ fn main() {
     let mut tally = Tally::default();
     let mut seen = Vec::new();
     for run in runs {
-        println!("== {run}");
         let path = |name: String| Path::new(run).join(format!("{name}.gms"));
         let mut before = read(&path("start".to_string()), Path::new(home));
         let of_run = tally.counts;
         let last = months_of(Path::new(run));
+        let hash = sha256(&path("start".to_string()));
+        println!("== {run}: {last} months found, start.gms {hash}");
         let mut months = 0;
         while months < last {
             months += 1;
@@ -263,6 +264,13 @@ fn main() {
         println!("{rule}: tried {tried} times, refuted {failed} times");
     }
     println!("refuted: {refuted:?}");
+}
+
+fn sha256(path: &Path) -> String {
+    let bytes =
+        std::fs::read(path).unwrap_or_else(|error| stop(&format!("{}: {error}", path.display())));
+    let hash = rt3_kit::save::sha256(&bytes);
+    hash.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// Stops the program: what it was given cannot be compared.
@@ -355,7 +363,8 @@ fn against_the_engine(
         played.collect()
     });
     games.sort_by_key(|(seed, _)| *seed);
-    println!("== all, against {SEEDS} games of the engine from the start of {first}");
+    let hash = sha256(&Path::new(first).join("start.gms"));
+    println!("== all, against {SEEDS} games of the engine from {first}/start.gms {hash}");
     let mut state = 0u64;
     let mut any = || {
         state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);

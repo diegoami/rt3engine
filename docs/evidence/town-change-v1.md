@@ -83,6 +83,9 @@ chance in some 6 % of cases. A failure is not explained away by that. It is look
 
 The runs at speed 1 are added to the others. If the two of them together lie outside what the engine gives for two runs, by the same rule, that is said on its own.
 
+**A limit, said on 2026-12-25 before any figure of the long runs was seen.** The engine's games keep the economic state of the start save through all their months. The original's may move as February and
+August end, and a step moves what a town wants by 5 %. The means of **gone** and **new** take the state from each save.
+
 **What these can tell.** The rules give some 28 that go and at most 85 that come in seven runs of a year. Over all classes a rate that is half or double of the true one would be seen. For municipal buildings
 that go, some 2 or 3, it would not.
 
