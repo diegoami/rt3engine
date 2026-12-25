@@ -33,7 +33,9 @@ A map has a table of 16 seats, of 9 bytes each (`+0x69d8` of the scenario, byte 
 - **With what:** the cash of the seat, not that of the player's record. **Observed:** *Isambard Kingdom Brunel* has $100,000 on the map and $150,000 in both games, his seat's.
 - **Each draws a new wait** of 45 to 270 days. **Observed:** 118 days on the map, 62 and 93 in the games; the third, who is not seated, keeps the map's 178.
 
-**Of the 40 maps of version 9701, 13 have optional seats,** and on 9 of them no other is a computer's: *Coast to Coast*, *East of Mississippi*, *Eastern China*, *France*, *Germany*, *Orient Express*, *Russia*, *South East USA* and *Tex-Mex*. There a game begun with the setup as it is has no other chairman.
+**Of the 40 maps of version 9701, 13 have optional seats,** and on 9 of them no other is a computer's: *Coast to Coast*, *East of Mississippi*, *Eastern China*, *France*, *Germany*, *Orient Express*, *Russia*, *South East USA* and *Tex-Mex*. There a game begun with the setup as it is has no other chairman, but for *Orient Express*, a campaign map.
+
+**On a campaign map every seat is filled,** an optional one with the map's own character (`0x004374ba`, `0x0043753d`). A byte of the file says which maps those are (0x28), 16 of them; *Orient Express* alone of them has optional seats. So **8 maps** begin without other chairmen. What else differs there: [#529](https://github.com/diegoami/rt3engine/issues/529).
 
 ### Before there is a company
 
@@ -193,6 +195,9 @@ Not one of these games was looked at. New games of 1.05 with the setup screen as
 | *Coast to Coast*, *France* | nobody | |
 
 And each in use has a wait of whole days from 45 to 270 that is not the map's, but by chance (1 in 226). **One row that is otherwise refutes the seating.** *East Coast* holds only if no event of its start moves their money; if one does, that is said and the row is not counted.
+
+**What came of it:** 2026-12-25, by Track C. *Louisiana*, *Mississippi Valley*, *East Coast*, *Coast to Coast* and *France* are as declared: who is in use, the cash, and five waits of whole days from 45 to 259, none the map's. Those not seated keep the map's wait and cash. Track C saw no event move the seats' money. *Third Republic* was not
+played: it is a campaign map, which *New Scenario* does not offer. **The seating holds** on the five rows that were tried.
 
 Of new games of *British Isles* that are played: no company of another before the chairman's wait is over, in any. If one founds a company at all, both its towns are in Wales or Ireland. *Mexico* restricts every town and lifts the rights: if in three games neither of its two
 chairmen founds a company in the first three years, the reading of `+0x4b07` is refuted.
