@@ -39,7 +39,7 @@ speed did nothing, 4 or fewer of the 26 that went would fall to the two slow yea
 
 ## Seen besides
 
-Not declared for the seven quiet years; predicted, and found, in `t1` and `t2`:
+Seen in the seven quiet years before it was declared to be told. `t1` and `t2` had not been read then, and show the same:
 
 - **The density and the towns' sizes stand still within the year and change once, as the year begins.** The density goes from 0.938332 to 0.951468,
   a growth of 1.4 %, the same in all nine runs that saw the turn, and does not move in the month after.
