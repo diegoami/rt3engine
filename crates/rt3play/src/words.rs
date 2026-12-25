@@ -10,6 +10,7 @@ use engine::session::{
 };
 use engine::territory::{AccessRefusal, NoRights};
 use engine::track::{Refusal as TrackRefusal, StationRefusal};
+use rt3_kit::typed::plain_name;
 
 const EARN: &str = "Build less, or let a train earn first.";
 
@@ -325,7 +326,7 @@ pub(crate) fn cargo(refusal: &CargoRefusal) -> Words {
         CargoRefusal::NothingNamed => ("No cargo is chosen", "Choose at least one."),
         CargoRefusal::NotTraded { cargo } => {
             return (
-                format!("Nobody makes {} here now", cargo.to_lowercase()),
+                format!("Nobody makes {} here now", plain_name(cargo).to_lowercase()),
                 "Choose another.".to_string(),
             )
         }

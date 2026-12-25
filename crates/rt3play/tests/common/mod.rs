@@ -650,3 +650,28 @@ impl OrderSink for MemorySink {
         }
     }
 }
+
+/// The pixel nearest a point, in the view as it is, where a station would
+/// be accepted, or refused. The view does not move: a player's hand could
+/// not move it either without a click.
+pub fn in_view(window: &Window, near: [f64; 2], legal: bool) -> (f32, f32) {
+    use rt3play::Ground;
+    let v = window.chrome.viewport();
+    let ground = window.host.ground().expect("ground");
+    (20..v.h - 80)
+        .step_by(6)
+        .flat_map(|y| (200..v.w - 200).step_by(6).map(move |x| (x, y)))
+        .filter_map(|(x, y)| {
+            let at = ground.world(x as f64, y as f64)?;
+            let accepted = window
+                .host
+                .session()
+                .check_trackside_station(at, 0.0)
+                .is_ok();
+            let away = engine::track::distance(at, near);
+            (accepted == legal).then_some((away, ((x + v.x) as f32, (y + v.y) as f32)))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .expect("a site in view")
+        .1
+}

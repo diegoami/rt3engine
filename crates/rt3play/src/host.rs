@@ -57,6 +57,8 @@ use engine::track::{
 };
 
 use engine::schedule::Consist;
+use rt3_kit::profile::Profile;
+use rt3_kit::typed::plain_name;
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
@@ -91,6 +93,11 @@ pub trait OrderSink {
     /// Where the session is kept, in a few words for the window (#314).
     fn kept_in(&self) -> String {
         String::new()
+    }
+
+    /// The installation profile the session is played under (#458).
+    fn profile(&self) -> Profile {
+        Profile::default()
     }
 
     /// Opens the session again as it was last kept (#314): the session,
@@ -799,6 +806,13 @@ impl SessionHost {
         *self = host;
         self.kept = Kept::Reopened(self.session.tick());
         Ok(())
+    }
+
+    /// The installation profile the session is played under.
+    pub fn profile(&self) -> Profile {
+        self.sink
+            .as_ref()
+            .map_or_else(Profile::default, |sink| sink.profile())
     }
 
     /// What the last save or reopen did (#314).
@@ -2318,7 +2332,7 @@ impl SessionHost {
                 None => String::new(),
             };
             [
-                goods.cargo.clone(),
+                plain_name(&goods.cargo).to_string(),
                 format!("{:.1}", goods.loads),
                 money(f64::from(goods.price)),
                 more,
@@ -2326,7 +2340,13 @@ impl SessionHost {
         }));
         let gone: Vec<String> = gone
             .iter()
-            .map(|goods| format!("{} {}", goods.cargo, money(f64::from(goods.price))))
+            .map(|goods| {
+                format!(
+                    "{} {}",
+                    plain_name(&goods.cargo),
+                    money(f64::from(goods.price))
+                )
+            })
             .collect();
         Some(CargoSheet {
             title: format!("{}: loads, and what one is worth", short_label(&name.label)),
@@ -2364,7 +2384,7 @@ impl SessionHost {
             .iter()
             .map(|line| {
                 [
-                    line.cargo.clone(),
+                    plain_name(&line.cargo).to_string(),
                     format!("{:.1}", line.loads),
                     money(line.dollars),
                     "on arrival".to_string(),
@@ -2383,7 +2403,11 @@ impl SessionHost {
             Some(trip) => {
                 let paid = trip.cargo.iter().map(|line| {
                     let loads = format!("{:.1}", line.loads);
-                    format!("{loads} {} {}", line.cargo, money(line.dollars))
+                    format!(
+                        "{loads} {} {}",
+                        plain_name(&line.cargo),
+                        money(line.dollars)
+                    )
                 });
                 format!("The last trip: {}.", paid.collect::<Vec<_>>().join(", "))
             }
@@ -3232,6 +3256,7 @@ impl SessionHost {
             }),
             files: self.sink.as_ref().map(|sink| Files {
                 kept_in: sink.kept_in(),
+                profile: sink.profile(),
                 status: self.kept.label(),
                 ok: self.kept.ok(),
             }),

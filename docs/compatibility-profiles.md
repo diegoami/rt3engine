@@ -130,8 +130,9 @@ Required folders: `Data/CargoTypes`, `Data/BuildingTypes`,
   three apart.
 - **A changed outcome, on purpose:** an unqualified run on a 1.06 root worked
   by accident. `rt3ctl` refuses it now
-  ([#457](https://github.com/diegoami/rt3engine/issues/457)); `rt3play` will
-  with [#458](https://github.com/diegoami/rt3engine/issues/458). No valid 1.05
+  ([#457](https://github.com/diegoami/rt3engine/issues/457)), and so does the
+  play window's setup screen
+  ([#458](https://github.com/diegoami/rt3engine/issues/458)). No valid 1.05
   run changes.
 - **An unqualified `rt3ctl` run asks only that.** Any other finding (a partial
   root, names that differ in case) is left to the command, as before. A run
@@ -274,7 +275,7 @@ usable on a root the resolver refuses, since they are how one finds out why.
 | `rt3ctl::install_root`, and `typed`, `map` (twice), `pk4`, which read `RT3_HOME` themselves | `--path`, else `RT3_HOME` | CP6, done: the resolver where a profile is named, and to recognise another's root |
 | `rt3ctl` `sim run`, `freight`, `compare`, `inspect`, `boot`, `company`, `session`, `observe`, `models` | use `install_root` | CP6, done: `rt3ctl::profile::Choice` |
 | `rt3ctl` `sim init` … `recover` (the order pair) | the root only guards where files go | CP5 decides whether it carries an identity |
-| `rt3play::launch` (`Shelf::installation`, notes, saves folder), `store`, `assets`, `skin` | one root, one saves folder, one remembered folder | CP7 |
+| `rt3play::launch` (`Shelf::installation`, notes, saves folder), `store`, `assets`, `skin` | one root, one saves folder, one remembered folder | CP7, done: each by profile ([play-profiles-v1.md](evidence/play-profiles-v1.md)) |
 | `client-core`, `raster2d`, `raster3d` | no root | none; the profile's name may be shown |
 
 ### Files and outputs
@@ -286,7 +287,7 @@ usable on a root the resolver refuses, since they are how one finds out why.
 | Session state (`SESSION_VERSION`) | 5 | unchanged: the identity stands beside the digest, not in it, so no 1.05 digest moves |
 | A game's facts (`rules`, `freight`, … in `boot`) | per feature | unchanged for 1.05; the rules revision is separate from them |
 | Order pair (`ORDER_STATE_VERSION`) | 1 | unchanged unless CP5 finds it depends on content |
-| `rt3play` note | 2 | 3 if it shows the profile; a note that does not match is already rebuilt |
+| `rt3play` note | 2 | unchanged: a profile's notes lie in its own folder |
 | Observer snapshots, `--json` reports | unversioned | CP6 added `profile` where one is named; none was removed or renamed |
 | Persistent caches | **none exist**: assets and catalogues are read into memory per process | a later one is keyed by scheme and fingerprint, and one of rendered assets also by its archives, which the fingerprint leaves out |
 
@@ -294,8 +295,8 @@ usable on a root the resolver refuses, since they are how one finds out why.
 
 Built by [#456](https://github.com/diegoami/rt3engine/issues/456), as
 [session-identity-v1.md](evidence/session-identity-v1.md) records. **A new game
-that names no profile is still written as version 1**; whether it should carry
-`vanilla-105` is with the owner.
+that names no profile is written as version 1** and stays so; the reasons are
+there.
 
 - **A checkpoint with no identity is a vanilla game.** It is read under the
   1.05 contract with its present checks, and never offered to a 1.06 run. It
@@ -329,7 +330,7 @@ that names no profile is still written as version 1**; whether it should carry
 | A legacy checkpoint | baseline | must be refused | must be refused | #456 |
 | Every pair of different profiles, checkpoint against run | synthetic | synthetic | synthetic | #456 |
 | CLI and observer | baseline, real root | real root | real root | #457 |
-| Native play | to do, by hand too | the same | the same | #458 |
+| Native play | real root; **by hand to do** | the same | the same, with a locomotive of its own | #458 |
 
 A case that did not run is reported as not run. Reading an installation's
 files never makes its profile playable.

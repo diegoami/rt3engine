@@ -12,6 +12,8 @@
 //! go-west-003.orders.jsonl    its log
 //! go-west-003.note            what the screen says about it
 //! installation.txt            the game folder, remembered
+//! community-106/              the same four of RT3 1.06
+//! community-106-full/         and of 1.06 with all it adds (#458)
 //! ```
 //!
 //! The note is a convenience: it holds the digests of the two files it
@@ -27,12 +29,13 @@ use std::time::SystemTime;
 
 use engine::session::{Medal, Outcome, Session};
 use raster2d::{Frame, Rgb};
+use rt3_kit::profile::Profile;
 use rt3_kit::save::sha256;
-use rt3ctl::session_cmd::{self, Action, SessionCommand, SessionStore};
+use rt3ctl::session_cmd::{run_as, Action, Choice as Run, SessionCommand, SessionStore};
 
 use crate::chrome::{Chrome, Rect};
 use crate::skin::{Board, Face, Skin};
-use crate::{store, text, window, Poll, Projection, SessionHost};
+use crate::{edition, store, text, window, Poll, Projection, SessionHost};
 
 /// The scenario the launcher starts, by its map's name.
 pub const SCENARIO: &str = "Go West!";
@@ -59,7 +62,14 @@ pub struct Offer {
 impl Offer {
     /// What the player is told of the scenario before a new game with costs. No
     /// person has played most of them.
-    fn words(&self) -> String {
+    fn words(&self, profile: Profile) -> String {
+        if profile != Profile::Vanilla105 && self.map != SCENARIO {
+            // The test player's games were of 1.05.
+            return match self.unjudged {
+                "" => "No test has played it with 1.06".to_string(),
+                unjudged => unjudged.to_string(),
+            };
+        }
         let Some(medal) = self.reached else {
             return match self.unjudged {
                 _ if self.map == SCENARIO => "Track, stations and trains cost money".to_string(),
@@ -179,6 +189,16 @@ pub struct Shelf {
     dir: PathBuf,
     /// The directory as the screen names it.
     shown: String,
+    profile: Profile,
+}
+
+/// How a game of the profile is run. Vanilla's name none, so that they are
+/// kept as they always were.
+pub fn run_of(profile: Profile) -> Run {
+    match profile {
+        Profile::Vanilla105 => Run::default(),
+        other => Run::of(other),
+    }
 }
 
 /// What a game is, for the player.
@@ -288,15 +308,16 @@ impl Pair {
 
     /// What the game is: its note, else what opening it says. Opening a
     /// pair checks it and writes nothing to it.
-    fn about(&self, root: Option<&Path>) -> Result<About, String> {
+    fn about(&self, root: Option<&Path>, profile: Profile) -> Result<About, String> {
         if let Some(about) = self.noted() {
             return Ok(about);
         }
         let root = root.ok_or("It can be read once the installation is found.")?;
-        let opened = SessionStore::open(
+        let opened = SessionStore::open_as(
             self.checkpoint.clone(),
             self.log.clone(),
             Some(root.to_path_buf()),
+            run_of(profile),
         )
         .map_err(|refusal| explain(&refusal.to_string()))?;
         let about = About::of(&opened.session);
@@ -315,7 +336,25 @@ pub struct Game {
 
 impl Shelf {
     pub fn new(dir: PathBuf, shown: String) -> Shelf {
-        Shelf { dir, shown }
+        Shelf {
+            dir,
+            shown,
+            profile: Profile::Vanilla105,
+        }
+    }
+
+    /// Where the profile's games are kept: vanilla's in the directory itself,
+    /// as ever, and another's in a folder of its own there.
+    pub fn of(&self, profile: Profile) -> Shelf {
+        if profile == Profile::Vanilla105 {
+            return self.clone();
+        }
+        let slash = if cfg!(windows) { '\\' } else { '/' };
+        Shelf {
+            dir: self.dir.join(profile.id()),
+            shown: format!("{}{slash}{}", self.shown, profile.id()),
+            profile,
+        }
     }
 
     /// The player's directory: `RT3_SAVES`, else `%APPDATA%` on Windows,
@@ -324,15 +363,15 @@ impl Shelf {
         let set = |name: &str| get(name).filter(|value| !value.is_empty());
         if let Some(dir) = set("RT3_SAVES").map(PathBuf::from) {
             let shown = dir.display().to_string();
-            return Some(Shelf { dir, shown });
+            return Some(Shelf::new(dir, shown));
         }
-        let under = |base: PathBuf, shown: &str| Shelf {
-            dir: base.join("rt3engine").join("saves"),
-            shown: if windows {
+        let under = |base: PathBuf, shown: &str| {
+            let shown = if windows {
                 format!("{shown}\\rt3engine\\saves")
             } else {
                 format!("{shown}/rt3engine/saves")
-            },
+            };
+            Shelf::new(base.join("rt3engine").join("saves"), shown)
         };
         if windows {
             return set("APPDATA").map(|base| under(base.into(), "%APPDATA%"));
@@ -385,7 +424,7 @@ impl Shelf {
         self.pairs()
             .into_iter()
             .map(|pair| Game {
-                about: pair.about(root),
+                about: pair.about(root, self.profile),
                 pair,
             })
             .collect()
@@ -425,7 +464,7 @@ impl Shelf {
         // The session's own initialization, which refuses to replace a file.
         // It says why it failed on the console only, and its exit code cannot
         // be compared, so the files it leaves tell.
-        let _ = session_cmd::run(SessionCommand {
+        let command = SessionCommand {
             checkpoint: pair.checkpoint.clone(),
             log: pair.log.clone(),
             path: Some(root.to_path_buf()),
@@ -436,7 +475,10 @@ impl Shelf {
                 seed: SEED,
                 costs,
             },
-        });
+        };
+        if let Err(refusal) = run_as(command, run_of(self.profile)) {
+            eprintln!("rt3play: {refusal}");
+        }
         if !pair.checkpoint.is_file() || !pair.log.is_file() {
             return Err(format!(
                 "The new game could not be made. Check that {} can be written to and that the \
@@ -455,6 +497,7 @@ impl Shelf {
         explicit: Option<&Path>,
         home: Option<OsString>,
     ) -> Result<PathBuf, String> {
+        let variable = self.profile.root_variable();
         let file = self.dir.join(REMEMBERED);
         let remembered = || {
             let text = fs::read_to_string(&file).ok()?;
@@ -464,14 +507,21 @@ impl Shelf {
         };
         let home = home.filter(|value| !value.is_empty()).map(PathBuf::from);
         let (root, named) = if let Some(path) = explicit {
-            (path.to_path_buf(), "The folder given with --path")
+            (
+                path.to_path_buf(),
+                "The folder given with --path".to_string(),
+            )
         } else if let Some(home) = home {
-            (home, "The folder in RT3_HOME")
+            (home, format!("The folder in {variable}"))
         } else if let Some(root) = remembered() {
-            (root, "The remembered folder")
+            (root, "The remembered folder".to_string())
         } else {
             return Err(format!(
-                "Railroad Tycoon 3 was not found. {}",
+                "{} was not found. {}",
+                match self.profile {
+                    Profile::Vanilla105 => "Railroad Tycoon 3",
+                    other => edition::name(other),
+                },
                 self.how_to_configure()
             ));
         };
@@ -482,6 +532,8 @@ impl Shelf {
             ));
         }
         let root = std::path::absolute(&root).unwrap_or(root);
+        self.check(&root)
+            .map_err(|why| format!("{named} {why} {}", self.how_to_configure()))?;
         // The next start from an icon has no --path and no RT3_HOME.
         if explicit.is_some() || remembered().is_none() {
             if let Some(text) = root.to_str() {
@@ -492,26 +544,106 @@ impl Shelf {
         Ok(root)
     }
 
+    /// Whether the folder holds this very profile, whole.
+    fn check_quietly(&self, root: &Path) -> bool {
+        Run::of(self.profile).installation(Some(root)).is_ok()
+    }
+
+    /// Whether the folder holds the profile, in words that go on from its name.
+    /// Of vanilla's only another profile's data is refused: a part of an
+    /// installation and an edited one are played as they always were.
+    fn check(&self, root: &Path) -> Result<(), String> {
+        let none = match self.profile {
+            Profile::Vanilla105 => Run::default().refuse_another(Some(root)).err(),
+            other => Run::of(other).installation(Some(root)).err(),
+        };
+        let Some(none) = none else { return Ok(()) };
+        eprintln!("rt3play: {}", none.message);
+        let found = |profile: &Profile| Run::of(*profile).installation(Some(root)).is_ok();
+        let others = Profile::ALL.into_iter().filter(|one| *one != self.profile);
+        let wanted = edition::name(self.profile);
+        Err(match others.into_iter().find(found) {
+            Some(other) => format!(
+                "holds {}, not {wanted}. The button below changes the version.",
+                edition::name(other)
+            ),
+            None if none.mismatch => format!("holds something other than {wanted} alone."),
+            None => format!("is not a whole installation of {wanted}."),
+        })
+    }
+
     fn how_to_configure(&self) -> String {
-        let first = if cfg!(windows) {
-            "Drop the game's folder (the one with RT3.exe) on tools\\play.cmd"
+        let vanilla = self.profile == Profile::Vanilla105;
+        let first = if !vanilla {
+            format!(
+                "Start rt3play once with --profile {} --path and that game's folder",
+                self.profile
+            )
+        } else if cfg!(windows) {
+            "Drop the game's folder (the one with RT3.exe) on tools\\play.cmd".to_string()
         } else {
-            "Start rt3play once with --path and the game's folder"
+            "Start rt3play once with --path and the game's folder".to_string()
         };
         format!(
-            "{first}, or write its path in the file {REMEMBERED} in {}, or set RT3_HOME. Then \
+            "{first}, or write its path in the file {REMEMBERED} in {}, or set {}. Then \
              start again.",
-            self.shown
+            self.shown,
+            self.profile.root_variable()
         )
+    }
+}
+
+/// Where a program that was started looks for installations.
+#[derive(Debug, Clone, Default)]
+pub struct Search {
+    /// The profile the program was told to begin with, else vanilla. Nothing
+    /// of an earlier run is asked.
+    pub profile: Option<Profile>,
+    /// The folder it was given.
+    pub path: Option<PathBuf>,
+    /// The profiles' variables, in the order of [`Profile::ALL`].
+    pub homes: [Option<OsString>; 3],
+}
+
+impl Search {
+    /// The profile's installation. The folder given is that of the profile the
+    /// program began with; for another it counts only if it holds that one.
+    fn installation(&self, shelf: &Shelf) -> Result<PathBuf, String> {
+        let own = self.profile.unwrap_or_default() == shelf.profile;
+        let path = self.path.as_deref();
+        let path = path.filter(|path| own || shelf.check_quietly(path));
+        let place = Profile::ALL.iter().position(|one| *one == shelf.profile);
+        let home = place.and_then(|place| self.homes[place].clone());
+        shelf.installation(path, home)
     }
 }
 
 /// A refusal to open a pair, in words for the player.
 pub fn explain(refusal: &str) -> String {
+    let other = Profile::ALL.into_iter().rev().find(|profile| {
+        refusal.starts_with("ProfileMismatch: this game was kept as")
+            && refusal.contains(&format!("kept as {profile},"))
+    });
+    if let Some(other) = other {
+        let place = match other {
+            Profile::Vanilla105 => "the folder of saved games itself".to_string(),
+            other => format!("the folder {other} beside the saved games of 1.05"),
+        };
+        return format!(
+            "This is a game of {}. It is played in that version, from {place}. Its files were \
+             left as they are.",
+            edition::name(other)
+        );
+    }
     let words = if refusal.contains("another rt3ctl command is updating") {
         return "This game is open in another window or program. Close it there, then choose \
                 Continue again."
             .to_string();
+    } else if refusal.contains("kept without a profile") {
+        "This is a game of RT3 1.05, and is played in that version."
+    } else if refusal.starts_with("ProfileMismatch") {
+        "The installation's data is not what this game was begun with. Put the earlier data back, \
+         or name the folder that has it."
     } else if refusal.starts_with("CheckpointCorrupt") {
         "This game's saved file is damaged and cannot be opened."
     } else if refusal.starts_with("CheckpointVersion") {
@@ -541,6 +673,8 @@ pub struct Play {
     pub projection: Projection,
     /// The declared boxes instead of the installation's models.
     pub boxes: bool,
+    /// The installation profile the game is played under.
+    pub profile: Profile,
 }
 
 /// Opens a pair for the window: its controls, with the session's map, and
@@ -554,15 +688,13 @@ pub fn prepare(
 ) -> Result<(Chrome, SessionHost), String> {
     let mut chrome = Chrome::new(play.width, play.height).with_skin(Rc::clone(&skin));
     let viewport = chrome.viewport();
-    let open = if play.boxes {
-        store::open_declared
-    } else {
-        store::open
+    let opening = store::Opening {
+        choice: run_of(play.profile),
+        boxes: play.boxes,
+        ..store::Opening::new(checkpoint, log, root)
     };
-    let host = open(
-        checkpoint,
-        log,
-        root,
+    let host = store::open_as(
+        opening,
         window::opening_view,
         viewport.w as u32,
         viewport.h as u32,
@@ -594,6 +726,8 @@ pub enum Target {
     /// Turn the list's page.
     Newer,
     Older,
+    /// Change to the next installation profile.
+    Edition,
     Quit,
 }
 
@@ -612,8 +746,12 @@ pub struct Placed {
 /// [`Launcher::open`] does it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Choice {
-    New { costs: bool },
+    New {
+        costs: bool,
+    },
     Continue(usize),
+    /// Show another profile's games and installation.
+    Edition(Profile),
 }
 
 /// A game opened for play.
@@ -630,7 +768,11 @@ pub struct Launcher {
     height: u32,
     skin: Rc<Skin>,
     board: Board,
+    /// The directory of all games, and the shown profile's part of it.
+    all: Option<Shelf>,
     shelf: Option<Shelf>,
+    search: Search,
+    profile: Profile,
     root: Result<PathBuf, String>,
     games: Vec<Game>,
     /// The scenario a new game is of, by its place in [`OFFERS`].
@@ -659,7 +801,10 @@ const CONTINUE: [i64; 4] = [222, 236, 356, 50];
 const PANEL: [i64; 4] = [222, 292, 356, 244];
 const ROWS_TOP: i64 = 320;
 const ROW: i64 = 22;
-const QUIT: [i64; 4] = [300, 542, 200, 44];
+/// Quit stood alone in the middle before the other came beside it (#458), and
+/// still lies under where its middle was.
+const QUIT: [i64; 4] = [222, 542, 196, 44];
+const EDITION: [i64; 4] = [422, 542, 156, 44];
 const MARGIN: i64 = 10;
 
 const INK: Rgb = [238, 236, 214];
@@ -682,7 +827,39 @@ const BUTTON_DOWN: usize = 1;
 const BUTTON_UP: usize = 3;
 
 impl Launcher {
-    /// The screen for the player's games in `shelf`, or for no directory at
+    /// The screen as a started program shows it: the games and the installation
+    /// of the profile it was told to begin with, else of vanilla.
+    pub fn start(size: (u32, u32), all: Option<Shelf>, search: Search, boxes: bool) -> Launcher {
+        let nothing = Err(String::new());
+        let mut launcher = Launcher::new(size, Rc::new(Skin::plain()), None, nothing);
+        let profile = search.profile.unwrap_or_default();
+        launcher.all = all;
+        launcher.search = search;
+        launcher.change(profile, boxes);
+        launcher
+    }
+
+    /// Shows a profile: its games, and its installation with its art, or why
+    /// there is none. Without one the art stays, and no game can be started.
+    fn change(&mut self, profile: Profile, boxes: bool) {
+        self.profile = profile;
+        self.shelf = self.all.as_ref().map(|all| all.of(profile));
+        self.root = match &self.shelf {
+            Some(shelf) => self.search.installation(shelf),
+            None => Err("There is no folder for saved games.".to_string()),
+        };
+        if let Ok(root) = &self.root {
+            self.skin = Rc::new(Skin::of(Some(root), boxes));
+        }
+        self.list();
+    }
+
+    /// The profile the screen shows.
+    pub fn profile(&self) -> Profile {
+        self.profile
+    }
+
+    /// The screen for the player's games of vanilla in `shelf`, or for no directory at
     /// all. Games without a note are opened to see what they are, so the
     /// caller shows something first.
     pub fn new(
@@ -696,7 +873,10 @@ impl Launcher {
             height,
             skin,
             board: Board::of(width, height),
+            all: shelf.clone(),
             shelf,
+            search: Search::default(),
+            profile: Profile::Vanilla105,
             root,
             games: Vec::new(),
             offer: 0,
@@ -787,7 +967,7 @@ impl Launcher {
                 Target::New,
                 NEW,
                 &format!("New {}", offer.map),
-                offer.words(),
+                offer.words(self.profile),
                 ready,
             ),
             placed(
@@ -843,6 +1023,13 @@ impl Launcher {
                 true,
             ));
         }
+        targets.push(placed(
+            Target::Edition,
+            EDITION,
+            edition::name(self.profile),
+            "change version".to_string(),
+            true,
+        ));
         targets.push(placed(Target::Quit, QUIT, "Quit", String::new(), true));
         targets
     }
@@ -888,6 +1075,7 @@ impl Launcher {
             Target::Game(index) => self.chosen = Some(index),
             Target::Newer => self.first = self.first.saturating_sub(PAGE),
             Target::Older => self.first += PAGE,
+            Target::Edition => self.opening = Some(Choice::Edition(edition::next(self.profile))),
             Target::Quit => self.quitting = true,
         }
     }
@@ -898,7 +1086,15 @@ impl Launcher {
     pub fn open(&mut self, play: Play) -> Option<Started> {
         let choice = self.opening.take()?;
         self.pressed = None;
-        match self.start(choice, play) {
+        if let Choice::Edition(profile) = choice {
+            self.change(profile, play.boxes);
+            return None;
+        }
+        let play = Play {
+            profile: self.profile,
+            ..play
+        };
+        match self.begin(choice, play) {
             Ok(started) => Some(started),
             Err(failure) => {
                 if matches!(choice, Choice::New { .. }) {
@@ -910,7 +1106,7 @@ impl Launcher {
         }
     }
 
-    fn start(&self, choice: Choice, play: Play) -> Result<Started, String> {
+    fn begin(&self, choice: Choice, play: Play) -> Result<Started, String> {
         let root = self.root.clone()?;
         let pair = match choice {
             Choice::New { costs } => self
@@ -924,6 +1120,7 @@ impl Launcher {
                 .ok_or("There is no such game.")?
                 .pair
                 .clone(),
+            Choice::Edition(_) => return Err("There is no such game.".to_string()),
         };
         let (chrome, host) = prepare(
             pair.checkpoint.clone(),
@@ -953,6 +1150,15 @@ impl Launcher {
         if let Some(failure) = &self.failure {
             return (failure.clone(), REFUSED);
         }
+        let (words, ink) = self.game_words();
+        match edition::caution(self.profile) {
+            Some(caution) if ink == INK => (format!("{caution} {words}"), ink),
+            _ => (words, ink),
+        }
+    }
+
+    /// The same of the chosen game.
+    fn game_words(&self) -> (String, Rgb) {
         match self.chosen() {
             None => (
                 "A new game starts paused, with its briefing. Quitting saves it.".to_string(),
@@ -1044,9 +1250,18 @@ impl Launcher {
                 Some(game) => game.pair.name.clone(),
                 None => String::new(),
             },
+            Choice::Edition(profile) => {
+                format!("{}, {}", edition::name(profile), edition::about(profile))
+            }
         };
         let large = self.place([226, 245, 348, 46]);
-        self.centred(frame, Face::Large, "Opening...", large, NOTE);
+        let changing = matches!(choice, Choice::Edition(_));
+        let title = if changing {
+            "Changing..."
+        } else {
+            "Opening..."
+        };
+        self.centred(frame, Face::Large, title, large, NOTE);
         let small = self.place([226, 300, 348, 26]);
         self.centred(frame, Face::Body, &what, small, INK);
         // The years before a game opens, or those it was played, are run here.
@@ -1055,6 +1270,7 @@ impl Launcher {
                 "Its towns and their trade are being prepared."
             }
             Choice::New { .. } => "Its map is being read.",
+            Choice::Edition(_) => "Its installation and its saved games are looked for.",
             Choice::Continue(_) => "It is played again up to where you saved it.",
         };
         let lower = self.place([226, 322, 348, 26]);

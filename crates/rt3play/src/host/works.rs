@@ -17,6 +17,7 @@ use crate::landmarks::Coin;
 use crate::railway::{IndustryCard, IndustryRow, WorksRow};
 use crate::{overlay, words, Ground};
 use client_core::view::ZoomLevel;
+use rt3_kit::typed::plain_name;
 use std::cell::RefCell;
 
 /// How far from the middle of the view an industry of the list stands, as a share of
@@ -73,6 +74,7 @@ struct Offered {
 
 /// Names in a row: "wool, corn or coal".
 fn listed(names: &[String], last: &str) -> String {
+    let names: Vec<&str> = names.iter().map(|name| plain_name(name)).collect();
     match names.split_last() {
         None => String::new(),
         Some((one, [])) => one.to_lowercase(),

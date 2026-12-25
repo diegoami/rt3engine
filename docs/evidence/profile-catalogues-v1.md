@@ -172,11 +172,10 @@ This engine shares only the first, which is the map format's.
   kept. Whoever does ([#456](https://github.com/diegoami/rt3engine/issues/456),
   [#457](https://github.com/diegoami/rt3engine/issues/457)) keys it by the
   installation's `Identity`, which has the content's fingerprint.
-- **By name in the window.** `rt3play` hands over a folder and chooses no profile
-  ([#458](https://github.com/diegoami/rt3engine/issues/458)); `rt3ctl` does since
-  [#457](https://github.com/diegoami/rt3engine/issues/457). The window prints a new
-  cargo as `~4467Concrete`; `typed::plain_name` gives its words, and
-  `typed::numbered_name` the number of its text in `RT3.lng`.
+- **By name.** `rt3ctl` chooses a profile since
+  [#457](https://github.com/diegoami/rt3engine/issues/457), the window since
+  [#458](https://github.com/diegoami/rt3engine/issues/458). Both show a new cargo
+  by its words (`typed::plain_name`), not by the text of its number in `RT3.lng`.
 - **Rules of 1.06** ([#455](https://github.com/diegoami/rt3engine/issues/455)).
   Its events number 129 locomotives in another way than
   `rt3_kit::events::kind` reads 101.

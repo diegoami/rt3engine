@@ -85,8 +85,36 @@
   and `boot_cmd.rs` where they read the folder themselves (left by #453).
 - **Done when:** the four lines of #457, one resolver for every entry point,
   the profile in reports and observer, the names of new cargoes as words.
-- **Waits for the owner's word:** that a new game which names no profile is
-  written as version 2 of `vanilla-105`. It would move one entry of the frozen
-  1.05 baseline, the checkpoint's version of new games, and no digest. Until
-  then such a game is of version 1, and that step is a commit of its own.
+- **Settled:** a new game that names no profile stays of version 1. Version 2
+  for it was built and measured on a branch and not taken: older programs could
+  not open such games, and an edit of the data files would shut them for good.
 - **Excluded:** the window's choice (#458), 1.06's rules (#455).
+
+## Fifth slice: the profile in the play window
+
+- **Issue:** [#458](https://github.com/diegoami/rt3engine/issues/458) (CP7).
+  Branch `claude/track-b-458`.
+- **Owns:** `crates/rt3play/`, a new `docs/evidence/play-profiles-v1.md`. The
+  `boot` members in `session_cmd.rs` are lent to Track A for #494.
+- **Done when:** the four lines of #458; 1.05 always the default; kept 1.05
+  games found where they are; what needs a person's hands listed apart.
+- **Excluded:** 1.06's rules (#455), moving or converting kept games.
+
+**Done with #508:** the choice of profile in the play window. What a person has
+to try is listed in [play-profiles-v1.md](../evidence/play-profiles-v1.md).
+
+## Sixth slice: what 1.06 does differently, before any rule changes
+
+- **Issue:** [#455](https://github.com/diegoami/rt3engine/issues/455) (CP4),
+  step 1. No simulation rule changes in it: #494 (Track A) is the one change in
+  progress, and #455's own changes come after it.
+- **To do:** each difference between the two programs that a player's game can
+  meet, from the version register and the patched functions: read in both,
+  with addresses, and called shared, changed, driven by data, or open. For
+  each changed one: the rule in words, what of the engine it touches, the test
+  at its boundary, and the run of the original that could refute it.
+- **Owns:** a new `docs/evidence/rules-106-v1.md`, `docs/compatibility-profiles.md`.
+- **Ends with:** a proposal of the order in which to build them and of the
+  versioned members of `boot` they need.
+- **Beside it, small:** the briefing of *Mississippi Valley* with costs is 31
+  pixels too long at 800 x 600, in 1.05 too.
