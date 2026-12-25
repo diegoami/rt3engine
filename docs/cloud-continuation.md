@@ -1,108 +1,12 @@
 # Cloud continuation
 
-Handover for a fresh remote Claude Code session, 2026-12-24. It assumes no
-prior conversation: read [`artifacts.md`](artifacts.md) and
-[`environment.md`](environment.md) for the public/private split and the
-toolchain. Nothing here contains original-game bytes, credentials or
-machine-specific private paths.
-
-**Main at handover:** `8a4e3846b4f93b1a0fd3b9fe6fa2e211164aacaa` (PR #475).
-Work now runs as parallel cloud sessions: the rules, the briefs and who does
-what are in [`tracks/`](tracks/README.md).
-
-**Checked in a cloud container on 2026-12-24**, from an empty cache: the
-three installations, the saves, the research parts and the OpenRT3 pin
-restored and identified; `make fmt`, `make clippy`, `make evidence-check`
-(no check skipped) and every test of the workspace with all fixtures set:
-1,386 passed, 0 failed, 3 ignored, in 134 test programs built with
-`opt-level` 2, debug assertions and overflow checks on.
-
-## Recently completed work
-
-- **Milestone 10 released as `v0.11.0`** (#469, tag on `main`): native 3D play
-  and *Go West!*; the automated C9 proof is recorded in
-  [`m10-play-acceptance.md`](evidence/m10-play-acceptance.md). Milestone 10b
-  worked under owner direction and BACKLOG steps (rules, company accounts,
-  freight, territories, industry, personal money/shares, rivals) landed
-  through PR #471. No release claim is made for 10b yet; milestone 10b is not
-  opened.
-- **Compatibility and fidelity research landed** (#446, #447, #448, #449,
-  #451, #452, #460, #461, #462, #464, #465, #466, #467, #470, #472, #473):
-  three-profile contract and resolver (`rt3_kit::profile`), frozen 1.05
-  baseline with its save-backed cases (#473 closed #451), version differences
-  register, seven reported cases, three-root installation audit, isolated
-  research launcher with per-profile staging and Wine prefix, corrected
-  installation inventory. The 1.05/1.06 executable correspondence is
-  measured, not established as one build: see
-  [`executable-identity-v1.md`](evidence/executable-identity-v1.md).
-- All merged implementation branches from the sessions before this handover.
-  Two documentation pull requests remain open: **#355** (GermanTown/Texas Tea
-  guide) and draft **#271** (REA comparison plan).
-- **One start saved through each profile's own program** (#449), landed
-  after this handover: `tools/oracle/save_start.sh` makes a British Isles
-  controlled start with each profile's own program, the driver waits on
-  conditions instead of the clock and ends its own runs
-  ([`research-runs-v1.md`](evidence/research-runs-v1.md)). The saves are on
-  Drive under `saves/` with sidecars — `rt3c-bi-1829-105.gms`
-  (`RT3_CONTROL_SAVE_105`), `rt3c-bi-1829-106.gms`,
-  `rt3c-bi-1829-106-full.gms`; the hand-driven `rt3c-bi-1829-03.gms` is kept
-  for comparison only — and their run records under
-  `research/start-saves-2026-12-24/`. The compatibility plan (#450) and
-  fidelity plan (#434) remain the active epics.
-
-## Active epics and open issues
-
-| Epic / issue | State | Next step |
-|---|---|---|
-| [#450](https://github.com/diegoami/rt3engine/issues/450) compatibility plan (CP0–CP8) | Open; CP0 contracts and baseline (#451, closed by #464/#473) and CP1 resolver (#452) landed; CP2–CP8 open | Follow the issued order below |
-| [#449](https://github.com/diegoami/rt3engine/issues/449) isolated research installations | Open; PRs #461 and #472 landed; menu boot of all three profiles passed on the owner's WSL host, and one controlled start is saved through each profile's own program | Bounded comparison of play: the 1.06 start saves exist, but the reader takes a 9701 save only (CP3, #454) |
-| [#434](https://github.com/diegoami/rt3engine/issues/434) fidelity plan F0–F6 | Open; F0 lead qualification landed (#446/#447/#448) | Read the register and cases before starting F1+ |
-| Milestone 10b / native play window | Scope open on owner decision; BACKLOG steps and UI tasks continue | Keep one session at a time on simulation rules (#450 owner comment) |
-
-### Ready to start (no new private fixture required)
-
-- **#453 (CP2)** — load minimal/full 1.06 resource catalogues through
-  `rt3-kit` and engine world construction without changing vanilla data.
-  Depends only on #452 (merged); the three roots are restored by
-  `bash tools/cloud-setup.sh profiles`.
-- **#456 (CP5)** — bind checkpoints, replays and cached state to profile and
-  resource identity; start with legacy CP0 fixtures and synthetic sessions
-  (real runs wait on CP2–CP4).
-- **#457 (CP6)** — explicit profile selection in `rt3ctl` and observer
-  identity. Depends on #452 and #456.
-- **#458 (CP7)** — profile selection in native play, isolated saves/
-  preferences/rendered assets. Depends on #452 and #456; can be built and
-  tested synthetically without a GUI present.
-- **#436 (F1)** — simulation coverage inventory / fidelity scoreboard from
-  committed evidence, maps and saves (internal survey can start now).
-- **#463** — decision on the two machine-dependent installer records
-  (`Launch Railroad Tycoon 3.lnk`, `unins000.dat`) in the installation
-  inventory; inspect `install-comparison-v1.md` and decide whether to hold
-  them out or normalize them.
-
-### Blocked or limited, with reasons
-
-- **#454 (CP3)** — needs original 1.06-format maps/saves produced by each
-  community profile: one controlled start of each is on Drive since
-  2026-12-24 (`rt3c-bi-1829-106.gms`, `rt3c-bi-1829-106-full.gms`; version
-  word 9901, which `rt3ctl save inspect` refuses today). No played 1.06 save
-  exists, so the 1.06 cases beyond the start stay `not-run`.
-- **#455 (CP4)** — depends on #453/#454 and needs matched 1.05/1.06 fixtures
-  for rival-enabled, >100-locomotive, fixed-name save and authored-event
-  cases (see `version-cases-v1.md` missing-fixture list).
-- **#459 (CP8)** — depends on #453–#458 and all three profiles qualified;
-  cannot pass until the 1.06 fixture gaps are filled.
-- **#437–#445 (F2–F6)** — require original-game execution and/or private
-  matches (British Isles quiet start, populated save, rival-enabled start,
-  ledgers). They follow each other as the issues say; #437 and #436 are done. They no
-  longer need the owner's host for want of Wine: in a cloud container the
-  original has been started and has saved a game
-  ([`environment.md`](environment.md), *The original in a cloud container*).
-- **#135, #137, #139–#143, #145** (RE gaps) — static/Ghidra parts can
-  continue; experiments needing the running original need the owner's host
-  or a supplied fixture.
-- **#291** — single observed flake under load, not reproduced.
-- **#349** — Windows rehearsal; requires the native Windows environment.
+How a fresh machine or cloud session gets what it needs: the private files, the
+set-up and its limits. **Where the work stands and what is next is in
+[`handoff-2026-12-25.md`](handoff-2026-12-25.md)**; the state of 2026-12-24 that
+stood here is in this file's history. Read [`artifacts.md`](artifacts.md) and
+[`environment.md`](environment.md) for the public/private split and the toolchain.
+Nothing here contains original-game bytes, credentials or machine-specific private
+paths.
 
 ## Private artifacts (Drive `rt3drive:rt3engine`)
 
@@ -142,15 +46,9 @@ research` (or `pull reference`) fetches
 `OPENRT3_REFERENCE`. It has no licence file and is a read-only research
 reference, never vendored.
 
-**Still missing (owner action):** matched rival-enabled 1.05 saves
-before/in November; a save with >100 locomotive-effect slots or synthetic
-full-catalogue fixture; matched empty-dispatch cargo saves; an authored
-scenario/event fixture for #448/#455; and a digest of the reference image
-needed to settle `executable-identity-v1` (the fork publishes none). These
-limit the acceptance criteria of #454/#455/#459 and the remaining #449 play
-comparison. British Isles controlled starts are present for all three
-profiles — one each, a fresh start and nothing more — and the existing
-acceptance sessions are present.
+**Still missing (owner action):** a save with more than 100 locomotive-effect slots, and
+a digest of the reference image needed to settle `executable-identity-v1` (the fork
+publishes none). What the project's own runs of the original made since is listed above.
 
 ## Cloud setup and verification
 
@@ -193,6 +91,8 @@ make evidence-check          # regenerates/compares every install-backed and res
 make baseline-check          # optional, minutes long; frozen 1.05 profile baseline
 ```
 
+`bash tools/full-suite.sh` runs every test program of the workspace with the same
+assertions in about ten minutes on four cores, and counts the programs.
 `make test` runs `cargo test --workspace`. With the fixtures set, the
 play-throughs take very long in a debug build; the same tests, assertions
 and overflow checks included, finish in minutes with
@@ -222,7 +122,5 @@ lock or native Windows are not claimed by the headless run.
 
 ## Parallel workstreams
 
-The division of work, the order across tracks and the state of each session
-are in [`tracks/STATUS.md`](tracks/STATUS.md). #459 and the further fixtures —
-played 1.06 saves, rival-enabled, >100-locomotive — are in no track yet.
-#349 needs native Windows.
+The rules for several sessions at once are in [`tracks/README.md`](tracks/README.md),
+their state in [`tracks/STATUS.md`](tracks/STATUS.md). #349 needs native Windows.

@@ -2,6 +2,12 @@
 > principles and the verdict protocol are in [`PRINCIPLES.md`](PRINCIPLES.md).
 > **Read it before implementing.**
 
+**Codex** reads this file too. It works by the same process and rules: the project
+slot and the gates table in [`CLAUDE.md`](CLAUDE.md), and
+[`PRINCIPLES.md`](PRINCIPLES.md). Where the work stands and what is next:
+[`docs/handoff-2026-12-25.md`](docs/handoff-2026-12-25.md). The model named below is
+OpenCode's.
+
 # The OpenCode mode
 
 This file adds the OpenCode-specific process and nothing else.

@@ -414,6 +414,30 @@ if [ -n "${RT3_EVENT_RUNS:-}" ]; then
 else
     echo "RT3_EVENT_RUNS unset; skipping event-case-$mode"
 fi
+# A car told one cargo by name, and when a rival looks for industry, in both
+# programs (#455), from the kept saves of eight private runs.
+if [ -n "${RT3_RULES_RUNS:-}" ]; then
+    produce docs/evidence/named-car-105-106-v1.json python3 tools/named-car.py read \
+        "$RT3_RULES_RUNS/named-car/105-1" "$RT3_RULES_RUNS/named-car/105-2" \
+        "$RT3_RULES_RUNS/named-car/106-1" "$RT3_RULES_RUNS/named-car/106-2" || status=$?
+    produce docs/evidence/rival-industry-played-105-106-v1.json python3 tools/rival-industry.py read \
+        "$RT3_RULES_RUNS/rival-industry/105-1" "$RT3_RULES_RUNS/rival-industry/105-2" \
+        "$RT3_RULES_RUNS/rival-industry/106-1" "$RT3_RULES_RUNS/rival-industry/106-2" || status=$?
+else
+    echo "RT3_RULES_RUNS unset; skipping named-car and rival-industry-played-$mode"
+fi
+# Other companies in new games of the original (#494, #538).
+if [ -n "${RT3_RIVALS_RUNS:-}" ]; then
+    new="$RT3_RIVALS_RUNS/new-games"
+    produce docs/evidence/rivals-new-games-105-v1.json python3 tools/rivals-count.py \
+        "$new/n1" "$new/n2" "$new/n3" "$new/n4" "$new/n5" || status=$?
+    produce docs/evidence/rivals-germantown-years-105-v1.json python3 tools/rivals-count.py \
+        --years "$RT3_RIVALS_RUNS/germantown/g1" || status=$?
+    produce docs/evidence/rival-trains-106-v1.json python3 tools/rival-trains.py 106 \
+        "$RT3_RIVALS_RUNS/germantown/h1" || status=$?
+else
+    echo "RT3_RIVALS_RUNS unset; skipping rivals-observed-$mode"
+fi
 if [ -n "${OPENRT3_REFERENCE:-}" ]; then
     produce docs/evidence/address-survey-v1.json python3 tools/address-survey.py \
         --revision 076f56a5 --reference "$OPENRT3_REFERENCE" \
