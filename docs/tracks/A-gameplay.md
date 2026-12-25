@@ -81,3 +81,15 @@ the fuel counted by train in the session.
   what the table at `0x0062b300` refuses.
 - **Not now:** either in the engine. The place for a rule change is Track B's
   for A and B of #455.
+
+**Done with #517, #525 and #527:** the window follows the towns; the sizes, the
+seats and the count of trains are read; two reasons for the missing first line
+of *British Isles* are refuted.
+
+## Fifth slice: `towns` 2, then the seats
+
+- **First:** a town's size by the year, after Track B's D, with its six sums.
+- **Then:** [#523](https://github.com/diegoami/rt3engine/issues/523), once the
+  owner has decided on the optional seats.
+- **Waiting:** [#529](https://github.com/diegoami/rt3engine/issues/529), what
+  differs on a campaign map.
