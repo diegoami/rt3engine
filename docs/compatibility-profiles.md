@@ -61,7 +61,8 @@ Observed on the owner's roots, by the names in the patch's own script.
 - **Pending:** whether *Add Documentation to Menu* was chosen (it writes
   outside the root, so no root shows it); which parts of the full set change
   a rule rather than a resource
-  ([#455](https://github.com/diegoami/rt3engine/issues/455)); and any
+  ([#455](https://github.com/diegoami/rt3engine/issues/455): none was found, both have
+  one executable); and any
   other selection of components, which is **not a profile** and is refused.
 
 ## Selecting a profile
@@ -271,7 +272,7 @@ usable on a root the resolver refuses, since they are how one finds out why.
 | `rt3-kit` | no notion of a root's identity | CP1: the resolver. CP2: the catalogue, both done. CP3, in part: `formats`, and version guards in `map`, `save`, `calendar`, `trade`, `locomotives` |
 | `engine::world`, `freight::load`, `industry`, `carriage` | each reads typed folders from a root it is handed | CP2, done: the same from a catalogue (`cargo_of`, `load_with`, `read_with`); no fixed 1.05 counts |
 | `engine::pull`, `site`, and `rt3ctl::boot_cmd` (`load_prices`, `load_market`, `RailwayCatalogue`) | the same | CP6, done: `rt3ctl::profile::Source` hands them the catalogue where a profile is named |
-| `engine::session` | no rules revision | CP4: versioned rules, 1.05 unchanged |
+| `engine::session` | no rules revision | CP4: versioned rules, 1.05 unchanged. What differs is read ([rules-106-v1.md](evidence/rules-106-v1.md)); none is built. Proposed: one member `community` in `boot` |
 | `rt3ctl::install_root`, and `typed`, `map` (twice), `pk4`, which read `RT3_HOME` themselves | `--path`, else `RT3_HOME` | CP6, done: the resolver where a profile is named, and to recognise another's root |
 | `rt3ctl` `sim run`, `freight`, `compare`, `inspect`, `boot`, `company`, `session`, `observe`, `models` | use `install_root` | CP6, done: `rt3ctl::profile::Choice` |
 | `rt3ctl` `sim init` … `recover` (the order pair) | the root only guards where files go | CP5 decides whether it carries an identity |
