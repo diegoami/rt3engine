@@ -51,3 +51,21 @@ itself, on one thread ([open-time-v1.md](../evidence/open-time-v1.md)).
   write, no log line and the same digest after filtering; the roster without
   a filter the same picture as before.
 - **Excluded:** orders from the roster, #486 and #483.
+
+**Done with #497 and #501, #485 stays open** for profit by train, which needs
+the fuel counted by train in the session.
+
+## Third slice: towns gain and lose buildings
+
+- **Issue:** [#494](https://github.com/diegoami/rt3engine/issues/494). The one
+  change of a simulation rule while it runs.
+- **Step 1, no engine change:** how the original decides, from `0x00421c20`
+  and `0x004235c0`, checked against the saves of `RT3_BASELINE_RUNS` by a rule
+  declared before; a new `docs/evidence/town-change-v1.md`. Fixtures:
+  `bash tools/cloud-setup.sh ghidra profiles research`, and JDK 25.
+- **Step 2:** a design to the orchestrator before code, then the engine.
+- **Owns:** `crates/engine/src/freight/`, `builders.rs`, a new engine module,
+  `session.rs` where the month turns, their tests. **Not:** `crates/rt3ctl/`
+  (Track B, #457), `tools/oracle/` (Track C, who runs the original for it).
+- **Required:** games kept before it keep their digests; the change comes
+  under a new version in `boot`.

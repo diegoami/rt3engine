@@ -5,12 +5,12 @@ Kept by the orchestrator. One row per child session; the rules are in
 
 | Track | Issues | Session | Branch | Status | Merged as |
 | --- | --- | --- | --- | --- | --- |
-| [A gameplay](A-gameplay.md) | #391, #485 | session_01DzM9LMw4pNVUHMkAarZPRw (Opus) | `claude/track-a-gameplay` | #391 and #485 merged in part and open: a busy machine, and profit by train; the session goes on with what else of #485 the window can show | #482, #497 |
+| [A gameplay](A-gameplay.md) | #391, #485, #494 | session_01DzM9LMw4pNVUHMkAarZPRw (Opus) | `claude/track-a-gameplay` | #391 and #485 merged in part and open: a busy machine, and profit by train; the session goes on with #494 (towns change), the one change of a simulation rule in progress | #482, #497, #501 |
 | [B compatibility](B-compatibility.md) | #453, #454, #456, #457 | session_01DzM9LNS4qNvjeBF7nEJshn (Opus) | `claude/track-b-compatibility` | #453 merged; #454 and #456 merged in part and open (files of the original; new games that name no profile); the session goes on with #457 on `claude/track-b-457` | #480, #491, #499 |
 | [C fidelity](C-fidelity.md) | #437, #436, #438, #439 | session_01DzM9LM7iVPVreBiEpnv3wg (Opus) | `claude/track-c-fidelity` | #437, #436, #438 and #439 merged; the session makes the original files #454 lacks, then #440 | #478, #479, #484, #493 |
 | wave-0 smoke | - | session_01DzM9LPpUzZfvRAqrZQXvG7 (Sonnet) | - | done: `profiles research` restored in 305 s, the three profiles identified, `rt3-kit`'s profile test 17 of 17 on the real roots | - |
 
 **Order across tracks:** #456 may start (#482 is in); #453 before #454's
-full content and #455; #488 (a run that begins as its save) and #494 (towns change) may start, one at a time. Changes to simulation
+full content and #455; #494 (towns change) before #488 (a run that begins as its save), one at a time. Changes to simulation
 rules, the checkpoint format or the frozen 1.05 baseline: one session at a
 time (#450).
