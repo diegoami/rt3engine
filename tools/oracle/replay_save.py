@@ -2,7 +2,7 @@
 """Loads one save in the original, in a working copy of its own, and saves
 again at the start and at each of the next month boundaries (#437).
 
-    python3 tools/oracle/replay_save.py <save> --work DIR [--months 2] [--profile vanilla-105] [--watch [--last]]
+    python3 tools/oracle/replay_save.py <save> --work DIR [--months 2] [--profile vanilla-105] [--watch [--last]] [--speed N] [--lean]
 
 DIR must be new: a run shares nothing with another, neither the copy of the
 game nor the Wine prefix. No order is given to the game. It is the driver
@@ -21,6 +21,10 @@ the silence and the run log are its; nothing waits for this machine's clock.
   save at the boundary is then not made, since the game does not stop there
   (docs/evidence/clock-and-order-v1.md). `--last` lets all boundaries but the last
   pass unwatched and unsaved: for a year's end.
+- As a year begins the game opens its ledger and stands. A boundary that is not
+  watched is then saved after the ledger has been closed.
+- `--speed` is the speed up to each month's last day, 3 unless said. `--lean` takes
+  the staged game and the prefix away again after the run; what it wrote stays.
 
 Writes DIR/<profile>/replay.json: what went in, the stages, what the driver
 saw and what came out. It states no comparison: baseline.py does. Exits as
@@ -67,7 +71,7 @@ def over(number, end):
     return [f"watch month-{number} {day(end)} 60 3", f"shot ledger-{number}", "click 182 414", f"speed {SLOW}"]
 
 
-def stages(start, ends, watched=False, last=False):
+def stages(start, ends, watched=False, last=False, fast=FAST):
     """The stage file: the save's own minute and the boundaries to stop at, or
     to watch as they pass."""
     save = [f"key shift+F7", f"waitfile 60 {QUICKSAVE}"]
@@ -89,9 +93,11 @@ def stages(start, ends, watched=False, last=False):
                       f"cells month-{number} {day(end + 5 * save_state.DAY)} 90",
                       "speed 0", f"observe after-{number}", *save, f"keep {QUICKSAVE} after-{number}"]
             continue
-        lines += [f"# Month boundary {number}", f"speed {FAST}",
-                  f"waitdate {day(end - save_state.DAY)} 180", f"speed {SLOW}",
-                  f"waitdate {day(end)} 60", "speed 0",
+        ledger = [] if end // save_state.MONTH % 12 else [
+            "waitfor 182 395 bc361f", f"shot ledger-{number}", "click 182 414", f"speed {SLOW}"]
+        lines += [f"# Month boundary {number}", f"speed {fast}",
+                  f"waitdate {day(end - save_state.DAY)} {180 if fast >= FAST else 900}", f"speed {SLOW}",
+                  f"waitdate {day(end)} 60", *ledger, "speed 0",
                   f"observe month-{number}", *save, f"keep {QUICKSAVE} month-{number}", f"shot month-{number}"]
     return lines + ["end"]
 
@@ -122,6 +128,8 @@ def main(argv=None):
     ap.add_argument("--months", type=int, default=2)
     ap.add_argument("--watch", action="store_true")
     ap.add_argument("--last", action="store_true")
+    ap.add_argument("--speed", type=int, choices=range(SLOW, PASSING + 1), default=FAST)
+    ap.add_argument("--lean", action="store_true")
     args = ap.parse_args(argv)
     work = Path(os.path.abspath(args.work))
     try:
@@ -145,7 +153,7 @@ def main(argv=None):
         return staged.returncode
     place = profiles.Place(args.profile, work / args.profile)
     ends = boundaries(start, args.months)
-    lines = stages(start, ends, args.watch, args.last)
+    lines = stages(start, ends, args.watch, args.last, args.speed)
     stage = place.config / "replay.txt"
     stage.write_text("\n".join(lines) + "\n", encoding="utf-8")
     if args.watch:
@@ -164,6 +172,9 @@ def main(argv=None):
         "run": json.loads(logs[-1].read_text(encoding="utf-8")) if logs else None,
         "saves": {path.stem: digest(path) for path in sorted(place.saves.glob("*.gms"))}})
     (place.base / "replay.json").write_text(json.dumps(record, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    if args.lean:
+        for made in (place.game, place.prefix):
+            shutil.rmtree(made)
     print(f"replay: driver status {status}, saves {', '.join(record['saves']) or 'none'}")
     return status
 

@@ -1,0 +1,1113 @@
+{
+ "input_sha256": "e714873c94e00f62f08391213e0c4fe5c2a9fbcd9e38321ad60915e1dbf67470",
+ "schema": "town-change/v1",
+ "sample": ["r1", "r2", "r3", "r4", "r5"],
+ "slow": ["slow1", "slow2"],
+ "months": 12,
+ "standing": {
+  "r1": [530, 530, 531, 531, 531, 531, 531, 531, 534, 533, 533, 535, 534],
+  "r2": [530, 532, 532, 533, 532, 533, 532, 532, 533, 535, 536, 536, 537],
+  "r3": [530, 532, 531, 531, 531, 534, 535, 536, 536, 537, 538, 539, 540],
+  "r4": [530, 530, 531, 531, 532, 533, 534, 536, 536, 534, 534, 534, 535],
+  "r5": [530, 530, 529, 529, 531, 534, 536, 535, 536, 537, 537, 537, 537],
+  "slow1": [530, 531, 532, 532, 533, 534, 535, 535, 536, 538, 538, 538, 540],
+  "slow2": [530, 531, 531, 532, 534, 536, 536, 537, 537, 538, 537, 536, 536]
+ },
+ "density": {
+  "r1": [0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.951468],
+  "r2": [0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.951468],
+  "r3": [0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.951468],
+  "r4": [0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.951468],
+  "r5": [0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.951468],
+  "slow1": [0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.951468],
+  "slow2": [0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.951468]
+ },
+ "sizes": {
+  "r1": [1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1961.18],
+  "r2": [1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1962.44],
+  "r3": [1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1962.46],
+  "r4": [1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1962.5],
+  "r5": [1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1961.91],
+  "slow1": [1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1961.95],
+  "slow2": [1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1979.36, 1961.87]
+ },
+ "year": {
+  "came": {
+   "runs": [8, 12, 12, 10, 13],
+   "least": 8,
+   "median": 12,
+   "most": 13,
+   "mean": 11.0,
+   "sd": 2.0
+  },
+  "went": {
+   "runs": [4, 5, 2, 5, 6],
+   "least": 2,
+   "median": 5,
+   "most": 6,
+   "mean": 4.4,
+   "sd": 1.517
+  },
+  "swapped": {
+   "runs": [0, 0, 0, 0, 0],
+   "least": 0,
+   "median": 0,
+   "most": 0,
+   "mean": 0.0,
+   "sd": 0.0
+  },
+  "net": {
+   "runs": [4, 7, 10, 5, 7],
+   "least": 4,
+   "median": 7,
+   "most": 10,
+   "mean": 6.6,
+   "sd": 2.302
+  }
+ },
+ "by_month": {
+  "came": [
+   {
+    "runs": [0, 5, 2, 0, 0],
+    "least": 0,
+    "median": 0,
+    "most": 5,
+    "mean": 1.4,
+    "sd": 2.191
+   },
+   {
+    "runs": [1, 0, 0, 2, 0],
+    "least": 0,
+    "median": 0,
+    "most": 2,
+    "mean": 0.6,
+    "sd": 0.894
+   },
+   {
+    "runs": [1, 1, 0, 0, 0],
+    "least": 0,
+    "median": 0,
+    "most": 1,
+    "mean": 0.4,
+    "sd": 0.548
+   },
+   {
+    "runs": [1, 0, 0, 1, 3],
+    "least": 0,
+    "median": 1,
+    "most": 3,
+    "mean": 1.0,
+    "sd": 1.225
+   },
+   {
+    "runs": [0, 1, 3, 1, 3],
+    "least": 0,
+    "median": 1,
+    "most": 3,
+    "mean": 1.6,
+    "sd": 1.342
+   },
+   {
+    "runs": [0, 0, 1, 2, 2],
+    "least": 0,
+    "median": 1,
+    "most": 2,
+    "mean": 1.0,
+    "sd": 1.0
+   },
+   {
+    "runs": [0, 0, 1, 2, 0],
+    "least": 0,
+    "median": 0,
+    "most": 2,
+    "mean": 0.6,
+    "sd": 0.894
+   },
+   {
+    "runs": [3, 1, 1, 0, 2],
+    "least": 0,
+    "median": 1,
+    "most": 3,
+    "mean": 1.4,
+    "sd": 1.14
+   },
+   {
+    "runs": [0, 2, 1, 0, 1],
+    "least": 0,
+    "median": 1,
+    "most": 2,
+    "mean": 0.8,
+    "sd": 0.837
+   },
+   {
+    "runs": [0, 1, 1, 0, 2],
+    "least": 0,
+    "median": 1,
+    "most": 2,
+    "mean": 0.8,
+    "sd": 0.837
+   },
+   {
+    "runs": [2, 0, 1, 1, 0],
+    "least": 0,
+    "median": 1,
+    "most": 2,
+    "mean": 0.8,
+    "sd": 0.837
+   },
+   {
+    "runs": [0, 1, 1, 1, 0],
+    "least": 0,
+    "median": 1,
+    "most": 1,
+    "mean": 0.6,
+    "sd": 0.548
+   }
+  ],
+  "went": [
+   {
+    "runs": [0, 3, 0, 0, 0],
+    "least": 0,
+    "median": 0,
+    "most": 3,
+    "mean": 0.6,
+    "sd": 1.342
+   },
+   {
+    "runs": [0, 0, 1, 1, 1],
+    "least": 0,
+    "median": 1,
+    "most": 1,
+    "mean": 0.6,
+    "sd": 0.548
+   },
+   {
+    "runs": [1, 0, 0, 0, 0],
+    "least": 0,
+    "median": 0,
+    "most": 1,
+    "mean": 0.2,
+    "sd": 0.447
+   },
+   {
+    "runs": [1, 1, 0, 0, 1],
+    "least": 0,
+    "median": 1,
+    "most": 1,
+    "mean": 0.6,
+    "sd": 0.548
+   },
+   {
+    "runs": [0, 0, 0, 0, 0],
+    "least": 0,
+    "median": 0,
+    "most": 0,
+    "mean": 0.0,
+    "sd": 0.0
+   },
+   {
+    "runs": [0, 1, 0, 1, 0],
+    "least": 0,
+    "median": 0,
+    "most": 1,
+    "mean": 0.4,
+    "sd": 0.548
+   },
+   {
+    "runs": [0, 0, 0, 0, 1],
+    "least": 0,
+    "median": 0,
+    "most": 1,
+    "mean": 0.2,
+    "sd": 0.447
+   },
+   {
+    "runs": [0, 0, 1, 0, 1],
+    "least": 0,
+    "median": 0,
+    "most": 1,
+    "mean": 0.4,
+    "sd": 0.548
+   },
+   {
+    "runs": [1, 0, 0, 2, 0],
+    "least": 0,
+    "median": 0,
+    "most": 2,
+    "mean": 0.6,
+    "sd": 0.894
+   },
+   {
+    "runs": [0, 0, 0, 0, 2],
+    "least": 0,
+    "median": 0,
+    "most": 2,
+    "mean": 0.4,
+    "sd": 0.894
+   },
+   {
+    "runs": [0, 0, 0, 1, 0],
+    "least": 0,
+    "median": 0,
+    "most": 1,
+    "mean": 0.2,
+    "sd": 0.447
+   },
+   {
+    "runs": [1, 0, 0, 0, 0],
+    "least": 0,
+    "median": 0,
+    "most": 1,
+    "mean": 0.2,
+    "sd": 0.447
+   }
+  ]
+ },
+ "in_regions": {
+  "came": {
+   "runs": [0, 4, 0, 1, 4],
+   "least": 0,
+   "median": 1,
+   "most": 4,
+   "mean": 1.8,
+   "sd": 2.049
+  },
+  "went": {
+   "runs": [2, 2, 0, 0, 1],
+   "least": 0,
+   "median": 1,
+   "most": 2,
+   "mean": 1.0,
+   "sd": 1.0
+  }
+ },
+ "kinds": {
+  "Bakery": {
+   "came": {
+    "runs": [0, 0, 0, 0, 1],
+    "mean": 0.2
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   }
+  },
+  "Brewery": {
+   "came": {
+    "runs": [0, 1, 0, 0, 1],
+    "mean": 0.4
+   },
+   "went": {
+    "runs": [0, 0, 0, 1, 0],
+    "mean": 0.2
+   }
+  },
+  "Church": {
+   "came": {
+    "runs": [0, 0, 2, 1, 2],
+    "mean": 1.0
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   }
+  },
+  "Coalmine": {
+   "came": {
+    "runs": [0, 0, 0, 0, 1],
+    "mean": 0.2
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   }
+  },
+  "Commercial": {
+   "came": {
+    "runs": [1, 1, 0, 0, 0],
+    "mean": 0.4
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   }
+  },
+  "FarmCattle": {
+   "came": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   },
+   "went": {
+    "runs": [1, 0, 0, 0, 0],
+    "mean": 0.2
+   }
+  },
+  "FarmDairy": {
+   "came": {
+    "runs": [0, 0, 0, 0, 1],
+    "mean": 0.2
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   }
+  },
+  "FarmGrain": {
+   "came": {
+    "runs": [0, 1, 0, 0, 0],
+    "mean": 0.2
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   }
+  },
+  "FarmSheep": {
+   "came": {
+    "runs": [0, 1, 0, 0, 0],
+    "mean": 0.2
+   },
+   "went": {
+    "runs": [1, 0, 0, 0, 0],
+    "mean": 0.2
+   }
+  },
+  "House": {
+   "came": {
+    "runs": [6, 5, 8, 7, 5],
+    "mean": 6.2
+   },
+   "went": {
+    "runs": [2, 4, 2, 4, 4],
+    "mean": 3.2
+   }
+  },
+  "IronMine": {
+   "came": {
+    "runs": [0, 1, 0, 0, 1],
+    "mean": 0.4
+   },
+   "went": {
+    "runs": [0, 1, 0, 0, 1],
+    "mean": 0.4
+   }
+  },
+  "Port": {
+   "came": {
+    "runs": [0, 1, 0, 0, 0],
+    "mean": 0.2
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   }
+  },
+  "Retail": {
+   "came": {
+    "runs": [0, 0, 1, 2, 1],
+    "mean": 0.8
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 1],
+    "mean": 0.2
+   }
+  },
+  "Toolndie": {
+   "came": {
+    "runs": [1, 1, 0, 0, 0],
+    "mean": 0.4
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   }
+  },
+  "Warehouse": {
+   "came": {
+    "runs": [0, 0, 1, 0, 0],
+    "mean": 0.2
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   }
+  }
+ },
+ "towns": {
+  "Aberdeen": {
+   "came": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   },
+   "went": {
+    "runs": [1, 0, 0, 0, 0],
+    "mean": 0.2
+   }
+  },
+  "Belfast": {
+   "came": {
+    "runs": [0, 2, 0, 1, 0],
+    "mean": 0.6
+   },
+   "went": {
+    "runs": [0, 0, 0, 1, 0],
+    "mean": 0.2
+   }
+  },
+  "Birmingham": {
+   "came": {
+    "runs": [1, 0, 1, 0, 0],
+    "mean": 0.4
+   },
+   "went": {
+    "runs": [1, 0, 1, 1, 0],
+    "mean": 0.6
+   }
+  },
+  "Canterbury": {
+   "came": {
+    "runs": [0, 0, 1, 1, 0],
+    "mean": 0.4
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   }
+  },
+  "Cardiff": {
+   "came": {
+    "runs": [0, 1, 0, 1, 0],
+    "mean": 0.4
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   }
+  },
+  "Dorchester": {
+   "came": {
+    "runs": [0, 0, 0, 1, 0],
+    "mean": 0.2
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   }
+  },
+  "Dublin": {
+   "came": {
+    "runs": [0, 0, 1, 1, 0],
+    "mean": 0.4
+   },
+   "went": {
+    "runs": [0, 0, 1, 0, 0],
+    "mean": 0.2
+   }
+  },
+  "Dumfries": {
+   "came": {
+    "runs": [1, 0, 0, 1, 1],
+    "mean": 0.6
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 1],
+    "mean": 0.2
+   }
+  },
+  "Dundalk": {
+   "came": {
+    "runs": [0, 0, 0, 0, 1],
+    "mean": 0.2
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   }
+  },
+  "Dundee": {
+   "came": {
+    "runs": [1, 0, 0, 0, 0],
+    "mean": 0.2
+   },
+   "went": {
+    "runs": [0, 0, 0, 1, 0],
+    "mean": 0.2
+   }
+  },
+  "Edinburgh": {
+   "came": {
+    "runs": [1, 0, 0, 0, 0],
+    "mean": 0.2
+   },
+   "went": {
+    "runs": [0, 1, 0, 0, 0],
+    "mean": 0.2
+   }
+  },
+  "Exeter": {
+   "came": {
+    "runs": [0, 1, 1, 0, 0],
+    "mean": 0.4
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   }
+  },
+  "Fort William": {
+   "came": {
+    "runs": [0, 0, 2, 0, 0],
+    "mean": 0.4
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   }
+  },
+  "General England": {
+   "came": {
+    "runs": [0, 3, 0, 0, 1],
+    "mean": 0.8
+   },
+   "went": {
+    "runs": [1, 1, 0, 0, 0],
+    "mean": 0.4
+   }
+  },
+  "Glasgow": {
+   "came": {
+    "runs": [0, 0, 0, 0, 1],
+    "mean": 0.2
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   }
+  },
+  "Gloucester": {
+   "came": {
+    "runs": [0, 0, 1, 0, 1],
+    "mean": 0.4
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   }
+  },
+  "Guildford": {
+   "came": {
+    "runs": [0, 1, 1, 0, 0],
+    "mean": 0.4
+   },
+   "went": {
+    "runs": [0, 0, 0, 1, 0],
+    "mean": 0.2
+   }
+  },
+  "Holyhead": {
+   "came": {
+    "runs": [0, 0, 1, 0, 1],
+    "mean": 0.4
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   }
+  },
+  "Inverness": {
+   "came": {
+    "runs": [0, 0, 0, 0, 1],
+    "mean": 0.2
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   }
+  },
+  "Ipswich": {
+   "came": {
+    "runs": [1, 0, 0, 1, 0],
+    "mean": 0.4
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   }
+  },
+  "Ireland": {
+   "came": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   },
+   "went": {
+    "runs": [0, 1, 0, 0, 0],
+    "mean": 0.2
+   }
+  },
+  "Iron": {
+   "came": {
+    "runs": [0, 0, 0, 1, 1],
+    "mean": 0.4
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   }
+  },
+  "Kingston upon Hull": {
+   "came": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   },
+   "went": {
+    "runs": [0, 1, 0, 0, 0],
+    "mean": 0.2
+   }
+  },
+  "Leeds": {
+   "came": {
+    "runs": [1, 0, 0, 0, 0],
+    "mean": 0.2
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   }
+  },
+  "Liverpool": {
+   "came": {
+    "runs": [0, 1, 1, 0, 0],
+    "mean": 0.4
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   }
+  },
+  "London": {
+   "came": {
+    "runs": [0, 0, 1, 1, 0],
+    "mean": 0.4
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   }
+  },
+  "Manchester": {
+   "came": {
+    "runs": [0, 0, 0, 1, 0],
+    "mean": 0.2
+   },
+   "went": {
+    "runs": [0, 0, 0, 1, 0],
+    "mean": 0.2
+   }
+  },
+  "Middlesbrough": {
+   "came": {
+    "runs": [1, 0, 0, 0, 0],
+    "mean": 0.2
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   }
+  },
+  "Norwich": {
+   "came": {
+    "runs": [0, 1, 0, 0, 0],
+    "mean": 0.2
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   }
+  },
+  "Pembroke": {
+   "came": {
+    "runs": [0, 0, 0, 0, 1],
+    "mean": 0.2
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 1],
+    "mean": 0.2
+   }
+  },
+  "Portsmouth": {
+   "came": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   },
+   "went": {
+    "runs": [0, 1, 0, 0, 2],
+    "mean": 0.6
+   }
+  },
+  "Preston": {
+   "came": {
+    "runs": [0, 0, 0, 0, 1],
+    "mean": 0.2
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 1],
+    "mean": 0.2
+   }
+  },
+  "Scarborough": {
+   "came": {
+    "runs": [0, 0, 0, 0, 1],
+    "mean": 0.2
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   }
+  },
+  "Scotland": {
+   "came": {
+    "runs": [0, 1, 0, 0, 2],
+    "mean": 0.6
+   },
+   "went": {
+    "runs": [1, 0, 0, 0, 1],
+    "mean": 0.4
+   }
+  },
+  "Thurso": {
+   "came": {
+    "runs": [1, 0, 1, 0, 0],
+    "mean": 0.4
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   }
+  },
+  "Wexford": {
+   "came": {
+    "runs": [0, 1, 0, 0, 0],
+    "mean": 0.2
+   },
+   "went": {
+    "runs": [0, 0, 0, 0, 0],
+    "mean": 0.0
+   }
+  }
+ },
+ "speed": {
+  "came": {
+   "interval": [4.92, 17.08],
+   "slow": {
+    "slow1": 12,
+    "slow2": 8
+   },
+   "holds": true
+  },
+  "went": {
+   "interval": [-0.21, 9.01],
+   "slow": {
+    "slow1": 2,
+    "slow2": 2
+   },
+   "holds": true
+  }
+ },
+ "lists": {
+  "r1": [
+   [2, "came", "VictorianHouse04", "Edinburgh", 13670.52, 32099.0],
+   [3, "came", "CommercialM02", "Middlesbrough", 18763.71, 25079.04],
+   [3, "went", "VictorianHouse06", "Birmingham", 17129.43, 14197.07],
+   [4, "came", "TudorHouse12", "Leeds", 18844.2, 20575.75],
+   [4, "went", "FarmSheep", "Scotland", 9816.4, 44942.0],
+   [8, "came", "Toolndie", "Ipswich", 26719.08, 10789.69],
+   [8, "came", "VictorianHouse08", "Thurso", 11751.84, 46132.55],
+   [8, "came", "VictorianHouse10", "Birmingham", 16871.83, 14482.27],
+   [9, "went", "TudorHouse11", "Aberdeen", 15964.26, 38375.75],
+   [11, "came", "VictorianHouse07", "Dumfries", 11022.46, 27267.92],
+   [11, "came", "VictorianHouse11", "Dundee", 13741.27, 34439.58],
+   [12, "went", "FarmCattle", "General England", 21914.4, 5952.4]
+  ],
+  "r2": [
+   [1, "came", "Brewery", "Liverpool", 12796.47, 18102.53],
+   [1, "came", "FarmSheep", "Scotland", 11776.0, 30194.4],
+   [1, "came", "Port", "Cardiff", 13490.34, 7603.02],
+   [1, "came", "VictorianHouse01", "Guildford", 20898.15, 7407.06],
+   [1, "came", "VictorianHouse04", "Exeter", 12405.85, 4195.53],
+   [1, "went", "IronMine", "Ireland", 2778.4, 27544.8],
+   [1, "went", "VictorianHouse06", "General England", 14508.4, 7212.8],
+   [1, "went", "VictorianHouse07", "Kingston upon Hull", 22249.23, 20801.79],
+   [3, "came", "FarmGrain", "General England", 14444.0, 15842.4],
+   [4, "went", "VictorianHouse07", "Edinburgh", 13146.12, 31924.2],
+   [5, "came", "VictorianHouse07", "Wexford", 2518.32, 12418.52],
+   [6, "went", "VictorianHouse06", "Portsmouth", 19555.64, 4274.51],
+   [8, "came", "IronMine", "General England", 19789.2, 18206.8],
+   [9, "came", "Toolndie", "Norwich", 26814.08, 15260.03],
+   [9, "came", "VictorianHouse04", "General England", 24214.4, 11030.8],
+   [10, "came", "CommercialM02", "Belfast", 3853.73, 23964.36],
+   [12, "came", "VictorianHouse04", "Belfast", 3789.33, 24267.96]
+  ],
+  "r3": [
+   [1, "came", "RetailSml", "Gloucester", 16142.61, 10047.31],
+   [1, "came", "VictorianHouse02", "Guildford", 21450.15, 6799.86],
+   [2, "went", "VictorianHouse05", "Birmingham", 17037.43, 14601.87],
+   [5, "came", "Church", "Fort William", 6608.07, 34887.3],
+   [5, "came", "TudorHouse07", "Liverpool", 13449.67, 19031.73],
+   [5, "came", "TudorHouse11", "Holyhead", 8878.14, 17879.89],
+   [6, "came", "Warehouse", "Birmingham", 15878.23, 15061.87],
+   [7, "came", "VictorianHouse09", "Canterbury", 26962.01, 7458.04],
+   [8, "came", "Church", "Dublin", 3520.24, 18820.85],
+   [8, "went", "VictorianHouse05", "Dublin", 3547.84, 18057.25],
+   [9, "came", "VictorianHouse05", "Exeter", 12470.25, 4563.53],
+   [10, "came", "VictorianHouse10", "Fort William", 6240.07, 35273.7],
+   [11, "came", "VictorianHouse04", "Thurso", 11963.44, 45911.75],
+   [12, "came", "VictorianHouse104", "London", 23571.32, 8016.2]
+  ],
+  "r4": [
+   [2, "came", "VictorianHouse06", "Manchester", 15697.03, 19271.36],
+   [2, "came", "VictorianHouse08", "Cardiff", 12809.54, 8688.62],
+   [2, "went", "VictorianHouse04", "Belfast", 4497.73, 25252.36],
+   [4, "came", "VictorianHouse102", "Belfast", 4562.13, 24396.76],
+   [5, "came", "VictorianHouse05", "London", 24224.52, 9046.6],
+   [6, "came", "VictorianHouse01", "Dorchester", 15960.57, 4472.34],
+   [6, "came", "VictorianHouse12", "Iron", 12926.0, 15345.6],
+   [6, "went", "VictorianHouse02", "Guildford", 20934.95, 6845.86],
+   [7, "came", "RetailSml", "Canterbury", 26805.61, 7844.44],
+   [7, "came", "RetailSml", "Dumfries", 11657.26, 26752.72],
+   [9, "went", "Brewery", "Birmingham", 16770.63, 14454.67],
+   [9, "went", "VictorianHouse02", "Manchester", 15347.43, 19547.36],
+   [11, "came", "VictorianHouse12", "Ipswich", 27537.88, 11663.69],
+   [11, "went", "VictorianHouse103", "Dundee", 14008.07, 34356.78],
+   [12, "came", "Church", "Dublin", 2876.24, 18802.45]
+  ],
+  "r5": [
+   [2, "went", "VictorianHouse01", "Pembroke", 8231.82, 9816.41],
+   [4, "came", "Church", "Gloucester", 16685.41, 10093.31],
+   [4, "came", "IronMine", "Iron", 11260.8, 17360.4],
+   [4, "came", "VictorianHouse09", "Scarborough", 21535.89, 22889.33],
+   [4, "went", "IronMine", "Scotland", 11380.4, 43948.4],
+   [5, "came", "Coalmine", "Scotland", 15722.8, 40194.8],
+   [5, "came", "RetailLrg", "Dumfries", 11169.66, 27571.52],
+   [5, "came", "VictorianHouse10", "Inverness", 9778.09, 40295.52],
+   [6, "came", "Church", "Glasgow", 10057.71, 30863.25],
+   [6, "came", "FarmDairy", "General England", 9227.6, 26542.0],
+   [7, "went", "VictorianHouse06", "Portsmouth", 19555.64, 4274.51],
+   [8, "came", "Bakery", "Dundalk", 2825.98, 21325.89],
+   [8, "came", "VictorianHouse08", "Preston", 14208.59, 21084.73],
+   [8, "went", "VictorianHouse02", "Preston", 14254.59, 21075.53],
+   [9, "came", "VictorianHouse06", "Scotland", 16054.0, 37379.6],
+   [10, "came", "Brewery", "Holyhead", 9393.34, 17732.7],
+   [10, "came", "VictorianHouse02", "Pembroke", 7523.42, 9494.41],
+   [10, "went", "RetailLrg", "Dumfries", 11169.66, 27571.52],
+   [10, "went", "VictorianHouse02", "Portsmouth", 20061.64, 4973.71]
+  ],
+  "slow1": [
+   [1, "came", "Church", "Dumfries", 11224.86, 26817.12],
+   [2, "came", "VictorianHouse10", "Plymouth", 10748.93, 2729.6],
+   [3, "came", "VictorianHouse06", "Belfast", 4111.33, 24258.76],
+   [3, "went", "FarmCattle", "General England", 10672.0, 5547.6],
+   [4, "came", "VictorianHouse09", "Scarborough", 21545.09, 22870.93],
+   [5, "came", "FarmDairy", "Wales", 13054.8, 12015.2],
+   [6, "came", "VictorianHouse08", "Newton", 13371.15, 14410.67],
+   [8, "came", "VictorianHouse12", "Bath", 16352.23, 7950.85],
+   [9, "came", "TudorHouse06", "Brighton", 22343.44, 5492.13],
+   [9, "came", "VictorianHouse12", "Dublin", 3087.84, 18793.25],
+   [11, "came", "VictorianHouse02", "Exeter", 12497.85, 4535.93],
+   [11, "went", "CommercialM02", "Birmingham", 16825.83, 14611.07],
+   [12, "came", "TudorHouse09", "Aberdeen", 16028.66, 38246.95],
+   [12, "came", "VictorianHouse12", "Preston", 14245.39, 20983.53]
+  ],
+  "slow2": [
+   [1, "came", "FarmDairy", "Dumfries", 11960.86, 27442.72],
+   [3, "came", "Brewery", "Truro", 7953.14, 2093.92],
+   [4, "came", "IronMine", "General England", 20221.6, 20828.8],
+   [4, "came", "VictorianHouse12", "Region 05", 28207.2, 1122.4],
+   [5, "came", "RetailLrg", "Middlesbrough", 18984.5, 24214.24],
+   [5, "came", "VictorianHouse06", "Nottingham", 19309.66, 16196.22],
+   [7, "came", "VictorianHouse08", "Manchester", 16230.63, 18599.76],
+   [9, "came", "Brewery", "Manchester", 15706.23, 18415.76],
+   [10, "went", "VictorianHouse05", "Edinburgh", 13596.92, 31887.4],
+   [11, "went", "Church", "Birmingham", 16577.43, 14436.27]
+  ]
+ },
+ "further": {
+  "r1a": {
+   "input_sha256": "b53f303ee033cc23ae44d72ca973aab5f7f9d04633ba6f4b9eb07a1284044953",
+   "standing": [534, 537],
+   "came": [3],
+   "went": [0],
+   "swapped": [0],
+   "kinds": {
+    "came": {
+     "Coalmine": 1,
+     "House": 2
+    },
+    "went": {}
+   },
+   "towns": {
+    "came": {
+     "Scotland": 2,
+     "Ayr": 1
+    },
+    "went": {}
+   },
+   "in_regions": {
+    "came": 2,
+    "went": 0
+   },
+   "list": [
+    [1, "came", "Coalmine", "Scotland", 9936.0, 36726.4],
+    [1, "came", "VictorianHouse06", "Scotland", 11684.0, 40618.0],
+    [1, "came", "VictorianHouse08", "Ayr", 8608.26, 29124.28]
+   ],
+   "density": [0.951468, 0.951468],
+   "sizes": [1961.18, 1961.18]
+  },
+  "r2a": {
+   "input_sha256": "2b7f4e67baac858be5bbc9aa9cd2aae37efa19ea012c6864b0480d538d88f3e3",
+   "standing": [537, 539],
+   "came": [2],
+   "went": [0],
+   "swapped": [0],
+   "kinds": {
+    "came": {
+     "Brewery": 1,
+     "House": 1
+    },
+    "went": {}
+   },
+   "towns": {
+    "came": {
+     "Scarborough": 1,
+     "London": 1
+    },
+    "went": {}
+   },
+   "in_regions": {
+    "came": 0,
+    "went": 0
+   },
+   "list": [
+    [1, "came", "Brewery", "Scarborough", 21526.69, 22861.73],
+    [1, "came", "VictorianHouse05", "London", 23617.32, 8071.4]
+   ],
+   "density": [0.951468, 0.951468],
+   "sizes": [1962.44, 1962.44]
+  },
+  "t1": {
+   "input_sha256": "2a8f6e723fffcdd7cf9d82fbcc5e9f5b309918108687f8ae985093803830a27a",
+   "standing": [515, 515, 517, 518, 518, 519, 519, 520, 523, 523, 523, 523, 522, 524],
+   "came": [0, 2, 1, 0, 1, 0, 3, 3, 0, 0, 0, 0, 2],
+   "went": [0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0],
+   "swapped": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+   "kinds": {
+    "came": {
+     "House": 7,
+     "Retail": 2,
+     "Bakery": 1,
+     "Brewery": 1,
+     "FarmSheep": 1
+    },
+    "went": {
+     "House": 3
+    }
+   },
+   "towns": {
+    "came": {
+     "Aberdeen": 1,
+     "Newton": 2,
+     "Birmingham": 1,
+     "Leeds": 1,
+     "Cambridge": 1,
+     "Brighton": 1,
+     "General England": 1,
+     "Dundee": 1,
+     "Bath": 1,
+     "Edinburgh": 1,
+     "Glasgow": 1
+    },
+    "went": {
+     "Newcastle upon Tyne": 1,
+     "Belfast": 1,
+     "Portsmouth": 1
+    }
+   },
+   "in_regions": {
+    "came": 1,
+    "went": 0
+   },
+   "list": [
+    [2, "came", "TudorHouse06", "Aberdeen", 15798.66, 37952.55],
+    [2, "came", "VictorianHouse02", "Newton", 12736.35, 13334.28],
+    [3, "came", "VictorianHouse05", "Birmingham", 16310.63, 14261.47],
+    [5, "came", "RetailSml", "Leeds", 17905.8, 20603.35],
+    [7, "came", "Bakery", "Cambridge", 24283.54, 12028.39],
+    [7, "came", "Brewery", "Newton", 12405.15, 13417.08],
+    [7, "came", "RetailSml", "Brighton", 22030.64, 5308.13],
+    [7, "went", "VictorianHouse01", "Newcastle upon Tyne", 18128.5, 27720.8],
+    [7, "went", "VictorianHouse05", "Belfast", 4580.53, 24415.16],
+    [8, "came", "FarmSheep", "General England", 17351.2, 12659.2],
+    [8, "came", "VictorianHouse102", "Dundee", 13042.07, 34531.58],
+    [8, "came", "VictorianHouse11", "Bath", 15570.23, 7546.05],
+    [12, "went", "VictorianHouse04", "Portsmouth", 19528.04, 4403.31],
+    [13, "came", "VictorianHouse03", "Edinburgh", 13854.52, 31096.2],
+    [13, "came", "VictorianHouse05", "Glasgow", 9257.31, 31084.05]
+   ],
+   "density": [0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.951468, 0.951468, 0.951468],
+   "sizes": [2037.61, 2037.61, 2037.61, 2037.61, 2037.61, 2037.61, 2037.61, 2037.61, 2037.61, 2037.61, 2037.61, 2025.27, 2025.27, 2025.27]
+  },
+  "t2": {
+   "input_sha256": "2a8f6e723fffcdd7cf9d82fbcc5e9f5b309918108687f8ae985093803830a27a",
+   "standing": [515, 515, 515, 515, 515, 516, 517, 517, 518, 521, 521, 521, 521, 522],
+   "came": [1, 0, 0, 0, 1, 1, 0, 1, 3, 1, 0, 0, 1],
+   "went": [1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
+   "swapped": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+   "kinds": {
+    "came": {
+     "Bakery": 1,
+     "House": 5,
+     "FarmCattle": 2,
+     "FarmSheep": 1
+    },
+    "went": {
+     "House": 2
+    }
+   },
+   "towns": {
+    "came": {
+     "Thurso": 1,
+     "General England": 2,
+     "London": 1,
+     "Ireland": 1,
+     "Glasgow": 1,
+     "Inverness": 1,
+     "Scotland": 1,
+     "Manchester": 1
+    },
+    "went": {
+     "Liverpool": 1,
+     "Edinburgh": 1
+    }
+   },
+   "in_regions": {
+    "came": 4,
+    "went": 0
+   },
+   "list": [
+    [1, "came", "Bakery", "Thurso", 12037.04, 45884.15],
+    [1, "went", "TudorHouse104", "Liverpool", 13596.87, 18810.93],
+    [5, "came", "VictorianHouse07", "General England", 13054.8, 5400.4],
+    [6, "came", "VictorianHouse102", "London", 23847.32, 7731.0],
+    [8, "came", "FarmCattle", "General England", 17222.4, 28161.2],
+    [9, "came", "FarmCattle", "Ireland", 1416.8, 17158.0],
+    [9, "came", "VictorianHouse07", "Glasgow", 9404.51, 31516.45],
+    [9, "came", "VictorianHouse07", "Inverness", 10394.49, 40415.12],
+    [10, "came", "FarmSheep", "Scotland", 17093.6, 40673.2],
+    [10, "went", "VictorianHouse104", "Edinburgh", 13863.72, 31418.2],
+    [13, "came", "VictorianHouse01", "Manchester", 15724.63, 19298.96]
+   ],
+   "density": [0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.938332, 0.951468, 0.951468, 0.951468],
+   "sizes": [2037.61, 2037.61, 2037.61, 2037.61, 2037.61, 2037.61, 2037.61, 2037.61, 2037.61, 2037.61, 2037.61, 2025.46, 2025.46, 2025.46]
+  }
+ }
+}
