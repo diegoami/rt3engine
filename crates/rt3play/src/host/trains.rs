@@ -1,10 +1,10 @@
 //! The company's trains as the window lists them, and what the list can be narrowed and
 //! sorted by (#485). It reads the session and changes nothing.
 
-use client_core::roster::{Carried, Status, Train};
+use client_core::roster::{Carried, Power, Status, Train};
 use engine::carriage::CargoLine;
 use engine::session::TrainStatus;
-use rt3_kit::typed::plain_name;
+use rt3_kit::typed::{self, plain_name};
 
 use super::{capital, money, short_label, train_state, SessionHost};
 use crate::railway::TrainView;
@@ -43,6 +43,12 @@ impl SessionHost {
         }
     }
 
+    /// `None` in a game that does not tell locomotives apart.
+    fn power(&self, locomotive: &str) -> Option<Power> {
+        let engine = self.session.stock()?.engine(locomotive)?;
+        Some(power(engine.power))
+    }
+
     fn facts(&self, train: &TrainStatus, aboard: &[CargoLine]) -> Train {
         // Nothing aboard: what it brought last.
         let lines = match (aboard, train.last) {
@@ -74,8 +80,19 @@ impl SessionHost {
             cars: train.consist.cars.len(),
             paid: train.last.map(|trip| trip.fare),
             locomotive: self.engine_title(&train.consist.locomotive),
+            power: self.power(&train.consist.locomotive),
             bought: train.haul.map(|haul| haul.bought),
         }
+    }
+}
+
+/// What drives a locomotive of the catalogue: `.lco` at 67
+/// (`docs/evidence/locomotives-on-sale-v1.md`).
+fn power(power: typed::Power) -> Power {
+    match power {
+        typed::Power::Steam => Power::Steam,
+        typed::Power::Diesel => Power::Diesel,
+        typed::Power::Electric => Power::Electric,
     }
 }
 

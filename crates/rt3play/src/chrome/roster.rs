@@ -2,7 +2,7 @@
 //! what it can be narrowed by, in the list's own rows. The choice is the window's: the
 //! session is not asked and not told. With nothing chosen the list is as it always was.
 
-use client_core::roster::{Field, Filter, Sort, Status, Train, Value};
+use client_core::roster::{Field, Filter, Power, Sort, Status, Train, Value, NUMBERS};
 use raster2d::Frame;
 
 use super::paint::{Look, DARK};
@@ -284,8 +284,11 @@ fn field_words(field: Field) -> &'static str {
         Field::Status => "What it is doing",
         Field::Cargo => "What it carries, or carried last",
         Field::Station => "A station it stops at",
+        Field::Line => "The same stops as other trains",
         Field::Trip => "The revenue of its last trip",
         Field::Locomotive => "Its locomotive",
+        Field::Cars => "How many cars it has",
+        Field::Number => "Its number",
         Field::Sort => "Which comes first",
     }
 }
@@ -295,8 +298,11 @@ fn field_help(field: Field) -> &'static str {
         Field::Status => "What it is doing at this moment.",
         Field::Cargo => "What is aboard now. If nothing is, what its last finished trip brought.",
         Field::Station => "Any of its stops, not only the next one.",
+        Field::Line => "Trains that stop at all of these stations and no other, in any order.",
         Field::Trip => TRIP_HELP,
-        Field::Locomotive => "The locomotive that pulls it.",
+        Field::Locomotive => "The locomotive that pulls it, or what drives that.",
+        Field::Cars => "The cars behind its locomotive, full or empty.",
+        Field::Number => "To find a train by its number: ten numbers at a time.",
         Field::Sort => "The order of the list. Trains that are alike stay by number.",
     }
 }
@@ -317,7 +323,7 @@ fn sort_help(sort: Sort) -> &'static str {
 fn any_words(field: Field) -> &'static str {
     match field {
         Field::Status | Field::Cargo | Field::Trip => "Anything",
-        Field::Station | Field::Locomotive => "Any",
+        Field::Station | Field::Line | Field::Locomotive | Field::Cars | Field::Number => "Any",
         Field::Sort => "By number",
     }
 }
@@ -342,6 +348,16 @@ fn value_words(value: &Value) -> String {
         Value::By(Sort::Newest) => "Newest first",
         Value::By(Sort::Fullest) => "Fullest first",
         Value::By(Sort::Emptiest) => "Emptiest first",
+        Value::Power(Power::Steam) => "Steam",
+        Value::Power(Power::Diesel) => "Diesel",
+        Value::Power(Power::Electric) => "Electric",
+        Value::Line(_, names) => return names.join(", "),
+        Value::Cars(1) => "1 car",
+        Value::Cars(cars) => return format!("{cars} cars"),
+        // There is no train 0.
+        Value::From(first) => {
+            return format!("{} to {}", first.max(&1), first + NUMBERS - 1);
+        }
         Value::Cargo(name) | Value::Station(_, name) | Value::Locomotive(name) => name,
     }
     .to_string()

@@ -1,0 +1,30 @@
+# A map written by the original's editor (`editor` in place of a start): *British
+# Isles* opened there and saved unchanged under a new name. Under the patched program
+# that is a map of version 9901. All in window coordinates, 800 x 600. Read off frames
+# of the original, community-106-full, 2026-12-24.
+#
+# Extras, Editor, Load Map, British Isles in the list, Start.
+click 400 465
+settle 30
+click 400 180
+settle 30
+click 400 237
+settle 30
+hold 387 184
+shot {name}-list
+click 468 448
+# The editor's own tools stand down the left side.
+waitfor 23 185 7d7038 120
+wait 2
+shot {name}-editor
+# The file menu, Save, the name, Save.
+hold 195 552
+waitfor 440 136 776930
+hold 440 136
+waitfor 335 389 97863d
+hold 385 344
+type {name}
+shot {name}-name
+hold 335 389
+waitfor 335 389 e4b7a6 60
+shot {name}-saved

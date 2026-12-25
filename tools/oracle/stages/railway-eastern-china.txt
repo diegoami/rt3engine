@@ -1,0 +1,64 @@
+# A small railway on *Eastern China* in January 1953, begun at the main menu (`new` in
+# place of a start): one straight line from Xinxiang to Puyang Junction, a medium
+# station on each of its ends, one train, played to 15 February. The game offers the
+# *Class A1* there as its first choice: a train with it is what makes the original write
+# version word 9801 instead of 9701 (docs/evidence/save-formats-v1.md). All in window
+# coordinates, 800 x 600. Read off frames of the original, vanilla-105, 2026-12-24.
+#
+# New Scenario, the button *Map*, its list scrolled to the end of Eastern China.
+click 400 238
+settle 30
+click 400 294
+settle 30
+click 266 131
+settle 30
+hold 540 296
+hold 540 296
+hold 540 296
+hold 387 294
+shot {name}-map
+click 466 500
+settle 30
+click 404 446
+# The two briefings, a new company with what the game proposes, a third briefing.
+# A window is gone when the horizon shows behind its top; buildings nearer the camera
+# stand elsewhere in every new game.
+waitfor 387 466 dbc063 180
+click 384 456
+waitfor 420 304 625d30
+click 384 304
+waitfor 387 35 e2b9ab
+dblclick 545 443
+waitfor 330 470 c5a94a
+click 326 458
+waitfor 420 304 625d30
+click 384 304
+waitfor 387 35 e2b9ab
+# The camera out to the end of its zoom, then by the small map to the south-west.
+holdkey 2.5 shift Down
+click 85 480
+wait 2
+shot {name}-view
+# The track tool: single track; its pane proposes a later bridge than in 1829.
+hold 211 420
+waitfor 430 535 797661
+drag 318 152 326 149 334 146 342 143 350 140
+shot {name}-line
+hold 250 420
+waitfor 430 535 784d2e
+hold 321 151
+hold 347 141
+shot {name}-stations
+hold 289 420
+waitfor 439 507 806e30
+hold 495 201
+hold 533 186
+shot {name}-route
+hold 350 507
+waitfor 612 249 7c7861
+shot {name}-train
+speed 3
+waitdate 1953-02-15 180
+speed 0
+observe played
+shot {name}-played

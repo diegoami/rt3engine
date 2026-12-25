@@ -713,8 +713,12 @@ fn new_cargoes_are_words() {
     }
     settle(&mut window, 180);
     shot(&window.frame(), "new-industry");
-    let places = window.host.session().places().iter().map(|place| place.at);
     let away = |at: &[f64; 2]| distance(*at, mine);
+    // One of the patch's industries stands there: it is in the picture above.
+    let industries = window.host.session().industries().into_iter();
+    let mut near = industries.filter(|one| away(&one.at) < 600.0);
+    assert!(near.any(|one| one.kind == "Furnace"));
+    let places = window.host.session().places().iter().map(|place| place.at);
     let town = places.filter(|at| away(at) > 900.0);
     let town = town
         .min_by(|a, b| away(a).total_cmp(&away(b)))

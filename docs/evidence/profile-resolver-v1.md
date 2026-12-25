@@ -70,9 +70,8 @@ sixteen at a time (4.4 s one by one).
   catalogue resolves is [#453](https://github.com/diegoami/rt3engine/issues/453).
 - `rt3ctl` calls the resolver since
   [#457](https://github.com/diegoami/rt3engine/issues/457)
-  ([profile-commands-v1.md](profile-commands-v1.md)). The play window does not
-  yet ([#458](https://github.com/diegoami/rt3engine/issues/458)): there an
-  unqualified run on a 1.06 root still goes unnoticed.
+  ([profile-commands-v1.md](profile-commands-v1.md)). The play window
+  does since [#458](https://github.com/diegoami/rt3engine/issues/458).
 - The content is read when it is resolved. A file changed between that and its
   loading is not noticed; binding a session to its fingerprint is
   [#456](https://github.com/diegoami/rt3engine/issues/456).

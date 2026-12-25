@@ -1550,32 +1550,44 @@ impl Chrome {
         }
     }
 
-    /// The rows of the list of stations or trains: where each starts, for those
-    /// that fit from the first one shown.
-    fn list_rows(&self) -> Vec<(usize, Rect)> {
+    /// Where a list has room for rows, from the top. At its full height the close button's
+    /// tab stands over the felt: the rows go on under it, where the pane begins.
+    fn row_places(&self) -> Vec<Rect> {
+        let pane = self.pane();
+        let tab = self.close_tab().filter(|_| self.tall());
         let room = if self.tall() {
             self.of_place(&places::TALL)
         } else {
-            self.pane()
+            pane
         };
         let line = self.skin.line(&self.board, Face::Body);
         let (h, gap) = (2 * line + self.art(6.0), self.art(4.0));
-        let count = ((room.h - gap) / (h + gap)).max(1) as usize;
-        let last = self.listed().saturating_sub(count);
+        let mut rect = Rect {
+            x: room.x + gap,
+            y: room.y + gap,
+            w: room.w - self.art(60.0),
+            h,
+        };
+        let mut rows = Vec::new();
+        while rows.is_empty() || rect.bottom() <= room.bottom() {
+            let under = tab.filter(|tab| rect.y < pane.y && rect.bottom() > tab.y);
+            if under.is_some() {
+                rect.y = pane.y + gap;
+                continue;
+            }
+            rows.push(rect);
+            rect.y += h + gap;
+        }
+        rows
+    }
+
+    /// The rows of the list in the pane: where each stands, for those that fit from the
+    /// first one shown.
+    fn list_rows(&self) -> Vec<(usize, Rect)> {
+        let places = self.row_places();
+        let last = self.listed().saturating_sub(places.len());
         let first = self.scrolled.min(last);
-        (first..self.listed())
-            .take(count)
-            .enumerate()
-            .map(|(row, index)| {
-                let rect = Rect {
-                    x: room.x + gap,
-                    y: room.y + gap + row as i64 * (h + gap),
-                    w: room.w - self.art(60.0),
-                    h,
-                };
-                (index, rect)
-            })
-            .collect()
+        (first..self.listed()).zip(places).collect()
     }
 
     fn scroll(&mut self, rows: i32) {

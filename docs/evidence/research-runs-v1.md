@@ -271,6 +271,10 @@ New words of a stage file, for a run that goes on in time: `waitdate`, `speed`, 
 game's own clock from its memory, for the 1.05 executable alone, and write nothing there; the + key is pressed without its Shift, with which the game does not take it.
 What `observe` saw is in the run log as `observations`.
 
+Since #454 they read it for the full 1.06 executable too, and there are `hold`, `drag`, `holdkey` and `waitnot`, for playing by the pointer. `tools/oracle/play_stage.py`
+plays a kept stage file with them and saves: a small railway under two programs, a 9801 save and a map from the editor are in
+[original-railway-files-v1.md](original-railway-files-v1.md).
+
 ## Limits
 
 - One boot of each, with the sound on: the opening film had ended by 100 s.

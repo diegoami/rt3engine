@@ -643,7 +643,7 @@ fn play_in(
             open = Some(now_open);
         }
         if status != title {
-            window.set_title(&format!("rt3play — {edition} | {status}"));
+            window.set_title(&format!("rt3play — {status} | {edition}"));
             title = status;
         }
         present(window, &buffer, width, height)?;
