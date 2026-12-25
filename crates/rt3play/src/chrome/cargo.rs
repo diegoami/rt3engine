@@ -11,6 +11,7 @@
 
 use engine::carriage::CargoChoice;
 use raster2d::Frame;
+use rt3_kit::typed::plain_name;
 
 use super::*;
 use crate::railway::ChoiceView;
@@ -197,7 +198,7 @@ impl Chrome {
                             w: w - self.art(6.0),
                             h: h - self.art(4.0),
                         },
-                        label: name.clone(),
+                        label: plain_name(name).to_string(),
                     },
                 ));
                 (room, rows, view.cargo.len().div_ceil(COLUMNS))

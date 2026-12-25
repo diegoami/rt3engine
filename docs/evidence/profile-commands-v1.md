@@ -70,6 +70,6 @@ the patch's `~4467Concrete`. JSON keeps the full names.
 ## What stays open
 
 - The rules of 1.06 itself: #455. `rules_applied` is `1.05` throughout.
-- `rt3play` still opens any root as vanilla: #458.
-- Whether a new game that names no profile should carry `vanilla-105`: with the
-  owner.
+- The play window's part is [play-profiles-v1.md](play-profiles-v1.md) (#458).
+- A new game that names no profile carries none, for the reasons in
+  [session-identity-v1.md](session-identity-v1.md).

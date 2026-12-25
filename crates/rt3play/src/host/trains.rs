@@ -4,7 +4,7 @@
 use client_core::roster::{Carried, Power, Status, Train};
 use engine::carriage::CargoLine;
 use engine::session::TrainStatus;
-use rt3_kit::typed;
+use rt3_kit::typed::{self, plain_name};
 
 use super::{capital, money, short_label, train_state, SessionHost};
 use crate::railway::TrainView;
@@ -38,7 +38,7 @@ impl SessionHost {
                 cars => format!("{cars} cars"),
             },
             (true, []) => "empty".to_string(),
-            (true, [line]) => format!("{loads:.1} {}", line.cargo),
+            (true, [line]) => format!("{loads:.1} {}", plain_name(&line.cargo)),
             (true, _) => format!("{loads:.1} loads"),
         }
     }
@@ -57,9 +57,9 @@ impl SessionHost {
         };
         let mut cargo: Vec<Carried> = Vec::new();
         for line in lines.iter().filter(|line| line.loads > 0.0) {
-            if cargo.iter().all(|one| one.name != line.cargo) {
+            if cargo.iter().all(|one| one.name != plain_name(&line.cargo)) {
                 cargo.push(Carried {
-                    name: line.cargo.clone(),
+                    name: plain_name(&line.cargo).to_string(),
                     express: self.session.is_express(&line.cargo),
                 });
             }

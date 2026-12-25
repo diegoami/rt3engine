@@ -36,10 +36,24 @@ cargo test -p rt3ctl --test session_identity    # by hand in CI; the real roots 
   only the profile tells the two apart. The log's own digest covers its header.
 - **`--profile` names one** since
   [#457](https://github.com/diegoami/rt3engine/issues/457)
-  ([profile-commands-v1.md](profile-commands-v1.md)). **#456's first line is not
-  complete:** a new game of a run that names none is of version 1.
+  ([profile-commands-v1.md](profile-commands-v1.md)). A new game of a run that names none is of
+  version 1; the next section says why.
 - **1.06's rules, when they come,** are to be numbers of their own in `boot`, as
   `freight` and `pull` are, absent in every game made before them.
+
+
+## Why a game that names no profile carries none
+
+A new game could carry `vanilla-105` without being asked. It was tried and left
+(2026-12-25). Such a game would be tied to the very data it began with, so
+someone who edits an installation of 1.05, which is meant to go on working,
+could not open it again even where the edit changes nothing in it; today only a
+replay that comes out otherwise refuses it. A softer rule, that only warns, needs
+a second kind of version 2 and a mark to tell the two apart. Either way older
+programs could not open new games. What would be won is small: a game without a
+profile is read as vanilla's and is never offered to a run of 1.06. **So this is
+how #456's first line is met:** a game carries its profile where one was named,
+and one without is a vanilla game by the contract.
 
 ## What version 1 does not say
 
