@@ -49,6 +49,8 @@ pub(super) enum Moment {
     Charges { date: ScenarioDate },
     /// The broker looks at what the player borrowed.
     Margin,
+    /// The towns gain and lose buildings, in a game where they do.
+    Towns,
 }
 
 /// The state of a game that has the map's news, choices and effects.
@@ -354,7 +356,9 @@ impl Session {
                 Moment::Judge { trigger, date, .. } => self.judge(trigger, date),
                 Moment::EndYear => {
                     self.end_year();
+                    self.towns_year();
                 }
+                Moment::Towns => self.change_towns(),
                 Moment::Economy { .. }
                 | Moment::Review { .. }
                 | Moment::Charges { .. }
@@ -375,7 +379,9 @@ impl Session {
                     let into = self.end_year();
                     self.split_stakes(self.own_party().id as u32, into);
                     self.end_rivals_year();
+                    self.towns_year();
                 }
+                Some(Moment::Towns) => self.change_towns(),
                 Some(Moment::Economy { date }) => self.draw_economy(date),
                 Some(Moment::Review { date }) => {
                     self.review_year(date);
@@ -684,8 +690,8 @@ impl Session {
     /// Whether no building stands within half a terrain cell.
     fn is_free(&self, x: f64, z: f64) -> bool {
         self.freight().is_some_and(|freight| {
-            let mut buildings = freight.map().buildings.iter();
-            buildings.all(|one| crate::exact::hypot(one.x - x, one.z - z) >= 0.5)
+            let mut buildings = freight.standing();
+            buildings.all(|(_, one)| crate::exact::hypot(one.x - x, one.z - z) >= 0.5)
         })
     }
 
