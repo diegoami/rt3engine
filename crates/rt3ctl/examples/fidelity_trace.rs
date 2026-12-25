@@ -125,8 +125,8 @@ fn point(session: &Session, tag: String) -> Result<Value, String> {
 
     let freight = session.freight().ok_or("the game has no freight")?;
     let map = freight.map();
-    put("count.buildings", json!(map.buildings.len()));
-    let placed: Vec<_> = map.buildings.iter().map(|one| [one.x, one.z]).collect();
+    put("count.buildings", json!(freight.standing().count()));
+    let placed: Vec<_> = freight.standing().map(|(_, one)| [one.x, one.z]).collect();
     let (cells, cargoes) = (map.ground.cells(), map.cargo.len());
     let everywhere = || (0..cells).flat_map(|cell| (0..cargoes).map(move |cargo| (cell, cargo)));
     let price: Vec<_> = everywhere().map(|(c, k)| freight.price(c, k)).collect();
