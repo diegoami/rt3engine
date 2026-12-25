@@ -98,6 +98,23 @@ under 1.06 is observed. A 9701 *save* under 1.06 is read from the code alone.
 - **A damaged file** gets the message it got before. It still says 9701, and is
   frozen in the 1.05 baseline.
 
+## How many of a kind a file can hold
+
+The original has no limit (`0x00518680` reads the count, and `0x00517f90` makes room for it).
+This reader has one for each section, so that a damaged count is refused.
+
+- **Buildings: 65,536 slots, by the format.** A building's number is kept in 16 bits in the
+  records: a town has that of its first (`+0x383`, read at `0x0041f813`), a building that of the
+  next one of its town (`+0x270`, `0x0041f87e`).
+- Until 2026-12-25 it was 1,024, a guess from the shipped maps, whose buildings the game has not put up yet
+  (2,450 slots in all 43). A new game has more: 2,770 on *Coast to Coast*, 2,510 on *Alternate USA*,
+  1,230 on *Mississippi Valley* ([#526](https://github.com/diegoami/rt3engine/issues/526)). Those saves were refused.
+- A count within the limit still has to fit what follows it: the mask, each record and the closing tag.
+- **The other sections still have guesses**: 70 slots of stations, 64 of trains, 128 of track
+  lines, 6,500 of track, 1,024 of events and cities. A save with a larger railway would be refused, by name.
+
+A save that is refused says which section is the first that does not read.
+
 ## What a save names
 
 `formats::unknown_to` holds a save against a catalogue: cargo numbers past the

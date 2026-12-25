@@ -75,10 +75,15 @@ fn source_map_name(bytes: &[u8], offset: usize) -> Option<String> {
 /// structural collections. Any missing proven section rejects the save, and so
 /// does any other version: a world can be made of what this returns.
 pub fn from_bytes(bytes: &[u8]) -> Option<SaveGame> {
+    from_bytes_or_why(bytes).ok()
+}
+
+/// [`from_bytes`], with why it is refused.
+pub fn from_bytes_or_why(bytes: &[u8]) -> Result<SaveGame, NotListed> {
     if GmpMap::peek_version(bytes) != Some(V9701) {
-        return None;
+        return Err(NotListed::Unsupported);
     }
-    sections(bytes, SOURCE_MAP_OFFSET)
+    sections(bytes, SOURCE_MAP_OFFSET).map_err(NotListed::Missing)
 }
 
 /// A save read to list what is in it, of a version that need not make a world
@@ -91,8 +96,10 @@ pub struct Inventory {
 /// Why a save is not listed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NotListed {
-    /// Another version, or a proven section is missing.
+    /// Another version.
     Unsupported,
+    /// This section is the first that does not read.
+    Missing(&'static str),
     /// A version-9901 save with records in this section of its railway. The two
     /// that were checked have none (`docs/evidence/save-formats-v1.md`).
     RailwayUnchecked(&'static str),
@@ -102,11 +109,13 @@ pub enum NotListed {
 pub fn inventory(bytes: &[u8]) -> Result<Inventory, NotListed> {
     let version = GmpMap::peek_version(bytes).ok_or(NotListed::Unsupported)?;
     let save = match version {
-        V9701 => from_bytes(bytes),
-        V9901 => source_map_offset(bytes).and_then(|offset| sections(bytes, offset)),
-        _ => None,
+        V9701 => sections(bytes, SOURCE_MAP_OFFSET),
+        V9901 => source_map_offset(bytes)
+            .ok_or(SOURCE_MAP)
+            .and_then(|offset| sections(bytes, offset)),
+        _ => return Err(NotListed::Unsupported),
     };
-    let save = save.ok_or(NotListed::Unsupported)?;
+    let save = save.map_err(NotListed::Missing)?;
     let railway = [
         ("stations", save.stations.records.len()),
         ("cars", save.cars.records.len()),
@@ -122,21 +131,24 @@ pub fn inventory(bytes: &[u8]) -> Result<Inventory, NotListed> {
     Ok(Inventory { version, save })
 }
 
-fn sections(bytes: &[u8], source_map: usize) -> Option<SaveGame> {
-    let source_map = source_map_name(bytes, source_map)?;
-    let terrain = read_framed(bytes)?;
-    let tiles = crate::tiles::read(bytes, &terrain)?;
-    let cities = crate::cities::read(bytes)?;
-    let buildings = crate::buildings::read(bytes)?;
-    let companies = crate::companies::read(bytes)?;
-    let players = crate::players::read(bytes)?;
-    let events = crate::events::read(bytes)?;
-    let stations = rail::stations(bytes)?;
-    let cars = rail::cars(bytes)?;
-    let trains = rail::trains(bytes)?;
-    let track = rail::track(bytes)?;
-    let track_lines = rail::track_lines(bytes)?;
-    Some(SaveGame {
+const SOURCE_MAP: &str = "name of its map";
+
+/// All proven sections, or the name of the first that does not read.
+fn sections(bytes: &[u8], source_map: usize) -> Result<SaveGame, &'static str> {
+    let source_map = source_map_name(bytes, source_map).ok_or(SOURCE_MAP)?;
+    let terrain = read_framed(bytes).ok_or("terrain")?;
+    let tiles = crate::tiles::read(bytes, &terrain).ok_or("tiles")?;
+    let cities = crate::cities::read(bytes).ok_or("cities")?;
+    let buildings = crate::buildings::read(bytes).ok_or("buildings")?;
+    let companies = crate::companies::read(bytes).ok_or("companies")?;
+    let players = crate::players::read(bytes).ok_or("players")?;
+    let events = crate::events::read(bytes).ok_or("events")?;
+    let stations = rail::stations(bytes).ok_or("stations")?;
+    let cars = rail::cars(bytes).ok_or("cars")?;
+    let trains = rail::trains(bytes).ok_or("trains")?;
+    let track = rail::track(bytes).ok_or("track")?;
+    let track_lines = rail::track_lines(bytes).ok_or("track lines")?;
+    Ok(SaveGame {
         file_bytes: bytes.len(),
         sha256: sha256(bytes),
         source_map,

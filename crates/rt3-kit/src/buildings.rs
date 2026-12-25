@@ -8,8 +8,15 @@ pub type BuildingRecord = SparseBlobRecord;
 pub type BuildingCollection = SparseBlobCollection;
 pub const BUILDING_BLOB_BYTES: usize = 993;
 
+/// The most slots there can be: a building's number is kept in 16 bits, in the records
+/// themselves. A town has the number of its first building (`+0x383`) and a building
+/// that of the next one of its town (`+0x270`), read as words at `0x0041f813` and
+/// `0x0041f87e`. The original has no other limit (`0x00518680`, `0x00517f90`). The
+/// largest seen is 2,770, in a new game of *Coast to Coast* (#526).
+const MOST_SLOTS: usize = 1 << 16;
+
 pub fn read(bytes: &[u8]) -> Option<BuildingCollection> {
-    crate::sparse::read(
+    crate::sparse::read_with_limits(
         bytes,
         Spec {
             outer: 0x3315,
@@ -21,6 +28,8 @@ pub fn read(bytes: &[u8]) -> Option<BuildingCollection> {
             header2: Some(10),
             header3: Some(20),
         },
+        MOST_SLOTS,
+        crate::sparse::TRAILER_SCAN_BYTES,
     )
 }
 
@@ -193,6 +202,56 @@ mod tests {
     fn push_field(out: &mut Vec<u8>, text: &[u8]) {
         out.push(text.len() as u8);
         out.extend_from_slice(text);
+    }
+
+    /// A collection of `capacity` slots with a building in the first `active` of them.
+    fn collection(capacity: usize, active: usize) -> Vec<u8> {
+        let mut bytes = vec![0u8; 0x3000];
+        for word in [
+            0x3315,
+            0x36b1,
+            0,
+            6,
+            10,
+            20,
+            capacity as u32,
+            active as u32,
+            0,
+        ] {
+            push_tag(&mut bytes, word);
+        }
+        for level in 0..12 {
+            push_tag(&mut bytes, u32::from(level == 0));
+        }
+        let mut mask = vec![0xffu8; (capacity + 8) >> 3];
+        (0..active.min(capacity)).for_each(|slot| mask[slot / 8] &= !(1 << (slot % 8)));
+        bytes.extend(mask);
+        for _ in 0..active.min(capacity) {
+            bytes.extend([0; 6]);
+            bytes.extend((BUILDING_BLOB_BYTES as u16).to_le_bytes());
+            bytes.extend([0; BUILDING_BLOB_BYTES]);
+        }
+        push_tag(&mut bytes, 0x36b2);
+        bytes
+    }
+
+    #[test]
+    fn as_many_buildings_read_as_their_numbers_can_tell_apart() {
+        let size = |bytes: &[u8]| read(bytes).map(|all| (all.capacity, all.records.len()));
+        // The new game of *Coast to Coast* that was refused.
+        assert_eq!(size(&collection(2_770, 2_763)), Some((2_770, 2_763)));
+        assert_eq!(size(&collection(MOST_SLOTS, 3)), Some((MOST_SLOTS, 3)));
+        assert_eq!(size(&collection(MOST_SLOTS + 1, 3)), None);
+        // Damaged counts, of the slots and of the buildings in them.
+        let good = collection(2_770, 12);
+        for (at, count) in [(24, u32::MAX), (24, 2_700), (28, 2_770), (28, 11), (28, 13)] {
+            let mut bad = good.clone();
+            bad[0x3000 + at..][..4].copy_from_slice(&count.to_le_bytes());
+            assert_eq!(size(&bad), None, "{count} at {at}");
+        }
+        for end in (0..good.len()).step_by(97).chain([good.len() - 1]) {
+            assert_eq!(size(&good[..end]), None, "cut at {end}");
+        }
     }
 
     /// A one-record collection and a marker stream built to the layout.
