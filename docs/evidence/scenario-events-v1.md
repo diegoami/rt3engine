@@ -372,7 +372,7 @@ meaning here: kind 29, once. Its label (4310) is not in the installed
 ## Map corrections in the executable
 
 `0x00442c30` changes named maps after loading, most of them only when the
-loader's flag at `+0x66de` is set (its meaning is open). It finds the events by
+loader's flag at `+0x66de` is set: the map's campaign flag ([campaign-flag-v1.md](campaign-flag-v1.md)). It finds the events by
 name. For the three scenarios it alters two *Germantown* events that are not
 medals and three number pairs outside the events of *Go West!*. Elsewhere it does change medal
 events: *Dutchlantis* (the gold's trigger becomes the end of a week) and *New
@@ -390,7 +390,7 @@ what the file says and applies none of this.
 - What puts a station into the state the connection test asks for (`+0x3d4`
   equal to 1).
 - The player-count and difficulty values.
-- Effect kind 29; the 12 unread bytes of an effect; the flag at `+0x66de`.
+- Effect kind 29; the 12 unread bytes of an effect.
 
 The economy's states, the scales of the modifiers and the values in texts were read for #397:
 [scenario-effects-v1.md](scenario-effects-v1.md).
