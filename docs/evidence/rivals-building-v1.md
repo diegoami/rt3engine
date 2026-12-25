@@ -123,7 +123,7 @@ What was missing for the second was **merging**.
 
 ## Declared
 
-- **A town is worth** the loads the buildings within four cells of it make and use in a year by their types, not what they did make: that is what a station there reaches.
+- **A town is worth** the loads its registered buildings made and used in the previous full year, plus 0.12 loads per unit of house size, since `rivals` 5. The same value enters the first-line and extension searches, at `0x00404d90` and `0x00406280` in vanilla 1.05. The annual pass at `0x00422378` calls `0x00420d40` to collect the building counters. Every partial year leaves the previous total in use. The three-year warm-up supplies the first valuation. In older games, or without the town records, a builder estimates loads from the building types within four cells of the town.
 - **The way** is looked for by the engine's own search, as the *Route* button does, not laid straight. It costs what the ground costs, keeps off other lines and may cost up to half more than the cheapest: that takes much less time. No tunnel and no overpass is planned, and other lines are crossed on the level.
 - **Fewer tries:** five pairs for a first line, four towns for the next one.
 - A first line costs no more than the company has.
@@ -134,6 +134,12 @@ What was missing for the second was **merging**.
 - The right to a country is never bought.
 - What a map says for the moment track is laid is not asked for a rival's line; its months, weeks and years are.
 - A chairman's dealings in other companies' shares are not there, so their worth is their cash and their own company's shares. They are there since #433 ([mergers-v1.md](mergers-v1.md)).
+
+For `rivals` 5, a building's activity belongs to its registered town. Production or consumption
+during a partial year must not change the stored value. A house adds its size allowance at the
+rollover. A resumed calculation must retain both the completed-year town totals and the running
+building counters. A kept `rivals` 4 *Germantown* game must retain its digest after 14 months,
+including the route choices made during that time.
 
 ## Not built
 

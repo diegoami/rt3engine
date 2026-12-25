@@ -62,16 +62,25 @@ impl Loaded {
     /// A new game at the end of its warm-up: the towns built up, three years
     /// run.
     pub fn open(&self, seed: u64) -> Result<Freight, FreightError> {
-        let mut freight = Freight::new(self.settled(seed), seed, WARM_UP_YEARS)?;
-        freight.plan_towns(self.plan(seed));
-        freight.warm_up();
-        Ok(freight)
+        self.open_for_builders(seed, false, false)
     }
 
     /// [`Loaded::open`] with passengers, mail and troops.
     pub fn open_with_express(&self, seed: u64) -> Result<Freight, FreightError> {
+        self.open_for_builders(seed, true, false)
+    }
+
+    pub(crate) fn open_for_builders(
+        &self,
+        seed: u64,
+        express: bool,
+        record_town_loads: bool,
+    ) -> Result<Freight, FreightError> {
         let mut freight = Freight::new(self.settled(seed), seed, WARM_UP_YEARS)?;
-        freight.let_travel(self.draws.clone(), seed);
+        if express {
+            freight.let_travel(self.draws.clone(), seed);
+        }
+        freight.town_loads = record_town_loads.then(BTreeMap::new);
         freight.plan_towns(self.plan(seed));
         freight.warm_up();
         Ok(freight)

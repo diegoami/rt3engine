@@ -244,6 +244,7 @@ impl Freight {
         let mut books = Run::default();
         // Loads burnt by a power plant, added up over its recipes.
         let mut burnt = 0.0;
+        let mut produced = 0.0;
         for (number, recipe) in kind.recipes.iter().enumerate() {
             if !self.applies(recipe) {
                 continue;
@@ -308,6 +309,7 @@ impl Freight {
                     *stock = (before + out) as f32;
                     let more = f64::from(*stock) - before;
                     self.flow[made].made += more;
+                    produced += more;
                     let mut worth = out * f64::from(self.price(cell, made));
                     if recycling {
                         worth = worth * 0.37 + material;
@@ -321,6 +323,9 @@ impl Freight {
             if lasts.is_finite() {
                 books.supply = books.supply.max(lasts);
             }
+        }
+        if self.town_loads.is_some() {
+            self.works[index].year_loads += burnt + produced;
         }
         if !opening && kind.industry {
             self.review(index, &kind, rate, &books);

@@ -88,6 +88,22 @@ impl Freight {
                 works.supply_score.to_bits()
             );
         }
+        if let Some(loads) = &self.town_loads {
+            out.push_str("town-loads");
+            for (id, total) in loads {
+                let _ = write!(out, " {id}:{:016x}", total.to_bits());
+            }
+            out.push('\n');
+            for (index, works) in self.works.iter().enumerate() {
+                if works.year_loads != 0.0 {
+                    let _ = writeln!(
+                        out,
+                        "building-loads {index} {:016x}",
+                        works.year_loads.to_bits()
+                    );
+                }
+            }
+        }
         if self.keeps_books {
             let _ = writeln!(out, "profits {:016x}", self.profits.to_bits());
             for (index, works) in self.works.iter().enumerate() {
@@ -299,11 +315,46 @@ impl Freight {
                         owned: false,
                         gone: false,
                         books: Books::default(),
+                        year_loads: 0.0,
                     };
                     if works.kind >= kinds || works.cell >= cells {
                         return Err(parts.wrong("a building the map has no place for"));
                     }
                     freight.works.push(works);
+                }
+                "town-loads" => {
+                    if freight.town_loads.is_some() {
+                        return Err(parts.wrong("town loads already read"));
+                    }
+                    let mut totals = std::collections::BTreeMap::new();
+                    for entry in parts.fields.by_ref() {
+                        let mut field = Parts {
+                            fields: entry.split(':'),
+                            line: number + 1,
+                        };
+                        let id = field.number()?;
+                        let loads = f64::from_bits(field.bits()?);
+                        if field.fields.next().is_some()
+                            || !loads.is_finite()
+                            || loads < 0.0
+                            || totals.insert(id, loads).is_some()
+                        {
+                            return Err(field.wrong("invalid town loads"));
+                        }
+                    }
+                    freight.town_loads = Some(totals);
+                }
+                "building-loads" => {
+                    let index: usize = parts.number()?;
+                    let loads = f64::from_bits(parts.bits()?);
+                    if freight.town_loads.is_none() || !loads.is_finite() || loads < 0.0 {
+                        return Err(parts.wrong("invalid building loads"));
+                    }
+                    let works = freight
+                        .works
+                        .get_mut(index)
+                        .ok_or_else(|| parts.wrong("another building"))?;
+                    works.year_loads = loads;
                 }
                 "towns" => {
                     let (draws, density) = (parts.bits()?, f32::from_bits(parts.bits32()?));
