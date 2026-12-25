@@ -1015,7 +1015,7 @@ impl Launcher {
             enabled,
         };
         let offer = OFFERS[self.offer];
-        let setup = |[x, y, w, h]| [x, y + self.setup_offset(), w, h];
+        let setup = |[x, y, w, h]: [i64; 4]| [x, y + self.setup_offset(), w, h];
         let continued = match self.chosen() {
             None => "No saved game yet".to_string(),
             Some(Game {
@@ -1310,12 +1310,7 @@ impl Launcher {
         let (words, ink) = self.words();
         let rows = (self.games.len() - self.first).min(PAGE) as i64;
         let top = y + ROWS_INSET + rows * ROW + MARGIN * rows.min(1);
-        let mut line = self.place([
-            x + MARGIN,
-            top,
-            w - 2 * MARGIN,
-            y + h - MARGIN / 2 - top,
-        ]);
+        let mut line = self.place([x + MARGIN, top, w - 2 * MARGIN, y + h - MARGIN / 2 - top]);
         let (bottom, step) = (line.bottom(), self.skin.line(&self.board, Face::Body));
         line.h = step;
         for text in self.wrap(&words, line.w) {

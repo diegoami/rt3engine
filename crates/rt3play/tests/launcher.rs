@@ -380,7 +380,11 @@ fn the_computer_player_row_keeps_the_logo_clear_at_800_by_600() {
     let screen_with_seats = screen.draw();
     for y in 90..124 {
         for x in 222..578 {
-            assert_eq!(screen_with_seats.pixel(x, y), logo.pixel(x, y), "logo pixel ({x}, {y})");
+            assert_eq!(
+                screen_with_seats.pixel(x, y),
+                logo.pixel(x, y),
+                "logo pixel ({x}, {y})"
+            );
         }
     }
     let fewer = screen.rect_of(Target::FewerComputerPlayers).unwrap();
