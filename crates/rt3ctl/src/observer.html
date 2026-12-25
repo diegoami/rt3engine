@@ -46,7 +46,7 @@ section.wide h2:not(:first-child) { margin-top: 16px; }
 .receipt tr.net td { border-top: 1px solid #36506a; font-weight: 600; color: #dbe4ee; }
 .pos { color: #9fd3a8; } .neg { color: #f2a0a0; }
 </style></head><body>
-<header><h1>RT3 Observer</h1><span id="clock" class="muted"></span><span id="hash" class="muted"></span></header>
+<header><h1>RT3 Observer</h1><span id="profile"></span><span id="clock" class="muted"></span><span id="hash" class="muted"></span></header>
 <p id="status" class="status muted" role="status" aria-live="polite"></p>
 <main>
 <section><h2>Map</h2><img id="map" src="/api/map.png" alt="Terrain map"></section>
@@ -86,7 +86,28 @@ section.wide h2:not(:first-child) { margin-top: 16px; }
 <script>
 const $ = (id) => document.getElementById(id);
 function fmt(value) { return Number(value).toFixed(2); }
+// The profile this page was loaded for: undefined until the first answer. A
+// server that plays another one behind the same port gets a fresh page, map
+// picture and all, and no order from this one.
+let ownProfile;
+// The patch names its cargoes by a number and words, ~4467Concrete.
+const plain = (name) => name.replace(/^~\d{4}(?=.)/, '');
+function sameProfile(state) {
+  const profile = state.profile || null;
+  if (ownProfile === undefined) ownProfile = profile;
+  if (JSON.stringify(profile) === JSON.stringify(ownProfile)) return true;
+  location.reload();
+  return false;
+}
+function showProfile(state) {
+  const profile = state.profile;
+  $('profile').textContent = profile ? profile.id : 'vanilla-105';
+  $('profile').title = profile
+    ? `rules ${profile.rules}, applied ${profile.rules_applied}; content ${profile.content}` : '';
+}
 function render(state) {
+  if (!sameProfile(state)) return;
+  showProfile(state);
   $('clock').textContent = `tick ${state.tick} / ${state.horizon_ticks} · month ${state.month} / ${state.months}`;
   $('hash').textContent = state.state_sha256.slice(0, 16);
   const done = state.finished;
@@ -135,7 +156,7 @@ function renderEconomy() {
   const put = (cell, text) => { if (cell.textContent !== text) cell.textContent = text; };
   for (let i = 0; i < shown; i++) {
     const cells = body.rows[i].cells;
-    put(cells[0], cargo[i].name);
+    put(cells[0], plain(cargo[i].name));
     put(cells[1], cargo[i].stock.toFixed(0));
     put(cells[2], fmt(cargo[i].price));
   }
@@ -196,7 +217,7 @@ $('dwell').oninput = () => { dwellEdited = true; };
 $('dispatchForm').onsubmit = async (event) => {
   event.preventDefault();
   const response = await fetch('/api/control', {method: 'POST', headers: {'content-type': 'application/json'},
-    body: JSON.stringify({action: 'dispatch', dwell: Number($('dwell').value)})});
+    body: JSON.stringify({action: 'dispatch', profile: ownProfile, dwell: Number($('dwell').value)})});
   const result = await response.json();
   $('dispatchError').textContent = result.ok ? '' : result.error;
   dwellEdited = false;
@@ -209,7 +230,7 @@ async function refresh() {
 }
 async function control(action, extra = {}) {
   await fetch('/api/control', {method: 'POST', headers: {'content-type': 'application/json'},
-    body: JSON.stringify({action, ...extra})});
+    body: JSON.stringify({action, profile: ownProfile, ...extra})});
   await refresh();
 }
 $('start').onclick = () => control('start');

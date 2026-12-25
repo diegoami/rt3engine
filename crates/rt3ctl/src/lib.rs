@@ -26,6 +26,7 @@ pub mod models_cmd;
 pub mod observe_cmd;
 pub mod orders_cmd;
 pub mod pk4_cmd;
+pub mod profile;
 pub mod render_cmd;
 pub mod save_cmd;
 pub mod save_diff;
