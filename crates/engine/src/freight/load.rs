@@ -137,16 +137,15 @@ pub fn load(map: &Path, home: &Path) -> Result<Loaded, WorldError> {
     read(Rules::V105, map, &cargoes, &industries, &buildings)
 }
 
-/// [`load`] with the typed data of a catalogue that was read.
-pub fn load_with(map: &Path, catalogue: &Catalogue) -> Result<Loaded, WorldError> {
+/// [`load`] with the typed data of a catalogue that was read, for a run of these rules.
+pub fn load_with(rules: Rules, map: &Path, catalogue: &Catalogue) -> Result<Loaded, WorldError> {
     let Catalogue {
-        rules,
         cargoes,
         industries,
         buildings,
         ..
     } = catalogue;
-    read(*rules, map, cargoes, industries, buildings)
+    read(rules, map, cargoes, industries, buildings)
 }
 
 fn read(

@@ -833,7 +833,7 @@ fn opened_freight(
     }
     let opening = match source.catalogue() {
         None => Opening::read_as(map, source.root(), seed, express)?,
-        Some(catalogue) => Opening::read_with(map, catalogue, seed, express)?,
+        Some(catalogue) => Opening::read_with(source.rules(), map, catalogue, seed, express)?,
     };
     *kept = Some((key, opening.clone()));
     Ok(opening)

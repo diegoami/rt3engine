@@ -8,7 +8,7 @@ use engine::carriage::{Carriage, Opening};
 use engine::freight::{load, load_with, Freight, Loaded};
 use engine::industry::IndustryRules;
 use rt3_kit::catalogue::Catalogue;
-use rt3_kit::profile::{Installation, Profile, Request, Resolver};
+use rt3_kit::profile::{Installation, Profile, Request, Resolver, Rules};
 
 const VANILLA: Profile = Profile::Vanilla105;
 const CORE: Profile = Profile::Community106;
@@ -37,7 +37,7 @@ fn map(installation: &Installation, name: &str) -> PathBuf {
 }
 
 fn read(map: &Path, catalogue: &Catalogue) -> Loaded {
-    load_with(map, catalogue).unwrap_or_else(|error| panic!("{error}"))
+    load_with(Rules::V105, map, catalogue).unwrap_or_else(|error| panic!("{error}"))
 }
 
 /// Loads made and used of a cargo since the run began.
@@ -189,7 +189,7 @@ fn an_added_locomotive_is_there_on_its_root_alone() {
         let mogul = catalogue.locomotive("Mogul 2-6-0");
         assert_eq!(mogul.is_some(), profile == FULL, "{profile}");
         let map = map(&installation, "Germantown");
-        let opening = Opening::read_with(&map, &catalogue, 1, true).expect("opens");
+        let opening = Opening::read_with(Rules::V105, &map, &catalogue, 1, true).expect("opens");
         assert_eq!(opening.speeds.len(), catalogue.locomotives.len());
         let carriage = Carriage::new(opening, 90);
         assert_eq!(carriage.cruise("mogull").is_some(), profile == FULL);
