@@ -1,0 +1,131 @@
+# A new game of *British Isles* with the default company, left alone for a year and saved as
+# each month begins. Begun at the main menu: `new` in place of a start for
+# tools/oracle/play_stage.py. The clicks up to the company are tools/oracle/save_start.sh's.
+click 400 238
+settle 30
+click 400 294
+settle 30
+click 400 446
+waitfor 387 466 dbc063 60
+click 384 456
+waitfor 400 441 1e4d30
+dblclick 545 443
+waitfor 347 444 d5b85a
+click 326 458
+waitfor 415 452 285831
+speed 0
+key shift+F7
+waitfile 60 Saved Games/Quicksave.gms
+keep Saved Games/Quicksave.gms {name}-start
+observe start
+speed 3
+waitdate 1829-01-28 180
+speed 1
+waitdate 1829-02-01 60
+speed 0
+key shift+F7
+waitfile 60 Saved Games/Quicksave.gms
+keep Saved Games/Quicksave.gms {name}-month-1
+observe month-1
+speed 3
+waitdate 1829-02-28 180
+speed 1
+waitdate 1829-03-01 60
+speed 0
+key shift+F7
+waitfile 60 Saved Games/Quicksave.gms
+keep Saved Games/Quicksave.gms {name}-month-2
+observe month-2
+speed 3
+waitdate 1829-03-28 180
+speed 1
+waitdate 1829-04-01 60
+speed 0
+key shift+F7
+waitfile 60 Saved Games/Quicksave.gms
+keep Saved Games/Quicksave.gms {name}-month-3
+observe month-3
+speed 3
+waitdate 1829-04-28 180
+speed 1
+waitdate 1829-05-01 60
+speed 0
+key shift+F7
+waitfile 60 Saved Games/Quicksave.gms
+keep Saved Games/Quicksave.gms {name}-month-4
+observe month-4
+speed 3
+waitdate 1829-05-28 180
+speed 1
+waitdate 1829-06-01 60
+speed 0
+key shift+F7
+waitfile 60 Saved Games/Quicksave.gms
+keep Saved Games/Quicksave.gms {name}-month-5
+observe month-5
+speed 3
+waitdate 1829-06-28 180
+speed 1
+waitdate 1829-07-01 60
+speed 0
+key shift+F7
+waitfile 60 Saved Games/Quicksave.gms
+keep Saved Games/Quicksave.gms {name}-month-6
+observe month-6
+speed 3
+waitdate 1829-07-28 180
+speed 1
+waitdate 1829-08-01 60
+speed 0
+key shift+F7
+waitfile 60 Saved Games/Quicksave.gms
+keep Saved Games/Quicksave.gms {name}-month-7
+observe month-7
+speed 3
+waitdate 1829-08-28 180
+speed 1
+waitdate 1829-09-01 60
+speed 0
+key shift+F7
+waitfile 60 Saved Games/Quicksave.gms
+keep Saved Games/Quicksave.gms {name}-month-8
+observe month-8
+speed 3
+waitdate 1829-09-28 180
+speed 1
+waitdate 1829-10-01 60
+speed 0
+key shift+F7
+waitfile 60 Saved Games/Quicksave.gms
+keep Saved Games/Quicksave.gms {name}-month-9
+observe month-9
+speed 3
+waitdate 1829-10-28 180
+speed 1
+waitdate 1829-11-01 60
+speed 0
+key shift+F7
+waitfile 60 Saved Games/Quicksave.gms
+keep Saved Games/Quicksave.gms {name}-month-10
+observe month-10
+speed 3
+waitdate 1829-11-28 180
+speed 1
+waitdate 1829-12-01 60
+speed 0
+key shift+F7
+waitfile 60 Saved Games/Quicksave.gms
+keep Saved Games/Quicksave.gms {name}-month-11
+observe month-11
+speed 3
+waitdate 1829-12-28 180
+speed 1
+waitdate 1830-01-01 60
+# The year's ledger stands over the game until its ribbon is clicked.
+waitfor 182 395 bc361f
+click 182 414
+speed 0
+key shift+F7
+waitfile 60 Saved Games/Quicksave.gms
+keep Saved Games/Quicksave.gms {name}-month-12
+observe month-12
