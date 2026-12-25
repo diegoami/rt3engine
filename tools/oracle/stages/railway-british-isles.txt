@@ -1,7 +1,7 @@
 # A small railway on *British Isles*, from a start with $1,100K in January 1829:
 # one straight line from Bath to Gloucester, a medium station on each of its ends, one
-# train, played to 15 February. All in window coordinates, 800 x 600. Read off frames
-# of the original, vanilla-105, 2026-12-24.
+# train, played for four weeks. All in window coordinates, 800 x 600. Read off frames of
+# the original, vanilla-105, 2026-12-24.
 #
 # The line comes first and the stations are put onto it: they turn to the track by
 # themselves. The other way round a line has to be brought into each station along its
@@ -33,8 +33,13 @@ hold 350 507
 # Its window is gone and the pane of the train is up: the eye among its buttons.
 waitfor 612 249 7c7861
 shot {name}-train
+# The first trip lasts from the first days of January to about 10 February, and the train
+# has a car on it; on the way back, and on community-106-full for the rest of the year,
+# it had none. So the game stops on the way, and the car has to stand in the pane, right
+# of the tender.
 speed 3
-waitdate 1829-02-15 180
+waitdate 1829-01-29 180
 speed 0
+waitnot 376 556 1d4c2f 10
 observe played
 shot {name}-played

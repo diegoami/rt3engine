@@ -16,6 +16,8 @@ The stage file lists one action per line:
   waitfor <x> <y> <rrggbb> [seconds]
                          (until that point of the window shows that colour: what is
                          about to be clicked is on the screen)
+  waitnot <x> <y> <rrggbb> [seconds]
+                         (until that point shows something else, at two looks in a row)
   key <keysym>           (xdotool key name, e.g. Return, Escape, Down)
   holdkey <seconds> <keysym>...
                          (keys held down together for so long: the camera to the end of its zoom)
@@ -39,7 +41,7 @@ The stage file lists one action per line:
   dump <tag>             (memory dump to /tmp/opencode/mem-<tag>/)
   end                    (the game this run launched is stopped; the run is over)
 
-`settle`, `waitfor`, `waitfile` and `waitdate` wait for a condition and never
+`settle`, `waitfor`, `waitnot`, `waitfile` and `waitdate` wait for a condition and never
 for this machine's clock; `waitdate`, `speed` and `observe` read the game's
 memory and never write to it.
 One that does not come true within its limit is said and ends a stage file's
@@ -576,6 +578,22 @@ def waitfor(x, y, colour, limit, tolerance=16, gap=1.0):
         time.sleep(gap)
 
 
+def waitnot(x, y, colour, limit, tolerance=16, gap=0.5):
+    """Waits until a point no longer shows a colour: something, whatever it is,
+    stands there now. It has to be so at two looks in a row, since one frame in a
+    dozen is garbled. No picture is no evidence."""
+    start, gone = time.time(), 0
+    while True:
+        seen = mean_colour(frame(), x, y)
+        other = seen is not None and any(abs(have - want) > tolerance for have, want in zip(seen, colour))
+        gone = gone + 1 if other else 0
+        if gone == 2:
+            return True
+        if time.time() - start >= limit:
+            return False
+        time.sleep(gap)
+
+
 def waitfile(path, limit, still=3.0, gap=0.5):
     """Waits until a file exists, holds something and has stopped changing
     — a save, which the game writes in one go, but not at a moment that can
@@ -644,14 +662,16 @@ def run_actions(lines):
                 if not settle(limit):
                     raise Failed(f"settle: the picture did not stand still within {limit:g}s")
                 print(f"settled after {time.time() - started:.0f}s", flush=True)
-            elif cmd == "waitfor":
+            elif cmd in ("waitfor", "waitnot"):
                 x, y = int(args[0]), int(args[1])
                 colour = bytes.fromhex(args[2])
                 limit = float(args[3]) if len(args) > 3 else 30
-                if not waitfor(x, y, colour, limit):
-                    raise Failed(f"waitfor: ({x}, {y}) did not show #{args[2].lower()} "
-                                 f"within {limit:g}s")
-                print(f"({x}, {y}) shows #{args[2].lower()}", flush=True)
+                shown = f"#{args[2].lower()}"
+                if cmd == "waitfor" and not waitfor(x, y, colour, limit):
+                    raise Failed(f"waitfor: ({x}, {y}) did not show {shown} within {limit:g}s")
+                if cmd == "waitnot" and not waitnot(x, y, colour, limit):
+                    raise Failed(f"waitnot: ({x}, {y}) went on showing {shown} for {limit:g}s")
+                print(f"({x}, {y}) {'shows' if cmd == 'waitfor' else 'no longer shows'} {shown}", flush=True)
             elif cmd == "dblclick":
                 subprocess.run([XD, "mousemove", args[0], args[1], "click", "--repeat", "2",
                                 "--delay", "120", "1"], env=ENV)

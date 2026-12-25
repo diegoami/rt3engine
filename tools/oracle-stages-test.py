@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.join(HERE, "oracle"))
 import drive
 import play_stage
 
-WORDS = {"wait", "click", "dblclick", "press", "hold", "drag", "settle", "waitfor", "key", "holdkey", "type", "waitfile", "speed",
+WORDS = {"wait", "click", "dblclick", "press", "hold", "drag", "settle", "waitfor", "waitnot", "key", "holdkey", "type", "waitfile", "speed",
          "waitdate", "observe", "shot"}
 
 
@@ -71,6 +71,32 @@ class Pointer(unittest.TestCase):
             with self.subTest(line=line), mock.patch.object(drive.subprocess, "run") as ran, self.assertRaises(drive.Failed):
                 drive.run_actions([line])
             ran.assert_not_called()
+
+
+class WaitNot(unittest.TestCase):
+    def looks(self, colours, limit=3):
+        """Whether a point left #1d4c2f in these looks, half a second apart, and how many were taken."""
+        clock, seen = [0.0], []
+        def look(*_):
+            seen.append(colours[min(len(seen), len(colours) - 1)])
+            return seen[-1]
+        with mock.patch.object(drive, "frame", lambda: b""), mock.patch.object(drive, "mean_colour", look), \
+                mock.patch.object(drive.time, "time", lambda: clock[0]), \
+                mock.patch.object(drive.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s)):
+            return drive.waitnot(5, 5, bytes.fromhex("1d4c2f"), limit), len(seen)
+
+    def test_something_else_has_to_stand_there_twice_in_a_row(self):
+        green, near, car = (29, 76, 47), (29 + 16, 76, 47 - 16), (79, 68, 49)
+        self.assertEqual(self.looks([green, green, car, car]), (True, 4))
+        self.assertEqual(self.looks([car, green, car, None, car, car]), (True, 6))
+        self.assertEqual(self.looks([near]), (False, 7))
+        self.assertEqual(self.looks([None]), (False, 7), "no picture counted as something else")
+        self.assertEqual(self.looks([(29 + 17, 76, 47)]), (True, 2))
+
+    def test_the_line_says_what_went_on(self):
+        with mock.patch.object(drive, "waitnot", return_value=False), self.assertRaises(drive.Failed) as held:
+            drive.run_actions(["waitnot 5 5 1D4C2F 2"])
+        self.assertIn("waitnot: (5, 5) went on showing #1d4c2f for 2s", str(held.exception))
 
 
 class Playing(unittest.TestCase):
