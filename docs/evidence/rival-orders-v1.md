@@ -12,7 +12,21 @@ the 4 trains that *East Coast* starts with. The page's reading holds.
 
 2026-12-25, `h1`: [rival-orders-106-v1.json](rival-orders-106-v1.json). Rivals founded by the 4th, 6th (two) and 8th save. **The order holds in every one of the seven saves with trains**, 2 to 8 of them: the least number of cars is 1 at the first stop and 0 at the second. In 1.05's games it is 0 at both.
 
-What follows from it, and rule A, are not read yet: a version-9901 save with a railway has no reader for its cars and cells here.
+**What follows from it**, by `tools/rival-trains.py`: of 14 trains seen on their way to their second stop in 1.06, **none is without a load** ([rival-trains-106-v1.json](rival-trains-106-v1.json)). In 1.05's `g1` 2 of 16 are, both in the save of August 1850 ([rival-trains-105-v1.json](rival-trains-105-v1.json)): they left empty, as 1.05 lets them.
+
+### Rule A: held as declared, but not yet by a clean test
+
+| | Ways a cargo was seen to go | Later saves tried | Dearer at the first than at the second, two saves running |
+|---|---:|---:|---|
+| 1.05, `g1` | 24 | 81 | none |
+| 1.06, `h1` | 18 | 39 | two: a cargo of index 16 by $6,144 and $8,496, one of index 24 by $1,856 and $2,240 |
+
+That is what the page says of both. **The tool was changed twice after these figures were first seen**, and each time 1.05 had been given as refuted:
+
+1. At first every car with a load was taken to go to the stop its train names. A train that stands at a stop names that stop until it leaves: seen in the known trips of [cargo-trip-v1.md](cargo-trip-v1.md) and [named-car-v1.md](named-car-v1.md). So loads of standing trains were taken the wrong way round (15 of 42 ways).
+2. Then standing trains were turned round. Three ways were left, and one had a load going where it was worth $10,960 less, which 1.05 does not do. Trains also stand on the way, for one another on the single track, and cannot be told from those at a stop. So **moving trains alone** count now.
+
+Both changes follow from what a train's record means and not from the rule. But they were made with the result in view, so `g1` and `h1` do not test 1.05's half. **`k1`, `g2` and `g3` do**, by the tool as it is now: declared on 2026-12-25, before any of the three was played. 1.06's half rests on two ways in one game.
 
 ## Declared before the game in 1.06 was played
 
