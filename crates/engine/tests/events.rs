@@ -192,6 +192,11 @@ fn market() -> Market {
 /// A whole game with costs, goods, trains, countries, industry and a market, whose
 /// company starts with $1,000,000.
 fn game(events: Vec<ScenarioEvent>) -> Session {
+    game_by(None, events)
+}
+
+/// [`game`], by a version of 1.06's own rules.
+fn game_by(community: Option<u32>, events: Vec<ScenarioEvent>) -> Session {
     let engine = LocomotivePrice {
         name: "Quick".to_string(),
         price: 10_000.0,
@@ -200,6 +205,10 @@ fn game(events: Vec<ScenarioEvent>) -> Session {
     plain()
         .with_prices(Prices::new(50_000.0, vec![engine]))
         .and_then(|session| session.with_freight(opening(6.0)))
+        .and_then(|session| match community {
+            Some(version) => session.with_community(version),
+            None => Some(session),
+        })
         .and_then(|session| session.with_trains())
         .and_then(|session| session.with_territories(countries()))
         .and_then(|session| session.with_industry(works()))
@@ -976,4 +985,87 @@ fn a_map_can_limit_how_much_track_is_laid() {
     assert_eq!(free.track_left(), None);
     let left_out = free.left_out().expect("events");
     assert_eq!(left_out.get("track-pieces-buildable"), Some(&1));
+}
+
+/// What an event does as a month of 1840 begins, once for the whole game.
+fn in_month(id: usize, month: i32, effect: Effect) -> ScenarioEvent {
+    let effects = list(Target::Game, vec![effect]);
+    let mut one = event(id, Trigger::MonthBeginning, effects);
+    one.conditions = vec![when(Measure::CurrentMonth, Comparison::Equal, month)];
+    one
+}
+
+/// The case that both original programs have played, month by month from January to
+/// August (`docs/evidence/event-case-v1.md`): variable 1 is set for two months, 2 added
+/// to, 3 set again while it is still set, and the economy is set to -1 in April.
+#[test]
+fn events_go_as_both_programs_played_them() {
+    let variable = |number| Action::Variable(Owner::Game, number);
+    let events = || {
+        vec![
+            in_month(1, 2, set(variable(1), 5)),
+            in_month(2, 2, set(variable(2), 5)),
+            in_month(3, 2, set(variable(3), 5)),
+            in_month(4, 3, lasting(0, 2, set(variable(1), 9))),
+            in_month(5, 3, lasting(0, 2, effect(variable(2), 4))),
+            in_month(6, 3, lasting(0, 2, set(variable(3), 9))),
+            in_month(7, 4, lasting(0, 2, set(variable(3), 9))),
+            in_month(8, 4, set(Action::EconomyState, -1)),
+        ]
+    };
+    let by_1_05 = [
+        [0, 5, 9, 9, 0, 0, 0, 0],
+        [0, 5, 9, 9, 5, 5, 5, 5],
+        [0, 5, 9, 9, 0, 0, 0, 0],
+        [2, 2, 2, 2, 2, 2, 2, 2],
+    ];
+    let by_1_06 = [
+        [0, 5, 9, 9, 5, 5, 5, 5],
+        [0, 5, 9, 9, 5, 5, 5, 5],
+        [0, 5, 9, 9, 5, 9, 9, 9],
+        [2, 2, 2, 0, 0, 0, 0, 0],
+    ];
+    // Version 1 had none of this yet, and keeps to it.
+    for (community, expected) in [(None, by_1_05), (Some(1), by_1_05), (Some(2), by_1_06)] {
+        let boot = game_by(community, events());
+        let mut session = boot.clone();
+        let mut seen = [[0; 8]; 4];
+        for month in 0..8 {
+            if month > 0 {
+                session.step_ticks(TPM);
+            }
+            let state = session.state_line();
+            for (number, row) in seen.iter_mut().take(3).enumerate() {
+                let name = format!("variable 0 0 {} ", number + 1);
+                let line = state.lines().find_map(|line| line.strip_prefix(&name));
+                row[month] = line.map_or(0, |value| value.parse().expect("a number"));
+            }
+            seen[3][month] = session.economy_state().expect("an economy") as i32;
+        }
+        assert_eq!(seen, expected, "{community:?}");
+        replays(&boot, &session);
+    }
+}
+
+/// An event holds for each of two territories, and changes the game only once. 1.05
+/// takes it back twice, 1.06 as often as it was done (`0x004d60da`).
+#[test]
+fn what_was_held_back_is_not_taken_back_in_1_06() {
+    for (community, left) in [(None, -4), (Some(1), -4), (Some(2), 0)] {
+        let change = lasting(0, 2, effect(Action::Variable(Owner::Game, 1), 4));
+        let mut both = in_month(1, 2, change);
+        both.effects[0].once_per_object = true;
+        both.once = false;
+        both.territory = Filter::All;
+        both.conditions
+            .push(when(Measure::ForceTerritories, Comparison::Equal, 1));
+        let boot = game_by(community, vec![both]);
+        let mut session = boot.clone();
+        session.step_ticks(TPM);
+        assert!(session.state_line().contains("variable 0 0 1 4\n"));
+        session.step_ticks(TPM * 2);
+        let ends = format!("variable 0 0 1 {left}\n");
+        assert!(session.state_line().contains(&ends), "{community:?}");
+        replays(&boot, &session);
+    }
 }

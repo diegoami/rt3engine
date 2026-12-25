@@ -69,8 +69,8 @@ the patch's `~4467Concrete`. JSON keeps the full names.
 
 ## What stays open
 
-- The rules of 1.06 itself: #455. `rules_applied` was `1.05` throughout; a new game of 1.06 has two
-  of them since, and says `1.05, community 1`.
+- The rules of 1.06 itself: #455. `rules_applied` was `1.05` throughout; a new game of 1.06 has some
+  of them since, and says `1.05, community 2`.
 - The play window's part is [play-profiles-v1.md](play-profiles-v1.md) (#458).
 - A new game that names no profile carries none, for the reasons in
   [session-identity-v1.md](session-identity-v1.md).

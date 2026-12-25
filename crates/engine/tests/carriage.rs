@@ -479,22 +479,29 @@ fn by_the_rules_of_1_06_a_top_up_can_cost_what_the_car_was_worth() {
     next_trip(&mut session);
     assert!(session.trip_receipts()[0].fare > 0.0);
 
-    let (before, after, mut session) = topped_up_for_a_loss(Some(COMMUNITY_VERSION));
-    assert!(before > 0.0 && after < 0.0, "{before}, {after}");
-    // What is lost is taken from the company, once.
-    next_trip(&mut session);
-    let receipt = session.trip_receipts()[0].clone();
-    assert!(receipt.fare < 0.0 && receipt.fare >= after, "{receipt:?}");
-    assert_eq!(session.player().revenue, receipt.fare);
+    for version in 1..=COMMUNITY_VERSION {
+        let (before, after, mut session) = topped_up_for_a_loss(Some(version));
+        assert!(before > 0.0 && after < 0.0, "{before}, {after}");
+        // What is lost is taken from the company, once.
+        next_trip(&mut session);
+        let receipt = session.trip_receipts()[0].clone();
+        assert!(receipt.fare < 0.0 && receipt.fare >= after, "{receipt:?}");
+        assert_eq!(session.player().revenue, receipt.fare);
+    }
 }
 
 #[test]
 fn a_game_by_the_rules_of_1_06_is_another_game_from_the_start() {
-    assert_eq!(COMMUNITY_VERSION, 1);
+    assert_eq!(COMMUNITY_VERSION, 2);
     let with = || plain().with_freight(opening(12.0)).unwrap();
-    let game = with().with_community(1).unwrap();
-    assert_eq!((game.community(), with().community()), (Some(1), None));
-    assert_ne!(game.state_digest(), with().state_digest());
+    assert_eq!(with().community(), None);
+    let mut digests = vec![with().state_digest()];
+    for version in 1..=COMMUNITY_VERSION {
+        let game = with().with_community(version).unwrap();
+        assert_eq!(game.community(), Some(version));
+        assert!(!digests.contains(&game.state_digest()), "{version}");
+        digests.push(game.state_digest());
+    }
     for unknown in [0, COMMUNITY_VERSION + 1] {
         assert!(with().with_community(unknown).is_none());
     }
