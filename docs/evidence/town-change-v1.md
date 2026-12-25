@@ -117,13 +117,56 @@ that go, some 2 or 3, it would not.
 
 - **The engine is not refuted in any of the six,** nor in the two years at speed 1 alone. There one house went, where the engine has 5.8 and 1 to 13: at the very edge, and inside.
 - **Industry is the one to watch.** Fewer came than the engine puts up, by a third, and that is inside the rule. The rules count what is to come, and a place is not always found for it. If the original finds none more often than the engine does, as
-  by the table at `0x0062b300`, it would look like this. These runs do not tell it from chance.
+  by the ground that a building keeps, it would look like this. These runs do not tell it from chance.
 - The runs with a railway had 7 industries, 2 municipal buildings and 12 houses come where the rules give at most 8.66, 4.68 and 12.91, and 0, 0 and 5 go where they give 1.86, 1.04 and 7.01. They were not held against the engine.
 
 **The density as a year begins** went from 0.938332 to 0.951468, × 1.014, in all nine runs that saw it. So the growth in a game is observed now, once, for the first decade. `--density` on single saves still names the rule as it was
 declared in step 1, without the three years before a game opens, and refutes it again, as it must: with them it gives 0.9 × 1.014⁴ = 0.951468, which is what the saves hold.
 
 **The sizes of towns** change as the year begins and at no other time, within the limits read. By which rule each changes was not tried.
+
+## Declared before the turns of the year were held against the rule
+
+2026-12-25. By [the rule read in step 1](#the-year-static), which is not changed, each town's new size follows from its record. `town_turn_against_saves` works it out anew, and `turn` is the pair of saves about a year's beginning.
+
+**What was known.** The growth of each town in the nine turns is in the output of the long runs, and was seen. Not seen: the sums it comes from, in any of them. The tool was made on the saves of a game's first months, which hold what the last of the three years
+alone left: in seven saves of two maps, 467 towns and regions, every step held but one. That was *Brighton* in a save of February, whose port came in 1829, after the year had ended. No train ran in those years, so **the trains' half has not been tried at all.**
+
+| Rule | Says | Refuted by |
+| --- | --- | --- |
+| **result**, **off**, **bound**, **growth** | the four numbers in the record of each town and region follow from the six sums of all of its sort, its size and the number of its industries before the turn, to 1 part in 100,000 of 1 | one that does not |
+| **size** | the size after the turn is that before × (1 + the growth worked out), to 2 parts in 100,000 | one that is not |
+| **took**, **earned** | the first two sums are those of last year in the books of its industries that make a cargo, to $2 or 1 part in 100,000 of what they took in. Towns that lost an industry in the run are left out: its books are gone | one town |
+| **field** | a farm with a crop came where a field of some shape is on land and level to 150 | one farm. It is the only one in all runs |
+
+If trains ran at all, the runs with a railway must have towns whose sums of trains are not nothing; the tool names them. If it names none there, the trains' half is still untried, and that is to be said.
+
+### What came of the turns
+
+2026-12-25. Track C ran `town_turn_against_saves` at `a0fd4ff`, unchanged, on the nine turns: seven quiet years and two with a railway.
+
+| Rule | Tried | Refuted |
+| --- | ---: | ---: |
+| **result**, **off**, **bound**, **growth**, **size**: 68 towns and regions in 9 turns | 612 each | 0 |
+| **took**, **earned** | 606 each | 0 |
+| **field** | 1 | 0 |
+
+**Every town's new size is the one worked out from its sums.** The trains' half was tried on one town only: *Bath*, in the two runs with a railway, which have one train. It held there too. The rule is good enough to build. How the four sums of trains are counted was not tried: the tool takes them as the record has them.
+
+## Declared before the ground was held against the long runs
+
+2026-12-25. For the eleven long runs, with `building_ground_against_saves`. **Known:** the numbers by class and kind, and the towns, of all that came in them. So nothing here can confirm why few industries came. **Not looked at:** the place and the heading of any of them. The six months of the three first
+runs were tried as the tool was made: 9 buildings, none refuted; their tries were not looked at.
+
+| Rule | Says | Refuted by |
+| --- | --- | --- |
+| **apart** | what came lies on no other building | more than 3 of the 101. The two openings give 0.5 %, and buildings moved aside 10 % |
+| **streets** | nor on a street of any town | more than 3 |
+| **level** | in a town, the corners under it differ by at most 100 | more than 3. In *British Isles* this sees little: moved aside, 1.6 % would fail |
+| **tries of houses** | the mean of their tries in towns is 6.11, within the middle 99 % for so many (2.576 × 2.71 / √n) | one outside |
+| **tries of municipal ones** | the same with 7.20 and 3.10 | one outside |
+
+The two means are those of the engine's copy with bodies, streets and level. Without streets they would be 2.77 and 2.93, so the streets stand or fall by them. The long runs overlap in their starts, and `slow1` and `slow2` are among the seven: each run is given once.
 
 ## The month (static)
 
@@ -186,7 +229,45 @@ The number of a recipe-less one is drawn after the other, whose draw is thrown a
 
 `0x00422ee0`: ten draws of a look (fifteen at the opening) of the town's style and near the size that fits the town; for each, 35 draws of a place (350 for a port, 700 at the opening), nearer to the middle at first. The place must
 be the town's own cell (`0x0044a800`), and `0x004197e0` must allow it: inside the map, not over another building's own ground, dry, and **no track in the cells it covers or one cell around them** (`0x00494240`). In the month a **tunnel** under it is
-no hindrance; for a company it is. One more table by cells (`0x0062b300`) also refuses, and what it holds was not found.
+no hindrance; for a company it is. One more table by cells (`0x0062b300`) also refuses: it holds [the fields of farms](#the-fields-of-farms).
+
+### The fields of farms
+
+Read on 2026-12-25. `0x0062b300` has a word for each terrain cell: the farm whose field lies there, or nothing. The program's own words for it are `RT3.lng` 185 to 187. A type with a crop has fields, which are eight of the eleven farms; dairy, sheep
+and cattle have none (`+0x123` of the type).
+
+- **Another building** may stand on no cell of a field (`0x00416778`, 187).
+- **A farm with a crop** needs a field, of 8 × 8 cells from three before its own (`0x00415570`, `0x004153f0`). There are twelve shapes (`0x005edd30`, 18 to 47 of the 64 cells). One is drawn, and if it does not fit, all are tried in turn. A shape
+  fits where each of its cells is on the map, has no building and no other field, and is no water (`0x00448af0`, `0x004499c0`), and where the heights of all 64 cells differ by at most 150; by 750 when it is not the towns' month that builds.
+- The engine has no fields: a farm stands like any other building there.
+
+**It does not explain why fewer industries came** in the long runs than in the engine. Looked at after the figures were known, so this tests nothing: in open country the original had 8 new industries, and 400 games of the engine give 8.4 for as many years. In towns it had 10
+where the engine gives 18.4: one bakery for 4.4, and no textile mill, paper mill or meat packing plant, for 2.4, 1.4 and 1.2. Those are large works. The engine lets two buildings stand half a cell apart, whatever they are, and the original keeps each off the other's own ground and wants
+level ground under it. That looked like the reason. **It is not:** see [below](#the-ground-of-a-building).
+
+### The ground of a building
+
+Read on 2026-12-25 in `0x004197e0`, `0x00415020` and `0x0041fb00`, on top of [bty-loader-v1.md](bty-loader-v1.md). Ground is kept in quarters of a terrain cell. A building takes the quarters that its type's body (the 1s of its `.bty` grid) covers, turned as it stands:
+
+- **The turn** goes by the try: a quarter from none to three to begin with, and one more for each try. From the 26th try on it is any angle. The saved heading is not wrapped, so **it says how many tries a building took** in the look that found its place.
+- **No quarter** may be another building's, off the map or water; a port stands by its own rule.
+- **In the month, none may be a street.** A town has a cross of four arms from its marker, 10½ cells long and three or four quarters wide, with a wider square at each end and two strips beside the middle. At the opening a town's buildings may stand on it.
+- **In a town, in the month,** the corners of all cells of its rectangle may differ by at most 100 in height, and those that another building has levelled by at most 4 from their mean. In a region the first does not hold and the second is 40. Whether the first holds at the opening was not settled:
+  the word that switches it off (`+0x4fd` of `[0x006cec74]`) is written as a map is loaded.
+
+**It does not make fewer buildings.** A copy of the engine was given all of this but the levelled corners and the fields of farms, and run as in [the comparison](#what-came-of-the-long-runs), 400 games from the same start. For seven years:
+
+| | Original | Engine as it is | With bodies apart | And streets | And level |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Industry in towns | 10 | 18.4 | 17.7 | 17.3 | 17.4 |
+| Industry in regions | 8 | 8.4 | 7.8 | 8.5 | 8.7 |
+| Municipal | 13 | 16.3 | 16.7 | 17.1 | 17.0 |
+| Houses | 44 | 43.4 | 43.4 | 44.1 | 43.9 |
+
+Ten looks of 35 tries nearly always find a place. Ground decides where a building stands, and hardly whether it comes. **So why the original had 10 in towns is open, and it may be nothing:** as few or fewer come in 2.5 % of cases if 18.4 are right. But that number was picked out after it was seen, among several, so the 2.5 % says less than it seems.
+Over all industry the declared rule was not refuted.
+
+**Held against two openings of the original** (`building_ground_against_saves --opening`), which were in hand as the tool was made: of 940 buildings in *British Isles* and *Go West!*, 5 lie on another by this reading. Moved two cells aside, 364 of 3,760 do. So the bodies and the turn are read right, but for something at the edges.
 
 ### What a building is as it comes, and what goes with it
 
@@ -217,6 +298,8 @@ As a year ends, `0x0040a160` calls `0x00422320` and then raises the density.
 4. A town over 100 grows by 0.3 of that and 0.7 of it over its size in hundreds; one under 100 shrinks by 0.3 and 0.7 × its size in hundreds.
 5. Without an industry it does not shrink; with one alone it is × 0.7 if it grows and × 0.5 if it shrinks.
 
+The program keeps the year's sums in the town's record, and each step of this too, and so does a save: the six sums of the year that ended (`+0x2ca` to `+0x2de`), the result, how far it is from that of all, that in bounds, and the growth (`+0x2e2` to `+0x2ee`).
+
 So a town grows for doing better than the others, not for doing well: where all do equally well none changes its size.
 
 ## What the engine has of it
@@ -241,14 +324,17 @@ That they fail was tried: each line that passes a gone building over was taken o
 
 **Chosen here, or other than in the original:**
 
-- **The sizes of towns do not change with the years.** What that needs is said on [#494](https://github.com/diegoami/rt3engine/issues/494).
+- **The sizes of towns do not change with the years.** [The design](#design-of-the-sizes) is below.
 - The draws are the engine's own, from the game's seed and apart from the opening's.
-- A newcomer stands at least half a terrain cell from any other building, as at the opening, in place of the original's grounds. As at the opening and as after an event, no new track is refused for it; only what a company built is in the way.
-- It stands clear of track, stations and service buildings of every company by its own ground and one cell (92 units). Tunnels are no hindrance. What the table at `0x0062b300` refuses is not known and not refused.
+- A newcomer stands at least half a terrain cell from any other building, as at the opening, in place of the original's grounds, and farms have no fields. As at the opening and as after an event, no new track is refused for it; only what a company built is in the way.
+- It stands clear of track, stations and service buildings of every company by its own ground and one cell (92 units). Tunnels are no hindrance.
 - The original starts its random numbers anew before the eighth look of a building. That is not copied.
 - The first of a type is not told in the news.
 - Who is on the way to a building that went goes on to its cell.
 - The order is that of the original: the month's charges, the events of its beginning, then the towns.
+
+**In the window** an industry that goes leaves the picture, the list and the radar of what is for sale, and the note at the pointer in the same tick, and its sheet closes. Where a station of the player's reaches it, the news has a line, in the corner and stopping nothing:
+"The pit near Westville has closed." The wording and the line are ours; no such news was found in the original. It is told and not counted: no digest has it. The houses of the window's towns are its own and do not follow the game's.
 
 **What a game is like with it,** without a player, seed 7: buildings that stand, industries and others, and the density.
 
@@ -274,11 +360,25 @@ That they fail was tried: each line that passes a gone building over was taken o
 that the scripted player makes of *Germantown*, those begun now open in 12 to 13.5 s for 926 to 1,025 orders, those begun before in 13 to 15 s for 1,119 to 1,216: 12 to 13 ms an order in both. Those kept from before
 have their digests and take what they took.
 
+## Design of the sizes
+
+Not built. `boot.towns: 2`, for new games; those begun with 1 keep their sizes and digests.
+
+- **State:** the sizes, now a list fixed at the opening, become part of the step's state beside the density; and for each town and region the six sums of the running year, in single precision as the original's.
+- **The industries' two sums** are added to where a building's week is booked, for kinds that make a cargo, so that one that goes in the year has counted.
+- **The trains' four** are added to where a load is taken on and where it is paid, for every company, by the town that owns the station's cell. **To be read first:** which of `+0x2ba` to `+0x2c6` is which, whether a load counts in full for both ends, and whether passengers and mail count. The page has only
+  that the four are summed in pairs, and *Bath* as the one case.
+- **As a year ends**, before the density grows: the rule, for towns and then for regions, and the sums go back to nothing. Not in the three years before the opening, and not where the scenario disables money (`+0x4aef`).
+- **What reads a size:** what a town wants, the looks it builds, the kinds of municipal building. Rivals follow by the loads.
+- **Tests:** the original's own sums and sizes of one turn, as numbers in a table, must give its new sizes; a year without trains; a state cut in the middle of a year; the old version's digests.
+- **The ground of buildings is left out.** It changes hardly how many come, asks a body and a heading for every building, and matters once the window draws the game's own towns. The same for the fields of farms.
+
+It is about as large as a third of step 2. The counting of trains is the uncertain part.
+
 ## Not known
 
 - Other maps, other years and later decades: all runs are of *British Isles* in 1829.
-- Whether each town's size changes by the rule as read. The saves of the long runs could be held against it.
-- What the table at `0x0062b300` refuses, and how often no place is found.
+- How often no place is found, and on whose ground.
 - Two settings of the program beside the scenario (`[0x006cec74] + 0x168`, which makes a month close all of what is lacking, and `+0x90`, which stops the step). Neither was named.
 - A game over a network takes the step otherwise (`0x00434050`); that was left out.
 
@@ -286,6 +386,9 @@ have their digests and take what they took.
 
 ```sh
 . .cache/env.sh
+cargo run --release -p engine --example building_ground_against_saves -- "$RT3_HOME" <run>...      # what came, on its ground
+cargo run --release -p engine --example town_turn_against_saves -- "$RT3_HOME" <run>...            # runs over a year's beginning
+cargo run --release -p engine --example town_turn_against_saves -- "$RT3_HOME" --opening "$RT3_CONTROL_SAVE_105"
 cargo run --release -p engine --example town_change_against_saves -- "$RT3_HOME" --engine "$RT3_BASELINE_RUNS"/{a,b,c}/vanilla-105/saves \
     --density "$RT3_CONTROL_SAVE_105" ".cache/saves/Central west Pacific 1.gmc"      # reads saves alone; the density is refuted
 sh tools/ghidra/headless.sh Decomp.java 0x004235c0 0x00422be0 0x00422ee0 0x00422320 0x0040a160

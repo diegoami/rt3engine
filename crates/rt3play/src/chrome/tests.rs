@@ -1251,6 +1251,7 @@ fn the_file_menu_says_where_the_railway_is_kept_and_what_a_save_did() {
     let files = |status: Option<&str>, ok: bool| ChromeState {
         files: Some(Files {
             profile: Default::default(),
+            community: None,
             kept_in: "session.json + orders.jsonl".to_string(),
             status: status.map(str::to_string),
             ok,

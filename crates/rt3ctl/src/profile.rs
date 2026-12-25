@@ -115,7 +115,7 @@ impl Choice {
     pub fn open(&self, path: Option<PathBuf>) -> Result<Source, NoInstallation> {
         if self.profile.is_some() {
             let source = Source::checked(self.installation(path.as_deref())?)?;
-            source.announce();
+            source.announce(None);
             return Ok(source);
         }
         self.refuse_another(path.as_deref())?;
@@ -162,11 +162,15 @@ pub fn content_text(identity: Identity) -> String {
     format!("{SCHEME}:{}", identity.fingerprint())
 }
 
-/// The same in a report, which also says whose rules the run applied. Those of
-/// 1.06 come with #455.
-pub fn report_json(profile: Profile, content: &str) -> Value {
+/// The same in a report, which also says whose rules the run applied: those of 1.05, and
+/// with `community` that version of 1.06's own beside them (#455).
+pub fn report_json(profile: Profile, content: &str, community: Option<u32>) -> Value {
     let mut value = identity_json(profile, content);
-    value["rules_applied"] = json!(Rules::V105.id());
+    let base = Rules::V105.id();
+    value["rules_applied"] = match community {
+        Some(version) => json!(format!("{base}, community {version}")),
+        None => json!(base),
+    };
     value
 }
 
@@ -233,11 +237,16 @@ impl Source {
     /// What a report says of the run; none where no profile was named.
     pub fn report(&self) -> Option<Value> {
         let identity = self.identity()?;
-        Some(report_json(identity.profile(), &content_text(identity)))
+        Some(report_json(
+            identity.profile(),
+            &content_text(identity),
+            None,
+        ))
     }
 
-    /// Says on standard error what is played.
-    pub fn announce(&self) {
+    /// Says on standard error what is played, and by which rules: `community` is the
+    /// version of 1.06's own.
+    pub fn announce(&self, community: Option<u32>) {
         let Some(checked) = &self.checked else {
             return;
         };
@@ -245,8 +254,16 @@ impl Source {
         eprintln!("rt3ctl: {}", installation.identity());
         if installation.identity().rules() != Rules::V105 {
             eprintln!(
-                "rt3ctl: note: the rules that are 1.06's own are not applied yet; this data is \
-                 played by those of 1.05"
+                "rt3ctl: note: {}",
+                match community {
+                    Some(_) =>
+                        "two of the rules that are 1.06's own are applied: a station's price is \
+                         not held to where its cargo went, and goods that lose cost the company \
+                         money. All others are those of 1.05",
+                    None =>
+                        "the rules that are 1.06's own are not applied here; this data is played \
+                         by those of 1.05",
+                }
             );
         }
         if !installation.altered().is_empty() {

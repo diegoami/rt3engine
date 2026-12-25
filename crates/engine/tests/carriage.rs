@@ -8,7 +8,9 @@ use std::collections::BTreeMap;
 
 use engine::carriage::FREIGHT_VERSION;
 use engine::rules::{Rules, Verdict};
-use engine::session::{Outcome, ScenarioRules, Session, SessionOrder, RULES_VERSION};
+use engine::session::{
+    Outcome, ScenarioRules, Session, SessionOrder, COMMUNITY_VERSION, RULES_VERSION,
+};
 use ore::*;
 use rt3_kit::events::kind::{self, Action, Haul, Measure, Period};
 use rt3_kit::events::scenario::{
@@ -431,4 +433,92 @@ fn a_game_with_one_train_replays_to_its_digests() {
 fn digest(session: &Session) -> String {
     let bytes = session.state_digest();
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// A train waits at the mine with half a load. Then the two stations change
+/// places, so that the train takes on the rest where ore is dear, for where it is cheap.
+/// What the car was worth before and after that, and the game.
+fn topped_up_for_a_loss(community: Option<u32>) -> (f64, f64, Session) {
+    let mut session = plain().with_freight(opening(6.0)).expect("freight");
+    if let Some(version) = community {
+        session = session.with_community(version).expect("before any order");
+    }
+    railway(&mut session);
+    let there = ore_at(&session, MINE) as f32;
+    (session.freight().unwrap()).take(MINE, TOWN, ORE, there - 0.501);
+    train(&mut session, 1, &[MINE, TOWN]);
+    let first = session.aboard()[0].clone();
+    assert!(first.loads < 0.6, "there is room: {}", first.loads);
+    {
+        let mut freight = session.freight().unwrap();
+        for id in [MINE, TOWN] {
+            freight.close_stop(id);
+        }
+        for (id, at) in [(MINE, TOWN_AT), (TOWN, MINE_AT)] {
+            freight
+                .open_stop(id, at[0] / 92.0, at[1] / 92.0)
+                .expect("on the map");
+        }
+        let dear = freight.stop_cell(MINE).unwrap();
+        freight.add_stock(dear, ORE, 5.0);
+    }
+    loop {
+        session.step();
+        let now = session.aboard()[0].clone();
+        if now.loads > first.loads {
+            return (first.dollars, now.dollars, session);
+        }
+        assert!(session.tick() < TPM, "nothing was taken on");
+    }
+}
+
+#[test]
+fn by_the_rules_of_1_06_a_top_up_can_cost_what_the_car_was_worth() {
+    let (before, after, mut session) = topped_up_for_a_loss(None);
+    assert!(after > before * 0.99, "1.05 leaves it: {before}, {after}");
+    next_trip(&mut session);
+    assert!(session.trip_receipts()[0].fare > 0.0);
+
+    let (before, after, mut session) = topped_up_for_a_loss(Some(COMMUNITY_VERSION));
+    assert!(before > 0.0 && after < 0.0, "{before}, {after}");
+    // What is lost is taken from the company, once.
+    next_trip(&mut session);
+    let receipt = session.trip_receipts()[0].clone();
+    assert!(receipt.fare < 0.0 && receipt.fare >= after, "{receipt:?}");
+    assert_eq!(session.player().revenue, receipt.fare);
+}
+
+#[test]
+fn a_game_by_the_rules_of_1_06_is_another_game_from_the_start() {
+    assert_eq!(COMMUNITY_VERSION, 1);
+    let with = || plain().with_freight(opening(12.0)).unwrap();
+    let game = with().with_community(1).unwrap();
+    assert_eq!((game.community(), with().community()), (Some(1), None));
+    assert_ne!(game.state_digest(), with().state_digest());
+    for unknown in [0, COMMUNITY_VERSION + 1] {
+        assert!(with().with_community(unknown).is_none());
+    }
+    assert!(
+        plain().with_community(1).is_none(),
+        "no freight, no such rules"
+    );
+    let mut late = with();
+    late.step();
+    assert!(late.with_community(1).is_none());
+}
+
+/// A new start keeps the rules, and comes to the same day by day.
+#[test]
+fn a_game_by_the_rules_of_1_06_replays_to_its_digests() {
+    let start = || {
+        let session = plain().with_freight(opening(12.0)).unwrap();
+        session.with_community(COMMUNITY_VERSION).unwrap()
+    };
+    let mut session = start();
+    railway(&mut session);
+    train(&mut session, 4, &[MINE, TOWN, MINE]);
+    session.step_ticks(TPM * 30);
+    let again = Session::replay(start(), session.orders(), session.tick()).expect("replays");
+    assert_eq!(again.state_digest(), session.state_digest());
+    assert_eq!(again.community(), Some(COMMUNITY_VERSION));
 }

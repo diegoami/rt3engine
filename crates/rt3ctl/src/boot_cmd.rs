@@ -589,6 +589,8 @@ pub(crate) struct MapGame {
     pub rivals: Option<u32>,
     /// By the rules of a version.
     pub towns: Option<u32>,
+    /// By this version of 1.06's own rules, else by those of 1.05.
+    pub community: Option<u32>,
 }
 
 /// Starts a session from a shipped map with no save (milestone 10, claim
@@ -619,6 +621,7 @@ pub(crate) fn start_map_session(
         track_limit,
         rivals,
         towns,
+        community,
     }: MapGame,
 ) -> Result<Session, StartFailure> {
     let file = FsPath::new(name).with_extension("gmp");
@@ -748,6 +751,10 @@ pub(crate) fn start_map_session(
         })
         .and_then(|session| match towns {
             Some(version) => session.with_towns_of(version),
+            None => Some(session),
+        })
+        .and_then(|session| match community {
+            Some(version) => session.with_community(version),
             None => Some(session),
         })
         .and_then(|session| match trains {

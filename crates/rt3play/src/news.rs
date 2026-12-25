@@ -272,6 +272,7 @@ pub fn card(said: &Said, session: &Session, skin: Option<&Skin>) -> Card {
         Voice::Economy { from, to } => return economy(date, from, to, skin),
         Voice::Money(news) => return of_money(date, news, session),
         Voice::Company(news) => return of_company(date, news, session),
+        Voice::Closed(works) => return closed(date, works, session),
     };
     let Some(event) = event else {
         return Card::default();
@@ -320,6 +321,24 @@ fn economy(date: String, from: usize, to: usize, skin: Option<&Skin>) -> Card {
         date,
         title: Some(title),
         words: format!("{words}\nFreight is made and paid {moved}, and track costs {moved}."),
+        ..Card::default()
+    }
+}
+
+/// An industry that a station of the company's reaches is gone (declared wording; no such
+/// news was found in the original). It is said in the corner and stops nothing.
+fn closed(date: String, works: usize, session: &Session) -> Card {
+    let Some((one, at)) = session.closed_industry(works) else {
+        return Card::default();
+    };
+    let away = |town: &&engine::session::Place| engine::track::distance(town.at, at);
+    let towns = session.places().iter();
+    let near = towns.min_by(|a, b| away(a).total_cmp(&away(b)));
+    let near = near.map_or_else(String::new, |town| format!(" near {}", town.name));
+    Card {
+        kind: Kind::Message,
+        date,
+        words: format!("The {}{near} has closed.", one.label.to_lowercase()),
         ..Card::default()
     }
 }

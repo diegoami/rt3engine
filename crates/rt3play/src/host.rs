@@ -850,10 +850,10 @@ impl SessionHost {
                     break;
                 }
             }
-            self.read_industries();
         } else {
             self.session.step_ticks(ticks);
         }
+        self.read_industries();
         let waits = self.session.asked().is_some();
         self.over = ticks > 0 && !waits && self.session.tick() == before;
         // The map's freight is worked out when it is asked for. A little at
@@ -3257,6 +3257,7 @@ impl SessionHost {
             files: self.sink.as_ref().map(|sink| Files {
                 kept_in: sink.kept_in(),
                 profile: sink.profile(),
+                community: session.community(),
                 status: self.kept.label(),
                 ok: self.kept.ok(),
             }),

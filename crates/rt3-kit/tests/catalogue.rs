@@ -1,130 +1,20 @@
 //! The catalogue of an installation (#453) on made-up installations, and on
 //! the owner's three where their variables are set. No game file is needed.
 
+mod made_up;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use made_up::{cargo, files, recorded, works, write};
 use rt3_kit::catalogue::{Catalogue, Fault, Refused, MOST_CARGOES};
-use rt3_kit::profile::{Digest, Installation, Profile, Records, Request, Resolver, Rules};
+use rt3_kit::profile::{Installation, Profile, Request, Resolver};
 use rt3_kit::typed::{numbered_name, plain_name};
 
 const VANILLA: Profile = Profile::Vanilla105;
 const CORE: Profile = Profile::Community106;
 const FULL: Profile = Profile::Community106Full;
-
-fn put(bytes: &mut [u8], at: usize, value: &[u8]) {
-    bytes[at..at + value.len()].copy_from_slice(value);
-}
-
-fn cargo(name: &str, car: &str) -> Vec<u8> {
-    let mut d = vec![0; 62];
-    put(&mut d, 0, &1002i32.to_le_bytes());
-    put(&mut d, 4, name.as_bytes());
-    put(&mut d, 24, &30_000f32.to_le_bytes());
-    put(&mut d, 33, &1800u32.to_le_bytes());
-    put(&mut d, 37, car.as_bytes());
-    d
-}
-
-/// A works that makes the first cargo from the second.
-fn works(name: &str, makes: &str, takes: &str) -> Vec<u8> {
-    let mut d = vec![0; 55 + 188 + 169];
-    put(&mut d, 0, &1010i32.to_le_bytes());
-    put(&mut d, 4, name.as_bytes());
-    d[0x32] = 2;
-    put(&mut d, 0x33, &1u32.to_le_bytes());
-    put(&mut d, 55 + 4, &1f32.to_le_bytes());
-    put(&mut d, 55 + 8, makes.as_bytes());
-    put(&mut d, 55 + 0x20, &[8, 7, 15, 39]); // 1800 to 9999
-    put(&mut d, 55 + 0x2c, &1i32.to_le_bytes());
-    put(&mut d, 55 + 0x30, takes.as_bytes());
-    put(&mut d, 55 + 0x30 + 24, &1f32.to_le_bytes());
-    d
-}
-
-fn building(name: &str, behaviour: &str) -> Vec<u8> {
-    let mut d = vec![0; 0xCF + 2 + 8 + 60 + 30 + 50];
-    put(&mut d, 0, &1004i32.to_le_bytes());
-    for (at, name) in [name, behaviour, name].iter().enumerate() {
-        put(&mut d, 4 + 30 * at, name.as_bytes());
-    }
-    put(&mut d, 0xB8, &[1, 1, 2]);
-    d
-}
-
-fn descriptor(name: &str) -> Vec<u8> {
-    let mut d = vec![0; 91];
-    put(&mut d, 0, &2005i32.to_le_bytes());
-    put(&mut d, 4, name.as_bytes());
-    d
-}
-
-fn body(title: &str, descriptor: &str) -> Vec<u8> {
-    let mut d = vec![0; 272];
-    put(&mut d, 0, &1002i32.to_le_bytes());
-    put(&mut d, 4, &2u32.to_le_bytes());
-    put(&mut d, 12, title.as_bytes());
-    put(&mut d, 72, descriptor.as_bytes());
-    d
-}
-
-fn hold(kind: &str) -> Vec<u8> {
-    let mut d = vec![0; 25];
-    put(&mut d, 4, kind.as_bytes());
-    d
-}
-
-fn write(root: &Path, file: &str, bytes: &[u8]) {
-    let path = root.join(file);
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, bytes).unwrap();
-}
-
-/// The files of a made-up installation: a mill, a locomotive, and with the
-/// full patch a second chain and a second locomotive.
-fn files(profile: Profile) -> Vec<(&'static str, Vec<u8>)> {
-    let mut files = vec![
-        ("maps/M.gmp", b"map".to_vec()),
-        ("Data/CargoTypes/Grain.cty", cargo("Grain", "Hopper")),
-        ("Data/CargoTypes/Flour.cty", cargo("Flour", "Box")),
-        (
-            "Data/BuildingTypes/Mill.bca",
-            works("Mill", "Flour", "Grain"),
-        ),
-        ("Data/BuildingTypes/Mill.bty", building("Mill", "Mill")),
-        ("Data/EngineTypes/Old Loco.lco", descriptor("OldL")),
-        (
-            "Data/EngineTypes/Old Loco.car",
-            body("Old 4-4-0", "Old Loco"),
-        ),
-        ("Data/EngineTypes/BoxA.cgo", hold("Box")),
-        ("Data/EngineTypes/HopperA.cgo", hold("Hopper")),
-    ];
-    if profile != VANILLA {
-        files.push(("Data/PopTopExtraContent/Dialog.win", b"dialog".to_vec()));
-    }
-    if profile == FULL {
-        files.extend([
-            ("Data/CargoTypes/~4505Ore.cty", cargo("~4505Ore", "Hopper")),
-            (
-                "Data/CargoTypes/~4488Ingots.cty",
-                cargo("~4488Ingots", "Box"),
-            ),
-            (
-                "Data/BuildingTypes/Furnace.bca",
-                works("Furnace", "~4488Ingots", "~4505Ore"),
-            ),
-            (
-                "Data/BuildingTypes/Furnace.bty",
-                building("Furnace", "Furnace"),
-            ),
-            ("Data/EngineTypes/new.lco", descriptor("NewL")),
-            ("Data/EngineTypes/new.car", body("New 2-6-0", "New")),
-        ]);
-    }
-    files
-}
 
 struct Lab {
     dir: PathBuf,
@@ -171,15 +61,6 @@ impl Lab {
         });
         at(&recorded(&others), profile, root)
     }
-}
-
-/// Records of three folders, whose executables nobody asks for.
-fn recorded([a, b, c]: &[PathBuf; 3]) -> Resolver {
-    let none = [
-        (Rules::V105, Digest::of(b"5")),
-        (Rules::Community106, Digest::of(b"6")),
-    ];
-    Resolver::new(Records::read([a, b, c], none).unwrap())
 }
 
 fn at(resolver: &Resolver, profile: Profile, root: &Path) -> Installation {

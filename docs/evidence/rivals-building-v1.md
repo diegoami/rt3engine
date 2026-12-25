@@ -23,6 +23,25 @@ A month has 28 days here and a year 336. All **inferred** unless it says otherwi
 | **Bars of a map:** no founding; one company for each and no second | `+0x4ad3`, `+0x4ad7` |
 | Their cash earns interest while they wait. **Corroborated** by a save: $375 of $150,000 in a month | `0x00476560` |
 
+### How a new game seats its players
+
+Read on 2026-12-25 in `0x00437220`, `0x00476140` and the setup screen (`0x00502a83`), and **observed** in two new games of *British Isles* and one of *Go West!*.
+
+A map has a table of 16 seats, of 9 bytes each (`+0x69d8` of the scenario, byte 802 of a file; the first is the person's): the character, *Optional* (`RT3.lng` 1702), whether a computer may sit there, one byte more, and the cash.
+
+- **Who is there:** the computers whose seat is not optional. An optional seat is empty unless the person adds a computer player on the setup screen (1966). That screen begins with the number the map gives (byte 946 of a file; `0x0047be50`, `0x005022f5`), which on all 40 maps of version 9701 is one person and every seat that is not optional: none is added. **Observed:** *Sir John Forrest* of *British Isles* is optional. He is in use on the map and in neither new game.
+- **With what:** the cash of the seat, not that of the player's record. **Observed:** *Isambard Kingdom Brunel* has $100,000 on the map and $150,000 in both games, his seat's.
+- **Each draws a new wait** of 45 to 270 days. **Observed:** 118 days on the map, 62 and 93 in the games; the third, who is not seated, keeps the map's 178.
+
+**Of the 40 maps of version 9701, 13 have optional seats,** and on 9 of them no other is a computer's: *Coast to Coast*, *East of Mississippi*, *Eastern China*, *France*, *Germany*, *Orient Express*, *Russia*, *South East USA* and *Tex-Mex*. There a game begun with the setup as it is has no other chairman.
+
+### Before there is a company
+
+- **The wait is the player's** and is not shortened when their company is wound up: only `0x004073a0` and the seating were found to write it.
+- **A chairman without a company has no rights** (`0x00404f8d`): a town in a territory that restricts access is worth nothing for the first line, whatever an event grants a company once it has started. A map can lift that: *AI Ignore Territories At Startup* (`+0x4b07`, `RT3.lng` 3920), as
+  *Coast to Coast*, *Mexico*, *New Beginnings* and *Poland* do.
+- So on *British Isles* 8 of 44 towns are left, in Wales and Ireland, and 13 pairs of them lie at a right distance.
+
 ### The first line (`0x00404ce0`)
 
 - **What a town is worth:** the loads its buildings made and used this year and an eighth of a load for each size of them, over 30, times $400,000 (`0x00420d40`, `0x004010f0`). Less where it has stations: by 1.5 / (1.5 + stations), and times 1.6 where one of them is
@@ -121,6 +140,68 @@ With a player that does nothing (`rivals_alone`, seed 7, release build). It show
 | *Japan Trembles* | 20 | none | none | the map limits track, and its other company has too little for a line |
 
 **On 11 of the 32 offered maps nobody else ever comes:** *Argentina Opens Up*, *California Island*, *Central Pacific*, *Crossing the Alps*, *Dutchlantis*, *Eastern Canada*, *Italy*, *Pacific NW*, *Rhodes Unfinished*, *South East Australia* and *Spanish Mainline*.
+
+### Declared for a run of the original
+
+2026-12-25. Since towns gain buildings ([#494](https://github.com/diegoami/rt3engine/issues/494)) other companies grow faster, and nothing says which is right: none of this was ever held against the original. `rivals_spread` gives how many trains all others have together, over 32 new games
+(seeds 100 to 131) in which the player does nothing and every question gets its first answer:
+
+| Map | After | Trains, before #494 | Trains now | Companies now |
+| --- | --- | --- | --- | --- |
+| *Germantown* | 3 years | 9 to 19, mean 13.1 | 8 to 19, mean 12.4 | 4 |
+| | 5 | 14 to 39, 24.2 | 10 to 43, 25.2 | 4 |
+| | 7 | 25 to 66, 38.9 | 19 to 72, 48.7 | 4 |
+| | 10 | 34 to 121, 65.0 | 51 to 140, 104.2 | 4 |
+| *British Isles* | 1 month | not run | 2 in every game | 1 |
+| | 6 | not run | 2 to 4, 3.1 | 1 or 2 |
+| | 12 | not run | 4 in every game | 2 |
+
+**First, what is there already:** the seven quiet years of *British Isles* ([town-change-v1.md](town-change-v1.md)) hold the other companies too. To be counted in the saves of the 1st, 6th and 12th month of each: the companies beside the player's that are not wound up, and their trains.
+What was known when this was written: that in three runs of two months nobody had founded one ([fidelity-first-difference-v1.md](fidelity-first-difference-v1.md#a-new-game-beside-it)). Nothing of the later months was looked at. Those runs start from a save and not from a new game,
+which may matter for who founds when.
+
+**Then, new games:** *Germantown*, 1.05, the player does nothing and gives each question its first answer, at least three games and better five, ten years each, saved as each year begins. To be counted after 3, 5, 7 and 10 years: the same two numbers.
+
+**The rule, for each map and moment:** the engine is refuted if the mean of the original's trains lies outside the middle 99 % of 10,000 means of as many of the engine's 32 games, as `rivals_spread` works it out. No run is left out for its figures. If the original's games were begun at another
+difficulty or with other settings than the engine's, that is said and not repaired.
+
+#### What came of the quiet years
+
+2026-12-25, counted by Track C. **The engine is refuted at every moment.** After 1, 6 and 12 months each of the seven years has no other company, no train and no station of one. The engine has 2, 2 to 4 and 4 trains. The seven are one start loaded seven times, but that start is a new game saved at once.
+
+In all seven the chairman's wait stands at 62 days until 1 March, and from 1 April on at 62 + 1,680 (Track C). That is what the reading says of one who looked for a first line and found none. In the twelfth month he has 1,000 shares of a company: he deals in shares from then on, as one who gave up
+(`+0x29e`).
+
+**Why the engine has them.** Two faults and one open question:
+
+1. **Its first company, on the sixth day, is a fault.** The map winds up two companies as the game begins, and the engine lets the chairman of a wound-up one found another at once: it sets his wait to nothing. He should keep it.
+2. **Its second, in September, is another.** Its chairman sits in an optional seat and should not be there. The engine takes everybody the map has in use, with the cash of their records.
+3. **Open: why the original finds no line** where the engine finds *Cardiff* to *Newton* and *Dublin* to *Wexford*. With both faults mended the engine's one chairman would still found a company after his wait. The program lays a trial line from the edge of one town to the other
+   (`0x00404c60`, `0x00402cb0`, `0x004a01a0`), and that was not read to its end.
+
+`crates/rt3ctl/tests/rivals_start.rs` has a test for each of the two faults. Both fail and are left out of the ordinary run until [#523](https://github.com/diegoami/rt3engine/issues/523). The engine also does not know the map's word that lifts the rights. None of this touches *Germantown*, whose four seats are not optional and which has no territories: whether 104 trains or 65 are right there is as open as before.
+
+#### Declared to test the seating and the wait
+
+Not one of these games was looked at. New games of 1.05 with the setup screen as it opens, saved at once; none has to be played:
+
+| Map | In use beside the person | Cash |
+| --- | --- | --- |
+| *Louisiana* | player 2 alone, of 3 | $100,000 |
+| *Mississippi Valley* | 2 and 3 alone, of 7 | $100,000 |
+| *Third Republic* | 2, 3 and 4 | $200,000, where the records have $100,000 |
+| *East Coast, USA* | 2 and 3 | $300,000, where the records have $31,700 and $8,240 |
+| *Coast to Coast*, *France* | nobody | |
+
+And each in use has a wait of whole days from 45 to 270 that is not the map's, but by chance (1 in 226). **One row that is otherwise refutes the seating.** *East Coast* holds only if no event of its start moves their money; if one does, that is said and the row is not counted.
+
+Of new games of *British Isles* that are played: no company of another before the chairman's wait is over, in any. If one founds a company at all, both its towns are in Wales or Ireland. *Mexico* restricts every town and lifts the rights: if in three games neither of its two
+chairmen founds a company in the first three years, the reading of `+0x4b07` is refuted.
+
+#### What it can tell
+
+Before the fifth year the towns make no difference: a refutation there is about when companies are founded and lay lines, whatever towns do. After ten years the two versions of the engine are some 39 trains apart, and the mean of five games scatters by some 10. Runs of
+less than seven years cannot decide between them.
 
 **Times**, one game alone on a cloud machine of four cores, 20 years:
 

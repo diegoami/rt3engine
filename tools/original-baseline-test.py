@@ -181,7 +181,7 @@ class Stages(unittest.TestCase):
             for work, inspect, why in ((used, {}, "not new"),
                                        (Path(tmp, "new"), {"side_effect": save_state.Unreadable("not a save")}, "not a save")):
                 said = io.StringIO()
-                with mock.patch.object(save_state, "inspect", **inspect), contextlib.redirect_stderr(said):
+                with mock.patch.object(save_state, "inspect", **inspect), mock.patch.object(replay_save, "ROOM", 0), contextlib.redirect_stderr(said):
                     self.assertEqual(replay_save.main([str(save), "--work", str(work)]), 2)
                 self.assertIn(why, said.getvalue())
             said = io.StringIO()

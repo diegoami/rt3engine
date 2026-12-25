@@ -2,7 +2,7 @@
 
 Every function the community patch changed was read in the 1.05 and in the 1.06
 executable, and each difference that a player's game can meet is called shared,
-changed, driven by data, or open. **No rule of the engine changes here.**
+changed, driven by data, or open. **A and B are built** ([below](#what-is-built)); the others are not.
 
 **Claim level: static.** Both programs were decompiled and the changed
 instructions read; neither was run for it. What a run has to show stands with
@@ -205,6 +205,23 @@ For Track C, in this order. The first three need no new save format.
 4. **A and D:** the end of run 2 saved in both: the price at each rival's first station against where
    its cargo went, and the byte `+0x22` of its trains' orders. This one needs a populated 9901 save to be
    read ([#454](https://github.com/diegoami/rt3engine/issues/454)).
+
+## What is built
+
+**A and B**, for new games of a community profile, as `community` 1 (2026-12-25):
+
+| | Where | Its boundary is held by |
+| --- | --- | --- |
+| A | `Stops::hold` | `by_the_rules_of_1_06_no_price_is_held`: $20,000 here, and $10,000, $20,000 and $24,000 there |
+| B | `value` and `fill_car` in `carriage.rs` | `by_the_rules_of_1_06_a_loss_is_taken_from_the_cars_value` (the case above) and `…_a_top_up_can_cost_what_the_car_was_worth` (a trip that ends in a loss, booked once) |
+
+- **B's share for others' track is not built**, since no track is shared here yet.
+- **Declared:** a load for a station that has gone meanwhile gives nothing and costs nothing.
+- **How much it matters:** on *British Isles*, two stations, a train and a year, the player
+  has $619 under the core patch, where the same game by 1.05's rules has $535. A top-up at a loss is rare: near stations' prices
+  even out.
+- **What did not move:** the 1.05 baseline, for games begun by this version and by the one
+  before; and two games of 1.06 kept by the version before, ten months on, to the byte.
 
 ## In what order to build
 

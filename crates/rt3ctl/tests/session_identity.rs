@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use engine::session::COMMUNITY_VERSION;
 use rt3_kit::profile::{Digest, Profile, Records, Resolver, Rules};
 use rt3_kit::save::sha256;
 use rt3ctl::session_cmd::{parse, run_as, Choice, Refusal, SessionStore};
@@ -311,8 +312,9 @@ fn every_command_keeps_the_version_and_the_profile() {
         assert_eq!(session.state_digest(), end, "{profile:?}");
         ends.push((profile, end));
     }
-    // One set of rules and equal data: vanilla, named or not, and the core
-    // patch come to one state. Only what the files carry tells them apart.
+    // *Go West!* has none of 1.06's rules, and the data is equal: vanilla, named or
+    // not, and the core patch come to one state. Only what the files carry tells them
+    // apart.
     let of = |profile| {
         ends.iter()
             .find(|(one, _)| *one == profile)
@@ -352,6 +354,14 @@ fn a_game_with_freight_resumes_on_each_installation() {
             whole.state_digest(),
             "{profile}"
         );
+        // Only a game of 1.06 has any of its rules, from its beginning on.
+        let rules = (profile != VANILLA).then_some(COMMUNITY_VERSION);
+        assert_eq!(whole.community(), rules, "{profile}");
+        assert_eq!(
+            checkpoint(&pair)["boot"]["community"],
+            json!(rules),
+            "{profile}"
+        );
         ends.push((profile, whole.state_digest()));
     }
     let of = |profile| {
@@ -359,8 +369,9 @@ fn a_game_with_freight_resumes_on_each_installation() {
             .find(|(one, _)| *one == profile)
             .map(|(_, end)| end)
     };
+    // Equal data, and since #455 other rules.
     if let (Some(vanilla), Some(core)) = (of(VANILLA), of(CORE)) {
-        assert_eq!(vanilla, core);
+        assert_ne!(vanilla, core);
     }
     if let (Some(core), Some(full)) = (of(CORE), of(FULL)) {
         assert_ne!(core, full);
@@ -437,6 +448,31 @@ fn a_game_without_a_profile_is_no_community_game() {
     );
     assert_eq!(checkpoint(&pair)["version"], 1);
     assert_eq!(pair.digests(), ["71f0628e23dbe022", "781abc106de496a9"]);
+}
+
+/// Games of 1.06 kept by the version before any of its rules (`tools/fixtures`): two
+/// stations, a line and a train on *British Isles* with costs, two months in. Ten months
+/// on they are where that version brought them, still by the rules of 1.05.
+#[test]
+fn a_game_of_1_06_kept_before_its_rules_goes_on_without_them() {
+    for (profile, state) in [(CORE, "a01befc00337a3ef"), (FULL, "de6a7d707301f94e")] {
+        let Some(home) = need(profile.root_variable()) else {
+            continue;
+        };
+        let temp = Temp::new();
+        let pair = Pair::at(&temp.0);
+        let kept = format!("tools/fixtures/session-{profile}-v1");
+        let kept = Pair::at(&repository().join(kept));
+        fs::copy(&kept.checkpoint, &pair.checkpoint).expect("copied");
+        fs::copy(&kept.log, &pair.log).expect("copied");
+        let choice = Choice::of(profile);
+        done(&pair, &home, &choice, &["step", "--ticks", "300"]);
+        let after = checkpoint(&pair);
+        let digest = after["state_sha256"].as_str().expect("a digest");
+        assert!(digest.starts_with(state), "{profile}: {digest}");
+        assert_eq!(after["boot"], checkpoint(&kept)["boot"], "{profile}");
+        assert_eq!(after["boot"]["community"], Value::Null);
+    }
 }
 
 /// The data of an installation in another folder: what the fingerprint
@@ -764,6 +800,23 @@ fn a_damaged_or_a_later_profile_is_refused_by_name() {
         file.as_object_mut().unwrap().remove("profile");
     });
     expect(bare, damaged, "profile");
+
+    // Rules of 1.06: of a later version, of none, and in a game that is not of 1.06.
+    let ruled = |profile: Option<Profile>, version: Value| {
+        let carried = profile.map(|profile| lab.carried(profile));
+        lab.pair(carried, |checkpoint, _| {
+            checkpoint["boot"]["community"] = version.clone();
+        })
+    };
+    for version in [json!(COMMUNITY_VERSION + 1), json!(0), json!("1")] {
+        expect(ruled(Some(CORE), version), later, "community of version");
+    }
+    for profile in [None, Some(VANILLA)] {
+        let pair = ruled(profile, json!(1));
+        let message = refused(&pair, &lab.root(VANILLA), &lab.choice(VANILLA), &["resume"]);
+        assert!(message.starts_with(damaged), "{message}");
+        assert!(message.contains("no community profile"), "{message}");
+    }
 
     // One file of the pair is another game's.
     let other = lab.carried(FULL);

@@ -615,6 +615,12 @@ pub struct ScenarioRules {
 /// territories it joins are counted.
 pub const RULES_VERSION: u32 = 9;
 
+/// The rules of the community patch 1.06 that a game can be played by, for a game's boot
+/// record (#455, `docs/evidence/rules-106-v1.md`). A game keeps its number; without one
+/// it is played by the rules of 1.05 alone. **1:** a station's price is not held to where
+/// its cargo last went (A), and goods that lose cost the company what they lose (B).
+pub const COMMUNITY_VERSION: u32 = 1;
+
 /// Whether a game started with a version's facts can give a measure. A rule
 /// that needs another cannot be answered, and says so.
 fn measured(measure: Measure, version: u32) -> bool {
@@ -2830,6 +2836,23 @@ impl Session {
         Some(self)
     }
 
+    /// Plays the game by a version of 1.06's own rules ([`COMMUNITY_VERSION`]), a boot
+    /// input: in a game with the map's freight, before any order, or `None`.
+    pub fn with_community(mut self, version: u32) -> Option<Session> {
+        let known = (1..=COMMUNITY_VERSION).contains(&version);
+        if !known || !self.orders.is_empty() || self.tick != 0 {
+            return None;
+        }
+        self.carriage.as_mut()?.play_community(version);
+        self.boot_digest.take();
+        Some(self)
+    }
+
+    /// The version of 1.06's own rules the game is played by; `None` for those of 1.05.
+    pub fn community(&self) -> Option<u32> {
+        self.carriage.as_ref()?.community()
+    }
+
     /// The prices of a game with costs; `None` in a sandbox.
     pub fn prices(&self) -> Option<&Prices> {
         self.prices.as_ref()
@@ -4199,6 +4222,9 @@ impl Session {
                 if self.towns_change() {
                     // The plan follows from the map and the seed, as the freight does.
                     writeln!(out, "towns {}", crate::freight::TOWNS_VERSION).unwrap();
+                }
+                if let Some(version) = carriage.community() {
+                    writeln!(out, "community {version}").unwrap();
                 }
             }
             if let Some(fleet) = &self.fleet {

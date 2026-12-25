@@ -1,0 +1,127 @@
+{
+ "schema": "profile-isolation/v1",
+ "producer": "tools/profile-isolation.py",
+ "steps": [
+  {
+   "step": "the 1.05 baseline, no profile named",
+   "equal_to_frozen": true
+  },
+  {
+   "step": "two games under community-106",
+   "equal_to_frozen": null
+  },
+  {
+   "step": "the 1.05 baseline, no profile named",
+   "equal_to_frozen": true
+  },
+  {
+   "step": "two games under community-106-full",
+   "equal_to_frozen": null
+  },
+  {
+   "step": "the 1.05 baseline, no profile named",
+   "equal_to_frozen": true
+  }
+ ],
+ "installations": {
+  "vanilla-105": {
+   "files": 1175,
+   "sha256": "db591d80b5bf8d4710f03da16a4b1c63abfb6286fa91a4503f3151055878bf88",
+   "unchanged": true
+  },
+  "community-106": {
+   "files": 1191,
+   "sha256": "976da433e75756207cb010b15fa9ff5aa7d3b46fd85217c2275c1a46765582c7",
+   "unchanged": true
+  },
+  "community-106-full": {
+   "files": 1383,
+   "sha256": "7aebc92ba3c4cb3d658a37c2ba7e7340c89fd3b649af0668f64d0b458ef588a5",
+   "unchanged": true
+  }
+ },
+ "outputs_kept_apart": true,
+ "games": {
+  "vanilla-105": [
+   {
+    "map": "Go West!",
+    "costs": false,
+    "rules_of_1_06": null,
+    "checkpoint_version": 5,
+    "resumed_equals_played": true,
+    "first_other_state_than_vanilla": null,
+    "first_other_money_or_outcome": null
+   },
+   {
+    "map": "British Isles",
+    "costs": true,
+    "rules_of_1_06": null,
+    "checkpoint_version": 5,
+    "resumed_equals_played": true,
+    "first_other_state_than_vanilla": null,
+    "first_other_money_or_outcome": null
+   }
+  ],
+  "community-106": [
+   {
+    "map": "Go West!",
+    "costs": false,
+    "rules_of_1_06": null,
+    "checkpoint_version": 5,
+    "resumed_equals_played": true,
+    "first_other_state_than_vanilla": null,
+    "first_other_money_or_outcome": null
+   },
+   {
+    "map": "British Isles",
+    "costs": true,
+    "rules_of_1_06": 1,
+    "checkpoint_version": 5,
+    "resumed_equals_played": true,
+    "first_other_state_than_vanilla": {
+     "at": "orders[0]",
+     "keys": [
+      "state_sha256"
+     ]
+    },
+    "first_other_money_or_outcome": null
+   }
+  ],
+  "community-106-full": [
+   {
+    "map": "Go West!",
+    "costs": false,
+    "rules_of_1_06": null,
+    "checkpoint_version": 5,
+    "resumed_equals_played": true,
+    "first_other_state_than_vanilla": {
+     "at": "orders[0]",
+     "keys": [
+      "state_sha256"
+     ]
+    },
+    "first_other_money_or_outcome": null
+   },
+   {
+    "map": "British Isles",
+    "costs": true,
+    "rules_of_1_06": 1,
+    "checkpoint_version": 5,
+    "resumed_equals_played": true,
+    "first_other_state_than_vanilla": {
+     "at": "orders[0]",
+     "keys": [
+      "state_sha256"
+     ]
+    },
+    "first_other_money_or_outcome": {
+     "at": "month_ends[0]",
+     "keys": [
+      "rivals"
+     ]
+    }
+   }
+  ]
+ },
+ "faults": []
+}

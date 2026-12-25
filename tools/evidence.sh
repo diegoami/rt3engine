@@ -396,6 +396,24 @@ if [ -n "${RT3_TOWN_RUNS:-}" ]; then
 else
     echo "RT3_TOWN_RUNS unset; skipping town-change-observed-$mode"
 fi
+# One cargo from its purchase to its delivery in the original (#440), from the
+# kept saves of four private runs; about three minutes.
+if [ -n "${RT3_TRIP_RUNS:-}" ]; then
+    produce docs/evidence/cargo-trip-105-v1.json python3 tools/cargo-trip.py read \
+        "$RT3_TRIP_RUNS/a" "$RT3_TRIP_RUNS/b" --control "$RT3_TRIP_RUNS/control" \
+        --watch "$RT3_TRIP_RUNS/w/watch-w-trip.json" || status=$?
+else
+    echo "RT3_TRIP_RUNS unset; skipping cargo-trip-$mode"
+fi
+# Two event rules that 1.06 changes, played in both programs (#455), from the
+# kept saves of four private runs.
+if [ -n "${RT3_EVENT_RUNS:-}" ]; then
+    produce docs/evidence/event-case-105-106-v1.json python3 tools/event-case.py read \
+        "$RT3_EVENT_RUNS/105-1" "$RT3_EVENT_RUNS/105-2" \
+        "$RT3_EVENT_RUNS/106-1" "$RT3_EVENT_RUNS/106-2" || status=$?
+else
+    echo "RT3_EVENT_RUNS unset; skipping event-case-$mode"
+fi
 if [ -n "${OPENRT3_REFERENCE:-}" ]; then
     produce docs/evidence/address-survey-v1.json python3 tools/address-survey.py \
         --revision 076f56a5 --reference "$OPENRT3_REFERENCE" \
