@@ -91,6 +91,10 @@ class Bytes(unittest.TestCase):
             with self.assertRaises(ri.Unfit):
                 ri.author(wrong)
 
+    def test_the_places_are_those_of_the_companys_books(self):
+        line = lambda name: 0xd7f + 88 * ri.save_state.LEDGER.index(name)
+        self.assertEqual((ri.CASH, ri.OWNED), (line("cash"), line("industry_buildings")))
+
     def test_a_save_says_what_its_companies_did(self):
         found = ri.seen(save(minutes=77, looked=(5, 6), owned=(1.0, 2.0)))
         self.assertEqual((found["minutes"], found["companies"][1]), (77, {"looked": 6, "cash": 500.0, "owned": 2.0}))

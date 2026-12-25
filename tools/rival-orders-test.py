@@ -47,6 +47,10 @@ class Orders(unittest.TestCase):
         self.assertEqual([judged("106", *trains) for trains in (([1, 0], [0, 0]), ([0, 1],), ([1, 1],), ([2, 0],))], ["refuted"] * 4)
         self.assertEqual(judged("106"), "not-seen")
 
+    def test_one_save_is_enough_to_refute(self):
+        said = lambda *saves: ro.told("106", {str(n): ro.orders(one) for n, one in enumerate(saves)})["result"]
+        self.assertEqual([said(save([1, 0]), save([0, 0])), said(save(), save([1, 0])), said(save())], ["refuted", "holds", "not-seen"])
+
     def test_the_artifact(self):
         with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()):
             paths = [Path(tmp, name) for name in ("month-1.gms", "month-2.gms")]

@@ -66,6 +66,16 @@ class Judging(unittest.TestCase):
             one["freight"] = 12211.141
         self.assertEqual(results(run, "106")[3], "not-seen", "never booked is not seen to be paid")
 
+    def test_the_loss_is_that_of_the_day_it_comes_in(self):
+        run = played("106")
+        last = run[HOME - 1]["car"]
+        for one in run[HOME:]:
+            one["freight"] = 12211.141 + last["value"] * last["kept"] * nc.MOVING
+        self.assertEqual(results(run, "106")[3], "holds", "after midnight")
+        for one in run[HOME:]:
+            one["freight"] = 12211.141 + last["value"] * last["kept"] * nc.MOVING ** 2
+        self.assertEqual(results(run, "106")[3], "refuted", "one midnight lies between")
+
     def test_a_car_loaded_at_bath_is_no_choice_at_gloucester(self):
         run = played("105")
         for one in run[90:]:

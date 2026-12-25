@@ -50,6 +50,7 @@ class Trains(unittest.TestCase):
         results = lambda *saves: [told(program, *saves)["price"]["result"] for program in ("105", "106")]
         self.assertEqual(results(save(10000, 20000), save(20001, 20000), save(20001, 20000)), ["refuted", "holds"])
         self.assertEqual(results(save(10000, 20000), save(20001, 20000), save(20000, 20000)), ["holds", "not-seen"], "in one save alone")
+        self.assertEqual(results(save(10000, 20000), save(20000, 20000), save(20001, 20000)), ["holds", "not-seen"], "in the last alone")
         self.assertEqual(results(save(30000, 40000), save(20000, 20000), save(20000, 20000)), ["holds", "not-seen"])
         self.assertEqual(results(save(1000, 3000), save(4000, 100), save(4000, 100)), ["holds", "not-seen"], "$4,000 at the least")
         self.assertEqual(results(save(1000, 3000)), ["not-seen", "not-seen"])
