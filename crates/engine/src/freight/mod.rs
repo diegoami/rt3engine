@@ -319,13 +319,18 @@ impl Freight {
     /// Puts up a building during the game. It has its first run at once and
     /// asks for ten months of what it takes in. Its place among the buildings.
     pub fn build(&mut self, placed: &Placed) -> Result<usize, FreightError> {
-        self.works.push(self.map.works(placed, self.year())?);
-        self.map.buildings.push(placed.clone());
+        let index = self.raise(placed)?;
         self.survey();
         self.survey_express();
-        let index = self.works.len() - 1;
         self.work(index, true);
         Ok(index)
+    }
+
+    /// Puts a building on the map and no more: [`Freight::build`] says what is left.
+    fn raise(&mut self, placed: &Placed) -> Result<usize, FreightError> {
+        self.works.push(self.map.works(placed, self.year())?);
+        self.map.buildings.push(placed.clone());
+        Ok(self.works.len() - 1)
     }
 
     /// Runs what is left of the warm-up.

@@ -131,13 +131,6 @@ impl Freight {
         all.filter(|(index, _)| !self.is_gone(*index))
     }
 
-    /// A building goes. What it made lies in its cell and stays there.
-    fn take_down(&mut self, building: usize) {
-        self.works[building].gone = true;
-        self.survey();
-        self.survey_express();
-    }
-
     /// A new year has begun, so many after the first (`0x0040a350`).
     pub fn towns_year(&mut self, years: i32) {
         if let Some(change) = &mut self.change {
@@ -161,6 +154,13 @@ impl Freight {
             }
         }
         self.change = Some(change);
+        if changed != Changed::default() {
+            self.survey();
+            self.survey_express();
+            for building in &changed.come {
+                self.work(*building, true);
+            }
+        }
         changed
     }
 
@@ -193,7 +193,8 @@ impl Freight {
         for _ in 0..drawn(&mut change.draws, go, 30_000).min(have) {
             let went = self.weakest(&mut change.draws, plan, town, class, wider);
             if let Some(building) = went {
-                self.take_down(building);
+                // What it made lies in its cell and stays there.
+                self.works[building].gone = true;
                 changed.gone.push(building);
             }
             have -= went.map_or(1, |building| i64::from(self.works[building].size).max(1));
@@ -234,7 +235,7 @@ impl Freight {
                 break;
             };
             left -= i64::from(built).max(1);
-            if let Some(Ok(building)) = placed.map(|placed| self.build(&placed)) {
+            if let Some(Ok(building)) = placed.map(|placed| self.raise(&placed)) {
                 changed.come.push(building);
             }
         }
