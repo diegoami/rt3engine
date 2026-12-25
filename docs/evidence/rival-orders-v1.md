@@ -8,6 +8,12 @@ For [#532](https://github.com/diegoami/rt3engine/issues/532), rule **D** of [rul
 Read on 2026-12-25 from the first year of *Germantown* `g1` ([rivals-observed-v1.md](rivals-observed-v1.md)), and the start of *East Coast, USA*: the least number of cars, byte `+0x22` of an order, is **0 in every order of every rival's train**: 2 to 8 trains, months 4 to 12, and
 the 4 trains that *East Coast* starts with. The page's reading holds.
 
+## 1.06, played
+
+2026-12-25, `h1`: [rival-orders-106-v1.json](rival-orders-106-v1.json). Rivals founded by the 4th, 6th (two) and 8th save. **The order holds in every one of the seven saves with trains**, 2 to 8 of them: the least number of cars is 1 at the first stop and 0 at the second. In 1.05's games it is 0 at both.
+
+What follows from it, and rule A, are not read yet: a version-9901 save with a railway has no reader for its cars and cells here.
+
 ## Declared before the game in 1.06 was played
 
 - **The run.** `h1`: the same copy of the vanilla *Germantown* (byte `0x28` cleared, no other), begun the same way in the full 1.06 (`1993c46d…`), the same first answer, nothing after that. Ten months, by when every chairman's wait of at most 270 days is over; a save as each month begins.

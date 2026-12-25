@@ -142,6 +142,60 @@ The project's reader refuses the saves of *Coast to Coast* and *Mississippi Vall
 
 ## *Germantown* as a single scenario
 
+### Result: the first game, `g1`
+
+2026-12-25, 1.05, level *Normal*, four computers on the setup screen. The question at the start of the company was answered with its first answer, and so was the one at the end of 1852. No window stopped the first year. Figures of that year: [rivals-germantown-105-v1.json](rivals-germantown-105-v1.json).
+
+**All four chairmen found a company, each at the first month's turn not before his wait.** None was set back.
+
+| | Wait | First turn not before it | Founded, there in the save of |
+|---|---:|---|---|
+| Player 5 | 101 days | the 4th, day 112 | the 4th |
+| Player 3 | 141 | the 6th, day 168 | the 6th |
+| Player 2 | 222 | the 8th, day 224 | the 8th |
+| Player 4 | 238 | the 9th, day 252 | the 9th |
+
+Companies of others by month, start to 12: 0 0 0 0 1 1 2 2 3 4 4 4 4. Trains: 0 0 0 0 2 2 4 4 6 8 8 8 8. So the original's search does find first lines, and the twelve empty years of *British Isles* are a matter of that map.
+
+**Ten years of the same game**, saved a few days into each year:
+
+| January of | 1851 | 1852 | 1853 | 1854 | 1855 | 1856 | 1857 | 1858 | 1859 | 1860 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Trains of others | 8 | 8 | 8 | 8 | 8 | 9 | 9 | 9 | 11 | 13 |
+| Station records | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 20 |
+| Track records | 630 | 630 | 630 | 630 | 630 | 630 | 630 | 630 | 630 | 772 |
+
+Four companies throughout, none wound up. **In nine years nobody lays a line beyond the first.** `rivals_spread` with this one game:
+
+```text
+== Germantown, 32 games
+after 36 months: trains 8 to 19, the middle 13, the mean 12.4; companies 4 to 4
+  1 games of the original: the mean 8.0, the engine's middle 99 % 8.0 to 19.0: not refuted
+after 60 months: trains 10 to 43, the middle 26, the mean 25.2; companies 4 to 4
+  1 games of the original: the mean 8.0, the engine's middle 99 % 10.0 to 43.0: REFUTED
+after 84 months: trains 19 to 72, the middle 48, the mean 48.7; companies 4 to 4
+  1 games of the original: the mean 9.0, the engine's middle 99 % 19.0 to 72.0: REFUTED
+after 120 months: trains 51 to 140, the middle 110, the mean 104.2; companies 4 to 4
+  1 games of the original: the mean 13.0, the engine's middle 99 % 51.0 to 140.0: REFUTED
+```
+
+**The engine is refuted from the fifth year on**, by far: 13 trains against 51 at its least after ten years. After one year it is not (8 trains; the engine 8 to 9). (`rivals_spread` of main `e6021b8` with [#531](https://github.com/diegoami/rt3engine/pull/531) merged in a scratch clone; without #531 no reader here takes these saves from the fourth month on.)
+
+**The look for industry**, from the same ten saves: the mark of the last look (`+0xd29`) of each of the four is 1 November, 00:00, of the year just over, **40 of 40**. Rule E of 1.05 ([rival-industry-played-v1.md](rival-industry-played-v1.md)) has no exception there, as far as saves a year apart can show it. *Saginaw Western*
+alone has industry in its books: $320,000 from 1853, $500,000 from 1857, $770,000 from 1858, $1,060,000 from 1859.
+
+### Declared before the second pass, `k1`
+
+2026-12-25. Why nobody lays a second line, in the years when all four could: from `g1`'s save of January 1852 on, two years, a save as each month begins (`month-25` to `month-48`), the same answers. A loaded save draws anew, so `k1` is another course from that point and need not end as `g1` did.
+
+Read for each of the four companies in every save, and nothing concluded but this:
+
+- **Its next look for a line** (`+0xd1d`, a minute; `0x00401a95`). By the program a look comes at the first turn past it, moves it by 180 to 360 days times (300 less the chairman's readiness) / 200, and by 90 days more **if no line was found** (`0x00401b5a`). So each move of the mark is a look, and `found` or `not found` is told by whether the track grew.
+  A mark that is past at two turns in a row, with no move, refutes that reading.
+- **Its money**: cash, bonds, the year's revenue and costs. By the reading ([rivals-building-v1.md](rivals-building-v1.md)) nothing is built below $400,000 to spend, cash and credit together. Given: how many looks were made with cash above that and still found nothing.
+- Trains, stations, track, and the look for industry in November.
+- The save of month 24 has been read for its trains, stations, track, cash and industry. **The marks for the next line have not been looked at in any save of this map.**
+
 ### Declared before it was played
 
 2026-12-25. Whether the original ever finds a first line, on a map where four chairmen sit by the map's word.
