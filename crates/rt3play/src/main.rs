@@ -51,7 +51,9 @@ Usage:
   adds). The button beside Quit changes it too. 1.06 has games of its own,
   in a folder of that name beside those of 1.05, with its own
   installation.txt; its variables are RT3_HOME_106 and RT3_HOME_106_FULL.
-  Its data is played by the rules of 1.05 in this version.
+  New games of it, but for Go West!, are played by two of its own rules:
+  a station's price is not held to where its cargo went, and goods that
+  lose cost the company money. All else goes by the rules of 1.05.
 
   The window opens in the 3D view (an isometric camera) unless --2d is
   given. --demo shows the committed C4 synthetic scenario, which needs no

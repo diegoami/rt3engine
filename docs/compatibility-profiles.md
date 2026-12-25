@@ -155,9 +155,29 @@ Required folders: `Data/CargoTypes`, `Data/BuildingTypes`,
 archives the corpus does not read.
 
 A report's `profile` holds `id`, `rules`, `content` (the scheme and the
-fingerprint) and `rules_applied`, the rules the run really used. That is `1.05`
-until [#455](https://github.com/diegoami/rt3engine/issues/455), and a community
-run says so on standard error.
+fingerprint) and `rules_applied`, the rules the run really used: `1.05`, or
+`1.05, community 1` for a game that has the first of 1.06's own
+([below](#the-rules-of-106)). A community run says the same in words on standard error.
+
+## The rules of 1.06
+
+**`community` in a checkpoint's `boot` is the number of 1.06's own rules a game is played
+by** ([#455](https://github.com/diegoami/rt3engine/issues/455)). What they are is in
+[rules-106-v1.md](evidence/rules-106-v1.md).
+
+| `community` | Beside the rules of 1.05 |
+| --- | --- |
+| absent | nothing |
+| 1 | **A:** a station's price is not held to where its cargo last went. **B:** goods that lose cost the company what they lose |
+
+- **Who has it:** a new game of either community profile, begun from a map whose freight
+  runs. **Not** *Go West!*, which has fares of its own, and not a session from a save.
+- **Vanilla never has it.** A checkpoint that says so without a community profile is
+  damaged. A number this program does not know is a later version's.
+- **A kept game keeps its number, or its lack of one**, and so its states.
+- The state's digest begins with it, so a game with it is another game from the start.
+- `sim run`, `freight`, `compare`, `boot`, `company` and `observe` play by 1.05's rules
+  under every profile and say so.
 
 ## The content fingerprint
 
@@ -272,7 +292,7 @@ usable on a root the resolver refuses, since they are how one finds out why.
 | `rt3-kit` | no notion of a root's identity | CP1: the resolver. CP2: the catalogue, both done. CP3, in part: `formats`, and version guards in `map`, `save`, `calendar`, `trade`, `locomotives` |
 | `engine::world`, `freight::load`, `industry`, `carriage` | each reads typed folders from a root it is handed | CP2, done: the same from a catalogue (`cargo_of`, `load_with`, `read_with`); no fixed 1.05 counts |
 | `engine::pull`, `site`, and `rt3ctl::boot_cmd` (`load_prices`, `load_market`, `RailwayCatalogue`) | the same | CP6, done: `rt3ctl::profile::Source` hands them the catalogue where a profile is named |
-| `engine::session` | no rules revision | CP4: versioned rules, 1.05 unchanged. What differs is read ([rules-106-v1.md](evidence/rules-106-v1.md)); none is built. Proposed: one member `community` in `boot` |
+| `engine::session` | no rules revision | CP4, begun: versioned rules, 1.05 unchanged. What differs is read ([rules-106-v1.md](evidence/rules-106-v1.md)); the first two are in, as `community` 1 in `boot` |
 | `rt3ctl::install_root`, and `typed`, `map` (twice), `pk4`, which read `RT3_HOME` themselves | `--path`, else `RT3_HOME` | CP6, done: the resolver where a profile is named, and to recognise another's root |
 | `rt3ctl` `sim run`, `freight`, `compare`, `inspect`, `boot`, `company`, `session`, `observe`, `models` | use `install_root` | CP6, done: `rt3ctl::profile::Choice` |
 | `rt3ctl` `sim init` … `recover` (the order pair) | the root only guards where files go | CP5 decides whether it carries an identity |
