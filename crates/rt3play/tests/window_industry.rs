@@ -4,9 +4,11 @@
 //! installation's art; that test skips itself without `RT3_HOME`.
 
 mod common;
+use client_core::scene::Item;
 use client_core::Tool;
 use common::*;
-use engine::industry::{IndustryRules, IndustryType};
+use engine::freight::{Class, Land, Plan, Settlement, Town, Trait, TOWNS_VERSION};
+use engine::industry::{IndustryRules, IndustryType, BUILT_WORKS_BASE};
 use engine::prices::Prices;
 use engine::session::{Session, SessionOrder};
 use engine::track::distance;
@@ -54,6 +56,187 @@ fn game(cash: f64, rules: IndustryRules) -> Window {
     let mut window = over(session);
     window.click_control(Control::Start, 50);
     window
+}
+
+/// What the pit's town builds by: it wants nothing, so the pit goes in time.
+fn wants_nothing(seed: u64) -> Plan {
+    let size = 40;
+    let of = |class| Trait {
+        class,
+        at_shore: false,
+        first_year: 1800,
+        allowed: true,
+        most: 9,
+        weights: [0; 5],
+    };
+    let town = Town {
+        id: 0,
+        name: "Westville".to_string(),
+        region: false,
+        x: 10.0,
+        z: 15.0,
+        reach: 8.0,
+        size: 100.0,
+        style: 0,
+        industries: vec![(PIT, 1.0)],
+    };
+    Plan {
+        land: Land {
+            cols: size,
+            rows: size,
+            heights: vec![10.0; size * size],
+            classes: vec![0; size * size],
+        },
+        rules: Settlement {
+            towns: vec![town],
+            owners: vec![0; 100],
+            traits: vec![of(Class::Industry), of(Class::Other), of(Class::Industry)],
+            models: Vec::new(),
+            economy: 2,
+            density: 0.0,
+            year: 1840,
+        },
+        sizes: vec![100.0],
+        growth: [0.0; 5],
+        slow: false,
+        fixed: 0,
+        seed,
+    }
+}
+
+/// [`game`], whose town takes the pit down within its months, with the map's news.
+fn closing() -> Window {
+    let mut all = (0..40).map(closing_by);
+    let goes = |window: &Window| last_tick(window.host.session()).is_some();
+    all.find(goes).expect("a seed by which the pit goes")
+}
+
+fn closing_by(seed: u64) -> Window {
+    let mut opening = ore();
+    opening.freight.plan_towns(wants_nothing(seed));
+    let plain = session();
+    let mut own = *plain.rules();
+    own.company.initial_cash = 100_000_000.0;
+    let session = Session::from_map(plain.world().clone(), 1840, own)
+        .and_then(|one| one.with_places(plain.places().to_vec()))
+        .and_then(|one| one.with_objective(plain.objective().expect("one").clone()))
+        .and_then(|one| one.with_prices(Prices::new(50_000.0, Vec::new())))
+        .and_then(|one| one.with_freight(opening))
+        .and_then(|one| one.with_towns_of(TOWNS_VERSION))
+        .and_then(|one| one.with_industry(kinds()))
+        .and_then(Session::with_events)
+        .expect("a map start");
+    let mut window = over(session);
+    window.click_control(Control::Start, 50);
+    window
+}
+
+/// The tick at whose end the pit is gone, if it goes.
+fn last_tick(session: &Session) -> Option<u64> {
+    let mut ahead = session.clone();
+    while ahead.industry(PIT).is_some() {
+        if ahead.finished() {
+            return None;
+        }
+        ahead.step();
+    }
+    Some(ahead.tick())
+}
+
+/// Steps to a tick, past all that is said on the way.
+fn go_to(window: &mut Window, tick: u64) {
+    while window.host.session().tick() < tick {
+        let left = tick - window.host.session().tick();
+        window.host.advance(left);
+    }
+}
+
+/// An industry that its town takes down leaves the picture, the list, the radar and the
+/// sheet with the month, though no building came (#494).
+#[test]
+fn an_industry_that_closes_is_gone_from_the_window_at_once() {
+    let mut window = closing();
+    let end = last_tick(window.host.session()).expect("it goes");
+    go_to(&mut window, end - 1);
+    let at = pixel(&mut window, PIT_AT);
+    window.poll(&pointer(Some(at), false, 0.0, 90));
+    assert_eq!(window.host.pointed_industry(), Some(PIT));
+    window.click(at, 100);
+    settle(&mut window, 200);
+    // The list is read as if it were open; in the window it takes the sheet's place.
+    window.host.read_market(true);
+    let drawn = |window: &Window| {
+        let scene = window.host.scene();
+        let mut all = scene.items.iter();
+        let pit = BUILT_WORKS_BASE + PIT;
+        all.any(|one| matches!(one, Item::Footprint { slot, .. } if *slot == pit))
+    };
+    assert_eq!(card(&window).title, "Pit near Westville");
+    assert!(drawn(&window));
+    assert_eq!(window.host.industry_place(PIT), Some(PIT_AT));
+    assert!(window
+        .host
+        .railway()
+        .for_sale
+        .iter()
+        .any(|row| row.works == PIT));
+    assert_eq!(window.host.chrome_state(true).works.len(), 1);
+    let there = window
+        .host
+        .session()
+        .freight()
+        .unwrap()
+        .map()
+        .buildings
+        .len();
+
+    window.host.advance(1);
+    let session = window.host.session();
+    let now = session.freight().unwrap().map().buildings.len();
+    assert_eq!(now, there, "nothing came in its place");
+    assert!(session.industry(PIT).is_none());
+    assert!(!drawn(&window));
+    assert_eq!(window.host.industry_place(PIT), None);
+    assert!(window.host.railway().works.is_none(), "its sheet");
+    assert!(window.host.railway().for_sale.is_empty());
+    assert!(window.host.chrome_state(true).works.is_empty());
+    window.poll(&pointer(Some(at), false, 0.0, 300));
+    assert_eq!(window.host.pointed_industry(), None);
+    assert!(window.host.tool_panel().note.is_empty());
+    // No station of the player's is there: nothing is said.
+    assert!(window.host.news(false).cards.is_empty());
+}
+
+/// Where a station of the player's reaches it, the news says so in a line that asks nothing,
+/// and the game is the same to the digest.
+#[test]
+fn the_news_says_that_an_industry_you_serve_has_closed() {
+    let mut window = closing();
+    let build = SessionOrder::BuildStation {
+        at: [PIT_AT[0] + 200.0, PIT_AT[1]],
+        heading: 0.0,
+    };
+    let mut session = window.host.session().clone();
+    session.apply(build).expect("built");
+    let digest_after = |mut session: Session, tick| {
+        session.step_ticks(tick);
+        session.state_digest()
+    };
+    let end = last_tick(&session).expect("it goes");
+    let expected = digest_after(session.clone(), end);
+    window = over(session);
+    go_to(&mut window, end - 1);
+    assert!(window.host.news(false).cards.is_empty());
+    window.host.advance(1);
+    let news = window.host.news(false);
+    let [card] = news.cards.as_slice() else {
+        panic!("{:?}", news.cards);
+    };
+    assert_eq!(card.words, "The pit near Westville has closed.");
+    assert_eq!(card.kind, rt3play::news::Kind::Message);
+    assert!(!news.asks);
+    settle(&mut window, 100);
+    assert_eq!(window.host.session().state_digest(), expected);
 }
 
 fn grouped(thousands: i64) -> String {

@@ -250,6 +250,9 @@ That they fail was tried: each line that passes a gone building over was taken o
 - Who is on the way to a building that went goes on to its cell.
 - The order is that of the original: the month's charges, the events of its beginning, then the towns.
 
+**In the window** an industry that goes leaves the picture, the list and the radar of what is for sale, and the note at the pointer in the same tick, and its sheet closes. Where a station of the player's reaches it, the news has a line, in the corner and stopping nothing:
+"The pit near Westville has closed." The wording and the line are ours; no such news was found in the original. It is told and not counted: no digest has it. The houses of the window's towns are its own and do not follow the game's.
+
 **What a game is like with it,** without a player, seed 7: buildings that stand, industries and others, and the density.
 
 | Map | At the start | After 5 years | 10 | 15 |
