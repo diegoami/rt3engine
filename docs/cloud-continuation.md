@@ -35,6 +35,8 @@ the default.
 | `research/original-railway-files-2026-12-24/` | Added 2026-12-25 | `.cache/research/...` | saves and a map with a railway, written by 1.05 and by 1.06 (#454) |
 | `research/original-cargo-trip-2026-12-25/` | Added 2026-12-25 | `.cache/research/...` | four runs of one cargo (#440); `cargo-trip-saves.tar.xz` unpacks to 5 GB, whose folder is `RT3_TRIP_RUNS` |
 | `research/original-towns-2026-12-25/` | Added 2026-12-25 | `.cache/research/...` | eleven runs of the original 1.05 saved by the month (`RT3_TOWN_RUNS`, #494); 1.2 GB |
+| `research/original-rules-106-2026-12-25/` | Added 2026-12-25 | `.cache/research/...` | rules C, G, F, B and E of 1.06 played in both programs (#455); `rules-106-saves.tar.xz` unpacks to 5.2 GB, whose folder is `RT3_RULES_RUNS` and its `event-case` `RT3_EVENT_RUNS` |
+| `research/original-rivals-2026-12-25/` | Added 2026-12-25 | `.cache/research/...` | other companies in new games of the original, *Germantown* for ten years among them (#494, #523, #538); `rivals-saves.tar.xz` unpacks to 1.4 GB, whose folder is `RT3_RIVALS_RUNS` |
 | `wine-rt3.tar.gz` | Present | `.cache/wine-rt3` (+ `~/tools/wine-rt3` link) | oracle Wine prefix without the game copy |
 | `ghidra_12.2_PUBLIC_20261016.zip` | Present | `.cache/ghidra_12.2_PUBLIC` | public Ghidra 12.2 distribution |
 | `evidence/<run-id>/` | Present (large) | `.cache/evidence/<run-id>` | private native UI run captures/plans/Windows programs |
