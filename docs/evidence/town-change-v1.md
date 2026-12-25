@@ -147,7 +147,7 @@ As a year ends, `0x0040a160` calls `0x00422320` and then raises the density.
 4. A town over 100 grows by 0.3 of that and 0.7 of it over its size in hundreds; one under 100 shrinks by 0.3 and 0.7 × its size in hundreds.
 5. Without an industry it does not shrink; with one alone it is × 0.7 if it grows and × 0.5 if it shrinks.
 
-So a town's size moves by its share of the business and not by business as such: half of the towns, roughly, get smaller.
+So a town grows for doing better than the others, not for doing well: where all do equally well none changes its size.
 
 ## What the engine has of it
 
