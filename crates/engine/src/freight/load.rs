@@ -665,7 +665,8 @@ mod tests {
                 .map(|n| (format!("C{n}.cty"), cargo(n)))
                 .collect();
             let map = Path::new("no such map.gmp");
-            let error = read(map, &cargoes, &Vec::new(), &Vec::new()).expect_err("no map");
+            let error =
+                read(Rules::V105, map, &cargoes, &Vec::new(), &Vec::new()).expect_err("no map");
             error.detail().to_owned()
         };
         assert!(refused(53).contains("53 cargoes, and a map has room for 52"));
