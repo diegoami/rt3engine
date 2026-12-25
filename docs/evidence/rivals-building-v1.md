@@ -198,6 +198,18 @@ And each in use has a wait of whole days from 45 to 270 that is not the map's, b
 Of new games of *British Isles* that are played: no company of another before the chairman's wait is over, in any. If one founds a company at all, both its towns are in Wales or Ireland. *Mexico* restricts every town and lifts the rights: if in three games neither of its two
 chairmen founds a company in the first three years, the reading of `+0x4b07` is refuted.
 
+#### Declared before the towns' sums were looked at
+
+2026-12-25. What a town is worth for a line is worked out from three sums in its record (`+0x306`, `+0x30a`, `+0x30e`; `0x004010f0`). **They are written at one place in a game, `0x00420d40`, and that is called from one, the yearly step of the towns (`0x00422378`).** The engine counts the loads at the moment it
+looks. In the original's first year a town would so be worth what the map file says, whatever it makes.
+
+What was known: seven quiet years of *British Isles* in which the chairman looked for a line in March and found none. Not looked at: these sums in any map or save, and Track C's five new games.
+
+1. **In a new game of *British Isles* no two of the 8 open towns have a sum above nothing and lie at a right distance.** If two do, this is not why no line is found, and the reading is refuted as the cause.
+2. The sums of a new game are those of its map, for every town, in the two control saves. If they differ, they are written at a place that was not found.
+3. After the first turn of a year the sums of towns that make something are above nothing, in Track C's quiet runs.
+4. In Track C's five games no chairman founds a company in the first year, whatever his wait. **One that does refutes it**.
+
 #### What it can tell
 
 Before the fifth year the towns make no difference: a refutation there is about when companies are founded and lay lines, whatever towns do. After ten years the two versions of the engine are some 39 trains apart, and the mean of five games scatters by some 10. Runs of
