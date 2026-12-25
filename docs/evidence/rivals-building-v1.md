@@ -213,6 +213,20 @@ What was known: seven quiet years of *British Isles* in which the chairman looke
 **What came of it, the same day: 1 and 2 are refuted.** The sums are nothing in 40 of 41 maps, but not in a new game: in both control saves all 44 towns of *British Isles* have some, *Dublin* 10.2, 7.6 and 15, *Cardiff* 0.08, 0.43 and 7. The opening fills them. **So this is not why no line is found,** and 4
 is withdrawn with it. What stays of the reading is that the sums change once a year only, where the engine counts the loads of the moment.
 
+#### Declared: one place for a station
+
+2026-12-25, read in `0x00402cb0`, `0x00401300`, `0x00404ce0` and `0x004197e0`. **A town has one place for the station of a first line, for each of the four ways its track may leave.** The way is the axis along which the other town lies further. The track runs through the town's marker and ends 6.4 to 9.4
+cells from it, by the town (`+0x296`). The station stands beside it, 1.44 cells from the marker, on the side where the town keeps two strips free as it grows. If something stands against it at either end, the pair is given up: no other place is tried, and one of the two towns is left out by chance.
+The engine looks for any place within the reach of a station, and nearly always finds one.
+
+At the opening a town's buildings may stand on those strips and streets ([town-change-v1.md](town-change-v1.md#the-ground-of-a-building)). So a new game's own buildings can bar the first line.
+
+`building_ground_against_saves --founder` asks this of a save: for each town and way whether a building's body, water beside it, or ground levelled to another height (over 40 from the mean) stands against the station, or a building against its track; then 10,000 looks of up to 20 pairs. The line between the two ends is not tried, so it can only find too
+much. **It was run on no save before this was committed.** What was known: that the original founds no company in *British Isles* in the seven quiet years, which are one start.
+
+1. **In the control save of *British Isles* a look finds a free pair in under 1 of 10 cases.** That is the start the seven years come from. If it finds one in over half, the places are not why no line is found. Between the two nothing is said.
+2. Of Track C's five new games: one whose own start has no pair that is free at both ends founds no company in its first year. **One that does refutes this.** A game with free pairs says nothing by founding none, as the way between was not tried.
+
 #### What it can tell
 
 Before the fifth year the towns make no difference: a refutation there is about when companies are founded and lay lines, whatever towns do. After ten years the two versions of the engine are some 39 trains apart, and the mean of five games scatters by some 10. Runs of
