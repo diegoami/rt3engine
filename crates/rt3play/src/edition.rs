@@ -25,10 +25,20 @@ pub fn about(profile: Profile) -> &'static str {
     }
 }
 
-/// What a player of 1.06 has to know until its rules are here (#455).
-pub fn caution(profile: Profile) -> Option<&'static str> {
+/// What a player of 1.06 has to know of a game until all its rules are here (#455).
+/// `community` is the version of 1.06's own rules the game is played by.
+pub fn caution(profile: Profile, community: Option<u32>) -> Option<&'static str> {
+    (profile != Profile::Vanilla105).then_some(match community {
+        Some(_) => "Two of 1.06's rules apply here, else those of 1.05.",
+        None => "This game plays the data of 1.06 by the rules of 1.05.",
+    })
+}
+
+/// The same before a game is chosen: new games have the rules, *Go West!* and games
+/// kept earlier have not.
+pub fn outlook(profile: Profile) -> Option<&'static str> {
     (profile != Profile::Vanilla105)
-        .then_some("This version plays the data of 1.06 by the rules of 1.05.")
+        .then_some("New games but Go West! have two of 1.06's rules; the others are those of 1.05.")
 }
 
 /// The next one, around.

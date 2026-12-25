@@ -41,12 +41,12 @@
   }
  },
  "outputs_kept_apart": true,
- "rules_applied": "1.05 for every profile (#455)",
  "games": {
   "vanilla-105": [
    {
     "map": "Go West!",
     "costs": false,
+    "rules_of_1_06": null,
     "checkpoint_version": 5,
     "resumed_equals_played": true,
     "first_other_state_than_vanilla": null,
@@ -55,6 +55,7 @@
    {
     "map": "British Isles",
     "costs": true,
+    "rules_of_1_06": null,
     "checkpoint_version": 5,
     "resumed_equals_played": true,
     "first_other_state_than_vanilla": null,
@@ -65,6 +66,7 @@
    {
     "map": "Go West!",
     "costs": false,
+    "rules_of_1_06": null,
     "checkpoint_version": 5,
     "resumed_equals_played": true,
     "first_other_state_than_vanilla": null,
@@ -73,9 +75,15 @@
    {
     "map": "British Isles",
     "costs": true,
+    "rules_of_1_06": 1,
     "checkpoint_version": 5,
     "resumed_equals_played": true,
-    "first_other_state_than_vanilla": null,
+    "first_other_state_than_vanilla": {
+     "at": "orders[0]",
+     "keys": [
+      "state_sha256"
+     ]
+    },
     "first_other_money_or_outcome": null
    }
   ],
@@ -83,6 +91,7 @@
    {
     "map": "Go West!",
     "costs": false,
+    "rules_of_1_06": null,
     "checkpoint_version": 5,
     "resumed_equals_played": true,
     "first_other_state_than_vanilla": {
@@ -96,6 +105,7 @@
    {
     "map": "British Isles",
     "costs": true,
+    "rules_of_1_06": 1,
     "checkpoint_version": 5,
     "resumed_equals_played": true,
     "first_other_state_than_vanilla": {

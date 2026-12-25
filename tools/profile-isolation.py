@@ -11,7 +11,7 @@ again, the two games under `community-106-full`, and the baseline again. Then:
 - nothing may be written outside the games' own folders.
 
 The two games of each profile are also held against vanilla's, which shows the
-first month in which the data of 1.06 makes a difference under 1.05's rules.
+first month in which the data and the rules of 1.06 make a difference.
 
     cargo build --release -p rt3ctl
     python3 tools/profile-isolation.py --out docs/evidence/profile-isolation-v1.json
@@ -138,9 +138,9 @@ def measure(path, roots, work, frozen):
         "steps": steps,
         "installations": files,
         "outputs_kept_apart": not any("changed" in f or "names another" in f or "home" in f for f in faults),
-        "rules_applied": "1.05 for every profile (#455)",
         "games": {
             profile: [{"map": game["map"], "costs": game["costs"],
+                       "rules_of_1_06": game["boot"].get("community"),
                        "checkpoint_version": game["checkpoint"]["session_version"],
                        "resumed_equals_played": game["resumed_equals_played"],
                        "first_other_state_than_vanilla": first_difference(game, base),

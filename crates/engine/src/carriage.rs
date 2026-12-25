@@ -365,6 +365,8 @@ pub struct Carriage {
     speeds: Option<Speeds>,
     /// Whether the map's towns gain and lose buildings, from the start on.
     towns: bool,
+    /// The version of 1.06's own rules it is played by, from the start on.
+    community: Option<u32>,
 }
 
 /// What is counted of one company's hauls.
@@ -398,6 +400,7 @@ impl Carriage {
             abroad: None,
             speeds: None,
             towns: false,
+            community: None,
             opening,
         }
     }
@@ -407,6 +410,9 @@ impl Carriage {
         let mut freight = self.opening.freight.clone();
         if self.towns {
             freight.let_towns_change();
+        }
+        if self.community.is_some() {
+            freight.play_community();
         }
         Carriage {
             freight: Live(Mutex::new(freight)),
@@ -422,6 +428,7 @@ impl Carriage {
             }),
             speeds: self.speeds.map(|_| Speeds::default()),
             towns: self.towns,
+            community: self.community,
             opening: Arc::clone(&self.opening),
         }
     }
@@ -436,6 +443,17 @@ impl Carriage {
     /// Whether the map's towns gain and lose buildings.
     pub fn towns_change(&self) -> bool {
         self.towns
+    }
+
+    /// Plays by a version of 1.06's own rules, before the first tick.
+    pub fn play_community(&mut self, version: u32) {
+        self.freight.get().play_community();
+        self.community = Some(version);
+    }
+
+    /// The version of 1.06's own rules it is played by; `None` for those of 1.05.
+    pub fn community(&self) -> Option<u32> {
+        self.community
     }
 
     /// Keeps how fast the company hauls from now on.
@@ -1320,12 +1338,18 @@ fn fill_car(freight: &mut Freight, car: &mut Car, from: usize, to: usize, terms:
     if car.loads >= FULL {
         return;
     }
+    // What was lost before is forgotten (`0x0041bb40`, in both programs).
+    car.value = car.value.max(0.0);
     let taken = freight.take(from, to, car.cargo, 1.0 - car.loads);
     if taken.loads <= 0.0 {
         return;
     }
-    let price = freight.stop_price(to, car.cargo).unwrap_or(0) as f32;
-    car.take_on(taken.loads, value(price, taken, terms));
+    // A station that is gone gives nothing, and costs nothing by any rules.
+    let price = freight.stop_price(to, car.cargo);
+    let value = price.map_or(0.0, |price| {
+        value(price as f32, taken, terms, freight.pays_losses())
+    });
+    car.take_on(taken.loads, value);
 }
 
 impl Car {
@@ -1339,9 +1363,11 @@ impl Car {
 }
 
 /// What a car is paid for goods where a load is worth `price`: what they gain
-/// over the place they come from, times the terms of the game and the towns.
-fn value(price: f32, goods: Taken, terms: f64) -> f32 {
-    let gain = (price * goods.loads - goods.worth).max(0.0);
+/// over the place they come from, times the terms of the game and the towns. A loss
+/// counts as nothing, and with `losses` as what it is (1.06, `0x0041bcd2`).
+fn value(price: f32, goods: Taken, terms: f64, losses: bool) -> f32 {
+    let gain = price * goods.loads - goods.worth;
+    let gain = if losses { gain } else { gain.max(0.0) };
     (terms * f64::from(gain)) as f32
 }
 
@@ -1374,11 +1400,40 @@ mod tests {
                 loads: 1.0,
                 worth: here,
             };
-            let value = value(there, goods, terms);
+            let value = value(there, goods, terms, false);
             assert!((value - held).abs() < 0.01, "{value} and {held}");
         }
         assert!((keeps(0.3, true) - 0.999_508_9).abs() < 1e-7);
         assert!((keeps(0.1, true) - 0.999_836_3).abs() < 1e-7);
+    }
+
+    /// The boundary of rule B in `docs/evidence/rules-106-v1.md`: half a load worth
+    /// $5,000 is topped up with half a load that costs $30,000 a load, where the price
+    /// there is $2,000 less, the same, and $2,000 more.
+    #[test]
+    fn by_the_rules_of_1_06_a_loss_is_taken_from_the_cars_value() {
+        let topped = |there: f32, losses: bool| {
+            let mut car = Car {
+                cargo: 0,
+                loads: 0.5,
+                value: 5_000.0,
+                kept: 1.0,
+            };
+            let goods = Taken {
+                loads: 0.5,
+                worth: 15_000.0,
+            };
+            car.take_on(goods.loads, value(there, goods, 1.0, losses));
+            car.value
+        };
+        assert_eq!(
+            [28_000.0, 30_000.0, 32_000.0].map(|there| topped(there, false)),
+            [5_000.0, 5_000.0, 6_000.0]
+        );
+        assert_eq!(
+            [28_000.0, 30_000.0, 32_000.0].map(|there| topped(there, true)),
+            [4_000.0, 5_000.0, 6_000.0]
+        );
     }
 
     /// The manual: up to 15 % more at first, nothing from the fourth year, 10 %

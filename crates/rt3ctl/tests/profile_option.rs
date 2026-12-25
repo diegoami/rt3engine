@@ -277,7 +277,7 @@ fn a_world_of_each_profile_says_what_it_is() {
             let ran = run_with(&roots, &with(&args, &["--profile", profile.id()]));
             assert_eq!(ran.code, Some(0), "{profile} {args:?}: {}", ran.err);
             assert!(ran.err.contains(profile.id()), "{}", ran.err);
-            let note = ran.err.contains("1.06's own are not applied yet");
+            let note = ran.err.contains("1.06's own are not applied here");
             assert_eq!(note, profile != VANILLA, "{}", ran.err);
             let all = ran.text() + &ran.err;
             assert!(!all.contains(text(&home)), "no path: {all}");
