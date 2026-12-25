@@ -127,6 +127,50 @@ fn a_save_with_a_railway_is_listed_in_every_version_and_played_in_one() {
     }
 }
 
+#[test]
+fn a_9701_railway_runs_under_each_profile() {
+    let Some(path) = railway("rt3c-bi-line-105.gms") else {
+        return;
+    };
+    for (profile, variable) in [
+        ("vanilla-105", "RT3_HOME"),
+        ("community-106", "RT3_HOME_106"),
+        ("community-106-full", "RT3_HOME_106_FULL"),
+    ] {
+        if std::env::var_os(variable).is_none_or(|value| value.is_empty()) {
+            eprintln!("{variable} unset; skipping the 9701 railway on {profile}");
+            continue;
+        }
+        let output = rt3ctl(
+            &[
+                "sim",
+                "boot",
+                "--profile",
+                profile,
+                "--months",
+                "2",
+                "--calendar",
+                "--saved-route",
+                "--json",
+                "--save",
+            ],
+            &[&path],
+        );
+        assert!(output.status.success(), "{profile}: {output:?}");
+        let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("JSON");
+        assert_eq!(report["profile"]["id"], profile);
+        assert_eq!(report["profile"]["rules_applied"], "1.05");
+        assert_eq!(
+            report["route"]["station_labels"],
+            serde_json::json!(["Bath", "Gloucester"])
+        );
+        assert_eq!(report["consist"]["source"], "save");
+        assert_eq!(report["calendar"]["saved_current"], "1829-02-01 00:46");
+        assert_eq!(report["end"]["date"], "1829-04-01 00:46");
+        assert_eq!(report["end"]["finished"], true);
+    }
+}
+
 /// The map that 1.06's editor wrote of *British Isles*, in the place of the shipped one:
 /// a game of 1.06 on it is the very game on the shipped one, month by month, with its
 /// rivals, freight and events. A run of 1.05 refuses it, and so does one of 1.06 once the

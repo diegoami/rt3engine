@@ -21,7 +21,8 @@ python3 tools/profile-isolation.py --out docs/evidence/profile-isolation-v1.json
 | --- | --- | --- | --- |
 | Reading its data | yes | yes | yes |
 | Loading its maps | yes | the shipped ones, and 9901 without anything new | the same |
-| Loading saves | with one plain line | 9901: listed only | 9901: listed only |
+| Starting from an original 9701 save | one plain railway | one plain railway by 1.05 rules | one plain railway by 1.05 rules |
+| Listing original 9801 and 9901 saves | yes | yes | yes |
 | Simulation | as the 1.05 baseline | runs, resumes, replays; **six of its rules, else 1.05's** | the same |
 | Observer | yes | yes | yes |
 | Native play | by a program's mouse | by a program's mouse | by a program's mouse |
@@ -39,7 +40,7 @@ them. **`crates/rt3ctl/tests/profile_matrix.rs` is new and never skips.**
 | Selectors: the root taken, for the default and each name | `rt3-kit` `profile` (five tests) |
 | Selectors: a railway built, run, kept, resumed, recovered, replayed | **new** `a_game_is_played_and_resumed_under_every_selector` |
 | Selectors: the program itself, with the option, without it and with a missing root | **new** `the_program_takes_the_default_and_the_explicit_selector` |
-| Selectors: the play window | `rt3play` `profiles` (two tests; parts need the installations) |
+| Selectors: the play window | `rt3play` `profiles` (`every_start_is_on_1_05_and_a_missing_profile_leads_back`) |
 | Three valid roots: data, catalogue, a moved copy | `rt3-kit` `catalogue`, `profile` |
 | Wrong profile: a root that is another's, partial, mixed, unreadable, ambiguous | `rt3-kit` `profile` (six tests) |
 | Wrong profile: a game of each, against four selectors and three roots | **new** `a_game_opens_nowhere_else` |
@@ -52,6 +53,8 @@ them. **`crates/rt3ctl/tests/profile_matrix.rs` is new and never skips.**
 The made-up map has no towns, buildings or events. So these games have **no freight,
 money, rivals or medal**; those are tried on the real installations alone.
 
+The Linux qualification ran all 15 asset-free cells with no failures or skips.
+
 **Made to fail.** Three changes to the program each turned one test red: opening another
 profile's game (`a_game_opens_nowhere_else`), opening a legacy game as 1.06
 (`a_legacy_game_is_vanillas_alone`), not comparing the content
@@ -62,8 +65,20 @@ refuses such a game too. The test now asks for the reason.
 
 `tools/profile-matrix.py` runs each cell by itself and says *passed*, *FAILED* or
 *skipped* with what was missing. **A test that skipped any part of itself counts as
-skipped.** On 2026-12-25, with all three installations and the private saves: 25 passed,
-0 failed, 0 skipped. Without `RT3_HOME_106`: 0 failed, 9 skipped.
+skipped.** The Linux qualification passed all 13 installed cells with all three
+installations and the private railway files present.
+
+The play-window test for locating and remembering installations runs in the installed
+matrix. The asset-free matrix exercises the default selector and missing installations.
+
+The matrix finds the [railway fixtures](original-railway-files-v1.md) in the
+research cache. Set `RT3_RAILWAY_FILES` to use another directory. With those fixtures it checks:
+
+- The 9701, 9801 and 9901 saves with railways, including their listed consists, routes and station names.
+- The 9701 *British Isles* railway runs for two months under each profile. The run uses the saved Bath–Gloucester route and consist and reports the calendar anchored at the saved date. All three profiles apply 1.05 rules in this save-entry mode.
+- The 9901 *British Isles* editor map and its shipped twin produce equal session reports under `community-106-full`. A vanilla run refuses the 9901 map, and `community-106-full` refuses the map when it has a locked economy.
+
+Removing `--saved-route` made the new 9701 test fail on the missing route report.
 
 ## 1.05 before and after 1.06
 
