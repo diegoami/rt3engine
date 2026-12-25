@@ -351,8 +351,9 @@ there.
 | Catalogue counts; a chain made and carried; what is not there | baseline, real root | real root | real root | #453 |
 | Broken and reordered data | synthetic | synthetic | synthetic | #453 |
 | Map read | baseline | real root | real root, and a 9901 map beside its 9701 twin | #454 |
-| Save read | baseline, with the private save; a 9801 save, listed | a start, listed | a start and a railway, listed beside its 9701 twin; **no game from one** | #454 |
-| Orders, month ends, resume, replay | baseline | real root, by the 1.05 rules | real root, by the 1.05 rules | #455, #456 |
+| Original save | a 9701 railway runs | the same 9701 railway runs by 1.05 rules | the same 9701 railway runs by 1.05 rules | #454, #459 |
+| Original saves of 9801 and 9901 | listed only | listed only | listed only | #454 |
+| Orders, month ends, resume, replay | baseline | real root, including `community` 4 in new map games with freight | the same | #455, #456 |
 | A legacy checkpoint | baseline | must be refused | must be refused | #456 |
 | Every pair of different profiles, checkpoint against run | synthetic | synthetic | synthetic | #456 |
 | CLI and observer | baseline, real root | real root | real root | #457 |
