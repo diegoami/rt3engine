@@ -171,3 +171,8 @@ python3 tools/oracle-order-test.py; python3 tools/clock-compare-test.py         
 ```
 
 The [artifact](clock-and-order-105-v1.json) comes out again byte for byte from the same runs, which are private. 44 changes made on purpose to these tools, each against its test, are all caught; seven were not at first.
+
+Repeating the comparison after [#523](https://github.com/diegoami/rt3engine/issues/523) moved
+the new-game checkpoint digests for the two *British Isles* starts. Each start still reaches its
+own digest in one pass and when saved at tick 28, 30 or 32. The clock, cell and original-run
+comparisons reproduced the previous record.
