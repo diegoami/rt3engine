@@ -95,8 +95,25 @@ under 1.06 is observed. A 9701 *save* under 1.06 is read from the code alone.
   shares, standing railways, passengers, locomotives, territories, trees and
   events had no check of their own. Each now refuses 9801 and 9901. So no
   effect of a 9901 event is shown under a 1.05 name.
-- **A damaged file** gets the message it got before. It still says 9701, and is
-  frozen in the 1.05 baseline.
+- **A damaged file:** of another version, or without the name of its map where that belongs, it is
+  hardly a save and gets the message it always got, which the 1.05 baseline has frozen: *not a
+  supported version-9701 save with all proven sections*. Where the name is there, the same
+  words go on since #526 with the first section that fails: *…: its buildings cannot be read*.
+
+## How many of a kind a file can hold
+
+The original has no limit (`0x00518680` reads the count, and `0x00517f90` makes room for it).
+This reader has one for each section, so that a damaged count is refused.
+
+- **Buildings: 65,536 slots, by the format.** A building's number is kept in 16 bits in the
+  records: a town has that of its first (`+0x383`, read at `0x0041f813`), a building that of the
+  next one of its town (`+0x270`, `0x0041f87e`).
+- Until 2026-12-25 it was 1,024, a guess from the shipped maps, whose buildings the game has not put up yet
+  (2,450 slots in all 43). A new game has more: 2,830 and 2,510 on *Alternate USA*, 2,770 on *Coast to
+  Coast*, 1,230 on *Mississippi Valley* ([#526](https://github.com/diegoami/rt3engine/issues/526)). Those saves were refused, and are read now.
+- A count within the limit still has to fit what follows it: the mask, each record and the closing tag.
+- **The other sections still have guesses**: 70 slots of stations, 64 of trains, 128 of track
+  lines, 6,500 of track, 1,024 of events and cities. A save with a larger railway would be refused, by name.
 
 ## What a save names
 

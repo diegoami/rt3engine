@@ -2,9 +2,11 @@
 
 pub const LABEL_TAIL_BYTES: usize = 51;
 pub const LABEL_BYTES: usize = 48;
+/// A guard against damaged counts, not a limit of the format: what no shipped map
+/// comes near. A section whose limit is known has its own.
 const MAX_SLOTS: usize = 1024;
 
-const TRAILER_SCAN_BYTES: usize = 64 * 1024;
+pub(crate) const TRAILER_SCAN_BYTES: usize = 64 * 1024;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SparseBlobRecord {
@@ -116,6 +118,10 @@ fn parse_candidate(
     // multiples of eight still allocate a following mask byte.
     let mask_bytes = capacity.checked_add(8)? >> 3;
     let mask = take(bytes, &mut off, mask_bytes)?;
+    // Each record has eight bytes before its own, so no more of them fit.
+    if active > bytes.len() / 8 {
+        return None;
+    }
     let mut records = Vec::new();
     records.try_reserve_exact(active).ok()?;
     for slot in 0..capacity {

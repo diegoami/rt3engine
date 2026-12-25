@@ -2373,10 +2373,8 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
     match &recorded.source {
         BootSource::Save { path, .. } => {
             let label = file_label(path);
-            let save = save::from_bytes(&bytes).ok_or_else(|| {
-                Refusal::BootFailed(format!(
-                    "{label}: not a supported version-9701 save with all proven sections"
-                ))
+            let save = save::from_bytes_or_why(&bytes).map_err(|why| {
+                Refusal::BootFailed(format!("{label}: {}", crate::save_cmd::refusal(why)))
             })?;
             start_session(
                 &source,
@@ -3511,15 +3509,11 @@ fn saved_track(
         }
     };
     let track = match &recorded.source {
-        BootSource::Save { .. } => {
-            save::from_bytes(&bytes)
-                .map(|save| save.track)
-                .ok_or_else(|| {
-                    Refusal::BootFailed(format!(
-                        "{label}: not a supported version-9701 save with all proven sections"
-                    ))
-                })?
-        }
+        BootSource::Save { .. } => save::from_bytes_or_why(&bytes)
+            .map(|save| save.track)
+            .map_err(|why| {
+                Refusal::BootFailed(format!("{label}: {}", crate::save_cmd::refusal(why)))
+            })?,
         BootSource::Map { .. } => SparseBlobCollection {
             section_offset: 0,
             capacity: 0,
