@@ -176,3 +176,7 @@ Repeating the comparison after [#523](https://github.com/diegoami/rt3engine/issu
 the new-game checkpoint digests for the two *British Isles* starts. Each start still reaches its
 own digest in one pass and when saved at tick 28, 30 or 32. The clock, cell and original-run
 comparisons reproduced the previous record.
+
+Repeating the same runs with annual town loads ([#552](https://github.com/diegoami/rt3engine/pull/552))
+changed only those eight new-game digests. Both paths still reproduce their own digests at all four
+checkpoint schedules.
