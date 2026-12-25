@@ -1,0 +1,2 @@
+{"format":"rt3ctl-session-log","session_id":"14ebf6b7bc2cbf1858ad5cd4b4b55efef467f145f0a3bd8a74566d41308fc421","version":1}
+{"at_tick":60,"checkpoint_sha256":"d5a24aff3268a7e33424b500423a01b22b8efb4adcbde0b2c5e3a6d720dc13f7","order":{"set-horizon":{"months":36}},"seq":1,"state_sha256":"57305ea495c48bb9a7fed3cf3fa3d431bdb188e6708357abcd9a4acde1dc90d9"}

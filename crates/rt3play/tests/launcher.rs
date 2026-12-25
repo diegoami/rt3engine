@@ -19,7 +19,9 @@ use std::time::{Duration, SystemTime};
 use common::{pointer, HEIGHT, WIDTH};
 use engine::session::{Outcome, SessionOrder};
 use rt3ctl::session_cmd::{run, Action, SessionCommand};
-use rt3play::launch::{explain, Choice, Launcher, Pair, Play, Shelf, Started, Target, REMEMBERED};
+use rt3play::launch::{
+    explain, Choice, Launcher, Pair, Play, Shelf, Started, Target, OFFERS, REMEMBERED,
+};
 use rt3play::skin::Skin;
 use rt3play::Projection;
 
@@ -361,6 +363,75 @@ fn the_notes_say_what_was_reached() {
     ] {
         assert_eq!(notes[map], words, "{map}");
     }
+}
+
+#[test]
+fn the_computer_player_choice_follows_the_map_and_is_kept_in_the_game() {
+    let Some(home) = home() else { return };
+    let temp = Temp::new("computer-players");
+    let mut screen = launcher(temp.shelf(), Ok(home));
+    let choose = |screen: &mut Launcher, map: &str| {
+        let label = format!("New {map}");
+        for _ in OFFERS {
+            if placed(screen, Target::New).label == label {
+                return;
+            }
+            click(screen, Target::Another);
+        }
+        panic!("the launcher does not offer {map}");
+    };
+    let fewer = Target::FewerComputerPlayers;
+    let more = Target::MoreComputerPlayers;
+
+    assert!(
+        screen.rect_of(more).is_none(),
+        "Go West! has no optional seats"
+    );
+    choose(&mut screen, "Eastern China");
+    assert!(!placed(&screen, fewer).enabled);
+    assert!(placed(&screen, more).enabled);
+    click(&mut screen, fewer);
+    assert!(!placed(&screen, fewer).enabled, "none is the minimum");
+    let none = screen.draw();
+    for _ in 0..3 {
+        assert!(placed(&screen, more).enabled);
+        click(&mut screen, more);
+    }
+    assert!(!placed(&screen, more).enabled, "three optional seats");
+    click(&mut screen, more);
+    assert!(!placed(&screen, more).enabled);
+    let three = screen.draw();
+    let left = screen.rect_of(fewer).unwrap();
+    let right = screen.rect_of(more).unwrap();
+    assert!(
+        (left.y..left.bottom()).any(|y| {
+            (left.right()..right.x)
+                .any(|x| none.pixel(x as u32, y as u32) != three.pixel(x as u32, y as u32))
+        }),
+        "the label shows the chosen number"
+    );
+    for _ in 0..3 {
+        assert!(placed(&screen, fewer).enabled);
+        click(&mut screen, fewer);
+    }
+    assert!(!placed(&screen, fewer).enabled);
+    click(&mut screen, more);
+
+    let started = start(&mut screen, Target::New).expect("a game with a computer player");
+    assert!(started.host.session().has_rivals());
+    let checkpoint = fs::read_to_string(&started.pair.checkpoint).expect("the checkpoint");
+    assert!(checkpoint
+        .lines()
+        .any(|line| line.trim().trim_end_matches(',') == "\"computer_players\": 1"));
+
+    choose(&mut screen, "Orient Express");
+    assert!(screen.rect_of(fewer).is_none());
+    assert!(screen.rect_of(more).is_none(), "campaign seats are filled");
+    choose(&mut screen, "Eastern China");
+    assert!(
+        !placed(&screen, fewer).enabled,
+        "changing maps resets the choice"
+    );
 }
 
 /// The earlier results agree with the last year of each recorded seed-7 play.

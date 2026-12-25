@@ -1918,6 +1918,9 @@ fn a_game_made_before_towns_changed_keeps_its_buildings_and_its_digests() {
             boot.remove("towns"),
             Some(json!(engine::freight::TOWNS_VERSION))
         );
+        if let Some(rivals) = boot.get_mut("rivals") {
+            *rivals = json!(3);
+        }
         old["state_sha256"] = json!(start);
         let mut text = serde_json::to_string_pretty(&old).expect("JSON");
         text.push('\n');
@@ -1976,6 +1979,9 @@ fn a_game_made_before_sizes_changed_keeps_them_and_its_digests() {
         let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
         assert_ne!(old["state_sha256"], start, "a new game is another");
         old["boot"]["towns"] = json!(1);
+        if let Some(rivals) = old["boot"].get_mut("rivals") {
+            *rivals = json!(3);
+        }
         old["state_sha256"] = json!(start);
         let mut text = serde_json::to_string_pretty(&old).expect("JSON");
         text.push('\n');

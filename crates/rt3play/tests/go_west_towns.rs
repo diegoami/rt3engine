@@ -51,6 +51,7 @@ fn host(temp: &Temp, home: &Path) -> SessionHost {
             months: 324,
             seed: 7,
             costs: false,
+            computer_players: 0,
         },
     };
     assert_eq!(

@@ -1076,10 +1076,12 @@ impl Session {
         let one = &mut rivals.all[index];
         if let Some((id, _)) = one.chairman {
             let cash = one.purse().map_or(0, |purse| purse.cash);
-            // They may found another at once, if the map does not keep them from it.
             let number = u32::try_from(id).unwrap_or(0);
             let mut plans = Plans::begin(self.rules.seed, number);
-            plans.go_on_from(one.guest.as_deref().and_then(|guest| guest.plans.as_ref()));
+            plans.go_on_from(
+                one.guest.as_deref().and_then(|guest| guest.plans.as_ref()),
+                rivals.start.seat_players(),
+            );
             rivals.lone.push(Lone {
                 id,
                 cash,

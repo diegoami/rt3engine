@@ -2,7 +2,8 @@
 //! scenario keeps them from (`docs/evidence/rivals-v1.md`, #429).
 
 use crate::companies::{self, Finance, Line};
-use crate::map::{scenario_payload, SCENARIO_FRAME_AT};
+use crate::formats::{V9701, V9901};
+use crate::map::{scenario_payload, GmpMap, SCENARIO_FRAME_AT};
 use crate::money;
 use crate::players::{self, Chairman};
 
@@ -22,8 +23,17 @@ const STATIONS_AT: usize = 0x4ab3;
 const ONE_COMPANY_AT: usize = 0x4ad7;
 const BUILDING_WORKS_AT: usize = 0x4abf;
 const BUYING_WORKS_AT: usize = 0x4ac3;
+/// AI Ignore Territories At Startup (`0x00404f8d`).
+const IGNORE_TERRITORIES_AT: usize = 0x4b07;
 /// How far rivals extend their railways: 0 furthest, 2 least (`0x00406050`).
 const REACH_AT: usize = 0x4c78;
+
+const CAMPAIGN_AT: usize = 0x28;
+const SEATS: usize = 16;
+const SEAT_BYTES: usize = 9;
+const OPTIONAL: usize = 1;
+const COMPUTER: usize = 2;
+const CASH: core::ops::Range<usize> = 4..8;
 
 /// What a map bars rivals from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -86,10 +96,68 @@ pub struct Rivals {
     pub players: Vec<Rival>,
     pub bars: Bars,
     pub building: Building,
+    /// A founder can lay its first line in restricted territories.
+    pub ignore_territories_at_start: bool,
 }
 
-/// Reads who else is on a map. `None` for another version or records that do not read.
+/// Reads the map's records as kept games did, including every in-use computer chairman.
 pub fn read(bytes: &[u8]) -> Option<Rivals> {
+    read_with_seats(bytes, None)
+}
+
+/// How many optional computer players a map lets the player add. A campaign map fills
+/// its own seats, so there is no selection to make.
+pub fn computer_player_limit(bytes: &[u8]) -> Option<u8> {
+    crate::formats::meaning(bytes)?;
+    let seats = computer_seats(bytes)?;
+    if bytes[CAMPAIGN_AT] != 0 {
+        return Some(0);
+    }
+    Some(seats.filter(|(_, seat)| seat[OPTIONAL] != 0).count() as u8)
+}
+
+/// Reads who starts a new game. Optional seats are filled in table order, up to the
+/// number from setup, or all on campaign maps. Each seated chairman starts with
+/// the cash of the seat. `None` for an unreadable map or an out-of-range count.
+pub fn read_start(bytes: &[u8], computer_players: u8) -> Option<Rivals> {
+    let mut remaining = computer_players;
+    let campaign = *bytes.get(CAMPAIGN_AT)? != 0;
+    let mut selected = Vec::new();
+    for (id, seat) in computer_seats(bytes)? {
+        if !campaign && seat[OPTIONAL] != 0 {
+            let Some(after) = remaining.checked_sub(1) else {
+                continue;
+            };
+            remaining = after;
+        }
+        let cash = u32::from_le_bytes(seat[CASH].try_into().ok()?);
+        selected.push((id, i64::from(cash)));
+    }
+    if remaining != 0 {
+        return None;
+    }
+    read_with_seats(bytes, Some(&selected))
+}
+
+/// The first seat is the player's. The others have the same one-based IDs as
+/// the player records, and the table marks which can be seated as computers.
+fn computer_seats(bytes: &[u8]) -> Option<impl Iterator<Item = (u32, &[u8])>> {
+    if !matches!(GmpMap::peek_version(bytes), Some(V9701 | V9901)) {
+        return None;
+    }
+    scenario_payload(bytes)?;
+    let table = bytes.get(money::player_place(0)..money::player_place(SEATS))?;
+    Some(
+        table
+            .chunks_exact(SEAT_BYTES)
+            .enumerate()
+            .skip(1)
+            .filter(|(_, seat)| seat[COMPUTER] != 0)
+            .map(|(index, seat)| (index as u32 + 1, seat)),
+    )
+}
+
+fn read_with_seats(bytes: &[u8], selected: Option<&[(u32, i64)]>) -> Option<Rivals> {
     crate::formats::meaning(bytes)?;
     scenario_payload(bytes)?;
     let object = &bytes[SCENARIO_FRAME_AT..];
@@ -109,20 +177,30 @@ pub fn read(bytes: &[u8]) -> Option<Rivals> {
     let mut players = Vec::new();
     for record in &players::read(bytes)?.records {
         let one = Chairman::read(record)?;
-        if !one.in_use || one.human {
-            continue;
-        }
+        let cash = match selected {
+            Some(seats) => {
+                let Some(&(_, cash)) = seats.iter().find(|&(id, _)| *id == one.id) else {
+                    continue;
+                };
+                cash
+            }
+            None if one.in_use && !one.human => one.cash as i64,
+            None => continue,
+        };
         let held = one.holdings.iter().enumerate();
         players.push(Rival {
             id: one.id,
             name: players::name(record).unwrap_or("A chairman").to_string(),
-            cash: one.cash as i64,
+            cash,
             held: held
                 .filter(|(_, shares)| **shares > 0)
                 .map(|(company, shares)| (company as u32, i64::from(*shares)))
                 .collect(),
             character: players::character(record).unwrap_or(0),
         });
+    }
+    if selected.is_some_and(|seats| players.len() != seats.len()) {
+        return None;
     }
     let runs = |company: &Finance| {
         let id = u32::try_from(company.chairman).ok().filter(|id| *id > 0)?;
@@ -162,6 +240,7 @@ pub fn read(bytes: &[u8]) -> Option<Rivals> {
             works_barred: barred(BUILDING_WORKS_AT)? || barred(BUYING_WORKS_AT)?,
             reach: *object.get(REACH_AT)?,
         },
+        ignore_territories_at_start: selected.is_some() && barred(IGNORE_TERRITORIES_AT)?,
     })
 }
 
@@ -177,6 +256,59 @@ pub fn are_there(bytes: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_games_seat_chairmen_and_give_them_the_cash_of_their_seats() {
+        let Some(home) = std::env::var_os("RT3_HOME") else {
+            eprintln!("RT3_HOME unset; skipping the maps' seats");
+            return;
+        };
+        let bytes = |name| {
+            let path = std::path::Path::new(&home).join("maps").join(name);
+            std::fs::read(path).unwrap()
+        };
+        let cash = |map: &[u8], count| {
+            read_start(map, count)
+                .expect("a start")
+                .players
+                .into_iter()
+                .map(|one| (one.id, one.cash))
+                .collect::<Vec<_>>()
+        };
+        // The seating and amounts recorded for vanilla 1.05. Orient Express
+        // exercises the campaign rule on a map with optional seats.
+        for (map, limit, expected) in [
+            ("Louisiana.gmp", 2, &[(2, 100_000)][..]),
+            ("Mississippi Valley.gmp", 5, &[(2, 100_000), (3, 100_000)]),
+            (
+                "Third Republic.gmp",
+                0,
+                &[(2, 200_000), (3, 200_000), (4, 200_000)],
+            ),
+            ("East Coast, USA.gmp", 0, &[(2, 300_000), (3, 300_000)]),
+            ("Coast to Coast.gmp", 3, &[]),
+            ("France.gmp", 4, &[]),
+            ("Orient Express.gmp", 0, &[(2, 100_000), (3, 100_000)]),
+        ] {
+            let bytes = bytes(map);
+            assert_eq!(computer_player_limit(&bytes), Some(limit), "{map}");
+            assert_eq!(cash(&bytes, 0), expected, "{map}");
+            assert!(read_start(&bytes, limit + 1).is_none(), "{map}");
+        }
+        let louisiana = bytes("Louisiana.gmp");
+        assert_eq!(cash(&louisiana, 1), [(2, 100_000), (3, 100_000)]);
+        assert_eq!(
+            cash(&louisiana, 2),
+            [(2, 100_000), (3, 100_000), (4, 100_000)]
+        );
+
+        let east_coast = read(&bytes("East Coast, USA.gmp")).unwrap();
+        assert_eq!(east_coast.players[0].cash, 31_700);
+        assert_eq!(east_coast.players[1].cash, 8_240);
+        let mexico = bytes("Mexico.gmp");
+        assert!(read_start(&mexico, 0).unwrap().ignore_territories_at_start);
+        assert!(!read(&mexico).unwrap().ignore_territories_at_start);
+    }
 
     /// Which maps have another company as a game begins, who runs it, and the number of
     /// the player's.

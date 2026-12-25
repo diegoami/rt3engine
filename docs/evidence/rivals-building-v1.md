@@ -83,8 +83,24 @@ A map has a table of 16 seats, of 9 bytes each (`+0x69d8` of the scenario, byte 
 
 ## In the engine
 
-A new game with costs of a map with other companies, or with chairmen who could found one, has `boot.rivals: 2`. With `1` the companies a map starts with run their trains and nobody builds, as before; without it nobody
-does anything. Two games of the version before, of *East Coast, USA* (`1`) and *Louisiana* (none), are pinned with their digests. Every sandbox, *Go West!* and all maps with nobody else keep theirs.
+A game with `boot.rivals` 1 runs the trains of the companies the map starts with. Version 2 adds
+founding and building. Version 3 adds share deals and mergers. Without a rivals version the
+other companies stand idle. Kept games of *East Coast, USA* (`1`) and *Louisiana* (none) are
+pinned with their digests.
+
+[#523](https://github.com/diegoami/rt3engine/issues/523) starts new games with `rivals` 4. The table
+seats required computer players, fills the optional seats on campaign maps, and gives each seated
+chairman the cash from their seat. On other maps, **Computer Players** adds optional seats in
+table order. The launcher offers the count above **New**. The command-line equivalent is
+`rt3ctl sim session init --map <name> --costs --computer-players <n>` with the usual checkpoint,
+log and horizon options. A positive count is written to the boot and log header as
+`computer_players`. An absent count means zero added seats. Sandboxes have no company finances.
+
+A chairman whose company ends keeps their original minimum wait. The startup territory flag
+lets a founder plan and lay its first line through restricted territories. Any extensions use
+the company's own access. The version-3 *British Isles* pair in `tools/fixtures/session-rivals-3`
+was made at `730caff` with seed 7, a 24-month horizon, 60 ticks and an order to extend the horizon
+to 36 months. Its replay checks the saved digest and the early company the older rule founded.
 
 - **By the player's laws.** A rival is seated in the place of the player's company and builds by the same steps as an order: the same checks of ground, water, buildings, rights, year and the map's limit to track, and the same
   price. It sees the player's track and stations and those of all others as in its way. It ends on none, runs along none for more than 100 units, and crosses them.
@@ -180,7 +196,8 @@ In all seven the chairman's wait stands at 62 days until 1 March, and from 1 Apr
 2. **Its second, in September, is another.** Its chairman sits in an optional seat and should not be there. The engine takes everybody the map has in use, with the cash of their records.
 3. **Open: why the original finds no line** where the engine finds *Cardiff* to *Newton* and *Dublin* to *Wexford*. With both faults mended the engine's one chairman would still found a company after his wait. Two reasons were declared and refuted: the towns' sums and the place of the station, both below.
 
-`crates/rt3ctl/tests/rivals_start.rs` has a test for each of the two faults. Both fail and are left out of the ordinary run until [#523](https://github.com/diegoami/rt3engine/issues/523). The engine also does not know the map's word that lifts the rights. None of this touches *Germantown*, whose four seats are not optional and which has no territories: whether 104 trains or 65 are right there is as open as before.
+`crates/rt3ctl/tests/rivals_start.rs` checks both faults in new games. Why the number of trains
+in *Germantown* grows so quickly is tracked in [#538](https://github.com/diegoami/rt3engine/issues/538).
 
 #### Declared to test the seating and the wait
 

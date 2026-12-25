@@ -156,6 +156,7 @@ fn ireland_shows_its_goods_and_the_loads_it_asks_for() {
             months: 600,
             seed: 7,
             costs: true,
+            computer_players: 0,
         },
     });
     {

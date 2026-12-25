@@ -88,6 +88,7 @@ fn every_line_of_a_game_with_freight_is_checked() {
             months: 1_200,
             seed: 8,
             costs: true,
+            computer_players: 0,
         },
     });
     let opened = SessionStore::open(

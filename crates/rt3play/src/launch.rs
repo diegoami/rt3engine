@@ -31,7 +31,9 @@ use engine::session::{Medal, Outcome, Session};
 use raster2d::{Frame, Rgb};
 use rt3_kit::profile::Profile;
 use rt3_kit::save::sha256;
-use rt3ctl::session_cmd::{run_as, Action, Choice as Run, SessionCommand, SessionStore};
+use rt3ctl::session_cmd::{
+    map_computer_player_limit, run_as, Action, Choice as Run, SessionCommand, SessionStore,
+};
 
 use crate::chrome::{Chrome, Rect};
 use crate::skin::{Board, Face, Skin};
@@ -464,6 +466,16 @@ impl Shelf {
     /// Makes a new game of a map of the installation: with costs, or a
     /// sandbox, where building is free.
     pub fn create(&self, root: &Path, map: &str, costs: bool) -> Result<Pair, String> {
+        self.create_with_computer_players(root, map, costs, 0)
+    }
+
+    fn create_with_computer_players(
+        &self,
+        root: &Path,
+        map: &str,
+        costs: bool,
+        computer_players: u8,
+    ) -> Result<Pair, String> {
         fs::create_dir_all(&self.dir).map_err(|error| {
             format!(
                 "The folder for saved games, {}, cannot be made: {error}.",
@@ -484,6 +496,7 @@ impl Shelf {
                 months: if map == SCENARIO { MONTHS } else { LONG },
                 seed: SEED,
                 costs,
+                computer_players,
             },
         };
         if let Err(refusal) = run_as(command, run_of(self.profile)) {
@@ -727,6 +740,8 @@ pub enum Target {
     New,
     /// Offer the next scenario for a new game.
     Another,
+    FewerComputerPlayers,
+    MoreComputerPlayers,
     /// A new game where building is free.
     Sandbox,
     /// Continue the chosen game.
@@ -787,6 +802,8 @@ pub struct Launcher {
     games: Vec<Game>,
     /// The scenario a new game is of, by its place in [`OFFERS`].
     offer: usize,
+    computer_players: u8,
+    computer_player_limit: u8,
     /// The game Continue opens.
     chosen: Option<usize>,
     /// The first game of the list's page.
@@ -804,6 +821,9 @@ pub struct Launcher {
 const PAGE: usize = 5;
 /// The layout, in pixels of the 800 × 600 window: `[x, y, w, h]`. The
 /// column stands between the two windows of the original's menu.
+const FEWER_COMPUTER_PLAYERS: [i64; 4] = [222, 96, 64, 28];
+const COMPUTER_PLAYERS: [i64; 4] = [290, 96, 220, 28];
+const MORE_COMPUTER_PLAYERS: [i64; 4] = [514, 96, 64, 28];
 const NEW: [i64; 4] = [222, 128, 288, 50];
 const ANOTHER: [i64; 4] = [514, 128, 64, 50];
 const SANDBOX: [i64; 4] = [222, 182, 356, 50];
@@ -861,6 +881,7 @@ impl Launcher {
         if let Ok(root) = &self.root {
             self.skin = Rc::new(Skin::of(Some(root), boxes));
         }
+        self.reset_computer_players();
         self.list();
     }
 
@@ -890,6 +911,8 @@ impl Launcher {
             root,
             games: Vec::new(),
             offer: 0,
+            computer_players: 0,
+            computer_player_limit: 0,
             chosen: None,
             first: 0,
             failure: None,
@@ -898,8 +921,20 @@ impl Launcher {
             hover: None,
             pressed: None,
         };
+        launcher.reset_computer_players();
         launcher.list();
         launcher
+    }
+
+    /// Optional players are chosen for the current map and installation.
+    fn reset_computer_players(&mut self) {
+        self.computer_players = 0;
+        self.computer_player_limit = self
+            .shelf
+            .as_ref()
+            .and(self.root.as_deref().ok())
+            .and_then(|root| map_computer_player_limit(root, OFFERS[self.offer].map).ok())
+            .unwrap_or_default();
     }
 
     /// Reads the games again. The newest that can be opened is chosen, else
@@ -1002,6 +1037,24 @@ impl Launcher {
                 ready && self.chosen.is_some(),
             ),
         ];
+        if self.computer_player_limit > 0 {
+            targets.extend([
+                placed(
+                    Target::FewerComputerPlayers,
+                    FEWER_COMPUTER_PLAYERS,
+                    "Fewer",
+                    String::new(),
+                    self.computer_players > 0,
+                ),
+                placed(
+                    Target::MoreComputerPlayers,
+                    MORE_COMPUTER_PLAYERS,
+                    "More",
+                    String::new(),
+                    self.computer_players < self.computer_player_limit,
+                ),
+            ]);
+        }
         for (row, index) in (self.first..self.games.len()).take(PAGE).enumerate() {
             let game = &self.games[index];
             let (label, detail) = match &game.about {
@@ -1079,7 +1132,12 @@ impl Launcher {
         }
         match target {
             Target::New => self.opening = Some(Choice::New { costs: true }),
-            Target::Another => self.offer = (self.offer + 1) % OFFERS.len(),
+            Target::Another => {
+                self.offer = (self.offer + 1) % OFFERS.len();
+                self.reset_computer_players();
+            }
+            Target::FewerComputerPlayers => self.computer_players -= 1,
+            Target::MoreComputerPlayers => self.computer_players += 1,
             Target::Sandbox => self.opening = Some(Choice::New { costs: false }),
             Target::Continue => self.opening = self.chosen.map(Choice::Continue),
             Target::Game(index) => self.chosen = Some(index),
@@ -1123,7 +1181,12 @@ impl Launcher {
                 .shelf
                 .as_ref()
                 .ok_or("There is no folder for saved games.")?
-                .create(&root, OFFERS[self.offer].map, costs)?,
+                .create_with_computer_players(
+                    &root,
+                    OFFERS[self.offer].map,
+                    costs,
+                    if costs { self.computer_players } else { 0 },
+                )?,
             Choice::Continue(index) => self
                 .games
                 .get(index)
@@ -1207,6 +1270,12 @@ impl Launcher {
         if let Some(choice) = self.opening {
             self.draw_opening(&mut frame, choice);
             return frame;
+        }
+        if self.computer_player_limit > 0 {
+            let line = self.place(COMPUTER_PLAYERS);
+            self.felt(&mut frame, line);
+            let words = format!("Computer Players  {}", self.computer_players);
+            self.centred(&mut frame, Face::Body, &words, line, NOTE);
         }
         let panel = self.place(PANEL);
         self.felt(&mut frame, panel);
@@ -1329,8 +1398,13 @@ impl Launcher {
             fill(frame, r, if down { BRASS_DOWN } else { BRASS });
             edge(frame, r, WOOD_EDGE);
         }
-        let turns = matches!(placed.target, Target::Newer | Target::Older);
-        let face = if turns { Face::Body } else { Face::Large };
+        let face = match placed.target {
+            Target::Newer
+            | Target::Older
+            | Target::FewerComputerPlayers
+            | Target::MoreComputerPlayers => Face::Body,
+            _ => Face::Large,
+        };
         if placed.detail.is_empty() {
             self.centred(frame, face, &placed.label, r, DARK);
         } else {

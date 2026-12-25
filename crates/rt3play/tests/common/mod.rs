@@ -388,6 +388,7 @@ impl Installed {
                 months: 400,
                 seed: 7,
                 costs,
+                computer_players: 0,
             },
         });
         assert_eq!(

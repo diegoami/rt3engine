@@ -596,6 +596,7 @@ fn germantown_sells_an_industry_and_takes_a_new_one() {
             months: 600,
             seed: 7,
             costs: true,
+            computer_players: 0,
         },
     });
     let mut window = Installed::resume(&dir, WIDTH, HEIGHT).expect("the installation");
