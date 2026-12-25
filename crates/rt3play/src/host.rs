@@ -3257,6 +3257,7 @@ impl SessionHost {
             files: self.sink.as_ref().map(|sink| Files {
                 kept_in: sink.kept_in(),
                 profile: sink.profile(),
+                community: session.community(),
                 status: self.kept.label(),
                 ok: self.kept.ok(),
             }),

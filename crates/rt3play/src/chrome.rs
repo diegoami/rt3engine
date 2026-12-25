@@ -739,6 +739,8 @@ pub struct Files {
     pub kept_in: String,
     /// The installation profile it is played under.
     pub profile: Profile,
+    /// The version of 1.06's own rules it is played by; `None` for those of 1.05.
+    pub community: Option<u32>,
     /// What the last save or reopen did, in a few words: `Saved at tick
     /// 12`, `Not saved`.
     pub status: Option<String>,

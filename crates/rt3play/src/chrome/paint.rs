@@ -1158,9 +1158,10 @@ impl Chrome {
             };
             let words = state.message.clone().unwrap_or_else(|| {
                 let edition = edition::name(files.profile);
-                let by = match edition::caution(files.profile) {
-                    Some(_) => ", by the rules of 1.05",
-                    None => "",
+                let by = match (files.profile, files.community) {
+                    (rt3_kit::profile::Profile::Vanilla105, _) => "",
+                    (_, Some(_)) => ", with two of its rules",
+                    (_, None) => ", by the rules of 1.05",
                 };
                 format!("{edition}{by}. This railway is kept in {}.", files.kept_in)
             });
@@ -1558,7 +1559,7 @@ impl Chrome {
         let name = state.scenario.clone();
         let cash = state.cash.clone().unwrap_or_default();
         let files = state.files.as_ref();
-        let caution = files.and_then(|files| edition::caution(files.profile));
+        let caution = files.and_then(|files| edition::caution(files.profile, files.community));
         vec![
             (name.unwrap_or_else(|| "Briefing".to_string()), NOTE),
             (

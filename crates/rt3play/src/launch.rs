@@ -1151,7 +1151,7 @@ impl Launcher {
             return (failure.clone(), REFUSED);
         }
         let (words, ink) = self.game_words();
-        match edition::caution(self.profile) {
+        match edition::outlook(self.profile) {
             Some(caution) if ink == INK => (format!("{caution} {words}"), ink),
             _ => (words, ink),
         }

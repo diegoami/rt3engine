@@ -353,17 +353,20 @@ fn journey(temp: &Temp, profile: Profile) -> (Pair, [u8; 32]) {
     let new = targets.iter().find(|placed| placed.target == Target::New);
     let claims = new.expect("shown").detail.contains("won gold");
     assert_eq!(claims, profile == VANILLA);
-    let caution = edition::caution(profile);
-    assert_eq!(caution.is_some(), profile != VANILLA);
-    if let Some(caution) = caution.filter(|_| games == 0) {
-        assert!(screen.words().0.contains(caution));
+    let outlook = edition::outlook(profile);
+    assert_eq!(outlook.is_some(), profile != VANILLA);
+    if let Some(outlook) = outlook.filter(|_| games == 0) {
+        assert!(screen.words().0.contains(outlook));
     }
     let started = click(&mut screen, Target::New).unwrap_or_else(|| panic!("{:?}", screen.words()));
     drop(screen);
     let (mut window, pair) = played(started);
     assert_eq!(window.host.profile(), profile);
     let state = window.host.chrome_state(true);
-    assert_eq!(state.files.as_ref().expect("kept").profile, profile);
+    let files = state.files.as_ref().expect("kept");
+    assert_eq!(files.profile, profile);
+    let rules = (profile != VANILLA).then_some(engine::session::COMMUNITY_VERSION);
+    assert_eq!(files.community, rules, "the window says by which rules");
     assert!(window.chrome.briefing_open());
     assert!(window.chrome.briefing_spare(&state) >= 0, "it all fits");
     shot(&window.frame(), &format!("{profile}-2-briefing"));

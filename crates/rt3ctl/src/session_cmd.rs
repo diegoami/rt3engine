@@ -82,7 +82,7 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 27] = [
+const BOOT_FIELDS: [&str; 28] = [
     "save",
     "save_sha256",
     "map",
@@ -103,6 +103,7 @@ const BOOT_FIELDS: [&str; 27] = [
     "track_limit",
     "rivals",
     "towns",
+    "community",
     "months",
     "seed",
     "stations",
@@ -825,7 +826,8 @@ enum BootSource {
     /// `rivals` the other companies of the map do business, and from version 2 on found
     /// others and lay lines, and from version 3 on everybody deals in their shares and the
     /// player can buy them. From version 2 of `money` on the player's own company can end.
-    /// With `towns` they gain and lose buildings each month.
+    /// With `towns` they gain and lose buildings each month. With `community` the game
+    /// is played by that version of 1.06's own rules, which only a community profile's is.
     Map {
         name: String,
         sha256: String,
@@ -845,7 +847,32 @@ enum BootSource {
         track_limit: bool,
         rivals: Option<u32>,
         towns: Option<u32>,
+        community: Option<u32>,
     },
+}
+
+impl Recorded {
+    /// Makes a new game one of a named profile. One of 1.06 is played by the newest
+    /// version of its own rules, where the game has freight for them to act on: *Go
+    /// West!* has its own fares, and stays with the rules of 1.05.
+    fn play_as(&mut self, kept: KeptProfile) {
+        let patched = kept.profile.rules() != rt3_kit::profile::Rules::V105;
+        if let BootSource::Map {
+            freight, community, ..
+        } = &mut self.source
+        {
+            *community = (patched && *freight).then_some(engine::session::COMMUNITY_VERSION);
+        }
+        self.profile = Some(kept);
+    }
+
+    /// The version of 1.06's own rules it is played by.
+    fn community(&self) -> Option<u32> {
+        match &self.source {
+            BootSource::Map { community, .. } => *community,
+            BootSource::Save { .. } => None,
+        }
+    }
 }
 
 /// A map name as `--map` takes it: a file stem of the installation's `maps`
@@ -936,6 +963,7 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             track_limit,
             rivals,
             towns,
+            community,
         } => {
             value["boot"]["map"] = json!(name);
             value["boot"]["map_sha256"] = json!(sha256);
@@ -1001,6 +1029,10 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             // Absent where the towns keep the buildings they open with.
             if let Some(version) = towns {
                 value["boot"]["towns"] = json!(version);
+            }
+            // Absent in every game played by the rules of 1.05.
+            if let Some(version) = community {
+                value["boot"]["community"] = json!(version);
             }
         }
     }
@@ -1204,12 +1236,14 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 "track_limit",
                 "rivals",
                 "towns",
+                "community",
             ];
             if map_only.iter().any(|field| boot.contains_key(*field)) {
                 return Err(corrupt(format!(
                     "{what} has a map digest, costs, rules, bridges, freight, trains, \
                      territories, industry, a market, events, express, money, pull, \
-                     standing railways, a limit to track, rivals or towns and no map"
+                     standing railways, a limit to track, rivals, towns or rules of 1.06 \
+                     and no map"
                 )));
             }
             BootSource::Save {
@@ -1245,6 +1279,14 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 },
             };
             let costs = versioned("costs", COSTS_VERSION)?.is_some();
+            let community = versioned("community", u64::from(engine::session::COMMUNITY_VERSION))?;
+            let patched = (profile.as_ref())
+                .is_some_and(|kept| kept.profile.rules() != rt3_kit::profile::Rules::V105);
+            if community.is_some() && !patched {
+                return Err(corrupt(format!(
+                    "{what} has rules of 1.06, and the game is of no community profile"
+                )));
+            }
             let rules = versioned("rules", u64::from(engine::session::RULES_VERSION))?;
             BootSource::Map {
                 name: name.to_string(),
@@ -1278,6 +1320,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 .is_some(),
                 rivals: versioned("rivals", u64::from(engine::rivals::RIVALS_VERSION))?,
                 towns: versioned("towns", u64::from(engine::freight::TOWNS_VERSION))?,
+                community,
             }
         }
         _ => {
@@ -2368,6 +2411,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
             track_limit,
             rivals,
             towns,
+            community,
         } => start_map_session(
             &source,
             name,
@@ -2391,6 +2435,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
                 track_limit: *track_limit,
                 rivals: *rivals,
                 towns: *towns,
+                community: *community,
             },
         )
         .map_err(|failure| match failure {
@@ -2563,7 +2608,7 @@ fn summary(recorded: &Recorded, session: &Session) -> Value {
         value["not_applied"] = json!(left_out);
     }
     if let Some(kept) = &recorded.profile {
-        value["profile"] = report_json(kept.profile, &kept.content);
+        value["profile"] = report_json(kept.profile, &kept.content, session.community());
     }
     value
 }
@@ -2695,19 +2740,20 @@ fn init(command: &Job, save_path: &Path, inputs: &BootInputs) -> Result<(), Refu
         inputs: inputs.clone(),
         saved_position_basis: SavedPositionBasis::LeadCar,
     };
+    if let Some(source) = &begun {
+        source.announce(None);
+    }
     let source = begun.or_else(|| command.path.clone().map(Source::plain));
     publish_init(command, recorded, source)
 }
 
 /// What a new game under a named profile begins with: the installation, checked
-/// and read once. None for a run that names no profile, whose games carry none.
+/// and read once; [`Source::announce`] is the caller's. None for a run that names no profile, whose games carry none.
 fn begin(command: &Job) -> Result<Option<Source>, Refusal> {
     if command.choice.profile.is_none() {
         return Ok(None);
     }
-    let source = checked(command.installation()?)?;
-    source.announce();
-    Ok(Some(source))
+    checked(command.installation()?).map(Some)
 }
 
 /// `init --map`: a session from a map of the installation, with no save.
@@ -2741,7 +2787,10 @@ fn init_map(command: &Job, map: &str, months: u32, seed: u64, costs: bool) -> Re
     let id = new_session_id(&command.checkpoint);
     let log = log_relative_to_checkpoint(command)?;
     let mut recorded = new_map_game(source.root(), map, months, seed, costs, (id, log))?;
-    recorded.profile = kept;
+    if let Some(kept) = kept {
+        recorded.play_as(kept);
+        source.announce(recorded.community());
+    }
     publish_init(command, recorded, Some(source))
 }
 
@@ -2789,6 +2838,7 @@ fn new_map_game(
             rivals: (whole && costs && rt3_kit::rivals::are_there(&bytes))
                 .then_some(engine::rivals::RIVALS_VERSION),
             towns: whole.then_some(engine::freight::TOWNS_VERSION),
+            community: None,
         },
         inputs: BootInputs {
             months,

@@ -1,0 +1,43 @@
+{
+  "boot": {
+    "bridges": 1,
+    "costs": 1,
+    "events": 1,
+    "express": 1,
+    "freight": 1,
+    "industry": 1,
+    "map": "British Isles",
+    "map_sha256": "b45d96018204b1b6d1347dc0ccd7f7c3302bb9e7987d42a11dfc5409ab19dd01",
+    "market": 1,
+    "money": 2,
+    "months": 120,
+    "pull": 1,
+    "rivals": 3,
+    "rules": 9,
+    "saved_consist": false,
+    "saved_route": false,
+    "seed": 7,
+    "standing": 1,
+    "stations": [],
+    "territories": 1,
+    "towns": 1,
+    "trains": 2
+  },
+  "finished": false,
+  "format": "rt3ctl-session-checkpoint",
+  "horizon_months": 120,
+  "log": "orders.jsonl",
+  "log_sha256": "280f4a8c71abf6025f52a5d9f3bc90b5428ccd778e9fdea814e00b9b360d6fc6",
+  "month": 2,
+  "orders": 5,
+  "profile": {
+    "content": "rt3-content/v1:32fbf6a57aabfdd3951b60d78feb3d953f6693a9c77ae30cc267225a771de19b",
+    "id": "community-106-full",
+    "rules": "community-1.06"
+  },
+  "session_id": "f5c6ca912f1081d0aaf0225177b05a01655ac253a825047d5a10416405ec0fe0",
+  "session_version": 5,
+  "state_sha256": "15b86d6ec290d9af716dd6af3d850641345846253e5ee64573e056e5ca1ea17c",
+  "tick": 60,
+  "version": 2
+}
