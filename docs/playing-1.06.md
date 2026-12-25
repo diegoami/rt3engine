@@ -3,9 +3,9 @@
 rt3engine plays the original game, patch 1.05, and the data of the unofficial
 community patch 1.06. This page is for a player who has both.
 
-> **1.06 is played by five of its own rules so far, and else by those of 1.05.** You get
+> **1.06 is played by six of its own rules so far, and else by those of 1.05.** You get
 > the patch's data: its recipes, and with the full patch its locomotives, cargoes and
-> industries. On the game's own maps the patched program does six things differently
+> industries. On the game's own maps the patched program does seven things differently
 > ([in full](evidence/rules-106-v1.md), [#455](https://github.com/diegoami/rt3engine/issues/455)).
 >
 > **In new games of 1.06, except *Go West!*:**
@@ -14,11 +14,13 @@ community patch 1.06. This page is for a player who has both.
 > 2. goods delivered at a loss cost the company money;
 > 3. a value that an event sets for a time returns to what it was;
 > 4. an event can bring a depression (*New Beginnings*, January 1999);
-> 5. a rival's train waits for a load at its first stop.
+> 5. a rival's train waits for a load at its first stop;
+> 6. a train told to take **one** cargo alone, by its name, takes it even at a loss. The sheet says
+>    what a load will cost. Name a second cargo, and it takes neither at a loss.
 >
 > **Not yet:**
 >
-> 6. rivals buy industry in any month.
+> 7. rivals buy industry in any month.
 >
 > A game of 1.06 keeps the rules it was begun with. The file menu says how many it has.
 

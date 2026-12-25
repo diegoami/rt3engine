@@ -80,6 +80,19 @@ impl CargoChoice {
             CargoChoice::Named(names) => names.contains(&cargo.name),
         }
     }
+
+    /// The one cargo it names, if it names just one. By the rules of 1.06 that is taken
+    /// whatever it gains (`0x0047fd45`). There a car names a cargo; here a train does, and
+    /// one that names several stays with what is worth it (declared).
+    pub fn only(&self) -> Option<&str> {
+        match self {
+            CargoChoice::Named(names) => match &names[..] {
+                [one] => Some(one),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
 }
 
 /// A train's choice for all of its stops, and those of single stations.
@@ -940,6 +953,33 @@ impl Carriage {
         })
     }
 
+    /// What a gain is multiplied by between two stations: the terms of the game, and of
+    /// the towns.
+    fn terms(&self, from: usize, to: usize, year: i32) -> f64 {
+        DIFFICULTY * self.premium(from, year) * self.premium(to, year)
+    }
+
+    /// What a load of a cargo would cost the company from a station to another, as prices
+    /// are now; `None` where it does not lose.
+    pub fn would_lose(&self, (tick, year): (u64, i32), name: &str, way: [usize; 2]) -> Option<f64> {
+        let cargo = self.carried(name.as_bytes())?;
+        let [from, to] = way;
+        let freight = self.freight(tick);
+        let (here, there) = (
+            freight.stop_price(from, cargo)?,
+            freight.stop_price(to, cargo)?,
+        );
+        drop(freight);
+        let express = self.opening.freight.map().cargo[cargo].express;
+        let less = f64::from(here - there);
+        (less > 0.0 && !express).then(|| less * self.terms(from, to, year))
+    }
+
+    /// Whether a train with such a choice takes on what it loses by.
+    pub fn takes_at_a_loss(&self, choice: &CargoChoice) -> bool {
+        self.community >= Some(4) && choice.only().is_some()
+    }
+
     /// Fills the cars that have room, then adds cars while one is worth it
     /// (`0x004ac6d0`).
     fn fill(&mut self, tick: u64, year: i32, leg: Leg) {
@@ -947,10 +987,15 @@ impl Carriage {
         if from == to {
             return;
         }
-        let terms = DIFFICULTY * self.premium(from, year) * self.premium(to, year);
+        let terms = self.terms(from, to, year);
         let looks = self.opening.looks.get(leg.locomotive);
         let looks = looks.map_or(1.0, |looks| COMFORT[*looks.min(&3) as usize]);
         let admits = self.admits(leg.choice);
+        let floor = if self.takes_at_a_loss(leg.choice) {
+            f32::NEG_INFINITY
+        } else {
+            LEAST_GAIN
+        };
         let mut aboard = std::mem::take(&mut self.aboard.cars);
         let mut parties = std::mem::take(&mut self.aboard.parties);
         let mut freight = self.freight(tick);
@@ -976,7 +1021,7 @@ impl Carriage {
             fill(&mut freight, car);
         }
         while aboard.len() < leg.cars.min(MOST_CARS) {
-            let Some(cargo) = choose(&freight, from, to, admits) else {
+            let Some(cargo) = choose(&freight, (from, to), admits, floor) else {
                 break;
             };
             let mut car = Car {
@@ -1308,9 +1353,9 @@ fn premium(years: i32, open_country: bool) -> f64 {
 
 /// The cargo a car is added for: what gains most by going from one station to
 /// the other, of those with half a load to take and a gain worth it
-/// (`0x0047f910`). Among equals the first by name.
-fn choose(freight: &Freight, from: usize, to: usize, admits: u64) -> Option<usize> {
-    let (mut best, mut most) = (None, LEAST_GAIN);
+/// (`0x0047f910`): one of more than `floor`. Among equals the first by name.
+fn choose(freight: &Freight, (from, to): (usize, usize), admits: u64, floor: f32) -> Option<usize> {
+    let (mut best, mut most) = (None, floor);
     let mut weigh = |cargo: usize, loads: f32, gain: f32| {
         if loads >= LEAST_LOADS && (gain > most || gain == most && best > Some(cargo)) {
             (best, most) = (Some(cargo), gain);
@@ -1410,6 +1455,20 @@ mod tests {
         }
         assert!((keeps(0.3, true) - 0.999_508_9).abs() < 1e-7);
         assert!((keeps(0.1, true) - 0.999_836_3).abs() < 1e-7);
+    }
+
+    /// The car that 1.06 filled with clothing at Gloucester for Bath, where a load is worth
+    /// $4,064 less (`docs/evidence/named-car-v1.md`): what it held, and nothing by 1.05.
+    #[test]
+    fn a_car_that_loses_is_worth_what_the_patched_programs_save_says() {
+        let terms = 1.13 * premium(0, false) * premium(0, false);
+        let goods = || Taken {
+            loads: 1.0,
+            worth: 186_832.0,
+        };
+        let held = value(182_768.0, goods(), terms, true);
+        assert!((held + 6_073.34).abs() < 0.01, "{held}");
+        assert_eq!(value(182_768.0, goods(), terms, false), 0.0);
     }
 
     /// The boundary of rule B in `docs/evidence/rules-106-v1.md`: half a load worth

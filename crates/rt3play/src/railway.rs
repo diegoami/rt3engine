@@ -168,6 +168,9 @@ pub struct ChoicePlace {
     /// The cargoes that wait there now, read while the choice is open; `None` for a
     /// train that has no stops yet.
     pub waits: Option<Vec<String>>,
+    /// That it takes the one cargo it names whatever it gains, and what that loses now,
+    /// in a game by those rules of 1.06.
+    pub loses: Option<String>,
 }
 
 /// What a train can be told to take on.
