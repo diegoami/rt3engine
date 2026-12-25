@@ -304,7 +304,7 @@ So a town grows for doing better than the others, not for doing well: where all 
 
 ## What the engine has of it
 
-**The month's step and the growth of the density**, in every new game whose map has freight, a sandbox too; *Go West!* has none. It is a boot input, `boot.towns: 1`
+**The month's step, the growth of the density and, from version 2 on, the sizes**, in every new game whose map has freight, a sandbox too; *Go West!* has none. It is a boot input, `boot.towns`: new games have 2, and those begun with 1 keep the sizes of their opening and their digests
 (`crates/engine/src/freight/change.rs`, `crates/engine/src/session/towns.rs`). A game without the field keeps the buildings of its opening, and its digests.
 
 **A building that goes is marked, and its place in the list stays,** because orders name an industry by its number. Nothing counts it any more, and each of these has a test that fails if it does:
@@ -324,7 +324,8 @@ That they fail was tried: each line that passes a gone building over was taken o
 
 **Chosen here, or other than in the original:**
 
-- **The sizes of towns do not change with the years.** [The design](#design-of-the-sizes) is below.
+- **What a load was paid** counts for a town in full; the original takes off what the owners of others' track get.
+- **On a campaign map** too the sizes start by the span of a single scenario ([#529](https://github.com/diegoami/rt3engine/issues/529)).
 - The draws are the engine's own, from the game's seed and apart from the opening's.
 - A newcomer stands at least half a terrain cell from any other building, as at the opening, in place of the original's grounds, and farms have no fields. As at the opening and as after an event, no new track is refused for it; only what a company built is in the way.
 - It stands clear of track, stations and service buildings of every company by its own ground and one cell (92 units). Tunnels are no hindrance.
@@ -381,19 +382,29 @@ was paid to a train without a stop before. **A sum over the scenario's, or an ar
 **What came of it,** 2026-12-25, by Track C with the tool unchanged at `cf45753`: tried 22 times each, refuted never. The three sums of loads are one number in every save, digit for digit, and so are those of dollars. Twenty of the saves have deliveries to *Bath* from *Bath* alone, up to three a run. In the other two, of
 [cargo-trip-v1.md](cargo-trip-v1.md), a load of clothing went from *Bath* to *Gloucester*. Which town got which is not in the tool's output, only that the whole was counted at both ends. Loads carried on from a stop on the way, and pay shared with the owners of others' track, were not tried.
 
-## Design of the sizes
+## The sizes in the engine
 
-Not built. `boot.towns: 2`, for new games; those begun with 1 keep their sizes and digests.
+`boot.towns: 2` (`crates/engine/src/freight/grow.rs`), built 2026-12-25.
 
-- **State:** the sizes, now a list fixed at the opening, become part of the step's state beside the density; and for each town and region the six sums of the running year, in single precision as the original's.
-- **The industries' two sums** are added to where a building's week is booked, for kinds that make a cargo, so that one that goes in the year has counted.
-- **The trains' four** are added to where a load is paid for, and nowhere else: see [below](#how-trains-are-counted-for-a-town).
-- **As a year ends**, before the density grows: the rule, for towns and then for regions, and the sums go back to nothing. Not in the three years before the opening, and not where the scenario disables money (`+0x4aef`).
-- **What reads a size:** what a town wants, the looks it builds, the kinds of municipal building. Rivals follow by the loads.
-- **Tests:** the original's own sums and sizes of one turn, as numbers in a table, must give its new sizes; a year without trains; a state cut in the middle of a year; the old version's digests.
-- **The ground of buildings is left out.** It changes hardly how many come, asks a body and a heading for every building, and matters once the window draws the game's own towns. The same for the fields of farms.
+- **State:** the size of each town and region, and the loads and dollars that trains moved for it in the running year. Industries need none: one that goes keeps its books, so the year's sums are read from the books as the year ends.
+- **As a year ends**, before the density grows: the rule for towns, then for regions, and the trains' sums go back to nothing. No size changes in a sandbox, nor where the scenario disables money (`+0x4aef`: *Greenland Growing* and *War Effort*).
+- **What reads a size:** what a town wants and builds in its month. Rivals follow by the loads.
+- **Held against the original:** the engine's own rule gives the growth of all 68 towns and regions of a new game of *British Isles* (rule *engine* of `town_turn_against_saves`, and seven of them in a test).
+- **Left out:** the ground of buildings and the fields of farms.
 
-It is about as large as a third of step 2. The counting of trains is the uncertain part.
+**What it does,** seed 7, no player, size to that of the opening:
+
+| Map | Years | Mean | Least | Most |
+| --- | ---: | ---: | ---: | ---: |
+| *Germantown* | 10 | 0.98 | 0.73 | 1.36 |
+| | 20 | 0.97 | 0.56 | 1.54 |
+| *East of Mississippi* | 10 | 0.92 | 0.62 | 1.43 |
+| *Germany* | 10 | 0.96 | 0.64 | 1.59 |
+
+**Time:** the rule takes 0.2 to 1.2 ms at a year's end on these maps and *Mississippi Valley*, with up to 146 towns and regions and 2,547 buildings.
+
+**The scripted player** (seeds 7 to 12, [scenario-plays-v1.md](scenario-plays-v1.md)) wins *Britain*, *East Coast, USA* and *Eastern Canada* in gold as before, each within two years of its old date. ***Central Pacific* it won in gold with all six seeds, and now two in gold, two in silver and two not at all.** With `towns: 1` this same program gives the old results, so the
+sizes are the cause. In the lost game of seed 7 the company earned about as much and had $26M left; the line between Sacramento and Salt Lake City was never laid. That looks like the script's choice of lines and not like a map that cannot be won; it was not shown.
 
 ## Not known
 
