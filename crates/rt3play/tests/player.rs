@@ -1,5 +1,5 @@
 //! The scripted player (#387): that it earns on an authored map, keeps to what the
-//! session allows and plays the same twice; and its result on two scenarios of the
+//! session allows and plays the same twice; and its results on scenarios of the
 //! installation, which skip themselves without `RT3_HOME`. The other plays are in
 //! `docs/evidence/scenario-plays-v1.md`.
 
@@ -125,9 +125,8 @@ fn scenarios_end_as_the_record_says() {
 
     // Its gold asks for $5M that industry earned.
     let coast = play(&home, "East Coast, USA", 7, &window).expect("a play");
-    // Two other companies haul there too (#429), and lay lines (#431);
-    // the player buys one of them (#433).
-    assert_eq!(coast.outcome.describe(), "gold in April 1839");
+    // Both other chairmen start with the cash of their seats (#523).
+    assert_eq!(coast.outcome.describe(), "gold in February 1838");
     assert!(coast.session.industries_owned() > 10);
     assert!(coast.session.industry_profit(false) > Some(1_000_000.0));
 

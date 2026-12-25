@@ -97,6 +97,14 @@ Seed 7 with `towns` 1 finished with $21.18M in cash. The bars explain why the ov
 keep operating. The size of the overdraft remains unverified against an original-game
 *Eastern China* ledger.
 
+### Rival seating and the seeded regression plays
+
+With [#523](https://github.com/diegoami/rt3engine/issues/523), both *East Coast, USA* chairmen
+start with $300,000 from the seat table. At seed 7 the scripted player's gold comes in
+February 1838, with $23.60M in cash and $11.88M in industry profit toward its $5M objective.
+The earlier April 1839 result used `rivals` 3. Seed 7 also reached gold in *Central Pacific*
+in September 1873 and lost *War Effort* in January 1949.
+
 ### *Central Pacific*: the script, not the rule
 
 With seeds 7 to 12 its six golds became two golds, two silvers and two losses. In the two lost games that were followed the company had $24.9M and $9.4M to spend. It lacked **track**: the map lets it lay 800 pieces and 100 more each year. The next stretch of the line from Sacramento to Salt Lake City wanted 386, and 280 were left; in the other game
