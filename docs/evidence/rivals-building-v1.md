@@ -29,7 +29,7 @@ Read on 2026-12-25 in `0x00437220`, `0x00476140` and the setup screen (`0x00502a
 
 A map has a table of 16 seats, of 9 bytes each (`+0x69d8` of the scenario, byte 802 of a file; the first is the person's): the character, *Optional* (`RT3.lng` 1702), whether a computer may sit there, one byte more, and the cash.
 
-- **Who is there:** the computers whose seat is not optional. An optional seat is empty unless the person adds a computer player on the setup screen (1966), which begins with none added. **Observed:** *Sir John Forrest* of *British Isles* is optional. He is in use on the map and in neither new game.
+- **Who is there:** the computers whose seat is not optional. An optional seat is empty unless the person adds a computer player on the setup screen (1966). That screen begins with the number the map gives (byte 946 of a file; `0x0047be50`, `0x005022f5`), which on all 40 maps of version 9701 is one person and every seat that is not optional: none is added. **Observed:** *Sir John Forrest* of *British Isles* is optional. He is in use on the map and in neither new game.
 - **With what:** the cash of the seat, not that of the player's record. **Observed:** *Isambard Kingdom Brunel* has $100,000 on the map and $150,000 in both games, his seat's.
 - **Each draws a new wait** of 45 to 270 days. **Observed:** 118 days on the map, 62 and 93 in the games; the third, who is not seated, keeps the map's 178.
 
@@ -179,7 +179,7 @@ In all seven the chairman's wait stands at 62 days until 1 March, and from 1 Apr
 3. **Open: why the original finds no line** where the engine finds *Cardiff* to *Newton* and *Dublin* to *Wexford*. With both faults mended the engine's one chairman would still found a company after his wait. The program lays a trial line from the edge of one town to the other
    (`0x00404c60`, `0x00402cb0`, `0x004a01a0`), and that was not read to its end.
 
-`crates/rt3ctl/tests/rivals_start.rs` has a test for each of the two faults. Both fail and are left out of the ordinary run. The engine also does not know the map's word that lifts the rights. None of this touches *Germantown*, whose four seats are not optional and which has no territories: whether 104 trains or 65 are right there is as open as before.
+`crates/rt3ctl/tests/rivals_start.rs` has a test for each of the two faults. Both fail and are left out of the ordinary run until [#523](https://github.com/diegoami/rt3engine/issues/523). The engine also does not know the map's word that lifts the rights. None of this touches *Germantown*, whose four seats are not optional and which has no territories: whether 104 trains or 65 are right there is as open as before.
 
 #### Declared to test the seating and the wait
 
