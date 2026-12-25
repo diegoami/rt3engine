@@ -2687,15 +2687,21 @@ fn init(command: &Job, save_path: &Path, inputs: &BootInputs) -> Result<(), Refu
     publish_init(command, recorded, source)
 }
 
-/// What a new game under a named profile begins with: the installation, checked
-/// and read once. None for a run that names no profile, whose games carry none.
+/// What a new game begins with: the installation, checked and read once. A run
+/// that names no profile begins a game of vanilla 1.05 that says so. Where its
+/// folder is no whole installation (a part of one, data that does not fit
+/// together) there is nothing to say, and the game carries no profile.
 fn begin(command: &Job) -> Result<Option<Source>, Refusal> {
-    if command.choice.profile.is_none() {
-        return Ok(None);
+    if command.choice.profile.is_some() {
+        let source = checked(command.installation()?)?;
+        source.announce();
+        return Ok(Some(source));
     }
-    let source = checked(command.installation()?)?;
-    source.announce();
-    Ok(Some(source))
+    match command.installation().and_then(checked) {
+        Ok(source) => Ok(Some(source)),
+        Err(other @ Refusal::ProfileMismatch(_)) => Err(other),
+        Err(_) => Ok(None),
+    }
 }
 
 /// `init --map`: a session from a map of the installation, with no save.
