@@ -232,7 +232,7 @@ is water (36) and height (10), and only twice a building.
 **So why the original finds no line is still open.** Looked at afterwards, which tests nothing: *Dublin* to *Dundalk* is 23 cells of dry land between the ends of the two towns' tracks, with no slope over 15 % along four cells, and both places are free. *Dublin* to *Wexford* is 47 dry cells. A reason that holds for these is hardly one of
 the ground. How the program lays the pieces of a trial line (`0x0049d380`) was read in part: a founder's rights are not asked for along it.
 
-It was not seen yet that the original founds a company in the first year of any map. **The next thing to ask is that:** a quiet year of *Germantown*, which has four chairmen and no territories. If none founds there either, the reason is general and not in this map.
+No page here records that the original founded a company in the first year of any map. **The next thing to ask is that:** a quiet year of *Germantown*, which has four chairmen and no territories. If none founds there either, the reason is general and not in this map.
 
 #### What it can tell
 
