@@ -112,6 +112,11 @@ pub fn railways(own: Railway) -> Railways {
 }
 
 pub fn boot() -> Session {
+    boot_with(48.0)
+}
+
+/// [`boot`], where the mine makes so many loads a year.
+pub fn boot_with(mines: f64) -> Session {
     let engine = |name: &str, price, upkeep| LocomotivePrice {
         name: name.to_string(),
         price,
@@ -129,7 +134,7 @@ pub fn boot() -> Session {
     };
     plain()
         .with_prices(prices)
-        .and_then(|session| session.with_freight(opening(48.0)))
+        .and_then(|session| session.with_freight(opening(mines)))
         .and_then(|session| session.with_trains())
         .expect("a game with several trains")
 }

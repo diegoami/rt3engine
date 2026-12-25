@@ -5,7 +5,7 @@ test, and what is not. The contract is
 [compatibility-profiles.md](../compatibility-profiles.md), the player's guide
 [playing-1.06.md](../playing-1.06.md).
 
-**Claim level: this program's own behaviour, 1.06's data by four of its own rules and else 1.05's
+**Claim level: this program's own behaviour, 1.06's data by five of its own rules and else 1.05's
 ([rules-106-v1.md](rules-106-v1.md)).** Nothing here
 compares a game with the original's.
 
@@ -22,7 +22,7 @@ python3 tools/profile-isolation.py --out docs/evidence/profile-isolation-v1.json
 | Reading its data | yes | yes | yes |
 | Loading its maps | yes | the shipped ones | the shipped ones |
 | Loading saves | with one plain line | 9901: listed only | 9901: listed only |
-| Simulation | as the 1.05 baseline | runs, resumes, replays; **four of its rules, else 1.05's** | the same |
+| Simulation | as the 1.05 baseline | runs, resumes, replays; **five of its rules, else 1.05's** | the same |
 | Observer | yes | yes | yes |
 | Native play | by a program's mouse | by a program's mouse | by a program's mouse |
 | By a person's hands | the owner's | **not done** | **not done** |
@@ -82,10 +82,10 @@ for three months:
 | | Against 1.05 |
 | --- | --- |
 | 1.06, *Go West!* | **the same state throughout**: equal data, and none of 1.06's rules |
-| 1.06, *British Isles* | another state from the start, since it has rules of its own; money, rivals and medal the same for these three months |
+| 1.06, *British Isles* | another state from the start, since it has rules of its own; the player's money and medal the same, and a rival's cash another from the first month on, since its trains wait for a car (D) |
 | 1.06 full | another state from the start, since its lists are longer and, on *British Isles*, for its rules; the player's money and medal the same |
 
-**The first difference that can be seen** is under the full patch at the end of the first
+**The first difference that data makes** is under the full patch at the end of the first
 month of *British Isles*. A rival founds the *Dublin & Belfast Railway*, where with 1.05's
 data it founds the *Cardiff & Newton Railway*. **Disposition: data, not a fault.** On
 altered copies of 1.05 the new cargoes alone, the changed recipes alone and the new buildings
@@ -95,7 +95,7 @@ That fits how a rival chooses: by what the towns make and use (**inferred**).
 ## Open
 
 - **The rest of 1.06's rules** ([#455](https://github.com/diegoami/rt3engine/issues/455)): every
-  1.06 cell is to be run again with them. It was, with the first four.
+  1.06 cell is to be run again with them. It was, with the first five.
 - **A populated 9901 save, and maps of 9801 and 9901**
   ([#454](https://github.com/diegoami/rt3engine/issues/454)): no game starts from one.
 - An expanded economy of the full patch has run on an altered map only; no shipped map has one.

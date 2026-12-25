@@ -492,7 +492,7 @@ fn by_the_rules_of_1_06_a_top_up_can_cost_what_the_car_was_worth() {
 
 #[test]
 fn a_game_by_the_rules_of_1_06_is_another_game_from_the_start() {
-    assert_eq!(COMMUNITY_VERSION, 2);
+    assert_eq!(COMMUNITY_VERSION, 3);
     let with = || plain().with_freight(opening(12.0)).unwrap();
     assert_eq!(with().community(), None);
     let mut digests = vec![with().state_digest()];

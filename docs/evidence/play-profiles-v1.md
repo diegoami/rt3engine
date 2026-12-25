@@ -5,7 +5,7 @@ How `rt3play` chooses an installation profile, what it keeps apart, and what of
 [compatibility-profiles.md](../compatibility-profiles.md).
 
 **Claim level: this program's own behaviour.** Nothing is compared with the
-original's window. New games of 1.06 have four of its own rules, all else goes by those of 1.05
+original's window. New games of 1.06 have five of its own rules, all else goes by those of 1.05
 ([rules-106-v1.md](rules-106-v1.md), [#455](https://github.com/diegoami/rt3engine/issues/455)).
 
 ```sh
@@ -32,7 +32,7 @@ folder for pictures, which are private.
   1.05 and its games.
 - **In a game** the window's title and the file menu's line name the profile. The
   file line, the briefing and the setup screen say by which rules 1.06 is played:
-  four of its own in a new game, else those of 1.05 (*Go West!*, and a game kept earlier,
+  five of its own in a new game, else those of 1.05 (*Go West!*, and a game kept earlier,
   have none). In the briefing this stands in place of the advice on the first
   line, since the page has no line to spare.
 - The setup screen does not claim for 1.06 what the test player reached in 1.05.
