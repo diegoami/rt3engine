@@ -135,6 +135,15 @@ class Stages(unittest.TestCase):
         self.assertEqual(lines[at + 1:at + 5], ["shot ledger-12", "click 182 414", "speed 1", "cells month-12 1830-01-06 90"])
         self.assertIn("speed 5", lines)
 
+    def test_a_year_end_that_is_not_watched_is_saved_once_the_ledger_is_closed(self):
+        lines = replay_save.stages(START, replay_save.boundaries(START, 12), fast=1)
+        at = lines.index("waitdate 1830-01-01 60")
+        self.assertEqual(lines[at - 3:at + 7], [
+            "speed 1", "waitdate 1829-12-28 900", "speed 1", "waitdate 1830-01-01 60", "waitfor 182 395 bc361f", "shot ledger-12",
+            "click 182 414", "speed 1", "speed 0", "observe month-12"])
+        self.assertEqual(sum(line.startswith("click 182 414") for line in lines), 1)
+        self.assertNotIn("speed 3", lines)
+
     def test_whom_to_watch(self):
         fields = {"players[0].company": 5, "players[0].id": 1, "players[0].name": "One", "companies[0].id": 4,
                   "companies[0].name": "Other", "companies[1].id": 5, "companies[1].name": "Own"}
