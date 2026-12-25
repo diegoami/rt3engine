@@ -16,12 +16,13 @@ use client_core::scenario;
 use client_core::scene;
 use client_core::Tool;
 use minifb::{Key, KeyRepeat, MouseButton, MouseMode, Scale, Window, WindowOptions};
+use rt3_kit::profile::Profile;
 use rt3play::{
     apply_to_view,
     chrome::Chrome,
     clock::SessionClock,
-    draw_in, ground,
-    launch::{prepare, Launcher, Pair, Play, Shelf, Started, Target},
+    draw_in, edition, ground,
+    launch::{prepare, run_of, Launcher, Pair, Play, Search, Shelf, Started, Target},
     pixels,
     skin::Skin,
     view_for, window, HostKey, PointerState, Poll, Projection, SessionHost, Translator,
@@ -30,10 +31,10 @@ use rt3play::{
 const USAGE: &str = "rt3play — the live window over the 3D view, the 2D view on a key
 
 Usage:
-  rt3play [--path <install-root>] [--tick-ms <n>] [--2d] [--boxes]
+  rt3play [--profile <id>] [--path <install-root>] [--tick-ms <n>] [--2d] [--boxes]
            [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
   rt3play --demo | --scenario <file> [--2d] [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
-  rt3play --checkpoint <file> --log <file> [--path <install-root>] [--tick-ms <n>] [--2d] [--boxes]
+  rt3play --checkpoint <file> --log <file> [--profile <id>] [--path <install-root>] [--tick-ms <n>] [--2d] [--boxes]
            [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
 
   With none of --demo, --scenario and --checkpoint, the launcher opens:
@@ -44,6 +45,13 @@ Usage:
   is remembered there. The games are kept in RT3_SAVES, else in
   rt3engine/saves under %APPDATA% (Windows), $XDG_DATA_HOME or
   ~/.local/share. A new game never replaces another.
+
+  Every start is of RT3 1.05, unless --profile names another: vanilla-105,
+  community-106 (the community patch) or community-106-full (with all it
+  adds). The button beside Quit changes it too. 1.06 has games of its own,
+  in a folder of that name beside those of 1.05, with its own
+  installation.txt; its variables are RT3_HOME_106 and RT3_HOME_106_FULL.
+  Its data is played by the rules of 1.05 in this version.
 
   The window opens in the 3D view (an isometric camera) unless --2d is
   given. --demo shows the committed C4 synthetic scenario, which needs no
@@ -116,11 +124,15 @@ struct Options {
     projection: Projection,
     /// The declared boxes instead of the installation's models.
     boxes: bool,
+    /// The installation profile: vanilla 1.05 where none is named.
+    profile: Option<Profile>,
     /// The window's pixels per frame pixel: 1, 2, 4, 8, 16 or 32.
     scale: Scale,
 }
 
 fn parse(args: &[String]) -> Result<Option<Options>, String> {
+    let mut args = args.to_vec();
+    let profile = rt3ctl::profile::Choice::take(&mut args)?.profile;
     let mut options = Options {
         demo: false,
         scenario: None,
@@ -134,6 +146,7 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
         frames: None,
         projection: Projection::ThreeD,
         boxes: false,
+        profile,
         scale: Scale::X1,
     };
     let mut it = args.iter();
@@ -200,6 +213,11 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
     }
     if options.scenario.is_some() && options.checkpoint.is_some() {
         return Err("--scenario and --checkpoint are two different modes".to_string());
+    }
+    if options.profile.is_some() && (options.demo || options.scenario.is_some()) {
+        return Err(
+            "--profile does not apply to a drawn scenario, which reads no installation".into(),
+        );
     }
     Ok(Some(options))
 }
@@ -422,21 +440,6 @@ fn buttons(window: &Window, host: &mut SessionHost) -> bool {
     pressed(Key::P)
 }
 
-/// The original's window art and lettering, where the installation has
-/// them. A window without them is drawn plainly, and the reason is said
-/// once.
-fn installed_skin(root: Option<&Path>, boxes: bool) -> Rc<Skin> {
-    let skin = match root.filter(|_| !boxes).map(Skin::load) {
-        Some(Ok(skin)) => skin,
-        Some(Err(error)) => {
-            eprintln!("rt3play: the window is drawn plainly: {error}");
-            Skin::plain()
-        }
-        None => Skin::plain(),
-    };
-    Rc::new(skin)
-}
-
 /// The size of a session window: at least the size the controls fit in.
 fn session_window_size(width: u32, height: u32) -> Result<(u32, u32), String> {
     if width < Chrome::MIN_WIDTH || height < Chrome::MIN_HEIGHT {
@@ -457,6 +460,7 @@ fn how(options: &Options) -> Result<Play, String> {
         height,
         projection: options.projection,
         boxes: options.boxes,
+        profile: options.profile.unwrap_or_default(),
     })
 }
 
@@ -470,12 +474,12 @@ fn launch(mut options: Options) -> Result<(), String> {
     let blank = raster2d::Frame::new(width, height, [64, 38, 26]);
     present(&mut window, &pixels(&blank), width, height)?;
     let shelf = Shelf::find(cfg!(windows), |name| std::env::var_os(name));
-    let root = match &shelf {
-        Some(shelf) => shelf.installation(options.path.as_deref(), std::env::var_os("RT3_HOME")),
-        None => Err("There is no folder for saved games.".to_string()),
+    let search = Search {
+        profile: options.profile,
+        path: options.path.clone(),
+        homes: Profile::ALL.map(|profile| std::env::var_os(profile.root_variable())),
     };
-    let skin = installed_skin(root.as_deref().ok(), options.boxes);
-    let mut launcher = Launcher::new((width, height), skin, shelf, root);
+    let mut launcher = Launcher::start((width, height), shelf, search, options.boxes);
     let shown: Vec<String> = launcher
         .targets()
         .into_iter()
@@ -525,9 +529,19 @@ fn play(options: Options) -> Result<(), String> {
         .zip(options.log.clone())
         .ok_or("--checkpoint and --log go together")?;
     let how = how(&options)?;
-    let root = rt3ctl::install_root(options.path.clone());
-    let skin = installed_skin(root.as_deref(), options.boxes);
-    let (chrome, host) = prepare(checkpoint, log, options.path.clone(), skin, how)?;
+    let run = run_of(how.profile);
+    let root = if run.profile.is_some() {
+        let installation = run.installation(options.path.as_deref());
+        let installation = installation.map_err(|none| none.message)?;
+        Some(installation.root().to_path_buf())
+    } else {
+        if let Err(other) = run.refuse_another(options.path.as_deref()) {
+            eprintln!("rt3play: note: no profile is named. {}", other.message);
+        }
+        rt3ctl::install_root(options.path.clone())
+    };
+    let skin = Rc::new(Skin::of(root.as_deref(), options.boxes));
+    let (chrome, host) = prepare(checkpoint, log, root, skin, how)?;
     let mut window = open_window(&options, how.width, how.height)?;
     play_in(&mut window, chrome, host, None, &options)
 }
@@ -557,6 +571,7 @@ fn play_in(
             eprintln!("rt3play: no note beside the saved game: {error}");
         }
     };
+    let edition = edition::name(host.profile());
     let mut noted = (host.orders().len(), host.kept().clone());
     println!("opened {}", held(&host));
     // What stands open over the world, for a script that plays by the clock: news comes
@@ -628,7 +643,7 @@ fn play_in(
             open = Some(now_open);
         }
         if status != title {
-            window.set_title(&format!("rt3play — {status}"));
+            window.set_title(&format!("rt3play — {edition} | {status}"));
             title = status;
         }
         present(window, &buffer, width, height)?;

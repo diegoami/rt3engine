@@ -2388,7 +2388,6 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
     }
 }
 
-/// The bytes of the installation's `maps/<name>.gmp`.
 /// The save or the map a game was booted from, which is still the one it was.
 fn recorded_bytes(recorded: &Recorded, root: &Path) -> Result<Vec<u8>, Refusal> {
     match &recorded.source {
@@ -2422,6 +2421,7 @@ fn recorded_bytes(recorded: &Recorded, root: &Path) -> Result<Vec<u8>, Refusal> 
     }
 }
 
+/// The bytes of the installation's `maps/<name>.gmp`.
 fn read_map(root: &Path, name: &str) -> Result<Vec<u8>, Refusal> {
     let file = root.join("maps").join(format!("{name}.gmp"));
     fs::read(&file).map_err(|error| {
@@ -3222,6 +3222,8 @@ pub struct Opened {
     pub track: SparseBlobCollection,
     /// The save's station buildings, for drawing (not obstacles).
     pub stations: Vec<StationMark>,
+    /// The installation's folder it was booted from, for its pictures.
+    pub root: Option<PathBuf>,
 }
 
 impl SessionStore {
@@ -3260,6 +3262,11 @@ impl SessionStore {
         let locks = lock_session(&command)?;
         let (resumed, log, checkpoint) = resume_current(&command)?;
         let session = resumed.session;
+        let source = resumed.source.as_ref();
+        let root = source.map_or_else(
+            || crate::install_root(None),
+            |source| Some(source.root().to_path_buf()),
+        );
         let (track, stations) = saved_track(&checkpoint.boot, resumed.source)?;
         Ok(Opened {
             store: SessionStore {
@@ -3275,6 +3282,7 @@ impl SessionStore {
             session,
             track,
             stations,
+            root,
         })
     }
 

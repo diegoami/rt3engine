@@ -3,6 +3,7 @@
 
 use engine::carriage::{CargoChoice, CargoLine, Takings, Travellers};
 use engine::session::BuiltStation;
+use rt3_kit::typed::plain_name;
 
 use super::{money, short_label, SessionHost};
 use crate::railway::{ChoicePlace, ChoiceView, LedgerRow};
@@ -17,7 +18,10 @@ fn taken(choice: &CargoChoice) -> String {
         CargoChoice::AsItComes => "any cargo".to_string(),
         CargoChoice::Goods => "any freight".to_string(),
         CargoChoice::Express => "passengers, mail and troops".to_string(),
-        CargoChoice::Named(names) => names.join(", ").to_lowercase(),
+        CargoChoice::Named(names) => {
+            let names: Vec<&str> = names.iter().map(|name| plain_name(name)).collect();
+            names.join(", ").to_lowercase()
+        }
     }
 }
 
@@ -156,7 +160,7 @@ impl SessionHost {
             };
             rows.push(row(true, name, &all));
             let express = |line: &&&CargoLine| self.session.is_express(&line.cargo);
-            let one = |line: &&CargoLine| row(false, line.cargo.clone(), &[line]);
+            let one = |line: &&CargoLine| row(false, plain_name(&line.cargo).to_string(), &[line]);
             rows.extend(all.iter().filter(express).map(one));
             let goods: Vec<&CargoLine> =
                 all.iter().filter(|line| !express(line)).copied().collect();
@@ -202,7 +206,7 @@ impl SessionHost {
         let (led, left) = self.travellers_of(station);
         let rows = led.iter().filter(|one| one.loads >= LEAST_LOAD).map(|one| {
             [
-                one.cargo.clone(),
+                plain_name(&one.cargo).to_string(),
                 format!("{:.1}", one.loads),
                 money(one.fare),
                 format!("to {}", one.to),

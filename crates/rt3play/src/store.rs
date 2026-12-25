@@ -14,7 +14,8 @@ use std::rc::Rc;
 use client_core::session_scene::SavedTrack;
 use client_core::view::ViewState;
 use engine::session::{Session, SessionOrder};
-use rt3ctl::session_cmd::SessionStore;
+use rt3_kit::profile::Profile;
+use rt3ctl::session_cmd::{Choice, SessionStore};
 
 use crate::assets::Assets;
 use crate::host::{OrderSink, SessionHost};
@@ -58,6 +59,10 @@ impl OrderSink for StoreSink {
             file_name(&command.checkpoint),
             file_name(&command.log)
         )
+    }
+
+    fn profile(&self) -> Profile {
+        self.store.profile().unwrap_or_default()
     }
 
     fn reopen(&mut self) -> Result<(Session, SavedTrack), String> {
@@ -106,7 +111,33 @@ pub fn open(
     width: u32,
     height: u32,
 ) -> Result<SessionHost, String> {
-    play(checkpoint, log, path, view, width, height, true)
+    let kept = Opening::new(checkpoint, log, path);
+    open_as(kept, view, width, height)
+}
+
+/// A pair and how it is opened.
+pub struct Opening {
+    pub checkpoint: PathBuf,
+    pub log: PathBuf,
+    /// The installation root, else the profile's variable.
+    pub path: Option<PathBuf>,
+    /// The profile it is played under.
+    pub choice: Choice,
+    /// The declared geometry instead of the installation's models.
+    pub boxes: bool,
+}
+
+impl Opening {
+    /// With no profile named, and with the models.
+    pub fn new(checkpoint: PathBuf, log: PathBuf, path: Option<PathBuf>) -> Opening {
+        Opening {
+            checkpoint,
+            log,
+            path,
+            choice: Choice::default(),
+            boxes: false,
+        }
+    }
 }
 
 /// Opens the pair for play as [`open`] does, but without the original's
@@ -119,21 +150,21 @@ pub fn open_declared(
     width: u32,
     height: u32,
 ) -> Result<SessionHost, String> {
-    play(checkpoint, log, path, view, width, height, false)
+    let mut kept = Opening::new(checkpoint, log, path);
+    kept.boxes = true;
+    open_as(kept, view, width, height)
 }
 
-fn play(
-    checkpoint: PathBuf,
-    log: PathBuf,
-    path: Option<PathBuf>,
+/// Opens the pair for play under its profile. The models come from the folder
+/// the session was booted from.
+pub fn open_as(
+    kept: Opening,
     view: impl FnOnce(&Session) -> ViewState,
     width: u32,
     height: u32,
-    with_models: bool,
 ) -> Result<SessionHost, String> {
-    let root = rt3ctl::install_root(path.clone());
-    let opened =
-        SessionStore::open(checkpoint, log, path).map_err(|refusal| refusal.to_string())?;
+    let opened = SessionStore::open_as(kept.checkpoint, kept.log, kept.path, kept.choice)
+        .map_err(|refusal| refusal.to_string())?;
     let saved = SavedTrack::from_collection(&opened.track)
         .ok_or("the save's track pieces have a footprint that cannot be decoded")?
         .with_stations(opened.stations);
@@ -154,8 +185,8 @@ fn play(
         )
         .collect();
     // No installation, or one without the models: the declared geometry.
-    let assets = root
-        .filter(|_| with_models)
+    let assets = (opened.root)
+        .filter(|_| !kept.boxes)
         .and_then(|root| crate::assets::Assets::load(&root, &stations))
         .map(Rc::new);
     let sink = StoreSink {

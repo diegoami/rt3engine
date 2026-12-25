@@ -28,6 +28,7 @@ use rt3_kit::pk4::Pk4Archive;
 use rt3_kit::typed::LanguageFile;
 use rt3_kit::win::{self, Widget, WidgetImages};
 
+use crate::edition;
 use crate::text;
 
 /// The layouts the window draws from, without their `.win`.
@@ -342,9 +343,12 @@ impl Skin {
             let at = *layout_index
                 .get(&file)
                 .ok_or_else(|| format!("{file}: not in rt3_2WIN.PK4"))?;
-            let bytes = layouts
-                .read(&layouts.entries()[at])
-                .map_err(|error| format!("{file}: {error}"))?;
+            let bytes = match edition::added_file(root, &file) {
+                Some(bytes) => bytes,
+                None => layouts
+                    .read(&layouts.entries()[at])
+                    .map_err(|error| format!("{file}: {error}"))?,
+            };
             let window = win::parse(&bytes).map_err(|error| format!("{file}: {error}"))?;
             windows.insert(name.to_ascii_lowercase(), window);
         }
@@ -382,6 +386,19 @@ impl Skin {
                 fonts: RefCell::default(),
             }),
         })
+    }
+
+    /// The installation's art, or none where there is no installation, where
+    /// `boxes` are asked for, or where it cannot be read, which is said once.
+    pub fn of(root: Option<&Path>, boxes: bool) -> Skin {
+        match root.filter(|_| !boxes).map(Skin::load) {
+            Some(Ok(skin)) => skin,
+            Some(Err(error)) => {
+                eprintln!("rt3play: the window is drawn plainly: {error}");
+                Skin::plain()
+            }
+            None => Skin::plain(),
+        }
     }
 
     /// Whether the installation's art was read.

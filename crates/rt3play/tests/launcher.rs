@@ -28,6 +28,7 @@ const PLAY: Play = Play {
     height: HEIGHT,
     projection: Projection::ThreeD,
     boxes: false,
+    profile: rt3_kit::profile::Profile::Vanilla105,
 };
 
 struct Temp(PathBuf);
@@ -171,6 +172,7 @@ fn the_first_start_shows_new_continue_and_quit() {
             (Target::Another, "Other", true),
             (Target::Sandbox, "New sandbox", true),
             (Target::Continue, "Continue", false),
+            (Target::Edition, "RT3 1.05", true),
             (Target::Quit, "Quit", true),
         ]
     );

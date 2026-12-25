@@ -46,6 +46,7 @@ use client_core::{Tool, WorldPoint};
 use engine::laying::{BridgeChoice, Tunnels};
 use engine::money::Deal;
 use raster2d::Rgb;
+use rt3_kit::profile::Profile;
 
 use crate::clock::{SessionClock, Speed};
 use crate::host::SessionHost;
@@ -736,6 +737,8 @@ pub struct Activity {
 pub struct Files {
     /// Where the session is kept, in a few words: the pair's file names.
     pub kept_in: String,
+    /// The installation profile it is played under.
+    pub profile: Profile,
     /// What the last save or reopen did, in a few words: `Saved at tick
     /// 12`, `Not saved`.
     pub status: Option<String>,
@@ -1334,6 +1337,13 @@ impl Chrome {
         strip
             .filter_map(|control| self.bound(control, (0, 0)))
             .collect()
+    }
+
+    /// What is written on a control that is shown.
+    pub fn label_of(&self, control: Control) -> Option<String> {
+        let mut placed = self.placed().into_iter();
+        let found = placed.find(|placed| placed.control == control);
+        found.map(|placed| placed.label)
     }
 
     /// Every control with its rectangle. The briefing's Start button is

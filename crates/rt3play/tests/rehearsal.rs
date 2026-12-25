@@ -207,6 +207,7 @@ impl<'a> Process<'a> {
                 height,
                 projection: rt3play::Projection::ThreeD,
                 boxes: false,
+                profile: Default::default(),
             })
             .unwrap_or_else(|| panic!("{target:?} opens: {:?}", launcher.words()));
         let window = Window {

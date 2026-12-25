@@ -29,10 +29,12 @@ use std::rc::Rc;
 use client_core::scene::{to_fixed, Model, Texture, FIXED_PER_UNIT, TEXTURE_FIXED_PER_UNIT};
 use rt3_kit::dds;
 use rt3_kit::pk4::Pk4Archive;
+use rt3_kit::tga;
 use rt3_kit::three_dp::{self, Face, Mesh};
 use rt3_kit::typed::{scan_family, BuildingType, CarType};
 use rt3_kit::vehicle::{self, LOCOMOTIVE_KIND, TENDER_KIND};
 
+use crate::edition;
 use crate::world::{BridgeModels, BuildingModels};
 
 /// The archive of models, and the archives of textures, under an
@@ -109,7 +111,8 @@ impl Archives {
         let mut models = vec![(models, model_index)];
         // An installation without it draws all others.
         let later = Pk4Archive::open(&root.join("Data").join("3D").join(EXPANSION));
-        models.extend(later.ok().map(|later| {
+        let added = edition::added_archives(root);
+        models.extend(later.ok().into_iter().chain(added).map(|later| {
             let index = by_name(&later);
             (later, index)
         }));
@@ -134,6 +137,11 @@ impl Archives {
         }
         if textures.is_empty() {
             return None;
+        }
+        // What the patch adds has models and textures in one archive.
+        for added in edition::added_archives(root) {
+            names.extend(by_name(&added).into_keys());
+            textures.push(added);
         }
         Some(Archives {
             models,
@@ -164,20 +172,26 @@ impl Archives {
     }
 
     /// The images of a texture family: `<family>_A.dds`, `_B`, and so on
-    /// while the archive holds them, the largest first, decoded.
+    /// while the archives hold them, the largest first, decoded. A letter that
+    /// is no `.dds` may be a `.tga`, as many of the community patch's are.
     fn texture(&self, family: &str) -> Option<Texture> {
         let mut levels = Vec::new();
         for letter in 'A'..='H' {
-            let wanted = format!("{}_{letter}.dds", family).to_ascii_lowercase();
-            let decoded = self.textures.iter().find_map(|archive| {
-                let entry = archive
-                    .entries()
-                    .iter()
-                    .find(|entry| entry.name.to_ascii_lowercase() == wanted)?;
-                let bytes = archive.read(entry).ok()?;
-                let (header, rgba) = dds::decode(&bytes)?;
-                (header.width == header.height).then_some((header.width, rgba))
-            });
+            let read = |ending: &str| {
+                let wanted = format!("{family}_{letter}.{ending}");
+                self.textures.iter().find_map(|archive| {
+                    let mut entries = archive.entries().iter();
+                    let entry = entries.find(|entry| entry.name.eq_ignore_ascii_case(&wanted))?;
+                    archive.read(entry).ok()
+                })
+            };
+            let decoded = read("dds")
+                .and_then(|bytes| {
+                    let (header, rgba) = dds::decode(&bytes)?;
+                    Some((header.width, header.height, rgba))
+                })
+                .or_else(|| tga::decode(&read("tga")?))
+                .and_then(|(width, height, rgba)| (width == height).then_some((width, rgba)));
             match decoded {
                 Some(level) => levels.push(level),
                 None => break,
