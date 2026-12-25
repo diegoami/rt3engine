@@ -46,7 +46,7 @@ def trip():
         run.append({"minutes": ct.OPENED + day * DAY + 5, "level": 1, "trains": int(at > 0), "speed": 12.0 if moving else 0.0 if at else None,
                     "stations": [station("A", 100000, 1.2 if not at else 0.2, 0.5), station("B", 108000, 0.3 + paid, 0.1 + paid)],
                     "cars": [car] if aboard else [],
-                    "books": {"cash": 5.0, "freight_revenue": 0.0, "loads_this_year": float(paid)}})
+                    "books": {"cash": 5.0, "freight_revenue": 0.0, "loads_this_year": float(paid), "fuel": -float(day // 7), "train_maintenance": 0.0}})
     before = next(one for one in run if one["minutes"] == ct.OPENED + (PAID - 1) * DAY + 5)["cars"][0]
     for one in run:
         if one["books"]["loads_this_year"]:
@@ -215,6 +215,11 @@ class Telling(unittest.TestCase):
         run[-1]["minutes"] = ct.OPENED + 29 * DAY
         run[-1]["books"]["cash"] = 3.0
         self.assertEqual([month["changed"] for month in ct.months(run)], [{"cash": -2.0}])
+
+    def test_the_trains_own_charges_and_what_it_leaves_behind(self):
+        self.assertEqual(ct.upkeep(trip()), [["1829-01-08", 0.0, -1.0], ["1829-01-15", 0.0, -1.0], ["1829-01-22", 0.0, -1.0]])
+        self.assertEqual(ct.offered(trip(), 1 + PAID), [[OTHER, 0.9, 0], [CARGO, 1.3, -8000]])
+        self.assertIsNone(ct.offered(trip(), None))
 
     def test_one_run_is_no_pair_and_an_artifact_is_checked(self):
         with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()):

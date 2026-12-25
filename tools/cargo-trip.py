@@ -279,6 +279,26 @@ def months(run):
     return out
 
 
+def upkeep(run):
+    """Each change of the train's own lines in the books, by the save that shows it first."""
+    lines, out = ("train_maintenance", "fuel"), []
+    for before, after in zip(run, run[1:]):
+        changed = {line: round(after["books"][line] - before["books"][line], 3) for line in lines}
+        if any(changed.values()):
+            out.append([save_state.date_of(after["minutes"])[:10], *changed.values()])
+    return out
+
+
+def offered(run, at):
+    """What a station's cargoes would gain at the other end when the train stands there empty."""
+    if at is None:
+        return None
+    other, here = ends(run[at])
+    gains = [[number, round(here["stock"][number], 3), other["price"][number] - here["price"][number]]
+             for number in range(1, save_state.CARGOES) if here["stock"][number] >= 0.5 and here["price"][number]]
+    return sorted(gains, key=lambda one: -one[2])[:3]
+
+
 def seen_paid(watched):
     """Each change of the freight's revenue in a watched run: when, how much, and what else
     of the books changed in the same sample or the next."""
@@ -301,7 +321,8 @@ def told(trips, control, watched=None):
         dated, rules = judge(run)
         cargo = next((one["cars"][0]["cargo"] for one in run if one["cars"]), None)
         cargoes.add(cargo)
-        out["runs"][name] = {"cargo": cargo, "events": dated, "rules": rules, "months": months(run), "rows": table(run, cargo or 0)}
+        out["runs"][name] = {"cargo": cargo, "events": dated, "rules": rules, "months": months(run), "upkeep": upkeep(run),
+                             "offered_back": offered(run, events(run)["paid"]), "rows": table(run, cargo or 0)}
         for rule, found in rules.items():
             out["rules"].setdefault(rule, []).append(found["result"])
     if any(one["trains"] or one["cars"] or one["books"]["freight_revenue"] for one in control):
