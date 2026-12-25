@@ -123,6 +123,11 @@ continue a saved one and quit; quitting a game saves it.
 committed synthetic scenario without an installation, and `rt3play --help`
 lists the rest.
 
+**5. Play 1.06.** The data of the unofficial community patch 1.06 can be played beside
+1.05, from folders of its own; its rules are not in yet.
+[Playing 1.05 and 1.06 side by side](docs/playing-1.06.md) tells how, on Linux, WSL and
+Windows. Every start is 1.05 unless you choose otherwise.
+
 ## Install on a new computer
 
 You need three things: a Rust toolchain, this repository, and your own copy
