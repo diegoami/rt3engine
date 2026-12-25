@@ -213,8 +213,18 @@ Not one of these games was looked at. New games of 1.05 with the setup screen as
 
 And each in use has a wait of whole days from 45 to 270 that is not the map's, but by chance (1 in 226). **One row that is otherwise refutes the seating.** *East Coast* holds only if no event of its start moves their money; if one does, that is said and the row is not counted.
 
-**What came of it:** 2026-12-25, by Track C. *Louisiana*, *Mississippi Valley*, *East Coast*, *Coast to Coast* and *France* are as declared: who is in use, the cash, and five waits of whole days from 45 to 259, none the map's. Those not seated keep the map's wait and cash. Track C saw no event move the seats' money. *Third Republic* was not
-played: it is a campaign map, which *New Scenario* does not offer. **The seating holds** on the five rows that were tried.
+**What came of it:** The five original vanilla 1.05 saves in `rivals-saves.tar.xz` were checked
+again for #523. *Louisiana* seats player 2 with $100,000 and a 161-day wait. *Mississippi Valley*
+seats players 2 and 3 with $100,000 each and waits of 259 and 66 days. *East Coast, USA* seats
+players 2 and 3 with $300,000 each and waits of 45 and 142 days. *Coast to Coast* and *France*
+seat only the person. Those five rows hold against the declaration.
+
+**Third Republic remains unverified in the original.** Its installed map seats three mandatory
+computer players with $200,000 each. Both archived alternate starts identify *Alternate USA*
+in their saved metadata. A new locked vanilla 1.05 capture opened the staged *Third Republic*
+map with only its campaign flag cleared. Wine 9 under 32-bit emulation reached
+`Loading Color Map...` with both WineD3D and DXVK and stalled before the briefing or a save.
+The installation verified unchanged after both runs.
 
 Of new games of *British Isles* that are played: no company of another before the chairman's wait is over, in any. If one founds a company at all, both its towns are in Wales or Ireland. *Mexico* restricts every town and lifts the rights: if in three games neither of its two
 chairmen founds a company in the first three years, the reading of `+0x4b07` is refuted.
