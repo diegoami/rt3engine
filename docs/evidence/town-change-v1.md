@@ -141,6 +141,18 @@ alone left: in seven saves of two maps, 467 towns and regions, every step held b
 
 If trains ran at all, the runs with a railway must have towns whose sums of trains are not nothing; the tool names them. If it names none there, the trains' half is still untried, and that is to be said.
 
+### What came of the turns
+
+2026-12-25. Track C ran `town_turn_against_saves` at `a0fd4ff`, unchanged, on the nine turns: seven quiet years and two with a railway.
+
+| Rule | Tried | Refuted |
+| --- | ---: | ---: |
+| **result**, **off**, **bound**, **growth**, **size**: 68 towns and regions in 9 turns | 612 each | 0 |
+| **took**, **earned** | 606 each | 0 |
+| **field** | 1 | 0 |
+
+**Every town's new size is the one worked out from its sums.** The trains' half was tried on one town only: *Bath*, in the two runs with a railway, which have one train. It held there too. The rule is good enough to build. How the four sums of trains are counted was not tried: the tool takes them as the record has them.
+
 ## Declared before the ground was held against the long runs
 
 2026-12-25. For the eleven long runs, with `building_ground_against_saves`. **Known:** the numbers by class and kind, and the towns, of all that came in them. So nothing here can confirm why few industries came. **Not looked at:** the place and the heading of any of them. The six months of the three first
@@ -312,7 +324,7 @@ That they fail was tried: each line that passes a gone building over was taken o
 
 **Chosen here, or other than in the original:**
 
-- **The sizes of towns do not change with the years.** What that needs is said on [#494](https://github.com/diegoami/rt3engine/issues/494).
+- **The sizes of towns do not change with the years.** [The design](#design-of-the-sizes) is below.
 - The draws are the engine's own, from the game's seed and apart from the opening's.
 - A newcomer stands at least half a terrain cell from any other building, as at the opening, in place of the original's grounds, and farms have no fields. As at the opening and as after an event, no new track is refused for it; only what a company built is in the way.
 - It stands clear of track, stations and service buildings of every company by its own ground and one cell (92 units). Tunnels are no hindrance.
@@ -347,6 +359,21 @@ That they fail was tried: each line that passes a gone building over was taken o
 **Speed.** Fourteen idle years of *Germantown* in a sandbox take as long as before (5.0 s and 5.0 s, three tries each). With the other companies they take a third longer, for their longer railways. Of the long games
 that the scripted player makes of *Germantown*, those begun now open in 12 to 13.5 s for 926 to 1,025 orders, those begun before in 13 to 15 s for 1,119 to 1,216: 12 to 13 ms an order in both. Those kept from before
 have their digests and take what they took.
+
+## Design of the sizes
+
+Not built. `boot.towns: 2`, for new games; those begun with 1 keep their sizes and digests.
+
+- **State:** the sizes, now a list fixed at the opening, become part of the step's state beside the density; and for each town and region the six sums of the running year, in single precision as the original's.
+- **The industries' two sums** are added to where a building's week is booked, for kinds that make a cargo, so that one that goes in the year has counted.
+- **The trains' four** are added to where a load is taken on and where it is paid, for every company, by the town that owns the station's cell. **To be read first:** which of `+0x2ba` to `+0x2c6` is which, whether a load counts in full for both ends, and whether passengers and mail count. The page has only
+  that the four are summed in pairs, and *Bath* as the one case.
+- **As a year ends**, before the density grows: the rule, for towns and then for regions, and the sums go back to nothing. Not in the three years before the opening, and not where the scenario disables money (`+0x4aef`).
+- **What reads a size:** what a town wants, the looks it builds, the kinds of municipal building. Rivals follow by the loads.
+- **Tests:** the original's own sums and sizes of one turn, as numbers in a table, must give its new sizes; a year without trains; a state cut in the middle of a year; the old version's digests.
+- **The ground of buildings is left out.** It changes hardly how many come, asks a body and a heading for every building, and matters once the window draws the game's own towns. The same for the fields of farms.
+
+It is about as large as a third of step 2. The counting of trains is the uncertain part.
 
 ## Not known
 
