@@ -24,7 +24,7 @@ use std::cell::RefCell;
 /// the view's width: its sheet takes the middle half.
 const BESIDE: f64 = 0.375;
 
-/// Where an industry of the map stands, which does not change.
+/// Where an industry of the map stands, for as long as it does.
 #[derive(Debug, Clone)]
 pub(super) struct Spot {
     works: usize,
@@ -44,7 +44,8 @@ pub(super) struct Dealing {
     /// the place its question is about.
     siting: Option<String>,
     site: Option<WorldPoint>,
-    /// The industries of the map, and for how many buildings they were read.
+    /// The industries of the map, and what they were read for
+    /// ([`engine::session::Session::buildings_moved`]).
     spots: Vec<Spot>,
     read_for: Option<usize>,
     /// Whether the list of what is for sale is open in the window.
@@ -107,15 +108,14 @@ fn result(profit: f64) -> String {
 }
 
 impl SessionHost {
-    /// Reads where the industries stand again when one was built.
+    /// Reads where the industries stand again when one was built or is gone.
     pub(super) fn read_industries(&mut self) {
         let Some(rules) = self.session.industry_rules() else {
             return;
         };
         let built = self.session.built_industries();
-        // An event of the map can put some up too.
-        let buildings = self.session.freight();
-        let key = buildings.map_or(0, |freight| freight.map().buildings.len());
+        // An event of the map can put some up too, and a town takes some down.
+        let key = self.session.buildings_moved();
         if self.dealing.read_for == Some(key) {
             return;
         }
@@ -134,6 +134,9 @@ impl SessionHost {
         let spots = self.session.industries().into_iter().filter_map(spot);
         self.dealing.spots = spots.collect();
         self.dealing.read_for = Some(key);
+        // The one looked at may be gone, and its sheet with it.
+        let stands = |works: &usize| self.session.industry(*works).is_some();
+        self.dealing.chosen = self.dealing.chosen.filter(stands);
     }
 
     /// The map's own industries as the scene draws them, each with its model's
