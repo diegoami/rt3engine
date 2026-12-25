@@ -135,10 +135,42 @@ class Stages(unittest.TestCase):
         self.assertEqual(lines[at + 1:at + 5], ["shot ledger-12", "click 182 414", "speed 1", "cells month-12 1830-01-06 90"])
         self.assertIn("speed 5", lines)
 
+    def test_a_year_end_that_is_not_watched_is_saved_once_the_ledger_is_closed(self):
+        lines = replay_save.stages(START, replay_save.boundaries(START, 12), fast=1)
+        at = lines.index("waitdate 1830-01-01 60")
+        self.assertEqual(lines[at - 3:at + 7], [
+            "speed 1", "waitdate 1829-12-28 900", "speed 1", "waitdate 1830-01-01 60", "waitfor 182 395 bc361f", "shot ledger-12",
+            "click 182 414", "speed 1", "speed 0", "observe month-12"])
+        self.assertEqual(sum(line.startswith("click 182 414") for line in lines), 1)
+        self.assertNotIn("speed 3", lines)
+
     def test_whom_to_watch(self):
         fields = {"players[0].company": 5, "players[0].id": 1, "players[0].name": "One", "companies[0].id": 4,
                   "companies[0].name": "Other", "companies[1].id": 5, "companies[1].name": "Own"}
         self.assertEqual(replay_save.whom(fields), {"company": [5, "Own"], "player": [1, "One"]})
+
+    def test_a_lean_run_takes_the_game_and_the_prefix_away_and_nothing_else(self):
+        for asked, left in ((["--lean"], False), ([], True)):
+            with self.subTest(asked=asked), tempfile.TemporaryDirectory() as tmp:
+                save = Path(tmp, "a.gms")
+                save.write_bytes(b"save")
+                work = Path(tmp, "work")
+                place = replay_save.profiles.Place("vanilla-105", work / "vanilla-105")
+
+                def ran(command, **_):
+                    if "--plan-only" in command:
+                        for folder in (place.game / "Saved Games", place.prefix, place.config, place.runs, place.saves):
+                            folder.mkdir(parents=True)
+                    else:
+                        (place.saves / "start.gms").write_bytes(b"kept")
+                    return mock.Mock(returncode=0)
+                with mock.patch.object(replay_save.subprocess, "run", ran), mock.patch.object(replay_save, "ROOM", 0), \
+                        mock.patch.object(save_state, "inspect", lambda path: {"calendar": {"minutes": START}}), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(replay_save.main([str(save), "--work", str(work), *asked]), 0)
+                self.assertEqual((place.game.exists(), place.prefix.exists()), (left, left))
+                self.assertTrue((place.saves / "start.gms").exists() and (place.base / "replay.json").exists())
+                self.assertEqual(save.read_bytes(), b"save")
 
     def test_a_used_working_directory_and_an_unreadable_save_are_refused_before_anything_is_staged(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(replay_save.subprocess, "run") as ran:

@@ -978,6 +978,33 @@ fn the_briefing_is_written_on_its_sheet() {
     }
 }
 
+/// A page too full for all it could say drops the advice, then what to do next, and
+/// no line of the medals or of the clock.
+#[test]
+fn a_full_briefing_leaves_out_the_advice_and_not_its_last_lines() {
+    let chrome = mapped();
+    let advice = "let a train earn the rest";
+    let mut seen = Vec::new();
+    for medals in 1..30 {
+        let state = ChromeState {
+            medals: vec!["Gold".to_string(); medals],
+            costs: true,
+            cash: Some("$1K".to_string()),
+            paused: true,
+            ..ChromeState::default()
+        };
+        if chrome.briefing_spare(&state) < 0 {
+            break;
+        }
+        let words = chrome.briefing_text(&state);
+        assert!(words.contains("You have $1K."), "{words}");
+        assert!(words.contains("The clock is paused."), "{words}");
+        seen.push((words.contains(advice), words.contains("station")));
+    }
+    seen.dedup();
+    assert_eq!(seen, [(true, true), (false, true), (false, false)]);
+}
+
 /// The selected tool's pane: its own controls, on the felt of the strip,
 /// and another tool's are gone. It takes the pointer for itself.
 #[test]

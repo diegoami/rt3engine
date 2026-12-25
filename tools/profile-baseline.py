@@ -14,6 +14,14 @@ this engine's own; nothing here is a claim about the original game.
 The installation is --root, else RT3_HOME; it is read only. `--check` exits 1 on
 any difference and names it. A case that needs a private save is listed as
 `not-run` with what it needs: it is never a pass, and `complete` is then false.
+
+A change of rules that new games get moves their entries. That the games kept
+before play on as they were is shown with the program of before the change:
+
+    git show origin/main:docs/evidence/profile-baseline-105-v1.json > old.json
+    python3 tools/profile-baseline.py --begun-by <old rt3ctl> --check old.json
+
+Every game is then begun by the old program and goes on in this one.
 """
 import argparse
 import concurrent.futures
@@ -81,13 +89,15 @@ class Program:
     """The `rt3ctl` under test, always given the installation by RT3_HOME and
     never told a profile: the unqualified run is what the baseline freezes."""
 
-    def __init__(self, path, root):
+    def __init__(self, path, root, begun_by=None):
         self.path, self.root = str(path), str(root)
+        self.begun_by = str(begun_by or path)
 
     def run(self, *args, root=None):
         env = {k: v for k, v in os.environ.items() if not k.startswith("RT3_")}
         env["RT3_HOME"] = str(root or self.root)
-        return subprocess.run([self.path, *map(str, args)], env=env, capture_output=True, text=True)
+        path = self.begun_by if args[:3] == ("sim", "session", "init") else self.path
+        return subprocess.run([path, *map(str, args)], env=env, capture_output=True, text=True)
 
     def text(self, *args):
         done = self.run(*args)
@@ -267,6 +277,8 @@ def differences(held, fresh, at=""):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--rt3ctl", default=str(REPO / "target/release/rt3ctl"), help="the program to run")
+    ap.add_argument("--begun-by", metavar="RT3CTL",
+                    help="an older program that begins each game, which --rt3ctl then plays on")
     ap.add_argument("--root", default=os.environ.get("RT3_HOME") or None, help="the vanilla installation")
     ap.add_argument("--out", help="write the report here")
     ap.add_argument("--check", metavar="REPORT", help="compare with this report")
@@ -275,7 +287,7 @@ def main(argv=None):
         print("RT3_HOME unset; the 1.05 baseline is not checked (skipped, no pass)")
         return 0
     try:
-        report = measure(Program(args.rt3ctl, args.root))
+        report = measure(Program(args.rt3ctl, args.root, args.begun_by))
     except (Failed, OSError) as error:
         print(f"baseline failed: {error}", file=sys.stderr)
         return 2
@@ -288,7 +300,8 @@ def main(argv=None):
             print(f"baseline drift: {line}", file=sys.stderr)
         if found:
             return 1
-        print(f"the 1.05 baseline holds; {len(report['save_backed'])} save-backed cases were NOT run")
+        whose = f" for games begun by {args.begun_by}" if args.begun_by else ""
+        print(f"the 1.05 baseline holds{whose}; {len(report['save_backed'])} save-backed cases were NOT run")
     elif not args.out:
         print(json.dumps(report, indent=1, sort_keys=True, ensure_ascii=False))
     return 0

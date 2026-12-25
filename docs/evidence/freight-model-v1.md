@@ -152,7 +152,7 @@ opening they do not.
   #397 ([scenario-effects-v1.md](scenario-effects-v1.md)).
 - **The economic state** stays what the map says in older games and in sandboxes. In new games with costs it
   changes in play, as in the original (#397).
-- **Not modelled:** towns that grow, shrink or lose buildings after the opening. The ten months
+- **After the opening** towns gain and lose buildings in new games since #494 ([town-change-v1.md](town-change-v1.md#what-the-engine-has-of-it)); a town's size stays. The ten months
   of demand for a building put up during the game are as read, not checked.
 - **The start year** is the map record's third year word, as elsewhere in the
   engine.

@@ -1,6 +1,6 @@
 # How towns gain and lose buildings in the original (v1)
 
-2026-12-24 · [#494](https://github.com/diegoami/rt3engine/issues/494), step 1. Nothing in the engine was changed. 1.05 alone.
+2026-12-24 · [#494](https://github.com/diegoami/rt3engine/issues/494), in two steps: what the original does, and since 2026-12-25 [what the engine has of it](#what-the-engine-has-of-it). 1.05 alone.
 
 **Claim levels.** *Static*: read in the original program (`RT3.exe` `accb099b…`), by address, image base `0x00400000`. *Observed*: found in saves
 that the original wrote as it ran. Every statement below is static unless it says otherwise.
@@ -14,7 +14,8 @@ that the original wrote as it ran. Every statement below is static unless it say
 - **What a town wants grows by itself:** the scenario has a rate for each decade, 1.5 % a year in most maps and up to 6 %, and as a year ends a town's own size
   changes by up to 7 % with what its industry earned and what trains brought and took.
 - **Which industry goes** hangs on its last three years: one that loses money is the likelier to go. What a company owns never goes.
-- Six month's beginnings of the original were held against this. **Every building that came or went was allowed by the rules, and their number fits.** One declared rule was refuted, and the
+- **Eleven long runs of the original refuted nothing**, of the reading or of the engine: 101 buildings that came and 31 that went, in 112 month's beginnings. They would show a rate half or twice as large over all classes, and not a smaller fault.
+- Six month's beginnings were held against it first. **Every building that came or went was allowed by the rules, and their number fits.** One declared rule was refuted, and the
   reading was wrong there: the three years before a game opens raise the want too.
 
 ## Declared before the saves were compared
@@ -54,6 +55,75 @@ before it opens (`0x00437b20`), and its years end there too. **That was seen aft
 
 **What this is worth.** Ten buildings are few. The checks of **came** and **went** could have failed on each of them, and would have for a building of another town's list, a
 style that is not the town's, or one a company owns. **gone** and **new** are weak: they would have passed for rates half or twice as large. How often each class comes is not tested at all.
+
+## Declared before the long runs were read
+
+2026-12-25. Track C runs the original for longer, left alone: seven years from `RT3_CONTROL_SAVE_105`, five at speed 3 and two at speed 1, with a save at each of 12 month's
+beginnings, and if time allows a 13th, two years from `RT3_TRACK_SAVE`, and one long run. Known when this was written: that these runs were under way, how many and from which
+save. Not known: anything of what they hold. Track C declared figures of its own (`fe52778` on its branch); they were not read either.
+
+What comes and goes is found by comparing each save with the one before it. A building that comes and goes within a month is not seen.
+
+**The reading, held against the original**
+
+| Rule | Says | Refuted by |
+| --- | --- | --- |
+| **came**, **went**, **record** | as above, with the year of the save | one building |
+| **clear** | in the runs with track, the middle of no building that came is within a terrain cell (92 units) of a point of the track | one that is |
+| **gone, by class** | the number that went, over all runs of the quiet save together, for each of industry, municipal and houses, lies in the middle 99 % of a Poisson number whose mean is the sum of what the rules give for each month from the save before it | one class outside |
+| **new, by class** | the same for the number that came, above alone: not over the 99.5 % point | one class over |
+| **size** | no town's size changes but as a year begins. Then no town or region without an industry has shrunk, and none has changed by more than the limits: +7 % and −4.9 % for a town, +5 % and −3.5 % for a region | one that did |
+| **density** | the scenario's density changes as a year begins and at no other time, and then to itself × (1 + the rate of the decade since the first year), within 1 part in 100,000 | one save |
+
+**The engine, held against the original**
+
+The engine's step starts from the buildings, the towns' sizes and the density of the quiet runs' own `start` save and runs as many months, with 400 seeds. For each of the three classes, and for
+those that come and those that go, the original's number over all of its quiet runs is held against the engine's: 10,000 times as many seeds as there are runs are drawn and added up.
+**The engine is refuted in a class and direction if the original's number is outside the middle 99 % of those sums.** Six comparisons at 99 % each: with an engine that is right, one or more fails by
+chance in some 6 % of cases. A failure is not explained away by that. It is looked into, and if a rate is wrong the rate is changed, not this rule.
+
+The runs at speed 1 are added to the others. If the two of them together lie outside what the engine gives for two runs, by the same rule, that is said on its own.
+
+**A limit, said on 2026-12-25 before any figure of the long runs was seen.** The engine's games keep the economic state of the start save through all their months. The original's may move as February and
+August end, and a step moves what a town wants by 5 %. The means of **gone** and **new** take the state from each save.
+
+**What these can tell.** The rules give some 28 that go and at most 85 that come in seven runs of a year. Over all classes a rate that is half or double of the true one would be seen. For municipal buildings
+that go, some 2 or 3, it would not.
+
+## What came of the long runs
+
+2026-12-25. Track C played them and ran `town_change_against_saves` at `0cece03`, unchanged, on all eleven. The whole output, with the SHA-256 of every save, is `town-change-long-runs-105-v1.txt`, and Track C's own count is
+`town-change-observed-v1.md` ([#513](https://github.com/diegoami/rt3engine/pull/513)). Neither the rules nor the engine's step were touched between the declaration and the figures.
+
+**The reading.** Seven quiet years, two months after a year's turn, and two runs of 13 months with a railway:
+
+| Rule | Tried | Refuted |
+| --- | ---: | ---: |
+| **came**, **record**, **clear** | 101 buildings | 0 |
+| **went** | 31 | 0 |
+| **size** | 7,616: 68 towns and regions at 112 month's beginnings | 0 |
+| **density** | 112 | 0 |
+
+**The numbers of the seven quiet years,** by class. The rules' chance is that of as few or as many as the original had, whichever is the smaller:
+
+| | The original | The rules | Chance | The engine, middle 99 % |
+| --- | ---: | ---: | ---: | --- |
+| Industry went | 6 | 5.98 | 0.55 | 6.3, 1 to 14 |
+| Industry came | 18 | at most 25.52 | 0.08 | 26.8, 15 to 41 |
+| Municipal went | 3 | 2.61 | 0.48 | 2.9, 0 to 9 |
+| Municipal came | 13 | at most 16.47 | 0.24 | 16.3, 7 to 27 |
+| Houses went | 17 | 20.10 | 0.29 | 20.2, 9 to 33 |
+| Houses came | 44 | at most 42.27 | 0.42 | 43.4, 27 to 61 |
+
+- **The engine is not refuted in any of the six,** nor in the two years at speed 1 alone. There one house went, where the engine has 5.8 and 1 to 13: at the very edge, and inside.
+- **Industry is the one to watch.** Fewer came than the engine puts up, by a third, and that is inside the rule. The rules count what is to come, and a place is not always found for it. If the original finds none more often than the engine does, as
+  by the table at `0x0062b300`, it would look like this. These runs do not tell it from chance.
+- The runs with a railway had 7 industries, 2 municipal buildings and 12 houses come where the rules give at most 8.66, 4.68 and 12.91, and 0, 0 and 5 go where they give 1.86, 1.04 and 7.01. They were not held against the engine.
+
+**The density as a year begins** went from 0.938332 to 0.951468, × 1.014, in all nine runs that saw it. So the growth in a game is observed now, once, for the first decade. `--density` on single saves still names the rule as it was
+declared in step 1, without the three years before a game opens, and refutes it again, as it must: with them it gives 0.9 × 1.014⁴ = 0.951468, which is what the saves hold.
+
+**The sizes of towns** change as the year begins and at no other time, within the limits read. By which rule each changes was not tried.
 
 ## The month (static)
 
@@ -151,13 +221,63 @@ So a town grows for doing better than the others, not for doing well: where all 
 
 ## What the engine has of it
 
-The engine draws the opening by the same numbers and draws ([freight-model-v1.md](freight-model-v1.md#where-the-buildings-come-from)), and `Freight::build` puts up a building in a running game. It has no way to take one down, no step in the month,
-no growth of the density, and no year's change of a town's size. It opens a game with the map's density where the original has three years more.
+**The month's step and the growth of the density**, in every new game whose map has freight, a sandbox too; *Go West!* has none. It is a boot input, `boot.towns: 1`
+(`crates/engine/src/freight/change.rs`, `crates/engine/src/session/towns.rs`). A game without the field keeps the buildings of its opening, and its digests.
+
+**A building that goes is marked, and its place in the list stays,** because orders name an industry by its number. Nothing counts it any more, and each of these has a test that fails if it does:
+
+| What passes it over | Test in `crates/engine/tests/towns.rs` |
+| --- | --- |
+| its work, and what it asks for | `a_mine_that_went_makes_nothing_and_asks_for_nothing` |
+| ports, and what a cell makes and takes | `a_port_that_went_lands_nothing` |
+| passengers, mail and troops, from it and to it; the post office of a station | `nobody_sets_out_from_a_house_that_went_nor_to_one`, `a_post_office_that_went_keeps_no_mail` |
+| the loads about a place, by which rivals choose towns | `what_went_is_no_load_for_a_station_and_no_reason_to_choose_a_town` |
+| the list of industries, buying one, the ground of a new one | `an_industry_that_went_is_not_for_sale_nor_in_the_way_and_an_owned_one_stays` |
+| the ground of what an event puts up | `an_event_builds_where_a_building_went` |
+| the factories that upgraded themselves | `an_upgraded_factory_that_went_is_no_upgrade` |
+| the town's own counts, and the ground of its newcomers | `a_town_goes_a_ninth_of_the_way_to_what_it_wants_in_a_year`, `nothing_new_stands_on_a_line_or_within_a_cell_of_it` |
+
+That they fail was tried: each line that passes a gone building over was taken out in turn, and the test named beside it failed. Objectives and events count industries a company *owns*, and those do not go.
+
+**Chosen here, or other than in the original:**
+
+- **The sizes of towns do not change with the years.** What that needs is said on [#494](https://github.com/diegoami/rt3engine/issues/494).
+- The draws are the engine's own, from the game's seed and apart from the opening's.
+- A newcomer stands at least half a terrain cell from any other building, as at the opening, in place of the original's grounds. As at the opening and as after an event, no new track is refused for it; only what a company built is in the way.
+- It stands clear of track, stations and service buildings of every company by its own ground and one cell (92 units). Tunnels are no hindrance. What the table at `0x0062b300` refuses is not known and not refused.
+- The original starts its random numbers anew before the eighth look of a building. That is not copied.
+- The first of a type is not told in the news.
+- Who is on the way to a building that went goes on to its cell.
+- The order is that of the original: the month's charges, the events of its beginning, then the towns.
+
+**What a game is like with it,** without a player, seed 7: buildings that stand, industries and others, and the density.
+
+| Map | At the start | After 5 years | 10 | 15 |
+| --- | --- | --- | --- | --- |
+| *Germantown* | 418 + 626, 1.093 | 476 + 695, 1.267 | 531 + 796, 1.461 | 602 + 903, 1.653 |
+| *Ireland* | 155 + 519, 1.046 | 165 + 550, 1.126 | 182 + 586, 1.214 | 200 + 643, 1.307 |
+| *Britain* | 130 + 404, 1.046 | 149 + 438, 1.126 | 161 + 467, 1.214 | 174 + 503, 1.307 |
+| *East Coast, USA* | 70 + 326, 1.046 | 72 + 355, 1.126 | 77 + 380, 1.214 | 81 + 413, 1.307 |
+
+**Other companies grow faster.** They choose towns by the loads about them, and more stands there. The trains of each after twelve years in which the player does nothing:
+
+| Map | Seed | Before | Now |
+| --- | --- | --- | --- |
+| *Germantown* | 7 | 11, 15, 6, 17 | 13, 55, 14, 34 |
+| | 8 | 11, 9, 10, 44 | 37, 27, 51, 75 |
+| | 9 | 3, 14, 14, 46 | 4, 48, 75, 45 |
+| | 10 | 23, 9, 12, 40 | 44, 15, 27, 49 |
+| *Britain* | 7 to 10 | 24, 26; 21, 32; 17, 23; 26, 31 | 26, 27; 35, 33; 33, 34; 36, 40 |
+| *East Coast, USA* | 7 to 10 | 21, 22, 20 and 31 in all | 31, 32, 19 and 34 in all |
+
+**Speed.** Fourteen idle years of *Germantown* in a sandbox take as long as before (5.0 s and 5.0 s, three tries each). With the other companies they take a third longer, for their longer railways. Of the long games
+that the scripted player makes of *Germantown*, those begun now open in 12 to 13.5 s for 926 to 1,025 orders, those begun before in 13 to 15 s for 1,119 to 1,216: 12 to 13 ms an order in both. Those kept from before
+have their digests and take what they took.
 
 ## Not known
 
-- **How often each class comes and goes over a year.** Six month's beginnings do not say. It needs longer runs of the original.
-- Whether a year's end does as read: the density in a game, and the towns' sizes. The same runs would show it.
+- Other maps, other years and later decades: all runs are of *British Isles* in 1829.
+- Whether each town's size changes by the rule as read. The saves of the long runs could be held against it.
 - What the table at `0x0062b300` refuses, and how often no place is found.
 - Two settings of the program beside the scenario (`[0x006cec74] + 0x168`, which makes a month close all of what is lacking, and `+0x90`, which stops the step). Neither was named.
 - A game over a network takes the step otherwise (`0x00434050`); that was left out.
@@ -166,7 +286,7 @@ no growth of the density, and no year's change of a town's size. It opens a game
 
 ```sh
 . .cache/env.sh
-cargo run --release -p engine --example town_change_against_saves -- "$RT3_HOME" "$RT3_BASELINE_RUNS"/{a,b,c}/vanilla-105/saves \
+cargo run --release -p engine --example town_change_against_saves -- "$RT3_HOME" --engine "$RT3_BASELINE_RUNS"/{a,b,c}/vanilla-105/saves \
     --density "$RT3_CONTROL_SAVE_105" ".cache/saves/Central west Pacific 1.gmc"      # reads saves alone; the density is refuted
 sh tools/ghidra/headless.sh Decomp.java 0x004235c0 0x00422be0 0x00422ee0 0x00422320 0x0040a160
 ```

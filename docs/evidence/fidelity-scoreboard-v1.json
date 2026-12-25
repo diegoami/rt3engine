@@ -61,7 +61,7 @@
   },
   "439": {
    "state": "open",
-   "disposition": "the clock, the order at a month's turn and one bounded draw: rows freight-turns, update-order, random-draws, calendar, town-change"
+   "disposition": "the clock, the order at a month's turn and one bounded draw: rows freight-turns, update-order, random-draws, calendar"
   },
   "440": {
    "state": "open",
@@ -86,6 +86,10 @@
   "445": {
    "state": "open",
    "disposition": "rows event-conditions, event-effects, medals, connections, progress-import, checkpoint-resume"
+  },
+  "494": {
+   "state": "open",
+   "disposition": "the towns' month is built and held against long runs; a town's size by the year is not: row town-change"
   }
  },
  "outside": {
@@ -414,27 +418,32 @@
    "id": "town-change",
    "area": "industries",
    "mechanic": "Buildings that come and go after the opening: towns that grow and shrink",
-   "implementation": "missing",
-   "entry_points": [],
-   "gap": "the buildings of the opening stay as they are; the original goes through every town once as a month begins, which the engine does not",
-   "evidence": "static",
+   "implementation": "partial",
+   "entry_points": [
+    "crates/engine/src/freight/change.rs::change_towns",
+    "crates/engine/src/session/towns.rs::with_towns_of"
+   ],
+   "gap": "buildings come and go and the density grows; a town's size does not change with the years",
+   "evidence": "observed",
    "refs": [
-    "docs/evidence/freight-model-v1.md#declared",
-    "docs/evidence/industry-ownership-v1.md#not-here-yet",
-    "docs/evidence/original-baseline-v1.md#unstable",
-    "docs/evidence/clock-and-order-v1.md#one-bounded-draw-on-both-sides"
+    "docs/evidence/town-change-v1.md#what-came-of-the-long-runs",
+    "docs/evidence/town-change-v1.md#what-the-engine-has-of-it",
+    "docs/evidence/original-baseline-v1.md#unstable"
    ],
    "build": "vanilla-105",
-   "fixture": null,
+   "fixture": [
+    "control-start-105",
+    "track-save"
+   ],
    "comparison": null,
    "result": "unmeasured",
    "first_mismatch": null,
    "shows": "first-month",
    "issues": [
     141,
-    439
+    494
    ],
-   "next_test": "how often each kind comes and goes over a year of the original, several times"
+   "next_test": "the size of each town before and after a year's end, by the rule as read"
   },
   {
    "id": "industry-ownership",
