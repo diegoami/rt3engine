@@ -20,6 +20,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use rt3_kit::catalogue::{self, Catalogue, Family};
 use rt3_kit::companies::speed_to_date;
 use rt3_kit::events::kind::TrainClass;
+use rt3_kit::profile::Rules;
 use rt3_kit::typed::Locomotive;
 
 use crate::effects::{Concerns, Standing};
@@ -176,12 +177,13 @@ impl Opening {
 
     /// [`Opening::read_as`] with the typed data of a catalogue that was read.
     pub fn read_with(
+        rules: Rules,
         map: &Path,
         catalogue: &Catalogue,
         seed: u64,
         express: bool,
     ) -> Result<Opening, WorldError> {
-        let loaded = freight::load_with(map, catalogue)?;
+        let loaded = freight::load_with(rules, map, catalogue)?;
         Opening::of(map, loaded, &catalogue.locomotives, seed, express)
     }
 

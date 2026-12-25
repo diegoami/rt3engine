@@ -472,6 +472,11 @@ fn order(bytes: &[u8], collection: &EventCollection) -> Option<Vec<usize>> {
 /// is missing or any byte of it does not fit the layout.
 pub fn read_scenario(bytes: &[u8]) -> Option<Scenario> {
     crate::formats::meaning(bytes)?;
+    read_any(bytes)
+}
+
+/// The same of any version, for whoever asks what a file has.
+pub(crate) fn read_any(bytes: &[u8]) -> Option<Scenario> {
     let collection = super::read(bytes)?;
     let mut r = Reader {
         bytes,

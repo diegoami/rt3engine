@@ -11,6 +11,10 @@ use std::collections::BTreeSet;
 use std::fmt;
 
 use crate::catalogue::Catalogue;
+use crate::events::kind::{Action, Measure};
+use crate::events::scenario::{
+    Comparison, Display, Join, Mode, Operation, Scenario, Target, Tested, Trigger,
+};
 use crate::profile::Rules;
 use crate::save::SaveGame;
 use crate::trade::TRADE_SLOTS;
@@ -18,7 +22,7 @@ use crate::trade::TRADE_SLOTS;
 /// What 1.05 writes, and what every map of version 1.05 is.
 pub const V9701: u32 = 9701;
 /// What 1.05 writes in place of 9701 where a train has one of eight
-/// locomotives. No such file is at hand.
+/// locomotives. One function writes both, and lays them out alike.
 pub const V9801: u32 = 9801;
 /// What the community patch writes, always.
 pub const V9901: u32 = 9901;
@@ -64,24 +68,102 @@ pub fn reading(rules: Rules, file: File, version: u32) -> Reading {
     match (version, file, rules) {
         (V9701, _, _) => Reading::World,
         (V9901, _, Rules::V105) => Reading::Refused(Why::OriginalRefuses),
-        (V9901, File::Save, Rules::Community106) => Reading::Inventory,
+        // Of a map without anything that is new in 1.06 ([`new_in_1_06`]).
+        (V9901, File::Map, Rules::Community106) => Reading::World,
+        (V9901 | V9801, File::Save, _) => Reading::Inventory,
         // The three oldest maps the game came with.
         (9609 | 9610, File::Map, _) => Reading::Inventory,
-        (V9901 | V9801 | 9609 | 9610, _, _) => Reading::Refused(Why::Unchecked),
+        (V9801 | 9609 | 9610, _, _) => Reading::Refused(Why::Unchecked),
         _ => Reading::Refused(Why::Unknown),
     }
 }
 
 /// Every reader of a file's *meaning* asks this first: `None` for a version
-/// whose sections may parse and whose numbers may say something else. The
-/// community patch counts its events' effects in another way, and gives words
-/// of the scenario a use that 1.05 has not. What only lists sections and names
-/// does not ask.
+/// whose sections may parse and whose numbers may say something else. A file of the
+/// community patch says the same as one of 1.05 where it has nothing that is
+/// [new in 1.06](new_in_1_06). What only lists sections and names does not ask.
 ///
 /// Older versions pass, as they always have; their callers look at them.
 pub(crate) fn meaning(bytes: &[u8]) -> Option<()> {
-    let version = crate::map::GmpMap::peek_version(bytes)?;
-    (!matches!(version, V9801 | V9901)).then_some(())
+    match crate::map::GmpMap::peek_version(bytes)? {
+        V9801 => None,
+        V9901 => new_in_1_06(bytes).is_none().then_some(()),
+        _ => Some(()),
+    }
+}
+
+/// Where the scenario object has the lock of the economy, and beside it what 1.06 has of
+/// weather and speed (`0x00434af0`, `0x00435603`). 1.05 has no use for the four bytes, and
+/// 1.06 clears them of an older file.
+const LOCKS_AT: usize = 0x39;
+/// The kinds of effect that put a locomotive on sale or change its price: 1.06 numbers them
+/// anew (`0x00442a40` to `0x00442ac2`), over kinds that are something else in 1.05.
+const OF_LOCOMOTIVES: std::ops::RangeInclusive<i32> = 0xf1..=0x1f6;
+
+/// What of a file of version 9901 has a meaning that 1.05 does not give it, by
+/// `docs/evidence/rules-106-v1.md`, *Driven by data*: the first such thing found. A file
+/// without any was compared with its 9701 twin, and says the same in every field that is
+/// read here. No file that has one is at hand, so none is played.
+pub fn new_in_1_06(bytes: &[u8]) -> Option<&'static str> {
+    let locks = crate::map::SCENARIO_FRAME_AT + LOCKS_AT;
+    match bytes.get(locks..locks + 4) {
+        Some([0, 0, 0, 0]) => {}
+        Some(_) => return Some("a locked economy, a weather or a speed of its own"),
+        None => return Some("a scenario that cannot be read"),
+    }
+    let Some(trade) = crate::trade::read_any(bytes) else {
+        return Some("a trade that cannot be read");
+    };
+    let mut recipes = trade.trades.iter().flat_map(|one| &one.rules);
+    if recipes.any(|one| one.upgraded_only || one.before_upgrade_only || one.hidden) {
+        return Some("a recipe for before or after an upgrade");
+    }
+    match crate::events::scenario::read_any(bytes) {
+        Some(scenario) => new_in_events(&scenario),
+        None => Some("events that cannot be read"),
+    }
+}
+
+fn new_in_events(scenario: &Scenario) -> Option<&'static str> {
+    for event in &scenario.events {
+        let lists = event.effects.iter();
+        let strange = matches!(event.trigger, Trigger::Unknown(_))
+            || matches!(event.display, Display::Unknown(_))
+            || matches!(event.mode, Mode::Unknown(_))
+            || [event.companies, event.players]
+                .iter()
+                .any(|one| matches!(one, Tested::Unknown(_)))
+            || lists
+                .clone()
+                .any(|list| matches!(list.target, Target::Unknown(_)))
+            || (event.conditions.iter()).any(|one| matches!(one.join, Join::Unknown(_)));
+        if strange {
+            return Some("an event of a kind that 1.05 has not");
+        }
+        for one in &event.conditions {
+            if one.kind == 0 || matches!(one.measure, Measure::Unknown(_)) {
+                return Some("an event with a condition of 1.06");
+            }
+            if matches!(one.comparison, Comparison::Unknown(_)) {
+                return Some("an event with a comparison of 1.06");
+            }
+        }
+        for one in lists.flat_map(|list| &list.effects) {
+            if OF_LOCOMOTIVES.contains(&one.kind) {
+                return Some("an event about a locomotive, which 1.06 numbers anew");
+            }
+            if matches!(one.action, Action::Unknown(_)) {
+                return Some("an event with an effect of 1.06");
+            }
+            if matches!(one.operation, Operation::Unknown(_)) {
+                return Some("an event that reckons as 1.05 cannot");
+            }
+            if one.action == Action::CompanyTrackPiecesBuildable && one.value < 0 {
+                return Some("an event that takes track away from what may be laid");
+            }
+        }
+    }
+    None
 }
 
 /// Something a save names that a catalogue has not.
@@ -197,15 +279,15 @@ mod tests {
         for (rules, version, map, save) in [
             (OLD, 9701, World, World),
             (NEW, 9701, World, World),
-            (OLD, 9801, Refused(Why::Unchecked), Refused(Why::Unchecked)),
-            (NEW, 9801, Refused(Why::Unchecked), Refused(Why::Unchecked)),
+            (OLD, 9801, Refused(Why::Unchecked), Inventory),
+            (NEW, 9801, Refused(Why::Unchecked), Inventory),
             (
                 OLD,
                 9901,
                 Refused(Why::OriginalRefuses),
                 Refused(Why::OriginalRefuses),
             ),
-            (NEW, 9901, Refused(Why::Unchecked), Inventory),
+            (NEW, 9901, World, Inventory),
             (OLD, 9610, Inventory, Refused(Why::Unchecked)),
             (NEW, 9902, Refused(Why::Unknown), Refused(Why::Unknown)),
             (OLD, 0, Refused(Why::Unknown), Refused(Why::Unknown)),
@@ -213,6 +295,79 @@ mod tests {
             let found = [File::Map, File::Save].map(|file| reading(rules, file, version));
             assert_eq!(found, [map, save], "{} {version}", rules.id());
         }
+    }
+
+    /// Each thing of an event that 1.06 alone gives a meaning to, one at a time.
+    #[test]
+    fn an_event_of_1_06_is_told_from_one_that_1_05_could_have() {
+        use crate::events::scenario::*;
+        let list = |effects| EffectList {
+            target: Target::Game,
+            territory: 0,
+            once_per_object: false,
+            effects,
+        };
+        let told = |condition: &dyn Fn(&mut Condition), effect: &dyn Fn(&mut Effect)| {
+            let mut one = Condition {
+                kind: 46,
+                measure: Measure::Always,
+                comparison: Comparison::Equal,
+                operand: Operand::Value(0),
+                join: Join::And,
+                places: [0; 2],
+                cargo: None,
+            };
+            condition(&mut one);
+            let mut does = Effect {
+                kind: 2,
+                action: Action::CompanyCash,
+                value: 5,
+                operation: Operation::Add,
+                lasts: None,
+                site: None,
+                name: None,
+            };
+            effect(&mut does);
+            let event = ScenarioEvent {
+                id: 1,
+                name: Vec::new(),
+                text: Vec::new(),
+                headline: Vec::new(),
+                answers: Default::default(),
+                display: Display::Newspaper,
+                trigger: Trigger::MonthEnd,
+                mode: Mode::Both,
+                once: true,
+                companies: Tested::All,
+                players: Tested::All,
+                territory: Territory::None,
+                conditions: vec![one],
+                // The last of its four lists counts as the first does.
+                effects: [list(vec![]), list(vec![]), list(vec![]), list(vec![does])],
+            };
+            new_in_events(&Scenario {
+                events: vec![event],
+                end_offset: 0,
+            })
+        };
+        let (keep, stay) = (|_: &mut Condition| {}, |_: &mut Effect| {});
+        assert_eq!(told(&keep, &stay), None);
+        assert_eq!(told(&keep, &|one| one.kind = 0xf0), None);
+        assert_eq!(told(&keep, &|one| one.kind = 0x1f7), None);
+        for kind in [0xf1, 0xfb, 0x160, 0x1c9, 0x1f6] {
+            assert!(told(&keep, &|one| one.kind = kind).is_some(), "{kind}");
+        }
+        assert!(told(&keep, &|one| one.operation = Operation::Unknown(3)).is_some());
+        assert!(told(&keep, &|one| one.action = Action::Unknown(900)).is_some());
+        let pieces = |value| {
+            move |one: &mut Effect| {
+                (one.action, one.value) = (Action::CompanyTrackPiecesBuildable, value);
+            }
+        };
+        assert!(told(&keep, &pieces(-1)).is_some() && told(&keep, &pieces(1)).is_none());
+        assert!(told(&|one| one.kind = 0, &stay).is_some());
+        assert!(told(&|one| one.comparison = Comparison::Unknown(9), &stay).is_some());
+        assert!(told(&|one| one.measure = Measure::Unknown(900), &stay).is_some());
     }
 
     #[test]

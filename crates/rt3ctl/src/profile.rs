@@ -315,11 +315,17 @@ impl Source {
         ))
     }
 
+    /// The rules whose maps are played: 1.05's where no profile was named.
+    pub fn rules(&self) -> Rules {
+        let checked = self.checked.as_ref();
+        checked.map_or(Rules::V105, |known| known.installation.profile().rules())
+    }
+
     pub fn world(&self, map: &Path) -> Result<World, WorldError> {
         match self.catalogue() {
             None => world::load(map, &self.root),
             Some(catalogue) => {
-                let mut world = world::load_map(map)?;
+                let mut world = world::load_map_by(self.rules(), map)?;
                 world.cargo = world::cargo_of(catalogue);
                 Ok(world)
             }
@@ -336,7 +342,7 @@ impl Source {
     pub fn freight(&self, map: &Path) -> Result<Loaded, WorldError> {
         match self.catalogue() {
             None => engine::freight::load(map, &self.root),
-            Some(catalogue) => engine::freight::load_with(map, catalogue),
+            Some(catalogue) => engine::freight::load_with(self.rules(), map, catalogue),
         }
     }
 

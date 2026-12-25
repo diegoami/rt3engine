@@ -27,7 +27,9 @@ The installation resolved the same after each of these runs.
 - **What our reader says today** (`rt3ctl save inspect`, at `e8f72f8`): the 9701 save is listed, with 2
   stations, 1 train, 3 cars (`PlanetL`, `PlanetT`, `BoxA`), 33 pieces of track in 4 lines and
   the route Bath, Gloucester. The 9901 save is refused for its stations, the 9801 one as not
-  a 9701 save, the map (`map markers`) for its version. These are the refusals #454 is to lift.
+  a 9701 save, the map (`map markers`) for its version. These were the refusals #454 was to lift: since
+  2026-12-25 all three saves are listed, and the map is played by a run of 1.06
+  ([save-formats-v1.md](save-formats-v1.md)).
 
 ## The pair
 

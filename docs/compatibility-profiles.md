@@ -251,9 +251,10 @@ yet.
 | The file's version | `vanilla-105` | Both community profiles |
 | --- | --- | --- |
 | 9701, map or save | a world | a world |
-| 9801, map or save | refused, none checked | refused, none checked |
-| 9901, save | refused, as the original does | **listed only**, and only without a railway |
-| 9901, map | refused, as the original does | refused, none checked |
+| 9801, save | **listed only** | **listed only** |
+| 9801, map | refused, none known | refused, none known |
+| 9901, save | makes no world, as in the original; listed | **listed only** |
+| 9901, map | refused, as the original does | a world, **if it has nothing that is new in 1.06**; else refused, by name |
 | 9609 and 9610, map | listed only, as before | listed only, as before |
 
 - **The version is the file's, never the profile's.** A 9701 save is not known
@@ -261,7 +262,7 @@ yet.
   patch. `formats::unknown_to` tells what a save names that a catalogue has
   not; an empty answer proves nothing.
 - **No profile chooses a reader.** `save inspect` and `save diff` name a
-  file and list both versions. Whatever makes a world takes 9701 alone.
+  file and list all three versions. Whatever makes a world of a save takes 9701 alone.
 - **Nothing is converted or written back.**
 
 ## The catalogue
@@ -349,8 +350,8 @@ there.
 | Recognised on the owner's root | real root | real root | real root | #452 |
 | Catalogue counts; a chain made and carried; what is not there | baseline, real root | real root | real root | #453 |
 | Broken and reordered data | synthetic | synthetic | synthetic | #453 |
-| Map read | baseline | real root | real root | #454 |
-| Save read | baseline, with the private save | a start, listed; **no populated save** | a start, listed; **no populated save** | #454 |
+| Map read | baseline | real root | real root, and a 9901 map beside its 9701 twin | #454 |
+| Save read | baseline, with the private save; a 9801 save, listed | a start, listed | a start and a railway, listed beside its 9701 twin; **no game from one** | #454 |
 | Orders, month ends, resume, replay | baseline | real root, by the 1.05 rules | real root, by the 1.05 rules | #455, #456 |
 | A legacy checkpoint | baseline | must be refused | must be refused | #456 |
 | Every pair of different profiles, checkpoint against run | synthetic | synthetic | synthetic | #456 |

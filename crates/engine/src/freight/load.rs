@@ -7,6 +7,7 @@ use std::path::Path;
 
 use rt3_kit::catalogue::{self, Catalogue, Family, MOST_CARGOES};
 use rt3_kit::map::GmpMap;
+use rt3_kit::profile::Rules;
 use rt3_kit::recipes::{BuildingClass, Industry, Rule};
 use rt3_kit::terrain::HeightGrid;
 use rt3_kit::trade::{ScenarioTrade, TRADE_SLOTS};
@@ -138,21 +139,22 @@ pub fn load(map: &Path, home: &Path) -> Result<Loaded, WorldError> {
     let cargoes = whole(catalogue::cargoes(home), &data.join("CargoTypes"))?;
     let industries = whole(catalogue::industries(home), &dir)?;
     let buildings = whole(catalogue::buildings(home), &dir)?;
-    read(map, &cargoes, &industries, &buildings)
+    read(Rules::V105, map, &cargoes, &industries, &buildings)
 }
 
-/// [`load`] with the typed data of a catalogue that was read.
-pub fn load_with(map: &Path, catalogue: &Catalogue) -> Result<Loaded, WorldError> {
+/// [`load`] with the typed data of a catalogue that was read, for a run of these rules.
+pub fn load_with(rules: Rules, map: &Path, catalogue: &Catalogue) -> Result<Loaded, WorldError> {
     let Catalogue {
         cargoes,
         industries,
         buildings,
         ..
     } = catalogue;
-    read(map, cargoes, industries, buildings)
+    read(rules, map, cargoes, industries, buildings)
 }
 
 fn read(
+    rules: Rules,
     map: &Path,
     cargo_types: &Family<CargoType>,
     industries: &Family<Industry>,
@@ -172,7 +174,7 @@ fn read(
     let types: Vec<&BuildingType> = types.iter().map(|(_, record)| record).collect();
     let bytes = fs::read(map).map_err(|e| WorldError::new(map, e))?;
     let fail = |what: &str| WorldError::new(map, what);
-    let record = GmpMap::from_bytes(map, &bytes)
+    let record = GmpMap::from_bytes_by(rules, map, &bytes)
         .map_err(|e| fail(&format!("not a supported version-9701 map: {}", e.detail())))?;
     let grid = terrain::read_framed(&bytes).ok_or_else(|| fail("no framed terrain grid"))?;
     let tile_sections = tiles::read(&bytes, &grid).ok_or_else(|| fail("no tile section"))?;
@@ -668,7 +670,8 @@ mod tests {
                 .map(|n| (format!("C{n}.cty"), cargo(n)))
                 .collect();
             let map = Path::new("no such map.gmp");
-            let error = read(map, &cargoes, &Vec::new(), &Vec::new()).expect_err("no map");
+            let error =
+                read(Rules::V105, map, &cargoes, &Vec::new(), &Vec::new()).expect_err("no map");
             error.detail().to_owned()
         };
         assert!(refused(53).contains("53 cargoes, and a map has room for 52"));

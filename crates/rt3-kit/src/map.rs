@@ -23,6 +23,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::formats::{new_in_1_06, V9701, V9901};
+use crate::profile::Rules;
+
 /// Total size of the fixed map record after the version word.
 pub const MAP_RECORD_LEN: usize = 20_268;
 /// Offset of the scenario text inside the map record.
@@ -99,8 +102,15 @@ impl GmpMap {
         (bytes.len() >= 4).then(|| u32::from_le_bytes(bytes[0..4].try_into().unwrap()))
     }
 
-    /// Parses a map image held in memory.
+    /// Parses a map image held in memory, of version 9701.
     pub fn from_bytes(path: &Path, bytes: &[u8]) -> Result<GmpMap, MapError> {
+        Self::from_bytes_by(Rules::V105, path, bytes)
+    }
+
+    /// Parses a map that a run of these rules can play: beside version 9701 one that the
+    /// community patch wrote, for a run of 1.06, if it has nothing that is new there
+    /// ([`crate::formats::new_in_1_06`]).
+    pub fn from_bytes_by(rules: Rules, path: &Path, bytes: &[u8]) -> Result<GmpMap, MapError> {
         let err = |detail: String| MapError {
             path: path.to_path_buf(),
             detail,
@@ -113,7 +123,13 @@ impl GmpMap {
             )));
         }
         let version = u32::from_le_bytes(bytes[0..4].try_into().unwrap());
-        if version != 9701 {
+        if version == V9901 && rules == Rules::Community106 {
+            if let Some(what) = new_in_1_06(bytes) {
+                return Err(err(format!(
+                    "version 9901 with {what}, which is not played yet"
+                )));
+            }
+        } else if version != V9701 {
             return Err(err(format!("unsupported .gmp version {version}")));
         }
         let record = &bytes[4..4 + MAP_RECORD_LEN];

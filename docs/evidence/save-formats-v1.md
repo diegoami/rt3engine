@@ -6,16 +6,15 @@ and what that rests on. The table that applies is in
 profile reads*; `rt3_kit::formats` holds it.
 
 **Claim level: structure, and the fields named here.** The layout is **read
-from both executables** and **checked on two starts** the patched program
-wrote. When this was read, no populated save of version 9901 and no map of 9801 or
-9901 was at hand. Since then the original has written a 9901 save with a railway, a 9801
-save and a 9901 map ([original-railway-files-v1.md](original-railway-files-v1.md)); they are not read here yet.
-**No original game was run for this page.** Nothing here starts a game from a
-9901 file.
+from both executables** and **checked on files the original wrote**: two starts and a played save of
+9901, a map of 9901 beside its 9701 twin, and one save of 9801
+([original-railway-files-v1.md](original-railway-files-v1.md)). **No original game was run for this page.**
+A map of 9901 is played, by a run of 1.06, if it has nothing in it that 1.05 has no meaning for. No game starts from
+a 9801 or 9901 save.
 
 ```sh
 cargo test -p rt3-kit --test formats        # the private saves, where they are
-cargo test -p rt3ctl --test save_formats
+cargo test -p rt3ctl --test save_formats    # RT3_RAILWAY_FILES, else .cache/research/original-railway-files-2026-12-24
 rt3ctl save inspect --path <save> --json
 ```
 
@@ -82,19 +81,44 @@ stand, and the ground levelled under them. The full patch's start has a
 **The patched program loaded the shipped 9701 map** to make both, so a 9701 map
 under 1.06 is observed. A 9701 *save* under 1.06 is read from the code alone.
 
+**A railway in 9901** (2026-12-25): *British Isles* with one line, laid by the same clicks in 1.05 and in the full
+1.06. Of both saves the reader gives the same stations by name, number and track, vehicles, train and route, 33 pieces of
+track with their owner, neighbours and structure, and four track lines; each record has the same width. In both
+the company's books add up: $1,100,000, this year's income and costs, and what stations, track and the train cost, come to its
+cash within a dollar. The two are not one game, so prices and heights differ.
+
+**A map of 9901**: *British Isles* opened in 1.06's editor and saved unchanged, beside the shipped map. **All that a game is made of
+is equal**: terrain, tiles, cells, trees, buildings, towns, companies' books, players, ports, events, money, rivals, railways,
+passengers, locomotives and territories. What differs, and why:
+
+| What differs | |
+| --- | --- |
+| 24 more types on the scenario's list, all no industry | as in the saves |
+| The present date, 1829 where the shipped map has 1830 | the editor had opened it. A game starts by the start year, which is equal |
+| Words in the records of towns, and bytes behind their names | addresses of the program's memory |
+| Three words at the end of the companies' records | not read |
+
+**A game on it is the game on the shipped map**: *British Isles* with costs under the full 1.06, thirteen months with
+rivals and freight, the same state at each month's end.
+
+**A save of 9801**: *Eastern China* from 1.05 with a Class A1. Every section and every field read here reads, the
+train is a `ClassA1L` with its tender, and nothing had to be changed for it. It has no twin, and its train no car.
+
 ## What is read
 
-- **`save inspect` and `save diff`** list saves of 9701 and 9901, by
-  `save::inventory`. Two of different versions are not compared.
-- **A 9901 save with stations, cars, trains, track or track lines is refused**,
-  and the message names the section. The starts have none, so nothing has shown
-  those records.
-- **No world is made of 9901.** `save::from_bytes` takes 9701 alone, as before,
+- **`save inspect` and `save diff`** list saves of 9701, 9801 and 9901, a railway included. Two of different
+  versions are not compared.
+- **No world is made of a 9801 or 9901 save.** `save::from_bytes` takes 9701 alone, as before,
   and with it `sim`, `session`, `boot` and `observe`.
-- **What a 9901 file means is not told.** The readers of trade, money, rivals,
-  shares, standing railways, passengers, locomotives, territories, trees and
-  events had no check of their own. Each now refuses 9801 and 9901. So no
-  effect of a 9901 event is shown under a 1.05 name.
+- **A 9901 map is played by a run of 1.06**, and refused by one of 1.05, as the original does. `map markers`, `map
+  buildings`, `map terrain` and `map list` list it for anybody.
+- **Not if it has something new.** `formats::new_in_1_06` looks for what
+  [rules-106-v1.md](rules-106-v1.md#driven-by-data) names as driven by data, and the run says which it found: a locked economy, a
+  weather or a speed; an event about a locomotive (numbered anew), one that subtracts, multiplies or reckons otherwise, a
+  condition, an effect or a kind 1.05 has not, or one that takes track away; a recipe before or after an upgrade. **No file with any of these is at
+  hand, so none is played.**
+- **What a 9901 file means is told on the same terms.** The readers of trade, money, rivals, shares, standing railways,
+  passengers, locomotives, territories, trees and events each ask first. Of 9801 they tell nothing.
 - **A damaged file:** of another version, or without the name of its map where that belongs, it is
   hardly a save and gets the message it always got, which the 1.05 baseline has frozen: *not a
   supported version-9701 save with all proven sections*. Where the name is there, the same
@@ -136,14 +160,11 @@ catalogue as well. A command that names its profile refuses such a save ([#457](
 | Line | State |
 | --- | --- |
 | Audit of version assumptions | met |
-| 9701, 9801 and 9901 apart, for maps and saves | met for saves of 9701 and 9901; **open** for 9801 and for 9901 maps, for want of a file |
-| A supported map and a populated save per profile | **open** for 1.06: no populated save. 9701 maps read on all three roots |
+| 9701, 9801 and 9901 apart, for maps and saves | met, but for a 9801 **map**, of which there is none |
+| A supported map and a populated save per profile | met for maps, 9701 on all three roots and 9901 on 1.06's; saves of 9901 are **listed, not loaded** |
 | Missing locomotive, invalid cargo number, malformed, truncated, wrong profile | met on the saves at hand, as library checks, and as refused loads where a profile is named (#457) |
 | A directional table, no silent downgrade, no writing back | met |
 
-To close the rest: a 1.06 save with stations, track, a train and cars; a map
-written by 1.06's editor; a 9801 save, from 1.05 with one of the eight
-locomotives. For a session from 9901 saves, `session_cmd.rs`, `boot_cmd.rs`,
-`sim_cmd.rs` and `observe_cmd.rs` would have to ask `formats::reading` with the
-run's rules, and the rules of [#455](https://github.com/diegoami/rt3engine/issues/455)
-would have to say what the scenario's new fields do.
+**Open:** a session from a 9801 or 9901 save. The fields are proven for one railway each, of one line and one train. To
+load one, `session_cmd.rs`, `boot_cmd.rs`, `sim_cmd.rs` and `observe_cmd.rs` would ask `formats::reading` with the run's rules. And
+a file with something new in it, from an edited map of 1.06, to play those.

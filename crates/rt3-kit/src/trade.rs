@@ -98,6 +98,11 @@ pub fn limits_track(bytes: &[u8]) -> Option<bool> {
 /// when any part of it does not have the shape described above.
 pub fn read(bytes: &[u8]) -> Option<ScenarioTrade> {
     crate::formats::meaning(bytes)?;
+    read_any(bytes)
+}
+
+/// The same of any version, for whoever asks what a file has.
+pub(crate) fn read_any(bytes: &[u8]) -> Option<ScenarioTrade> {
     scenario_payload(bytes)?;
     let object = &bytes[SCENARIO_FRAME_AT..];
     let economy = usize::try_from(u32_at(object, ECONOMY_AT)?).ok()?;
