@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Tests of tools/town-change.py on made-up runs. No game file."""
 
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import sys
@@ -45,6 +47,7 @@ class Counting(unittest.TestCase):
 
     def test_a_spread_keeps_every_run(self):
         self.assertEqual(tc.spread([1, 5, 3, 3, 3]), {"runs": [1, 5, 3, 3, 3], "least": 1, "median": 3, "most": 5, "mean": 3.0, "sd": 1.414})
+        self.assertEqual(tc.spread([0, 9, 1, 0, 0])["median"], 0, "the middle run, not the mean")
 
     def test_the_interval_of_one_more_run(self):
         self.assertEqual(tc.interval([1, 5, 3, 3, 3]), [-1.3, 7.3])
@@ -95,6 +98,17 @@ class Reading(unittest.TestCase):
         self.run_of("slow1")
         found = self.read()
         self.assertEqual((found["sample"], found["slow"], found["year"]["came"]["runs"]), ([f"r{at}" for at in range(5)], ["slow1"], [1] * 5))
+
+    def test_the_check_tells_another_artifact_from_the_same(self):
+        given, tc.read.__defaults__ = tc.read.__defaults__, ([sys.executable, str(self.reader)],)
+        self.addCleanup(setattr, tc.read, "__defaults__", given)
+        out = self.tmp / "told.json"
+        runs = str(self.tmp / "runs")
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(tc.main([runs, "--out", str(out)]), 0)
+            self.assertEqual(tc.main([runs, "--check", str(out)]), 0)
+            out.write_text(out.read_text().replace('"months": 1', '"months": 2'))
+            self.assertEqual(tc.main([runs, "--check", str(out)]), 1)
 
     def test_a_run_that_does_not_fit_is_refused(self):
         for wrong in ({"status": 3}, {"sha": "other"}, {"date": "1829-02-02"}, {"unchanged": False}):
