@@ -145,3 +145,12 @@ of 1.06 as `community` 1.
 - **Kept:** games without the member and games with `community` 1, one of each
   as a fixture.
 - **Then** the place for a rule change goes to Track A.
+
+**Done with #528:** rules C and G, as `community` 2.
+
+## Ninth slice: large maps, then rule D
+
+- **First:** [#526](https://github.com/diegoami/rt3engine/issues/526), saves of
+  version 9701 with more than 1,024 building slots; Track C has them.
+- **Then** D of #455 as `community` 3, the one change of a rule in progress.
+- **Then, static only:** how a rival buys industry in 1.05, which E needs.

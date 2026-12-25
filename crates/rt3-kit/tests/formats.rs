@@ -200,17 +200,25 @@ fn a_damaged_save_is_refused() {
         assert_eq!(why(&other), Some(NotListed::Unsupported), "{version}");
     }
     let save = listed(&good).save;
+    // What is missing is the first that is looked for, wherever it lies. A file
+    // without the name of its map is hardly a save, and no section is named.
     let ends = [
-        save.terrain.offset,
-        save.tiles.end_offset,
-        save.buildings.end_offset,
-        save.companies.end_offset,
-        save.players.end_offset,
-        save.cities.end_offset,
+        (0, None),
+        (3, None),
+        (4, None),
+        (974, None),
+        (30_400, None),
+        (save.terrain.offset, Some("terrain")),
+        (save.tiles.end_offset, Some("tiles")),
+        (save.buildings.end_offset, Some("cities")),
+        (save.companies.end_offset, Some("cities")),
+        (save.players.end_offset, Some("cities")),
+        (save.cities.end_offset, Some("cities")),
     ];
-    for end in [0, 3, 4, 974, 30_400].into_iter().chain(ends) {
+    for (end, missing) in ends {
         let cut = &good[..end - usize::from(end > 4)];
-        assert_eq!(why(cut), Some(NotListed::Unsupported), "cut at {end}");
+        let expected = missing.map_or(NotListed::Unsupported, NotListed::Missing);
+        assert_eq!(why(cut), Some(expected), "cut at {end}");
     }
     // The tags before the map's name, and each section's own.
     let name = good.windows(4).position(|w| w == b".gmp").expect("a name");
@@ -219,17 +227,18 @@ fn a_damaged_save_is_refused() {
         .rposition(|b| *b < b' ')
         .expect("its start")
         + 1;
-    for at in [
-        name - 25,
-        name - 21,
-        name,
-        save.buildings.section_offset,
-        save.companies.section_offset,
-        save.events.section_offset,
+    for (at, section) in [
+        (name - 25, None),
+        (name - 21, None),
+        (name, None),
+        (save.buildings.section_offset, Some("buildings")),
+        (save.companies.section_offset, Some("companies")),
+        (save.events.section_offset, Some("events")),
     ] {
         let mut broken = good.clone();
         broken[at] = 0xff;
-        assert_eq!(why(&broken), Some(NotListed::Unsupported), "byte {at}");
+        let expected = section.map_or(NotListed::Unsupported, NotListed::Missing);
+        assert_eq!(why(&broken), Some(expected), "byte {at}");
     }
 }
 

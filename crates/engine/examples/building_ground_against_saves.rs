@@ -5,12 +5,15 @@
 //! ```sh
 //! cargo run --release -p engine --example building_ground_against_saves -- <install-root> <run>...
 //! cargo run --release -p engine --example building_ground_against_saves -- <install-root> --opening <save>...
+//! cargo run --release -p engine --example building_ground_against_saves -- <install-root> --founder <save>...
 //! ```
 //!
 //! A run is a directory with `start.gms`, `month-1.gms` and so on, a month apart: each
 //! building that came is tried on the save before it, and the tries it took are counted from
-//! its heading. With `--opening` all buildings that stand in a save are tried on each other. It reads files alone and starts no game, and
-//! stops on a save that is missing or does not read.
+//! its heading. With `--opening` all buildings that stand in a save are tried on each other.
+//! With `--founder` each town is asked for the one place where a chairman would put the station
+//! of a first line (`docs/evidence/rivals-building-v1.md`). It reads files alone and starts no
+//! game, and stops on a save that is missing or does not read.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
@@ -44,12 +47,13 @@ fn stop(why: &str) -> ! {
 
 /// The bodies of the building types by name: the places of their bits from the middle, in
 /// sixteenths of a cell.
-struct Bodies(HashMap<String, Vec<(f64, f64)>>);
+/// With the size of each type in cells and the point its track joins it at.
+struct Bodies(HashMap<String, Vec<(f64, f64)>>, HashMap<String, [f64; 4]>);
 
 impl Bodies {
     fn read(home: &Path) -> Bodies {
         let dir = home.join("Data").join("BuildingTypes");
-        let mut all = HashMap::new();
+        let (mut all, mut joins) = (HashMap::new(), HashMap::new());
         let entries = std::fs::read_dir(&dir).unwrap_or_else(|error| stop(&error.to_string()));
         for entry in entries {
             let path = entry.expect("an entry").path();
@@ -79,12 +83,19 @@ impl Bodies {
                 }
             }
             assert_eq!(rows % BITS, 0);
+            let join = [
+                f64::from(one.dims.0),
+                f64::from(one.dims.1),
+                f64::from(one.u16s[0]),
+                f64::from(one.u16s[1]),
+            ];
             for name in &one.names {
+                joins.entry(name.to_lowercase()).or_insert(join);
                 all.entry(name.to_lowercase())
                     .or_insert_with(|| bits.clone());
             }
         }
-        Bodies(all)
+        Bodies(all, joins)
     }
 
     /// The quarters a building takes (`0x00419c33`): each bit turned by whole degrees and
@@ -358,6 +369,247 @@ fn came(before: &Save, after: &Save, bodies: &Bodies, tally: &mut Tally) {
     }
 }
 
+/// A founder's station at a town: which of the four ways its track leaves the town by, as the
+/// sides are counted in [`WAYS`].
+const WAYS: [[f64; 2]; 4] = [[0.0, -1.0], [1.0, 0.0], [0.0, 1.0], [-1.0, 0.0]];
+
+/// A town as one who would found a company sees it.
+struct Seen {
+    name: String,
+    at: [f64; 2],
+    worth: f64,
+    /// What stands against its one station for each of [`WAYS`].
+    against: [Vec<&'static str>; 4],
+}
+
+/// The towns of a new game with the one place each has for a founder's station
+/// (`0x00402cb0`, `0x00401300`, `0x00404ce0`).
+fn founder_towns(path: &Path, home: &Path, bodies: &Bodies) -> Vec<Seen> {
+    let save = read(path, home);
+    let bytes = std::fs::read(path).expect("read once");
+    let records = cities::read(&bytes).expect("towns").records;
+    let territories = rt3_kit::territories::read(&bytes).unwrap_or_default();
+    let map = rt3_kit::territories::read_map(&bytes)
+        .unwrap_or_else(|| stop("the save has no map of its territories"));
+    // The corners that a building has levelled follow the territories.
+    let corners = map.offset + map.cols * map.rows;
+    let corners = &bytes[corners..corners + (map.cols + 1) * (map.rows + 1)];
+    let levelled = |x: i64, z: i64| corners[z as usize * (map.cols + 1) + x as usize] & 1 != 0;
+    let mut taken = BTreeSet::new();
+    for one in save.buildings.values() {
+        taken.extend(bodies.quarters(one));
+    }
+    let land = &save.loaded.land;
+    let class = |x: i64, z: i64| {
+        let inside = x >= 0 && z >= 0 && x < land.cols as i64 && z < land.rows as i64;
+        inside.then(|| land.classes[z as usize * land.cols + x as usize])
+    };
+    let mut out = Vec::new();
+    for record in &records {
+        let place = record.place().expect("a place");
+        if place.region {
+            continue;
+        }
+        let (name, _, at) = &save.towns[&record.slot];
+        let sum = |offset: usize| f64::from(f32::from_bits(word(&record.data, offset)));
+        let slot = map.territory(at[0] as usize, at[1] as usize);
+        let owner = territories.iter().find(|one| Some(one.slot) == slot);
+        let barred = owner.is_some_and(|one| one.restricted());
+        let loads = sum(0x306) + sum(0x30a) + 0.12 * sum(0x30e);
+        let turn = at.map(|at| (at * FINE as f64) as i64).iter().sum::<i64>() & 3;
+        let signs = [[1.0, 1.0], [1.0, -1.0], [-1.0, -1.0], [-1.0, 1.0]][turn as usize];
+        let size = match sum(0x30e) {
+            small if small <= 5.0 => "sml",
+            medium if medium <= 13.0 => "med",
+            _ => "lrg",
+        };
+        let styles = ["clpbrd", "kyoto", "persian", "sowest", "tudor", "victorian"];
+        let kind = format!("{}station{size}", styles[place.style.min(5) as usize]);
+        let [w, h, across, down] = bodies.1[&kind];
+        let (across, down) = (across / 48.0 - w / 2.0, down / 48.0 - h / 2.0);
+        let reach = match word(&record.data, 0x296) as i32 {
+            85.. => 9.4,
+            70..=84 => 8.4,
+            50..=69 => 7.4,
+            _ => 6.4,
+        };
+        let against = WAYS.map(|way| {
+            let along_x = way[0] != 0.0;
+            let mut point = *at;
+            point[usize::from(!along_x)] += 1.4375 * signs[usize::from(!along_x)];
+            let quarter = std::f64::consts::FRAC_PI_2;
+            let heading = match (along_x, signs[usize::from(along_x)] < 0.0) {
+                (true, true) => 0.0,
+                (true, false) => 2.0 * quarter,
+                (false, true) => quarter,
+                (false, false) => 3.0 * quarter,
+            };
+            let (sin, cos) = heading.sin_cos();
+            let station = Building {
+                name: kind.clone(),
+                kind: 0,
+                at: [
+                    point[0] - (cos * across - sin * down),
+                    point[1] + (cos * down + sin * across),
+                ],
+                heading,
+                town: 0,
+            };
+            let body = bodies.quarters(&station);
+            let mut against = Vec::new();
+            if !body.is_disjoint(&taken) {
+                against.push("building");
+            }
+            let cells: BTreeSet<Fine> = body
+                .iter()
+                .map(|&(x, z)| (x.div_euclid(FINE), z.div_euclid(FINE)))
+                .collect();
+            let near = |&(x, z): &Fine| {
+                (-1..=1).any(|dx| (-1..=1).any(|dz| class(x + dx, z + dz) != Some(0)))
+            };
+            if cells.iter().any(near) {
+                against.push("water");
+            }
+            let left = cells.iter().map(|cell| cell.0).min().unwrap_or(0);
+            let right = cells.iter().map(|cell| cell.0).max().unwrap_or(0) + 1;
+            let top = cells.iter().map(|cell| cell.1).min().unwrap_or(0);
+            let bottom = cells.iter().map(|cell| cell.1).max().unwrap_or(0) + 1;
+            let inside =
+                left >= 1 && top >= 1 && right < land.cols as i64 && bottom < land.rows as i64;
+            if inside {
+                let all = (top..=bottom).flat_map(|z| (left..=right).map(move |x| (x, z)));
+                let all = all.filter(|&(x, z)| levelled(x, z));
+                let heights: Vec<f32> = all
+                    .map(|(x, z)| land.heights[z as usize * land.cols + x as usize])
+                    .collect();
+                let mean = heights.iter().sum::<f32>() / heights.len().max(1) as f32;
+                if heights.iter().any(|one| (one - mean).abs() > 40.0) {
+                    against.push("level");
+                }
+            }
+            // Its own track, from a cell behind the station to the edge of the town.
+            let (from, to) = (
+                1.4375 * way[0] * signs[0] + 1.4375 * way[1] * signs[1],
+                reach,
+            );
+            let mut step = from - 1.0;
+            while step <= to {
+                let spot = [0, 1].map(|axis| at[axis] + way[axis] * step);
+                if taken.contains(&(
+                    (spot[0] * FINE as f64) as i64,
+                    (spot[1] * FINE as f64) as i64,
+                )) {
+                    against.push("building on the track");
+                    break;
+                }
+                step += 0.125;
+            }
+            against
+        });
+        out.push(Seen {
+            name: name.clone(),
+            at: *at,
+            worth: if barred {
+                0.0
+            } else {
+                loads / 30.0 * 400_000.0
+            },
+            against,
+        });
+    }
+    out
+}
+
+/// What a founder would find in a save, by the places for stations alone: each pair of towns
+/// that comes into question, and how often of 10,000 looks one of up to twenty pairs has a
+/// free place at both ends.
+fn founder(path: &Path, home: &Path, bodies: &Bodies) {
+    let towns = founder_towns(path, home, bodies);
+    let free: usize = towns
+        .iter()
+        .map(|town| town.against.iter().filter(|one| one.is_empty()).count())
+        .sum();
+    println!(
+        "  of all {} towns, {free} of {} places are free",
+        towns.len(),
+        towns.len() * 4
+    );
+    let mut causes: BTreeMap<&str, usize> = BTreeMap::new();
+    for cause in towns.iter().flat_map(|town| town.against.iter().flatten()) {
+        *causes.entry(cause).or_default() += 1;
+    }
+    println!("  against the others: {causes:?}");
+    let way = |from: [f64; 2], to: [f64; 2]| {
+        let (x, z) = (to[0] - from[0], to[1] - from[1]);
+        match z.abs() < x.abs() {
+            true if x > 0.0 => 1,
+            true => 3,
+            false if z > 0.0 => 2,
+            false => 0,
+        }
+    };
+    let mut pairs = Vec::new();
+    for (a, from) in towns.iter().enumerate() {
+        for (b, to) in towns.iter().enumerate().skip(a + 1) {
+            let sides = [0, 1].map(|axis| (from.at[axis] - to.at[axis]).abs());
+            let far = sides[0].hypot(sides[1]) as i64;
+            if from.worth <= 0.0 || to.worth <= 0.0 || sides[0] + sides[1] >= 120.0 || far <= 18 {
+                continue;
+            }
+            let far = if far < 37 { far / 4 + 22 } else { far };
+            if far >= 100 {
+                continue;
+            }
+            let ends = [
+                &from.against[way(from.at, to.at)],
+                &to.against[way(to.at, from.at)],
+            ];
+            let free = ends.iter().all(|end| end.is_empty());
+            pairs.push((a, b, far, free));
+            if towns.iter().filter(|town| town.worth > 0.0).count() <= 12 {
+                println!("  {} {:?} - {} {:?}", from.name, ends[0], to.name, ends[1]);
+            }
+        }
+    }
+    let good = pairs.iter().filter(|pair| pair.3).count();
+    let mut seed = 1u64;
+    // From `low` to `high`, evenly enough for this.
+    let mut between = |low: u64, high: u64| {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        low + (seed >> 33) % (high - low + 1)
+    };
+    let mut found = 0;
+    for _ in 0..10_000 {
+        let by: Vec<f64> = towns
+            .iter()
+            .map(|town| town.worth * between(70, 130) as f64)
+            .collect();
+        let mut left = BTreeSet::new();
+        for _ in 0..20 {
+            let open = pairs
+                .iter()
+                .filter(|pair| !left.contains(&pair.0) && !left.contains(&pair.1));
+            let score = |pair: &&(usize, usize, i64, bool)| {
+                by[pair.0] * by[pair.1] / (pair.2 * pair.2) as f64
+            };
+            let Some(best) = open.max_by(|a, b| score(a).total_cmp(&score(b))) else {
+                break;
+            };
+            if best.3 {
+                found += 1;
+                break;
+            }
+            left.insert(if between(1, 10) < 5 { best.0 } else { best.1 });
+        }
+    }
+    println!(
+        "  {good} of {} pairs are free at both ends; a look finds one in {found} of 10000",
+        pairs.len()
+    );
+}
+
 fn months_of(run: &Path) -> usize {
     let there = |month: &usize| run.join(format!("month-{month}.gms")).exists();
     let months = (1..).take_while(there).count();
@@ -379,13 +631,23 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [home, runs @ ..] = args.as_slice() else {
         eprintln!(
-            "usage: building_ground_against_saves <install-root> <run>... | --opening <save>..."
+            "usage: building_ground_against_saves <install-root> <run>... | --opening <save>... | --founder <save>..."
         );
         std::process::exit(2);
     };
     let home = Path::new(home);
     let bodies = Bodies::read(home);
     let mut tally = Tally::default();
+    if let Some((_, saves)) = runs
+        .split_first()
+        .filter(|(first, _)| *first == "--founder")
+    {
+        for save in saves {
+            println!("== {save}");
+            founder(Path::new(save), home, &bodies);
+        }
+        return;
+    }
     if let Some((_, saves)) = runs
         .split_first()
         .filter(|(first, _)| *first == "--opening")

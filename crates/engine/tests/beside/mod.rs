@@ -159,7 +159,7 @@ pub fn begun_beside(
     begun_with((100_000, bars), rivals, railways_of(railway), events)
 }
 
-fn railways_of(other: Railway) -> Railways {
+pub fn railways_of(other: Railway) -> Railways {
     Railways {
         others: vec![other],
         ..Railways::default()
@@ -168,6 +168,17 @@ fn railways_of(other: Railway) -> Railways {
 
 /// The same by a player with so much money on a map with some bars, and such railways.
 pub fn begun_with(
+    purse: (i64, Bars),
+    rivals: Option<Rivals>,
+    railways: Railways,
+    events: Vec<ScenarioEvent>,
+) -> Session {
+    begun_from(boot(), purse, rivals, railways, events)
+}
+
+/// The same from a start of one's own.
+pub fn begun_from(
+    boot: Session,
     (cash, bars): (i64, Bars),
     rivals: Option<Rivals>,
     railways: Railways,
@@ -188,8 +199,7 @@ pub fn begun_with(
         railway: false,
         bars,
     };
-    boot()
-        .with_pull(stock())
+    boot.with_pull(stock())
         .and_then(|session| session.with_territories(lands()))
         .and_then(|session| session.with_market(market()))
         .and_then(Session::with_events)

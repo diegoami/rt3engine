@@ -33,7 +33,9 @@ A map has a table of 16 seats, of 9 bytes each (`+0x69d8` of the scenario, byte 
 - **With what:** the cash of the seat, not that of the player's record. **Observed:** *Isambard Kingdom Brunel* has $100,000 on the map and $150,000 in both games, his seat's.
 - **Each draws a new wait** of 45 to 270 days. **Observed:** 118 days on the map, 62 and 93 in the games; the third, who is not seated, keeps the map's 178.
 
-**Of the 40 maps of version 9701, 13 have optional seats,** and on 9 of them no other is a computer's: *Coast to Coast*, *East of Mississippi*, *Eastern China*, *France*, *Germany*, *Orient Express*, *Russia*, *South East USA* and *Tex-Mex*. There a game begun with the setup as it is has no other chairman.
+**Of the 40 maps of version 9701, 13 have optional seats,** and on 9 of them no other is a computer's: *Coast to Coast*, *East of Mississippi*, *Eastern China*, *France*, *Germany*, *Orient Express*, *Russia*, *South East USA* and *Tex-Mex*. There a game begun with the setup as it is has no other chairman, but for *Orient Express*, a campaign map.
+
+**On a campaign map every seat is filled,** an optional one with the map's own character (`0x004374ba`, `0x0043753d`). A byte of the file says which maps those are (0x28), 16 of them; *Orient Express* alone of them has optional seats. So **8 maps** begin without other chairmen. What else differs there: [#529](https://github.com/diegoami/rt3engine/issues/529).
 
 ### Before there is a company
 
@@ -71,7 +73,7 @@ A map has a table of 16 seats, of 9 bytes each (`+0x69d8` of the scenario, byte 
 | What | Where |
 | --- | --- |
 | **In November**, with $100,000: a second track beside every piece that more than 300 trains a year pass, and the pieces by the stations there | `0x004059e0` |
-| **In November and December**, once in 168 days, with $300,000 and two stations: the industry on the map that earns most for its price, by the last five years with the latest counting most. It has to stand for three years and earn $5,000, and to bring more than 9 % (6 to 9 % by how readily they buy) and 1 % more than its dearest bond. One by its own track counts for 1.1, any other for 0.85 | `0x004014b0` |
+| **In November or December**, one look a year ([rival-industry-v1.md](rival-industry-v1.md) has all of it), with $300,000 and two stations: the industry on the map that earns most for its price, by the last five years with the latest counting most. It has to stand for three years and earn $5,000, and to bring more than 9 % (6 to 11.4 % by how readily they buy) and 1 % more than its dearest bond. One with a station of the company in its cell counts for 1.1, any other for 0.85 | `0x004014b0` |
 
 ### What weighs in
 
@@ -176,8 +178,7 @@ In all seven the chairman's wait stands at 62 days until 1 March, and from 1 Apr
 
 1. **Its first company, on the sixth day, is a fault.** The map winds up two companies as the game begins, and the engine lets the chairman of a wound-up one found another at once: it sets his wait to nothing. He should keep it.
 2. **Its second, in September, is another.** Its chairman sits in an optional seat and should not be there. The engine takes everybody the map has in use, with the cash of their records.
-3. **Open: why the original finds no line** where the engine finds *Cardiff* to *Newton* and *Dublin* to *Wexford*. With both faults mended the engine's one chairman would still found a company after his wait. The program lays a trial line from the edge of one town to the other
-   (`0x00404c60`, `0x00402cb0`, `0x004a01a0`), and that was not read to its end.
+3. **Open: why the original finds no line** where the engine finds *Cardiff* to *Newton* and *Dublin* to *Wexford*. With both faults mended the engine's one chairman would still found a company after his wait. Two reasons were declared and refuted: the towns' sums and the place of the station, both below.
 
 `crates/rt3ctl/tests/rivals_start.rs` has a test for each of the two faults. Both fail and are left out of the ordinary run until [#523](https://github.com/diegoami/rt3engine/issues/523). The engine also does not know the map's word that lifts the rights. None of this touches *Germantown*, whose four seats are not optional and which has no territories: whether 104 trains or 65 are right there is as open as before.
 
@@ -195,8 +196,61 @@ Not one of these games was looked at. New games of 1.05 with the setup screen as
 
 And each in use has a wait of whole days from 45 to 270 that is not the map's, but by chance (1 in 226). **One row that is otherwise refutes the seating.** *East Coast* holds only if no event of its start moves their money; if one does, that is said and the row is not counted.
 
+**What came of it:** 2026-12-25, by Track C. *Louisiana*, *Mississippi Valley*, *East Coast*, *Coast to Coast* and *France* are as declared: who is in use, the cash, and five waits of whole days from 45 to 259, none the map's. Those not seated keep the map's wait and cash. Track C saw no event move the seats' money. *Third Republic* was not
+played: it is a campaign map, which *New Scenario* does not offer. **The seating holds** on the five rows that were tried.
+
 Of new games of *British Isles* that are played: no company of another before the chairman's wait is over, in any. If one founds a company at all, both its towns are in Wales or Ireland. *Mexico* restricts every town and lifts the rights: if in three games neither of its two
 chairmen founds a company in the first three years, the reading of `+0x4b07` is refuted.
+
+#### Declared before the towns' sums were looked at
+
+2026-12-25. What a town is worth for a line is worked out from three sums in its record (`+0x306`, `+0x30a`, `+0x30e`; `0x004010f0`). **They are written at one place in a game, `0x00420d40`, and that is called from one, the yearly step of the towns (`0x00422378`).** The engine counts the loads at the moment it
+looks. In the original's first year a town would so be worth what the map file says, whatever it makes.
+
+What was known: seven quiet years of *British Isles* in which the chairman looked for a line in March and found none. Not looked at: these sums in any map or save, and Track C's five new games.
+
+1. **In a new game of *British Isles* no two of the 8 open towns have a sum above nothing and lie at a right distance.** If two do, this is not why no line is found, and the reading is refuted as the cause.
+2. The sums of a new game are those of its map, for every town, in the two control saves. If they differ, they are written at a place that was not found.
+3. After the first turn of a year the sums of towns that make something are above nothing, in Track C's quiet runs.
+4. In Track C's five games no chairman founds a company in the first year, whatever his wait. **One that does refutes it**.
+
+**What came of it, the same day: 1 and 2 are refuted.** The sums are nothing in 40 of 41 maps, but not in a new game: in both control saves all 44 towns of *British Isles* have some, *Dublin* 10.2, 7.6 and 15, *Cardiff* 0.08, 0.43 and 7. The opening fills them. **So this is not why no line is found,** and 4
+is withdrawn with it. What stays of the reading is that the sums change once a year only, where the engine counts the loads of the moment.
+
+#### Declared: one place for a station
+
+2026-12-25, read in `0x00402cb0`, `0x00401300`, `0x00404ce0` and `0x004197e0`. **A town has one place for the station of a first line, for each of the four ways its track may leave.** The way is the axis along which the other town lies further. The track runs through the town's marker and ends 6.4 to 9.4
+cells from it, by the town (`+0x296`). The station stands beside it, 1.44 cells from the marker, on the side where the town keeps two strips free as it grows. If something stands against it at either end, the pair is given up: no other place is tried, and one of the two towns is left out by chance.
+The engine looks for any place within the reach of a station, and nearly always finds one.
+
+At the opening a town's buildings may stand on those strips and streets ([town-change-v1.md](town-change-v1.md#the-ground-of-a-building)). So a new game's own buildings can bar the first line.
+
+`building_ground_against_saves --founder` asks this of a save: for each town and way whether a building's body, water beside it, or ground levelled to another height (over 40 from the mean) stands against the station, or a building against its track; then 10,000 looks of up to 20 pairs. The line between the two ends is not tried, so it can only find too
+much. **It was run on no save before this was committed.** What was known: that the original founds no company in *British Isles* in the seven quiet years, which are one start.
+
+1. **In the control save of *British Isles* a look finds a free pair in under 1 of 10 cases.** That is the start the seven years come from. If it finds one in over half, the places are not why no line is found. Between the two nothing is said.
+2. Of Track C's five new games: one whose own start has no pair that is free at both ends founds no company in its first year. **One that does refutes this.** A game with free pairs says nothing by founding none, as the way between was not tried.
+
+**What came of it, the same day: the places are not the reason.** In the control save of 1.05 a look finds a free pair in 10,000 of 10,000 cases, where under 1,000 was declared and over 5,000 refutes. 7 of the 13 pairs are free at both ends, and 129 of all 176 places. Two other saves of a start give 7,234 and 7,722. What bars a place
+is water (36) and height (10), and only twice a building.
+
+**So why the original finds no line is still open.** Looked at afterwards, which tests nothing: *Dublin* to *Dundalk* is 23 cells of dry land between the ends of the two towns' tracks, with no slope over 15 % along four cells, and both places are free. *Dublin* to *Wexford* is 47 dry cells. A reason that holds for these is hardly one of
+the ground. How the program lays the pieces of a trial line (`0x0049d380`) was read in part: a founder's rights are not asked for along it.
+
+No page here records that the original founded a company in the first year of any map. **The next thing to ask is that:** a quiet year of *Germantown*, which has four chairmen and no territories. If none founds there either, the reason is general and not in this map.
+
+#### What came of five new games
+
+2026-12-25, played by Track C: new games of *British Isles* on *Normal*, a year each, quiet. No other company, train or station in any month of any.
+
+| The chairman's wait, days | 195 | 213 | 210 | 77 | 141 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Set back by 1,680 days on day | 196 | 224 | 224 | 84 | 168 |
+
+- **The wait holds:** each looks at the first turn of a month past it and not before, once, and no company comes sooner.
+- **He looks and finds nothing, five times of five,** and once more in the start the seven quiet years share. So it is no chance of one start.
+- **The places for stations cannot be why.** Track C ran `--founder`, unchanged at `8c87372`: every start has pairs of towns free at both ends, 7 of 13 in two and 4 of 13 in three, and a look finds one in 10,000 and about 7,300 of 10,000 cases. No start is without one, so the declared rule was not tried by any.
+- **In all of them he has $111,715 after twelve months,** whenever he gave up. The engine's rule for those who gave up is that they deal each month from then on (`0x00406d00`), and it would have to give one purchase, at one price, at the same time in all. That was not worked out: it needs the books and the price of the company whose shares he bought, month by month.
 
 #### What it can tell
 

@@ -145,6 +145,8 @@ pub struct Course {
     asked: Option<Subject>,
     /// A choice was asked: the events for the moment after one follow.
     chose: bool,
+    /// What lasts for a time ends as in 1.06 ([`Course::by_1_06`]).
+    restores: bool,
 }
 
 impl Course {
@@ -158,7 +160,14 @@ impl Course {
             answer: None,
             asked: None,
             chose: false,
+            restores: false,
         }
+    }
+
+    /// As 1.06 does it (`0x004d60be` to `0x004d6282`), what was set for a time goes
+    /// back to what was there, and only what was changed is taken back.
+    pub fn by_1_06(self, restores: bool) -> Course {
+        Course { restores, ..self }
     }
 
     /// Answers the choice that is open: 0 for its first answer.
@@ -635,7 +644,7 @@ impl Rules {
     ) -> Step {
         let answer = course.answer.filter(|_| stops(event));
         let list = &event.effects[answer.unwrap_or(0).min(3)];
-        let changes = carry_out(event, list, facts, state, subject, course.day);
+        let changes = carry_out(event, list, facts, state, subject, course);
         let says = !course.said && answer.is_none() && !event.text.is_empty();
         course.said = true;
         if event.once {
@@ -774,8 +783,9 @@ fn carry_out(
     facts: &dyn Facts,
     state: &mut State,
     tested: Subject,
-    day: Day,
+    course: &Course,
 ) -> Vec<(Change, Option<Place>)> {
+    let day = course.day;
     let mut left = Vec::new();
     for mut subject in reached(list, facts, tested) {
         // An effect on a company reaches its chairman too.
@@ -803,7 +813,10 @@ fn carry_out(
             };
             let once = list.once_per_object;
             let stamp = once.then(|| (day.serial(), event.id % 1_000, effect.kind));
-            keep(change, list.target, stamp, state, &mut left);
+            let held = keep(change, list.target, stamp, state, &mut left);
+            if course.restores && held == Kept::Nothing {
+                continue;
+            }
             if let Some((years, months)) = effect.lasts {
                 let month = day.month + months;
                 let over = (month - 1).max(0) / 12;
@@ -813,10 +826,16 @@ fn carry_out(
                     at_end: day.day > 13,
                     action: effect.action,
                     // What was set goes back to nothing, whatever it was before, and
-                    // what was switched stays so: slips of the original, kept.
-                    value: match effect.operation {
-                        Operation::Add => effect.value.wrapping_neg(),
-                        Operation::Flag => i32::from(effect.value != 0),
+                    // what was switched stays so: slips of 1.05, kept. 1.06 mended them.
+                    // Of the maps' effects only variables are set for a time; anything
+                    // else goes back as in 1.05 (declared).
+                    value: match (effect.operation, held) {
+                        (Operation::Flag, Kept::Over(before)) if course.restores => {
+                            i32::from(before != 0)
+                        }
+                        (Operation::Set, Kept::Over(before)) if course.restores => before,
+                        (Operation::Add, _) => effect.value.wrapping_neg(),
+                        (Operation::Flag, _) => i32::from(effect.value != 0),
                         _ => 0,
                     },
                     operation: effect.operation,
@@ -829,6 +848,17 @@ fn carry_out(
     left
 }
 
+/// What became of a change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kept {
+    /// There is nobody to have it, or its object had it already.
+    Nothing,
+    /// The caller has it.
+    Handed,
+    /// A variable has it now, over this value.
+    Over(i32),
+}
+
 /// Keeps a variable, or hands a change on with where it is kept.
 fn keep(
     change: Change,
@@ -836,7 +866,7 @@ fn keep(
     stamp: Option<(u32, usize, i32)>,
     state: &mut State,
     left: &mut Vec<(Change, Option<Place>)>,
-) {
+) -> Kept {
     let stands = matches!(
         change.action,
         Action::Variable(..)
@@ -848,21 +878,21 @@ fn keep(
     );
     if !stands {
         left.push((change, None));
-        return;
+        return Kept::Handed;
     }
     let Some(place) = place(change.action, target, change.subject) else {
-        return;
+        return Kept::Nothing;
     };
     if let Some(stamp) = stamp {
         // Only the last change of an object is remembered, as in the original: a
         // list of two kinds changes it again for the next one the event holds for.
         if state.stamps.insert(place, stamp) == Some(stamp) {
-            return;
+            return Kept::Nothing;
         }
     }
     let Action::Variable(owner, number) = change.action else {
         left.push((change, Some(place)));
-        return;
+        return Kept::Handed;
     };
     let own = match owner {
         Owner::Game => 0,
@@ -872,13 +902,15 @@ fn keep(
     };
     // A variable of another class than the object's is written where nobody reads.
     if own != place.0 {
-        return;
+        return Kept::Handed;
     }
     let held = state.variables.entry((own, place.1, number)).or_insert(0);
+    let before = *held;
     match change.operation {
         Operation::Add => *held = held.saturating_add(change.value),
         _ => *held = change.value,
     }
+    Kept::Over(before)
 }
 
 /// Whether an event's effects wait for the answer to a choice.

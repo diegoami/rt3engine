@@ -321,6 +321,9 @@ pub(super) struct Owned {
     choices: CargoChoices,
     /// What its last trip brought.
     last: Option<TripReceipt>,
+    /// It leaves its first stop with a car or not at all: another company's by the rules
+    /// of 1.06, since it was given stops there.
+    waits: bool,
 }
 
 /// The company's trains, in the order they were bought.
@@ -1372,6 +1375,7 @@ impl Session {
                 aboard: Aboard::default(),
                 choices: CargoChoices::default(),
                 last: None,
+                waits: false,
             });
         }
     }
@@ -1557,6 +1561,45 @@ impl Session {
         trip.stand_for(self.stand(&mut pulled.haul, unloaded, cars, told));
     }
 
+    /// Whether other companies' trains wait for a car at their first stop (rule D of
+    /// `docs/evidence/rules-106-v1.md`).
+    pub(super) fn guests_wait(&self) -> bool {
+        self.guest.is_some() && self.community() >= Some(3)
+    }
+
+    /// From now on a train of another company waits so, if any does.
+    pub(super) fn let_it_wait(&mut self, id: usize) {
+        let waits = self.guests_wait();
+        if let Some(fleet) = &mut self.fleet {
+            if let Some(index) = fleet.position(id) {
+                fleet.trains[index].waits = waits;
+            }
+        }
+    }
+
+    /// A train that would leave its first stop now without a car, and waits for one, looks
+    /// again for cargo, as the original does all the while it stands there (`0x004aee44`,
+    /// `0x004ac6d0`). It stands on, or as long as the car it found takes.
+    fn wait_for_a_car(&mut self, train: &mut Owned) {
+        let leaves = |trip: &&Train| trip.schedule_progress() == (1, 1);
+        let Some(trip) = train.trip.as_ref().filter(leaves).filter(|_| train.waits) else {
+            return;
+        };
+        if !train.aboard.is_empty() {
+            return;
+        }
+        let choices = &train.choices;
+        self.with_aboard(&mut train.aboard, |session| {
+            session.load_goods(trip, 0, true, choices)
+        });
+        if !train.aboard.is_empty() {
+            self.stand_at_a_stop(train, 0.0);
+        } else if let Some(trip) = &mut train.trip {
+            // This tick, and then it looks again.
+            trip.stand_for(2);
+        }
+    }
+
     /// Does something with one train's cargo in the freight's hands.
     fn with_aboard(&mut self, aboard: &mut Aboard, work: impl FnOnce(&mut Session)) {
         if let Some(carriage) = &mut self.carriage {
@@ -1578,6 +1621,9 @@ impl Session {
             .iter()
             .filter_map(|train| Some((train.id, calls(train.trip.as_ref()?))))
             .collect();
+        for train in &mut fleet.trains {
+            self.wait_for_a_car(train);
+        }
         let (carriage, tick) = (self.carriage.as_deref(), self.tick);
         let rule = self.rule();
         fleet.run(
@@ -1631,6 +1677,7 @@ impl Session {
                 let stops = trip.schedule.stops.last().map(|stop| stop.station.slot);
                 let next = stops.and_then(|here| self.another_way(here, &train.consist, bound));
                 if let Some((stops, route)) = next {
+                    train.waits = self.guests_wait();
                     train.stops = Some((stops, STANDING_DWELL));
                     train.route = Some(route);
                     train.choices = CargoChoices::default();
@@ -1995,6 +2042,9 @@ impl Fleet {
             }
             if priced {
                 write!(out, " paid {:x}", train.paid.to_bits()).unwrap();
+            }
+            if train.waits {
+                write!(out, " waits").unwrap();
             }
             writeln!(out, " {:?}", train.state).unwrap();
             write_trip(out, &format!("{}", train.id), train.trip.as_ref());

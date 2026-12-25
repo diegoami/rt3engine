@@ -11,12 +11,13 @@ use std::collections::BTreeMap;
 use beside::*;
 use engine::rivals::Rivals;
 use engine::rules::Verdict;
-use engine::session::{CompanyNews, Outcome, Session, SessionOrder};
+use engine::session::{CompanyNews, Outcome, Session, SessionOrder, COMMUNITY_VERSION};
 use old_line::*;
 use ore::*;
 use rt3_kit::companies::Line;
 use rt3_kit::events::kind::{Action, Belongings, Measure, Medal, Period};
 use rt3_kit::events::scenario::{Comparison, ScenarioEvent, Territory as Filter, Tested, Trigger};
+use rt3_kit::money::Bars;
 use rt3_kit::rivals::{self as kit};
 
 fn digest(session: &Session) -> [u8; 32] {
@@ -95,6 +96,88 @@ fn it_buys_trains_for_what_its_stations_have_and_renews_old_ones() {
     let one = only(&session);
     assert_eq!(one.trains[0].haul.expect("it pulls").bought, 1_840);
     assert_eq!(one.books.line(Line::MiscCosts, 0), Some(-30_000.0));
+}
+
+/// Takes the ore from around the mine but for so many loads.
+fn leave_at_the_mine(session: &Session, loads: f64) {
+    let mut freight = session.freight().expect("freight");
+    let [id, to] = [0, 1].map(|index| only(session).stations[index].id);
+    freight.take(id, to, ORE, 1_000.0);
+    let home = freight.stop_cell(id).expect("a cell");
+    freight.add_stock(home, ORE, loads);
+}
+
+/// The boundary of rule D in `docs/evidence/rules-106-v1.md`: a rival's new train is at
+/// its first stop, and there are 0.4 loads of ore. By 1.05 it leaves without a car, by
+/// 1.06 it stands until there is half a load, and then takes it.
+#[test]
+fn by_the_rules_of_1_06_a_rivals_train_waits_for_a_car() {
+    for (community, waits) in [
+        (None, false),
+        (Some(1), false),
+        (Some(2), false),
+        (Some(3), true),
+        (Some(COMMUNITY_VERSION), true),
+    ] {
+        let mut railway = old_railway();
+        railway.trains.clear();
+        // The mine is all but worked out: what is there is what the test puts there.
+        let mut session = begun_from(
+            boot_with(0.001),
+            (100_000, Bars::default()),
+            Rivals::new(others(200_000.0)),
+            railways_of(railway),
+            Vec::new(),
+        );
+        if let Some(version) = community {
+            session = session.with_community(version).expect("before any order");
+        }
+        // It gets its train as the first month ends.
+        while only(&session).trains.is_empty() {
+            assert!(session.tick() < TPM * 2, "no train");
+            leave_at_the_mine(&session, 0.4);
+            session.step();
+        }
+        let at_the_first = |session: &Session| -> Vec<bool> {
+            let trains = only(session).trains.into_iter();
+            let trips = trains.map(|train| train.trip.expect("a trip"));
+            trips
+                .map(|trip| trip.stops.len() == 1 && trip.stops[0].departure.is_none())
+                .collect()
+        };
+        let mine = only(&session).stations[0].id;
+        let trains = only(&session).trains.len();
+        for train in &only(&session).trains {
+            let first = &train.route.expect("a way").1.stops[0];
+            assert_eq!(first.station.slot, mine, "it begins at the mine");
+        }
+        for _ in 0..TPM - 1 {
+            leave_at_the_mine(&session, 0.4);
+            session.step();
+        }
+        assert_eq!(at_the_first(&session), vec![waits; trains], "{community:?}");
+        assert_eq!(only(&session).loads, 0.0, "{community:?}");
+        let marks = session.state_line().matches(" waits ").count();
+        assert_eq!(marks, if waits { trains } else { 0 });
+        if !waits {
+            continue;
+        }
+        // Enough for one car: the train that has it leaves, and only that one.
+        leave_at_the_mine(&session, 0.6);
+        session.step();
+        let ids: Vec<usize> = only(&session).trains.iter().map(|train| train.id).collect();
+        let has = |id: &usize| !session.aboard_of(OTHERS, *id).is_empty();
+        let left: Vec<bool> = ids.iter().map(has).collect();
+        assert_eq!(left.iter().filter(|has| **has).count(), 1, "one car");
+        for _ in 0..TPM / 2 {
+            leave_at_the_mine(&session, 0.4);
+            session.step();
+        }
+        let stands: Vec<bool> = left.iter().map(|left| !left).collect();
+        assert_eq!(at_the_first(&session)[..trains], stands);
+        session.step_ticks(TPM);
+        assert!(only(&session).loads > 0.0, "and is paid for at the town");
+    }
 }
 
 #[test]
@@ -283,7 +366,24 @@ fn players_are_compared_by_what_they_own() {
 
 #[test]
 fn a_game_with_rivals_replays_and_starts_again() {
-    let mut session = game(chaired(100_000.0));
+    for community in [None, Some(COMMUNITY_VERSION)] {
+        replays_with_rivals(&|| {
+            let session = game(chaired(100_000.0));
+            match community {
+                Some(version) => session.with_community(version).expect("before any order"),
+                None => session,
+            }
+        });
+    }
+    // It is a boot input: one that stands idle, or has other books, is another game.
+    let first = digest(&game(chaired(100_000.0)));
+    let idle = begun(None, old_railway(), Vec::new());
+    assert_ne!(digest(&idle), first);
+    assert_ne!(digest(&game(chaired(100_001.0))), first);
+}
+
+fn replays_with_rivals(begin: &dyn Fn() -> Session) {
+    let mut session = begin();
     let first = digest(&session);
     session.step_ticks(YEAR + 5);
     let track = SessionOrder::BuildTracksideStation {
@@ -302,14 +402,10 @@ fn a_game_with_rivals_replays_and_starts_again() {
     }
     assert_eq!(digest(&one), digest(&other));
     let orders = session.orders().to_vec();
-    let again = Session::replay(game(chaired(100_000.0)), &orders, tick).expect("it replays");
+    let again = Session::replay(begin(), &orders, tick).expect("it replays");
     assert_eq!(digest(&again), end);
     session.reset();
     assert_eq!(digest(&session), first);
-    // It is a boot input: one that stands idle, or has other books, is another game.
-    let idle = begun(None, old_railway(), Vec::new());
-    assert_ne!(digest(&idle), first);
-    assert_ne!(digest(&game(chaired(100_001.0))), first);
 }
 
 #[test]

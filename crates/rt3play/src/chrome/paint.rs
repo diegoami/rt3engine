@@ -1160,7 +1160,10 @@ impl Chrome {
                 let edition = edition::name(files.profile);
                 let by = match (files.profile, files.community) {
                     (rt3_kit::profile::Profile::Vanilla105, _) => "",
-                    (_, Some(_)) => ", with two of its rules",
+                    (_, Some(1)) => ", with two of its rules",
+                    (_, Some(2)) => ", with four of its rules",
+                    (_, Some(3)) => ", with five of its rules",
+                    (_, Some(_)) => ", with six of its rules",
                     (_, None) => ", by the rules of 1.05",
                 };
                 format!("{edition}{by}. This railway is kept in {}.", files.kept_in)

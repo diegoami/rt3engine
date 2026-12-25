@@ -1033,6 +1033,7 @@ impl Session {
             return false;
         };
         self.send_train(id, &stops, STANDING_DWELL, route);
+        self.let_it_wait(id);
         true
     }
 

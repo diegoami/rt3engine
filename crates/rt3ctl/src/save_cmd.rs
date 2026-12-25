@@ -180,6 +180,10 @@ pub fn refusal(why: NotListed) -> String {
         NotListed::Unsupported => {
             "not a supported version-9701 save with all proven sections".to_string()
         }
+        NotListed::Missing(section) => format!(
+            "not a supported version-9701 save with all proven sections: its {section} cannot \
+             be read"
+        ),
         NotListed::RailwayUnchecked(section) => format!(
             "a version-9901 save with records in its section of {section}, which no save at hand \
              has proven for that version: only one without a railway is listed"

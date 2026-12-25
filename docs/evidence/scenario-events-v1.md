@@ -372,7 +372,8 @@ meaning here: kind 29, once. Its label (4310) is not in the installed
 ## Map corrections in the executable
 
 `0x00442c30` changes named maps after loading, most of them only when the
-loader's flag at `+0x66de` is set: the map's campaign flag ([campaign-flag-v1.md](campaign-flag-v1.md)). It finds the events by
+loader's flag at `+0x66de` is set: byte `0x28` of the file, which marks the 16 campaign maps ([campaign-flag-v1.md](campaign-flag-v1.md),
+[#529](https://github.com/diegoami/rt3engine/issues/529)). It finds the events by
 name. For the three scenarios it alters two *Germantown* events that are not
 medals and three number pairs outside the events of *Go West!*. Elsewhere it does change medal
 events: *Dutchlantis* (the gold's trigger becomes the end of a week) and *New

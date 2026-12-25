@@ -57,11 +57,35 @@ impl SessionHost {
             let there = stations.iter().flat_map(|id| self.waiting(*id));
             (self.choosing && !stations.is_empty()).then(|| there.collect())
         };
+        // From each stop to the next, and what is taken on there.
+        let ways: Vec<(usize, usize, &str)> = stops
+            .unwrap_or_default()
+            .windows(2)
+            .map(|way| {
+                let [from, to] = [&way[0].station, &way[1].station];
+                (from.slot, to.slot, to.label.as_str())
+            })
+            .collect();
+        let loses = |choice: &CargoChoice, of: &dyn Fn(usize) -> bool| {
+            let name = choice.only().filter(|_| session.takes_at_a_loss(choice))?;
+            let mut own = ways.iter().filter(|(from, ..)| of(*from));
+            let lost = own.find_map(|(from, to, label)| {
+                let sum = session.would_lose(choice, *from, *to)?;
+                Some(format!(
+                    "{} alone loses {} a load to {}.",
+                    plain_name(name),
+                    money(sum),
+                    short_label(label)
+                ))
+            });
+            Some(lost.unwrap_or_else(|| "One name alone is taken at any price.".to_string()))
+        };
         let mut places = vec![ChoicePlace {
             station: None,
             name: "at every stop".to_string(),
             choice: choices.all.clone(),
             waits: waits(&all),
+            loses: loses(&choices.all, &|from| !choices.at.contains_key(&from)),
         }];
         for stop in stops.unwrap_or_default() {
             let station = Some(stop.station.slot);
@@ -71,6 +95,7 @@ impl SessionHost {
                     name: format!("at {}", short_label(&stop.station.label)),
                     choice: choices.at(stop.station.slot).clone(),
                     waits: waits(&[stop.station.slot]),
+                    loses: loses(choices.at(stop.station.slot), &|from| Some(from) == station),
                 });
             }
         }

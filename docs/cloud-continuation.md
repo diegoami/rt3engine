@@ -127,6 +127,10 @@ the default.
 | `research/research-runs-2026-12-24/` | Added 2026-12-24 | `.cache/research/...` | private menu captures, logs and run records of the three profile boots (#449/#472) |
 | `research/start-saves-2026-12-24/` | Added 2026-12-24 | `.cache/research/...` | private captures, logs and run records of the controlled start saved through each profile's own program (#449) |
 | `research/original-baseline-2026-12-24/` | Added 2026-12-24 | `.cache/research/...` | three runs of the original 1.05 from one save, with saves at the start and two month boundaries (`RT3_BASELINE_RUNS`, #437, #438) |
+| `research/original-order-2026-12-24/` | Added 2026-12-25 | `.cache/research/...` | four watched runs of the original 1.05 (`RT3_ORDER_RUNS`, #439) |
+| `research/original-railway-files-2026-12-24/` | Added 2026-12-25 | `.cache/research/...` | saves and a map with a railway, written by 1.05 and by 1.06 (#454) |
+| `research/original-cargo-trip-2026-12-25/` | Added 2026-12-25 | `.cache/research/...` | four runs of one cargo (#440); `cargo-trip-saves.tar.xz` unpacks to 5 GB, whose folder is `RT3_TRIP_RUNS` |
+| `research/original-towns-2026-12-25/` | Added 2026-12-25 | `.cache/research/...` | eleven runs of the original 1.05 saved by the month (`RT3_TOWN_RUNS`, #494); 1.2 GB |
 | `wine-rt3.tar.gz` | Present | `.cache/wine-rt3` (+ `~/tools/wine-rt3` link) | oracle Wine prefix without the game copy |
 | `ghidra_12.2_PUBLIC_20261016.zip` | Present | `.cache/ghidra_12.2_PUBLIC` | public Ghidra 12.2 distribution |
 | `evidence/<run-id>/` | Present (large) | `.cache/evidence/<run-id>` | private native UI run captures/plans/Windows programs |

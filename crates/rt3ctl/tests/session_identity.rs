@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use engine::session::COMMUNITY_VERSION;
+use engine::session::{SessionOrder, COMMUNITY_VERSION};
 use rt3_kit::profile::{Digest, Profile, Records, Resolver, Rules};
 use rt3_kit::save::sha256;
 use rt3ctl::session_cmd::{parse, run_as, Choice, Refusal, SessionStore};
@@ -450,18 +450,25 @@ fn a_game_without_a_profile_is_no_community_game() {
     assert_eq!(pair.digests(), ["71f0628e23dbe022", "781abc106de496a9"]);
 }
 
-/// Games of 1.06 kept by the version before any of its rules (`tools/fixtures`): two
-/// stations, a line and a train on *British Isles* with costs, two months in. Ten months
-/// on they are where that version brought them, still by the rules of 1.05.
+/// Games of 1.06 kept by earlier versions (`tools/fixtures`), before any of its rules and
+/// with the first two, four and five: two stations, a line and a train on *British Isles* with costs, two
+/// months in. Ten months on they are where those versions brought them, by the rules they
+/// were begun with.
 #[test]
-fn a_game_of_1_06_kept_before_its_rules_goes_on_without_them() {
-    for (profile, state) in [(CORE, "a01befc00337a3ef"), (FULL, "de6a7d707301f94e")] {
+fn a_kept_game_of_1_06_goes_on_by_the_rules_it_was_begun_with() {
+    for (profile, kept, rules, state) in [
+        (CORE, "community-106-v1", None, "a01befc00337a3ef"),
+        (FULL, "community-106-full-v1", None, "de6a7d707301f94e"),
+        (CORE, "community-106-rules-1", Some(1), "ceb374350b4d2b55"),
+        (CORE, "community-106-rules-2", Some(2), "7044865c4dcb930c"),
+        (CORE, "community-106-rules-3", Some(3), "9cc788ea2c40bd3c"),
+    ] {
         let Some(home) = need(profile.root_variable()) else {
             continue;
         };
         let temp = Temp::new();
         let pair = Pair::at(&temp.0);
-        let kept = format!("tools/fixtures/session-{profile}-v1");
+        let kept = format!("tools/fixtures/session-{kept}");
         let kept = Pair::at(&repository().join(kept));
         fs::copy(&kept.checkpoint, &pair.checkpoint).expect("copied");
         fs::copy(&kept.log, &pair.log).expect("copied");
@@ -471,7 +478,45 @@ fn a_game_of_1_06_kept_before_its_rules_goes_on_without_them() {
         let digest = after["state_sha256"].as_str().expect("a digest");
         assert!(digest.starts_with(state), "{profile}: {digest}");
         assert_eq!(after["boot"], checkpoint(&kept)["boot"], "{profile}");
-        assert_eq!(after["boot"]["community"], Value::Null);
+        assert_eq!(after["boot"]["community"], json!(rules));
+    }
+}
+
+/// The one map whose event sets the economy below nothing: *New Beginnings*, in January
+/// 1999. 1.05 passes over it, and 1.06 makes a depression of it.
+#[test]
+fn a_depression_comes_to_new_beginnings_in_1_06() {
+    for (profile, falls) in [(VANILLA, false), (CORE, true)] {
+        let Some(home) = need(profile.root_variable()) else {
+            continue;
+        };
+        let temp = Temp::new();
+        let pair = Pair::at(&temp.0);
+        let choice = Choice::of(profile);
+        let start = ["init", "--map", "New Beginnings", "--months", "120"];
+        done(&pair, &home, &choice, &start);
+        let (checkpoint, log) = (pair.checkpoint.clone(), pair.log.clone());
+        let opened = SessionStore::open_as(checkpoint, log, Some(home), choice);
+        let mut session = opened.unwrap_or_else(|refusal| panic!("{refusal}")).session;
+        let mut before = None;
+        loop {
+            if let Some(event) = session.asked().map(|asked| asked.event.id) {
+                let first = SessionOrder::AnswerChoice { event, answer: 1 };
+                session.apply(first).expect("answered");
+                continue;
+            }
+            let date = session.date().expect("a date");
+            if (date.year, date.month) >= (1999, 1) {
+                break;
+            }
+            before = session.economy_state();
+            let tick = session.tick();
+            session.step();
+            assert!(session.tick() > tick, "it stands still in {date}");
+        }
+        assert!(before.is_some_and(|state| state > 0), "{before:?}");
+        let expected = if falls { Some(0) } else { before };
+        assert_eq!(session.economy_state(), expected, "{profile}");
     }
 }
 

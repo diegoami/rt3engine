@@ -373,12 +373,12 @@ impl Economy {
         }
     }
 
-    /// An event sets the state, or moves it (`0x004339b0`).
-    pub(crate) fn set(&mut self, value: i32, operation: Operation) {
+    /// An event sets the state, or moves it (`0x004339b0`). To set it below nothing
+    /// changes nothing, but `by_1_06` makes a depression (`0x00431d81`).
+    pub(crate) fn set(&mut self, value: i32, operation: Operation, by_1_06: bool) {
         let state = match operation {
             Operation::Add => self.state as i32 + value,
-            // Less than nothing changes nothing.
-            _ if value < 0 => return,
+            _ if value < 0 && !by_1_06 => return,
             _ => value,
         };
         self.state = state.clamp(0, 4) as usize;
@@ -457,11 +457,13 @@ mod tests {
         assert_eq!((economy.state, economy.drive, economy.felt), (3, 5, 0));
         economy.draw(31, |low, high| if low < 0 { 0 } else { high });
         assert_eq!((economy.state, economy.drive, economy.felt), (3, 5, 6));
-        economy.set(-1, Operation::Set);
+        economy.set(-1, Operation::Set, false);
         assert_eq!(economy.state, 3);
-        economy.set(-2, Operation::Add);
+        economy.set(-2, Operation::Add, false);
         assert_eq!(economy.state, 1);
-        economy.set(9, Operation::Set);
+        economy.set(9, Operation::Set, false);
         assert_eq!(economy.state, 4);
+        economy.set(-1, Operation::Set, true);
+        assert_eq!(economy.state, 0);
     }
 }

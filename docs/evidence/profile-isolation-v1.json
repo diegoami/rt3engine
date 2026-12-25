@@ -75,7 +75,7 @@
    {
     "map": "British Isles",
     "costs": true,
-    "rules_of_1_06": 1,
+    "rules_of_1_06": 4,
     "checkpoint_version": 5,
     "resumed_equals_played": true,
     "first_other_state_than_vanilla": {
@@ -84,7 +84,12 @@
       "state_sha256"
      ]
     },
-    "first_other_money_or_outcome": null
+    "first_other_money_or_outcome": {
+     "at": "month_ends[0]",
+     "keys": [
+      "rivals"
+     ]
+    }
    }
   ],
   "community-106-full": [
@@ -105,7 +110,7 @@
    {
     "map": "British Isles",
     "costs": true,
-    "rules_of_1_06": 1,
+    "rules_of_1_06": 4,
     "checkpoint_version": 5,
     "resumed_equals_played": true,
     "first_other_state_than_vanilla": {
