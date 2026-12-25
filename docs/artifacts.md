@@ -29,7 +29,7 @@ beside downloaded archives).
 | Private illustrated gameplay guides | `guides/<date>/` | 35 MB | `.cache/guides/` |
 | Vanilla 1.05 Ghidra project | `ghidra/rt3engine/` | 38.5 MB | `.cache/ghidra/rt3engine/` |
 | Research Ghidra projects (1.05 and community 1.06 images) | `ghidra/rt3-105/`, `ghidra/rt3-106c/` | ~37 MB each | `.cache/ghidra/rt3-105/`, `.cache/ghidra/rt3-106c/` |
-| Private research analysis inputs and run records | `research/analysis-2026-12-24/`, `research/research-runs-2026-12-24/`, `research/start-saves-2026-12-24/`, `research/original-baseline-2026-12-24/`, `research/rea-267-2026-12-16/` | 3 MB + 1.6 MB + 7 MB + 116 MB + 1 MB | `.cache/research/`; `RT3_BASELINE_RUNS` |
+| Private research analysis inputs and run records | `research/analysis-2026-12-24/`, `research/research-runs-2026-12-24/`, `research/start-saves-2026-12-24/`, `research/original-baseline-2026-12-24/`, `research/original-order-2026-12-24/`, `research/original-railway-files-2026-12-24/`, `research/original-cargo-trip-2026-12-25/`, `research/rea-267-2026-12-16/` | 3 + 1.6 + 7 + 116 + 113 + 56 + 89 + 1 MB | `.cache/research/`; `RT3_BASELINE_RUNS`, `RT3_ORDER_RUNS`; the cargo trip is an archive to unpack by hand (5 GB), for `RT3_TRIP_RUNS` |
 | Oracle Wine prefix, without its copy of the game | `wine-rt3.tar.gz` | 204 MB archive, ~0.6 GB unpacked | `.cache/wine-rt3/`; linked at `~/tools/wine-rt3` by the setup |
 | Public Ghidra 12.2 distribution | `ghidra_12.2_PUBLIC_20261016.zip` | 570 MB | `.cache/ghidra_12.2_PUBLIC/` |
 
