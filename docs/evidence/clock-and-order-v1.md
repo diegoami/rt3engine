@@ -12,7 +12,8 @@ outside, **static** where only its code says so, **compared** where the engine w
 - **At a month's turn** come the last draws of the old month, then the date and the month's charges, then the new month's draws, and then what
   trains cost by the week. As the day begins the generator gets a new seed, by a rule read in the code that held 9 times of 9, a quarter's and a year's beginning among them.
 - **Three rules of ours were refuted** and stand here as such: two on the money, which does not move all at once with the date, and one that said *exactly* of the grid.
-- **What the engine has not**: the towns' monthly step, in which buildings come and go.
+- **What the engine had not then**: the towns' monthly step, in which buildings come and go. It came with [#494](town-change-v1.md#what-the-engine-has-of-it). The comparison was run again with it on 2026-12-25,
+  on the same four runs: only the digests of the engine's two games moved, and no rule and none of the 60 comparisons has another outcome.
 
 ## The runs
 
