@@ -318,6 +318,11 @@ pub struct Aboard {
 }
 
 impl Aboard {
+    /// Whether the train has no car.
+    pub fn is_empty(&self) -> bool {
+        self.cars.is_empty()
+    }
+
     /// Its state in a line's words, for the session's digest.
     pub fn canonical(&self) -> String {
         let mut out = format!("day {}", self.day);

@@ -620,8 +620,9 @@ pub const RULES_VERSION: u32 = 9;
 /// it is played by the rules of 1.05 alone. **1:** a station's price is not held to where
 /// its cargo last went (A), and goods that lose cost the company what they lose (B).
 /// **2:** those, and what an event sets for a time goes back to what it was (C), and an
-/// economy set below nothing is a depression (G).
-pub const COMMUNITY_VERSION: u32 = 2;
+/// economy set below nothing is a depression (G). **3:** those, and a train that another
+/// company gives stops waits for a car at the first of them (D).
+pub const COMMUNITY_VERSION: u32 = 3;
 
 /// Whether a game started with a version's facts can give a measure. A rule
 /// that needs another cannot be answered, and says so.

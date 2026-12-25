@@ -1026,7 +1026,12 @@ fn events_go_as_both_programs_played_them() {
         [2, 2, 2, 0, 0, 0, 0, 0],
     ];
     // Version 1 had none of this yet, and keeps to it.
-    for (community, expected) in [(None, by_1_05), (Some(1), by_1_05), (Some(2), by_1_06)] {
+    for (community, expected) in [
+        (None, by_1_05),
+        (Some(1), by_1_05),
+        (Some(2), by_1_06),
+        (Some(3), by_1_06),
+    ] {
         let boot = game_by(community, events());
         let mut session = boot.clone();
         let mut seen = [[0; 8]; 4];

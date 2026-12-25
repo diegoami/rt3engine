@@ -1161,7 +1161,8 @@ impl Chrome {
                 let by = match (files.profile, files.community) {
                     (rt3_kit::profile::Profile::Vanilla105, _) => "",
                     (_, Some(1)) => ", with two of its rules",
-                    (_, Some(_)) => ", with four of its rules",
+                    (_, Some(2)) => ", with four of its rules",
+                    (_, Some(_)) => ", with five of its rules",
                     (_, None) => ", by the rules of 1.05",
                 };
                 format!("{edition}{by}. This railway is kept in {}.", files.kept_in)
