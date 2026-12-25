@@ -360,14 +360,31 @@ That they fail was tried: each line that passes a gone building over was taken o
 that the scripted player makes of *Germantown*, those begun now open in 12 to 13.5 s for 926 to 1,025 orders, those begun before in 13 to 15 s for 1,119 to 1,216: 12 to 13 ms an order in both. Those kept from before
 have their digests and take what they took.
 
+## How trains are counted for a town
+
+Read on 2026-12-25 in `0x004abf00`, the one place in a game that adds to the four sums; its only caller is `0x0041cbc0`, as a train unloads.
+
+| Sum | What |
+| --- | --- |
+| `+0x2ba`, `+0x2c2` | loads and dollars, for the town of the station where the load arrives (`+0xa0` of the train) |
+| `+0x2be`, `+0x2c6` | the same loads and dollars, for the town of the station the train stopped at before (`+0x9c`) |
+
+- **All four at one moment, as the load is paid.** What is taken on and never delivered counts for no town.
+- **Both towns get the whole.** A load that is carried on from a stop on the way counts from that stop, as for the territories ([company-finance-v1.md](company-finance-v1.md#territory-accounts)).
+- **Every cargo, passengers and mail too,** and every company's trains.
+- **The dollars** are what is left for the train's company once the owners of others' track have their share, never under nothing.
+- **The town** is the one the station's building belongs to (`+0x26e`), a town or a region; the first of all where it has none.
+
+**Declared before any save was asked:** the scenario adds the same loads and dollars up for the year (`+0xbce`, `+0xbd6`). So in a save, over all towns and regions, each sum of loads must be the scenario's loads and each sum of dollars its dollars, to one in a thousand for single precision. The side *taken from* may fall short by what
+was paid to a train without a stop before. **A sum over the scenario's, or an arrival side that falls short, refutes the reading.** `town_turn_against_saves` asks it of every month as *counted to* and *counted from*. None of the saves at hand here has a load that was paid for, so it was tried on nothing yet; the two runs with a train can answer it.
+
 ## Design of the sizes
 
 Not built. `boot.towns: 2`, for new games; those begun with 1 keep their sizes and digests.
 
 - **State:** the sizes, now a list fixed at the opening, become part of the step's state beside the density; and for each town and region the six sums of the running year, in single precision as the original's.
 - **The industries' two sums** are added to where a building's week is booked, for kinds that make a cargo, so that one that goes in the year has counted.
-- **The trains' four** are added to where a load is taken on and where it is paid, for every company, by the town that owns the station's cell. **To be read first:** which of `+0x2ba` to `+0x2c6` is which, whether a load counts in full for both ends, and whether passengers and mail count. The page has only
-  that the four are summed in pairs, and *Bath* as the one case.
+- **The trains' four** are added to where a load is paid for, and nowhere else: see [below](#how-trains-are-counted-for-a-town).
 - **As a year ends**, before the density grows: the rule, for towns and then for regions, and the sums go back to nothing. Not in the three years before the opening, and not where the scenario disables money (`+0x4aef`).
 - **What reads a size:** what a town wants, the looks it builds, the kinds of municipal building. Rivals follow by the loads.
 - **Tests:** the original's own sums and sizes of one turn, as numbers in a table, must give its new sizes; a year without trains; a state cut in the middle of a year; the old version's digests.
