@@ -102,7 +102,8 @@ def says(run, program):
         else:
             # A company's turn is as a month begins: the first is January's own if a new game has one, or February's.
             result = "holds" if months[:1] in ([1], [2]) and months == list(range(months[0], months[0] + len(months))) and len(months) >= 11 else "refuted"
-        early = [date for date in bought if int(date[5:7]) <= FIRST_MONTH]
+        # The save of 1 November is made after that month's turn: what it is the first to show was bought in November.
+        early = [date for date in bought if int(date[5:7]) < FIRST_MONTH]
         out.append({"looks": [save_state.date_of(minutes) for minutes in looks], "result": result, "cash": [round(one["companies"][n]["cash"]) for one in run],
                     "owned": [round(value) for value in owned], "bought_by": bought,
                     "purchase": ("refuted" if early else "holds" if bought else "not-seen") if program == "105" else "holds" if early else "not-seen"})

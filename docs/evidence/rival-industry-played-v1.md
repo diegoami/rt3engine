@@ -31,3 +31,8 @@ The bytes are private.
   refutes it.** So a first look in December is `holds` here only as that page explains it, and is said.
 - **What is bought** can be foretold by that page's formula from the save before the turn. The save of each month is kept for it; the reckoning is not made here.
 - The $3,000,000 is spent on lines and trains first, in the same turn. Whether a company still had $300,000 at its look is seen in the save after it, and given.
+
+### Changed after `105-1` and `106-1` were read, before `105-2` and `106-2` were
+
+The table gives a purchase by 1 November as a refutation of 1.05. A turn is as the month begins, and the save of 1 November is made some minutes after it: so what that save is the first to show was bought **in** November, at the very turn of the look. Both companies of `105-1` bought there, and the tool gave the rule as refuted by its
+letter. It is the same slip as with January above, which was mended for the looks and overlooked here. `purchase` is now refuted by industry in the save of 1 October or before. For `105-1` that is a judgement made with the figure in view; `105-2` tests it.

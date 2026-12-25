@@ -62,11 +62,14 @@ class Judging(unittest.TestCase):
         self.assertEqual(self.result("106", [])[0], "refuted")
 
     def test_the_purchases(self):
-        since = lambda month: lambda minutes: 9.0 if minutes >= AT(month) else 0.0
-        self.assertEqual([self.result(program, [AT(11)], since(4))[1] for program in ("105", "106")], ["refuted", "holds"])
-        self.assertEqual([self.result(program, [AT(11)], since(11))[1] for program in ("105", "106")], ["holds", "not-seen"])
-        self.assertEqual([self.result(program, [AT(11)])[1] for program in ("105", "106")], ["not-seen", "not-seen"])
-        self.assertEqual(self.result("105", [AT(11)], since(1))[1], "refuted")
+        since = lambda month: lambda minutes: 9.0 if minutes >= ri.save_state.minutes_of(1830, month, 1) else 0.0
+        both = lambda *run: [self.result(program, [AT(11)], *run)[1] for program in ("105", "106")]
+        self.assertEqual(both(since(4)), ["refuted", "holds"])
+        self.assertEqual(both(since(10)), ["refuted", "holds"])
+        self.assertEqual(both(since(11)), ["holds", "not-seen"], "the save of 1 November is made after that month's turn")
+        self.assertEqual(both(since(12)), ["holds", "not-seen"])
+        self.assertEqual(both(), ["not-seen", "not-seen"])
+        self.assertEqual(both(since(1)), ["refuted", "holds"])
 
     def test_both_programs_are_asked_for(self):
         with self.assertRaises(ri.Unfit):
