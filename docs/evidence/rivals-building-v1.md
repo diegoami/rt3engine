@@ -210,6 +210,9 @@ What was known: seven quiet years of *British Isles* in which the chairman looke
 3. After the first turn of a year the sums of towns that make something are above nothing, in Track C's quiet runs.
 4. In Track C's five games no chairman founds a company in the first year, whatever his wait. **One that does refutes it**.
 
+**What came of it, the same day: 1 and 2 are refuted.** The sums are nothing in 40 of 41 maps, but not in a new game: in both control saves all 44 towns of *British Isles* have some, *Dublin* 10.2, 7.6 and 15, *Cardiff* 0.08, 0.43 and 7. The opening fills them. **So this is not why no line is found,** and 4
+is withdrawn with it. What stays of the reading is that the sums change once a year only, where the engine counts the loads of the moment.
+
 #### What it can tell
 
 Before the fifth year the towns make no difference: a refutation there is about when companies are founded and lay lines, whatever towns do. After ten years the two versions of the engine are some 39 trains apart, and the mean of five games scatters by some 10. Runs of
