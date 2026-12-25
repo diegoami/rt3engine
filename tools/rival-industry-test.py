@@ -54,8 +54,10 @@ class Judging(unittest.TestCase):
         self.assertEqual(self.result("105", monthly)[0], "refuted")
         self.assertEqual(self.result("106", monthly)[0], "holds")
         self.assertEqual(self.result("106", monthly[:11])[0], "holds")
+        self.assertEqual(self.result("106", monthly[1:11])[0], "refuted", "ten are too few")
         self.assertEqual(self.result("106", monthly[:5] + monthly[6:])[0], "refuted")
-        self.assertEqual(self.result("106", monthly[1:])[0], "refuted")
+        self.assertEqual(self.result("106", monthly[1:])[0], "holds", "the first turn is as February begins")
+        self.assertEqual(self.result("106", monthly[2:])[0], "refuted")
         self.assertEqual(self.result("106", [AT(11)])[0], "refuted")
         self.assertEqual(self.result("106", [])[0], "refuted")
 

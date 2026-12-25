@@ -16,10 +16,18 @@ The bytes are private.
 
 | | 1.05 | 1.06 | Refuted if |
 |---|---|---|---|
-| `looks`, for each company | none before November; one in November or December, and no second in the year | one in every month from January on | 1.05 shows one before November, or two; 1.06 misses a month before December |
+| `looks`, for each company | none before November; one in November or December, and no second in the year | one in every month from January or February on | 1.05 shows one before November, or two; 1.06 misses a month before December |
 | `purchase` | its industry in the books does not grow before December's first save | it may at any time | 1.05 shows a purchase by 1 November. In 1.06 one by then holds; none is `not-seen`, since nothing may be worth its price |
 
 - A 1.05 run without any look in the year is `not-seen`, and no pass.
 - A look is seen only if no later one has covered it: with a save a month, one of two within a month would be missed.
 - The money is far above what such companies have. It decides whether they buy, by the reading, and not when they look.
 - If the game does not go on without a company of the player, or a window stands in its way, the run ends there and that is said.
+
+### Added on 2026-12-25, still before any of it was played
+
+- **The first turn.** A company takes its turn as a month begins. The runs start on 1 January, so in 1.06 the first look may be January's or, if a new game has no turn of its own on its first day, February's. The rule first asked for January alone, which was an error of this page.
+- Track B's `rival-industry-v1.md` ([#535](https://github.com/diegoami/rt3engine/pull/535)) reads the whole rule and foretells the same: in 1.05 `+0xd29` is 0 until the first November, then that turn's clock to the next November; December only for a company that could not look in November. **Any other month
+  refutes it.** So a first look in December is `holds` here only as that page explains it, and is said.
+- **What is bought** can be foretold by that page's formula from the save before the turn. The save of each month is kept for it; the reckoning is not made here.
+- The $3,000,000 is spent on lines and trains first, in the same turn. Whether a company still had $300,000 at its look is seen in the save after it, and given.

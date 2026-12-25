@@ -13,7 +13,7 @@ place. `stage` writes the stage file for tools/oracle/play_stage.py. A RUN is a 
 A company's record holds the minute of its last look (`+0xd29`, 0x00401c07), whether it
 bought or not. The companies are found by their numbers and names, in both versions of a
 save alike. What each program should show was declared before the runs
-(docs/evidence/rival-industry-v1.md).
+(docs/evidence/rival-industry-played-v1.md).
 """
 import argparse
 import json
@@ -100,7 +100,8 @@ def says(run, program):
         if program == "105":
             result = "holds" if months and min(months) >= FIRST_MONTH and len(looks) == 1 else "not-seen" if not months else "refuted"
         else:
-            result = "holds" if months == list(range(1, len(months) + 1)) and len(months) >= 11 else "refuted"
+            # A company's turn is as a month begins: the first is January's own if a new game has one, or February's.
+            result = "holds" if months[:1] in ([1], [2]) and months == list(range(months[0], months[0] + len(months))) and len(months) >= 11 else "refuted"
         early = [date for date in bought if int(date[5:7]) <= FIRST_MONTH]
         out.append({"looks": [save_state.date_of(minutes) for minutes in looks], "result": result, "cash": [round(one["companies"][n]["cash"]) for one in run],
                     "owned": [round(value) for value in owned], "bought_by": bought,
