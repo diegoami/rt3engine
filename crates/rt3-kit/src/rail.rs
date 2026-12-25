@@ -9,15 +9,18 @@
 
 use crate::buildings::BuildingMarker;
 use crate::fixed::{self, FixedBlobCollection, FixedBlobRecord, Spec as FixedSpec};
-use crate::sparse::{self, SparseBlobCollection, SparseBlobRecord, Spec as SparseSpec};
+use crate::sparse::{
+    self, SparseBlobCollection, SparseBlobRecord, Spec as SparseSpec, AS_THE_FILE_HAS_ROOM,
+};
 
 pub const STATION_RECORD_BYTES: usize = 1549;
 pub const TRAIN_RECORD_BYTES: usize = 473;
 pub const TRACK_LINE_RECORD_BYTES: usize = 36;
 
-// War Effort has the largest shipped track collection and trailer.
-const TRACK_MAX_SLOTS: usize = 6_500;
-const MAX_TRACK_TRAILER_BYTES: usize = 112_280;
+/// A station's number is kept in 16 bits, in the cells (`+0xd4`, read at `0x0042bc24`)
+/// and in the orders of trains (`+0x29`, written at `0x00408db4`). Those of trains, cars,
+/// track and its lines are kept in 32 (#533).
+const MOST_STATIONS: usize = 1 << 16;
 
 pub fn stations(bytes: &[u8]) -> Option<FixedBlobCollection> {
     fixed::read(
@@ -30,7 +33,7 @@ pub fn stations(bytes: &[u8]) -> Option<FixedBlobCollection> {
             alternate_record_bytes: None,
             nominal_slots: 10,
             header_word: fixed::HeaderWord::Fixed(0),
-            max_capacity: 70,
+            max_capacity: MOST_STATIONS,
             end_tags: 2,
             trailer: true,
             end: [0x4a3a, 0x4a3b],
@@ -91,7 +94,7 @@ fn station_track_slot(record: &FixedBlobRecord) -> Option<Option<u32>> {
 }
 
 pub fn cars(bytes: &[u8]) -> Option<SparseBlobCollection> {
-    sparse::read(
+    sparse::read_with_limit(
         bytes,
         SparseSpec {
             outer: 0x332b,
@@ -103,6 +106,7 @@ pub fn cars(bytes: &[u8]) -> Option<SparseBlobCollection> {
             header2: Some(10),
             header3: Some(20),
         },
+        AS_THE_FILE_HAS_ROOM,
     )
 }
 
@@ -120,7 +124,7 @@ pub fn trains(bytes: &[u8]) -> Option<FixedBlobCollection> {
             alternate_record_bytes: Some(SHORT_TRAIN_RECORD_BYTES as u32),
             nominal_slots: 50,
             header_word: fixed::HeaderWord::SerialCounter,
-            max_capacity: 64,
+            max_capacity: AS_THE_FILE_HAS_ROOM,
             end_tags: 2,
             trailer: true,
             end: [0x520a, 0x520b],
@@ -420,7 +424,7 @@ pub fn train_consists<'a>(
 }
 
 pub fn track(bytes: &[u8]) -> Option<SparseBlobCollection> {
-    sparse::read_with_limits(
+    sparse::read_with_limit(
         bytes,
         SparseSpec {
             outer: 0x32cf,
@@ -432,8 +436,7 @@ pub fn track(bytes: &[u8]) -> Option<SparseBlobCollection> {
             header2: None,
             header3: None,
         },
-        TRACK_MAX_SLOTS,
-        MAX_TRACK_TRAILER_BYTES + size_of::<u32>(),
+        AS_THE_FILE_HAS_ROOM,
     )
 }
 
@@ -715,7 +718,7 @@ pub fn track_lines(bytes: &[u8]) -> Option<FixedBlobCollection> {
             alternate_record_bytes: None,
             nominal_slots: 100,
             header_word: fixed::HeaderWord::Fixed(0),
-            max_capacity: 128,
+            max_capacity: AS_THE_FILE_HAS_ROOM,
             end_tags: 1,
             trailer: false,
             end: [0x396e, 0],
@@ -1906,20 +1909,6 @@ mod tests {
     }
 
     #[test]
-    fn enforces_station_slot_limit() {
-        let make = |capacity| {
-            let mut bytes = vec![0; 0x3000];
-            header(&mut bytes, 0x332a, 0x4a9d, 1549, 10, capacity, 0);
-            bytes.resize(bytes.len() + ((capacity + 8) >> 3) as usize, 0xff);
-            push_u32(&mut bytes, 0x4a3a);
-            push_u32(&mut bytes, 0x4a3b);
-            bytes
-        };
-        assert_eq!(stations(&make(70)).expect("70 station slots").capacity, 70);
-        assert!(stations(&make(71)).is_none());
-    }
-
-    #[test]
     fn splits_runs_and_joins_run_ends() {
         let pieces = vec![
             TrackPiece {
@@ -2174,28 +2163,6 @@ mod tests {
         }
     }
 
-    /// A complete, otherwise-valid track collection framing with every
-    /// slot absent: header, level table, full absent-slot mask, ending
-    /// tag, trailer and trailer end tag.
-    fn track_framing_with_absent_slots(capacity: u32, trailer_bytes: usize) -> Vec<u8> {
-        let mut bytes = vec![0u8; 0x3000];
-        for word in [0x32cf, 0x38a5, 0, 6, 0, 0, capacity, 0, 0] {
-            push_u32(&mut bytes, word);
-        }
-        for level in 0..4 {
-            push_u32(&mut bytes, u32::from(level == 0));
-            push_u32(&mut bytes, 0);
-            push_u32(&mut bytes, 0);
-        }
-        // (capacity + 8) >> 3 mask bytes, as the original reader allocates.
-        let mask_bytes = (capacity as usize + 8) >> 3;
-        bytes.resize(bytes.len() + mask_bytes, 0xff);
-        push_u32(&mut bytes, 0x38a6);
-        bytes.resize(bytes.len() + trailer_bytes, 0);
-        push_u32(&mut bytes, 0x38a7);
-        bytes
-    }
-
     #[test]
     fn reads_large_track_collections_from_shipped_maps() {
         let Some(home) = std::env::var_os("RT3_HOME") else {
@@ -2226,21 +2193,166 @@ mod tests {
         }
     }
 
-    #[test]
-    fn enforces_track_slot_and_trailer_limits() {
-        let at_limit = track_framing_with_absent_slots(6_500, 112_280);
-        let collection = track(&at_limit).expect("track collection at both limits");
-        assert_eq!(collection.capacity, 6_500);
-        assert!(collection.records.is_empty());
-        assert_eq!(collection.trailer.len(), 112_280);
-
-        for (capacity, trailer_bytes) in [(6_501, 112_280), (6_500, 112_281)] {
-            let bytes = track_framing_with_absent_slots(capacity, trailer_bytes);
-            assert!(
-                track(&bytes).is_none(),
-                "accepted {capacity} slots and {trailer_bytes} trailer bytes"
-            );
+    /// A section of fixed records with `active` of `capacity` slots taken and so many
+    /// bytes behind each record.
+    fn fixed_section(
+        tags: [u32; 4],
+        record: [u32; 3],
+        [capacity, active, each]: [usize; 3],
+    ) -> Vec<u8> {
+        let [outer, inner, end, last] = tags;
+        let [header_record, nominal, stored] = record;
+        let mut bytes = vec![0u8; 0x3000];
+        header(
+            &mut bytes,
+            outer,
+            inner,
+            header_record,
+            nominal,
+            capacity as u32,
+            active as u32,
+        );
+        bytes.resize(bytes.len() + ((capacity + 8) >> 3), 0);
+        bytes.resize(bytes.len() + active * stored as usize, 0);
+        push_u32(&mut bytes, end);
+        if last != 0 {
+            bytes.resize(bytes.len() + active * each, 0);
+            push_u32(&mut bytes, last);
         }
+        bytes
+    }
+
+    /// The same of records that tell their own length.
+    fn sparse_section(
+        tags: [u32; 4],
+        header: [u32; 2],
+        [capacity, active, each]: [usize; 3],
+    ) -> Vec<u8> {
+        let [outer, inner, end, last] = tags;
+        let mut bytes = vec![0u8; 0x3000];
+        for word in [
+            outer,
+            inner,
+            0,
+            6,
+            header[0],
+            header[1],
+            capacity as u32,
+            active as u32,
+            0,
+        ] {
+            push_u32(&mut bytes, word);
+        }
+        for level in 0..12 {
+            push_u32(&mut bytes, u32::from(level == 0));
+        }
+        let mut mask = vec![0xffu8; (capacity + 8) >> 3];
+        (0..active).for_each(|slot| mask[slot / 8] &= !(1 << (slot % 8)));
+        bytes.extend(mask);
+        for _ in 0..active {
+            bytes.extend([0, 0, 0, 0, 0, 0, 2, 0, 7, 7]);
+        }
+        push_u32(&mut bytes, end);
+        bytes.resize(bytes.len() + active * each, 0);
+        push_u32(&mut bytes, last);
+        bytes
+    }
+
+    /// What was read of a section: its slots, its records and what follows them.
+    type Size = Option<(usize, usize, usize)>;
+
+    fn fixed_size(read: Option<FixedBlobCollection>) -> Size {
+        read.map(|all| (all.capacity, all.records.len(), all.trailer.len()))
+    }
+
+    fn sparse_size(read: Option<SparseBlobCollection>) -> Size {
+        read.map(|all| (all.capacity, all.records.len(), all.trailer.len()))
+    }
+
+    /// Each section just above what the reader once took (#533), and with a damaged count.
+    #[test]
+    fn a_railway_reads_as_large_as_its_file_has_it() {
+        let station = STATION_RECORD_BYTES as u32;
+        let stations = |size| {
+            fixed_section(
+                [0x332a, 0x4a9d, 0x4a3a, 0x4a3b],
+                [station, 10, station],
+                size,
+            )
+        };
+        let train = TRAIN_RECORD_BYTES as u32;
+        let trains =
+            |size| fixed_section([0x32cd, 0x5209, 0x520a, 0x520b], [train, 50, train], size);
+        let lines = |size| {
+            let line = TRACK_LINE_RECORD_BYTES as u32;
+            fixed_section([0x32d3, 0x396d, 0x396e, 0], [74, 100, line], size)
+        };
+        let cars = |size| sparse_section([0x332b, 0x4a39, 0x4a3a, 0x4a3b], [10, 20], size);
+        let pieces = |size| sparse_section([0x32cf, 0x38a5, 0x38a6, 0x38a7], [0, 0], size);
+
+        // 71 slots; and 171 stations, behind which more than 64 KiB lie.
+        for size in [[71, 3, 0], [180, 171, 385]] {
+            let [slots, records, each] = size;
+            let expected = Some((slots, records, records * each));
+            assert_eq!(fixed_size(super::stations(&stations(size))), expected);
+        }
+        assert_eq!(
+            fixed_size(super::trains(&trains([65, 65, 110]))),
+            Some((65, 65, 65 * 110))
+        );
+        assert_eq!(
+            fixed_size(super::track_lines(&lines([129, 129, 0]))),
+            Some((129, 129, 0))
+        );
+        // 1,025 slots; and 215 cars, behind which more than 64 KiB lie.
+        for size in [[1_025, 3, 0], [220, 215, 312]] {
+            let [slots, records, each] = size;
+            let expected = Some((slots, records, records * each));
+            assert_eq!(sparse_size(super::cars(&cars(size))), expected);
+        }
+        // *War Effort* had both limits: 6,500 slots with 112,280 bytes.
+        let size = [6_501, 6_300, 18];
+        assert_eq!(
+            sparse_size(super::track(&pieces(size))),
+            Some((6_501, 6_300, 113_400))
+        );
+
+        // A station's number has 16 bits.
+        let most = MOST_STATIONS;
+        assert!(super::stations(&stations([most, 1, 0])).is_some());
+        assert!(super::stations(&stations([most + 1, 1, 0])).is_none());
+        // Counts that the file has no room for.
+        type Section = (Vec<u8>, usize, fn(&[u8]) -> bool);
+        let sections: [Section; 5] = [
+            (stations([71, 3, 0]), 24, |bytes| {
+                super::stations(bytes).is_some()
+            }),
+            (trains([65, 3, 0]), 24, |bytes| {
+                super::trains(bytes).is_some()
+            }),
+            (lines([129, 3, 0]), 24, |bytes| {
+                super::track_lines(bytes).is_some()
+            }),
+            (cars([1_025, 3, 0]), 24, |bytes| {
+                super::cars(bytes).is_some()
+            }),
+            (pieces([6_501, 3, 0]), 24, |bytes| {
+                super::track(bytes).is_some()
+            }),
+        ];
+        for (good, at, reads) in sections {
+            assert!(reads(&good));
+            for (count, value) in [(0, u32::MAX), (0, 1 << 24), (0, 2), (4, 4), (4, 1 << 24)] {
+                let mut bad = good.clone();
+                bad[0x3000 + at + count..][..4].copy_from_slice(&value.to_le_bytes());
+                assert!(!reads(&bad), "{value} at {count}");
+            }
+        }
+        // A closing tag that is lost is not looked for in all the file.
+        let mut lost = cars([10, 3, 0]);
+        let end = lost.len() - 4;
+        lost.splice(end..end, vec![0; 64 * 1024 + 3 * 1024]);
+        assert!(super::cars(&lost).is_none());
     }
 
     fn track_record(fields: &[(usize, &[u8])]) -> SparseBlobRecord {
