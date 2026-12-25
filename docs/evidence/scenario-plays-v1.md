@@ -71,6 +71,20 @@ So the script was no sure winner of the last two before either: it has fewer gol
 six. That is too few plays to say more, and why was not looked at. The rule itself was held against the original. **Another thing to look at,
 in both versions:** in *Eastern China* the company ends with cash of -$42M to -$648M in eleven of twelve plays, and goes on.
 
+### The launcher notes and *Eastern China*'s cash
+
+For these three scenarios, the vanilla 1.05 launcher reports the best medal in the six-run
+`towns` 2 sample and how often the script reached it. The earlier seed-7 record still supplies
+the notes for the other scenarios.
+
+*Eastern China* sets both the bankruptcy bar and the bar on dismissal and creditor winding-up.
+These are properties of the map in both town-rule versions. The engine reads them through
+`rt3_kit::money::read` and applies them in its deal quote and year-end company review. The company
+can carry an overdraft while upkeep and interest continue to be charged each month. The script's
+`cash` column shows the overdraft and `debt` shows bond principal separately. See
+[money and shares](money-and-shares-v1.md) and [loss of a company](mergers-v1.md#control-of-a-company).
+The size of the overdraft remains unverified against an original-game *Eastern China* ledger.
+
 ### *Central Pacific*: the script, not the rule
 
 With seeds 7 to 12 its six golds became two golds, two silvers and two losses. In the two lost games that were followed the company had $24.9M and $9.4M to spend. It lacked **track**: the map lets it lay 800 pieces and 100 more each year. The next stretch of the line from Sacramento to Salt Lake City wanted 386, and 280 were left; in the other game

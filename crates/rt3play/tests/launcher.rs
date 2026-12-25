@@ -329,10 +329,7 @@ fn a_damaged_game_says_so_and_the_others_stay_usable() {
 #[test]
 fn the_notes_say_what_was_reached() {
     let temp = Temp::new("notes");
-    let mut screen = launcher(temp.shelf(), Err("none".to_string()));
-    if let Some(home) = home() {
-        screen = launcher(temp.shelf(), Ok(home));
-    }
+    let mut screen = launcher(temp.shelf(), Ok(temp.stub()));
     let mut notes = BTreeMap::new();
     for offer in rt3play::launch::OFFERS {
         let new = placed(&screen, Target::New);
@@ -341,16 +338,15 @@ fn the_notes_say_what_was_reached() {
         let room = new.rect.w as usize / 6;
         assert!(new.detail.len() <= room, "{}: {}", offer.map, new.detail);
         notes.insert(offer.map, new.detail);
-        if !new.enabled {
-            // Without an installation nothing can be turned over.
-            return;
-        }
         click(&mut screen, Target::Another);
     }
     for (map, words) in [
         ("Go West!", "Track, stations and trains cost money"),
         ("Eastern Canada", "Our test player won gold here"),
+        ("Eastern China", "Best test: silver in 1/6 runs"),
+        ("Dutchlantis", "Best test: silver in 1/6 runs"),
         ("Coast to Coast", "Our test player won gold here"),
+        ("Chicago to New York", "Best test: gold in 4/6 runs"),
         ("Pacific NW", "Our test player won no medal here"),
         ("Central Pacific", "Our test player won gold here"),
         ("South East Australia", "Our test player won no medal here"),
