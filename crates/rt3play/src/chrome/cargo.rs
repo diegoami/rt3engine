@@ -289,13 +289,19 @@ impl Chrome {
                 Some(_) => BRIGHT,
                 None => NO_STOPS,
             };
-            for (nth, words) in [KINDS, marks].into_iter().enumerate() {
+            // A loss that is coming is said in place of what the kinds are.
+            let (first, ink) = match &place.loses {
+                Some(words) => (words.as_str(), paint::NOTE),
+                None => (KINDS, paint::INK),
+            };
+            let lines = [(first, ink), (marks, paint::INK)];
+            for (nth, (words, ink)) in lines.into_iter().enumerate() {
                 let row = Rect {
                     y: page.y + 2 * (self.head_height() + self.art(8.0)) + nth as i64 * line,
                     h: line,
                     ..page
                 };
-                self.centred(frame, Face::Body, words, row, paint::INK);
+                self.centred(frame, Face::Body, words, row, ink);
             }
         } else {
             let rows = (page.h / line).max(1) as usize;
@@ -334,6 +340,15 @@ impl Chrome {
         };
         let waits = view.places.get(self.choice_place())?.waits.as_ref()?;
         Some(waits.contains(view.cargo.get(index)?))
+    }
+
+    /// What the sheet says of a loss that is coming, and whether it fits its line.
+    pub fn loss_told(&self) -> Option<(&str, bool)> {
+        let sheet = self.cargo_desk_rect()?;
+        let words = self.choice()?.places.get(self.choice_place())?;
+        let words = words.loses.as_deref()?;
+        let wide = self.skin.width(&self.board, Face::Body, words);
+        Some((words, wide <= self.sheet_page(sheet).w))
     }
 
     /// Whether what waits is to be read from the session.
