@@ -250,7 +250,8 @@ fn taken_back(orders: &[TimedOrder]) -> BTreeSet<usize> {
             | SessionOrder::DoubleTrack { .. }
             | SessionOrder::BuildStation { .. }
             | SessionOrder::BuildTracksideStation { .. }
-            | SessionOrder::BuildStationOnTrack { .. } => standing.push(index),
+            | SessionOrder::BuildStationOnTrack { .. }
+            | SessionOrder::BuildService { .. } => standing.push(index),
             SessionOrder::RemoveLastBuild => {
                 gone.insert(index);
                 gone.extend(standing.pop());
@@ -305,6 +306,9 @@ fn caption(order: &SessionOrder, session: &Session) -> Option<Caption> {
             locomotive.trim_end_matches(" Loco"),
             cars.len()
         )),
+        SessionOrder::BuildService { serves, at, .. } => {
+            said(format!("A service {} near {}", serves.name(), town(*at)))
+        }
         SessionOrder::BuyAccess { .. } => said("Buys the right to build in a territory".into()),
         SessionOrder::Deal(Deal::IssueBond) => said("Borrows money with a bond".into()),
         SessionOrder::Deal(Deal::OfferMerger { .. }) => {
