@@ -344,21 +344,33 @@ fn the_notes_say_what_was_reached() {
     }
     for (map, words) in [
         ("Go West!", "Track, stations and trains cost money"),
-        ("Eastern Canada", "Our test player won gold here"),
-        ("Eastern China", "Best test: gold in 5/6 runs"),
-        ("Dutchlantis", "Best test: bronze in 2/6 runs"),
-        ("Coast to Coast", "Our test player won gold here"),
-        ("Chicago to New York", "Best test: gold in 4/6 runs"),
+        ("Eastern Canada", "A test won gold here on an easier level"),
+        ("Eastern China", "Best test: gold in 5/6, easier level"),
+        ("Dutchlantis", "Best test: bronze in 2/6, easier level"),
+        ("Coast to Coast", "A test won gold here on an easier level"),
+        (
+            "Chicago to New York",
+            "Best test: gold in 4/6, easier level",
+        ),
         ("Pacific NW", "Our test player won no medal here"),
-        ("Central Pacific", "Our test player won silver here"),
+        (
+            "Central Pacific",
+            "A test won silver here on an easier level",
+        ),
         ("South East Australia", "Our test player won no medal here"),
-        ("Texas Tea", "Our test player won gold here"),
-        ("Germantown", "Our test player won gold here"),
-        ("Orient Express", "Our test player won silver here"),
-        ("Germany", "Our test player won silver here"),
-        ("East of Mississippi", "Our test player won silver here"),
-        ("South East USA", "Our test player won gold here"),
-        ("Britain", "Our test player won gold here"),
+        ("Texas Tea", "A test won gold here on an easier level"),
+        ("Germantown", "A test won gold here on an easier level"),
+        (
+            "Orient Express",
+            "A test won silver here on an easier level",
+        ),
+        ("Germany", "A test won silver here on an easier level"),
+        (
+            "East of Mississippi",
+            "A test won silver here on an easier level",
+        ),
+        ("South East USA", "A test won gold here on an easier level"),
+        ("Britain", "A test won gold here on an easier level"),
         ("Poland", "Our test player won no medal here"),
     ] {
         assert_eq!(notes[map], words, "{map}");
@@ -454,6 +466,7 @@ fn the_computer_player_choice_follows_the_map_and_is_kept_in_the_game() {
         .any(|line| line.trim().trim_end_matches(',') == "\"computer_players\": 1"));
 
     choose(&mut screen, "Orient Express");
+    assert!(screen.rect_of(Target::Level).is_some());
     assert!(screen.rect_of(fewer).is_none());
     assert!(screen.rect_of(more).is_none(), "campaign seats are filled");
     choose(&mut screen, "Eastern China");
@@ -461,6 +474,43 @@ fn the_computer_player_choice_follows_the_map_and_is_kept_in_the_game() {
         !placed(&screen, fewer).enabled,
         "changing maps resets the choice"
     );
+}
+
+/// A new game stands on *Normal*, as in the original, until another level is chosen; the
+/// choice is kept in the game. A sandbox has none, and neither has *Go West!*.
+#[test]
+fn a_new_game_is_on_the_chosen_level() {
+    let Some(home) = home() else { return };
+    let temp = Temp::new("level");
+    let mut screen = launcher(temp.shelf(), Ok(home));
+    assert!(screen.rect_of(Target::Level).is_none(), "Go West!");
+    click(&mut screen, Target::Another);
+    let begin = |screen: &mut Launcher, target| {
+        let started = start(screen, target).expect("a game");
+        let text = fs::read_to_string(&started.pair.checkpoint).expect("the checkpoint");
+        let level = text.lines().find_map(|line| {
+            let number = line.trim().strip_prefix("\"level\": ")?;
+            number.trim_end_matches(',').parse::<u32>().ok()
+        });
+        let told = started.host.session().level();
+        assert_eq!(told.map(|level| level.number()), level);
+        level
+    };
+    assert_eq!(placed(&screen, Target::Level).label, "Level: Normal");
+    assert_eq!(begin(&mut screen, Target::New), Some(1));
+    for (name, number) in [("Hard", 2), ("Expert", 3), ("Easy", 0)] {
+        click(&mut screen, Target::Level);
+        assert_eq!(
+            placed(&screen, Target::Level).label,
+            format!("Level: {name}")
+        );
+        assert_eq!(begin(&mut screen, Target::New), Some(number));
+    }
+    assert_eq!(begin(&mut screen, Target::Sandbox), None);
+    click(&mut screen, Target::Another);
+    assert_eq!(placed(&screen, Target::Level).label, "Level: Easy");
+    click(&mut screen, Target::Level);
+    assert_eq!(placed(&screen, Target::Level).label, "Level: Normal");
 }
 
 /// The seed-7 notes agree with the recorded result for each scenario.

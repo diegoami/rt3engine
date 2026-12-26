@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use engine::level::Level;
 use engine::money::Deal;
 use engine::rules::Verdict;
 use engine::session::{Refusal, Session, SessionOrder};
@@ -30,8 +31,12 @@ impl Drop for Game {
 }
 
 impl Game {
-    /// A new game of a map with costs.
+    /// A new game of a map with costs, on *Normal*.
     fn new(home: &Path, map: &str, tag: &str) -> Game {
+        Game::on(Level::Normal, home, map, tag)
+    }
+
+    fn on(level: Level, home: &Path, map: &str, tag: &str) -> Game {
         let dir = std::env::temp_dir().join(format!("rt3ctl-loads-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("temp dir");
@@ -47,11 +52,11 @@ impl Game {
             log,
             path: Some(game.home.clone()),
             json: false,
-            action: Action::InitMap {
+            action: Action::InitMapOn {
+                level,
                 map: map.to_string(),
                 months: 600,
                 seed: 7,
-                costs: true,
                 computer_players: 0,
             },
         });
@@ -302,7 +307,8 @@ fn louisiana_is_won_with_what_a_train_earns() {
 fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
     let Some(home) = home() else { return };
     const MEXICO: i32 = 2;
-    let mut game = Game::new(&home, "Texas Tea", "coffee");
+    // Its lines take all the money there is, and track costs least on *Easy*.
+    let mut game = Game::on(Level::Easy, &home, "Texas Tea", "coffee");
     let silver = Verdict::Won(Medal::Silver);
     assert!(game.session().can_judge(silver));
     // Its gold asks for the player's own worth, which such a game has since #403.
