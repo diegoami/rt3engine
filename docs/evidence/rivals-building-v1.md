@@ -126,6 +126,48 @@ books have 1.74 to 2.13 times what the pieces keep, and a check of the same kind
 | 84 | 9 | 37.0 | 19.2 | 17.0, not refuted |
 | 120 | 13 | 77.5 | 37.0 | 30.3, refuted |
 
+### The running accounts on one railway
+
+2026-12-26. The engine began from g1's save of January 1851 and ran a year in which no rival may lay a line (a copy of the engine, seeds 100 to 103), beside the save of January 1852. The four companies together, in dollars:
+
+| | Original | Engine | Ratio |
+| --- | ---: | ---: | ---: |
+| Upkeep of track; of stations; overhead; salaries | 185,565; 62,500; 25,502; 39,000 | the same to the dollar, in each company | 1.00 |
+| Upkeep of trains | 43,264 | 40,560 | 0.94 |
+| Fuel | 38,557 | 40,189 | 1.04 |
+| Interest | 232,419 | 275,307 | 1.18 |
+| Freight | 410,886 | 534,721 | **1.30** |
+| Passengers and mail | 34,783 | 56,771 | **1.63** |
+
+- **The upkeep is right.** That new games had half of the original's comes from the price of the lines alone.
+- **What is earned is wrong by the fare factor and by nothing else that shows.** With 1.13 for *Normal* in place of 1.37 (#567), over 32 seeds, the original's $445,669 lies within the engine's $373,289 to $566,265, the mean $469,832, and its 45.0 loads within 35.0 to 46.9. A load brought $9,906 there and $10,078 to $12,388 here; the mix of cargo was not looked at.
+- **Interest** differs by what is repaid and exchanged: *Toledo & Lansing* repaid one of its two bonds in the original, and in no more than one of these four games. The comment of 2026-12-26 on #538 has the gate.
+
+### What makes rivals grow too fast, in order of weight
+
+Each cause alone and then all, in a copy of the engine with round numbers (see [above](#what-a-rival-is-charged-for-a-line)); trains of others in *Germantown*, the mean of 32 games. **A measure of weight and no rule.**
+
+| Cause | 36 months | 60 | 84 | 120 |
+| --- | ---: | ---: | ---: | ---: |
+| The engine as it is | 10.1 | 20.6 | 37.0 | 77.5 |
+| 1. A line is charged by its parts | 8.9 | 14.2 | 23.8 | 46.7 |
+| 2. Stations by the town, shed and towers | 9.8 | 17.8 | 32.2 | 64.6 |
+| 3. The *Normal* fare | 9.8 | 18.2 | 32.3 | 66.9 |
+| 4. No bound of cash for a founder; a laid line is a reason to borrow | 10.1 | 20.9 | 37.2 | 78.9 |
+| All four | 8.4 | 11.0 | 17.0 | 30.3 |
+| **The original**, one game | 8 | 8 | 9 | 13 |
+
+| | Rule | Read in | A test at its boundary | Whose |
+| --- | --- | --- | --- | --- |
+| 1 | After each part of a line the books take the price of all pieces laid since the job began. The line it is judged by counts each piece once | `0x00402cb0`, `0x0049af50`, `0x0049ae00` | four parts of prices a, b, c, d are charged 4a + 3b + 2c + d; a person's line once | `rivals` |
+| 2 | A town with 5 or less of (`+0x30e`) gets a small station, up to 13 a medium one, over that a large one; a shed and towers along the line | `0x00401000`; `0x00402cb0`, its end | 5 and just over; 13 and just over. How many towers: not worked out | `rivals` |
+| 3 | 1.13 on *Normal* in place of 1.37 | `0x005f3cf8` ff. | #567 | #567 |
+| 4 | As said | `0x00404ce0`, `0x0040458f` | a founder with $1,000,000 before a line of $1,100,000; cash of -$30,000 and one dollar less after a line | `rivals` |
+
+**A later line** is laid by the same function (`0x004046a0` calls `0x00402cb0`), so it is charged by its parts too. How many parts it has depends on the track it leaves from and was not worked out; after ten years the books of *Madison & Dubuque* hold 1.98 times what its pieces keep.
+
+**Not explained:** with all four, 30.3 trains after ten years and not 13. And the same line, *Mount Pleasant* to *Saginaw*, has 120 pieces at $3,394 in the original, by what they keep, and 144 at $2,225 in the engine.
+
 ### The next line (`0x004019e0`, `0x00406050`)
 
 | What | Where |
