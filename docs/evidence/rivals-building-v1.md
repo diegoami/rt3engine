@@ -533,6 +533,32 @@ The same day, after the count (which is below). *Chicago* to *Milwaukee* is the 
 
 **Declared before it was run with those sums,** in a copy that takes them from g1's start: *Mount Pleasant* to *Saginaw*, *Dubuque* to *Madison*, *Indianapolis* to *Lafayette* and *Toledo* to *Lansing* are together at least 32 of the 128 first lines, a quarter; they are 18 in the engine's own openings. Under 32, and the search differs from the original's by more than the opening.
 
+#### What came of it: the opening is the cause
+
+The same day. **Neither the towns' size nor the stations are why; what the towns make as a new game opens is.**
+
+- **The towns are as large:** the houses of g1's eight towns come to 66 in its save and to 67.1 in the engine's games. *Refuted, and it was my guess.*
+- **The stations are the same** on the same pairs, but in one game of 18.
+- **On the same pairs the express is near:** *Indianapolis* to *Lafayette* $29,400 a year (28 years) for the original's $33,200, *Dubuque* to *Madison* $27,100 (23) for $26,600; *Mount Pleasant* to *Saginaw* $71,800 (11) for $22,700. All three together $36,100, just over the $35,000 that was declared, so by that line choice is not proven the only cause.
+- **All first lines** of `rivals` 9 bring $40,600 of express a year with one line, where the original's bring $20,600. *Chicago* to *Milwaukee*, 17 of the 128, brings $100,200.
+
+**Given the original's own sums, the founders choose as its founders do:** *Dubuque* to *Madison* 32, *Mount Pleasant* to *Saginaw* 30, *Indianapolis* to *Lafayette* 29 and *Lansing* to *Toledo* 15 of 128: **106, where 32 were declared.** With *Mason City* to *Rochester* of g2 it is 119. So the search, the worth of a town, the pairs and the way are right on this map.
+
+**The original's openings are nearly always the same; the engine's are not.** Buildings of the saves of new games just begun, by model and place:
+
+| Map | Games | What is the same |
+| --- | --- | --- |
+| *British Isles* | n1, n3, n5; n2, n4 | 513 of 513 in the first three, 520 of 520 in the other two, none between the two kinds. The control save has 472 of its 530 with the second kind |
+| *Germantown* | g1 (1.05) and h1 (1.06) | 831 of 999 and 989 |
+
+Five new games of *British Isles* had two openings. [freight-model-v1.md](freight-model-v1.md) says that every game draws its own towns: that is refuted for the original. The engine draws them from the game's seed: over 32 seeds *Mount Pleasant* is worth 0.4 to 9.6 loads and in g1 11.1, *Minneapolis* 3.1 to 23.1 and 22.8, *Milwaukee* 1.3 to 13.4 and 1.6. The sum of all towns agrees, 196 to 287 for 226.
+
+**So 32 games of the engine have been held against one opening of the original.** A part of what was called too many trains is that *Germantown* as the original opens it is a poor map for its rivals, and the engine's *Germantown* another map each time.
+
+**To ask next:** from what state the original draws an opening, how many different ones there are, and whether the engine can draw the same. It would need the original's generator, its order of draws and its rules for the ground.
+
+**A fault found on the way:** a game begun from a save of the first year reads the towns' worth from counters that are empty then. The save has the sums (`+0x306` and the two after it).
+
 ### The next line (`0x004019e0`, `0x00406050`)
 
 | What | Where |
