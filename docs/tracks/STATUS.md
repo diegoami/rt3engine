@@ -6,10 +6,12 @@ from a 9701 save, the paired cargo trip, the profiles' pairings and profit by tr
 
 | Now | Work |
 | --- | --- |
-| A | [#538](https://github.com/diegoami/rt3engine/issues/538): `rivals` 7, everything the original was seen to do: a line charged in parts, stations by size with sheds and towers, three lines that can be laid or none, more places tried. The costs alone bring *Germantown* from 77.5 to 69.9 trains after ten years, where the original has 13 |
-| B | [#577](https://github.com/diegoami/rt3engine/issues/577): new games on *Normal*, with a choice of the four levels, and a row of its own for the other companies. The factors are read twice and played ([difficulty-v1.md](../evidence/difficulty-v1.md)) |
-| C | [#567](https://github.com/diegoami/rt3engine/issues/567), its last line: `trains` 4, braking over three pieces of track ([one-way-timed-v1.md](../evidence/one-way-timed-v1.md)) |
-| next | one play of all scenarios for the first screen's notes, when B and C are in. Then what the experiments found left out: earthquakes, confiscation and destruction by events ([#575](https://github.com/diegoami/rt3engine/issues/575), [#585](https://github.com/diegoami/rt3engine/issues/585), [#588](https://github.com/diegoami/rt3engine/issues/588)), the price of electric track in *Dutchlantis* ([#586](https://github.com/diegoami/rt3engine/issues/586)), and *Eastern Canada*'s gold with a link missing ([#576](https://github.com/diegoami/rt3engine/issues/576)) |
+| A | [#538](https://github.com/diegoami/rt3engine/issues/538): `rivals` 7, what the original was seen to do (a line charged in parts, stations by size, more places tried); then `rivals` 8, the way straight over the hills with the original's refusals. Our companies borrow without need of a bond since their first line is too cheap |
+| B | [#576](https://github.com/diegoami/rt3engine/issues/576): *Eastern Canada*'s gold with a link missing. Then games from saves of 9801 and 9901 ([#454](https://github.com/diegoami/rt3engine/issues/454)) |
+| C | what events do to a railway ([event-property-v1.md](../evidence/event-property-v1.md)): earthquake and electric track's cost do nothing in the original either; destroy as `events` 2, confiscate after it ([#575](https://github.com/diegoami/rt3engine/issues/575), [#585](https://github.com/diegoami/rt3engine/issues/585), [#588](https://github.com/diegoami/rt3engine/issues/588)) |
+| next | the scripted player reckons freight by its game's level ([#594](https://github.com/diegoami/rt3engine/issues/594)); then one play of all scenarios on *Normal* for the first screen's notes, after `rivals` 8 |
+
+**Done on 2026-12-26:** new games are on *Normal*, with a choice of the level ([#577](https://github.com/diegoami/rt3engine/issues/577)); trains are billed by the week, leave their first loading at once and brake as late as the original's ([#567](https://github.com/diegoami/rt3engine/issues/567)): one known trip pays $12,211.140 for the original's $12,211.141.
 
 **Beside these sessions Codex works on the headless AI experiments** (#554 to #562, #483): [`../work-split.md`](../work-split.md) says
 whose is what. Their files are not ours, and the policy `scripted` stands still for both.
