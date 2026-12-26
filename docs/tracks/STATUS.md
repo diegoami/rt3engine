@@ -1,6 +1,16 @@
 # Track status
 
-**All three sessions stopped on 2026-12-25 for a change of tool:** see [`../handoff-2026-12-25.md`](../handoff-2026-12-25.md).
+**In work again since 2026-12-26.** Codex did the queue of [`../codex-goal.md`](../codex-goal.md) in between: the seats
+(`rivals` 4), a town by its last year's loads (5), industry bought by rivals (6), rule E (`community` 5), a session begun
+from a 9701 save, the paired cargo trip, the profiles' pairings and profit by train (#548 to #570).
+
+| Now | Work |
+| --- | --- |
+| A | [#538](https://github.com/diegoami/rt3engine/issues/538): why other companies grow so fast, beginning with how a founder pays for his first line; static and measured, no rule yet |
+| B | [#567](https://github.com/diegoami/rt3engine/issues/567): the first loading, the weekly charges, the loads in the books; **the one change of a simulation rule in progress**. Then, static, what the four levels change |
+| C | two years of *Germantown* by the month (`k1`) for #538, a second first year, the start of *Third Republic* ([#551](https://github.com/diegoami/rt3engine/issues/551)) |
+
+The table below is the record up to 2026-12-25.
 
 Kept by the orchestrator. One row per child session; the rules are in
 [`README.md`](README.md).

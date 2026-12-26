@@ -7,7 +7,8 @@ slot and the gates table in [`CLAUDE.md`](CLAUDE.md), and
 [`PRINCIPLES.md`](PRINCIPLES.md). The model named below is OpenCode's. The owner
 wants it to **work without being watched**:
 
-- The queue is [`docs/codex-goal.md`](docs/codex-goal.md). Unless the owner says otherwise,
+- The queue is [`docs/codex-goal.md`](docs/codex-goal.md). **It is closed since
+  2026-12-26 and in the hands of the Claude sessions; its first lines say so.** Unless the owner says otherwise,
   take its next item, merge what is finished, and go on to the one after it.
 - Do not end a turn to report progress, to ask whether to go on, or to offer
   choices. Its *When something is in the way* says what to do instead.

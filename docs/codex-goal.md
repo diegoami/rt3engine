@@ -1,5 +1,10 @@
 # The queue for unattended work
 
+> **Closed on 2026-12-26: the owner gave the work back to the Claude sessions.** All items are `done` or
+> `parked`, and the parked one, [#538](https://github.com/diegoami/rt3engine/issues/538), is in work again there
+> ([`tracks/STATUS.md`](tracks/STATUS.md)). **An unattended run that reads this does nothing and says so,** until this
+> note is gone.
+
 For Codex under `/goal`, or any tool that works for hours without the owner. The owner asked on
 2026-12-25 that it need no babysitting. **The goal is reached when every item below is `done` or
 `parked` in the table, and not before.** One finished item is no reason to stop: take the next.
