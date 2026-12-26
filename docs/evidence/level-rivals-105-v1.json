@@ -1,0 +1,68 @@
+{
+ "schema": "level-rivals/v1",
+ "level": "Expert",
+ "factor": 0.9,
+ "lines": [
+  {
+   "company": 2,
+   "founded_by_month": 2,
+   "towns": [
+    "2",
+    "87",
+    "94"
+   ],
+   "track": 694615,
+   "stations": 280000,
+   "track_on_normal": 771934,
+   "by": 0.89984,
+   "stations_on_normal": 280000,
+   "result": "holds"
+  },
+  {
+   "company": 3,
+   "founded_by_month": 3,
+   "towns": [
+    "3",
+    "41",
+    "42"
+   ],
+   "track": 822982,
+   "stations": 330000,
+   "track_on_normal": 914635,
+   "by": 0.89979,
+   "stations_on_normal": 330000,
+   "result": "holds"
+  },
+  {
+   "company": 4,
+   "founded_by_month": 7,
+   "towns": [
+    "6",
+    "48",
+    "49"
+   ],
+   "track": 788424,
+   "stations": 280000,
+   "track_on_normal": 876193,
+   "by": 0.89983,
+   "stations_on_normal": 280000,
+   "result": "holds"
+  },
+  {
+   "company": 5,
+   "founded_by_month": 9,
+   "towns": [
+    "3",
+    "25",
+    "26"
+   ],
+   "track": 593776,
+   "stations": 330000,
+   "result": "no line to set beside"
+  }
+ ],
+ "track": "holds",
+ "charges": 54,
+ "charges_off": [],
+ "upkeep": "holds"
+}
