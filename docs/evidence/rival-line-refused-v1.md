@@ -50,3 +50,18 @@ The same day, by `tools/line-refused.py` ([line-refused-105-v1.json](line-refuse
 - **Test 3, reckoned from the saves** before and after the turn, gives those towns and no other: Detroit in both games; Lansing in `g2`, and in `g1` by the sums of December but not by those of January. This was worked out with the lists in view.
 
 **The rating is checked by the bonds.** An exchange repays the old bonds first (`0x00401f2c`) and then asks for each new one (`0x00401f4c`). So asked, the formula of `credit_rating` (`0x00425320`) gives the rate of **nine new bonds of nine**. My first try asked before the repayment and gave 2 of the 8 exchanges; the order was then read in the program.
+
+## The first line on *British Isles*: declared, to be watched
+
+2026-12-26. On this map no chairman lays a first line in twelve games of twelve, each set back five years at the first turn past his wait ([rivals-observed-v1.md](rivals-observed-v1.md)). Track A ruled out towns without worth and places without room. Read since, in `0x00404ce0` and `0x00402cb0`:
+
+- **The type of the station is not it.** It is looked up by name, a style of six and a size of three; a name that is not there gives the pair up (`0x00403c43`). All 18 are in the installation.
+- **Rights are asked twice** for a founder: of the town (`0x00404f8d`) and of the place of the station (`0x00403da2`), by the same mark of the territory. Along the track they are not asked (`0x0049ef08`).
+- A try can fail at either stub, on either half of the way, or at either station. Which it is cannot be read off a save: nothing is left behind.
+
+So the original is watched as it searches, by a debugger that stops at those places and writes what it finds (`tools/oracle/first-line-trace.gdb`), and changes nothing else.
+
+- **`w1`:** *British Isles* from `n4`'s save of month 2; his wait of 77 days ends before the third turn, at which he was set back. **`w2`,** the control: *Germantown* from `g2`'s save of month 5, where a company was founded by month 6. One month each.
+- **The watch is good** if `w2` founds a company and its last lines say so, with a try that has all parts. If it does not found, nothing is concluded from `w1`.
+- **`w1` names the reason:** no town with worth; no pair at a right distance; or tries, and for each the part that failed. If all tries fail at one part, that part is the reason. If he founds a company, that is the first of thirteen, and is said.
+- Not looked at: any run of either program under a debugger.
