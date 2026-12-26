@@ -401,16 +401,15 @@ fn draw_terrain(target: &mut Target, camera: &Camera3, terrain: &TerrainLayer) {
                 continue;
             }
             let (a, b, e, d) = (point(c0, r0), point(c1, r0), point(c1, r1), point(c0, r1));
-            let water = |col: usize, row: usize| terrain.water[row * cols + col];
             // The sampler's two triangles: (r, c)–(r, c+1)–(r+1, c+1) and
-            // (r, c)–(r+1, c+1)–(r+1, c). A triangle is water when any of
-            // its corners is, as the 2D view draws it.
-            if water(c0, r0) || water(c1, r0) || water(c1, r1) {
+            // (r, c)–(r+1, c+1)–(r+1, c), water as the 2D view draws them.
+            let wet = terrain.wet_over([r0, r1], [c0, c1]);
+            if wet[0] {
                 flat(target, camera, [a, b, e], palette::WATER);
             } else {
                 face(target, camera, [a, b, e], palette::LAND);
             }
-            if water(c0, r0) || water(c1, r1) || water(c0, r1) {
+            if wet[1] {
                 flat(target, camera, [a, e, d], palette::WATER);
             } else {
                 face(target, camera, [a, e, d], palette::LAND);
@@ -678,6 +677,7 @@ fn no_terrain() -> TerrainLayer {
         cols: 0,
         heights: Vec::new(),
         water: Vec::new(),
+        by_cell: false,
     }
 }
 
@@ -713,6 +713,7 @@ mod tests {
             cols: 3,
             heights: vec![0, 16, 32, 16, 32, 48, 32, 48, 64],
             water: vec![false; 9],
+            by_cell: false,
         };
         let cell = CELL_UNITS * FIXED_PER_UNIT;
         assert_eq!(ground(&terrain, 0, 0), 0);

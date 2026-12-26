@@ -47,6 +47,7 @@ fn terrain() -> TerrainLayer {
                 row > rows - 6 && col < 6
             })
             .collect(),
+        by_cell: false,
     }
 }
 

@@ -8,7 +8,10 @@ use std::path::{Path, PathBuf};
 
 use engine::session::SessionOrder;
 use rt3_kit::save::sha256;
-use rt3ctl::session_cmd::{new_map_session, run, Action, SessionCommand, SessionStore};
+use rt3ctl::session_cmd::{
+    new_map_session, run, Action, Choice, Opened, Progress, Refusal, SessionCommand, SessionStore,
+    WorkedOut,
+};
 use serde_json::Value;
 
 const MAP: &str = "Germantown";
@@ -58,10 +61,34 @@ impl Drop for Files {
 
 /// The tick and the digest the pair opens to.
 fn open(files: &Files, home: &Path) -> Result<(u64, [u8; 32]), String> {
+    let root = || Some(home.to_path_buf());
+    let pair = || (files.checkpoint.clone(), files.log.clone());
+    let (checkpoint, log) = pair();
+    let at_once = told(SessionStore::open(checkpoint, log, root()));
+    // Worked out first and kept then, as the window does it: on one core and on all.
+    for one_core in [true, false] {
+        let progress = Progress::default();
+        progress.keep_to_one_core(one_core);
+        let (checkpoint, log) = pair();
+        let worked = WorkedOut::of(checkpoint, log, root(), Choice::default(), &progress);
+        assert_eq!(told(worked.and_then(WorkedOut::keep)), at_once);
+    }
+    at_once
+}
+
+fn told(opened: Result<Opened, Refusal>) -> Result<(u64, [u8; 32]), String> {
+    let opened = opened.map_err(|refusal| refusal.to_string())?;
+    Ok((opened.session.tick(), opened.session.state_digest()))
+}
+
+/// A game nobody waits for any more is given up, and the pair is as it was.
+fn is_let_go(files: &Files, home: &Path) {
+    let progress = Progress::default();
+    progress.stop();
     let (checkpoint, log) = (files.checkpoint.clone(), files.log.clone());
-    SessionStore::open(checkpoint, log, Some(home.to_path_buf()))
-        .map(|opened| (opened.session.tick(), opened.session.state_digest()))
-        .map_err(|refusal| refusal.to_string())
+    let (root, run) = (Some(home.to_path_buf()), Choice::default());
+    let worked = WorkedOut::of(checkpoint, log, root, run, &progress);
+    assert!(worked.is_err_and(|why| why.to_string().contains("nobody waits")));
 }
 
 #[test]
@@ -119,6 +146,7 @@ fn every_line_of_a_game_with_freight_is_checked() {
     let digest = alone.state_digest();
     assert_eq!(session.state_digest(), digest);
     drop(opened);
+    is_let_go(&files, &home);
 
     // Opened, it ends as the game that never stopped.
     assert_eq!(open(&files, &home), Ok((100, digest)));

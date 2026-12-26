@@ -99,6 +99,7 @@ fn scene(cut: bool, with_models: bool) -> SceneInput {
             rows: 12,
             cols: 12,
             heights: vec![10.0; 144],
+            water: None,
         }),
         footprints: vec![FootprintInput {
             slot: 1,

@@ -116,10 +116,12 @@ fn scenarios_end_as_the_record_says() {
     // The plays on record are of `trains` 3 and of no level of difficulty. With `trains` 4 (#567)
     // it was won in October 1896, with 9 second tracks and 7 works; on *Normal* (#577) it takes
     // four years more: until August 1900 while the script reckoned freight a fifth too high (#594).
-    // Since new games draw their towns as the original does (#616) it takes until 1910: houses
-    // stand up to 8 cells from a town's marker and not within 3, and a station gets fewer.
-    // Of 16 seeds the middle one won in 1898 before and in 1910 since.
-    assert_eq!(canada.outcome.describe(), "gold in July 1910");
+    // Its lakes and rivers were land to the track until #613: with them bridged, or gone
+    // round, it takes four years more again.
+    // New games draw their towns as the original does since #616: houses stand up to 8 cells
+    // from a town's marker and not within 3, and a station gets fewer. Of 16 seeds all won
+    // gold before, the middle one in 1902; since, 7 do, in 1913, and 3 lose.
+    assert_eq!(canada.outcome.describe(), "gold in May 1915");
     // The map asks once on the way, and is answered (#397).
     let answers = canada.orders().iter();
     let answers = answers.filter(|one| matches!(one.order, SessionOrder::AnswerChoice { .. }));
@@ -139,9 +141,9 @@ fn scenarios_end_as_the_record_says() {
     // It laid second tracks where its trains had waited (#427).
     let second = canada.orders().iter();
     let second = second.filter(|one| matches!(one.order, SessionOrder::DoubleTrack { .. }));
-    assert_eq!(second.count(), 11);
+    assert_eq!(second.count(), 5);
     // It has bought works by the time it wins.
-    assert_eq!(canada.session.industries_owned(), 31);
+    assert_eq!(canada.session.industries_owned(), 15);
     assert!(canada.session.industry_profit(false) > Some(0.0));
     // It borrowed for its lines and put its own money into the company (#403).
     let deals = |wanted: fn(&Deal) -> bool| {
@@ -154,8 +156,8 @@ fn scenarios_end_as_the_record_says() {
     assert!(deals(|deal| matches!(deal, Deal::BuyShares(_))) >= 1);
     assert_eq!(deals(|deal| matches!(deal, Deal::IssueShares)), 0);
     assert!(canada.session.purse().expect("a purse").cash >= 0);
-    // Passengers and mail paid most of it (#399), and 47 % since a station has fewer houses
-    // near it (#616).
+    // Passengers and mail paid most of it (#399), and near half since a station has fewer
+    // houses near it (#616).
     let last = canada.years.last().expect("a year");
     assert!(last.express > 0.45 * last.revenue, "{last:?}");
     let boot = new_map_session(&home, "Eastern Canada", 1_200, 7, true).expect("a start");
@@ -172,10 +174,11 @@ fn scenarios_end_as_the_record_says() {
     // Its map limits how much track is laid (#427): no more, and none beside another.
     let central = play(&home, "Central Pacific", 7, &window).expect("a play");
     // Silver in December 1875 with `trains` 3 (#567), and gold in April 1874 before it was
-    // on *Normal* (#577); in April 1872 before the script went by the level (#594), and gold
-    // in July 1873 until its towns were drawn as the original's (#616). Of 16 seeds 13 won
-    // gold before and 11 since.
-    assert_eq!(central.outcome.describe(), "silver in December 1875");
+    // on *Normal* (#577); in April 1872 before the script went by the level (#594), and in
+    // July 1873 before its rivers were bridged and paid for (#613).
+    // Lost since its towns are drawn as the original's (#616), the one of 16 seeds; 11 win
+    // gold, and 14 did before.
+    assert_eq!(central.outcome.describe(), "lost in January 1876");
     assert!(central.session.track_left().is_some());
     let second =
         |one: &engine::session::TimedOrder| matches!(one.order, SessionOrder::DoubleTrack { .. });
@@ -204,12 +207,13 @@ fn britain_is_won_in_gold_by_buying_the_others() {
     let britain = play(&home, "Britain", 7, &Style::default()).expect("a play");
     // The rivals' opening lines can change when the player can buy them: in November 1841 by
     // their sixth rules, in October 1842 by the seventh, with dearer lines and larger
-    // stations, and in 1843 by the eighth, whose lines run as the original's (#538); in 1844
-    // with towns drawn as the original's, which spread wider (#616).
+    // stations, and in 1843 by the eighth, whose lines run as the original's (#538). With
+    // the map's own water (#613) it is November 1842.
+    // Drawn as the original's (#616) its towns give less, and it is October 1843.
     assert!(
         matches!(
             britain.outcome,
-            Outcome::Medal { medal: Medal::Gold, date } if date.year == 1844
+            Outcome::Medal { medal: Medal::Gold, date } if date.year == 1843
         ),
         "{}",
         britain.outcome.describe()

@@ -112,6 +112,27 @@ New games have `opening: 1` in their boot since #616. The number comes from the 
 - **The three years after** are the engine's own, as before. So stocks and prices at the opening are not the original's.
 - The month's buildings (`town-change-v1.md`) are placed as before.
 
+### What it changes for a player
+
+**Towns spread wider.** The engine's own draws had put nearly all of a town within 3 cells of its marker; the original's reach 8, and so do these. Houses of a town, on the mean, within 3, 5 and 8 cells of its marker (16 seeds before and since, one save):
+
+| | Before | Since | The original's save |
+|---|---|---|---|
+| *Germantown* | 6.0, 6.0, 6.0 | 2.3, 4.6, 5.7 | 2.2, 4.8, 6.0 |
+| *Germany* | 9.4, 9.6, 9.6 | 2.7, 6.2, 8.9 | 2.8, 6.4, 8.9 |
+| *Eastern Canada* | 13.5, 14.2, 14.2 | 3.0, 7.8, 12.3 | none at hand |
+
+There are about as many buildings as before. **But a station at the marker gets less, and the scripted player, which was tuned on the crowded towns, does worse.** The same 16 seeds on *Normal*, with everything else at `main` of the day:
+
+| | Before | The middle gold | Since | The middle gold |
+|---|---|---:|---|---:|
+| *Eastern Canada* | 16 gold | 1902 | 7 gold, 5 silver, 1 bronze, 3 lost | 1913 |
+| *Britain* | 16 gold | 1842 | 14 gold, 1 silver, 1 lost | 1849 |
+| *Central Pacific* | 14 gold, 2 silver | 1873 | 11 gold, 4 silver, 1 lost | 1874 |
+| *East Coast, USA* | 16 gold | 1840 | 16 gold | 1849 |
+
+That the spread is the reason is inferred: sizes alone moved little, and nothing else changed. Whether the player should choose its places otherwise, or what the engine reckons for freight and passengers was fitted to crowded towns, is **not settled here**. The plays on record that the launcher shows ([scenario-plays-v1.md](scenario-plays-v1.md)) are of games before this.
+
 ## Declared, and wrong
 
 - **That a map without standing track would agree in full**: *Chicago to New York* does not.

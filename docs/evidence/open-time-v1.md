@@ -41,8 +41,13 @@ a station, which had 13 % of the samples, made it 1 to 3 % quicker, no more than
 
 ### What is proposed
 
-**First, that the window shows it.** It says *Opening...* and stands still for all that time; nothing moves, and Windows may call the program not responding. The game can be worked out beside the window, which then shows the year it has come to, of which, and a way back. And the game that *Continue* offers can be begun as soon as the
-list is there, so that much of it is done when the player clicks. No check changes, no file is new. Some 200 lines, two to three hours.
+**First, that the window shows it: built the same day** (`rt3ctl::session_cmd::{Progress, WorkedOut}`, `rt3play::launch`). Until then the window said *Opening...* and stood still for all that time, and Windows may call such a program not responding.
+
+- **A kept game is worked out beside the window,** which goes on, shows a bar and the year the game has come to, and has a way *Back*.
+- **The game that *Continue* offers is begun as soon as the list is there,** on one core, from its files alone: nothing is locked and nothing written. When it is asked for it gets the whole machine. If another is chosen, it is let go; after *Back* it goes on.
+- **No check is dropped.** The game is worked out by the same function with the same refusals. Then the pair is locked, and both files have to be, byte for byte, what the game was worked out from; if not, it is opened anew. If another program has the pair, that is said at the click and not after the wait.
+- One core or all: the goods of the cells come to the same to the bit, as they did, and the digests are compared either way.
+- **It is not quicker.** What is saved is what is done before the click.
 
 **Then, only if a player's own games need it, a stored state.** It makes opening a matter of one or two seconds however long the game is. A file beside the pair, written as the game is saved, has the state, the digest of the log and of the boot, and the build that wrote it. To open: the log and the checkpoint have the digests that the file names, the
 state is read, and **its own digest is worked out and has to be the checkpoint's**. If anything differs, or the file is not there, the game is played from its orders as now. So a changed line, order or checkpoint is refused as before.

@@ -15,7 +15,7 @@ use client_core::session_scene::SavedTrack;
 use client_core::view::ViewState;
 use engine::session::{Session, SessionOrder};
 use rt3_kit::profile::Profile;
-use rt3ctl::session_cmd::{Choice, SessionStore};
+use rt3ctl::session_cmd::{Choice, Opened, SessionStore};
 
 use crate::assets::Assets;
 use crate::host::{OrderSink, SessionHost};
@@ -165,6 +165,17 @@ pub fn open_as(
 ) -> Result<SessionHost, String> {
     let opened = SessionStore::open_as(kept.checkpoint, kept.log, kept.path, kept.choice)
         .map_err(|refusal| refusal.to_string())?;
+    show(opened, kept.boxes, view, width, height)
+}
+
+/// A host for a pair that is open.
+pub fn show(
+    opened: Opened,
+    boxes: bool,
+    view: impl FnOnce(&Session) -> ViewState,
+    width: u32,
+    height: u32,
+) -> Result<SessionHost, String> {
     let saved = SavedTrack::from_collection(&opened.track)
         .ok_or("the save's track pieces have a footprint that cannot be decoded")?
         .with_stations(opened.stations);
@@ -186,7 +197,7 @@ pub fn open_as(
         .collect();
     // No installation, or one without the models: the declared geometry.
     let assets = (opened.root)
-        .filter(|_| !kept.boxes)
+        .filter(|_| !boxes)
         .and_then(|root| crate::assets::Assets::load(&root, &stations))
         .map(Rc::new);
     let sink = StoreSink {

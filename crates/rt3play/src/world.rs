@@ -617,11 +617,7 @@ fn dry(terrain: &TerrainLayer, at: WorldPoint) -> bool {
         return false;
     }
     let (col, row) = (col as usize, row as usize);
-    col + 1 < terrain.cols
-        && row + 1 < terrain.rows
-        && [(0, 0), (0, 1), (1, 0), (1, 1)]
-            .iter()
-            .all(|(r, c)| terrain.water.get((row + r) * terrain.cols + col + c) == Some(&false))
+    col + 1 < terrain.cols && row + 1 < terrain.rows && terrain.wet(row, col) == [false; 2]
 }
 
 /// The side of a house's texture: its left half is the wall with one

@@ -35,6 +35,7 @@ fn terrain(height: fn(usize, usize) -> f64) -> SceneInput {
             heights: (0..rows * cols)
                 .map(|index| height(index / cols, index % cols))
                 .collect(),
+            water: None,
         }),
         ..SceneInput::default()
     }

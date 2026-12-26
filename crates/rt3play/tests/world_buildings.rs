@@ -69,6 +69,7 @@ fn terrain() -> TerrainInput {
         rows: SIDE,
         cols: SIDE,
         heights: vec![10.0; SIDE * SIDE],
+        water: None,
     }
 }
 
