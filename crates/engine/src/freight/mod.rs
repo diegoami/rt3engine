@@ -139,11 +139,38 @@ impl FreightMap {
             upgraded: false,
             profit_score: 0.0,
             supply_score: 0.0,
-            owned: false,
+            owner: IndustryOwner::Unowned,
             gone: false,
             books: Books::new(year),
             year_loads: 0.0,
         })
+    }
+}
+
+/// Who holds an industry in the freight model.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum IndustryOwner {
+    #[default]
+    Unowned,
+    Player,
+    Rival(u32),
+}
+
+impl IndustryOwner {
+    fn encoded(self) -> u64 {
+        match self {
+            Self::Unowned => 0,
+            Self::Player => 1,
+            Self::Rival(company) => u64::from(company) + 2,
+        }
+    }
+
+    fn decoded(value: u64) -> Option<Self> {
+        match value {
+            0 => Some(Self::Unowned),
+            1 => Some(Self::Player),
+            rival => u32::try_from(rival - 2).ok().map(Self::Rival),
+        }
     }
 }
 
@@ -157,8 +184,7 @@ pub(crate) struct Works {
     /// How well it has done lately, by profit and by supply, −6 to 36.
     profit_score: f32,
     supply_score: f32,
-    /// The company has it.
-    owned: bool,
+    owner: IndustryOwner,
     /// It went, and only its place in the list is left.
     gone: bool,
     books: Books,

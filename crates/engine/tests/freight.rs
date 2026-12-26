@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 
 use engine::freight::{
-    load, BuildingKind, Cargo, Freight, FreightMap, Ground, Land, Loaded, Placed, Recipe, Special,
-    CELL_SIDE, WARM_UP_YEARS,
+    load, BuildingKind, Cargo, Freight, FreightMap, Ground, IndustryOwner, Land, Loaded, Placed,
+    Recipe, Special, CELL_SIDE, WARM_UP_YEARS,
 };
 
 const ORE: usize = 0;
@@ -106,6 +106,33 @@ fn map(land: &Land, buildings: Vec<Placed>) -> FreightMap {
         economy: 2,
         opening: Vec::new(),
     }
+}
+
+#[test]
+fn the_freight_state_keeps_an_industrys_owner_and_its_old_codes() {
+    let land = land(1, 1, |_, _| (0.0, 0));
+    let map = map(
+        &land,
+        vec![at(MINE, 0, 0), at(WORKSHOP, 0, 0), at(PORT, 0, 0)],
+    );
+    let mut freight = Freight::new(map.clone(), 7, 0).unwrap();
+    freight.keep_books();
+    freight.set_owned(1, true);
+    freight.set_industry_owner(2, IndustryOwner::Rival(u32::MAX));
+    let state = freight.state();
+    for (index, code) in [(0, 0), (1, 1), (2, u64::from(u32::MAX) + 2)] {
+        assert!(state
+            .lines()
+            .any(|line| line.starts_with(&format!("books {index} {code} "))));
+    }
+    let resumed = Freight::resume(map, &state).unwrap();
+    assert_eq!(resumed.industry_owner(0), Some(IndustryOwner::Unowned));
+    assert_eq!(resumed.industry_owner(1), Some(IndustryOwner::Player));
+    assert_eq!(
+        resumed.industry_owner(2),
+        Some(IndustryOwner::Rival(u32::MAX))
+    );
+    assert_eq!(resumed.state(), state);
 }
 
 fn flat(_: usize, _: usize) -> (f32, u8) {

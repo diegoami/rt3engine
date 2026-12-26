@@ -5,6 +5,7 @@
 //! what it has, takes some down and puts some up (`0x004235c0`). It is part of the state
 //! only in a game that was begun with it ([`Freight::let_towns_change`]).
 
+use super::IndustryOwner;
 use std::sync::Arc;
 
 use super::grow::{Growing, GROWING};
@@ -298,7 +299,10 @@ impl Freight {
         let mut worst: Option<(f64, usize)> = None;
         for building in self.of_town(plan, town, class).rev() {
             let works = &self.works[building];
-            if building < plan.fixed || works.owned || (wider.owned)(building) {
+            if building < plan.fixed
+                || works.owner != IndustryOwner::Unowned
+                || (wider.owned)(building)
+            {
                 continue;
             }
             let number = match class {
