@@ -499,6 +499,18 @@ The same day, *Normal*, 32 games each. **All four hold.**
 Not taken up yet. In 1851 g1's four companies took $9,000 each from passengers and mail, and the engine's, with the rivers in the copy, $53,000. Freight was $103,000 and $138,000. On the original's own railway the engine's express was 1.6 times the original's ([above](#the-running-accounts-on-one-railway)), so the rest is in which towns are joined, how many houses those have as a new game opens, and how large the stations are.
 Four of the original's five first lines are 30 of the engine's 128, so where a line runs is not all of it.
 
+**The $9,000 is a mean that misleads.** By company and year, from the books in g1's January saves:
+
+| | *Saginaw Western* | *Madison & Dubuque* | *Indianapolis & Lafayette* | *Toledo & Lansing* | The engine's 128, `rivals` 8: mean | With none at all |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1850 | 24,320 | 0 | 16,033 | 0 | 40,683 | 46 |
+| 1851 | 0 | 0 | 34,783 | 0 | 73,108 | 24 |
+| 1852 | 58,871 | 43,732 | 16,843 | 0 | 88,908 | 9 |
+| 1853 | 14,316 | 44,650 | 35,049 | 0 | 104,268 | 13 |
+| 1854 | 17,625 | 17,852 | 46,239 | 0 | 139,759 | 5 |
+
+So the first question is why a train of the original so often carries no passengers and no mail: eight of the twenty years above have none, five of them *Toledo & Lansing*'s. Track C reads the original's side; which trains and cars the engine's rivals run is still to be counted.
+
 ### The next line (`0x004019e0`, `0x00406050`)
 
 | What | Where |
