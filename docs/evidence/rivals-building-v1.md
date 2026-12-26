@@ -370,9 +370,19 @@ The pieces are four or five too many each, since a station of the engine brings 
 **The two of *Germantown* were known to fail at a stub, and nothing in the engine stands there.** The likely reason is a building of that start. The engine draws its towns otherwise and does not know of the strips that the original keeps free, so its houses stood on every one of the eight places above. They are therefore not in the way of
 a rival's stub or station (declared); the levels under them count. In the original a building barred 2 of 176 places.
 
-**4. *British Isles:* nobody founds a company in 32 games of 32, in ten years. Holds,** as in the original's twelve. Before there was one in every game.
+**4. *British Isles:* nobody founds a company in 32 games of 32, in ten years, before the levels and with them. Holds,** as in the original's twelve. Before there was one in every game.
 
-**5. *Germantown*** at the price of *Easy*, on 32 games: 8.1, 9.6, 15.1, 27.7 and **53.0** (23 to 111) at 12, 36, 60, 84 and 120 months. With `rivals` 7 it was 8.1, 10.4, 17.8, 33.0 and 68.3. What was declared is for *Normal* and waits for #577.
+**5. *Germantown*** on *Normal*, 32 games with the levels: **the mean holds, the range is refuted.**
+
+| Months | Original | `rivals` 7 | `rivals` 8 |
+| ---: | ---: | ---: | ---: |
+| 12 | 8 | 8.2 | 8.1 (8 to 9) |
+| 36 | 8 | 9.5 | 9.3 (8 to 14) |
+| 60 | 8 | 15.0 | 13.1 (8 to 22) |
+| 84 | 9 | 27.0 | 20.6 (11 to 34) |
+| 120 | 13 | 53.2 | **41.3** (16 to 71) |
+
+41.3 is under the 47.6 that was declared. The original's 13 lies under all 32 games, though it was to lie among them, and so does its 9 after 84 months. Before the levels came, at the price of *Easy*, the mean was 53.0 after 120 months, and 68.3 with `rivals` 7.
 
 **Not as in the original:** bridges over a gorge, for which the engine's track lies on the ground; a line bends around nothing that stands in its way, and is given up; a stub at the old railway of a later line is not laid.
 

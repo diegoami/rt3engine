@@ -159,6 +159,8 @@ fn jay() -> kit::Rivals {
 struct Country {
     /// Water in these columns of the terrain, which is 0 high there.
     river: Option<std::ops::Range<usize>>,
+    /// The ground is 400 high from this column on, and rises to that within one cell.
+    cliff: Option<usize>,
     /// Closed land from this column on.
     closed: Option<usize>,
     events: Vec<ScenarioEvent>,
@@ -178,7 +180,11 @@ fn begun(rivals: kit::Rivals, country: Country) -> Session {
             rows: ROWS,
             cols: COLS,
             heights: (0..ROWS * COLS)
-                .map(|cell| if wet(cell % COLS) { 0.0 } else { 10.0 })
+                .map(|cell| match cell % COLS {
+                    col if wet(col) => 0.0,
+                    col if country.cliff.is_some_and(|cliff| col >= cliff) => 400.0,
+                    _ => 10.0,
+                })
                 .collect(),
             nan_cells: 0,
             zero_cells: 0,
@@ -769,6 +775,34 @@ fn a_company_can_be_founded_and_find_no_line() {
         assert!(session.rivals()[0].ended.is_none());
     }
     assert!(without > 0 && with > 0, "{without} {with}");
+}
+
+/// A line of the original's kind leaves each town by the axis through its marker, with the
+/// station 1.4375 cells to one side of that, and nothing lies on ground steeper than 0.8 rad.
+#[test]
+fn a_line_runs_straight_out_of_its_towns_and_up_no_cliff() {
+    let mut session = begun(jay(), Country::default());
+    founded(&mut session);
+    let one = only(&session);
+    for (station, (_, cell)) in one.stations.iter().zip(TOWNS) {
+        let [stop, along] = [station_track(station.at, station.heading)[1], at(cell)];
+        assert!((stop[1] - along[1]).abs() < 1e-6, "{stop:?} {along:?}");
+        assert!(((stop[0] - along[0]).abs() - 1.4375 * 92.0).abs() < 1e-6);
+    }
+    // A cliff between the second town and the third leaves a pair on either side, and three
+    // have to be laid. The seventh version goes up it.
+    let founds = |version| {
+        let country = Country {
+            version: Some(version),
+            cliff: Some(60),
+            ..Country::default()
+        };
+        let mut session = begun(jay(), country);
+        session.step_ticks(2 * YEAR);
+        !session.rivals().is_empty()
+    };
+    assert!(founds(7));
+    assert!(!founds(8));
 }
 
 /// The same line by the version that is charged by its parts and by the one before.
