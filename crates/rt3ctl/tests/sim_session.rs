@@ -123,6 +123,8 @@ fn a_save_state_kept_without_trains_goes_on_as_it_was() {
     assert!(boot.remove("rivals").is_some());
     assert!(boot.remove("level").is_some());
     assert!(boot.remove("counts").is_some());
+    // Nor did it name the rules of bridges (#613).
+    assert!(boot.remove("bridges").is_some());
     let first = "a9a7d9258bed781368e15c30adb645d772cfaed0f71ad37b673d524c11328df9";
     kept["state_sha256"] = json!(first);
     let text = serde_json::to_string_pretty(&kept).unwrap() + "\n";
@@ -163,6 +165,8 @@ fn a_save_state_kept_without_rivals_goes_on_as_it_was() {
     assert!(boot.remove("events").is_some());
     assert!(boot.remove("level").is_some());
     assert!(boot.remove("counts").is_some());
+    // Nor did it name the rules of bridges (#613).
+    assert!(boot.remove("bridges").is_some());
     boot.insert("trains".to_string(), json!(3));
     let first = "3cd4f923c8fe5c1cde4516ec1cacc3bc772e62c07651af092df9b7191a300d9c";
     assert_ne!(start["state_sha256"], first);
@@ -208,6 +212,8 @@ fn a_save_state_kept_with_the_third_rules_of_trains_goes_on_as_it_was() {
     assert!(boot.remove("rivals").is_some());
     assert!(boot.remove("level").is_some());
     assert!(boot.remove("counts").is_some());
+    // Nor did it name the rules of bridges (#613).
+    assert!(boot.remove("bridges").is_some());
     kept["state_sha256"] = json!(first);
     let text = serde_json::to_string_pretty(&kept).unwrap() + "\n";
     fs::write(&pair.checkpoint, text).unwrap();

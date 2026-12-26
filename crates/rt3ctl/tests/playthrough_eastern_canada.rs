@@ -118,6 +118,10 @@ fn before_towns(boot: &mut serde_json::Map<String, Value>) -> Option<Value> {
             *events = json!(1);
         }
     }
+    // Water was a height of 0 to it (#613).
+    if let Some(bridges) = boot.get_mut("bridges") {
+        *bridges = json!(1);
+    }
     boot.remove("towns")
 }
 
