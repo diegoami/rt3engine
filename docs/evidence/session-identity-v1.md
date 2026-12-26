@@ -129,3 +129,24 @@ a note cannot pass for another game's; showing the profile there is
 
 **The time:** looking at an installation takes 26 to 48 ms here once its files
 are in memory. It is done once a command, for version 2 alone.
+
+## Checks with the current 1.06 rules
+
+The installed pairing check starts Germantown with freight, costs and seed 7
+on all three profiles, then keeps each game after its first month. A named
+1.05 game must carry no `boot.community` rule. Both named 1.06 games must
+carry the current rule revision. The checkpoint and log must agree on their
+version and identity and contain no installation path.
+
+Of the 36 combinations of kept game, selector and installation, exactly four
+must open. The unnamed selector and the named 1.05 selector can both open the
+1.05 pair on its own installation. The two 1.06 pairs require their own
+selectors and installations. A refusal must leave both files byte-for-byte
+unchanged and explain the mismatch. The same rules apply to commands that
+write orders, advance the game or recover a log.
+
+A live freight game that replays a timed order and resumes past a month end
+must have the same digest and orders as a game played without a stop. A
+relocated root must open that same game. An edited cargo record must cause a
+refusal and putting it back must restore access. The existing v0.11.0 fixture
+must replay to the frozen file digests and both 1.06 selectors must refuse it.
