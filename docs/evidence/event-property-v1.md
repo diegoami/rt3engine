@@ -59,6 +59,8 @@ It needs a company, else it does nothing. **That company becomes the owner** of 
 | April | *Destroy* trains | the person's | none is left, and nothing is paid for them |
 | May | *Destroy* track | the person's | no piece is left, **and no station**, by step 4 |
 
+Made before the run was played: `tools/event-property.py` writes the save from `g1`'s `month-12.gms`, five events in place, and a save is kept on the last day of each month and on the first of the next. The four are handed over and taken by effects whose list applies to *human companies*. May's event has a second effect, *Destroy* buildings, since its slot has two; the person's company has none.
+
 What it cannot tell: a territory, since *Germantown* has none; bridges, if no line has one.
 
 ## Proposed for the engine

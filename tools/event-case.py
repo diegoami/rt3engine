@@ -30,6 +30,7 @@ BLOB, HEAD = 2191, 8                    # an event's record, and what stands bef
 CONDITION, EFFECT = 22, 45
 YEAR_MONTH, EQUAL = 60, 0
 SET, ADD = 4, 2
+GAME = 1                                # an effect list's target
 VARIABLE, ECONOMY = 38, 8               # effect kinds: 39 to 42 are the game's variables 1 to 4
 TABLE, STATE, YEAR = 0x8a, 0x2d, 0xd    # in the scenario's record
 QUICKSAVE = "Saved Games/Quicksave.gms"
@@ -92,9 +93,10 @@ def lists(data, at, slots):
     return out
 
 
-def author(data, events, case=CASE):
+def author(data, events, case=CASE, year=1829):
     """The save with the events of the case in place of its own. `events` is the reader's
-    inventory of the section."""
+    inventory of the section. A fourth part of an event is what its effects apply to, the
+    whole game if there is none."""
     data, count = bytearray(data), events["records"]
     begin = events["end_offset"] - count * (BLOB + HEAD)
     places = {}
@@ -105,7 +107,7 @@ def author(data, events, case=CASE):
             raise Unfit("the events' records do not have their documented shape")
         places[slot] = at
     parts = lists(data, events["end_offset"], places)
-    for slot, month, effects in case:
+    for slot, month, effects, *target in case:
         if slot not in places or len(parts[slot][0]) != 1 or len(parts[slot][1]) != len(effects):
             raise Unfit(f"event {slot} is not one condition and {len(effects)} effects")
         at = places[slot]
@@ -114,10 +116,10 @@ def author(data, events, case=CASE):
         struct.pack_into("<i", data, at + 0x7f0, 0)             # no one territory
         data[at + 0x7f4] = 2                                    # in every kind of game
         struct.pack_into("<i", data, at + 0x7f5, 1)             # once
-        data[at + 0x7fb] = 1                                    # on the whole game
+        data[at + 0x7fb] = target[0] if target else GAME
         struct.pack_into("<i", data, at + 0x7ff, 0)
         struct.pack_into("<3i", data, at + 0x81f, 0, 0, 0)
-        struct.pack_into("<iBii", data, parts[slot][0][0], YEAR_MONTH, EQUAL, 0, 182900 + month)
+        struct.pack_into("<iBii", data, parts[slot][0][0], YEAR_MONTH, EQUAL, 0, 100 * year + month)
         for place, (kind, value, action, lasts) in zip(parts[slot][1], effects):
             years = (0, lasts) if lasts else (-1, -1)
             struct.pack_into("<iiBii", data, place, kind, value, action, *years)
