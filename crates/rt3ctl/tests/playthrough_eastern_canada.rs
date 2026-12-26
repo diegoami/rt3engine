@@ -122,6 +122,8 @@ fn before_towns(boot: &mut serde_json::Map<String, Value>) -> Option<Value> {
     if let Some(bridges) = boot.get_mut("bridges") {
         *bridges = json!(1);
     }
+    // Stations served its trains.
+    boot.remove("services");
     boot.remove("towns")
 }
 
@@ -2009,6 +2011,7 @@ fn a_game_made_before_sizes_changed_keeps_them_and_its_digests() {
         members.insert("rules".to_string(), json!(9));
         members.insert("events".to_string(), json!(1));
         members.insert("bridges".to_string(), json!(1));
+        members.remove("services");
         if let Some(rivals) = old["boot"].get_mut("rivals") {
             *rivals = json!(3);
         }

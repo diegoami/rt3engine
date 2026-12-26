@@ -256,6 +256,7 @@ impl Chrome {
             }
             Control::Train(id) => self.railway.owned == Some(id),
             Control::OtherBuildings => self.railway.siting,
+            Control::Serve(serves) => self.railway.placing == Some(serves),
             Control::TakeDown => self.railway.taking,
             Control::LayDouble => self.railway.laying.double && !self.railway.taking,
             Control::Bridge(kind) => self.railway.laying.bridge == kind,
@@ -289,6 +290,7 @@ impl Chrome {
                 Control::Only(_)
                     | Control::OtherBuildings
                     | Control::PlaceStations
+                    | Control::Serve(_)
                     | Control::LayTrack
                     | Control::TakeDown
                     | Control::LayDouble
@@ -470,6 +472,7 @@ impl Chrome {
                 && matches!(
                     placed.control,
                     Control::OtherBuildings
+                        | Control::Serve(_)
                         | Control::TakeDown
                         | Control::LayDouble
                         | Control::Bridge(_)
@@ -584,7 +587,7 @@ impl Chrome {
                 self.skin
                     .image(frame, &self.board, ("StationPlace.imb", 0), corner, None);
                 let picture = self.of_place(&places::PICTURE);
-                if self.railway.siting {
+                if self.railway.siting || self.railway.placing.is_some() {
                     // The picture is of a station: the name and the price stand
                     // in its place.
                     fill(frame, picture, FELT);
@@ -1226,6 +1229,10 @@ impl Chrome {
             Tool::Station if self.railway.siting => line(
                 "Build industry",
                 "Click where it is to stand. You are asked before you pay. The dial turns it.",
+            ),
+            Tool::Station if self.railway.placing.is_some() => line(
+                "Build beside the track",
+                "Click on your track, about halfway along the line. Trains that need it stop there.",
             ),
             Tool::Station => line("Build station", "Click to build here, or beside your track. Click the dial to turn the station."),
             Tool::Track if self.railway.taking => line(

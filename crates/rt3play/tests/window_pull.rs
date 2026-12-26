@@ -211,6 +211,87 @@ fn a_train_says_how_fast_it_goes_and_when_it_breaks_down() {
     assert!(told, "{:?} {date}", session.mishaps());
 }
 
+/// Towers and sheds by mouse (`docs/evidence/service-buildings-v1.md`): the guide asks for
+/// what the train finds nowhere, the station pane's buttons place it on the line, and a
+/// game of before has the buttons closed.
+#[test]
+fn a_tower_and_a_shed_are_placed_where_the_guide_asks_for_them() {
+    use engine::services::Serves;
+    use rt3play::chrome::Closed;
+
+    let mut old = over(game());
+    old.click_control(Control::Start, 50);
+    old.click_control(Control::Tool(Tool::Station), 100);
+    settle(&mut old, 150);
+    let shown = |window: &Window, control| window.chrome.rect_of(control).is_some();
+    assert!(shown(&old, Control::Closed(Closed::ServiceTower)));
+    assert!(!shown(&old, Control::Serve(Serves::Tower)));
+
+    let mut window = over(game().with_services().expect("with towers"));
+    two_stations_and_route(&mut window);
+    window.click_control(Control::Tool(Tool::Train), 1_000);
+    settle(&mut window, 1_050);
+    choose(&mut window, "Quick", 1_100);
+    dispatch(&mut window, 1_200);
+    window.click_control(Control::Continue, 1_900);
+    let next = window.host.guide().next;
+    assert!(
+        next.contains("service tower") && next.contains("water"),
+        "{next}"
+    );
+    // Out of water it says why it crawls, and what is missing.
+    let mut said = Vec::new();
+    for _ in 0..60 * 30 {
+        window.host.advance(1);
+        said.extend(window.host.railway().pace);
+    }
+    assert!(said.iter().any(
+        |one| one.contains("it is out of water") && one.contains("No service tower on its way")
+    ));
+
+    let line = window.host.session().network().paths().last().expect("one");
+    let (first, last) = (line[0], line[line.len() - 1]);
+    let part = |by: f64| [0, 1].map(|i| first[i] + (last[i] - first[i]) * by);
+    let mut now = 200_000;
+    for (serves, by, wants) in [
+        (Serves::Tower, 0.5, "maintenance shed"),
+        (Serves::Shed, 0.25, "Your line is open"),
+    ] {
+        window.click_control(Control::Tool(Tool::Station), now);
+        settle(&mut window, now + 50);
+        window.click_control(Control::Serve(serves), now + 100);
+        settle(&mut window, now + 150);
+        assert_eq!(window.host.placing(), Some(serves));
+        window.host.look_at(part(by));
+        settle(&mut window, now + 200);
+        let at = pixel_in(&window, part(by));
+        dump(&window, serves.name());
+        window.poll(&pointer(Some(at), false, 0.0, now + 300));
+        let panel = window.host.tool_panel();
+        assert_eq!(panel.notice, None, "{panel:?}");
+        assert_eq!(panel.lines[0], serves.title());
+        assert!(panel.cost.is_some());
+        let cash = window.host.session().player().cash;
+        window.click(at, now + 400);
+        let own = window.host.session().own_standing().expect("it stands");
+        let built = own.buildings.last().expect("one");
+        assert_eq!(built.service, serves.service());
+        assert!(window.host.session().player().cash < cash);
+        let next = window.host.guide().next;
+        assert!(next.contains(wants), "{next}");
+        // Beside it another is refused, with the reason.
+        window.poll(&pointer(Some(at), false, 0.0, now + 600));
+        let notice = window.host.tool_panel().notice.expect("a reason");
+        assert!(notice.contains("Too close"), "{notice}");
+        now += 1_000;
+    }
+    // The small station's button goes back to stations, and Undo takes the shed.
+    window.click_control(Control::PlaceStations, now);
+    assert_eq!(window.host.placing(), None);
+    window.host.undo().expect("undone");
+    assert_eq!(window.host.session().services().len(), 1);
+}
+
 /// A directory of its own for a pair, gone with it.
 struct Dir(PathBuf);
 

@@ -17,6 +17,7 @@ use rt3_kit::catalogue::{Catalogue, Family};
 use rt3_kit::typed::{scan_family, CarCargo, CarType, CargoType, Locomotive, Power};
 
 use crate::bridge::PIECE;
+use crate::services::Supply;
 use crate::world::WorldError;
 
 /// The version of these rules a new game is started with.
@@ -47,7 +48,7 @@ const SAND: f64 = 0.011 * 1.12;
 const FILL_WATER: f64 = 14_400.0;
 const FILL_OIL: f64 = 18_720.0;
 /// A train looks for a tower or a shed below so much.
-const LOW: f64 = 0.6;
+pub const LOW: f64 = 0.6;
 /// Minutes it stands at one before and after it is filled up.
 const HALT: f64 = 4_320.0;
 /// How long a train that breaks down runs out, and how long it then stands.
@@ -643,6 +644,15 @@ pub struct Trouble {
     pub stands: f64,
 }
 
+/// A train that is served on its way.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Served {
+    /// The minutes it has still to stand there.
+    left: f64,
+    /// What the place has.
+    supply: Supply,
+}
+
 /// What a train takes along, and what has gone wrong with it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Haul {
@@ -663,8 +673,8 @@ pub struct Haul {
     brakes_over: f64,
     /// How fast it was as its stop came near.
     approach: Option<f64>,
-    /// The minutes it has still to stand at a station it stopped at on its way.
-    service: Option<f64>,
+    /// Where it stopped on its way for what it lacks.
+    service: Option<Served>,
 }
 
 impl Haul {
@@ -775,21 +785,29 @@ impl Haul {
 
     /// Whether it is low on anything, and stops at the next place that has it.
     pub fn is_low(&self) -> bool {
-        self.water.min(self.sand).min(self.oil) < LOW
+        self.lacks(Supply::ALL)
+    }
+
+    /// Whether it is low on what a place has.
+    pub fn lacks(&self, supply: Supply) -> bool {
+        (supply.water && self.water.min(self.sand) < LOW) || (supply.oil && self.oil < LOW)
     }
 
     /// It has stopped on its way to take on what it is low on: water and sand in one place
     /// and oil in another, each with a halt before and after.
-    pub fn stops_for_service(&mut self, quicker: f64) {
-        let fill = |level: f64, all: f64| {
-            if level < LOW {
+    pub fn stops_for_service(&mut self, quicker: f64, supply: Supply) {
+        let fill = |has: bool, level: f64, all: f64| {
+            if has && level < LOW {
                 2.0 * HALT + (1.0 - level) * all * quicker
             } else {
                 0.0
             }
         };
-        let water = fill(self.water.min(self.sand), FILL_WATER);
-        self.service = Some(water + fill(self.oil, FILL_OIL));
+        let water = fill(supply.water, self.water.min(self.sand), FILL_WATER);
+        self.service = Some(Served {
+            left: water + fill(supply.oil, self.oil, FILL_OIL),
+            supply,
+        });
     }
 
     /// Whether it stands at a station on its way.
@@ -799,15 +817,17 @@ impl Haul {
 
     /// It has stood there for so many minutes more.
     pub fn stands_for_service(&mut self, minutes: f64) {
-        let Some(left) = self.service.map(|left| left - minutes) else {
+        let Some(served) = &mut self.service else {
             return;
         };
-        self.service = Some(left).filter(|left| *left > 0.0);
-        if self.service.is_none() {
-            if self.water.min(self.sand) < LOW {
+        served.left -= minutes;
+        let supply = served.supply;
+        if served.left <= 0.0 {
+            self.service = None;
+            if supply.water && self.water.min(self.sand) < LOW {
                 (self.water, self.sand) = (1.0, 1.0);
             }
-            if self.oil < LOW {
+            if supply.oil && self.oil < LOW {
                 self.oil = 1.0;
             }
             self.approach = None;
@@ -865,8 +885,11 @@ impl Haul {
         if let Some(speed) = self.approach {
             write!(out, " near {:x}", speed.to_bits()).unwrap();
         }
-        if let Some(left) = self.service {
+        if let Some(Served { left, supply }) = self.service {
             write!(out, " served {:x}", left.to_bits()).unwrap();
+            if supply != Supply::ALL {
+                write!(out, " {} {}", supply.water, supply.oil).unwrap();
+            }
         }
         if let Some(trouble) = self.trouble {
             let [runs, stands] = [trouble.runs_out, trouble.stands].map(f64::to_bits);

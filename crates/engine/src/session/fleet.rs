@@ -520,17 +520,19 @@ impl Owned {
         pulled.is_some_and(|pulled| pulled.haul.trouble.is_some())
     }
 
-    /// Where it stops next: at its next stop, or at a station before it if it is low on
-    /// water, sand or oil. `None` where it stands at a stop.
+    /// Where it stops next: at its next stop, or before it where it is served with what it
+    /// is low on. `None` where it stands at a stop.
     fn runs_to(&self) -> Option<f64> {
         let (trip, pulled) = (self.trip.as_ref()?, self.pulled.as_ref());
         let stop = trip.next_stop_at()?;
         let low = pulled.filter(|pulled| pulled.haul.is_low());
         let place = low.and_then(|pulled| {
-            let mut stations = pulled.way.stations.iter();
-            stations.find(|at| **at > trip.movement.distance + 1.0)
+            let mut served = pulled.way.served.iter();
+            served.find(|(at, supply)| {
+                *at > trip.movement.distance + 1.0 && pulled.haul.lacks(*supply)
+            })
         });
-        Some(place.map_or(stop, |place| place.min(stop)))
+        Some(place.map_or(stop, |(place, _)| place.min(stop)))
     }
 
     fn served(&self) -> bool {
@@ -917,8 +919,11 @@ fn wear(
             wear.mishaps.push((train.id, trouble.crash, name));
         }
         haul.stands_for_service(rule.minutes);
-        if halts && haul.is_low() && pulled.way.stations.contains(&head) {
-            haul.stops_for_service(quicker);
+        let mut served = pulled.way.served.iter().filter(|_| halts);
+        if let Some((_, supply)) = served.find(|(at, _)| *at == head) {
+            if haul.lacks(*supply) {
+                haul.stops_for_service(quicker, *supply);
+            }
         }
         if let (Some(trip), Some(stop)) = (&train.trip, stop) {
             haul.nears(stop - head, rule.mph(trip.movement.speed));

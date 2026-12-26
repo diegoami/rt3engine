@@ -532,6 +532,9 @@ impl Session {
                 BuildKind::Second => {}
                 BuildKind::OwnTrack => kept.track.push(0.0),
                 BuildKind::Stand => {}
+                BuildKind::Service(building) => {
+                    kept.services.insert(building, paid);
+                }
             }
         }
         let usual = self.prices.as_ref().map_or(0.0, |prices| prices.station);

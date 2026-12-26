@@ -91,6 +91,15 @@ pub(crate) fn station(refusal: &StationRefusal) -> Words {
             )
         }
         StationRefusal::NotOnTrack => ("No track there", "Point at your track."),
+        StationRefusal::NearAnother => (
+            "Too close to a station, a junction or another tower",
+            "Point farther along the track.",
+        ),
+        StationRefusal::TooSteep => ("Too steep for a tower", "Point at more level track."),
+        StationRefusal::NoServices => (
+            "Not in this railway",
+            "Every station serves its trains, as when it was begun.",
+        ),
         StationRefusal::TrackRaised => (
             "The track is off the ground there",
             "Point at track away from the bridge.",

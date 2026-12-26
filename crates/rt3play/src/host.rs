@@ -27,6 +27,7 @@ mod laying;
 mod news;
 mod next;
 mod rivals;
+mod services;
 mod signs;
 mod standing;
 mod takedown;
@@ -47,6 +48,7 @@ use engine::carriage::{CargoChoice, Goods, MOST_CARS};
 use engine::industry::IndustryRefusal;
 use engine::market;
 use engine::money::Deal;
+use engine::services::Serves;
 use engine::session::{
     Place, Refusal as SessionRefusal, Session, SessionOrder, StationPlace, TimedOrder, TrainStatus,
 };
@@ -296,6 +298,8 @@ pub struct SessionHost {
     borders: Vec<[WorldPoint; 2]>,
     /// What the player does with industry, and the clicks that are for it.
     dealing: works::Dealing,
+    /// The tower or the shed the station pane places beside the track.
+    placing: Option<Serves>,
     works_clicks: ClickRecogniser,
     /// What the player takes down, while the Track tool does that.
     taking: takedown::Taking,
@@ -556,6 +560,7 @@ impl SessionHost {
             companies: false,
             borders,
             dealing: works::Dealing::default(),
+            placing: None,
             works_clicks: ClickRecogniser::default(),
             taking: takedown::Taking::default(),
             laid_as: laying::first(),
@@ -1214,7 +1219,7 @@ impl SessionHost {
         ) {
             self.route_notice = None;
         }
-        if self.deal(&event) || self.keeps_from_core(&event) {
+        if self.serve(&event) || self.deal(&event) || self.keeps_from_core(&event) {
             return;
         }
         let world = self.session.track_world_for(self.laid_as);
@@ -1226,6 +1231,7 @@ impl SessionHost {
         self.route_notice = None;
         self.wanted = None;
         self.leave_siting();
+        self.placing = None;
         self.stop_taking_down();
         self.look_at_industry(None);
         self.works_clicks = ClickRecogniser::default();
@@ -1843,7 +1849,12 @@ impl SessionHost {
                 next: format!("Next: give train {idle} its stops (the train hammer)."),
             };
         }
-        self.guide_to(train, running)
+        let guide = self.guide_to(train, running);
+        let ended = lost || guide.next.starts_with("You have won");
+        match self.next_service().filter(|_| running && !ended) {
+            Some(next) => Guide { next, ..guide },
+            None => guide,
+        }
     }
 
     /// What there is to do once the scenario is lost.
@@ -2239,9 +2250,13 @@ impl SessionHost {
             ),
             engines: self.engine_views(),
             cars: (session.has_pull() && self.buying()).then_some(consist.cars.len()),
-            pace: self
-                .train()
-                .and_then(|train| words::pace(&session.pace(train.id)?, &train)),
+            pace: self.train().and_then(|train| {
+                let pace = words::pace(&session.pace(train.id)?, &train)?;
+                Some(match self.wants(train.id) {
+                    Some(wants) => format!("{pace} {wants}"),
+                    None => pace,
+                })
+            }),
             price: session.prices().and_then(|prices| {
                 let engine = prices.locomotive(&consist.locomotive)?;
                 Some(format!(
@@ -2272,6 +2287,8 @@ impl SessionHost {
             cash: money(session.player().cash),
             industry: session.industry_rules().is_some(),
             siting: self.siting().is_some(),
+            services: session.has_services(),
+            placing: self.placing(),
             industries: self.industry_rows(),
             market: self.sells_industry(),
             for_sale: self.works_rows(),
@@ -2649,7 +2666,8 @@ impl SessionHost {
     /// another tool, with the pointer over no world, and where it has just built
     /// a station: that one would only be in the way of another.
     pub fn station_preview(&self) -> Option<StationPreview> {
-        if self.core.tool() != Tool::Station || self.siting().is_some() || self.on_built() {
+        let other = self.siting().is_some() || self.placing().is_some();
+        if self.core.tool() != Tool::Station || other || self.on_built() {
             return None;
         }
         let site = self.core.station_site(self.pointer?);
@@ -2738,6 +2756,7 @@ impl SessionHost {
     /// would snap to.
     fn draw_previews(&self, frame: &mut Frame) {
         self.draw_industry(frame);
+        self.draw_service(frame);
         self.draw_taking(frame);
         let inspected = self
             .inspected
@@ -2971,6 +2990,10 @@ impl SessionHost {
             SessionOrder::TakeDownTrack { .. } => "took down track".to_string(),
             SessionOrder::TakeDownStation { .. } => "took down a station".to_string(),
             SessionOrder::TakeDownService { .. } => "took down a building".to_string(),
+            SessionOrder::BuildService { serves, .. } => match serves {
+                Serves::Tower => "built a service tower".to_string(),
+                Serves::Shed => "built a maintenance shed".to_string(),
+            },
             SessionOrder::ChooseCargo { train, .. } => format!("chose train {train}'s cargo"),
             SessionOrder::BuyAccess { .. } => "bought rights".to_string(),
             SessionOrder::BuyIndustry { .. } => "bought an industry".to_string(),
@@ -3079,6 +3102,7 @@ impl SessionHost {
                 }
             }
             Tool::Station if self.siting().is_some() => self.siting_panel().unwrap_or_default(),
+            Tool::Station if self.placing().is_some() => self.service_panel().unwrap_or_default(),
             Tool::Station => {
                 let mut lines = vec![format!(
                     "Heading {} degrees",

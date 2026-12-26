@@ -83,7 +83,7 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 32] = [
+const BOOT_FIELDS: [&str; 33] = [
     LEVEL,
     COUNTS,
     "save",
@@ -103,6 +103,7 @@ const BOOT_FIELDS: [&str; 32] = [
     "express",
     "money",
     "pull",
+    "services",
     "standing",
     "track_limit",
     "rivals",
@@ -953,6 +954,7 @@ enum BootSource {
     /// `express` passengers, mail and troops travel, and a train can be told what to
     /// take on. With `money` the company has bonds and shares and the player a purse.
     /// With `pull` locomotives differ in what they pull, and slopes slow a train. With
+    /// `services` towers and sheds alone give trains water, sand and oil. With
     /// `standing` the railways the map starts with stand, and the player runs their own.
     /// With `track_limit` the company lays no more track than the map's events let it. With
     /// `rivals` the other companies of the map do business, and from version 2 on found
@@ -975,6 +977,7 @@ enum BootSource {
         express: bool,
         money: Option<u32>,
         pull: bool,
+        services: Option<u32>,
         standing: bool,
         track_limit: bool,
         rivals: Option<u32>,
@@ -994,6 +997,8 @@ pub(crate) struct ImportedRules {
     pub money: u32,
     pub rivals: u32,
     pub bridges: u32,
+    /// Trains are served at towers and sheds alone, else at every station too.
+    pub services: Option<u32>,
     /// 1.06's own rules, in a run of a community profile.
     pub community: Option<u32>,
     /// The save's own level of difficulty.
@@ -1064,6 +1069,7 @@ impl ImportedRules {
             money: engine::money::MONEY_VERSION,
             rivals: engine::rivals::RIVALS_VERSION,
             bridges: engine::bridge::BRIDGES_VERSION,
+            services: Some(engine::services::SERVICES_VERSION),
             community: patched.then_some(engine::session::COMMUNITY_VERSION),
             level: Some(level.ok_or("the saved level of difficulty does not read")?),
             counts: Some(engine::session::COUNTS_VERSION),
@@ -1079,6 +1085,7 @@ impl ImportedRules {
         money: 2,
         rivals: engine::rivals::INDUSTRY_VERSION,
         bridges: 1,
+        services: None,
         community: None,
         level: None,
         counts: None,
@@ -1209,6 +1216,9 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
                 for (name, version) in RULES_OF_ONE_VERSION {
                     value["boot"][name] = json!(version);
                 }
+                if let Some(version) = rules.services {
+                    value["boot"]["services"] = json!(version);
+                }
                 if let Some(version) = rules.community {
                     value["boot"]["community"] = json!(version);
                 }
@@ -1238,6 +1248,7 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             express,
             money,
             pull,
+            services,
             standing,
             track_limit,
             rivals,
@@ -1294,6 +1305,10 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             }
             if *pull {
                 value["boot"]["pull"] = json!(engine::pull::PULL_VERSION);
+            }
+            // Absent where every station serves the trains.
+            if let Some(version) = services {
+                value["boot"]["services"] = json!(version);
             }
             // Absent where a company the map has for the player gets its money alone.
             if *standing {
@@ -1550,6 +1565,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 "towns",
                 "money",
                 "rivals",
+                "services",
                 "community",
                 LEVEL,
                 COUNTS,
@@ -1601,6 +1617,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 money: named("money", engine::money::MONEY_VERSION, first.money)?,
                 rivals: named("rivals", engine::rivals::RIVALS_VERSION, first.rivals)?,
                 bridges: named("bridges", engine::bridge::BRIDGES_VERSION, first.bridges)?,
+                services: versioned("services", u64::from(engine::services::SERVICES_VERSION))?,
                 community: versioned("community", u64::from(engine::session::COMMUNITY_VERSION))?,
                 level,
                 counts: versioned(COUNTS, u64::from(engine::session::COUNTS_VERSION))?,
@@ -1699,6 +1716,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                     .is_some(),
                 money: versioned("money", u64::from(engine::money::MONEY_VERSION))?,
                 pull: versioned("pull", u64::from(engine::pull::PULL_VERSION))?.is_some(),
+                services: versioned("services", u64::from(engine::services::SERVICES_VERSION))?,
                 standing: versioned("standing", u64::from(engine::standing::STANDING_VERSION))?
                     .is_some(),
                 track_limit: versioned(
@@ -1868,6 +1886,17 @@ pub(crate) fn order_json(order: &SessionOrder) -> Value {
         SessionOrder::TakeDownStation { station } => {
             json!({"take-down-station": {"station": station}})
         }
+        SessionOrder::BuildService {
+            serves,
+            path,
+            at,
+            flipped,
+        } => json!({"build-service": {
+            "at": at,
+            "flipped": flipped,
+            "path": path,
+            "serves": serves.name(),
+        }}),
         SessionOrder::TakeDownService { building } => {
             json!({"take-down-service": {"building": building}})
         }
@@ -2403,6 +2432,24 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                     .ok_or_else(|| format!("bad flipped {flipped}"))?,
             })
         }
+        "build-service" => {
+            let [at, flipped, path, serves] =
+                members(fields, &["at", "flipped", "path", "serves"], name)?[..]
+            else {
+                unreachable!("four members")
+            };
+            Ok(SessionOrder::BuildService {
+                serves: serves
+                    .as_str()
+                    .and_then(engine::services::Serves::named)
+                    .ok_or_else(|| format!("bad serves {serves}: tower or shed"))?,
+                path: whole(path, "path")?,
+                at: point(at)?,
+                flipped: flipped
+                    .as_bool()
+                    .ok_or_else(|| format!("bad flipped {flipped}"))?,
+            })
+        }
         "build-station" | "build-trackside-station" => {
             let [at, heading] = members(fields, &["at", "heading"], name)?[..] else {
                 unreachable!("two members")
@@ -2826,6 +2873,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
             express,
             money,
             pull,
+            services,
             standing,
             track_limit,
             rivals,
@@ -2852,6 +2900,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
                 express: *express,
                 money: *money,
                 pull: *pull,
+                services: *services,
                 standing: *standing,
                 track_limit: *track_limit,
                 rivals: *rivals,
@@ -3388,6 +3437,7 @@ fn new_map_game(
             // Nothing costs anything in a sandbox.
             money: (whole && costs).then_some(engine::money::MONEY_VERSION),
             pull: whole,
+            services: whole.then_some(engine::services::SERVICES_VERSION),
             standing: whole,
             // As the map's bans on deals, in a game with money alone.
             track_limit: whole && costs && limits_track(&bytes) == Some(true),

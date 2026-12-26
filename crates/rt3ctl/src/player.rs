@@ -42,6 +42,7 @@ mod bank;
 mod buyout;
 mod double;
 mod idle;
+mod services;
 mod works;
 
 use std::cell::RefCell;
@@ -1717,6 +1718,7 @@ impl Player {
     /// One month's decisions.
     fn manage(&mut self, ordinary: bool) {
         self.look_at_engines();
+        self.serve_the_trains();
         self.note_who_waits();
         self.look_at_stations();
         // The news said that a country is open now, or closed.

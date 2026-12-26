@@ -322,6 +322,8 @@ pub(crate) enum BuildKind {
     OwnTrack,
     /// A station on track that was there.
     Stand,
+    /// A tower or a shed, by its place among the company's buildings.
+    Service(usize),
 }
 
 /// A network without some of its pieces, and what of the old one its paths are.
@@ -669,6 +671,7 @@ impl Network {
             Build::Second(_) => BuildKind::Second,
             Build::Station { .. } => BuildKind::OwnTrack,
             Build::Stand { .. } => BuildKind::Stand,
+            Build::Service { building, .. } => BuildKind::Service(*building),
         };
         self.builds.iter().map(kind).collect()
     }

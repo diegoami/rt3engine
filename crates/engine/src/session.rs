@@ -63,6 +63,7 @@ mod progress;
 mod pull;
 mod quick;
 mod rivals;
+mod services;
 mod standing;
 mod straight;
 mod takedown;
@@ -380,6 +381,8 @@ pub struct Session {
     rivers: Option<Rivers>,
     /// Whether that table is what water is for everybody (`bridges` 2).
     water_by_table: bool,
+    /// Whether trains are served at towers and sheds alone ([`crate::services`]).
+    serviced: bool,
     /// What each path in the network cleared when it was built, by commit
     /// index: the player's route, trip and stops, for `RemoveLastBuild`.
     cleared: Vec<ClearedRoute>,
@@ -1079,9 +1082,19 @@ pub enum SessionOrder {
     TakeDownTrack { stretches: Vec<Stretch> },
     /// Takes down a station, whoever built it. Its track stays.
     TakeDownStation { station: usize },
-    /// Takes down a service tower or a maintenance shed of the railway the game began
-    /// with, by its place among that railway's buildings.
+    /// Takes down a service tower or a maintenance shed, by its place among the company's
+    /// buildings: those of the railway the game began with, and those built or bought since.
     TakeDownService { building: usize },
+    /// Builds a service tower or a maintenance shed beside track that is there: at the
+    /// point `at` of path `path`, where trains that lack what it has stop for it. The
+    /// building stands on one side of the line or, `flipped`, on the other.
+    /// `RemoveLastBuild` takes it back.
+    BuildService {
+        serves: crate::services::Serves,
+        path: usize,
+        at: WorldPoint,
+        flipped: bool,
+    },
     /// Removes the last path still in the network (design section 4,
     /// *Laying track*, item 5): an order, not a truncation of the log. If
     /// the player has no route, the route and trip the build cleared come
@@ -1179,6 +1192,15 @@ impl SessionOrder {
                     "build-station-on-track {path} {} {} {flipped}",
                     at[0], at[1]
                 )
+            }
+            SessionOrder::BuildService {
+                serves,
+                path,
+                at,
+                flipped,
+            } => {
+                let name = serves.name();
+                format!("build-service {name} {path} {} {} {flipped}", at[0], at[1])
             }
             SessionOrder::BuildTracksideStation { at, heading } => {
                 format!("build-trackside-station {} {} {}", at[0], at[1], heading)
@@ -1620,6 +1642,7 @@ impl Session {
             open_water: None,
             rivers: None,
             water_by_table: false,
+            serviced: false,
             player_consist,
             player_train_id: 0,
             receipts: Vec::new(),
@@ -1708,6 +1731,7 @@ impl Session {
             open_water: None,
             rivers: None,
             water_by_table: false,
+            serviced: false,
             player_consist: None,
             player_train_id: 0,
             receipts: Vec::new(),
@@ -3170,6 +3194,9 @@ impl Session {
         assets.industry = self.industry_value();
         assets.bonds = self.bonds_owed();
         assets.track += self.cleared.iter().map(|build| build.paid).sum::<f64>();
+        let services = self.paid_for_services();
+        assets.track -= services;
+        assets.stations += services;
         assets.trains = match &self.fleet {
             Some(fleet) => fleet.paid(),
             None => self
@@ -3732,6 +3759,9 @@ impl Session {
                     }
                     self.forget_station(station);
                 }
+                if let Some(building) = self.network.last_service() {
+                    self.forget_service(building);
+                }
                 self.network = self.network.without_last().expect("checked");
                 self.placed = self.placed.saturating_sub(1);
                 let cleared = self.cleared.pop().expect("one cleared route per build");
@@ -3774,6 +3804,15 @@ impl Session {
                 self.network.record_stand(id, path, at);
                 self.trains_run_on();
                 self.pay_for_station(id, None);
+            }
+            SessionOrder::BuildService {
+                serves,
+                path,
+                at,
+                flipped,
+            } => {
+                self.build_service(serves, (path, at), flipped)
+                    .map_err(Refusal::Station)?;
             }
             SessionOrder::BuildTracksideStation { at, heading } => {
                 self.build_trackside(at, heading)
@@ -4456,6 +4495,9 @@ impl Session {
             }
             if let Some(rivers) = &self.rivers {
                 writeln!(out, "rivers {}", rivers.canonical()).unwrap();
+            }
+            if self.serviced {
+                writeln!(out, "services {}", crate::services::SERVICES_VERSION).unwrap();
             }
             if let Some(carriage) = &self.carriage {
                 writeln!(out, "{}", carriage.boot_line()).unwrap();
