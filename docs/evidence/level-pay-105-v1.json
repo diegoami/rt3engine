@@ -1,0 +1,32 @@
+{
+ "schema": "level-pay/v1",
+ "games": {
+  "g1": {
+   "levels": [
+    1
+   ],
+   "cars": 9,
+   "factors": {
+    "1.19": 9
+   }
+  },
+  "g2": {
+   "levels": [
+    1
+   ],
+   "cars": 10,
+   "factors": {
+    "1.19": 10
+   }
+  },
+  "y3": {
+   "levels": [
+    3
+   ],
+   "cars": 12,
+   "factors": {
+    "1.3": 12
+   }
+  }
+ }
+}
