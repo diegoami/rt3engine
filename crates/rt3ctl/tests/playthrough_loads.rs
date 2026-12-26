@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use engine::level::Level;
 use engine::money::Deal;
 use engine::rules::Verdict;
-use engine::session::{Refusal, Session, SessionOrder};
+use engine::session::{Refusal, Session, SessionOrder, Voice};
 use engine::territory::Way;
 use engine::track::StationRefusal;
 use rt3_kit::events::kind::{Haul, Measure, Medal, Period};
@@ -370,22 +370,54 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
     let all = game.hauled("Coffee");
     assert!((coffee(&game, Way::To)[0] - all).abs() < 1e-3);
 
-    // A line on from Laredo takes some of it to San Antonio.
-    game.station("San Antonio");
-    game.track(2, 3);
-    game.order(SessionOrder::BuyTrain {
-        locomotive: "American 4-4-0 Loco".to_string(),
-        cars: vec!["Boxcar".to_string(); 8],
-    });
+    // *Mexicans Destroy Rail Lines!* came in the third year: the map's event 26 takes all
+    // track in Mexico, once, in one week of 700 or so with a line over the border. The
+    // station at its end goes with it (#585).
+    let raid = |session: &Session| {
+        let mut news = session.news().iter();
+        news.any(|said| said.voice == Voice::Event(26))
+    };
+    assert!(raid(game.session()));
+    let stations = game.session().built_stations().iter();
+    let labels: Vec<&str> = stations.map(|one| one.label.as_str()).collect();
+    assert_eq!(labels, ["Laredo Station"]);
+    // The trains are left, and what is there pays for the line again.
+    assert_eq!(game.trains(), [1, 2]);
+    game.station("Monterrey");
+    game.track(1, 2);
     let ids: Vec<usize> = game
         .session()
         .built_stations()
         .iter()
         .map(|s| s.id)
         .collect();
+    let [laredo, monterrey] = ids[..] else {
+        panic!("{ids:?}");
+    };
+    for train in [1, 2] {
+        game.order(SessionOrder::AssignSchedule {
+            train,
+            stops: vec![monterrey, laredo],
+            dwell_ticks: 5,
+        });
+    }
+
+    // A line on from Laredo takes some of it to San Antonio, once there is money for it.
+    while game.session().player().cash < 600_000.0 {
+        game.step(MONTH);
+        assert!(game.session().month() < 15 * 12, "the line earns nothing");
+    }
+    game.station("San Antonio");
+    game.track(1, 3);
+    let sold = game.session().on_sale().expect("a market");
+    game.order(SessionOrder::BuyTrain {
+        locomotive: sold[0].name.clone(),
+        cars: vec!["Boxcar".to_string(); 8],
+    });
+    let on = game.session().built_stations()[2].id;
     game.order(SessionOrder::AssignSchedule {
         train: 3,
-        stops: vec![ids[1], ids[2]],
+        stops: vec![laredo, on],
         dwell_ticks: 5,
     });
     let thirty = |game: &Game| {
@@ -400,7 +432,7 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
         (one.value.expect("known"), one.holds)
     };
     let mut next = 4;
-    while thirty(&game).1 != Some(true) {
+    while thirty(&game).1 != Some(true) || coffee(&game, Way::From)[0] <= 1.0 {
         game.step(MONTH);
         // Trains crash sooner or later: another goes to Monterrey for the last of them.
         if game.session().trains().iter().all(|train| train.id == 3) {
@@ -411,7 +443,7 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
             });
             game.order(SessionOrder::AssignSchedule {
                 train: next,
-                stops: vec![ids[0], ids[1]],
+                stops: vec![monterrey, laredo],
                 dwell_ticks: 5,
             });
             next += 1;

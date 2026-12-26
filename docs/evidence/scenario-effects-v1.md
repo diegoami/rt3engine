@@ -35,10 +35,10 @@ buildings and variables stand at their first kind.
 | 13 | DeactivateCompany | 7 | 4 | 0 | 3 | tested | no |
 | 14 | DeactivatePlayer | 5 | 3 | 0 | 3 | tested | no |
 | 16 | CompanyTrackPiecesBuildable | 59 | 5 | 0 | 5 | companies, tested | since #427, for the player, in games with costs on maps with the word for it ([building-structures-v1.md](building-structures-v1.md)) |
-| 17 | Destroy(All) | 2 | 2 | 0 | 0 | territories, tested | no |
-| 18 | Destroy(Track) | 13 | 4 | 0 | 0 | territories, tested | no |
-| 19 | Destroy(Trains) | 13 | 4 | 0 | 2 | territories, tested | no |
-| 20 | Destroy(Stations) | 3 | 2 | 0 | 0 | territories, tested | no |
+| 17 | Destroy(All) | 2 | 2 | 0 | 0 | territories, tested | since `events` 2; of a rival since #429 |
+| 18 | Destroy(Track) | 13 | 4 | 0 | 0 | territories, tested | since `events` 2; of a rival since #429 |
+| 19 | Destroy(Trains) | 13 | 4 | 0 | 2 | territories, tested | since `events` 2; of a rival since #429 |
+| 20 | Destroy(Stations) | 3 | 2 | 0 | 0 | territories, tested | since `events` 2; of a rival since #429 |
 | 23 | Confiscate(Trains) | 6 | 3 | 0 | 4 | tested | no |
 | 24 | HumanControl | 3 | 1 | 0 | 3 | tested | no |
 | 25 | Earthquake(0) | 4 | 2 | 0 | 0 | territories | nothing to apply |
@@ -209,7 +209,7 @@ that was said, and *How the game stands*, the map's own status page. A game open
 | Effect | What is missing |
 | --- | --- |
 | human control | a choice of company. What a merger's premium is multiplied by is applied since #433 ([mergers-v1.md](mergers-v1.md)). Other companies and players are ended, and their track, stations and trains destroyed, since #429 ([rivals-v1.md](rivals-v1.md)). The player's cash, the price of shares, credit and the prime rate are applied since #403 |
-| the player's track, stations and trains destroyed; anything confiscated | a build cannot be damaged or taken yet |
+| anything confiscated | what one company owns cannot become another's by an event yet. What is destroyed is since `events` 2 ([event-property-v1.md](event-property-v1.md)) |
 | hotels, taverns and restaurants | not sold |
 | kind 29 | what it does is **unknown** |
 

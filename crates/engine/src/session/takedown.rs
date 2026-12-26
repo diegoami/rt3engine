@@ -571,7 +571,7 @@ impl Session {
 }
 
 /// The ground under a train: from its last car to its head.
-fn line_under(trip: &Train) -> Vec<WorldPoint> {
+pub(super) fn line_under(trip: &Train) -> Vec<WorldPoint> {
     let path = &trip.movement.path;
     let head = trip.movement.distance;
     let long = VEHICLE_SPACE * (1 + trip.consist.car_count()) as f64;

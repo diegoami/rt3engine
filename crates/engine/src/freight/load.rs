@@ -195,8 +195,10 @@ pub(crate) fn load_saved(
     catalogue: &Catalogue,
 ) -> Result<Loaded, WorldError> {
     check_cargo_count(catalogue.cargoes.len())?;
+    let record = GmpMap::of_save(path, bytes)
+        .map_err(|why| WorldError::new(path, format!("its map's record: {}", why.detail())))?;
     read_bytes(
-        Rules::V105,
+        record,
         path,
         bytes,
         &catalogue.cargoes,
@@ -214,7 +216,11 @@ fn read(
 ) -> Result<Loaded, WorldError> {
     check_cargo_count(cargo_types.len())?;
     let bytes = fs::read(map).map_err(|e| WorldError::new(map, e))?;
-    read_bytes(rules, map, &bytes, cargo_types, industries, types)
+    let record = GmpMap::from_bytes_by(rules, map, &bytes).map_err(|why| {
+        let why = why.detail();
+        WorldError::new(map, format!("not a supported version-9701 map: {why}"))
+    })?;
+    read_bytes(record, map, &bytes, cargo_types, industries, types)
 }
 
 fn check_cargo_count(count: usize) -> Result<(), WorldError> {
@@ -228,7 +234,7 @@ fn check_cargo_count(count: usize) -> Result<(), WorldError> {
 }
 
 fn read_bytes(
-    rules: Rules,
+    record: GmpMap,
     map: &Path,
     bytes: &[u8],
     cargo_types: &Family<CargoType>,
@@ -238,8 +244,6 @@ fn read_bytes(
     let industries: Vec<&Industry> = industries.iter().map(|(_, record)| record).collect();
     let types: Vec<&BuildingType> = types.iter().map(|(_, record)| record).collect();
     let fail = |what: &str| WorldError::new(map, what);
-    let record = GmpMap::from_bytes_by(rules, map, bytes)
-        .map_err(|e| fail(&format!("not a supported version-9701 map: {}", e.detail())))?;
     let grid = terrain::read_framed(bytes).ok_or_else(|| fail("no framed terrain grid"))?;
     let tile_sections = tiles::read(bytes, &grid).ok_or_else(|| fail("no tile section"))?;
     let land = read_land(bytes, &grid).ok_or_else(|| fail("no terrain cell state"))?;

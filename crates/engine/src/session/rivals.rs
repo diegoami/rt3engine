@@ -12,7 +12,7 @@ use std::fmt::Write;
 use std::sync::Arc;
 
 use rt3_kit::companies::{Finance, Holders, YEARS_OF_LOSS};
-use rt3_kit::events::kind::{scope, Action, Belongings, Measure, Period, TrackOwner};
+use rt3_kit::events::kind::{scope, Action, Measure, Period, TrackOwner};
 use rt3_kit::events::scenario::Operation;
 use rt3_kit::typed::Power;
 
@@ -25,7 +25,7 @@ use super::pull::Pulling;
 use super::takedown::Kept;
 use super::{
     way, Assets, BuiltStation, ClearedRoute, Company, Consist, Network, ScenarioDate, Session,
-    TakeDown, TrackSite, TrainStatus, TripReceipt,
+    TrackSite, TrainStatus, TripReceipt,
 };
 use crate::bridge::PIECE;
 use crate::builders::Served;
@@ -38,9 +38,9 @@ use crate::money::{Opening, Purse};
 use crate::rivals::{self as rules, Fate, Looks, Supply, Ways};
 use crate::rng::SplitMix64;
 use crate::rules::{Change, Party, Question};
-use crate::standing::{Building, Count, Railway, Railways, Service};
+use crate::standing::{Building, Count, Railway, Railways};
 use crate::territory::Way;
-use crate::track::{distance, Stretch, WorldPoint};
+use crate::track::{distance, WorldPoint};
 
 mod mergers;
 mod shares;
@@ -549,9 +549,26 @@ impl Session {
     }
 
     /// The same with the rival at a place of the list. `None` for one that has ended.
-    fn as_rival<R>(&mut self, index: usize, work: impl FnOnce(&mut Session) -> R) -> Option<R> {
+    pub(super) fn as_rival<R>(
+        &mut self,
+        index: usize,
+        work: impl FnOnce(&mut Session) -> R,
+    ) -> Option<R> {
         let mut rivals = self.rivals.take()?;
         let one = rivals.all.get_mut(index).filter(|one| one.ended.is_none());
+        let done = one.map(|one| self.sit(one, work));
+        self.rivals = Some(rivals);
+        done
+    }
+
+    /// The same with one that was wound up too: what it built still stands.
+    pub(super) fn as_any_rival<R>(
+        &mut self,
+        index: usize,
+        work: impl FnOnce(&mut Session) -> R,
+    ) -> Option<R> {
+        let mut rivals = self.rivals.take()?;
+        let one = rivals.all.get_mut(index);
         let done = one.map(|one| self.sit(one, work));
         self.rivals = Some(rivals);
         done
@@ -1251,120 +1268,6 @@ impl Session {
             _ => return false,
         }
         true
-    }
-
-    /// Destroys a rival's trains, stations or track, all of it or what is in a territory
-    /// (`0x0042fc90`).
-    fn destroy_of(&mut self, index: usize, what: Belongings, territory: Option<i32>) {
-        let standing = self.as_rival(index, |session| {
-            let before: Vec<usize> = session.stations.iter().map(|one| one.id).collect();
-            session.destroy_guests(what, territory);
-            session.know_ways();
-            let lines = session.network.lines(&session.track_world());
-            let own = session.own_standing();
-            let buildings = own.map_or(&[][..], |own| &own.buildings);
-            let services = session.services();
-            let stands = |(index, one): &(usize, &Building)| match one.service {
-                Service::Station(_) => session.stations.iter().any(|s| s.at == one.at),
-                _ => services.contains(index),
-            };
-            let all = buildings.iter().enumerate();
-            let gone = all.filter(|one| one.1.on.is_some() && !stands(one));
-            let mut gone: Vec<usize> = gone.map(|(_, one)| one.slot).collect();
-            // Those it built itself are known by their own ids.
-            gone.extend(
-                before
-                    .iter()
-                    .filter(|id| !session.stations.iter().any(|s| s.id == **id)),
-            );
-            (lines, gone)
-        });
-        let (Some((lines, gone)), Some(rivals)) = (standing, &mut self.rivals) else {
-            return;
-        };
-        rivals.changes += 1;
-        let id = rivals.all[index].id;
-        if let Some(one) = rivals.railways.iter_mut().find(|one| one.company == id) {
-            one.lines = lines;
-            one.buildings.retain(|one| !gone.contains(&one.slot));
-        }
-        let prints = &mut self.live_site.footprints;
-        prints.retain(|print| !gone.contains(&print.slot));
-        self.count_track();
-    }
-
-    fn destroy_guests(&mut self, what: Belongings, territory: Option<i32>) {
-        let map = self.land.as_ref().map(|land| Arc::clone(&land.map));
-        let inside = |at: WorldPoint| {
-            let here = || map.as_ref().and_then(|map| map.counted_at(at));
-            territory.is_none_or(|territory| here() == Some(territory))
-        };
-        let of = |kinds: &[Belongings]| what == Belongings::All || kinds.contains(&what);
-        let nothing = BTreeSet::new;
-        if of(&[Belongings::Trains]) {
-            let trains = self.trains().into_iter();
-            let there = trains.filter(|train| {
-                train.drawn.is_some_and(|trip| {
-                    let [x, z, _] = trip.movement.position().1;
-                    inside([x, z])
-                })
-            });
-            let there: Vec<usize> = there.map(|train| train.id).collect();
-            for id in there {
-                self.retire_train(id);
-            }
-        }
-        let there = |session: &Session| {
-            let all = session.pieces();
-            let middle = |piece: &usize| {
-                let (path, at) = all.place(*piece);
-                let (from, to) = (at, at);
-                let line = all.line(Stretch { path, from, to });
-                let ends = line.first().zip(line.last());
-                ends.is_some_and(|(a, b)| inside([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0]))
-            };
-            let pieces = (0..all.count()).filter(middle).collect();
-            let pieces = session.with_whole_bridges(&all, &pieces);
-            (all, pieces)
-        };
-        if of(&[Belongings::Track]) {
-            let (all, pieces) = there(self);
-            // What stands at it goes too, and the trains on it.
-            let held = self.pieces_held(&all);
-            let mut stands: Vec<TakeDown> = Vec::new();
-            for piece in &pieces {
-                if let Some(one) = held.get(piece).filter(|one| !stands.contains(one)) {
-                    stands.push(one.clone());
-                }
-            }
-            while let Some(train) = self.train_at(&all, &pieces) {
-                self.retire_train(train);
-            }
-            for one in stands {
-                self.lose(&one, nothing(), 0.0);
-            }
-            // The numbers of the pieces are others now.
-            let (_, pieces) = there(self);
-            if !pieces.is_empty() {
-                self.lose(&TakeDown::Track(Vec::new()), pieces, 0.0);
-            }
-        }
-        if of(&[Belongings::Stations, Belongings::Buildings]) {
-            let stations = self.stations.iter().filter(|one| inside(one.at));
-            let stations: Vec<usize> = stations.map(|one| one.id).collect();
-            for station in stations {
-                self.lose(&TakeDown::Station(station), nothing(), 0.0);
-            }
-            let at = |building: usize| Some(self.own_standing()?.buildings[building].at);
-            let services: Vec<usize> = self
-                .services()
-                .into_iter()
-                .filter(|one| at(*one).is_some_and(inside))
-                .collect();
-            for building in services {
-                self.lose(&TakeDown::Service(building), nothing(), 0.0);
-            }
-        }
     }
 
     // ---- what rules ask of them ------------------------------------------
