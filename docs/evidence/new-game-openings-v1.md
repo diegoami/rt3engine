@@ -131,7 +131,7 @@ There are about as many buildings as before. **But a station at the marker gets 
 | *Central Pacific* | 14 gold, 2 silver | 1873 | 11 gold, 4 silver, 1 lost | 1874 |
 | *East Coast, USA* | 16 gold | 1840 | 16 gold | 1849 |
 
-That the spread is the reason is inferred: sizes alone moved little, and nothing else changed. Whether the player should choose its places otherwise, or what the engine reckons for freight and passengers was fitted to crowded towns, is **not settled here**. The plays on record that the launcher shows ([scenario-plays-v1.md](scenario-plays-v1.md)) are of games before this.
+That the spread is the reason is inferred: with the original's sizes alone and the old places, *Eastern Canada* from seed 7 was won sooner and not later. That is one game. Whether the player should choose its places otherwise, or what the engine reckons for freight and passengers was fitted to crowded towns, is **not settled here**. The plays on record that the launcher shows ([scenario-plays-v1.md](scenario-plays-v1.md)) are of games before this.
 
 ## Declared, and wrong
 
