@@ -6,9 +6,10 @@ from a 9701 save, the paired cargo trip, the profiles' pairings and profit by tr
 
 | Now | Work |
 | --- | --- |
-| A | [#538](https://github.com/diegoami/rt3engine/issues/538): what a rival pays for its lines, stations, sheds and towers, as `rivals` 7 (built, being measured) |
-| B | [#567](https://github.com/diegoami/rt3engine/issues/567): the first loading, the weekly charges, the loads in the books; **the one change of a simulation rule in progress**. Then, static, what the four levels change |
-| C | what refuses a rival's second line in the original though it has the money, and every first line in *British Isles* ([#538](https://github.com/diegoami/rt3engine/issues/538)); read, declared and tested, no engine change |
+| A | [#538](https://github.com/diegoami/rt3engine/issues/538): `rivals` 7, everything the original was seen to do: a line charged in parts, stations by size with sheds and towers, three lines that can be laid or none, more places tried. The costs alone bring *Germantown* from 77.5 to 69.9 trains after ten years, where the original has 13 |
+| B | [#577](https://github.com/diegoami/rt3engine/issues/577): new games on *Normal*, with a choice of the four levels, and a row of its own for the other companies. The factors are read twice and played ([difficulty-v1.md](../evidence/difficulty-v1.md)) |
+| C | [#567](https://github.com/diegoami/rt3engine/issues/567), its last line: `trains` 4, braking over three pieces of track ([one-way-timed-v1.md](../evidence/one-way-timed-v1.md)) |
+| next | one play of all scenarios for the first screen's notes, when B and C are in. Then what the experiments found left out: earthquakes, confiscation and destruction by events ([#575](https://github.com/diegoami/rt3engine/issues/575), [#585](https://github.com/diegoami/rt3engine/issues/585), [#588](https://github.com/diegoami/rt3engine/issues/588)), the price of electric track in *Dutchlantis* ([#586](https://github.com/diegoami/rt3engine/issues/586)), and *Eastern Canada*'s gold with a link missing ([#576](https://github.com/diegoami/rt3engine/issues/576)) |
 
 **Beside these sessions Codex works on the headless AI experiments** (#554 to #562, #483): [`../work-split.md`](../work-split.md) says
 whose is what. Their files are not ours, and the policy `scripted` stands still for both.
