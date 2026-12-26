@@ -325,7 +325,7 @@ fn a_save_that_cannot_be_played_on_is_refused() {
     };
     let save = runs.join("month-120.gms");
     let refused = |save: &Path, change: fn(&mut Vec<u8>), why: &str| {
-        let said = begun(&home, save, change).err().expect("a refusal");
+        let said = begun(&home, save, change).expect_err("a refusal");
         assert!(said.contains(why), "{said}");
     };
     let sandbox = |bytes: &mut Vec<u8>| {
