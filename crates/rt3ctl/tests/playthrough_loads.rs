@@ -402,8 +402,9 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
         });
     }
 
-    // A line on from Laredo takes some of it to San Antonio, once there is money for it.
-    while game.session().player().cash < 600_000.0 {
+    // A line on from Laredo takes some of it to San Antonio, once there is money for it and
+    // for a train: some $510,000 and up to $180,000.
+    while game.session().player().cash < 750_000.0 {
         game.step(MONTH);
         assert!(game.session().month() < 15 * 12, "the line earns nothing");
     }

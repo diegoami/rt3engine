@@ -144,6 +144,10 @@ unit of height, however it is spread.
 
 ## Bridges
 
+**Played 2026-12-26** over a river and two lakes, in 1850 and 1896:
+[water-track-played-v1.md](water-track-played-v1.md). What is said here holds, but that wood
+is the default: in 1896 the pane first opened with steel.
+
 A bridge starts at the end piece (`0x004a3810`) when
 
 - the piece has reached a **water** cell, whatever the *Bridges* setting; or

@@ -130,13 +130,25 @@ impl Lines {
 }
 
 /// A line that could be laid: its new stations, the way, and all it costs.
-struct Planned {
+pub(super) struct Planned {
     stations: Vec<(WorldPoint, f64)>,
     path: BuildTrackPath,
+    laying: Laying,
     /// By what it is weighed: each piece once, and the stations.
     cost: f64,
     /// What the books take for it, where that is more.
     dear: Option<Dear>,
+}
+
+/// Where the parts of a line lie along it.
+pub(super) struct Parts {
+    /// How long the first town's stub is; 0 where the line leaves track that is there.
+    pub stub: f64,
+    /// Where the last town's begins.
+    pub far: f64,
+    /// Where it bends, and whether what lies before that is laid first. `None` where all
+    /// between the stubs is one part.
+    pub bend: Option<(f64, bool)>,
 }
 
 /// The first line a company would lay: its towns, and what it may cost.
@@ -266,7 +278,7 @@ impl Session {
         let Some(rivals) = &mut self.rivals else {
             return;
         };
-        let Some((towns, _)) = line else {
+        let Some((towns, laid)) = line else {
             // No order was given and nothing was built: the company never was.
             if let Some(one) = rivals.lone.iter_mut().find(|one| one.id == player) {
                 one.plans.from += NOWHERE;
@@ -288,6 +300,9 @@ impl Session {
         }
         self.show_railway(id);
         self.tell_company(CompanyNews::Founded { company: id, towns });
+        if laid {
+            self.judge_a_rivals_line();
+        }
     }
 
     /// Declared: a company is called after the two towns of its first line.
@@ -343,6 +358,15 @@ impl Session {
         if let Some(towns) = line {
             self.show_railway(id);
             self.tell_company(CompanyNews::Opened { company: id, towns });
+            self.judge_a_rivals_line();
+        }
+    }
+
+    /// The map's rules look at a line that another company laid and keeps, as at one of the
+    /// player's (`0x00404564`).
+    fn judge_a_rivals_line(&mut self) {
+        if self.lays_straight() {
+            self.go_through([self.placing()]);
         }
     }
 
@@ -505,6 +529,9 @@ impl Session {
     }
 
     fn try_a_line(&mut self, from: Option<usize>, towns: &[usize]) -> Option<Planned> {
+        if self.lays_straight() {
+            return self.try_a_straight_line(from, towns);
+        }
         let mut ends: Vec<usize> = from.into_iter().collect();
         let mut stations = Vec::with_capacity(towns.len());
         for place in towns {
@@ -532,6 +559,7 @@ impl Session {
         Some(Planned {
             stations,
             path,
+            laying: Laying::default(),
             cost,
             dear: None,
         })
@@ -542,28 +570,19 @@ impl Session {
         rivals.is_some_and(|rivals| rivals.start.pays_by_parts())
     }
 
-    /// The price of a line between new stations in `towns`, or from track there is to one, by
-    /// its parts in the order the original lays them (`0x00402cb0`): a stub out of each new
-    /// station, the way from the lower end to the middle, and the rest.
+    /// The price of a line that the engine's own search found, by the parts the original
+    /// would have laid of it.
     fn price_by_parts(
         &self,
         towns: &[usize],
         stations: Vec<(WorldPoint, f64)>,
         path: BuildTrackPath,
     ) -> Option<Planned> {
-        let prices = self.prices_along(&path.points);
         let length = path_length(&path.points);
-        let freight = self.freight();
-        let of_town = |place: &usize| {
-            let at = self.places[*place].at.map(|part| part / CELL_UNITS);
-            let known = freight.as_ref().and_then(|freight| freight.town_houses(at));
-            known.unwrap_or_default()
-        };
-        let about: Vec<(u32, usize)> = towns.iter().map(of_town).collect();
         // How much of the way belongs to each new station's stub. The last town is at the
         // path's end, and one before it at its start.
         let stub = |index: usize| {
-            let reach = stub_reach(about[index].1) * CELL_UNITS;
+            let reach = stub_reach(self.houses_of(towns[index]).1) * CELL_UNITS;
             let marker = self.places[towns[index]].at;
             let at_end = index + 1 == towns.len();
             let ends = crate::bridge::vertex_distances(&path.points);
@@ -577,35 +596,60 @@ impl Session {
             }
             way.min(length / 2.0)
         };
-        let to = stub(towns.len() - 1);
+        let far = length - stub(towns.len() - 1);
         let from = if towns.len() > 1 { stub(0) } else { 0.0 };
+        let world = self.track_world();
+        let height = |at: &WorldPoint| world.height(*at);
+        let (start, end) = (path.points.first()?, path.points.last()?);
+        let parts = Parts {
+            stub: from,
+            far,
+            bend: Some(((from + far) / 2.0, height(end) >= height(start))),
+        };
+        self.priced(towns, stations, path, Laying::default(), parts)
+    }
+
+    /// The sizes of a town's houses added up, and how many buildings it has.
+    fn houses_of(&self, town: usize) -> (u32, usize) {
+        let at = self.places[town].at.map(|part| part / CELL_UNITS);
+        let freight = self.freight();
+        let known = freight.and_then(|freight| freight.town_houses(at));
+        known.unwrap_or_default()
+    }
+
+    /// A line between new stations in `towns`, or from track there is to one, with its price
+    /// by its parts in the order the original lays them (`0x00402cb0`): a stub out of each
+    /// new station, the way from one end to the bend, and the rest.
+    pub(super) fn priced(
+        &self,
+        towns: &[usize],
+        stations: Vec<(WorldPoint, f64)>,
+        path: BuildTrackPath,
+        laying: Laying,
+        Parts { stub, far, bend }: Parts,
+    ) -> Option<Planned> {
+        let prices = self.prices_along(&path.points, laying);
         let sum = |from: f64, to: f64| -> f64 {
             let within = prices.iter().filter(|(at, _)| (from..to).contains(at));
             within.map(|(_, price)| price).sum()
         };
         // What lies under a station is laid with its stub.
-        let own: Vec<f64> = (stations.iter())
-            .map(|(at, heading)| self.track_cost(&station_track(*at, *heading)))
-            .collect();
+        let own: Vec<f64> = stations.iter().map(|one| self.own_track(*one)).collect();
         let last = own.len() - 1;
         let mut parts = Vec::with_capacity(4);
         if towns.len() > 1 {
-            parts.push(own[0] + sum(0.0, from));
+            parts.push(own[0] + sum(0.0, stub));
         }
-        parts.push(own[last] + sum(length - to, f64::INFINITY));
-        let middle = (from + length - to) / 2.0;
-        let mut halves = [sum(from, middle), sum(middle, length - to)];
-        let world = self.track_world();
-        let height = |at: &WorldPoint| world.height(*at);
-        let (start, end) = (path.points.first()?, path.points.last()?);
-        if height(end) < height(start) {
-            halves.reverse();
+        parts.push(own[last] + sum(far, f64::INFINITY));
+        match bend {
+            Some((bend, true)) => parts.extend([sum(stub, bend), sum(bend, far)]),
+            Some((bend, false)) => parts.extend([sum(bend, far), sum(stub, bend)]),
+            None => parts.push(sum(stub, far)),
         }
-        parts.extend(halves);
 
-        let sizes: Vec<usize> = about
+        let sizes: Vec<usize> = towns
             .iter()
-            .map(|(houses, _)| station_size(*houses))
+            .map(|town| station_size(self.houses_of(*town).0))
             .collect();
         let dearness = self.dearness("station-build-cost");
         let bought: f64 = sizes.iter().map(|size| self.price_of_size(*size)).sum();
@@ -615,6 +659,7 @@ impl Session {
         Some(Planned {
             stations,
             path,
+            laying,
             cost: bought + parts.iter().sum::<f64>(),
             dear: Some(Dear {
                 sizes,
@@ -625,8 +670,8 @@ impl Session {
     }
 
     /// The middle of each piece of a path, along it, and its price.
-    fn prices_along(&self, points: &[WorldPoint]) -> Vec<(f64, f64)> {
-        let world = self.track_world();
+    fn prices_along(&self, points: &[WorldPoint], laying: Laying) -> Vec<(f64, f64)> {
+        let world = self.track_world_for(laying);
         if world.funds.is_none() {
             return Vec::new();
         }
@@ -635,7 +680,7 @@ impl Session {
         }
         // Without a market a unit of track has one price.
         let (count, length) = (pieces_of(points).max(1), path_length(points));
-        let price = self.track_cost(points) / count as f64;
+        let price = self.track_cost_for(points, laying) / count as f64;
         let middle = |index: usize| (index as f64 + 0.5) * length / count as f64;
         (0..count).map(|index| (middle(index), price)).collect()
     }
@@ -650,7 +695,7 @@ impl Session {
         let built = stations.all(|(index, (at, heading))| {
             let size = size(index);
             self.build_trackside_of(*at, *heading, size).is_ok()
-        }) && self.lay_path(&line.path, Laying::default()).is_ok();
+        }) && self.lay_path(&line.path, line.laying).is_ok();
         if let Some(dear) = line.dear.as_ref().filter(|_| built) {
             self.pay_by_parts(dear);
         }

@@ -107,12 +107,23 @@ pub fn bend(
     to: WorldPoint,
     meeting: Option<WorldPoint>,
 ) -> Option<Vec<WorldPoint>> {
+    bend_on(&RADII, from, leaving, to, meeting)
+}
+
+/// The same with the radii to try, in their order.
+pub(crate) fn bend_on(
+    radii: &[f64],
+    from: WorldPoint,
+    leaving: Option<WorldPoint>,
+    to: WorldPoint,
+    meeting: Option<WorldPoint>,
+) -> Option<Vec<WorldPoint>> {
     let (Some(start), end) = (leaving, meeting) else {
         // Only the far end has a direction: the same bend walked backwards.
         let Some(out) = meeting else {
             return Some(vec![to]);
         };
-        let mut back = bend(to, Some(out), from, None)?;
+        let mut back = bend_on(radii, to, Some(out), from, None)?;
         back.pop();
         back.reverse();
         back.push(to);
@@ -120,7 +131,7 @@ pub fn bend(
     };
     let h0 = angle(start);
     let sides = [1.0, -1.0];
-    for radius in RADII {
+    for &radius in radii {
         let mut best: Option<(f64, Vec<WorldPoint>)> = None;
         let mut offer = |length: f64, points: Vec<WorldPoint>| {
             if best.as_ref().is_none_or(|(least, _)| length < *least) {

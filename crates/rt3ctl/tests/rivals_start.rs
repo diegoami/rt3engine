@@ -115,25 +115,41 @@ fn a_game_kept_before_town_loads_replays_with_its_original_builders() {
         .expect("a kept pair can still use the old warm-up after a new boot");
 }
 
-/// A game begun when a rival paid for a line once goes on so: four first lines, over a
-/// year's end.
+/// Games begun when a rival paid for a line once, and when the engine looked for its way, go
+/// on so: four first lines each, over a year's end.
 #[test]
-fn a_game_kept_before_lines_were_charged_by_parts_replays() {
+fn games_kept_with_older_rules_of_lines_replay() {
     let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
-        eprintln!("RT3_HOME unset; skipping the kept Germantown game");
+        eprintln!("RT3_HOME unset; skipping the kept Germantown games");
         return;
     };
-    let pair = Pair::new("kept-parts");
-    let checkpoint = include_bytes!("../../../tools/fixtures/session-rivals-6/checkpoint.json");
-    let log = include_bytes!("../../../tools/fixtures/session-rivals-6/orders.jsonl");
-    fs::write(&pair.checkpoint, checkpoint).unwrap();
-    fs::write(&pair.log, log).unwrap();
-    let saved: Value = serde_json::from_slice(checkpoint).unwrap();
-    assert_eq!(saved["boot"]["rivals"], 6);
-    let opened = SessionStore::open(pair.checkpoint.clone(), pair.log.clone(), Some(home))
+    let kept: [(u64, &[u8], &[u8]); 2] = [
+        (
+            6,
+            include_bytes!("../../../tools/fixtures/session-rivals-6/checkpoint.json"),
+            include_bytes!("../../../tools/fixtures/session-rivals-6/orders.jsonl"),
+        ),
+        (
+            7,
+            include_bytes!("../../../tools/fixtures/session-rivals-7/checkpoint.json"),
+            include_bytes!("../../../tools/fixtures/session-rivals-7/orders.jsonl"),
+        ),
+    ];
+    for (version, checkpoint, log) in kept {
+        let pair = Pair::new(&format!("kept-rivals-{version}"));
+        fs::write(&pair.checkpoint, checkpoint).unwrap();
+        fs::write(&pair.log, log).unwrap();
+        let saved: Value = serde_json::from_slice(checkpoint).unwrap();
+        assert_eq!(saved["boot"]["rivals"], version);
+        let opened = SessionStore::open(
+            pair.checkpoint.clone(),
+            pair.log.clone(),
+            Some(home.clone()),
+        )
         .expect("the kept pair opens at its saved digest");
-    assert_eq!(opened.session.tick(), 600);
-    assert_eq!(opened.session.rivals().len(), 4);
+        assert_eq!(opened.session.tick(), 600);
+        assert_eq!(opened.session.rivals().len(), 4);
+    }
 }
 
 /// *Germantown* as the program of before kept it after fourteen months, with the trains of four
