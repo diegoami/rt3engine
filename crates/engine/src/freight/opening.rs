@@ -11,6 +11,7 @@ use super::draws::{OpeningDraws, Original};
 use super::settle::{is_open, original_sizes, range, target};
 use super::settle::{Builder, Class, Settlement, Town, FITTING};
 use super::{Ground, Land, Placed, CELL_SIDE};
+use crate::exact::sine_and_cosine;
 
 /// What a quarter of a terrain cell under a building must be, as its type says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -493,7 +494,7 @@ pub(super) fn raise(
     };
     let degree = |degree: i32| {
         let angle = f64::from(degree) * (1.0 / 180.0) * PI_SINGLE;
-        [angle.sin(), angle.cos()].map(single)
+        sine_and_cosine(angle).map(single)
     };
     let mut site = Site {
         land,
@@ -700,11 +701,8 @@ fn outside_town(town: &Town, draws: &mut Original) -> [f32; 2] {
     let away = draws.between((reach * 4.0) as i32, (reach * 9.5) as i32);
     let away = f64::from(single(f64::from(away) / 10.0));
     let angle = f64::from(draws.between(0, 1000)) / 1000.0 * TURN_SINGLE;
-    let angle = f64::from(single(angle));
-    [
-        single(angle.sin() * away + town.x),
-        single(angle.cos() * away + town.z),
-    ]
+    let [sine, cosine] = sine_and_cosine(f64::from(single(angle)));
+    [single(sine * away + town.x), single(cosine * away + town.z)]
 }
 
 /// Close to a town's marker at first, and wider with each attempt.

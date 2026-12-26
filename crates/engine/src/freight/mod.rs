@@ -14,7 +14,8 @@
 //! **Determinism.** Cells, buildings and cargoes are visited in index order,
 //! draws come from one seeded stream, and the arithmetic is addition,
 //! subtraction, multiplication and division of f64 and rounding to f32, which
-//! IEEE 754 fixes on every platform. No power, root or sine is taken.
+//! IEEE 754 fixes on every platform. No power is taken, and a root, a sine or a cosine only
+//! as `crate::exact` gives it.
 //!
 //! A session runs it through [`crate::carriage`], which also has the stations and
 //! the train.

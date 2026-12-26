@@ -108,7 +108,7 @@ The rules were made from start saves of nine maps: *British Isles*, *Germantown*
 New games have `opening: 1` in their boot since #616. The number comes from the game's seed and may be any of the 4,901; `--opening <number>` names one, for tests and measurements, and is kept as `opening_number`. To take 314 or 1620 alone would copy our script and not a player. Games kept before open as they did, by the engine's own draws; so do *Go West!* and imported saves, which draw no towns.
 
 - **Declared:** the ground that the original makes even is so only while the towns are drawn. The engine's map keeps the heights of the file.
-- **Declared:** sine and cosine are the platform's, rounded to single precision; a platform whose last bit differs would seldom part.
+- **Sine and cosine** are the engine's own (`crates/engine/src/exact.rs`), so that a game draws the same towns on every platform. In single precision they are those of the machine this was tested on, for every whole degree, each of the 1,001 angles of a farm, and 500,000 more.
 - **The three years after** are the engine's own, as before. So stocks and prices at the opening are not the original's.
 - The month's buildings (`town-change-v1.md`) are placed as before.
 
