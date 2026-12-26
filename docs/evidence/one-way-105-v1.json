@@ -47,42 +47,29 @@
   }
  },
  "engine": {
-  "left": 12096,
-  "braked": 43490,
+  "left": 8064,
+  "braked": 40916,
   "stood": [
-   55104,
-   56448
+   47040,
+   48384
   ],
-  "peak": 11.704,
+  "peak": 12.254,
   "gained_a_day": 0.5319,
-  "braking_way": 163.8,
-  "way_before_braking": 702.7,
-  "before_braking": 31394,
+  "braking_way": 97.8,
+  "way_before_braking": 769.7,
+  "before_braking": 32852,
   "braking": [
-   11614,
-   12958
+   6124,
+   7468
   ],
   "tick": 1344
  },
- "rule": {
-  "five_pieces": 12839,
-  "three_pieces": 8913,
-  "sooner_by": 3926,
-  "peak_with_three": 12.24,
-  "original_peak": 12.48
- },
  "on_the_way": {
   "original": [
-   39436,
-   40880
+   40164,
+   40516
   ],
-  "engine": [
-   43008,
-   44352
-  ],
-  "engine_with_three": [
-   39082,
-   40426
-  ]
- }
+  "engine": 40320
+ },
+ "result": "holds"
 }

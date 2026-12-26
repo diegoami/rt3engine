@@ -5,10 +5,11 @@ mod ore;
 
 use std::collections::BTreeMap;
 
+use engine::bridge::PIECE;
 use engine::prices::{LocomotivePrice, Prices};
 use engine::pull::{
-    at_the_station, mean_age, older, quicker, Car, Engine, Haul, Load, Outside, Puller, Slopes,
-    Stock, Under,
+    at_the_station, mean_age, older, quicker, would_run, Car, Engine, Haul, Load, Outside, Puller,
+    Slopes, Stock, Under, BRAKED_OVER, BRAKES_OVER,
 };
 use engine::session::{Session, SessionOrder, TrainStatus, TRAINS_VERSION};
 use engine::track::BuildTrackPath;
@@ -323,6 +324,59 @@ fn a_train_breaks_down_by_age_weight_oil_and_make() {
     // One draw lower and it is a crash, which only an old one has.
     haul.pass(&old, &load, &way, (1_000.0, 1_800.0), (1, 1), || 0.0);
     assert!(haul.trouble.expect("again").crash);
+}
+
+/// A train slows for its stop from three pieces before it, or five in games of before, in
+/// proportion to the way that is left (#567).
+#[test]
+fn a_train_brakes_over_three_pieces_and_did_over_five() {
+    let quick = engine("Quick", 60.0, 100.0);
+    let puller = at_work(&quick, 0);
+    let load = Load::of(&quick, [], 28.0);
+    let way = Slopes::from_pieces(PIECE, vec![piece(0.0); 100]);
+    let stop = 100.0 * PIECE;
+    // The speed after a moment, so far from the stop, of one that ran 60 mph as it came near.
+    let then = |over: f64, left: f64| {
+        let mut haul = Haul::braking_over(over, 1840);
+        haul.nears(left, 60.0);
+        puller
+            .run(&load, &way, &haul, (stop - left, 60.0), stop, 0.01)
+            .1
+    };
+    for (over, pieces) in [(BRAKES_OVER, 3.0), (BRAKED_OVER, 5.0)] {
+        near(over, pieces * PIECE, 1e-9);
+        near(then(over, over), 60.0, 1e-9);
+        assert!(then(over, over - 0.1) < 60.0, "{pieces} pieces");
+        near(then(over, over / 2.0), 30.0, 0.01);
+        near(then(over, over / 100.0), 1.0, 1e-9);
+    }
+    near(then(BRAKES_OVER, 4.0 * PIECE), 60.0, 1e-9);
+    near(then(BRAKED_OVER, 4.0 * PIECE), 48.0, 0.01);
+    let minutes = |over| would_run(&puller, over, &[], &way, stop, 28.0).0;
+    assert!(minutes(BRAKES_OVER) < minutes(BRAKED_OVER));
+}
+
+/// The version of a game says how its trains brake, of new ones and of renewed ones.
+#[test]
+fn a_games_version_says_how_its_trains_brake() {
+    let day_of_arrival = |version: u32| {
+        let mut session = game_of(version, |_| 10.0);
+        let id = send(&mut session, "Strong", 1);
+        while status(&session, id).trip.expect("a trip").dwelling() {
+            session.step();
+        }
+        let left = session.tick();
+        while !status(&session, id).trip.expect("a trip").dwelling() {
+            session.step();
+        }
+        session.tick() - left
+    };
+    assert_eq!(
+        day_of_arrival(2),
+        day_of_arrival(3),
+        "both over five pieces"
+    );
+    assert!(day_of_arrival(4) < day_of_arrival(3));
 }
 
 #[test]
