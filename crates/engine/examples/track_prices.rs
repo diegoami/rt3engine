@@ -76,6 +76,7 @@ fn show(name: &str, bytes: &[u8]) -> Option<()> {
         funds: None,
         bridges: None,
         rivers: None,
+        by_table: false,
         rights: None,
         pieces: Some((
             Factors {

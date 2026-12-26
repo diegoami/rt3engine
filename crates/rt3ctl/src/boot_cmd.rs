@@ -486,6 +486,7 @@ pub(crate) fn import_session(
         towns,
         money: of_money,
         rivals: of_rivals,
+        bridges,
         community,
         counts,
     } = rules;
@@ -524,7 +525,8 @@ pub(crate) fn import_session(
         .ok_or_else(|| fail("the saved railways do not read"))?;
     let open = open_water(bytes, &world.terrain)
         .ok_or_else(|| fail("the saved shore state does not read"))?;
-    let by_rivers = of_rivals >= engine::rivals::RIVERS_VERSION;
+    let by_table = bridges >= engine::bridge::TABLE_VERSION;
+    let by_rivers = by_table || of_rivals >= engine::rivals::RIVERS_VERSION;
     let rivers = by_rivers.then(|| rivers(bytes, &world.terrain)).flatten();
     let market = load_market(source, bytes, &world.terrain).map_err(|why| fail(&why))?;
     let industry =
@@ -544,6 +546,7 @@ pub(crate) fn import_session(
         .and_then(|session| session.with_prices(prices))
         .and_then(|session| session.with_bridges(open))
         .and_then(|session| match rivers {
+            Some(rivers) if by_table => session.with_water_by_table(rivers),
             Some(rivers) => session.with_rivers(rivers),
             None => Some(session),
         })
@@ -723,7 +726,7 @@ pub(crate) fn start_session(
 pub(crate) struct MapGame {
     pub costs: bool,
     pub rules: Option<u32>,
-    pub bridges: bool,
+    pub bridges: Option<u32>,
     pub freight: bool,
     /// By the rules of a version.
     pub trains: Option<u32>,
@@ -813,11 +816,13 @@ pub(crate) fn start_map_session(
     let places = map_places(bytes).ok_or_else(|| {
         StartFailure::Other(format!("{name}: the map's city markers do not read"))
     })?;
-    let open = bridges.then(|| {
+    let by_table = bridges.is_some_and(|version| version >= engine::bridge::TABLE_VERSION);
+    let open = bridges.map(|_| {
         let cells = open_water(bytes, &world.terrain);
         cells.unwrap_or_else(engine::track::OpenWater::everywhere)
     });
-    let by_rivers = rivals.is_some_and(|version| version >= engine::rivals::RIVERS_VERSION);
+    let by_rivers =
+        by_table || rivals.is_some_and(|version| version >= engine::rivals::RIVERS_VERSION);
     let rivers = by_rivers.then(|| rivers(bytes, &world.terrain)).flatten();
     let freight = freight
         .then(|| {
@@ -910,6 +915,7 @@ pub(crate) fn start_map_session(
             None => Some(session),
         })
         .and_then(|session| match rivers {
+            Some(rivers) if by_table => session.with_water_by_table(rivers),
             Some(rivers) => session.with_rivers(rivers),
             None => Some(session),
         })

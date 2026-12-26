@@ -15,7 +15,11 @@ use crate::prices::Funds;
 use crate::track::{distance, path_length, Refusal, TrackWorld, WorldPoint, TERRAIN_CELL_UNITS};
 
 /// The version of these rules a game starts with.
-pub const BRIDGES_VERSION: u32 = 1;
+pub const BRIDGES_VERSION: u32 = TABLE_VERSION;
+/// In a game of the first version water is a height of 0. Since the second it is what the
+/// map's own table says (`0x00449980`), so lakes and rivers above the sea are water too
+/// (#613).
+pub const TABLE_VERSION: u32 = 2;
 
 /// The length of the original's piece of track.
 pub const PIECE: f64 = 33.3;

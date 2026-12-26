@@ -37,6 +37,7 @@ fn terrain_pixels_follow_the_engine_at_any_pan() {
     let world = SessionTrackWorld {
         bridges: None,
         rivers: None,
+        by_table: false,
         rights: None,
         pieces: None,
         funds: None,

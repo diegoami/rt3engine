@@ -374,6 +374,8 @@ pub struct Session {
     open_water: Option<OpenWater>,
     /// Where the map's own table has water, for the track of rivals that go by it.
     rivers: Option<Rivers>,
+    /// Whether that table is what water is for everybody (`bridges` 2).
+    water_by_table: bool,
     /// What each path in the network cleared when it was built, by commit
     /// index: the player's route, trip and stops, for `RemoveLastBuild`.
     cleared: Vec<ClearedRoute>,
@@ -1612,6 +1614,7 @@ impl Session {
             prices: None,
             open_water: None,
             rivers: None,
+            water_by_table: false,
             player_consist,
             player_train_id: 0,
             receipts: Vec::new(),
@@ -1698,6 +1701,7 @@ impl Session {
             prices: None,
             open_water: None,
             rivers: None,
+            water_by_table: false,
             player_consist: None,
             player_train_id: 0,
             receipts: Vec::new(),
@@ -2386,6 +2390,7 @@ impl Session {
                 .zip(self.date())
                 .map(|(open, date)| (open, date.year)),
             rivers: self.rivers.as_ref(),
+            by_table: self.water_by_table,
             rights: self.rights(),
             others: self.others(),
             laying: Laying::default(),
@@ -2569,6 +2574,19 @@ impl Session {
         self.rivers = Some(rivers);
         self.boot_digest.take();
         Some(self)
+    }
+
+    /// Makes the map's own table what water is for everybody, a boot input: in a game with
+    /// bridges, before any order, or `None`.
+    pub fn with_water_by_table(mut self, rivers: Rivers) -> Option<Session> {
+        self.open_water.as_ref()?;
+        self.water_by_table = true;
+        self.with_rivers(rivers)
+    }
+
+    /// Whether lakes and rivers above the sea are water for the player's track.
+    pub fn has_water_table(&self) -> bool {
+        self.water_by_table
     }
 
     /// Whether track that crosses water is a bridge in this game.
@@ -4417,7 +4435,7 @@ impl Session {
                 }
             }
             if let Some(open) = &self.open_water {
-                let version = crate::bridge::BRIDGES_VERSION;
+                let version = 1 + u32::from(self.water_by_table);
                 writeln!(out, "bridges {version} {}", open.canonical()).unwrap();
             }
             if let Some(rivers) = &self.rivers {

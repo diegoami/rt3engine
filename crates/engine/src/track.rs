@@ -309,6 +309,14 @@ fn check_site(
     } else {
         Vec::new()
     };
+    if let Some(table) = world.water_table() {
+        // No shore in the cells about the building (`0x004499c0`), and no bridge under its
+        // track (`0x00494240`).
+        let wet = pieces.iter().any(|at| table.is_water(*at));
+        if wet || table.is_shore_about(&polygon) {
+            return Err(StationRefusal::InWater);
+        }
+    }
     if let Some(none) = std::iter::once(at)
         .chain(pieces)
         .find_map(|at| world.no_rights(at))
@@ -388,6 +396,10 @@ pub trait TrackWorld {
     /// laid so ([`Laying::rivers`]) takes that for water.
     fn is_river(&self, _at: WorldPoint) -> bool {
         false
+    }
+    /// The map's own table of water, in a game where all track and every station go by it.
+    fn water_table(&self) -> Option<&Rivers> {
+        None
     }
     /// The terrain height at a point on the map.
     fn height(&self, at: WorldPoint) -> f64;
@@ -2070,6 +2082,8 @@ pub struct SessionTrackWorld<'a> {
     pub bridges: Option<(&'a OpenWater, u32)>,
     /// Where the map's own table has water; `None` in a game that does not ask.
     pub rivers: Option<&'a Rivers>,
+    /// Whether that table is what water is, for everybody (`bridges` 2).
+    pub by_table: bool,
     /// The company's rights; `None` where anybody builds anywhere.
     pub rights: Option<Rights<'a>>,
     /// The original's prices of track and the map's trees; `None` where track has
@@ -2160,6 +2174,20 @@ impl Rivers {
         self.at(at)[0]
     }
 
+    /// Whether one of the cells a building's corners span, or one beside them, has a shore
+    /// class.
+    pub(crate) fn is_shore_about(&self, polygon: &[WorldPoint]) -> bool {
+        let span = |axis: usize| {
+            let all = polygon
+                .iter()
+                .map(|corner| corner[axis] / TERRAIN_CELL_UNITS);
+            let low = all.clone().fold(f64::INFINITY, f64::min).floor() as i64 - 1;
+            low..=all.fold(f64::NEG_INFINITY, f64::max).floor() as i64 + 1
+        };
+        let middle = |cell: i64| (cell as f64 + 0.5) * TERRAIN_CELL_UNITS;
+        span(1).any(|row| span(0).any(|col| self.is_shore([middle(col), middle(row)])))
+    }
+
     /// The table as text for a digest.
     pub(crate) fn canonical(&self) -> String {
         let byte = |cell: &[bool; 2]| u8::from(cell[0]) + 2 * u8::from(cell[1]);
@@ -2233,6 +2261,9 @@ impl TrackWorld for SessionTrackWorld<'_> {
         let Some((r, c, v, u)) = self.cell(at) else {
             return true;
         };
+        if let Some(table) = self.water_table() {
+            return table.is_water(at);
+        }
         if self.laying.rivers && self.is_river(at) {
             return true;
         }
@@ -2243,6 +2274,10 @@ impl TrackWorld for SessionTrackWorld<'_> {
 
     fn is_river(&self, at: WorldPoint) -> bool {
         self.rivers.is_some_and(|rivers| rivers.is_water(at))
+    }
+
+    fn water_table(&self) -> Option<&Rivers> {
+        self.rivers.filter(|_| self.by_table)
     }
 
     /// The decoded sampler's plane height; 0 off the grid.
@@ -2528,6 +2563,7 @@ mod tests {
             funds: None,
             bridges: None,
             rivers: None,
+            by_table: false,
             rights: None,
             others: &[],
             pieces: None,
@@ -2564,6 +2600,7 @@ mod tests {
                 funds: None,
                 bridges: None,
                 rivers: None,
+                by_table: false,
                 rights: None,
                 others: &[],
                 pieces: None,

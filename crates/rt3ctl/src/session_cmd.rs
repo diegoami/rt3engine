@@ -954,7 +954,7 @@ enum BootSource {
         sha256: String,
         costs: bool,
         rules: Option<u32>,
-        bridges: bool,
+        bridges: Option<u32>,
         freight: bool,
         trains: Option<u32>,
         territories: bool,
@@ -982,6 +982,7 @@ pub(crate) struct ImportedRules {
     pub towns: u32,
     pub money: u32,
     pub rivals: u32,
+    pub bridges: u32,
     /// 1.06's own rules, in a run of a community profile.
     pub community: Option<u32>,
     /// The save's own level of difficulty.
@@ -993,8 +994,7 @@ pub(crate) struct ImportedRules {
 
 /// The rules of an imported game that have had one version so far, by their names in a
 /// boot. Its checkpoint has them all, so that the next version of one can tell its games.
-const RULES_OF_ONE_VERSION: [(&str, u32); 7] = [
-    ("bridges", engine::bridge::BRIDGES_VERSION),
+const RULES_OF_ONE_VERSION: [(&str, u32); 6] = [
     ("freight", engine::carriage::FREIGHT_VERSION),
     ("express", engine::carriage::EXPRESS_VERSION),
     ("industry", engine::industry::INDUSTRY_VERSION),
@@ -1023,6 +1023,7 @@ impl ImportedRules {
             towns: engine::freight::TOWNS_VERSION,
             money: engine::money::MONEY_VERSION,
             rivals: engine::rivals::RIVALS_VERSION,
+            bridges: engine::bridge::BRIDGES_VERSION,
             community: patched.then_some(engine::session::COMMUNITY_VERSION),
             level: Some(level.ok_or("the saved level of difficulty does not read")?),
             counts: Some(engine::session::COUNTS_VERSION),
@@ -1036,6 +1037,7 @@ impl ImportedRules {
         towns: 2,
         money: 2,
         rivals: engine::rivals::INDUSTRY_VERSION,
+        bridges: 1,
         community: None,
         level: None,
         counts: None,
@@ -1158,6 +1160,7 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
                 value["boot"]["towns"] = json!(rules.towns);
                 value["boot"]["money"] = json!(rules.money);
                 value["boot"]["rivals"] = json!(rules.rivals);
+                value["boot"]["bridges"] = json!(rules.bridges);
                 for (name, version) in RULES_OF_ONE_VERSION {
                     value["boot"][name] = json!(version);
                 }
@@ -1206,8 +1209,8 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
                 value["boot"]["rules"] = json!(version);
             }
             // Absent where track lies on the water, as it did before.
-            if *bridges {
-                value["boot"]["bridges"] = json!(engine::bridge::BRIDGES_VERSION);
+            if let Some(version) = bridges {
+                value["boot"]["bridges"] = json!(version);
             }
             // Absent where a trip earns the declared fare.
             if *freight {
@@ -1538,6 +1541,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 towns: named("towns", engine::freight::TOWNS_VERSION, first.towns)?,
                 money: named("money", engine::money::MONEY_VERSION, first.money)?,
                 rivals: named("rivals", engine::rivals::RIVALS_VERSION, first.rivals)?,
+                bridges: named("bridges", engine::bridge::BRIDGES_VERSION, first.bridges)?,
                 community: versioned("community", u64::from(engine::session::COMMUNITY_VERSION))?,
                 level,
                 counts: versioned(COUNTS, u64::from(engine::session::COUNTS_VERSION))?,
@@ -1607,8 +1611,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 sha256: digest_field(boot, "map_sha256", what)?,
                 costs,
                 rules,
-                bridges: versioned("bridges", u64::from(engine::bridge::BRIDGES_VERSION))?
-                    .is_some(),
+                bridges: versioned("bridges", u64::from(engine::bridge::BRIDGES_VERSION))?,
                 freight: versioned("freight", u64::from(engine::carriage::FREIGHT_VERSION))?
                     .is_some(),
                 trains: versioned("trains", u64::from(engine::session::TRAINS_VERSION))?,
@@ -3282,7 +3285,12 @@ fn new_map_game(
             } else {
                 FIRST_SCENARIO_RULES
             }),
-            bridges: true,
+            // *Go West!* keeps its own economy, and lakes that track lies on.
+            bridges: Some(if whole {
+                engine::bridge::BRIDGES_VERSION
+            } else {
+                1
+            }),
             freight: whole,
             trains: whole.then_some(engine::session::TRAINS_VERSION),
             territories: whole,

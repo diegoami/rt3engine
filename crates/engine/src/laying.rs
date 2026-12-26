@@ -225,6 +225,9 @@ impl TrackWorld for As<'_> {
     fn is_river(&self, at: WorldPoint) -> bool {
         self.world.is_river(at)
     }
+    fn water_table(&self) -> Option<&crate::track::Rivers> {
+        self.world.water_table()
+    }
     fn height(&self, at: WorldPoint) -> f64 {
         self.world.height(at)
     }
