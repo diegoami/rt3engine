@@ -570,7 +570,17 @@ impl Session {
             left.insert(pair.towns[usize::from(!first)]);
         }
         let (_, towns, line) = best?;
-        self.build_planned(&line, most).then_some(towns)
+        if !self.build_planned(&line, most) {
+            return None;
+        }
+        let buys_industry = self
+            .rivals
+            .as_ref()
+            .is_some_and(|all| all.start.buys_industry());
+        if let Some(date) = self.date().filter(|_| buys_industry) {
+            self.guest_industry_turn(date);
+        }
+        Some(towns)
     }
 
     /// The map can lift a founder's territory checks for its first line only.

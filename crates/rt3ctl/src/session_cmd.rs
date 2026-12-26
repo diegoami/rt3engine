@@ -2628,7 +2628,7 @@ fn summary(recorded: &Recorded, session: &Session) -> Value {
     // The other companies, in a game where they do business.
     if session.has_rivals() {
         let rival = |one: engine::session::RivalView| {
-            json!({
+            let mut shown = json!({
                 "id": one.id,
                 "company": one.name,
                 "chairman": one.chairman,
@@ -2644,7 +2644,14 @@ fn summary(recorded: &Recorded, session: &Session) -> Value {
                 "revenue": one.books.revenue(0).map(|value| value as i64),
                 "share_price": one.share_price,
                 "loads": one.loads as i64,
-            })
+            });
+            if let Some(date) = one.industry_look {
+                shown["industry_last_look"] = json!(date.to_string());
+                shown["industry_value"] = json!(one
+                    .books
+                    .line(rt3_kit::companies::Line::IndustryBuildings, 0));
+            }
+            shown
         };
         value["rivals"] = json!(session.rivals().into_iter().map(rival).collect::<Vec<_>>());
     }

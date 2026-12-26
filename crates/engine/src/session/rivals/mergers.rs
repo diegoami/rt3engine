@@ -62,6 +62,7 @@ struct Handed {
     access: Vec<bool>,
     cash: f64,
     bonds: Vec<Bond>,
+    industries: std::collections::BTreeMap<usize, f64>,
 }
 
 impl Session {
@@ -345,6 +346,9 @@ impl Session {
         }
         if goes_on {
             self.player.cash += theirs.cash;
+            for (works, paid) in theirs.industries {
+                self.take_over(works, paid);
+            }
             if let Some(money) = &mut self.money {
                 money.books_mut().take_bonds(&theirs.bonds);
             }
@@ -380,6 +384,7 @@ impl Session {
     /// Everything the company whose place it is has, which has nothing then.
     fn hand_over(&mut self) -> Handed {
         let kept = self.settle_books();
+        let industries = self.hand_over_industries();
         let railway = self.own_standing().cloned().unwrap_or_default();
         let network = std::mem::take(&mut self.network);
         let version = self.fleet.as_ref().map_or(0, Fleet::version);
@@ -394,6 +399,7 @@ impl Session {
                 .as_ref()
                 .map_or_else(Vec::new, |land| land.access.clone()),
             cash: std::mem::take(&mut self.player.cash),
+            industries,
             bonds: self.money.as_mut().map_or_else(Vec::new, |money| {
                 std::mem::take(&mut money.books_mut().bonds)
             }),

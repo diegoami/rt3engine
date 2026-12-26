@@ -388,7 +388,10 @@ impl Freight {
                 self.profits += books.revenue - costs;
                 return;
             }
-            IndustryOwner::Rival(_) => return,
+            IndustryOwner::Rival(company) => {
+                *self.rival_profits.entry(company).or_default() += books.revenue - costs;
+                return;
+            }
             IndustryOwner::Unowned => {}
         }
         if works.upgraded || !kind.upgradeable {

@@ -239,6 +239,8 @@ pub struct Freight {
     turn: [u8; 256],
     /// What the company's industries earned since it was last asked.
     profits: f64,
+    /// What a rival's industries earned since the last payment, by company.
+    rival_profits: BTreeMap<u32, f64>,
     /// Whether the books and the owners are part of the state.
     keeps_books: bool,
     /// The state of the economy: the map's until something changes it.
@@ -337,6 +339,7 @@ impl Freight {
             open: Vec::new(),
             turn: turns(),
             profits: 0.0,
+            rival_profits: BTreeMap::new(),
             keeps_books: false,
             economy: map.economy,
             outside: None,
