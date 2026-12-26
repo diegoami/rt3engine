@@ -6,6 +6,7 @@ mod ore;
 
 use std::collections::BTreeMap;
 
+use engine::bridge::BridgeKind;
 use engine::carriage::Opening as Goods;
 use engine::company::{CompanyRules, CompetitorPolicy};
 use engine::freight::{BuildingKind, Freight, FreightMap, Ground, Land, Placed};
@@ -19,10 +20,11 @@ use engine::session::{
     CompanyNews, Place, RivalView, ScenarioRules, Session, SessionOrder, SessionRules, Voice,
     RULES_VERSION,
 };
+use engine::standing::Carrier;
 use engine::territory::{Territories, Territory};
 use engine::track::{
-    distance, path_length, station_track, BuildTrackPath, Join, StationRefusal, TrackSite,
-    WorldPoint, STATION_CATCHMENT,
+    distance, path_length, station_track, BuildTrackPath, Join, OpenWater, Rivers, StationRefusal,
+    TrackSite, WorldPoint, STATION_CATCHMENT,
 };
 use engine::world::World;
 use ore::{map, opened, TPM};
@@ -161,6 +163,8 @@ struct Country {
     river: Option<std::ops::Range<usize>>,
     /// The ground is 400 high from this column on, and rises to that within one cell.
     cliff: Option<usize>,
+    /// A river above sea level in these columns, which only the map's own table shows.
+    brook: Option<std::ops::Range<usize>>,
     /// Closed land from this column on.
     closed: Option<usize>,
     events: Vec<ScenarioEvent>,
@@ -250,9 +254,20 @@ fn begun(rivals: kit::Rivals, country: Country) -> Session {
         },
     };
     let version = country.version.unwrap_or(engine::rivals::RIVALS_VERSION);
+    let brook = country.brook.map(|brook| {
+        let cells = (0..ROWS * COLS).map(|cell| [false, brook.contains(&(cell % COLS))]);
+        let open = OpenWater::new(vec![false; ROWS * COLS], COLS).expect("a table");
+        (open, Rivers::new(cells.collect(), COLS).expect("a table"))
+    });
     let rivals = Rivals::of_version(rivals, version);
     Session::from_map(world, 1840, rules)
         .and_then(|session| session.with_prices(prices))
+        .and_then(|session| match brook {
+            None => Some(session),
+            // As a game is begun: the table of rivers is for those who go by it.
+            Some((open, _)) if version < 9 => session.with_bridges(open),
+            Some((open, rivers)) => session.with_bridges(open)?.with_rivers(rivers),
+        })
         .and_then(|session| session.with_freight(goods(&towns)))
         .and_then(Session::with_trains)
         .and_then(|session| session.with_pull(stock()))
@@ -826,6 +841,41 @@ fn a_line_runs_straight_out_of_its_towns_and_up_no_cliff() {
     };
     assert!(founds(7));
     assert!(!founds(8));
+}
+
+/// A river above sea level is water to a rival's line since the ninth version: a bridge
+/// carries the line over it, and no stub ends in it. It is no water to one before that, nor
+/// to the player.
+#[test]
+fn a_rivals_line_goes_by_the_rivers_of_the_map() {
+    let with = |version, brook| {
+        let country = Country {
+            version: Some(version),
+            brook: Some(brook),
+            ..Country::default()
+        };
+        let mut session = begun(jay(), country);
+        session.step_ticks(2 * YEAR);
+        session
+    };
+    // Between the stubs of the first two towns, which end 6.4 cells from either.
+    let (before, now) = (with(8, 32..34), with(9, 32..34));
+    let bridged = |session: &Session| {
+        let line = &session.others()[0].lines;
+        let wood = Carrier::Built(BridgeKind::Wood);
+        line.iter()
+            .any(|line| line.pieces().iter().any(|piece| piece.carrier == wood))
+    };
+    assert!(!bridged(&before));
+    assert!(bridged(&now));
+    let track = |session: &Session| only(session).books.line(Line::Track, 0).unwrap();
+    assert!(track(&now) > track(&before));
+    // The player's own track there costs what it did.
+    let over = [[31.0, 20.0], [36.0, 20.0]].map(at);
+    assert_eq!(now.track_cost(&over), before.track_cost(&over));
+    // Where the first town's stub ends: three lines are not to be had without that town.
+    assert!(!with(8, 26..27).rivals().is_empty());
+    assert!(with(9, 26..27).rivals().is_empty());
 }
 
 /// The same line by the version that is charged by its parts and by the one before.

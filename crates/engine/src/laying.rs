@@ -99,6 +99,9 @@ pub struct Laying {
     pub bridge: BridgeChoice,
     pub tunnels: Tunnels,
     pub overpasses: bool,
+    /// Whether the rivers that lie above sea level are water to it, by the map's own table,
+    /// as all of the original's track has it. Here a rival's has, since `rivals` 9 (#538).
+    pub rivers: bool,
 }
 
 impl Laying {
@@ -127,6 +130,7 @@ impl Laying {
                 Tunnels::Never
             },
             overpasses: self.overpasses && has(BridgeKind::Overpass),
+            rivers: self.rivers,
         }
     }
 
@@ -134,8 +138,9 @@ impl Laying {
     pub(crate) fn canonical(&self) -> String {
         let double = if self.double { "double" } else { "single" };
         let over = if self.overpasses { "over" } else { "level" };
+        let rivers = if self.rivers { " rivers" } else { "" };
         format!(
-            "{double} {} {} {over}",
+            "{double} {} {} {over}{rivers}",
             self.bridge.name(),
             self.tunnels.name()
         )
@@ -215,7 +220,10 @@ impl TrackWorld for As<'_> {
         self.world.inside_map(at)
     }
     fn is_water(&self, at: WorldPoint) -> bool {
-        self.world.is_water(at)
+        self.world.is_water(at) || self.laying.rivers && self.world.is_river(at)
+    }
+    fn is_river(&self, at: WorldPoint) -> bool {
+        self.world.is_river(at)
     }
     fn height(&self, at: WorldPoint) -> f64 {
         self.world.height(at)

@@ -26,3 +26,15 @@ target/release/rt3ctl experiment run --profile vanilla-105 \
 ```
 
 Replay matched 483 orders through tick 2160. Final state SHA-256 `66751b77ca9520aec6ad35a2036156093439cfe7ce3191e9e5fb0f1daf34440f`. See the [experiment guide](../experiments.md) for replay instructions. Compatibility with the commercial executable remains unverified.
+
+
+## Rules-10 replay
+
+A separate Normal run on seed 9 earned gold in May 1899 under source `5cad4ef13edcb58f6088647b64dd8a664e08fac8`, `rules=10`, `level=1` and `trains=4`. All five links held at finish, including Montreal–Boston. The replay matched all 474 orders through tick 2310, reported no omitted event effects and reproduced state `d656cccc0b849ebf0292061a0ec59db1e97e4dd5cb4979509ffe0685399a02d3`. This replay used the newer award timing. The opening above still describes its own seed and rules. [Award-timing evidence](../evidence/scenario-rules-v1.md#when-a-build-is-judged)
+
+```sh
+RT3_EXPERIMENT_COMMIT="$(git rev-parse HEAD)" cargo build --locked --release -p rt3ctl
+target/release/rt3ctl experiment run --profile vanilla-105 \
+  --scenario 'Eastern Canada' --seed 9 --controller objective \
+  --record --output .cache/experiments/eastern-canada-rules-10
+```

@@ -2174,6 +2174,7 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                     format!("bad lay-track tunnels {tunnels} (never, rare, average or common)")
                 })?,
                 overpasses: flag(overpasses, "overpasses")?,
+                rivers: false,
             };
             if laying == Laying::default() {
                 return Err("lay-track asks for nothing: write it as build-track-path".into());
@@ -4726,6 +4727,7 @@ mod tests {
                         bridge: BridgeChoice::Steel,
                         tunnels: Tunnels::Average,
                         overpasses: true,
+                        rivers: false,
                     },
                 },
                 r#"{"lay-track":{"bridge":"steel","double":true,"joins":[null,{"branch":{"path":2}}],"overpasses":true,"points":[[1.5,-2.0],[3.0,4.25]],"tunnels":"average"}}"#,
