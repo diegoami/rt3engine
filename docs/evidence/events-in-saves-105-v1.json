@@ -1,0 +1,2180 @@
+{
+ "schema": "events-in-saves/v1",
+ "saves": {
+  "g1/start": {
+   "map": "AAA germantown.gmp",
+   "date": "1850-01-01 00:00",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [10],
+   "undo": [],
+   "done": [6, 10],
+   "looked": {"5": 172, "6": 1, "10": 1},
+   "happened": {"6": 1, "10": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"286": 1},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "g1/month-1": {
+   "map": "AAA germantown.gmp",
+   "date": "1850-02-03 07:25",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [10],
+   "undo": [],
+   "done": [6, 10],
+   "looked": {"5": 172, "6": 1, "8": 1, "9": 1, "10": 1},
+   "happened": {"6": 1, "10": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"286": 1},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "g1/month-2": {
+   "map": "AAA germantown.gmp",
+   "date": "1850-03-03 07:03",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [10],
+   "undo": [],
+   "done": [6, 10],
+   "looked": {"5": 172, "6": 1, "8": 2, "9": 2, "10": 1},
+   "happened": {"6": 1, "10": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"286": 1},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "g1/month-3": {
+   "map": "AAA germantown.gmp",
+   "date": "1850-04-01 13:30",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [10],
+   "undo": [],
+   "done": [6, 10],
+   "looked": {"5": 172, "6": 1, "8": 3, "9": 3, "10": 1},
+   "happened": {"6": 1, "10": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"286": 1},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "g1/month-4": {
+   "map": "AAA germantown.gmp",
+   "date": "1850-05-03 07:48",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [10],
+   "undo": [],
+   "done": [6, 10],
+   "looked": {"5": 172, "6": 1, "7": 5, "8": 4, "9": 4, "10": 1},
+   "happened": {"6": 1, "10": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"286": 1},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "2": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "g1/month-5": {
+   "map": "AAA germantown.gmp",
+   "date": "1850-06-03 08:54",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [10],
+   "undo": [],
+   "done": [6, 10],
+   "looked": {"5": 172, "6": 1, "7": 5, "8": 5, "9": 5, "10": 1},
+   "happened": {"6": 1, "10": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"286": 1},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "2": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "g1/month-6": {
+   "map": "AAA germantown.gmp",
+   "date": "1850-07-03 08:18",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [10],
+   "undo": [],
+   "done": [6, 10],
+   "looked": {"5": 172, "6": 1, "7": 10, "8": 6, "9": 6, "10": 1},
+   "happened": {"6": 1, "10": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"286": 1},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "2": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "g1/month-7": {
+   "map": "AAA germantown.gmp",
+   "date": "1850-08-03 08:19",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [10],
+   "undo": [],
+   "done": [6, 10],
+   "looked": {"5": 172, "6": 1, "7": 10, "8": 7, "9": 7, "10": 1},
+   "happened": {"6": 1, "10": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"286": 1},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "2": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "g1/month-8": {
+   "map": "AAA germantown.gmp",
+   "date": "1850-09-03 08:22",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [10],
+   "undo": [],
+   "done": [6, 10],
+   "looked": {"5": 172, "6": 1, "7": 15, "8": 8, "9": 8, "10": 1},
+   "happened": {"6": 1, "10": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"286": 1},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "2": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "4": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "g1/month-9": {
+   "map": "AAA germantown.gmp",
+   "date": "1850-10-03 08:44",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [10],
+   "undo": [],
+   "done": [6, 10],
+   "looked": {"5": 172, "6": 1, "7": 21, "8": 9, "9": 9, "10": 1},
+   "happened": {"6": 1, "10": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"286": 1},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "2": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "4": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "5": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "g1/month-10": {
+   "map": "AAA germantown.gmp",
+   "date": "1850-11-03 08:39",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [10],
+   "undo": [],
+   "done": [6, 10],
+   "looked": {"5": 172, "6": 1, "7": 21, "8": 10, "9": 10, "10": 1},
+   "happened": {"6": 1, "10": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"286": 1},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "2": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "4": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "5": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "g1/month-11": {
+   "map": "AAA germantown.gmp",
+   "date": "1850-12-03 07:56",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [10],
+   "undo": [],
+   "done": [6, 10],
+   "looked": {"5": 172, "6": 1, "7": 21, "8": 11, "9": 11, "10": 1},
+   "happened": {"6": 1, "10": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"286": 1},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "2": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "4": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "5": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "g1/month-12": {
+   "map": "AAA germantown.gmp",
+   "date": "1851-01-03 19:04",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [10],
+   "undo": [],
+   "done": [6, 10],
+   "looked": {"1": 1, "2": 1, "3": 1, "4": 1, "5": 172, "6": 1, "7": 21, "8": 12, "9": 12, "10": 1, "11": 1, "12": 1, "13": 1},
+   "happened": {"6": 1, "10": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"286": 1},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "2": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "4": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "5": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "g1/month-24": {
+   "map": "AAA germantown.gmp",
+   "date": "1852-01-02 20:11",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [10],
+   "undo": [],
+   "done": [6, 10],
+   "looked": {"1": 2, "2": 2, "3": 2, "4": 2, "5": 172, "6": 1, "7": 21, "8": 24, "9": 24, "10": 1, "11": 2, "12": 2, "13": 2},
+   "happened": {"6": 1, "10": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"286": 1},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "2": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "4": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "5": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "g1/month-36": {
+   "map": "AAA germantown.gmp",
+   "date": "1853-01-02 06:03",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [10, 11],
+   "undo": [],
+   "done": [6, 10, 11],
+   "looked": {"1": 3, "2": 3, "3": 3, "4": 3, "5": 172, "6": 1, "7": 21, "8": 36, "9": 36, "10": 1, "11": 3, "12": 3, "13": 3},
+   "happened": {"6": 1, "10": 1, "11": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"67": 20, "97": -20, "286": 1},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "2": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "4": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "5": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "g1/month-48": {
+   "map": "AAA germantown.gmp",
+   "date": "1854-01-02 20:09",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [10, 11],
+   "undo": [],
+   "done": [6, 10, 11],
+   "looked": {"1": 4, "2": 4, "3": 4, "4": 4, "5": 172, "6": 1, "7": 21, "8": 48, "9": 48, "10": 1, "11": 3, "12": 4, "13": 4},
+   "happened": {"6": 1, "10": 1, "11": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"67": 20, "97": -20, "286": 1},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "2": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "4": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "5": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "g1/month-60": {
+   "map": "AAA germantown.gmp",
+   "date": "1855-01-02 18:27",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [10, 11],
+   "undo": [],
+   "done": [6, 10, 11],
+   "looked": {"1": 5, "2": 5, "3": 5, "4": 5, "5": 172, "6": 1, "7": 21, "8": 60, "9": 60, "10": 1, "11": 3, "12": 5, "13": 5},
+   "happened": {"6": 1, "10": 1, "11": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"67": 20, "97": -20, "286": 1},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "2": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "4": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "5": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "g1/month-72": {
+   "map": "AAA germantown.gmp",
+   "date": "1856-01-02 21:08",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [10, 11],
+   "undo": [],
+   "done": [6, 10, 11],
+   "looked": {"1": 6, "2": 6, "3": 6, "4": 6, "5": 172, "6": 1, "7": 21, "8": 72, "9": 72, "10": 1, "11": 3, "12": 6, "13": 6},
+   "happened": {"6": 1, "10": 1, "11": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"67": 20, "97": -20, "286": 1},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "2": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "4": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "5": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "g1/month-84": {
+   "map": "AAA germantown.gmp",
+   "date": "1857-01-02 18:06",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [10, 11],
+   "undo": [],
+   "done": [6, 10, 11],
+   "looked": {"1": 7, "2": 7, "3": 7, "4": 7, "5": 172, "6": 1, "7": 21, "8": 84, "9": 84, "10": 1, "11": 3, "12": 7, "13": 7},
+   "happened": {"6": 1, "10": 1, "11": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"67": 20, "97": -20, "286": 1},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "2": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "4": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "5": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "g1/month-96": {
+   "map": "AAA germantown.gmp",
+   "date": "1858-01-02 21:41",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [10, 11],
+   "undo": [],
+   "done": [6, 10, 11],
+   "looked": {"1": 8, "2": 8, "3": 8, "4": 8, "5": 172, "6": 1, "7": 21, "8": 96, "9": 96, "10": 1, "11": 3, "12": 8, "13": 8},
+   "happened": {"6": 1, "10": 1, "11": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"67": 20, "97": -20, "286": 1},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "2": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "4": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "5": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "g1/month-108": {
+   "map": "AAA germantown.gmp",
+   "date": "1859-01-02 20:03",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [10, 11],
+   "undo": [],
+   "done": [6, 10, 11],
+   "looked": {"1": 9, "2": 9, "3": 9, "4": 9, "5": 172, "6": 1, "7": 21, "8": 108, "9": 108, "10": 1, "11": 3, "12": 9, "13": 9},
+   "happened": {"6": 1, "10": 1, "11": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"67": 20, "97": -20, "286": 1},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "2": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "4": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "5": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "g1/month-120": {
+   "map": "AAA germantown.gmp",
+   "date": "1860-01-02 21:36",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [10, 11],
+   "undo": [],
+   "done": [6, 10, 11],
+   "looked": {"1": 10, "2": 10, "3": 10, "4": 10, "5": 172, "6": 1, "7": 25, "8": 120, "9": 120, "10": 1, "11": 3, "12": 10, "13": 10},
+   "happened": {"6": 1, "10": 1, "11": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"67": 20, "97": -20, "286": 1},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "2": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "4": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "5": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "h1/start": {
+   "map": "AAA germantown.gmp",
+   "date": "1850-01-01 00:00",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [
+    [286, 288]
+   ],
+   "trimmed": [10],
+   "undo": [],
+   "done": [6, 10],
+   "looked": {"5": 172, "6": 1, "10": 1},
+   "happened": {"6": 1, "10": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"288": 1},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "h1/month-1": {
+   "map": "AAA germantown.gmp",
+   "date": "1850-02-02 20:28",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [
+    [286, 288]
+   ],
+   "trimmed": [10],
+   "undo": [],
+   "done": [6, 10],
+   "looked": {"5": 172, "6": 1, "8": 1, "9": 1, "10": 1},
+   "happened": {"6": 1, "10": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"288": 1},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "h1/month-2": {
+   "map": "AAA germantown.gmp",
+   "date": "1850-03-02 20:57",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [
+    [286, 288]
+   ],
+   "trimmed": [10],
+   "undo": [],
+   "done": [6, 10],
+   "looked": {"5": 172, "6": 1, "8": 2, "9": 2, "10": 1},
+   "happened": {"6": 1, "10": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"288": 1},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "h1/month-3": {
+   "map": "AAA germantown.gmp",
+   "date": "1850-04-02 19:50",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [
+    [286, 288]
+   ],
+   "trimmed": [10],
+   "undo": [],
+   "done": [6, 10],
+   "looked": {"5": 172, "6": 1, "8": 3, "9": 3, "10": 1},
+   "happened": {"6": 1, "10": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"288": 1},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "h1/month-4": {
+   "map": "AAA germantown.gmp",
+   "date": "1850-05-02 20:06",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [
+    [286, 288]
+   ],
+   "trimmed": [10],
+   "undo": [],
+   "done": [6, 10],
+   "looked": {"5": 172, "6": 1, "7": 5, "8": 4, "9": 4, "10": 1},
+   "happened": {"6": 1, "10": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"288": 1},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "2": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "h1/month-5": {
+   "map": "AAA germantown.gmp",
+   "date": "1850-06-02 20:21",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [
+    [286, 288]
+   ],
+   "trimmed": [10],
+   "undo": [],
+   "done": [6, 10],
+   "looked": {"5": 172, "6": 1, "7": 5, "8": 5, "9": 5, "10": 1},
+   "happened": {"6": 1, "10": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"288": 1},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "2": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "h1/month-6": {
+   "map": "AAA germantown.gmp",
+   "date": "1850-07-02 20:42",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [
+    [286, 288]
+   ],
+   "trimmed": [10],
+   "undo": [],
+   "done": [6, 10],
+   "looked": {"5": 172, "6": 1, "7": 15, "8": 6, "9": 6, "10": 1},
+   "happened": {"6": 1, "10": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"288": 1},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "2": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "4": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "h1/month-7": {
+   "map": "AAA germantown.gmp",
+   "date": "1850-08-02 20:43",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [
+    [286, 288]
+   ],
+   "trimmed": [10],
+   "undo": [],
+   "done": [6, 10],
+   "looked": {"5": 172, "6": 1, "7": 15, "8": 7, "9": 7, "10": 1},
+   "happened": {"6": 1, "10": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"288": 1},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "2": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "4": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "h1/month-8": {
+   "map": "AAA germantown.gmp",
+   "date": "1850-09-02 20:27",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [
+    [286, 288]
+   ],
+   "trimmed": [10],
+   "undo": [],
+   "done": [6, 10],
+   "looked": {"5": 172, "6": 1, "7": 20, "8": 8, "9": 8, "10": 1},
+   "happened": {"6": 1, "10": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"288": 1},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "2": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "4": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "5": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "h1/month-9": {
+   "map": "AAA germantown.gmp",
+   "date": "1850-10-01 02:59",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [
+    [286, 288]
+   ],
+   "trimmed": [10],
+   "undo": [],
+   "done": [6, 10],
+   "looked": {"5": 172, "6": 1, "7": 20, "8": 9, "9": 9, "10": 1},
+   "happened": {"6": 1, "10": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"288": 1},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "2": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "4": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "5": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "h1/month-10": {
+   "map": "AAA germantown.gmp",
+   "date": "1850-11-02 22:03",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [
+    [286, 288]
+   ],
+   "trimmed": [10],
+   "undo": [],
+   "done": [6, 10],
+   "looked": {"5": 172, "6": 1, "7": 20, "8": 10, "9": 10, "10": 1},
+   "happened": {"6": 1, "10": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"288": 1},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "2": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "4": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "5": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "n1/start": {
+   "map": "British Isles.gmp",
+   "date": "1829-01-01 00:00",
+   "events": 39,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [],
+   "undo": [],
+   "done": [35, 37],
+   "looked": {"3": 1151, "17": 396, "34": 1, "35": 1, "37": 1},
+   "happened": {"3": 6795, "34": 10, "35": 1, "37": 1},
+   "game": {},
+   "companies": {
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 3,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "n1/month-1": {
+   "map": "British Isles.gmp",
+   "date": "1829-02-01 00:02",
+   "events": 39,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [],
+   "undo": [],
+   "done": [35, 37],
+   "looked": {"3": 1151, "4": 1, "5": 1, "6": 1, "8": 1, "10": 1, "11": 1, "12": 1, "13": 1, "14": 1, "15": 1, "16": 1, "17": 396, "19": 1, "34": 1, "35": 1, "37": 1},
+   "happened": {"3": 6795, "34": 10, "35": 1, "37": 1},
+   "game": {},
+   "companies": {
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 3,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "n1/month-2": {
+   "map": "British Isles.gmp",
+   "date": "1829-03-01 00:05",
+   "events": 39,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [],
+   "undo": [],
+   "done": [35, 37],
+   "looked": {"3": 1151, "4": 2, "5": 2, "6": 2, "8": 2, "10": 2, "11": 2, "12": 2, "13": 2, "14": 2, "15": 2, "16": 2, "17": 396, "19": 2, "34": 1, "35": 1, "37": 1},
+   "happened": {"3": 6795, "34": 10, "35": 1, "37": 1},
+   "game": {},
+   "companies": {
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 3,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "n1/month-3": {
+   "map": "British Isles.gmp",
+   "date": "1829-04-01 00:03",
+   "events": 39,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [],
+   "undo": [],
+   "done": [35, 37],
+   "looked": {"3": 1151, "4": 3, "5": 3, "6": 3, "8": 3, "10": 3, "11": 3, "12": 3, "13": 3, "14": 3, "15": 3, "16": 3, "17": 396, "19": 3, "34": 1, "35": 1, "37": 1},
+   "happened": {"3": 6795, "34": 10, "35": 1, "37": 1},
+   "game": {},
+   "companies": {
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 3,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "n1/month-4": {
+   "map": "British Isles.gmp",
+   "date": "1829-05-01 00:09",
+   "events": 39,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [],
+   "undo": [],
+   "done": [35, 37],
+   "looked": {"3": 1151, "4": 4, "5": 4, "6": 4, "8": 4, "10": 4, "11": 4, "12": 4, "13": 4, "14": 4, "15": 4, "16": 4, "17": 396, "19": 4, "34": 1, "35": 1, "37": 1},
+   "happened": {"3": 6795, "34": 10, "35": 1, "37": 1},
+   "game": {},
+   "companies": {
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 3,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "n1/month-5": {
+   "map": "British Isles.gmp",
+   "date": "1829-06-01 00:00",
+   "events": 39,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [],
+   "undo": [],
+   "done": [35, 37],
+   "looked": {"3": 1151, "4": 5, "5": 5, "6": 5, "8": 5, "10": 5, "11": 5, "12": 5, "13": 5, "14": 5, "15": 5, "16": 5, "17": 396, "19": 5, "34": 1, "35": 1, "37": 1},
+   "happened": {"3": 6795, "34": 10, "35": 1, "37": 1},
+   "game": {},
+   "companies": {
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 3,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "n1/month-6": {
+   "map": "British Isles.gmp",
+   "date": "1829-07-01 00:07",
+   "events": 39,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [],
+   "undo": [],
+   "done": [35, 37],
+   "looked": {"3": 1151, "4": 6, "5": 6, "6": 6, "8": 6, "10": 6, "11": 6, "12": 6, "13": 6, "14": 6, "15": 6, "16": 6, "17": 396, "19": 6, "34": 1, "35": 1, "37": 1},
+   "happened": {"3": 6795, "34": 10, "35": 1, "37": 1},
+   "game": {},
+   "companies": {
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 3,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "n1/month-7": {
+   "map": "British Isles.gmp",
+   "date": "1829-08-01 00:02",
+   "events": 39,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [],
+   "undo": [],
+   "done": [35, 37],
+   "looked": {"3": 1151, "4": 7, "5": 7, "6": 7, "8": 7, "10": 7, "11": 7, "12": 7, "13": 7, "14": 7, "15": 7, "16": 7, "17": 396, "19": 7, "34": 1, "35": 1, "37": 1},
+   "happened": {"3": 6795, "34": 10, "35": 1, "37": 1},
+   "game": {},
+   "companies": {
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 3,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "n1/month-8": {
+   "map": "British Isles.gmp",
+   "date": "1829-09-01 00:00",
+   "events": 39,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [],
+   "undo": [],
+   "done": [35, 37],
+   "looked": {"3": 1151, "4": 8, "5": 8, "6": 8, "8": 8, "10": 8, "11": 8, "12": 8, "13": 8, "14": 8, "15": 8, "16": 8, "17": 396, "19": 8, "34": 1, "35": 1, "37": 1},
+   "happened": {"3": 6795, "34": 10, "35": 1, "37": 1},
+   "game": {},
+   "companies": {
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 3,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "n1/month-9": {
+   "map": "British Isles.gmp",
+   "date": "1829-10-01 00:01",
+   "events": 39,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [],
+   "undo": [],
+   "done": [35, 37],
+   "looked": {"3": 1151, "4": 9, "5": 9, "6": 9, "8": 9, "10": 9, "11": 9, "12": 9, "13": 9, "14": 9, "15": 9, "16": 9, "17": 396, "19": 9, "34": 1, "35": 1, "37": 1},
+   "happened": {"3": 6795, "34": 10, "35": 1, "37": 1},
+   "game": {},
+   "companies": {
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 3,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "n1/month-10": {
+   "map": "British Isles.gmp",
+   "date": "1829-11-01 00:11",
+   "events": 39,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [],
+   "undo": [],
+   "done": [35, 37],
+   "looked": {"3": 1151, "4": 10, "5": 10, "6": 10, "8": 10, "10": 10, "11": 10, "12": 10, "13": 10, "14": 10, "15": 10, "16": 10, "17": 396, "19": 10, "34": 1, "35": 1, "37": 1},
+   "happened": {"3": 6795, "34": 10, "35": 1, "37": 1},
+   "game": {},
+   "companies": {
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 3,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "n1/month-11": {
+   "map": "British Isles.gmp",
+   "date": "1829-12-01 00:03",
+   "events": 39,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [],
+   "undo": [],
+   "done": [35, 37],
+   "looked": {"3": 1151, "4": 11, "5": 11, "6": 11, "8": 11, "10": 11, "11": 11, "12": 11, "13": 11, "14": 11, "15": 11, "16": 11, "17": 396, "19": 11, "34": 1, "35": 1, "37": 1},
+   "happened": {"3": 6795, "34": 10, "35": 1, "37": 1},
+   "game": {},
+   "companies": {
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 3,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "n1/month-12": {
+   "map": "British Isles.gmp",
+   "date": "1830-01-01 08:30",
+   "events": 39,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [],
+   "undo": [],
+   "done": [35, 37],
+   "looked": {"1": 1, "2": 1, "3": 1151, "4": 12, "5": 12, "6": 12, "7": 1, "8": 12, "9": 1, "10": 12, "11": 12, "12": 12, "13": 12, "14": 12, "15": 12, "16": 12, "17": 396, "18": 1, "19": 12, "20": 1, "34": 1, "35": 1, "37": 1},
+   "happened": {"3": 6795, "34": 10, "35": 1, "37": 1},
+   "game": {},
+   "companies": {
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 3,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "seat-alternate-a-start": {
+   "map": "Alternate USA.gmp",
+   "date": "1905-01-01 00:00",
+   "events": 144,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [],
+   "undo": [],
+   "done": [],
+   "looked": {"59": 1},
+   "happened": {"59": 4},
+   "game": {},
+   "companies": {},
+   "players": {
+    "1": {
+     "person": true,
+     "company": 0,
+     "table": {}
+    }
+   },
+   "territories": {
+    "6": {"52": 1},
+    "8": {"52": 1},
+    "11": {"52": 1},
+    "13": {"52": 1}
+   },
+   "outcome": "none"
+  },
+  "seat-alternate-b-start": {
+   "map": "Alternate USA.gmp",
+   "date": "1905-01-01 00:00",
+   "events": 144,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [],
+   "undo": [],
+   "done": [],
+   "looked": {"59": 1},
+   "happened": {"59": 4},
+   "game": {},
+   "companies": {},
+   "players": {
+    "1": {
+     "person": true,
+     "company": 0,
+     "table": {}
+    }
+   },
+   "territories": {
+    "6": {"52": 1},
+    "8": {"52": 1},
+    "11": {"52": 1},
+    "13": {"52": 1}
+   },
+   "outcome": "none"
+  },
+  "seat-coast-start": {
+   "map": "Coast to Coast.gmp",
+   "date": "1895-01-01 00:00",
+   "events": 67,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [],
+   "undo": [],
+   "done": [],
+   "looked": {"5": 193, "7": 193, "8": 193, "9": 193, "47": 193, "48": 193, "49": 193, "53": 1},
+   "happened": {},
+   "game": {},
+   "companies": {},
+   "players": {
+    "1": {
+     "person": true,
+     "company": 0,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "seat-east-start": {
+   "map": "East Coast, USA.gmp",
+   "date": "1830-01-01 00:00",
+   "events": 16,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [],
+   "undo": [],
+   "done": [6],
+   "looked": {"5": 65, "6": 1},
+   "happened": {"5": 520, "6": 1},
+   "game": {"60": -25},
+   "companies": {
+    "1": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    },
+    "2": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 0,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "seat-france-start": {
+   "map": "France.gmp",
+   "date": "1950-01-01 00:00",
+   "events": 39,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [],
+   "undo": [],
+   "done": [],
+   "looked": {"12": 1},
+   "happened": {"12": 1},
+   "game": {},
+   "companies": {},
+   "players": {
+    "1": {
+     "person": true,
+     "company": 0,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "seat-louisiana-start": {
+   "map": "Louisiana.gmp",
+   "date": "1870-01-01 00:00",
+   "events": 14,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [],
+   "undo": [],
+   "done": [],
+   "looked": {},
+   "happened": {},
+   "game": {},
+   "companies": {},
+   "players": {
+    "1": {
+     "person": true,
+     "company": 0,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "seat-mississippi-start": {
+   "map": "Mississippi Valley.gmp",
+   "date": "1900-01-01 00:00",
+   "events": 25,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [],
+   "undo": [],
+   "done": [],
+   "looked": {"5": 172},
+   "happened": {},
+   "game": {},
+   "companies": {},
+   "players": {
+    "1": {
+     "person": true,
+     "company": 0,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "bi-105": {
+   "map": "British Isles.gmp",
+   "date": "1829-01-01 00:00",
+   "events": 39,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [],
+   "undo": [],
+   "done": [35, 37],
+   "looked": {"3": 1151, "17": 396, "34": 1, "35": 1, "37": 1},
+   "happened": {"3": 6795, "34": 10, "35": 1, "37": 1},
+   "game": {},
+   "companies": {
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 3,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "bi-106": {
+   "map": "British Isles.gmp",
+   "date": "1829-01-01 00:00",
+   "events": 39,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [],
+   "undo": [],
+   "done": [35, 37],
+   "looked": {"3": 1151, "17": 396, "34": 1, "35": 1, "37": 1},
+   "happened": {"3": 6795, "34": 10, "35": 1, "37": 1},
+   "game": {},
+   "companies": {
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 3,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "bi-106-full": {
+   "map": "British Isles.gmp",
+   "date": "1829-01-01 00:00",
+   "events": 39,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [],
+   "undo": [],
+   "done": [35, 37],
+   "looked": {"3": 1151, "17": 396, "34": 1, "35": 1, "37": 1},
+   "happened": {"3": 6795, "34": 10, "35": 1, "37": 1},
+   "game": {},
+   "companies": {
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 3,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "b1": {
+   "map": "British Isles.gmp",
+   "date": "1829-02-13 03:00",
+   "events": 39,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [],
+   "undo": [],
+   "done": [35, 37],
+   "looked": {"3": 1151, "4": 1, "5": 1, "6": 1, "8": 1, "10": 1, "11": 1, "12": 1, "13": 1, "14": 1, "15": 1, "16": 1, "17": 396, "19": 1, "21": 4, "22": 4, "23": 4, "24": 4, "25": 4, "26": 4, "27": 4, "28": 4, "29": 4, "34": 1, "35": 1, "37": 1},
+   "happened": {"3": 6795, "34": 10, "35": 1, "37": 1},
+   "game": {},
+   "companies": {
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 3,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "line-105": {
+   "map": "British Isles.gmp",
+   "date": "1829-02-01 00:46",
+   "events": 39,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [],
+   "undo": [],
+   "done": [35, 37],
+   "looked": {"3": 1151, "4": 1, "5": 1, "6": 1, "8": 1, "10": 1, "11": 1, "12": 1, "13": 1, "14": 1, "15": 1, "16": 1, "17": 396, "19": 1, "21": 3, "22": 3, "23": 3, "24": 3, "25": 3, "26": 3, "27": 3, "28": 3, "29": 3, "34": 1, "35": 1, "37": 1},
+   "happened": {"3": 6795, "34": 10, "35": 1, "37": 1},
+   "game": {},
+   "companies": {
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 3,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "line-106-full": {
+   "map": "British Isles.gmp",
+   "date": "1829-02-01 00:40",
+   "events": 39,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [],
+   "undo": [],
+   "done": [35, 37],
+   "looked": {"3": 1151, "4": 1, "5": 1, "6": 1, "8": 1, "10": 1, "11": 1, "12": 1, "13": 1, "14": 1, "15": 1, "16": 1, "17": 396, "19": 1, "21": 3, "22": 3, "23": 3, "24": 3, "25": 3, "26": 3, "27": 3, "28": 3, "29": 3, "34": 1, "35": 1, "37": 1},
+   "happened": {"3": 6795, "34": 10, "35": 1, "37": 1},
+   "game": {},
+   "companies": {
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 3,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "line-9801": {
+   "map": "Eastern China.gmp",
+   "date": "1953-02-15 00:23",
+   "events": 32,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [],
+   "undo": [],
+   "done": [31, 32],
+   "looked": {"1": 1, "6": 1, "7": 1, "13": 1, "16": 1, "17": 1, "18": 1, "19": 1, "20": 1, "25": 1, "26": 1, "27": 1, "29": 3, "31": 1, "32": 1},
+   "happened": {"31": 1, "32": 1},
+   "game": {},
+   "companies": {
+    "1": {
+     "table": {"70": -20, "74": -2, "78": 10, "265": 1, "291": 1, "455": -1, "456": -1},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 1,
+     "table": {"56": 10}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  },
+  "trip-a": {
+   "map": "British Isles.gmp",
+   "date": "1829-03-03 00:02",
+   "events": 39,
+   "as_the_map": true,
+   "renumbered": [],
+   "trimmed": [],
+   "undo": [],
+   "done": [35, 37],
+   "looked": {"3": 1151, "4": 2, "5": 2, "6": 2, "8": 2, "10": 2, "11": 2, "12": 2, "13": 2, "14": 2, "15": 2, "16": 2, "17": 396, "19": 2, "21": 3, "22": 3, "23": 3, "24": 3, "25": 3, "26": 3, "27": 3, "28": 3, "29": 3, "34": 1, "35": 1, "37": 1},
+   "happened": {"3": 6795, "34": 10, "35": 1, "37": 1},
+   "game": {},
+   "companies": {
+    "3": {
+     "table": {},
+     "no_right_in": [],
+     "track_left": -1
+    }
+   },
+   "players": {
+    "1": {
+     "person": true,
+     "company": 3,
+     "table": {}
+    }
+   },
+   "territories": {},
+   "outcome": "none"
+  }
+ }
+}
