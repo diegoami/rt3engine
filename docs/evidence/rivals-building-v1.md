@@ -384,6 +384,9 @@ a rival's stub or station (declared); the levels under them count. In the origin
 
 41.3 is under the 47.6 that was declared. The original's 13 lies under all 32 games, though it was to lie among them, and so does its 9 after 84 months. Before the levels came, at the price of *Easy*, the mean was 53.0 after 120 months, and 68.3 with `rivals` 7.
 
+**A rival's line counts as track that was placed** (trigger 6 of a map's events, `0x00404564`), as [scenario-rules-v1.md](scenario-rules-v1.md#when-a-build-is-judged) has it: at once, since nothing takes it back. Declared before it was run: a game in which the player places nothing sees such an event with `rivals` 8 and not with 7. It does
+(`a_rivals_line_counts_as_track_that_was_placed`).
+
 **Not as in the original:** bridges over a gorge, for which the engine's track lies on the ground; a line bends around nothing that stands in its way, and is given up; a stub at the old railway of a later line is not laid.
 
 ### The next line (`0x004019e0`, `0x00406050`)

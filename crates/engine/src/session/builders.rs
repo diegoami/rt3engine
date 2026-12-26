@@ -278,7 +278,7 @@ impl Session {
         let Some(rivals) = &mut self.rivals else {
             return;
         };
-        let Some((towns, _)) = line else {
+        let Some((towns, laid)) = line else {
             // No order was given and nothing was built: the company never was.
             if let Some(one) = rivals.lone.iter_mut().find(|one| one.id == player) {
                 one.plans.from += NOWHERE;
@@ -300,6 +300,9 @@ impl Session {
         }
         self.show_railway(id);
         self.tell_company(CompanyNews::Founded { company: id, towns });
+        if laid {
+            self.judge_a_rivals_line();
+        }
     }
 
     /// Declared: a company is called after the two towns of its first line.
@@ -355,6 +358,15 @@ impl Session {
         if let Some(towns) = line {
             self.show_railway(id);
             self.tell_company(CompanyNews::Opened { company: id, towns });
+            self.judge_a_rivals_line();
+        }
+    }
+
+    /// The map's rules look at a line that another company laid and keeps, as at one of the
+    /// player's (`0x00404564`).
+    fn judge_a_rivals_line(&mut self) {
+        if self.lays_straight() {
+            self.go_through([self.placing()]);
         }
     }
 

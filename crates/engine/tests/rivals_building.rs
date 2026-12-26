@@ -518,6 +518,29 @@ fn event(id: usize, trigger: Trigger, action: Action) -> ScenarioEvent {
     }
 }
 
+/// The map's rules look at what a rival lays as at what the player does, since the eighth
+/// version: the player places nothing here.
+#[test]
+fn a_rivals_line_counts_as_track_that_was_placed() {
+    let placed = ScenarioEvent {
+        companies: Tested::Computer,
+        ..event(1, Trigger::TrackOrStationPlaced, Action::DeactivateCompany)
+    };
+    let ended = |version| {
+        let country = Country {
+            version: Some(version),
+            events: vec![placed.clone()],
+            ..Country::default()
+        };
+        let mut session = begun(jay(), country);
+        session.step_ticks(YEAR);
+        let company = session.rivals().into_iter().next().expect("a company");
+        company.ended.is_some()
+    };
+    assert!(!ended(7));
+    assert!(ended(8));
+}
+
 /// It has no rights in closed land, and lays no line there.
 #[test]
 fn it_keeps_out_of_land_it_has_no_rights_in() {
