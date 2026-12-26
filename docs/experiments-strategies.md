@@ -51,3 +51,16 @@ Crossing the Alps provides a second test on the same research commit. Both seeds
 | 8 | Silver, 25 loads | Silver, 25 loads | Gold, 30 loads |
 
 The seed-8 freight win came in October 1909 and independently replayed 1,034 orders. All finishing gold checks held, and the engine reported no omitted effects in the six starts. The 15-year Chicago tests also compared the two objective policies with the March 1920 human confiscation outside the run. Freight moved 30 automobile loads on seed 7 versus zero for objective. On seed 9 it moved 8 versus 54. These runs show a cargo and seed trade-off. [Crossing the Alps walkthrough](walkthroughs/crossing-the-alps.md)
+
+## Chicago after weekly train charges
+
+The paired seed-8 full games on `b96a71da495540a7787a89d15d0b59140503449c` used boot train rules `3`. `objective` earned native gold in January 1922 with 53 automobile loads. The frozen `scripted` policy earned native gold in January 1926 with 67 loads. Both reached the March 1920 human-company event and reported omitted confiscations. These results are diagnostic. [#575](https://github.com/diegoami/rt3engine/issues/575)
+
+The following pairs used revision `1869fed858d64903b20370d63e761b385e76c1e2`, the same weekly train rules and a January 1920 stop. All four started with the same scenario conditions for their seed. Each completed the three connections and the $5 million industry objective. Each reported the three earlier omissions associated with the rival at the 1917 choice.
+
+| Seed | `objective` automobile loads | `freight` automobile loads | `objective` industry profit | `freight` industry profit |
+| --- | ---: | ---: | ---: | ---: |
+| 7 | 20 | 16 | $32.168 million | $38.904 million |
+| 8 | 41 | 8 | $23.609 million | $26.911 million |
+
+Factory supply raised reported industry profit on both starts while reducing automobile deliveries. These starts ended below the 50-load target. The next comparison needs to measure actual supply delivered to the manufacturers and the share of service dedicated to finished automobiles.
