@@ -24,7 +24,7 @@ If no term makes up most, the sum of them is given, with what is left over.
 
 ## What came of it
 
-The same day, by `tools/one-way.py`: [one-way-105-v1.json](one-way-105-v1.json). **It is one term, the approach: the original brakes over three pieces of track, the engine over five.**
+The same day, by `tools/one-way.py` as it was at `299734a`, with an engine of `trains` 2, whose way is that of 3. **It is one term, the approach: the original brakes over three pieces of track, the engine over five.**
 
 | | Original, `a` and `b` | Engine | |
 |---|---:|---:|---|
@@ -58,11 +58,22 @@ While it has not come to the middle of the kept piece the part is below 0 and no
 
 There is a second form of the rule (`0x004aa694`), for a game of several persons with a program up to 1.04. It was not looked into.
 
-## The change that is proposed
+## The change that was proposed, and what came of it
 
-For `trains` 4, by Track A or B. In `crates/engine/src/pull.rs`:
+For `trains` 4: in `crates/engine/src/pull.rs` three pieces instead of five, the formula as it is. **Its test was written before it was built:** this same way; *refuted* if the time on it is still more than one tick, 1,344 minutes, from the original's 40,164 to 40,516.
 
-1. `APPROACH`: **three pieces instead of five**, for games of that version. The formula stays as it is.
-2. The speed that is kept is that of the moment at which the stop comes to be four pieces on, so up to a piece before the braking begins. In `a` and `b` that is 0.14 mph of 12.5: a refinement, which may be left out if it is said.
+**Built the same day, and it holds:** 40,320 minutes ([one-way-105-v1.json](one-way-105-v1.json), which is of `trains` 4). That is inside the original's range and not merely near it; but the engine's times are whole ticks, so 38,976 or 41,664 would have been its only other answers near by.
 
-**Its test:** this same way. With `trains` 4 the train is to begin its braking at 11.9 to 12.6 mph. **Refuted** if the time on the way is still more than one tick, 1,344 minutes, from the original's 40,164 to 40,516.
+| | Original | `trains` 2 and 3 | `trains` 4 |
+|---|---:|---:|---:|
+| Braked, minutes after leaving | 32,981 | 31,394 | 32,852 |
+| Quickest | 12.48 mph | 11.70 | 12.25 |
+| The braking way | 101.0 units | 163.8 | 97.8 |
+| On the way | 40,164 to 40,516 min | 44,352 | **40,320** |
+
+What it does to the whole trip is in [cargo-trip-engine-v1.md](cargo-trip-engine-v1.md#a-third-time-with-the-shorter-braking): the part kept and the pay agree with the original's to a tenth of a cent.
+
+- **Games kept before** brake over five pieces as they did: those of `trains` 1 to 3, and states imported before the field was there, which play by 2. A game of *Germantown* and an imported state, both with `trains` 3, go on to the digests of the program before (`rivals_start.rs`, `sim_session.rs`), and so does every game of the frozen baseline.
+- **Left out, as was said it may be:** the original keeps the speed of the moment at which the stop comes to be four pieces on, up to a piece before the braking begins; the engine that at which the braking begins. In `a` and `b` that is 0.14 mph of 12.5.
+- **Still open:** the way itself, 869 units for the original's 900. The engine is a piece short, which made up for some 650 minutes before and does so now.
+- **Trains of *Tutorial 2*** in [train-movement-v1.md](train-movement-v1.md#years-of-a-railway) were reckoned with five pieces. They were said to be too fast there, and are now a little faster; the table was not made again.

@@ -43,7 +43,7 @@ Text of the original agrees: speed is told to hang on the number of cars, the gr
 | **Gathering**: each day a part of what it can reach: all of it in 57, 52 … 12 days by the locomotive's class 0 to 9 (`.lco` at 51) | **corroborated** by four saves of one trip, [below](#against-the-saves) | `0x004b0310`, `0x005f345c` |
 | Down a slope the days are fewer: × `30 a + 1`, at least 0.1, with the mean of `a` by weight | corroborated in part: the last of the three stretches falls, and is 16 % quicker | `0x004b0310` |
 | **Losing**: what is over goes with a time of 2,257 minutes to 1859, 2,052 from 1860, less later to 1,026 from 1950 | inferred | `0x004b0310` |
-| **A stop**: over the last five pieces the speed falls with the way that is left, to 1 mph; at the station it is 0 at once | inferred; the last holds in the saves | `0x004aa590`, `0x004ae250` |
+| **A stop**: over the last three pieces the speed falls with the way that is left, to 1 mph; at the station it is 0 at once. *Corrected 2026-12-26* ([one-way-timed-v1.md](one-way-timed-v1.md)): this said five, which is how far the train looks for its stop | **corroborated**: 101.0 units in two runs of the original | `0x004aa590`, `0x004ae250` |
 | **Standing**: `(3 + 4 × loads) × 1,152` minutes to unload, varied by a quarter, for a train that came in; 8,064 for the first car loaded and 3,456 for each more. All × 1 in 1850, falling to 0.33 in 2000 | inferred | `0x004adf30`, `0x004ac6d0`, `0x00434130` |
 | Speed to way: `mph / 24,000` of a terrain cell (92 units) a minute | corroborated within 1 % ([train-cargo-v1.md](train-cargo-v1.md)) | `0x004b0310` |
 
