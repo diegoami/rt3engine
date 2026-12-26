@@ -115,6 +115,39 @@ fn a_game_kept_before_town_loads_replays_with_its_original_builders() {
         .expect("a kept pair can still use the old warm-up after a new boot");
 }
 
+/// *Germantown* as the program of before kept it after fourteen months, with the trains of four
+/// companies on their lines: they brake over five pieces of track as they did, and new games'
+/// over three (#567). Both digests are that program's.
+#[test]
+fn a_game_kept_with_the_third_rules_of_trains_goes_on_as_it_was() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the game kept with the third rules of trains");
+        return;
+    };
+    let pair = Pair::new("kept-trains-3");
+    let checkpoint = include_bytes!("../../../tools/fixtures/session-trains-3/checkpoint.json");
+    let log = include_bytes!("../../../tools/fixtures/session-trains-3/orders.jsonl");
+    fs::write(&pair.checkpoint, checkpoint).unwrap();
+    fs::write(&pair.log, log).unwrap();
+    let saved: Value = serde_json::from_slice(checkpoint).unwrap();
+    assert_eq!(saved["boot"]["trains"], 3);
+    let mut game = SessionStore::open(pair.checkpoint.clone(), pair.log.clone(), Some(home))
+        .expect("the kept pair opens at its saved digest")
+        .session;
+    assert_eq!(game.tick(), 420);
+    assert!(game.rivals().iter().any(|one| !one.trains.is_empty()));
+    for _ in 0..60 {
+        game.step();
+    }
+    let digest: String = (game.state_digest().iter())
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    assert_eq!(
+        digest,
+        "38d38421b1165dffffa5fe053fcc90e875bc2facc3683fd453778f51a985129f"
+    );
+}
+
 #[test]
 fn the_cli_keeps_the_number_of_added_computer_players_in_both_files() {
     let Some(home) = std::env::var_os("RT3_HOME") else {

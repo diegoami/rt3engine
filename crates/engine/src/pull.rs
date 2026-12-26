@@ -55,8 +55,12 @@ pub const RUNS_OUT: f64 = 18_720.0;
 pub const REPAIRED_IN: f64 = 23_040.0;
 /// It is looked at for a breakdown each so many pieces.
 const LOOKED_AT: u32 = 40;
-/// A train slows for its stop over the last so many pieces (`0x004aa590`).
-const APPROACH: f64 = 5.0 * PIECE;
+/// A train slows for its stop over the last three pieces (`0x004aa590`): it sees the stop when
+/// that is four pieces on, and brakes from the middle of its next piece (#567,
+/// `docs/evidence/one-way-timed-v1.md`).
+pub const BRAKES_OVER: f64 = 3.0 * PIECE;
+/// The same in games of before: as far as the original looks for the stop.
+pub const BRAKED_OVER: f64 = 5.0 * PIECE;
 
 /// A type of locomotive as the rules need it.
 #[derive(Debug, Clone, PartialEq)]
@@ -613,8 +617,9 @@ impl Puller<'_> {
             }
             speed = self.after(speed, limit, reach.lean, step, fails);
             let left = until - at;
-            if let Some(began) = train.approach.filter(|_| left < APPROACH && !fails) {
-                speed = speed.min((began * left / APPROACH).max(1.0));
+            let braking = left < train.brakes_over && !fails;
+            if let Some(began) = train.approach.filter(|_| braking) {
+                speed = speed.min((began * left / train.brakes_over).max(1.0));
             }
             at += speed * step * UNITS_PER_MPH_MINUTE;
             if at >= until {
@@ -651,6 +656,8 @@ pub struct Haul {
     /// Tons it left its last stop with.
     pub weight: f64,
     pub trouble: Option<Trouble>,
+    /// The way it brakes over for a stop, in units: the game's, and so no part of the state's text.
+    brakes_over: f64,
     /// How fast it was as its stop came near.
     approach: Option<f64>,
     /// The minutes it has still to stand at a station it stopped at on its way.
@@ -659,7 +666,13 @@ pub struct Haul {
 
 impl Haul {
     pub fn new(bought: i32) -> Haul {
+        Haul::braking_over(BRAKES_OVER, bought)
+    }
+
+    /// One that brakes over so many units for a stop, as its game's rules have it.
+    pub fn braking_over(brakes_over: f64, bought: i32) -> Haul {
         Haul {
+            brakes_over,
             bought,
             water: 1.0,
             sand: 1.0,
@@ -736,7 +749,7 @@ impl Haul {
 
     /// Notes how fast it is when its stop, so far ahead, has come near.
     pub fn nears(&mut self, left: f64, speed: f64) {
-        if left >= APPROACH {
+        if left >= self.brakes_over {
             self.approach = None;
         } else if self.approach.is_none() {
             self.approach = Some(speed);
@@ -910,17 +923,18 @@ pub fn quicker(year: i32) -> f64 {
     ((1.0 - f64::from(year - 1850) / 150.0) * 0.67 + 0.33).clamp(0.33, 1.0)
 }
 
-/// How a train goes over a way from rest to rest, on its own: the minutes, and the fuel in
-/// dollars.
+/// How a train that brakes over so many units goes over a way from rest to rest, on its own:
+/// the minutes, and the fuel in dollars.
 pub fn would_run(
     puller: &Puller,
+    brakes_over: f64,
     cars: &[f64],
     way: &Slopes,
     length: f64,
     space: f64,
 ) -> (f64, f64) {
     let load = Load::of(puller.engine, cars.iter().copied(), space);
-    let mut haul = Haul::new(puller.outside.year - puller.age);
+    let mut haul = Haul::braking_over(brakes_over, puller.outside.year - puller.age);
     haul.weight = load.weight();
     let (mut at, mut speed, mut minutes) = (0.0, 0.0, 0.0);
     // A train always moves on, by a mile an hour at the least.
