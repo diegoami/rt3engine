@@ -68,7 +68,9 @@ What else the run shows:
 
 ## Declared: a second run, for *all* without a company
 
-2026-12-26, before it is played. *East Coast, USA* has an event (9) that does *Destroy all* as the scenario starts, on no territory and for no company, and two (14, 15) with *Destroy track*. A new game of it is begun in 1.05 as `play_on.py` does, and saved in its first minute and a month later. **By the reading** no piece, no train and no station of the 555 pieces, 8 stations and 4 trains that stand on the map is left, and none of the map's own houses and industries; what stands in the first save was put up after the event. Any building that stands in the map and in the save at the same place, or any piece of track, refutes it.
+2026-12-26, before it is played. The same save of January 1851, with one event made into *Destroy all* for the whole game as February begins (`--everything` of the tool). **By the reading** none of its 630 pieces, 8 trains and 17 stations is left, **and none of its 1,050 other buildings and stations: no house, no industry.** What stands after it was put up after it. A building of the same type at the same place in the saves before and after refutes it, unless the towns put it there again.
+
+(A first try took *East Coast, USA*, which has such an event as the scenario starts. Its houses and railways stood in the first minute, and that says nothing: the event is for games of several people alone, which I had not looked at. No save was made.)
 
 ## Declared: one short run
 

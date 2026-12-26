@@ -48,6 +48,7 @@
    },
    "buildings": [1050, 1053],
    "gone": ["ClpbrdHouse02", "VictorianHouse08"],
+   "stayed": 1048,
    "trains_same": true,
    "loads": [10.496, 10.496],
    "books": {
@@ -137,6 +138,7 @@
    },
    "buildings": [1053, 1055],
    "gone": ["FarmSheep"],
+   "stayed": 1052,
    "trains_same": true,
    "loads": [9.609, 8.038],
    "books": {
@@ -209,6 +211,7 @@
    },
    "buildings": [1055, 1058],
    "gone": ["ClpbrdHouse07"],
+   "stayed": 1054,
    "trains_same": false,
    "loads": [6.039, 0],
    "books": {
@@ -280,6 +283,7 @@
    },
    "buildings": [1058, 1048],
    "gone": ["ClpbrdStationMed", "ClpbrdStationMed", "ClpbrdStationMed", "ClpbrdStationMed", "ClpbrdStationSml", "ClpbrdStationSml", "Maintenance", "Maintenance", "Maintenance", "ServiceTower", "ServiceTower", "ServiceTower", "ServiceTower"],
+   "stayed": 1045,
    "trains_same": false,
    "loads": [0, 0.0],
    "books": {
