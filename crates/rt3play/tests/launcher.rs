@@ -454,6 +454,7 @@ fn the_computer_player_choice_follows_the_map_and_is_kept_in_the_game() {
         .any(|line| line.trim().trim_end_matches(',') == "\"computer_players\": 1"));
 
     choose(&mut screen, "Orient Express");
+    assert!(screen.rect_of(Target::Level).is_some());
     assert!(screen.rect_of(fewer).is_none());
     assert!(screen.rect_of(more).is_none(), "campaign seats are filled");
     choose(&mut screen, "Eastern China");
@@ -461,6 +462,43 @@ fn the_computer_player_choice_follows_the_map_and_is_kept_in_the_game() {
         !placed(&screen, fewer).enabled,
         "changing maps resets the choice"
     );
+}
+
+/// A new game stands on *Normal*, as in the original, until another level is chosen; the
+/// choice is kept in the game. A sandbox has none, and neither has *Go West!*.
+#[test]
+fn a_new_game_is_on_the_chosen_level() {
+    let Some(home) = home() else { return };
+    let temp = Temp::new("level");
+    let mut screen = launcher(temp.shelf(), Ok(home));
+    assert!(screen.rect_of(Target::Level).is_none(), "Go West!");
+    click(&mut screen, Target::Another);
+    let begin = |screen: &mut Launcher, target| {
+        let started = start(screen, target).expect("a game");
+        let text = fs::read_to_string(&started.pair.checkpoint).expect("the checkpoint");
+        let level = text.lines().find_map(|line| {
+            let number = line.trim().strip_prefix("\"level\": ")?;
+            number.trim_end_matches(',').parse::<u32>().ok()
+        });
+        let told = started.host.session().level();
+        assert_eq!(told.map(|level| level.number()), level);
+        level
+    };
+    assert_eq!(placed(&screen, Target::Level).label, "Level: Normal");
+    assert_eq!(begin(&mut screen, Target::New), Some(1));
+    for (name, number) in [("Hard", 2), ("Expert", 3), ("Easy", 0)] {
+        click(&mut screen, Target::Level);
+        assert_eq!(
+            placed(&screen, Target::Level).label,
+            format!("Level: {name}")
+        );
+        assert_eq!(begin(&mut screen, Target::New), Some(number));
+    }
+    assert_eq!(begin(&mut screen, Target::Sandbox), None);
+    click(&mut screen, Target::Another);
+    assert_eq!(placed(&screen, Target::Level).label, "Level: Easy");
+    click(&mut screen, Target::Level);
+    assert_eq!(placed(&screen, Target::Level).label, "Level: Normal");
 }
 
 /// The seed-7 notes agree with the recorded result for each scenario.
