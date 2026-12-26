@@ -4596,6 +4596,7 @@ mod tests {
                         bridge: BridgeChoice::Steel,
                         tunnels: Tunnels::Average,
                         overpasses: true,
+                        rivers: false,
                     },
                 },
                 r#"{"lay-track":{"bridge":"steel","double":true,"joins":[null,{"branch":{"path":2}}],"overpasses":true,"points":[[1.5,-2.0],[3.0,4.25]],"tunnels":"average"}}"#,

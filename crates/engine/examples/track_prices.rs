@@ -75,6 +75,7 @@ fn show(name: &str, bytes: &[u8]) -> Option<()> {
         site: &TrackSite::default(),
         funds: None,
         bridges: None,
+        rivers: None,
         rights: None,
         pieces: Some((
             Factors {

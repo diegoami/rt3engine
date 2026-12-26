@@ -43,7 +43,7 @@ water and costs what track costs, as it did. Both kinds of digest are pinned.
 
 | Here | The original |
 | --- | --- |
-| water is a height of 0, as for stations and the ends of a path | the shore class, or a river flag. **Rivers above sea level are no water here and take no bridge** |
+| water is a height of 0, as for stations and the ends of a path | the shore class, or a river flag. **Rivers and lakes above sea level are no water here and take no bridge** ([#613](https://github.com/diegoami/rt3engine/issues/613)), but for a rival's line since `rivals` 9 |
 | water under 33.3 units, one piece, is filled in: no bridge, the price of track | looks at the middle of each piece |
 | a narrow bridge is built and has a deck of at least four pieces | refuses a far bank less than four pieces away |
 | the deck may be lower, so that a ramp of 8.75 a piece still reaches the ground before the path ends | refuses, or tries the steeper ramps |

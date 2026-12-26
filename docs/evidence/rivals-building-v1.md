@@ -475,6 +475,30 @@ The player's track, and that of older games, goes by the heights as before.
 3. **The four first lines of g1** are laid at the same places with the same number of pieces. Their price may grow by bridges: by less than 2 %, since they came within 0.9 % of what the original's pieces keep.
 4. **The two pairs of *Germantown* that failed for Track C** are refused.
 
+#### What came of the rivers
+
+The same day, *Normal*, 32 games each. **All four hold.**
+
+| Months | *Germantown*, original | `rivals` 8 | `rivals` 9 |
+| ---: | ---: | ---: | ---: |
+| 12 | 8 | 8.1 | 8.0 (8 to 9) |
+| 36 | 8 | 9.3 | 8.7 (8 to 11) |
+| 60 | 8 | 13.1 | 10.6 (8 to 18) |
+| 84 | 9 | 20.6 | 15.2 (8 to 28) |
+| 120 | 13 | 41.3 | **23.4** (8 to 41) |
+
+1. ***Germantown* has 23.4 trains after 120 months,** as the copy had, and the original lies within the games at each time. One game of the original is little to hold 32 against: that it is not refuted does not show that the mean is right.
+2. ***British Isles:*** nobody, in 32 of 32.
+3. **The four lines of g1** have the pieces they had, 124, 176, 131 and 216, and no bridge. In the copy that asks for them alone, at a rival's price, their track costs $407,819, $432,068, $412,144 and $663,203: within 0.9 % of what the original's pieces keep.
+4. ***Rochester* to *Minneapolis* and *Detroit* to *Toledo* are refused,** and so are *Cleveland* to *Akron*, *Memphis* to *Jackson* and *St. Louis* to *Springfield*.
+
+**It is more than rivers.** The table's water above sea level has lakes too: 25,452 cells of the Great Lakes on *Germantown*, flat at heights 168 to 175, which the engine took for land. A rival's line keeps off them now. The player's does not yet: [#613](https://github.com/diegoami/rt3engine/issues/613).
+
+#### The next lead: passengers and mail
+
+Not taken up yet. In 1851 g1's four companies took $9,000 each from passengers and mail, and the engine's, with the rivers in the copy, $53,000. Freight was $103,000 and $138,000. On the original's own railway the engine's express was 1.6 times the original's ([above](#the-running-accounts-on-one-railway)), so the rest is in which towns are joined, how many houses those have as a new game opens, and how large the stations are.
+Four of the original's five first lines are 30 of the engine's 128, so where a line runs is not all of it.
+
 ### The next line (`0x004019e0`, `0x00406050`)
 
 | What | Where |
