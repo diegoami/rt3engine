@@ -555,6 +555,18 @@ Five new games of *British Isles* had two openings. [freight-model-v1.md](freigh
 
 **So 32 games of the engine have been held against one opening of the original.** A part of what was called too many trains is that *Germantown* as the original opens it is a poor map for its rivals, and the engine's *Germantown* another map each time.
 
+**Ten years from the original's opening,** in a copy that begins from g1's save of month 3 and takes the towns' sums of the first year from it; 32 games with `rivals` 9. Fewer than 23.4 at 120 months had been guessed:
+
+| Months | Original, g1 | The engine from its opening | The engine's own openings |
+| ---: | ---: | ---: | ---: |
+| 12 | 8 | 6.2 (2 to 8) | 8.0 |
+| 36 | 8 | 8.6 (8 to 11) | 8.7 |
+| 60 | 8 | 9.9 (8 to 13) | 10.6 |
+| 84 | 9 | 13.2 (8 to 21) | 15.2 |
+| 120 | 13 | **18.6** (11 to 29) | 23.4 |
+
+After 12 months there are fewer than the original's 8: some chairmen found later than theirs did. Why was not looked at. The original has one game, so its 13 being below the middle of 18 may be chance or not.
+
 **To ask next:** from what state the original draws an opening, how many different ones there are, and whether the engine can draw the same. It would need the original's generator, its order of draws and its rules for the ground.
 
 **A fault found on the way:** a game begun from a save of the first year reads the towns' worth from counters that are empty then. The save has the sums (`+0x306` and the two after it).
