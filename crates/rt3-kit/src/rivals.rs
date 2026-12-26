@@ -79,7 +79,7 @@ pub struct Rival {
     pub id: u32,
     pub name: String,
     pub cash: i64,
-    /// Shares by company.
+    /// Shares by company, less than nothing where they were sold short.
     pub held: Vec<(u32, i64)>,
     /// Which of the original's 41 characters they are: it decides their traits.
     pub character: u8,
@@ -97,6 +97,8 @@ pub struct Rivals {
     /// by their books.
     pub gone: Vec<Company>,
     pub players: Vec<Rival>,
+    /// The person's shares of companies they do not run, in a save.
+    pub yours: Vec<(u32, i64)>,
     pub bars: Bars,
     pub building: Building,
     /// A founder can lay its first line in restricted territories.
@@ -192,6 +194,12 @@ fn read_with_seats(bytes: &[u8], selected: Option<&[(u32, i64)]>, saved: bool) -
     }
     let next = all.iter().map(|(_, one, _)| one.id).max().unwrap_or(0) + 1;
     let player_company = own.unwrap_or(next);
+    let first = people.records.first().and_then(Chairman::read);
+    let yours = first.filter(|_| saved).map_or_else(Vec::new, |one| {
+        let held = one.holdings.iter().zip(0u32..);
+        let held = held.filter(|(shares, id)| **shares != 0 && *id != player_company);
+        held.map(|(shares, id)| (id, i64::from(*shares))).collect()
+    });
     let mut players = Vec::new();
     for record in &people.records {
         let one = Chairman::read(record)?;
@@ -211,7 +219,7 @@ fn read_with_seats(bytes: &[u8], selected: Option<&[(u32, i64)]>, saved: bool) -
             name: players::name(record).unwrap_or("A chairman").to_string(),
             cash,
             held: held
-                .filter(|(_, shares)| **shares > 0)
+                .filter(|(_, shares)| **shares > 0 || saved && **shares < 0)
                 .map(|(company, shares)| (company as u32, i64::from(*shares)))
                 .collect(),
             character: players::character(record).unwrap_or(0),
@@ -246,6 +254,7 @@ fn read_with_seats(bytes: &[u8], selected: Option<&[(u32, i64)]>, saved: bool) -
             .map(company)
             .collect(),
         players,
+        yours,
         bars: Bars {
             replacing: barred(REPLACING_AT)?,
             retiring: barred(RETIRING_AT)?,

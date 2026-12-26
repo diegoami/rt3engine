@@ -494,6 +494,9 @@ impl Rivals {
         for one in &rivals.players {
             writeln!(out, "player {one:?}").unwrap();
         }
+        if !rivals.yours.is_empty() {
+            writeln!(out, "yours {:?}", rivals.yours).unwrap();
+        }
         if self.build() {
             writeln!(out, "{:?}", rivals.building).unwrap();
         }
