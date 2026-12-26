@@ -153,6 +153,9 @@ fn a_save_state_kept_with_the_third_rules_of_trains_goes_on_as_it_was() {
         "a new one has the newest rules"
     );
     kept["boot"]["trains"] = json!(3);
+    // Nor had it a level of difficulty (#577).
+    let boot = kept["boot"].as_object_mut().unwrap();
+    assert!(boot.remove("level").is_some());
     kept["state_sha256"] = json!(first);
     let text = serde_json::to_string_pretty(&kept).unwrap() + "\n";
     fs::write(&pair.checkpoint, text).unwrap();
