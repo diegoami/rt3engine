@@ -405,6 +405,14 @@ and could then not pay $180,000 for the locomotive on sale in 1893. The script n
 - **Guessed:** (a) lines have more than half of the share in 1855 and in 1860. (b) The engine's first lines bring more than the original's $147,000 a company in 1852 and $88,000 in 1853, by over 25 % in the two years together. (c) In 1851 they do not, to 25 %, since on one railway the two agreed.
 - **The first cause to take up** is what separates the two in the earliest January in which cash differs by more than $100,000 a company, not the largest number after ten years, which is its interest.
 
+#### Declared before the rivers were looked at
+
+The same day, after the parting above had been counted. The engine's first lines are most often *Detroit* to *Toledo* (25 of 128) and *Rochester* to *Minneapolis* (14): the two pairs at which the original failed at a stub, both times it was watched. A part of a line may not begin or end in water (`0x00449980`), and for the original a river
+above sea level is water; for the engine it is none ([bridges-v1.md](bridges-v1.md)).
+
+- **In both pairs a stub begins or ends in a cell that the map's own table calls water and the engine does not.** If in neither, rivers are not why.
+- **None of the eight stubs that g1's lines have does.** One that does refutes the reading.
+
 ### The next line (`0x004019e0`, `0x00406050`)
 
 | What | Where |
