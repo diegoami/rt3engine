@@ -79,13 +79,13 @@ def window(colour):
         return all(abs(have - want) <= TOLERANCE for have, want in zip(colour(*point), bytes.fromhex(wanted)))
     if near(*PAPER):
         return "paper"
-    if near(*LEDGER):
-        return "ledger"
     def gold(x, y):
         red, green, blue = colour(x, y)
         return red > 165 and green > 135 and blue < 130 and red - blue > 70
     rows = [y for y in OK_ROWS if gold(OK_LEFT, y) and gold(OK_RIGHT, y)]
-    return ("question", (rows[0] + rows[-1]) // 2) if len(rows) >= OK_HEIGHT else None
+    if len(rows) >= OK_HEIGHT:                          # before the ledger: a question opens over it
+        return ("question", (rows[0] + rows[-1]) // 2)
+    return "ledger" if near(*LEDGER) else None
 
 
 def answer(seen):
