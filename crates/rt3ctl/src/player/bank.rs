@@ -27,7 +27,7 @@ use engine::money::Deal;
 use engine::session::SessionOrder;
 use rt3_kit::companies::{Line, BOND};
 
-use super::Player;
+use super::{best_investment, Player};
 use crate::goal::{Goal, Want, What};
 
 /// How many times its interest a bond should bring, and the company earn that owes it.
@@ -51,7 +51,7 @@ impl Player {
     }
 
     /// Borrows for a line it cannot pay for, where that is worth it.
-    pub(super) fn borrow(&mut self, left: f64) {
+    pub(super) fn borrow(&mut self, left: f64, objective: &str) {
         if left < 5.0 || self.cash() < 0.0 {
             return;
         }
@@ -68,17 +68,44 @@ impl Player {
         }
         let have = self.spare();
         let with = have + (bond.sum - bond.fee) as f64;
-        let best = self
-            .plans(with, None, None)
-            .into_iter()
-            .map(|plan| (plan.net / plan.cost, plan.cost))
-            .max_by(|a, b| a.0.total_cmp(&b.0));
-        let Some((gain, cost)) = best else {
+        let (best, alternative) = best_investment(
+            self.plans(with, None, None).into_iter(),
+            self.trace && self.visible_objectives,
+        );
+        let Some(plan) = best else {
             return;
         };
+        let gain = plan.return_per_dollar();
+        let cost = plan.cost;
+        let first = self.session.orders().len() + 1;
         if cost > have && gain > WORTH_BORROWING * bond.rate && self.deal(Deal::IssueBond) {
             if self.trace {
-                self.decisions.push(serde_json::json!({"date":self.session.date().map(|d|d.to_string()),"tick":self.session.tick(),"after_seq":self.session.orders().len(),"reason":"The best candidate costs more than available cash and its projected return exceeds twice the bond rate","estimated_cost":cost,"budget":have,"return_rate":gain,"bond_rate":bond.rate}));
+                let mut decision = serde_json::json!({
+                    "date": self.session.date().map(|date| date.to_string()),
+                    "tick": self.session.tick(),
+                    "after_seq": self.session.orders().len(),
+                    "reason": "The best candidate costs more than available cash and its projected return exceeds twice the bond rate",
+                    "estimated_cost": cost,
+                    "budget": have,
+                    "return_rate": gain,
+                    "bond_rate": bond.rate,
+                });
+                if self.visible_objectives {
+                    decision["first_seq"] = serde_json::json!(first);
+                    decision["objective"] = serde_json::json!(objective);
+                    decision["forecast_selected"] = self.route_forecast(&plan);
+                    decision["forecast_alternative"] = serde_json::json!(alternative
+                        .as_ref()
+                        .map(|plan| self.route_forecast(plan)));
+                    decision["borrow_quote"] = serde_json::json!({
+                        "principal": bond.sum,
+                        "fee": bond.fee,
+                        "rate": bond.rate,
+                        "funds_with_bond": with,
+                        "minimum_return_rate": WORTH_BORROWING * bond.rate,
+                    });
+                }
+                self.decisions.push(decision);
             }
             let (sum, rate) = (BOND / 1_000, bond.rate * 100.0);
             self.note(format!("borrowed ${sum}K at {rate:.0} %"));
