@@ -278,12 +278,12 @@ Read on 2026-12-26, in vanilla 1.05. A line is laid where a straight one falls. 
 | Part | Rule | Where |
 | --- | --- | --- |
 | **The axis** of a new town's stub | East or west, or north or south: whichever of the two is further to the other end. North or south where they are the same | `0x00402cb0` |
-| **The station's middle** | On that axis through the town's marker, 1.4375 to one side of it. Which side: by the whole cells of the marker, column less row, in fours | `0x00401300` |
+| **The station's middle** | On that axis through the town's marker, 1.4375 to one side of it. Which side: by the quarters of a cell before the marker, columns and rows added, in fours | `0x00401300` |
 | **The stub** | Straight along the axis, from 6.4, 7.4, 8.4 or 9.4 out of the marker to 1 behind the station's middle. It is laid towards the town | `0x00401070` |
 | **The bend, over 20 between the stubs' ends** | One of nine places from 30 to 70 % of the way: the one whose ground is nearest to the straight line between the two ends' heights, with up to 20 units of favour for the middle, dearer by the third power of 1 and its slope, never in water or on a slope of more than 0.52 rad | `0x00402cb0` |
-| **The bend, from 12 to 20** | By the two angles, a quarter to three quarters of the way, between points 3 on from the stubs' ends | the same |
+| **The bend, from 12 to 20** | By the two angles, a quarter to three quarters of the way, between points up to 3 on from the stubs' ends. The program holds a mirrored angle against the way's, so a stub that runs north or south is followed backwards | the same |
 | **Under 12** | No bend: from one stub to the other at once | the same |
-| **The order** | From the lower end to the bend and from there to the other. Under 15 between the ends, or with 7 or less on a side, from the end that is nearer to the bend | the same |
+| **The order** | From the lower end to the bend, then from the other end to it. Under 15 between the ends, or with 7 or less on a side, from the end that is nearer to the bend | the same |
 
 **What stops a part** (`0x004a01a0`, `0x0049d380`):
 
@@ -310,6 +310,45 @@ Read on 2026-12-26, in vanilla 1.05. A line is laid where a straight one falls. 
 3. **The pairs that failed.** *Holyhead*'s stub fails to all three towns; *Dublin* has ground that cannot be made flat; *Cardiff* has something in the way to *Newton*. *Belfast* to *Dundalk* and *Wexford* to *Dundalk* can be laid. In *Germantown* a stub fails for *Rochester* to *Minneapolis* and for *Detroit* to *Toledo*.
 4. ***British Isles:*** in the original nobody founds a company in twelve games. Here in at most 3 of 32.
 5. ***Germantown* at 120 months, with the *Normal* fare:** a mean under 47.6, which is what the level alone gave, and the original's 13 within the games.
+
+#### What came of the way
+
+The same day. *Germantown* and *British Isles* with seed 100; the original's pieces are those of g1's saves.
+
+**1. Where the parts lie: holds four times of four.** All eight stubs end within 0.05 cells of the reach that was read. All four bends lie within 0.35 of the third part's end, and all four lines are begun at the end that was read. **But the side of the station was read wrongly at first:** by whole cells five of eight fitted. The instructions multiply
+the marker by 4 before they cut it (`0x0040130c`), which the decompiler does not show. By quarters all eight fit.
+
+**2. How long and how dear:**
+
+| Line | Pieces, original | Engine | What the pieces keep as paid | Engine, at a rival's price |
+| --- | ---: | ---: | ---: | ---: |
+| *Mount Pleasant* to *Saginaw* | 120 | 124 | 407,223 | 407,761 |
+| *Dubuque* to *Madison* | 172 | 176 | 435,516 | 431,974 |
+| *Indianapolis* to *Lafayette* | 126 | 131 | 412,030 | 412,071 |
+| *Lansing* to *Toledo* | 212 | 216 | 658,931 | 663,090 |
+
+The pieces are four or five too many each, since a station of the engine brings 120 units of track on either side. **The prices are within 0.9 %.** The engine charged 0.9 of the last column as it was run, the price of *Easy* for a person (#577); as declared, to 10 %, it holds for three and *Dubuque* is off by 10.7 %.
+
+**3. The pairs:**
+
+| Pair | Original | Engine |
+| --- | --- | --- |
+| *Holyhead* to *Newton*, *Pembroke*, *Dundalk* | a stub fails | water at the station |
+| *Dublin* to *Dundalk*, *Wexford* | ground that cannot be made flat | the same |
+| *Dublin* to *Belfast* | the way to the bend fails | ground that cannot be made flat |
+| *Cardiff* to *Newton*, *Pembroke* | something in the way of the station; the end in water or on something | water at the station |
+| *Belfast* to *Dundalk* | laid, $588,542 | laid, $618,065 |
+| *Wexford* to *Dundalk* | laid, $2.85 million | **refuted:** ground of 47° where 45.8° is the most |
+| *Rochester* to *Minneapolis*, *Detroit* to *Toledo* | a stub fails | **refuted:** laid |
+
+**The two of *Germantown* were known to fail at a stub, and nothing in the engine stands there.** The likely reason is a building of that start. The engine draws its towns otherwise and does not know of the strips that the original keeps free, so its houses stood on every one of the eight places above. They are therefore not in the way of
+a rival's stub or station (declared); the levels under them count. In the original a building barred 2 of 176 places.
+
+**4. *British Isles:* nobody founds a company in 32 games of 32, in ten years. Holds,** as in the original's twelve. Before there was one in every game.
+
+**5. *Germantown*** at the price of *Easy*, on 32 games: 8.1, 9.6, 15.1, 27.7 and **53.0** (23 to 111) at 12, 36, 60, 84 and 120 months. With `rivals` 7 it was 8.1, 10.4, 17.8, 33.0 and 68.3. What was declared is for *Normal* and waits for #577.
+
+**Not as in the original:** bridges over a gorge, for which the engine's track lies on the ground; a line bends around nothing that stands in its way, and is given up; a stub at the old railway of a later line is not laid.
 
 ### The next line (`0x004019e0`, `0x00406050`)
 
