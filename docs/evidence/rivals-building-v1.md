@@ -231,8 +231,43 @@ Two more of Track C's finds were in the engine before, and have a test each now:
 | The engine, years five to seven | 446 | 143 | 108 | 32 | 163 |
 | The engine, years eight to ten | 442 | 99 | 104 | 41 | 198 |
 
-- **Of the 110 lines of the first four years 55 were laid with less than $400,000 of cash,** on what the bank would add. In the original the bank's part was nothing in all twelve looks: with $1,000,000 more owed the rating of companies of that size is under 0. Here it was 5 and more, with the point for few stations, in up to 74 of the 110. **Why the engine's companies have the better rating is the next question.**
+- **Of the 110 lines of the first four years 55 were laid with less than $400,000 of cash,** on what the bank would add. In the original the bank's part was nothing in all twelve looks: with $1,000,000 more owed the rating of companies of that size is under 0. Here it was 5 and more, with the point for few stations, in up to 74 of the 110. Why they have the better rating: [below](#why-the-bank-lends-here).
 - **The way refuses 13 of the 123 looks that had a town to try, and 2 of 2 in the original.**
+
+#### Why the bank lends here
+
+2026-12-26, asked after the looks were counted. **No rule and no line of the books is wrong: most of the engine's companies owe nothing, because their first line is too cheap.**
+
+- **The formula is the same** in `credit_rating` and in Track C's `tools/line-refused.py`, term by term. It takes the $1,000,000 more *off* the debt where it works out the interest. So a company with one bond of $500,000 has nothing that covers its interest and rates under 0. **One without a bond has no interest at all, and that counts as covered in full.**
+- **All eight companies of the original's two games had a bond** at their first look. Of the engine's 128, with the *Normal* fare, 71 had none. By bonds, all looks of the first four years with two stations:
+
+| Bonds | Looks | Rated 4 or more with $1,000,000 more | Laid | Track and stations in the books |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 227 | 57 | 47 | $916,000 |
+| 1 | 159 | **0** | 9 | $1,218,000 |
+| 2 | 5 | 0 | 0 | $1,655,000 |
+
+- **With a bond the engine agrees with the original:** the bank adds nothing, 164 looks of 164 and 12 of 12. The original's five first lines stand at $1,052,000 to $1,509,000.
+
+**Why the line is cheaper: the level and the way.** The original's four first lines were priced again on their own points by the engine's formula. All 16 stretches come out lower and evenly so, $1,692,000 against the $1,914,000 that was paid, 0.88 times.
+
+- **The level explains 0.90 of it.** The engine charges track as *Easy* does a person; a rival pays 1.0 in *Easy* and *Normal*. That is [#577](https://github.com/diegoami/rt3engine/issues/577). It leaves 2 %. So the class of track is not it.
+- **The way is the rest.** *Mount Pleasant* to *Saginaw*, each piece once: 120 pieces and $407,000 in the original, 144 pieces and $320,000 here, $356,000 at the rival's price. The engine looks for the cheapest way and goes around hills. The original lays straight stubs and one bend, over whatever is there: its rails lie 4 to 15 units off the ground.
+
+**How much it weighs,** by a copy in which rivals pay so many times more for track, with the *Normal* fare; 32 games of *Germantown*. A measure of weight and no rule:
+
+| Track | 36 months | 60 | 84 | 120 | Lines laid in four years | Companies without a bond |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| As it is | 9.6 | 14.7 | 25.8 | 55.6 (24 to 113) | 86 | 71 of 128 |
+| 1.11 times: the level | 9.3 | 12.8 | 22.2 | 47.6 (17 to 87) | 75 | 51 |
+| 1.25 times: the level and the way | 9.2 | 12.5 | 19.2 | 37.8 (11 to 56) | 55 | 22 |
+| 1.4 times | 8.9 | 11.2 | 16.7 | 29.6 (9 to 65) | 42 | 10 |
+| **The original**, one game | 8 | 8 | 9 | 13 | 0 in twelve looks | 0 of 8 |
+
+With the level and the way together the original's 13 lies within the games for the first time. The mean is still three times as high.
+
+**The second lead is therefore the way** and not built. It would take: the two stubs and the bend as they were read [above](#what-a-rival-is-charged-for-a-line), laid as straight stretches and priced by the formula that is there; the engine's own refusals along them (water, buildings, grade); and the two tests of a station's place that Track C saw refuse,
+where something is in the way (190) and where the ground cannot be made flat (191, `0x00418610`). **Not read yet:** what stops `0x004a01a0` on its way to the bend, and the test of the flat ground. It also brings the rule of three lines to life, and with it *British Isles*.
 
 ### The next line (`0x004019e0`, `0x00406050`)
 
