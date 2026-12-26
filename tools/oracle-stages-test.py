@@ -6,6 +6,7 @@ import contextlib
 import io
 import json
 import os
+import socket
 import struct
 import sys
 import tempfile
@@ -47,6 +48,37 @@ class KeptStages(unittest.TestCase):
                          ["settle 240", "hold 1 2", "waitfile 60 maps/my.gmp", "keep maps/my.gmp my", "end"])
         with self.assertRaises(ValueError):
             play_stage.lines("end", "my")
+
+
+class Display(unittest.TestCase):
+    """A file left by a dead server is no display: the machine had been started again."""
+
+    def test_a_socket_that_nobody_serves_does_not_answer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp, "X99"))
+            self.assertFalse(drive.display_answers(path), "no file")
+            with socket.socket(socket.AF_UNIX) as server:
+                server.bind(path)
+                server.listen()
+                self.assertTrue(drive.display_answers(path))
+            self.assertTrue(os.path.exists(path))
+            self.assertFalse(drive.display_answers(path), "its file outlives it")
+
+    def started(self, answers, ended=None):
+        """What is begun, with the display answering as told at each look."""
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(drive, "OUT", tmp), mock.patch.object(drive, "display_answers", mock.Mock(side_effect=answers)), \
+                mock.patch.object(drive.time, "sleep"), mock.patch.object(drive.subprocess, "Popen") as begun:
+            begun.return_value.poll.return_value = ended
+            drive.ensure_display()
+        return begun.call_count
+
+    def test_one_is_started_only_where_none_answers(self):
+        self.assertEqual(self.started([True]), 0)
+        self.assertEqual(self.started([False, False, True]), 1)
+
+    def test_one_that_does_not_start_ends_the_run(self):
+        with self.assertRaises(SystemExit):
+            self.started([False, False], ended=1)
 
 
 class Pointer(unittest.TestCase):

@@ -58,6 +58,8 @@ research-tools-test:
 	python3 tools/rival-orders-test.py
 	python3 tools/rival-trains-test.py
 	python3 tools/rivals-count-test.py
+	python3 tools/rival-money-test.py
+	python3 tools/price-hold-test.py
 	python3 tools/oracle-play-on-test.py
 	python3 tools/fidelity-scoreboard-test.py
 	python3 tools/fidelity-scoreboard.py --check
