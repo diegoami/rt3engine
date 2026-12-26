@@ -14,3 +14,14 @@ Chicago reached the same finish state and accepted order count with the objectiv
 In Germantown the railway-owning objective policy finished first and the investor control finished fifth. The investor made two accepted orders and earned $129,323 in personal net worth. The winning run’s reopened ledger returned $6,465,948 for the human player at tick 3600. The game used the same four opponents and the same ten-year score date in both runs.
 
 The route forecast, bond quote and observed cash changes are documented in the [Chicago walkthrough](walkthroughs/chicago-to-new-york.md). See the [Germantown walkthrough](walkthroughs/germantown.md) for the ordinary game.
+
+## Candidate that supplies existing factories
+
+The freight candidate serves existing factories that produce the specified objective cargo, using the visible industry recipe and station shortages. Both arms below ran on the same research commit and identical vanilla 1.05 starts. [Candidate revision](https://github.com/diegoami/rt3engine/tree/3fd66033e9c4ef7ad419c036b990e53174b9adbb)
+
+| Chicago seed | Objective controller | Freight candidate |
+| --- | --- | --- |
+| 7 | Silver, December 1930, 0 automobile loads | Gold, January 1925, 50 automobile loads |
+| 8 | Gold, January 1919, 52 automobile loads | Gold, January 1926, 52 automobile loads |
+
+Both candidate finishes crossed the March 1920 event whose confiscation effects are incomplete. They are evidence that supplying factories changes cargo delivery, with a substantial delay on seed 8 and an engine fidelity limitation on the late finishes. The candidate stays on its experimental branch. [#575](https://github.com/diegoami/rt3engine/issues/575)
