@@ -218,3 +218,66 @@ fn a_tower_stands_on_even_ground_and_a_shed_on_a_slope_too() {
     assert_eq!(refusal(Serves::Tower), Err(StationRefusal::TooSteep));
     assert!(refusal(Serves::Shed).is_ok(), "{:?}", refusal(Serves::Shed));
 }
+
+/// Trains that wait for each other before the tower, and that creep up to it so that a day
+/// ends a hair before it, stop at it all the same: none ever runs dry.
+#[test]
+fn no_train_passes_a_tower_that_it_needs() {
+    let mut session = boot(true, |col| {
+        10.0 + 14.0 * (col as f32 - 11.0).clamp(0.0, 14.0)
+    });
+    railway(&mut session);
+    let send = |session: &mut Session, cars: usize| {
+        let buy = SessionOrder::BuyTrain {
+            locomotive: "Quick".to_string(),
+            cars: vec!["Boxcar".to_string(); cars],
+        };
+        order(session, buy);
+        let assign = SessionOrder::AssignSchedule {
+            train: session.player_train_id(),
+            stops: vec![MINE, TOWN],
+            dwell_ticks: 1,
+        };
+        order(session, assign);
+    };
+    for cars in [8, 8, 2, 5] {
+        send(&mut session, cars);
+        session.step_ticks(17);
+    }
+    for (serves, near) in [(Serves::Tower, MIDDLE), (Serves::Shed, FARTHER)] {
+        let one = place(&session, serves, near);
+        order(&mut session, one);
+    }
+    session.step_ticks(TPM * 12);
+    let mut least = 1.0_f64;
+    for _ in 0..TPM * 12 * 25 {
+        session.step();
+        for train in session.trains().iter().filter(|one| one.route.is_some()) {
+            let haul = train.haul.expect("a haul");
+            least = least.min(haul.water).min(haul.oil);
+        }
+    }
+    // From one stop at the tower to the next chance are 42 pieces, there and back.
+    assert!(least > 0.6 - 43.0 * 0.0022, "{least}");
+}
+
+/// Where the guide and the scripted player want the next: one in the middle of a short
+/// line, and none where a train finds enough.
+#[test]
+fn the_next_one_belongs_where_a_train_would_run_short() {
+    let mut session = game(true);
+    let train = session.player_train_id();
+    for serves in Serves::ALL {
+        let (spot, flipped) = session.next_service(train, serves).expect("one is wanted");
+        assert!((1_600.0..1_800.0).contains(&spot.at[0]), "{spot:?}");
+        let build = SessionOrder::BuildService {
+            serves,
+            path: spot.path,
+            at: spot.at,
+            flipped,
+        };
+        order(&mut session, build);
+        assert_eq!(session.next_service(train, serves), None);
+    }
+    assert_eq!(game(false).next_service(train, Serves::Tower), None);
+}

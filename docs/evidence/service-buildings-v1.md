@@ -10,7 +10,9 @@ Claim levels: *text* is the manual or `RT3.lng`; *read* is the program, vanilla 
 | **A station gives a train nothing.** Trains that pass a tower or a shed stop at it by themselves when they are low | text | manual, *Support buildings* |
 | A tower gives water and sand, a shed oil | text, read | `RT3.lng` 3764 to 3767; `0x004b10d0` |
 | Below 0.6 of water or sand a train looks up to 14 pieces of track ahead for a tower, below 0.6 of oil for a shed; not past a junction | read | `0x004b0310`, `0x004a7a30` |
-| It stands 4,320 minutes before and after, and up to 14,400 for water and 18,720 for oil, less in later years | read before | [train-movement-v1.md](train-movement-v1.md) |
+| **At a tower** it halts 4,320 minutes, fills water and sand together, up to 14,400 by the lower of the two, and halts 4,320 again. The halts come on top of the braking | read | `0x004acf90`, `0x004b10d0` |
+| **At a shed** it halts 7,200 minutes, fills up to 18,720, and goes on at once. *Corrected: this said 4,320 before and after, as at a tower* | read | `0x004ad020`, `0x004b10d0` |
+| The filling, not the halts, takes less in later years | read before | [train-movement-v1.md](train-movement-v1.md) |
 | **$30,000 and $100,000**, and 5 % of that a year with the stations | the installation's `.bca`; text 1307 and 1317 | |
 | It stands on plain track of the company's: no bridge or tunnel, and no building and no junction on that piece or the ones beside it | read | `0x00417b40` |
 | A tower needs track of at most 5.5 % as the game shows it, and ground about it from 42 under the rails to 12 over them. **A shed does not, nor a station** | read | `0x004197e0` |
@@ -28,34 +30,22 @@ New games but *Go West!*, and games begun from an original save, have `boot.serv
 - **Stations serve nobody.** Towers and sheds do, those of the map or the save and those that are built. An original save gives each train its water, sand and oil, and they are taken as they are.
 - **The order** `build-service` names which of the two, a place on the track, and the side. It is paid for, kept, undone, taken down, destroyed by the map's events, and bought with a company, as a station is.
 - **The window:** the drop and the wrench of the station pane, closed until now. The building follows the track under the pointer. The guide asks for a tower and then for a shed while a train at work finds none on its way. The train's pane says that it is out of water, and that no tower stands on its way. The original has no news line for it, only its gauges.
-- **The scripted player** looks each month at the way of every train, there and back. Where the train would run more than 220 pieces from one tower to the next, or 650 from one shed to the next, it builds one. In a game without `services` it gives the orders it gave.
+- **Where the next belongs** (`Session::next_service`, declared): nowhere on its way to its last stop and back should a train run so far from one tower or shed to the next that less than 0.12 is left of what was 0.6. That is 218 pieces of track for a steam train on fair ground, less where steep track takes more sand than the way takes water, and 585 for oil. The first of a line goes into its middle, or half so far from its beginning where it is longer.
+- **The guide and the scripted player go by the same.** The guide names the train and what it runs short of; with the button the view goes to the place, and a ring marks it. The scripted player looks each month at every train, so at each new line and train, and builds while a quarter's upkeep stays in hand. In a game without `services` it gives the orders it gave.
 
 Games made before keep their stations that serve; `tools/fixtures/session-services-0` is one.
 
 **Declared:**
 
-- **The rivals' trains are still served at their stations,** so they are better off than the player's. They pay for towers and sheds with each line since `rivals` 6, but those do not stand. That is to come next.
+- **The rivals' trains are still served at their stations,** so they are better off than the player's. They pay for towers and sheds with each line since `rivals` 6, but those do not stand. That is to come next, with their quicker start.
 - A train sees what it lacks as far ahead as its next stop, and past junctions. It stops at the first place on its way that has it, so the 14 pieces make no difference to where it stops.
 - The events that change what a station costs change these too.
 - A tower as a stop of a route is not offered.
 - Buildings are placed on track that is there. The original can also put one down with track of its own.
 
-## What was declared before it was measured
-
-1. *With one tower and one shed on a line like g1's, no train falls below 0.4 of anything.* **Held** in the first four years of the scripted *Eastern Canada*, looked at as each year ends: 0.42 at the least. On its longer lines later single trains do run dry.
-2. *Mean speed changes by less than a tenth.* **Refuted.** The scripted plays are a fifth to a third slower:
-
-| Scripted play, seed 7, *Normal*, last year | Before | With towers and sheds |
-| --- | --- | --- |
-@@PLAYS@@
-
-Before, a train was filled while it stood at its stations anyway. Now it makes stops for it, of six days and the filling. The script also has these buildings to pay for, so it plays another game, and one seed says little.
-
-3. *As many as the original's companies build* was the first rule of the script. On *Eastern Canada* it came to two or three times what the trains need, for that count is by the miles of each line. The script builds by need now, which is one of each on lines like g1's.
-
 ## Stops, one for one
 
-**The program counts them.** A tower's and a shed's record has the stops made at it this year (`+0x564`), in each of the nine years before, and ever (`0x004acf90`, `0x004ad020`; in a save the same place, and `+0x4c0` for all). The save of month 120 of g1 so has nine finished years, 1851 to 1859, of lines whose trains are known:
+**The program counts them.** A tower's and a shed's record has the stops made at it this year (`+0x564`), in each of the nine years before, and ever (`0x004acf90`, `0x004ad020`; in a save at the same place, and `+0x4c0` for all). The save of month 120 of g1 so has nine finished years, 1851 to 1859, of lines whose trains are known:
 
 | Company, its line, trains | At its towers, by the year from 1851 | At its shed |
 | --- | --- | --- |
@@ -64,12 +54,45 @@ Before, a train was filled while it stood at its stations anyway. Now it makes s
 | 5, *Lansing* to *Toledo*, 2, two towers | 8, 4, 6, 8, 4, 8, 6, 4, 6: 6.0 | 2 each year |
 | 3, *Dubuque* to *Madison*, 2 to 5 | 4, 3, 3, 4, 4, 6, 5, 7, 5 | 2, 2, 2, 1, 3, 2, 3, 3, 3 |
 
-**Declared before our side was looked at:** begun from the save of month 12, with the rivals' trains served at their own towers and sheds, the engine makes as many stops a year with companies 2, 4 and 5 within a quarter, at towers and at sheds alike. A stop at a tower means some 180 to 250 pieces run since the last, so this holds the way run against the original too.
+**Declared before our side was looked at** (b65ddd36): begun from the save of month 12, with the rivals' trains served at their own towers and sheds, the engine makes as many stops a year with companies 2, 4 and 5 within a quarter. Means of the years with two trains, 16 seeds, in a copy whose rivals are served so:
+
+| Company | Towers: original | Here | Sheds: original | Here |
+| --- | ---: | ---: | ---: | ---: |
+| 2 | 4.56 | 4.74 | 2.00 | 1.97 |
+| 4 | 4.89 | 4.95 | 2.44 | 1.99 |
+| 5 | 6.00 | 6.28 | 2.00 | 2.02 |
+
+**It holds, within 5 % at the towers and 18 % at the sheds.** These trains gather speed 1.3 times as fast, as the computer's do in the original (`0x004b0310`) and a person's do not. Without that the towers have 5 to 8 % too few and the sheds up to 25 %. The first run had been further off, and two faults of ours came out of it:
+
+- the halt at the shed, above;
+- **a train could pass a tower that it needed:** when it had to wait for another as it got there, or when a day ended less than a unit before the place. With stations that serve this was there too, and older games keep it.
+
+**So the time that trains lose at towers is the original's.** With stations that serve, as every game had until now, the same trains run 1,513, 1,648 and 2,056 pieces a year where with their towers they run 1,089, 1,208 and 1,294: **36 to 59 % too far.**
+
+## What else was declared before it was measured
+
+1. *With one tower and one shed on a line like g1's, no train falls below 0.4 of anything.* **Held** in the engine's own test of 25 years, and in the original's six saves above.
+2. *Mean speed changes by less than a tenth.* **Refuted.** I had not reckoned that a train was filled while it stood at its stations anyway:
+
+| Scripted play, seed 7, *Normal*; the speed is the last year's | Before | With towers and sheds |
+| --- | --- | --- |
+| *Central Pacific* | gold in December 1873, 13.5 mph | gold in June 1873, 11.0 mph |
+| *Crossing the Alps* | silver in December 1910, 18.6 mph | silver in December 1910, 14.4 mph |
+| *Eastern Canada* | gold in December 1904, 22.1 mph | gold in November 1910, 15.6 mph |
+| *Italy* | gold in March 1969, 24.1 mph | silver in December 1970, 21.8 mph |
+| *Louisiana* | gold in April 1894, 21.2 mph | gold in August 1896, 14.4 mph |
+| *Rhodes Unfinished* | gold in August 1923, 16.3 mph | lost in January 1933, 11.9 mph |
+
+The script has these buildings to pay for as well, so it plays another game, and one seed says little.
+
+3. *As many as the original's companies build* was the first rule of the script. That count is by the miles of each line, one tower for 37 and one shed for 47, and on *Eastern Canada*'s long lines it is about twice what the trains need.
+
+**Dry trains in the scripted plays:** 6 train-months of 52,271 without water, in eight scenarios (the six above, *Britain*, *Germantown*), 5 of them on *Rhodes Unfinished*. Without oil 51, all on *Louisiana*; why was not looked at. Before the two faults were found it was about one month in a hundred.
 
 ## What it cannot say
 
-- No original game was run for this. That trains stop at the first tower when low is read, and fits the levels in g1.
-- Whether a person's trains in the original lose as much time as here was not compared.
+- No original game was run for this; the saves of one are read. They have the computer's trains alone. That a person's trains stop alike is what the program says: in the parts read, nothing about a stop asks whose the train is.
+- The number of stops was compared, and not how long one lasts.
 
 ## Checked
 

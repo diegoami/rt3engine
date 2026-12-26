@@ -16,7 +16,7 @@ use crate::pull::{
     MINUTES_A_MONTH, UNITS_PER_MPH_MINUTE,
 };
 use crate::rng::SplitMix64;
-use crate::services::Supply;
+use crate::services::{Serves, Supply};
 
 /// The trains' pull in a running game: a boot input and what follows from it.
 #[derive(Debug, Clone)]
@@ -367,6 +367,16 @@ impl Session {
     /// Where trains are served along a way, and with what.
     pub(super) fn served_along(&self, way: &Path) -> Option<Vec<(f64, Supply)>> {
         Some(self.pulling.as_ref()?.rails.served_on(way))
+    }
+
+    /// How far a train should run at the most from one tower or shed to the next, in units.
+    pub(super) fn reach_of_train(&self, train: usize, serves: Serves) -> Option<f64> {
+        let rule = self.rule()?;
+        let train = self.fleet.as_ref()?.get(train)?;
+        let pulled = train.pulled.as_ref()?;
+        let puller = rule.puller(&train.consist.locomotive, pulled.haul.bought)?;
+        let steepness = pulled.way.slopes.steepness();
+        Some(pull::reach_of(&puller, serves, steepness) * crate::bridge::PIECE)
     }
 
     /// How a train that is bought now is pulled.

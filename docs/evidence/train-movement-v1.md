@@ -52,7 +52,7 @@ Text of the original agrees: speed is told to hang on the number of cars, the gr
 | Rule | Level | Where |
 | --- | --- | --- |
 | A piece of track takes 0.0022 of the water (steam alone) and 0.00082 of the oil; and 0.0123 of the sand for each radian it climbs or falls | **corroborated: exact** after 34 pieces: 0.9252 and 0.9721 left; the sand fits the line | `0x004afa10` |
-| Below 0.6 a train stops at the next tower (water and sand) or shed (oil), 4,320 minutes before and after, and is filled in up to 14,400 and 18,720 minutes, with the factor above | inferred | `0x004b10d0`, `0x004acf90`, `0x004a7a30` |
+| Below 0.6 a train stops at the next tower (water and sand) or shed (oil), 4,320 minutes before and after at a tower, *corrected 2026-12-26:* 7,200 before and none after at a shed, and is filled in up to 14,400 and 18,720 minutes, with the factor above | inferred; the stops counted in a save agree ([service-buildings-v1.md](service-buildings-v1.md)) | `0x004b10d0`, `0x004acf90`, `0x004a7a30` |
 | The computer's companies use less, and gather speed 1.3 times as fast | inferred. A human's does not | `0x004afa10`, `0x004b0310` |
 
 ## Breakdowns

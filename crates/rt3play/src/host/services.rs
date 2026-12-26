@@ -13,6 +13,15 @@ use super::{money, spoken, ActionError, SessionHost};
 use crate::chrome::Activity;
 use crate::{overlay, words};
 
+/// Something that a train at work runs short of, and where what gives it belongs.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Advised {
+    pub train: usize,
+    pub serves: Serves,
+    /// The place on the track.
+    pub at: WorldPoint,
+}
+
 /// How far from the track the pointer may be, in pixels and at the least in world units.
 const NEAR: (f64, f64) = (60.0, 140.0);
 
@@ -30,6 +39,11 @@ impl SessionHost {
         self.leave_siting();
         self.session_refusal = None;
         self.placing = Some(serves);
+        // The view goes to where the guide wants it.
+        if let Some(advised) = self.advised().filter(|one| one.serves == serves) {
+            self.following = false;
+            self.look_at(advised.at);
+        }
     }
 
     /// Goes back to placing stations.
@@ -122,8 +136,14 @@ impl SessionHost {
         })
     }
 
-    /// Draws the outline of what is placed, and where trains would stop for it.
+    /// Draws the outline of what is placed, where trains would stop for it, and a ring where
+    /// the guide wants one.
     pub(super) fn draw_service(&self, frame: &mut Frame) {
+        let placing = self.placing();
+        let advised = self.advised().filter(|one| Some(one.serves) == placing);
+        if let Some(at) = advised.and_then(|one| self.screen(one.at)) {
+            overlay::ring(frame, at, overlay::JOIN);
+        }
         let Some((serves, spot, flipped, checked)) =
             self.pointer.and_then(|at| self.service_at(at))
         else {
@@ -142,36 +162,35 @@ impl SessionHost {
         }
     }
 
-    /// What a train at work finds nowhere on its way, the first that lacks something, and
-    /// so what to build next.
-    fn unserved(&self) -> Option<(usize, Serves)> {
+    /// What a train at work runs short of first, and where the building for it belongs:
+    /// water before oil, whichever train wants it. It is looked for once a month and after
+    /// each order.
+    pub(super) fn advised(&self) -> Option<Advised> {
         if !self.session.has_services() {
             return None;
         }
-        let lacks = |id: usize| {
-            let has = self.session.served_on_way(id)?;
-            match (has.water, has.oil) {
-                (false, _) => Some((id, Serves::Tower)),
-                (_, false) => Some((id, Serves::Shed)),
-                _ => None,
-            }
-        };
-        let mut lacking = self
-            .session
-            .trains()
-            .into_iter()
-            .filter_map(|train| lacks(train.id));
-        let first = lacking.next()?;
-        // Water before oil, whichever train wants it.
-        let dry = std::iter::once(first)
-            .chain(lacking)
-            .find(|(_, serves)| *serves == Serves::Tower);
-        Some(dry.unwrap_or(first))
+        let asked = (self.session.orders().len(), self.session.month());
+        let mut known = self.advice.borrow_mut();
+        if known.0 != Some(asked) {
+            let trains = self.session.trains();
+            let mut wanted = Serves::ALL.into_iter().flat_map(|serves| {
+                trains.iter().filter_map(move |train| {
+                    let (spot, _) = self.session.next_service(train.id, serves)?;
+                    Some(Advised {
+                        train: train.id,
+                        serves,
+                        at: spot.at,
+                    })
+                })
+            });
+            *known = (Some(asked), wanted.next());
+        }
+        known.1
     }
 
-    /// The guide's step for a line on which trains are not served.
+    /// The guide's step for a line on which a train runs short of something.
     pub(super) fn next_service(&self) -> Option<String> {
-        let (train, serves) = self.unserved()?;
+        let Advised { train, serves, .. } = self.advised()?;
         let (what, wants) = match serves {
             Serves::Tower => ("service tower", "water"),
             Serves::Shed => ("maintenance shed", "oil"),
@@ -181,10 +200,10 @@ impl SessionHost {
         // The bar holds some sixty letters.
         Some(match dear {
             Some(price) => format!(
-                "Next: save {} for a {what}: train {train} finds no {wants}.",
+                "Next: save {} for a {what}: train {train} lacks {wants}.",
                 money(price)
             ),
-            None => format!("Next: build a {what}: train {train} finds no {wants}."),
+            None => format!("Next: build a {what}: train {train} runs short of {wants}."),
         })
     }
 

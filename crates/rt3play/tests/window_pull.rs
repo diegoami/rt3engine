@@ -236,7 +236,7 @@ fn a_tower_and_a_shed_are_placed_where_the_guide_asks_for_them() {
     window.click_control(Control::Continue, 1_900);
     let next = window.host.guide().next;
     assert!(
-        next.contains("service tower") && next.contains("water"),
+        next.contains("build a service tower") && next.contains("short of water"),
         "{next}"
     );
     // Out of water it says why it crawls, and what is missing.

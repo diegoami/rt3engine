@@ -300,6 +300,8 @@ pub struct SessionHost {
     dealing: works::Dealing,
     /// The tower or the shed the station pane places beside the track.
     placing: Option<Serves>,
+    /// What a train runs short of, by the orders and the month it was looked for at.
+    advice: RefCell<(Option<(usize, u32)>, Option<services::Advised>)>,
     works_clicks: ClickRecogniser,
     /// What the player takes down, while the Track tool does that.
     taking: takedown::Taking,
@@ -561,6 +563,7 @@ impl SessionHost {
             borders,
             dealing: works::Dealing::default(),
             placing: None,
+            advice: RefCell::default(),
             works_clicks: ClickRecogniser::default(),
             taking: takedown::Taking::default(),
             laid_as: laying::first(),

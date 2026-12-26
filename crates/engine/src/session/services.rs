@@ -9,6 +9,9 @@ use crate::services::{check_service, Serves, Supply, BUILT_SERVICE_BASE};
 use crate::standing::Building;
 use crate::track::{BuildKind, TrackSpot};
 
+/// How many places to either side are tried for one, a piece and a half apart.
+const TRIES: i32 = 60;
+
 impl Session {
     /// Lets trains be served at towers and sheds alone, a boot input: in a game whose
     /// trains take water, sand and oil along, before any order, or `None`.
@@ -90,10 +93,58 @@ impl Session {
         let nearer = side(true) < side(false);
         let fits = |flipped: &bool| {
             let checked = self.check_service(serves, (spot.path, spot.at), *flipped);
-            checked.is_ok()
+            matches!(checked, Ok(_) | Err(StationRefusal::TooExpensive(_)))
         };
         let flipped = [nearer, !nearer].into_iter().find(fits);
         Some((spot, flipped.unwrap_or(nearer)))
+    }
+
+    /// Where the next tower or shed for a train at work belongs, and on which side: so that
+    /// nowhere on its way to its last stop and back it runs farther than it should from one
+    /// to the next ([`crate::pull::reach_of`]). The first of a line goes into its middle, or
+    /// half so far from its beginning where it is longer. `None` where it finds enough.
+    /// Whether the company can pay for it is not asked.
+    pub fn next_service(&self, train: usize, serves: Serves) -> Option<(TrackSpot, bool)> {
+        if !self.serviced {
+            return None;
+        }
+        let way = self.places_on_way(train)?;
+        let there = way.into_iter().filter(|(_, supply)| supply.has(serves));
+        let there: Vec<f64> = there.map(|(at, _)| at).collect();
+        let reach = self.reach_of_train(train, serves)?;
+        let trains = self.trains();
+        let (path, _) = trains.iter().find(|one| one.id == train)?.route?;
+        let whole = path.length();
+        // Where one is wanted, and between where it may stand.
+        let (wanted, from, to) = match there.first() {
+            Some(first) => {
+                let on = there.iter().skip(1).copied().chain([whole + first]);
+                let far = |(at, next): &(f64, f64)| next - at > reach;
+                let (at, _) = there.iter().copied().zip(on).find(far)?;
+                (at + reach, at, at + reach)
+            }
+            // It goes there and back, and one half of that is the line.
+            None => ((whole / 4.0).min(reach / 2.0), 0.0, whole / 2.0),
+        };
+        let points: Vec<WorldPoint> = path.points.iter().map(|[x, z, _]| [*x, *z]).collect();
+        let steps = (0..=TRIES).flat_map(|step| [-step, step]);
+        let places = steps.map(|step| wanted + f64::from(step) * 1.5 * crate::bridge::PIECE);
+        let mut places = places
+            .filter(|at| *at > from && *at <= to)
+            // Past the end the way begins again.
+            .map(|at| if at > whole { at - whole } else { at })
+            .map(|at| crate::bridge::point_at(&points, &path.cumulative, at));
+        places.find_map(|near| {
+            let (spot, flipped) = self.service_spot(serves, near)?;
+            // The nearest track where one may stand can be another line.
+            if crate::track::distance(spot.at, near) > 1.0 {
+                return None;
+            }
+            match self.check_service(serves, (spot.path, spot.at), flipped) {
+                Ok(_) | Err(StationRefusal::TooExpensive(_)) => Some((spot, flipped)),
+                Err(_) => None,
+            }
+        })
     }
 
     pub(super) fn build_service(
