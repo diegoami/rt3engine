@@ -8,7 +8,8 @@
 # Needs `.cache/env.sh` (tools/cloud-setup.sh) for the install-backed tests;
 # without it they skip themselves, and this says so. OUT (default
 # target/full-suite) gets a log for each program. Nothing runs unless the whole
-# build succeeded. Exits 1 if a program failed.
+# build succeeded. Exits 1 if a program failed. At the end it lists what tests skipped
+# themselves for want of a private file: the numbers count those as passed.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
 out="${1:-target/full-suite}"
@@ -19,6 +20,7 @@ if [ -f .cache/env.sh ]; then
   . .cache/env.sh
 fi
 [ -n "${RT3_HOME:-}" ] || echo "full-suite: RT3_HOME unset; the install-backed tests skip themselves"
+funded="$(bash tools/funded-homes.sh "$out/funded" 2>/dev/null)" && eval "$funded"
 export CARGO_PROFILE_DEV_OPT_LEVEL=2 CARGO_PROFILE_TEST_OPT_LEVEL=2
 export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0
 export CARGO_TARGET_DIR="$out/target"
@@ -40,7 +42,7 @@ run_one() {
   id="$(basename "$dir")-$name-$kind"
   start=$(date +%s)
   # As cargo runs it: in its package's folder.
-  (cd "$dir" && CARGO_MANIFEST_DIR="$dir" "$program" --test-threads=2 >"$OUT/logs/$id.log" 2>&1)
+  (cd "$dir" && CARGO_MANIFEST_DIR="$dir" "$program" --test-threads=2 --show-output >"$OUT/logs/$id.log" 2>&1)
   code=$?
   echo "$code $(($(date +%s) - start))s $id $(grep '^test result' "$OUT/logs/$id.log")" >>"$OUT/results"
 }
@@ -57,4 +59,8 @@ awk '$1 != 0' "$out/results"
 for what in passed failed ignored; do
   grep -oE "[0-9]+ $what" "$out/results" | awk -v what="$what" '{ sum += $1 } END { print sum + 0, what }'
 done
+# A test that wants a private file which is not there says so and passes. Those are no
+# passes of anything.
+echo "skipped themselves, in whole or in part:"
+grep -iE '(^|[^a-z])skipping' "$out"/logs/*.log | sed 's|.*/||' | sort | uniq -c
 [ "$bad" -eq 0 ] && [ "$ran" -eq "$all" ]

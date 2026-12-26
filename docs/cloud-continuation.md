@@ -94,7 +94,8 @@ make evidence-check          # regenerates/compares every install-backed and res
 make baseline-check          # optional, minutes long; frozen 1.05 profile baseline
 ```
 
-`bash tools/full-suite.sh` runs every test program of the workspace with the same
+`bash tools/full-suite.sh` lists at its end which tests skipped themselves for want of a private file, since the numbers
+count those as passed; the installations of the industry tests it makes itself (`tools/funded-homes.sh`). It runs every test program of the workspace with the same
 assertions in about ten minutes on four cores, and counts the programs.
 `make test` runs `cargo test --workspace`. With the fixtures set, the
 play-throughs take very long in a debug build; the same tests, assertions

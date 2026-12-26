@@ -283,11 +283,37 @@ impl Player {
     /// Sends a train with what works built for the goal take in, where they have
     /// little of it left: one at a time, in the place of the train that brings
     /// least.
-    pub(super) fn feed_the_works(&mut self) {
+    pub(super) fn feed_the_works(&mut self, goal: &Goal) {
         if !self.session.month().is_multiple_of(3) {
             return;
         }
-        for (works, _, _) in self.works.clone() {
+        let mut factories: Vec<_> = self.works.iter().map(|(works, _, _)| *works).collect();
+        if self.feed_existing_factories {
+            let cargo: Vec<_> = goal
+                .wants
+                .iter()
+                .filter(|want| !want.done)
+                .filter_map(|want| match &want.what {
+                    What::Loads { cargo, .. } => cargo.as_ref(),
+                    _ => None,
+                })
+                .collect();
+            if !cargo.is_empty() {
+                for one in self.session.industries() {
+                    let near_station = self
+                        .towns
+                        .iter()
+                        .any(|town| town.station.is_some() && distance(town.at, one.at) < 700.0);
+                    if near_station
+                        && cargo.iter().any(|cargo| one.trade.makes.contains(cargo))
+                        && !factories.contains(&one.works)
+                    {
+                        factories.push(one.works);
+                    }
+                }
+            }
+        }
+        for works in factories {
             let Some(one) = self.session.industry(works) else {
                 continue;
             };

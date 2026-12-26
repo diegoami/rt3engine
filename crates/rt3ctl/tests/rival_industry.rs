@@ -105,6 +105,12 @@ fn a_rivals_industry_and_its_value_transfer_through_a_merger() {
         .find(|rival| rival.id == company)
         .expect("its company");
     let assets = before.books.line(Line::IndustryBuildings, 0).unwrap();
+    // The player holds some of it, so that the vote does not hang on a few shares.
+    for _ in 0..3 {
+        let shares = 1_000;
+        game.apply(SessionOrder::Deal(Deal::BuySharesOf { company, shares }))
+            .expect("shares of it");
+    }
     let offer = game.outlook(company, 0).expect("merger prices").most;
     game.apply(SessionOrder::Deal(Deal::OfferMerger {
         company,
