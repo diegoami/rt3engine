@@ -36,3 +36,16 @@ Both changes follow from what a train's record means and not from the rule. But 
 - **A.** For each cargo that a car has aboard in some save, the price in the cell of the station where it was loaded and of the one it goes to, in all later saves. **1.05** (`g1`, not looked at for this): no price at the first is above that at the second, counted as $4,000 at least, in two saves
   that follow each other. **1.06**: one such pair shows that it is not held. None is `not-seen`: a train carries to where the price is higher, and the two may not cross within months.
 - The two games are different draws. What differs between them is laid to the program only where the rule names it.
+
+## Declared after `k1` was read by `rival-trains.py`, before the fields below were looked at in any save
+
+2026-12-26. `rival-trains.py` gives `k1` (January 1852 to January 1854) as **refuted** for rule A in 1.05: a cargo of index 17, seen on its way from station 14 to station 13 until the save of April 1852, is dearer at 14 than at 13 in the saves of December 1853 and January 1854. In all saves between them the two prices are the same to the dollar.
+
+**The declaration was wrong, not only the result:** it asked that the price *never* be above, and the rule it was to test holds it *for 24 months* ([rules-106-v1.md](rules-106-v1.md), A). It is left as it is, and its result too. To be tested instead, from the program (`0x0042c110`, `0x0042cb30`): a station's record holds for each cargo where the last of it went
+(`+0x2ba`, 4 bytes by cargo) and the minute it was taken (`+0x38e`); while the clock is less than `0xec400` minutes past that, 672 days, 24 months, the price of its cell is made no more than the price there, that counted as $4,000 at least.
+
+- **Tested**, by `tools/price-hold.py`, in every save of `g1`'s first year, `g2`, `k1` (1.05) and `h1` (1.06): each station and cargo with a minute and a station that stands.
+- **1.05:** no price above the one there while the 24 months run. **One that is refutes it.** After they have run out it may be above: how many are, is counted.
+- **1.06:** prices above, within the 24 months, in some save; none is `not-seen`.
+- **The cargo of index 17 at station 14** was taken 24 months before a moment between the saves of November and December 1853, if the rule ends as it says.
+- Prices are made at moments of their own, not at the save: if one is above by a price that has only just moved at the other end, that counts as above all the same.
