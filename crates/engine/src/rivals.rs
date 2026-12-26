@@ -25,7 +25,9 @@ pub const SEATING_VERSION: u32 = 4;
 pub const TOWN_LOADS_VERSION: u32 = 5;
 /// A rival can buy one industry on its annual look.
 pub const INDUSTRY_VERSION: u32 = 6;
-pub const RIVALS_VERSION: u32 = INDUSTRY_VERSION;
+/// A line is charged by its parts, and its stations are as large as their towns ask for.
+pub const PARTS_VERSION: u32 = 7;
+pub const RIVALS_VERSION: u32 = PARTS_VERSION;
 
 /// A load has to gain more than this to count, in dollars (`0x005c88e0`).
 const LEAST_GAIN: f64 = 2_000.0;
@@ -415,6 +417,10 @@ impl Rivals {
 
     pub(crate) fn buys_industry(&self) -> bool {
         self.version >= INDUSTRY_VERSION
+    }
+
+    pub(crate) fn pays_by_parts(&self) -> bool {
+        self.version >= PARTS_VERSION
     }
 
     /// Whether a player without a company would found one in the original and does not here.

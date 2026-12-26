@@ -2539,8 +2539,8 @@ impl Session {
 
     /// Pays for a station that is among the builds `RemoveLastBuild` takes
     /// back. It changes no line a train runs on, so it clears no route.
-    fn pay_for_station(&mut self, id: usize) {
-        let paid = self.station_cost().unwrap_or(0.0);
+    fn pay_for_station(&mut self, id: usize, price: Option<f64>) {
+        let paid = price.unwrap_or_else(|| self.station_cost().unwrap_or(0.0));
         self.note_station(id, paid);
         self.player.cash -= paid;
         self.cleared.push(ClearedRoute {
@@ -2580,7 +2580,7 @@ impl Session {
 
     /// Records a station the order was checked for, with its footprint, and
     /// returns its id.
-    fn build_station(&mut self, at: WorldPoint, heading: f64) -> usize {
+    fn build_station(&mut self, at: WorldPoint, heading: f64, size: usize) -> usize {
         let id = self.next_station_id();
         let serves = self.served_from(at, STATION_CATCHMENT);
         let base = match serves.first() {
@@ -2611,11 +2611,11 @@ impl Session {
             heading,
             label,
             serves,
-            size: 0,
+            size,
         });
         let year = self.date().map_or(0, |date| date.year as i32);
         if let Some(carriage) = &mut self.carriage {
-            carriage.open_station(self.tick, (id, 0), at, year);
+            carriage.open_station(self.tick, (id, size), at, year);
         }
         id
     }
@@ -3663,7 +3663,7 @@ impl Session {
             }
             SessionOrder::BuildStation { at, heading } => {
                 self.check_station(at, heading).map_err(Refusal::Station)?;
-                let id = self.build_station(at, heading);
+                let id = self.build_station(at, heading, 0);
                 let paid = self.station_cost().unwrap_or(0.0);
                 self.note_station(id, paid);
                 self.player.cash -= paid;
@@ -3681,10 +3681,10 @@ impl Session {
                 let (centre, heading) = self
                     .check_station_on_track(path, at, flipped)
                     .map_err(Refusal::Station)?;
-                let id = self.build_station(centre, heading);
+                let id = self.build_station(centre, heading, 0);
                 self.network.record_stand(id, path, at);
                 self.trains_run_on();
-                self.pay_for_station(id);
+                self.pay_for_station(id, None);
             }
             SessionOrder::BuildTracksideStation { at, heading } => {
                 self.build_trackside(at, heading)
@@ -3815,11 +3815,30 @@ impl Session {
 
     /// Builds a station with its own track where one may stand, and pays for it.
     fn build_trackside(&mut self, at: WorldPoint, heading: f64) -> Result<(), StationRefusal> {
+        self.build_trackside_of(at, heading, None)
+    }
+
+    /// [`Session::build_trackside`] of a size, for a company that chooses one: it costs what
+    /// that size does.
+    fn build_trackside_of(
+        &mut self,
+        at: WorldPoint,
+        heading: f64,
+        size: Option<usize>,
+    ) -> Result<(), StationRefusal> {
         self.check_trackside_station(at, heading)?;
-        let id = self.build_station(at, heading);
+        let id = self.build_station(at, heading, size.unwrap_or(0));
         self.network.record_station(id, at, heading);
-        self.pay_for_station(id);
+        let price = size.map(|size| self.price_of_size(size));
+        self.pay_for_station(id, price);
         Ok(())
+    }
+
+    /// What a company that chooses the size pays for a station; nothing in a sandbox.
+    fn price_of_size(&self, size: usize) -> f64 {
+        let small = self.prices.as_ref().map(|prices| prices.station);
+        let price = small.map(|small| small + crate::builders::LARGER[size]);
+        price.map_or(0.0, |price| price * self.dearness("station-build-cost"))
     }
 
     /// Keeps an order that was applied. The map's rules look at one that

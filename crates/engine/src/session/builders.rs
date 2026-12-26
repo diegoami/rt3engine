@@ -19,10 +19,11 @@ use rt3_kit::companies::{Finance, Founding, MONTH_MINUTES, MOST_BONDS};
 
 use super::rivals::{CompanyNews, Newcomer, Rival};
 use super::{BuiltStation, Session};
+use crate::bridge::PIECE;
 use crate::builders::{
-    first_lines, has_room, next_towns, until_the_next, worth, Budget, Means, Served, Town, Traits,
-    ENOUGH_FOR_NOW, FIRST_LINES, FOUNDERS_CASH, MONTH, MOST_COMPANIES, NEXT_LINES, NOWHERE,
-    NO_TOWN, PASSED_OVER,
+    charged, first_lines, has_room, next_towns, services, station_size, stub_reach, until_the_next,
+    worth, Budget, Means, Served, Town, Traits, ENOUGH_FOR_NOW, FIRST_LINES, FOUNDERS_CASH, MONTH,
+    MOST_COMPANIES, NEXT_LINES, NOWHERE, NO_TOWN, PASSED_OVER,
 };
 use crate::freight::CELL_UNITS;
 use crate::laying::Laying;
@@ -30,14 +31,16 @@ use crate::rng::SplitMix64;
 use crate::route::{self, Bounds};
 use crate::standing::{Building, Railway, Service};
 use crate::track::{
-    distance, station_polygon, BuildTrackPath, Footprint, Provenance, WorldPoint,
-    STATION_CATCHMENT, STATION_TYPE,
+    distance, path_length, pieces_of, station_polygon, station_track, BuildTrackPath, Footprint,
+    Provenance, TrackWorld, WorldPoint, STATION_CATCHMENT, STATION_TYPE,
 };
 
 /// A chairman's own stream of random numbers.
 const DRAWS: u64 = 0x6368_6169_726d_0431;
 /// The days after which one founds a company at first (`0x00476140`).
 const FIRST_WAIT: [i32; 2] = [45, 270];
+/// More than any line costs.
+const AT_ANY_PRICE: f64 = 1e9;
 /// How far a rival's search for a way goes. Declared: less far than the player's, so that a
 /// tick stays short.
 const BOUNDS: Bounds = Bounds {
@@ -130,7 +133,20 @@ impl Lines {
 struct Planned {
     stations: Vec<(WorldPoint, f64)>,
     path: BuildTrackPath,
+    /// By what it is weighed: each piece once, and the stations.
     cost: f64,
+    /// What the books take for it, where that is more.
+    dear: Option<Dear>,
+}
+
+/// What a line costs a company that is charged by its parts.
+struct Dear {
+    /// How large the new stations are.
+    sizes: Vec<usize>,
+    /// The sum of the parts' charges.
+    track: f64,
+    /// Sheds and towers.
+    services: f64,
 }
 
 impl Session {
@@ -502,12 +518,119 @@ impl Session {
         let lines = route::Lines::new(own.chain(others.map(|line| line.points())));
         let ends = [ends[0], *ends.get(1)?];
         let path = self.way_within(ends, BOUNDS, &lines).ok()?;
+        if self.pays_by_parts() {
+            return self.price_by_parts(towns, stations, path);
+        }
         let cost = self.station_cost()? * stations.len() as f64 + self.track_cost(&path.points);
         Some(Planned {
             stations,
             path,
             cost,
+            dear: None,
         })
+    }
+
+    fn pays_by_parts(&self) -> bool {
+        let rivals = self.rivals.as_ref();
+        rivals.is_some_and(|rivals| rivals.start.pays_by_parts())
+    }
+
+    /// The price of a line between new stations in `towns`, or from track there is to one, by
+    /// its parts in the order the original lays them (`0x00402cb0`): a stub out of each new
+    /// station, the way from the lower end to the middle, and the rest.
+    fn price_by_parts(
+        &self,
+        towns: &[usize],
+        stations: Vec<(WorldPoint, f64)>,
+        path: BuildTrackPath,
+    ) -> Option<Planned> {
+        let prices = self.prices_along(&path.points);
+        let length = path_length(&path.points);
+        let freight = self.freight();
+        let of_town = |place: &usize| {
+            let at = self.places[*place].at.map(|part| part / CELL_UNITS);
+            let known = freight.as_ref().and_then(|freight| freight.town_houses(at));
+            known.unwrap_or_default()
+        };
+        let about: Vec<(u32, usize)> = towns.iter().map(of_town).collect();
+        // How much of the way belongs to each new station's stub. The last town is at the
+        // path's end, and one before it at its start.
+        let stub = |index: usize| {
+            let reach = stub_reach(about[index].1) * CELL_UNITS;
+            let marker = self.places[towns[index]].at;
+            let at_end = index + 1 == towns.len();
+            let ends = crate::bridge::vertex_distances(&path.points);
+            let point = |way: f64| {
+                let along = if at_end { length - way } else { way };
+                crate::bridge::point_at(&path.points, &ends, along)
+            };
+            let mut way = 0.0;
+            while way < length / 2.0 && distance(point(way), marker) < reach {
+                way += PIECE;
+            }
+            way.min(length / 2.0)
+        };
+        let to = stub(towns.len() - 1);
+        let from = if towns.len() > 1 { stub(0) } else { 0.0 };
+        let sum = |from: f64, to: f64| -> f64 {
+            let within = prices.iter().filter(|(at, _)| (from..to).contains(at));
+            within.map(|(_, price)| price).sum()
+        };
+        // What lies under a station is laid with its stub.
+        let own: Vec<f64> = (stations.iter())
+            .map(|(at, heading)| self.track_cost(&station_track(*at, *heading)))
+            .collect();
+        let last = own.len() - 1;
+        let mut parts = Vec::with_capacity(4);
+        if towns.len() > 1 {
+            parts.push(own[0] + sum(0.0, from));
+        }
+        parts.push(own[last] + sum(length - to, f64::INFINITY));
+        let middle = (from + length - to) / 2.0;
+        let mut halves = [sum(from, middle), sum(middle, length - to)];
+        let world = self.track_world();
+        let height = |at: &WorldPoint| world.height(*at);
+        let (start, end) = (path.points.first()?, path.points.last()?);
+        if height(end) < height(start) {
+            halves.reverse();
+        }
+        parts.extend(halves);
+
+        let sizes: Vec<usize> = about
+            .iter()
+            .map(|(houses, _)| station_size(*houses))
+            .collect();
+        let dearness = self.dearness("station-build-cost");
+        let bought: f64 = sizes.iter().map(|size| self.price_of_size(*size)).sum();
+        let pieces =
+            pieces_of(&path.points) + stations.len() * pieces_of(&station_track([0.0; 2], 0.0));
+        let year = self.date().map_or(0, |date| date.year as i32);
+        Some(Planned {
+            stations,
+            path,
+            cost: bought + parts.iter().sum::<f64>(),
+            dear: Some(Dear {
+                sizes,
+                track: charged(&parts),
+                services: services(pieces, year) * dearness,
+            }),
+        })
+    }
+
+    /// The middle of each piece of a path, along it, and its price.
+    fn prices_along(&self, points: &[WorldPoint]) -> Vec<(f64, f64)> {
+        let world = self.track_world();
+        if world.funds.is_none() {
+            return Vec::new();
+        }
+        if let Some(factors) = world.piece_factors() {
+            return crate::pieces::prices(points, &factors, &world);
+        }
+        // Without a market a unit of track has one price.
+        let (count, length) = (pieces_of(points).max(1), path_length(points));
+        let price = self.track_cost(points) / count as f64;
+        let middle = |index: usize| (index as f64 + 0.5) * length / count as f64;
+        (0..count).map(|index| (middle(index), price)).collect()
     }
 
     /// Builds a line that was planned, with `most` to spend. What it costs beyond the cash
@@ -515,9 +638,15 @@ impl Session {
     fn build_planned(&mut self, line: &Planned, most: f64) -> bool {
         let cash = std::mem::replace(&mut self.player.cash, most);
         let laid = self.track_left.map(|_| self.track_pieces(None));
-        let mut stations = line.stations.iter();
-        let built = stations.all(|(at, heading)| self.build_trackside(*at, *heading).is_ok())
-            && self.lay_path(&line.path, Laying::default()).is_ok();
+        let size = |index: usize| line.dear.as_ref().map(|dear| dear.sizes[index]);
+        let mut stations = line.stations.iter().enumerate();
+        let built = stations.all(|(index, (at, heading))| {
+            let size = size(index);
+            self.build_trackside_of(*at, *heading, size).is_ok()
+        }) && self.lay_path(&line.path, Laying::default()).is_ok();
+        if let Some(dear) = line.dear.as_ref().filter(|_| built) {
+            self.pay_by_parts(dear);
+        }
         debug_assert!(built, "a line was planned that cannot be built");
         self.count_what_is_laid(laid);
         self.player.cash = cash - (most - self.player.cash);
@@ -526,9 +655,33 @@ impl Session {
         let bought = self.run_guests_trains();
         let plans = self.guest.as_mut().and_then(|guest| guest.plans.as_mut());
         if let Some(plans) = plans {
-            plans.bought |= bought;
+            // A line is a reason to borrow as a train is.
+            plans.bought |= bought || line.dear.is_some();
         }
         built
+    }
+
+    /// Books what the line just laid costs beyond its pieces' prices, and what serves the
+    /// trains along it. Declared: that stands with the last new station.
+    fn pay_by_parts(&mut self, dear: &Dear) {
+        if self.prices.is_none() {
+            return;
+        }
+        if let Some(line) = self.cleared.last_mut() {
+            self.player.cash -= dear.track - line.paid;
+            line.paid = dear.track;
+        }
+        let usual = self.prices.as_ref().map_or(0.0, |prices| prices.station);
+        if let Some(id) = self.stations.last().map(|station| station.id) {
+            let paid = self.station_paid(id, usual) + dear.services;
+            self.note_station(id, paid);
+            self.player.cash -= dear.services;
+            // Its build is the one before the line's.
+            let builds = self.cleared.len();
+            if let Some(build) = self.cleared.get_mut(builds.wrapping_sub(2)) {
+                build.paid += dear.services;
+            }
+        }
     }
 
     /// Lays the first line of a company, between the best two of the towns nobody serves
@@ -545,7 +698,11 @@ impl Session {
         let terrain = &self.world.terrain;
         let size = [terrain.cols, terrain.rows].map(|side| side.saturating_sub(1) as f64);
         let pairs = first_lines(&towns, size, &mut self.guest.as_mut()?.draws);
-        let most = self.player.cash;
+        // Who is charged by the parts builds what is best, and borrows for it.
+        let most = match self.pays_by_parts() {
+            true => AT_ANY_PRICE,
+            false => self.player.cash,
+        };
         let mut left: BTreeSet<usize> = BTreeSet::new();
         let mut best: Option<(f64, [usize; 2], Planned)> = None;
         let [tries, enough] = FIRST_LINES;

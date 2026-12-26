@@ -71,6 +71,52 @@ impl Traits {
     }
 }
 
+/// What a station of each size costs more than a small one, and what a shed and a tower cost,
+/// by the original's `.bca` files.
+pub(crate) const LARGER: [f64; 3] = [0.0, 50_000.0, 150_000.0];
+const SHED: f64 = 100_000.0;
+const TOWER: f64 = 30_000.0;
+
+/// How large a station a town gets from a company (`0x00401000`), by its houses' sizes.
+pub(crate) fn station_size(houses: u32) -> usize {
+    match houses {
+        0..=5 => 0,
+        6..=13 => 1,
+        _ => 2,
+    }
+}
+
+/// How far from a town's marker the first part of a line ends there, in terrain cells
+/// (`0x00401070`), by how many buildings it has.
+pub(crate) fn stub_reach(buildings: usize) -> f64 {
+    match buildings {
+        0..=49 => 6.4,
+        50..=69 => 7.4,
+        70..=84 => 8.4,
+        _ => 9.4,
+    }
+}
+
+/// What the sheds and towers along a new line of so many pieces cost (`0x0040414e`): one of
+/// each at least.
+pub(crate) fn services(pieces: usize, year: i32) -> f64 {
+    let miles = pieces as f64 / 2.8;
+    let every = |miles_apart: f64| (miles / miles_apart).trunc().max(1.0);
+    let towers = every(if year < 1950 { 37.0 } else { 30.0 });
+    every(47.0) * SHED + towers * TOWER
+}
+
+/// What a company is charged for a line it lays in so many parts, each with its price
+/// (`0x0049af50`): as each is done, for all that was laid so far.
+pub(crate) fn charged(parts: &[f64]) -> f64 {
+    let after = (1..=parts.len()).rev();
+    parts
+        .iter()
+        .zip(after)
+        .map(|(price, times)| price * times as f64)
+        .sum()
+}
+
 /// Whether a map has room for another company (`0x004073a0`): with so many on so many
 /// terrain cells, so many years into the game. The larger the map the more, and the later the
 /// fewer. `draw` is from 80 to 120.
@@ -516,5 +562,41 @@ mod tests {
         };
         let more = Budget::of(&bold).unwrap().most(&next(1e9)).unwrap();
         assert!((more - (500_000.0 * 400.0 / 300.0 + 150_000.0)).abs() < 2.0);
+    }
+
+    /// What the pieces of each part of five of the original's lines keep as paid, in the order
+    /// they were laid, and what the track stands at in the books of the company: four first
+    /// lines and one that left a railway, from saves of *Germantown*.
+    #[test]
+    fn a_line_is_charged_for_all_that_was_laid_as_each_part_is_done() {
+        assert_eq!(charged(&[1.0, 10.0, 100.0, 1_000.0]), 1_234.0);
+        assert_eq!(charged(&[500.0]), 500.0, "one part is paid once");
+        let lines: [(&[f64], f64); 5] = [
+            (&[75_425.0, 27_028.0, 71_848.0, 232_922.0], 771_934.0),
+            (&[81_739.0, 30_539.0, 174_155.0, 149_083.0], 914_635.0),
+            (&[52_643.0, 54_524.0, 197_420.0, 107_443.0], 876_193.0),
+            (&[96_180.0, 25_178.0, 148_001.0, 389_572.0], 1_148_538.0),
+            (&[73_798.0, 116_140.0, 134_683.0], 586_679.0),
+        ];
+        for (parts, books) in lines {
+            let off = charged(parts) / books - 1.0;
+            assert!(off.abs() < 0.02, "{books}: {off}");
+        }
+    }
+
+    #[test]
+    fn a_town_gets_a_station_by_its_houses_and_a_line_its_sheds_and_towers() {
+        let sizes = [0, 5, 6, 13, 14, 90].map(station_size);
+        assert_eq!(sizes, [0, 0, 1, 1, 2, 2]);
+        let reaches = [6, 49, 50, 69, 70, 84, 85].map(stub_reach);
+        assert_eq!(reaches, [6.4, 6.4, 7.4, 7.4, 8.4, 8.4, 9.4]);
+        // The four first lines: one of each, and two towers along the longest.
+        let of = |pieces| services(pieces, 1850);
+        assert_eq!([120, 172, 126, 212].map(of), [130e3, 130e3, 130e3, 160e3]);
+        // Towers stand every 37 miles, later every 30, and sheds every 47.
+        assert_eq!([207, 208].map(of), [130e3, 160e3]);
+        assert_eq!([263, 264].map(of), [160e3, 260e3]);
+        assert_eq!(services(168, 1949), 130e3);
+        assert_eq!(services(168, 1950), 160e3);
     }
 }

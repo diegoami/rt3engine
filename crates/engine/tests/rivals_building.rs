@@ -21,7 +21,8 @@ use engine::session::{
 };
 use engine::territory::{Territories, Territory};
 use engine::track::{
-    distance, path_length, StationRefusal, TrackSite, WorldPoint, STATION_CATCHMENT,
+    distance, path_length, station_track, BuildTrackPath, Join, StationRefusal, TrackSite,
+    WorldPoint, STATION_CATCHMENT,
 };
 use engine::world::World;
 use ore::{map, opened, TPM};
@@ -339,7 +340,8 @@ fn a_chairman_founds_a_company_and_opens_a_line() {
         one.books.cash(),
         20_000.0 * price.trunc() - track - stations - 30_000.0 * trains as f64
     );
-    assert_eq!(stations, 100_000.0);
+    // Two small ones, a shed and a tower.
+    assert_eq!(stations, 230_000.0);
     // Two stations in their towns, joined by a line of the player's price: 25 cells of level
     // ground are 70 pieces.
     assert_eq!(one.stations.len(), 2);
@@ -356,10 +358,10 @@ fn a_chairman_founds_a_company_and_opens_a_line() {
     assert!(points
         .iter()
         .all(|at| session.others_track(*at, 1.0).is_some()));
-    // It paid what the player would for the same way. A station brings its own track along.
+    // It paid for the way by its parts, so more than the player would.
     let longest = railway.lines.iter().map(|line| line.points());
     let longest = longest.max_by(|a, b| path_length(a).total_cmp(&path_length(b)));
-    assert_eq!(session.track_cost(longest.expect("a line")), track);
+    assert!(track > 2.0 * session.track_cost(longest.expect("a line")));
     // Nothing of it is the player's, and it stands in their way.
     assert!(session.built_stations().is_empty() && session.trains().is_empty());
     assert!(session.player().cash > own - 100_000.0);
@@ -701,4 +703,87 @@ fn a_rich_crowd_founds_no_more_companies_than_there_is_room_for() {
         .iter()
         .enumerate()
         .all(|(i, one)| !named[..i].contains(one)));
+}
+
+/// The same line by the version that is charged by its parts and by the one before.
+#[test]
+fn a_line_costs_a_rival_by_its_parts_and_the_player_once() {
+    let of = |version| {
+        let country = Country {
+            version: Some(version),
+            ..Country::default()
+        };
+        let mut session = begun(jay(), country);
+        founded(&mut session);
+        session
+    };
+    let (older, newer) = (of(6), of(7));
+    let (before, now) = (only(&older), only(&newer));
+    assert_eq!((before.name, before.miles), (now.name, now.miles));
+    assert_eq!(older.others()[0].lines, newer.others()[0].lines);
+    let stands = |one: &RivalView, line| one.books.line(line, 0).unwrap();
+    // Level ground: each part costs as much a piece, so the way out of either station counts
+    // four times and three, half of the rest twice and the rest once. All of it once is 1.
+    let times = stands(&now, Line::Track) / stands(&before, Line::Track);
+    assert!((2.0..4.0).contains(&times), "{times}");
+    // Two small stations, a shed and a tower.
+    assert_eq!(stands(&before, Line::Stations), 100_000.0);
+    assert_eq!(stands(&now, Line::Stations), 230_000.0);
+    // What stands in the books was paid, and is all that was.
+    let spent = |one: &RivalView| {
+        let lines = [Line::Track, Line::Stations, Line::Trains];
+        lines.map(|line| stands(one, line)).iter().sum::<f64>()
+    };
+    let less = before.books.cash() - now.books.cash();
+    assert!((spent(&now) - spent(&before) - less).abs() < 1.0, "{less}");
+
+    // The player's own line between the same places costs its pieces and no more.
+    let mut session = begun(kit::Rivals::default(), Country::default());
+    let ends = older.others()[0].buildings.clone();
+    let cash = session.player().cash;
+    for end in &ends {
+        order(
+            &mut session,
+            SessionOrder::BuildTracksideStation {
+                at: end.at,
+                heading: end.heading,
+            },
+        );
+    }
+    assert_eq!(cash - session.player().cash, 100_000.0);
+    let [behind, _, ahead] = station_track(ends[0].at, ends[0].heading);
+    let on = |part: usize| ahead[part] + 10.0 * (ahead[part] - behind[part]);
+    let points = vec![ahead, [on(0), on(1)]];
+    let joins = [Some(Join::CommittedEnd { path: 0, end: 1 }), None];
+    let (cash, price) = (session.player().cash, session.track_cost(&points));
+    let path = BuildTrackPath { points, joins };
+    order(&mut session, SessionOrder::BuildTrackPath(path));
+    assert!(price > 0.0);
+    assert_eq!(cash - session.player().cash, price);
+}
+
+/// A founder builds the line that is best for its price, whatever it costs, and borrows.
+#[test]
+fn a_founder_builds_what_the_cash_does_not_pay_for_and_borrows() {
+    let of = |version| {
+        // A tenth of what the line costs.
+        let mut rivals = jay();
+        rivals.players[0].cash = 81_000;
+        let country = Country {
+            version: Some(version),
+            ..Country::default()
+        };
+        let mut session = begun(rivals, country);
+        founded(&mut session);
+        session
+    };
+    let mut session = of(7);
+    let one = only(&session);
+    assert!(one.books.bonds.is_empty());
+    let left = one.books.cash();
+    session.step_ticks(TPM);
+    let one = only(&session);
+    let borrowed = one.books.bonds.len();
+    assert_eq!(borrowed > 0, left < -30_000.0, "{left}");
+    assert!(one.books.cash() > -40_000.0);
 }

@@ -115,6 +115,27 @@ fn a_game_kept_before_town_loads_replays_with_its_original_builders() {
         .expect("a kept pair can still use the old warm-up after a new boot");
 }
 
+/// A game begun when a rival paid for a line once goes on so: four first lines, over a
+/// year's end.
+#[test]
+fn a_game_kept_before_lines_were_charged_by_parts_replays() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the kept Germantown game");
+        return;
+    };
+    let pair = Pair::new("kept-parts");
+    let checkpoint = include_bytes!("../../../tools/fixtures/session-rivals-6/checkpoint.json");
+    let log = include_bytes!("../../../tools/fixtures/session-rivals-6/orders.jsonl");
+    fs::write(&pair.checkpoint, checkpoint).unwrap();
+    fs::write(&pair.log, log).unwrap();
+    let saved: Value = serde_json::from_slice(checkpoint).unwrap();
+    assert_eq!(saved["boot"]["rivals"], 6);
+    let opened = SessionStore::open(pair.checkpoint.clone(), pair.log.clone(), Some(home))
+        .expect("the kept pair opens at its saved digest");
+    assert_eq!(opened.session.tick(), 600);
+    assert_eq!(opened.session.rivals().len(), 4);
+}
+
 #[test]
 fn the_cli_keeps_the_number_of_added_computer_players_in_both_files() {
     let Some(home) = std::env::var_os("RT3_HOME") else {

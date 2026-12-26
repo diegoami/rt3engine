@@ -435,6 +435,16 @@ fn pieces(points: &[WorldPoint], world: &dyn TrackWorld) -> Vec<(f64, Lies)> {
 
 /// What a path costs, in whole dollars, laid as the world says.
 pub fn cost(points: &[WorldPoint], factors: &Factors, world: &dyn TrackWorld) -> f64 {
+    let prices = prices(points, factors, world).into_iter();
+    prices.map(|(_, price)| price).sum()
+}
+
+/// The middle of each piece of a path, along it, and what it costs.
+pub(crate) fn prices(
+    points: &[WorldPoint],
+    factors: &Factors,
+    world: &dyn TrackWorld,
+) -> Vec<(f64, f64)> {
     let laying = world.laying();
     let ends = vertex_distances(points);
     let pieces = pieces(points, world).into_iter();
@@ -444,9 +454,12 @@ pub fn cost(points: &[WorldPoint], factors: &Factors, world: &dyn TrackWorld) ->
             Lies::Ground { .. } => None,
         });
         let trees = f32::from(world.trees(point_at(points, &ends, middle)));
-        factors.whole(factors.piece(lies, double) + trees * TREE)
+        (
+            middle,
+            factors.whole(factors.piece(lies, double) + trees * TREE),
+        )
     });
-    prices.sum()
+    prices.collect()
 }
 
 /// What a second track beside each piece of a path costs that is there. The trees are gone

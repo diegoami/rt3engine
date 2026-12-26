@@ -466,6 +466,25 @@ impl Freight {
         self.town_loads = Some(totals);
     }
 
+    /// The houses that stand in the town with a marker, in terrain cells, counted by size, and
+    /// how many buildings of any kind do.
+    pub(crate) fn town_houses(&self, [x, z]: [f64; 2]) -> Option<(u32, usize)> {
+        let rules = &self.plan.as_ref()?.rules;
+        let mut towns = rules.towns.iter();
+        let town = towns.find(|town| !town.region && town.x == x && town.z == z)?;
+        let own = || {
+            self.standing()
+                .filter(|(_, placed)| placed.town == town.id)
+                .map(|(_, placed)| placed)
+        };
+        let house = |placed: &&Placed| {
+            let traits = rules.traits.get(placed.kind);
+            traits.is_some_and(|kind| kind.class == Class::House)
+        };
+        let sizes = own().filter(house).map(|placed| placed.size).sum();
+        Some((sizes, own().count()))
+    }
+
     /// The last complete year's loads and house allowance at a town's marker, in terrain cells.
     pub(crate) fn recorded_town_loads(&self, [x, z]: [f64; 2]) -> Option<f64> {
         let loads = self.town_loads.as_ref()?;

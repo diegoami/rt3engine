@@ -419,6 +419,37 @@ mod tests {
         assert_eq!(none.bought_back, 0);
     }
 
+    /// The four companies founded in a game of the original, *Germantown*: what their first
+    /// line and two trains left them of what the shares brought, the bonds they took in that
+    /// month and the cash they had then, from saves.
+    #[test]
+    fn a_founder_borrows_until_the_account_is_nearly_even() {
+        let now = market(1850, 4);
+        for (left, bonds, cash) in [
+            (-142_142.0, 1, 347_858.0),
+            (-334_843.0, 1, 155_157.0),
+            (-226_401.0, 1, 263_599.0),
+            (-578_746.0, 2, 401_254.0),
+            // $30,000 are nearly even, and a dollar more is not.
+            (-30_000.0, 0, -30_000.0),
+            (-30_001.0, 1, 459_999.0),
+        ] {
+            let mut books = with_cash(left);
+            books.bonds.clear();
+            let deeds = books.rivals_month(&now, &Bars::default(), NOBODY, (true, false));
+            assert_eq!(
+                (deeds.borrowed, books.bonds.len()),
+                (bonds, bonds),
+                "{left}"
+            );
+            assert!(
+                (books.cash() - cash).abs() < 1.0,
+                "{left}: {}",
+                books.cash()
+            );
+        }
+    }
+
     #[test]
     fn a_company_without_cash_and_profit_goes_bankrupt() {
         let mut books = with_cash(-310_000.0);
