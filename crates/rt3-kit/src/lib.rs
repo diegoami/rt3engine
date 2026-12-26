@@ -48,6 +48,7 @@ pub mod catalogue;
 pub mod cellstate;
 pub mod cities;
 pub mod companies;
+pub mod corrections;
 pub mod dds;
 pub mod events;
 pub mod express;

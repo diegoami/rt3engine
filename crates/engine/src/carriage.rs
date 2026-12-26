@@ -157,6 +157,19 @@ pub struct Opening {
     pub names: BTreeMap<u16, String>,
 }
 
+/// How a map's freight is to open for a new game.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Wanted {
+    /// Draws the towns as the original does.
+    pub drawn: Option<OpeningDraws>,
+    /// With passengers, mail and troops.
+    pub express: bool,
+    /// Records the loads of its towns in the year before, for rivals that go by them.
+    pub town_loads: bool,
+    /// On the map as the original corrects it ([`rt3_kit::corrections`]).
+    pub corrected: bool,
+}
+
 impl Opening {
     /// Reads a map's freight from the installation at `home` and runs the three
     /// years before a new game with the seed. A few seconds on a large map.
@@ -171,23 +184,24 @@ impl Opening {
         seed: u64,
         express: bool,
     ) -> Result<Opening, WorldError> {
-        Self::read_with_town_loads(map, home, seed, None, express, false)
+        let wanted = Wanted {
+            express,
+            ..Wanted::default()
+        };
+        Self::read_wanted(map, home, seed, wanted)
     }
 
-    /// Also records the opening's previous-year town loads when rivals use them, and draws
-    /// the towns as the original with `drawn`.
-    pub fn read_with_town_loads(
+    /// [`Opening::read`] of a game that is wanted so.
+    pub fn read_wanted(
         map: &Path,
         home: &Path,
         seed: u64,
-        drawn: Option<OpeningDraws>,
-        express: bool,
-        town_loads: bool,
+        wanted: Wanted,
     ) -> Result<Opening, WorldError> {
-        let loaded = freight::load(map, home)?;
+        let loaded = freight::load_corrected(map, home, wanted.corrected)?;
         let engines = catalogue::locomotives(home)
             .map_err(|failure| WorldError::new(&home.join("Data/EngineTypes"), failure.detail()))?;
-        Opening::of(map, loaded, &engines, seed, drawn, express, town_loads)
+        Opening::of(map, loaded, &engines, seed, wanted)
     }
 
     /// [`Opening::read_as`] with the typed data of a catalogue that was read.
@@ -198,29 +212,23 @@ impl Opening {
         seed: u64,
         express: bool,
     ) -> Result<Opening, WorldError> {
-        Self::read_catalogue_with_town_loads(rules, map, catalogue, seed, None, express, false)
+        let wanted = Wanted {
+            express,
+            ..Wanted::default()
+        };
+        Self::read_wanted_with(rules, map, catalogue, seed, wanted)
     }
 
-    /// [`Opening::read_with_town_loads`] with a catalogue that was read.
-    pub fn read_catalogue_with_town_loads(
+    /// [`Opening::read_wanted`] with a catalogue that was read.
+    pub fn read_wanted_with(
         rules: Rules,
         map: &Path,
         catalogue: &Catalogue,
         seed: u64,
-        drawn: Option<OpeningDraws>,
-        express: bool,
-        town_loads: bool,
+        wanted: Wanted,
     ) -> Result<Opening, WorldError> {
-        let loaded = freight::load_with(rules, map, catalogue)?;
-        Opening::of(
-            map,
-            loaded,
-            &catalogue.locomotives,
-            seed,
-            drawn,
-            express,
-            town_loads,
-        )
+        let loaded = freight::load_corrected_with(rules, map, wanted.corrected, catalogue)?;
+        Opening::of(map, loaded, &catalogue.locomotives, seed, wanted)
     }
 
     /// The locomotives come by their files, whose names without the `.lco`
@@ -230,12 +238,10 @@ impl Opening {
         loaded: Loaded,
         engines: &Family<Locomotive>,
         seed: u64,
-        drawn: Option<OpeningDraws>,
-        express: bool,
-        town_loads: bool,
+        wanted: Wanted,
     ) -> Result<Opening, WorldError> {
         let freight = loaded
-            .open_for_builders(seed, drawn, express, town_loads)
+            .open_for_builders(seed, wanted.drawn, wanted.express, wanted.town_loads)
             .map_err(|error| WorldError::new(map, error))?;
         Ok(Self::with_loaded(loaded, engines, freight))
     }

@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use engine::freight::{load, OpeningDraws, Placed, OPENING_VERSION};
+use engine::freight::{load, load_corrected, OpeningDraws, Placed, OPENING_VERSION};
 use engine::session::Session;
 use rt3ctl::session_cmd::{new_map_session, new_map_session_opened, SessionStore};
 use serde_json::Value;
@@ -108,9 +108,11 @@ fn towns_open_with_the_buildings_of_the_originals() {
         ("Germany", "heldout/ht2.gms", 314, 1830, 1830),
         ("Mexico", "heldout/ht3.gms", 1620, 1589, 1589),
         ("Tex-Mex", "heldout/ht4.gms", 314, 894, 894),
-        // Those that part: a port, a map the program itself corrects, standing track.
+        // Corrected by the program itself (`named-maps-v1.md`). After those it draws stand
+        // four barracks more.
+        ("Chicago to New York", "heldout/ht1.gms", 1620, 1075, 1071),
+        // Those that part: a port, and standing track.
         ("British Isles", "new-games/n1/start.gms", 314, 513, 105),
-        ("Chicago to New York", "heldout/ht1.gms", 1620, 1075, 13),
         (
             "East Coast, USA",
             "seats/seat-east-start.gms",
@@ -122,7 +124,8 @@ fn towns_open_with_the_buildings_of_the_originals() {
         let read = |path: &Path| load(path, &home).expect("a map or save");
         let original = read(&runs.join(save)).map.buildings;
         let drawn = OpeningDraws::of(OPENING_VERSION, Some(number), 0);
-        let ours = read(&home.join(format!("maps/{map}.gmp"))).settled(0, drawn);
+        let ours = load_corrected(&home.join(format!("maps/{map}.gmp")), &home, true);
+        let ours = ours.expect("a map").settled(0, drawn);
         let same = |(ours, theirs): &(&Placed, &Placed)| {
             let near = |a: f64, b: f64| (a - b).abs() < 0.01;
             (ours.kind, ours.size, ours.town) == (theirs.kind, theirs.size, theirs.town)

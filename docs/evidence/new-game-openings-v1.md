@@ -8,7 +8,7 @@ Read in vanilla 1.05 (image base `0x00400000`), watched in the running program b
 **An opening is one number from 100 to 5,000**, and the number comes from how many draws a second generator has made since the program began, always from the same state. So there are at most 4,901 openings of a map by chance. Our scripted games reach the map after 7 or 8 such draws and have therefore only ever had two: **1620 and 314**. Older saves have five other numbers, most likely of games begun by hand.
 From the number alone the sizes of all towns follow exactly: 44 of 44 and 69 of 69.
 
-**And so do the buildings.** A copy of the rules gives eleven of fourteen start saves whole: every building in the same order, of the same kind and at the same place. Three of the eleven are of maps that were kept back until the rules were done. The other three part at a building that is named [below](#where-it-parts).
+**And so do the buildings.** A copy of the rules gives twelve of fourteen start saves whole: every building in the same order, of the same kind and at the same place. Three of the twelve are of maps that were kept back until the rules were done; a fourth that was kept back needed a correction of the map first. The other two part at a building that is named [below](#where-it-parts).
 
 ## The number
 
@@ -99,7 +99,7 @@ The rules were made from start saves of nine maps: *British Isles*, *Germantown*
 
 ### Where it parts
 
-- ***Chicago to New York*: the program corrects this map as it opens it** (`0x00443005`): it moves Louisville from 214.7 to 197.0, and with it 51 coarse cells change hands. With that put in by hand, and the cells taken from the save, all 1,071 buildings the rules draw agree; the original has four Barracks after them, whose origin was not looked into. This is a repair after the fact and no test. **The engine does not have the correction.** It is one of those of [#529](https://github.com/diegoami/rt3engine/issues/529), *corrections of named maps*, which waits for the owner; that of *France* there does not touch its buildings, for *France* agrees without it.
+- ***Chicago to New York*: the program corrects this map as it opens it** (`0x00443005`): it moves Louisville from 214.7 to 197.0, and with it 51 coarse cells change hands. With that put in by hand, and the cells taken from the save, all 1,071 buildings the rules draw agree; the original has four Barracks after them, whose origin was not looked into. This is a repair after the fact and no test. **The engine has the correction since `rules` 11** ([named-maps-v1.md](named-maps-v1.md)), and the 1,071 agree from the map's own file.
 - ***British Isles* from 314**: the original puts a port down where one quarter of its dry part would lie in the water by our rule. Waved through, all 513 agree. **Not explained.**
 - ***East Coast, USA***: the one map tried with track and stations on it. **Not explained.**
 

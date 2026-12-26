@@ -15,7 +15,7 @@ use rt3_kit::recipes::{BuildingClass, Industry, Rule};
 use rt3_kit::terrain::HeightGrid;
 use rt3_kit::trade::{ScenarioTrade, TRADE_SLOTS};
 use rt3_kit::typed::{BuildingType, CargoType, TypedError};
-use rt3_kit::{buildings, cellstate, cities, terrain, tiles, trade};
+use rt3_kit::{buildings, cellstate, cities, corrections, terrain, tiles, trade};
 
 use super::draws::OpeningDraws;
 use super::opening::{self, Body, Plot, Standing};
@@ -176,23 +176,46 @@ impl Loaded {
 /// Reads `map` and the typed data under the installation root `home`. A saved
 /// game of the original reads the same way.
 pub fn load(map: &Path, home: &Path) -> Result<Loaded, WorldError> {
+    load_corrected(map, home, false)
+}
+
+/// [`load`], and `corrected` as the original corrects the map for a new game
+/// ([`rt3_kit::corrections`]).
+pub fn load_corrected(map: &Path, home: &Path, corrected: bool) -> Result<Loaded, WorldError> {
     let data = home.join("Data");
     let dir = data.join("BuildingTypes");
     let cargoes = whole(catalogue::cargoes(home), &data.join("CargoTypes"))?;
     let industries = whole(catalogue::industries(home), &dir)?;
     let buildings = whole(catalogue::buildings(home), &dir)?;
-    read(Rules::V105, map, &cargoes, &industries, &buildings)
+    read(
+        Rules::V105,
+        map,
+        corrected,
+        &cargoes,
+        &industries,
+        &buildings,
+    )
 }
 
 /// [`load`] with the typed data of a catalogue that was read, for a run of these rules.
 pub fn load_with(rules: Rules, map: &Path, catalogue: &Catalogue) -> Result<Loaded, WorldError> {
+    load_corrected_with(rules, map, false, catalogue)
+}
+
+/// [`load_with`], and `corrected` as [`load_corrected`] has it.
+pub fn load_corrected_with(
+    rules: Rules,
+    map: &Path,
+    corrected: bool,
+    catalogue: &Catalogue,
+) -> Result<Loaded, WorldError> {
     let Catalogue {
         cargoes,
         industries,
         buildings,
         ..
     } = catalogue;
-    read(rules, map, cargoes, industries, buildings)
+    read(rules, map, corrected, cargoes, industries, buildings)
 }
 
 pub(crate) fn load_saved(
@@ -216,12 +239,17 @@ pub(crate) fn load_saved(
 fn read(
     rules: Rules,
     map: &Path,
+    corrected: bool,
     cargo_types: &Family<CargoType>,
     industries: &Family<Industry>,
     types: &Family<BuildingType>,
 ) -> Result<Loaded, WorldError> {
     check_cargo_count(cargo_types.len())?;
-    let bytes = fs::read(map).map_err(|e| WorldError::new(map, e))?;
+    let mut bytes = fs::read(map).map_err(|e| WorldError::new(map, e))?;
+    if corrected {
+        let name = map.file_stem().unwrap_or_default().to_string_lossy();
+        bytes = corrections::corrected(&name, &bytes).unwrap_or(bytes);
+    }
     let record = GmpMap::from_bytes_by(rules, map, &bytes).map_err(|why| {
         let why = why.detail();
         WorldError::new(map, format!("not a supported version-9701 map: {why}"))
@@ -770,8 +798,8 @@ mod tests {
                 .map(|n| (format!("C{n}.cty"), cargo(n)))
                 .collect();
             let map = Path::new("no such map.gmp");
-            let error =
-                read(Rules::V105, map, &cargoes, &Vec::new(), &Vec::new()).expect_err("no map");
+            let error = read(Rules::V105, map, false, &cargoes, &Vec::new(), &Vec::new())
+                .expect_err("no map");
             error.detail().to_owned()
         };
         assert!(refused(53).contains("53 cargoes, and a map has room for 52"));

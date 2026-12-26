@@ -43,7 +43,7 @@ pub use express::{keeps, Draw, Party, Waiting, KINDS};
 pub use ground::{Ground, Land, CELL_SIDE, DIRECTIONS};
 pub use grow::{growth, Grower, Hauled, Year};
 pub(crate) use load::load_saved;
-pub use load::{load, load_with, Loaded, Site};
+pub use load::{load, load_corrected, load_corrected_with, load_with, Loaded, Site};
 pub use outside::{Output, Outside};
 pub use settle::{settle, sizes, Class, Model, Settlement, Town, Trait};
 pub use state::Unhashed;
