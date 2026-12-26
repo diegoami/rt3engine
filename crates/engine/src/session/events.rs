@@ -257,8 +257,9 @@ impl Session {
     pub fn left_out_of(&self, event: &ScenarioEvent, answer: usize) -> Vec<LeftOut> {
         let list = answer.checked_sub(1).and_then(|at| event.effects.get(at));
         let effects = list.into_iter().flat_map(|list| &list.effects);
+        let beside: Vec<Action> = effects.clone().map(|effect| effect.action).collect();
         effects
-            .filter(|effect| !self.can_apply(effect.action, effect.name.as_deref()))
+            .filter(|effect| !self.can_apply(effect.action, effect.name.as_deref(), &beside))
             .map(|effect| LeftOut {
                 action: effect.action,
                 name: effect.name.clone(),
@@ -582,11 +583,14 @@ impl Session {
         };
     }
 
-    /// Whether this game has what an effect changes.
-    fn can_apply(&self, action: Action, name: Option<&[u8]>) -> bool {
+    /// Whether this game has what an effect changes. `beside` are the effects it comes with.
+    fn can_apply(&self, action: Action, name: Option<&[u8]>, beside: &[Action]) -> bool {
         let carriage = self.carriage.as_deref();
         if matches!(action, Action::Destroy(_)) {
             return self.destroys_by_the_original();
+        }
+        if let Action::Confiscate(what) = action {
+            return self.seizes(what, beside);
         }
         has(action)
             && match action {
@@ -620,12 +624,18 @@ impl Session {
         let before = self.economy_state();
         let mut stands = false;
         let mut sites = self.sites_of(&held).into_iter().cycle();
+        let all = held.changes.iter();
+        let all: Vec<(Subject, Action)> = all.map(|(one, _)| (one.subject, one.action)).collect();
+        // Track, stations and trains go over at once, at the first of them.
+        let mut seized: Vec<Subject> = Vec::new();
         for (change, place) in held.changes {
             if self.change_rival(&change) {
                 continue;
             }
             let name = change.name.as_deref();
-            if !self.can_apply(change.action, name) {
+            let beside = all.iter().filter(|one| one.0 == change.subject);
+            let beside: Vec<Action> = beside.map(|one| one.1).collect();
+            if !self.can_apply(change.action, name, &beside) {
                 let subject = change.subject;
                 let concerned = match change.action {
                     Action::Confiscate(_)
@@ -649,6 +659,11 @@ impl Session {
                 }
             } else if let Action::Destroy(what) = change.action {
                 self.destroy(what, change.subject);
+            } else if matches!(change.action, Action::Confiscate(_)) {
+                if !seized.contains(&change.subject) {
+                    seized.push(change.subject);
+                    self.confiscate(&beside, change.subject);
+                }
             }
             stands |= self.take_change(&change, place);
         }

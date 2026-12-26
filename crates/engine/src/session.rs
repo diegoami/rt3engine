@@ -49,6 +49,7 @@ use crate::track::{
 use crate::world::World;
 
 mod builders;
+mod confiscate;
 mod destroy;
 mod double;
 mod ending;
@@ -65,6 +66,7 @@ mod takedown;
 mod towns;
 mod ways;
 
+use confiscate::Aside;
 pub use double::{DoubleRefusal, Doubled, TRACK_LIMIT_VERSION};
 pub use events::{Asked, ChoiceRefusal, Said, Voice};
 pub use fleet::{CargoRefusal, TrainOperating, TrainStatus, TRAINS_VERSION, VEHICLE_SPACE};
@@ -429,6 +431,8 @@ pub struct Session {
     /// What everything stood at in the books when something was taken down last. `None`
     /// where nothing was.
     kept: Option<Box<takedown::Kept>>,
+    /// What its books have more, or less, than what it has: track, stations and trains.
+    aside: Aside,
     /// The other companies, in a game where they do business: a boot input and the state
     /// that follows. `None` where there is none, and in every game made before.
     rivals: Option<Box<rivals::Rivals>>,
@@ -1617,6 +1621,7 @@ impl Session {
             without_way: 0,
             without_works: 0,
             kept: None,
+            aside: Aside::default(),
             rivals: None,
             level: None,
             guest: None,
@@ -1700,6 +1705,7 @@ impl Session {
             without_way: 0,
             without_works: 0,
             kept: None,
+            aside: Aside::default(),
             rivals: None,
             level: None,
             guest: None,
@@ -3117,6 +3123,7 @@ impl Session {
                 .map(|engine| engine.price)
                 .sum(),
         };
+        self.aside.add_to(&mut assets);
         assets
     }
 
@@ -3295,6 +3302,7 @@ impl Session {
         self.placed = 0;
         self.network = Network::default();
         self.kept = None;
+        self.aside = Aside::default();
         self.live_site = self.site.clone();
         self.stations.clear();
         self.outcome = Outcome::Pending;
@@ -4552,6 +4560,7 @@ impl Session {
         }
         self.write_events(&mut out);
         self.write_money(&mut out);
+        self.aside.write(&mut out, "player");
         self.write_rivals(&mut out);
         if let Some(left) = self.track_left {
             writeln!(out, "track-left {left}").unwrap();
