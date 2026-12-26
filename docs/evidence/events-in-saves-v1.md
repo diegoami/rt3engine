@@ -63,7 +63,7 @@ these is said, and not explained away. **What these saves cannot show:** an effe
 
 ## What came of it
 
-The same day, by `tools/events-in-saves.py`: 61 saves of 1.05 and 1.06, [events-in-saves-105-v1.json](events-in-saves-105-v1.json): `g1`, `h1` and a year of `n1`, the seven starts of other maps, and nine saves of *British Isles* and *Eastern China*.
+The same day, by `tools/events-in-saves.py`: 61 saves of 1.05 and 1.06, [events-in-saves-105-v1.json](events-in-saves-105-v1.json): `g1`, `h1` and a year of `n1`, the seven starts of other maps, and eight saves of *British Isles* and *Eastern China*.
 
 **The reading holds.** Every table has the entries that the done events give, and no other; every count that was foretold is met to the last one. Of `g1` over ten years:
 
@@ -119,19 +119,19 @@ rules. A game from a save would fill them from the save, and **not** run the eve
 
 | Asked for by | Fact | In an imported game today |
 | ---: | --- | --- |
-| 21, 16, 3 | years since the start, the year, the month | there |
+| 21, 16, 3 | years since the start, the year, the month | there; the start year is the save's own |
 | 19, 3, 3 | towns joined, towns to a territory, how many joined | there for towns; territories are not there |
 | 14, 4 | loads hauled, of a cargo or in all, by territory for some | **begins at 0.** The save has them, by cargo, territory and year, in the company's record |
 | 11 | what industry earned, ever | **begins at 0.** In the books' line of ten years and before |
 | 10, 9, 3, 2, 1 | net worth, book value, cash, profit, revenue | there, from the books |
-| 5 | average speed | **begins at 0.** The counters behind it are in the company's record |
+| 5 | average speed | **begins at 0.** This year's counters are in the company's record, `+0x323` to `+0x343`, which `0x00425bc0` clears each year; which of them is which was not followed |
 | 4 | number of companies | there |
 | 1 | miles of track | there |
 | 1 | a number at random | drawn anew, as after every load in the original |
 
 25 of the 32 have effects for a time and 23 ask questions, so both come up in most games that are some years old.
 
-**So the work is** a reader in `rt3-kit` for the words and tables; a start of the rules from a state in the engine; the territories, the hauls, the industry's profit and the speeds in the import; and `boot.rules` in an imported game, whose absence means none, as now. No rule of the simulation changes and kept games
+**So the work is** ([#605](https://github.com/diegoami/rt3engine/issues/605)) a reader in `rt3-kit` for the words and tables; a start of the rules from a state in the engine; the territories, the hauls, the industry's profit and the speeds in the import; and `boot.rules` in an imported game, whose absence means none, as now. No rule of the simulation changes and kept games
 stay as they are.
 
 **What should be seen in the original first,** in three short runs:
