@@ -45,7 +45,7 @@ end
 break *0x405246
 commands
 silent
-printf "tried: %d, price %g\n", $eax, *(float*)($esp+0x4c+$ebp)
+printf "tried: %d, price %g\n", $eax, *(float*)((int)$esp+0x48+(int)$ebp)
 continue
 end
 # The ways a try fails (0x00402cb0).

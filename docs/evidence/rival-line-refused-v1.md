@@ -65,3 +65,25 @@ So the original is watched as it searches, by a debugger that stops at those pla
 - **The watch is good** if `w2` founds a company and its last lines say so, with a try that has all parts. If it does not found, nothing is concluded from `w1`.
 - **`w1` names the reason:** no town with worth; no pair at a right distance; or tries, and for each the part that failed. If all tries fail at one part, that part is the reason. If he founds a company, that is the first of thirteen, and is said.
 - Not looked at: any run of either program under a debugger.
+
+### What was seen
+
+The same day, in vanilla 1.05. **The watch is good:** in `w2` the search says yes, and the save of the next month has *Saginaw Western* with $347,858 and 120 pieces of track. It is run twice, once to ask whether there is a line and once by the new company to lay it; of five pairs three can be laid the first time, and three the second.
+
+**`w1`: seven pairs tried, none laid,** and the chairman is set back five years. Eight towns have worth, all in Wales and Ireland, as Track A had it.
+
+| Pair, in the order tried | Fails at |
+|---|---|
+| *Dublin* to *Belfast* | the way from the first stub to the bend |
+| *Dublin* to *Wexford* | the way from the first stub to the bend |
+| *Dublin* to *Dundalk* | the station at *Dublin*, after all the track was laid |
+| *Cardiff* to *Newton* | the station at *Cardiff*, after all the track was laid |
+| *Holyhead* to *Newton* | a stub |
+| *Holyhead* to *Pembroke* | a stub |
+| *Holyhead* to *Dundalk* | a stub |
+
+- **No single part is the reason**, so by the declaration none is named. Not rights at the station's place: the test before it (`0x00403dbf`) let both stations through. Not a want of pairs.
+- **What refuses within the part is not known:** a stub and a way are laid by `0x004a01a0`, a station's place is judged by `0x004197e0`. Track A's page finds dry land and free places for *Dublin* to *Dundalk* and to *Wexford*, so those two are the ones to go into.
+- **On *Germantown* pairs fail too**, all at a stub: *Rochester* to *Minneapolis* and *Detroit* to *Toledo*, both times. There enough others are left.
+- **How it was run.** `w1` was run three times. The first watch broke off at the first pair's price by a fault in the script; until then it had tried *Dublin* to *Wexford* alone, which failed at the same part. The second had no watch attached. The third is the table. Each loads the save again and draws anew. The watch gives a price for
+  each try that is not to be used: its place on the stack was wrong when `w2` ran.
