@@ -31,6 +31,7 @@ use serde_json::{json, Value};
 
 use crate::company_cmd::{catalogue_consist, load_consist_catalogue};
 use crate::profile::{Choice, Source};
+use crate::session_cmd::ImportedRules;
 use crate::sim_cmd::file_label;
 
 /// Declared ticks per simulated month, as in the M5–M7 runs.
@@ -433,18 +434,18 @@ impl StartFailure {
     }
 }
 
-/// Starts a 9701 save with its own calendar, freight, companies and cash, by a version of
-/// the trains' rules.
+/// Starts a 9701 save with its own calendar, freight, companies and cash, by the
+/// versions of the rules and the level that its boot names.
 pub(crate) fn import_session(
     source: &Source,
     path: &FsPath,
     save: &save::SaveGame,
     bytes: &[u8],
-    trains: u32,
-    level: Option<Level>,
+    rules: ImportedRules,
     months: u32,
     seed: u64,
 ) -> Result<Session, StartFailure> {
+    let ImportedRules { trains, level } = rules;
     let label = file_label(path);
     let fail = |detail: &str| StartFailure::Other(format!("{label}: {detail}"));
     if rt3_kit::map::GmpMap::peek_version(bytes) != Some(rt3_kit::formats::V9701)

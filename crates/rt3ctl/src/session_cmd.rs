@@ -567,7 +567,7 @@ where
             }
             "--level" if name == "init" => {
                 let text = value(&mut args, "--level")?;
-                level = Some(Level::named(&text).ok_or_else(|| {
+                level = Some(Level::named(text).ok_or_else(|| {
                     format!("{command}: --level needs easy, normal, hard or expert, got {text}")
                 })?);
             }
@@ -973,10 +973,10 @@ enum BootSource {
 
 /// The versions of the rules that a game begun from a save's state is played by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct ImportedRules {
-    trains: u32,
+pub(crate) struct ImportedRules {
+    pub trains: u32,
     /// The save's own level of difficulty.
-    level: Option<Level>,
+    pub level: Option<Level>,
 }
 
 impl ImportedRules {
@@ -2633,8 +2633,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
                     path,
                     &save,
                     &bytes,
-                    rules.trains,
-                    rules.level,
+                    *rules,
                     recorded.inputs.months,
                     recorded.inputs.seed,
                 )
@@ -3265,8 +3264,7 @@ pub fn new_imported_save_session(
         path,
         &save,
         &bytes,
-        rules.trains,
-        rules.level,
+        rules,
         months,
         seed,
     )
