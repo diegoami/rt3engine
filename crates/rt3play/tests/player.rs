@@ -80,9 +80,10 @@ fn scenarios_end_as_the_record_says() {
     };
     assert!(gold(canada.outcome), "{}", canada.outcome.describe());
     println!("{} {:?}", canada.outcome.describe(), canada.years.last());
-    // The plays on record are of `trains` 3. Since trains brake over three pieces of track (#567)
-    // it is won a month sooner, for November, with 9 second tracks for 6 and 7 works for 5.
-    assert_eq!(canada.outcome.describe(), "gold in October 1896");
+    // The plays on record are of `trains` 3 and of no level of difficulty. With `trains` 4 (#567)
+    // it was won in October 1896, with 9 second tracks and 7 works; on *Normal* (#577) it takes
+    // four years more.
+    assert_eq!(canada.outcome.describe(), "gold in August 1900");
     // The map asks once on the way, and is answered (#397).
     let answers = canada.orders().iter();
     let answers = answers.filter(|one| matches!(one.order, SessionOrder::AnswerChoice { .. }));
@@ -102,9 +103,9 @@ fn scenarios_end_as_the_record_says() {
     // It laid second tracks where its trains had waited (#427).
     let second = canada.orders().iter();
     let second = second.filter(|one| matches!(one.order, SessionOrder::DoubleTrack { .. }));
-    assert_eq!(second.count(), 9);
+    assert_eq!(second.count(), 16);
     // It has bought works by the time it wins.
-    assert_eq!(canada.session.industries_owned(), 7);
+    assert_eq!(canada.session.industries_owned(), 11);
     assert!(canada.session.industry_profit(false) > Some(0.0));
     // It borrowed for its lines and put its own money into the company (#403).
     let deals = |wanted: fn(&Deal) -> bool| {
@@ -133,8 +134,9 @@ fn scenarios_end_as_the_record_says() {
 
     // Its map limits how much track is laid (#427): no more, and none beside another.
     let central = play(&home, "Central Pacific", 7, &window).expect("a play");
-    // Silver in December 1875 with `trains` 3 (#567).
-    assert_eq!(central.outcome.describe(), "gold in April 1874");
+    // Silver in December 1875 with `trains` 3 (#567), and gold in April 1874 before it was
+    // on *Normal* (#577).
+    assert_eq!(central.outcome.describe(), "gold in April 1872");
     assert!(central.session.track_left().is_some());
     let second =
         |one: &engine::session::TimedOrder| matches!(one.order, SessionOrder::DoubleTrack { .. });

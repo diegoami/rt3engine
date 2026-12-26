@@ -267,6 +267,8 @@ pub struct Outside {
     pub reliability: i32,
     /// Added to what fuel costs.
     pub fuel: f64,
+    /// What the bill for fuel is multiplied by, by the level of difficulty.
+    pub kept: f64,
 }
 
 impl Outside {
@@ -282,6 +284,7 @@ impl Outside {
             oil: 1.0,
             reliability: 0,
             fuel: 0.0,
+            kept: 1.0,
         }
     }
 }
@@ -850,7 +853,7 @@ impl Haul {
         if price < 0.0 {
             price = 0.5;
         }
-        older * older * pieces * self.weight * price * 0.031
+        older * older * pieces * self.weight * price * 0.031 * puller.outside.kept
     }
 
     /// Its state in a line's words, for the session's digest.

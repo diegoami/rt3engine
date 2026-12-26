@@ -61,8 +61,8 @@ pub struct Factors {
     pub level: f64,
 }
 
-/// A human's company pays this on *Easy*, as the start cash and the prices of
-/// goods are *Easy*'s ([`crate::prices::START_CASH`]).
+/// What every company pays in a game without a level ([`crate::level`]): a person's
+/// factor on *Easy*.
 pub const EASY: f64 = 0.9;
 
 impl Default for Factors {

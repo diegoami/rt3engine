@@ -27,6 +27,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::SystemTime;
 
+use engine::level::Level;
 use engine::session::{Medal, Outcome, Session};
 use raster2d::{Frame, Rgb};
 use rt3_kit::profile::Profile;
@@ -71,7 +72,8 @@ impl Offer {
     }
 
     /// What the player is told of the scenario before a new game with costs. No
-    /// person has played most of them.
+    /// person has played most of them. The record is of games before there were levels
+    /// (#577), which paid more for a load than *Normal* does and less for track.
     fn words(&self, profile: Profile) -> String {
         if profile != Profile::Vanilla105 && self.map != SCENARIO {
             // The test player's games were of 1.05.
@@ -81,7 +83,7 @@ impl Offer {
             };
         }
         if let Some((medal, wins, runs)) = self.sample {
-            return format!("Best test: {} in {wins}/{runs} runs", medal.name());
+            return format!("Best test: {} in {wins}/{runs}, easier level", medal.name());
         }
         let Some(medal) = self.reached else {
             return match self.unjudged {
@@ -93,7 +95,7 @@ impl Offer {
             };
         };
         match self.unjudged {
-            "" => format!("Our test player won {} here", medal.name()),
+            "" => format!("A test won {} here on an easier level", medal.name()),
             GOLD => format!("No gold in this version; a test won {}", medal.name()),
             _ => format!("Only {} here; our test player won it", medal.name()),
         }
@@ -466,15 +468,16 @@ impl Shelf {
     /// Makes a new game of a map of the installation: with costs, or a
     /// sandbox, where building is free.
     pub fn create(&self, root: &Path, map: &str, costs: bool) -> Result<Pair, String> {
-        self.create_with_computer_players(root, map, costs, 0)
+        self.create_with(root, map, costs, 0, Level::default())
     }
 
-    fn create_with_computer_players(
+    fn create_with(
         &self,
         root: &Path,
         map: &str,
         costs: bool,
         computer_players: u8,
+        level: Level,
     ) -> Result<Pair, String> {
         fs::create_dir_all(&self.dir).map_err(|error| {
             format!(
@@ -486,18 +489,30 @@ impl Shelf {
         // The session's own initialization, which refuses to replace a file.
         // It says why it failed on the console only, and its exit code cannot
         // be compared, so the files it leaves tell.
+        let (map, seed) = (map.to_string(), SEED);
+        // *Go West!* has fares of its own, and a sandbox no costs: neither has a level.
+        let action = match costs && map != SCENARIO {
+            true => Action::InitMapOn {
+                level,
+                map: map.clone(),
+                months: LONG,
+                seed,
+                computer_players,
+            },
+            false => Action::InitMap {
+                months: if map == SCENARIO { MONTHS } else { LONG },
+                map: map.clone(),
+                seed,
+                costs,
+                computer_players,
+            },
+        };
         let command = SessionCommand {
             checkpoint: pair.checkpoint.clone(),
             log: pair.log.clone(),
             path: Some(root.to_path_buf()),
             json: false,
-            action: Action::InitMap {
-                map: map.to_string(),
-                months: if map == SCENARIO { MONTHS } else { LONG },
-                seed: SEED,
-                costs,
-                computer_players,
-            },
+            action,
         };
         if let Err(refusal) = run_as(command, run_of(self.profile)) {
             eprintln!("rt3play: {refusal}");
@@ -740,6 +755,8 @@ pub enum Target {
     New,
     /// Offer the next scenario for a new game.
     Another,
+    /// The next level of difficulty for a new game with costs.
+    Level,
     FewerComputerPlayers,
     MoreComputerPlayers,
     /// A new game where building is free.
@@ -804,6 +821,8 @@ pub struct Launcher {
     offer: usize,
     computer_players: u8,
     computer_player_limit: u8,
+    /// The level of difficulty of a new game with costs: *Normal* as the screen opens.
+    level: Level,
     /// The game Continue opens.
     chosen: Option<usize>,
     /// The first game of the list's page.
@@ -821,9 +840,11 @@ pub struct Launcher {
 const PAGE: usize = 5;
 /// The layout, in pixels of the 800 × 600 window: `[x, y, w, h]`. The
 /// column stands between the two windows of the original's menu.
-const FEWER_COMPUTER_PLAYERS: [i64; 4] = [222, 128, 64, 28];
-const COMPUTER_PLAYERS: [i64; 4] = [290, 128, 220, 28];
-const MORE_COMPUTER_PLAYERS: [i64; 4] = [514, 128, 64, 28];
+const LEVEL_ALONE: [i64; 4] = [222, 128, 356, 28];
+const LEVEL: [i64; 4] = [222, 128, 112, 28];
+const FEWER_COMPUTER_PLAYERS: [i64; 4] = [338, 128, 46, 28];
+const COMPUTER_PLAYERS: [i64; 4] = [388, 128, 140, 28];
+const MORE_COMPUTER_PLAYERS: [i64; 4] = [532, 128, 46, 28];
 const NEW: [i64; 4] = [222, 128, 288, 50];
 const ANOTHER: [i64; 4] = [514, 128, 64, 50];
 const SANDBOX: [i64; 4] = [222, 182, 356, 50];
@@ -913,6 +934,7 @@ impl Launcher {
             offer: 0,
             computer_players: 0,
             computer_player_limit: 0,
+            level: Level::default(),
             chosen: None,
             first: 0,
             failure: None,
@@ -986,10 +1008,16 @@ impl Launcher {
         }
     }
 
-    /// Leave room above New for the optional seat selector, below the logo.
+    /// Whether a new game of the offered scenario has a level of difficulty: all with goods
+    /// of their own do, where it costs money.
+    fn has_level(&self) -> bool {
+        OFFERS[self.offer].map != SCENARIO
+    }
+
+    /// Leave room above New for the level and the optional seats, below the logo.
     fn setup_offset(&self) -> i64 {
-        if self.computer_player_limit > 0 {
-            COMPUTER_PLAYERS[3] + 4
+        if self.has_level() {
+            LEVEL[3] + 4
         } else {
             0
         }
@@ -1053,6 +1081,14 @@ impl Launcher {
                 ready && self.chosen.is_some(),
             ),
         ];
+        if self.has_level() {
+            let rect = match self.computer_player_limit {
+                0 => LEVEL_ALONE,
+                _ => LEVEL,
+            };
+            let label = format!("Level: {}", self.level.name());
+            targets.push(placed(Target::Level, rect, &label, String::new(), ready));
+        }
         if self.computer_player_limit > 0 {
             targets.extend([
                 placed(
@@ -1153,6 +1189,10 @@ impl Launcher {
                 self.offer = (self.offer + 1) % OFFERS.len();
                 self.reset_computer_players();
             }
+            Target::Level => {
+                let next = (self.level.number() as usize + 1) % Level::ALL.len();
+                self.level = Level::ALL[next];
+            }
             Target::FewerComputerPlayers => self.computer_players -= 1,
             Target::MoreComputerPlayers => self.computer_players += 1,
             Target::Sandbox => self.opening = Some(Choice::New { costs: false }),
@@ -1198,11 +1238,12 @@ impl Launcher {
                 .shelf
                 .as_ref()
                 .ok_or("There is no folder for saved games.")?
-                .create_with_computer_players(
+                .create_with(
                     &root,
                     OFFERS[self.offer].map,
                     costs,
                     if costs { self.computer_players } else { 0 },
+                    self.level,
                 )?,
             Choice::Continue(index) => self
                 .games
@@ -1413,6 +1454,7 @@ impl Launcher {
         let face = match placed.target {
             Target::Newer
             | Target::Older
+            | Target::Level
             | Target::FewerComputerPlayers
             | Target::MoreComputerPlayers => Face::Body,
             _ => Face::Large,

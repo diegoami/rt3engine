@@ -97,7 +97,7 @@ and the stock, price, cargo, revenue and cash time series for both runs and the 
 
 ## A third time, with the shorter braking
 
-2026-12-26, for [#567](https://github.com/diegoami/rt3engine/issues/567): the same in a game with `trains` 4, whose trains brake over three pieces of track and not five, as the original's do ([one-way-timed-v1.md](one-way-timed-v1.md)). The report has these figures now.
+2026-12-26, for [#567](https://github.com/diegoami/rt3engine/issues/567): the same in a game with `trains` 4, whose trains brake over three pieces of track and not five, as the original's do ([one-way-timed-v1.md](one-way-timed-v1.md)).
 
 | Stage | Original run `b` | `trains` 3 | `trains` 4 |
 | --- | ---: | ---: | ---: |
@@ -108,7 +108,19 @@ and the stock, price, cargo, revenue and cash time series for both runs and the 
 | Fuel, by week | 0, 37.20, 65.10, 111.60, 37.20, 0, 31.00, 62.00 | 0, 27.90, 65.10, 120.90, 27.90, 0, 15.50, 54.25 | 0, 27.90, 65.10, 120.90, 27.90, 0, **31.00, 69.75** |
 | Fuel in all | $344.10 | $311.55 | $342.55 |
 
-**What is left:** the level, 1.37 for 1.13 ([#577](https://github.com/diegoami/rt3engine/issues/577)), for which alone the row of the pay is still a mismatch; and fuel by the week, 9.30 or 7.75 either way in four of the eight, by which piece falls in which week.
+**What is left:** the level, 1.37 for 1.13 ([#577](https://github.com/diegoami/rt3engine/issues/577)), [below](#on-normal); and fuel by the week, 9.30 or 7.75 either way in four of the eight, by which piece falls in which week.
+
+## On *Normal*
+
+2026-12-26, for [#577](https://github.com/diegoami/rt3engine/issues/577): a game begun from a save has the save's level ([difficulty-v1.md](difficulty-v1.md#in-the-engine)). With `trains` 4 the report has these
+figures now, and no sum in it is reckoned over to another level any more.
+
+| Stage | Original run `b` | At 1.37 | On *Normal* |
+| --- | ---: | ---: | ---: |
+| The load's value as it is taken on | $12,457.527 | $15,103.373 | **$12,457.526** |
+| Paid for the delivery | $12,211.141 | $14,804.656 | **$12,211.140** |
+
+**What is left** is the fuel by the week, as above: eight of the report's nine rows pass, and `train-costs` does not.
 
 ## Repeat
 
