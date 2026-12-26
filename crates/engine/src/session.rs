@@ -641,8 +641,11 @@ pub struct ScenarioRules {
 /// troops travel and count among the loads, 8 since the company owes, its shares have a
 /// price and the player has money, 9 since the company's speed, its miles of track and the
 /// territories it joins are counted, 10 since the rules look at what the player placed when
-/// time goes on, and no more at what was taken back by then (#576).
-pub const RULES_VERSION: u32 = 10;
+/// time goes on, and no more at what was taken back by then (#576), 11 since a map is
+/// corrected as the original corrects it ([`rt3_kit::corrections`], #604).
+pub const RULES_VERSION: u32 = 11;
+/// The first version whose maps are corrected.
+pub const CORRECTED_SINCE: u32 = 11;
 /// The first version that looks at what was placed as time goes on. The original does as
 /// the track pane is left, from when on no undo reaches it (`0x004a3db0`).
 const PLACED_SINCE: u32 = 10;
