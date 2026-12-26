@@ -4,6 +4,8 @@ Source `5cad4ef13edcb58f6088647b64dd8a664e08fac8`, Normal difficulty, frozen `sc
 
 Observed boot versions `bridges=1`, `costs=1`, `events=1`, `express=1`, `freight=1`, `industry=1`, `level=1`, `market=1`, `money=2`, `pull=1`, `rivals=7` where enabled, `rules=10`, `standing=1`, `territories=1`, `towns=2`, `trains=4`.
 
+**The difference from the historical campaign (201 gold, 48 silver, 22 bronze, 49 without) is not the level's alone:** trains are billed weekly and brake as the original's do, and other companies grow by other rules. What each of these does was not taken apart. These rules are out of date already: since then `rivals` is 9, `events` 3, and lakes and rivers are water (`bridges` 2). The next grid is played after new games open as the original's ([#616](https://github.com/diegoami/rt3engine/issues/616)) and trains need towers and sheds.
+
 The game team continues tuning rival growth in [#538](https://github.com/diegoami/rt3engine/issues/538). This grid measures the pinned rivals-7 release.
 
 Gold 167 (52.2%). Silver 38 (11.9%). Bronze 19 (5.9%). Loss 96 (30.0%). Pending 0 (0.0%). Unsupported 0 (0.0%). Error 0 (0.0%). Crash 0 (0.0%).
