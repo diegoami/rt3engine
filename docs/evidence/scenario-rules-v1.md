@@ -175,6 +175,9 @@ By the script, on *Normal*, with version 9 and 10; *joined* is what the window s
 | 15 | gold in June 1898 | yes | the same | yes |
 | 16 | gold in December 1896 | **no** | gold in September 1897 | yes |
 
+**Other maps.** Only *Eastern Canada* gives a medal at trigger 6 itself. On 20 more offered maps an event at that trigger sets a variable for a line that is there, which stays set, and a medal may ask for it
+(`cargo run -p rt3-kit --example scenario_events` lists them). So golds on record there can have counted a line that was taken back; which did was not looked into.
+
 The issue has seeds 9 and 15 too: it was of a version before the levels of difficulty and `trains` 4, and of another controller. Tests: `track_that_is_taken_back_at_once_wins_nothing`,
 `track_counts_for_the_day_it_was_laid`.
 
