@@ -1,0 +1,22 @@
+{
+ "schema": "price-hold/v1",
+ "program": "106",
+ "games": {
+  "h1": {
+   "saves": 10,
+   "within_24_months": 72,
+   "as_high_as_there": 0,
+   "above": [
+    {"month": 8, "cargo": 24, "from": 6, "to": 5, "above": 1856, "taken": "1850-07-01 00:00"},
+    {"month": 9, "cargo": 16, "from": 2, "to": 1, "above": 6144, "taken": "1850-07-11 18:00"},
+    {"month": 9, "cargo": 24, "from": 6, "to": 5, "above": 2240, "taken": "1850-07-01 00:00"},
+    {"month": 10, "cargo": 16, "from": 2, "to": 1, "above": 8496, "taken": "1850-07-11 18:00"},
+    {"month": 10, "cargo": 23, "from": 2, "to": 1, "above": 272, "taken": "1850-09-02 12:00"},
+    {"month": 10, "cargo": 24, "from": 5, "to": 6, "above": 3072, "taken": "1850-09-24 09:37"}
+   ],
+   "after_24_months": 0,
+   "after_and_above": 0,
+   "result": "holds"
+  }
+ }
+}

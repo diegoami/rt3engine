@@ -8,13 +8,28 @@ For [#532](https://github.com/diegoami/rt3engine/issues/532), rule **D** of [rul
 Read on 2026-12-25 from the first year of *Germantown* `g1` ([rivals-observed-v1.md](rivals-observed-v1.md)), and the start of *East Coast, USA*: the least number of cars, byte `+0x22` of an order, is **0 in every order of every rival's train**: 2 to 8 trains, months 4 to 12, and
 the 4 trains that *East Coast* starts with. The page's reading holds.
 
+## Rule A, tested by the station's own marks
+
+2026-12-26, by `tools/price-hold.py`, as declared [at the end of this page](#declared-after-k1-was-read-by-rival-trainspy-before-the-fields-below-were-looked-at-in-any-save) before the marks were looked at ([price-hold-105-v1.json](price-hold-105-v1.json), [price-hold-106-v1.json](price-hold-106-v1.json)). **The rule holds in both programs.**
+
+| Game | Station and cargo within the 24 months, over all saves | As high as there | Above | After the 24 months | Above |
+|---|---:|---:|---:|---:|---:|
+| 1.05, `g1`, first year | 111 | 9 | **0** | 0 | |
+| 1.05, `g2` | 78 | 4 | **0** | 0 | |
+| 1.05, `k1` | 715 | 197 | **0** | 80 | 57 |
+| 1.06, `h1` | 72 | 0 | **6** | 0 | |
+
+And the end of it: the cargo of index 17 at station 14 has the mark 24 November 1851, 18:00. Twenty-four months later is 24 November 1853, 18:00; the two prices are the same in every save from March 1852 to 2 November 1853 and $16,400 apart on 2 December.
+
+By the earlier tool, `k1` is **refuted** ([rival-trains-k1-105-v1.json](rival-trains-k1-105-v1.json)) for this one cargo, since that test forgot that the hold ends; `g2` holds ([rival-trains-g2-105-v1.json](rival-trains-g2-105-v1.json)).
+
 ## 1.06, played
 
 2026-12-25, `h1`: [rival-orders-106-v1.json](rival-orders-106-v1.json). Rivals founded by the 4th, 6th (two) and 8th save. **The order holds in every one of the seven saves with trains**, 2 to 8 of them: the least number of cars is 1 at the first stop and 0 at the second. In 1.05's games it is 0 at both.
 
 **What follows from it**, by `tools/rival-trains.py`: of 14 trains seen on their way to their second stop in 1.06, **none is without a load** ([rival-trains-106-v1.json](rival-trains-106-v1.json)). In 1.05's `g1` 2 of 16 are, both in the save of August 1850 ([rival-trains-105-v1.json](rival-trains-105-v1.json)): they left empty, as 1.05 lets them.
 
-### Rule A: held as declared, but not yet by a clean test
+### Rule A by the first tool: held as declared, but not by a clean test
 
 | | Ways a cargo was seen to go | Later saves tried | Dearer at the first than at the second, two saves running |
 |---|---:|---:|---|

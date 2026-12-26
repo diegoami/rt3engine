@@ -136,7 +136,7 @@ Track A declared, from the program, who is in use in new games of six maps and w
 | *Coast to Coast* | 0 | nobody, of 3 | | |
 | *France* | 0 | nobody, of 4 | | |
 
-**All five are as declared.** Every wait is of whole days from 45 to 270 and none is the map's. Who is not in use keeps the map's wait and cash. *Third Republic* is a campaign map and is not offered; it follows as a single scenario ([campaign-flag-v1.md](campaign-flag-v1.md)).
+**All five are as declared.** Every wait is of whole days from 45 to 270 and none is the map's. Who is not in use keeps the map's wait and cash. *Third Republic* is a campaign map and is not offered; it was begun as a single scenario ([campaign-flag-v1.md](campaign-flag-v1.md)), and [is as declared too](#third-republic-played).
 
 The project's reader refuses the saves of *Coast to Coast* and *Mississippi Valley* ([#526](https://github.com/diegoami/rt3engine/issues/526)). There the players were found by their layout, which gives the reader's own records on the three that it reads.
 
@@ -184,20 +184,70 @@ after 120 months: trains 51 to 140, the middle 110, the mean 104.2; companies 4 
 **The look for industry**, from the same ten saves: the mark of the last look (`+0xd29`) of each of the four is 1 November, 00:00, of the year just over, **40 of 40**. Rule E of 1.05 ([rival-industry-played-v1.md](rival-industry-played-v1.md)) has no exception there, as far as saves a year apart can show it. *Saginaw Western*
 alone has industry in its books: $320,000 from 1853, $500,000 from 1857, $770,000 from 1858, $1,060,000 from 1859.
 
+### The money of the first four years, by month
+
+2026-12-26, for [#538](https://github.com/diegoami/rt3engine/issues/538), by `tools/rival-money.py`: `g1`'s first year ([rival-money-g1-105-v1.json](rival-money-g1-105-v1.json)), `g2`, a second new game ([rival-money-g2-105-v1.json](rival-money-g2-105-v1.json)), and `k1`, January 1852 to January 1854 from `g1`'s save
+([rival-money-k1-105-v1.json](rival-money-k1-105-v1.json)). What is read was declared [below](#added-to-the-declaration-of-k1-and-g2-before-either-was-played). **Nothing that would have refuted the reading was seen.**
+
+**How a founder pays.** With $500,000 of bonds at 15 % in the month of the founding; one of the eight with two, the second at 16 %. Three of the four companies laid **the same first line in both games, at the same cost to the cent**, in other months:
+
+| Company | Founded by the save of month, `g1` / `g2` | Stations | Track | Cash then, `g1` / `g2` |
+|---|---|---:|---:|---|
+| 2, Saginaw | 4 / 6 | $280,000 | $771,934 | $347,857.67 / the same |
+| 3, Madison | 6 / 8 | $330,000 | $914,635 | $155,156.67 / $175,156.67: 20,000 shares at $50 and at $51 |
+| 4, Indianapolis | 8 / 9 | $280,000 | $876,193 | $263,598.67 / the same |
+| 5, Toledo & Lansing in `g1` | 9 | $360,000 | $1,148,538 | $401,253.67, two bonds |
+| 5, Rochester & Mason City in `g2` | 10 | $330,000 | $785,832 | $303,959.67 |
+
+**Bonds.** Exchanged for cheaper ones, as much owed as before: three of `g1`'s four companies in the first year, all four of `g2`'s, one in `k1`. The books have $20,000 of *Misc. costs* for $500,000. In 24 months of `k1` none was issued and none repaid. Company 5 is below zero for all of it, down to −$164,348, buys no train and does not borrow.
+
+**Looks for a line: twelve, and none laid.** Each came at the first turn past its mark, and no turn past a mark was without one.
+
+| Game | Company | Turn | Cash in the save before | Owed |
+|---|---|---|---:|---:|
+| `g1` | 2 | January 1851 | **$484,492** | $500,000 |
+| `g1` | 3 | January 1851 | $232,497 | $500,000 |
+| `g2` | 2 | January 1851 | **$476,201** | $500,000 |
+| `k1` | 2 | May 1852, June 1853 | $390,588, $373,526 | $500,000 |
+| `k1` | 3 | June 1852, February, September 1853 | $286,440, $293,200, $341,252 | $500,000 |
+| `k1` | 4 | August 1852, September 1853 | $141,943, $85,824 | $500,000 |
+| `k1` | 5 | July 1852, October 1853 | −$67,763, −$124,970 | $500,000 |
+
+Ten had less than the $400,000 that a line is said to need, which fits and does not prove it. **Two had more and laid none**, both the Saginaw company in its first winter: there something else refused, which these saves do not name.
+
+**What they earn.** Revenue from January to the save of December, against all costs with interest:
+
+| Company | 1852: revenue | left | 1853: revenue | left |
+|---|---:|---:|---:|---:|
+| 2 | $86,120 | −$54,528 | $99,212 | −$20,462 |
+| 3 | $240,809 | $97,578 | $152,914 | −$457 |
+| 4 | $142,531 | −$2,011 | $35,158 | −$111,933 |
+| 5 | $119,969 | −$47,654 | $63,533 | −$110,215 |
+
+The $20,000 for exchanging a bond are in it: company 2 in 1852, company 3 in 1853. So three of four lose money in 1852 and two heavily in 1853, and none comes near a second line. In November 1853 company 3 pays $290,000 of its $325,068 for an industry: the one purchase in `k1`. All four looked for one on 1 November of both years.
+
+**How it was played.** `k1` is two pieces: the run stopped at New Year 1853, where a question opened over the year's ledger and the tool did not know it, and went on from its save of 1 December 1852 with the tool mended. So it was loaded once more than declared, and a loaded save draws anew. Two starts before it had no picture, for want of a display, and made no save.
+
+### *Third Republic*, played
+
+2026-12-26, first try, for [#551](https://github.com/diegoami/rt3engine/issues/551): begun as a single scenario from a staged copy with byte `0x28` cleared, 1.05, *Normal*, saved at 1 January 1871, 00:00, after a company was begun. The save names *Third Republic* as its map. **As declared:** players 2, 3 and 4 are in use with $200,000 each, where the map's records have $100,000; their waits are
+159, 89 and 87 days, on the map 219, 112 and 193. So six maps of six. No company of another is there at the start or a month later, and in that month each of the three has $500 more: interest. The digest of the save is `3c851d955e7a1d2e8400e849220ae04fc787bf083f1d553d0a45c560349393e2`. That the game began here and hung on another machine at *Loading Color Map...* is not explained.
+
 ### Not played yet
 
-2026-12-25. `k1`, `g2`, `g3` and the start of *Third Republic* are declared below and **have not been played**. A tool for them, `tools/oracle/play_on.py`, was made from the scripts that played `g1` and `h1` ([rival-orders-v1.md](rival-orders-v1.md)); **in this form it has not run a game yet.** The staged copy's `Saved Games` has to be empty.
+`g3`, a third first year of *Germantown*:
+
+```sh
+python3 tools/oracle/play_on.py vanilla-105 g3 --map "$RT3_HOME/maps/Germantown.gmp" --from 0 --to 12
+```
+
+The other commands that were declared:
 
 ```sh
 python3 tools/oracle/play_on.py vanilla-105 k1 --save G1/month-24.gms --from 24 --to 48
-python3 tools/oracle/play_on.py vanilla-105 g2 --map "$RT3_HOME/maps/Germantown.gmp" --from 0 --to 12       # and g3
-python3 tools/oracle/play_on.py vanilla-105 third --map "$RT3_HOME/maps/Third Republic.gmp" --from 0 --to 1   # its start.gms alone is asked for
-python3 tools/rivals-count.py GAMES/g1 GAMES/g2 GAMES/g3        # each a folder of start.gms and month-1.gms to month-12.gms
-python3 tools/rivals-count.py --years GAMES/g1 --check docs/evidence/rivals-germantown-years-105-v1.json
-python3 tools/rival-trains.py 105 GAMES/k1                      # the test of rule A in 1.05
+python3 tools/oracle/play_on.py vanilla-105 g2 --map "$RT3_HOME/maps/Germantown.gmp" --from 0 --to 12
+python3 tools/oracle/play_on.py vanilla-105 third --map "$RT3_HOME/maps/Third Republic.gmp" --from 0 --to 1
 ```
-
-*Third Republic* is saved here after a company was begun, the five maps of the table before. Its chairmen are seated before either.
 
 ### Declared before the second pass, `k1`
 

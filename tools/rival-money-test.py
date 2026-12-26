@@ -70,6 +70,7 @@ class Reading(unittest.TestCase):
         one = found["companies"][2]
         self.assertEqual((one["trains"], one["stations"]), ([{"bought": 1850, "revenue": 90.0, "upkeep": -3.0, "fuel": -4.0}] * 2, 2))
         self.assertEqual(one["buildings"], {"Tower": 1})
+        self.assertEqual((one["towns"]["9"]["year"][0], one["towns"]["9"]["worth"][0]), (5.0, 6.0))
         self.assertEqual({number: town["size"] for number, town in one["towns"].items()}, {"9": 60.0}, "by the town's number, which has a gap before it")
 
 
@@ -93,6 +94,7 @@ class Changing(unittest.TestCase):
         self.assertEqual([one["what"] for one in self.named({}, later)], ["looked for a line: none"])
         self.assertEqual([one["what"] for one in self.named({}, {**later, "track": 20.0}, track=5)], ["looked for a line: laid"])
         self.assertEqual([one["what"] for one in self.named({}, {**later, "track": 20.0}, track=0)], ["looked for a line: none"], "dearer track without a piece more")
+        self.assertEqual([one["what"] for one in self.named({}, later, track=5)], ["looked for a line: none"], "pieces that another laid")
         self.assertEqual(self.named({}, {}), [])
 
     def test_shares_and_trains(self):
