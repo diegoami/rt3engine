@@ -225,7 +225,8 @@ seats players 2 and 3 with $100,000 each and waits of 259 and 66 days. *East Coa
 players 2 and 3 with $300,000 each and waits of 45 and 142 days. *Coast to Coast* and *France*
 seat only the person. Those five rows hold against the declaration.
 
-**Third Republic is not verified in the original.** Its installed map seats three mandatory
+***Third Republic* is as declared too** ([rivals-observed-v1.md](rivals-observed-v1.md#third-republic-played)), played on
+2026-12-26 after a first try had failed. That first try: its installed map seats three mandatory
 computer players with $200,000 each. Both archived alternate starts identify *Alternate USA*
 in their saved metadata. A new locked vanilla 1.05 capture opened the staged *Third Republic*
 map with only its campaign flag cleared. Wine 9 under 32-bit emulation reached

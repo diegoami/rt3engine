@@ -262,6 +262,8 @@ them as `community` 2, **D** as `community` 3, and **F** as `community` 4 (2026-
   $1,500 stays for all of them, as for any cargo, any freight and any express. So a player who names one
   cargo can lose money by it, and who adds a second does not. This was put to the owner and goes by the
   orchestrator's recommendation until they say otherwise.
+- **A is as the originals played it** (corroborated, [rival-orders-v1.md](rival-orders-v1.md#rule-a-tested-by-the-stations-own-marks)): no price
+  above within the 24 months in 1.05, some in 1.06.
 - **F and B are as the originals played them** (corroborated, `named-car-v1.md`): the same train goes back
   empty in 1.05, and in 1.06 takes clothing that is worth $4,064 less at Bath. The car's value of -$6,073.34 is a
   test here (`a_car_that_loses_is_worth_what_the_patched_programs_save_says`).
