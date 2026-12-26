@@ -9,8 +9,8 @@ profile reads*; `rt3_kit::formats` holds it.
 from both executables** and **checked on files the original wrote**: two starts and a played save of
 9901, a map of 9901 beside its 9701 twin, and one save of 9801
 ([original-railway-files-v1.md](original-railway-files-v1.md)). **No original game was run for this page.**
-A map of 9901 is played, by a run of 1.06, if it has nothing in it that 1.05 has no meaning for. No game starts from
-a 9801 or 9901 save.
+A map of 9901 is played, by a run of 1.06, if it has nothing in it that 1.05 has no meaning for. Since 2026-12-26 a session
+[begins from the state](#a-session-from-the-state) of a 9801 save in a run of 1.05, and of a 9901 one in a run of 1.06.
 
 ```sh
 cargo test -p rt3-kit --test formats        # the private saves, where they are
@@ -108,8 +108,9 @@ train is a `ClassA1L` with its tender, and nothing had to be changed for it. It 
 
 - **`save inspect` and `save diff`** list saves of 9701, 9801 and 9901, a railway included. Two of different
   versions are not compared.
-- **No world is made of a 9801 or 9901 save.** `save::from_bytes` takes 9701 alone, as before,
-  and with it `sim`, `session`, `boot` and `observe`.
+- **No trip is made of a 9801 or 9901 save.** `save::from_bytes` takes 9701 alone, as before,
+  and with it `sim`, `boot`, `observe` and `session init --save` without `--import-state`. With it a session
+  [begins from the state](#a-session-from-the-state).
 - **A 9901 map is played by a run of 1.06**, and refused by one of 1.05, as the original does. `map markers`, `map
   buildings`, `map terrain` and `map list` list it for anybody.
 - **Not if it has something new.** `formats::new_in_1_06` looks for what
@@ -118,7 +119,7 @@ train is a `ClassA1L` with its tender, and nothing had to be changed for it. It 
   condition, an effect or a kind 1.05 has not, or one that takes track away; a recipe before or after an upgrade. **No file with any of these is at
   hand, so none is played.**
 - **What a 9901 file means is told on the same terms.** The readers of trade, money, rivals, shares, standing railways,
-  passengers, locomotives, territories, trees and events each ask first. Of 9801 they tell nothing.
+  passengers, locomotives, territories, trees and events each ask first. A 9801 one they read as 9701.
 - **A damaged file:** of another version, or without the name of its map where that belongs, it is
   hardly a save and gets the message it always got, which the 1.05 baseline has frozen: *not a
   supported version-9701 save with all proven sections*. Where the name is there, the same
@@ -161,10 +162,37 @@ catalogue as well. A command that names its profile refuses such a save ([#457](
 | --- | --- |
 | Audit of version assumptions | met |
 | 9701, 9801 and 9901 apart, for maps and saves | met, but for a 9801 **map**, of which there is none |
-| A supported map and a populated save per profile | met for maps, 9701 on all three roots and 9901 on 1.06's; saves of 9901 are **listed, not loaded** |
+| A supported map and a populated save per profile | met for maps, 9701 on all three roots and 9901 on 1.06's; and for saves: 9701 and 9801 on 1.05's, 9901 on 1.06's |
 | Missing locomotive, invalid cargo number, malformed, truncated, wrong profile | met on the saves at hand, as library checks, and as refused loads where a profile is named (#457) |
 | A directional table, no silent downgrade, no writing back | met |
 
-**Open:** a session from a 9801 or 9901 save. The fields are proven for one railway each, of one line and one train. To
-load one, `session_cmd.rs`, `boot_cmd.rs`, `sim_cmd.rs` and `observe_cmd.rs` would ask `formats::reading` with the run's rules. And
-a file with something new in it, from an edited map of 1.06, to play those.
+**Open:** a 9701 or 9801 **save** in a run of 1.06, which 1.06's code opens and nobody has seen it do; and a file with something new in it, from an edited map of 1.06, to play those.
+
+## A session from the state
+
+2026-12-26. `rt3ctl sim session init --save <file> --import-state` ([save-state-import-v1.md](save-state-import-v1.md)) takes a 9801 save in a run of 1.05, and in a run of a community profile a 9901 one that
+has nothing new in it. **Claim level: compared with the save's own bytes at the start; what comes after was not set beside an original.**
+
+The guards were opened first, in a private copy, to see what stops these files. Nothing in their layout did. What was in the way:
+
+| What | Now |
+| --- | --- |
+| `save::from_bytes`, `formats::reading`, `formats::meaning` and the map reader inside the saved goods took 9701 alone, by the rules of 1.05 | `save::state_from_bytes` asks `formats::reading` with the run's rules |
+| **A save without any other company was refused**, of any version: *the saved rival companies do not read*. *Eastern China* has none | it has none, and the game goes on without |
+| 1.06's own rules were not applied to a game from a save, and its checkpoint could not say so | a run of a community profile plays it by `community` 5, as a map |
+
+**At the first tick, against the file** (`crates/rt3ctl/tests/state_of_saves.rs`): for the 9801 railway of *Eastern China*, both 9901 starts and the 9901 railway of *British Isles*:
+
+- the price, demand and stock of **every cargo in every cell is equal**, with no tolerance;
+- the number of buildings, the date, the level of difficulty; thirteen lines of the company's books for three years, to the cent; its shares;
+- the pieces of track (99, 0, 0 and 33), the trains, and the companies that are no more.
+
+The Class A1 of the 9801 save, for whose sake 1.05 writes that number, has its way, burns fuel and is kept. All five saves at hand (these and one more start) play a year and resume to the same state. One kept game
+of either kind is in `tools/fixtures/session-state-9801` and `-9901`, without the save.
+
+**Refused, with a sentence that says what to do:** a 9901 save in a run of 1.05, as the original does; a 9701 or 9801 one in a run of 1.06; one with something that only 1.06 knows; one that names what the
+installation has not; a damaged one, with the section that does not read.
+
+**Which rules it is played by** its checkpoint now names, all of them: `trains`, `towns`, `money`, `rivals`, `level`, `community`, and the eight that have had one version so far. A game that names none is of the first imports
+([#566](https://github.com/diegoami/rt3engine/pull/566)): trains 2, towns 2, money 2, rivals 6, the others 1, no level. It gives the state of the program of that time. Whoever makes a second version of one of the
+eight is stopped by the compiler until the imported games are told apart.
