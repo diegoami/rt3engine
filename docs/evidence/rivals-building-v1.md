@@ -332,10 +332,21 @@ closed 0.9%. Substituting historical cash flows helped isolate the size of the f
 to account for original first-line affordability and pre-extension cash with rules that use each game's own routes and
 operating results. [Baseline and account comparison](https://github.com/diegoami/rt3engine/issues/538#issuecomment-8078580583)
 
+Drew retired $500,000 of principal during 1851 in the original. The voluntary repayment gate for that bond was cash
+above $515,000. In six engine runs that opened at the original towns and kept only their first line through 1851,
+Drew's peak cash at that gate was $357,388–$435,075. Charging the $510,000 retirement early in 32 controlled replays
+with the original's pre-extension rail cash flow reduced the year-ten mean from 40.7 to 34.7 trains. That closed 22%
+of the remaining gap in those replays, and every run still extended before month 108. The original saves bound the
+retirement to the year without showing the cash or date at that turn.
+
 In the seed-7 *Ireland* clothing playthrough, rivals 5 opened Ballina–Castlebar where rivals 4 opened Belfast–Ballymena.
 Keeping the Firefly on Londonderry–Coleraine for twelve years led to the board dismissing the player in December 1871.
 Replacing it with the Fairlie after five years preserved the original test's requirement of at least 50 loads of Clothing
 and a bronze medal in December 1890, including a save and reopen during play.
+
+The seed-7 scripted player still won *Britain* by acquiring both rivals, in August 1841 instead of June. It earned gold
+in *East Coast, USA* in October 1837 instead of February 1838, with industry profit above $1 million and more than ten
+industries owned. The *Central Pacific* gold and *War Effort* loss kept their previous dates.
 
 ## In the real program
 
