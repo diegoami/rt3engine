@@ -54,6 +54,7 @@ Use `--cars 1..8`, `--trains N` or `--locomotive NAME` to vary scripted planning
 The opt-in `freight` controller uses the objective policy and also sends supplies
 to reachable existing factories that make the cargo required by a medal. It
 uses the displayed industry recipes, station cargo lists and validated orders.
+Both opt-in policies forecast cargo earnings at the game's current difficulty.
 The train setting limits routine expansion. The controller can add dedicated
 services while working on an objective.
 There is no track price override. Go West! uses a separate single-train model
