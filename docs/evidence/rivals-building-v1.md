@@ -394,6 +394,17 @@ and could then not pay $180,000 for the locomotive on sale in 1893. The script n
 
 **Not as in the original:** bridges over a gorge, for which the engine's track lies on the ground; a line bends around nothing that stands in its way, and is given up; a stub at the old railway of a later line is not laid.
 
+### What is left in *Germantown* after `rivals` 8
+
+#### Declared before the engine's games were taken apart
+
+2026-12-26. With `rivals` 8 the others have 41.3 trains after 120 months, the original 13. Known of the original: four companies, one line each until the ninth year and five lines after it, 8 trains until the fifth year (g1); what each earned in 1851, 1852 and 1853 (g1, k1); twelve looks for a line, ten of them with too little money. **Not looked at in the engine:** lines, trains a line, and what a company earns, of 32 games with `rivals` 8, seeds 100 to 131, each January.
+
+- **How it is parted.** Trains are companies times lines a company times trains a line. A line is a station after the first. For January 1853, 1855, 1857 and 1860 the logarithm of engine over original is shared out among the three. The largest share is the largest difference.
+- **What feeds it.** For companies that still have their first line alone: the year's revenue, its costs, interest and what is left, in 1851, 1852 and 1853, beside the original's four. And their cash each January.
+- **Guessed:** (a) lines have more than half of the share in 1855 and in 1860. (b) The engine's first lines bring more than the original's $147,000 a company in 1852 and $88,000 in 1853, by over 25 % in the two years together. (c) In 1851 they do not, to 25 %, since on one railway the two agreed.
+- **The first cause to take up** is what separates the two in the earliest January in which cash differs by more than $100,000 a company, not the largest number after ten years, which is its interest.
+
 ### The next line (`0x004019e0`, `0x00406050`)
 
 | What | Where |
