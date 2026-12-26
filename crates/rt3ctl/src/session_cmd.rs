@@ -976,6 +976,7 @@ enum BootSource {
 pub(crate) struct ImportedRules {
     pub trains: u32,
     pub events: u32,
+    pub rivals: u32,
     /// The save's own level of difficulty.
     pub level: Option<Level>,
 }
@@ -987,6 +988,7 @@ impl ImportedRules {
         Ok(ImportedRules {
             trains: engine::session::TRAINS_VERSION,
             events: engine::effects::EVENTS_VERSION,
+            rivals: engine::rivals::RIVALS_VERSION,
             level: Some(level.ok_or("the saved level of difficulty does not read")?),
         })
     }
@@ -995,6 +997,7 @@ impl ImportedRules {
     const UNNAMED: ImportedRules = ImportedRules {
         trains: 2,
         events: 1,
+        rivals: engine::rivals::INDUSTRY_VERSION,
         level: None,
     };
 }
@@ -1108,6 +1111,7 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8], state_sha256
                 value["boot"]["save_state"] = json!(1);
                 value["boot"]["trains"] = json!(rules.trains);
                 value["boot"]["events"] = json!(rules.events);
+                value["boot"]["rivals"] = json!(rules.rivals);
                 if let Some(level) = rules.level {
                     value["boot"][LEVEL] = json!(level.number());
                 }
@@ -1428,7 +1432,6 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 "pull",
                 "standing",
                 "track_limit",
-                "rivals",
                 COMPUTER_PLAYERS,
                 "towns",
                 "community",
@@ -1437,7 +1440,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
             let trip = !boot.contains_key("save_state");
             if map_only.iter().any(|field| boot.contains_key(*field))
                 || trip
-                    && ["trains", "events", LEVEL]
+                    && ["trains", "events", "rivals", LEVEL]
                         .iter()
                         .any(|one| boot.contains_key(*one))
             {
@@ -1469,9 +1472,11 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
             }
             let trains = versioned("trains", u64::from(engine::session::TRAINS_VERSION))?;
             let events = versioned("events", u64::from(engine::effects::EVENTS_VERSION))?;
+            let rivals = versioned("rivals", u64::from(engine::rivals::RIVALS_VERSION))?;
             let imported = import_state.then(|| ImportedRules {
                 trains: trains.unwrap_or(ImportedRules::UNNAMED.trains),
                 events: events.unwrap_or(ImportedRules::UNNAMED.events),
+                rivals: rivals.unwrap_or(ImportedRules::UNNAMED.rivals),
                 level,
             });
             BootSource::Save {

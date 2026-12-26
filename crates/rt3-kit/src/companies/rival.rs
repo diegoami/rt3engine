@@ -385,6 +385,25 @@ mod tests {
         assert_eq!(deeds, Deeds::default());
     }
 
+    /// An exchange pays the old bond first, and the rate of the new one is asked without it
+    /// (`0x00401f2c`, then `0x00401f4c`).
+    #[test]
+    fn a_new_bonds_rate_is_asked_when_the_old_one_is_gone() {
+        let now = market(1881, 3);
+        let mut books = with_cash(30_000.0);
+        books.set_balance(Line::Track, 800_000.0);
+        books.issue_bond(&now, BOND, BOND_YEARS);
+        books.bonds[0].rate = 0.3;
+        let before = books.bond_rate(&now, BOND);
+        let mut repaid = books.clone();
+        repaid.repay_bond(0, true);
+        let after = repaid.bond_rate(&now, BOND);
+        assert!(after < before, "{after} {before}");
+        let deeds = books.rivals_month(&now, &Bars::default(), NOBODY, (false, false));
+        assert_eq!((deeds.repaid, deeds.borrowed), (1, 1));
+        assert_eq!(books.bonds[0].rate, after);
+    }
+
     #[test]
     fn it_repays_bonds_and_then_buys_back_shares() {
         let now = market(1881, 3);
@@ -417,6 +436,37 @@ mod tests {
         };
         let none = with_cash(5e6).rivals_month(&now, &Bars::default(), held, (false, true));
         assert_eq!(none.bought_back, 0);
+    }
+
+    /// The four companies founded in a game of the original, *Germantown*: what their first
+    /// line and two trains left them of what the shares brought, the bonds they took in that
+    /// month and the cash they had then, from saves.
+    #[test]
+    fn a_founder_borrows_until_the_account_is_nearly_even() {
+        let now = market(1850, 4);
+        for (left, bonds, cash) in [
+            (-142_142.0, 1, 347_858.0),
+            (-334_843.0, 1, 155_157.0),
+            (-226_401.0, 1, 263_599.0),
+            (-578_746.0, 2, 401_254.0),
+            // $30,000 are nearly even, and a dollar more is not.
+            (-30_000.0, 0, -30_000.0),
+            (-30_001.0, 1, 459_999.0),
+        ] {
+            let mut books = with_cash(left);
+            books.bonds.clear();
+            let deeds = books.rivals_month(&now, &Bars::default(), NOBODY, (true, false));
+            assert_eq!(
+                (deeds.borrowed, books.bonds.len()),
+                (bonds, bonds),
+                "{left}"
+            );
+            assert!(
+                (books.cash() - cash).abs() < 1.0,
+                "{left}: {}",
+                books.cash()
+            );
+        }
     }
 
     #[test]

@@ -120,6 +120,7 @@ fn a_save_state_kept_without_trains_goes_on_as_it_was() {
     let boot = kept["boot"].as_object_mut().unwrap();
     assert!(boot.remove("trains").is_some());
     assert!(boot.remove("events").is_some());
+    assert!(boot.remove("rivals").is_some());
     assert!(boot.remove("level").is_some());
     let first = "a9a7d9258bed781368e15c30adb645d772cfaed0f71ad37b673d524c11328df9";
     kept["state_sha256"] = json!(first);
@@ -134,6 +135,49 @@ fn a_save_state_kept_without_trains_goes_on_as_it_was() {
     let kept: Value = serde_json::from_slice(&fs::read(&pair.checkpoint).unwrap()).unwrap();
     assert_eq!(kept["boot"]["trains"], 2);
     assert_eq!(kept["boot"]["events"], 1);
+    assert_eq!(kept["boot"]["rivals"], engine::rivals::INDUSTRY_VERSION);
+}
+
+/// The same for one kept before its checkpoint named the rules of the others (#538): a
+/// chairman founds a company by the older ones. The digests are of the program of that time.
+#[test]
+fn a_save_state_kept_without_rivals_goes_on_as_it_was() {
+    let (Some(home), Some(save)) = (env_path("RT3_HOME"), env_path("RT3_CONTROL_SAVE_105")) else {
+        eprintln!("RT3_HOME or RT3_CONTROL_SAVE_105 unset; skipping the older state start");
+        return;
+    };
+    let temp = Temp::new("older-rivals-state");
+    let pair = Pair::in_dir(&temp.path, Some(&home));
+    let save = save.to_str().expect("UTF-8 path");
+    let start = pair.ok(
+        "init",
+        &["--save", save, "--import-state", "--months", "24"],
+    );
+    let mut kept: Value = serde_json::from_slice(&fs::read(&pair.checkpoint).unwrap()).unwrap();
+    let boot = kept["boot"].as_object_mut().unwrap();
+    assert_eq!(
+        boot.remove("rivals"),
+        Some(json!(engine::rivals::RIVALS_VERSION))
+    );
+    assert!(boot.remove("events").is_some());
+    assert!(boot.remove("level").is_some());
+    boot.insert("trains".to_string(), json!(3));
+    let first = "3cd4f923c8fe5c1cde4516ec1cacc3bc772e62c07651af092df9b7191a300d9c";
+    assert_ne!(start["state_sha256"], first);
+    kept["state_sha256"] = json!(first);
+    let text = serde_json::to_string_pretty(&kept).unwrap() + "\n";
+    fs::write(&pair.checkpoint, text).unwrap();
+    assert_eq!(pair.resume()["state_sha256"], first);
+    let later = pair.ok("step", &["--ticks", "400"]);
+    let founded = &later["rivals"][2];
+    assert_eq!(founded["company"], "Northampton & Birmingham Railway");
+    assert_eq!(
+        later["state_sha256"],
+        "55b73a933a285143ea520fd33f9b5bb36ae5515e360975adbffb171c2a1cd7b1"
+    );
+    let kept: Value = serde_json::from_slice(&fs::read(&pair.checkpoint).unwrap()).unwrap();
+    assert_eq!(kept["boot"]["rivals"], engine::rivals::INDUSTRY_VERSION);
+    assert_eq!(pair.resume(), later);
 }
 
 /// A game begun from a populated save's state with the third rules of trains goes on by them:
@@ -155,9 +199,11 @@ fn a_save_state_kept_with_the_third_rules_of_trains_goes_on_as_it_was() {
         "a new one has the newest rules"
     );
     kept["boot"]["trains"] = json!(3);
-    // Nor had it a level of difficulty (#577), or a version of the events' rules (#585).
+    // Nor had it a level of difficulty (#577), nor did it name the rules of events (#585) or
+    // of the others (#538).
     let boot = kept["boot"].as_object_mut().unwrap();
-    assert_eq!(boot.remove("events"), Some(json!(2)));
+    assert!(boot.remove("events").is_some());
+    assert!(boot.remove("rivals").is_some());
     assert!(boot.remove("level").is_some());
     kept["state_sha256"] = json!(first);
     let text = serde_json::to_string_pretty(&kept).unwrap() + "\n";

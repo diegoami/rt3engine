@@ -227,12 +227,15 @@ fn ireland_is_won_by_hauling_clothing() {
     // receipt.
     assert!(paid <= revenue && trips.len() > 10, "{paid} of {revenue}");
 
-    // Keep the line working through the medal deadline (#433).
-    for train in [3, 4] {
+    // Two trains keep the line working through the medal deadline (#433). One brought 45 of
+    // the 50 loads on *Normal* with the others' new lines (#577, #538).
+    for pair in [[3, 4], [5, 6]] {
         for old in game.trains() {
             game.order(SessionOrder::RetireTrain { train: old });
         }
-        game.train(train, "Duke Class 4-4-0 Loco");
+        for train in pair {
+            game.train(train, "Duke Class 4-4-0 Loco");
+        }
         game.step(6 * YEAR);
     }
     game.step(26 * YEAR - game.session().tick() - 1);

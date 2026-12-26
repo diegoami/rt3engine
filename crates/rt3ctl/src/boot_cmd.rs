@@ -448,6 +448,7 @@ pub(crate) fn import_session(
     let ImportedRules {
         trains,
         events,
+        rivals: others,
         level,
     } = rules;
     let label = file_label(path);
@@ -484,9 +485,7 @@ pub(crate) fn import_session(
         .map(engine::money::Opening::from)
         .ok_or_else(|| fail("the saved player and company accounts do not read"))?;
     let rivals = rt3_kit::rivals::read_saved(bytes)
-        .and_then(|rivals| {
-            engine::rivals::Rivals::of_version(rivals, engine::rivals::RIVALS_VERSION)
-        })
+        .and_then(|rivals| engine::rivals::Rivals::of_version(rivals, others))
         .ok_or_else(|| fail("the saved rival companies do not read"))?;
     let rail_catalogue = RailwayCatalogue::read(source, &world.cargo).map_err(|why| fail(&why))?;
     let railways = engine::standing::read(bytes, &rail_catalogue)
