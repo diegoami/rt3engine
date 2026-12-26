@@ -957,7 +957,7 @@ enum BootSource {
         territories: bool,
         industry: bool,
         market: bool,
-        events: bool,
+        events: Option<u32>,
         express: bool,
         money: Option<u32>,
         pull: bool,
@@ -975,6 +975,7 @@ enum BootSource {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ImportedRules {
     pub trains: u32,
+    pub events: u32,
     /// The save's own level of difficulty.
     pub level: Option<Level>,
 }
@@ -985,6 +986,7 @@ impl ImportedRules {
         let level = save::level(bytes).and_then(|level| Level::of(u64::from(level)));
         Ok(ImportedRules {
             trains: engine::session::TRAINS_VERSION,
+            events: engine::effects::EVENTS_VERSION,
             level: Some(level.ok_or("the saved level of difficulty does not read")?),
         })
     }
@@ -992,6 +994,7 @@ impl ImportedRules {
     /// Of a game whose checkpoint names none, as the first ones did not (#566).
     const UNNAMED: ImportedRules = ImportedRules {
         trains: 2,
+        events: 1,
         level: None,
     };
 }
@@ -1104,6 +1107,7 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             if let Some(rules) = imported {
                 value["boot"]["save_state"] = json!(1);
                 value["boot"]["trains"] = json!(rules.trains);
+                value["boot"]["events"] = json!(rules.events);
                 if let Some(level) = rules.level {
                     value["boot"][LEVEL] = json!(level.number());
                 }
@@ -1167,8 +1171,8 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8], state_sha256
                 value["boot"]["market"] = json!(engine::market::MARKET_VERSION);
             }
             // Absent where a choice is never asked and most effects pass.
-            if *events {
-                value["boot"]["events"] = json!(engine::effects::EVENTS_VERSION);
+            if let Some(version) = events {
+                value["boot"]["events"] = json!(version);
             }
             // Absent where trains carry goods alone.
             if *express {
@@ -1419,7 +1423,6 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 "territories",
                 "industry",
                 "market",
-                "events",
                 "express",
                 "money",
                 "pull",
@@ -1433,7 +1436,10 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
             // A game begun from a save's state names some rules too.
             let trip = !boot.contains_key("save_state");
             if map_only.iter().any(|field| boot.contains_key(*field))
-                || trip && ["trains", LEVEL].iter().any(|one| boot.contains_key(*one))
+                || trip
+                    && ["trains", "events", LEVEL]
+                        .iter()
+                        .any(|one| boot.contains_key(*one))
             {
                 return Err(corrupt(format!(
                     "{what} has a map digest, costs, rules, bridges, freight, trains, \
@@ -1462,8 +1468,10 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 )));
             }
             let trains = versioned("trains", u64::from(engine::session::TRAINS_VERSION))?;
+            let events = versioned("events", u64::from(engine::effects::EVENTS_VERSION))?;
             let imported = import_state.then(|| ImportedRules {
                 trains: trains.unwrap_or(ImportedRules::UNNAMED.trains),
+                events: events.unwrap_or(ImportedRules::UNNAMED.events),
                 level,
             });
             BootSource::Save {
@@ -1539,7 +1547,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 industry: versioned("industry", u64::from(engine::industry::INDUSTRY_VERSION))?
                     .is_some(),
                 market: versioned("market", u64::from(engine::market::MARKET_VERSION))?.is_some(),
-                events: versioned("events", u64::from(engine::effects::EVENTS_VERSION))?.is_some(),
+                events: versioned("events", u64::from(engine::effects::EVENTS_VERSION))?,
                 express: versioned("express", u64::from(engine::carriage::EXPRESS_VERSION))?
                     .is_some(),
                 money: versioned("money", u64::from(engine::money::MONEY_VERSION))?,
@@ -3194,7 +3202,7 @@ fn new_map_game(
             territories: whole,
             industry: whole,
             market: whole,
-            events: whole,
+            events: whole.then_some(engine::effects::EVENTS_VERSION),
             express: whole,
             // Nothing costs anything in a sandbox.
             money: (whole && costs).then_some(engine::money::MONEY_VERSION),

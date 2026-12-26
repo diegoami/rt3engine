@@ -1,6 +1,6 @@
 # Events that destroy, hand over and shake (v1)
 
-For [#585](https://github.com/diegoami/rt3engine/issues/585), [#588](https://github.com/diegoami/rt3engine/issues/588), [#575](https://github.com/diegoami/rt3engine/issues/575) and [#586](https://github.com/diegoami/rt3engine/issues/586): what the original does for four kinds of effects that this engine says it did not apply. **Claim level: static**, read in the 1.05 program (base `0x00400000`), but where a text of the game or of a map is quoted, and **played once** in 1.05 for earthquake, confiscate and destroy (*Played*, below; [event-property-105-v1.json](event-property-105-v1.json)).
+For [#585](https://github.com/diegoami/rt3engine/issues/585), [#588](https://github.com/diegoami/rt3engine/issues/588), [#575](https://github.com/diegoami/rt3engine/issues/575) and [#586](https://github.com/diegoami/rt3engine/issues/586): what the original does for four kinds of effects that this engine says it did not apply. **Claim level: static**, read in the 1.05 program (base `0x00400000`), but where a text of the game or of a map is quoted, and **played** in 1.05, once each, for earthquake, confiscate and destroy (*Played*, below; [event-property-105-v1.json](event-property-105-v1.json), [event-everything-105-v1.json](event-everything-105-v1.json)).
 What an event is and whom it finds: [scenario-events-v1.md](scenario-events-v1.md). The dispatcher is `0x00431b20`; it is given the effect with the territory, the company and the player that the event stands for, any of which may be nobody.
 
 ## In short
@@ -9,7 +9,7 @@ What an event is and whom it finds: [scenario-events-v1.md](scenario-events-v1.m
 |---|---|---|---|
 | *Electric track cost* | 63 | **nothing** | the same, and no longer reported as left out |
 | *Earthquake*, light to severe | 25 to 28 | **harms nothing.** The picture shakes, and dust rises from towns | nothing, and no longer reported as left out; it is not shown |
-| *Destroy* all, track, trains, stations, buildings | 17 to 21 | takes them away: of one company or of all, in one territory or everywhere | done where the event names a company that is another's; left out for the player's own and for *all companies* |
+| *Destroy* all, track, trains, stations, buildings | 17 to 21 | takes them away: of one company or, where none is named, of all, and then houses and industries too; in one territory or everywhere | since `events` 2 as in the original; before, only where the event names a company that is another's |
 | *Confiscate* all, track, stations, buildings, trains | 9 to 12, 23 | **the company that is named gets them**, whoever had them, in one territory or everywhere | left out |
 
 ## Electric track cost (#586)
@@ -29,7 +29,7 @@ Whose: the event's company, or everybody's where it names none. Where: the event
 1. **Buildings:** stations, towers and sheds for *stations*, all others for *buildings*, both for *all*. By the territory they stand in. **Where no company is named these are all buildings that stand there, houses and industries too.** (Until 2026-12-26 this page said *that belong to a railway*. The byte that is asked, `+0x3d4`, is 1 in each of the 1,058 buildings of a save of the run below, houses too; it tells a building from the picture of one about to be placed.)
 2. **Trains**, for *trains* and *all*: those of which either end, the first vehicle or the last (`+0x41`, `+0x45`), is in the territory.
 3. **Track**, for *track* and *all*: each piece whose middle is in the territory. With a piece of a bridge or a tunnel goes the whole of it (`0x004937f0`).
-4. Then, for each piece that went: **a station within 6 cells that no longer stands on track goes too**, whosever it is, and so does **a train with a vehicle on that piece**.
+4. Then, for each piece that went: **a station that stands within two pieces of it goes too**, whosever it is (`0x0047f250`), and so does **a train on it or within two pieces** (`0x0041c010`): the same two questions that keep a player from taking track down there.
 
 No cash is paid and nothing is drawn by chance. **What the thing cost leaves its owner's books,** as when a player takes it down ([taking-down-v1.md](taking-down-v1.md)): seen in the run.
 
@@ -66,6 +66,10 @@ What else the run shows:
 - **A computer's company without a railway founds one again.** *Indianapolis* did, two months after it had lost its own.
 - The four companies' books had $3,711,300 for track, the pieces themselves say $1,913,700, and the latter is what is written off. The reading of how rivals build (for `rivals` 7, on its own page) gives the reason: a line is charged in parts, and each part takes all pieces laid so far. **So the same track has two sums,** the book's and the pieces', and a write-off or a confiscation has to keep them apart.
 
+### The second run: *all* without a company
+
+2026-12-26, one run in 1.05, not made again. **It holds.** Of 1,050 buildings, the 17 stations among them, **none is left**: churches, breweries and houses went with the railways. The 12 that stand a day later are new, none at the place of one of the same type before. All 630 pieces and 8 trains are gone. Each company's loss is written off its own books: the four lost $1,250,000 of stations and $2,278,000 of track and trains.
+
 ## Declared: a second run, for *all* without a company
 
 2026-12-26, before it is played. The same save of January 1851, with one event made into *Destroy all* for the whole game as February begins (`--everything` of the tool). **By the reading** none of its 630 pieces, 8 trains and 17 stations is left, **and none of its 1,050 other buildings and stations: no house, no industry.** What stands after it was put up after it. A building of the same type at the same place in the saves before and after refutes it, unless the towns put it there again.
@@ -91,13 +95,26 @@ What it cannot tell: a territory, since *Germantown* has none; bridges, if no li
 
 ## Proposed for the engine
 
-One new version of the events, `events` 2, for new games; those of 1 stay as they are.
+New versions of the events for new games; those of 1 stay as they are.
 
 1. *Electric track cost* and *Earthquake* are **done with nothing to do**, and no longer counted as left out. This changes no state, so it needs no version. **Built.**
-2. *Destroy* for the player's own company and for all companies, by the routine that rivals have (`destroy_of`), with the write-off that taking down has. To be held against the four steps: that a train counts by either end, and that a station goes with its track.
+2. *Destroy* for the player's own company and for all companies, by the routine that rivals have (`destroy_of`), with the write-off that taking down has. **Built, as `events` 2** (*In the engine*, below).
 3. *Confiscate*: owners change between the player and the rivals, as in a merger (`mergers.rs`) without its payments. **It needs a value and an upkeep that can stand in the books of one company while the thing is another's,** and a value below nothing. That is the largest part. What a player will notice: track that was taken from them still costs them upkeep, and track they were given costs them none.
 4. A rival that lost its railway may found a line again.
 5. News: the original gives none of its own, the map's text is all there is.
+
+## In the engine: `events` 2
+
+`session/destroy.rs`. New games, and games begun from a save, have it; a kept game goes on by the number it was kept with.
+
+- **Whose:** the company the event names, the player's too. Where it names none, everybody's, also what a company that was wound up left standing.
+- **What:** *track*, *stations* (with towers and sheds) and *trains* as above. *Buildings* are the industries a company owns, and for nobody's company all houses and industries there. *All* is all of it. By the first version *buildings* took a rival's stations.
+- **A train** is in a territory if its head or its last car is.
+- **The books:** no cash. Track and trains are a miscellaneous cost, a station is one of its upkeep, an industry a loss of the year's industry profits (`0x0040e1e7`, `0x0040e21f`: lines 12, 6 and 3).
+- **What a player will notice:** the disasters of the maps now strike them. In *Japan Trembles* and *California Island* track and trains in a region go, with the stations at the track, and what they cost is a loss of the year. In *Eastern China*, July 1976, a region loses every building.
+- **Not as in the original:** a train that was on its way to a station that goes, and is itself not destroyed, waits or starts again, as when a player takes the station down.
+
+Tests: `crates/engine/tests/destroy.rs` and `events.rs`. Left alone from start to end of their events, *Eastern China*, *California Island*, *Japan Trembles*, *Argentina Opens Up* and *Rhodes Unfinished* run through; *Confiscate* is all that is still left out in them.
 
 ## Do it again
 
@@ -107,5 +124,7 @@ python3 tools/event-property.py stage > case.txt
 python3 tools/oracle/play_stage.py vanilla-105 case.gms case.txt ev1
 python3 tools/event-property.py read RUN --check docs/evidence/event-property-105-v1.json
 ```
+
+For the second run `--everything` is added to each of the tool's commands, and the artifact is `event-everything-105-v1.json`.
 
 The saves are private: `<name>-b2.gms` to `<name>-a5.gms` are moved from the staged copy to `RUN/b2.gms` to `RUN/a5.gms`.

@@ -119,6 +119,7 @@ fn a_save_state_kept_without_trains_goes_on_as_it_was() {
     let mut kept: Value = serde_json::from_slice(&fs::read(&pair.checkpoint).unwrap()).unwrap();
     let boot = kept["boot"].as_object_mut().unwrap();
     assert!(boot.remove("trains").is_some());
+    assert!(boot.remove("events").is_some());
     assert!(boot.remove("level").is_some());
     let first = "a9a7d9258bed781368e15c30adb645d772cfaed0f71ad37b673d524c11328df9";
     kept["state_sha256"] = json!(first);
@@ -132,6 +133,7 @@ fn a_save_state_kept_without_trains_goes_on_as_it_was() {
     );
     let kept: Value = serde_json::from_slice(&fs::read(&pair.checkpoint).unwrap()).unwrap();
     assert_eq!(kept["boot"]["trains"], 2);
+    assert_eq!(kept["boot"]["events"], 1);
 }
 
 /// A game begun from a populated save's state with the third rules of trains goes on by them:
@@ -153,8 +155,9 @@ fn a_save_state_kept_with_the_third_rules_of_trains_goes_on_as_it_was() {
         "a new one has the newest rules"
     );
     kept["boot"]["trains"] = json!(3);
-    // Nor had it a level of difficulty (#577).
+    // Nor had it a level of difficulty (#577), or a version of the events' rules (#585).
     let boot = kept["boot"].as_object_mut().unwrap();
+    assert_eq!(boot.remove("events"), Some(json!(2)));
     assert!(boot.remove("level").is_some());
     kept["state_sha256"] = json!(first);
     let text = serde_json::to_string_pretty(&kept).unwrap() + "\n";

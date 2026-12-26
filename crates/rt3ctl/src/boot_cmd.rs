@@ -445,7 +445,11 @@ pub(crate) fn import_session(
     months: u32,
     seed: u64,
 ) -> Result<Session, StartFailure> {
-    let ImportedRules { trains, level } = rules;
+    let ImportedRules {
+        trains,
+        events,
+        level,
+    } = rules;
     let label = file_label(path);
     let fail = |detail: &str| StartFailure::Other(format!("{label}: {detail}"));
     if rt3_kit::map::GmpMap::peek_version(bytes) != Some(rt3_kit::formats::V9701)
@@ -513,7 +517,7 @@ pub(crate) fn import_session(
             Some(level) => session.with_level(level),
             None => Some(session),
         })
-        .and_then(|session| session.with_events())
+        .and_then(|session| session.with_events_of(events))
         .and_then(|session| session.with_money(money))
         .and_then(|session| session.with_track_site(site))
         .and_then(|session| session.with_places(places))
@@ -671,7 +675,7 @@ pub(crate) struct MapGame {
     pub territories: bool,
     pub industry: bool,
     pub market: bool,
-    pub events: bool,
+    pub events: Option<u32>,
     pub express: bool,
     /// By the rules of a version.
     pub money: Option<u32>,
@@ -885,8 +889,8 @@ pub(crate) fn start_map_session(
             None => Some(session),
         })
         .and_then(|session| match events {
-            true => session.with_events(),
-            false => Some(session),
+            Some(version) => session.with_events_of(version),
+            None => Some(session),
         })
         .and_then(|session| match track_limit {
             true => session.with_track_limit(),

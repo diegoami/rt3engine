@@ -1,0 +1,97 @@
+{
+ "schema": "event-property/v1",
+ "player": "1",
+ "months": {
+  "destroy_all_of_nobody": {
+   "saved": ["1851-01-28 00:56", "1851-02-01 00:05"],
+   "before": {
+    "pieces": {
+     "2": 120,
+     "3": 172,
+     "4": 126,
+     "5": 212
+    },
+    "stations": {
+     "2": 4,
+     "3": 4,
+     "4": 4,
+     "5": 5
+    },
+    "works": {},
+    "trains": {
+     "2": 2,
+     "3": 2,
+     "4": 2,
+     "5": 2
+    }
+   },
+   "after": {
+    "pieces": {},
+    "stations": {},
+    "works": {},
+    "trains": {}
+   },
+   "buildings": [1050, 12],
+   "gone": ["Bakery", "Bakery", "Bakery", "Bakery", "Bakery", "Bakery", "Bakery", "Bakery", "Bakery", "Bakery", "Bakery", "Bakery", "Bakery", "Bakery", "Bakery", "Bakery", "Bakery", "Bakery", "Bakery", "Barracks", "Brewery", "Brewery", "Brewery", "Brewery", "Brewery", "Brewery", "Church", "Church", "Church", "Church", "Church", "Church", "Church", "Church", "Church", "Church", "Church", "Church", "Church", "ClpbrdHouse01", "ClpbrdHouse01", "ClpbrdHouse01", "ClpbrdHouse01", "ClpbrdHouse01", "ClpbrdHouse01", "ClpbrdHouse01", "ClpbrdHouse01", "ClpbrdHouse01", "ClpbrdHouse01", "ClpbrdHouse01", "ClpbrdHouse01", "ClpbrdHouse01", "ClpbrdHouse01", "ClpbrdHouse01", "ClpbrdHouse01", "ClpbrdHouse01", "ClpbrdHouse01", "ClpbrdHouse01", "ClpbrdHouse01", "ClpbrdHouse01", "ClpbrdHouse01", "ClpbrdHouse01", "ClpbrdHouse01", "ClpbrdHouse01", "ClpbrdHouse02", "ClpbrdHouse02", "ClpbrdHouse02", "ClpbrdHouse02", "ClpbrdHouse02", "ClpbrdHouse02", "ClpbrdHouse02", "ClpbrdHouse02", "ClpbrdHouse02", "ClpbrdHouse02", "ClpbrdHouse02", "ClpbrdHouse02", "ClpbrdHouse02", "ClpbrdHouse02", "ClpbrdHouse02", "ClpbrdHouse02", "ClpbrdHouse02", "ClpbrdHouse02", "ClpbrdHouse02", "ClpbrdHouse02", "ClpbrdHouse02", "ClpbrdHouse03", "ClpbrdHouse03", "ClpbrdHouse03", "ClpbrdHouse03", "ClpbrdHouse03", "ClpbrdHouse03", "ClpbrdHouse03", "ClpbrdHouse03", "ClpbrdHouse03", "ClpbrdHouse03", "ClpbrdHouse03", "ClpbrdHouse03", "ClpbrdHouse03", "ClpbrdHouse03", "ClpbrdHouse03", "ClpbrdHouse03", "ClpbrdHouse03", "ClpbrdHouse03", "ClpbrdHouse03", "ClpbrdHouse03", "ClpbrdHouse03", "ClpbrdHouse03", "ClpbrdHouse03", "ClpbrdHouse03", "ClpbrdHouse03", "ClpbrdHouse03", "ClpbrdHouse03", "ClpbrdHouse04", "ClpbrdHouse04", "ClpbrdHouse04", "ClpbrdHouse04", "ClpbrdHouse04", "ClpbrdHouse04", "ClpbrdHouse04", "ClpbrdHouse04", "ClpbrdHouse04", "ClpbrdHouse04", "ClpbrdHouse04", "ClpbrdHouse04", "ClpbrdHouse04", "ClpbrdHouse04", "ClpbrdHouse04", "ClpbrdHouse04", "ClpbrdHouse04", "ClpbrdHouse04", "ClpbrdHouse05", "ClpbrdHouse05", "ClpbrdHouse05", "ClpbrdHouse05", "ClpbrdHouse05", "ClpbrdHouse05", "ClpbrdHouse05", "ClpbrdHouse05", "ClpbrdHouse05", "ClpbrdHouse05", "ClpbrdHouse05", "ClpbrdHouse05", "ClpbrdHouse05", "ClpbrdHouse05", "ClpbrdHouse05", "ClpbrdHouse05", "ClpbrdHouse05", "ClpbrdHouse05", "ClpbrdHouse05", "ClpbrdHouse05", "ClpbrdHouse05", "ClpbrdHouse05", "ClpbrdHouse05", "ClpbrdHouse06", "ClpbrdHouse06", "ClpbrdHouse06", "ClpbrdHouse06", "ClpbrdHouse06", "ClpbrdHouse06", "ClpbrdHouse06", "ClpbrdHouse06", "ClpbrdHouse06", "ClpbrdHouse06", "ClpbrdHouse06", "ClpbrdHouse06", "ClpbrdHouse06", "ClpbrdHouse06", "ClpbrdHouse06", "ClpbrdHouse06", "ClpbrdHouse06", "ClpbrdHouse06", "ClpbrdHouse06", "ClpbrdHouse06", "ClpbrdHouse06", "ClpbrdHouse06", "ClpbrdHouse06", "ClpbrdHouse06", "ClpbrdHouse06", "ClpbrdHouse06", "ClpbrdHouse07", "ClpbrdHouse07", "ClpbrdHouse07", "ClpbrdHouse07", "ClpbrdHouse07", "ClpbrdHouse07", "ClpbrdHouse07", "ClpbrdHouse07", "ClpbrdHouse07", "ClpbrdHouse07", "ClpbrdHouse07", "ClpbrdHouse07", "ClpbrdHouse07", "ClpbrdHouse07", "ClpbrdHouse07", "ClpbrdHouse07", "ClpbrdHouse07", "ClpbrdHouse07", "ClpbrdHouse07", "ClpbrdHouse07", "ClpbrdHouse07", "ClpbrdHouse07", "ClpbrdHouse07", "ClpbrdHouse07", "ClpbrdHouse07", "ClpbrdHouse07", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse08", "ClpbrdHouse09", "ClpbrdHouse09", "ClpbrdHouse09", "ClpbrdHouse09", "ClpbrdHouse09", "ClpbrdHouse09", "ClpbrdHouse09", "ClpbrdHouse09", "ClpbrdHouse09", "ClpbrdHouse09", "ClpbrdHouse09", "ClpbrdHouse09", "ClpbrdHouse09", "ClpbrdHouse09", "ClpbrdHouse09", "ClpbrdHouse09", "ClpbrdHouse09", "ClpbrdHouse09", "ClpbrdHouse09", "ClpbrdHouse09", "ClpbrdHouse09", "ClpbrdHouse09", "ClpbrdHouse09", "ClpbrdHouse09", "ClpbrdHouse09", "ClpbrdHouse09", "ClpbrdHouse09", "ClpbrdHouse09", "ClpbrdHouse09", "ClpbrdHouse10", "ClpbrdHouse10", "ClpbrdHouse10", "ClpbrdHouse10", "ClpbrdHouse10", "ClpbrdHouse10", "ClpbrdHouse10", "ClpbrdHouse10", "ClpbrdHouse10", "ClpbrdHouse10", "ClpbrdHouse10", "ClpbrdHouse10", "ClpbrdHouse10", "ClpbrdHouse10", "ClpbrdHouse10", "ClpbrdHouse11", "ClpbrdHouse11", "ClpbrdHouse11", "ClpbrdHouse11", "ClpbrdHouse11", "ClpbrdHouse11", "ClpbrdHouse11", "ClpbrdHouse11", "ClpbrdHouse11", "ClpbrdHouse11", "ClpbrdHouse11", "ClpbrdHouse11", "ClpbrdHouse11", "ClpbrdHouse11", "ClpbrdHouse11", "ClpbrdHouse11", "ClpbrdHouse11", "ClpbrdHouse11", "ClpbrdHouse11", "ClpbrdHouse11", "ClpbrdHouse11", "ClpbrdHouse11", "ClpbrdHouse11", "ClpbrdHouse11", "ClpbrdHouse12", "ClpbrdHouse12", "ClpbrdHouse12", "ClpbrdHouse12", "ClpbrdHouse12", "ClpbrdHouse12", "ClpbrdHouse12", "ClpbrdHouse12", "ClpbrdHouse12", "ClpbrdHouse12", "ClpbrdHouse12", "ClpbrdHouse12", "ClpbrdHouse12", "ClpbrdHouse12", "ClpbrdHouse12", "ClpbrdHouse12", "ClpbrdHouse12", "ClpbrdHouse12", "ClpbrdHouse12", "ClpbrdHouse12", "ClpbrdHouse12", "ClpbrdHouse12", "ClpbrdHouse12", "ClpbrdHouse12", "ClpbrdHouse12", "ClpbrdHouse12", "ClpbrdHouse12", "ClpbrdStationMed", "ClpbrdStationMed", "ClpbrdStationMed", "ClpbrdStationMed", "ClpbrdStationMed", "ClpbrdStationMed", "ClpbrdStationSml", "ClpbrdStationSml", "Coalmine", "Coalmine", "Coalmine", "Coalmine", "Coalmine", "Coalmine", "Coalmine", "Coalmine", "Coalmine", "Coalmine", "Coalmine", "Coalmine", "Coalmine", "Coalmine", "Coalmine", "Coalmine", "Coalmine", "Coalmine", "Coalmine", "Coalmine", "Coalmine", "Coalmine", "Coalmine", "Coalmine", "Coalmine", "Coalmine", "Coalmine", "Coalmine", "Coalmine", "Coalmine", "Coalmine", "Coalmine", "CommercialL01", "CommercialM01", "FarmCattle", "FarmCattle", "FarmCattle", "FarmCattle", "FarmCattle", "FarmCattle", "FarmCattle", "FarmCattle", "FarmCattle", "FarmCattle", "FarmCattle", "FarmCattle", "FarmCattle", "FarmCattle", "FarmCattle", "FarmCattle", "FarmCattle", "FarmCattle", "FarmCattle", "FarmCattle", "FarmCattle", "FarmCattle", "FarmCattle", "FarmCattle", "FarmCattle", "FarmCattle", "FarmCattle", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmCorn", "FarmDairy", "FarmDairy", "FarmDairy", "FarmDairy", "FarmDairy", "FarmDairy", "FarmDairy", "FarmDairy", "FarmDairy", "FarmDairy", "FarmDairy", "FarmDairy", "FarmDairy", "FarmDairy", "FarmDairy", "FarmDairy", "FarmDairy", "FarmDairy", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmGrain", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmOrchard", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "FarmSheep", "IronMine", "IronMine", "IronMine", "IronMine", "IronMine", "IronMine", "IronMine", "IronMine", "IronMine", "IronMine", "IronMine", "IronMine", "IronMine", "IronMine", "IronMine", "IronMine", "IronMine", "IronMine", "IronMine", "IronMine", "IronMine", "IronMine", "IronMine", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LoggingCamp", "LumberMill", "LumberMill", "LumberMill", "LumberMill", "Maintenance", "Maintenance", "Maintenance", "Maintenance", "MeatPackingPlant", "MeatPackingPlant", "MeatPackingPlant", "MeatPackingPlant", "PaperMill", "PaperMill", "PaperMill", "PaperMill", "PaperMill", "PaperMill", "Port", "RetailLrg", "RetailLrg", "RetailLrg", "RetailLrg", "RetailLrg", "RetailSml", "RetailSml", "RetailSml", "RetailSml", "RetailSml", "RetailSml", "RetailSml", "RetailSml", "RetailSml", "RetailSml", "RetailSml", "RetailSml", "SchoolHouse", "SchoolHouse", "SchoolHouse", "SchoolHouse", "ServiceTower", "ServiceTower", "ServiceTower", "ServiceTower", "ServiceTower", "TextileMill", "TextileMill", "TextileMill", "TextileMill", "TextileMill", "Toolndie", "Toolndie", "Toolndie", "Toolndie", "TudorHouse01", "TudorHouse01", "TudorHouse01", "TudorHouse01", "TudorHouse01", "TudorHouse02", "TudorHouse02", "TudorHouse02", "TudorHouse02", "TudorHouse02", "TudorHouse02", "TudorHouse02", "TudorHouse02", "TudorHouse02", "TudorHouse02", "TudorHouse02", "TudorHouse02", "TudorHouse02", "TudorHouse02", "TudorHouse02", "TudorHouse02", "TudorHouse03", "TudorHouse03", "TudorHouse03", "TudorHouse03", "TudorHouse03", "TudorHouse03", "TudorHouse03", "TudorHouse03", "TudorHouse03", "TudorHouse03", "TudorHouse04", "TudorHouse04", "TudorHouse04", "TudorHouse04", "TudorHouse04", "TudorHouse04", "TudorHouse04", "TudorHouse04", "TudorHouse04", "TudorHouse04", "TudorHouse04", "TudorHouse04", "TudorHouse04", "TudorHouse05", "TudorHouse05", "TudorHouse05", "TudorHouse05", "TudorHouse05", "TudorHouse06", "TudorHouse06", "TudorHouse06", "TudorHouse06", "TudorHouse06", "TudorHouse06", "TudorHouse06", "TudorHouse06", "TudorHouse06", "TudorHouse07", "TudorHouse07", "TudorHouse07", "TudorHouse07", "TudorHouse07", "TudorHouse07", "TudorHouse07", "TudorHouse07", "TudorHouse07", "TudorHouse08", "TudorHouse08", "TudorHouse08", "TudorHouse08", "TudorHouse08", "TudorHouse08", "TudorHouse08", "TudorHouse08", "TudorHouse08", "TudorHouse08", "TudorHouse08", "TudorHouse08", "TudorHouse09", "TudorHouse09", "TudorHouse09", "TudorHouse09", "TudorHouse09", "TudorHouse09", "TudorHouse09", "TudorHouse09", "TudorHouse10", "TudorHouse10", "TudorHouse10", "TudorHouse10", "TudorHouse10", "TudorHouse10", "TudorHouse10", "TudorHouse11", "TudorHouse11", "TudorHouse11", "TudorHouse11", "TudorHouse11", "TudorHouse11", "TudorHouse11", "TudorHouse11", "TudorHouse11", "TudorHouse11", "TudorHouse12", "TudorHouse12", "TudorHouse12", "TudorHouse12", "TudorHouse12", "TudorHouse12", "TudorHouse12", "TudorHouse12", "TudorHouse12", "TudorHouse12", "TudorHouse12", "TudorHouse12", "TudorHouse12", "VictorianHouse01", "VictorianHouse01", "VictorianHouse01", "VictorianHouse01", "VictorianHouse01", "VictorianHouse01", "VictorianHouse01", "VictorianHouse01", "VictorianHouse01", "VictorianHouse01", "VictorianHouse01", "VictorianHouse01", "VictorianHouse01", "VictorianHouse01", "VictorianHouse01", "VictorianHouse01", "VictorianHouse01", "VictorianHouse01", "VictorianHouse01", "VictorianHouse01", "VictorianHouse01", "VictorianHouse02", "VictorianHouse02", "VictorianHouse02", "VictorianHouse02", "VictorianHouse02", "VictorianHouse02", "VictorianHouse02", "VictorianHouse02", "VictorianHouse02", "VictorianHouse02", "VictorianHouse02", "VictorianHouse02", "VictorianHouse02", "VictorianHouse02", "VictorianHouse02", "VictorianHouse03", "VictorianHouse03", "VictorianHouse03", "VictorianHouse03", "VictorianHouse03", "VictorianHouse03", "VictorianHouse03", "VictorianHouse03", "VictorianHouse03", "VictorianHouse03", "VictorianHouse03", "VictorianHouse03", "VictorianHouse04", "VictorianHouse04", "VictorianHouse04", "VictorianHouse04", "VictorianHouse04", "VictorianHouse04", "VictorianHouse04", "VictorianHouse04", "VictorianHouse04", "VictorianHouse04", "VictorianHouse04", "VictorianHouse04", "VictorianHouse05", "VictorianHouse05", "VictorianHouse05", "VictorianHouse05", "VictorianHouse05", "VictorianHouse05", "VictorianHouse05", "VictorianHouse05", "VictorianHouse05", "VictorianHouse05", "VictorianHouse05", "VictorianHouse05", "VictorianHouse05", "VictorianHouse05", "VictorianHouse05", "VictorianHouse05", "VictorianHouse05", "VictorianHouse06", "VictorianHouse06", "VictorianHouse06", "VictorianHouse06", "VictorianHouse06", "VictorianHouse06", "VictorianHouse06", "VictorianHouse06", "VictorianHouse06", "VictorianHouse06", "VictorianHouse06", "VictorianHouse06", "VictorianHouse06", "VictorianHouse07", "VictorianHouse07", "VictorianHouse07", "VictorianHouse07", "VictorianHouse07", "VictorianHouse07", "VictorianHouse07", "VictorianHouse07", "VictorianHouse07", "VictorianHouse07", "VictorianHouse07", "VictorianHouse07", "VictorianHouse07", "VictorianHouse07", "VictorianHouse07", "VictorianHouse07", "VictorianHouse07", "VictorianHouse07", "VictorianHouse07", "VictorianHouse07", "VictorianHouse07", "VictorianHouse07", "VictorianHouse07", "VictorianHouse07", "VictorianHouse07", "VictorianHouse08", "VictorianHouse08", "VictorianHouse08", "VictorianHouse08", "VictorianHouse08", "VictorianHouse08", "VictorianHouse08", "VictorianHouse08", "VictorianHouse08", "VictorianHouse08", "VictorianHouse08", "VictorianHouse08", "VictorianHouse08", "VictorianHouse08", "VictorianHouse08", "VictorianHouse08", "VictorianHouse08", "VictorianHouse09", "VictorianHouse09", "VictorianHouse09", "VictorianHouse09", "VictorianHouse09", "VictorianHouse09", "VictorianHouse09", "VictorianHouse09", "VictorianHouse09", "VictorianHouse09", "VictorianHouse09", "VictorianHouse09", "VictorianHouse09", "VictorianHouse09", "VictorianHouse09", "VictorianHouse09", "VictorianHouse09", "VictorianHouse09", "VictorianHouse09", "VictorianHouse09", "VictorianHouse09", "VictorianHouse10", "VictorianHouse10", "VictorianHouse10", "VictorianHouse10", "VictorianHouse10", "VictorianHouse10", "VictorianHouse10", "VictorianHouse10", "VictorianHouse10", "VictorianHouse10", "VictorianHouse10", "VictorianHouse10", "VictorianHouse10", "VictorianHouse103", "VictorianHouse103", "VictorianHouse11", "VictorianHouse11", "VictorianHouse11", "VictorianHouse11", "VictorianHouse11", "VictorianHouse11", "VictorianHouse11", "VictorianHouse11", "VictorianHouse11", "VictorianHouse11", "VictorianHouse11", "VictorianHouse11", "VictorianHouse11", "VictorianHouse11", "VictorianHouse11", "VictorianHouse11", "VictorianHouse11", "VictorianHouse11", "VictorianHouse11", "VictorianHouse11", "VictorianHouse11", "VictorianHouse12", "VictorianHouse12", "VictorianHouse12", "VictorianHouse12", "VictorianHouse12", "VictorianHouse12", "VictorianHouse12", "VictorianHouse12", "VictorianHouse12", "VictorianHouse12", "VictorianHouse12", "VictorianHouse12", "VictorianHouse12", "VictorianHouse12", "VictorianHouse12", "VictorianHouse12", "VictorianHouse12", "VictorianHouse12", "VictorianHouse12", "VictorianHouse12", "VictorianHouse12", "Warehouse"],
+   "stayed": 0,
+   "trains_same": false,
+   "loads": [10.496, 0],
+   "books": {
+    "1": {
+     "interest": 4057.19,
+     "overhead": -83.34,
+     "salaries": -583.34,
+     "cash": 3390.52
+    },
+    "2": {
+     "track_maintenance": -3216.39,
+     "station_maintenance": -281166.66,
+     "interest": 1249.37,
+     "overhead": -965.59,
+     "salaries": -916.66,
+     "misc_costs": -497223.0,
+     "cash": -5015.95,
+     "stations": -280000.0,
+     "track": -407223.0,
+     "trains": -90000.0
+    },
+    "3": {
+     "track_maintenance": -3810.98,
+     "station_maintenance": -331375.0,
+     "interest": 663.91,
+     "overhead": -550.25,
+     "salaries": -833.34,
+     "misc_costs": -525516.0,
+     "cash": -5905.65,
+     "stations": -330000.0,
+     "track": -435516.0,
+     "trains": -90000.0
+    },
+    "4": {
+     "track_maintenance": -3650.81,
+     "station_maintenance": -281166.66,
+     "interest": 743.51,
+     "overhead": -104.66,
+     "salaries": -666.66,
+     "misc_costs": -502030.0,
+     "cash": -4845.29,
+     "stations": -280000.0,
+     "track": -412030.0,
+     "trains": -90000.0
+    },
+    "5": {
+     "track_maintenance": -4785.57,
+     "station_maintenance": -361500.0,
+     "interest": 1171.69,
+     "overhead": -504.66,
+     "salaries": -833.34,
+     "misc_costs": -753231.0,
+     "cash": 75248.11,
+     "stations": -360000.0,
+     "track": -658931.0,
+     "trains": -90000.0
+    }
+   }
+  }
+ }
+}
