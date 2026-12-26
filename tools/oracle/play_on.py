@@ -231,6 +231,8 @@ def main(argv=None):
             (held.box / f"{time.time_ns()}-end").write_text("end\n", encoding="utf-8")
         driver.wait()
         put.unlink(missing_ok=True)
+        for path in saves.iterdir():                    # there was none before: the game's own of this run
+            path.unlink()
         keep.mkdir(parents=True, exist_ok=True)
         for path in sorted(place.saves.glob(f"{args.name}-*.gms")):
             shutil.move(path, keep / path.name[len(args.name) + 1:])
