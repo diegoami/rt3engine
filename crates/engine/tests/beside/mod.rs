@@ -51,6 +51,7 @@ pub fn others(cash: f64) -> kit::Rivals {
             name: "Old Line".to_string(),
             books: books(cash),
             chairman: None,
+            leans: 0.0,
         }],
         players: vec![Rival {
             id: 2,

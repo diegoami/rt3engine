@@ -15,6 +15,7 @@ use std::process::ExitCode;
 use engine::carriage::Opening;
 use engine::company::{CompanyRules, CompetitorPolicy};
 use engine::industry::IndustryRules;
+use engine::level::Level;
 use engine::movement::Path;
 use engine::schedule::Consist;
 use engine::session::{
@@ -433,17 +434,22 @@ impl StartFailure {
     }
 }
 
-/// Starts a 9701 save with its own calendar, freight, companies and cash, by the versions of
-/// the rules its checkpoint names.
+/// Starts a 9701 save with its own calendar, freight, companies and cash, by the
+/// versions of the rules and the level that its boot names.
 pub(crate) fn import_session(
     source: &Source,
     path: &FsPath,
     save: &save::SaveGame,
     bytes: &[u8],
-    versions: ImportedRules,
+    rules: ImportedRules,
     months: u32,
     seed: u64,
 ) -> Result<Session, StartFailure> {
+    let ImportedRules {
+        trains,
+        rivals: others,
+        level,
+    } = rules;
     let label = file_label(path);
     let fail = |detail: &str| StartFailure::Other(format!("{label}: {detail}"));
     if rt3_kit::map::GmpMap::peek_version(bytes) != Some(rt3_kit::formats::V9701)
@@ -478,7 +484,7 @@ pub(crate) fn import_session(
         .map(engine::money::Opening::from)
         .ok_or_else(|| fail("the saved player and company accounts do not read"))?;
     let rivals = rt3_kit::rivals::read_saved(bytes)
-        .and_then(|rivals| engine::rivals::Rivals::of_version(rivals, versions.rivals))
+        .and_then(|rivals| engine::rivals::Rivals::of_version(rivals, others))
         .ok_or_else(|| fail("the saved rival companies do not read"))?;
     let rail_catalogue = RailwayCatalogue::read(source, &world.cargo).map_err(|why| fail(&why))?;
     let railways = engine::standing::read(bytes, &rail_catalogue)
@@ -501,10 +507,14 @@ pub(crate) fn import_session(
         .and_then(|session| session.with_bridges(open))
         .and_then(|session| session.with_freight(freight))
         .and_then(|session| session.with_towns_of(engine::freight::TOWNS_VERSION))
-        .and_then(|session| session.with_trains_of(versions.trains))
+        .and_then(|session| session.with_trains_of(trains))
         .and_then(|session| session.with_pull(stock))
         .and_then(|session| session.with_industry(industry))
         .and_then(|session| session.with_market(market))
+        .and_then(|session| match level {
+            Some(level) => session.with_level(level),
+            None => Some(session),
+        })
         .and_then(|session| session.with_events())
         .and_then(|session| session.with_money(money))
         .and_then(|session| session.with_track_site(site))
@@ -677,6 +687,8 @@ pub(crate) struct MapGame {
     pub towns: Option<u32>,
     /// By this version of 1.06's own rules, else by those of 1.05.
     pub community: Option<u32>,
+    /// On a level of difficulty, else as before there were any.
+    pub level: Option<Level>,
 }
 
 /// Starts a session from a shipped map with no save (milestone 10, claim
@@ -709,6 +721,7 @@ pub(crate) fn start_map_session(
         computer_players,
         towns,
         community,
+        level,
     }: MapGame,
 ) -> Result<Session, StartFailure> {
     let file = FsPath::new(name).with_extension("gmp");
@@ -867,6 +880,10 @@ pub(crate) fn start_map_session(
         })
         .and_then(|session| match market {
             Some(market) => session.with_market(market),
+            None => Some(session),
+        })
+        .and_then(|session| match level {
+            Some(level) => session.with_level(level),
             None => Some(session),
         })
         .and_then(|session| match events {

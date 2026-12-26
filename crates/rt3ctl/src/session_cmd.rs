@@ -25,6 +25,7 @@ use std::process::ExitCode;
 
 use engine::carriage::CargoChoice;
 use engine::laying::{BridgeChoice, Laying, Tunnels};
+use engine::level::Level;
 use engine::money::Deal;
 use engine::session::{
     NoWay, Refusal as OrderRefusal, SavedPositionBasis, Session, SessionOrder, SESSION_VERSION,
@@ -82,7 +83,8 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 30] = [
+const BOOT_FIELDS: [&str; 31] = [
+    LEVEL,
     "save",
     "save_sha256",
     "save_state",
@@ -132,6 +134,8 @@ const PROFILE_LOG_VERSION: u64 = 2;
 /// A log header that also keeps the optional computer players chosen at setup.
 const SEATING_LOG_VERSION: u64 = 3;
 const COMPUTER_PLAYERS: &str = "computer_players";
+/// The level of difficulty in a boot, by the original's number: 0 *Easy* to 3 *Expert*.
+const LEVEL: &str = "level";
 
 /// The fields of the log's header line.
 const HEADER_FIELDS: [&str; 5] = ["format", "session_id", "version", PROFILE, COMPUTER_PLAYERS];
@@ -178,6 +182,15 @@ pub enum Action {
         /// A game with costs; otherwise a sandbox, where building is free.
         costs: bool,
         /// How many optional computer seats the player chose to fill.
+        computer_players: u8,
+    },
+    /// The same with costs, on a chosen level of difficulty. [`Action::InitMap`] starts on
+    /// *Normal*, as the original does.
+    InitMapOn {
+        level: Level,
+        map: String,
+        months: u32,
+        seed: u64,
         computer_players: u8,
     },
     Step {
@@ -471,6 +484,7 @@ where
     let mut costs = false;
     let mut import_state = false;
     let mut computer_players = None;
+    let mut level = None;
     let mut order = None;
     let mut route_from: Option<usize> = None;
     let mut route_to: Option<usize> = None;
@@ -551,6 +565,12 @@ where
                     format!("{command}: --computer-players needs a whole number from 0 to 15, got {text}")
                 })?);
             }
+            "--level" if name == "init" => {
+                let text = value(&mut args, "--level")?;
+                level = Some(Level::named(text).ok_or_else(|| {
+                    format!("{command}: --level needs easy, normal, hard or expert, got {text}")
+                })?);
+            }
             "--saved-consist" | "--saved-route" | "--saved-position" if name == "init" => {
                 boot_args.push(arg)
             }
@@ -607,13 +627,31 @@ where
                     }
                 }
             }
-            Action::InitMap {
-                map: map.take().expect("checked"),
-                months: months.ok_or_else(|| format!("{command} needs --months <n>"))?,
-                seed,
-                costs,
-                computer_players: computer_players.unwrap_or(0),
+            let map = map.take().expect("checked");
+            let months = months.ok_or_else(|| format!("{command} needs --months <n>"))?;
+            let computer_players = computer_players.unwrap_or(0);
+            match level {
+                None => Action::InitMap {
+                    map,
+                    months,
+                    seed,
+                    costs,
+                    computer_players,
+                },
+                Some(_) if !costs => {
+                    return Err(format!("{command}: --level goes with --costs"));
+                }
+                Some(level) => Action::InitMapOn {
+                    level,
+                    map,
+                    months,
+                    seed,
+                    computer_players,
+                },
             }
+        }
+        "init" if level.is_some() => {
+            return Err(format!("{command}: --level goes with --map alone"));
         }
         "init" if computer_players.is_some() => {
             return Err(format!(
@@ -721,7 +759,22 @@ pub(crate) fn dispatch(
             *months,
             *seed,
             *costs,
-            *computer_players,
+            (*computer_players, None),
+            report,
+        ),
+        Action::InitMapOn {
+            level,
+            map,
+            months,
+            seed,
+            computer_players,
+        } => init_map(
+            &command,
+            map,
+            *months,
+            *seed,
+            true,
+            (*computer_players, Some(*level)),
             report,
         ),
         Action::Step { ticks } => step(&command, *ticks),
@@ -812,7 +865,10 @@ fn log_relative_to_checkpoint(command: &Job) -> Result<String, Refusal> {
 fn require_log_directory(command: &Job) -> Result<(), Refusal> {
     if matches!(
         command.action,
-        Action::Init { .. } | Action::InitMap { .. } | Action::ImportSave { .. }
+        Action::Init { .. }
+            | Action::InitMap { .. }
+            | Action::InitMapOn { .. }
+            | Action::ImportSave { .. }
     ) {
         return Ok(());
     }
@@ -911,6 +967,7 @@ enum BootSource {
         computer_players: u8,
         towns: Option<u32>,
         community: Option<u32>,
+        level: Option<Level>,
     },
 }
 
@@ -919,17 +976,26 @@ enum BootSource {
 pub(crate) struct ImportedRules {
     pub trains: u32,
     pub rivals: u32,
+    /// The save's own level of difficulty.
+    pub level: Option<Level>,
 }
 
 impl ImportedRules {
-    const NEWEST: ImportedRules = ImportedRules {
-        trains: engine::session::TRAINS_VERSION,
-        rivals: engine::rivals::RIVALS_VERSION,
-    };
-    /// Of a game whose checkpoint does not name them, as the first ones did not (#566).
+    /// Of a new game from a save's bytes.
+    fn newest(bytes: &[u8]) -> Result<ImportedRules, &'static str> {
+        let level = save::level(bytes).and_then(|level| Level::of(u64::from(level)));
+        Ok(ImportedRules {
+            trains: engine::session::TRAINS_VERSION,
+            rivals: engine::rivals::RIVALS_VERSION,
+            level: Some(level.ok_or("the saved level of difficulty does not read")?),
+        })
+    }
+
+    /// Of a game whose checkpoint names none, as the first ones did not (#566).
     const UNNAMED: ImportedRules = ImportedRules {
         trains: 2,
         rivals: engine::rivals::INDUSTRY_VERSION,
+        level: None,
     };
 }
 
@@ -1042,6 +1108,9 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8], state_sha256
                 value["boot"]["save_state"] = json!(1);
                 value["boot"]["trains"] = json!(rules.trains);
                 value["boot"]["rivals"] = json!(rules.rivals);
+                if let Some(level) = rules.level {
+                    value["boot"][LEVEL] = json!(level.number());
+                }
             }
         }
         BootSource::Map {
@@ -1065,6 +1134,7 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             computer_players,
             towns,
             community,
+            level,
         } => {
             value["boot"]["map"] = json!(name);
             value["boot"]["map_sha256"] = json!(sha256);
@@ -1137,6 +1207,10 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             // Absent in every game played by the rules of 1.05.
             if let Some(version) = community {
                 value["boot"]["community"] = json!(version);
+            }
+            // Absent in a sandbox, and in every game made before there were levels.
+            if let Some(level) = level {
+                value["boot"][LEVEL] = json!(level.number());
             }
         }
     }
@@ -1323,6 +1397,14 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
             ))),
         },
     };
+    let level = match boot.get(LEVEL) {
+        None => None,
+        Some(number) => Some(number.as_u64().and_then(Level::of).ok_or_else(|| {
+            Refusal::CheckpointVersion(format!(
+                "{what} has the level of difficulty {number}; this rt3ctl knows 0 to 3"
+            ))
+        })?),
+    };
     let source = match (boot.get("save"), boot.get("map")) {
         (Some(_), None) => {
             let save = PathBuf::from(str_field(boot, "save", what)?);
@@ -1354,7 +1436,10 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
             // A game begun from a save's state names some rules too.
             let trip = !boot.contains_key("save_state");
             if map_only.iter().any(|field| boot.contains_key(*field))
-                || trip && (boot.contains_key("trains") || boot.contains_key("rivals"))
+                || trip
+                    && ["trains", "rivals", LEVEL]
+                        .iter()
+                        .any(|one| boot.contains_key(*one))
             {
                 return Err(corrupt(format!(
                     "{what} has a map digest, costs, rules, bridges, freight, trains, \
@@ -1387,6 +1472,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
             let imported = import_state.then(|| ImportedRules {
                 trains: trains.unwrap_or(ImportedRules::UNNAMED.trains),
                 rivals: rivals.unwrap_or(ImportedRules::UNNAMED.rivals),
+                level,
             });
             BootSource::Save {
                 path: save,
@@ -1477,6 +1563,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 computer_players,
                 towns: versioned("towns", u64::from(engine::freight::TOWNS_VERSION))?,
                 community,
+                level,
             }
         }
         _ => {
@@ -2595,6 +2682,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
             computer_players,
             towns,
             community,
+            level,
         } => start_map_session(
             &source,
             name,
@@ -2620,6 +2708,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
                 computer_players: *computer_players,
                 towns: *towns,
                 community: *community,
+                level: *level,
             },
         )
         .map_err(|failure| match failure {
@@ -2963,6 +3052,10 @@ fn init(
         let strange = source.refuse_strange(&save, &bytes, &label);
         strange.map_err(Refusal::ProfileMismatch)?;
     }
+    let imported = import_state
+        .then(|| ImportedRules::newest(&bytes))
+        .transpose()
+        .map_err(|why| Refusal::BootFailed(format!("{label}: {why}")))?;
     let recorded = Recorded {
         profile: begun
             .as_ref()
@@ -2973,7 +3066,7 @@ fn init(
         source: BootSource::Save {
             path: save,
             sha256: digest_hex(&bytes),
-            imported: import_state.then_some(ImportedRules::NEWEST),
+            imported,
         },
         inputs: inputs.clone(),
         saved_position_basis: SavedPositionBasis::LeadCar,
@@ -3001,7 +3094,7 @@ fn init_map(
     months: u32,
     seed: u64,
     costs: bool,
-    computer_players: u8,
+    setup: (u8, Option<Level>),
     report: bool,
 ) -> Result<(), Refusal> {
     if same_file_path(&command.checkpoint, &command.log) {
@@ -3032,15 +3125,7 @@ fn init_map(
     };
     let id = new_session_id(&command.checkpoint);
     let log = log_relative_to_checkpoint(command)?;
-    let mut recorded = new_map_game(
-        source.root(),
-        map,
-        months,
-        seed,
-        costs,
-        computer_players,
-        (id, log),
-    )?;
+    let mut recorded = new_map_game(source.root(), map, months, seed, costs, setup, (id, log))?;
     if let Some(kept) = kept {
         recorded.play_as(kept);
         source.announce(recorded.community());
@@ -3055,13 +3140,19 @@ fn new_map_game(
     months: u32,
     seed: u64,
     costs: bool,
-    computer_players: u8,
+    (computer_players, level): (u8, Option<Level>),
     (session_id, log): (String, String),
 ) -> Result<Recorded, Refusal> {
     let bytes = read_map(root, map)?;
     let own_rules = has_own_rules(&bytes);
     // *Go West!* keeps its fares and its one train.
     let whole = own_rules && !is_first_scenario(&bytes);
+    if level.is_some() && !(whole && costs) {
+        return Err(format!(
+            "init: {map} without costs or with fares of its own has no level of difficulty"
+        )
+        .into());
+    }
     if computer_players > 0 && !costs {
         return Err("init: computer players require a game with costs"
             .to_string()
@@ -3124,6 +3215,8 @@ fn new_map_game(
             computer_players,
             towns: whole.then_some(engine::freight::TOWNS_VERSION),
             community: None,
+            // A sandbox has no costs, and *Go West!* fares of its own.
+            level: (whole && costs).then(|| level.unwrap_or_default()),
         },
         inputs: BootInputs {
             months,
@@ -3157,7 +3250,7 @@ pub fn new_map_session(
     costs: bool,
 ) -> Result<Session, String> {
     let no_files = (String::new(), String::new());
-    new_map_game(root, map, months, seed, costs, 0, no_files)
+    new_map_game(root, map, months, seed, costs, (0, None), no_files)
         .and_then(|recorded| boot(&recorded, Some(Source::plain(root.to_path_buf()))))
         .map_err(|refusal| refusal.to_string())
 }
@@ -3173,12 +3266,13 @@ pub fn new_imported_save_session(
     let bytes = fs::read(path).map_err(|why| format!("cannot read {label}: {why}"))?;
     let save = save::from_bytes_or_why(&bytes)
         .map_err(|why| format!("{label}: {}", crate::save_cmd::refusal(why)))?;
+    let rules = ImportedRules::newest(&bytes).map_err(|why| format!("{label}: {why}"))?;
     import_session(
         &Source::plain(root.to_path_buf()),
         path,
         &save,
         &bytes,
-        ImportedRules::NEWEST,
+        rules,
         months,
         seed,
     )
@@ -3199,7 +3293,7 @@ pub(crate) fn experiment_session(
         months,
         seed,
         true,
-        computers,
+        (computers, None),
         Default::default(),
     )
     .map_err(|e| e.to_string())?;

@@ -277,7 +277,10 @@ impl Session {
         let year = self.year();
         ["steam", "diesel", "electric"].map(|kind| {
             let Some(events) = &self.events else {
-                return Outside::of_year(year);
+                return Outside {
+                    kept: self.kept_at(),
+                    ..Outside::of_year(year)
+                };
             };
             let of = |key: &str| events.standing.factor(key, Concerns::COMPANY);
             let both = |what: &str| of(&format!("engine-{what}")) * of(&format!("{kind}-{what}"));
@@ -292,6 +295,7 @@ impl Session {
                 oil: of("oil-use"),
                 reliability: sum("engine-reliability") + sum(&format!("{kind}-reliability")),
                 // The original multiplies the two sums, so one alone does nothing.
+                kept: self.kept_at(),
                 fuel: f64::from(sum("fuel-cost")) * f64::from(sum(&format!("{kind}-fuel-cost"))),
             }
         })
@@ -360,7 +364,7 @@ impl Session {
     pub(super) fn new_pulled(&self) -> Option<Pulled> {
         self.pulling.as_ref()?;
         Some(Pulled {
-            haul: Haul::new(self.year()),
+            haul: Haul::braking_over(self.fleet.as_ref()?.brakes_over(), self.year()),
             load: Load::default(),
             way: Arc::new(Under {
                 slopes: Slopes::of(0.0, |_| ([0.0; 2], 0.0, 1.0)),
@@ -506,7 +510,8 @@ impl Session {
         (slopes, length): &(Slopes, f64),
     ) -> Option<(f64, f64)> {
         let puller = self.puller(locomotive, self.year() - age)?;
-        let run = pull::would_run(&puller, cars, slopes, *length, VEHICLE_SPACE);
+        let brakes_over = self.fleet.as_ref()?.brakes_over();
+        let run = pull::would_run(&puller, brakes_over, cars, slopes, *length, VEHICLE_SPACE);
         Some(run)
     }
 
