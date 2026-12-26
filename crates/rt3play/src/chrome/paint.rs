@@ -1232,7 +1232,7 @@ impl Chrome {
             ),
             Tool::Station if self.railway.placing.is_some() => line(
                 "Build beside the track",
-                "Click on your track, about halfway along the line. Trains that need it stop there.",
+                "Click on your track. A ring marks where the guide wants one. Trains that need it stop there.",
             ),
             Tool::Station => line("Build station", "Click to build here, or beside your track. Click the dial to turn the station."),
             Tool::Track if self.railway.taking => line(

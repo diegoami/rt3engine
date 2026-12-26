@@ -301,7 +301,7 @@ pub struct SessionHost {
     /// The tower or the shed the station pane places beside the track.
     placing: Option<Serves>,
     /// What a train runs short of, by the orders and the month it was looked for at.
-    advice: RefCell<(Option<(usize, u32)>, Option<services::Advised>)>,
+    advice: RefCell<services::Advice>,
     works_clicks: ClickRecogniser,
     /// What the player takes down, while the Track tool does that.
     taking: takedown::Taking,
@@ -852,7 +852,8 @@ impl SessionHost {
         }
     }
 
-    /// Keeps where a station was just built by a click, when this poll built one.
+    /// Keeps where a station, a tower or a shed was just built by a click, when this poll
+    /// built one.
     fn note_built(&mut self, before: usize, pressed: bool) {
         let orders = self.session.orders();
         let built = orders.len() > before
@@ -862,6 +863,7 @@ impl SessionHost {
                     SessionOrder::BuildStation { .. }
                         | SessionOrder::BuildTracksideStation { .. }
                         | SessionOrder::BuildStationOnTrack { .. }
+                        | SessionOrder::BuildService { .. }
                 )
             );
         if built {

@@ -30,7 +30,7 @@ New games but *Go West!*, and games begun from an original save, have `boot.serv
 - **Stations serve nobody.** Towers and sheds do, those of the map or the save and those that are built. An original save gives each train its water, sand and oil, and they are taken as they are.
 - **The order** `build-service` names which of the two, a place on the track, and the side. It is paid for, kept, undone, taken down, destroyed by the map's events, and bought with a company, as a station is.
 - **The window:** the drop and the wrench of the station pane, closed until now. The building follows the track under the pointer. The guide asks for a tower and then for a shed while a train at work finds none on its way. The train's pane says that it is out of water, and that no tower stands on its way. The original has no news line for it, only its gauges.
-- **Where the next belongs** (`Session::next_service`, declared): nowhere on its way to its last stop and back should a train run so far from one tower or shed to the next that less than 0.12 is left of what was 0.6. That is 218 pieces of track for a steam train on fair ground, less where steep track takes more sand than the way takes water, and 585 for oil. The first of a line goes into its middle, or half so far from its beginning where it is longer.
+- **Where the next belongs** (`Session::next_service`, declared): nowhere on its way to its last stop and back should a train run so far from one tower or shed to the next that less than 0.12 is left of what was 0.6. That is 218 pieces of track for a steam train on fair ground, less where steep track takes more sand than the way takes water, and 585 for oil. The first goes into the middle of the line; a longer line is cut into as many parts as it needs of them, and the first goes into the middle of the first part.
 - **The guide and the scripted player go by the same.** The guide names the train and what it runs short of; with the button the view goes to the place, and a ring marks it. The scripted player looks each month at every train, so at each new line and train, and builds while a quarter's upkeep stays in hand. In a game without `services` it gives the orders it gave.
 
 Games made before keep their stations that serve; `tools/fixtures/session-services-0` is one.
@@ -76,18 +76,20 @@ Games made before keep their stations that serve; `tools/fixtures/session-servic
 
 | Scripted play, seed 7, *Normal*; the speed is the last year's | Before | With towers and sheds |
 | --- | --- | --- |
-| *Central Pacific* | gold in December 1873, 13.5 mph | gold in June 1873, 11.0 mph |
-| *Crossing the Alps* | silver in December 1910, 18.6 mph | silver in December 1910, 14.4 mph |
+| *Central Pacific* | gold in December 1873, 13.5 mph | lost in January 1876, 11.0 mph |
+| *Crossing the Alps* | silver in December 1910, 18.6 mph | silver in December 1910, 14.3 mph |
 | *Eastern Canada* | gold in December 1904, 22.1 mph | gold in November 1910, 15.6 mph |
 | *Italy* | gold in March 1969, 24.1 mph | silver in December 1970, 21.8 mph |
-| *Louisiana* | gold in April 1894, 21.2 mph | gold in August 1896, 14.4 mph |
-| *Rhodes Unfinished* | gold in August 1923, 16.3 mph | lost in January 1933, 11.9 mph |
+| *Louisiana* | gold in April 1894, 21.2 mph | gold in March 1896, 14.7 mph |
+| *Rhodes Unfinished* | gold in August 1923, 16.3 mph | lost in January 1933, 11.7 mph |
 
 The script has these buildings to pay for as well, so it plays another game, and one seed says little.
 
 3. *As many as the original's companies build* was the first rule of the script. That count is by the miles of each line, one tower for 37 and one shed for 47, and on *Eastern Canada*'s long lines it is about twice what the trains need.
 
-**Dry trains in the scripted plays:** 6 train-months of 52,271 without water, in eight scenarios (the six above, *Britain*, *Germantown*), 5 of them on *Rhodes Unfinished*. Without oil 51, all on *Louisiana*; why was not looked at. Before the two faults were found it was about one month in a hundred.
+**Dry trains in the scripted plays:** 28 train-months of 53,995 without water, in eight scenarios (the six above, *Britain*, *Germantown*), 22 of them on *Rhodes Unfinished*, and none without oil. Before the two faults were found it was about one month in a hundred.
+
+***Central Pacific* with seed 7 is lost** with $6M in hand and 297 pieces of track that the map still lets it lay, too few for the last stretch: the script's old weakness on that map. Seeds 8, 9 and 10 win gold.
 
 ## What it cannot say
 

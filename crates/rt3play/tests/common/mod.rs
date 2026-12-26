@@ -19,7 +19,7 @@ use engine::session::{Objective, Place, Session, SessionOrder, SessionRules};
 use engine::track::{distance, Footprint, Provenance, TrackSite};
 use engine::world::World;
 use rt3_kit::terrain::HeightGrid;
-use rt3play::chrome::{Chrome, Control, Rect, Routed};
+use rt3play::chrome::{Chrome, Control, List, Rect, Routed};
 use rt3play::clock::SessionClock;
 use rt3play::host::OrderSink;
 use rt3play::skin::Skin;
@@ -442,6 +442,48 @@ pub fn rect_of(chrome: &Chrome, control: Control) -> Rect {
 /// tool draws a preview.
 pub fn settle(window: &mut Window, t_ms: u64) {
     window.poll(&pointer(None, false, 0.0, t_ms));
+}
+
+/// Builds by mouse every tower and shed that the guide asks for, as far as the company can
+/// pay: the station pane's button takes the view to the place, and a click there builds it.
+/// How many were built.
+pub fn serve_the_trains(window: &mut Window, t_ms: u64) -> usize {
+    use engine::services::Serves;
+    let wanted = |window: &Window| {
+        let session = window.host.session();
+        let trains = session.trains();
+        let mut all = Serves::ALL.into_iter().flat_map(|serves| {
+            let of = |id| Some((serves, session.next_service(id, serves)?.0.at));
+            let found: Vec<_> = trains.iter().filter_map(|train| of(train.id)).collect();
+            found
+        });
+        all.next()
+    };
+    let mut built = 0;
+    while let Some((serves, at)) = wanted(window) {
+        let session = window.host.session();
+        let price = session.service_price(serves).unwrap_or(0.0);
+        if price > session.player().cash {
+            break;
+        }
+        let now = t_ms + 1_000 * built as u64;
+        window.click_control(Control::Tool(Tool::Station), now);
+        window.click_control(Control::Serve(serves), now + 100);
+        settle(window, now + 200);
+        let orders = window.host.orders().len();
+        let pixel = pixel_in(window, at);
+        window.click(pixel, now + 300);
+        assert_eq!(window.host.orders().len(), orders + 1, "{serves:?}");
+        built += 1;
+    }
+    if built > 0 {
+        // The pane of the train it was for comes back by the list.
+        let (now, train) = (t_ms + 1_000 * built as u64, window.host.player_train());
+        window.click_control(Control::Tool(Tool::Select), now);
+        window.click_control(Control::List(List::Trains), now + 100);
+        window.click_control(Control::Train(train.expect("a train")), now + 200);
+    }
+    built
 }
 
 /// The window pixel whose ground point is nearest a world point, with

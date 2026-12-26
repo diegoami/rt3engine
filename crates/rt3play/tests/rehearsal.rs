@@ -14,6 +14,7 @@ mod common;
 use client_core::Tool;
 use common::*;
 use engine::money::Deal;
+use engine::services::Serves;
 use engine::session::Outcome;
 use rt3play::chrome::{Control, List, Rect};
 use rt3play::clock::Speed;
@@ -698,6 +699,20 @@ fn canada() -> Option<Vec<(Held, Held)>> {
     assert_eq!(game.held().tick, 0);
     let state = game.window.host.chrome_state(true);
     assert!(state.guide.next.contains("start the clock"), "{state:?}");
+    // Two towers and a shed on the line, each where the button takes the view.
+    game.control("station-tool", Control::Tool(Tool::Station));
+    for (name, serves) in [
+        ("tower", Serves::Tower),
+        ("second-tower", Serves::Tower),
+        ("shed", Serves::Shed),
+    ] {
+        game.control(name, Control::Serve(serves));
+        let train = game.window.host.session().trains()[0].id;
+        let wanted = game.window.host.session().next_service(train, serves);
+        let at = pixel_in(&game.window, wanted.expect("one is asked for").0.at);
+        game.click(&format!("{name}-on-the-line"), at);
+        assert_eq!(game.window.host.tool_panel().notice, None, "it is built");
+    }
     // What moves is the train's mark on the small map: between two looks the train can
     // pass through a part of the view and be gone.
     game.control("montreal", Control::Focus(0));
@@ -706,7 +721,7 @@ fn canada() -> Option<Vec<(Held, Held)>> {
     game.play_on("a-year", For::Month(1894 * 12 + 1), close, moves);
     game.pause(close);
     let (orders, tick) = (game.held().orders, game.held().tick);
-    assert_eq!(orders, 7);
+    assert_eq!(orders, 10);
     assert!(tick >= 12 * 30, "a year has passed");
     let next = game.window.host.guide().next;
     assert!(next.contains("Quebec") && next.contains('$'), "{next}");
@@ -742,6 +757,9 @@ fn canada() -> Option<Vec<(Held, Held)>> {
             "buy-train",
             "choose-cargo",
             "assign-schedule",
+            "build-service",
+            "build-service",
+            "build-service",
             "buy-industry"
         ]
     );
@@ -755,7 +773,7 @@ fn canada() -> Option<Vec<(Held, Held)>> {
     assert_eq!(opened, runs[1].1);
     assert_eq!(news_kind(&game.window).as_deref(), Some("question"));
     game.control("answer", Control::Answer(1));
-    assert_eq!(game.orders_from(8), ["answer-choice"]);
+    assert_eq!(game.orders_from(11), ["answer-choice"]);
     assert!(game.open().is_empty());
     game.control("very-fast", Control::Speed(Speed::VeryFast));
     let told = game.play_on("the-papers", For::Month(1898 * 12 + 2), close, moves);
@@ -787,6 +805,6 @@ fn the_opening_years_of_eastern_canada_are_played_with_costs() {
         return;
     };
     let orders: Vec<usize> = runs.iter().map(|(_, closed)| closed.orders).collect();
-    assert_eq!(orders, [4, 8, 9, 9]);
+    assert_eq!(orders, [4, 11, 12, 12]);
     assert!(runs.iter().all(|(_, closed)| closed.outcome == "pending"));
 }

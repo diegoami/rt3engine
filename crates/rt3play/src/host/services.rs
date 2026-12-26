@@ -2,6 +2,7 @@
 //! (`docs/evidence/service-buildings-v1.md`), and what a train lacks for want of them.
 
 use client_core::input::{Gesture, InputEvent};
+use client_core::view::ZoomLevel;
 use client_core::{Tool, WorldPoint};
 use engine::pull::LOW;
 use engine::services::Serves;
@@ -20,6 +21,13 @@ pub(super) struct Advised {
     pub serves: Serves,
     /// The place on the track.
     pub at: WorldPoint,
+}
+
+/// The last such advice, and the orders and the month that it was looked for at.
+#[derive(Debug, Default)]
+pub(super) struct Advice {
+    asked: Option<(usize, u32)>,
+    found: Option<Advised>,
 }
 
 /// How far from the track the pointer may be, in pixels and at the least in world units.
@@ -42,7 +50,7 @@ impl SessionHost {
         // The view goes to where the guide wants it.
         if let Some(advised) = self.advised().filter(|one| one.serves == serves) {
             self.following = false;
-            self.look_at(advised.at);
+            self.look_closely(advised.at, ZoomLevel::Game);
         }
     }
 
@@ -118,6 +126,11 @@ impl SessionHost {
         };
         let mut lines = vec![serves.title().to_string(), gives.to_string()];
         let refusal = match self.pointer.map(|at| self.service_at(at)) {
+            // It would only be in the way of another.
+            Some(_) if self.on_built() => {
+                lines.push("It is built".to_string());
+                None
+            }
             Some(Some((.., checked))) => checked.err(),
             Some(None) => Some(StationRefusal::NotOnTrack),
             None => {
@@ -144,8 +157,8 @@ impl SessionHost {
         if let Some(at) = advised.and_then(|one| self.screen(one.at)) {
             overlay::ring(frame, at, overlay::JOIN);
         }
-        let Some((serves, spot, flipped, checked)) =
-            self.pointer.and_then(|at| self.service_at(at))
+        let pointer = self.pointer.filter(|_| !self.on_built());
+        let Some((serves, spot, flipped, checked)) = pointer.and_then(|at| self.service_at(at))
         else {
             return;
         };
@@ -171,7 +184,7 @@ impl SessionHost {
         }
         let asked = (self.session.orders().len(), self.session.month());
         let mut known = self.advice.borrow_mut();
-        if known.0 != Some(asked) {
+        if known.asked != Some(asked) {
             let trains = self.session.trains();
             let mut wanted = Serves::ALL.into_iter().flat_map(|serves| {
                 trains.iter().filter_map(move |train| {
@@ -183,9 +196,12 @@ impl SessionHost {
                     })
                 })
             });
-            *known = (Some(asked), wanted.next());
+            *known = Advice {
+                asked: Some(asked),
+                found: wanted.next(),
+            };
         }
-        known.1
+        known.found
     }
 
     /// The guide's step for a line on which a train runs short of something.

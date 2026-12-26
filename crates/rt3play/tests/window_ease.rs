@@ -241,6 +241,17 @@ fn eastern_canada_is_clear_to_a_new_player() {
     click(&mut window, Control::LeaveCargo);
     click(&mut window, Control::Dispatch);
     shot(&mut window, "06-dispatched");
+    // The guide asks for a tower and then a shed on the line.
+    assert!(window
+        .host
+        .guide()
+        .next
+        .starts_with("Next: build a service tower"));
+    click(&mut window, Control::Tool(Tool::Station));
+    click(&mut window, Control::Serve(engine::services::Serves::Tower));
+    shot(&mut window, "06b-where-a-tower-belongs");
+    // The line is long for one tower.
+    assert_eq!(serve_the_trains(&mut window, 120_000), 3);
     click(&mut window, Control::Focus(0));
     shot(&mut window, "07-montreal");
     window.host.advance(60);
@@ -282,7 +293,7 @@ fn eastern_canada_is_clear_to_a_new_player() {
     window.click_control(Control::Answer(1), 200_200);
 
     // What the guide says a line costs is what it then costs, and no more.
-    while window.host.session().player().cash < 1_000_000.0 {
+    while window.host.session().player().cash < 1_200_000.0 {
         window.host.advance(30);
         settle(&mut window, 210_000);
         window.read_on(210_100);

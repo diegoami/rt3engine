@@ -194,6 +194,8 @@ pub fn show(
                 .flat_map(|rules| &rules.types)
                 .map(|one| one.model.clone()),
         )
+        // What the player builds beside the track.
+        .chain(engine::services::Serves::ALL.map(|one| one.building_type().to_string()))
         .collect();
     // No installation, or one without the models: the declared geometry.
     let assets = (opened.root)

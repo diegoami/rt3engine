@@ -199,6 +199,7 @@ fn ireland_shows_its_goods_and_the_loads_it_asks_for() {
         window.click_control(Control::AddStop(id), 1_200 + 100 * index as u64);
     }
     window.click_control(Control::Dispatch, 1_600);
+    assert!(serve_the_trains(&mut window, 1_610) > 0);
     window.host.advance(360 * 3);
     // On its way with goods.
     let under_way = |window: &Window| {

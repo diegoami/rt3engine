@@ -101,8 +101,8 @@ impl Session {
 
     /// Where the next tower or shed for a train at work belongs, and on which side: so that
     /// nowhere on its way to its last stop and back it runs farther than it should from one
-    /// to the next ([`crate::pull::reach_of`]). The first of a line goes into its middle, or
-    /// half so far from its beginning where it is longer. `None` where it finds enough.
+    /// to the next ([`crate::pull::reach_of`]). The first goes into the middle of the line, or
+    /// of the first of the parts that a longer one needs one for each. `None` where it finds enough.
     /// Whether the company can pay for it is not asked.
     pub fn next_service(&self, train: usize, serves: Serves) -> Option<(TrackSpot, bool)> {
         if !self.serviced {
@@ -123,8 +123,13 @@ impl Session {
                 let (at, _) = there.iter().copied().zip(on).find(far)?;
                 (at + reach, at, at + reach)
             }
-            // It goes there and back, and one half of that is the line.
-            None => ((whole / 4.0).min(reach / 2.0), 0.0, whole / 2.0),
+            // It goes there and back, and one half of that is the line. So many belong on it,
+            // each in the middle of its part.
+            None => {
+                let line = whole / 2.0;
+                let parts = (line / reach).ceil().max(1.0);
+                (line / parts / 2.0, 0.0, line)
+            }
         };
         let points: Vec<WorldPoint> = path.points.iter().map(|[x, z, _]| [*x, *z]).collect();
         let steps = (0..=TRIES).flat_map(|step| [-step, step]);

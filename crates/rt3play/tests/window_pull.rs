@@ -279,8 +279,12 @@ fn a_tower_and_a_shed_are_placed_where_the_guide_asks_for_them() {
         assert!(window.host.session().player().cash < cash);
         let next = window.host.guide().next;
         assert!(next.contains(wants), "{next}");
-        // Beside it another is refused, with the reason.
-        window.poll(&pointer(Some(at), false, 0.0, now + 600));
+        // Under the resting pointer nothing is wrong. Beside it another is refused, with
+        // the reason.
+        window.poll(&pointer(Some(at), false, 0.0, now + 500));
+        assert_eq!(window.host.tool_panel().notice, None);
+        let beside = (at.0 + 10.0, at.1);
+        window.poll(&pointer(Some(beside), false, 0.0, now + 600));
         let notice = window.host.tool_panel().notice.expect("a reason");
         assert!(notice.contains("Too close"), "{notice}");
         now += 1_000;

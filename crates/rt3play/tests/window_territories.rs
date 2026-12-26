@@ -374,6 +374,7 @@ fn texas_tea_sells_the_rights_in_mexico() {
     window.click_control(Control::AddStop(ids[0]), 3_400);
     window.click_control(Control::AddStop(ids[1]), 3_500);
     window.click_control(Control::Dispatch, 3_600);
+    assert!(serve_the_trains(&mut window, 3_610) > 0);
     // The clock stops where there is news: the rights are written off, so a share falls
     // to a few dollars and the broker calls.
     let end = window.host.session().tick() + 360 * 8;
