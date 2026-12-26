@@ -26,7 +26,6 @@ TICK = 1344
 BASE_PRICE = 16
 LOAD_TOLERANCE = 0.0001
 MONEY_TOLERANCE = 0.02
-EASY, NORMAL = 1.37, 1.13
 WEEKS = (7, 15, 22, 30, 37, 45, 52, 60)
 
 
@@ -147,11 +146,9 @@ def compare(trace, original, original_start):
     if len(cargo) != 1 or cargo[0]["cargo"] != CLOTHING:
         raise ValueError(f"the engine loaded {cargo}, expected one cargo for the trip")
     value = cargo[0]["worth"]
-    factor = NORMAL / EASY
     taken = clothing(trace["before"], "Bath")["stock"] - clothing(bought, "Bath")["stock"]
     out["purchase"] = {"cargo": cargo[0]["cargo"], "loads": cargo[0]["loads"], "taken": taken,
                        "engine_value": value, "original_value": original["rules"]["value"]["has"],
-                       "at_original_difficulty": round(value * factor, 6),
                        "original_cost_basis": original["rules"]["value"]["cost"]}
     found = deliver(points)
     if found is None:
@@ -178,7 +175,6 @@ def compare(trace, original, original_start):
                      "unloading_holds": near_window(stand, unloading)}
     receipt = reconcile(before, after)
     out["delivery"] = {**receipt, "original_freight": original["rules"]["pay"]["got"],
-                       "at_original_difficulty": round(receipt["freight"] * factor, 6),
                        "engine_kept": round(receipt["freight"] / value, 9),
                        "original_kept": round(original["rules"]["pay"]["got"] / out["purchase"]["original_value"], 9),
                        "home_delta": round(clothing(after, "Gloucester")["home"]
@@ -207,6 +203,8 @@ def read(runs, home, reference):
     paired = [result[lane] for lane in ("a", "b")]
     loading_holds = all(one["matches_start"] and abs(one["purchase"]["loads"] - 1) <= LOAD_TOLERANCE
                         and abs(one["purchase"]["taken"] - 1) <= LOAD_TOLERANCE for one in paired)
+    worth_holds = all(abs(one["purchase"]["engine_value"] - one["purchase"]["original_value"]) <= MONEY_TOLERANCE
+                      for one in paired)
     delivery_holds = all(abs(one["delivery"]["freight"] - one["delivery"]["original_freight"]) <= MONEY_TOLERANCE
                          for one in paired)
     timing_holds = {name: all(one["timing"][name] for one in paired)
@@ -216,6 +214,7 @@ def read(runs, home, reference):
     says = lambda held: "pass" if held else "mismatch"
     expenses_hold = all(one["expenses"]["monthly_train_costs_match"] for one in paired)
     rows = {"station-loading": "pass" if loading_holds else "mismatch",
+            "value-at-loading": says(worth_holds),
             "delivery-pay": "pass" if delivery_holds else "mismatch",
             "train-costs": says(expenses_hold),
             "first-loading": says(timing_holds["loading_holds"]),

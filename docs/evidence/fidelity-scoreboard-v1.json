@@ -343,7 +343,7 @@
     141,
     440
    ],
-   "next_test": "compare two eligible cargoes and the first loading delay"
+   "next_test": "compare two eligible cargoes"
   },
   {
    "id": "delivery-pay",
@@ -358,7 +358,7 @@
    "refs": [
     "docs/evidence/train-cargo-v1.md#what-a-delivery-pays",
     "docs/evidence/train-cargo-v1.md#checks-against-saves",
-    "docs/evidence/cargo-trip-engine-v1.md#result"
+    "docs/evidence/cargo-trip-engine-v1.md#on-normal"
    ],
    "build": "vanilla-105",
    "fixture": [
@@ -375,13 +375,13 @@
     "artifact": "docs/evidence/cargo-trip-engine-105-v1.json",
     "states": ["rows", "delivery-pay"]
    },
-   "result": "mismatch",
-   "first_mismatch": "$14,761.089 in the engine versus $12,211.141 in the original; the difference starts with the difficulty factor at loading",
+   "result": "pass",
+   "first_mismatch": null,
    "shows": "first-delivery",
    "issues": [
     440
    ],
-   "next_test": "use the same difficulty and isolate delay and aging before the next receipt comparison"
+   "next_test": "the same trip on another level, against the original's on Expert and Easy"
   },
   {
    "id": "express",
@@ -870,7 +870,7 @@
    "evidence": "differentially-tested",
    "refs": [
     "docs/evidence/train-movement-v1.md#what-it-costs",
-    "docs/evidence/cargo-trip-engine-v1.md#result"
+    "docs/evidence/cargo-trip-engine-v1.md#on-normal"
    ],
    "build": "vanilla-105",
    "fixture": [
@@ -888,7 +888,7 @@
     "states": ["rows", "train-costs"]
    },
    "result": "mismatch",
-   "first_mismatch": "the original posts $125 weekly; the engine posts $500 at month-end. Fuel also differs",
+   "first_mismatch": "fuel, posted as January ends: $111.60 in the original, $120.90 in the engine, and $62.00 and $69.75 a month later; by which piece of track falls in which week. Maintenance agrees in every week",
    "shows": "first-train",
    "issues": [
     440,
@@ -1330,7 +1330,7 @@
     "crates/engine/src/session/events.rs::take_answer",
     "crates/engine/src/effects.rs::Standing"
    ],
-   "gap": "human control, damage to the player's railway, confiscation and earthquakes are not applied; kind 29 is unknown",
+   "gap": "human control, damage to the player's railway and confiscation are not applied; kind 29 is unknown",
    "evidence": "static",
    "refs": [
     "docs/evidence/scenario-effects-v1.md#how-the-original-applies-them",

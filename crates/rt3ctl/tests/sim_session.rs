@@ -69,6 +69,8 @@ fn save_state_starts_and_resumes_a_company_without_track() {
         checkpoint["boot"]["trains"],
         engine::session::TRAINS_VERSION
     );
+    // The save's own level, which is *Normal*.
+    assert_eq!(checkpoint["boot"]["level"], 1);
     assert_eq!(pair.resume(), start);
 
     let imported = rt3ctl::session_cmd::new_imported_save_session(&home, &save, 2, 0).unwrap();
@@ -76,6 +78,29 @@ fn save_state_starts_and_resumes_a_company_without_track() {
     assert_eq!(imported.freight().unwrap().standing().count(), 530);
     assert_eq!(imported.track_pieces(None), 0);
     assert_eq!(start["state_sha256"], hex(&imported.state_digest()));
+}
+
+/// A game begun from a save's state is on the level that the save has.
+#[test]
+fn a_save_state_takes_the_saves_own_level() {
+    let (Some(home), Some(save)) = (env_path("RT3_HOME"), env_path("RT3_CONTROL_SAVE_105")) else {
+        eprintln!("RT3_HOME or RT3_CONTROL_SAVE_105 unset; skipping the level of a save");
+        return;
+    };
+    let mut bytes = fs::read(&save).expect("the save");
+    assert_eq!(save::level(&bytes), Some(1));
+    // The settings' tag stands at 0x73bb of a save of this version.
+    let at = 0x73bb + 4 + 0x7d;
+    for (number, level) in [(0, Some(0)), (3, Some(3)), (4, None)] {
+        bytes[at] = number;
+        assert_eq!(save::level(&bytes), level);
+        let temp = Temp::new("level-of-a-save");
+        let changed = temp.path.join("changed.gms");
+        fs::write(&changed, &bytes).expect("written");
+        let session = rt3ctl::session_cmd::new_imported_save_session(&home, &changed, 2, 0);
+        let told = session.map(|session| session.level().map(|level| level.number()));
+        assert_eq!(told.ok().flatten(), level.map(u32::from));
+    }
 }
 
 /// A game begun from a save's state before its checkpoint named the trains' rules (#566) goes
@@ -95,6 +120,7 @@ fn a_save_state_kept_without_trains_goes_on_as_it_was() {
     let boot = kept["boot"].as_object_mut().unwrap();
     assert!(boot.remove("trains").is_some());
     assert!(boot.remove("rivals").is_some());
+    assert!(boot.remove("level").is_some());
     let first = "a9a7d9258bed781368e15c30adb645d772cfaed0f71ad37b673d524c11328df9";
     kept["state_sha256"] = json!(first);
     let text = serde_json::to_string_pretty(&kept).unwrap() + "\n";
@@ -131,6 +157,7 @@ fn a_save_state_kept_without_rivals_goes_on_as_it_was() {
         boot.remove("rivals"),
         Some(json!(engine::rivals::RIVALS_VERSION))
     );
+    assert!(boot.remove("level").is_some());
     boot.insert("trains".to_string(), json!(3));
     let first = "3cd4f923c8fe5c1cde4516ec1cacc3bc772e62c07651af092df9b7191a300d9c";
     assert_ne!(start["state_sha256"], first);
@@ -148,6 +175,40 @@ fn a_save_state_kept_without_rivals_goes_on_as_it_was() {
     let kept: Value = serde_json::from_slice(&fs::read(&pair.checkpoint).unwrap()).unwrap();
     assert_eq!(kept["boot"]["rivals"], engine::rivals::INDUSTRY_VERSION);
     assert_eq!(pair.resume(), later);
+}
+
+/// A game begun from a populated save's state with the third rules of trains goes on by them:
+/// both digests are of the program of that time.
+#[test]
+fn a_save_state_kept_with_the_third_rules_of_trains_goes_on_as_it_was() {
+    let Some((home, save)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping the state start with trains 3");
+        return;
+    };
+    let temp = Temp::new("original-state-trains-3");
+    let pair = Pair::in_dir(&temp.path, Some(&home));
+    let save = save.to_str().expect("UTF-8 path");
+    pair.ok("init", &["--save", save, "--import-state", "--months", "2"]);
+    let mut kept: Value = serde_json::from_slice(&fs::read(&pair.checkpoint).unwrap()).unwrap();
+    let first = "5b5353552cd8462c6f19e856eb3a8e60db229b39189a5dd20c815add301d612e";
+    assert_ne!(
+        kept["state_sha256"], first,
+        "a new one has the newest rules"
+    );
+    kept["boot"]["trains"] = json!(3);
+    // Nor had it a level of difficulty (#577), nor did it name the others' rules (#538).
+    let boot = kept["boot"].as_object_mut().unwrap();
+    assert!(boot.remove("rivals").is_some());
+    assert!(boot.remove("level").is_some());
+    kept["state_sha256"] = json!(first);
+    let text = serde_json::to_string_pretty(&kept).unwrap() + "\n";
+    fs::write(&pair.checkpoint, text).unwrap();
+    assert_eq!(pair.resume()["state_sha256"], first);
+    let later = pair.ok("step", &["--ticks", "40"]);
+    assert_eq!(
+        later["state_sha256"],
+        "afc0360495c1c0dc675c074c5f84456d9c6def0be34001e1a2840d6b0db5613a"
+    );
 }
 
 #[test]

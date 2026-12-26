@@ -481,7 +481,7 @@ impl Session {
             stations: kept.stations,
             services: kept.services,
             kept_for: ["track-maintenance", "station-maintenance"]
-                .map(|key| self.dearness(key) * part),
+                .map(|key| self.dearness(key) * self.kept_at() * part),
         }
     }
 

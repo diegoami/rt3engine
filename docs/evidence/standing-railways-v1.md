@@ -109,7 +109,7 @@ offered or played maps above with a railway for the player have none.
   from both sides, since its model has them on the outside alone.
 - Mean speeds since the founding count from the start of the game.
 - The player's railway can be taken down since #425 ([taking-down-v1.md](taking-down-v1.md)); another's cannot.
-- The effects *destroy track* and *earthquake* are still not applied. *Track pieces that may be built* is since #427.
+- The effect *destroy track* is still not applied to the player's own; *earthquake* has nothing to apply ([event-property-v1.md](event-property-v1.md)). *Track pieces that may be built* is since #427.
 
 ## What *War Effort* still lacks
 

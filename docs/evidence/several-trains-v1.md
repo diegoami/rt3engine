@@ -19,7 +19,7 @@ chooses for itself is under [Declared](#declared).
 - The window draws every train between the session's ticks.
 
 A new game has this where `boot.trains` is there: on every map judged by its own rules.
-It is `3` since #567, `2` from #387 on. **In 3 a train is billed as each week ends**, for its fuel and a 48th of
+It is `4` since #567, `3` for a day before, `2` from #387 on. **In 4 a train brakes over the last three pieces of track before its stop**, as the original's does, and no longer over five ([one-way-timed-v1.md](one-way-timed-v1.md)). **From 3 on a train is billed as each week ends**, for its fuel and a 48th of
 its year's upkeep, after the date has turned and a new month's other charges are paid (`0x0040a910`, `0x004aead0`); before, upkeep came with the
 month's. The bill for a year's last week is therefore in the next year's books, at the train's next age. **And a train
 that is put at a stop, not come to it, has nothing to unload there** (`0x004ac6d0`; `0x004adf30` runs on arrival alone): it stands for its cars, 8,064 minutes for
@@ -170,6 +170,19 @@ cargo run --release -p rt3play --example several_trains -- \
 ```
 
 measures the table and writes pictures. They show the original's art: keep them private.
+
+## What `trains` 4 moves
+
+2026-12-26, [#567](https://github.com/diegoami/rt3engine/issues/567). Trains arrive sooner by some days at every stop, so whatever hangs on their earnings moves in new games. Of all tests these changed:
+
+| Test | With 3 | With 4 |
+| --- | --- | --- |
+| *Eastern Canada*, seed 7, the scripted player | gold in November 1896 | October 1896 |
+| its second tracks; its works | 6; 5 | 9; 7 |
+| *Central Pacific*, seed 7 | silver in December 1875 | gold in April 1874 |
+| an authored company's stock after two years (`mergers.rs`) | not split | split two for one: its price passes $100 as the year turns |
+
+*Central Pacific* with seed 8, *East Coast, USA*, *Britain* and *War Effort* end as they did in what the tests ask of them. The plays of all scenarios on record, and what the first screen says of them, are of `trains` 3 until they are played again.
 
 ## Declared
 

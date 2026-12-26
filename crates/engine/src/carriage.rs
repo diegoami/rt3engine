@@ -45,10 +45,9 @@ const UNITS_PER_MPH_MINUTE: f64 = 0.003_83;
 const MINUTES_A_MONTH: f64 = 40_320.0;
 /// A car this full takes no more on.
 const FULL: f32 = 0.9999;
-/// Declared: a game pays as the original does on Easy, where its start cash
-/// comes from too. The original's four levels pay 1.37, 1.13, 1.03 and 0.93
-/// (`0x005f3c98`).
-const DIFFICULTY: f64 = 1.37;
+/// What a load is worth in a game without a level ([`crate::level`]): as on *Easy*, for
+/// every company.
+pub(crate) const WITHOUT_A_LEVEL: f64 = 1.37;
 /// What passengers pay more or less for a locomotive's looks, by its four grades
 /// (`0x005f349c`).
 const COMFORT: [f32; 4] = [0.9, 1.0, 1.1, 1.2];
@@ -447,6 +446,8 @@ pub struct Carriage {
     towns: Option<u32>,
     /// The version of 1.06's own rules it is played by, from the start on.
     community: Option<u32>,
+    /// What a load is multiplied by for the company whose place it is.
+    pays: f64,
 }
 
 /// What is counted of one company's hauls.
@@ -481,8 +482,14 @@ impl Carriage {
             speeds: None,
             towns: None,
             community: None,
+            pays: WITHOUT_A_LEVEL,
             opening,
         }
+    }
+
+    /// What every load is multiplied by from now on, for the company whose place it is.
+    pub(crate) fn let_pay(&mut self, pays: f64) {
+        self.pays = pays;
     }
 
     /// The same game before its first tick.
@@ -508,6 +515,7 @@ impl Carriage {
             }),
             speeds: self.speeds.map(|_| Speeds::default()),
             towns: self.towns,
+            pays: self.pays,
             community: self.community,
             opening: Arc::clone(&self.opening),
         }
@@ -823,7 +831,7 @@ impl Carriage {
                     .first()
                     .map_or(1.0, |cell| self.premium_in(*cell, year));
                 let here = freight.stop_cell(station);
-                DIFFICULTY * here.map_or(1.0, |cell| self.premium_in(cell, year)) * there
+                self.pays * here.map_or(1.0, |cell| self.premium_in(cell, year)) * there
             })
             .collect();
         let mut found: Vec<Travellers> = waiting
@@ -1021,7 +1029,7 @@ impl Carriage {
     /// What a gain is multiplied by between two stations: the terms of the game, and of
     /// the towns.
     fn terms(&self, from: usize, to: usize, year: i32) -> f64 {
-        DIFFICULTY * self.premium(from, year) * self.premium(to, year)
+        self.pays * self.premium(from, year) * self.premium(to, year)
     }
 
     /// What a load of a cargo would cost the company from a station to another, as prices

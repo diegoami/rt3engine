@@ -60,11 +60,21 @@ class Authoring(unittest.TestCase):
         self.assertEqual([effect(at) for at in parts[7][1]], [(40, 4, 2, 0, 2), (8, -1, 4, -1, -1)])
         self.assertEqual(ec.lists(data, events["end_offset"], [4, 5, 7]), parts, "no place moved")
 
+    def test_a_case_may_name_its_year_and_whom_a_list_applies_to(self):
+        data, events = made_up()
+        new = ec.author(data, events, ((4, 2, [(23, 1, 1, None)], 3), CASE[1]), 1851)
+        first, third = (6 + number * (ec.BLOB + ec.HEAD) + ec.HEAD for number in (0, 2))
+        self.assertEqual((new[first + 0x7fb], new[third + 0x7fb]), (3, 1))
+        parts = ec.lists(new, events["end_offset"], [4, 5, 7])
+        self.assertEqual(struct.unpack_from("<iBii", new, parts[4][0][0]), (60, 0, 0, 185102))
+
     def test_events_that_do_not_fit_are_refused(self):
         for effects in ({4: 2, 5: 1, 7: 2}, {4: 1, 5: 1}):
             with self.assertRaises(ec.Unfit):
                 ec.author(*made_up(effects), CASE)
         data, events = made_up()
+        with self.assertRaisesRegex(ec.Unfit, "names"):
+            ec.author(data, events, ((5, 2, [(39, 5, ec.SET, None)]),))
         with self.assertRaises(ec.Unfit):
             ec.author(data[:-9] + b"\0\0\0\0after", events, CASE)
         with self.assertRaises(ec.Unfit):
