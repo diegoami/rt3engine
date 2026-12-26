@@ -712,9 +712,7 @@ fn canada() -> Option<Vec<(Held, Held)>> {
     assert!(next.contains("Quebec") && next.contains('$'), "{next}");
     game.control("money", Control::Bank(BankPage::Company));
     let (shown, all) = game.window.chrome.bank_rows();
-    // With the towns of #616 the first year loses money, so the page has *Go bankrupt* too, and
-    // that button takes the room of the last row at this size: a flaw of the page.
-    assert_eq!((shown, all), (8, 9), "with what last year lost");
+    assert_eq!((shown, all), (9, 9), "with what last year earned");
     game.control("ledger", Control::Ledger);
     assert_eq!(game.open(), ["ledger"]);
     game.control("close-the-ledger", Control::LeaveCargo);

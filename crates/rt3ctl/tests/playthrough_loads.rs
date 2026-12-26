@@ -202,13 +202,12 @@ fn home() -> Option<PathBuf> {
 #[test]
 fn ireland_is_won_by_hauling_clothing() {
     let Some(home) = home() else { return };
-    // Of the towns that seeds from 7 on draw as the original does (#616), those of 10 are the
-    // first with a mill's clothing for this line and enough of it.
-    let mut game = Game::on(Level::Normal, &home, "Ireland", "won", 10);
+    let mut game = Game::new(&home, "Ireland", "won");
     let bronze = Verdict::Won(Medal::Bronze);
     assert!(game.session().can_judge(bronze));
-    // A mill's clothing to a town that pays more for it.
-    game.line(&["Londonderry", "Coleraine"], "Firefly Loco");
+    // A mill's clothing to a town that pays more for it. Londonderry had one until the towns
+    // were drawn as the original's (#616).
+    game.line(&["Dundalk", "Navan"], "Firefly Loco");
     assert!(game
         .session()
         .aboard()
@@ -314,7 +313,7 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
     let Some(home) = home() else { return };
     const MEXICO: i32 = 2;
     // Its lines take all the money there is, and track costs least on *Easy*.
-    // With the towns of seed 7 (#616) no train is left after the raid.
+    // On the towns of seed 7 (#616) the line is not earning when the raid comes.
     let mut game = Game::on(Level::Easy, &home, "Texas Tea", "coffee", 8);
     let silver = Verdict::Won(Medal::Silver);
     assert!(game.session().can_judge(silver));
@@ -385,14 +384,16 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
     let stations = game.session().built_stations().iter();
     let labels: Vec<&str> = stations.map(|one| one.label.as_str()).collect();
     assert_eq!(labels, ["Laredo Station"]);
-    // A train that stood on that track went with it. What is there pays for the line again,
-    // and for a train in the place of the lost one.
+    // A train that stood on that track goes with it; on the towns of #616 neither did. What is
+    // there pays for the line again, once a new year has brought some of it.
     let left = game.trains();
-    assert_eq!(left, [2], "the first was in Mexico");
+    assert_eq!(left, [1, 2], "neither was in Mexico");
+    while game.session().player().cash < 450_000.0 {
+        game.step(MONTH);
+        assert!(game.session().month() < 15 * 12, "no money for the line");
+    }
     game.station("Monterrey");
     game.track(1, 2);
-    let new = 3;
-    game.train(new, "American 4-4-0 Loco");
     let ids: Vec<usize> = game
         .session()
         .built_stations()
@@ -402,7 +403,7 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
     let [laredo, monterrey] = ids[..] else {
         panic!("{ids:?}");
     };
-    for train in [2, new] {
+    for train in left {
         game.order(SessionOrder::AssignSchedule {
             train,
             stops: vec![monterrey, laredo],
@@ -425,7 +426,7 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
     });
     let on = game.session().built_stations()[2].id;
     game.order(SessionOrder::AssignSchedule {
-        train: 4,
+        train: 3,
         stops: vec![laredo, on],
         dwell_ticks: 5,
     });
