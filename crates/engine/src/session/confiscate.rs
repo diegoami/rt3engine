@@ -200,7 +200,7 @@ impl Session {
         };
         let (network, paid) = part(&stays, &own);
         let (left, left_paid) = part(&goes, &theirs);
-        let handed = kept.parted(paid, |id| theirs.contains(&id), &serves, count);
+        let handed = kept.parted(paid, |id| theirs.contains(&id), serves, count);
         let rest = kept.parted(left_paid, |id| own.contains(&id), |one| !serves(one), count);
         let stations = std::mem::take(&mut self.stations);
         let (stations, own) = stations

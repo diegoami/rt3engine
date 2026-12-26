@@ -659,11 +659,11 @@ impl Session {
                 }
             } else if let Action::Destroy(what) = change.action {
                 self.destroy(what, change.subject);
-            } else if matches!(change.action, Action::Confiscate(_)) {
-                if !seized.contains(&change.subject) {
-                    seized.push(change.subject);
-                    self.confiscate(&beside, change.subject);
-                }
+            } else if matches!(change.action, Action::Confiscate(_))
+                && !seized.contains(&change.subject)
+            {
+                seized.push(change.subject);
+                self.confiscate(&beside, change.subject);
             }
             stands |= self.take_change(&change, place);
         }
