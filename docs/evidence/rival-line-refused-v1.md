@@ -31,3 +31,22 @@ After test 2 the search always ends in the record: `+0xd42`, ten numbers of 2 by
 - **The two with more** (company 2, January 1851, `g1` with $484,492 and `g2` with $476,201 in the save before): no guess is made. The three results of the table are all possible.
 - **Each company whose mark did not move** in a month has `+0xd18` 0. **A 1 there refutes the reading of the byte**, and with it all of the above.
 - Read beside it for each look: the chairman's readiness to spend and to extend (the character's number at `+0x291` of the player's record, the table at `0x005f2d2b`), the cash, and the money of test 1 without the bank's part.
+
+## What came of it
+
+The same day, by `tools/line-refused.py` ([line-refused-105-v1.json](line-refused-105-v1.json)), from saves of `g1`, `g2` and `k1` that were there already.
+
+**The byte is as it was read:** set in none of the 120 months of a company without a look. **All ten looks with under $400,000 were refused for money.** The two others passed the money test:
+
+| Game | Company, turn | Money | The bank | Its line may cost | Tried in vain |
+|---|---|---:|---|---:|---|
+| `g1` | 2, January 1851 | $496,276 | would lend (4.95, rounded 5) | $646,276 | Detroit |
+| `g2` | 2, January 1851 | $470,334 | would not (4.25) | $370,334 | Detroit, Lansing |
+
+- **What a line may cost** is the money and $150,000 **only where the bank would lend**, by a rating of 5 or more with nothing further owed (`0x00427590`). Else it is the money **less $100,000** (`0x004064b2`).
+- **The bank's part is nothing in all twelve.** With $1,000,000 more owed, companies of this size have a rating under 0.
+- **Too dear, or no way?** The record has the same for both. In `g2` the price is nearly sure: the four first lines of `g1`, of 44 cells and more, are quoted at $407,000 to $659,000 for their track alone ([rivals-building-v1.md](rivals-building-v1.md)); Lansing lies 44 cells from Saginaw, Detroit 66. In `g1` a line to Detroit comes by the same prices to some $580,000 to
+  $800,000 with its station, against $646,276: likely too dear, **not settled**.
+- **Test 3, reckoned from the saves** before and after the turn, gives those towns and no other: Detroit in both games; Lansing in `g2`, and in `g1` by the sums of December but not by those of January. This was worked out with the lists in view.
+
+**The rating is checked by the bonds.** An exchange repays the old bonds first (`0x00401f2c`) and then asks for each new one (`0x00401f4c`). So asked, the formula of `credit_rating` (`0x00425320`) gives the rate of **nine new bonds of nine**. My first try asked before the repayment and gave 2 of the 8 exchanges; the order was then read in the program.
