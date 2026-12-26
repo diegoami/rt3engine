@@ -41,10 +41,10 @@ buildings and variables stand at their first kind.
 | 20 | Destroy(Stations) | 3 | 2 | 0 | 0 | territories, tested | no |
 | 23 | Confiscate(Trains) | 6 | 3 | 0 | 4 | tested | no |
 | 24 | HumanControl | 3 | 1 | 0 | 3 | tested | no |
-| 25 | Earthquake(0) | 4 | 2 | 0 | 0 | territories | no |
-| 26 | Earthquake(1) | 4 | 2 | 0 | 0 | territories, tested | no |
-| 27 | Earthquake(2) | 2 | 2 | 0 | 0 | territories, tested | no |
-| 28 | Earthquake(3) | 2 | 2 | 0 | 0 | tested | no |
+| 25 | Earthquake(0) | 4 | 2 | 0 | 0 | territories | nothing to apply |
+| 26 | Earthquake(1) | 4 | 2 | 0 | 0 | territories, tested | nothing to apply |
+| 27 | Earthquake(2) | 2 | 2 | 0 | 0 | territories, tested | nothing to apply |
+| 28 | Earthquake(3) | 2 | 2 | 0 | 0 | tested | nothing to apply |
 | 29 | Unknown(29) | 1 | 1 | 0 | 0 | game | no |
 | 39 | variables: Game | 118 | 25 | 9 | 39 | companies, game, players, territories, tested | yes |
 | 43 | variables: Company | 194 | 30 | 10 | 48 | companies, tested | yes |
@@ -57,7 +57,7 @@ buildings and variables stand at their first kind.
 | 59 | station-build-cost | 3 | 3 | 0 | 2 | game, tested | yes |
 | 60 | industry-buy-build-cost | 6 | 6 | 0 | 2 | companies, game, tested | yes |
 | 61 | track-cost | 20 | 12 | 3 | 7 | companies, game, players, tested | yes |
-| 63 | electric-track-cost | 3 | 3 | 0 | 2 | game, tested | no |
+| 63 | electric-track-cost | 3 | 3 | 0 | 2 | game, tested | nothing to apply |
 | 64 | bridge-cost | 1 | 1 | 0 | 0 | tested | yes |
 | 65 | tunnel-cost | 3 | 3 | 0 | 0 | game | since #427 |
 | 66 | track-maintenance | 7 | 6 | 1 | 2 | companies, game, tested | yes |
@@ -209,10 +209,11 @@ that was said, and *How the game stands*, the map's own status page. A game open
 | Effect | What is missing |
 | --- | --- |
 | human control | a choice of company. What a merger's premium is multiplied by is applied since #433 ([mergers-v1.md](mergers-v1.md)). Other companies and players are ended, and their track, stations and trains destroyed, since #429 ([rivals-v1.md](rivals-v1.md)). The player's cash, the price of shares, credit and the prime rate are applied since #403 |
-| electric track | not built |
-| the player's track, stations and trains destroyed; anything confiscated; earthquakes | a build cannot be damaged or taken yet |
+| the player's track, stations and trains destroyed; anything confiscated | a build cannot be damaged or taken yet |
 | hotels, taverns and restaurants | not sold |
 | kind 29 | what it does is **unknown** |
+
+*Earthquake* and *electric-track-cost* have nothing to apply: the original changes nothing by them ([event-property-v1.md](event-property-v1.md), #585, #586).
 
 ## Checks
 

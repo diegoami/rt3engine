@@ -7,15 +7,15 @@ What an event is and whom it finds: [scenario-events-v1.md](scenario-events-v1.m
 
 | Effect | Kinds | What it does | Here now |
 |---|---|---|---|
-| *Electric track cost* | 63 | **nothing** | nothing, and it is reported as left out |
-| *Earthquake*, light to severe | 25 to 28 | **harms nothing.** The picture shakes, and dust rises from towns | nothing, and it is reported as left out |
+| *Electric track cost* | 63 | **nothing** | the same, and no longer reported as left out |
+| *Earthquake*, light to severe | 25 to 28 | **harms nothing.** The picture shakes, and dust rises from towns | nothing, and no longer reported as left out; it is not shown |
 | *Destroy* all, track, trains, stations, buildings | 17 to 21 | takes them away: of one company or of all, in one territory or everywhere | done where the event names a company that is another's; left out for the player's own and for *all companies* |
 | *Confiscate* all, track, stations, buildings, trains | 9 to 12, 23 | **the company that is named gets them**, whoever had them, in one territory or everywhere | left out |
 
 ## Electric track cost (#586)
 
 The price of a piece (`0x0048abf0`) asks for the five effects on track, 61 to 65. The answer to 63 is taken off the stack at once (`0x0048ad6d`, `0x0048ad72`: `fstp st(0)`). No other place asks for it. So electric track costs the same with it and without. Three maps have it: *Dutchlantis* (-30), *Poland* and *Tex-Mex* (-25 each).
-**The engine's price is right;** the effect is to be counted as done.
+**The engine's price is right,** and the effect counts as done.
 
 ## Earthquake (#585, #588)
 
@@ -87,7 +87,7 @@ What it cannot tell: a territory, since *Germantown* has none; bridges, if no li
 
 One new version of the events, `events` 2, for new games; those of 1 stay as they are.
 
-1. *Electric track cost* and *Earthquake* are **done with nothing to do**, and no longer counted as left out. This changes no state, so it needs no version.
+1. *Electric track cost* and *Earthquake* are **done with nothing to do**, and no longer counted as left out. This changes no state, so it needs no version. **Built.**
 2. *Destroy* for the player's own company and for all companies, by the routine that rivals have (`destroy_of`), with the write-off that taking down has. To be held against the four steps: that a train counts by either end, and that a station goes with its track.
 3. *Confiscate*: owners change between the player and the rivals, as in a merger (`mergers.rs`) without its payments. **It needs a value and an upkeep that can stand in the books of one company while the thing is another's,** and a value below nothing. That is the largest part.
 4. A rival that lost its railway may found a line again.
