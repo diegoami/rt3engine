@@ -320,7 +320,7 @@ fn an_import_that_names_no_rules_has_those_of_the_first() {
     boot.insert("trains".to_string(), json!(2));
     boot.insert("events".to_string(), json!(1));
     boot.remove("level");
-    assert_eq!(boot.remove("counts"), Some(json!(1)));
+    assert_eq!(boot.remove("counts"), Some(json!(2)));
     assert_eq!(boot.remove("rules"), Some(json!(10)));
     let write = |kept: &Value| {
         let text = serde_json::to_string_pretty(kept).expect("JSON") + "\n";
@@ -338,7 +338,7 @@ fn an_import_that_names_no_rules_has_those_of_the_first() {
     write(&kept);
     assert_eq!(pair.run(&["resume", "--json"])["state_sha256"], FIRST);
     // A version of the counts that is not known is refused.
-    kept["boot"]["counts"] = json!(2);
+    kept["boot"]["counts"] = json!(3);
     write(&kept);
     assert!(!pair.output(&["resume"]).status.success());
     kept["boot"]
@@ -431,5 +431,48 @@ fn a_locomotive_on_sale_is_another_one_under_1_06() {
             .map(|(key, at, sum)| (key.as_str(), *at, *sum))
             .collect();
         assert_eq!(of_one, [(sold, (1, 1), 1)]);
+    }
+}
+
+/// Games begun with the first version of the counts go on as their programs played them: the
+/// first had no rules of the map, the second had.
+#[test]
+fn a_game_with_the_first_counts_goes_on_as_it_was() {
+    let Some(path) = original("rt3c-bi-line-105.gms").filter(|_| installed(VANILLA)) else {
+        return;
+    };
+    for (rules, first, later) in [
+        (
+            None,
+            "89f4c9e420e51e80e5aec24e10b06975cc222c3080d45c7321ebd2e71f23b97a",
+            "47e36f6576fae6118633b8898d3237f149c5d41fac8f8b0b082b45d7aa3964d4",
+        ),
+        (
+            Some(10),
+            "54a523f2ce16adae4ffc586c5799c73b948baa72e3d66af2753e001db1cdaa68",
+            "a2b563f70a4d26b5b53684d38ebe4271e9858098f86fe6a7fe3da9ae7e5815f0",
+        ),
+    ] {
+        let pair = Pair::new(&format!("counts-1-{}", rules.is_some()), VANILLA);
+        assert!(pair.begin(&path).status.success());
+        let mut kept = pair.checkpoint();
+        assert_ne!(
+            kept["state_sha256"], first,
+            "a new one has the newest counts"
+        );
+        let boot = kept["boot"].as_object_mut().expect("a boot");
+        for (name, version) in [("counts", 1), ("events", 3), ("rivals", 7), ("trains", 4)] {
+            boot.insert(name.to_string(), json!(version));
+        }
+        match rules {
+            Some(version) => boot.insert("rules".to_string(), json!(version)),
+            None => boot.remove("rules"),
+        };
+        kept["state_sha256"] = json!(first);
+        let text = serde_json::to_string_pretty(&kept).expect("JSON") + "\n";
+        fs::write(&pair.files()[0], text).expect("written");
+        assert_eq!(pair.run(&["resume", "--json"])["state_sha256"], first);
+        let stepped = pair.run(&["step", "--ticks", "60"]);
+        assert_eq!(stepped["state_sha256"], later, "{rules:?}");
     }
 }

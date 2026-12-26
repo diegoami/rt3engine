@@ -2908,10 +2908,7 @@ fn summary(recorded: &Recorded, session: &Session) -> Value {
             (true, "original random number state"),
             (rules.counts.is_none(), "industry profit history"),
             (true, "industry upgrade progress"),
-            (
-                true,
-                "the rivals' industry look dates and previous-year town loads",
-            ),
+            (true, "the rivals' industry look dates"),
             (
                 true,
                 "individual car models, onboard cargo and in-progress stops or service",

@@ -513,8 +513,16 @@ pub(crate) fn import_session(
     let places = map_places(bytes).ok_or_else(|| fail("the saved city markers do not read"))?;
     let site = engine::site::site_from_save(bytes, &source.extents())
         .ok_or_else(|| fail("the saved building markers do not read"))?;
-    let freight = Opening::from_saved_cells(path, bytes, save, calendar, catalogue, seed)
-        .map_err(|why| fail(&why.to_string()))?;
+    let freight = Opening::from_saved_cells(
+        path,
+        bytes,
+        save,
+        calendar,
+        catalogue,
+        seed,
+        counts >= Some(engine::session::TOWNS_COUNT_SINCE),
+    )
+    .map_err(|why| fail(&why.to_string()))?;
     let money = rt3_kit::money::read_saved(bytes, save)
         .map(engine::money::Opening::from)
         .ok_or_else(|| fail("the saved player and company accounts do not read"))?;
@@ -585,7 +593,7 @@ pub(crate) fn import_session(
         .and_then(|session| session.with_events_of(events))
         .and_then(|session| session.with_money_of(money, of_money))
         .and_then(|session| match counts {
-            Some(_) => session.with_counts_of_the_save(),
+            Some(version) => session.with_counts_of_the_save(version),
             None => Some(session),
         })
         .and_then(|session| session.with_track_site(site))

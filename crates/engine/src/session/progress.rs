@@ -122,7 +122,7 @@ impl Session {
         scenario: ScenarioRules,
         before: Before,
     ) -> Option<Session> {
-        if !self.goes_on || !self.has_events() {
+        if self.goes_on.is_none() || !self.has_events() {
             return None;
         }
         self.before = Some(Arc::new(before));

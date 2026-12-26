@@ -440,6 +440,15 @@ impl Freight {
         }
     }
 
+    /// Goes on from a save's own activity: what each town's buildings did last year, by the
+    /// town's id, and what each building did in this one, by its place.
+    pub(crate) fn go_on_with_town_loads(&mut self, towns: BTreeMap<u16, f64>, year: &[f64]) {
+        self.town_loads = Some(towns);
+        for (works, loads) in self.works.iter_mut().zip(year) {
+            works.year_loads = *loads;
+        }
+    }
+
     /// Keep a year's actual building activity for a rival's town valuation.
     fn close_town_loads(&mut self) {
         let Some(plan) = &self.plan else { return };
@@ -483,6 +492,11 @@ impl Freight {
         };
         let sizes = own().filter(house).map(|placed| placed.size).sum();
         Some((sizes, own().count()))
+    }
+
+    /// The same of every town, by its id; `None` in a game that does not keep them.
+    pub fn town_loads(&self) -> Option<&BTreeMap<u16, f64>> {
+        self.town_loads.as_ref()
     }
 
     /// The last complete year's loads and house allowance at a town's marker, in terrain cells.
