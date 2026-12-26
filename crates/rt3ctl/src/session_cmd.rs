@@ -2910,6 +2910,10 @@ fn summary(recorded: &Recorded, session: &Session) -> Value {
             (true, "industry upgrade progress"),
             (true, "the rivals' industry look dates"),
             (
+                rules.counts < Some(engine::session::TOWNS_COUNT_SINCE),
+                "previous-year town loads",
+            ),
+            (
                 true,
                 "individual car models, onboard cargo and in-progress stops or service",
             ),

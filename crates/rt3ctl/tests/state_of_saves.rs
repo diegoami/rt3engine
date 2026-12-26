@@ -471,7 +471,10 @@ fn a_game_with_the_first_counts_goes_on_as_it_was() {
         kept["state_sha256"] = json!(first);
         let text = serde_json::to_string_pretty(&kept).expect("JSON") + "\n";
         fs::write(&pair.files()[0], text).expect("written");
-        assert_eq!(pair.run(&["resume", "--json"])["state_sha256"], first);
+        let resumed = pair.run(&["resume", "--json"]);
+        assert_eq!(resumed["state_sha256"], first);
+        let left_out = resumed["save_import"]["not_imported"].to_string();
+        assert!(left_out.contains("previous-year town loads"), "{left_out}");
         let stepped = pair.run(&["step", "--ticks", "60"]);
         assert_eq!(stepped["state_sha256"], later, "{rules:?}");
     }
