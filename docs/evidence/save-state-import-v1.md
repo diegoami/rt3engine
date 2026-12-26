@@ -90,9 +90,12 @@ counters written into the player's record: every number above is then what the e
 
 | | Told by |
 | --- | --- |
-| The player has no company yet. **Until now one was made up for them** | the player's record names none |
+| The player has no company, later than the game's first minute. No order founds one here | the player's record names none, and the date is not that of the start |
 | A sandbox, in which the original looks at no event | the settings' byte `+0x82` |
 | Several persons | more than one player with the mark `+0x1e1`; **static**, no such save is at hand |
+
+**A save from the first minute, before a company is founded,** is taken: the company is founded as a new game of the map does it, with what the original's window proposes, and the events of the founding come. On six maps its number, cash, shares, rights, limit to track and what a first station costs are those of a new game.
+Until now such a game began, with the player's own money and no company, and nothing could be done in it. In *France* the question of the start is lost, as above: the save was made over it.
 
 **What a number names.** The tables have a cargo or a locomotive by a number alone. Cargoes count from 1 by their files. Locomotives do not: 1.05 goes over their folder twice and leaves eight files for the second time (`0x00461f10`: *242 A1*, *Class 460*, *A1*, *P8*, *QJ*, *GP 35*, *U1*,
 *Zephyr*), so those count after the other 58. **Corroborated:** all 254 effects of the installed maps that name one have its number so. By the files' order alone a save's *Firefly* would have been another locomotive.
