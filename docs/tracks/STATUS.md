@@ -6,12 +6,12 @@ from a 9701 save, the paired cargo trip, the profiles' pairings and profit by tr
 
 | Now | Work |
 | --- | --- |
-| A | [#538](https://github.com/diegoami/rt3engine/issues/538): `rivals` 7, what the original was seen to do (a line charged in parts, stations by size, more places tried); then `rivals` 8, the way straight over the hills with the original's refusals. Our companies borrow without need of a bond since their first line is too cheap |
-| B | [#576](https://github.com/diegoami/rt3engine/issues/576): *Eastern Canada*'s gold with a link missing. Then games from saves of 9801 and 9901 ([#454](https://github.com/diegoami/rt3engine/issues/454)) |
-| C | what events do to a railway ([event-property-v1.md](../evidence/event-property-v1.md)): earthquake and electric track's cost do nothing in the original either; destroy as `events` 2, confiscate after it ([#575](https://github.com/diegoami/rt3engine/issues/575), [#585](https://github.com/diegoami/rt3engine/issues/585), [#588](https://github.com/diegoami/rt3engine/issues/588)) |
-| next | the scripted player reckons freight by its game's level ([#594](https://github.com/diegoami/rt3engine/issues/594)); then one play of all scenarios on *Normal* for the first screen's notes, after `rivals` 8 |
+| A | [#538](https://github.com/diegoami/rt3engine/issues/538): `rivals` 8, the way straight over the hills with the original's refusals, and a rival's line that counts for a map's links. `rivals` 7 is in: after ten years of *Germantown* 53 trains for 66, where the original has 13 |
+| B | [#454](https://github.com/diegoami/rt3engine/issues/454): games begun from saves of 9801 and 9901, by the rules of 1.06 where they are its own, and every rule named in their checkpoints. Then [#594](https://github.com/diegoami/rt3engine/issues/594) |
+| C | what events do to a railway ([event-property-v1.md](../evidence/event-property-v1.md)): destroy as `events` 2 (built), then confiscate ([#575](https://github.com/diegoami/rt3engine/issues/575), [#585](https://github.com/diegoami/rt3engine/issues/585), [#588](https://github.com/diegoami/rt3engine/issues/588)) |
+| next | one play of all scenarios on *Normal* for the first screen's notes, after `rivals` 8 and [#594](https://github.com/diegoami/rt3engine/issues/594); it also tells which recorded golds were false ([#576](https://github.com/diegoami/rt3engine/issues/576)) |
 
-**Done on 2026-12-26:** new games are on *Normal*, with a choice of the level ([#577](https://github.com/diegoami/rt3engine/issues/577)); trains are billed by the week, leave their first loading at once and brake as late as the original's ([#567](https://github.com/diegoami/rt3engine/issues/567)): one known trip pays $12,211.140 for the original's $12,211.141.
+**Done on 2026-12-26:** new games are on *Normal*, with a choice of the level ([#577](https://github.com/diegoami/rt3engine/issues/577)); trains are billed by the week, leave their first loading at once and brake as late as the original's ([#567](https://github.com/diegoami/rt3engine/issues/567)): one known trip pays $12,211.140 for the original's $12,211.141. A line that is only tried counts for no medal any more (`rules` 10, [#576](https://github.com/diegoami/rt3engine/issues/576)).
 
 **Beside these sessions Codex works on the headless AI experiments** (#554 to #562, #483): [`../work-split.md`](../work-split.md) says
 whose is what. Their files are not ours, and the policy `scripted` stands still for both.
