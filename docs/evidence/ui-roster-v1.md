@@ -15,21 +15,23 @@
 
 ## What each figure is
 
-All are what the session has at this moment. **None is a history or an average.** The help strip says so for the row under the pointer.
+The help strip describes the figure for the row under the pointer.
 
 | Row | What it reads |
 | --- | --- |
 | What it is doing | Running, at a stop, waiting for the track, broken down, or without stops; and *bought this year*, where the game keeps the year |
 | What it carries, or carried last | What is aboard now. If nothing is, what the last finished trip brought. *Nothing aboard now* is by what is aboard alone, so an empty train that brought coal is in both |
 | A station it stops at | Any of its stops, not only the next |
-| The revenue of its last trip | **The one trip it finished last**, all its stops once: what that was paid. Not a sum of trips, and not profit |
+| The revenue of its last trip | What the train was paid across all stops of its latest completed trip |
+| Its profit this year | Fares paid to the train this game year, less its billed fuel and locomotive maintenance. Choose profitable, unprofitable or break-even trains |
 | The same stops as other trains | The trains that stop at all of the stations named and at no other, in any order. A set of stops that one train alone has is not offered |
 | Its locomotive | Steam, diesel or electric, and by type. What drives a type is the original's own field, `.lco` at 67 ([locomotives-on-sale-v1.md](locomotives-on-sale-v1.md)); it is not offered in a game that does not tell locomotives apart |
 | How many cars it has | The cars behind its locomotive, full or empty |
 | Its number | Ten numbers at a time: *60 to 69*. The window has no field to type in |
-| Which comes first | By number; by the revenue of the last trip; by the year it was bought; by **how full it is now**, the loads aboard for each car. A train without the figure comes last, and those that are alike stay by number |
+| Which comes first | By number, profit this year, revenue of the last trip, year bought, or current loads per car. Trains without the figure come last. Ties stay by number |
 
-A row that tells nothing in a game is left out: cargo in a game without goods, and the year where it is not kept.
+The list offers the choices supported by the game. A profit choice shows the year's operating profit in each train row.
+Clearing the choice brings back the usual last-trip figure.
 
 ## What happens when
 
@@ -42,9 +44,6 @@ A row that tells nothing in a game is left out: cargo in a game without goods, a
 
 ## Left out
 
-- **Profit by train.** In a game where locomotives differ in pull, which is every game of a map with several trains that is begun today,
-  fuel is billed to the company by the week. A trip's own costs are 0 there, and its net is its revenue. It needs the fuel counted by train
-  in the session.
 - **Use over time, load factor and cost per mile.** The session keeps no such sums.
 - **Search by name.** Trains have numbers alone.
 - **A route line** as a thing of its own. The game has none; *the same stops* is what the trains' stops say.
@@ -87,3 +86,11 @@ The filter has profitable, unprofitable and break-even choices. The two profit
 sorts use the same amount, with trains that lack a figure last. Filtering, sorting
 and reset must leave the session tick, state digest and order log alone. With the
 choice cleared the ordinary train list must come back in purchase order.
+
+On the archived Bath–Gloucester railway, the two train accounts matched the
+company's fare, fuel and locomotive maintenance line changes within a cent.
+The scheduled train earned fare and paid fuel. The train without orders
+recorded $1,000 in locomotive maintenance through the two month charges.
+Replaying the opening and scheduled orders reproduced both accounts. The
+window tests exercised the profit choices, restored the full roster and
+checked the session and its files before and after the choices.

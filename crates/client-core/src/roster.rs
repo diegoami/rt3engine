@@ -43,6 +43,8 @@ pub struct Train {
     pub cars: usize,
     /// What its last trip was paid.
     pub paid: Option<f64>,
+    /// This game year's fare less billed fuel and locomotive maintenance.
+    pub profit: Option<f64>,
     pub locomotive: String,
     pub power: Option<Power>,
     /// The year it was bought, in a game that keeps it.
@@ -79,6 +81,7 @@ pub enum Field {
     Station,
     Line,
     Trip,
+    Profit,
     Locomotive,
     Cars,
     Number,
@@ -86,12 +89,13 @@ pub enum Field {
 }
 
 impl Field {
-    pub const ALL: [Field; 9] = [
+    pub const ALL: [Field; 10] = [
         Field::Status,
         Field::Cargo,
         Field::Station,
         Field::Line,
         Field::Trip,
+        Field::Profit,
         Field::Locomotive,
         Field::Cars,
         Field::Number,
@@ -110,6 +114,8 @@ pub enum Sort {
     /// By the loads aboard for each car.
     Fullest,
     Emptiest,
+    MostProfit,
+    LeastProfit,
 }
 
 /// A choice in a field.
@@ -129,6 +135,9 @@ pub enum Value {
     Paid,
     Unpaid,
     NoTrip,
+    Profitable,
+    Unprofitable,
+    BreakEven,
     Power(Power),
     Locomotive(String),
     Cars(usize),
@@ -193,6 +202,7 @@ impl Filter {
     /// It is `None` alone where the game does not tell them apart.
     pub fn values(&self, field: Field, trains: &[&Train], year: Option<i32>) -> Vec<Option<Value>> {
         let dated = year.is_some() && trains.iter().any(|train| train.bought.is_some());
+        let has_profit = trains.iter().any(|train| train.profit.is_some());
         let mut values = match field {
             Field::Status => {
                 let mut values: Vec<Value> = [
@@ -263,6 +273,10 @@ impl Filter {
                 firsts.into_iter().map(Value::From).collect()
             }
             Field::Trip => vec![Value::Paid, Value::Unpaid, Value::NoTrip],
+            Field::Profit if has_profit => {
+                vec![Value::Profitable, Value::Unprofitable, Value::BreakEven]
+            }
+            Field::Profit => Vec::new(),
             Field::Locomotive => {
                 let mut names: Vec<&String> = trains.iter().map(|t| &t.locomotive).collect();
                 names.sort();
@@ -279,6 +293,9 @@ impl Filter {
                     sorts.extend([Sort::Oldest, Sort::Newest]);
                 }
                 sorts.extend([Sort::Fullest, Sort::Emptiest]);
+                if has_profit {
+                    sorts.extend([Sort::MostProfit, Sort::LeastProfit]);
+                }
                 sorts.into_iter().map(Value::By).collect()
             }
         };
@@ -307,6 +324,9 @@ fn fits(value: &Value, train: &Train, year: Option<i32>) -> bool {
         Value::Paid => train.paid.is_some_and(|paid| paid > 0.0),
         Value::Unpaid => train.paid.is_some_and(|paid| paid <= 0.0),
         Value::NoTrip => train.paid.is_none(),
+        Value::Profitable => train.profit.is_some_and(|profit| profit > 0.0),
+        Value::Unprofitable => train.profit.is_some_and(|profit| profit < 0.0),
+        Value::BreakEven => train.profit == Some(0.0),
         Value::Locomotive(name) => train.locomotive == *name,
         Value::By(_) => true,
     }
@@ -322,6 +342,8 @@ fn compare(sort: Sort, a: &Train, b: &Train) -> Ordering {
         Sort::Newest => (bought(a), bought(b), true),
         Sort::Fullest => (full(a), full(b), true),
         Sort::Emptiest => (full(a), full(b), false),
+        Sort::MostProfit => (a.profit, b.profit, true),
+        Sort::LeastProfit => (a.profit, b.profit, false),
     };
     match (a, b) {
         (Some(a), Some(b)) if most_first => b.total_cmp(&a),
@@ -353,6 +375,7 @@ mod tests {
                 loads: 3.0,
                 cars: 4,
                 paid: Some(9_000.0),
+                profit: Some(-1_500.0),
                 locomotive: "Planet".to_string(),
                 power: Some(Power::Steam),
                 bought: Some(1850),
@@ -365,6 +388,7 @@ mod tests {
                 loads: 0.0,
                 cars: 4,
                 paid: Some(0.0),
+                profit: Some(0.0),
                 locomotive: "GP7".to_string(),
                 power: Some(Power::Diesel),
                 bought: Some(1848),
@@ -384,6 +408,7 @@ mod tests {
                 loads: 2.0,
                 cars: 2,
                 paid: Some(12_000.0),
+                profit: Some(3_500.0),
                 locomotive: "Planet".to_string(),
                 power: None,
                 bought: Some(1850),
@@ -433,6 +458,9 @@ mod tests {
             (Field::Trip, Value::Paid, vec![1, 15]),
             (Field::Trip, Value::Unpaid, vec![2]),
             (Field::Trip, Value::NoTrip, vec![4]),
+            (Field::Profit, Value::Profitable, vec![15]),
+            (Field::Profit, Value::Unprofitable, vec![1]),
+            (Field::Profit, Value::BreakEven, vec![2]),
             (Field::Locomotive, planet, vec![1, 4, 15]),
             (Field::Locomotive, Value::Power(Power::Steam), vec![1]),
             (Field::Locomotive, Value::Power(Power::Electric), vec![]),
@@ -462,6 +490,8 @@ mod tests {
             (Sort::Newest, [4, 1, 15, 2]),
             (Sort::Fullest, [15, 1, 2, 4]),
             (Sort::Emptiest, [2, 4, 1, 15]),
+            (Sort::MostProfit, [15, 2, 1, 4]),
+            (Sort::LeastProfit, [1, 2, 15, 4]),
         ] {
             assert_eq!(ids(&with(Field::Sort, Value::By(sort))), expected);
         }
@@ -534,11 +564,13 @@ mod tests {
         // No year and no goods: nothing to tell by them.
         let mut plain = trains();
         for train in &mut plain {
-            (train.bought, train.cargo) = (None, Vec::new());
+            (train.bought, train.cargo, train.profit) = (None, Vec::new(), None);
         }
         assert_eq!(filter.values(Field::Cargo, &each(&plain), None), [None]);
+        assert_eq!(filter.values(Field::Profit, &each(&plain), None), [None]);
         let sorts = filter.values(Field::Sort, &each(&plain), None);
         assert!(!sorts.contains(&Some(Value::By(Sort::Oldest))));
+        assert!(!sorts.contains(&Some(Value::By(Sort::MostProfit))));
         let status = filter.values(Field::Status, &each(&plain), None);
         assert!(!status.contains(&Some(Value::New)));
     }

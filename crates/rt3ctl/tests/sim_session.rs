@@ -2027,3 +2027,90 @@ fn a_malformed_order_is_refused_before_booting() {
         "no file, not even a lock file, appears"
     );
 }
+
+#[test]
+fn a_saved_railways_train_accounts_reconcile_with_its_company_books() {
+    use engine::schedule::DEFAULT_DWELL_TICKS;
+    use rt3_kit::companies::Line;
+
+    let (Some(home), Some(runs)) = (env_path("RT3_HOME"), env_path("RT3_TRIP_RUNS")) else {
+        eprintln!("RT3_HOME or RT3_TRIP_RUNS unset; skipping the train-account fixture");
+        return;
+    };
+    let save = runs.join("a/a-built.gms");
+    let mut game = rt3ctl::session_cmd::new_imported_save_session(&home, &save, 3, 7)
+        .expect("the original's Bath–Gloucester railway");
+    let opening = game.clone();
+    let stops: Vec<_> = ["Bath", "Gloucester"]
+        .into_iter()
+        .map(|name| {
+            game.built_stations()
+                .iter()
+                .find(|one| one.label == name)
+                .expect(name)
+                .id
+        })
+        .collect();
+    let ledger = |session: &Session| {
+        let books = session.books().expect("company books");
+        let line = |line| books.line(line, 0).expect("ledger line");
+        [
+            line(Line::FreightRevenue) + line(Line::ExpressRevenue),
+            -line(Line::Fuel),
+            -line(Line::TrainMaintenance),
+        ]
+    };
+    let before = ledger(&game);
+    for capacity in [8, 1] {
+        game.apply(SessionOrder::BuyTrain {
+            locomotive: "Planet Loco".into(),
+            cars: vec!["Boxcar".into(); capacity],
+        })
+        .expect("train purchase");
+    }
+    let [hauling, idle] = game
+        .trains()
+        .into_iter()
+        .map(|one| one.id)
+        .collect::<Vec<_>>()
+        .try_into()
+        .expect("two trains");
+    game.apply(SessionOrder::AssignSchedule {
+        train: hauling,
+        stops,
+        dwell_ticks: DEFAULT_DWELL_TICKS,
+    })
+    .expect("Bath–Gloucester route");
+    game.step_ticks(64);
+    let account = |session: &Session, train| {
+        session
+            .trains()
+            .into_iter()
+            .find(|one| one.id == train)
+            .and_then(|one| one.operating)
+            .expect("train account")
+    };
+    let hauling_account = account(&game, hauling);
+    let idle_account = account(&game, idle);
+    assert!(hauling_account.revenue > 10_000.0);
+    assert!(hauling_account.fuel > 0.0);
+    assert_eq!(idle_account.revenue, 0.0);
+    assert_eq!(idle_account.fuel, 0.0);
+    assert_eq!(idle_account.upkeep, 1_000.0);
+    let reported = [
+        hauling_account.revenue + idle_account.revenue,
+        hauling_account.fuel + idle_account.fuel,
+        hauling_account.upkeep + idle_account.upkeep,
+    ];
+    for ((start, end), amount) in before.into_iter().zip(ledger(&game)).zip(reported) {
+        assert!(
+            (end - start - amount).abs() < 0.01,
+            "ledger {start} through {end}, train account {amount}"
+        );
+    }
+    let reopened =
+        Session::replay(opening, game.orders(), game.tick()).expect("replayed the orders");
+    assert_eq!(reopened.state_digest(), game.state_digest());
+    assert_eq!(account(&reopened, hauling), hauling_account);
+    assert_eq!(account(&reopened, idle), idle_account);
+}

@@ -28,6 +28,14 @@ pub(super) struct Roster {
 }
 
 impl Roster {
+    pub(super) fn shows_profit(&self) -> bool {
+        self.filter.chosen(Field::Profit).is_some()
+            || matches!(
+                self.filter.chosen(Field::Sort),
+                Some(Value::By(Sort::MostProfit | Sort::LeastProfit))
+            )
+    }
+
     /// Back to the trains; what is chosen stays.
     pub fn close(&mut self) {
         self.page = None;
@@ -286,6 +294,7 @@ fn field_words(field: Field) -> &'static str {
         Field::Station => "A station it stops at",
         Field::Line => "The same stops as other trains",
         Field::Trip => "The revenue of its last trip",
+        Field::Profit => "Its profit this year",
         Field::Locomotive => "Its locomotive",
         Field::Cars => "How many cars it has",
         Field::Number => "Its number",
@@ -300,6 +309,7 @@ fn field_help(field: Field) -> &'static str {
         Field::Station => "Any of its stops, not only the next one.",
         Field::Line => "Trains that stop at all of these stations and no other, in any order.",
         Field::Trip => TRIP_HELP,
+        Field::Profit => PROFIT_HELP,
         Field::Locomotive => "The locomotive that pulls it, or what drives that.",
         Field::Cars => "The cars behind its locomotive, full or empty.",
         Field::Number => "To find a train by its number: ten numbers at a time.",
@@ -310,9 +320,13 @@ fn field_help(field: Field) -> &'static str {
 const TRIP_HELP: &str =
     "The one trip it finished last, all its stops once: revenue, not profit, and no earlier trip.";
 
+const PROFIT_HELP: &str =
+    "This year's fares less fuel and locomotive maintenance charged to this train.";
+
 fn sort_help(sort: Sort) -> &'static str {
     match sort {
         Sort::BestPaid | Sort::WorstPaid => TRIP_HELP,
+        Sort::MostProfit | Sort::LeastProfit => PROFIT_HELP,
         Sort::Oldest | Sort::Newest => "The year you bought it. Those of one year stay by number.",
         Sort::Fullest | Sort::Emptiest => {
             "Loads aboard at this moment for each car. It is no average over time."
@@ -322,7 +336,7 @@ fn sort_help(sort: Sort) -> &'static str {
 
 fn any_words(field: Field) -> &'static str {
     match field {
-        Field::Status | Field::Cargo | Field::Trip => "Anything",
+        Field::Status | Field::Cargo | Field::Trip | Field::Profit => "Anything",
         Field::Station | Field::Line | Field::Locomotive | Field::Cars | Field::Number => "Any",
         Field::Sort => "By number",
     }
@@ -342,12 +356,17 @@ fn value_words(value: &Value) -> String {
         Value::Paid => "It brought money",
         Value::Unpaid => "It brought nothing",
         Value::NoTrip => "No trip yet",
+        Value::Profitable => "Profitable",
+        Value::Unprofitable => "Unprofitable",
+        Value::BreakEven => "Breaks even",
         Value::By(Sort::BestPaid) => "Most revenue first",
         Value::By(Sort::WorstPaid) => "Least revenue first",
         Value::By(Sort::Oldest) => "Oldest first",
         Value::By(Sort::Newest) => "Newest first",
         Value::By(Sort::Fullest) => "Fullest first",
         Value::By(Sort::Emptiest) => "Emptiest first",
+        Value::By(Sort::MostProfit) => "Most profit first",
+        Value::By(Sort::LeastProfit) => "Least profit first",
         Value::Power(Power::Steam) => "Steam",
         Value::Power(Power::Diesel) => "Diesel",
         Value::Power(Power::Electric) => "Electric",
@@ -366,6 +385,7 @@ fn value_words(value: &Value) -> String {
 fn sort_words(sort: Sort) -> &'static str {
     match sort {
         Sort::BestPaid | Sort::WorstPaid => "By the revenue of its last trip alone",
+        Sort::MostProfit | Sort::LeastProfit => "By its profit this year",
         Sort::Oldest | Sort::Newest => "By the year you bought it",
         Sort::Fullest | Sort::Emptiest => "By the loads aboard now for each car",
     }

@@ -1486,6 +1486,7 @@ fn long_lists() -> Railway {
             locomotive: "Planet".to_string(),
             power: Some(Power::Steam),
             bought: Some(1850),
+            profit: Some(id as f64),
             ..Train::default()
         },
         ..Default::default()

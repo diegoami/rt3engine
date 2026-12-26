@@ -751,9 +751,17 @@ impl Chrome {
         let Some(train) = trains.iter().find(|train| train.id == id) else {
             return;
         };
+        let earned = if self.roster.shows_profit() {
+            train.facts.profit.map_or_else(
+                || "no profit account".to_string(),
+                |profit| format!("profit {}", crate::host::money(profit)),
+            )
+        } else {
+            train.earned.clone()
+        };
         let words = [
             format!("Train {}: {}", train.id, train.state),
-            format!("{}; {}", crate::host::capital(&train.load), train.earned),
+            format!("{}; {}", crate::host::capital(&train.load), earned),
         ];
         self.draw_row(frame, r, look, words);
     }

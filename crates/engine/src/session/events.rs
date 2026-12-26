@@ -431,6 +431,11 @@ impl Session {
         if let Some(carriage) = &mut self.carriage {
             carriage.end_year(years);
         }
+        if let Some(fleet) = &mut self.fleet {
+            for train in fleet.all_mut() {
+                train.operating = super::TrainOperating::default();
+            }
+        }
         self.end_industry_year();
         self.close_money_year()
     }
