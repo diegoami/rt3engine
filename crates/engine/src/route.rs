@@ -382,6 +382,12 @@ impl TrackWorld for Open<'_> {
     fn is_water(&self, at: WorldPoint) -> bool {
         self.0.is_water(at)
     }
+    fn is_river(&self, at: WorldPoint) -> bool {
+        self.0.is_river(at)
+    }
+    fn water_table(&self) -> Option<&crate::track::Rivers> {
+        self.0.water_table()
+    }
     fn height(&self, at: WorldPoint) -> f64 {
         self.0.height(at)
     }

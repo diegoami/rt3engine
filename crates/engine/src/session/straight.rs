@@ -114,6 +114,7 @@ impl Session {
         for row in cells(z) {
             for col in cells(x) {
                 let middle = [col, row].map(|at| (f64::from(at) + 0.5) * CELL);
+                // In a game that goes by the table a station's own rules have this.
                 let shore = self.rivers.as_ref().is_some_and(|all| all.is_shore(middle));
                 if !world.inside_map(middle) || world.is_water(middle) || shore {
                     return false;

@@ -13,6 +13,8 @@ track, `Esc` to cancel; and "track needs a reasonable distance to turn (the
 - The stretch is drawn to the pointer, with its cost (in a game with costs) and
   its steepest grade beside it. A refusal is said there instead.
 - Letting go lays it, or says why not. Near another end it joins that.
+- Over water it ends at the shore, since [#613](https://github.com/diegoami/rt3engine/issues/613),
+  as in the original ([water-track-played-v1.md](water-track-played-v1.md)). Before, it was refused.
 - `Esc`, the right button, and letting go over the window's controls or off the map
   give it up.
 - At the edge of the view (28 pixels) the map moves on under the drag.
@@ -41,7 +43,7 @@ build, one loaded machine), and finds the same lattice line.
 
 `engine/src/curve.rs` (unit tests), `client-core/tests/track_tool.rs`,
 `rt3play/tests/window_drag.rs`: the laid line equals the previewed one, a join of
-two stations, the ways to give up, the refusal in water, the edge, and that a click
+two stations, the ways to give up, the shore, the edge, and that a click
 and a map drag are what they were. The real program was driven with real pointer
 events under Xvfb: two stretches from Boston, the second past the edge of the view.
 It was not run on Windows.

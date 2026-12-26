@@ -436,6 +436,14 @@ fn a_later_locomotive_runs_with_its_own_model() {
     }
     window.click_control(Control::Dispatch, 700);
     window.host.advance(45);
+    // On its way, and not at a stop.
+    for _ in 0..30 {
+        let trip = window.host.session().trains()[0].trip;
+        if trip.is_some_and(|trip| trip.movement.speed > 0.0) {
+            break;
+        }
+        window.host.advance(1);
+    }
     window.click_control(Control::FocusTrain, 800);
     window.click_control(Control::Camera(rt3play::chrome::Camera::ZoomIn), 900);
     settle(&mut window, 1_000);

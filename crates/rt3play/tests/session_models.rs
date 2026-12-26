@@ -342,6 +342,7 @@ fn the_train_and_a_station_are_drawn_with_the_originals_models() {
                     rows: 128,
                     cols: 128,
                     heights: vec![10.0; 128 * 128],
+                    water: None,
                 }),
                 models,
                 ..client_core::scene::SceneInput::default()

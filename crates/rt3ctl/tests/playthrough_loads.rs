@@ -381,10 +381,14 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
     let stations = game.session().built_stations().iter();
     let labels: Vec<&str> = stations.map(|one| one.label.as_str()).collect();
     assert_eq!(labels, ["Laredo Station"]);
-    // The trains are left, and what is there pays for the line again.
-    assert_eq!(game.trains(), [1, 2]);
+    // A train that stood on that track went with it. What is there pays for the line again,
+    // and for a train in the place of the lost one.
+    let left = game.trains();
+    assert_eq!(left, [2], "the first was in Mexico");
     game.station("Monterrey");
     game.track(1, 2);
+    let new = 3;
+    game.train(new, "American 4-4-0 Loco");
     let ids: Vec<usize> = game
         .session()
         .built_stations()
@@ -394,7 +398,7 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
     let [laredo, monterrey] = ids[..] else {
         panic!("{ids:?}");
     };
-    for train in [1, 2] {
+    for train in [2, new] {
         game.order(SessionOrder::AssignSchedule {
             train,
             stops: vec![monterrey, laredo],
@@ -417,7 +421,7 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
     });
     let on = game.session().built_stations()[2].id;
     game.order(SessionOrder::AssignSchedule {
-        train: 3,
+        train: 4,
         stops: vec![laredo, on],
         dwell_ticks: 5,
     });

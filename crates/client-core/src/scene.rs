@@ -167,6 +167,9 @@ pub struct TerrainInput {
     pub rows: usize,
     pub cols: usize,
     pub heights: Vec<f64>,
+    /// The cells that the map's own table calls water, the cell that begins at a vertex in
+    /// that vertex's place, for a game that goes by it. `None` where the heights say.
+    pub water: Option<Vec<bool>>,
 }
 
 /// A saved track piece: its measured corner quad, a convex quadrilateral
@@ -427,7 +430,30 @@ pub struct TerrainLayer {
     pub rows: usize,
     pub cols: usize,
     pub heights: Vec<i64>,
+    /// Water by the heights, a flag a vertex; or by the map's own table, a flag for the cell
+    /// that begins at the vertex.
     pub water: Vec<bool>,
+    pub by_cell: bool,
+}
+
+impl TerrainLayer {
+    /// Whether the two triangles of cell `(row, col)` are drawn as water: the one through
+    /// `(row, col + 1)` and the one through `(row + 1, col)`. By the heights a triangle is
+    /// where any of its corners is.
+    pub fn wet(&self, row: usize, col: usize) -> [bool; 2] {
+        self.wet_over([row, row + 1], [col, col + 1])
+    }
+
+    /// The same of a block of cells between two rows and two columns. By the table it is
+    /// what the cell in its middle is.
+    pub fn wet_over(&self, [r0, r1]: [usize; 2], [c0, c1]: [usize; 2]) -> [bool; 2] {
+        let at = |row: usize, col: usize| self.water[row * self.cols + col];
+        if self.by_cell {
+            return [at((r0 + r1 - 1) / 2, (c0 + c1 - 1) / 2); 2];
+        }
+        let ends = at(r0, c0) || at(r1, c1);
+        [ends || at(r0, c1), ends || at(r1, c0)]
+    }
 }
 
 /// A place on a line: the leg from which of its points, and how far along it.
@@ -1080,6 +1106,12 @@ pub fn build_trains(input: &SceneInput) -> Scene {
     }
 }
 
+/// The table of water of a terrain, where it has one for all of its cells.
+fn table(terrain: &TerrainInput) -> Option<&Vec<bool>> {
+    let cells = terrain.water.as_ref()?;
+    (cells.len() == terrain.heights.len()).then_some(cells)
+}
+
 /// Builds the scene: fixed-point geometry for every element, in painter
 /// order. A terrain whose height list is not `rows × cols` long, or that
 /// has fewer than two rows or columns, is left out.
@@ -1096,11 +1128,15 @@ pub fn build(input: &SceneInput) -> Scene {
             rows: terrain.rows,
             cols: terrain.cols,
             heights: terrain.heights.iter().copied().map(fixed_height).collect(),
-            water: terrain
-                .heights
-                .iter()
-                .map(|height| height.is_nan() || *height == 0.0)
-                .collect(),
+            water: match table(terrain) {
+                Some(cells) => cells.clone(),
+                None => terrain
+                    .heights
+                    .iter()
+                    .map(|height| height.is_nan() || *height == 0.0)
+                    .collect(),
+            },
+            by_cell: table(terrain).is_some(),
         });
     let mut items = Vec::new();
     items.extend(input.saved_track.iter().map(saved_piece));
@@ -1455,6 +1491,7 @@ mod tests {
                 rows,
                 cols,
                 heights: vec![1.0; len],
+                water: None,
             }),
             ..SceneInput::default()
         };

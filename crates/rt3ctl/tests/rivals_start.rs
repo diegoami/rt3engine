@@ -6,8 +6,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use engine::session::Session;
-use rt3ctl::session_cmd::{new_map_session, SessionStore};
+use engine::session::{Refusal, Session, SessionOrder};
+use engine::track::Refusal as TrackRefusal;
+use rt3ctl::session_cmd::{new_map_session, route_order, SessionStore};
 use serde_json::Value;
 
 fn british_isles(seed: u64) -> Option<Session> {
@@ -155,6 +156,53 @@ fn games_kept_with_older_rules_of_lines_replay() {
         assert_eq!(opened.session.tick(), 600);
         assert_eq!(opened.session.rivals().len(), 4);
     }
+}
+
+/// A game begun when only water at sea level was water keeps the player's line straight over
+/// Lake Winnebago, and its digest (#613). In a new game of 1850 no bridge crosses that lake:
+/// the order is refused, and the search goes round.
+#[test]
+fn a_game_kept_with_a_line_over_a_lake_replays_and_a_new_one_goes_round() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the game kept with a line over a lake");
+        return;
+    };
+    let pair = Pair::new("kept-bridges-1");
+    let checkpoint = include_bytes!("../../../tools/fixtures/session-bridges-1/checkpoint.json");
+    let log = include_bytes!("../../../tools/fixtures/session-bridges-1/orders.jsonl");
+    fs::write(&pair.checkpoint, checkpoint).unwrap();
+    fs::write(&pair.log, log).unwrap();
+    let saved: Value = serde_json::from_slice(checkpoint).unwrap();
+    assert_eq!(saved["boot"]["bridges"], 1);
+    let kept = SessionStore::open(
+        pair.checkpoint.clone(),
+        pair.log.clone(),
+        Some(home.clone()),
+    )
+    .expect("the kept pair opens at its saved digest")
+    .session;
+    assert_eq!(kept.tick(), 60);
+    let orders: Vec<_> = kept.orders().iter().map(|one| one.order.clone()).collect();
+    let [before @ .., line] = &orders[..] else {
+        panic!("no order");
+    };
+
+    let mut new = new_map_session(&home, "Germantown", 36, 100, true).expect("a new game");
+    for order in before {
+        new.apply(order.clone()).expect("the same");
+    }
+    let refused = new.apply(line.clone());
+    let Err(Refusal::Track(TrackRefusal::OpenWater { year, .. })) = refused else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(year, 1850);
+    let SessionOrder::BuildTrackPath(round) = route_order(&new, 1, 2).expect("round the lake")
+    else {
+        panic!("another order");
+    };
+    let straight = kept.network().paths().last().expect("a line");
+    let length = |points: &[[f64; 2]]| engine::track::path_length(points);
+    assert!(length(&round.points) > 1.3 * length(straight));
 }
 
 /// *Germantown* as the program of before kept it after fourteen months, with the trains of four
