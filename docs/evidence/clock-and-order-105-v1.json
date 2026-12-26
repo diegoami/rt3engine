@@ -216,10 +216,10 @@
    "checkpoint": {
     "alike": true,
     "digests": {
-     "in one go": "db0bbc25b92a9e963c0b8c3319a99fa00f0a870d4e901a07cf0d4c051734a357",
-     "saved at tick 28": "db0bbc25b92a9e963c0b8c3319a99fa00f0a870d4e901a07cf0d4c051734a357",
-     "saved at tick 30": "db0bbc25b92a9e963c0b8c3319a99fa00f0a870d4e901a07cf0d4c051734a357",
-     "saved at tick 32": "db0bbc25b92a9e963c0b8c3319a99fa00f0a870d4e901a07cf0d4c051734a357"
+     "in one go": "489464f656c5474d104ee10be7af04bca0ffa99a85748e2271edc8494a5c282e",
+     "saved at tick 28": "489464f656c5474d104ee10be7af04bca0ffa99a85748e2271edc8494a5c282e",
+     "saved at tick 30": "489464f656c5474d104ee10be7af04bca0ffa99a85748e2271edc8494a5c282e",
+     "saved at tick 32": "489464f656c5474d104ee10be7af04bca0ffa99a85748e2271edc8494a5c282e"
     },
     "ticks": 45
    },
@@ -497,10 +497,10 @@
    "checkpoint": {
     "alike": true,
     "digests": {
-     "in one go": "2d0158ed6d1ab3c172ccd0788c63bfad0899475a6c757114a51155a7379992af",
-     "saved at tick 28": "2d0158ed6d1ab3c172ccd0788c63bfad0899475a6c757114a51155a7379992af",
-     "saved at tick 30": "2d0158ed6d1ab3c172ccd0788c63bfad0899475a6c757114a51155a7379992af",
-     "saved at tick 32": "2d0158ed6d1ab3c172ccd0788c63bfad0899475a6c757114a51155a7379992af"
+     "in one go": "0dd50ac22095c6ceb2d193e61bf3034d4b7564835afa92dbd823e8f00d6afcf2",
+     "saved at tick 28": "0dd50ac22095c6ceb2d193e61bf3034d4b7564835afa92dbd823e8f00d6afcf2",
+     "saved at tick 30": "0dd50ac22095c6ceb2d193e61bf3034d4b7564835afa92dbd823e8f00d6afcf2",
+     "saved at tick 32": "0dd50ac22095c6ceb2d193e61bf3034d4b7564835afa92dbd823e8f00d6afcf2"
     },
     "ticks": 45
    },
@@ -816,6 +816,27 @@
    "turns": [
     {
      "changed": [
+      "cash"
+     ],
+     "date_moves": false,
+     "tick": 7
+    },
+    {
+     "changed": [
+      "cash"
+     ],
+     "date_moves": false,
+     "tick": 15
+    },
+    {
+     "changed": [
+      "cash"
+     ],
+     "date_moves": false,
+     "tick": 22
+    },
+    {
+     "changed": [
       "interest",
       "overhead",
       "salaries",
@@ -824,6 +845,27 @@
      ],
      "date_moves": true,
      "tick": 30
+    },
+    {
+     "changed": [
+      "cash"
+     ],
+     "date_moves": false,
+     "tick": 37
+    },
+    {
+     "changed": [
+      "cash"
+     ],
+     "date_moves": false,
+     "tick": 45
+    },
+    {
+     "changed": [
+      "cash"
+     ],
+     "date_moves": false,
+     "tick": 52
     },
     {
      "changed": [
@@ -2334,8 +2376,8 @@
    "tried": 6
   },
   "turn": {
-   "refuted": 0,
-   "tried": 4
+   "refuted": 6,
+   "tried": 10
   }
  },
  "rows": {
