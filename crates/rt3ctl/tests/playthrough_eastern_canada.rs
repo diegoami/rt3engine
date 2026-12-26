@@ -175,7 +175,7 @@ fn eastern_canada_is_won_by_track_between_its_cities() {
     assert_eq!(boot["boot"]["industry"], 1);
     assert_eq!(boot["boot"]["territories"], 1);
     assert_eq!(boot["boot"]["freight"], 1);
-    assert_eq!(boot["boot"]["bridges"], 1);
+    assert_eq!(boot["boot"]["bridges"], engine::bridge::BRIDGES_VERSION);
     assert_eq!(boot["boot"]["market"], 1);
     assert_eq!(boot["boot"]["trains"], engine::session::TRAINS_VERSION);
     assert_eq!(boot["boot"]["standing"], 1);
@@ -2008,6 +2008,7 @@ fn a_game_made_before_sizes_changed_keeps_them_and_its_digests() {
         members.remove("level");
         members.insert("rules".to_string(), json!(9));
         members.insert("events".to_string(), json!(1));
+        members.insert("bridges".to_string(), json!(1));
         if let Some(rivals) = old["boot"].get_mut("rivals") {
             *rivals = json!(3);
         }

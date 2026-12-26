@@ -30,6 +30,19 @@ impl Date {
         })
     }
 
+    /// The date at a minute of the original's clock.
+    pub fn of_minutes(minutes: u32) -> Option<Self> {
+        let (days, rest) = (minutes / 1440, minutes % 1440);
+        let months = days / 28;
+        Some(Self {
+            year: u16::try_from(months / 12).ok()?,
+            month: (months % 12) as u8 + 1,
+            day: (days % 28) as u8 + 1,
+            hour: (rest / 60) as u8,
+            minute: (rest % 60) as u8,
+        })
+    }
+
     /// The original clock's minute counter for a valid date.
     pub fn absolute_minute(self) -> Option<u32> {
         if !(1..=12).contains(&self.month)

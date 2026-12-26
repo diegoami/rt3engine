@@ -59,6 +59,7 @@ mod fleet;
 mod industry;
 mod level;
 mod money;
+mod progress;
 mod pull;
 mod quick;
 mod rivals;
@@ -74,6 +75,7 @@ pub use double::{DoubleRefusal, Doubled, TRACK_LIMIT_VERSION};
 pub use events::{Asked, ChoiceRefusal, Said, Voice};
 pub use fleet::{CargoRefusal, TrainOperating, TrainStatus, TRAINS_VERSION, VEHICLE_SPACE};
 pub use industry::{BuiltIndustry, IndustryView, Trade};
+pub use progress::{named, Before};
 pub use pull::{Mishap, Pace};
 pub use rivals::{CompanyNews, Outlook, RivalView, Vote};
 pub use standing::{others_track, OthersTrack};
@@ -360,6 +362,8 @@ pub struct Session {
     boot_digest: OnceLock<[u8; 32]>,
     /// Whether it goes on from what the companies of a save have counted ([`counts`]).
     goes_on: bool,
+    /// How far the scenario had come in the save it goes on from.
+    before: Option<Arc<Before>>,
     /// The player's train's path and schedule: the boot ones, none after a
     /// build, a chain's after an `AssignSchedule`.
     player_route: Option<(Path, Schedule)>,
@@ -1608,6 +1612,7 @@ impl Session {
             attachments: Vec::new(),
             boot_digest: OnceLock::new(),
             goes_on: false,
+            before: None,
             player_route,
             player_stops: None,
             cleared: Vec::new(),
@@ -1695,6 +1700,7 @@ impl Session {
             attachments: Vec::new(),
             boot_digest: OnceLock::new(),
             goes_on: false,
+            before: None,
             player_route: None,
             player_stops: None,
             cleared: Vec::new(),
@@ -1894,12 +1900,19 @@ impl Session {
         }
         self.restart_events();
         self.restart_money();
-        self.take_up_counts();
         self.restart_track_limit();
+        self.take_up_counts();
         self.stand_railway();
         self.restart_rivals();
+        let goes_on = self.go_on_with_the_scenario();
         let date = self.date();
-        let triggers = [Trigger::ScenarioStart, Trigger::CompanyStarted];
+        let triggers = [Trigger::ScenarioStart, Trigger::CompanyStarted].into_iter();
+        // Those of the start came before the save, and so did the company's where it has one.
+        let triggers = triggers.skip(match (goes_on, self.founds_a_company()) {
+            (false, _) => 0,
+            (true, Some(_)) => 1,
+            (true, None) => 2,
+        });
         self.go_through(triggers.map(|trigger| Moment::Judge {
             trigger,
             date,
@@ -4362,6 +4375,9 @@ impl Session {
             }
             if self.goes_on {
                 writeln!(out, "counts {}", counts::COUNTS_VERSION).unwrap();
+            }
+            if self.before.is_some() {
+                out.push_str("scenario goes on\n");
             }
             writeln!(out, "\nchain {}", self.chain.len()).unwrap();
             for &(piece, [x, z]) in &self.chain {
