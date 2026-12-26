@@ -166,6 +166,7 @@ different workload that times verification alone.
 - [Crossing the Alps gold](walkthroughs/crossing-the-alps.md)
 - [Ireland gold](walkthroughs/ireland.md)
 - [Germantown ordinary competition](walkthroughs/germantown.md)
+- [East Coast, USA ordinary competition](walkthroughs/east-coast-ordinary.md)
 - [Headless performance and parallel scaling](experiments-performance.md)
 - [Paired strategy results](experiments-strategies.md)
 - [Follow-up work](experiments-backlog.md)
