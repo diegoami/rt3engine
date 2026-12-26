@@ -1026,10 +1026,25 @@ impl ImportedRules {
     ) -> Result<ImportedRules, &'static str> {
         let level = save::level(bytes).and_then(|level| Level::of(u64::from(level)));
         let patched = rules != Rules::V105;
-        // In a sandbox no event is looked at. Without a company the map's start is not over.
-        let sandbox = save::sandbox(bytes).ok_or("the saved settings do not read")?;
-        let start = rt3_kit::money::read_saved(bytes, state);
-        let goes_on = !sandbox && start.is_some_and(|start| start.company.is_some());
+        // Kept games of these are opened as before: they are refused as they begin.
+        if save::sandbox(bytes).ok_or("the saved settings do not read")? {
+            return Err("this is a save of a sandbox game, and those are not played on yet");
+        }
+        let players = state.players.records.iter();
+        if players
+            .filter(|one| rt3_kit::players::is_a_person(one))
+            .count()
+            > 1
+        {
+            return Err("several persons play in this save, and only games of one are played on");
+        }
+        let start = rt3_kit::money::read_saved(bytes, state)
+            .ok_or("the saved player and company accounts do not read")?;
+        if start.company.is_none() {
+            return Err(
+                "you have no company in this save yet: found one in the original and save again",
+            );
+        }
         Ok(ImportedRules {
             trains: engine::session::TRAINS_VERSION,
             events: engine::effects::EVENTS_VERSION,
@@ -1039,7 +1054,7 @@ impl ImportedRules {
             community: patched.then_some(engine::session::COMMUNITY_VERSION),
             level: Some(level.ok_or("the saved level of difficulty does not read")?),
             counts: Some(engine::session::COUNTS_VERSION),
-            rules: goes_on.then_some(engine::session::RULES_VERSION),
+            rules: Some(engine::session::RULES_VERSION),
         })
     }
 

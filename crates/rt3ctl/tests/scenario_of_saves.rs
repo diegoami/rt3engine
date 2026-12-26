@@ -41,6 +41,11 @@ fn session(home: &Path, save: &Path) -> Session {
 
 /// A session from a changed copy of a save.
 fn changed(home: &Path, save: &Path, change: impl FnOnce(&mut Vec<u8>)) -> Session {
+    begun(home, save, change).expect("a session")
+}
+
+/// The same, or why there is none.
+fn begun(home: &Path, save: &Path, change: impl FnOnce(&mut Vec<u8>)) -> Result<Session, String> {
     static MADE: AtomicUsize = AtomicUsize::new(0);
     let mut bytes = fs::read(save).expect("the save");
     change(&mut bytes);
@@ -50,7 +55,7 @@ fn changed(home: &Path, save: &Path, change: impl FnOnce(&mut Vec<u8>)) -> Sessi
     fs::write(&path, bytes).expect("written");
     let session = new_imported_save_session(home, &path, 60, 0);
     fs::remove_file(&path).expect("removed");
-    session.expect("a session")
+    session
 }
 
 fn progress_of(save: &Path) -> Progress {
@@ -216,7 +221,7 @@ fn all_saves_say_how_far_they_came() {
 
 const SCENARIO: usize = 974;
 
-/// An outcome, a limit to track and a sandbox, written into a copy: no save has them.
+/// An outcome and a limit to track, written into a copy: no save has them.
 #[test]
 fn what_no_save_has_is_read_where_the_original_keeps_it() {
     let Some((home, runs)) = saves("germantown/g1") else {
@@ -234,14 +239,6 @@ fn what_no_save_has_is_read_where_the_original_keeps_it() {
     assert_eq!(won.outcome().describe(), "gold in December 1859");
     play_to(&mut won, 1861, 7);
     assert_eq!(done(&won), [6, 10, 11], "nothing comes after the medal");
-    let sandbox = changed(&home, &save, |bytes| {
-        let name = bytes
-            .windows(4)
-            .position(|one| one == 0x3714u32.to_le_bytes());
-        bytes[name.expect("the settings") + 4 + 0x82] = 1;
-        assert_eq!(save::sandbox(bytes), Some(true));
-    });
-    assert!(sandbox.scenario_rules().is_none());
     let limited = changed(&home, &save, |bytes| {
         let record = rt3_kit::companies::read(bytes).expect("companies").records;
         let first = record[0].data.clone();
@@ -318,4 +315,41 @@ fn an_effect_for_a_time_ends_as_the_save_says() {
         play_to(&mut session, 1862, 3);
         assert_eq!(kept(&session), None);
     }
+}
+
+/// What the game is not made for is said as it is to begin, and no company is made up.
+#[test]
+fn a_save_that_cannot_be_played_on_is_refused() {
+    let Some((home, runs)) = saves("germantown/g1") else {
+        return;
+    };
+    let save = runs.join("month-120.gms");
+    let refused = |save: &Path, change: fn(&mut Vec<u8>), why: &str| {
+        let said = begun(&home, save, change).err().expect("a refusal");
+        assert!(said.contains(why), "{said}");
+    };
+    let sandbox = |bytes: &mut Vec<u8>| {
+        let tag = 0x3714u32.to_le_bytes();
+        let at = bytes.windows(4).position(|one| one == tag);
+        bytes[at.expect("the settings") + 4 + 0x82] = 1;
+        assert_eq!(save::sandbox(bytes), Some(true));
+    };
+    refused(&save, sandbox, "a sandbox game");
+    let second = |bytes: &mut Vec<u8>| {
+        let players = rt3_kit::players::read(bytes).expect("players").records;
+        let is_one = |one: &&_| rt3_kit::players::is_a_person(one);
+        assert_eq!(players.iter().filter(is_one).count(), 1);
+        let second = players.iter().find(|one| !is_one(one)).expect("another");
+        let mut all = bytes.windows(second.data.len());
+        let at = all.position(|one| one == second.data).expect("the record");
+        bytes[at + 0x1e1] = 1;
+    };
+    refused(&save, second, "several persons");
+    let seats = runs.join("../../seats");
+    let mut without = 0;
+    for one in fs::read_dir(seats).expect("the starts") {
+        refused(&one.expect("a start").path(), |_| {}, "you have no company");
+        without += 1;
+    }
+    assert_eq!(without, 7);
 }

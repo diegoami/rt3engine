@@ -82,11 +82,17 @@ counters written into the player's record: every number above is then what the e
 | --- | --- |
 | Events that are done | done. The events of the start do not come a second time |
 | The variables, and every standing effect of the game, a company, a player or a territory | the same here |
-| An event that ends an effect | the end of that effect; it comes after a medal too, as in the original |
+| An event that ends an effect | the end of that effect; it comes after a medal too, as in the original. There it is done then and stays in the list |
 | The outcome and its date | the game's outcome. A game that was won stays won, and nothing more is judged |
 | The limit to track | the company's |
 
-**Without rules, as before:** a sandbox, in which the original looks at no event, and a save in which the player has no company yet.
+**Refused by name as a new game is to begin,** all three told from the save and not from its file's name. A kept game of one is opened as before.
+
+| | Told by |
+| --- | --- |
+| The player has no company yet. **Until now one was made up for them** | the player's record names none |
+| A sandbox, in which the original looks at no event | the settings' byte `+0x82` |
+| Several persons | more than one player with the mark `+0x1e1`; **static**, no such save is at hand |
 
 **What a number names.** The tables have a cargo or a locomotive by a number alone. Cargoes count from 1 by their files. Locomotives do not: 1.05 goes over their folder twice and leaves eight files for the second time (`0x00461f10`: *242 A1*, *Class 460*, *A1*, *P8*, *QJ*, *GP 35*, *U1*,
 *Zephyr*), so those count after the other 58. **Corroborated:** all 254 effects of the installed maps that name one have its number so. By the files' order alone a save's *Firefly* would have been another locomotive.
@@ -94,9 +100,11 @@ counters written into the player's record: every number above is then what the e
 **Beside the original** (`crates/rt3ctl/tests/scenario_of_saves.rs`): from `g1`'s save of January 1852 the engine plays a year and gives the question of December the answer it had there. The events that are done, and all three effects that stand, are then **those of the original's own save of January
 1853**. From January 1860 the war of April 1861 comes, with its two prices.
 
-**No save has them, so they are written into copies of one,** where the program keeps them: the end of an effect, with and without a medal before it; an outcome; a limit; a sandbox.
+**No save has them, so they are written into copies of one,** where the program keeps them: the end of an effect, with and without a medal before it; an outcome; a limit; a sandbox and a second person, for the refusals.
 
-**Not carried over:** a question that was open as the game was saved, which nothing in the save tells; the half-year's drive of the economy; and which event changed an object last, which matters on the same day alone. The books' own part of what events do to a share's price is taken out, for it stands
+**A question that was open as the game was saved** is lost, and it is lost in the original too: it does not ask again (Track C's run).
+
+**Not carried over:** the half-year's drive of the economy; and which event changed an object last, which matters on the same day alone. The books' own part of what events do to a share's price is taken out, for it stands
 with the rest now and would count twice.
 
 **Not seen beside the original:** a medal given from the same save, here and there.
