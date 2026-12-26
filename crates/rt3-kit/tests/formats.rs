@@ -156,8 +156,8 @@ fn no_world_is_made_of_a_save_of_version_9901() {
     }
 }
 
-/// The readers of what a file *means* refuse version 9801, and one of 9901 that has
-/// something 1.05 has no meaning for.
+/// The readers of what a file *means* take version 9801 as 9701, which one function writes,
+/// and refuse one of 9901 that has something 1.05 has no meaning for.
 #[test]
 fn no_reader_of_meaning_takes_what_is_unproven() {
     type Reader = (&'static str, fn(&[u8]) -> bool);
@@ -184,7 +184,7 @@ fn no_reader_of_meaning_takes_what_is_unproven() {
     let every = |told: bool| READERS.map(|(name, _)| (name, told));
     for bytes in [vanilla(), minimal(), full()].into_iter().flatten() {
         assert_eq!(all(&with_version(&bytes, 9701)), every(true));
-        assert_eq!(all(&with_version(&bytes, 9801)), every(false));
+        assert_eq!(all(&with_version(&bytes, 9801)), every(true));
     }
     // What 1.06 wrote without anything new is told; with something new, nothing is.
     for bytes in [minimal(), full()].into_iter().flatten() {
@@ -389,7 +389,7 @@ fn a_railway_of_1_06_reads_as_its_twin_of_1_05() {
 
 /// 1.05 writes 9801 for a train with a Class A1, by the function that writes 9701.
 #[test]
-fn a_save_of_version_9801_is_listed_and_makes_no_world() {
+fn a_save_of_version_9801_is_listed_and_makes_a_state_and_no_trip() {
     let Some(bytes) = railway("rt3c-ec-line-105.gms") else {
         return;
     };
@@ -405,7 +405,12 @@ fn a_save_of_version_9801_is_listed_and_makes_no_world() {
     assert_eq!(records, [&2, &1]);
     assert_eq!(save.track.records.len(), 99);
     assert!(calendar::read(&bytes).is_some());
-    assert!(from_bytes(&bytes).is_none() && trade::read(&bytes).is_none());
+    assert!(from_bytes(&bytes).is_none() && trade::read(&bytes).is_some());
+    // A session begins from it by the rules of the program that wrote it (#454).
+    use rt3_kit::profile::Rules;
+    let state = |rules| rt3_kit::save::state_from_bytes(rules, &bytes);
+    assert!(state(Rules::V105).is_ok_and(|save| save.track.records.len() == 99));
+    assert!(state(Rules::Community106).is_err());
 }
 
 /// The shipped map of *British Isles*, and the same opened in 1.06's editor and saved

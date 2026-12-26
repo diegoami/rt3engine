@@ -1,0 +1,43 @@
+{
+  "boot": {
+    "bridges": 1,
+    "community": 5,
+    "events": 1,
+    "express": 1,
+    "freight": 1,
+    "industry": 1,
+    "level": 1,
+    "market": 1,
+    "money": 2,
+    "months": 24,
+    "pull": 1,
+    "rivals": 6,
+    "save": "/the/save",
+    "save_sha256": "0d8138bf72ff1113ac38f84c966b90cf99c74e2adecb8c1d072b963874c61fd8",
+    "save_state": 1,
+    "saved_consist": false,
+    "saved_route": false,
+    "seed": 7,
+    "standing": 1,
+    "stations": [],
+    "towns": 2,
+    "trains": 4
+  },
+  "finished": false,
+  "format": "rt3ctl-session-checkpoint",
+  "horizon_months": 24,
+  "log": "orders.jsonl",
+  "log_sha256": "5608bbd6412c2ad9b4c232616f72706b8f0edbf0ef9be15ae88c9d0ceb762b70",
+  "month": 3,
+  "orders": 0,
+  "profile": {
+    "content": "rt3-content/v1:32fbf6a57aabfdd3951b60d78feb3d953f6693a9c77ae30cc267225a771de19b",
+    "id": "community-106-full",
+    "rules": "community-1.06"
+  },
+  "session_id": "332c9a6341e221a12f83aab88ba0b72578c805a4f0fa3a8e88c6d43f77a11210",
+  "session_version": 5,
+  "state_sha256": "9248f2572d06b2aecac624f36a55d8f9a99424fc9b9349588d2ef8f1f58cbf43",
+  "tick": 100,
+  "version": 2
+}

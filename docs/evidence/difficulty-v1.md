@@ -91,5 +91,5 @@ Players* on the first screen or by `rt3ctl sim session init --costs --level easy
 Tests: `crates/engine/tests/level.rs` holds each row for the player's company and for another through a running game's books; `level.rs` itself has the months of *East Coast, USA* from the saves. The paired
 cargo trip has the load at $12,457.526 for the original's $12,457.527, and is paid $12,211.140 for $12,211.141 ([cargo-trip-engine-v1.md](cargo-trip-engine-v1.md#on-normal)).
 
-**The scripted player reckons on.** `crates/rt3ctl/src/player.rs` has 1.37 for what a load brings, as a number of its own, so on *Normal* it takes a line for a fifth better than it is. `Session::freight_pays`
-gives the true factor to whoever wants it.
+**The scripted player** reckons what a line will bring by `Session::freight_pays` since [#594](https://github.com/diegoami/rt3engine/issues/594), the player's own factor. Until then it had 1.37 as a number of its own, and
+took freight on *Normal* for a fifth better than it is; what passengers and mail bring came out right, since the session tells their fares by the level. In a game without a level it gives the same orders as before.
