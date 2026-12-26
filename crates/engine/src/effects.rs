@@ -17,11 +17,14 @@ use rt3_kit::events::scenario::{Operation, Target};
 use crate::rules::{Change, Subject};
 
 /// The version of these rules a new game is started with. From the second on an event
-/// destroys what is the player's or anybody's too, and not a rival's alone.
-pub const EVENTS_VERSION: u32 = 2;
+/// destroys what is the player's or anybody's too, and not a rival's alone. From the third
+/// on one hands property from company to company, and finds a train that waits for stops.
+pub const EVENTS_VERSION: u32 = 3;
 /// The first version by which *Destroy* is as the original has it
 /// (`docs/evidence/event-property-v1.md`).
 pub(crate) const DESTROYS: u32 = 2;
+/// The first by which *Confiscate* is applied.
+pub(crate) const SEIZES: u32 = 3;
 
 /// Whose sum it is: 0 the game's, 1 a company's, 2 a player's, 3 a
 /// territory's, and its id.

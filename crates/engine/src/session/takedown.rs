@@ -163,6 +163,30 @@ impl Kept {
         self.stations.contains_key(&station)
     }
 
+    /// The books of a part of the railway: what each path of it was paid for, the stations
+    /// that `has` holds for and the service buildings that `serves` does, of `buildings` in
+    /// the list. The rest are gone from it.
+    pub fn parted(
+        &self,
+        track: Vec<f64>,
+        has: impl Fn(usize) -> bool,
+        serves: impl Fn(usize) -> bool,
+        buildings: usize,
+    ) -> Kept {
+        let of = |all: &BTreeMap<usize, f64>, stays: &dyn Fn(usize) -> bool| {
+            let all = all.iter().filter(|(id, _)| stays(**id));
+            all.map(|(id, paid)| (*id, *paid)).collect()
+        };
+        let gone = (0..buildings).filter(|one| self.gone.contains(one) || !serves(*one));
+        Kept {
+            track,
+            stations: of(&self.stations, &has),
+            services: of(&self.services, &serves),
+            gone: gone.collect(),
+            next_station: self.next_station,
+        }
+    }
+
     /// The books of two railways in one. `from` says of each path whose it was and its
     /// number there; the other's service buildings come `shift` places later in the list,
     /// and all of theirs stands at a `part` of what it did.
@@ -396,16 +420,7 @@ impl Session {
             taken.pieces = gone.len();
             taken.track = pieces.stretches(&gone);
             let cut = self.network.without_pieces(&pieces, &gone);
-            let worth = |path: usize| self.paid_by_piece(&pieces, path, kept.track[path]);
-            let mut known: BTreeMap<usize, Vec<f64>> = BTreeMap::new();
-            let track = cut.from.iter().map(|one| {
-                if one.from == 0 && one.to + 1 == pieces.on(one.path) {
-                    return kept.track[one.path];
-                }
-                let paid = known.entry(one.path).or_insert_with(|| worth(one.path));
-                paid[one.from..=one.to].iter().sum()
-            });
-            kept.track = track.collect();
+            kept.track = self.paid_on(&pieces, &cut.from, &kept);
             self.network = cut.network;
         }
         if let Some(station) = closed {
@@ -451,6 +466,20 @@ impl Session {
             .zip(self.territories_connected())
             .map(Into::into);
         taken
+    }
+
+    /// What was paid for each stretch that is left of the network's paths.
+    pub(super) fn paid_on(&self, pieces: &Pieces, from: &[Stretch], kept: &Kept) -> Vec<f64> {
+        let worth = |path: usize| self.paid_by_piece(pieces, path, kept.track[path]);
+        let mut known: BTreeMap<usize, Vec<f64>> = BTreeMap::new();
+        let track = from.iter().map(|one| {
+            if one.from == 0 && one.to + 1 == pieces.on(one.path) {
+                return kept.track[one.path];
+            }
+            let paid = known.entry(one.path).or_insert_with(|| worth(one.path));
+            paid[one.from..=one.to].iter().sum()
+        });
+        track.collect()
     }
 
     /// What was paid for each piece of a path that cost so much as a whole.
