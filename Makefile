@@ -50,6 +50,7 @@ research-tools-test:
 	python3 tools/clock-compare-test.py
 	python3 tools/town-change-test.py
 	python3 tools/cargo-trip-test.py
+	python3 tools/cargo-trip-engine-test.py
 	python3 tools/event-case-test.py
 	python3 tools/profile-qualification-test.py
 	python3 tools/named-car-test.py

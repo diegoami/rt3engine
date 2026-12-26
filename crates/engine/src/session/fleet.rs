@@ -1200,6 +1200,18 @@ impl Session {
         }
     }
 
+    /// What a fleet train's cargo is worth after allowing for the days in motion.
+    /// A train at a stop reports its stored car values through [`Self::aboard_train`].
+    pub fn aboard_value_in_motion(&self, id: usize) -> Option<f64> {
+        let carriage = self.carriage.as_ref()?;
+        let fleet = self.fleet.as_ref()?;
+        let train = &fleet.trains[fleet.position(id)?];
+        if train.trip.as_ref()?.dwelling() || train.moved <= 0.0 {
+            return None;
+        }
+        Some(carriage.worth(&train.aboard, self.tick))
+    }
+
     /// Checks a `RetireTrain` as [`Session::apply`] would, without applying it.
     pub fn check_retire(&self, train: usize) -> Result<(), RetireRefusal> {
         let fleet = self.fleet.as_ref().ok_or(RetireRefusal::OneTrain)?;

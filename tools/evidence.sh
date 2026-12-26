@@ -405,8 +405,11 @@ if [ -n "${RT3_TRIP_RUNS:-}" ]; then
     produce docs/evidence/cargo-trip-105-v1.json python3 tools/cargo-trip.py read \
         "$RT3_TRIP_RUNS/a" "$RT3_TRIP_RUNS/b" --control "$RT3_TRIP_RUNS/control" \
         --watch "$RT3_TRIP_RUNS/w/watch-w-trip.json" || status=$?
+    produce docs/evidence/cargo-trip-engine-105-v1.json python3 tools/cargo-trip-engine.py \
+        "$RT3_TRIP_RUNS" || status=$?
 else
     echo "RT3_TRIP_RUNS unset; skipping cargo-trip-$mode"
+    echo "RT3_TRIP_RUNS unset; skipping cargo-trip-engine-$mode"
 fi
 # Two event rules that 1.06 changes, played in both programs (#455), from the
 # kept saves of four private runs.

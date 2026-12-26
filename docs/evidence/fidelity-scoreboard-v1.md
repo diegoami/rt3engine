@@ -5,11 +5,12 @@
 what of the original's simulation is built in the engine and what of that is proven, as two separate things.
 It proves nothing itself, and nothing in the engine changes with it.
 
-**Four rows have been compared on the same input.** The building and cargo rows now pass with
-[explicit save-state import](save-state-import-v1.md). The other passes come from the
+**Seven rows have been compared on the same input.** Buildings and cargo pass at
+[save-state import](save-state-import-v1.md). The [paired cargo trip](cargo-trip-engine-v1.md)
+also finds agreement in cargo choice and stock debit, with differences in delivery pay and
+train costs. The two other passes come from the
 [monthly-charge comparison](fidelity-first-difference-v1.md) and the
-[clock and order comparison](clock-and-order-v1.md). An *observed* row compares an engine
-result with a value recorded by the original.
+[clock and order comparison](clock-and-order-v1.md).
 
 ## How to read it
 
@@ -72,10 +73,10 @@ Denominator: the **50 rows** below, one a mechanic. A row is not a share of the 
 | --- | ---: | --- | --- | ---: |
 | missing | 6 | | unknown | 5 |
 | partial | 22 | | static | 27 |
-| implemented | 18 | | observed | 14 |
-| intentional-divergence | 4 | | differentially-tested | 4 |
+| implemented | 18 | | observed | 11 |
+| intentional-divergence | 4 | | differentially-tested | 7 |
 
-Compared on the same input: **4 of 50**. Of these: 4 pass, 0 mismatch, 0 unstable. Unmeasured: 46 of 50.
+Compared on the same input: **7 of 50**. Of these: 5 pass, 2 mismatch, 0 unstable. Unmeasured: 43 of 50.
 
 ### clock-rng
 
@@ -92,8 +93,8 @@ Compared on the same input: **4 of 50**. Of these: 4 pass, 0 mismatch, 0 unstabl
 | --- | --- | --- | --- | --- | --- |
 | `freight-prices` | Price, demand and stock of every cargo in every cell, and goods that move without rail<br>`engine/src/freight/mod.rs::Freight`<br>`engine/src/freight/sweep.rs::sweep` | implemented | observed (control-start, owner-save): [freight-model-v1](freight-model-v1.md#against-the-original), [freight-movement-v1](freight-movement-v1.md#movement) | unmeasured | [#141](https://github.com/diegoami/rt3engine/issues/141) [#440](https://github.com/diegoami/rt3engine/issues/440) |
 | `cargo-import` | The prices, demands and stocks a save holds, taken over by a run from it<br>`rt3-kit/src/tiles.rs::read`<br>`engine/src/freight/mod.rs::import_cells` | implemented | differentially-tested (control-start-105): [save-entry-v1](save-entry-v1.md#capability-and-gaps-report), [freight-movement-v1](freight-movement-v1.md#the-grid), [save-state-import-v1](save-state-import-v1.md#result) | pass; rule: within one step of the original's storage, cell by cell and cargo by cargo | [#438](https://github.com/diegoami/rt3engine/issues/438) [#141](https://github.com/diegoami/rt3engine/issues/141) |
-| `station-loading` | What a station draws and holds, and which load a train takes<br>`engine/src/freight/stops.rs::Stops`<br>`engine/src/carriage.rs::Carriage` | partial: the least and most cars at a stop, and a share of other companies' track, are missing | observed (control-start-105): [train-cargo-v1](train-cargo-v1.md#loading), [train-cargo-v1](train-cargo-v1.md#missing), [cargo-trip-v1](cargo-trip-v1.md#result) | unmeasured | [#141](https://github.com/diegoami/rt3engine/issues/141) [#440](https://github.com/diegoami/rt3engine/issues/440) |
-| `delivery-pay` | What a delivery of freight pays<br>`engine/src/carriage.rs::unload` | implemented | observed (control-start-105, private-train-saves): [train-cargo-v1](train-cargo-v1.md#what-a-delivery-pays), [train-cargo-v1](train-cargo-v1.md#checks-against-saves), [cargo-trip-v1](cargo-trip-v1.md#result) | unmeasured | [#440](https://github.com/diegoami/rt3engine/issues/440) |
+| `station-loading` | What a station draws and holds, and which load a train takes<br>`engine/src/freight/stops.rs::Stops`<br>`engine/src/carriage.rs::Carriage` | partial: the least and most cars at a stop, and a share of other companies' track, are missing | differentially-tested (control-start-105): [train-cargo-v1](train-cargo-v1.md#loading), [train-cargo-v1](train-cargo-v1.md#missing), [cargo-trip-engine-v1](cargo-trip-engine-v1.md#result) | pass; rule: the same starting stocks, cargo choice and debit of the origin cell group | [#141](https://github.com/diegoami/rt3engine/issues/141) [#440](https://github.com/diegoami/rt3engine/issues/440) |
+| `delivery-pay` | What a delivery of freight pays<br>`engine/src/carriage.rs::unload` | implemented | differentially-tested (control-start-105, private-train-saves): [train-cargo-v1](train-cargo-v1.md#what-a-delivery-pays), [train-cargo-v1](train-cargo-v1.md#checks-against-saves), [cargo-trip-engine-v1](cargo-trip-engine-v1.md#result) | mismatch: $14,761.089 in the engine versus $12,211.141 in the original; the difference starts with the difficulty factor at loading; rule: freight revenue for the same load at the first Gloucester delivery | [#440](https://github.com/diegoami/rt3engine/issues/440) |
 | `express` | Passengers, mail and troops: where they wait, what they pay, which train they take<br>`engine/src/freight/express.rs::Express` | partial: hotels, taverns, restaurants, post offices and dining cars are missing | static: [express-v1](express-v1.md#against-the-original), [express-v1](express-v1.md#missing) | unmeasured | [#440](https://github.com/diegoami/rt3engine/issues/440) |
 
 ### industries
@@ -130,7 +131,7 @@ Compared on the same input: **4 of 50**. Of these: 4 pass, 0 mismatch, 0 unstabl
 | --- | --- | --- | --- | --- | --- |
 | `train-speed` | What a locomotive reaches with its load on slopes, bends and bridges, and how it gathers speed<br>`engine/src/pull.rs::Puller`<br>`engine/src/pull.rs::Slopes` | implemented | observed (private-train-saves): [train-movement-v1](train-movement-v1.md#against-the-saves) | unmeasured | [#140](https://github.com/diegoami/rt3engine/issues/140) [#442](https://github.com/diegoami/rt3engine/issues/442) |
 | `train-service` | Water, sand, oil and breakdowns<br>`engine/src/pull.rs::Haul` | intentional-divergence: every station does the work of a tower and a shed, at no cost | static: [train-movement-v1](train-movement-v1.md#water-sand-and-oil), [train-movement-v1](train-movement-v1.md#declared) | unmeasured | [#140](https://github.com/diegoami/rt3engine/issues/140) [#442](https://github.com/diegoami/rt3engine/issues/442) |
-| `train-costs` | Upkeep by age, and fuel<br>`engine/src/pull.rs::older`<br>`engine/src/pull.rs::bill` | implemented | observed (control-start-105, private-train-saves): [train-movement-v1](train-movement-v1.md#what-it-costs), [cargo-trip-v1](cargo-trip-v1.md#result) | unmeasured | [#440](https://github.com/diegoami/rt3engine/issues/440) [#444](https://github.com/diegoami/rt3engine/issues/444) |
+| `train-costs` | Upkeep by age, and fuel<br>`engine/src/pull.rs::older`<br>`engine/src/pull.rs::bill` | implemented | differentially-tested (control-start-105, private-train-saves): [train-movement-v1](train-movement-v1.md#what-it-costs), [cargo-trip-engine-v1](cargo-trip-engine-v1.md#result) | mismatch: the original posts $125 weekly; the engine posts $500 at month-end. Fuel also differs; rule: the maintenance and fuel charges posted at the two month boundaries agree | [#440](https://github.com/diegoami/rt3engine/issues/440) [#444](https://github.com/diegoami/rt3engine/issues/444) |
 | `train-traffic` | Trains that meet, pass and wait<br>`engine/src/session/fleet.rs::Fleet` | partial: priorities and trains that meet at a junction are missing | static: [several-trains-v1](several-trains-v1.md#where-two-trains-meet-the-original), [several-trains-v1](several-trains-v1.md#missing) | unmeasured | [#139](https://github.com/diegoami/rt3engine/issues/139) |
 | `train-import` | The trains a save holds: consist, stops, place, speed and loads<br>`rt3-kit/src/rail.rs::resolved_train_routes`<br>`engine/src/session.rs::SavedPlacement` | partial: one train's consist, stops and place are taken over when asked for; its speed is read and not applied, and what each car holds is not taken over | observed (track-save): [rail-v1](rail-v1.md#saved-consists), [save-entry-v1](save-entry-v1.md#optional-saved-route) | unmeasured | [#62](https://github.com/diegoami/rt3engine/issues/62) [#140](https://github.com/diegoami/rt3engine/issues/140) [#438](https://github.com/diegoami/rt3engine/issues/438) |
 | `locomotive-market` | Which locomotives are on sale, and when<br>`engine/src/market.rs::Market` | implemented | static: [locomotives-on-sale-v1](locomotives-on-sale-v1.md#which-locomotive-is-on-sale-the-original) | unmeasured | [#442](https://github.com/diegoami/rt3engine/issues/442) |
@@ -215,28 +216,27 @@ Compared on the same input: **4 of 50**. Of these: 4 pass, 0 mismatch, 0 unstabl
 | 22 | first-build | `track-price` | implemented | observed | [#441](https://github.com/diegoami/rt3engine/issues/441) | #441: one line on open and on wooded ground, preview and debit |
 | 23 | first-train | `weather-threshold` | missing | static | [#442](https://github.com/diegoami/rt3engine/issues/442) | #442: 127, 128 and 129 if it can be set, else the observed values on either side |
 | 24 | first-train | `weather-course` | missing | unknown | [#442](https://github.com/diegoami/rt3engine/issues/442) | #442: find where the intensity is written; then its course over one month |
-| 25 | first-train | `station-loading` | partial | observed | [#440](https://github.com/diegoami/rt3engine/issues/440) | #488, then the engine beside docs/evidence/cargo-trip-v1.md: one trip from the station's stock on |
-| 26 | first-train | `express` | partial | static | [#440](https://github.com/diegoami/rt3engine/issues/440) | after #440: the same trip with a passenger car |
-| 27 | first-train | `train-service` | intentional-divergence | static | [#442](https://github.com/diegoami/rt3engine/issues/442) | #442: keep it out of the comparison by a train that is full |
-| 28 | first-train | `train-speed` | implemented | observed | [#442](https://github.com/diegoami/rt3engine/issues/442) | #442: one train on a straight, dry section, by the saved minute |
-| 29 | first-train | `train-costs` | implemented | observed | [#440](https://github.com/diegoami/rt3engine/issues/440) [#444](https://github.com/diegoami/rt3engine/issues/444) | #488, then the engine beside docs/evidence/cargo-trip-v1.md: the week's charges in two months with one train |
-| 30 | first-train | `locomotive-market` | implemented | static | [#442](https://github.com/diegoami/rt3engine/issues/442) | the original's purchase list on one date |
-| 31 | first-delivery | `delivery-pay` | implemented | observed | [#440](https://github.com/diegoami/rt3engine/issues/440) | #488, then the engine beside docs/evidence/cargo-trip-v1.md: quantity and money of one delivery |
-| 32 | first-quarter | `bonds-dividends` | implemented | static | [#444](https://github.com/diegoami/rt3engine/issues/444) | #444: a company with a bond and a dividend, over a March |
-| 33 | first-year | `rival-first-route` | partial | static | [#443](https://github.com/diegoami/rt3engine/issues/443) | #443: the ranking of the pairs from one start |
-| 34 | first-year | `rival-route-retries` | intentional-divergence | static | [#443](https://github.com/diegoami/rt3engine/issues/443) | #443: a start whose first five pairs fail and a later one can be laid |
-| 35 | first-year | `rival-founding` | implemented | static | [#443](https://github.com/diegoami/rt3engine/issues/443) | #443: one founding, its date and its money. The engine founds within a month of a new British Isles; no run of the original had by March |
-| 36 | first-year | `rival-trains` | implemented | static | [#443](https://github.com/diegoami/rt3engine/issues/443) | after #443: the first two trains of the founded company |
-| 37 | first-year | `rival-finance` | implemented | static | [#444](https://github.com/diegoami/rt3engine/issues/444) | #444: one repayment or one dividend at its threshold |
-| 38 | later | `rival-growth` | missing | static | [#443](https://github.com/diegoami/rt3engine/issues/443) [#444](https://github.com/diegoami/rt3engine/issues/444) | a November of an original rival with $300,000 and two stations |
-| 39 | later | `original-save-export` | missing | unknown | **nothing** | none before the reader knows what every section means |
-| 40 | later | `industry-ownership` | partial | static | [#444](https://github.com/diegoami/rt3engine/issues/444) | a purchase and a year's profit from one save, in both ledgers |
-| 41 | later | `train-traffic` | partial | static | **nothing** | two trains on one single line, who waits and for how long |
-| 42 | later | `shares-mergers` | partial | static | **nothing** | one offer to merge in the original, its votes and its price |
-| 43 | later | `medals` | partial | static | [#445](https://github.com/diegoami/rt3engine/issues/445) | #445: one objective reached in the original, and its date |
-| 44 | later | `track-takedown` | implemented | static | **nothing** | the refund for one piece and one station in the original |
-| 45 | later | `connections` | implemented | static | [#445](https://github.com/diegoami/rt3engine/issues/445) | #445: *Go West!* with its first pair of towns joined |
-| 46 | later | `checkpoint-resume` | implemented | unknown | [#445](https://github.com/diegoami/rt3engine/issues/445) | #445: an uninterrupted run beside one resumed; that the original goes on alike from its own save is another question |
+| 25 | first-train | `express` | partial | static | [#440](https://github.com/diegoami/rt3engine/issues/440) | after #440: the same trip with a passenger car |
+| 26 | first-train | `train-service` | intentional-divergence | static | [#442](https://github.com/diegoami/rt3engine/issues/442) | #442: keep it out of the comparison by a train that is full |
+| 27 | first-train | `train-speed` | implemented | observed | [#442](https://github.com/diegoami/rt3engine/issues/442) | #442: one train on a straight, dry section, by the saved minute |
+| 28 | first-train | `train-costs` | implemented | differentially-tested | [#440](https://github.com/diegoami/rt3engine/issues/440) [#444](https://github.com/diegoami/rt3engine/issues/444) | compare weekly maintenance and same-distance fuel independently |
+| 29 | first-train | `locomotive-market` | implemented | static | [#442](https://github.com/diegoami/rt3engine/issues/442) | the original's purchase list on one date |
+| 30 | first-delivery | `delivery-pay` | implemented | differentially-tested | [#440](https://github.com/diegoami/rt3engine/issues/440) | use the same difficulty and isolate delay and aging before the next receipt comparison |
+| 31 | first-quarter | `bonds-dividends` | implemented | static | [#444](https://github.com/diegoami/rt3engine/issues/444) | #444: a company with a bond and a dividend, over a March |
+| 32 | first-year | `rival-first-route` | partial | static | [#443](https://github.com/diegoami/rt3engine/issues/443) | #443: the ranking of the pairs from one start |
+| 33 | first-year | `rival-route-retries` | intentional-divergence | static | [#443](https://github.com/diegoami/rt3engine/issues/443) | #443: a start whose first five pairs fail and a later one can be laid |
+| 34 | first-year | `rival-founding` | implemented | static | [#443](https://github.com/diegoami/rt3engine/issues/443) | #443: one founding, its date and its money. The engine founds within a month of a new British Isles; no run of the original had by March |
+| 35 | first-year | `rival-trains` | implemented | static | [#443](https://github.com/diegoami/rt3engine/issues/443) | after #443: the first two trains of the founded company |
+| 36 | first-year | `rival-finance` | implemented | static | [#444](https://github.com/diegoami/rt3engine/issues/444) | #444: one repayment or one dividend at its threshold |
+| 37 | later | `rival-growth` | missing | static | [#443](https://github.com/diegoami/rt3engine/issues/443) [#444](https://github.com/diegoami/rt3engine/issues/444) | a November of an original rival with $300,000 and two stations |
+| 38 | later | `original-save-export` | missing | unknown | **nothing** | none before the reader knows what every section means |
+| 39 | later | `industry-ownership` | partial | static | [#444](https://github.com/diegoami/rt3engine/issues/444) | a purchase and a year's profit from one save, in both ledgers |
+| 40 | later | `train-traffic` | partial | static | **nothing** | two trains on one single line, who waits and for how long |
+| 41 | later | `shares-mergers` | partial | static | **nothing** | one offer to merge in the original, its votes and its price |
+| 42 | later | `medals` | partial | static | [#445](https://github.com/diegoami/rt3engine/issues/445) | #445: one objective reached in the original, and its date |
+| 43 | later | `track-takedown` | implemented | static | **nothing** | the refund for one piece and one station in the original |
+| 44 | later | `connections` | implemented | static | [#445](https://github.com/diegoami/rt3engine/issues/445) | #445: *Go West!* with its first pair of towns joined |
+| 45 | later | `checkpoint-resume` | implemented | unknown | [#445](https://github.com/diegoami/rt3engine/issues/445) | #445: an uninterrupted run beside one resumed; that the original goes on alike from its own save is another question |
 
 ### Issues reconciled
 
