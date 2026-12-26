@@ -22,8 +22,8 @@ use super::{BuiltStation, Session};
 use crate::bridge::PIECE;
 use crate::builders::{
     charged, first_lines, has_room, next_towns, services, station_size, stub_reach, until_the_next,
-    worth, Budget, Means, Served, Town, Traits, ENOUGH_FOR_NOW, FIRST_LINES, FOUNDERS_CASH, MONTH,
-    MOST_COMPANIES, NEXT_LINES, NOWHERE, NO_TOWN, PASSED_OVER,
+    worth, Budget, Means, Served, Town, Traits, ALL_FIRST_LINES, ENOUGH_FOR_NOW, FIRST_LINES,
+    FOUNDERS_CASH, MONTH, MOST_COMPANIES, NEXT_LINES, NOWHERE, NO_TOWN, PASSED_OVER,
 };
 use crate::freight::CELL_UNITS;
 use crate::laying::Laying;
@@ -705,11 +705,18 @@ impl Session {
         };
         let mut left: BTreeSet<usize> = BTreeSet::new();
         let mut best: Option<(f64, [usize; 2], Planned)> = None;
-        let [tries, enough] = FIRST_LINES;
+        let rivals = self.rivals.as_ref();
+        let wants_three = rivals.is_some_and(|all| all.start.wants_three_lines());
+        let [tries, enough] = match wants_three {
+            true => ALL_FIRST_LINES,
+            false => FIRST_LINES,
+        };
         let mut found = 0;
         for _ in 0..tries {
             let open = |place: &usize| !left.contains(place);
             let Some(pair) = pairs.iter().find(|pair| pair.towns.iter().all(open)) else {
+                // The original forgets what it found.
+                best = best.filter(|_| !wants_three);
                 break;
             };
             if let Some(line) = self.plan_a_line(None, &pair.towns, most) {

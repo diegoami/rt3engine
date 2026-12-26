@@ -49,6 +49,9 @@ const TOWNS: [(&str, [f64; 2]); 4] = [
     ("Dale", [105.0, 30.0]),
 ];
 const JAY: u32 = 2;
+/// Before the seventh version of the rules a founder took the one line there was. The tests
+/// of what a line keeps off have countries with one.
+const ONE_LINE_IS_ENOUGH: u32 = 6;
 
 fn at(cell: [f64; 2]) -> WorldPoint {
     cell.map(|part| part * 92.0)
@@ -510,6 +513,7 @@ fn event(id: usize, trigger: Trigger, action: Action) -> ScenarioEvent {
 fn it_keeps_out_of_land_it_has_no_rights_in() {
     let country = Country {
         closed: Some(60),
+        version: Some(ONE_LINE_IS_ENOUGH),
         ..Country::default()
     };
     let mut session = begun(jay(), country);
@@ -555,7 +559,11 @@ fn the_map_can_lift_territory_checks_for_the_first_line() {
 /// nothing.
 #[test]
 fn it_builds_beside_the_player_and_not_over_them() {
-    let mut session = game();
+    let country = Country {
+        version: Some(ONE_LINE_IS_ENOUGH),
+        ..Country::default()
+    };
+    let mut session = begun(jay(), country);
     let ends = [
         station(&mut session, at(TOWNS[0].1)),
         station(&mut session, at(TOWNS[1].1)),
@@ -607,6 +615,7 @@ fn it_builds_beside_the_player_and_not_over_them() {
 fn it_lays_no_track_into_water() {
     let country = Country {
         river: Some(58..62),
+        version: Some(ONE_LINE_IS_ENOUGH),
         ..Country::default()
     };
     let mut session = begun(jay(), country);
@@ -703,6 +712,27 @@ fn a_rich_crowd_founds_no_more_companies_than_there_is_room_for() {
         .iter()
         .enumerate()
         .all(|(i, one)| !named[..i].contains(one)));
+}
+
+/// Where the pairs of towns run out before three lines were found, the original forgets those
+/// it has (`0x00405208`): *British Isles* founds nobody.
+#[test]
+fn a_founder_needs_three_lines_to_choose_from() {
+    let founds = |version, closed| {
+        let country = Country {
+            version: Some(version),
+            closed,
+            ..Country::default()
+        };
+        let mut session = begun(jay(), country);
+        session.step_ticks(2 * YEAR);
+        !session.rivals().is_empty()
+    };
+    // Two of the four towns are open: one pair.
+    assert!(founds(6, Some(60)));
+    assert!(!founds(7, Some(60)));
+    // With all four there are three pairs to try before the towns run out.
+    assert!(founds(7, None));
 }
 
 /// The same line by the version that is charged by its parts and by the one before.

@@ -26,8 +26,10 @@ pub(crate) const MOST_COMPANIES: usize = 29;
 
 /// How many ways a company looks for in a turn at most, and of how many that it found it
 /// takes the best: a first line's (`0x00404ce0`), and one to another town (`0x00406050`).
-/// The original looks for 20 and 10 at most. Declared: fewer, so that a month stays short.
+/// The original looks for 20 and 10 at most. Declared: fewer, so that a month stays short;
+/// for a first line only before the seventh version of these rules.
 pub(crate) const FIRST_LINES: [usize; 2] = [5, 3];
+pub(crate) const ALL_FIRST_LINES: [usize; 2] = [20, 3];
 pub(crate) const NEXT_LINES: [usize; 2] = [4, 2];
 /// Towns that no line was found to are passed over the next time, so many.
 pub(crate) const PASSED_OVER: usize = 10;
@@ -540,6 +542,18 @@ mod tests {
             Budget::of(&without).unwrap().most(&next(1e9)),
             Some(400_000.0)
         );
+        // Two companies of the original's *Germantown*, whose rating with $1,000,000 more is
+        // nothing: one to which the bank would lend, and one to which it would not.
+        for (cash, bonds, most) in [(496_276.0, true, 646_276.0), (470_334.0, false, 370_334.0)] {
+            let looked = Means {
+                cash,
+                bonds,
+                rating: 0,
+                stations: 2,
+                ..means
+            };
+            assert_eq!(Budget::of(&looked).unwrap().most(&next(1e9)), Some(most));
+        }
         // Nothing with less than $400,000, nor with as many stations as the map lets it have.
         let poor = Means {
             cash: 399_000.0,

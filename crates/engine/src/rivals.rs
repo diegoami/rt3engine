@@ -25,7 +25,8 @@ pub const SEATING_VERSION: u32 = 4;
 pub const TOWN_LOADS_VERSION: u32 = 5;
 /// A rival can buy one industry on its annual look.
 pub const INDUSTRY_VERSION: u32 = 6;
-/// A line is charged by its parts, and its stations are as large as their towns ask for.
+/// A line is charged by its parts, and its stations are as large as their towns ask for. A
+/// founder needs three lines to choose from.
 pub const PARTS_VERSION: u32 = 7;
 pub const RIVALS_VERSION: u32 = PARTS_VERSION;
 
@@ -417,6 +418,12 @@ impl Rivals {
 
     pub(crate) fn buys_industry(&self) -> bool {
         self.version >= INDUSTRY_VERSION
+    }
+
+    /// Whether a founder whose pairs of towns run out before three lines or twenty tries has
+    /// none, whatever was found (`0x00405208`).
+    pub(crate) fn wants_three_lines(&self) -> bool {
+        self.version >= PARTS_VERSION
     }
 
     pub(crate) fn pays_by_parts(&self) -> bool {

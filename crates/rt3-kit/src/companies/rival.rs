@@ -385,6 +385,25 @@ mod tests {
         assert_eq!(deeds, Deeds::default());
     }
 
+    /// An exchange pays the old bond first, and the rate of the new one is asked without it
+    /// (`0x00401f2c`, then `0x00401f4c`).
+    #[test]
+    fn a_new_bonds_rate_is_asked_when_the_old_one_is_gone() {
+        let now = market(1881, 3);
+        let mut books = with_cash(30_000.0);
+        books.set_balance(Line::Track, 800_000.0);
+        books.issue_bond(&now, BOND, BOND_YEARS);
+        books.bonds[0].rate = 0.3;
+        let before = books.bond_rate(&now, BOND);
+        let mut repaid = books.clone();
+        repaid.repay_bond(0, true);
+        let after = repaid.bond_rate(&now, BOND);
+        assert!(after < before, "{after} {before}");
+        let deeds = books.rivals_month(&now, &Bars::default(), NOBODY, (false, false));
+        assert_eq!((deeds.repaid, deeds.borrowed), (1, 1));
+        assert_eq!(books.bonds[0].rate, after);
+    }
+
     #[test]
     fn it_repays_bonds_and_then_buys_back_shares() {
         let now = market(1881, 3);
