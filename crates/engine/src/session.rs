@@ -50,6 +50,7 @@ use crate::world::World;
 
 mod builders;
 mod counts;
+mod destroy;
 mod double;
 mod ending;
 mod events;
@@ -4421,8 +4422,8 @@ impl Session {
             if self.track_left.is_some() {
                 writeln!(out, "track-limit {TRACK_LIMIT_VERSION}").unwrap();
             }
-            if self.events.is_some() {
-                writeln!(out, "events {}", crate::effects::EVENTS_VERSION).unwrap();
+            if let Some(version) = self.events_version() {
+                writeln!(out, "events {version}").unwrap();
             }
             if let Some(line) = self.money_boot_line() {
                 writeln!(out, "{line}").unwrap();

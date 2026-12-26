@@ -119,6 +119,7 @@ fn a_save_state_kept_without_trains_goes_on_as_it_was() {
     let mut kept: Value = serde_json::from_slice(&fs::read(&pair.checkpoint).unwrap()).unwrap();
     let boot = kept["boot"].as_object_mut().unwrap();
     assert!(boot.remove("trains").is_some());
+    assert!(boot.remove("events").is_some());
     assert!(boot.remove("rivals").is_some());
     assert!(boot.remove("level").is_some());
     assert!(boot.remove("counts").is_some());
@@ -134,6 +135,7 @@ fn a_save_state_kept_without_trains_goes_on_as_it_was() {
     );
     let kept: Value = serde_json::from_slice(&fs::read(&pair.checkpoint).unwrap()).unwrap();
     assert_eq!(kept["boot"]["trains"], 2);
+    assert_eq!(kept["boot"]["events"], 1);
     assert_eq!(kept["boot"]["rivals"], engine::rivals::INDUSTRY_VERSION);
 }
 
@@ -158,6 +160,7 @@ fn a_save_state_kept_without_rivals_goes_on_as_it_was() {
         boot.remove("rivals"),
         Some(json!(engine::rivals::RIVALS_VERSION))
     );
+    assert!(boot.remove("events").is_some());
     assert!(boot.remove("level").is_some());
     assert!(boot.remove("counts").is_some());
     boot.insert("trains".to_string(), json!(3));
@@ -198,8 +201,10 @@ fn a_save_state_kept_with_the_third_rules_of_trains_goes_on_as_it_was() {
         "a new one has the newest rules"
     );
     kept["boot"]["trains"] = json!(3);
-    // Nor had it a level of difficulty (#577), nor did it name the others' rules (#538).
+    // Nor had it a level of difficulty (#577), nor did it name the rules of events (#585) or
+    // of the others (#538).
     let boot = kept["boot"].as_object_mut().unwrap();
+    assert!(boot.remove("events").is_some());
     assert!(boot.remove("rivals").is_some());
     assert!(boot.remove("level").is_some());
     assert!(boot.remove("counts").is_some());

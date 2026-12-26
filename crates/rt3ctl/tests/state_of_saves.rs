@@ -314,6 +314,7 @@ fn an_import_that_names_no_rules_has_those_of_the_first() {
     boot.insert("money".to_string(), json!(2));
     boot.insert("rivals".to_string(), json!(6));
     boot.insert("trains".to_string(), json!(2));
+    boot.insert("events".to_string(), json!(1));
     boot.remove("level");
     assert_eq!(boot.remove("counts"), Some(json!(1)));
     let write = |kept: &Value| {

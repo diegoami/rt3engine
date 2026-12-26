@@ -481,6 +481,7 @@ pub(crate) fn import_session(
 ) -> Result<Session, StartFailure> {
     let ImportedRules {
         trains,
+        events,
         level,
         towns,
         money: of_money,
@@ -558,7 +559,7 @@ pub(crate) fn import_session(
             Some(territories) => session.with_territories(territories),
             None => Some(session),
         })
-        .and_then(|session| session.with_events())
+        .and_then(|session| session.with_events_of(events))
         .and_then(|session| session.with_money_of(money, of_money))
         .and_then(|session| match counts {
             Some(_) => session.with_counts_of_the_save(),
@@ -723,7 +724,7 @@ pub(crate) struct MapGame {
     pub territories: bool,
     pub industry: bool,
     pub market: bool,
-    pub events: bool,
+    pub events: Option<u32>,
     pub express: bool,
     /// By the rules of a version.
     pub money: Option<u32>,
@@ -937,8 +938,8 @@ pub(crate) fn start_map_session(
             None => Some(session),
         })
         .and_then(|session| match events {
-            true => session.with_events(),
-            false => Some(session),
+            Some(version) => session.with_events_of(version),
+            None => Some(session),
         })
         .and_then(|session| match track_limit {
             true => session.with_track_limit(),
