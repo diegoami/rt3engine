@@ -10,7 +10,7 @@ What an event is and whom it finds: [scenario-events-v1.md](scenario-events-v1.m
 | *Electric track cost* | 63 | **nothing** | the same, and no longer reported as left out |
 | *Earthquake*, light to severe | 25 to 28 | **harms nothing.** The picture shakes, and dust rises from towns | nothing, and no longer reported as left out; it is not shown |
 | *Destroy* all, track, trains, stations, buildings | 17 to 21 | takes them away: of one company or, where none is named, of all, and then houses and industries too; in one territory or everywhere | since `events` 2 as in the original; before, only where the event names a company that is another's |
-| *Confiscate* all, track, stations, buildings, trains | 9 to 12, 23 | **the company that is named gets them**, whoever had them, in one territory or everywhere | left out |
+| *Confiscate* all, track, stations, buildings, trains | 9 to 12, 23 | **the company that is named gets them**, whoever had them, in one territory or everywhere | since `events` 3 for trains, and for track with its stations, which is all the maps ask for |
 
 ## Electric track cost (#586)
 
@@ -99,7 +99,7 @@ New versions of the events for new games; those of 1 stay as they are.
 
 1. *Electric track cost* and *Earthquake* are **done with nothing to do**, and no longer counted as left out. This changes no state, so it needs no version. **Built.**
 2. *Destroy* for the player's own company and for all companies, by the routine that rivals have (`destroy_of`), with the write-off that taking down has. **Built, as `events` 2** (*In the engine*, below).
-3. *Confiscate*: owners change between the player and the rivals, as in a merger (`mergers.rs`) without its payments. **It needs a value and an upkeep that can stand in the books of one company while the thing is another's,** and a value below nothing. That is the largest part. What a player will notice: track that was taken from them still costs them upkeep, and track they were given costs them none.
+3. *Confiscate*: owners change between the player and the rivals, as in a merger (`mergers.rs`) without its payments, and the value and the upkeep stay in the books of who had the thing. **Built, as `events` 3** (*In the engine*, below).
 4. A rival that lost its railway may found a line again.
 5. News: the original gives none of its own, the map's text is all there is.
 
@@ -114,7 +114,22 @@ New versions of the events for new games; those of 1 stay as they are.
 - **What a player will notice:** the disasters of the maps now strike them. In *Japan Trembles* and *California Island* track and trains in a region go, with the stations at the track, and what they cost is a loss of the year. In *Eastern China*, July 1976, a region loses every building. In ***Texas Tea*** *Mexicans Destroy Rail Lines!* (event 26) takes all track in Mexico, once in a game: at each week's end, while the player's company has a line between the two countries, a number from 1 to 10,000 is drawn (`0x0042ef96`), and 9,987 or more does it. That is 14 weeks in 10,000: 29 % within 5 years of such a line, 49 % within 10, 87 % within 30. In the scripted game of `playthrough_loads.rs` it came in August 1890 and took 119 of 288 pieces, $186,000 in the books, and Monterrey's station, $50,000; the trains, Laredo and the cash were left. The line was built again for some $520,000, and the 30 loads of coffee that silver asks for were there in the tenth year.
 - **Not as in the original:** a train that was on its way to a station that goes, and is itself not destroyed, waits or starts again, as when a player takes the station down.
 
-Tests: `crates/engine/tests/destroy.rs` and `events.rs`. Left alone from start to end of their events, *Eastern China*, *California Island*, *Japan Trembles*, *Argentina Opens Up* and *Rhodes Unfinished* run through; *Confiscate* is all that is still left out in them.
+Tests: `crates/engine/tests/destroy.rs` and `events.rs`. Left alone from start to end of their events, *Eastern China*, *California Island*, *Japan Trembles*, *Argentina Opens Up* and *Rhodes Unfinished* run through; *Confiscate* was all that was still left out in them then.
+
+## In the engine: `events` 3
+
+`session/confiscate.rs`. Kept games go on by the number they were kept with.
+
+- **What:** *trains*, and *track* with *stations*, as the maps have it; what one event names goes over at once. Stations or track alone, *buildings* and *all* are asked for by no map, and are still left out and said to be: the engine cannot part a station from its track.
+- **Where:** in a territory the line is cut at the border. A station goes by where it stands, and the pieces its trains stop at go with it; a bridge or a tunnel goes as a whole, where the original goes by each piece.
+- **Trains** run on where they are, with what they carry, if their way is the new owner's too. Else they wait for stops, and lose what they carry.
+- **The books:** no line moves. What a company lost still stands in its books and is kept up by it, and what it got stands at nothing (`Aside`). A thing that is destroyed or taken down later leaves the books of who has it, which can go below nothing, as the original's trains did in the run. A merger brings the other's along.
+- **A train that waits for stops** is found where it stands, by *Destroy* too. **`events` 2 did not find one,** and so *War Effort* left the player both of the two locomotives of which its first question takes one. Mended here and not in 2, so that games kept with 2 stay what they are.
+- **What a player will notice:** in ***Chicago to New York*** the government takes the railway in 1917 if it is let, with its trains and what they earn, while the player goes on paying the upkeep of the track; in March 1920 all of it comes back, **with what the government has built beside it,** whose upkeep stays the government's. In ***War Effort*** the locomotives of the depots are won. In *Japan Trembles* the other company is given what trains are in Niigata.
+
+Seen with the maps: *Chicago to New York* from 1905 to 1922 with a line from Chicago to Milwaukee, lent and given back; *War Effort*'s first question, which takes one of the two, and the *GG1* of its second depot, which the player gets for nothing (`crates/rt3ctl/tests/war_effort.rs`: the map's own events, but that the 35 loads at the port which event 23 asks for are none); *Japan Trembles* to 1970, where nothing is left out any more.
+
+Tests: `crates/engine/tests/confiscate.rs`, `destroy.rs` and `mergers.rs`.
 
 ## Do it again
 

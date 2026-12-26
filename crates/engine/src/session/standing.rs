@@ -182,6 +182,7 @@ impl Session {
         self.live_site = self.site.clone();
         self.stations.clear();
         self.kept = None;
+        self.aside = super::Aside::default();
         self.player_train_id = 0;
         self.fleet = self.fleet.take().map(|fleet| Fleet::of(fleet.version()));
         if let Some(own) = &standing.own {
