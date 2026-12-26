@@ -44,7 +44,7 @@ one = lambda kind: (kind, 1, FLAG, None)
 # and finds nothing: the person's company has none.
 CASE = (
     (4, 2, [one(QUAKE)], GAME),
-    (8, 3, [one(TRAINS_OVER), one(TRACK_OVER)], HUMAN),
+    (13, 3, [one(TRAINS_OVER), one(TRACK_OVER)], HUMAN),
     (6, 3, [one(STATIONS_OVER)], HUMAN),
     (7, 4, [one(NO_TRAINS)], HUMAN),
     (11, 5, [one(NO_TRACK), one(NO_OTHERS)], HUMAN),

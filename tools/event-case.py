@@ -110,6 +110,10 @@ def author(data, events, case=CASE, year=1829):
     for slot, month, effects, *target in case:
         if slot not in places or len(parts[slot][0]) != 1 or len(parts[slot][1]) != len(effects):
             raise Unfit(f"event {slot} is not one condition and {len(effects)} effects")
+        # A named kind's name follows it: another kind in its place would be read out of step.
+        kinds = [struct.unpack_from("<i", data, place)[0] for place in (*parts[slot][0], *parts[slot][1])]
+        if 131 <= kinds[0] <= 862 or any(map(named_effect, kinds[1:])):
+            raise Unfit(f"event {slot} names a cargo, a locomotive or a building")
         at = places[slot]
         data[at + 0x7ee] = 3                                    # a message, which stops nothing
         data[at + 0x7ef] = 2                                    # as a month begins
