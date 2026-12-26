@@ -171,6 +171,19 @@ cargo run --release -p rt3play --example several_trains -- \
 
 measures the table and writes pictures. They show the original's art: keep them private.
 
+## What `trains` 4 moves
+
+2026-12-26, [#567](https://github.com/diegoami/rt3engine/issues/567). Trains arrive sooner by some days at every stop, so whatever hangs on their earnings moves in new games. Of all tests these changed:
+
+| Test | With 3 | With 4 |
+| --- | --- | --- |
+| *Eastern Canada*, seed 7, the scripted player | gold in November 1896 | October 1896 |
+| its second tracks; its works | 6; 5 | 9; 7 |
+| *Central Pacific*, seed 7 | silver in December 1875 | gold in April 1874 |
+| an authored company's stock after two years (`mergers.rs`) | not split | split two for one: its price passes $100 as the year turns |
+
+*Central Pacific* with seed 8, *East Coast, USA*, *Britain* and *War Effort* end as they did in what the tests ask of them. The plays of all scenarios on record, and what the first screen says of them, are of `trains` 3 until they are played again.
+
 ## Declared
 
 - Every train has the same priority; the window offers no choice.
