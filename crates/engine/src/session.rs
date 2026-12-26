@@ -2719,6 +2719,18 @@ impl Session {
         Some(self)
     }
 
+    /// Plays the freight by a version of its rules, a boot input: in a game with freight,
+    /// before the first tick, or `None`. Without it they are the first ones.
+    pub fn with_freight_of(mut self, version: u32) -> Option<Session> {
+        let known = (1..=crate::carriage::FREIGHT_VERSION).contains(&version);
+        if !known || !self.orders.is_empty() || self.tick != 0 {
+            return None;
+        }
+        self.carriage.as_mut()?.play_freight(version);
+        self.boot_digest.take();
+        Some(self)
+    }
+
     /// Has the company's speed kept in a game whose rules can ask for it.
     fn count_speeds(&mut self) {
         let judged = self.scenario.as_ref().map_or(0, |rules| rules.version);

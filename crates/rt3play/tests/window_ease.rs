@@ -278,6 +278,10 @@ fn eastern_canada_is_clear_to_a_new_player() {
             window.read_on(200_100);
         }
     }
+    // A paper of the same day lies over it.
+    while window.chrome.rect_of(Control::Answer(1)).is_none() {
+        window.click_control(Control::CloseNews, 200_150);
+    }
     shot(&mut window, "16-question");
     window.click_control(Control::Answer(1), 200_200);
 

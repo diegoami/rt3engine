@@ -4,17 +4,21 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 
 use rt3_kit::calendar::Calendar;
 use rt3_kit::catalogue::{self, Catalogue, Family, MOST_CARGOES};
 use rt3_kit::map::GmpMap;
 use rt3_kit::profile::Rules;
+use rt3_kit::quarters::{self, Quarters, QUARTERS};
 use rt3_kit::recipes::{BuildingClass, Industry, Rule};
 use rt3_kit::terrain::HeightGrid;
 use rt3_kit::trade::{ScenarioTrade, TRADE_SLOTS};
 use rt3_kit::typed::{BuildingType, CargoType, TypedError};
 use rt3_kit::{buildings, cellstate, cities, terrain, tiles, trade};
 
+use super::draws::OpeningDraws;
+use super::opening::{self, Body, Plot, Standing};
 use super::settle::{Class, Model, Settlement, Town, Trait};
 use super::{
     settle, sizes, BuildingKind, Cargo, Draw, Freight, FreightError, FreightMap, Ground, Land,
@@ -46,6 +50,8 @@ pub struct Loaded {
     pub map: FreightMap,
     pub land: Land,
     pub settlement: Settlement,
+    /// What the buildings of a new game are drawn on.
+    pub(super) plot: Plot,
     /// How the map gets denser by the decade, and whether its towns stand still
     /// ([`Plan`]).
     pub growth: [f32; 5],
@@ -63,26 +69,27 @@ impl Loaded {
     /// A new game at the end of its warm-up: the towns built up, three years
     /// run.
     pub fn open(&self, seed: u64) -> Result<Freight, FreightError> {
-        self.open_for_builders(seed, false, false)
+        self.open_for_builders(seed, None, false, false)
     }
 
     /// [`Loaded::open`] with passengers, mail and troops.
     pub fn open_with_express(&self, seed: u64) -> Result<Freight, FreightError> {
-        self.open_for_builders(seed, true, false)
+        self.open_for_builders(seed, None, true, false)
     }
 
     pub(crate) fn open_for_builders(
         &self,
         seed: u64,
+        drawn: Option<OpeningDraws>,
         express: bool,
         record_town_loads: bool,
     ) -> Result<Freight, FreightError> {
-        let mut freight = Freight::new(self.settled(seed), seed, WARM_UP_YEARS)?;
+        let mut freight = Freight::new(self.settled(seed, drawn), seed, WARM_UP_YEARS)?;
         if express {
             freight.let_travel(self.draws.clone(), seed);
         }
         freight.town_loads = record_town_loads.then(BTreeMap::new);
-        freight.plan_towns(self.plan(seed));
+        freight.plan_towns(self.plan(seed, drawn));
         freight.warm_up();
         Ok(freight)
     }
@@ -114,9 +121,9 @@ impl Loaded {
     }
 
     /// What the towns of a new game build by from its opening on.
-    pub fn plan(&self, seed: u64) -> Plan {
+    pub fn plan(&self, seed: u64, drawn: Option<OpeningDraws>) -> Plan {
         Plan {
-            sizes: sizes(&self.land, &self.map.ground, &self.settlement, seed),
+            sizes: sizes(&self.land, &self.map.ground, &self.settlement, seed, drawn),
             fixed: self.map.buildings.len(),
             seed,
             ..self.plan_as_it_is()
@@ -140,16 +147,15 @@ impl Loaded {
     }
 
     /// The map with the buildings a new game draws.
-    pub fn settled(&self, seed: u64) -> FreightMap {
+    pub fn settled(&self, seed: u64, drawn: Option<OpeningDraws>) -> FreightMap {
         let mut map = self.map.clone();
-        map.buildings = settle(
-            &self.land,
-            &map.ground,
-            &map.kinds,
-            &self.settlement,
-            map.buildings,
-            seed,
-        );
+        let (land, rules) = (&self.land, &self.settlement);
+        map.buildings = match drawn {
+            Some(drawn) => {
+                opening::raise(&self.plot, land, &map.ground, rules, map.buildings, drawn)
+            }
+            None => settle(land, &map.ground, &map.kinds, rules, map.buildings, seed),
+        };
         map
     }
 
@@ -324,7 +330,9 @@ fn read_bytes(
     } = kinds;
     let kind = |name: &str| kinds.iter().position(|k| k.name.eq_ignore_ascii_case(name));
 
+    let bodies: Vec<Arc<Body>> = types.iter().map(|kind| Arc::new(Body::of(kind))).collect();
     let mut placed = Vec::new();
+    let mut stand = Vec::new();
     for (record, marker) in standing.records.iter().zip(&standing_markers) {
         let name = text(marker.fields[0]);
         let label = record.label_bytes().map(text).unwrap_or_default();
@@ -343,6 +351,17 @@ fn read_bytes(
             continue;
         };
         let town = buildings::town_slot(record).and_then(|slot| places.get(&slot));
+        let body = types.iter().zip(&bodies);
+        let body = body.filter(|(one, _)| std::ptr::eq(**one, model));
+        stand.extend(body.map(|(_, body)| {
+            Standing {
+                body: body.clone(),
+                crop: !model.crop.is_empty(),
+                at: [marker.position[0], marker.position[2]]
+                    .map(|at| (f64::from(at) / CELL_UNITS) as f32),
+                turn: marker.rotation[1],
+            }
+        }));
         placed.push(Placed {
             kind,
             x: f64::from(marker.position[0]) / CELL_UNITS,
@@ -354,7 +373,8 @@ fn read_bytes(
 
     // A variant of Port and Warehouse stands in the one type of its family.
     let mut models = Vec::new();
-    for model in &types {
+    let mut model_bodies = Vec::new();
+    for (model, body) in types.iter().zip(&bodies) {
         let family = model
             .behavior()
             .trim_end_matches(|c: char| c.is_ascii_digit());
@@ -364,6 +384,7 @@ fn read_bytes(
                 && kind.name.len() == family.len() + 2
                 && kind.name[..family.len()].eq_ignore_ascii_case(family);
             if own || slot {
+                model_bodies.push(body.clone());
                 models.push(Model {
                     kind: index,
                     size: model.size,
@@ -428,7 +449,18 @@ fn read_bytes(
         let read = read.filter(|rate| (-1.0..=1.0).contains(rate));
         *rate = read.ok_or_else(|| fail("no growth of its towns"))?;
     }
+    // A map without a block has none of these beside what its towns and buildings make.
+    let none = || Quarters::none(land.cols * QUARTERS, land.rows * QUARTERS);
+    let streets = quarters::streets(bytes, &grid).unwrap_or_else(none);
+    let taken = quarters::taken(bytes, &grid).unwrap_or_else(none);
     Ok(Loaded {
+        plot: Plot {
+            heights: grid.heights,
+            streets,
+            taken,
+            bodies: model_bodies,
+            standing: stand,
+        },
         growth,
         slow: word(SLOW_DATE_AT).is_some_and(|word| word != 0),
         moneyless: word(MONEYLESS_AT).is_some_and(|word| word != 0),

@@ -355,6 +355,34 @@ fn a_long_run_in_one_go_is_the_same_as_in_small_steps_and_across_a_stop() {
     assert_ne!(other.digest(), digest);
 }
 
+/// The price at a station is held to where its cargo went for 24 months, and is free again on
+/// one day, whether that is run in one go or day by day.
+#[test]
+fn a_price_that_is_free_again_does_not_hang_on_when_it_is_looked_at() {
+    let run = |first: u64, step: u64, to_the_day: bool| {
+        let mut freight = served(9);
+        if to_the_day {
+            freight.hold_to_the_day();
+        }
+        freight.advance_quarters(first);
+        // Back from where it is dear to where it is cheap, which holds the dear price down.
+        assert!(haul(&mut freight) > 0.0);
+        assert!(freight.take(9, 7, ORE, 1.0).loads > 0.0);
+        let mut quarter = first;
+        while quarter < 27 * 112 {
+            quarter = (quarter + step).min(27 * 112);
+            freight.advance_quarters(quarter);
+        }
+        freight.digest()
+    };
+    for first in 0..56 {
+        let whole = run(first, 112, true);
+        for step in [1, 3, 4] {
+            assert!(run(first, step, true) == whole, "from {first}, by {step}");
+        }
+    }
+}
+
 #[test]
 fn a_small_station_sells_from_the_cells_within_a_cell_and_a_quarter() {
     let freight = served(9);

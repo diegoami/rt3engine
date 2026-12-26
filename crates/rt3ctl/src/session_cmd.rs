@@ -84,7 +84,7 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 32] = [
+const BOOT_FIELDS: [&str; 34] = [
     LEVEL,
     COUNTS,
     "save",
@@ -109,6 +109,8 @@ const BOOT_FIELDS: [&str; 32] = [
     "rivals",
     COMPUTER_PLAYERS,
     "towns",
+    OPENING,
+    OPENING_NUMBER,
     "community",
     "months",
     "seed",
@@ -138,6 +140,9 @@ const SEATING_LOG_VERSION: u64 = 3;
 const COMPUTER_PLAYERS: &str = "computer_players";
 /// The level of difficulty in a boot, by the original's number: 0 *Easy* to 3 *Expert*.
 const LEVEL: &str = "level";
+/// What the towns of a new game are drawn by, and the number where one was named.
+const OPENING: &str = "opening";
+const OPENING_NUMBER: &str = "opening_number";
 /// The first version of a map's own rules that a game from a save goes on by.
 const IMPORTED_RULES_SINCE: u32 = 10;
 /// The boot field of what an imported game goes on counting from.
@@ -197,6 +202,17 @@ pub enum Action {
         map: String,
         months: u32,
         seed: u64,
+        computer_players: u8,
+    },
+    /// Either of the two with its towns drawn from a named number, as an original game's
+    /// were: for comparisons (`docs/evidence/new-game-openings-v1.md`).
+    InitMapOpened {
+        number: u32,
+        level: Option<Level>,
+        map: String,
+        months: u32,
+        seed: u64,
+        costs: bool,
         computer_players: u8,
     },
     Step {
@@ -491,6 +507,7 @@ where
     let mut import_state = false;
     let mut computer_players = None;
     let mut level = None;
+    let mut opening = None;
     let mut order = None;
     let mut route_from: Option<usize> = None;
     let mut route_to: Option<usize> = None;
@@ -577,6 +594,17 @@ where
                     format!("{command}: --level needs easy, normal, hard or expert, got {text}")
                 })?);
             }
+            "--opening" if name == "init" => {
+                let text = value(&mut args, "--opening")?;
+                let (least, most) = engine::freight::OPENING_NUMBERS;
+                let number = text.parse::<u32>().ok();
+                let number = number.filter(|number| (least..=most).contains(number));
+                opening = Some(number.ok_or_else(|| {
+                    format!(
+                        "{command}: --opening needs a whole number from {least} to {most}, got {text}"
+                    )
+                })?);
+            }
             "--saved-consist" | "--saved-route" | "--saved-position" if name == "init" => {
                 boot_args.push(arg)
             }
@@ -637,6 +665,18 @@ where
             let months = months.ok_or_else(|| format!("{command} needs --months <n>"))?;
             let computer_players = computer_players.unwrap_or(0);
             match level {
+                Some(_) if !costs => {
+                    return Err(format!("{command}: --level goes with --costs"));
+                }
+                _ if opening.is_some() => Action::InitMapOpened {
+                    number: opening.expect("checked"),
+                    level,
+                    map,
+                    months,
+                    seed,
+                    costs,
+                    computer_players,
+                },
                 None => Action::InitMap {
                     map,
                     months,
@@ -644,9 +684,6 @@ where
                     costs,
                     computer_players,
                 },
-                Some(_) if !costs => {
-                    return Err(format!("{command}: --level goes with --costs"));
-                }
                 Some(level) => Action::InitMapOn {
                     level,
                     map,
@@ -658,6 +695,9 @@ where
         }
         "init" if level.is_some() => {
             return Err(format!("{command}: --level goes with --map alone"));
+        }
+        "init" if opening.is_some() => {
+            return Err(format!("{command}: --opening goes with --map alone"));
         }
         "init" if computer_players.is_some() => {
             return Err(format!(
@@ -765,7 +805,10 @@ pub(crate) fn dispatch(
             *months,
             *seed,
             *costs,
-            (*computer_players, None),
+            Setup {
+                computer_players: *computer_players,
+                ..Setup::default()
+            },
             report,
         ),
         Action::InitMapOn {
@@ -780,7 +823,32 @@ pub(crate) fn dispatch(
             *months,
             *seed,
             true,
-            (*computer_players, Some(*level)),
+            Setup {
+                computer_players: *computer_players,
+                level: Some(*level),
+                opening: None,
+            },
+            report,
+        ),
+        Action::InitMapOpened {
+            number,
+            level,
+            map,
+            months,
+            seed,
+            costs,
+            computer_players,
+        } => init_map(
+            &command,
+            map,
+            *months,
+            *seed,
+            *costs,
+            Setup {
+                computer_players: *computer_players,
+                level: *level,
+                opening: Some(*number),
+            },
             report,
         ),
         Action::Step { ticks } => step(&command, *ticks),
@@ -967,7 +1035,7 @@ enum BootSource {
         costs: bool,
         rules: Option<u32>,
         bridges: Option<u32>,
-        freight: bool,
+        freight: Option<u32>,
         trains: Option<u32>,
         territories: bool,
         industry: bool,
@@ -981,9 +1049,22 @@ enum BootSource {
         rivals: Option<u32>,
         computer_players: u8,
         towns: Option<u32>,
+        /// By what rules its towns are drawn as it opens, and the number they are drawn
+        /// from where one was named; else the seed gives it.
+        opening: Option<u32>,
+        opening_number: Option<u32>,
         community: Option<u32>,
         level: Option<Level>,
     },
+}
+
+/// What is chosen of a new game beside its map, seed and length.
+#[derive(Debug, Clone, Copy, Default)]
+struct Setup {
+    computer_players: u8,
+    level: Option<Level>,
+    /// The number its towns are drawn from, else the seed's.
+    opening: Option<u32>,
 }
 
 /// The versions of the rules that a game begun from a save's state is played by.
@@ -995,6 +1076,7 @@ pub(crate) struct ImportedRules {
     pub money: u32,
     pub rivals: u32,
     pub bridges: u32,
+    pub freight: u32,
     /// 1.06's own rules, in a run of a community profile.
     pub community: Option<u32>,
     /// The save's own level of difficulty.
@@ -1009,8 +1091,7 @@ pub(crate) struct ImportedRules {
 
 /// The rules of an imported game that have had one version so far, by their names in a
 /// boot. Its checkpoint has them all, so that the next version of one can tell its games.
-const RULES_OF_ONE_VERSION: [(&str, u32); 6] = [
-    ("freight", engine::carriage::FREIGHT_VERSION),
+const RULES_OF_ONE_VERSION: [(&str, u32); 5] = [
     ("express", engine::carriage::EXPRESS_VERSION),
     ("industry", engine::industry::INDUSTRY_VERSION),
     ("market", engine::market::MARKET_VERSION),
@@ -1065,6 +1146,7 @@ impl ImportedRules {
             money: engine::money::MONEY_VERSION,
             rivals: engine::rivals::RIVALS_VERSION,
             bridges: engine::bridge::BRIDGES_VERSION,
+            freight: engine::carriage::FREIGHT_VERSION,
             community: patched.then_some(engine::session::COMMUNITY_VERSION),
             level: Some(level.ok_or("the saved level of difficulty does not read")?),
             counts: Some(engine::session::COUNTS_VERSION),
@@ -1080,6 +1162,7 @@ impl ImportedRules {
         money: 2,
         rivals: engine::rivals::INDUSTRY_VERSION,
         bridges: 1,
+        freight: 1,
         community: None,
         level: None,
         counts: None,
@@ -1106,7 +1189,8 @@ impl Recorded {
             freight, community, ..
         } = &mut self.source
         {
-            *community = (patched && *freight).then_some(engine::session::COMMUNITY_VERSION);
+            *community =
+                (patched && freight.is_some()).then_some(engine::session::COMMUNITY_VERSION);
         }
         self.profile = Some(kept);
     }
@@ -1207,6 +1291,7 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
                 value["boot"]["money"] = json!(rules.money);
                 value["boot"]["rivals"] = json!(rules.rivals);
                 value["boot"]["bridges"] = json!(rules.bridges);
+                value["boot"]["freight"] = json!(rules.freight);
                 for (name, version) in RULES_OF_ONE_VERSION {
                     value["boot"][name] = json!(version);
                 }
@@ -1244,6 +1329,8 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             rivals,
             computer_players,
             towns,
+            opening,
+            opening_number,
             community,
             level,
         } => {
@@ -1262,8 +1349,8 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
                 value["boot"]["bridges"] = json!(version);
             }
             // Absent where a trip earns the declared fare.
-            if *freight {
-                value["boot"]["freight"] = json!(engine::carriage::FREIGHT_VERSION);
+            if let Some(version) = freight {
+                value["boot"]["freight"] = json!(version);
             }
             // Absent where a purchase replaces the one train.
             if let Some(version) = trains {
@@ -1314,6 +1401,14 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             // Absent where the towns keep the buildings they open with.
             if let Some(version) = towns {
                 value["boot"]["towns"] = json!(version);
+            }
+            // Absent where the engine's own generator drew the towns.
+            if let Some(version) = opening {
+                value["boot"][OPENING] = json!(version);
+            }
+            // Absent where the seed gives it.
+            if let Some(number) = opening_number {
+                value["boot"][OPENING_NUMBER] = json!(number);
             }
             // Absent in every game played by the rules of 1.05.
             if let Some(version) = community {
@@ -1543,6 +1638,8 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 "territories",
                 "track_limit",
                 COMPUTER_PLAYERS,
+                OPENING,
+                OPENING_NUMBER,
             ];
             // A game begun from a save's state names the rest too.
             let of_a_state = [
@@ -1602,6 +1699,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 money: named("money", engine::money::MONEY_VERSION, first.money)?,
                 rivals: named("rivals", engine::rivals::RIVALS_VERSION, first.rivals)?,
                 bridges: named("bridges", engine::bridge::BRIDGES_VERSION, first.bridges)?,
+                freight: named("freight", engine::carriage::FREIGHT_VERSION, first.freight)?,
                 community: versioned("community", u64::from(engine::session::COMMUNITY_VERSION))?,
                 level,
                 counts: versioned(COUNTS, u64::from(engine::session::COUNTS_VERSION))?,
@@ -1658,6 +1756,23 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
             }
             let rules = versioned("rules", u64::from(engine::session::RULES_VERSION))?;
             let rivals = versioned("rivals", u64::from(engine::rivals::RIVALS_VERSION))?;
+            let opening = versioned(OPENING, u64::from(engine::freight::OPENING_VERSION))?;
+            let opening_number = match boot.get(OPENING_NUMBER) {
+                None => None,
+                Some(number) => {
+                    let named = number
+                        .as_u64()
+                        .and_then(|number| u32::try_from(number).ok());
+                    let drawn = opening.zip(named).and_then(|(version, number)| {
+                        engine::freight::OpeningDraws::of(version, Some(number), 0)
+                    });
+                    Some(
+                        drawn
+                            .map(|drawn| drawn.number)
+                            .ok_or_else(|| corrupt(format!("{what} has no opening {number}")))?,
+                    )
+                }
+            };
             let computer_players = match boot.get(COMPUTER_PLAYERS) {
                 None => 0,
                 Some(count)
@@ -1684,8 +1799,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 costs,
                 rules,
                 bridges: versioned("bridges", u64::from(engine::bridge::BRIDGES_VERSION))?,
-                freight: versioned("freight", u64::from(engine::carriage::FREIGHT_VERSION))?
-                    .is_some(),
+                freight: versioned("freight", u64::from(engine::carriage::FREIGHT_VERSION))?,
                 trains: versioned("trains", u64::from(engine::session::TRAINS_VERSION))?,
                 territories: versioned(
                     "territories",
@@ -1710,6 +1824,8 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 rivals,
                 computer_players,
                 towns: versioned("towns", u64::from(engine::freight::TOWNS_VERSION))?,
+                opening,
+                opening_number,
                 community,
                 level,
             }
@@ -2652,7 +2768,33 @@ struct Resumed {
 /// Boots the session the checkpoint records, replays the log's lines it
 /// covers, steps to its tick and checks its digest and summary fields; then
 /// replays any lines the log holds after it.
+///
+/// A game by the first rules of freight could go otherwise by when its freight was looked at,
+/// and a window looks after each tick. So where such a game does not come to its digests, it
+/// is played once more as a window played it.
 fn replay(
+    command: &Job,
+    checkpoint: &Checkpoint,
+    log: &[u8],
+    progress: &Progress,
+) -> Result<Resumed, Refusal> {
+    let first = replay_once(command, checkpoint, log, progress);
+    let of_old = match &checkpoint.boot.source {
+        BootSource::Map { freight, .. } => *freight == Some(1),
+        BootSource::Save { imported, .. } => imported.is_some_and(|rules| rules.freight == 1),
+    };
+    match first {
+        Err(refusal @ Refusal::CheckpointCorrupt(_)) if of_old => {
+            progress.looks.store(true, Ordering::Relaxed);
+            let again = replay_once(command, checkpoint, log, progress);
+            progress.looks.store(false, Ordering::Relaxed);
+            again.map_err(|_| refusal)
+        }
+        first => first,
+    }
+}
+
+fn replay_once(
     command: &Job,
     checkpoint: &Checkpoint,
     log: &[u8],
@@ -2849,6 +2991,8 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
             rivals,
             computer_players,
             towns,
+            opening,
+            opening_number,
             community,
             level,
         } => start_map_session(
@@ -2875,6 +3019,10 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
                 rivals: *rivals,
                 computer_players: *computer_players,
                 towns: *towns,
+                opening: opening.and_then(|version| {
+                    let seed = recorded.inputs.seed;
+                    engine::freight::OpeningDraws::of(version, *opening_number, seed)
+                }),
                 community: *community,
                 level: *level,
             },
@@ -3295,7 +3443,7 @@ fn init_map(
     months: u32,
     seed: u64,
     costs: bool,
-    setup: (u8, Option<Level>),
+    setup: Setup,
     report: bool,
 ) -> Result<(), Refusal> {
     if same_file_path(&command.checkpoint, &command.log) {
@@ -3341,7 +3489,11 @@ fn new_map_game(
     months: u32,
     seed: u64,
     costs: bool,
-    (computer_players, level): (u8, Option<Level>),
+    Setup {
+        computer_players,
+        level,
+        opening,
+    }: Setup,
     (session_id, log): (String, String),
 ) -> Result<Recorded, Refusal> {
     let bytes = read_map(root, map)?;
@@ -3358,6 +3510,9 @@ fn new_map_game(
         return Err("init: computer players require a game with costs"
             .to_string()
             .into());
+    }
+    if opening.is_some() && !whole {
+        return Err(format!("init: {map} draws no towns from a number").into());
     }
     let limit = if whole {
         rt3_kit::rivals::computer_player_limit(&bytes).unwrap_or(0)
@@ -3403,7 +3558,7 @@ fn new_map_game(
             } else {
                 1
             }),
-            freight: whole,
+            freight: whole.then_some(engine::carriage::FREIGHT_VERSION),
             trains: whole.then_some(engine::session::TRAINS_VERSION),
             territories: whole,
             industry: whole,
@@ -3420,6 +3575,8 @@ fn new_map_game(
             rivals,
             computer_players,
             towns: whole.then_some(engine::freight::TOWNS_VERSION),
+            opening: whole.then_some(engine::freight::OPENING_VERSION),
+            opening_number: opening,
             community: None,
             // A sandbox has no costs, and *Go West!* fares of its own.
             level: (whole && costs).then(|| level.unwrap_or_default()),
@@ -3455,8 +3612,36 @@ pub fn new_map_session(
     seed: u64,
     costs: bool,
 ) -> Result<Session, String> {
+    map_session(root, map, months, seed, costs, Setup::default())
+}
+
+/// [`new_map_session`] with the towns drawn from a named number, as those of an original
+/// game were.
+pub fn new_map_session_opened(
+    root: &Path,
+    map: &str,
+    months: u32,
+    seed: u64,
+    costs: bool,
+    number: u32,
+) -> Result<Session, String> {
+    let setup = Setup {
+        opening: Some(number),
+        ..Setup::default()
+    };
+    map_session(root, map, months, seed, costs, setup)
+}
+
+fn map_session(
+    root: &Path,
+    map: &str,
+    months: u32,
+    seed: u64,
+    costs: bool,
+    setup: Setup,
+) -> Result<Session, String> {
     let no_files = (String::new(), String::new());
-    new_map_game(root, map, months, seed, costs, (0, None), no_files)
+    new_map_game(root, map, months, seed, costs, setup, no_files)
         .and_then(|recorded| boot(&recorded, Some(Source::plain(root.to_path_buf()))))
         .map_err(|refusal| refusal.to_string())
 }
@@ -3469,7 +3654,7 @@ pub fn new_map_session_of_money(
     version: u32,
 ) -> Result<Session, String> {
     let no_files = (String::new(), String::new());
-    let begun = new_map_game(root, map, 6_000, seed, true, (0, None), no_files);
+    let begun = new_map_game(root, map, 6_000, seed, true, Setup::default(), no_files);
     begun
         .and_then(|mut recorded| {
             if let BootSource::Map { money, .. } = &mut recorded.source {
@@ -3543,7 +3728,10 @@ pub(crate) fn experiment_session(
         months,
         seed,
         true,
-        (computers, None),
+        Setup {
+            computer_players: computers,
+            ..Setup::default()
+        },
         Default::default(),
     )
     .map_err(|e| e.to_string())?;
@@ -3999,6 +4187,8 @@ pub struct Progress {
     year: AtomicU32,
     stopped: AtomicBool,
     one_core: AtomicBool,
+    /// It looks at the freight after each tick, as a window does that shows the game.
+    looks: AtomicBool,
 }
 
 /// The ticks after which it looks whether it was stopped: a month.
@@ -4041,7 +4231,12 @@ impl Progress {
             }
             engine::freight::keep_to_one_core(self.keeps_to_one_core());
             let before = session.tick();
-            session.step_ticks(tick.saturating_sub(before).min(LOOKS_EVERY));
+            if self.looks.load(Ordering::Relaxed) {
+                session.step_ticks(tick.saturating_sub(before).min(1));
+                drop(session.freight());
+            } else {
+                session.step_ticks(tick.saturating_sub(before).min(LOOKS_EVERY));
+            }
             self.tick.store(session.tick(), Ordering::Relaxed);
             let year = session.date().map_or(0, |date| date.year);
             self.year.store(year, Ordering::Relaxed);

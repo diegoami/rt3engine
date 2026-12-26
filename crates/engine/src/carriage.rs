@@ -25,14 +25,17 @@ use rt3_kit::typed::Locomotive;
 
 use crate::effects::{Concerns, Standing};
 use crate::freight::{
-    self, Freight, Loaded, Output, Outside, Party, Placed, Taken, Unhashed, CELL_UNITS, KINDS,
-    LEAST_LOADS, QUARTERS_A_MONTH,
+    self, Freight, Loaded, OpeningDraws, Output, Outside, Party, Placed, Taken, Unhashed,
+    CELL_UNITS, KINDS, LEAST_LOADS, QUARTERS_A_MONTH,
 };
 use crate::territory::{Hauls, Territories, Way};
 use crate::world::WorldError;
 
 /// The version of these rules a new game is started with.
-pub const FREIGHT_VERSION: u32 = 1;
+pub const FREIGHT_VERSION: u32 = TO_THE_DAY_VERSION;
+/// A station's price is held to where its cargo went until the very day that ends, however
+/// often the freight is looked at.
+pub const TO_THE_DAY_VERSION: u32 = 2;
 
 /// Cars a train may have (`0x004ac6d0`; the manual says the same).
 pub const MOST_CARS: usize = 8;
@@ -168,21 +171,23 @@ impl Opening {
         seed: u64,
         express: bool,
     ) -> Result<Opening, WorldError> {
-        Self::read_with_town_loads(map, home, seed, express, false)
+        Self::read_with_town_loads(map, home, seed, None, express, false)
     }
 
-    /// Also records the opening's previous-year town loads when rivals use them.
+    /// Also records the opening's previous-year town loads when rivals use them, and draws
+    /// the towns as the original with `drawn`.
     pub fn read_with_town_loads(
         map: &Path,
         home: &Path,
         seed: u64,
+        drawn: Option<OpeningDraws>,
         express: bool,
         town_loads: bool,
     ) -> Result<Opening, WorldError> {
         let loaded = freight::load(map, home)?;
         let engines = catalogue::locomotives(home)
             .map_err(|failure| WorldError::new(&home.join("Data/EngineTypes"), failure.detail()))?;
-        Opening::of(map, loaded, &engines, seed, express, town_loads)
+        Opening::of(map, loaded, &engines, seed, drawn, express, town_loads)
     }
 
     /// [`Opening::read_as`] with the typed data of a catalogue that was read.
@@ -193,7 +198,7 @@ impl Opening {
         seed: u64,
         express: bool,
     ) -> Result<Opening, WorldError> {
-        Self::read_catalogue_with_town_loads(rules, map, catalogue, seed, express, false)
+        Self::read_catalogue_with_town_loads(rules, map, catalogue, seed, None, express, false)
     }
 
     /// [`Opening::read_with_town_loads`] with a catalogue that was read.
@@ -202,6 +207,7 @@ impl Opening {
         map: &Path,
         catalogue: &Catalogue,
         seed: u64,
+        drawn: Option<OpeningDraws>,
         express: bool,
         town_loads: bool,
     ) -> Result<Opening, WorldError> {
@@ -211,6 +217,7 @@ impl Opening {
             loaded,
             &catalogue.locomotives,
             seed,
+            drawn,
             express,
             town_loads,
         )
@@ -223,11 +230,12 @@ impl Opening {
         loaded: Loaded,
         engines: &Family<Locomotive>,
         seed: u64,
+        drawn: Option<OpeningDraws>,
         express: bool,
         town_loads: bool,
     ) -> Result<Opening, WorldError> {
         let freight = loaded
-            .open_for_builders(seed, express, town_loads)
+            .open_for_builders(seed, drawn, express, town_loads)
             .map_err(|error| WorldError::new(map, error))?;
         Ok(Self::with_loaded(loaded, engines, freight))
     }
@@ -457,6 +465,8 @@ pub struct Carriage {
     takings: BTreeMap<i32, BTreeMap<usize, (f64, f64)>>,
     /// How fast the company hauls, in a game that judges it.
     speeds: Option<Speeds>,
+    /// The version of the freight's own rules, from the start on.
+    version: u32,
     /// The version of the rules by which the map's towns change, from the start on.
     towns: Option<u32>,
     /// The version of 1.06's own rules it is played by, from the start on.
@@ -495,6 +505,7 @@ impl Carriage {
             takings: BTreeMap::new(),
             abroad: None,
             speeds: None,
+            version: 1,
             towns: None,
             community: None,
             pays: WITHOUT_A_LEVEL,
@@ -516,6 +527,9 @@ impl Carriage {
         if self.community.is_some() {
             freight.play_community();
         }
+        if self.version >= TO_THE_DAY_VERSION {
+            freight.hold_to_the_day();
+        }
         Carriage {
             freight: Live(Mutex::new(freight)),
             ticks_per_month: self.ticks_per_month,
@@ -529,6 +543,7 @@ impl Carriage {
                 hauls: Hauls::default(),
             }),
             speeds: self.speeds.map(|_| Speeds::default()),
+            version: self.version,
             towns: self.towns,
             pays: self.pays,
             community: self.community,
@@ -542,6 +557,14 @@ impl Carriage {
         let changes = self.freight.get().let_towns_change(version);
         self.towns = changes.then_some(version);
         changes
+    }
+
+    /// Plays by a version of the freight's own rules, before the first tick.
+    pub(crate) fn play_freight(&mut self, version: u32) {
+        if version >= TO_THE_DAY_VERSION {
+            self.freight.get().hold_to_the_day();
+        }
+        self.version = version;
     }
 
     /// The version of the rules by which the map's towns change; `None` where they do not.
@@ -1377,7 +1400,8 @@ impl Carriage {
     pub fn boot_line(&self) -> String {
         let map = self.opening.freight.map();
         format!(
-            "freight {FREIGHT_VERSION} {} {} {}",
+            "freight {} {} {} {}",
+            self.version,
             map.ground.cells(),
             map.cargo.len(),
             map.buildings.len()

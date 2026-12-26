@@ -285,7 +285,7 @@ impl Plane {
             };
             self.spread(around.ground, visit, far);
             if visit.stop {
-                around.stops.hold(self, cell);
+                around.stops.hold(self, cell, visit.quarter);
             }
         }
     }

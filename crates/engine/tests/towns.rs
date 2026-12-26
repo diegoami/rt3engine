@@ -466,7 +466,7 @@ fn a_state_with_changed_towns_goes_on_to_the_bit() {
 fn the_sizes_are_those_the_opening_builds_by() {
     let plan = plan(1.0, 0);
     let ground = map(0.0).ground;
-    let one = |seed| sizes(&plan.land, &ground, &plan.rules, seed)[0];
+    let one = |seed| sizes(&plan.land, &ground, &plan.rules, seed, None)[0];
     assert!((78.0..=122.0).contains(&one(1)));
     assert_ne!(one(1), one(2));
     // Larger towns open with more.

@@ -7,20 +7,28 @@
 //! cargo run --release -p rt3ctl --example rivals_spread -- "$RT3_HOME" Germantown 36=9,12,14 120=80,71,95
 //! ```
 //!
+//! `--opening <number>` before the root draws the towns of all games from one number.
+//!
 //! After `=` stand the trains of all others together in each game of the original. The map's
 //! questions are answered with the first answer.
 
 use std::path::Path;
 
 use engine::session::{Session, SessionOrder};
+use rt3ctl::session_cmd::{new_map_session, new_map_session_opened};
 
 const SEEDS: std::ops::Range<u64> = 100..132;
 const MEANS: usize = 10_000;
 
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let mut opening = None;
+    if args.len() > 1 && args[0] == "--opening" {
+        opening = Some(args[1].parse::<u32>().expect("a whole number"));
+        args.drain(..2);
+    }
     let [home, map, asked @ ..] = args.as_slice() else {
-        eprintln!("usage: rivals_spread <install-root> <map> <months>[=<trains>,...]...");
+        eprintln!("usage: rivals_spread [--opening <number>] <install-root> <map> <months>[=<trains>,...]...");
         std::process::exit(2);
     };
     let read = |one: &String| {
@@ -37,7 +45,7 @@ fn main() {
         let worker = |part| {
             scope.spawn(move || {
                 let some = SEEDS.filter(|seed| seed % threads == part);
-                some.map(|seed| play(home, map, seed, months))
+                some.map(|seed| play(home, map, seed, opening, months))
                     .collect::<Vec<_>>()
             })
         };
@@ -93,8 +101,17 @@ fn main() {
 }
 
 /// The trains of the others, and how many of them do business, after so many months each.
-fn play(home: &Path, map: &str, seed: u64, months: &[usize]) -> Vec<[usize; 2]> {
-    let session = rt3ctl::session_cmd::new_map_session(home, map, 6_000, seed, true);
+fn play(
+    home: &Path,
+    map: &str,
+    seed: u64,
+    opening: Option<u32>,
+    months: &[usize],
+) -> Vec<[usize; 2]> {
+    let session = match opening {
+        Some(number) => new_map_session_opened(home, map, 6_000, seed, true, number),
+        None => new_map_session(home, map, 6_000, seed, true),
+    };
     let mut session = session.unwrap_or_else(|error| panic!("{map}: {error}"));
     let after = months.iter().map(|months| {
         go_to(&mut session, *months as u32);

@@ -1,0 +1,214 @@
+//! The towns of a new game, drawn from a number as the original draws them
+//! (`docs/evidence/new-game-openings-v1.md`, #616). Needs `RT3_HOME`; the comparison with the
+//! original's own start saves also `RT3_RIVALS_RUNS`.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use engine::freight::{load, OpeningDraws, Placed, OPENING_VERSION};
+use engine::session::Session;
+use rt3ctl::session_cmd::{new_map_session, new_map_session_opened, SessionStore};
+use serde_json::Value;
+
+fn home() -> Option<PathBuf> {
+    let home = std::env::var_os("RT3_HOME").map(PathBuf::from);
+    if home.is_none() {
+        eprintln!("RT3_HOME unset; skipping the openings of new games");
+    }
+    home
+}
+
+/// The sizes of the towns that are no regions, by the list of a map or a save.
+fn sizes(path: &Path) -> Vec<(bool, f32)> {
+    let bytes = fs::read(path).expect("a map or save");
+    let cities = rt3_kit::cities::read(&bytes).expect("its cities");
+    let places = cities.records.iter().filter_map(|one| one.place());
+    places.map(|place| (place.region, place.size)).collect()
+}
+
+fn of_session(session: &Session) -> Vec<f32> {
+    let freight = session.freight().expect("freight");
+    let sizes = freight.town_sizes().expect("towns that change");
+    sizes.iter().map(|size| *size as f32).collect()
+}
+
+/// Every town of the original's new games has the size that its number gives, to the bit.
+#[test]
+fn towns_open_with_the_sizes_of_the_originals() {
+    let Some(home) = home() else {
+        return;
+    };
+    let Some(runs) = std::env::var_os("RT3_RIVALS_RUNS").map(PathBuf::from) else {
+        eprintln!("RT3_RIVALS_RUNS unset; skipping the sizes of the original's towns");
+        return;
+    };
+    for (map, save, number, towns) in [
+        ("Germantown", "germantown/g1", 314, 69),
+        ("British Isles", "new-games/n1", 314, 44),
+        ("British Isles", "new-games/n2", 1620, 44),
+    ] {
+        let theirs = sizes(&runs.join(save).join("start.gms"));
+        let ours = new_map_session_opened(&home, map, 12, 7, true, number).expect("a game");
+        let ours = of_session(&ours);
+        assert_eq!(ours.len(), theirs.len(), "{save}");
+        let pairs = ours.iter().zip(&theirs);
+        let equal = pairs.filter(|(ours, (region, size))| !region && *ours == size);
+        assert_eq!(equal.count(), towns, "{save}: towns of one size");
+        assert_eq!(theirs.iter().filter(|(region, _)| !region).count(), towns);
+    }
+}
+
+/// The buildings of the original's new games stand in the engine's, in the same order, each
+/// of the same kind and size at the same place (`new-game-openings-v1.md`, *The buildings*).
+#[test]
+fn towns_open_with_the_buildings_of_the_originals() {
+    let Some(home) = home() else {
+        return;
+    };
+    let Some(runs) = std::env::var_os("RT3_RIVALS_RUNS").map(PathBuf::from) else {
+        eprintln!("RT3_RIVALS_RUNS unset; skipping the buildings of the original's towns");
+        return;
+    };
+    // How many of the original's, and how many are equal before the first that is not.
+    for (map, save, number, theirs, equal) in [
+        ("British Isles", "new-games/n2/start.gms", 1620, 520, 520),
+        ("Germantown", "germantown/g1/start.gms", 314, 999, 999),
+        ("France", "seats/seat-france-start.gms", 1620, 991, 991),
+        ("Louisiana", "seats/seat-louisiana-start.gms", 314, 674, 674),
+        (
+            "Mississippi Valley",
+            "seats/seat-mississippi-start.gms",
+            1620,
+            1222,
+            1222,
+        ),
+        (
+            "Coast to Coast",
+            "seats/seat-coast-start.gms",
+            1620,
+            2763,
+            2763,
+        ),
+        (
+            "Alternate USA",
+            "seats/seat-alternate-a-start.gms",
+            314,
+            2494,
+            2494,
+        ),
+        (
+            "Alternate USA",
+            "seats/seat-alternate-b-start.gms",
+            1620,
+            2810,
+            2810,
+        ),
+        // Kept back until the rules were done.
+        ("Germany", "heldout/ht2.gms", 314, 1830, 1830),
+        ("Mexico", "heldout/ht3.gms", 1620, 1589, 1589),
+        ("Tex-Mex", "heldout/ht4.gms", 314, 894, 894),
+        // Those that part: a port, a map the program itself corrects, standing track.
+        ("British Isles", "new-games/n1/start.gms", 314, 513, 105),
+        ("Chicago to New York", "heldout/ht1.gms", 1620, 1075, 13),
+        (
+            "East Coast, USA",
+            "seats/seat-east-start.gms",
+            207,
+            403,
+            177,
+        ),
+    ] {
+        let read = |path: &Path| load(path, &home).expect("a map or save");
+        let original = read(&runs.join(save)).map.buildings;
+        let drawn = OpeningDraws::of(OPENING_VERSION, Some(number), 0);
+        let ours = read(&home.join(format!("maps/{map}.gmp"))).settled(0, drawn);
+        let same = |(ours, theirs): &(&Placed, &Placed)| {
+            let near = |a: f64, b: f64| (a - b).abs() < 0.01;
+            (ours.kind, ours.size, ours.town) == (theirs.kind, theirs.size, theirs.town)
+                && near(ours.x, theirs.x)
+                && near(ours.z, theirs.z)
+        };
+        let first = ours.buildings.iter().zip(&original).take_while(same);
+        assert_eq!((original.len(), first.count()), (theirs, equal), "{save}");
+        if theirs == equal {
+            assert_eq!(ours.buildings.len(), theirs, "{save}");
+        }
+    }
+}
+
+/// The seed gives the number, and a named one stands in its place: towns are the same by the
+/// number, whatever the seed.
+#[test]
+fn a_seed_gives_the_number_the_towns_are_drawn_from() {
+    let Some(home) = home() else {
+        return;
+    };
+    let number = |seed| {
+        let drawn = OpeningDraws::of(OPENING_VERSION, None, seed);
+        drawn.expect("a number").number
+    };
+    assert_ne!(number(7), number(8));
+    let by_seed = |seed| {
+        of_session(&new_map_session(&home, "British Isles", 12, seed, true).expect("a game"))
+    };
+    let named = |seed, number| {
+        let game = new_map_session_opened(&home, "British Isles", 12, seed, true, number);
+        of_session(&game.expect("a game"))
+    };
+    let seven = by_seed(7);
+    assert_ne!(seven, by_seed(8));
+    assert_eq!(seven, named(7, number(7)));
+    assert_eq!(seven, named(8, number(7)));
+    // 22 percent at the most for a town of 50 to 200, and none is as on the map by rule.
+    let map = sizes(&home.join("maps/British Isles.gmp"));
+    for (size, (region, before)) in seven.iter().zip(&map) {
+        let part = f64::from(*size) / f64::from(*before);
+        let most = if *before < 50.0 { 0.281 } else { 0.221 };
+        assert!((part - 1.0).abs() < if *region { 1e-9 } else { most });
+    }
+}
+
+/// A kept game names the rules and the number where one was chosen, and opens again to the
+/// same digest. A map that builds no towns takes no number.
+#[test]
+fn a_kept_game_names_its_opening() {
+    let Some(home) = home() else {
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("rt3ctl-openings-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let init = |name: &str, map: &str, more: &[&str]| {
+        let [checkpoint, log] = ["json", "jsonl"].map(|end| dir.join(format!("{name}.{end}")));
+        let mut run = Command::new(env!("CARGO_BIN_EXE_rt3ctl"));
+        run.args(["sim", "session", "init", "--checkpoint"])
+            .arg(&checkpoint)
+            .arg("--log")
+            .arg(&log);
+        run.args(["--map", map, "--months", "12", "--seed", "7", "--costs"]);
+        let done = run.args(more).arg("--path").arg(&home).output().unwrap();
+        (checkpoint, log, done)
+    };
+    for (name, more, number) in [
+        ("seed", &[][..], None),
+        ("named", &["--opening", "314"][..], Some(314)),
+    ] {
+        let (checkpoint, log, done) = init(name, "British Isles", more);
+        let said = String::from_utf8_lossy(&done.stderr);
+        assert!(done.status.success(), "{said}");
+        let kept: Value = serde_json::from_slice(&fs::read(&checkpoint).unwrap()).unwrap();
+        assert_eq!(kept["boot"]["opening"], OPENING_VERSION);
+        assert_eq!(kept["boot"]["opening_number"].as_u64(), number);
+        SessionStore::open(checkpoint, log, Some(home.clone())).expect("it opens as it was kept");
+    }
+    for (name, map, number, why) in [
+        ("low", "British Isles", "99", "from 100 to 5000"),
+        ("west", "Go West!", "314", "draws no towns from a number"),
+    ] {
+        let (checkpoint, _, done) = init(name, map, &["--opening", number]);
+        let said = String::from_utf8_lossy(&done.stderr);
+        assert!(!done.status.success() && said.contains(why), "{said}");
+        assert!(!checkpoint.exists());
+    }
+    fs::remove_dir_all(&dir).unwrap();
+}

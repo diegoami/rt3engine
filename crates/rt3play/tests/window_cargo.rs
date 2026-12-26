@@ -171,7 +171,8 @@ fn ireland_shows_its_goods_and_the_loads_it_asks_for() {
             kept.map_err(|refusal| refusal.to_string()).expect("kept");
         };
         let session = &mut opened.session;
-        for town in ["Lifford", "Coleraine"] {
+        // Dundalk has a mill among the towns drawn as the original's (#616).
+        for town in ["Dundalk", "Navan"] {
             let centre = session.places().iter().find(|p| p.name == town).unwrap().at;
             let at = (0..41 * 41)
                 .map(|nth| [nth % 41 - 20, nth / 41 - 20].map(f64::from))
@@ -200,11 +201,12 @@ fn ireland_shows_its_goods_and_the_loads_it_asks_for() {
     }
     window.click_control(Control::Dispatch, 1_600);
     window.host.advance(360 * 3);
-    // On its way with goods.
+    // On its way with clothing.
     let under_way = |window: &Window| {
         let session = window.host.session();
         let train = session.player_train().as_ref();
-        !session.aboard().is_empty() && train.is_some_and(|train| train.movement.speed > 20.0)
+        session.aboard().iter().any(|one| one.cargo == "Clothing")
+            && train.is_some_and(|train| train.movement.speed > 20.0)
     };
     while !under_way(&window) {
         window.host.advance(1);

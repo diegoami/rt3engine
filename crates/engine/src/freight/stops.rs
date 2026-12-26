@@ -116,6 +116,10 @@ pub(super) struct Stops {
     /// By the rules of 1.06, a boot input: no price is held to where a cargo
     /// went, and a loss counts (#455).
     pub community: bool,
+    /// Whether a price is held until the very quarter-day it is free again, a boot input. In
+    /// games of before it was until the next time anybody asked for the freight after that
+    /// day, so that a look at it could change the game.
+    pub to_the_day: bool,
 }
 
 impl Stops {
@@ -176,7 +180,12 @@ impl Stops {
 
     /// Holds the cell's prices to those where its cargoes last went
     /// (`0x0042cb30`, `0x0042c110`). 1.06 jumps over it (`0x0042cb3c`).
-    pub fn hold(&self, plane: &mut Plane, cell: usize) {
+    pub fn hold(&self, plane: &mut Plane, cell: usize, quarter: u64) {
+        let now = if self.to_the_day {
+            quarter
+        } else {
+            self.quarter
+        };
         if self.community {
             return;
         }
@@ -184,7 +193,7 @@ impl Stops {
             let Some((id, when)) = memory.sent else {
                 continue;
             };
-            let Some(stop) = self.find(id).filter(|_| self.quarter - when < HELD_FOR) else {
+            let Some(stop) = self.find(id).filter(|_| now - when < HELD_FOR) else {
                 continue;
             };
             let there = i32::from(plane.price[stop.cell][lane]) * PRICE_UNIT;
@@ -231,6 +240,11 @@ impl Freight {
     /// opening on: no train has run before it, so nothing was held yet.
     pub fn play_community(&mut self) {
         self.stops.community = true;
+    }
+
+    /// Holds prices to the day from the opening on ([`Stops::to_the_day`]).
+    pub fn hold_to_the_day(&mut self) {
+        self.stops.to_the_day = true;
     }
 
     /// Whether goods that lose on the way cost the company what they lose.
@@ -531,6 +545,7 @@ mod tests {
             list: vec![stop(0, memory), stop(1, Memory::default())],
             quarter: 100,
             community: false,
+            to_the_day: false,
         };
         (stops, plane)
     }
@@ -569,7 +584,7 @@ mod tests {
             let (mut stops, mut plane) = station(2_000, 0.0, memory);
             stops.quarter = 100 + since;
             plane.price[1][0] = there;
-            stops.hold(&mut plane, 0);
+            stops.hold(&mut plane, 0, stops.quarter);
             plane.price[0][0]
         };
         assert_eq!((held(1_500, 0), held(2_500, 0)), (1_500, 2_000));
@@ -578,6 +593,30 @@ mod tests {
             (held(1_500, HELD_FOR - 1), held(1_500, HELD_FOR)),
             (1_500, 2_000)
         );
+    }
+
+    #[test]
+    fn a_price_is_free_on_the_day_and_not_when_somebody_looks() {
+        // Two years are over within a stretch of the sweep that began before.
+        let held = |to_the_day: bool, began: u64, now: u64| {
+            let memory = Memory {
+                sent: Some((1, 100)),
+                ..Memory::default()
+            };
+            let (mut stops, mut plane) = station(2_000, 0.0, memory);
+            stops.quarter = 100 + began;
+            stops.to_the_day = to_the_day;
+            plane.price[1][0] = 1_500;
+            stops.hold(&mut plane, 0, 100 + now);
+            plane.price[0][0]
+        };
+        for began in [HELD_FOR - 9, HELD_FOR - 1, HELD_FOR] {
+            assert_eq!(held(true, began, HELD_FOR), 2_000);
+        }
+        assert_eq!(held(true, HELD_FOR - 9, HELD_FOR - 1), 1_500);
+        // The first rules of freight, which kept games go by.
+        assert_eq!(held(false, HELD_FOR - 9, HELD_FOR), 1_500);
+        assert_eq!(held(false, HELD_FOR, HELD_FOR), 2_000);
     }
 
     /// The boundary of rule A in `docs/evidence/rules-106-v1.md`: $20,000 here, and
@@ -592,7 +631,7 @@ mod tests {
             let (mut stops, mut plane) = station(1_250, 0.0, memory);
             stops.community = community;
             plane.price[1][0] = there;
-            stops.hold(&mut plane, 0);
+            stops.hold(&mut plane, 0, stops.quarter);
             i32::from(plane.price[0][0]) * PRICE_UNIT
         };
         assert_eq!((price(625, false), price(625, true)), (10_000, 20_000));
@@ -622,6 +661,7 @@ mod tests {
             list: vec![stop],
             quarter: QUARTERS_A_MONTH,
             community: false,
+            to_the_day: false,
         };
         stops.fade();
         let memory = stops.list[0].memory[0];

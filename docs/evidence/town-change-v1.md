@@ -251,9 +251,9 @@ Read on 2026-12-25 in `0x004197e0`, `0x00415020` and `0x0041fb00`, on top of [bt
 
 - **The turn** goes by the try: a quarter from none to three to begin with, and one more for each try. From the 26th try on it is any angle. The saved heading is not wrapped, so **it says how many tries a building took** in the look that found its place.
 - **No quarter** may be another building's, off the map or water; a port stands by its own rule.
-- **In the month, none may be a street.** A town has a cross of four arms from its marker, 10½ cells long and three or four quarters wide, with a wider square at each end and two strips beside the middle. At the opening a town's buildings may stand on it.
-- **In a town, in the month,** the corners of all cells of its rectangle may differ by at most 100 in height, and those that another building has levelled by at most 4 from their mean. In a region the first does not hold and the second is 40. Whether the first holds at the opening was not settled:
-  the word that switches it off (`+0x4fd` of `[0x006cec74]`) is written as a map is loaded.
+- **In the month, none may be a street.** A town has a cross of four arms from its marker, 10½ cells long and three or four quarters wide, with a wider square at each end and two strips beside the middle. At the opening none may either, and the map's own streets count there too ([new-game-openings-v1.md](new-game-openings-v1.md#the-buildings), 2026-12-26; this said the contrary before).
+- **In a town, in the month,** the corners of all cells of its rectangle may differ by at most 100 in height, and those that another building has levelled by at most 4 from their mean. In a region the first does not hold and the second is 40. The first does not hold at the opening
+  (2026-12-26): buildings stand there on ground that differs by up to 392. The word that switches it off (`+0x4fd` of `[0x006cec74]`) is written as a map is loaded.
 
 **It does not make fewer buildings.** A copy of the engine was given all of this but the levelled corners and the fields of farms, and run as in [the comparison](#what-came-of-the-long-runs), 400 games from the same start. For seven years:
 
