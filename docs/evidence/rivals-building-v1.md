@@ -663,7 +663,7 @@ What was missing for the second was **merging**.
 - A first line costs no more than the company has, before `rivals` 7.
 - The name of a company: the two towns of its first line. The original has a list of names.
 - It pays the player's price of track, without the computer's factor.
-- No towers and no sheds stand along a line: every station does their work. Since `rivals` 7 they are paid for and kept up.
+- Towers and sheds stand along a line since `rivals` 10. Since `rivals` 7 they were paid for and kept up, and every station did their work.
 - It buys its first trains as it opens the line.
 - The right to a country is never bought.
 - What a map says for the moment track is laid is not asked for a rival's line; its months, weeks and years are.
@@ -926,3 +926,22 @@ cargo run --release -p rt3ctl --example rivals_alone -- "$RT3_HOME" 25 7 Britain
 2. From g1's save of month 12, stops at towers within 10 % of the original's, and at sheds within 25 %.
 3. *Germantown* on *Normal*, 32 games, has 13 to 19 trains of others after 120 months in place of 23.4. The original's one game has 13.
 4. On *British Isles* nobody founds, as before, and the first lines are the same as with `rivals` 9: neither the choice nor the price of a line changes.
+
+**What came of it,** with the engine of this branch:
+
+1. **Holds.** The rule puts the shed and towers of the five lines within two pieces of the original's, and a line of 155 pieces that the engine laid has them at 0.423 and 0.520.
+2. **Holds.** Stops a year from g1's save, 16 seeds: towers 4.72, 5.03 and 6.32 for the original's 4.56, 4.89 and 6.00 (3 to 5 % more), sheds 1.96, 2.02 and 2.07 for 2.00, 2.44 and 2.00 (17 % fewer at the most).
+3. **Refuted.** *Germantown* on *Normal*, 32 games, trains of all others:
+
+| After months | 12 | 36 | 60 | 84 | 120 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `rivals` 9 | 8.0 | 8.6 | 10.4 | 14.4 | 21.6 |
+| `rivals` 10 | 8.0 | 8.7 | 10.6 | 15.8 | 25.6 |
+| Original, one game | 8 | 8 | 8 | 9 | 13 |
+
+   So the free service of the rivals' trains was not why they grow too much. That is open still (#538). The original's one game lies in the engine's range, 8 to 50.
+4. **Holds** as far as it was looked at: on *British Isles* one game of 96 has a company of others, before and after the change alike; the original had none in 12.
+
+**Found on the way:** a later line often overdraws the company's account, and the first draft then built it no tower at all. As the original's, and as `rivals` 7 charged, they are built and paid for all the same.
+
+**The buildings are the company's:** the window shows them, an event of the map can destroy them, and who buys the company gets them. **Games begun before** keep their rivals' trains served at the stations (`tools/fixtures/session-rivals-9`).

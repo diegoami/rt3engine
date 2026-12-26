@@ -446,6 +446,18 @@ impl Session {
                     })
                     .collect();
                 railway.buildings.extend(new);
+                // Its towers and sheds, which its own list has after those of the map.
+                let own = one.seat.grown.iter().flat_map(|own| &own.buildings);
+                let service = |one: &&Building| !matches!(one.service, Service::Station(_));
+                let known: BTreeSet<usize> = railway.buildings.iter().map(|one| one.slot).collect();
+                let new = own.filter(service).filter(|one| !known.contains(&one.slot));
+                let new: Vec<Building> = new
+                    .map(|one| Building {
+                        on: None,
+                        ..one.clone()
+                    })
+                    .collect();
+                railway.buildings.extend(new);
             }
         }
         self.rivals = Some(rivals);
@@ -697,7 +709,13 @@ impl Session {
             self.build_trackside_of(*at, *heading, size).is_ok()
         }) && self.lay_path(&line.path, line.laying).is_ok();
         if let Some(dear) = line.dear.as_ref().filter(|_| built) {
-            self.pay_by_parts(dear);
+            let stands = self.guest.as_ref().is_some_and(|guest| guest.served_apart);
+            // What stands is paid for as it is built.
+            let services = if stands { 0.0 } else { dear.services };
+            self.pay_by_parts(dear.track, services);
+            if stands {
+                self.serve_a_line(&line.path.points, line.stations.len());
+            }
         }
         debug_assert!(built, "a line was planned that cannot be built");
         self.count_what_is_laid(laid);
@@ -714,24 +732,25 @@ impl Session {
     }
 
     /// Books what the line just laid costs beyond its pieces' prices, and what serves the
-    /// trains along it. Declared: that stands with the last new station.
-    fn pay_by_parts(&mut self, dear: &Dear) {
+    /// trains along it, where that does not stand itself. Declared: then it stands with the
+    /// last new station.
+    fn pay_by_parts(&mut self, track: f64, services: f64) {
         if self.prices.is_none() {
             return;
         }
         if let Some(line) = self.cleared.last_mut() {
-            self.player.cash -= dear.track - line.paid;
-            line.paid = dear.track;
+            self.player.cash -= track - line.paid;
+            line.paid = track;
         }
         let usual = self.prices.as_ref().map_or(0.0, |prices| prices.station);
         if let Some(id) = self.stations.last().map(|station| station.id) {
-            let paid = self.station_paid(id, usual) + dear.services;
+            let paid = self.station_paid(id, usual) + services;
             self.note_station(id, paid);
-            self.player.cash -= dear.services;
+            self.player.cash -= services;
             // Its build is the one before the line's.
             let builds = self.cleared.len();
             if let Some(build) = self.cleared.get_mut(builds.wrapping_sub(2)) {
-                build.paid += dear.services;
+                build.paid += services;
             }
         }
     }

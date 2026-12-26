@@ -5,12 +5,18 @@
 use std::sync::Arc;
 
 use super::*;
-use crate::services::{check_service, Serves, Supply, BUILT_SERVICE_BASE};
+use crate::bridge::PIECE;
+use crate::services::{
+    along_a_line, check_service, places_along, Serves, Supply, BUILT_SERVICE_BASE,
+};
 use crate::standing::Building;
-use crate::track::{BuildKind, TrackSpot};
+use crate::track::{pieces_of, station_track, BuildKind, TrackSpot};
 
 /// How many places to either side are tried for one, a piece and a half apart.
 const TRIES: i32 = 60;
+
+/// More than any tower or shed costs.
+const AMPLE: f64 = 1e9;
 
 impl Session {
     /// Lets trains be served at towers and sheds alone, a boot input: in a game whose
@@ -29,10 +35,17 @@ impl Session {
         self.serviced
     }
 
-    /// Whether a station gives trains water, sand and oil. Declared: to those of the
-    /// computer's companies it does in every game, for theirs are paid for and do not stand.
+    /// Whether a station gives trains water, sand and oil. To those of the computer's
+    /// companies it did until their towers and sheds stood (`rivals` 10).
     pub(super) fn stations_serve(&self) -> bool {
-        !self.serviced || self.guest.is_some()
+        let guest = self.guest.as_ref();
+        !self.serviced || guest.is_some_and(|guest| !guest.served_apart)
+    }
+
+    /// Which place among all footprints one has: those of each company apart.
+    fn service_slot(&self, index: usize) -> usize {
+        let company = self.guest.as_ref().map_or(0, |guest| guest.id() as usize);
+        BUILT_SERVICE_BASE + 1_000 * company + index
     }
 
     /// Where a train is served on the way between its stops and back, along it, and with
@@ -162,7 +175,7 @@ impl Session {
         let paid = self.service_price(serves).unwrap_or(0.0);
         let mut railway = self.own_standing().cloned().unwrap_or_default();
         let index = railway.buildings.len();
-        let slot = BUILT_SERVICE_BASE + index;
+        let slot = self.service_slot(index);
         railway.buildings.push(Building {
             name: self.service_name(serves, centre),
             service: serves.service(),
@@ -190,6 +203,54 @@ impl Session {
         });
         self.trains_run_on();
         Ok(())
+    }
+
+    /// Puts the sheds and towers of a rival along the line it just laid, each at the first
+    /// place that takes it from where the original looks (`0x00402cb0`): two pieces at a time
+    /// to either side, and four from the last at the least.
+    /// `new` is how many stations came with it, each with track of its own: where it is two,
+    /// one before the path and one after it, and where it is one, after it.
+    pub(super) fn serve_a_line(&mut self, laid: &[WorldPoint], new: usize) {
+        let path = self.network.commits() - 1;
+        let own = pieces_of(&station_track([0.0; 2], 0.0));
+        let pieces = pieces_of(laid) + new * own;
+        let before = if new > 1 { own } else { 0 };
+        let ends = crate::bridge::vertex_distances(laid);
+        let whole = ends[ends.len() - 1];
+        let year = self.date().map_or(0, |date| date.year as i32);
+        let count = |serves| along_a_line(serves, pieces, year);
+        let counts = [count(Serves::Shed), count(Serves::Tower)];
+        // As the rest of the line, they may overdraw the account.
+        let cash = std::mem::replace(&mut self.player.cash, AMPLE);
+        let mut taken: Vec<usize> = Vec::new();
+        for (serves, count, others) in [
+            (Serves::Shed, counts[0], counts[1]),
+            (Serves::Tower, counts[1], counts[0]),
+        ] {
+            for wanted in places_along(serves, count, others, pieces) {
+                let tries =
+                    (0..50).flat_map(|step| [wanted + 2 * step, wanted.wrapping_sub(2 * step)]);
+                for piece in tries.filter(|piece| (1..pieces - 1).contains(piece)) {
+                    let near = |other: &usize| other.abs_diff(piece) <= 4;
+                    let along = (piece as f64 + 0.5 - before as f64) * PIECE;
+                    if taken.iter().any(near) || !(0.0..whole).contains(&along) {
+                        continue;
+                    }
+                    let at = crate::bridge::point_at(laid, &ends, along);
+                    let spot = self.network.spot_on(path, at);
+                    let spot = spot.filter(|spot| crate::track::distance(spot.at, at) < 1.0);
+                    let Some(spot) = spot else {
+                        continue;
+                    };
+                    let mut sides = [false, true].into_iter();
+                    if sides.any(|side| self.build_service(serves, (path, spot.at), side).is_ok()) {
+                        taken.push(piece);
+                        break;
+                    }
+                }
+            }
+        }
+        self.player.cash = cash - (AMPLE - self.player.cash);
     }
 
     /// The town it is near, and the number of those of its name.
@@ -220,7 +281,7 @@ impl Session {
         debug_assert_eq!(building + 1, railway.buildings.len());
         railway.buildings.truncate(building);
         self.grown = Some(Arc::new(railway));
-        let slot = BUILT_SERVICE_BASE + building;
+        let slot = self.service_slot(building);
         self.live_site.footprints.retain(|one| one.slot != slot);
     }
 

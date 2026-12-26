@@ -785,6 +785,20 @@ fn a_company_that_is_founded_is_told_of_and_shown() {
     window.poll(&pointer(Some(spot), false, 0.0, t_ms + 200));
     let note = window.host.tool_panel().note;
     assert_eq!(note[..2], [name, format!("Owned by {one}")]);
+    // So it does the service tower on the line.
+    let (tower, name) = {
+        let theirs = &window.host.session().others()[0].buildings;
+        let tower = theirs.iter().find(|one| one.service == Service::Tower);
+        let tower = tower.expect("a tower");
+        (tower.at, tower.name.clone())
+    };
+    window.host.look_at(tower);
+    settle(&mut window, t_ms + 220);
+    dump(&mut window, "f4b-tower");
+    let spot = pixel_in(&window, tower);
+    window.poll(&pointer(Some(spot), false, 0.0, t_ms + 300));
+    let note = window.host.tool_panel().note;
+    assert_eq!(note[..2], [name, format!("Owned by {one}")]);
     let middle = {
         let lines = window.host.session().others()[0].lines.iter();
         let line = lines

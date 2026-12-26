@@ -37,7 +37,7 @@ Games made before keep their stations that serve; `tools/fixtures/session-servic
 
 **Declared:**
 
-- **The rivals' trains are still served at their stations,** so they are better off than the player's. They pay for towers and sheds with each line since `rivals` 6, but those do not stand. That is to come next, with their quicker start.
+- **The rivals' trains** are served at towers and sheds of their own since `rivals` 10 ([rivals-building-v1.md](rivals-building-v1.md)).
 - A train sees what it lacks as far ahead as its next stop, and past junctions. It stops at the first place on its way that has it, so the 14 pieces make no difference to where it stops.
 - The events that change what a station costs change these too.
 - A tower as a stop of a route is not offered.

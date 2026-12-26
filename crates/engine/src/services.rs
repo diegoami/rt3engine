@@ -128,6 +128,20 @@ pub fn along_a_line(serves: Serves, pieces: usize, year: i32) -> usize {
     ((pieces as f64 / 2.8 / apart) as usize).max(1)
 }
 
+/// Where the original's companies put `count` of a kind along a line of so many pieces,
+/// `others` of the other kind beside them, by the piece (`0x00402cb0`): spread evenly, but
+/// where there are as many of both the sheds 15 % of the way back and the towers 5 % on.
+pub fn places_along(serves: Serves, count: usize, others: usize, pieces: usize) -> Vec<usize> {
+    let apart = pieces / (count + 1);
+    let moved = match (count == others && pieces > 35, serves) {
+        (false, _) => 1.0,
+        (true, Serves::Shed) => 0.85,
+        (true, Serves::Tower) => 1.05,
+    };
+    let at = |index: usize| ((index * apart) as f64 * moved) as usize;
+    (1..=count).map(at).collect()
+}
+
 /// What a train finds at a place.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Supply {
