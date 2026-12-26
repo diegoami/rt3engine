@@ -507,3 +507,67 @@ fn a_locomotive_on_sale_in_a_save_of_1_06_is_that_one() {
     let done = format!("done {} {}", theirs.done[0], theirs.done[1]);
     assert!(session.rules_state().canonical().contains(&done), "{done}");
 }
+
+/// The beginning of every save at hand names its map and its date, as the whole does.
+#[test]
+fn the_beginning_of_a_save_is_its_heading() {
+    let mut read = 0;
+    for name in [
+        "rt3c-bi-line-105.gms",
+        "rt3c-ec-line-105.gms",
+        "rt3c-bi-line-106-full.gms",
+        "rt3c-bi-1829-106.gms",
+    ] {
+        let Some(path) = original(name) else {
+            continue;
+        };
+        let bytes = fs::read(path).expect("the save");
+        let heading = save::heading(&bytes[..save::HEADING_BYTES]).expect("a heading");
+        let whole = save::inventory(&bytes).expect("a save");
+        assert_eq!(heading.version, whole.version);
+        assert_eq!(heading.source_map, whole.save.source_map);
+        assert_eq!(heading.date, calendar::read(&bytes).unwrap().current);
+        assert_eq!(save::heading(&bytes[..4_000]), None);
+        read += 1;
+    }
+    eprintln!("{read} headings");
+}
+
+/// A game whose save lies beside its checkpoint moves with its folder. One whose save lies
+/// elsewhere keeps the whole path, as ever.
+#[test]
+fn a_game_moves_with_the_save_beside_it() {
+    let Some(path) = original("rt3c-bi-line-105.gms").filter(|_| installed(VANILLA)) else {
+        return;
+    };
+    let away = Pair::new("save-elsewhere", VANILLA);
+    assert!(away.begin(&path).status.success());
+    assert_eq!(away.checkpoint()["boot"]["save"], json!(path));
+
+    let pair = Pair::new("save-beside", VANILLA);
+    let beside = pair.dir.join("game-001.gms");
+    fs::copy(&path, &beside).expect("copied");
+    assert!(pair.begin(&beside).status.success());
+    assert_eq!(pair.checkpoint()["boot"]["save"], "game-001.gms");
+    assert_eq!(
+        pair.checkpoint()["state_sha256"],
+        away.checkpoint()["state_sha256"]
+    );
+    let later = pair.run(&["step", "--ticks", "3"]);
+    let moved = Pair::new("save-moved", VANILLA);
+    for file in ["session.json", "orders.jsonl", "game-001.gms"] {
+        fs::rename(pair.dir.join(file), moved.dir.join(file)).expect("moved");
+    }
+    assert_eq!(
+        moved.run(&["resume", "--json"])["state_sha256"],
+        later["state_sha256"]
+    );
+    // The name leads nowhere else.
+    for name in ["../game-001.gms", "folder/game-001.gms", ".."] {
+        let mut kept = moved.checkpoint();
+        kept["boot"]["save"] = json!(name);
+        let text = serde_json::to_string_pretty(&kept).expect("JSON") + "\n";
+        fs::write(&moved.files()[0], text).expect("written");
+        assert!(!moved.output(&["resume"]).status.success(), "{name}");
+    }
+}

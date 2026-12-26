@@ -32,7 +32,8 @@ pub fn caution(profile: Profile, community: Option<u32>) -> Option<&'static str>
         Some(1) => "Two of 1.06's rules apply here, else those of 1.05.",
         Some(2) => "Four of 1.06's rules apply here, else those of 1.05.",
         Some(3) => "Five of 1.06's rules apply here, else those of 1.05.",
-        Some(_) => "Six of 1.06's rules apply here, else those of 1.05.",
+        Some(4) => "Six of 1.06's rules apply here, else those of 1.05.",
+        Some(_) => "Seven of 1.06's rules apply here, else those of 1.05.",
         None => "This game plays the data of 1.06 by the rules of 1.05.",
     })
 }
@@ -40,8 +41,9 @@ pub fn caution(profile: Profile, community: Option<u32>) -> Option<&'static str>
 /// The same before a game is chosen: new games have the rules, *Go West!* and games
 /// kept earlier have not.
 pub fn outlook(profile: Profile) -> Option<&'static str> {
-    (profile != Profile::Vanilla105)
-        .then_some("New games but Go West! have six of 1.06's rules; the others are those of 1.05.")
+    (profile != Profile::Vanilla105).then_some(
+        "New games but Go West! have seven of 1.06's rules; the others are those of 1.05.",
+    )
 }
 
 /// The next one, around.
@@ -87,4 +89,18 @@ pub(crate) fn added_file(root: &Path, name: &str) -> Option<Vec<u8>> {
             .is_some_and(|file| file.to_string_lossy().eq_ignore_ascii_case(name))
     })?;
     std::fs::read(found).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A newer version of 1.06's rules has to be counted here: A to G are seven.
+    #[test]
+    fn the_newest_rules_are_counted() {
+        assert_eq!(engine::session::COMMUNITY_VERSION, 5);
+        let told = |version| caution(Profile::Community106, Some(version)).expect("words");
+        assert!(told(4).starts_with("Six of") && told(5).starts_with("Seven of"));
+        assert!(outlook(Profile::Community106).is_some_and(|words| words.contains("seven of")));
+    }
 }
