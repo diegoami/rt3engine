@@ -54,13 +54,38 @@ pub(super) fn markdown(
     events: &[Value],
     steps: &[(String, bool)],
 ) -> Result<String, String> {
-    if v["verified"] != true || !won(v) {
-        return Err("a verified victory is required".into());
+    if v["verified"] != true || !guide_candidate(v) {
+        return Err("a verified victory with matching objective checks is required".into());
     }
     let c = &v["configuration"];
     let f = &v["finish"];
     let mut s=format!("# {} — {}\n\nVerified in rt3engine on {} using {} with seed {}. Costs enabled, engine default difficulty. Requested computer players {}.\n\nBuild `{}`\n\n",
       text(&c["map"]),text(&f["result"]),text(&c["profile"]),text(&c["controller"]),c["seed"],c["computer_players"],text(&c["binary_sha256"]));
+    if let Some(commit) = c["git_commit"].as_str() {
+        writeln!(s, "Source revision `{}`.\n", plain(commit)).unwrap();
+    }
+    if let Some(boot) = v["boot"].as_object() {
+        let versions: Vec<_> = boot
+            .iter()
+            .filter(|(key, value)| {
+                value.is_u64() && !matches!(key.as_str(), "seed" | "months" | "computer_players")
+            })
+            .map(|(key, value)| format!("`{}={value}`", plain(key)))
+            .collect();
+        if !versions.is_empty() {
+            writeln!(s, "Boot versions {}.\n", versions.join(", ")).unwrap();
+        }
+    }
+    let opening = &v["opening"];
+    if let (Some(date), Some(cash)) = (opening["date"].as_str(), opening["cash"].as_f64()) {
+        writeln!(
+            s,
+            "The game opened in {} with ${cash:.0} in company cash and {} active rivals.\n",
+            plain(date),
+            opening["active_rivals"]
+        )
+        .unwrap();
+    }
     if c["ordinary"] == true {
         writeln!(
             s,
@@ -152,6 +177,19 @@ pub(super) fn markdown(
     } else {
         text(&f["scenario"])
     };
-    writeln!(s,"\n## Finish\n\n{result}. Replay matched {} orders through {}. State `{}`.\n\nThis documents one engine run. Original-game reproduction and other seeds remain untested.",f["orders"],text(&f["date"]),text(&f["state_sha256"])).unwrap();
+    writeln!(
+        s,
+        "\n## Finish\n\n{result}. Replay matched {} orders through {}. State `{}`.",
+        f["orders"],
+        text(&f["date"]),
+        text(&f["state_sha256"])
+    )
+    .unwrap();
+    if let Some(effects) = f["unsupported_event_effects"].as_object() {
+        for (effect, count) in effects {
+            writeln!(s, "\nEngine omitted {} ({count}).", plain(effect)).unwrap();
+        }
+    }
+    writeln!(s, "\nThis documents one engine run. Compatibility with the commercial executable remains unverified.").unwrap();
     Ok(s)
 }

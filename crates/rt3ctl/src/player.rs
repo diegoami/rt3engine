@@ -295,6 +295,8 @@ struct Player {
     diary: Vec<String>,
     trace: bool,
     visible_only: bool,
+    /// The opt-in objective player plans from the public objective pane.
+    visible_objectives: bool,
     decisions: Vec<Value>,
     simulation: Duration,
     trips_seen: u64,
@@ -367,6 +369,17 @@ pub fn controlled(
     style: &Style,
     options: Options<'_>,
 ) -> Result<Play, String> {
+    controlled_with_objectives(session, map, seed, style, options, false)
+}
+
+pub(crate) fn controlled_with_objectives(
+    session: Session,
+    map: &str,
+    seed: u64,
+    style: &Style,
+    options: Options<'_>,
+    visible_objectives: bool,
+) -> Result<Play, String> {
     if options.controller.is_none()
         && (!session.has_freight() || session.prices().is_none() || !session.has_several_trains())
     {
@@ -387,6 +400,7 @@ pub fn controlled(
     let mut player = Player::new(session, style.clone(), start);
     player.trace = options.trace;
     player.visible_only = !options.research_choices;
+    player.visible_objectives = visible_objectives;
     let (years, steps) = player.run(options);
     Ok(Play {
         map: map.to_string(),
@@ -575,6 +589,7 @@ impl Player {
             diary: Vec::new(),
             trace: false,
             visible_only: false,
+            visible_objectives: false,
             decisions: Vec::new(),
             simulation: Duration::ZERO,
             trips_seen: 0,
@@ -1707,7 +1722,11 @@ impl Player {
 
     /// The years to the date the medal is given on, or could be given last.
     fn years_left(&self, goal: &Goal) -> f64 {
-        let end = goal.first_year.or(goal.last_year).or(self.lost_after());
+        let end = if self.visible_objectives {
+            goal.first_year.or(goal.last_year)
+        } else {
+            goal.first_year.or(goal.last_year).or(self.lost_after())
+        };
         let end = end.unwrap_or(self.start + 30) + 1;
         let month = f64::from(self.session.month() % 12) / 12.0;
         f64::from(end - self.year()) - month
@@ -2394,7 +2413,22 @@ pub fn first_train(session: &Session) -> Consist {
 
 #[cfg(test)]
 mod tests {
-    use super::held_for;
+    use super::{goal, held_for, new_map_session, Player, Style};
+
+    #[test]
+    fn objective_planning_uses_no_private_loss_deadline() {
+        let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let session = new_map_session(&root, "Chicago to New York", 1200, 8, true).unwrap();
+        let goal = goal(&session).unwrap();
+        assert_eq!((goal.first_year, goal.last_year), (None, None));
+
+        let mut player = Player::new(session, Style::default(), 1905);
+        assert_eq!(player.years_left(&goal), 26.0);
+        player.visible_objectives = true;
+        assert_eq!(player.years_left(&goal), 31.0);
+    }
 
     #[test]
     fn track_is_kept_for_a_line_only_where_the_map_gives_too_little_in_time() {

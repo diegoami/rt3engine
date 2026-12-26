@@ -50,7 +50,7 @@ fn one(
                 ("decisions.json", "decisions_sha256"),
                 ("walkthrough.md", "guide_sha256"),
             ] {
-                if (key == "decisions_sha256" || won(&v))
+                if (key == "decisions_sha256" || guide_candidate(&v))
                     && v[key] != digest_hex(&fs::read(dir.join(file)).map_err(err)?)
                 {
                     return Err(format!("changed recording file {file}"));
@@ -71,6 +71,7 @@ fn one(
     v["configuration"] = identity;
     v["id"] = json!(id);
     v["resumed"] = json!(false);
+    v["walkthrough_eligible"] = json!(guide_candidate(&v));
     if let Some(base) = job.cfg.output.as_ref() {
         let dir = attempt(base)?;
         if record {
@@ -84,7 +85,7 @@ fn one(
             replay::verify(job, &dir, &v)?;
             v["timing_s"]["verification"] = json!(check.elapsed().as_secs_f64());
             v["verified"] = json!(true);
-            if won(&v) {
+            if guide_candidate(&v) {
                 let guide = guide::markdown(&v, &play.decisions, &play.steps)?;
                 v["guide_sha256"] = json!(digest_hex(guide.as_bytes()));
                 fs::write(dir.join("walkthrough.md"), guide).map_err(err)?;
@@ -124,11 +125,13 @@ fn benchmark(job: &Job) -> Result<Value, String> {
     let c = job.cfg;
     let mut samples = Vec::new();
     let mut reference = None;
+    let mut boot = None;
     for n in 0..c.repeats {
         let result = one(job, &c.maps[0], c.seeds[0], c.record, Some(n), None)?;
         if reference.get_or_insert_with(|| result["finish"].clone()) != &result["finish"] {
             return Err("benchmark runs diverged".into());
         }
+        boot.get_or_insert_with(|| result["boot"].clone());
         samples.push(result["timing_s"].clone());
     }
     let mut stats = json!({});
@@ -147,7 +150,7 @@ fn benchmark(job: &Job) -> Result<Value, String> {
             json!({"median":(times[(n-1)/2]+times[n/2])/2.0,"p95":times[(95*n).div_ceil(100)-1]});
     }
     Ok(
-        json!({"schema":1,"configuration":job.identity(&c.maps[0],c.seeds[0])?,"finish":reference,"workers":1,"architecture":std::env::consts::ARCH,
+        json!({"schema":1,"configuration":job.identity(&c.maps[0],c.seeds[0])?,"boot":boot,"finish":reference,"workers":1,"architecture":std::env::consts::ARCH,
           "cpu":field("/proc/cpuinfo","model name"),"peak_rss":field("/proc/self/status","VmHWM"),
           "available_workers":std::thread::available_parallelism().ok().map(usize::from),"record":c.record,"samples_s":samples,"statistics_s":stats,"games_per_hour":3600.0/stats["total"]["median"].as_f64().unwrap()}),
     )
@@ -159,7 +162,7 @@ fn failure(map: &str, seed: u64, why: String) -> Value {
     } else {
         "error"
     };
-    json!({"configuration":{"map":map,"seed":seed},"finish":{"result":status},"detail":why})
+    json!({"configuration":{"map":map,"seed":seed,"git_commit":git_commit()},"boot":null,"finish":{"result":status},"detail":why})
 }
 
 fn batch(job: &Job) -> Result<Value, String> {
@@ -191,7 +194,7 @@ fn batch(job: &Job) -> Result<Value, String> {
     let fresh = runs.iter().filter(|v| v["resumed"] == false).count();
     if let Some(limit) = cfg.keep {
         for group in runs.chunks_mut(cfg.seeds.len()) {
-            let mut winners: Vec<_> = group.iter_mut().filter(|v| won(v)).collect();
+            let mut winners: Vec<_> = group.iter_mut().filter(|v| guide_candidate(v)).collect();
             winners.sort_by_key(|v| {
                 let f = &v["finish"];
                 let tier = match f["result"].as_str() {

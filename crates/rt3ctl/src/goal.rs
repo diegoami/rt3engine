@@ -186,6 +186,11 @@ const MEDALS: [(Medal, &str); 3] = [
 
 /// The goal of a session, or `None` for one that has none to show.
 pub fn goal(session: &Session) -> Option<Goal> {
+    goal_for(session, None)
+}
+
+/// Read the same objective pane for a specified medal, even after it expires.
+pub(crate) fn goal_for(session: &Session, requested: Option<Medal>) -> Option<Goal> {
     if let Some(objective) = session.objective() {
         let [from, to] = &objective.cities;
         return Some(Goal {
@@ -280,10 +285,14 @@ pub fn goal(session: &Session) -> Option<Goal> {
         let last = years().map(|(_, [_, last])| last).min();
         let passed = last.is_some_and(|last| year > last);
         // Once it is decided, the medal that was won, or the last that was missed.
-        let shown = match session.outcome() {
-            Outcome::Pending => within.is_none() && !passed,
-            Outcome::Medal { medal: won, .. } => won == medal.into(),
-            Outcome::Lost { .. } => true,
+        let shown = if let Some(requested) = requested {
+            requested == medal
+        } else {
+            match session.outcome() {
+                Outcome::Pending => within.is_none() && !passed,
+                Outcome::Medal { medal: won, .. } => won == medal.into(),
+                Outcome::Lost { .. } => true,
+            }
         };
         if shown && !(asked.is_empty() && sums.is_empty()) {
             let years = [
