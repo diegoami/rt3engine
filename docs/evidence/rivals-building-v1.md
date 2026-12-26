@@ -522,6 +522,13 @@ Counted in January 1852 of 32 games with `rivals` 9, and in g1's save of the sam
 - **If the stations are,** the same towns have a larger one here in more than half of the cases.
 - More than one can hold. My guess is the second.
 
+#### Declared before founders chose in the original's own opening
+
+The same day, after the count (which is below). *Chicago* to *Milwaukee* is the engine's first line 17 times of 128, more than any other, and in neither of the original's two games. The engine starts from g1's saves of its first months, before a chairman founds, with the original's buildings and loads; 32 seeds, a year.
+
+- **If *Chicago* to *Milwaukee* comes in 4 or fewer of the 128 companies there,** the engine's opening is why: what stands in the towns, or what they handled in the year before.
+- **If in 12 or more,** it is not the opening, and the search or the laying of that line differs from the original's.
+
 ### The next line (`0x004019e0`, `0x00406050`)
 
 | What | Where |
