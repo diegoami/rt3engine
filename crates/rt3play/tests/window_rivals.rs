@@ -752,7 +752,10 @@ fn a_company_that_is_founded_is_told_of_and_shown() {
     };
     window.host.look_at(station);
     settle(&mut window, t_ms + 100);
-    let note = said_at(&mut window, station, t_ms + 200);
+    // By its place in the 3D view: this one stands on high ground.
+    let spot = pixel_in(&window, station);
+    window.poll(&pointer(Some(spot), false, 0.0, t_ms + 200));
+    let note = window.host.tool_panel().note;
     assert_eq!(note[..2], [name, format!("Owned by {one}")]);
     let middle = {
         let lines = window.host.session().others()[0].lines.iter();
