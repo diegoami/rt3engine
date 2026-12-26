@@ -529,6 +529,10 @@ The same day, after the count (which is below). *Chicago* to *Milwaukee* is the 
 - **If *Chicago* to *Milwaukee* comes in 4 or fewer of the 128 companies there,** the engine's opening is why: what stands in the towns, or what they handled in the year before.
 - **If in 12 or more,** it is not the opening, and the search or the laying of that line differs from the original's.
 
+**The test above was not a fair one.** *Chicago* to *Milwaukee* came 0 times of 128, but nor did *Mount Pleasant* to *Saginaw* or *Dubuque* to *Madison*. A game begun from a save of the first year takes the loads of the year before from the buildings' counters, which are empty then. The original has the sums in its towns' records (`+0x306`, `+0x30a`, `+0x30e`), and by them *Minneapolis*, *Detroit*, *St. Louis*, *Memphis*, *Mount Pleasant*, *Madison*, *Saginaw* and *Indianapolis* lead, in this order.
+
+**Declared before it was run with those sums,** in a copy that takes them from g1's start: *Mount Pleasant* to *Saginaw*, *Dubuque* to *Madison*, *Indianapolis* to *Lafayette* and *Toledo* to *Lansing* are together at least 32 of the 128 first lines, a quarter; they are 18 in the engine's own openings. Under 32, and the search differs from the original's by more than the opening.
+
 ### The next line (`0x004019e0`, `0x00406050`)
 
 | What | Where |
