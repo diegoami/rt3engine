@@ -1035,7 +1035,7 @@ enum BootSource {
         costs: bool,
         rules: Option<u32>,
         bridges: Option<u32>,
-        freight: bool,
+        freight: Option<u32>,
         trains: Option<u32>,
         territories: bool,
         industry: bool,
@@ -1076,6 +1076,7 @@ pub(crate) struct ImportedRules {
     pub money: u32,
     pub rivals: u32,
     pub bridges: u32,
+    pub freight: u32,
     /// 1.06's own rules, in a run of a community profile.
     pub community: Option<u32>,
     /// The save's own level of difficulty.
@@ -1090,8 +1091,7 @@ pub(crate) struct ImportedRules {
 
 /// The rules of an imported game that have had one version so far, by their names in a
 /// boot. Its checkpoint has them all, so that the next version of one can tell its games.
-const RULES_OF_ONE_VERSION: [(&str, u32); 6] = [
-    ("freight", engine::carriage::FREIGHT_VERSION),
+const RULES_OF_ONE_VERSION: [(&str, u32); 5] = [
     ("express", engine::carriage::EXPRESS_VERSION),
     ("industry", engine::industry::INDUSTRY_VERSION),
     ("market", engine::market::MARKET_VERSION),
@@ -1146,6 +1146,7 @@ impl ImportedRules {
             money: engine::money::MONEY_VERSION,
             rivals: engine::rivals::RIVALS_VERSION,
             bridges: engine::bridge::BRIDGES_VERSION,
+            freight: engine::carriage::FREIGHT_VERSION,
             community: patched.then_some(engine::session::COMMUNITY_VERSION),
             level: Some(level.ok_or("the saved level of difficulty does not read")?),
             counts: Some(engine::session::COUNTS_VERSION),
@@ -1161,6 +1162,7 @@ impl ImportedRules {
         money: 2,
         rivals: engine::rivals::INDUSTRY_VERSION,
         bridges: 1,
+        freight: 1,
         community: None,
         level: None,
         counts: None,
@@ -1187,7 +1189,8 @@ impl Recorded {
             freight, community, ..
         } = &mut self.source
         {
-            *community = (patched && *freight).then_some(engine::session::COMMUNITY_VERSION);
+            *community =
+                (patched && freight.is_some()).then_some(engine::session::COMMUNITY_VERSION);
         }
         self.profile = Some(kept);
     }
@@ -1288,6 +1291,7 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
                 value["boot"]["money"] = json!(rules.money);
                 value["boot"]["rivals"] = json!(rules.rivals);
                 value["boot"]["bridges"] = json!(rules.bridges);
+                value["boot"]["freight"] = json!(rules.freight);
                 for (name, version) in RULES_OF_ONE_VERSION {
                     value["boot"][name] = json!(version);
                 }
@@ -1345,8 +1349,8 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
                 value["boot"]["bridges"] = json!(version);
             }
             // Absent where a trip earns the declared fare.
-            if *freight {
-                value["boot"]["freight"] = json!(engine::carriage::FREIGHT_VERSION);
+            if let Some(version) = freight {
+                value["boot"]["freight"] = json!(version);
             }
             // Absent where a purchase replaces the one train.
             if let Some(version) = trains {
@@ -1695,6 +1699,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 money: named("money", engine::money::MONEY_VERSION, first.money)?,
                 rivals: named("rivals", engine::rivals::RIVALS_VERSION, first.rivals)?,
                 bridges: named("bridges", engine::bridge::BRIDGES_VERSION, first.bridges)?,
+                freight: named("freight", engine::carriage::FREIGHT_VERSION, first.freight)?,
                 community: versioned("community", u64::from(engine::session::COMMUNITY_VERSION))?,
                 level,
                 counts: versioned(COUNTS, u64::from(engine::session::COUNTS_VERSION))?,
@@ -1794,8 +1799,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 costs,
                 rules,
                 bridges: versioned("bridges", u64::from(engine::bridge::BRIDGES_VERSION))?,
-                freight: versioned("freight", u64::from(engine::carriage::FREIGHT_VERSION))?
-                    .is_some(),
+                freight: versioned("freight", u64::from(engine::carriage::FREIGHT_VERSION))?,
                 trains: versioned("trains", u64::from(engine::session::TRAINS_VERSION))?,
                 territories: versioned(
                     "territories",
@@ -2764,7 +2768,33 @@ struct Resumed {
 /// Boots the session the checkpoint records, replays the log's lines it
 /// covers, steps to its tick and checks its digest and summary fields; then
 /// replays any lines the log holds after it.
+///
+/// A game by the first rules of freight could go otherwise by when its freight was looked at,
+/// and a window looks after each tick. So where such a game does not come to its digests, it
+/// is played once more as a window played it.
 fn replay(
+    command: &Job,
+    checkpoint: &Checkpoint,
+    log: &[u8],
+    progress: &Progress,
+) -> Result<Resumed, Refusal> {
+    let first = replay_once(command, checkpoint, log, progress);
+    let of_old = match &checkpoint.boot.source {
+        BootSource::Map { freight, .. } => *freight == Some(1),
+        BootSource::Save { imported, .. } => imported.is_some_and(|rules| rules.freight == 1),
+    };
+    match first {
+        Err(refusal @ Refusal::CheckpointCorrupt(_)) if of_old => {
+            progress.looks.store(true, Ordering::Relaxed);
+            let again = replay_once(command, checkpoint, log, progress);
+            progress.looks.store(false, Ordering::Relaxed);
+            again.map_err(|_| refusal)
+        }
+        first => first,
+    }
+}
+
+fn replay_once(
     command: &Job,
     checkpoint: &Checkpoint,
     log: &[u8],
@@ -3528,7 +3558,7 @@ fn new_map_game(
             } else {
                 1
             }),
-            freight: whole,
+            freight: whole.then_some(engine::carriage::FREIGHT_VERSION),
             trains: whole.then_some(engine::session::TRAINS_VERSION),
             territories: whole,
             industry: whole,
@@ -4157,6 +4187,8 @@ pub struct Progress {
     year: AtomicU32,
     stopped: AtomicBool,
     one_core: AtomicBool,
+    /// It looks at the freight after each tick, as a window does that shows the game.
+    looks: AtomicBool,
 }
 
 /// The ticks after which it looks whether it was stopped: a month.
@@ -4199,7 +4231,12 @@ impl Progress {
             }
             engine::freight::keep_to_one_core(self.keeps_to_one_core());
             let before = session.tick();
-            session.step_ticks(tick.saturating_sub(before).min(LOOKS_EVERY));
+            if self.looks.load(Ordering::Relaxed) {
+                session.step_ticks(tick.saturating_sub(before).min(1));
+                drop(session.freight());
+            } else {
+                session.step_ticks(tick.saturating_sub(before).min(LOOKS_EVERY));
+            }
             self.tick.store(session.tick(), Ordering::Relaxed);
             let year = session.date().map_or(0, |date| date.year);
             self.year.store(year, Ordering::Relaxed);

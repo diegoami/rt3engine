@@ -489,6 +489,7 @@ pub(crate) fn import_session(
         money: of_money,
         rivals: of_rivals,
         bridges,
+        freight: of_freight,
         community,
         counts,
         rules: judged,
@@ -582,6 +583,7 @@ pub(crate) fn import_session(
             None => Some(session),
         })
         .and_then(|session| session.with_freight(freight))
+        .and_then(|session| session.with_freight_of(of_freight))
         .and_then(|session| session.with_towns_of(towns))
         .and_then(|session| match community {
             Some(version) => session.with_community(version),
@@ -762,7 +764,7 @@ pub(crate) struct MapGame {
     pub costs: bool,
     pub rules: Option<u32>,
     pub bridges: Option<u32>,
-    pub freight: bool,
+    pub freight: Option<u32>,
     /// By the rules of a version.
     pub trains: Option<u32>,
     pub territories: bool,
@@ -862,8 +864,9 @@ pub(crate) fn start_map_session(
     let by_rivers =
         by_table || rivals.is_some_and(|version| version >= engine::rivals::RIVERS_VERSION);
     let rivers = by_rivers.then(|| rivers(bytes, &world.terrain)).flatten();
+    let of_freight = freight.unwrap_or(1);
     let freight = freight
-        .then(|| {
+        .map(|_| {
             opened_freight(
                 source,
                 &source.root().join("maps").join(&file),
@@ -959,7 +962,9 @@ pub(crate) fn start_map_session(
             None => Some(session),
         })
         .and_then(|session| match freight {
-            Some(freight) => session.with_freight(freight),
+            Some(freight) => session
+                .with_freight(freight)
+                .and_then(|session| session.with_freight_of(of_freight)),
             None => Some(session),
         })
         .and_then(|session| match towns {
