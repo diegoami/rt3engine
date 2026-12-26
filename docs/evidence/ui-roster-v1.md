@@ -68,3 +68,22 @@ leaves room for 12 rows, where there were 14. The low list is as it was.
 - Once, by hand, for the first version of this (#497): the 60 trains of a whole *Germantown* with the original's art at 800 × 600, by this build and by the one before
   (`db0b560`). The two pictures of the list differ in the button's 21 × 24 pixels and nowhere else. The game's two files were the same after eight clicks
   in the page.
+
+## Operating profit by train
+
+**Declared scope.** The roster uses fares credited this game year less fuel and
+locomotive maintenance charged to that train. The first interval begins at the
+session start or import. The account clears when the company closes its year,
+and a former owner's charges stay with the former owner's books. Train purchases,
+station and track costs and company overhead are outside this figure.
+
+Every receipt and bill still posts at its existing time and amount. A difference
+in a kept game's digest or company ledger refutes the claim that the account is
+only a view. For two trains on the same ledger, a moving train must receive its
+own paid fares and weekly fuel. A train without orders must incur its locomotive
+upkeep with zero fares and fuel. Both accounts must come back exactly on replay.
+
+The filter has profitable, unprofitable and break-even choices. The two profit
+sorts use the same amount, with trains that lack a figure last. Filtering, sorting
+and reset must leave the session tick, state digest and order log alone. With the
+choice cleared the ordinary train list must come back in purchase order.
