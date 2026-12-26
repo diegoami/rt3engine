@@ -511,6 +511,17 @@ Four of the original's five first lines are 30 of the engine's 128, so where a l
 
 So the first question is why a train of the original so often carries no passengers and no mail: eight of the twenty years above have none, five of them *Toledo & Lansing*'s. Track C reads the original's side; which trains and cars the engine's rivals run is still to be counted.
 
+#### Declared before the towns were counted
+
+2026-12-26. Track C set the engine on g1's own railway for four years: $361,000 of passengers and mail for the original's $330,000. So pay and crowds are right, and the cause lies in the new game: in which towns are joined, in how large they are as it opens, or in the stations. Known here: by `rivals` 8 the engine took $97,000 and $98,000 in 1851 on *Mount Pleasant* to *Saginaw* and *Dubuque* to *Madison*, three games each, where the original's took nothing in that year and up to $59,000 later.
+
+Counted in January 1852 of 32 games with `rivals` 9, and in g1's save of the same month: for the towns of g1's four lines the buildings that send out passengers, by number and by size, in the town and within the reach of its station; the size of the station; and for all first lines the way in cells and the express of 1851.
+
+- **If the choice of towns is the cause,** the pairs that the original has too bring under $35,000 a year here, 1851 to 1854, as there ($20,600 is its mean).
+- **If the towns are the cause,** g1's eight towns have over 25 % more houses, by size, in the engine's new games than in the save.
+- **If the stations are,** the same towns have a larger one here in more than half of the cases.
+- More than one can hold. My guess is the second.
+
 ### The next line (`0x004019e0`, `0x00406050`)
 
 | What | Where |
