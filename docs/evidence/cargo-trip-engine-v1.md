@@ -95,6 +95,18 @@ and the stock, price, cargo, revenue and cash time series for both runs and the 
 - **Fuel** follows the way: over two months $311.55 for $344.10.
 - **The level**, 1.37 for 1.13 ([difficulty-v1.md](difficulty-v1.md)).
 
+## Again, on *Normal*
+
+2026-12-26, for [#577](https://github.com/diegoami/rt3engine/issues/577): a game begun from a save has the save's level ([difficulty-v1.md](difficulty-v1.md#in-the-engine)). The report has these figures now, and
+no sum in it is reckoned over to another level any more.
+
+| Stage | Original run `b` | Before | Now |
+| --- | ---: | ---: | ---: |
+| The load's value as it is taken on | $12,457.527 | $15,103.373 | **$12,457.526** |
+| Paid for the delivery | $12,211.141 | $14,775.595 | $12,187.169 |
+
+What is missing of the pay, $23.97, is the longer way alone. [one-way-timed-v1.md](one-way-timed-v1.md) has found why it is longer.
+
 ## Repeat
 
 The first run was of `c2f5846`, with a read-only observation of running cargo value.

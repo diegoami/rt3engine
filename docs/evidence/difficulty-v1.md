@@ -1,9 +1,10 @@
 # What the four levels of difficulty change in 1.05 (v1)
 
-For [#567](https://github.com/diegoami/rt3engine/issues/567). Read only: **no rule of the engine is changed by this
-page.** Whether new games start on *Normal*, with a choice in the setup, is the owner's to say.
+For [#567](https://github.com/diegoami/rt3engine/issues/567) and [#577](https://github.com/diegoami/rt3engine/issues/577): what the levels change in the original, and
+[what the engine has of it](#in-the-engine). Track C read it a second time ([difficulty-second-reading-v1.md](difficulty-second-reading-v1.md)) and played *Expert* and *Easy*
+([difficulty-played-v1.md](difficulty-played-v1.md)): the factors hold there.
 
-**Claim level: static**, from the 1.05 program (base `0x00400000`), except where a line says what a save shows. No original was run for it.
+**Claim level of the reading: static**, from the 1.05 program (base `0x00400000`), except where a line says what a save shows. No original was run for it.
 The manual (*Skill level*) says the same in words: at the easier levels more revenue from trains and less for maintenance, fuel and track,
 and the reverse for computer opponents.
 
@@ -36,7 +37,7 @@ A place that copies the byte (`0x00517bf6`, to `+0x66f1` of the scenario) has no
 
 `b` is 0 for a company whose chairman is a person, set at each month's turn and at the founding (`0x004276d0`, `0x00428420`). For one that a computer
 founds it begins at 1 (`0x004284ed`); **a company that stands on the map as the game begins has 0.2** (`0x00427d47`; found by Track C and in the saves of *East Coast, USA*:
-`difficulty-levels-v1.md`, which this page had missed). Each month it goes to `0.92 b + 0.08 × (1 − held / (2 × (shares + 1)))`, where `held` is what persons hold of its shares (`0x00426200`).
+[second reading](difficulty-second-reading-v1.md), which this page had missed). Each month it goes to `0.92 b + 0.08 × (1 − held / (2 × (shares + 1)))`, where `held` is what persons hold of its shares (`0x00426200`).
 So one that begins at 1 and of which persons own nothing stays at 1, one of 0.2 nears it over years, and one they own all of goes to a half. In *Germantown* all four have 1.000 in every save looked at, to the tenth year.
 
 ## Where the level lies
@@ -45,16 +46,7 @@ So one that begins at 1 and of which persons own nothing stays at 1, one of 0.2 
   scenario when it opens (`0x005040b6`).
 - **In a save:** the same byte, `0x7d` behind the tag `0x3714`; the tag was at `0x73bb` in the nine new games looked at, and the byte was 1 in all.
   `tools/rivals-count.py` reads it (`level`). A shipped map has the tag and no name behind it: the level is the player's, not the map's.
-- **In a game of this engine:** nowhere. No member of `boot` has it. Three constants stand for it, and they do not agree with one another:
-
-| In the engine | Value | As on |
-| --- | ---: | --- |
-| What a load is worth (`DIFFICULTY`, `carriage.rs`), for every company | 1.37 | *Easy*, a human's |
-| Track (`EASY`, `pieces.rs`), for every company | 0.90 | *Easy*, a human's |
-| Maintenance and fuel (no factor) | 1.00 | *Normal* |
-
-**So other companies are paid 1.37 where the original pays them 1.12 on *Easy* and 1.19 on *Normal***, 22 % and 15 % too much, and pay a tenth less for track. That is
-one cause of their growth ([#538](https://github.com/diegoami/rt3engine/issues/538)), and it was compared with games of the original on *Normal*.
+- **In a game of this engine:** `boot.level`, by the same numbers ([below](#in-the-engine)).
 
 ## What the other companies of *Germantown* pay
 
@@ -76,7 +68,28 @@ In the engine (seeds 100 to 103, after a year) a rival has $100,000 of stations,
 
 Each company therefore puts $180,000 to $260,000 more into its first line, and keeps it for $9,000 to $13,000 more a year. The engine's build none of that. Building it is no part of this change.
 
-## If the engine is to have it
+## In the engine
 
-A member `level` in `boot`, 0 to 3, whose absence means the three constants above, so that kept games stay as they are. It would be asked in `Carriage::terms` and the express
-terms beside it, in `Factors::level`, and in the bills for track, stations, trains and fuel, each by the company's `b`. The boundary tests are the table's rows.
+Since [#577](https://github.com/diegoami/rt3engine/issues/577) a new game with costs has `boot.level`, 0 to 3: **1, *Normal*, unless another was chosen**, by the button beside *Computer
+Players* on the first screen or by `rt3ctl sim session init --costs --level easy|normal|hard|expert`. The rules are in `crates/engine/src/level.rs`.
+
+| What | Goes by the level | Since when it is not said by a boot |
+| --- | --- | --- |
+| What a load is worth, goods and express, and so what a train takes on | yes, by the company | 1.37, for every company |
+| What track costs, a second track and an overpass too | yes, by the company | 0.90, for every company |
+| Maintenance of track, stations and trains, and fuel | yes, by the company | 1.00 |
+| Where another company stands between the rows (`b`) | yes: 0.2 for one of the map, 1 for one that is founded, moved each month before its charges, by the shares the player holds | not there |
+| An event's question for the level (kind 59) | answered | not answered; no shipped map asks |
+
+- **A game without the member** goes on by the last column, to the same digests: `tools/fixtures/session-vanilla-105-no-level`, four other companies on *Germantown*, and the frozen baseline with
+  `--begun-by`. The start cash of $2,720,000 was taken from a game on *Easy*; no level changes it.
+- **A sandbox has no level**, since nothing costs or pays there. What a train takes on goes by 1.37, as it did. The first screen's choice is for the game with costs alone. ***Go West!*** has fares of its own and no level either.
+- **A game begun from a save's state** has the save's level, and each company its own `b` from the save (`+0xd31`).
+- **Not built:** the campaign's own levels ([#529](https://github.com/diegoami/rt3engine/issues/529)), the table of high scores, the second pair of rows for versions below 1.03, which one person's game never uses.
+- **Declared:** where the original's single precision would cut a sum otherwise than the engine's double, the last digit can differ.
+
+Tests: `crates/engine/tests/level.rs` holds each row for the player's company and for another through a running game's books; `level.rs` itself has the months of *East Coast, USA* from the saves. The paired
+cargo trip has the load at $12,457.526 for the original's $12,457.527 ([cargo-trip-engine-v1.md](cargo-trip-engine-v1.md#again-on-normal)).
+
+**The scripted player reckons on.** `crates/rt3ctl/src/player.rs` has 1.37 for what a load brings, as a number of its own, so on *Normal* it takes a line for a fifth better than it is. `Session::freight_pays`
+gives the true factor to whoever wants it.
