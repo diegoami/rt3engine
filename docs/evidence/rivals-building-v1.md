@@ -77,6 +77,15 @@ In the first save that has the company, for each of the four:
 
 **Any of the four that does not fit refutes its point.** And if no founder of the four spent more than its shares brought, the engine's bound does no harm in this game, and is not the reason for the missing bonds.
 
+### What a rival is charged for a line
+
+Read on 2026-12-26. **A rival pays for most of its line more than once.** It lays a first line in four parts within one job (`0x00402cb0`): a stub out of the first town, one out of the second, from the first stub to the bend, and from there to the second. As each part is done the program adds up what the pieces cost, and takes **all pieces laid
+since the job began** (`0x0049af50`: from the job's first serial number on, `+0x88`), not those of the part. That sum goes to the books (`0x0049ae00`). So the first stub is charged four times, the second three times, the first half twice and the last part once. A person lays a line in one part and pays once.
+What the piece itself keeps as paid (`+0x230`) is written once.
+
+**Declared before the parts were looked at in a save:** the pieces of each of the four first lines of g1, in the order of their serial numbers (`+0x240`), fall into four runs that lie apart from each other or turn back, and 4, 3, 2 and 1 times what the runs' pieces keep as paid come to the track in the company's books, to 3 %. Known: the
+books have 1.74 to 2.13 times what the pieces keep, and a check of the same kind on #538 explained 99.2 %. **A line that is further off refutes the reading for it.**
+
 ### The next line (`0x004019e0`, `0x00406050`)
 
 | What | Where |
