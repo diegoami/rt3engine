@@ -199,7 +199,7 @@ fn effect(one: &LeftOut) -> &'static str {
         Action::DeactivateCompany | Action::DeactivatePlayer | Action::HumanControl => {
             "what becomes of other companies"
         }
-        Action::Earthquake(_) | Action::StartStorm => "the sight of it",
+        Action::StartStorm => "the sight of it",
         Action::CargoPrice(_) | Action::CargoProduction(_) => "passengers, mail and troops",
         Action::AddBuilding(_) => "a new building",
         Action::Modifier(what) => match what {
@@ -207,7 +207,6 @@ fn effect(one: &LeftOut) -> &'static str {
             "credit-rating" | "prime-rate" => "loans and their interest",
             "company-overhead" => "a company's overhead",
             "tunnel-cost" => "the price of tunnels",
-            "electric-track-cost" => "the price of electric track",
             "load-unload-time" => "the time trains take to load",
             "bulldoze-cost" => "the price of bulldozing",
             "hotel-revenue" | "tavern-revenue" | "restaurant-revenue" => "hotels and taverns",

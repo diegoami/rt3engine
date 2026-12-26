@@ -626,6 +626,26 @@ fn what_the_engine_has_nothing_for_is_named_and_changes_nothing() {
     assert_eq!(session.player().cash, CASH);
 }
 
+/// An earthquake is only seen, and the price of electric track is asked for and thrown away
+/// (`docs/evidence/event-property-v1.md`): neither is called missing, and nothing differs.
+#[test]
+fn what_the_original_does_nothing_with_is_not_called_left_out() {
+    let game_of = |effects| {
+        let odd = event(1, Trigger::MonthEnd, list(Target::Game, effects));
+        let mut session = game(vec![odd]);
+        session.step_ticks(TPM);
+        session
+    };
+    let quakes = (0..4).map(|strength| effect(Action::Earthquake(strength), 1));
+    let mut effects: Vec<Effect> = quakes.collect();
+    effects.push(percent("electric-track-cost", -30));
+    let (shaken, quiet) = (game_of(effects), game_of(Vec::new()));
+    assert!(shaken.left_out().is_some_and(|left| left.is_empty()));
+    assert!(shaken.news()[0].left_out.is_empty());
+    assert_eq!(shaken.player(), quiet.player());
+    assert_eq!(shaken.industries(), quiet.industries());
+}
+
 /// Changes of an object only once: the last change is remembered, so with one kind
 /// a second test does nothing, and with two both are made again.
 #[test]

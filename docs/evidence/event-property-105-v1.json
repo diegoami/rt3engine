@@ -1,0 +1,337 @@
+{
+ "schema": "event-property/v1",
+ "player": "1",
+ "months": {
+  "earthquake": {
+   "saved": ["1851-01-28 01:05", "1851-02-01 00:17"],
+   "before": {
+    "pieces": {
+     "2": 120,
+     "3": 172,
+     "4": 126,
+     "5": 212
+    },
+    "stations": {
+     "2": 4,
+     "3": 4,
+     "4": 4,
+     "5": 5
+    },
+    "works": {},
+    "trains": {
+     "2": 2,
+     "3": 2,
+     "4": 2,
+     "5": 2
+    }
+   },
+   "after": {
+    "pieces": {
+     "2": 120,
+     "3": 172,
+     "4": 126,
+     "5": 212
+    },
+    "stations": {
+     "2": 4,
+     "3": 4,
+     "4": 4,
+     "5": 5
+    },
+    "works": {},
+    "trains": {
+     "2": 2,
+     "3": 2,
+     "4": 2,
+     "5": 2
+    }
+   },
+   "buildings": [1050, 1053],
+   "gone": ["ClpbrdHouse02", "VictorianHouse08"],
+   "trains_same": true,
+   "loads": [10.496, 10.496],
+   "books": {
+    "1": {
+     "interest": 4057.19,
+     "overhead": -83.34,
+     "salaries": -583.34,
+     "cash": 3390.52
+    },
+    "2": {
+     "track_maintenance": -3216.39,
+     "station_maintenance": -1166.66,
+     "train_maintenance": -225.34,
+     "fuel": -6.07,
+     "interest": 1249.37,
+     "overhead": -965.59,
+     "salaries": -916.66,
+     "cash": -5247.35
+    },
+    "3": {
+     "track_maintenance": -3810.98,
+     "station_maintenance": -1375.0,
+     "train_maintenance": -225.34,
+     "fuel": -350.26,
+     "interest": 663.91,
+     "overhead": -550.25,
+     "salaries": -833.34,
+     "cash": -6481.25
+    },
+    "4": {
+     "track_maintenance": -3650.81,
+     "station_maintenance": -1166.66,
+     "train_maintenance": -225.34,
+     "fuel": -121.43,
+     "interest": 743.51,
+     "overhead": -104.66,
+     "salaries": -666.66,
+     "cash": -5192.06
+    },
+    "5": {
+     "track_maintenance": -4785.57,
+     "station_maintenance": -1500.0,
+     "train_maintenance": -225.34,
+     "fuel": -171.52,
+     "interest": 1171.69,
+     "overhead": -504.66,
+     "salaries": -833.34,
+     "misc_costs": -4300.0,
+     "cash": 74851.25
+    }
+   }
+  },
+  "confiscate": {
+   "saved": ["1851-02-28 01:28", "1851-03-01 00:11"],
+   "before": {
+    "pieces": {
+     "2": 120,
+     "3": 172,
+     "4": 126,
+     "5": 212
+    },
+    "stations": {
+     "2": 4,
+     "3": 4,
+     "4": 4,
+     "5": 5
+    },
+    "works": {},
+    "trains": {
+     "2": 2,
+     "3": 2,
+     "4": 2,
+     "5": 2
+    }
+   },
+   "after": {
+    "pieces": {
+     "1": 630
+    },
+    "stations": {
+     "1": 17
+    },
+    "works": {},
+    "trains": {
+     "1": 8
+    }
+   },
+   "buildings": [1053, 1055],
+   "gone": ["FarmSheep"],
+   "trains_same": true,
+   "loads": [9.609, 8.038],
+   "books": {
+    "1": {
+     "train_maintenance": -901.33,
+     "fuel": -818.91,
+     "interest": 4065.66,
+     "overhead": -83.33,
+     "salaries": -583.33,
+     "cash": -821.25
+    },
+    "2": {
+     "track_maintenance": -3216.39,
+     "station_maintenance": -1166.67,
+     "interest": -12516.45,
+     "overhead": -965.58,
+     "salaries": -916.67,
+     "cash": -21281.75
+    },
+    "3": {
+     "freight_revenue": 29128.1,
+     "track_maintenance": -3810.98,
+     "station_maintenance": -1375.0,
+     "interest": -14284.12,
+     "overhead": -550.25,
+     "salaries": -833.33,
+     "cash": 5774.42
+    },
+    "4": {
+     "track_maintenance": -3650.8,
+     "station_maintenance": -1166.67,
+     "interest": -17991.54,
+     "overhead": -104.67,
+     "salaries": -666.67,
+     "cash": -26080.35
+    },
+    "5": {
+     "track_maintenance": -4785.58,
+     "station_maintenance": -1500.0,
+     "interest": -31143.7,
+     "overhead": -504.67,
+     "salaries": -833.33,
+     "cash": -41517.28
+    }
+   }
+  },
+  "destroy_trains": {
+   "saved": ["1851-03-28 01:28", "1851-04-01 00:19"],
+   "before": {
+    "pieces": {
+     "1": 630
+    },
+    "stations": {
+     "1": 17
+    },
+    "works": {},
+    "trains": {
+     "1": 8
+    }
+   },
+   "after": {
+    "pieces": {
+     "1": 630
+    },
+    "stations": {
+     "1": 17
+    },
+    "works": {},
+    "trains": {}
+   },
+   "buildings": [1055, 1058],
+   "gone": ["ClpbrdHouse07"],
+   "trains_same": false,
+   "loads": [6.039, 0],
+   "books": {
+    "1": {
+     "interest": 4300.93,
+     "overhead": -83.33,
+     "salaries": -583.33,
+     "misc_costs": -360000.0,
+     "cash": 3634.27,
+     "trains": -360000.0
+    },
+    "2": {
+     "track_maintenance": -3216.4,
+     "station_maintenance": -1166.67,
+     "interest": 1180.35,
+     "overhead": -965.58,
+     "salaries": -916.67,
+     "cash": -5084.96
+    },
+    "3": {
+     "track_maintenance": -3810.98,
+     "station_maintenance": -1375.0,
+     "interest": 657.5,
+     "overhead": -550.25,
+     "salaries": -833.33,
+     "cash": -5912.07
+    },
+    "4": {
+     "track_maintenance": -3650.81,
+     "station_maintenance": -1166.67,
+     "interest": 693.26,
+     "overhead": -104.67,
+     "salaries": -666.67,
+     "cash": -4895.54
+    },
+    "5": {
+     "track_maintenance": -4785.57,
+     "station_maintenance": -1500.0,
+     "interest": 1252.51,
+     "overhead": -504.67,
+     "salaries": -833.33,
+     "cash": -6371.07
+    }
+   }
+  },
+  "destroy_track": {
+   "saved": ["1851-04-28 01:35", "1851-05-01 00:02"],
+   "before": {
+    "pieces": {
+     "1": 630
+    },
+    "stations": {
+     "1": 17
+    },
+    "works": {},
+    "trains": {}
+   },
+   "after": {
+    "pieces": {
+     "4": 172
+    },
+    "stations": {
+     "4": 4
+    },
+    "works": {},
+    "trains": {
+     "4": 2
+    }
+   },
+   "buildings": [1058, 1048],
+   "gone": ["ClpbrdStationMed", "ClpbrdStationMed", "ClpbrdStationMed", "ClpbrdStationMed", "ClpbrdStationSml", "ClpbrdStationSml", "Maintenance", "Maintenance", "Maintenance", "ServiceTower", "ServiceTower", "ServiceTower", "ServiceTower"],
+   "trains_same": false,
+   "loads": [0, 0.0],
+   "books": {
+    "1": {
+     "station_maintenance": -1250000.0,
+     "interest": 4310.02,
+     "overhead": -83.34,
+     "salaries": -583.34,
+     "misc_costs": -1913700.0,
+     "cash": 3643.35,
+     "stations": -1250000.0,
+     "track": -1913700.0
+    },
+    "2": {
+     "track_maintenance": -3216.39,
+     "station_maintenance": -1166.66,
+     "interest": 1167.64,
+     "overhead": -965.59,
+     "salaries": -916.66,
+     "cash": -5097.67
+    },
+    "3": {
+     "track_maintenance": -3810.98,
+     "station_maintenance": -1375.0,
+     "interest": 642.72,
+     "overhead": -550.25,
+     "salaries": -833.34,
+     "cash": -5926.84
+    },
+    "4": {
+     "track_maintenance": -3650.8,
+     "station_maintenance": -1166.66,
+     "train_maintenance": -208.33,
+     "interest": 681.03,
+     "overhead": -104.66,
+     "salaries": -666.66,
+     "misc_costs": -30000.0,
+     "cash": 130248.89,
+     "stations": 330000.0,
+     "track": 914635.0,
+     "trains": 90000.0,
+     "bonds": -1500000.0
+    },
+    "5": {
+     "track_maintenance": -4785.58,
+     "station_maintenance": -1500.0,
+     "interest": 1236.57,
+     "overhead": -504.66,
+     "salaries": -833.34,
+     "cash": -6386.99
+    }
+   }
+  }
+ }
+}
