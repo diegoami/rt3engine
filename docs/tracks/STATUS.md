@@ -6,9 +6,9 @@ from a 9701 save, the paired cargo trip, the profiles' pairings and profit by tr
 
 | Now | Work |
 | --- | --- |
-| A | [#538](https://github.com/diegoami/rt3engine/issues/538): why other companies grow so fast, beginning with how a founder pays for his first line; static and measured, no rule yet |
+| A | [#538](https://github.com/diegoami/rt3engine/issues/538): what a rival pays for its lines, stations, sheds and towers, as `rivals` 7 (built, being measured) |
 | B | [#567](https://github.com/diegoami/rt3engine/issues/567): the first loading, the weekly charges, the loads in the books; **the one change of a simulation rule in progress**. Then, static, what the four levels change |
-| C | two years of *Germantown* by the month (`k1`) for #538, a second first year, the start of *Third Republic* ([#551](https://github.com/diegoami/rt3engine/issues/551)) |
+| C | what refuses a rival's second line in the original though it has the money, and every first line in *British Isles* ([#538](https://github.com/diegoami/rt3engine/issues/538)); read, declared and tested, no engine change |
 
 **Beside these sessions Codex works on the headless AI experiments** (#554 to #562, #483): [`../work-split.md`](../work-split.md) says
 whose is what. Their files are not ours, and the policy `scripted` stands still for both.
