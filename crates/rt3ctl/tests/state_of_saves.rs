@@ -1,0 +1,377 @@
+//! Sessions begun from the state of saves of 9801 and 9901 (#454,
+//! `docs/evidence/save-formats-v1.md`): what the save says is what the session begins with,
+//! it goes on and comes back, and what is not proven is refused with a reason.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use rt3_kit::companies::{Finance, Line};
+use rt3_kit::profile::Profile;
+use rt3_kit::{calendar, save};
+use rt3ctl::profile::Choice;
+use rt3ctl::session_cmd::SessionStore;
+use serde_json::{json, Value};
+
+const VANILLA: Profile = Profile::Vanilla105;
+const CORE: Profile = Profile::Community106;
+const FULL: Profile = Profile::Community106Full;
+
+/// The state that the program of the first imports (#566) began `rt3c-bi-line-105.gms` with,
+/// at seed 0 and for 24 months.
+const FIRST: &str = "9567b4469264c4f576a0d6851eb6fef261930e4ad2327dfe496f066d100ef583";
+
+fn repository() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn named(variable: &str) -> Option<PathBuf> {
+    let path = std::env::var_os(variable).filter(|path| !path.is_empty())?;
+    Some(repository().join(path))
+}
+
+/// A file of `docs/evidence/original-railway-files-v1.md`, or a start of 1.06 beside the
+/// vanilla one.
+fn original(name: &str) -> Option<PathBuf> {
+    let folder = named("RT3_RAILWAY_FILES")
+        .unwrap_or_else(|| repository().join(".cache/research/original-railway-files-2026-12-24"));
+    let starts = named("RT3_CONTROL_SAVE_105").map(|start| start.with_file_name(name));
+    let found = [Some(folder.join(name)), starts].into_iter().flatten();
+    let found = found
+        .filter(|path| path.is_file())
+        .find_map(|path| path.canonicalize().ok());
+    if found.is_none() {
+        eprintln!("{name} is not there; skipping what needs it");
+    }
+    found
+}
+
+/// A checkpoint and its log in a folder of their own.
+struct Pair {
+    dir: PathBuf,
+    profile: Profile,
+}
+
+impl Drop for Pair {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.dir);
+    }
+}
+
+impl Pair {
+    fn new(tag: &str, profile: Profile) -> Pair {
+        let dir = std::env::temp_dir().join(format!("rt3ctl-state-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("a folder");
+        Pair { dir, profile }
+    }
+
+    fn files(&self) -> [PathBuf; 2] {
+        ["session.json", "orders.jsonl"].map(|name| self.dir.join(name))
+    }
+
+    fn output(&self, args: &[&str]) -> Output {
+        let [checkpoint, log] = self.files();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_rt3ctl"));
+        command.args(["--profile", self.profile.id(), "sim", "session"]);
+        command.args(args).arg("--checkpoint").arg(checkpoint);
+        command.arg("--log").arg(log).output().expect("rt3ctl runs")
+    }
+
+    fn run(&self, args: &[&str]) -> Value {
+        let output = self.output(args);
+        let said = String::from_utf8_lossy(&output.stderr).into_owned();
+        assert!(output.status.success(), "{args:?}: {said}");
+        let text = String::from_utf8(output.stdout).expect("text");
+        serde_json::from_str(text.lines().last().expect("a report")).expect("JSON")
+    }
+
+    fn begin(&self, save: &Path) -> Output {
+        let save = save.to_str().expect("UTF-8");
+        self.output(&["init", "--save", save, "--import-state", "--months", "24"])
+    }
+
+    /// Why no session begins from a save.
+    fn refusal(&self, save: &Path) -> String {
+        let output = self.begin(save);
+        assert!(!output.status.success(), "it was taken");
+        assert!(self.files().iter().all(|file| !file.exists()));
+        String::from_utf8_lossy(&output.stderr).into_owned()
+    }
+
+    fn checkpoint(&self) -> Value {
+        let text = fs::read(&self.files()[0]).expect("the checkpoint");
+        serde_json::from_slice(&text).expect("JSON")
+    }
+
+    fn open(&self) -> engine::session::Session {
+        let [checkpoint, log] = self.files();
+        let home = named(self.profile.root_variable());
+        SessionStore::open_as(checkpoint, log, home, Choice::of(self.profile))
+            .unwrap_or_else(|refusal| panic!("{refusal}"))
+            .session
+    }
+}
+
+/// Whether the profile's installation is there.
+fn installed(profile: Profile) -> bool {
+    let there = named(profile.root_variable()).is_some();
+    if !there {
+        eprintln!("{} unset; skipping {profile}", profile.root_variable());
+    }
+    there
+}
+
+#[test]
+fn a_session_begins_with_what_a_save_of_9801_or_9901_says() {
+    // Its version, the pieces of its railway, and its companies that are no more.
+    for (name, profile, version, pieces, gone) in [
+        ("rt3c-ec-line-105.gms", VANILLA, 9801, 99, 0),
+        ("rt3c-bi-1829-106.gms", CORE, 9901, 0, 2),
+        ("rt3c-bi-1829-106-full.gms", FULL, 9901, 0, 2),
+        ("rt3c-bi-line-106-full.gms", FULL, 9901, 33, 2),
+    ] {
+        let Some(path) = original(name).filter(|_| installed(profile)) else {
+            continue;
+        };
+        let bytes = fs::read(&path).expect("the save");
+        let read = save::inventory(&bytes).expect("it is listed");
+        assert_eq!(read.version, version);
+        let read = read.save;
+        let pair = Pair::new(name, profile);
+        let begun = pair.begin(&path);
+        assert!(begun.status.success(), "{name}: {begun:?}");
+        let session = pair.open();
+
+        // Every cell's price, demand and stock, of every cargo.
+        let freight = session.freight().expect("freight");
+        let cargoes = freight.map().cargo.len();
+        assert!(read.tiles.records.len() > 1_000 && cargoes > 30);
+        for (cell, tile) in read.tiles.records.iter().enumerate() {
+            for cargo in 0..cargoes {
+                let told = format!("{name}: cargo {cargo} in cell {cell}");
+                // A save counts cargoes from 1.
+                let slot = cargo + 1;
+                let price = i32::from(tile.first_u16[slot]) * 16;
+                assert_eq!(freight.price(cell, cargo), price, "{told}");
+                let demand = f64::from(tile.second_u16[slot]) / 1_024.0;
+                assert_eq!(freight.demand(cell, cargo), demand, "{told}");
+                let stock = f64::from(tile.values_f32[slot]);
+                assert_eq!(freight.stock(cell, cargo), stock, "{told}");
+            }
+        }
+        let standing = freight.standing().count();
+        assert_eq!(standing, read.buildings.records.len(), "{name}");
+        drop(freight);
+
+        let saved = calendar::read(&bytes).expect("a calendar");
+        let date = session.date().expect("a date");
+        let when = (u32::from(saved.current.year), saved.current.month);
+        assert_eq!(
+            (date.year, u32::from(date.month)),
+            (when.0, u32::from(when.1))
+        );
+        assert_eq!(session.level().map(|one| one.number()), Some(1));
+
+        // The company's books, line by line, this year's and what was before.
+        let books = session.books().expect("books");
+        let of = |record| Finance::read(record).filter(|one| one.active);
+        let own = read.companies.records.iter().find_map(of).expect("one");
+        let lines = [
+            Line::FreightRevenue,
+            Line::Fuel,
+            Line::TrainMaintenance,
+            Line::TrackMaintenance,
+            Line::StationMaintenance,
+            Line::Overhead,
+            Line::Salaries,
+            Line::Interest,
+            Line::Cash,
+            Line::Track,
+            Line::Stations,
+            Line::Trains,
+            Line::Bonds,
+        ];
+        for line in lines {
+            for year in 0..3 {
+                let (ours, theirs) = (books.line(line, year), own.line(line, year));
+                let near = ours.zip(theirs).is_some_and(|(a, b)| (a - b).abs() < 0.01);
+                assert!(
+                    near,
+                    "{name}: {line:?} {year} years ago: {ours:?} {theirs:?}"
+                );
+            }
+        }
+        assert_eq!(books.shares, own.shares);
+
+        let railway = session.track_count(None);
+        assert_eq!(railway.pieces, pieces, "{name}");
+        assert_eq!(read.track.records.len(), pieces, "{name}");
+        assert_eq!(session.trains().len(), read.trains.records.len(), "{name}");
+        let others = session.rivals();
+        assert_eq!(others.len(), gone, "{name}");
+        assert!(others.iter().all(|one| one.ended.is_some()));
+    }
+}
+
+/// The Class A1 of the save of 9801, which 1.05 writes so for its sake, pulls its train.
+#[test]
+fn the_train_of_a_save_of_9801_runs() {
+    let Some(path) = original("rt3c-ec-line-105.gms").filter(|_| installed(VANILLA)) else {
+        return;
+    };
+    let pair = Pair::new("a1", VANILLA);
+    assert!(pair.begin(&path).status.success());
+    let mut session = pair.open();
+    let train = |session: &engine::session::Session| {
+        let trains = session.trains();
+        let one = &trains[0];
+        (
+            one.consist.locomotive.clone(),
+            one.drawn.is_some(),
+            one.operating.expect("its account"),
+        )
+    };
+    let (locomotive, drawn, before) = train(&session);
+    assert!(locomotive.contains("A1"), "{locomotive}");
+    assert!(drawn, "it has a way");
+    session.step_ticks(180);
+    let (_, _, after) = train(&session);
+    assert!(
+        after.fuel > before.fuel && after.upkeep > before.upkeep,
+        "{after:?}"
+    );
+}
+
+/// One kept game of each kind goes on to the state it came to when it was made.
+#[test]
+fn kept_games_from_saves_go_on_as_they_were() {
+    for (kept, name, profile, community, state) in [
+        (
+            "session-state-9801",
+            "rt3c-ec-line-105.gms",
+            VANILLA,
+            None,
+            "fd53421d113fe4eba3120b626ac6a50c1a64ac5bd596ddee3262048e31d12b5c",
+        ),
+        (
+            "session-state-9901",
+            "rt3c-bi-line-106-full.gms",
+            FULL,
+            Some(5),
+            "e7a29668926807594f44b9439ee53bb9fbf0c0a22653b60159ea63184f1e215d",
+        ),
+    ] {
+        let Some(path) = original(name).filter(|_| installed(profile)) else {
+            continue;
+        };
+        let pair = Pair::new(kept, profile);
+        let folder = repository().join("tools/fixtures").join(kept);
+        let text = fs::read(folder.join("session.json")).expect("the kept game");
+        let mut game: Value = serde_json::from_slice(&text).expect("JSON");
+        // A checkpoint has its save by the path of the machine it was made on.
+        game["boot"]["save"] = json!(path);
+        let [checkpoint, log] = pair.files();
+        let text = serde_json::to_string_pretty(&game).expect("JSON") + "\n";
+        fs::write(checkpoint, text).expect("written");
+        fs::copy(folder.join("orders.jsonl"), log).expect("copied");
+        assert_eq!(
+            pair.run(&["resume", "--json"])["state_sha256"],
+            game["state_sha256"]
+        );
+        let later = pair.run(&["step", "--ticks", "60"]);
+        assert_eq!(later["state_sha256"], state, "{kept}");
+        let boot = &pair.checkpoint()["boot"];
+        assert_eq!(boot, &game["boot"]);
+        // By 1.06's own rules where 1.06 made it, and each version is named.
+        assert_eq!(
+            boot.get("community"),
+            community.map(|one| json!(one)).as_ref()
+        );
+        for name in ["trains", "towns", "money", "rivals", "pull", "events"] {
+            assert!(boot[name].is_u64(), "{name}");
+        }
+    }
+}
+
+/// The first imported games named no version but that of the save's state: they are of the
+/// versions of then.
+#[test]
+fn an_import_that_names_no_rules_has_those_of_the_first() {
+    let Some(path) = original("rt3c-bi-line-105.gms").filter(|_| installed(VANILLA)) else {
+        return;
+    };
+    let pair = Pair::new("unnamed", VANILLA);
+    assert!(pair.begin(&path).status.success());
+    let mut kept = pair.checkpoint();
+    let boot = kept["boot"].as_object_mut().expect("a boot");
+    // Those that changed since are 2 for trains and no level.
+    let named = [
+        "towns", "money", "rivals", "bridges", "freight", "express", "industry", "market",
+        "events", "pull", "standing",
+    ];
+    boot.insert("towns".to_string(), json!(2));
+    boot.insert("money".to_string(), json!(2));
+    boot.insert("rivals".to_string(), json!(6));
+    boot.insert("trains".to_string(), json!(2));
+    boot.remove("level");
+    let write = |kept: &Value| {
+        let text = serde_json::to_string_pretty(kept).expect("JSON") + "\n";
+        fs::write(&pair.files()[0], text).expect("written");
+    };
+    // The state of the first program, from its own start of this save.
+    kept["state_sha256"] = json!(FIRST);
+    write(&kept);
+    assert_eq!(pair.run(&["resume", "--json"])["state_sha256"], FIRST);
+    let boot = kept["boot"].as_object_mut().expect("a boot");
+    for name in named {
+        assert!(boot.remove(name).is_some(), "{name}");
+    }
+    boot.remove("trains");
+    write(&kept);
+    assert_eq!(pair.run(&["resume", "--json"])["state_sha256"], FIRST);
+    // What only a map's game has is still refused.
+    kept["boot"]["rules"] = json!(9);
+    write(&kept);
+    assert!(!pair.output(&["resume"]).status.success());
+}
+
+#[test]
+fn a_save_that_is_not_proven_is_refused_with_the_reason() {
+    let of_1_06 = original("rt3c-bi-line-106-full.gms");
+    if let Some(path) = of_1_06.as_ref().filter(|_| installed(VANILLA)) {
+        let said = Pair::new("under-105", VANILLA).refusal(path);
+        assert!(said.contains("name a profile of 1.06"), "{said}");
+    }
+    for name in ["rt3c-bi-line-105.gms", "rt3c-ec-line-105.gms"] {
+        if let Some(path) = original(name).filter(|_| installed(FULL)) {
+            let said = Pair::new("old-under-106", FULL).refusal(&path);
+            assert!(said.contains("a save of 1.05"), "{said}");
+        }
+    }
+    // The full patch has types that the minimal one has not.
+    if let Some(path) = original("rt3c-bi-1829-106-full.gms").filter(|_| installed(CORE)) {
+        let said = Pair::new("other-content", CORE).refusal(&path);
+        assert!(said.contains("does not have"), "{said}");
+    }
+    let Some(path) = of_1_06.filter(|_| installed(FULL)) else {
+        return;
+    };
+    let whole = fs::read(path).expect("the save");
+    let altered = |tag: &str, change: &dyn Fn(&mut Vec<u8>)| {
+        let pair = Pair::new(tag, FULL);
+        let mut bytes = whole.clone();
+        change(&mut bytes);
+        let file = pair.dir.join("altered.gms");
+        fs::write(&file, bytes).expect("written");
+        pair.refusal(&file)
+    };
+    let locked = altered("locked", &|bytes| bytes[974 + 0x39] = 1);
+    assert!(locked.contains("a locked economy"), "{locked}");
+    let cut = altered("cut", &|bytes| bytes.truncate(whole.len() / 2));
+    assert!(cut.contains("cannot be read"), "{cut}");
+    let strange = altered("strange", &|bytes| {
+        bytes[..4].copy_from_slice(&9902_u32.to_le_bytes());
+    });
+    assert!(strange.contains("not a supported"), "{strange}");
+}

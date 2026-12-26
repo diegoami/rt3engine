@@ -4,9 +4,10 @@ use crate::buildings::BuildingCollection;
 use crate::cities::CityCollection;
 use crate::companies::CompanyCollection;
 use crate::events::EventCollection;
-use crate::formats::{V9701, V9801, V9901};
+use crate::formats::{self, File, Reading, V9701, V9801, V9901};
 use crate::map::GmpMap;
 use crate::players::PlayerCollection;
+use crate::profile::Rules;
 use crate::rail;
 use crate::sparse::SparseBlobCollection;
 use crate::terrain::{read_framed, HeightGrid};
@@ -101,6 +102,16 @@ pub fn from_bytes_or_why(bytes: &[u8]) -> Result<SaveGame, NotListed> {
         return Err(NotListed::Unsupported);
     }
     sections(bytes, SOURCE_MAP_OFFSET)
+}
+
+/// Reads a save whose state a session of these rules can begin from
+/// ([`crate::formats::reading`]).
+pub fn state_from_bytes(rules: Rules, bytes: &[u8]) -> Result<SaveGame, NotListed> {
+    let version = GmpMap::peek_version(bytes).ok_or(NotListed::Unsupported)?;
+    match formats::reading(rules, File::Save, version) {
+        Reading::World | Reading::State => inventory(bytes).map(|read| read.save),
+        Reading::Inventory | Reading::Refused(_) => Err(NotListed::Unsupported),
+    }
 }
 
 /// A save read to list what is in it, of a version that need not make a world

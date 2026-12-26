@@ -24,7 +24,7 @@ use engine::session::{
 };
 use engine::world;
 use rt3_kit::calendar::{self, Calendar};
-use rt3_kit::profile::Identity;
+use rt3_kit::profile::{Identity, Rules};
 use rt3_kit::rail::{self, TrackGraph};
 use rt3_kit::save;
 use serde_json::{json, Value};
@@ -434,7 +434,41 @@ impl StartFailure {
     }
 }
 
-/// Starts a 9701 save with its own calendar, freight, companies and cash, by the
+/// Reads a save that a session of these rules can begin from, or says to the player why
+/// none can (`docs/evidence/save-formats-v1.md`).
+pub(crate) fn state_of(rules: Rules, bytes: &[u8]) -> Result<save::SaveGame, String> {
+    use rt3_kit::formats::{new_in_1_06, V9701, V9801, V9901};
+    let version = rt3_kit::map::GmpMap::peek_version(bytes);
+    match (version, rules) {
+        (Some(V9901), Rules::V105) => {
+            return Err(
+                "this is a save of the community patch 1.06, and 1.05 does not open \
+                        those: name a profile of 1.06"
+                    .to_string(),
+            )
+        }
+        (Some(V9701 | V9801), Rules::Community106) => {
+            return Err(
+                "this is a save of 1.05. That 1.06 opens those was not seen yet, so \
+                        none is played by it: leave the profile out"
+                    .to_string(),
+            )
+        }
+        (Some(V9901), Rules::Community106) => {
+            // One that is damaged says so below.
+            let whole = save::inventory(bytes).is_ok();
+            if let Some(what) = new_in_1_06(bytes).filter(|_| whole) {
+                return Err(format!(
+                    "this save has {what}, which only 1.06 knows and which is not played yet"
+                ));
+            }
+        }
+        _ => {}
+    }
+    save::state_from_bytes(rules, bytes).map_err(crate::save_cmd::refusal)
+}
+
+/// Starts a save with its own calendar, freight, companies and cash, by the
 /// versions of the rules and the level that its boot names.
 pub(crate) fn import_session(
     source: &Source,
@@ -445,16 +479,16 @@ pub(crate) fn import_session(
     months: u32,
     seed: u64,
 ) -> Result<Session, StartFailure> {
-    let ImportedRules { trains, level } = rules;
+    let ImportedRules {
+        trains,
+        level,
+        towns,
+        money: of_money,
+        rivals: of_rivals,
+        community,
+    } = rules;
     let label = file_label(path);
     let fail = |detail: &str| StartFailure::Other(format!("{label}: {detail}"));
-    if rt3_kit::map::GmpMap::peek_version(bytes) != Some(rt3_kit::formats::V9701)
-        || source.rules() != rt3_kit::profile::Rules::V105
-    {
-        return Err(fail(
-            "save-state import requires a version-9701 save and a 1.05 installation",
-        ));
-    }
     let calendar = calendar::read(bytes).ok_or_else(|| fail("the saved calendar does not read"))?;
     let local;
     let catalogue = match source.catalogue() {
@@ -480,10 +514,9 @@ pub(crate) fn import_session(
         .map(engine::money::Opening::from)
         .ok_or_else(|| fail("the saved player and company accounts do not read"))?;
     let rivals = rt3_kit::rivals::read_saved(bytes)
-        .and_then(|rivals| {
-            engine::rivals::Rivals::of_version(rivals, engine::rivals::RIVALS_VERSION)
-        })
         .ok_or_else(|| fail("the saved rival companies do not read"))?;
+    // There may be none at all, as on *Eastern China*.
+    let rivals = engine::rivals::Rivals::of_version(rivals, of_rivals);
     let rail_catalogue = RailwayCatalogue::read(source, &world.cargo).map_err(|why| fail(&why))?;
     let railways = engine::standing::read(bytes, &rail_catalogue)
         .ok_or_else(|| fail("the saved railways do not read"))?;
@@ -504,7 +537,11 @@ pub(crate) fn import_session(
         .and_then(|session| session.with_prices(prices))
         .and_then(|session| session.with_bridges(open))
         .and_then(|session| session.with_freight(freight))
-        .and_then(|session| session.with_towns_of(engine::freight::TOWNS_VERSION))
+        .and_then(|session| session.with_towns_of(towns))
+        .and_then(|session| match community {
+            Some(version) => session.with_community(version),
+            None => Some(session),
+        })
         .and_then(|session| session.with_trains_of(trains))
         .and_then(|session| session.with_pull(stock))
         .and_then(|session| session.with_industry(industry))
@@ -514,11 +551,14 @@ pub(crate) fn import_session(
             None => Some(session),
         })
         .and_then(|session| session.with_events())
-        .and_then(|session| session.with_money(money))
+        .and_then(|session| session.with_money_of(money, of_money))
         .and_then(|session| session.with_track_site(site))
         .and_then(|session| session.with_places(places))
         .and_then(|session| session.with_railways(railways))
-        .and_then(|session| session.with_rivals(rivals))
+        .and_then(|session| match rivals {
+            Some(rivals) => session.with_rivals(rivals),
+            None => Some(session),
+        })
         .ok_or_else(|| fail("could not restore the saved state"))
 }
 

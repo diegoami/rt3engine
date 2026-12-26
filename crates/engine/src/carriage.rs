@@ -232,7 +232,7 @@ impl Opening {
         Ok(Self::with_loaded(loaded, engines, freight))
     }
 
-    /// Imports a 9701 save's placed buildings and freight state with this installation's types.
+    /// Imports a save's placed buildings and freight state with this installation's types.
     pub fn from_saved_cells(
         path: &Path,
         bytes: &[u8],

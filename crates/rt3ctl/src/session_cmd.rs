@@ -32,7 +32,7 @@ use engine::session::{
 };
 use engine::site::{station_marks, StationMark};
 use engine::track::{BuildTrackPath, Join, Stretch};
-use rt3_kit::profile::{Identity, Installation, Profile, SCHEME};
+use rt3_kit::profile::{Identity, Installation, Profile, Rules, SCHEME};
 use rt3_kit::save::{self, sha256};
 use rt3_kit::sparse::SparseBlobCollection;
 use rt3_kit::trade::limits_track;
@@ -40,7 +40,7 @@ use serde_json::{json, Map, Value};
 
 use crate::boot_cmd::{
     has_own_rules, import_session, is_first_scenario, parse_named, start_map_session,
-    start_session, BootInputs, MapGame, StartFailure,
+    start_session, state_of, BootInputs, MapGame, StartFailure,
 };
 use crate::durable::{
     lock_pair_no_follow, lock_path, pair_command, parent_directory, publish_new,
@@ -975,16 +975,48 @@ enum BootSource {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ImportedRules {
     pub trains: u32,
+    pub towns: u32,
+    pub money: u32,
+    pub rivals: u32,
+    /// 1.06's own rules, in a run of a community profile.
+    pub community: Option<u32>,
     /// The save's own level of difficulty.
     pub level: Option<Level>,
 }
 
+/// The rules of an imported game that have had one version so far, by their names in a
+/// boot. Its checkpoint has them all, so that the next version of one can tell its games.
+const RULES_OF_ONE_VERSION: [(&str, u32); 8] = [
+    ("bridges", engine::bridge::BRIDGES_VERSION),
+    ("freight", engine::carriage::FREIGHT_VERSION),
+    ("express", engine::carriage::EXPRESS_VERSION),
+    ("industry", engine::industry::INDUSTRY_VERSION),
+    ("market", engine::market::MARKET_VERSION),
+    ("events", engine::effects::EVENTS_VERSION),
+    ("pull", engine::pull::PULL_VERSION),
+    ("standing", engine::standing::STANDING_VERSION),
+];
+/// Whoever gives one of these a second version makes it a field of [`ImportedRules`], 1 in
+/// [`ImportedRules::UNNAMED`]: imported games are kept that name none.
+const _: () = {
+    let mut at = 0;
+    while at < RULES_OF_ONE_VERSION.len() {
+        assert!(RULES_OF_ONE_VERSION[at].1 == 1);
+        at += 1;
+    }
+};
+
 impl ImportedRules {
-    /// Of a new game from a save's bytes.
-    fn newest(bytes: &[u8]) -> Result<ImportedRules, &'static str> {
+    /// Of a new game from a save's bytes, by the rules of a run.
+    fn newest(rules: Rules, bytes: &[u8]) -> Result<ImportedRules, &'static str> {
         let level = save::level(bytes).and_then(|level| Level::of(u64::from(level)));
+        let patched = rules != Rules::V105;
         Ok(ImportedRules {
             trains: engine::session::TRAINS_VERSION,
+            towns: engine::freight::TOWNS_VERSION,
+            money: engine::money::MONEY_VERSION,
+            rivals: engine::rivals::RIVALS_VERSION,
+            community: patched.then_some(engine::session::COMMUNITY_VERSION),
             level: Some(level.ok_or("the saved level of difficulty does not read")?),
         })
     }
@@ -992,6 +1024,10 @@ impl ImportedRules {
     /// Of a game whose checkpoint names none, as the first ones did not (#566).
     const UNNAMED: ImportedRules = ImportedRules {
         trains: 2,
+        towns: 2,
+        money: 2,
+        rivals: 6,
+        community: None,
         level: None,
     };
 }
@@ -1010,7 +1046,7 @@ impl Recorded {
     /// version of its own rules, where the game has freight for them to act on: *Go
     /// West!* has its own fares, and stays with the rules of 1.05.
     fn play_as(&mut self, kept: KeptProfile) {
-        let patched = kept.profile.rules() != rt3_kit::profile::Rules::V105;
+        let patched = kept.profile.rules() != Rules::V105;
         if let BootSource::Map {
             freight, community, ..
         } = &mut self.source
@@ -1024,7 +1060,7 @@ impl Recorded {
     fn community(&self) -> Option<u32> {
         match &self.source {
             BootSource::Map { community, .. } => *community,
-            BootSource::Save { .. } => None,
+            BootSource::Save { imported, .. } => imported.and_then(|rules| rules.community),
         }
     }
 }
@@ -1104,6 +1140,15 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             if let Some(rules) = imported {
                 value["boot"]["save_state"] = json!(1);
                 value["boot"]["trains"] = json!(rules.trains);
+                value["boot"]["towns"] = json!(rules.towns);
+                value["boot"]["money"] = json!(rules.money);
+                value["boot"]["rivals"] = json!(rules.rivals);
+                for (name, version) in RULES_OF_ONE_VERSION {
+                    value["boot"][name] = json!(version);
+                }
+                if let Some(version) = rules.community {
+                    value["boot"]["community"] = json!(version);
+                }
                 if let Some(level) = rules.level {
                     value["boot"][LEVEL] = json!(level.number());
                 }
@@ -1393,6 +1438,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
             ))),
         },
     };
+    let patched = (profile.as_ref()).is_some_and(|kept| kept.profile.rules() != Rules::V105);
     let level = match boot.get(LEVEL) {
         None => None,
         Some(number) => Some(number.as_u64().and_then(Level::of).ok_or_else(|| {
@@ -1414,26 +1460,17 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 "map_sha256",
                 "costs",
                 "rules",
-                "bridges",
-                "freight",
                 "territories",
-                "industry",
-                "market",
-                "events",
-                "express",
-                "money",
-                "pull",
-                "standing",
                 "track_limit",
-                "rivals",
                 COMPUTER_PLAYERS,
-                "towns",
-                "community",
             ];
-            // A game begun from a save's state names some rules too.
+            // A game begun from a save's state names the rest too.
+            let of_a_state = ["trains", "towns", "money", "rivals", "community", LEVEL];
             let trip = !boot.contains_key("save_state");
-            if map_only.iter().any(|field| boot.contains_key(*field))
-                || trip && ["trains", LEVEL].iter().any(|one| boot.contains_key(*one))
+            let has = |field: &&str| boot.contains_key(*field);
+            if map_only.iter().any(has)
+                || trip && of_a_state.iter().any(has)
+                || trip && RULES_OF_ONE_VERSION.iter().any(|(name, _)| has(name))
             {
                 return Err(corrupt(format!(
                     "{what} has a map digest, costs, rules, bridges, freight, trains, \
@@ -1461,11 +1498,27 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                     "{what} combines save-state import with trip options"
                 )));
             }
-            let trains = versioned("trains", u64::from(engine::session::TRAINS_VERSION))?;
-            let imported = import_state.then(|| ImportedRules {
-                trains: trains.unwrap_or(ImportedRules::UNNAMED.trains),
+            for (name, newest) in RULES_OF_ONE_VERSION {
+                versioned(name, u64::from(newest))?;
+            }
+            let named = |field, newest: u32, unnamed| {
+                versioned(field, u64::from(newest)).map(|version| version.unwrap_or(unnamed))
+            };
+            let first = ImportedRules::UNNAMED;
+            let rules = ImportedRules {
+                trains: named("trains", engine::session::TRAINS_VERSION, first.trains)?,
+                towns: named("towns", engine::freight::TOWNS_VERSION, first.towns)?,
+                money: named("money", engine::money::MONEY_VERSION, first.money)?,
+                rivals: named("rivals", engine::rivals::RIVALS_VERSION, first.rivals)?,
+                community: versioned("community", u64::from(engine::session::COMMUNITY_VERSION))?,
                 level,
-            });
+            };
+            if rules.community.is_some() && !patched {
+                return Err(corrupt(format!(
+                    "{what} has rules of 1.06, and the game is of no community profile"
+                )));
+            }
+            let imported = import_state.then_some(rules);
             BootSource::Save {
                 path: save,
                 sha256: digest_field(boot, "save_sha256", what)?,
@@ -1492,8 +1545,6 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
             }
             let costs = versioned("costs", COSTS_VERSION)?.is_some();
             let community = versioned("community", u64::from(engine::session::COMMUNITY_VERSION))?;
-            let patched = (profile.as_ref())
-                .is_some_and(|kept| kept.profile.rules() != rt3_kit::profile::Rules::V105);
             if community.is_some() && !patched {
                 return Err(corrupt(format!(
                     "{what} has rules of 1.06, and the game is of no community profile"
@@ -2624,10 +2675,9 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
     match &recorded.source {
         BootSource::Save { path, imported, .. } => {
             let label = file_label(path);
-            let save = save::from_bytes_or_why(&bytes).map_err(|why| {
-                Refusal::BootFailed(format!("{label}: {}", crate::save_cmd::refusal(why)))
-            })?;
             if let Some(rules) = imported {
+                let save = state_of(source.rules(), &bytes)
+                    .map_err(|why| Refusal::BootFailed(format!("{label}: {why}")))?;
                 return import_session(
                     &source,
                     path,
@@ -2639,6 +2689,9 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
                 )
                 .map_err(|failure| Refusal::BootFailed(failure.message().to_string()));
             }
+            let save = save::from_bytes_or_why(&bytes).map_err(|why| {
+                Refusal::BootFailed(format!("{label}: {}", crate::save_cmd::refusal(why)))
+            })?;
             start_session(
                 &source,
                 &label,
@@ -3040,14 +3093,19 @@ fn init(
     let label = file_label(&save);
     let bytes = fs::read(&save).map_err(|error| format!("cannot read {label}: {error}"))?;
     let begun = begin(command)?;
-    if let (Some(source), Some(save)) = (&begun, save::from_bytes(&bytes)) {
+    let rules = begun.as_ref().map_or(Rules::V105, Source::rules);
+    let failed = |why: &str| Refusal::BootFailed(format!("{label}: {why}"));
+    let (read, imported) = if import_state {
+        let read = state_of(rules, &bytes).map_err(|why| failed(&why))?;
+        let rules = ImportedRules::newest(rules, &bytes).map_err(failed)?;
+        (Some(read), Some(rules))
+    } else {
+        (save::from_bytes(&bytes), None)
+    };
+    if let (Some(source), Some(save)) = (&begun, read) {
         let strange = source.refuse_strange(&save, &bytes, &label);
         strange.map_err(Refusal::ProfileMismatch)?;
     }
-    let imported = import_state
-        .then(|| ImportedRules::newest(&bytes))
-        .transpose()
-        .map_err(|why| Refusal::BootFailed(format!("{label}: {why}")))?;
     let recorded = Recorded {
         profile: begun
             .as_ref()
@@ -3064,7 +3122,7 @@ fn init(
         saved_position_basis: SavedPositionBasis::LeadCar,
     };
     if let Some(source) = &begun {
-        source.announce(None);
+        source.announce(recorded.community());
     }
     let source = begun.or_else(|| command.path.clone().map(Source::plain));
     publish_init(command, recorded, source, true)
@@ -3256,9 +3314,9 @@ pub fn new_imported_save_session(
 ) -> Result<Session, String> {
     let label = file_label(path);
     let bytes = fs::read(path).map_err(|why| format!("cannot read {label}: {why}"))?;
-    let save = save::from_bytes_or_why(&bytes)
-        .map_err(|why| format!("{label}: {}", crate::save_cmd::refusal(why)))?;
-    let rules = ImportedRules::newest(&bytes).map_err(|why| format!("{label}: {why}"))?;
+    let save = state_of(Rules::V105, &bytes).map_err(|why| format!("{label}: {why}"))?;
+    let rules =
+        ImportedRules::newest(Rules::V105, &bytes).map_err(|why| format!("{label}: {why}"))?;
     import_session(
         &Source::plain(root.to_path_buf()),
         path,
@@ -3951,11 +4009,15 @@ fn saved_track(
         }
     };
     let track = match &recorded.source {
-        BootSource::Save { .. } => save::from_bytes_or_why(&bytes)
-            .map(|save| save.track)
-            .map_err(|why| {
-                Refusal::BootFailed(format!("{label}: {}", crate::save_cmd::refusal(why)))
-            })?,
+        BootSource::Save { imported, .. } => {
+            let rules = source.as_ref().map_or(Rules::V105, Source::rules);
+            let read = match imported {
+                Some(_) => state_of(rules, &bytes),
+                None => save::from_bytes_or_why(&bytes).map_err(crate::save_cmd::refusal),
+            };
+            read.map(|save| save.track)
+                .map_err(|why| Refusal::BootFailed(format!("{label}: {why}")))?
+        }
         BootSource::Map { .. } => SparseBlobCollection {
             section_offset: 0,
             capacity: 0,
