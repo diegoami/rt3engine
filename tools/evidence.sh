@@ -498,6 +498,23 @@ if [ -n "${RT3_LEVEL_RUNS:-}" ] && [ -n "${RT3_RIVALS_RUNS:-}" ]; then
 else
     echo "RT3_LEVEL_RUNS or RT3_RIVALS_RUNS unset; skipping rivals-by-month-and-levels-$mode"
 fi
+# What saves know of their scenario's events (#605): the saves of four sets of runs.
+files="${RT3_RAILWAY_FILES:-.cache/research/original-railway-files-2026-12-24}"
+if [ -n "${RT3_RIVALS_RUNS:-}" ] && [ -n "${RT3_TRIP_RUNS:-}" ] && [ -n "$RT3_TRACK_SAVE" ] &&
+    [ -n "$RT3_CONTROL_SAVE_106_FULL" ] && [ -d "$files" ]; then
+    seats="$RT3_RIVALS_RUNS/seats"
+    produce docs/evidence/events-in-saves-105-v1.json python3 tools/events-in-saves.py \
+        g1="$RT3_RIVALS_RUNS/germantown/g1" h1="$RT3_RIVALS_RUNS/germantown/h1" n1="$RT3_RIVALS_RUNS/new-games/n1" \
+        seat-alternate-a-start="$seats/seat-alternate-a-start.gms" seat-alternate-b-start="$seats/seat-alternate-b-start.gms" \
+        seat-coast-start="$seats/seat-coast-start.gms" seat-east-start="$seats/seat-east-start.gms" \
+        seat-france-start="$seats/seat-france-start.gms" seat-louisiana-start="$seats/seat-louisiana-start.gms" \
+        seat-mississippi-start="$seats/seat-mississippi-start.gms" \
+        bi-105="$RT3_CONTROL_SAVE_105" bi-106="$RT3_CONTROL_SAVE_106" bi-106-full="$RT3_CONTROL_SAVE_106_FULL" \
+        b1="$RT3_TRACK_SAVE" line-105="$files/rt3c-bi-line-105.gms" line-106-full="$files/rt3c-bi-line-106-full.gms" \
+        line-9801="$files/rt3c-ec-line-105.gms" trip-a="$RT3_TRIP_RUNS/a.gms" --maps "$RT3_HOME/maps" || status=$?
+else
+    echo "RT3_RIVALS_RUNS or RT3_TRIP_RUNS unset; skipping events-in-saves-$mode"
+fi
 if [ -n "${OPENRT3_REFERENCE:-}" ]; then
     produce docs/evidence/address-survey-v1.json python3 tools/address-survey.py \
         --revision 076f56a5 --reference "$OPENRT3_REFERENCE" \

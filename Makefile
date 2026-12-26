@@ -67,6 +67,7 @@ research-tools-test:
 	python3 tools/level-pay-test.py
 	python3 tools/one-way-test.py
 	python3 tools/event-property-test.py
+	python3 tools/events-in-saves-test.py
 	python3 tools/oracle-play-on-test.py
 	python3 tools/fidelity-scoreboard-test.py
 	python3 tools/fidelity-scoreboard.py --check
