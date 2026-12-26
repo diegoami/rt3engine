@@ -384,6 +384,11 @@ a rival's stub or station (declared); the levels under them count. In the origin
 
 41.3 is under the 47.6 that was declared. The original's 13 lies under all 32 games, though it was to lie among them, and so does its 9 after 84 months. Before the levels came, at the price of *Easy*, the mean was 53.0 after 120 months, and 68.3 with `rivals` 7.
 
+Both columns came out the same to the train on main at b9aa528, with `rules` 10 and `events` 2. There *British Isles* has 2.0, 2.1, 2.2, 2.6 and 3.1 trains with `rivals` 7 and none with 8.
+
+**Two scripted games** went otherwise by it. ***Britain*** is won in gold with each of the seeds 7 to 10: in July 1843, April 1842, November 1842 and May 1842, and with `rivals` 7 in May, January, December and March 1842. ***Texas Tea*** (seed 7) had its $600,000 for the line to *San Antonio* four years sooner,
+and could then not pay $180,000 for the locomotive on sale in 1893. The script now waits for $750,000.
+
 **A rival's line counts as track that was placed** (trigger 6 of a map's events, `0x00404564`), as [scenario-rules-v1.md](scenario-rules-v1.md#when-a-build-is-judged) has it: at once, since nothing takes it back. Declared before it was run: a game in which the player places nothing sees such an event with `rivals` 8 and not with 7. It does
 (`a_rivals_line_counts_as_track_that_was_placed`).
 
