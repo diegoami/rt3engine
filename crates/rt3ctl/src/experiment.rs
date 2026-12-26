@@ -9,8 +9,9 @@ use crate::{
 };
 use engine::{
     rules::Verdict,
-    session::{Outcome, Session},
+    session::{Medal, Outcome, Session, Voice},
 };
+use rt3_kit::events::{kind::Action, scenario::Target};
 use serde_json::{json, Value};
 use session_cmd::{digest_hex, hex};
 use std::{
@@ -276,6 +277,27 @@ fn rank(
         ),
     ))
 }
+fn tested_award_player(s: &Session) -> Option<Value> {
+    let Outcome::Medal { medal, date } = s.outcome() else {
+        return None;
+    };
+    let (event, player, target) = s.news().iter().filter(|news| news.date == date).find_map(|news| {
+        let Voice::Event(event) = news.voice else {
+            return None;
+        };
+        let answer = news.answer.unwrap_or(1).checked_sub(1)?;
+        let effects = s.event(event)?.effects.get(answer)?;
+        effects
+            .effects
+            .iter()
+            .any(|effect| matches!(effect.action, Action::Win(award) if Medal::from(award) == medal))
+            .then_some((event, news.subject.player, effects.target))
+    })?;
+    // These effects target the reported player. Other target rules need separate evidence.
+    let player = player.filter(|_| target == Target::Tested)?;
+    Some(json!({"event":event,"id":player.id,"human":player.human}))
+}
+
 fn finish(s: &Session, ordinary: bool) -> Result<Value, String> {
     let outcome = s.outcome();
     let (result, standings) = if ordinary {
@@ -326,6 +348,7 @@ fn finish(s: &Session, ordinary: bool) -> Result<Value, String> {
         "result": result,
         "scenario": outcome.describe(),
         "outcome_date": outcome_date,
+        "tested_award_player": (!ordinary).then(|| tested_award_player(s)).flatten(),
         "standings": standings,
         "date": s.date().map(|d|d.to_string()),
         "tick": s.tick(),
@@ -352,6 +375,9 @@ fn guide_candidate(v: &Value) -> bool {
         .as_object()
         .is_some_and(|effects| !effects.is_empty())
     {
+        return false;
+    }
+    if finish["tested_award_player"]["human"] == false {
         return false;
     }
     let checks = &finish["objectives"][result]["checks_at_finish"];
@@ -493,6 +519,10 @@ mod tests {
             json!({"gold":{"checks_at_finish":[{"text":"Pit to Market","met":false}]}});
         assert!(render(&run).is_err());
         run["finish"]["objectives"]["gold"]["checks_at_finish"][0]["met"] = json!(true);
+        assert!(render(&run).is_ok());
+        run["finish"]["tested_award_player"] = json!({"event":1,"id":2,"human":false});
+        assert!(render(&run).is_err());
+        run["finish"]["tested_award_player"] = json!({"event":1,"id":1,"human":true});
         assert!(render(&run).is_ok());
         run["finish"]["unsupported_event_effects"] = json!({"earthquake":1});
         assert!(render(&run).is_err());
