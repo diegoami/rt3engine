@@ -10,7 +10,7 @@ mod two;
 use beside::*;
 use engine::effects::EVENTS_VERSION;
 use engine::session::{Session, SessionOrder};
-use engine::standing::Train;
+use engine::standing::{Railway, Train};
 use old_line::*;
 use ore::*;
 use rt3_kit::companies::Line;
@@ -69,6 +69,20 @@ fn a_whole_railway_goes_over_and_the_books_stay() {
         assert_eq!(pieces(&session), pieces_then, "to {to}");
         assert_eq!(counts(&session), counts_then, "to {to}");
         assert!(session.left_out().is_some_and(|left| left.is_empty()));
+        // What the books have beside the things is of the state.
+        assert!(session.state_line().contains("aside player "));
+        assert!(session.state_line().contains("aside rival "));
+        assert!(!quiet.state_line().contains("aside "));
+        // On the ground each station is known by its number, whosever it is.
+        for one in only(&session).stations {
+            let mut buildings = session.others()[0].buildings.iter();
+            let shown = buildings.find(|shown| shown.at == one.at).expect("shown");
+            assert!(
+                shown.slot == one.id || one.at[1] > 1_900.0,
+                "{}",
+                shown.slot
+            );
+        }
         // No line of any ledger is written.
         for line in VALUES {
             let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
@@ -246,6 +260,15 @@ fn a_train_that_waits_is_found_where_it_stands() {
     );
     assert_eq!(after(3, &destroy, OWN, Some(EASTERN)), (1, 1));
     assert_eq!(after(3, &destroy, OWN, None), (0, 1));
+    // Where no land is named it need not be known where one stands.
+    let nowhere = Train {
+        at: None,
+        ..waiting(0.0)
+    };
+    let event = seize(&destroy, OWN, None);
+    let mut session = barred([vec![nowhere], Vec::new()], 3, vec![event]);
+    session.step_ticks(TPM);
+    assert!(session.trains().is_empty());
     // The second version found none of them.
     assert_eq!(after(2, &destroy, OWN, None), (2, 1));
 }
@@ -276,6 +299,74 @@ fn what_is_not_handed_over_is_said() {
     assert_eq!(left(3, &TRAINS), Vec::<String>::new());
     let alone = Action::Confiscate(Belongings::Stations);
     assert_eq!(left(3, &[alone]), ["confiscate-stations"]);
+    let alone = Action::Confiscate(Belongings::Track);
+    assert_eq!(left(3, &[alone]), ["confiscate-track"]);
     let everything = Action::Confiscate(Belongings::All);
     assert_eq!(left(3, &[everything]), ["confiscate-all"]);
+}
+
+/// A station at the border goes by where it stands, and its trains' place at the track with it.
+#[test]
+fn a_station_at_the_border_keeps_the_track_it_stands_at() {
+    let mut own = Railway {
+        company: OWN,
+        trains: Vec::new(),
+        ..old_line()
+    };
+    // The land ends at x = 1,840, where two pieces meet.
+    let border = &mut own.buildings[2];
+    border.at[0] = 1_830.0;
+    border.on = Some((0, [1_840.0, Z]));
+    let theirs = Railway {
+        trains: Vec::new(),
+        ..shifted(old_line())
+    };
+    let event = seize(&RAILWAY, OTHERS, Some(EASTERN));
+    let mut session = two_with(true, [own, theirs], EVENTS_VERSION, vec![event]);
+    session.step_ticks(TPM);
+    let left: Vec<f64> = session
+        .built_stations()
+        .iter()
+        .map(|one| one.at[0])
+        .collect();
+    assert_eq!(left, [1_000.0, 1_830.0]);
+    assert!(pieces(&session)[0] < 65);
+}
+
+/// Without the trains named, those of who had the line wait for other stops.
+#[test]
+fn trains_that_lost_their_line_wait() {
+    let boot = quiet_game(vec![seize(&RAILWAY[1..], OTHERS, None)]);
+    let mut session = boot.clone();
+    session.step_ticks(TPM);
+    assert_eq!(counts(&session), [[1, 0, 0], [1, 4, 2]]);
+    let train = &session.trains()[0];
+    assert!(train.trip.is_none() && train.route.is_none());
+    session.step_ticks(TPM * 2);
+    replays(&boot, &session);
+}
+
+/// The government that has no railway gets one, and buys trains for it as others do.
+#[test]
+fn a_company_without_a_railway_does_business_with_the_one_it_gets() {
+    let own = Railway {
+        company: OWN,
+        trains: Vec::new(),
+        ..old_line()
+    };
+    let nothing = Railway {
+        company: OTHERS,
+        ..Railway::default()
+    };
+    let event = seize(&RAILWAY, OTHERS, None);
+    let boot = two_with(false, [own, nothing], EVENTS_VERSION, vec![event]);
+    let mut session = boot.clone();
+    session.step_ticks(TPM);
+    // Its month's turn comes just after the event's.
+    let one = only(&session);
+    assert_eq!(one.stations.len(), 2);
+    assert!(!one.trains.is_empty());
+    assert!(one.trains[0].route.is_some(), "it knows the way");
+    session.step_ticks(TPM * 2);
+    replays(&boot, &session);
 }

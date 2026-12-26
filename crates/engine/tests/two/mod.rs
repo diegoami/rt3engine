@@ -88,6 +88,16 @@ pub fn two_of(
         trains: theirs,
         ..shifted(old_line())
     };
+    two_with(barred, [own, theirs], version, events)
+}
+
+/// The same with railways of one's own making: the player's and the other's.
+pub fn two_with(
+    barred: bool,
+    [own, theirs]: [Railway; 2],
+    version: u32,
+    events: Vec<ScenarioEvent>,
+) -> Session {
     let railways = Railways {
         own: Some(own),
         others: vec![theirs],
