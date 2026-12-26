@@ -14,7 +14,7 @@ use rt3_kit::events::kind::Belongings;
 
 use super::takedown::line_under;
 use super::{Session, TakeDown};
-use crate::effects::DESTROYS;
+use crate::effects::{DESTROYS, SEIZES};
 use crate::freight::CELL_UNITS;
 use crate::rules::Subject;
 use crate::standing::{Building, Service};
@@ -50,12 +50,32 @@ impl Session {
     }
 
     /// Whether a place is in a territory, or anywhere where none is named.
-    fn lies_in(&self, territory: Option<i32>) -> impl Fn(WorldPoint) -> bool {
+    pub(super) fn lies_in(&self, territory: Option<i32>) -> impl Fn(WorldPoint) -> bool {
         let map = self.land.as_ref().map(|land| Arc::clone(&land.map));
         move |at| {
             let here = || map.as_ref().and_then(|map| map.counted_at(at));
             territory.is_none_or(|territory| here() == Some(territory))
         }
+    }
+
+    /// The company's trains in a territory, or all of them where none is named: those with
+    /// either end there (`+0x41` and `+0x45`), and by the third version those too that wait
+    /// for stops. By the first the head of a train alone counts.
+    pub(super) fn trains_in(&self, territory: Option<i32>) -> Vec<usize> {
+        let version = self.events_version();
+        let inside = self.lies_in(territory);
+        let trains = self.trains().into_iter();
+        let there = trains.filter(|train| {
+            let Some(trip) = train.drawn else {
+                let stands = || self.fleet.as_ref().and_then(|fleet| fleet.stands(train.id));
+                return version >= Some(SEIZES)
+                    && (territory.is_none() || stands().is_some_and(&inside));
+            };
+            let [x, z, _] = trip.movement.position().1;
+            let last = || line_under(trip).first().is_some_and(|at| inside(*at));
+            inside([x, z]) || (version >= Some(DESTROYS) && last())
+        });
+        there.map(|train| train.id).collect()
     }
 
     /// Takes a rival's trains, stations, industry or track off the map, all of it or what is
@@ -114,17 +134,7 @@ impl Session {
         let of = |kinds: &[Belongings]| what == Belongings::All || kinds.contains(&what);
         let nothing = BTreeSet::new;
         if of(&[Belongings::Trains]) {
-            let trains = self.trains().into_iter();
-            let there = trains.filter(|train| {
-                train.drawn.is_some_and(|trip| {
-                    let [x, z, _] = trip.movement.position().1;
-                    // Either end of it counts (`+0x41` and `+0x45`).
-                    let last = || line_under(trip).first().is_some_and(|at| inside(*at));
-                    inside([x, z]) || (whole && last())
-                })
-            });
-            let there: Vec<usize> = there.map(|train| train.id).collect();
-            for id in there {
+            for id in self.trains_in(territory) {
                 self.lose_train(id);
             }
         }

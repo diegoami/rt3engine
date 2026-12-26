@@ -24,8 +24,8 @@ use super::money::{balance, write_state, Money};
 use super::pull::Pulling;
 use super::takedown::Kept;
 use super::{
-    way, Assets, BuiltStation, ClearedRoute, Company, Consist, Network, ScenarioDate, Session,
-    TrackSite, TrainStatus, TripReceipt,
+    way, Aside, Assets, BuiltStation, ClearedRoute, Company, Consist, Network, ScenarioDate,
+    Session, TrackSite, TrainStatus, TripReceipt,
 };
 use crate::bridge::PIECE;
 use crate::builders::Served;
@@ -38,13 +38,14 @@ use crate::money::{Opening, Purse};
 use crate::rivals::{self as rules, Fate, Looks, Supply, Ways};
 use crate::rng::SplitMix64;
 use crate::rules::{Change, Party, Question};
-use crate::standing::{Building, Count, Railway, Railways};
+use crate::standing::{Building, Count, Line, Railway, Railways};
 use crate::territory::Way;
 use crate::track::{distance, WorldPoint};
 
 mod mergers;
 mod shares;
 
+pub(super) use mergers::HandedLine;
 pub use mergers::{Outlook, Vote};
 use shares::Stakes;
 
@@ -178,6 +179,7 @@ pub(super) struct Seat {
     receipts: Vec<TripReceipt>,
     cleared: Vec<ClearedRoute>,
     kept: Option<Box<Kept>>,
+    aside: Aside,
     pulling: Option<Box<Pulling>>,
     money: Option<Box<Money>>,
     standing: Option<Arc<Railways>>,
@@ -289,6 +291,28 @@ impl Rivals {
     /// The number of the player's company.
     fn own(&self) -> i32 {
         self.start.map.player_company as i32
+    }
+
+    /// How many there ever were.
+    pub(super) fn count(&self) -> usize {
+        self.all.len()
+    }
+
+    /// What everybody sees of a rival's railway from now on.
+    pub(super) fn show(&mut self, index: usize, lines: Vec<Line>, buildings: Vec<Building>) {
+        self.changes += 1;
+        let one = &self.all[index];
+        let known = self.railways.iter().position(|had| had.company == one.id);
+        let at = known.unwrap_or_else(|| {
+            self.railways.push(Railway {
+                company: one.id,
+                name: one.name.clone(),
+                ..Railway::default()
+            });
+            self.railways.len() - 1
+        });
+        let railway = &mut self.railways[at];
+        (railway.lines, railway.buildings) = (lines, buildings);
     }
 
     pub fn place(&self, company: i32) -> Option<usize> {
@@ -507,6 +531,7 @@ impl Session {
         swap(&mut self.receipts, &mut seat.receipts);
         swap(&mut self.cleared, &mut seat.cleared);
         swap(&mut self.kept, &mut seat.kept);
+        swap(&mut self.aside, &mut seat.aside);
         swap(&mut self.pulling, &mut seat.pulling);
         swap(&mut self.money, &mut seat.money);
         swap(&mut self.standing, &mut seat.standing);
@@ -753,6 +778,7 @@ impl Session {
                 receipts: Vec::new(),
                 cleared: Vec::new(),
                 kept: None,
+                aside: Aside::default(),
                 pulling: pulling.map(|one| Box::new(one.restarted(seed))),
                 money: Some(Box::new(money)),
                 standing: (!railway.is_empty()).then(|| {
@@ -1572,6 +1598,7 @@ impl Session {
             if let Some(pulling) = &seat.pulling {
                 writeln!(out, "pull {:x}", pulling.drawn()).unwrap();
             }
+            seat.aside.write(out, "rival");
             if let Some(guest) = &one.guest {
                 write!(out, "thinks {:x}", guest.draws.state).unwrap();
                 for station in &guest.visited {

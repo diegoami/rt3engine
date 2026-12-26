@@ -1330,7 +1330,7 @@
     "crates/engine/src/session/events.rs::take_answer",
     "crates/engine/src/effects.rs::Standing"
    ],
-   "gap": "human control and confiscation are not applied; kind 29 is unknown",
+   "gap": "human control is not applied; kind 29 is unknown",
    "evidence": "static",
    "refs": [
     "docs/evidence/scenario-effects-v1.md#how-the-original-applies-them",

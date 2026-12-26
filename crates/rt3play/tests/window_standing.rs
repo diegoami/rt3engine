@@ -25,7 +25,7 @@ fn no_keys(words: &str) {
 
 #[test]
 fn the_start_says_what_is_taken_over_and_whose_the_rest_is() {
-    assert_eq!(EVENTS_VERSION, 2);
+    assert_eq!(EVENTS_VERSION, 3);
     let mut window = over(game());
     window.click_control(Control::Start, 50);
     settle(&mut window, 60);
