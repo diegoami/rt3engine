@@ -432,12 +432,14 @@ impl StartFailure {
     }
 }
 
-/// Starts a 9701 save with its own calendar, freight, companies and cash.
+/// Starts a 9701 save with its own calendar, freight, companies and cash, by a version of
+/// the trains' rules.
 pub(crate) fn import_session(
     source: &Source,
     path: &FsPath,
     save: &save::SaveGame,
     bytes: &[u8],
+    trains: u32,
     months: u32,
     seed: u64,
 ) -> Result<Session, StartFailure> {
@@ -500,7 +502,7 @@ pub(crate) fn import_session(
         .and_then(|session| session.with_bridges(open))
         .and_then(|session| session.with_freight(freight))
         .and_then(|session| session.with_towns_of(engine::freight::TOWNS_VERSION))
-        .and_then(|session| session.with_trains())
+        .and_then(|session| session.with_trains_of(trains))
         .and_then(|session| session.with_pull(stock))
         .and_then(|session| session.with_industry(industry))
         .and_then(|session| session.with_market(market))

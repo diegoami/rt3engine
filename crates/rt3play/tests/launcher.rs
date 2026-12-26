@@ -345,16 +345,16 @@ fn the_notes_say_what_was_reached() {
     for (map, words) in [
         ("Go West!", "Track, stations and trains cost money"),
         ("Eastern Canada", "Our test player won gold here"),
-        ("Eastern China", "Best test: gold in 2/6 runs"),
-        ("Dutchlantis", "Best test: silver in 1/6 runs"),
+        ("Eastern China", "Best test: gold in 5/6 runs"),
+        ("Dutchlantis", "Best test: bronze in 2/6 runs"),
         ("Coast to Coast", "Our test player won gold here"),
-        ("Chicago to New York", "Best test: gold in 5/6 runs"),
+        ("Chicago to New York", "Best test: gold in 4/6 runs"),
         ("Pacific NW", "Our test player won no medal here"),
-        ("Central Pacific", "Our test player won gold here"),
+        ("Central Pacific", "Our test player won silver here"),
         ("South East Australia", "Our test player won no medal here"),
         ("Texas Tea", "Our test player won gold here"),
         ("Germantown", "Our test player won gold here"),
-        ("Orient Express", "Our test player won no medal here"),
+        ("Orient Express", "Our test player won silver here"),
         ("Germany", "Our test player won silver here"),
         ("East of Mississippi", "Our test player won silver here"),
         ("South East USA", "Our test player won gold here"),
@@ -466,7 +466,7 @@ fn the_computer_player_choice_follows_the_map_and_is_kept_in_the_game() {
 /// The seed-7 notes agree with the recorded result for each scenario.
 #[test]
 fn the_notes_are_those_of_the_record() {
-    let record = include_str!("../../../docs/evidence/scenario-plays-rivals-5-v1.csv");
+    let record = include_str!("../../../docs/evidence/scenario-plays-trains-3-v1.csv");
     let mut last = BTreeMap::new();
     for line in record.lines().skip(1) {
         let (map, rest) = line[1..].split_once("\",").expect("a map's name");
