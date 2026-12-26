@@ -88,7 +88,8 @@ these, the two sides are to be compared by quarters and not by days.
 The snapshots cannot tell apart what falls between two draws or two passes: 4 from 5, the lines within 5, and the steps within 2 and 6.
 
 The engine at its tick: its trains, its rivals, then the week's end, the month's end, the charges, the month's beginning. Of the original's order it has all but 6's towns; its trains
-are charged with their run and not after the month. For an idle company nothing of that shows in the money.
+were charged with their run and not after the month. **Since `trains` 3 ([#567](https://github.com/diegoami/rt3engine/issues/567)) they are charged by the week, after a new month's other charges, as in line 8.** So **turn** is now refuted
+in the engine too, in 6 of its 10 cases: the money of a company with a train moves at three more ticks of a month. For an idle company nothing of that shows.
 
 ## One bounded draw, on both sides
 
