@@ -1026,7 +1026,7 @@ impl ImportedRules {
         trains: 2,
         towns: 2,
         money: 2,
-        rivals: 6,
+        rivals: engine::rivals::INDUSTRY_VERSION,
         community: None,
         level: None,
     };
