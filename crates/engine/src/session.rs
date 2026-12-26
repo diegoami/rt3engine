@@ -623,7 +623,8 @@ pub const RULES_VERSION: u32 = 9;
 /// economy set below nothing is a depression (G). **3:** those, and a train that another
 /// company gives stops waits for a car at the first of them (D). **4:** those, and a train
 /// told to take one cargo alone, by its name, takes it whatever it gains or loses (F).
-pub const COMMUNITY_VERSION: u32 = 4;
+/// **5:** those, and other companies look for industry to buy every month (E).
+pub const COMMUNITY_VERSION: u32 = 5;
 
 /// Whether a game started with a version's facts can give a measure. A rule
 /// that needs another cannot be answered, and says so.

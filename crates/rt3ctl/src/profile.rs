@@ -271,13 +271,17 @@ impl Source {
                          money, what an event sets for a time goes back to what it was, an \
                          economy set below nothing is a depression, and another company's train \
                          waits for a car at its first stop. All others are those of 1.05",
-                    Some(_) =>
+                    Some(4) =>
                         "six of the rules that are 1.06's own are applied: a station's price is \
                          not held to where its cargo went, goods that lose cost the company \
                          money, what an event sets for a time goes back to what it was, an \
                          economy set below nothing is a depression, another company's train \
                          waits for a car at its first stop, and a train told to take one cargo \
                          alone takes it at a loss too. All others are those of 1.05",
+                    Some(_) =>
+                        "this game uses 1.06 rules for station prices, loss-making freight, \
+                         temporary events, depression, rival loading, named-cargo loading, \
+                         and monthly rival industry looks. Other rules follow 1.05",
                     None =>
                         "the rules that are 1.06's own are not applied here; this data is played \
                          by those of 1.05",

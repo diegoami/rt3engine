@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use engine::session::{SessionOrder, COMMUNITY_VERSION};
+use engine::session::{ScenarioDate, SessionOrder, COMMUNITY_VERSION};
 use rt3_kit::profile::{Digest, Profile, Records, Resolver, Rules};
 use rt3_kit::save::sha256;
 use rt3ctl::session_cmd::{parse, run_as, Choice, Refusal, SessionStore};
@@ -375,6 +375,92 @@ fn a_game_with_freight_resumes_on_each_installation() {
     }
     if let (Some(core), Some(full)) = (of(CORE), of(FULL)) {
         assert_ne!(core, full);
+    }
+}
+
+/// With the same funded opening as the original's Rule E run, new 1.06
+/// games look every month and old ones still validate their annual mark.
+#[test]
+fn the_funded_community_rivals_look_each_month() {
+    for (profile, variable) in [
+        (CORE, "RT3_INDUSTRY_106_HOME"),
+        (FULL, "RT3_INDUSTRY_106_FULL_HOME"),
+    ] {
+        let Some(home) = need(variable) else { continue };
+        let choice = Choice::of(profile);
+        let temp = Temp::new();
+        let pair = Pair::at(&temp.0);
+        let open = |pair: &Pair| {
+            SessionStore::open_as(
+                pair.checkpoint.clone(),
+                pair.log.clone(),
+                Some(home.clone()),
+                choice.clone(),
+            )
+            .unwrap_or_else(|refusal| panic!("{profile}: {refusal}"))
+        };
+        let start = [
+            "init",
+            "--map",
+            "East Coast, USA",
+            "--months",
+            "12",
+            "--seed",
+            "7",
+            "--costs",
+        ];
+        done(&pair, &home, &choice, &start);
+        let mut game = open(&pair);
+        assert_eq!(game.session.community(), Some(5));
+        let opening = game.session.rivals();
+        assert_eq!(opening.len(), 2);
+        let funded = [opening[0].id, opening[1].id];
+        for rival in opening {
+            assert_eq!(rival.books.cash(), 3_000_000.0);
+            assert_eq!(rival.industry_look, None);
+        }
+        for month in 2..=12 {
+            game.session.step_ticks(30);
+            let date = ScenarioDate { year: 1830, month };
+            assert_eq!(game.session.date(), Some(date));
+            let rivals = game.session.rivals();
+            for id in funded {
+                let rival = rivals.iter().find(|r| r.id == id).expect("funded rival");
+                assert_eq!(
+                    rival.industry_look,
+                    Some(date),
+                    "{profile}, {}, {date}",
+                    rival.name
+                );
+            }
+        }
+        let end = game.session.state_digest();
+        game.store.save(&game.session).expect("keep December");
+        drop(game);
+        assert_eq!(open(&pair).session.state_digest(), end, "{profile}");
+
+        let fixture = repository().join("tools/fixtures/session-community-4-industry");
+        let kept = Pair::at(&fixture.join(profile.id()));
+        fs::copy(kept.checkpoint, &pair.checkpoint).expect("a kept checkpoint");
+        fs::copy(kept.log, &pair.log).expect("a kept order log");
+        let old = open(&pair);
+        assert_eq!(old.session.community(), Some(4), "{profile}");
+        let old_rivals = old.session.rivals();
+        for id in funded {
+            let rival = old_rivals
+                .iter()
+                .find(|r| r.id == id)
+                .expect("funded rival");
+            assert_eq!(
+                rival.industry_look,
+                Some(ScenarioDate {
+                    year: 1830,
+                    month: 11
+                }),
+                "{profile}, {}",
+                rival.name
+            );
+        }
     }
 }
 
