@@ -51,7 +51,7 @@ a simulation rule while one is unmerged.
 | 5 | [#488](https://github.com/diegoami/rt3engine/issues/488): a run begins as its save | done | [#566](https://github.com/diegoami/rt3engine/pull/566) imports the 9701 clock, buildings, freight and company accounts. Both scoreboard rows pass at time zero. |
 | 6 | The engine's side of [#440](https://github.com/diegoami/rt3engine/issues/440) | done | [#568](https://github.com/diegoami/rt3engine/pull/568) reconciles the load and cash and retains the differences in timing, pay and charges for [#567](https://github.com/diegoami/rt3engine/issues/567). |
 | 7 | [#456](https://github.com/diegoami/rt3engine/issues/456): its pairings again with 1.06's rules | done | [#569](https://github.com/diegoami/rt3engine/pull/569) verifies all 36 installed pairings after a freight month, including `community` 5 on both 1.06 profiles. |
-| 8 | [#485](https://github.com/diegoami/rt3engine/issues/485): profit by train | open | |
+| 8 | [#485](https://github.com/diegoami/rt3engine/issues/485): profit by train | done | [#570](https://github.com/diegoami/rt3engine/pull/570) adds opt-in roster profit choices and reconciles each train's account with the company ledger on the saved Bath–Gloucester railway. |
 
 **1. The seats.** The rule is right and reviewed: *Germantown*'s first year still agrees with the original (4 companies, 8
 trains), *British Isles* has nobody in its first month and one company after a year, where the original has none (known, below).
@@ -105,3 +105,4 @@ report: what is merged, what is parked and why, and *For the owner*.
 Added to as the work goes; none of it holds anything up.
 
 - [#529](https://github.com/diegoami/rt3engine/issues/529): should the 16 campaign maps play as in the original's campaign? Until then: as single scenarios.
+- [#485](https://github.com/diegoami/rt3engine/issues/485) uses the current game year for roster profit, matching the period of the company's accounts.
