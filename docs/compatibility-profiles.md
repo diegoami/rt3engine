@@ -155,14 +155,13 @@ Required folders: `Data/CargoTypes`, `Data/BuildingTypes`,
 archives the corpus does not read.
 
 A report's `profile` holds `id`, `rules`, `content` (the scheme and the
-fingerprint) and `rules_applied`, the rules the run really used: `1.05`, or
-`1.05, community 4` for a game that has some of 1.06's own
-([below](#the-rules-of-106)). A community run says the same in words on standard error.
+fingerprint) and `rules_applied`. A new game with 1.06's own rules reports
+`1.05, community 5`. A community run describes the rules on standard error.
 
 ## The rules of 1.06
 
-**`community` in a checkpoint's `boot` is the number of 1.06's own rules a game is played
-by** ([#455](https://github.com/diegoami/rt3engine/issues/455)). What they are is in
+**`community` in a checkpoint's `boot` identifies the revision of 1.06's rules for that game.**
+The revisions are described in [#455](https://github.com/diegoami/rt3engine/issues/455) and
 [rules-106-v1.md](evidence/rules-106-v1.md).
 
 | `community` | Beside the rules of 1.05 |
@@ -172,6 +171,7 @@ by** ([#455](https://github.com/diegoami/rt3engine/issues/455)). What they are i
 | 2 | A and B. **C:** what an event sets for a time goes back to what it was, and only what was changed is taken back. **G:** an economy set below 0 is a depression |
 | 3 | A, B, C and G. **D:** a train that another company gives stops waits for a car at the first of them |
 | 4 | A, B, C, D and G. **F:** a train told to take one cargo alone, by its name, takes it whatever it gains or loses |
+| 5 | A, B, C, D, F and G. **E:** rival companies can look for industry to buy every month |
 
 - **Who has it:** a new game of either community profile, begun from a map whose freight
   runs. **Not** *Go West!*, whose game has neither freight nor events nor an economy here,
@@ -297,7 +297,7 @@ usable on a root the resolver refuses, since they are how one finds out why.
 | `rt3-kit` | no notion of a root's identity | CP1: the resolver. CP2: the catalogue, both done. CP3, in part: `formats`, and version guards in `map`, `save`, `calendar`, `trade`, `locomotives` |
 | `engine::world`, `freight::load`, `industry`, `carriage` | each reads typed folders from a root it is handed | CP2, done: the same from a catalogue (`cargo_of`, `load_with`, `read_with`); no fixed 1.05 counts |
 | `engine::pull`, `site`, and `rt3ctl::boot_cmd` (`load_prices`, `load_market`, `RailwayCatalogue`) | the same | CP6, done: `rt3ctl::profile::Source` hands them the catalogue where a profile is named |
-| `engine::session` | no rules revision | CP4, begun: versioned rules, 1.05 unchanged. What differs is read ([rules-106-v1.md](evidence/rules-106-v1.md)); six are in, as `community` 4 in `boot` |
+| `engine::session` | no rules revision | CP4 uses versioned rules. New 1.06 games with freight record `community` 5 in `boot`. [Rules](evidence/rules-106-v1.md) |
 | `rt3ctl::install_root`, and `typed`, `map` (twice), `pk4`, which read `RT3_HOME` themselves | `--path`, else `RT3_HOME` | CP6, done: the resolver where a profile is named, and to recognise another's root |
 | `rt3ctl` `sim run`, `freight`, `compare`, `inspect`, `boot`, `company`, `session`, `observe`, `models` | use `install_root` | CP6, done: `rt3ctl::profile::Choice` |
 | `rt3ctl` `sim init` … `recover` (the order pair) | the root only guards where files go | CP5 decides whether it carries an identity |
@@ -353,7 +353,7 @@ there.
 | Map read | baseline | real root | real root, and a 9901 map beside its 9701 twin | #454 |
 | Original save | a 9701 railway runs | the same 9701 railway runs by 1.05 rules | the same 9701 railway runs by 1.05 rules | #454, #459 |
 | Original saves of 9801 and 9901 | listed only | listed only | listed only | #454 |
-| Orders, month ends, resume, replay | baseline | real root, including `community` 4 in new map games with freight | the same | #455, #456 |
+| Orders, month ends, resume, replay | baseline | real root, including `community` 5 in new map games with freight | the same | #455, #456 |
 | A legacy checkpoint | baseline | must be refused | must be refused | #456 |
 | Every pair of different profiles, checkpoint against run | synthetic | synthetic | synthetic | #456 |
 | CLI and observer | baseline, real root | real root | real root | #457 |

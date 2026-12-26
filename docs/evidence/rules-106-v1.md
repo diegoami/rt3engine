@@ -143,6 +143,16 @@ installations. In each, use `author()` from `tools/rival-industry.py` to prepare
 `f143690`. Each opens only with its matching effective content. The code check runs with
 `cargo test --release -p rt3ctl --test session_identity the_funded_community_rivals_look_each_month`.
 
+Both funded companies had a fresh mark in all eleven months from February through December
+in each profile. The December digest was identical with monthly checkpoints and with one
+uninterrupted advance to tick 330. The two version-4 pairs still open at that tick with their
+original digests and November marks.
+
+| New 1.06 profile | Atlantic & Southern assets in February → December | Roanoke Railroad assets in February → December |
+| --- | ---: | ---: |
+| Core | $172,500 → $1,830,000 | $232,500 → $1,470,000 |
+| Full | $135,000 → $1,627,500 | $195,000 → $1,590,000 |
+
 ### F. One cargo by name, at any price
 
 - **Both** (`0x0047f910`): of what waits, the cargo with the largest gain above $1,500.
@@ -235,7 +245,8 @@ For Track C, in this order. The first three need no new save format.
 ## What is built
 
 **A and B**, for new games of a community profile, as `community` 1, and **C and G** with
-them as `community` 2, **D** as `community` 3, and **F** as `community` 4 (2026-12-25). A game keeps the number it was begun with.
+them as `community` 2, **D** as `community` 3, and **F** as `community` 4 (2026-12-25).
+**E** follows as `community` 5. A game keeps the number it was begun with.
 
 | | Where | Its boundary is held by |
 | --- | --- | --- |

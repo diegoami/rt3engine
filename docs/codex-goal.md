@@ -47,7 +47,7 @@ a simulation rule while one is unmerged.
 | 1 | Finish and merge [#548](https://github.com/diegoami/rt3engine/pull/548), the seats (#523) | done | Optional seats preserve kept games and leave the launcher logo clear. The original *Third Republic* capture is tracked in [#551](https://github.com/diegoami/rt3engine/issues/551). |
 | 2 | [#538](https://github.com/diegoami/rt3engine/issues/538): other companies grow as slowly as the original's | parked | [#552](https://github.com/diegoami/rt3engine/pull/552) uses annual town activity and takes the year-ten mean from 106.5 to 88.8. The original had 13. The unresolved opening and operating differences stay in #538. |
 | 3 | Rivals buy industry by 1.05's rule | done | [#553](https://github.com/diegoami/rt3engine/pull/553) records ownership. [#563](https://github.com/diegoami/rt3engine/pull/563) adds the annual purchase and verifies both funded East Coast rivals look on 1 November. |
-| 4 | Rule E of 1.06 ([#455](https://github.com/diegoami/rt3engine/issues/455)) | open | |
+| 4 | Rule E of 1.06 ([#455](https://github.com/diegoami/rt3engine/issues/455)) | done | [#565](https://github.com/diegoami/rt3engine/pull/565) records all eleven monthly looks in both 1.06 profiles. Both `community` 4 fixtures replay with their November marks. |
 | 5 | [#488](https://github.com/diegoami/rt3engine/issues/488): a run begins as its save | open | |
 | 6 | The engine's side of [#440](https://github.com/diegoami/rt3engine/issues/440) | open | |
 | 7 | [#456](https://github.com/diegoami/rt3engine/issues/456): its pairings again with 1.06's rules | open | |
